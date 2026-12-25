@@ -177,16 +177,31 @@
     ;; vectorlike keeps its identity), and the mutation epoch (@268435544)
     ;; moves because the values escape.
     (defun nl_exit_signal_w (sym data)
-      (seq (extern-call nl_val_clone_into sym (data-addr nl_exit_values))
-           (extern-call nl_val_clone_into data (+ (data-addr nl_exit_values) 8))
+      ;; Tagged words already have the representation `nl_val_clone_into'
+      ;; would store. A 32-byte view still needs the usual owned conversion.
+      (seq (if (= (logand sym 7) 0)
+               (extern-call nl_val_clone_into sym (data-addr nl_exit_values))
+             (ptr-write-u64 (data-addr nl_exit_values) 0 sym))
+           (if (= (logand data 7) 0)
+               (extern-call nl_val_clone_into data (+ (data-addr nl_exit_values) 8))
+             (ptr-write-u64 (data-addr nl_exit_values) 8 data))
+           ;; A new signal supersedes any previous unwinding snapshot.
+           (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
            (ptr-write-u64 268435472 0 1)
            (atomic-fetch-add 268435544 1)
            0))
     ;; The same with an explicit kind (1 signal, 2 throw): a throw, or a
     ;; frame that caught an exit and passes it on.
     (defun nl_exit_raise_w (kind tag val)
-      (seq (extern-call nl_val_clone_into tag (data-addr nl_exit_values))
-           (extern-call nl_val_clone_into val (+ (data-addr nl_exit_values) 8))
+      ;; The tagged catch/throw operands already own their storage. Only
+      ;; legacy views need the conversion before escaping the current frame.
+      (seq (if (= (logand tag 7) 0)
+               (extern-call nl_val_clone_into tag (data-addr nl_exit_values))
+             (ptr-write-u64 (data-addr nl_exit_values) 0 tag))
+           (if (= (logand val 7) 0)
+               (extern-call nl_val_clone_into val (+ (data-addr nl_exit_values) 8))
+             (ptr-write-u64 (data-addr nl_exit_values) 8 val))
+           (ptr-write-u64 (data-addr nl_bt_snapshot) 0 0)
            (ptr-write-u64 268435472 0 kind)
            (atomic-fetch-add 268435544 1)
            0))
@@ -515,9 +530,18 @@
                (ptr-write-u64 top 8 n)
                (ptr-write-u64 top 16 0)
                (ptr-write-u64 top 24 0)
-               (while (< slot end)
-                 (seq (ptr-write-u64 slot 0 3)
-                      (setq slot (+ slot 8))))
+               ;; A nonempty frame already has one padded 32-byte block.
+               ;; Initialize it at fixed offsets and loop only for the tail.
+               (if (> n 0)
+                   (seq (ptr-write-u64 slot 0 3)
+                        (ptr-write-u64 slot 8 3)
+                        (ptr-write-u64 slot 16 3)
+                        (ptr-write-u64 slot 24 3)
+                        (setq slot (+ slot 32))
+                        (while (< slot end)
+                          (seq (ptr-write-u64 slot 0 3)
+                               (setq slot (+ slot 8)))))
+                 0)
                (ptr-write-u64 (data-addr nl_rootstack_top) 0 next)
                (+ top 32)))
           (nl_root_frame_slow env n))))

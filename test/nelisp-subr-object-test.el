@@ -24,16 +24,16 @@
 (defun w2s--has (x form)
   (or (equal x form) (and (consp form) (or (w2s--has x (car form)) (w2s--has x (cdr form))))))
 
-(ert-deftest w2s-descriptor-packs-id-arity-and-leaf-flag ()
+(ert-deftest w2s-descriptor-packs-id-arity-and-watcher-flag ()
   (let ((car-d (nelisp-standalone--subr-desc "car"))
         (list-d (nelisp-standalone--subr-desc "list")))
     (should (= (logand car-d 255) (+ 1 17)))
     (should (= (logand (ash car-d -8) 255) 1))
     (should (= (logand (ash car-d -16) 255) 1))
-    (should (= (logand (ash car-d -24) 1) 1))         ; leaf
+    (should (= (logand (ash car-d -24) 1) 1))         ; watcher-safe
     (should (= (logand list-d 255) (+ 114 17)))
     (should (= (logand (ash list-d -16) 255) 127))    ; many
-    (should (= (logand (ash list-d -24) 1) 0))        ; allocating
+    (should (= (logand (ash list-d -24) 1) 0))        ; not marked
     ;; interp2: bits 25-54 hold the interpreter's descriptor.  A primitive of the
     ;; interpreter table with no directcall id has 0 in bits 0-7 (no id), and a
     ;; name in neither table has no descriptor at all.
@@ -87,11 +87,26 @@
          ;; the descriptor is never read for a negative count.
          (should (= (nl_directcall_id 40006 1 -1) 0)))))))
 
+(defun w2s--subforms (head form)
+  "Return every subform of FORM whose car is HEAD."
+  (when (consp form)
+    (if (eq (car form) head)
+        (list form)
+      (append (w2s--subforms head (car form)) (w2s--subforms head (cdr form))))))
+
+(defun w2s--words-into (buf form)
+  "Return the words FORM writes into the name buffer BUF, in order."
+  (mapcar (lambda (w) (nth 3 w))
+          (cl-remove-if-not (lambda (w) (eq (nth 1 w) buf))
+                            (w2s--subforms 'ptr-write-u64 form))))
+
 (ert-deftest w2s-installer-wraps-exactly-the-directcall-primitives ()
   (let* ((forms (nelisp-standalone--reader-install-builtins-forms))
          (subr (cl-remove-if-not (lambda (f) (ndc--contains 'nl_install_subr f)) forms))
+         ;; Private names whose Subr carries the public name in its list.
+         (renamed (cl-remove-if-not (lambda (f) (ndc--contains 'nl_install_subr_as f)) forms))
          (one (cl-remove-if-not (lambda (f) (ndc--contains 'nl_install_one f)) forms)))
-    (should (= (+ (length subr) (length one)) (length forms)))
+    (should (= (+ (length subr) (length renamed) (length one)) (length forms)))
     (should (>= (length subr) 21))
     ;; subr1: every builtin with arity metadata (all reader builtins) gets one.
     (should (null one))
@@ -102,8 +117,35 @@
                                         (nelisp-standalone--name-words (car sp)))
                               (w2s--has (nelisp-standalone--subr-desc (car sp)) f)))
                        (nelisp-standalone--builtin-arities)))
-      (should-not (ndc--contains 'nl_install_one f)))
+      (should-not (ndc--contains 'nl_install_one f))
+      ;; A private name never goes through the plain installer.
+      (dolist (pair nelisp-standalone--subr-public-names)
+        (should-not (equal (w2s--words-into 'b f)
+                           (nelisp-standalone--name-words (car pair))))))
+    ;; The renaming installer serves each listed pair once and nothing else.
+    (should (= (length renamed) (length nelisp-standalone--subr-public-names)))
+    (dolist (pair nelisp-standalone--subr-public-names)
+      (let* ((private (car pair))
+             (public (cdr pair))
+             (mine (cl-remove-if-not
+                    (lambda (f) (equal (w2s--words-into 'b f)
+                                       (nelisp-standalone--name-words private)))
+                    renamed)))
+        (should (= (length mine) 1))
+        (let* ((calls (w2s--subforms 'nl_install_subr_as (car mine)))
+               (call (car calls)))
+          (should (= (length calls) 1))
+          ;; (nl_install_subr_as LIST LIST-LEN GLOBALS UNBOUND NAME NAME-LEN SYM DESC ARGV)
+          (should (equal (w2s--words-into 'p (nth 1 call))
+                         (nelisp-standalone--name-words public)))
+          (should (= (nth 2 call) (string-bytes public)))
+          (should (eq (nth 5 call) 'b))
+          (should (= (nth 6 call) (string-bytes private)))
+          ;; The descriptor is that of the installed (private) implementation.
+          (should (nelisp-standalone--subr-desc private))
+          (should (equal (nth 8 call) (nelisp-standalone--subr-desc private))))))
     (should (ndc--find 'nl_install_subr (nelisp-standalone--directcall-defuns)))
+    (should (ndc--find 'nl_install_subr_as (nelisp-standalone--directcall-defuns)))
     (should (ndc--find 'nelisp_env_lookup_function_raw_w (nelisp-standalone--directcall-defuns)))))
 
 (ert-deftest w2s-walkers-trace-the-subr-child-like-a-cell ()
@@ -122,19 +164,54 @@
     (should (ndc--contains 'nelisp_env_lookup_function_raw_w f))
     (should-not (ndc--contains 'nelisp_env_lookup_function_w f)))
   (let ((forms (nelisp-standalone--directcall-defuns)))
-    (dolist (name '(nl_directcall_list_words nl_directcall_apply_words))
-      (let ((f (ndc--find name forms)))
+    ;; The WORD entries delegate to the status bodies, which do the lookup.
+    (dolist (pair '((nl_directcall_list_words . nl_directcall_list_words_s)
+                    (nl_directcall_apply_words . nl_directcall_apply_words_s)))
+      (let ((entry (ndc--find (car pair) forms))
+            (f (ndc--find (cdr pair) forms)))
+        (should entry)
+        (should (ndc--contains (cdr pair) entry))
         (should f)
-        (should (ndc--contains 'nelisp_env_lookup_function_raw_w f))
-        (should-not (ndc--contains 'nelisp_env_lookup_function_w f))))))
+        (should (ndc--contains 'nelisp_env_lookup_function_raw_s f))
+        (dolist (def (list entry f))
+          (should-not (ndc--contains 'nelisp_env_lookup_function_w def))
+          (should-not (ndc--contains 'nelisp_env_lookup_function_s def)))))))
 
 (ert-deftest w2s-other-readers-get-the-legacy-list ()
-  (dolist (file '("nelisp-cc-env-lookup-function.el" "nelisp-cc-fx-call-primitives.el"))
-    (with-temp-buffer
-      (insert-file-contents (locate-library file))
-      (should (>= (w2s--count "(= (logand (heap-read-u8 (- w\\(?:0\\)? 6) 0) 63) 20)"
-                              (buffer-string))
-                  1)))))
+  ;; The public lookups answer through the one legacy-form.
+  (require 'nelisp-cc-env-lookup-function)
+  (let ((legacy (nelisp-cc-env-lookup-function--legacy-form 'w)))
+    (dolist (name '(nelisp_env_lookup_function_s
+                    nelisp_env_lookup_function_w
+                    nelisp_env_lookup_function))
+      (should (w2s--has legacy
+                        (ndc--find name (cdr nelisp-cc-env-lookup-function--source))))))
+  ;; Run that form and the site cache's reader on a Subr object and on a cons.
+  (require 'nelisp-cc-fx-call-primitives)
+  (let ((mem (make-hash-table :test #'eql))
+        (public (eval (ndc--host
+                       `(lambda (w) ,(nelisp-cc-env-lookup-function--legacy-form 'w)))
+                      t))
+        (cached (eval (ndc--host
+                       (cons 'lambda
+                             (cddr (ndc--find 'm5_fx_cached_function
+                                              (cdr nelisp-cc-fx-call-primitives--source)))))
+                      t))
+        (cell nil))
+    (puthash 5000 (+ 20 (ash 7 8)) mem)    ; header of the Subr object 5006
+    (puthash 5008 7002 mem)                ; its legacy list
+    (cl-letf (((symbol-function 'ptr-read-u8)
+               (lambda (p i) (logand (gethash (+ p i) mem 0) 255)))
+              ((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) mem)))
+              ((symbol-function 'nelisp_mirror_lookup_entry_owned) (lambda (&rest _) 100))
+              ((symbol-function 'nl_record_slot_word) (lambda (&rest _) cell))
+              ((symbol-function 'm5_fx_word_cons_p) (lambda (&rest _) 1)))
+      (should (= (funcall public 5006) 7002))
+      (should (= (funcall public 7002) 7002))
+      (setq cell 5006)
+      (should (= (funcall cached 8 0) 7002))
+      (setq cell 7002)
+      (should (= (funcall cached 8 0) 7002)))))
 
 (ert-deftest w2s-windows-forms-still-carry-no-data-blob ()
   (dolist (target '(windows-x86_64 macos-aarch64 linux-aarch64))

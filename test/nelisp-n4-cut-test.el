@@ -44,7 +44,8 @@
     calls))
 (ert-deftest n4-cut-explicit-env-seam-arity ()
   (let ((calls (n4-cut-test--check-arity (n4-cut-test--forms))))
-    (should (= (gethash 'wf_bytecode_w_aux_spill calls) 5))
+    ;; 81e01bf26 (bytecode condition-case) added one net spill site.
+    (should (= (gethash 'wf_bytecode_w_aux_spill calls) 6))
     (should (= (gethash 'wf_bytecode_w_aux_unwinds calls) 4))
     (should (= (gethash 'wf_bytecode_w_link_events calls) 3))
     (should (= (gethash 'm5_fx_general_event calls) 1))
@@ -95,7 +96,7 @@
                 (lambda (a d) (setq next (+ next 8)) (puthash next (cons a d) objects) next)))
        (unwind-protect
            (progn
-             (dolist (name '(nl_n4_record nl_n4_cut_capture nl_n4_owner_view
+             (dolist (name '(nl_n4_record nl_n4_cut_capture nl_n4_cut_of_link nl_n4_owner_view
                              nl_n4_cut_rebase_word nl_n4_cut_rebase_view nl_n4_cut_rebase
                              nl_n4_cut_owner nl_n4_cut_prefix nl_n4_view_visible
                              nl_n4_binding_visible wf_bytecode_w_aux_spill
@@ -398,9 +399,26 @@
          (should (= status (funcall finish status env saved-owner 0 123)))
          (should (equal (reverse log) '(retire restore release))))))))
 (ert-deftest n4-cut-n4-field-root-and-scope-structure ()
-  (dolist (name '(nl_n4_push nl_n4_push_words nl_n4_push_words_cold))
+  (dolist (name '(nl_n4_push nl_n4_push_words_cold))
     (should (sst--find (n4-cut-test--definition name)
                       (lambda (x) (equal x '(ptr-write-u64 frame 56 (nl_n4_cut_capture env)))))))
+  ;; 05422368c inlines the capture into the hot push; execute that exact
+  ;; expression and require the same boundary as `nl_n4_cut_capture'.
+  (let ((capture (sst--find (n4-cut-test--definition 'nl_n4_push_words)
+                            (lambda (x) (and (eq (car-safe x) 'ptr-write-u64)
+                                             (equal (cadr x) 'frame)
+                                             (equal (nth 2 x) 56))))))
+    (should capture)
+    (n4-cut-test--model
+     (let ((inline (eval `(lambda (state)
+                              ,(sst--host-form (nth 3 capture)))
+                           t)))
+       (cl-flet ((same () (should (= (funcall inline state)
+                                     (nl_n4_cut_capture env)))))
+         (same)                          ; empty AUX owner
+         (puthash 10096 9 mem) (same)    ; live root-array events
+         (puthash 10096 1 mem) (puthash 10008 40002 mem) (same) ; list tail
+         (puthash 8016 0 mem) (same))))) ; no link
   (should (sst--find (n4-cut-test--definition 'nl_n4_mark_env)
                     (lambda (x) (equal x '(nl_gc_mark_word (heap-read-u64 frame 56))))))
   (should (sst--find (n4-cut-test--definition 'nl_n4_rewrite_env)

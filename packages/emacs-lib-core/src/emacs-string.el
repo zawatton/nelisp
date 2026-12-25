@@ -20,20 +20,6 @@
   (defconst regexp-unmatchable "\\`a\\`"
     "Standard regexp guaranteed not to match any string at all."))
 
-(unless (fboundp 'subregexp-context-p)
-  (defun subregexp-context-p (regexp pos &optional start)
-    "Return non-nil if POS is in a normal subregexp context in REGEXP.
-A subregexp context is one where a sub-regexp can appear.  START, when
-non-nil, is an earlier position known to be in a subregexp context."
-    (condition-case err
-        (progn
-          (string-match (substring regexp (or start 0) pos) "")
-          t)
-      (invalid-regexp
-       (not (member (cadr err) '("Unmatched [ or [^"
-                                 "Unmatched \\{"
-                                 "Trailing backslash")))))))
-
 (require 'emacs-char-table)
 
 (unless (fboundp 'string-empty-p)
@@ -154,21 +140,6 @@ is non-nil, each returned line keeps its trailing newline when present."
   (put 'char-equal 'emacs-stub-bulk nil))
 
 (when (fboundp 'nl-ffi-call)
-  (unless (and (fboundp 'string-width)
-               (not (get 'string-width 'emacs-stub-bulk)))
-    (defun string-width (string)
-      "Return the display width of STRING (sum of per-character widths)."
-      (emacs-string--string-width string))
-    (put 'string-width 'emacs-stub-bulk nil)))
-
-(unless (and (fboundp 'int-to-string)
-             (not (get 'int-to-string 'emacs-stub-bulk)))
-  (defun int-to-string (integer)
-    "Return decimal printed representation of INTEGER."
-    (format "%d" integer))
-  (put 'int-to-string 'emacs-stub-bulk nil))
-
-(when (fboundp 'nl-ffi-call)
   (unless (and (fboundp 'assoc-string)
                (not (get 'assoc-string 'emacs-stub-bulk)))
     (defun emacs-string--assoc-string-key (value)
@@ -202,41 +173,6 @@ CASE-FOLD non-nil compares via `downcase'."
 (unless (fboundp 'string-lessp) (defun string-lessp (a b) (string< a b)))
 (unless (fboundp 'string-greaterp) (defun string-greaterp (a b) (string< b a)))
 (unless (fboundp 'string>) (defun string> (a b) (string< b a)))
-(unless (fboundp 'compare-strings)
-  (defun compare-strings (string1 start1 end1 string2 start2 end2
-                                  &optional ignore-case)
-    "Compare the selected parts of STRING1 and STRING2.
-Return t when they are equal.  Otherwise return a signed one-based mismatch
-position: positive when STRING1's part sorts after STRING2's part, negative
-when it sorts before it.  IGNORE-CASE non-nil compares folded strings."
-    (let ((part1 (substring string1 (or start1 0) end1))
-          (part2 (substring string2 (or start2 0) end2)))
-      (when ignore-case
-        (setq part1 (downcase part1)
-              part2 (downcase part2)))
-      (let ((i 0)
-            (len1 (length part1))
-            (len2 (length part2))
-            result)
-        (while (and (not result) (< i len1) (< i len2))
-          (let ((char1 (aref part1 i))
-                (char2 (aref part2 i)))
-            (cond
-             ((< char1 char2) (setq result (- (1+ i))))
-             ((> char1 char2) (setq result (1+ i)))))
-          (setq i (1+ i)))
-        (or result
-            (cond
-             ((< len1 len2) (- (1+ i)))
-             ((> len1 len2) (1+ i))
-             (t t)))))))
-(when (fboundp 'nl-ffi-call)
-  (unless (and (fboundp 'substring-no-properties) (not (fboundp 'nelisp--repr)))
-    (defun substring-no-properties (s &optional from to)
-      "Copy the selected part of S, removing all text properties."
-      (let ((copy (substring s (or from 0) (or to (length s)))))
-	(set-text-properties 0 (length copy) nil copy)
-	copy))))
 (unless (fboundp 'truncate-string-to-width)
   (defun truncate-string-to-width (str width &rest _)
     (if (<= (length str) width) str (substring str 0 (max 0 width)))))
@@ -344,15 +280,6 @@ TAB resolves to `tab-width' (matching host `char-width')."
             i (1+ i)))
     w))
 
-(when (fboundp 'nl-ffi-call)
-  (unless (and (fboundp 'char-width) (not (get 'char-width 'emacs-stub-bulk)))
-    (defun char-width (char)
-      "Return the column width of CHAR (default policy, ASCII + rough EAW)."
-      (unless (characterp char)
-	(signal 'wrong-type-argument (list 'characterp char)))
-      (emacs-string--char-width char))
-    (put 'char-width 'emacs-stub-bulk nil)))
-
 ;;;; --- character.c: unibyte-char-to-multibyte / multibyte-char-to-unibyte
 ;; Real Emacs C primitives (character.c), void anywhere in src/ (T52, load
 ;; matrix hit `(void-function unibyte-char-to-multibyte)' for 10 features:
@@ -375,17 +302,6 @@ TAB resolves to `tab-width' (matching host `char-width')."
   "Base added to a raw byte 128..255 to form its \"eight-bit\" character.
 Matches Emacs's `RAW_BYTE_CHAR_BASE' (character.h): the eight-bit range is
 this base plus BYTE, i.e. #x3FFF80..#x3FFFFF for BYTE in 128..255.")
-
-(unless (fboundp 'unibyte-char-to-multibyte)
-  (defun unibyte-char-to-multibyte (ch)
-    "Convert the byte CH to multibyte character."
-    (unless (characterp ch)
-      (signal 'wrong-type-argument (list 'characterp ch)))
-    (when (>= ch #x100)
-      (error "Not a unibyte character: %d" ch))
-    (if (< ch 128)
-        ch
-      (+ ch emacs-string--raw-byte-char-base))))
 
 (unless (fboundp 'multibyte-char-to-unibyte)
   (defun multibyte-char-to-unibyte (ch)
@@ -426,65 +342,9 @@ space character, and leading/trailing whitespace is removed."
 
 ;;;; --- Doc 16 breadth round 11: string comparison / conversion ---------
 ;; string-distance / string-version-lessp / string-collate-lessp /
-;; string-collate-equalp / string-to-vector were void.  All gated on
+;; string-collate-equalp were void.  All gated on
 ;; `unless (fboundp ...)'.  collate-* fall back to byte order (no locale
 ;; collation in the standalone runtime).
-
-(unless (fboundp 'string-distance)
-  (defun string-distance (string1 string2 &optional _bytecompare)
-    "Return the Levenshtein edit distance between STRING1 and STRING2.
-Characters are compared by code point (the BYTECOMPARE argument, which
-would switch to a byte-wise comparison, is ignored)."
-    (let* ((l1 (length string1))
-           (l2 (length string2))
-           (col (make-vector (1+ l2) 0))
-           (prev 0)
-           (cur 0))
-      (dotimes (j (1+ l2)) (aset col j j))
-      (dotimes (i l1)
-        (setq prev (aref col 0))
-        (aset col 0 (1+ i))
-        (dotimes (j l2)
-          (setq cur (aref col (1+ j)))
-          (aset col (1+ j)
-                (min (1+ (aref col (1+ j)))
-                     (1+ (aref col j))
-                     (+ prev (if (= (aref string1 i) (aref string2 j)) 0 1))))
-          (setq prev cur)))
-      (aref col l2))))
-
-(unless (fboundp 'string-version-lessp)
-  (defun string-version-lessp (string1 string2)
-    "Return non-nil if STRING1 is less than STRING2 in version order.
-Runs of digits are compared by numeric value, so e.g. \"foo2\" sorts
-before \"foo10\".  (Very long digit runs are compared via
-`string-to-number' and so lose precision beyond the float range.)"
-    (let ((i 0) (j 0)
-          (n1 (length string1)) (n2 (length string2))
-          (result nil) (done nil))
-      (while (not done)
-        (cond
-         ((and (>= i n1) (>= j n2)) (setq done t result nil))
-         ((>= i n1) (setq done t result t))
-         ((>= j n2) (setq done t result nil))
-         (t
-          (let* ((c1 (aref string1 i)) (c2 (aref string2 j))
-                 (d1 (and (>= c1 ?0) (<= c1 ?9)))
-                 (d2 (and (>= c2 ?0) (<= c2 ?9))))
-            (if (and d1 d2)
-                (let ((si i) (sj j))
-                  (while (and (< i n1) (>= (aref string1 i) ?0) (<= (aref string1 i) ?9))
-                    (setq i (1+ i)))
-                  (while (and (< j n2) (>= (aref string2 j) ?0) (<= (aref string2 j) ?9))
-                    (setq j (1+ j)))
-                  (let ((v1 (string-to-number (substring string1 si i)))
-                        (v2 (string-to-number (substring string2 sj j))))
-                    (cond ((< v1 v2) (setq done t result t))
-                          ((> v1 v2) (setq done t result nil)))))
-              (cond ((< c1 c2) (setq done t result t))
-                    ((> c1 c2) (setq done t result nil))
-                    (t (setq i (1+ i) j (1+ j)))))))))
-      result)))
 
 (unless (fboundp 'string-collate-lessp)
   (defun string-collate-lessp (s1 s2 &optional _locale ignore-case)
@@ -502,49 +362,6 @@ Falls back to `string-equal'; IGNORE-CASE folds with `downcase'."
     (if ignore-case
         (string-equal (downcase s1) (downcase s2))
       (string-equal s1 s2))))
-
-(unless (fboundp 'string-to-vector)
-  (defun string-to-vector (string)
-    "Return a vector of the characters in STRING."
-    (vconcat string)))
-
-;;;; --- Doc 16 breadth round 12: subr.el string utilities (were void) ---
-;; subst-char-in-string / combine-and-quote-strings / split-string-and-unquote
-;; were void.  subst-char-in-string routes through `string-replace' because
-;; the standalone runtime's `aset' does not mutate strings (only vectors).
-
-(unless (fboundp 'subst-char-in-string)
-  (defun subst-char-in-string (fromchar tochar string &optional _inplace)
-    "Return a copy of STRING with each FROMCHAR replaced by TOCHAR.
-The INPLACE argument is ignored (the runtime cannot mutate strings)."
-    (string-replace (string fromchar) (string tochar) string)))
-
-(unless (fboundp 'combine-and-quote-strings)
-  (defun combine-and-quote-strings (strings &optional separator)
-    "Concatenate STRINGS, quoting any that contain SEPARATOR (default \" \").
-Inverse of `split-string-and-unquote'."
-    (let* ((sep (or separator " "))
-           (re (concat "[\\\"]" "\\|" (regexp-quote sep))))
-      (mapconcat
-       (lambda (str)
-         (if (string-match re str)
-             (concat "\"" (replace-regexp-in-string "[\\\"]" "\\\\\\&" str) "\"")
-           str))
-       strings sep))))
-
-(unless (fboundp 'split-string-and-unquote)
-  (defun split-string-and-unquote (string &optional separator)
-    "Split STRING on SEPARATOR (default \"\\\\s-+\"), unquoting Lisp-quoted parts.
-Inverse of `combine-and-quote-strings'."
-    (let ((sep (or separator "\\s-+"))
-          (i (string-search "\"" string)))
-      (if (null i)
-          (split-string string sep t)
-        (append (unless (eq i 0) (split-string (substring string 0 i) sep t))
-                (let ((rfs (read-from-string string i)))
-                  (cons (car rfs)
-                        (split-string-and-unquote (substring string (cdr rfs))
-                                                  sep))))))))
 
 (when (fboundp 'nl-ffi-call)
   (unless (and (fboundp 'propertize) (not (get 'propertize 'emacs-stub-bulk)))

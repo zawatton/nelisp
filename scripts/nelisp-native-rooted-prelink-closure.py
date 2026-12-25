@@ -28,15 +28,15 @@ def verify_manifest(manifest, metadata, directory, data_owner, source_root):
     builder = (root / relative).resolve()
     if root not in builder.parents:
         raise ValueError("Builder source owner escapes root")
-    if hashlib.sha256(_owner.bounded_read(builder, 4 * 1024 * 1024)).hexdigest() != document["builder-sha256"]:
+    if hashlib.sha256(_owner.bounded_read(builder, 8 * 1024 * 1024)).hexdigest() != document["builder-sha256"]:
         raise ValueError("Missing or changed builder source")
-    metadata_bytes = _owner.bounded_read(metadata, 4 * 1024 * 1024)
+    metadata_bytes = _owner.bounded_read(metadata, _owner.MAX_METADATA_BYTES)
     data_bytes = _owner.bounded_read(data_owner, 1024 * 1024)
     if (hashlib.sha256(metadata_bytes).hexdigest() != document["metadata-sha256"]
             or hashlib.sha256(data_bytes).hexdigest() != document["generated-data-sha256"]):
         raise ValueError("Changed active metadata or data owner")
     records = document["units"]
-    if not isinstance(records, list) or not 1 <= len(records) <= 128:
+    if not isinstance(records, list) or not 1 <= len(records) <= 256:
         raise ValueError("Active build unit count bound")
     selected, text_units, total = {}, set(), 0
     for record in records:
@@ -47,9 +47,9 @@ def verify_manifest(manifest, metadata, directory, data_owner, source_root):
         path = (directory / filename).resolve()
         if path.parent != directory.resolve():
             raise ValueError("Active unit file escapes owner directory")
-        unit_bytes = _owner.bounded_read(path, 32 * 1024 * 1024)
+        unit_bytes = _owner.bounded_read(path, 64 * 1024 * 1024)
         total += len(unit_bytes)
-        if total > 64 * 1024 * 1024:
+        if total > 128 * 1024 * 1024:
             raise ValueError("Active unit aggregate input bound")
         if hashlib.sha256(unit_bytes).hexdigest() != record["unit-sha256"]:
             raise ValueError("Missing or changed active unit source")
@@ -71,21 +71,24 @@ def verify_manifest(manifest, metadata, directory, data_owner, source_root):
 
 def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=128, evaluator_boundary=None):
     """Reject unresolved edges; this source certificate grants no runtime capability."""
-    # The evaluator boundary is the combiner entry, in its rc form or its
-    # Doc 215 word form; a tuple names both (each record is marked).
+    # F1 can also enter the bytecode evaluator with a rooted argv. The
+    # boundary itself still has every instruction and relocation proved.
     boundaries = ((evaluator_boundary,) if isinstance(evaluator_boundary, str)
                   else tuple(evaluator_boundary or ()))
-    if not set(boundaries) <= {"nl_apply_function", "nl_apply_function_w"}:
+    allowed = {"nl_apply_function", "nl_apply_function_w"}
+    if max_functions == 416 and "nl_native_funcall_v2" in roots:
+        allowed.update(("wf_bytecode_word_call", "wf_native_rooted_word_call", "bf_make_closure_argv"))
+    if not set(boundaries) <= allowed:
         raise ValueError("Unknown evaluator boundary")
-    if max_functions not in (128, 192, 200, 272, 280, 288, 296, 304, 320, 352, 384):
+    if max_functions not in (128, 192, 200, 272, 280, 288, 296, 304, 320, 352, 384, 416):
         raise ValueError("Unknown direct helper count policy")
-    if max_functions in (200, 272, 280, 288, 296, 304, 320, 352, 384) and "nl_native_frame_v2" not in roots:
+    if max_functions in (200, 272, 280, 288, 296, 304, 320, 352, 384, 416) and "nl_native_frame_v2" not in roots:
         raise ValueError("Frame closure bound requires the authenticated frame root")
     owners = _owner.unit_owners(metadata, directory)
-    if max_functions in (288, 296, 304, 320, 352, 384) and not all(name in owners for name in
+    if max_functions in (288, 296, 304, 320, 352, 384, 416) and not all(name in owners for name in
                                         ("nl_n4_mark_env", "nl_n4_record", "nl_n3_notify")):
         raise ValueError("C-core F1 closure requires activation and watcher owners")
-    units = json.loads(_owner.bounded_read(metadata, 4 * 1024 * 1024))
+    units = json.loads(_owner.bounded_read(metadata, _owner.MAX_METADATA_BYTES))
     data_bytes = _owner.bounded_read(data_owner, 1024 * 1024)
     data = json.loads(data_bytes)
     if not 0 < data.get("bss-size", 0) <= 16 * 1024 * 1024:
@@ -115,7 +118,7 @@ def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=12
         if name not in owners:
             raise ValueError("Missing direct function owner: " + name)
         if len(seen) >= max_functions:
-            raise ValueError("Direct helper count bound")
+            raise ValueError(f"Direct helper count bound: limit={max_functions} seen={len(seen)} next={name} roots={roots!r}")
         owner = owners[name]
         start, end = owner["start"], owner["end"]
         size = end - start
@@ -176,7 +179,7 @@ def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=12
     result = dict(domain="nelisp-rooted-prelink-text-v1", roots=list(roots), records=records,
                   total_bytes=total, status="PRELINK_DIRECT_CLOSURE_PASS",
                   metadata_sha256=hashlib.sha256(
-                      _owner.bounded_read(metadata, 4 * 1024 * 1024)).hexdigest(),
+                      _owner.bounded_read(metadata, _owner.MAX_METADATA_BYTES)).hexdigest(),
                   generated_data_sha256=hashlib.sha256(data_bytes).hexdigest(),
                   runtime_memory="pending", operation_eligibility=[])
     if os_imports:

@@ -29,7 +29,8 @@
   "Two strings are compared before the per-call work stack is allocated."
   (let* ((b (nelisp-ht-fastpath-test--defun "wf_key_eq_depth"))
          (fast (string-match "(m5_streq ka kb)" b))
-         (alloc (string-match "(alloc-bytes (\\* limit 16) 8)" b)))
+         ;; 8a9b2a560 reuses a scratch area for the work stack.
+         (alloc (string-match "(frame-alloc-or-heap 1600)" b)))
     (should fast)
     (should alloc)
     (should (< fast alloc))
@@ -41,7 +42,7 @@
   (let ((b (nelisp-ht-fastpath-test--defun "m5_streq_bytes")))
     (should (string-match-p "(pa (nl_bi_strptr a))" b))
     (should (string-match-p "(pb (nl_bi_strptr b))" b))
-    (should (string-match-p "heap-read-u64 pa i" b))
+    (should (string-match-p "ptr-read-u64 pa i" b)) ; 2f71b5f39
     (should-not (string-match-p "m5_byte_at" b))
     (should-not (string-match-p "(m5_streq_bytes " (substring b 10)))
     (should-not (string-match-p "alloc-bytes" b))))
@@ -49,7 +50,13 @@
 (ert-deftest nelisp-ht-fastpath-streq-keeps-length-checks ()
   "Character count and byte length are still compared; strlen derived once."
   (let ((b (nelisp-ht-fastpath-test--defun "m5_streq")))
-    (should (string-match-p "(= (m5_length a) (m5_length b))" b))
+    ;; A unibyte string's character count is its byte length N; otherwise
+    ;; the count is still read with `m5_length'.
+    (dolist (s '("a" "b"))
+      (should (string-match-p
+               (regexp-quote (format "(if (= (m5_unibyte_tag_p (sexp-tag %s)) 1) n (m5_length %s))" s s))
+               b)))
+    (should (string-match-p "(= (if (= (m5_unibyte_tag_p (sexp-tag a))" b))
     (should (string-match-p "(= n (m5_strlen b))" b))
     (should (= 2 (1- (length (split-string b "(m5_strlen " nil)))))))
 

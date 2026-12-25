@@ -224,7 +224,7 @@ def discover_declarations(root):
         snapshots.append({"path": path.relative_to(root).as_posix(), "text": path.read_text(encoding="utf-8")})
     declarations = {}
     try:
-        plan = lisp_plan(snapshots, test_symbols=True, timeout=10) if snapshots else []
+        plan = lisp_plan(snapshots, test_symbols=True, timeout=30, standalone=True) if snapshots else []
     except subprocess.TimeoutExpired as error:
         raise ValueError("test discovery timed out") from error
     for item in plan:
@@ -632,8 +632,10 @@ def native_build_cache():
     return base / hashlib.sha256(os.fsencode(ROOT)).hexdigest()
 
 
-def build(release=False, profiling=False, debugging=False):
-    """Link an embedded-reader executable without executing application code."""
+def build(release=False, profiling=False, debugging=False, legacy_link=False,
+          build_target="linux-x86_64", subsystem=None, icon=None):
+    """Package an embedded-reader executable without executing application code."""
+    from nelisp_project_payload import WINDOWS, is_linux_executable, pack, runtime_path, verified_runtime
     root, manifest, source = project_manifest()
     inputs, locked = application_inputs(root, manifest, source)
     content = b"\n".join(data for _, data in inputs)
@@ -643,14 +645,16 @@ def build(release=False, profiling=False, debugging=False):
     debug_digest = ""
     if debugging:
         from nelisp_project_debug import make_map, digest
-        plan = lisp_plan([{"path": path, "text": data.decode("utf-8")} for path, data in inputs], symbols=True)
+        plan = lisp_plan([{"path": path, "text": data.decode("utf-8")} for path, data in inputs], symbols=True, standalone=not legacy_link)
         debug_map = make_map(inputs, plan, manifest["application"]["entry"])
         debug_digest = digest(debug_map)
+    windows = build_target == WINDOWS
+    if legacy_link and windows:
+        raise ValueError("--legacy-link supports only Linux x86-64")
+    if not windows and (subsystem or icon):
+        raise ValueError("--subsystem and --icon require --target windows-x86_64")
     if sys.platform != "linux" or platform.machine() != "x86_64":
-        raise ValueError("project executable builds currently require Linux x86_64")
-    emacs = shutil.which(os.environ.get("EMACS", "emacs"))
-    if not emacs:
-        raise ValueError("build requires host Emacs; set EMACS or install the build prerequisites")
+        raise ValueError("project executable builds currently require a Linux x86-64 host")
     target = root / "target"
     if profile != "dev":
         target = target / profile
@@ -658,45 +662,67 @@ def build(release=False, profiling=False, debugging=False):
         raise ValueError("target directory must resolve inside the project")
     target.mkdir(parents=True, exist_ok=True)
     name = manifest["package"]["name"]
-    output = target / name
-    log = target / f"{name}.build.log"
+    filename = name + ".exe" if windows else name
+    output = target / filename
+    log = target / f"{filename}.build.log"
     with tempfile.TemporaryDirectory(prefix=".build-", dir=target) as temporary:
         stage = Path(temporary)
         snapshot = stage / "source.el"
         snapshot.write_bytes(content)
-        candidate = stage / name
-        cache = native_build_cache()
-        env = dict(os.environ, NELISP_STANDALONE_TARGET="linux-x86_64",
-                   NELISP_PROJECT_SOURCE=str(snapshot),
+        candidate = stage / filename
+        env = dict(os.environ, NELISP_PROJECT_SOURCE=str(snapshot),
                    NELISP_PROJECT_ENTRY=manifest["application"]["entry"],
-                   NELISP_PROJECT_PROFILE=profile,
-                   NELISP_PROJECT_DEBUG_SHA256=debug_digest,
-                   NELISP_PROJECT_BUILD_CACHE=str(cache) if cache is not None else "",
-                   NELISP_PROJECT_OUTPUT=str(candidate),
-                   # Generating the reader driver writes its native-startup
-                   # companion next to the reader output path; point that at
-                   # the candidate so a project build never rewrites the
-                   # companion of the repository's own target/nelisp.
-                   NELISP_STANDALONE_READER_OUTPUT=str(candidate))
-        command = [emacs, "-Q", "--batch", "-L", "lisp", "-L", "src", "-L", "scripts",
-                   "--eval", "(setq load-prefer-newer t)", "-l", "nelisp-project-build",
-                   "-f", "nelisp-project-build-main"]
+                   NELISP_PROJECT_PROFILE=profile)
+        if legacy_link:
+            cache = native_build_cache()
+            env.update(NELISP_STANDALONE_TARGET="linux-x86_64",
+                       NELISP_PROJECT_DEBUG_SHA256=debug_digest,
+                       NELISP_PROJECT_BUILD_CACHE=str(cache) if cache is not None else "",
+                       NELISP_PROJECT_OUTPUT=str(candidate),
+                       # Keep the legacy build's startup companion in staging.
+                       NELISP_STANDALONE_READER_OUTPUT=str(candidate))
+            emacs = shutil.which(os.environ.get("EMACS", "emacs"))
+            if not emacs:
+                raise ValueError("--legacy-link requires GNU Emacs; set EMACS or install the build prerequisites")
+            command = [emacs, "-Q", "--batch", "-L", "lisp", "-L", "src", "-L", "scripts",
+                       "--eval", "(setq load-prefer-newer t)", "-l", "nelisp-project-build",
+                       "-f", "nelisp-project-build-main"]
+        else:
+            runtime = verified_runtime(runtime_path(ROOT, release, build_target))
+            if windows:
+                from nelisp_project_pe import windows_metadata
+                runtime = windows_metadata(runtime, subsystem or "console", name,
+                                           manifest["package"]["version"],
+                                           icon.read_bytes() if icon else None)
+            elif not is_linux_executable(runtime):
+                raise ValueError("application runtime is not an x86-64 ELF executable")
+            payload = stage / "payload"
+            env["NELISP_PROJECT_PAYLOAD"] = str(payload)
+            command = [str(runtime_binary()), "--no-runtime-dump", "--batch",
+                       "-L", str(ROOT / "lisp"), "--load", str(ROOT / "scripts/nelisp-project-source.el"),
+                       "-f", "nelisp-project-source-main"]
         print(f"Building {name}; log: {log}", file=sys.stderr, flush=True)
         with log.open("w", encoding="utf-8") as stream:
             result = subprocess.run(command, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT)
+            if result.returncode == 0 and not legacy_link:
+                stream.write("Packaged a verified application runtime; 0 runtime units recompiled\n")
         if result.returncode:
             print(log.read_text(encoding="utf-8", errors="replace")[-4000:], file=sys.stderr)
             raise ValueError(f"build failed; previous executable preserved (see {log})")
+        if not legacy_link:
+            candidate.write_bytes(pack(runtime, payload.read_bytes(), debug_digest))
+            candidate.chmod(0o755)
         binary = candidate.read_bytes()
-        if binary[:7] != b"\x7fELF\x02\x01\x01" or binary[16:20] != b"\x02\x00\x3e\x00":
+        if not windows and not is_linux_executable(binary):
             raise ValueError("builder did not produce a Linux x86_64 ELF executable")
         metadata = {
-            "format": "nelisp-project-build-v1", "target": "linux-x86_64",
+            "format": "nelisp-project-build-v1", "target": build_target,
             "execution": "embedded-reader", "application_aot": False,
+            "packaging": "legacy-link" if legacy_link else "payload-v1",
             "profile": profile,
             "profiling": "function-cell-inclusive-realtime-us" if profiling else None,
             "debug_map_sha256": debug_digest or None,
-            "native_symbols": "entry-only" if release else "all",
+            "native_symbols": "none" if windows else "entry-only" if release else "all",
             "source": manifest["application"]["source"],
             "entry": manifest["application"]["entry"],
             "source_sha256": hashlib.sha256(original).hexdigest(),
@@ -710,9 +736,9 @@ def build(release=False, profiling=False, debugging=False):
             from nelisp_project_debug import canonical, envelope
             (stage / "debug.json").write_bytes(canonical(envelope(debug_map, binary)) + b"\n")
         os.replace(candidate, output)
-        os.replace(record, target / f"{name}.build.json")
+        os.replace(record, target / f"{filename}.build.json")
         if debugging:
-            os.replace(stage / "debug.json", target / f"{name}.debug.json")
+            os.replace(stage / "debug.json", target / f"{filename}.debug.json")
     print(f"Built {output} (embedded-reader executable)")
     return 0
 
@@ -722,6 +748,8 @@ def debug_info(binary, symbol, as_json):
     if binary is None:
         root, manifest, _ = project_manifest(require_source=False)
         binary = root / "target/debug" / manifest["package"]["name"]
+        if not binary.is_file() and binary.with_suffix(".exe").is_file():
+            binary = binary.with_suffix(".exe")
     report = inspect(binary, symbol)
     if as_json:
         print(json.dumps(report, ensure_ascii=False))
@@ -733,11 +761,18 @@ def debug_info(binary, symbol, as_json):
     return 0
 
 
-def lisp_plan(request, validate_only=False, diagnostics=False, symbols=False, timeout=None, completions=False, lookup=False, test_symbols=False, references=False, rename=False, signature=False, occurrences=False):
-    """Validate/indent snapshots as data in a clean host process."""
-    emacs = shutil.which(os.environ.get("EMACS", "emacs"))
-    if not emacs:
-        raise ValueError("Lisp syntax validation/formatting requires host Emacs; set EMACS")
+def lisp_plan(request, validate_only=False, diagnostics=False, symbols=False, timeout=None, completions=False, lookup=False, test_symbols=False, references=False, rename=False, signature=False, occurrences=False, standalone=False):
+    """Validate or indent snapshots as data in a clean Lisp process."""
+    if standalone:
+        command = [str(runtime_binary()), "--no-runtime-dump", "--batch", "-L", str(ROOT / "lisp"),
+                   "--load", str(ROOT / "scripts/nelisp-project-format.el")]
+    else:
+        emacs = shutil.which(os.environ.get("EMACS", "emacs"))
+        if not emacs:
+            raise ValueError("Lisp syntax validation/formatting requires host Emacs; set EMACS")
+        command = [emacs, "-Q", "--batch", "-L", str(ROOT / "lisp"),
+                   "--eval", "(setq load-prefer-newer t)",
+                   "-l", str(ROOT / "scripts/nelisp-project-format.el")]
     with tempfile.TemporaryDirectory(prefix="nelisp-format-") as temporary:
         input_file = Path(temporary) / "input.json"
         input_file.write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
@@ -773,10 +808,7 @@ def lisp_plan(request, validate_only=False, diagnostics=False, symbols=False, ti
         if test_symbols:
             env["NELISP_FORMAT_TESTS"] = "1"
         result = subprocess.run(
-            [emacs, "-Q", "--batch", "-L", str(ROOT / "lisp"),
-             "--eval", "(setq load-prefer-newer t)",
-             "-l", str(ROOT / "scripts" / "nelisp-project-format.el"),
-             "-f", "nelisp-project-format-main"], capture_output=True, text=True,
+            [*command, "-f", "nelisp-project-format-main"], capture_output=True, text=True,
             env=env, timeout=timeout,
         )
     if result.returncode:
@@ -811,7 +843,7 @@ def check_project(as_json):
     root, _, source = project_manifest()
     snapshots = project_snapshots(root, source)
     result = lisp_plan([{"path": str(path), "text": content.decode("utf-8")}
-                        for path, content in snapshots.items()], diagnostics=True)
+                        for path, content in snapshots.items()], diagnostics=True, standalone=True)
     for diagnostic in result["diagnostics"]:
         path = Path(diagnostic["path"])
         if path not in snapshots:
@@ -869,9 +901,11 @@ def clean_project():
         raise ValueError("debug output must resolve inside the project")
     name = manifest["package"]["name"]
     for directory in (target, release, profiled, debug):
-        filenames = (name, f"{name}.build.json", f"{name}.build.log")
+        filenames = tuple(filename + suffix
+                          for filename in (name, name + ".exe")
+                          for suffix in ("", ".build.json", ".build.log"))
         if directory == debug:
-            filenames += (f"{name}.debug.json",)
+            filenames += (f"{name}.debug.json", f"{name}.exe.debug.json")
         for filename in filenames:
             path = directory / filename
             if path.exists() or path.is_symlink():
@@ -1039,11 +1073,15 @@ def main():
     selection = tester.add_mutually_exclusive_group()
     selection.add_argument("--filter", help="literal, case-sensitive substring of test names")
     selection.add_argument("--exact", action="append", help="complete test name; repeat to select a batch in registration order")
-    selection.add_argument("--list", action="store_true", help="list saved top-level test declarations without execution (host Emacs)")
+    selection.add_argument("--list", action="store_true", help="list saved top-level test declarations without execution")
     tester.add_argument("--json", action="store_true", help="emit one result report, including captured output")
     tester.add_argument("--jobs", type=int, default=1, metavar="N",
                         help="shard the statically discovered test list across N isolated processes (default 1)")
-    builder = commands.add_parser("build", help="build a single embedded-reader ELF (Linux x86_64)")
+    builder = commands.add_parser("build", help="build a single application executable")
+    builder.add_argument("--target", choices=("linux-x86_64", "windows-x86_64"), default="linux-x86_64")
+    builder.add_argument("--subsystem", choices=("console", "gui"), help="Windows subsystem (default console)")
+    builder.add_argument("--icon", type=Path, help="Windows application icon (.ico)")
+    builder.add_argument("--legacy-link", action="store_true", help="relink the runtime using GNU Emacs")
     mode = builder.add_mutually_exclusive_group()
     mode.add_argument("--release", action="store_true",
                       help="omit non-entry native symbols; write target/release/NAME")
@@ -1110,7 +1148,8 @@ def main():
                     print(f"{result['name']} {result['version']}")
             return 0
         if args.command == "build":
-            return build(args.release, args.profile, args.debug)
+            return build(args.release, args.profile, args.debug, args.legacy_link,
+                         args.target, args.subsystem, args.icon)
         if args.command == "debug-info":
             return debug_info(args.binary, args.symbol, args.json)
         if args.command == "bench":

@@ -18,6 +18,7 @@
 (require 'nelisp-bytecode-native-rooted-cfg-contract)
 (require 'nelisp-bytecode-native-rooted-cfg-safe-contract)
 (require 'nelisp-runtime-reload-abi)
+(require 'nelisp-native-value-abi)
 (require 'nelisp-native-template)
 
 (defvar nelisp-bytecode-runtime-dialect-id)
@@ -58,7 +59,7 @@
     nelisp-bytecode-native-arithmetic-lowering nelisp-native-optimization-guard-v1
     nelisp-bytecode-native-guarded-lowering nelisp-bytecode-native-call1-layout
     nelisp-runtime-reload-abi nelisp-asm-x86_64 nelisp-asm-arm64
-    nelisp-elf-write nelisp-sexp-layout
+    nelisp-elf-write nelisp-sexp-layout nelisp-native-value-abi
     ;; These compile-path dependencies also affect the generated artifact.
     nelisp-hash-custom nelisp-bytecode-native-switch nelisp-bytecode-cleanup nelisp-native-frame-v2 nelisp-native-funcall-v2 nelisp-bytecode-native-rooted-cfg-constructor-contract))
 (defvar nelisp-native-cache--build-source-identity nil
@@ -121,10 +122,25 @@ A missing source disables caching rather than creating an incomplete key."
             (error (setq nelisp-native-cache--disabled-reason err) nil))))
   nelisp-native-cache--compiler-revision)
 
+(defconst nelisp-native-cache--compiler-flag-symbols
+  '(nelisp-aot-compiler-fixnum-loops nelisp-aot-compiler-fixnum-loop-budget
+    nelisp-aot-compiler-fixnum-loop-quit-poll
+    nelisp-aot-compiler-lisp-inline-incdec nelisp-aot-compiler-buffer-leaves)
+  "Dynamic compiler switches that change the code generated for one source.")
+
+(defun nelisp-native-cache--compiler-flags ()
+  "Return the current values of the compiler switches, for the cache key.
+A flag that is not defined (its module is not loaded) reads as `unbound'.
+Without this an A/B run could be served the other setting's artifact."
+  (mapcar (lambda (sym) (cons sym (if (boundp sym) (symbol-value sym) 'unbound)))
+          nelisp-native-cache--compiler-flag-symbols))
+
 (defun nelisp-native-cache--abi-components ()
   "Return every runtime ABI component required by the cache protocol."
   (append
    (list (nelisp-native-load-running-binary-sha256)
+         nelisp-value-layout-version
+         (nelisp-native-cache--compiler-flags)
         (nelisp-native-load--raw-v2-contract-hash)
         nelisp-bytecode-native-rooted-cfg-contract-version
         nelisp-bytecode-native-rooted-cfg-contract-shared-version

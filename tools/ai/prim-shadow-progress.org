@@ -101,7 +101,6 @@ cmd: python3 tools/ai/prim-shadow-check.py shadow-smoke
 #+NOTE: Inventory justification per name: nelisp-cc-sort--source The build generator links the sort lane source constant through its existing explicitly requested native-sort exception.
 #+NOTE: Inventory justification per name: nelisp-cc-string-compare--source The build generator links the existing string comparison compiler source constant as the unit input.
 #+NOTE: Inventory justification per name: nlre--last-buffer The prelude regexp bridge retains the regexp provider buffer identity for the existing per-buffer matching protocol.
-#+NOTE: Inventory justification per name: nlre--looking-back The prelude looking-back bridge dispatches to the existing regexp provider implementation.
 ** S5.1 Every inventory increase is removed or individually justified
 cmd: python3 tools/ai/prim-shadow-check.py inventory
 ** S5.2 Plain reference Ir does not regress and all three alias ratios are no worse than prim-alias

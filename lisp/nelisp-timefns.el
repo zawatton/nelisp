@@ -47,7 +47,7 @@
 (defmacro nelisp--tf-abs (x)
   `(let ((tf-x ,x)) (if (< tf-x 0) (- tf-x) tf-x)))
 
-;;;; ---- big-integer helpers (native bignum division stops at 2^31) -------
+;;;; ---- integer helpers -------------------------------------------------
 (defun nelisp--tf-bitlen (a)
   (let ((k 0))
     (while (> a 0) (setq a (ash a -30) k (+ k 30)))
@@ -55,18 +55,10 @@
 
 (defun nelisp--tf-fdiv (n d)
   "floor (N / D) for integer N and positive integer D, any size."
-  (cond
-   ((and (nelisp--tf-fix n) (nelisp--tf-fix d)) (nelisp--tf-fl n d))
-   ((nelisp--tf-fix n) (if (< n 0) -1 0))
-   ((<= d 2147483648) (floor n d))
-   ;; D a power of two (float timestamps): an arithmetic shift is the floor.
-   ((= (logand d (1- d)) 0) (ash n (- 1 (nelisp--tf-ilen d))))
-   (t (let* ((neg (< n 0)) (a (abs n)) (q 0) (r 0) (i (nelisp--tf-bitlen a)))
-        (while (> i 0)
-          (setq i (1- i))
-          (setq r (+ r r (logand (ash a (- i)) 1)) q (+ q q))
-          (when (>= r d) (setq r (- r d) q (1+ q))))
-        (if neg (if (= r 0) (- q) (- (1+ q))) q)))))
+  (if (< n 0)
+      ;; Shift by one before truncating so exact multiples round correctly.
+      (1- (/ (1+ n) d))
+    (/ n d)))
 
 (defun nelisp--tf-fmod (n d)
   (if (and (nelisp--tf-fix n) (nelisp--tf-fix d)) (nelisp--tf-md n d)
@@ -171,7 +163,9 @@
   (and (integerp hz) (> hz 0) (<= hz 1000000000000) (= (% 1000000000000 hz) 0)))
 
 (defun nelisp--tf-list4 (ticks hz)
-  (let* ((q (nelisp--tf-muldiv ticks 1000000000000 hz))
+  (let* ((q (if (= hz 1000000000000)
+                ticks
+              (nelisp--tf-muldiv ticks 1000000000000 hz)))
          (rest (nelisp--tf-fdiv q 1000000000000))
          (full (- q (* rest 1000000000000))))
     (list (if (nelisp--tf-fix rest) (nelisp--tf-fl rest 65536) (floor rest 65536)) (if (nelisp--tf-fix rest) (nelisp--tf-md rest 65536) (mod rest 65536)) (/ full 1000000) (% full 1000000))))
@@ -321,9 +315,9 @@
 
 (defvar nelisp--tf-zone-cache (make-hash-table :test 'equal))
 (defvar nelisp--tf-utc-zone (vector 0 (list 0 nil "GMT")))
-(defvar nelisp--tf-override nil "(TZENV . ZONE) set by `set-time-zone-rule'.")
-(defvar nelisp--tf-local-key 'unset)
-(defvar nelisp--tf-local-zone nil)
+(defvar nelisp--environment)
+(defvar nelisp--tf-local-zone nil
+  "Current local zone, or nil until initialized from the startup environment.")
 (defvar nelisp--tf-mk-offset 0 "gnulib mktime's localtime_offset heuristic.")
 
 ;;; -- calendar --------------------------------------------------------------
@@ -694,19 +688,17 @@ Like glibc compute_change, years <= 1970 are based on 1970-01-01."
         (puthash key (nelisp--tf-string-zone tz) nelisp--tf-zone-cache))))
 
 (defun nelisp--tf-local-zone ()
-  (let ((tz (getenv "TZ")))
-    (cond
-     ((and nelisp--tf-override (equal (car nelisp--tf-override) tz)) (cdr nelisp--tf-override))
-     ((and (not (eq nelisp--tf-local-key 'unset)) (equal nelisp--tf-local-key tz)) nelisp--tf-local-zone)
-     (t (setq nelisp--tf-local-zone (nelisp--tf-cached (or tz 'wall) tz)
-              nelisp--tf-local-key tz)
-        nelisp--tf-local-zone))))
+  (or nelisp--tf-local-zone
+      ;; Only the OS startup environment supplies the initial rule.  A
+      ;; dynamic binding or a Lisp mutation of process-environment is local
+      ;; to getenv and subprocesses, just as it is in GNU Emacs.
+      (let ((tz (cdr (assoc "TZ" nelisp--environment))))
+        (setq nelisp--tf-local-zone (nelisp--tf-cached (or tz 'wall) tz)))))
 
 (unless (fboundp 'set-time-zone-rule)
   (defun set-time-zone-rule (tz)
     "Set the Emacs local time zone using TZ."
-    (setq nelisp--tf-override
-          (cons (getenv "TZ") (nelisp--tf-zone (if (null tz) 'wall tz))))
+    (setq nelisp--tf-local-zone (nelisp--tf-zone (or tz 'wall)))
     nil))
 
 ;;; tf-fmt.el --- decode-time, encode-time, format-time-string  -*- lexical-binding: t; -*-
@@ -766,9 +758,9 @@ Like glibc compute_change, years <= 1970 are based on 1970-01-01."
 
 (defun nelisp--tf-mktime (sec min hour mday mon1 year zone isdst)
   "Port of gnulib __mktime_internal.  MON1 is 1-based.  Return UTC seconds."
-  (let* ((mon (1- mon1))
-         (y (+ year (nelisp--tf-fl mon 12)))
-         (m (1+ (nelisp--tf-md mon 12)))
+  (let* ((normal-month (and (>= mon1 1) (<= mon1 12)))
+         (y (if normal-month year (+ year (nelisp--tf-fl (1- mon1) 12))))
+         (m (if normal-month mon1 (1+ (nelisp--tf-md (1- mon1) 12))))
          (lsec 0))
     (setq lsec (+ (* (nelisp--tf-days-from-civil y m 1) 86400) (* (1- mday) 86400)
                   (* hour 3600) (* min 60) sec))
@@ -815,16 +807,19 @@ Like glibc compute_change, years <= 1970 are based on 1970-01-01."
           (nargs (1+ (length obsolescent-arguments))))
       (cond
        ((= nargs 1)
-        (let ((tail time) (i 0))
-          (while (< i 6)
-            (unless (consp tail) (signal 'wrong-type-argument (list 'consp tail)))
-            (setq tail (cdr tail) i (1+ i))))
-        (setq secarg (car time) time (cdr time)
-              minarg (car time) time (cdr time)
-              hourarg (car time) time (cdr time)
-              mdayarg (car time) time (cdr time)
-              monarg (car time) time (cdr time)
-              yeararg (car time) time (cdr time))
+        (let ((tail time))
+          (unless (consp tail) (signal 'wrong-type-argument (list 'consp tail)))
+          (setq secarg (car tail) tail (cdr tail))
+          (unless (consp tail) (signal 'wrong-type-argument (list 'consp tail)))
+          (setq minarg (car tail) tail (cdr tail))
+          (unless (consp tail) (signal 'wrong-type-argument (list 'consp tail)))
+          (setq hourarg (car tail) tail (cdr tail))
+          (unless (consp tail) (signal 'wrong-type-argument (list 'consp tail)))
+          (setq mdayarg (car tail) tail (cdr tail))
+          (unless (consp tail) (signal 'wrong-type-argument (list 'consp tail)))
+          (setq monarg (car tail) tail (cdr tail))
+          (unless (consp tail) (signal 'wrong-type-argument (list 'consp tail)))
+          (setq yeararg (car tail) time (cdr tail)))
         (when time
           (unless (consp time) (signal 'wrong-type-argument (list 'consp time)))
           (setq time (cdr time))
@@ -842,13 +837,27 @@ Like glibc compute_change, years <= 1970 are based on 1970-01-01."
         (setq secarg time minarg (nth 0 obsolescent-arguments)
               hourarg (nth 1 obsolescent-arguments) mdayarg (nth 2 obsolescent-arguments)
               monarg (nth 3 obsolescent-arguments) yeararg (nth 4 obsolescent-arguments))))
-      (let* ((th (nelisp--tf-spec secarg))
-             (hz (cdr th)) sec subticks)
-        (if (eql hz 1) (setq sec (car th) subticks 0)
-          (setq sec (nelisp--tf-fdiv (car th) hz) subticks (- (car th) (* sec hz))))
-        (dolist (v (list sec minarg hourarg mdayarg monarg yeararg))
-          (unless (nelisp--tf-fix v) (signal 'wrong-type-argument (list 'fixnump v)))
-          (when (or (> v 2147483647) (< v -2147483648)) (nelisp--tf-overflow)))
+      (let (hz sec subticks)
+        (if (integerp secarg)
+            (setq hz 1 sec secarg subticks 0)
+          (let* ((th (nelisp--tf-spec secarg))
+                 (ticks (car th)))
+            (setq hz (cdr th))
+            (if (eql hz 1) (setq sec ticks subticks 0)
+              (setq sec (nelisp--tf-fdiv ticks hz)
+                    subticks (- ticks (* sec hz))))))
+        (unless (nelisp--tf-fix sec) (signal 'wrong-type-argument (list 'fixnump sec)))
+        (when (or (> sec 2147483647) (< sec -2147483648)) (nelisp--tf-overflow))
+        (unless (nelisp--tf-fix minarg) (signal 'wrong-type-argument (list 'fixnump minarg)))
+        (when (or (> minarg 2147483647) (< minarg -2147483648)) (nelisp--tf-overflow))
+        (unless (nelisp--tf-fix hourarg) (signal 'wrong-type-argument (list 'fixnump hourarg)))
+        (when (or (> hourarg 2147483647) (< hourarg -2147483648)) (nelisp--tf-overflow))
+        (unless (nelisp--tf-fix mdayarg) (signal 'wrong-type-argument (list 'fixnump mdayarg)))
+        (when (or (> mdayarg 2147483647) (< mdayarg -2147483648)) (nelisp--tf-overflow))
+        (unless (nelisp--tf-fix monarg) (signal 'wrong-type-argument (list 'fixnump monarg)))
+        (when (or (> monarg 2147483647) (< monarg -2147483648)) (nelisp--tf-overflow))
+        (unless (nelisp--tf-fix yeararg) (signal 'wrong-type-argument (list 'fixnump yeararg)))
+        (when (or (> yeararg 2147483647) (< yeararg -2147483648)) (nelisp--tf-overflow))
         (let* ((z (nelisp--tf-zone zone))
                (value (nelisp--tf-mktime sec minarg hourarg mdayarg monarg yeararg z isdst)))
           (if (eql hz 1)
@@ -1174,11 +1183,16 @@ PAD is ?0 (zero), ?_ (space), ?- (none), ?+ (sign) or ?z (default ZERO_PAD)."
   (defun current-time-string (&optional specified-time zone)
     "Return the current local time, as a human-readable string."
     (let* ((secs (nelisp--tf-seconds specified-time))
-           (lt (nelisp--tf-localtime secs (nelisp--tf-zone zone))))
-      (concat (aref nelisp--tf-wday-abbr (nelisp--tf-md (+ (nth 3 lt) 4) 7)) " " (aref nelisp--tf-mon-abbr (1- (nth 1 lt)))
-              (if (< (nth 2 lt) 10) "  " " ") (number-to-string (nth 2 lt)) " "
+           (lt (nelisp--tf-localtime secs (nelisp--tf-zone zone)))
+           (year (nth 0 lt)) (day (nth 2 lt)))
+      (concat (aref nelisp--tf-wday-abbr (nelisp--tf-md (+ (nth 3 lt) 4) 7)) " " (aref nelisp--tf-mon-abbr (1- (nth 1 lt))) " "
+              (aref nelisp--tf-sp2 day) " "
               (aref nelisp--tf-d2 (nth 4 lt)) ":" (aref nelisp--tf-d2 (nth 5 lt)) ":"
-              (aref nelisp--tf-d2 (nth 6 lt)) " " (number-to-string (nth 0 lt))))))
+              (aref nelisp--tf-d2 (nth 6 lt)) " "
+              (if (and (>= year 1000) (<= year 9999))
+                  (or (aref nelisp--tf-ycache (- year 1000))
+                      (aset nelisp--tf-ycache (- year 1000) (number-to-string year)))
+                (number-to-string year))))))
 
 (unless (fboundp 'current-time-zone)
   (defun current-time-zone (&optional specified-time zone)

@@ -17,12 +17,9 @@
 ;;
 ;; Under host Emacs, `find-file-name-handler' is a real C primitive and
 ;; `file-name-handler-alist' is the genuine variable Tramp/jka-compr/etc.
-;; already populate, so every definition in this file is
-;; `unless (fboundp ...)' gated and stays completely inert there --
-;; host Emacs' own dispatch wins, unchanged.  This module only takes
-;; over on the standalone NeLisp reader, where the file-I/O primitives
-;; are direct `nelisp-ec-*' bridges with no handler dispatch of their
-;; own (Doc 20 files/runtime boundary).
+;; already populate.  Lookups use the public operation on both hosts.
+;; Standalone bridges use the dispatch wrappers for the operations whose
+;; underlying `nelisp-ec-*' function is local-only.
 ;;
 ;; Public surface:
 ;;   - `emacs-fnh-find-file-name-handler' (FILENAME OPERATION)
@@ -34,30 +31,11 @@
 ;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- file-remote-p dispatches through the library handler table.
 ;;; Code:
 
-(defun emacs-fnh-find-file-name-handler (filename operation)
-  "Return the `file-name-handler-alist' entry matching FILENAME/OPERATION.
-Mirrors Emacs' C-level `find-file-name-handler': the first alist entry
-whose car matches FILENAME via `string-match-p' wins, unless that entry
-is excluded by `inhibit-file-name-handlers'/`inhibit-file-name-operation'."
-  (when (and (boundp 'file-name-handler-alist)
-             file-name-handler-alist
-             (stringp filename))
-    (let ((inhibited (and (boundp 'inhibit-file-name-handlers)
-                          (boundp 'inhibit-file-name-operation)
-                          (eq inhibit-file-name-operation operation)
-                          inhibit-file-name-handlers)))
-      (catch 'emacs-fnh-handler
-        (dolist (entry file-name-handler-alist)
-          (when (and (consp entry)
-                     (stringp (car entry))
-                     (functionp (cdr entry))
-                     (string-match-p (car entry) filename)
-                     (not (memq (cdr entry) inhibited)))
-            (throw 'emacs-fnh-handler (cdr entry))))
-        nil))))
+(defvar file-name-handler-alist nil)
 
-(unless (fboundp 'find-file-name-handler)
-  (defalias 'find-file-name-handler #'emacs-fnh-find-file-name-handler))
+(defun emacs-fnh-find-file-name-handler (filename operation)
+  "Return FILENAME's file name handler for OPERATION."
+  (find-file-name-handler filename operation))
 
 (defun emacs-fnh-dispatch (operation local-function &rest args)
   "Run OPERATION, honouring a `file-name-handler-alist' match on (car ARGS).
@@ -155,6 +133,11 @@ to the `emacs-version'-unbound heuristic."
   (defalias 'file-local-name #'emacs-fnh-file-local-name)
   (defalias 'unhandled-file-name-directory
     #'emacs-fnh-unhandled-file-name-directory))
+
+(defun emacs-fnh-install-quoting ()
+  "Register the GNU files.el handler for explicitly quoted names."
+  (when (and (emacs-fnh--standalone-p) (fboundp 'file-name-non-special))
+    (add-to-list 'file-name-handler-alist '("\\`/:" . file-name-non-special) t)))
 
 (provide 'emacs-file-name-handler)
 

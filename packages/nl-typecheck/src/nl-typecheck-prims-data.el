@@ -569,8 +569,6 @@
     ("makunbound" . 1)
     ("natnump" . 1)
     ("nelisp--declare-local-special" . 1)
-    ("nelisp--pbkdf2-sha256" . 4)
-    ("nelisp--sha256-raw" . 1)
     ("not" . 1)
     ("nth" . 2)
     ("nthcdr" . 2)

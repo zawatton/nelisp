@@ -16,7 +16,9 @@
         (goto-char (match-beginning 0)) (read (current-buffer))))))
 (defun tb--host (tree)
   (cond ((atom tree) tree)
-        ((eq (car tree) 'data-addr) (pcase (cadr tree) ('nl_thread_registry 800000) ('nl_rootstack_top 800008) ('nl_rootstack_region 100000) ('nl_exit_values 700000)))
+        ((eq (car tree) 'data-addr) (pcase (cadr tree) ('nl_thread_registry 800000) ('nl_rootstack_top 800008) ('nl_rootstack_region 100000) ('nl_exit_values 700000)
+                                        ;; c1c4b7cbf clears the backtrace snapshot on a new exit.
+                                        ('nl_bt_snapshot 700016)))
         ((eq (car tree) 'extern-call) (cons (cadr tree) (mapcar #'tb--host (cddr tree))))
         ((memq (car tree) '(if while))
          (cons (car tree) (cons (list 'sst--truth (tb--host (cadr tree))) (mapcar #'tb--host (cddr tree)))))

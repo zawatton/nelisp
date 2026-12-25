@@ -124,6 +124,13 @@
 (require 'emacs-char-table)
 (require 'emacs-subr-extras)
 
+(defvar emacs-keymap-mutation-epoch 0
+  "Monotonic signal for changes made through the keymap mutation APIs.")
+
+(defun emacs-keymap--note-mutation ()
+  "Advance `emacs-keymap-mutation-epoch' after a supported map write."
+  (setq emacs-keymap-mutation-epoch (1+ emacs-keymap-mutation-epoch)))
+
 ;;; Errors
 
 (define-error 'emacs-keymap-error "emacs-keymap error")
@@ -224,12 +231,36 @@ strings, integers) are returned as-is (= shared)."
          (lambda (e)
            (cond
             ((emacs-char-table-p e)
-             ;; Full-keymap char-table slot — deep-copy, recursing on
-             ;; nested keymap bindings.
-             (emacs-char-table-copy
-              e (lambda (b) (if (emacs-keymap-keymapp b)
-                                (emacs-keymap-copy-keymap b)
-                              b))))
+             ;; The general emacs-lib native copy only keeps ASCII slots.
+             ;; Keymaps need the full topology, including non-ASCII runs.
+             (let ((copy (cond
+                          ((and (emacs-char-table--native-p e)
+                                (fboundp 'nelisp--copy-char-table))
+                           (nelisp--copy-char-table e))
+                          ((and (fboundp 'emacs-char-table--owned-p)
+                                (emacs-char-table--owned-p e)
+                                (fboundp 'emacs-char-table--copy-storage))
+                           (emacs-char-table--copy-storage e)))))
+               (if copy
+                   (progn
+                     (emacs-char-table-map
+                      (lambda (key binding)
+                        (when (emacs-keymap-keymapp binding)
+                          (emacs-char-table-set-range
+                           copy key (emacs-keymap-copy-keymap binding))))
+                      copy)
+                     copy)
+                 (emacs-char-table-copy
+                  e (lambda (binding)
+                      (if (emacs-keymap-keymapp binding)
+                          (emacs-keymap-copy-keymap binding)
+                        binding))))))
+            ((vectorp e)
+             (vconcat (mapcar (lambda (binding)
+                                (if (emacs-keymap-keymapp binding)
+                                    (emacs-keymap-copy-keymap binding)
+                                  binding))
+                              e)))
             ((and (consp e) (eq (car e) t) (vectorp (cdr e)))
              ;; Legacy full-keymap slot vector — copy element-wise,
              ;; recurse on nested keymap bindings.
@@ -338,6 +369,7 @@ binding is not a keymap, signal `emacs-keymap-bad-key' (= matches Emacs
 
 (defun emacs-keymap--define-key-1 (keymap keys def)
   "Recursive helper for `emacs-keymap-define-key'."
+  (setq keymap (emacs-keymap--store-target keymap))
   (let ((k (car keys)) (rest (cdr keys)))
     (cond
      ((null rest)
@@ -355,15 +387,15 @@ binding is not a keymap, signal `emacs-keymap-bad-key' (= matches Emacs
   "Number of ASCII character codes a full keymap addresses directly.")
 
 (defun emacs-keymap--slot-p (e)
-  "Return non-nil when E is a full-keymap slot (char-table or legacy cons)."
+  "Return non-nil when E is a full-keymap slot."
   (or (emacs-char-table-p e)
+      (vectorp e)
       (and (consp e) (eq (car e) t) (vectorp (cdr e)))))
 
 (defun emacs-keymap--full-slot (keymap)
   "Return KEYMAP's full slot, or nil if KEYMAP is sparse.
-The slot is a char-table (current model) or a legacy =(t . VECTOR)=
-cons; use `emacs-keymap--slot-ref' / `emacs-keymap--slot-set' to access
-it regardless of representation."
+The slot is a char-table, vector, or legacy (t . VECTOR) cons.
+Use `emacs-keymap--slot-ref' and `emacs-keymap--slot-set' to access it."
   (cl-loop for e in (cdr keymap)
            when (emacs-keymap--slot-p e)
            return e))
@@ -383,8 +415,11 @@ It accepts both the current char-table slot representation and the older
 legacy =(t . VECTOR)= shape."
   (let ((slot (emacs-keymap-full-slot keymap)))
     (cond
+     ;; A native char-table has no shared slot vector to write through.
+     ((emacs-char-table--native-p slot) nil)
      ((emacs-char-table-p slot)
       (emacs-char-table-ascii-vector slot))
+     ((vectorp slot) slot)
      ((and (consp slot) (vectorp (cdr slot)))
       (cdr slot))
      (t nil))))
@@ -395,6 +430,8 @@ legacy =(t . VECTOR)= shape."
 SLOT-VECTOR, when non-nil, is the result of
 `emacs-keymap-direct-slot-vector'.  This keeps concrete event loops from
 duplicating full-keymap mutation details."
+  (setq emacs-keymap--where-is-cache nil)
+  (emacs-keymap--note-mutation)
   (cond
    ((and slot-vector
          (vectorp key)
@@ -402,7 +439,13 @@ duplicating full-keymap mutation details."
          (integerp (aref key 0))
          (>= (aref key 0) 0)
          (< (aref key 0) (length slot-vector)))
-    (aset slot-vector (aref key 0) def)
+    (let* ((character (aref key 0))
+           (table (emacs-keymap-full-slot keymap)))
+      (if (and (emacs-char-table-p table)
+               (fboundp 'emacs-char-table--owned-p)
+               (emacs-char-table--owned-p table))
+          (emacs-char-table-set table character def)
+        (aset slot-vector character def)))
     def)
    ((fboundp 'define-key)
     (define-key keymap key def))
@@ -465,21 +508,36 @@ KEYMAP when installed, otherwise nil."
   (when (boundp 'overriding-terminal-local-map)
     (set 'overriding-terminal-local-map nil)))
 
-(defun emacs-keymap--slot-char-p (k)
-  "Return non-nil when K is a character handled by a full slot's fast path."
-  (and (integerp k) (>= k 0) (< k emacs-keymap--full-slot-size)))
+(defun emacs-keymap--slot-char-p (k &optional slot)
+  "Return non-nil when K is a character held by the full slot SLOT.
+A char-table slot holds every character, as in GNU keymap.c (e.g. the
+128..max-char self-insert range of GNU `global-map'). A dense vector
+holds only characters below its size."
+  (and (integerp k) (>= k 0)
+       (< k (cond ((and slot (emacs-char-table-p slot)) (1+ (max-char)))
+                  ((vectorp slot) (length slot))
+                  ((consp slot) (length (cdr slot)))
+                  (t emacs-keymap--full-slot-size)))))
 
 (defun emacs-keymap--slot-ref (slot k)
-  "Return SLOT's binding for character K (char-table or legacy cons)."
+  "Return SLOT's binding for character K."
   (if (emacs-char-table-p slot)
       (emacs-char-table-ref slot k)
-    (aref (cdr slot) k)))
+    (aref (if (vectorp slot) slot (cdr slot)) k)))
+
+(defvar emacs-keymap--where-is-cache nil
+  "Reverse index for the last ordered map list searched without menus.")
 
 (defun emacs-keymap--slot-set (slot k def)
-  "Set SLOT's binding for character K to DEF (char-table or legacy cons)."
-  (if (emacs-char-table-p slot)
-      (emacs-char-table-set slot k def)
-    (aset (cdr slot) k def)))
+  "Set SLOT's binding for character K to DEF."
+  (cond
+   ((and emacs-char-table--fast-aref-p (vectorp slot) (= (length slot) 8))
+    ;; Owned tables are traversed live.  Legacy tables use the epoch
+    ;; updated by the Lisp writer to detect callback mutations.
+    (aset slot k def))
+   ((emacs-char-table-p slot)
+    (emacs-char-table-set slot k def))
+   (t (aset (if (vectorp slot) slot (cdr slot)) k def))))
 
 (defun emacs-keymap--key-equal-p (a b)
   "Return non-nil when key events A and B should be treated as equal."
@@ -487,31 +545,56 @@ KEYMAP when installed, otherwise nil."
       (eq a b)
     (equal a b)))
 
-(defun emacs-keymap--tail-state (keymap k)
+(defun emacs-keymap--tail-state (keymap k &optional binding-only)
   "Return (SLOT . BINDING-CELL) for KEYMAP tail and event K.
 SLOT is the full-keymap slot object when present.  BINDING-CELL is the
-sparse binding cons cell whose car matches K, or nil."
+sparse binding cons cell whose car matches K, or nil.  BINDING-ONLY
+allows the scan to stop after a binding even if no slot was seen."
   (let ((tail (cdr keymap))
+        (structural (not (or (integerp k) (symbolp k))))
         slot
         binding)
-    (while (and tail (or (not slot) (not binding)))
+    (while (and (consp tail) (not (and binding (or slot binding-only)))
+                (not (eq (car tail) 'keymap)))
       (let ((entry (car tail)))
         (cond
-         ((and (not slot) (emacs-keymap--slot-p entry))
-          (setq slot entry))
-         ((and (not binding)
-               (consp entry)
-               (emacs-keymap--key-equal-p (car entry) k))
-          (setq binding entry))))
+         ((consp entry)
+          (let ((event (car entry)))
+            (cond
+             ((and (not slot) (eq event t) (vectorp (cdr entry)))
+              (setq slot entry))
+             ((and (not binding)
+                   (or (eq event k) (and structural (equal event k))))
+              (setq binding entry)))))
+         ((and (or (not slot)
+                   (and (vectorp slot) (not (emacs-keymap--slot-char-p k slot))))
+               (or (emacs-char-table-p entry) (vectorp entry)))
+          (setq slot entry))))
       (setq tail (cdr tail)))
     (cons slot binding)))
 
+(defun emacs-keymap--store-target (keymap)
+  "Return the keymap that a binding stored into KEYMAP belongs in.
+keymap.c store_in_keymap: a keymap element in KEYMAP's own part means
+KEYMAP is a composition built by a lookup, (keymap SUBMAP . PARENT), so
+new bindings go into SUBMAP, which outlives the temporary outer cons."
+  (let ((tail (cdr-safe keymap)) (target nil))
+    (while (and (consp tail) (not target) (not (eq (car tail) 'keymap)))
+      (let ((entry (car tail)))
+        (when (and (consp entry) (eq (car entry) 'keymap))
+          (setq target entry)))
+      (setq tail (cdr tail)))
+    (if target (emacs-keymap--store-target target) keymap)))
+
 (defun emacs-keymap--set-binding (keymap k def)
   "Install K -> DEF in KEYMAP, replacing any existing binding."
+  (setq emacs-keymap--where-is-cache nil)
+  (emacs-keymap--note-mutation)
+  (setq keymap (emacs-keymap--store-target keymap))
   (let ((state (emacs-keymap--tail-state keymap k)))
     (let ((slot (car state))
           (existing (cdr state)))
-    (if (and slot (emacs-keymap--slot-char-p k))
+    (if (and slot (emacs-keymap--slot-char-p k slot))
         ;; full-keymap slot path
         (emacs-keymap--slot-set slot k def)
       (cond
@@ -573,6 +656,9 @@ keep their relative order outside the sparse binding block."
 
 (defun emacs-keymap--define-key-after-1 (keymap keys def after)
   "Recursive helper for `emacs-keymap-define-key-after'."
+  (setq emacs-keymap--where-is-cache nil)
+  (emacs-keymap--note-mutation)
+  (setq keymap (emacs-keymap--store-target keymap))
   (let ((k (car keys))
         (rest (cdr keys)))
     (if rest
@@ -582,7 +668,7 @@ keep their relative order outside the sparse binding block."
             (emacs-keymap--set-binding keymap k sub))
           (emacs-keymap--define-key-after-1 sub rest def after))
       (let ((slot (emacs-keymap--full-slot keymap)))
-        (if (and slot (emacs-keymap--slot-char-p k))
+        (if (and slot (emacs-keymap--slot-char-p k slot))
             (emacs-keymap--slot-set slot k def)
           (emacs-keymap--define-key-after-in-sparse keymap k def after))))))
 
@@ -621,17 +707,45 @@ Walks the keymap *without* parent inheritance — that is the caller's
 job (see `emacs-keymap--lookup-with-parent')."
   (let* ((state (emacs-keymap--tail-state keymap k))
          (slot (car state))
-         (binding (cdr state)))
-    (or (and slot (emacs-keymap--slot-char-p k)
-             (emacs-keymap--slot-ref slot k))
-        (and binding (cdr binding)))))
+         (binding (cdr state))
+         (direct (or (and slot (emacs-keymap--slot-char-p k slot)
+                          (emacs-keymap--slot-ref slot k))
+                     (and binding (cdr binding)))))
+    (or direct
+        ;; `make-composed-keymap' stores component maps directly in the
+        ;; keymap tail.  This is how `set-transient-map' composes GNU's
+        ;; universal-argument digit map with an existing override map;
+        ;; those maps are not event/binding conses and must be searched
+        ;; recursively before the ordinary keymap parent.
+        (let ((tail (cdr keymap)) composed)
+          (while (and (consp tail) (not composed))
+            (let ((entry (car tail)))
+              (when (and (emacs-keymap-keymapp entry)
+                         (not (eq entry keymap)))
+                (setq composed (emacs-keymap--lookup-with-parent entry k))))
+            (setq tail (cdr tail)))
+          composed))))
 
 (defun emacs-keymap--lookup-with-parent (keymap k)
   "Return KEYMAP's binding for K, walking parent inheritance.
 Returns nil if not found in this keymap or any ancestor."
-  (or (emacs-keymap--get-binding keymap k)
+  (let ((binding (emacs-keymap--get-binding keymap k)))
+    (if binding
+        ;; keymap.c access_keymap_1: when KEYMAP binds K to a prefix map
+        ;; and its parent does too, the result is the composition
+        ;; (keymap SUBMAP . PARENT-SUBMAP), so the parent's longer
+        ;; sequences stay reachable under a prefix the child also binds.
+        (let* ((submap (emacs-keymap--get-keymap binding))
+               (parent (and submap (emacs-keymap-keymap-parent keymap)))
+               (parent-binding (and parent
+                                    (emacs-keymap--lookup-with-parent parent k)))
+               (parent-submap (and parent-binding
+                                   (emacs-keymap--get-keymap parent-binding))))
+          (if (and parent-submap (not (eq parent-submap submap)))
+              (cons 'keymap (cons submap parent-submap))
+            binding))
       (let ((p (emacs-keymap-keymap-parent keymap)))
-        (and p (emacs-keymap--lookup-with-parent p k)))))
+        (and p (emacs-keymap--lookup-with-parent p k))))))
 
 ;;;###autoload
 (defun emacs-keymap-lookup-with-parent (keymap k)
@@ -687,8 +801,11 @@ without a `keymapp' guard, exactly as it would on real Emacs."
              ((null b)
               (setq binding nil)
               (throw 'done nil))
-             ((and (cdr keys) (emacs-keymap-keymapp b))
-              (setq current b consumed (1+ consumed) keys (cdr keys)))
+             ((and (cdr keys) (emacs-keymap--get-keymap b))
+              ;; A prefix command (`help-command', `Control-X-prefix')
+              ;; names its keymap through the function cell (get_keymap).
+              (setq current (emacs-keymap--get-keymap b)
+                    consumed (1+ consumed) keys (cdr keys)))
              ((cdr keys)
               ;; non-keymap binding before the sequence ends:
               ;; trailing keys are unused — Emacs returns the count.
@@ -705,20 +822,25 @@ without a `keymapp' guard, exactly as it would on real Emacs."
 ;; `emacs-keymap-copy-keymap' walk).
 ;;;###autoload
 (defun emacs-keymap-keymap-parent (keymap)
-  "Return KEYMAP's parent keymap, or nil (nelisp-emacs storage convention)."
+  "Return KEYMAP's parent, accepting marked or spliced parent maps."
   (unless (emacs-keymap-keymapp keymap)
     (signal 'emacs-keymap-not-keymap (list keymap)))
-  (cl-loop for e in (cdr keymap)
-           when (and (consp e)
-                     (eq (car e) :emacs-keymap-parent)
-                     (emacs-keymap-keymapp (cdr e)))
-           return (cdr e)))
+  (let ((tail (cdr keymap)) parent)
+    (while (and (consp tail) (not parent))
+      (let ((entry (car tail)))
+        (cond
+         ((eq entry 'keymap) (setq parent tail))
+         ((eq (car-safe entry) :emacs-keymap-parent)
+          (setq parent (emacs-keymap--get-keymap (cdr entry))))))
+      (setq tail (cdr tail)))
+    (or parent (and tail (emacs-keymap--get-keymap tail)))))
 
 ;;;###autoload
 (defun emacs-keymap-set-keymap-parent (keymap parent)
   "Set KEYMAP's parent to PARENT (a keymap, or nil to remove).
 Returns PARENT.  Detects direct cycles (= keymap == parent) and
 signals `emacs-keymap-error'."
+  (setq emacs-keymap--where-is-cache nil)
   (unless (emacs-keymap-keymapp keymap)
     (signal 'emacs-keymap-not-keymap (list keymap)))
   ;; GNU `get_keymap' follows a symbol's function cell, so a prefix command
@@ -730,16 +852,13 @@ signals `emacs-keymap-error'."
     (signal 'emacs-keymap-not-keymap (list parent)))
   (when (eq keymap parent)
     (signal 'emacs-keymap-error (list "Cannot set keymap as its own parent")))
-  ;; Drop any existing :emacs-keymap-parent entry.
-  (setcdr keymap
-          (cl-remove-if
-           (lambda (e)
-             (and (consp e) (eq (car e) :emacs-keymap-parent)))
-           (cdr keymap)))
-  (when parent
-    ;; Append at end so it does not interfere with sparse bindings.
-    (setcdr keymap (append (cdr keymap)
-                           (list (cons :emacs-keymap-parent parent)))))
+  (let ((previous keymap) (tail (cdr keymap)))
+    (while (and (consp tail)
+                (not (eq (car tail) 'keymap))
+                (not (eq (car-safe (car tail)) :emacs-keymap-parent)))
+      (setq previous tail tail (cdr tail)))
+    (setcdr previous (and parent (list (cons :emacs-keymap-parent parent)))))
+  (emacs-keymap--note-mutation)
   parent)
 
 ;;;###autoload
@@ -759,7 +878,13 @@ without a `keymapp' guard, exactly as they would on real Emacs."
 
 ;;; C. global / local / overriding maps  +  Doc 41 chain provider
 
-(defvar emacs-keymap-global-map (emacs-keymap-make-sparse-keymap)
+(defvar emacs-keymap-global-map
+  ;; GNU subr.el's `(use-global-map global-map)': on the standalone the
+  ;; native image already holds GNU's `global-map', which is the current
+  ;; global map.
+  (if (and (boundp 'global-map) (consp global-map) (eq (car global-map) 'keymap))
+      global-map
+    (emacs-keymap-make-sparse-keymap))
   "The default global keymap (Doc 34 §4.3 slot 7).
 Use `emacs-keymap-current-global-map' / `emacs-keymap-use-global-map'
 to read / write.  Bindings here are the fallback for all buffers.")
@@ -810,7 +935,7 @@ MAP is active when the symbol-value of VAR is non-nil.")
   (setq emacs-keymap-local-map keymap)
   nil)
 
-(defun emacs-keymap--get-keymap (object)
+(defun emacs-keymap--get-keymap (object &optional autoload)
   "Resolve OBJECT to a keymap, or return nil if it does not denote one.
 Mirrors GNU `get_keymap': OBJECT is returned as-is when it is already
 a keymap; when it is a symbol, its function cell is followed
@@ -818,17 +943,124 @@ a keymap; when it is a symbol, its function cell is followed
 function definition is the keymap, or a chain of such aliases) until a
 non-symbol or an unbound symbol is reached.  Anything that does not
 bottom out at a keymap yields nil, i.e. is skipped by callers rather
-than signaled as an error."
+than signaled as an error.
+AUTOLOAD `classify' recognizes a keymap autoload without loading it;
+`strict' propagates loading errors."
   (let ((obj object)
-        (steps 0))
+        (steps 0)
+        keymap-autoload)
     ;; Cap the chase so a malformed alias cycle cannot loop forever;
     ;; real alias chains are always short.
-    (while (and (symbolp obj) obj (< steps 100))
-      (setq obj (and (fboundp obj) (symbol-function obj)))
+    (while (and (symbolp obj) obj (not keymap-autoload) (< steps 100))
+      (let ((definition (and (fboundp obj) (symbol-function obj))))
+        ;; keymap.c get_keymap with AUTOLOAD: a keymap-type autoload
+        ;; (`kmacro-keymap', `facemenu-menu') is loaded on first use.
+        (when (and (consp definition) (eq (car definition) 'autoload)
+                   (eq (nth 4 definition) 'keymap)
+                   (fboundp 'autoload-do-load))
+          (setq definition
+                (cond ((eq autoload 'classify) (setq keymap-autoload obj) obj)
+                      ((eq autoload 'strict) (autoload-do-load definition obj))
+                      (t (condition-case nil
+                             (autoload-do-load definition obj)
+                           (error nil))))))
+        (setq obj definition))
       (setq steps (1+ steps)))
-    (and (emacs-keymap-keymapp obj) obj)))
+    (or keymap-autoload (and (emacs-keymap-keymapp obj) obj))))
 
-(defun emacs-keymap--active-minor-mode-maps (alist)
+(defvar emacs-keymap--minor-map-generation 0)
+(defvar emacs-keymap--minor-map-watched (make-hash-table :test 'eq))
+;; Entry: alist shape, buffer, function epoch, mode generation, maps,
+;; alias/declaration generation (the compiler's existing generation cell).
+(defvar emacs-keymap--minor-map-cache nil)
+;; Seen entries: (ALIST . [BUFFER CALLS]), bounded to eight recent alists.
+(defvar emacs-keymap--minor-map-seen nil)
+(defvar emacs-keymap--minor-map-cache-calls 128
+  "Internal reuse budget before cache compilation and watcher registration.")
+(defvar emacs-keymap--minor-map-cache-backoff -4096
+  "Call count given to an alist that could not be cached.")
+;; A source reload can follow an older private cache layout.
+(setq emacs-keymap--minor-map-cache nil emacs-keymap--minor-map-seen nil)
+
+(defun emacs-keymap--minor-map-changed (_symbol _value _operation _where)
+  "Invalidate active maps on mode-variable writes, bindings and unbindings."
+  (setq emacs-keymap--minor-map-generation
+        (1+ emacs-keymap--minor-map-generation)))
+
+(defun emacs-keymap--cached-minor-mode-maps (alist)
+  "Return active maps, caching resolutions until their inputs change.
+Mode-variable watchers handle set, makunbound and dynamic bindings. Buffer
+identity handles buffer-local switches. A shallow copy of entries detects
+in-place alist edits; keymaps themselves remain live shared objects. The
+function epoch covers maps named by function symbols."
+  (if (or (not (listp alist)) (null alist)) nil
+    (if (not (fboundp 'add-variable-watcher))
+        (emacs-keymap--collect-minor-mode-maps alist)
+      (let ((buffer (current-buffer))
+            (epoch (and (fboundp 'nelisp--function-epoch)
+                        (nelisp--function-epoch)))
+            (alias-epoch (and (boundp 'nelisp--fx-special-gen)
+                              (aref nelisp--fx-special-gen 0)))
+            (entries emacs-keymap--minor-map-cache) hit)
+        (while (and entries (not hit))
+          (let ((entry (car entries)))
+            (when (and (eq buffer (aref entry 1))
+                       (eq epoch (aref entry 2))
+                       (eq alias-epoch (aref entry 5))
+                       (= emacs-keymap--minor-map-generation (aref entry 3))
+                       (equal alist (aref entry 0)))
+              (setq hit entry)))
+          (setq entries (cdr entries)))
+        (if hit
+            (let ((maps (aref hit 4)) (valid t))
+              ;; Map contents stay live, but destructive removal of the
+              ;; keymap marker must still be noticed like get-keymap does.
+              (dolist (map maps)
+                (unless (emacs-keymap-keymapp map) (setq valid nil)))
+              (if valid (copy-sequence maps)
+                (setq emacs-keymap--minor-map-cache nil)
+                (emacs-keymap--collect-minor-mode-maps alist)))
+          (let (shape symbolic-map local-mode)
+            (dolist (entry alist)
+              (push (if (consp entry) (cons (car entry) (cdr entry)) entry) shape)
+              (when (consp entry)
+                (let* ((var (car entry))
+                       (canonical (if (symbolp var) (indirect-variable var) var)))
+                  (when (and (symbolp var)
+                             (or (local-variable-p canonical)
+                                 ;; GNU has no alias generation to catch
+                                 ;; retargeting after watcher canonicalization.
+                                 (and (not alias-epoch) (not (eq var canonical)))))
+                    (setq local-mode t))
+                  (when (and (symbolp canonical) canonical (not (eq canonical t))
+                             (not (keywordp canonical))
+                             (not (gethash canonical emacs-keymap--minor-map-watched)))
+                    (condition-case nil
+                        (progn
+                          (add-variable-watcher canonical #'emacs-keymap--minor-map-changed)
+                          (puthash canonical t emacs-keymap--minor-map-watched))
+                      ;; Read-only built-in variables are valid alist
+                      ;; keys, but cannot be watched. Keep the reference
+                      ;; lookup when the watcher API declines a key.
+                      (error (setq local-mode t)))))
+                (when (symbolp (cdr entry)) (setq symbolic-map t))))
+            (let ((maps (emacs-keymap--collect-minor-mode-maps alist)))
+              ;; Host Emacs has no function epoch: symbolic maps are resolved
+              ;; afresh there, including autoloads and function aliases.
+              (if (and (not local-mode) (or epoch (not symbolic-map)))
+                  (setq emacs-keymap--minor-map-cache
+                        (cons (vector (nreverse shape) buffer epoch
+                                      emacs-keymap--minor-map-generation maps alias-epoch)
+                              (let ((old emacs-keymap--minor-map-cache))
+                                (if (> (length old) 3) (list (car old)) old))))
+                ;; Evil's mode variables are buffer-local, so its alists are
+                ;; never stored: go back to the direct lookup for many calls
+                ;; instead of repeating this setup for each key.
+                (let ((seen (cdr (assq alist emacs-keymap--minor-map-seen))))
+                  (when seen (aset seen 1 emacs-keymap--minor-map-cache-backoff))))
+              (copy-sequence maps))))))))
+
+(defun emacs-keymap--collect-minor-mode-maps (alist)
   "Return list of keymaps in ALIST whose VAR symbol-value is non-nil.
 ALIST is a list of (VAR . MAP) entries, as in `minor-mode-map-alist'
 (GNU `current_minor_maps' semantics).  A malformed entry (not a cons)
@@ -842,11 +1074,37 @@ entry whose MAP does not resolve to a keymap is skipped."
        (let (maps)
          (dolist (entry alist)
            (when (consp entry)
-             (let ((var (car entry))
-                   (map (emacs-keymap--get-keymap (cdr entry))))
-               (when (and map (boundp var) (symbol-value var))
-                 (push map maps)))))
+             (let ((var (car entry)))
+               (when (and (symbolp var) (boundp var) (symbol-value var))
+                 (let ((map (emacs-keymap--get-keymap (cdr entry))))
+                   (when map (push map maps)))))))
          (nreverse maps))))
+
+(defun emacs-keymap--active-minor-mode-maps (alist)
+  "Resolve ALIST directly until repeated use amortizes cache setup.
+The small entry stays compiled even for cold startup callers. Repeated use
+of the same alist in the same buffer admits the watcher-backed cache."
+  (when (consp alist)
+    (let* ((buffer (current-buffer))
+           (entry (assq alist emacs-keymap--minor-map-seen))
+           (seen (cdr entry)))
+      (if (and seen (eq buffer (aref seen 0)))
+          (when (< (aref seen 1) emacs-keymap--minor-map-cache-calls)
+            (aset seen 1 (1+ (aref seen 1))))
+        (setq seen (vector buffer 1))
+        (if entry (setcdr entry seen)
+          (setq emacs-keymap--minor-map-seen
+                (cons (cons alist seen)
+                      (let ((old emacs-keymap--minor-map-seen))
+                        (if (> (length old) 7) (list (car old)) old))))))
+      (if (< (aref seen 1) emacs-keymap--minor-map-cache-calls)
+          (emacs-keymap--collect-minor-mode-maps alist)
+        (emacs-keymap--cached-minor-mode-maps alist)))))
+
+;; This loop-free entry otherwise inherits the cold source-load countdown.
+;; Compile the small dispatcher once, while baking/loading the package.
+(when (fboundp 'nelisp--fx-register)
+  (nelisp--fx-register 'emacs-keymap--active-minor-mode-maps))
 
 (defun emacs-keymap--resolve-emulation-alist (element)
   "Resolve one ELEMENT of `emulation-mode-map-alists' to an alist.
@@ -886,7 +1144,8 @@ Doc 34 §2.3 7 段 by default; Doc 41 §2.5 9 段 if
 `emacs-keymap-chain-with-textprop' is non-nil and the corresponding
 overlay / textprop providers are wired.  POINT defaults to point in
 the current buffer; it is only consulted when the 9 段 flag is on."
-  (let ((chain '()))
+  (let ((chain '())
+        (local-overridden nil))
     ;; Build in order, then collect — Emacs lookups walk in the order
     ;; we return.
     (let ((overriding-terminal
@@ -909,9 +1168,16 @@ the current buffer; it is only consulted when the 9 段 flag is on."
            (emacs-keymap--alist-var-value
             'emacs-keymap-emulation-mode-map-alists
             'emulation-mode-map-alists)))
+      ;; keymap.c current-active-maps: `overriding-terminal-local-map'
+      ;; wins over `overriding-local-map', which is then ignored.  A
+      ;; `overriding-local-map' alone replaces the property, emulation,
+      ;; minor-mode and local maps; only the global map follows it.
       (when overriding-terminal
+        (setq overriding-local nil)
         (push overriding-terminal chain))
       (when overriding-local
+        (setq local-overridden t
+              emulation-maps nil minor-overriding nil minor-maps nil)
         (push overriding-local chain))
       ;; `emulation-mode-map-alists' is checked *before*
       ;; `minor-mode-overriding-map-alist' / `minor-mode-map-alist' —
@@ -929,7 +1195,7 @@ the current buffer; it is only consulted when the 9 段 flag is on."
       (dolist (m (emacs-keymap--active-minor-mode-maps minor-maps))
         (push m chain)))
     ;; --- Doc 41 §2.5 opt-in slots 6 (overlay) & 7 (text-property) ---
-    (when emacs-keymap-chain-with-textprop
+    (when (and emacs-keymap-chain-with-textprop (not local-overridden))
       (let ((pt (or point
                     (and (fboundp 'point) (ignore-errors (point)))
                     1)))
@@ -941,10 +1207,98 @@ the current buffer; it is only consulted when the 9 段 flag is on."
           (dolist (m (funcall emacs-keymap-chain-textprop-provider pt))
             (when (emacs-keymap-keymapp m)
               (push m chain))))))
-    (when emacs-keymap-local-map
+    (when (and emacs-keymap-local-map (not local-overridden))
       (push emacs-keymap-local-map chain))
     (push emacs-keymap-global-map chain)
     (nreverse chain)))
+
+(defun emacs-keymap--position-window-buffer (position)
+  "Return the buffer displayed by POSITION's window, when available."
+  (let ((window (and (consp position) (car position))))
+    (cond
+     ((and window (fboundp 'emacs-window-windowp)
+           (emacs-window-windowp window)
+           (fboundp 'emacs-window-window-buffer))
+      (emacs-window-window-buffer window))
+     ((and window (fboundp 'window-live-p) (window-live-p window)
+           (fboundp 'window-buffer))
+      (window-buffer window)))))
+
+(defun emacs-keymap--with-position-buffer (position function)
+  "Call FUNCTION with the buffer displayed at POSITION current, if known."
+  (let ((buffer (emacs-keymap--position-window-buffer position)))
+    (cond
+     ((and buffer (fboundp 'nelisp-ec-buffer-p)
+           (nelisp-ec-buffer-p buffer)
+           (fboundp 'nelisp-ec-current-buffer)
+           (fboundp 'nelisp-ec-set-buffer)
+           (fboundp 'nelisp-ec--restore-current-buffer))
+      (let ((saved (nelisp-ec-current-buffer)))
+        (unwind-protect
+            (progn (nelisp-ec-set-buffer buffer) (funcall function))
+          (nelisp-ec--restore-current-buffer saved))))
+     ((and buffer (bufferp buffer))
+      (with-current-buffer buffer (funcall function)))
+     (t (funcall function)))))
+
+(defun emacs-keymap--position-buffer-point (position)
+  "Return POSITION's buffer location when it carries one."
+  (cond
+   ((integerp position) position)
+   ((and (markerp position) (marker-position position))
+    (marker-position position))
+   ((and (consp position) (integerp (nth 5 position)))
+    (nth 5 position))))
+
+(defun emacs-keymap--position-string (position)
+  "Return POSITION's (STRING . CHARPOS) object, if it has one."
+  (let ((object (and (consp position)
+                     (not (stringp (car position)))
+                     (nth 4 position))))
+    (and (consp object)
+         (stringp (car object))
+         (integerp (cdr object))
+         (>= (cdr object) 0)
+         (< (cdr object) (length (car object)))
+         object)))
+
+(defun emacs-keymap-active-maps-at (&optional position)
+  "Return active maps for POSITION, including its string keymap properties.
+For a mouse position, `keymap' on the clicked string takes precedence;
+`local-map' on that string replaces the buffer's local map.  The window's
+buffer supplies the remaining maps."
+  (emacs-keymap--with-position-buffer
+   position
+   (lambda ()
+     (let* ((string-position (emacs-keymap--position-string position))
+            (string (car-safe string-position))
+            (charpos (cdr-safe string-position))
+            (string-local
+             (and string-position
+                  (emacs-keymap--get-keymap
+                   (get-text-property charpos 'local-map string))))
+            (string-keymap
+             (and string-position
+                  (emacs-keymap--get-keymap
+                   (get-text-property charpos 'keymap string))))
+            (point (emacs-keymap--position-buffer-point position))
+            (emacs-keymap-local-map (or string-local emacs-keymap-local-map))
+            (maps (emacs-keymap-chain-at point))
+            (terminal (emacs-keymap--var-value
+                       'emacs-keymap-overriding-terminal-local-map
+                       'overriding-terminal-local-map)))
+       ;; keymap.c: the clicked string's `keymap' property ranks below
+       ;; `overriding-terminal-local-map' and is ignored entirely under
+       ;; `overriding-local-map'.
+       (cond
+        ((or (null string-keymap)
+             (and (null terminal)
+                  (emacs-keymap--var-value 'emacs-keymap-overriding-local-map
+                                           'overriding-local-map)))
+         maps)
+        ((and terminal (eq (car maps) terminal))
+         (cons terminal (cons string-keymap (cdr maps))))
+        (t (cons string-keymap maps)))))))
 
 ;;; D. lookup helpers
 
@@ -957,7 +1311,7 @@ deferred per non-goal).  POSITION — the buffer position used for
 text-property / overlay slot resolution when
 `emacs-keymap-chain-with-textprop' is non-nil."
   (ignore no-remap)
-  (let ((chain (emacs-keymap-chain-at position))
+  (let ((chain (emacs-keymap-active-maps-at position))
         (result nil))
     (catch 'found
       (dolist (km chain)
@@ -994,6 +1348,9 @@ behaviour).  Returns nil."
      ((and (consp e) (eq (car e) :emacs-keymap-parent))
       ;; parent — descend
       (emacs-keymap-map-keymap function (cdr e)))
+     ((and (consp e) (eq (car e) 'keymap))
+      ;; embedded keymap of a composition (keymap.c map_keymap)
+      (emacs-keymap-map-keymap function e))
      ((and (consp e) (not (stringp e)))
       (funcall function (car e) (cdr e)))))
   nil)
@@ -1246,6 +1603,11 @@ instead, matching GNU.")
 (defconst emacs-keymap--meta-modifier-bit #x8000000
   "GNU Emacs's Meta (`M-') modifier bit -- `(lsh 1 27)', 134217728.")
 
+(defvar emacs-keymap--standalone-key-strict nil
+  "Non-nil while `emacs-keymap--standalone-key-valid-p' parses a key string.
+Strict mode keeps bare words as function-key symbols so validity checks
+reject them the way GNU `key-valid-p' does.")
+
 (defun emacs-keymap--standalone-key-token (token)
   "Parse one kbd-style TOKEN for the standalone NeLisp fallback.
 Symbolic results (angle-bracket names and bare function-key names)
@@ -1307,6 +1669,15 @@ instead of `[C-M-up]')."
      ((equal token "ESC") (+ bits ?\e))
      ((equal token "SPC") (+ bits ?\s))
      ((equal token "DEL") (+ bits 127))
+     ;; GNU `key-parse' reads a modifier-free bare word such as "bar" or "f10"
+     ;; as its characters (host Emacs 31.1: (key-parse "f10") is [102 49 48]);
+     ;; only the strict `key-valid-p' check treats it as a function-key name.
+     ((and (> (length token) 1)
+           (not emacs-keymap--standalone-key-strict)
+           (= bits 0)
+           (equal prefix "")
+           (emacs-keymap--standalone-bare-function-key-p token))
+      (append token nil))
      ((and (> (length token) 1)
            (emacs-keymap--standalone-bare-function-key-p token))
       (intern (concat prefix token)))
@@ -1380,7 +1751,9 @@ separators in Emacs key syntax, not key events."
 (defun emacs-keymap--standalone-key-valid-p (keys)
   "Return non-nil when the standalone fallback can parse KEYS."
   (condition-case nil
-      (progn (emacs-keymap--standalone-key-parse keys) t)
+      (let ((emacs-keymap--standalone-key-strict t))
+        (emacs-keymap--standalone-key-parse keys)
+        t)
     (error nil)))
 
 (defun emacs-keymap--defvar-keymap-build (base parent suppress defs)
@@ -1410,157 +1783,10 @@ motivation for dropping."
             (error nil)))))
     map))
 
-(when (fboundp 'nl-ffi-call)
-  (when (or (fboundp 'nl-write-file)
-            (not (boundp 'emacs-version))
-            (get 'key-parse 'emacs-stub-bulk)
-            (get 'defvar-keymap 'emacs-stub-bulk))
-    ;; GNU keymap.el's regexp-heavy parser is too much for the current
-    ;; standalone NeLisp regex subset.  Route the common API through the
-    ;; shared keymap substrate with a small kbd parser.
-    (defalias 'key-parse #'emacs-keymap--standalone-key-parse)
-    (defalias 'key-valid-p #'emacs-keymap--standalone-key-valid-p)
-    (defalias 'kbd #'emacs-keymap--standalone-key-parse)
-    ;; `read-kbd-macro' is the pre-`kbd' Emacs API for the exact same
-    ;; kbd-syntax parsing (vendor callers like evil-maps.el still call it
-    ;; directly).  Reclaim it from `emacs-stub-bulk.el's nil stub the
-    ;; same way `kbd' is reclaimed just above -- see Doc 49 T49 note
-    ;; below `key-parse (= delegate)' in the header comment for why this
-    ;; symbol needed its own alias instead of following `kbd' for free.
-    (defalias 'read-kbd-macro #'emacs-keymap--standalone-key-parse)
-    (defun keymap-set (keymap key definition)
-      "Standalone NeLisp fallback for GNU `keymap-set'."
-      (let ((parsed (emacs-keymap--standalone-key-parse key))
-            (def (if (stringp definition)
-                     (emacs-keymap--standalone-key-parse definition)
-                   definition)))
-	(emacs-keymap-define-key keymap parsed def)
-	def))
-    (defun keymap-global-set (key command &optional interactive)
-      "Standalone NeLisp fallback for GNU `keymap-global-set'."
-      (ignore interactive)
-      (keymap-set (emacs-keymap-current-global-map) key command))
-    (defun keymap-local-set (key command &optional interactive)
-      "Standalone NeLisp fallback for GNU `keymap-local-set'."
-      (ignore interactive)
-      (let ((map (or (emacs-keymap-current-local-map)
-                     (emacs-keymap-make-sparse-keymap))))
-	(emacs-keymap-use-local-map map)
-	(keymap-set map key command)))
-    (defun keymap-lookup (keymap key &optional accept-default no-remap position)
-      "Standalone NeLisp fallback for GNU `keymap-lookup'."
-      (ignore no-remap position)
-      (emacs-keymap-lookup-key keymap
-                               (emacs-keymap--standalone-key-parse key)
-                               accept-default))
-    (defun keymap-unset (keymap key &optional remove)
-      "Standalone NeLisp fallback for GNU `keymap-unset'."
-      (ignore remove)
-      (emacs-keymap-define-key keymap
-                               (emacs-keymap--standalone-key-parse key)
-                               nil))
-    (defun keymap-global-unset (key &optional remove)
-      "Standalone NeLisp fallback for GNU `keymap-global-unset'."
-      (keymap-unset (emacs-keymap-current-global-map) key remove))
-    (defun keymap-local-unset (key &optional remove)
-      "Standalone NeLisp fallback for GNU `keymap-local-unset'."
-      (let ((map (emacs-keymap-current-local-map)))
-	(when map
-          (keymap-unset map key remove))))
-    (defun define-keymap (&rest definitions)
-      "Standalone NeLisp fallback for GNU `define-keymap'."
-      (let (full suppress parent name keymap prefix)
-	(while (and definitions
-                    (keywordp (car definitions))
-                    (not (eq (car definitions) :menu)))
-          (let ((keyword (pop definitions)))
-            (unless definitions
-              (error "Missing keyword value for %s" keyword))
-            (let ((value (pop definitions)))
-              (cond
-               ((eq keyword :full) (setq full value))
-               ((eq keyword :keymap) (setq keymap value))
-               ((eq keyword :parent) (setq parent value))
-               ((eq keyword :suppress) (setq suppress value))
-               ((eq keyword :name) (setq name value))
-               ((eq keyword :prefix)
-		(setq prefix value))
-               (t (error "Invalid keyword: %s" keyword))))))
-	(let ((map (or keymap
-                       ;; :prefix -> a sparse keymap stored as the symbol's
-                       ;; function (a prefix command) and value cell, matching
-                       ;; GNU `define-prefix-command'.
-                       (and prefix
-                            (let ((m (emacs-keymap-make-sparse-keymap name)))
-                              (fset prefix m)
-                              (set prefix m)
-                              m))
-                       (if full
-                           (emacs-keymap-make-keymap name)
-			 (emacs-keymap-make-sparse-keymap name)))))
-          (when suppress
-            (suppress-keymap map (eq suppress 'nodigits)))
-          (when parent
-            (emacs-keymap-set-keymap-parent map parent))
-          (while definitions
-            (let ((key (pop definitions)))
-              (unless definitions
-		(error "Uneven number of key/definition pairs"))
-              (let ((def (pop definitions)))
-		(unless (eq key :menu)
-                  (keymap-set map key def)))))
-          map)))
-    (defmacro defvar-keymap (variable-name &rest defs)
-      "Standalone NeLisp fallback for GNU `defvar-keymap'."
-      (let ((opts nil)
-            doc
-            parent
-            suppress
-            keymap
-            repeat)
-	(while (and defs
-                    (keywordp (car defs))
-                    (not (eq (car defs) :menu)))
-          (let ((keyword (pop defs)))
-            (unless defs
-              (error "Uneven number of keywords"))
-            (cond
-             ((eq keyword :doc) (setq doc (pop defs)))
-             ((eq keyword :repeat) (setq repeat (pop defs)))
-             ((eq keyword :parent) (setq parent (pop defs)))
-             ((eq keyword :suppress) (setq suppress (pop defs)))
-             ((eq keyword :keymap) (setq keymap (pop defs)))
-             (t
-              (push keyword opts)
-              (push (pop defs) opts)))))
-	(ignore repeat)
-	(ignore opts)
-	(unless (zerop (% (length defs) 2))
-          (error "Uneven number of key/definition pairs: %S" defs))
-	;; Apply the bindings through `emacs-keymap--defvar-keymap-build':
-	;; parent/suppress and every parseable KEY/DEF pair land in the
-	;; map; only a key the standalone parser cannot handle (complex
-	;; GNU syntax such as "<remap> <foo>") is skipped.  The previous
-	;; expansion dropped ALL of them and returned an empty keymap --
-	;; loadable, but every vendor mode map defined via this macro had
-	;; zero keybindings at runtime (Doc 33 SS9 D2).
-	;;
-	;; Build the expansion without backquote.  The standalone prelude
-	;; installs its own backquote/macroexpander before this file is
-	;; loaded in replay diagnostics, so avoiding backquote here keeps
-	;; the macro independent of that implementation.
-	(cons 'progn
-              (cons (append (list 'defvar
-                                  variable-name
-                                  (list 'emacs-keymap--defvar-keymap-build
-					keymap
-					parent
-					suppress
-					(cons 'list defs)))
-                            (and doc (list doc)))
-                    (cons (list 'quote variable-name) nil)))))))
+;; GNU keymap.el's API (`key-parse', `kbd', `keymap-set', `define-keymap',
+;; `defvar-keymap', ...) is staged verbatim in the native image; the
+;; standalone fallbacks that used to replace it here are gone.
 
-;;;###autoload
 (defun emacs-keymap-key-parse (keys)
   "Convert KEYS, a kbd-style string, to an internal key vector.
 Thin delegate to upstream `key-parse' under host Emacs.  Standalone

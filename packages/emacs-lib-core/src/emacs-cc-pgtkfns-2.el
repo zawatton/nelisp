@@ -6,6 +6,24 @@
   "Signal the GNU batch error used when no display frame is initialized."
   (error "Frames are not in use or not initialized"))
 
+(defun emacs-cc-pgtkfns-2--window-system-display (frame parameter)
+  "Return FRAME's integer display PARAMETER when FRAME is a live GUI frame.
+The GUI frontend publishes `display-depth' and `display-color-cells' from
+its X visual, as GNU's `x_display_info' records them."
+  (when (and frame
+             (ignore-errors (frame-live-p frame))
+             (ignore-errors (window-system frame)))
+    ;; Public `frame-parameter' leaves these out, as GNU frames do not have
+    ;; them: read the shared frame record.
+    (let* ((shared (and (fboundp 'emacs-frame-builtins--public-shared-frame)
+                        (ignore-errors
+                          (emacs-frame-builtins--public-shared-frame frame))))
+           (value (ignore-errors
+                    (if shared
+                        (emacs-frame-frame-parameter shared parameter)
+                      (frame-parameter frame parameter)))))
+      (and (integerp value) value))))
+
 (defun emacs-cc-pgtkfns-2--check-terminal (terminal)
   "Validate non-nil TERMINAL using the GNU frame argument contract."
   (when (and terminal (not (frame-live-p terminal)))
@@ -76,9 +94,18 @@ If omitted or nil, that stands for the selected frame's display.
 (On MS Windows, this function does not accept terminal objects.)
 
 (fn &optional TERMINAL)"
-    (if terminal
-        (emacs-cc-pgtkfns-2--check-terminal terminal)
-      (emacs-cc-pgtkfns-2--frames-unavailable))))
+    (let ((frame (if terminal
+                     (emacs-cc-pgtkfns-2--check-terminal terminal)
+                   (and (fboundp 'selected-frame) (selected-frame)))))
+      (or (emacs-cc-pgtkfns-2--window-system-display frame 'display-color-cells)
+          (if (and frame
+                   (frame-live-p frame)
+                   (eq (window-system frame) 'x)
+                   (fboundp 'emacs-frame-display-color-cells))
+              (emacs-frame-display-color-cells frame)
+            (if terminal
+                frame
+              (emacs-cc-pgtkfns-2--frames-unavailable)))))))
 
 (unless (fboundp 'x-display-grayscale-p)
   (defun x-display-grayscale-p (&optional terminal)
@@ -172,8 +199,13 @@ TERMINAL should be a terminal object, a frame or a display name (a string).
 If omitted or nil, that stands for the selected frame's display.
 
 (fn &optional TERMINAL)"
-    (if terminal
-        (emacs-cc-pgtkfns-2--check-terminal terminal)
-      (emacs-cc-pgtkfns-2--frames-unavailable))))
+    (or (emacs-cc-pgtkfns-2--window-system-display
+         (if terminal
+             (emacs-cc-pgtkfns-2--check-terminal terminal)
+           (and (fboundp 'selected-frame) (selected-frame)))
+         'display-depth)
+        (if terminal
+            (emacs-cc-pgtkfns-2--check-terminal terminal)
+          (emacs-cc-pgtkfns-2--frames-unavailable)))))
 
 (provide 'emacs-cc-pgtkfns-2)

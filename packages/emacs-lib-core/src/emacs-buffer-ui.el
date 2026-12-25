@@ -64,9 +64,6 @@ See the identical `featurep' rationale on the foundation feature loader."
 (require 'emacs-minibuffer)
 (require 'emacs-window)
 
-(defconst emacs-buffer-ui--list-buffer-name "*Buffer List*"
-  "Buffer name used by `emacs-buffer-ui-list-buffers'.")
-
 (defun emacs-buffer-ui--find-buffer (name)
   "Return the live NeLisp buffer named NAME, or nil."
   (cl-find-if (lambda (buf)
@@ -121,13 +118,16 @@ defaults to PROTECTED-NAME.  On success the result contains
             :message (format "Killed: %s" buffer-name))))))
 
 (defun emacs-buffer-ui-confirm-kill-buffer
-    (buffer name read-confirmation-function)
+    (buffer name read-confirmation-function &optional modified-p-function)
   "Return non-nil when BUFFER named NAME may be killed.
 Modified buffers call READ-CONFIRMATION-FUNCTION with the standard
 \"modified; kill anyway\" prompt.  Accepted confirmations are \"yes\",
-\"y\", \"YES\", and \"Y\"."
-  (if (and (fboundp 'emacs-buffer-buffer-modified-p)
-           (emacs-buffer-buffer-modified-p buffer))
+\"y\", \"YES\", and \"Y\".  MODIFIED-P-FUNCTION defaults to the
+NeLisp buffer modified-state predicate."
+  (if (if modified-p-function
+          (funcall modified-p-function buffer)
+        (and (fboundp 'emacs-buffer-buffer-modified-p)
+             (emacs-buffer-buffer-modified-p buffer)))
       (let ((answer
              (funcall read-confirmation-function
                       (format "Buffer %s modified; kill anyway? " name))))
@@ -328,31 +328,6 @@ Modified buffers require explicit `yes-or-no-p' confirmation."
     (emacs-buffer-ui--retarget-windows buf)
     (nelisp-ec-kill-buffer buf)))
 
-;;;###autoload
-(defun emacs-buffer-ui-list-buffers ()
-  "Render a plain-text *Buffer List* buffer and display it."
-  (interactive)
-  (let ((out (or (emacs-buffer-ui-find-buffer emacs-buffer-ui--list-buffer-name)
-                 (nelisp-ec-generate-new-buffer emacs-buffer-ui--list-buffer-name))))
-    (nelisp-ec-with-current-buffer out
-      (nelisp-ec-erase-buffer)
-      (nelisp-ec-insert "name\tsize\tmode\tfile\n")
-      (dolist (buf (emacs-buffer-buffer-list))
-        (nelisp-ec-insert
-         (concat (nelisp-ec-buffer-name buf)
-                 "\t"
-                 (number-to-string (nelisp-ec-buffer-size buf))
-                 "\t"
-                 (emacs-buffer-ui--buffer-mode-name buf)
-                 "\t"
-                 (or (emacs-buffer-ui--buffer-file-name buf) "")
-                 "\n")))
-      (emacs-buffer-ui-move-to-buffer-start)
-      (emacs-buffer-set-buffer-modified-p nil out))
-    (emacs-window-set-window-buffer (emacs-window-selected-window) out)
-    (nelisp-ec-set-buffer out)
-    out))
-
 (defun emacs-buffer-ui-run-switch-buffer-command (&rest plist)
   "Run a frontend-provided switch-buffer command.
 PLIST accepts `:read-string', `:current-name', `:sync-window',
@@ -415,40 +390,6 @@ concrete buffer selection and display-state updates."
        (t
         (funcall finish nil))))))
 
-(defun emacs-buffer-ui-run-list-buffers-command (&rest plist)
-  "Run a frontend-provided list-buffers command.
-PLIST accepts `:sync-window', `:emit-text', `:after-success', and
-`:message-function'."
-  (let ((sync-window (plist-get plist :sync-window))
-        (emit-text (plist-get plist :emit-text))
-        (after-success (plist-get plist :after-success))
-        (message-function (plist-get plist :message-function)))
-    (condition-case err
-        (let ((buffer (emacs-buffer-ui-list-buffers)))
-          (when sync-window
-            (funcall sync-window buffer))
-          (when (and (fboundp 'emacs-window-selected-window)
-                     (fboundp 'emacs-window-set-window-start)
-                     (fboundp 'nelisp-ec-with-current-buffer)
-                     (fboundp 'nelisp-ec-point-min))
-            (emacs-window-set-window-start
-             (emacs-window-selected-window)
-             (nelisp-ec-with-current-buffer buffer
-               (nelisp-ec-point-min))))
-          (when (and emit-text
-                     (fboundp 'nelisp-ec-with-current-buffer)
-                     (fboundp 'nelisp-ec-buffer-string))
-            (funcall emit-text
-                     (nelisp-ec-with-current-buffer buffer
-                       (nelisp-ec-buffer-string))))
-          (when after-success
-            (funcall after-success buffer))
-          buffer)
-      (error
-       (when message-function
-         (funcall message-function "list-buffers failed: %S" err))
-       nil))))
-
 (defun emacs-buffer-ui-run-kill-buffer-command (&rest plist)
   "Run a frontend-provided kill-buffer command.
 PLIST accepts `:read-string', `:current-name', `:sync-window',
@@ -460,32 +401,56 @@ for modified-buffer confirmation."
          (sync-window (plist-get plist :sync-window))
          (after-success (plist-get plist :after-success))
          (message-function (plist-get plist :message-function))
-         (default (and current-name (funcall current-name)))
+         ;; Some NeLisp startup artifacts expose stock GNU buffers to Lisp
+         ;; before the C-core buffer table has been attached.  Use that
+         ;; provider only when it owns the current buffer; ordinary host
+         ;; fixtures and NeLisp buffers continue through the C-core path.
+         (core-default (and current-name (funcall current-name)))
+         (public-current
+          (and (not core-default)
+               (fboundp 'current-buffer)
+               (fboundp 'buffer-list)
+               (fboundp 'buffer-name)
+               (let ((buffer (current-buffer)))
+                 (and buffer (memq buffer (buffer-list)) buffer))))
+         (public-provider (and (not core-default) public-current))
+         (default (if public-provider
+                      (buffer-name public-current)
+                    core-default))
          (prompt (if default
                      (format "Kill buffer (default %s): " default)
                    "Kill buffer: "))
          (name (and read-string (funcall read-string prompt)))
          (target (if (and name (> (length name) 0)) name default)))
     (when (and target (> (length target) 0))
-      (let ((buffer (emacs-buffer-ui-find-buffer target)))
+      (let ((buffer (if public-provider
+                        (and (fboundp 'get-buffer) (get-buffer target))
+                      (emacs-buffer-ui-find-buffer target))))
         (cond
          ((not buffer)
           (when message-function
             (funcall message-function "No buffer named %s" target))
           nil)
          ((not (emacs-buffer-ui-confirm-kill-buffer
-                buffer target read-string))
+                buffer target read-string
+                (and public-provider
+                     (lambda (candidate)
+                       (and (fboundp 'buffer-modified-p)
+                            (buffer-modified-p candidate))))))
           nil)
          (t
           (condition-case err
               (let ((result
-                     (cl-letf (((symbol-function
-                                 'emacs-minibuffer-yes-or-no-p)
-                                (lambda (&rest _) t)))
-                       (emacs-buffer-ui-kill-buffer-interactive buffer))))
-                (when sync-window
+                     (if public-provider
+                         (funcall #'kill-buffer buffer)
+                       (cl-letf (((symbol-function
+                                   'emacs-minibuffer-yes-or-no-p)
+                                  (lambda (&rest _) t)))
+                         (emacs-buffer-ui-kill-buffer-interactive buffer)))))
+                (when (and sync-window (not public-provider))
                   (funcall sync-window nil))
-                (when after-success
+                (when (and after-success
+                           (or (not public-provider) result))
                   (funcall after-success buffer))
                 result)
             (error
@@ -518,13 +483,9 @@ PLIST accepts `:current-name', `:protected-name', `:fallback-name',
 
 (defalias 'switch-to-buffer-interactive #'emacs-buffer-ui-switch-to-buffer)
 (defalias 'kill-buffer-interactive #'emacs-buffer-ui-kill-buffer-interactive)
-(defalias 'list-buffers-interactive #'emacs-buffer-ui-list-buffers)
 
 (unless (fboundp 'switch-to-buffer)
   (defalias 'switch-to-buffer #'emacs-buffer-ui-switch-to-buffer))
-
-(unless (fboundp 'list-buffers)
-  (defalias 'list-buffers #'emacs-buffer-ui-list-buffers))
 
 (provide 'emacs-buffer-ui)
 

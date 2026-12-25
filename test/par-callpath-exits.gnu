@@ -1,0 +1,7 @@
+(throw "payload" t)
+(throw "payload" t)
+(condition "valid" (wrong-type-argument symbolp 17))
+(condition "valid" (wrong-type-argument symbolp 17))
+(debug-on-error (wrong-type-argument symbolp 17) nil)
+(entry debug payload)
+(entry debug payload)

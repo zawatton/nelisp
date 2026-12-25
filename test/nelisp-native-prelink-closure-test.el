@@ -108,5 +108,41 @@
     (should (equal (nelisp-native-rooted-prelink-closure--py-name (car case))
                    (cdr case)))))
 
+(ert-deftest nelisp-native-prelink-closure-f1-count-policy ()
+  ;; Synthetic RET-only owners isolate the count policy from text/decoder
+  ;; bounds.  The old policy rejects 385; 416 admits it but still rejects 417.
+  (let ((owners (make-hash-table :test 'equal))
+        (roots '("nl_native_frame_v2" "nl_n4_mark_env" "nl_n4_record" "nl_n3_notify")))
+    (dotimes (i 413) (setq roots (append roots (list (format "helper_%d" i)))))
+    (dolist (name roots)
+      (puthash name (vector "test.o" 0 1 "c3" 0 nil nil 0) owners))
+    (cl-letf (((symbol-function 'nelisp-native-rooted-prelink-closure--unit-owners)
+               (lambda (&rest _) owners))
+              ((symbol-function 'nelisp-native-rooted-prelink-closure--owner-relocations)
+               (lambda (_) nil))
+              ((symbol-function 'nelisp-native-rooted-prelink-closure--bounded-read)
+               (lambda (path _limit)
+                 (if (equal path "data") "{\"bss-size\":8,\"symbols\":[]}" "[]"))))
+      (let ((small (cl-subseq roots 0 385)))
+        (should (string-match-p
+                 "Direct helper count bound"
+                 (error-message-string
+                  (should-error (nelisp-native-rooted-prelink-closure-prove
+                                 "meta" "." small "data" nil 384)))))
+        (should (= 385 (length (cdr (assoc
+                                    "records"
+                                    (cdr (nelisp-native-rooted-prelink-closure-prove
+                                          "meta" "." small "data" nil 416))))))))
+      (should (string-match-p
+               "limit=416 seen=416 next=helper_412"
+               (error-message-string
+                (should-error (nelisp-native-rooted-prelink-closure-prove
+                               "meta" "." roots "data" nil 416)))))
+      (should-error (nelisp-native-rooted-prelink-closure-prove
+                     "meta" "." (cdr roots) "data" nil 416))
+      (remhash "nl_n4_record" owners)
+      (should-error (nelisp-native-rooted-prelink-closure-prove
+                     "meta" "." roots "data" nil 416)))))
+
 (provide 'nelisp-native-prelink-closure-test)
 ;;; nelisp-native-prelink-closure-test.el ends here

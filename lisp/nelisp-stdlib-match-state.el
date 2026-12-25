@@ -1,6 +1,8 @@
 ;;; nelisp-stdlib-match-state.el --- Public view of actual standalone match state -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 (require 'nelisp-bytecode-compiler-input)
+(declare-function nlre--caps-vector "nelisp-stdlib-regexp" (caps))
+
 (defvar nlre--last-caps)
 (defvar nelisp-stdlib-match-state--dialect-owner
   (symbol-function 'nelisp-bytecode-compiler-input-dialect))
@@ -70,9 +72,10 @@ markers or an explicit buffer; a subsequent regex write invalidates that view."
   (nelisp-stdlib-match-state--finite-list reuse)
   (let ((buffer (and (eq nlre--last-caps nelisp-stdlib-match-state--context-caps)
                      nelisp-stdlib-match-state--context-buffer))
+        (caps (nlre--caps-vector nlre--last-caps))
         (index 0) values)
-    (while (< index (length nlre--last-caps))
-      (let ((capture (aref nlre--last-caps index)))
+    (while (< index (length caps))
+      (let ((capture (aref caps index)))
         (push (and capture (car capture)) values)
         (push (and capture (cdr capture)) values))
       (setq index (1+ index)))

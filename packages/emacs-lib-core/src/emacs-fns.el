@@ -30,7 +30,7 @@
 ;; table, string, and number primitives ship in their own
 ;; emacs-X.el files.
 
-;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- require/provide/featurep implement the library load layer.
+;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- require/provide implement the library load layer.
 ;;; Code:
 
 ;;;; --- trivial primitives -----------------------------------------------
@@ -55,7 +55,7 @@ FEATURE's `subfeatures' property as well as FEATURE in `features'."
   ;; must take effect even when its head is still the same cons cell.
   (and (memq feature features)
        (or (null subfeature)
-           (memq subfeature (get feature 'subfeatures)))
+           (member subfeature (get feature 'subfeatures)))
        t))
 
 (defun emacs-fns--standalone-provide (feature &optional subfeatures)
@@ -73,7 +73,10 @@ Functions registered for FEATURE in `after-load-alist' run each time."
     (setq features (cons feature features)))
   (when subfeatures
     (put feature 'subfeatures subfeatures))
-  (setq current-load-list (cons (cons 'provide feature) current-load-list))
+  (if (fboundp 'nelisp--lh-attach)
+      ;; The runtime keys `current-load-list' by the file being loaded.
+      (nelisp--lh-attach (cons 'provide feature))
+    (setq current-load-list (cons (cons 'provide feature) current-load-list)))
   (mapc #'funcall (cdr (assq feature after-load-alist)))
   feature)
 
@@ -83,7 +86,7 @@ NOERROR permits a nil result; otherwise a load that returns without
 providing FEATURE signals an error, even when the loader returns nil."
   (emacs-fns--load-required-file path noerror)
   (cond
-   ((featurep feature) feature)
+   ((memq feature features) feature)
    (noerror nil)
    (t (error "Required feature was not provided: %S" feature))))
 
@@ -109,10 +112,11 @@ providing FEATURE signals an error, even when the loader returns nil."
 Optional SUBFEATURES lists the subfeatures supported by FEATURE."
     (emacs-fns--standalone-provide feature subfeatures))
 
-  (defun featurep (feature &optional subfeature)
-    "Return non-nil if FEATURE has been provided.
+  (unless (fboundp 'featurep)
+    (defun featurep (feature &optional subfeature)
+      "Return non-nil if FEATURE has been provided.
 Optional SUBFEATURE must also occur in FEATURE's subfeatures."
-    (emacs-fns--standalone-featurep-exact feature subfeature))
+      (emacs-fns--standalone-featurep-exact feature subfeature)))
 
   (defun emacs-fns--file-name-has-directory-p (filename)
     "Return non-nil when FILENAME contains a directory separator."
@@ -190,7 +194,24 @@ directory component."
     "Find FILENAME in PATH using optional SUFFIXES and PREDICATE.
 This standalone implementation covers the `require' and batch-test
 lookup path: PATH is a list of directories, SUFFIXES may be nil, a
-string, or a list of strings, and PREDICATE defaults to `file-exists-p'."
+string, or a list of strings, and PREDICATE defaults to `file-exists-p'.
+As in GNU, PREDICATE may also be an access mask or one of the symbols
+`executable', `readable', `writable' and `exists', or a list of them."
+    ;; GNU files.el turns the symbolic forms into an access mask for
+    ;; `locate-file-internal'; test the same bits here.
+    (when (and predicate (not (functionp predicate)))
+      (let ((mask (if (integerp predicate)
+                      predicate
+                    (let ((syms (if (consp predicate) predicate (list predicate))))
+                      (logior (if (memq 'executable syms) 1 0)
+                              (if (memq 'writable syms) 2 0)
+                              (if (memq 'readable syms) 4 0))))))
+        (setq predicate
+              (lambda (file)
+                (and (file-exists-p file)
+                     (or (= 0 (logand mask 1)) (file-executable-p file))
+                     (or (= 0 (logand mask 2)) (file-writable-p file))
+                     (or (= 0 (logand mask 4)) (file-readable-p file)))))))
     (let* ((suffix-list (cond
                          ((null suffixes) (list ""))
                          ((stringp suffixes) (list suffixes))
@@ -237,13 +258,14 @@ string, or a list of strings, and PREDICATE defaults to `file-exists-p'."
       found))
 
   (defun emacs-fns--path-canonical-p (path)
-    "Return non-nil when PATH has no `~', `:', `.'/`..' component or `//'.
-Conservative: any component starting with `.' (including hidden names) is
-rejected, so such paths keep the `expand-file-name' route.  Uses
-`string-search' because a per-character loop costs ~15x more on the
-standalone runtime and this runs once per `load-path' entry."
-    (not (or (string-prefix-p "." path)
-             (string-search "/." path)
+    "Return non-nil when PATH has no `~', `:', `.'/`..' component or `//'."
+    (not (or (member path '("." ".."))
+             (string-prefix-p "./" path)
+             (string-prefix-p "../" path)
+             (string-search "/./" path)
+             (string-search "/../" path)
+             (string-suffix-p "/." path)
+             (string-suffix-p "/.." path)
              (string-search "//" path)
              (string-search "~" path)
              (string-search ":" path))))
@@ -323,23 +345,31 @@ branch, `load-file' being a builtin there."
     "Load FEATURE through `load-path' unless it is already provided.
 FILENAME and NOERROR follow the common Emacs `require' surface used by
 batch tests and local runtime modules."
-    (if (featurep feature)
+    (unless (symbolp feature)
+      (signal 'wrong-type-argument (list 'symbolp feature)))
+    ;; GNU Frequire records (require . FEATURE) in load-history even when
+    ;; FEATURE is already provided.
+    (when (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
+      (nelisp--lh-req feature))
+    ;; Frequire consults the registry directly.  Redefining the public
+    ;; `featurep' function does not change how GNU `require' checks it.
+    (if (memq feature features)
         feature
-      (let* ((base (or filename (symbol-name feature)))
-             (path (if (fboundp 'emacs-load--resolve-file)
-                       (emacs-load--resolve-file base nil (not filename))
-                     (locate-file
-                      base
-                      (and (boundp 'load-path) load-path)
-                      (emacs-fns--load-candidate-suffixes
-                       base nil (not filename))
-                      #'emacs-fns--regular-file-p))))
-        (cond
-         (path
-          (emacs-fns--load-and-check-required-feature
-           feature path noerror))
-         (noerror nil)
-         (t (error "Cannot open load file: %S" feature))))))
+      (let ((base (or filename (symbol-name feature))))
+        (if (fboundp 'emacs-load--resolve-file)
+            (when (load base noerror t nil (not filename))
+              (if (memq feature features)
+                  feature
+                (error "Required feature was not provided: %S" feature)))
+          (let ((path (locate-file
+                       base (and (boundp 'load-path) load-path)
+                       (emacs-fns--load-candidate-suffixes base nil (not filename))
+                       #'emacs-fns--regular-file-p)))
+            (cond
+             (path
+              (emacs-fns--load-and-check-required-feature feature path noerror))
+             (noerror nil)
+             (t (error "Cannot open load file: %S" feature))))))))
 
   ;; Self-check (nemacs init loader reconcile, Phase 1): prove the
   ;; `require' just defined above actually shadows reader-native
@@ -382,16 +412,6 @@ whole file, then this shim slices the string when offsets are supplied."
     "Polyfill: do nothing, return nil regardless of arguments."
     nil))
 
-(unless (fboundp 'identity)
-  (defun identity (arg)
-    "Polyfill: return ARG unchanged."
-    arg))
-
-(unless (fboundp 'null)
-  (defun null (object)
-    "Polyfill: return t iff OBJECT is nil."
-    (eq object nil)))
-
 ;; Some NeLisp eval paths look up function symbols as values too;
 ;; defvar them as nil so `symbol-value' / bare-symbol-eval succeed.
 (when (fboundp 'nl-ffi-call)
@@ -400,178 +420,14 @@ whole file, then this shim slices the string when offsets are supplied."
 back to `symbol-value' lookup for symbols whose function cell is
 bound but value cell is unbound."))
 
-(unless (fboundp 'numberp)
-  (defun numberp (obj) (or (integerp obj) (floatp obj))))
-
-(unless (fboundp 'make-bool-vector)
-  (defun make-bool-vector (length init)
-    "Polyfill: return a boolean vector of LENGTH initialized to INIT.
-Standalone NeLisp does not need bit-packed storage for editor dirty
-sets; a normal vector preserves the indexing semantics used here."
-    (make-vector length (and init t))))
-
-(unless (fboundp 'bool-vector-p)
-  (defun bool-vector-p (object)
-    "Polyfill predicate for `make-bool-vector' values."
-    (vectorp object)))
-
 
 ;;;; --- list iteration -----------------------------------------------------
-
-(unless (fboundp 'mapcar)
-  (defun mapcar (function sequence)
-    "Apply FUNCTION to each element of SEQUENCE, return list of results.
-SEQUENCE here is restricted to a proper list (= terminated by nil).
-A vector-aware port belongs in `emacs-fns-seq.el' (Phase 2)."
-    (let ((result nil)
-          (cur sequence))
-      (while cur
-        (setq result (cons (funcall function (car cur)) result))
-        (setq cur (cdr cur)))
-      ;; Manual reverse — `nreverse' may not yet be defined when the
-      ;; loader installs this file before its reverse primitive.
-      (let ((reversed nil))
-        (while result
-          (setq reversed (cons (car result) reversed))
-          (setq result (cdr result)))
-        reversed))))
-
-(unless (fboundp 'mapc)
-  (defun mapc (function sequence)
-    "Apply FUNCTION to each element of SEQUENCE for side effects.
-Returns SEQUENCE unchanged."
-    (let ((cur sequence))
-      (while cur
-        (funcall function (car cur))
-        (setq cur (cdr cur))))
-    sequence))
-
-(unless (fboundp 'mapconcat)
-  (defun mapconcat (function sequence separator)
-    "Apply FUNCTION to each element of SEQUENCE, concatenate with SEPARATOR.
-Each FUNCTION result must be a string; SEPARATOR is a string.  Returns
-the empty string when SEQUENCE is nil (matches Emacs C behaviour)."
-    (if (null sequence)
-        ""
-      (let ((parts nil)
-            (cur sequence))
-        (while cur
-          (setq parts (cons (funcall function (car cur)) parts))
-          (setq cur (cdr cur)))
-        ;; parts is reverse-order; build forward list, then concat.
-        (let ((forward nil))
-          (while parts
-            (setq forward (cons (car parts) forward))
-            (setq parts (cdr parts)))
-          ;; Interleave SEPARATOR.
-          (let ((out (car forward))
-                (rest (cdr forward)))
-            (while rest
-              (setq out (concat out separator (car rest)))
-              (setq rest (cdr rest)))
-            out))))))
 
 
 ;;;; --- list reversal ------------------------------------------------------
 
-(unless (fboundp 'reverse)
-  (defun reverse (sequence)
-    "Return a new list with the elements of SEQUENCE in reverse order.
-Does NOT mutate SEQUENCE.  Proper-list only (vector port: Phase 2)."
-    (let ((result nil)
-          (cur sequence))
-      (while cur
-        (setq result (cons (car cur) result))
-        (setq cur (cdr cur)))
-      result)))
-
-(unless (fboundp 'nreverse)
-  (defun nreverse (sequence)
-    "Return SEQUENCE reversed.  In Emacs this destructively
-re-uses the cons cells; the polyfill here behaves identically as
-far as the return value is concerned but allocates a fresh list,
-because mutating cons cells from Lisp without `setcdr' availability
-would be unsafe.  Callers that depend on the original SEQUENCE
-becoming garbage should not be affected because the original list
-is no longer reachable through the variable they used to bind it."
-    (reverse sequence)))
-
 
 ;;;; --- property list access -----------------------------------------------
-
-(unless (fboundp 'plist-get)
-  (defun plist-get (plist property)
-    "Return the value of PROPERTY in PLIST.
-PLIST is a flat alternating-key/value list `(KEY1 VAL1 KEY2 VAL2 ...)'.
-Comparison uses `eq' (Emacs default).  Returns nil when PROPERTY is
-absent — caller must distinguish nil-as-value from missing-property
-using `plist-member'."
-    (let ((cur plist)
-          (found nil)
-          (result nil))
-      (while (and cur (not found))
-        (if (eq (car cur) property)
-            (progn (setq result (car (cdr cur)))
-                   (setq found t))
-          (setq cur (cdr (cdr cur)))))
-      result)))
-
-(unless (fboundp 'plist-member)
-  (defun plist-member (plist property)
-    "Return the cdr cell whose car is PROPERTY in PLIST, or nil.
-The returned cell is the (PROPERTY VAL ...) sub-list, not just the
-value; callers can distinguish missing from nil-valued via this."
-    (let ((cur plist)
-          (found nil))
-      (while (and cur (not found))
-        (if (eq (car cur) property)
-            (setq found cur)
-          (setq cur (cdr (cdr cur)))))
-      found)))
-
-(unless (fboundp 'plist-put)
-  (defun plist-put (plist property value)
-    "Change the value of PROPERTY in PLIST to VALUE; return the modified PLIST.
-If PROPERTY is absent, append (PROPERTY VALUE) to PLIST.  This polyfill
-returns a fresh list rather than mutating in place — callers that depend
-on identity should re-bind the variable holding PLIST."
-    (let ((acc nil)
-          (cur plist)
-          (replaced nil))
-      ;; Walk PLIST in pairs, copying.  Replace VALUE when key matches.
-      (while cur
-        (let ((k (car cur))
-              (v (car (cdr cur))))
-          (if (eq k property)
-              (progn (setq acc (cons v (cons k acc)))
-                     (setq replaced t))
-            (setq acc (cons v (cons k acc)))))
-        (setq cur (cdr (cdr cur))))
-      ;; Reverse acc back to forward order.
-      (let ((forward nil))
-        (while acc
-          (setq forward (cons (car acc) forward))
-          (setq acc (cdr acc)))
-        (if replaced
-            forward
-          ;; Append fresh (PROPERTY VALUE).
-          (let ((tail (cons property (cons value nil))))
-            (if (null forward)
-                tail
-              ;; Build (forward... PROPERTY VALUE).  No `append' dependency.
-              (let ((out nil)
-                    (rev nil))
-                ;; First copy forward into out via reversal.
-                (let ((c forward))
-                  (while c
-                    (setq rev (cons (car c) rev))
-                    (setq c (cdr c))))
-                ;; Now reverse rev into out, prepending tail.
-                (setq out tail)
-                (while rev
-                  (setq out (cons (car rev) out))
-                  (setq rev (cdr rev)))
-                out))))))))
 
 
 ;;;; --- coding-system polyfill (Doc 51 Track B Phase 2) ----------------
@@ -602,30 +458,14 @@ on identity should re-bind the variable holding PLIST."
     (emacs-fns--missing-string-representation-primitive
      'decode-coding-string)))
 
-(unless (fboundp 'multibyte-string-p)
-  (defun multibyte-string-p (_string)
-    (emacs-fns--missing-string-representation-primitive
-     'multibyte-string-p)))
-
 (unless (fboundp 'string-as-multibyte)
   (defun string-as-multibyte (_string)
     (emacs-fns--missing-string-representation-primitive
      'string-as-multibyte)))
 
-(unless (fboundp 'string-as-unibyte)
-  (defun string-as-unibyte (_string)
-    (emacs-fns--missing-string-representation-primitive
-     'string-as-unibyte)))
-
-(unless (fboundp 'string-make-multibyte)
-  (defalias 'string-make-multibyte 'string-as-multibyte))
-
 (unless (fboundp 'string-make-unibyte)
   (defalias 'string-make-unibyte 'string-as-unibyte))
 
-(unless (fboundp 'vconcat)
-  (defun vconcat (&rest sequences)
-    (apply 'vector (apply 'append (mapcar (lambda (s) (append s nil)) sequences)))))
 (unless (fboundp 'delete-dups)
   (defun delete-dups (list)
     (let ((tail list))
@@ -789,40 +629,68 @@ Keep failed releases owned so a later leave can retry them."
   ;; asking `_sigint-handler-installed-p' gets nil forever.  Mark them so
   ;; the owning modules -- emacs-command-loop-builtins and
   ;; emacs-tui-event -- overwrite them instead of deferring to whichever
-  ;; file happened to load first.
+  ;; file happened to load first.  `terminal-current-winsize' and
+  ;; `terminal-take-winsize-changed' are real here (TIOCGWINSZ and size
+  ;; polling), so they are not placeholders.
   (dolist (placeholder '(install-winsize-handler
                          install-sigint-handler
                          install-jobctrl-handlers
-                         terminal-current-winsize
-                         terminal-take-winsize-changed
                          terminal-take-sigcont))
     (put placeholder 'emacs-stub-bulk t))
 
 
-  (unless (fboundp 'install-winsize-handler)
+  (defun terminal-raw-mode--missing-p (symbol)
+    "Return non-nil when SYMBOL needs this file's Lisp definition.
+A reader may define SYMBOL as a subr that only signals
+`nelisp-unsupported-primitive'; that counts as missing."
+    (or (not (fboundp symbol))
+        (and (subrp (symbol-function symbol))
+             (condition-case nil
+                 (progn (funcall symbol) nil)
+               (nelisp-unsupported-primitive t)
+               (error nil)))))
+
+  (defvar terminal-raw-mode--last-winsize nil
+    "Terminal size seen by the last `terminal-take-winsize-changed' poll.")
+  ;; Also defined by the FFI block above, which hosts without raw
+  ;; pointer primitives skip; the poll below reads it either way.
+  (defvar terminal-raw-mode--winsize-changed nil)
+
+  (when (terminal-raw-mode--missing-p 'install-winsize-handler)
     (defun install-winsize-handler ()
       (setq terminal-raw-mode--winsize-changed nil)
       t))
 
-  (unless (fboundp 'install-sigint-handler)
+  (when (terminal-raw-mode--missing-p 'install-sigint-handler)
     (defun install-sigint-handler ()
       t))
 
-  (unless (fboundp 'install-jobctrl-handlers)
+  (when (terminal-raw-mode--missing-p 'install-jobctrl-handlers)
     (defun install-jobctrl-handlers ()
       t))
 
-  (unless (fboundp 'terminal-take-winsize-changed)
+  (when (terminal-raw-mode--missing-p 'terminal-take-winsize-changed)
     (defun terminal-take-winsize-changed ()
-      (let ((pending terminal-raw-mode--winsize-changed))
+      ;; Without a SIGWINCH handler, poll the size: one TIOCGWINSZ ioctl
+      ;; per event-loop tick, reporting a change once.
+      (let ((pending terminal-raw-mode--winsize-changed)
+            (now (and (bound-and-true-p terminal-raw-mode--active)
+                      (fboundp 'terminal-current-winsize)
+                      (terminal-current-winsize))))
         (setq terminal-raw-mode--winsize-changed nil)
-        pending)))
+        (when (consp now)
+          (when (and terminal-raw-mode--last-winsize
+                     (not (equal now terminal-raw-mode--last-winsize)))
+            (setq pending t))
+          (setq terminal-raw-mode--last-winsize now))
+        pending))
+    (put 'terminal-take-winsize-changed 'emacs-terminal-real t))
 
-  (unless (fboundp 'terminal-take-sigcont)
+  (when (terminal-raw-mode--missing-p 'terminal-take-sigcont)
     (defun terminal-take-sigcont ()
       nil))
 
-  (unless (fboundp 'terminal-current-winsize)
+  (when (terminal-raw-mode--missing-p 'terminal-current-winsize)
     (defun terminal-current-winsize ()
       (let* ((fd0 terminal-raw-mode--fd)
              (fd (or fd0
@@ -841,7 +709,8 @@ Keep failed releases owned so a later leave can retry them."
                     (cols (terminal-raw-mode--u16 buf 2)))
                 (if (and (> rows 0) (> cols 0))
                     (cons cols rows)
-                  (cons 80 24)))))))))
+                  (cons 80 24))))))))
+    (put 'terminal-current-winsize 'emacs-terminal-real t))
 
 (provide 'emacs-fns)
 

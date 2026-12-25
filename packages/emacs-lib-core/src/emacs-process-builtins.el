@@ -42,11 +42,21 @@ In standalone mode the definition being replaced is remembered first,
 so bridges can still reach the substrate's own primitive (Doc 213)."
   (let ((standalone (and (fboundp 'emacs-standalone-mode-p)
                          (emacs-standalone-mode-p))))
-    (when standalone
+    ;; Remember the core definition on every NeLisp runtime, not only when
+    ;; `emacs-standalone-mode-p' is set: the core process adapter owns the
+    ;; processes it creates and bridges must hand those back to it.
+    (when (or standalone (fboundp 'nelisp--repr))
       (emacs-process-remember-substrate-primitive symbol))
-    (or standalone
-        (not (boundp 'emacs-version))
-        (not (fboundp symbol)))))
+    ;; The core buffer-pipe file owns these names and dispatches to the
+    ;; handlers emacs-process-events.el registers; never alias over it.
+    (and (not (and (memq symbol '(processp process-status process-exit-status
+                                  process-buffer set-process-buffer
+                                  process-mark process-get process-put
+                                  make-pipe-process))
+                   (fboundp 'nelisp-process-kind-register)))
+         (or standalone
+             (not (boundp 'emacs-version))
+             (not (fboundp symbol))))))
 
 (defun emacs-process-builtins--check-string (value)
   "Require VALUE to be a string, using the public Emacs error predicate."
@@ -101,9 +111,23 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
               (error "Buffer %s has no process" (buffer-name buffer))))))
    (t (signal 'wrong-type-argument (list 'processp process)))))
 
-(defun emacs-process-builtins--initialize-command (process command)
+(defun emacs-process-builtins--initialize-command (process command
+                                                          &optional factory-properties)
   "Retain the requested COMMAND and the initial output marker for PROCESS."
   (when (emacs-process--process-object-p process)
+    ;; A core constructor may return a native object before the facade has
+    ;; adopted its factory properties. Seed only absent private keys, before
+    ;; command metadata causes this layer to own the process.
+    (let ((cell (emacs-process--native-metadata-cell process)))
+      (dolist (key '(:buffer :filter :sentinel))
+        (when (and factory-properties
+                   (plist-member factory-properties key)
+                   (not (and cell (plist-member (cdr cell) key))))
+          (let ((value (plist-get factory-properties key)))
+            (when (eq key :buffer)
+              (setq value (emacs-process--fallback-buffer value)))
+            (emacs-process--native-set-metadata process key value))
+          (setq cell (emacs-process--native-metadata-cell process)))))
     (emacs-process--native-set-metadata process :command command)
     (let ((marker (make-marker)) (buffer (process-buffer process)))
       (when (buffer-live-p buffer)
@@ -146,9 +170,16 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
 (when (emacs-process-builtins--install-function-p 'start-process)
   (defun start-process (name buffer program &rest args)
     "Start PROGRAM with ARGS and retain its original command spelling."
+    ;; Same order as GNU `make-process': buffer, name, command.
+    (unless (or (null buffer) (stringp buffer) (bufferp buffer))
+      (signal 'wrong-type-argument (list 'stringp buffer)))
+    (unless (stringp name)
+      (error ":name value not a string"))
+    (unless (or (null program) (stringp program))
+      (signal 'wrong-type-argument (list 'stringp program)))
     (emacs-process-builtins--initialize-command
      (apply #'emacs-process-start-process name buffer program args)
-     (cons program args))))
+     (cons program args) (list :buffer buffer))))
 
 (when (emacs-process-builtins--install-function-p 'start-file-process)
   (defun start-file-process (name buffer program &rest args)
@@ -160,8 +191,71 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
 (when (emacs-process-builtins--install-function-p 'make-process)
   (defun make-process (&rest args)
     "Create a subprocess described by the keyword options in ARGS."
-    (emacs-process-builtins--initialize-command
-     (apply #'emacs-process-make-process args) (plist-get args :command))))
+    (let* ((command (plist-get args :command))
+           (program (car-safe command)))
+      (when (and (stringp program)
+                 (not (emacs-process--program-name-absolute-p program)))
+        (setq args (plist-put (copy-sequence args) :command
+                              (cons (emacs-process--resolve-required-program program)
+                                    (cdr command)))))
+      (emacs-process-builtins--initialize-command
+       (apply #'emacs-process-make-process args) command args)))
+  ;; The facade passes the directory straight to its POSIX spawn provider.
+  ;; Prevent the adapter wrapper below from adding a second chdir via sh.
+  (put 'make-process 'emacs-process-builtins--core (symbol-function 'make-process)))
+
+;; Where the core process adapter owns `make-process' (this layer's own is not
+;; installed), keep the core object and only record the original command on
+;; its plist so `process-command' answers it.  No state of our own.  The core
+;; spawns in the parent's cwd, so the child is started in `default-directory'
+;; through the same argv-only wrapper `call-process' uses (GNU runs every
+;; subprocess there; vc and magit let-bind it to the repository).
+(when (and (fboundp 'nelisp--repr)
+           (not (get 'make-process 'emacs-process-builtins--core))
+           (not (eq (symbol-function 'make-process)
+                    (symbol-function 'emacs-process-make-process))))
+  (let ((core (symbol-function 'make-process)))
+    (put 'make-process 'emacs-process-builtins--core core)
+    (unless (and (symbolp core) (string-prefix-p "emacs-process-" (symbol-name core)))
+      (fset 'make-process
+            (lambda (&rest args)
+              (when (plist-member args :coding)
+                (let ((coding (plist-get args :coding)))
+                  (check-coding-system (if (consp coding) (car coding) coding))
+                  (check-coding-system (if (consp coding) (cdr coding) coding))))
+              (let* ((command (plist-get args :command))
+                     (program (car-safe command))
+                     (process
+                      (progn
+                        ;; GNU process.c create_process: a relative program
+                        ;; name is searched in `exec-path' before anything
+                        ;; is spawned, and a miss signals `file-missing'
+                        ;; (ielm falls back from hexl to cat on it).  The
+                        ;; core used to spawn anyway and report exit 127.
+                        (when (and (stringp program)
+                                   (not (emacs-process--program-name-absolute-p
+                                         program))
+                                   (not (executable-find program)))
+                          (signal 'file-missing
+                                  (list "Searching for program"
+                                        "No such file or directory" program)))
+                       (apply core
+                             (if (consp command)
+                                 (plist-put
+                                  (copy-sequence args) :command
+                                  (emacs-process--cwd-command
+                                   (cons (emacs-process--resolve-program (car command))
+                                         (cdr command))))
+                               args)))))
+                (when (and (processp process) (plist-get args :command)
+                           (emacs-process--native-process-p process))
+                  (emacs-process-builtins--initialize-command
+                   process (plist-get args :command) args))
+                (when (and (processp process) (plist-member args :filter))
+                  (set-process-filter process (plist-get args :filter)))
+                (when (and (processp process) (plist-member args :sentinel))
+                  (set-process-sentinel process (plist-get args :sentinel)))
+                process))))))
 
 (when (emacs-process-builtins--install-function-p 'processp)
   (defalias 'processp #'emacs-process-processp))
@@ -183,9 +277,6 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
 
 (when (emacs-process-builtins--install-function-p 'process-command)
   (defalias 'process-command #'emacs-process-process-command))
-
-(when (emacs-process-builtins--install-function-p 'process-live-p)
-  (defalias 'process-live-p #'emacs-process-process-live-p))
 
 (when (emacs-process-builtins--install-function-p 'process-id)
   (defalias 'process-id #'emacs-process-process-id))
@@ -248,11 +339,8 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
   (defun process-send-eof (&optional process)
     "Close PROCESS's outgoing stream and return the process."
     (setq process (emacs-process-builtins--resolve-process process))
-    (if (and (fboundp 'emacs-cc-pipe-process-1--pipe-p)
-             (emacs-cc-pipe-process-1--pipe-p process))
-        (emacs-cc-pipe-process-1--send-eof process)
-      (emacs-process-process-send-eof process)
-      process)))
+    (emacs-process-process-send-eof process)
+    process))
 
 (when (emacs-process-builtins--install-function-p 'delete-process)
   (defalias 'delete-process #'emacs-process-delete-process))
@@ -263,42 +351,6 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
 (when (emacs-process-builtins--install-function-p 'shell-command-to-string)
   (defalias 'shell-command-to-string
     #'emacs-process-shell-command-to-string))
-
-;;;; --- process-lines family (subr.el) ---------------------------------
-
-(unless (fboundp 'process-lines-handling-status)
-  (defun process-lines-handling-status (program status-handler &rest args)
-    "Run PROGRAM with ARGS and return its output as a list of lines.
-STATUS-HANDLER, when non-nil, is called with the exit status; when nil a
-non-zero exit status signals an error."
-    ;; Capture through the buffer-free facade: `with-temp-buffer', `eobp'
-    ;; and `forward-line' are macros or layer-specific primitives that break
-    ;; when the session swaps between buffer layers.
-    (let* ((result (emacs-process-capture-output program args))
-           (status (car result))
-           (text (cdr result)))
-      (if status-handler
-          (funcall status-handler status)
-        (unless (eq status 0)
-          (error "%s exited with status %s" program status)))
-      (let ((start 0)
-            (lines nil))
-        (while (< start (length text))
-          (let ((nl (string-match "\n" text start)))
-            (setq lines (cons (substring text start (or nl (length text)))
-                              lines))
-            (setq start (if nl (1+ nl) (length text)))))
-        (nreverse lines)))))
-
-(unless (fboundp 'process-lines)
-  (defun process-lines (program &rest args)
-    "Run PROGRAM with ARGS; return output lines, error on non-zero status."
-    (apply #'process-lines-handling-status program nil args)))
-
-(unless (fboundp 'process-lines-ignore-status)
-  (defun process-lines-ignore-status (program &rest args)
-    "Run PROGRAM with ARGS; return output lines, ignoring the exit status."
-    (apply #'process-lines-handling-status program #'ignore args)))
 
 ;;;; --- variable bridges ----------------------------------------------
 

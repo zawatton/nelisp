@@ -188,7 +188,7 @@ with open(sys.argv[1], "wb") as f:
     f.write(hdr + tbl + region)
 PY
 
-expect_fatal t4 "$bad_reloc" 'cold-load rejected (\(invalid relocation table\|not a complete version 5 packed image\)'
+expect_fatal t4 "$bad_reloc" 'cold-load rejected (\(invalid relocation table\|not a complete version [56] packed image\)'
 echo "PASS t4: out-of-range relocation-table entry rejected with diagnostic, fatal exit 1"
 
 # ---------------------------------------------------------------------
@@ -206,11 +206,11 @@ with open(sys.argv[1], "wb") as f:
     f.write(hdr + b"\x00" * 64)
 PY
 check_t5() {
-  expect_fatal "$1" "$2" 'cold-load rejected (\(build digest mismatch\|not a complete version 5 packed image\)'
+  expect_fatal "$1" "$2" 'cold-load rejected (\(build digest mismatch\|not a complete version [56] packed image\)'
 }
 check_t5 t5a "$no_trailer"
 if [[ -f "$binary.cold" ]]; then
-  # The v5 trailer (magic, version 5, 32-byte digest) sits before the
+  # The packed trailer (magic, version, 32-byte digest) sits before the
   # trailing relocation bytes, so locate it instead of using file offsets.
   bad_digest="$work/bad-digest.bin"
   cp "$binary.cold" "$bad_digest"
@@ -218,7 +218,9 @@ if [[ -f "$binary.cold" ]]; then
 import struct, sys
 with open(sys.argv[1], "r+b") as f:
     d = f.read()
-    i = d.rfind(struct.pack("<QQ", 1195655758, 5))
+    version = 6 if d[64:68] == b"SUB6" else 5
+    end = struct.unpack_from("<Q", d, 96)[0] if version == 6 else len(d)
+    i = d.rfind(struct.pack("<QQ", 1195655758, version), 0, end)
     if i < 0:
         print(-1); sys.exit(0)
     f.seek(i + 20); f.write(bytes([d[i + 20] ^ 0xff]))

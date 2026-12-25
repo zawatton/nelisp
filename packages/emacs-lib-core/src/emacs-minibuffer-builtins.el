@@ -63,33 +63,12 @@ primitive to distinguish standalone execution from host Emacs."
 (when (emacs-minibuffer-builtins--install-function-p 'read-string)
   (defalias 'read-string #'emacs-minibuffer-read-string))
 
-(when (emacs-minibuffer-builtins--install-function-p 'read-no-blanks-input)
-  (defalias 'read-no-blanks-input #'emacs-minibuffer-read-no-blanks-input))
-
-(when (emacs-minibuffer-builtins--install-function-p 'read-key)
-  (defalias 'read-key #'emacs-minibuffer-read-key))
-
 ;;;; --- typed readers ---------------------------------------------------
 
 (when (emacs-minibuffer-builtins--install-function-p 'read-buffer)
   (defalias 'read-buffer #'emacs-minibuffer-read-buffer))
 
-(when (emacs-minibuffer-builtins--install-function-p 'read-file-name)
-  (defalias 'read-file-name #'emacs-minibuffer-read-file-name))
-
-(when (emacs-minibuffer-builtins--install-function-p 'read-directory-name)
-  (defalias 'read-directory-name #'emacs-minibuffer-read-directory-name))
-
-(when (emacs-minibuffer-builtins--install-function-p 'read-passwd)
-  (defalias 'read-passwd #'emacs-minibuffer-read-passwd))
-
-(when (emacs-minibuffer-builtins--install-function-p 'read-number)
-  (defalias 'read-number #'emacs-minibuffer-read-number))
-
 ;;;; --- confirmation ---------------------------------------------------
-
-(when (emacs-minibuffer-builtins--install-function-p 'y-or-n-p)
-  (defalias 'y-or-n-p #'emacs-minibuffer-y-or-n-p))
 
 (when (emacs-minibuffer-builtins--install-function-p 'yes-or-no-p)
   (defalias 'yes-or-no-p #'emacs-minibuffer-yes-or-no-p))
@@ -111,6 +90,14 @@ primitive to distinguish standalone execution from host Emacs."
     (cond ((stringp key) key)
           ((symbolp key) (symbol-name key)))))
 
+(defun emacs-minibuffer-builtins--completion-regexp-match-p (regexp name)
+  "Match REGEXP against NAME as the completion primitive does."
+  ;; GNU minibuf.c calls its regexp engine directly. Keep the internal
+  ;; match independent of the public Lisp string-match-p binding.
+  (if (fboundp 'nlre--string-match-p-entry)
+      (nlre--string-match-p-entry regexp name)
+    (string-match-p regexp name)))
+
 (defun emacs-minibuffer-builtins--completion-match-p (string candidate)
   "Check CANDIDATE's prefix and the completion regular expressions."
   (let ((ignore-case (and (boundp 'completion-ignore-case)
@@ -122,46 +109,300 @@ primitive to distinguish standalone execution from host Emacs."
                               completion-regexp-list))
                (case-fold-search ignore-case)
                (accepted t))
-           (while (and patterns accepted)
-             (unless (string-match-p (car patterns) candidate)
+           (while (and (consp patterns) accepted)
+             (unless (emacs-minibuffer-builtins--completion-regexp-match-p
+                      (car patterns) candidate)
                (setq accepted nil))
              (setq patterns (cdr patterns)))
            accepted))))
 
-(defun emacs-minibuffer-builtins--completion-candidates (string collection predicate)
-  "Collect matching names, passing original entries to PREDICATE."
+(defun emacs-minibuffer-builtins--obarray-regexps-p (string)
+  (let ((case-fold-search completion-ignore-case)
+        (patterns completion-regexp-list))
+    (while (and (consp patterns)
+                (emacs-minibuffer-builtins--completion-regexp-match-p
+                 (car patterns) string))
+      (setq patterns (cdr patterns)))
+    (not (consp patterns))))
+
+(defun emacs-minibuffer-builtins--obarray-regexp-plan (&optional plan)
+  "Prepare the active regexp list, or check whether PLAN is still valid."
+  (let ((fold (and completion-ignore-case t))
+        (patterns completion-regexp-list))
+    (when (and (consp patterns)
+               (not (bound-and-true-p search-spaces-regexp))
+               (not (bound-and-true-p nlre--cap-track))
+               (or (not fold)
+                   (and (fboundp 'nlre--current-translate-table)
+                        (not (nlre--current-translate-table)))))
+      (if plan
+          (and (eq fold (aref plan 4)) (equal patterns (aref plan 3)))
+        ;; A malformed or unsupported regexp must go through the normal
+        ;; matcher, which evaluates it only after the prefix and earlier
+        ;; regexps have matched.
+        (condition-case nil
+            (when (and (proper-list-p patterns) (cl-every #'stringp patterns))
+              (let* ((snapshot (mapcar #'copy-sequence patterns))
+                     (pattern (and (null (cdr snapshot)) (car snapshot))))
+                (cond
+                 ((and pattern (not fold) (nlre--sm-plain-p pattern 0))
+                  (vector pattern nil nil snapshot fold))
+                 ((bound-and-true-p nlre--nat-have)
+                  (let ((programs
+                         (mapcar (lambda (regexp)
+                                   (if (nlre--sm-plain-p regexp 0)
+                                       (cons regexp nil)
+                                     (car (nlre--nat-program regexp fold nil))))
+                                 snapshot)))
+                    (when (memq nil programs) (setq programs nil))
+                    (when programs
+                      (vector pattern (vconcat programs)
+                              (or nlre--nat-scratch
+                                  (setq nlre--nat-scratch (make-string 3200000 0)))
+                              snapshot fold)))))))
+          (error nil))))))
+
+(defun emacs-minibuffer-builtins--obarray-command-completions (string function)
+  "Return command completions for STRING, or 1 if it needs character comparison."
+  ;; The walker calls this closure only when it cannot inspect the function
+  ;; cell directly. A Lisp callback can change the completion settings, so
+  ;; tell the walker whether it can still use the direct path.
+  (let ((request (vector nil t nelisp--command-implementation-specs
+                         nelisp--commandp-keys)))
+    (aset request 0
+          (lambda (symbol)
+            (let ((name (symbol-name symbol)))
+              (prog1
+                  (and (emacs-minibuffer-builtins--completion-match-p string name)
+                       (funcall function symbol)
+                       name)
+                (aset request 1 (and (null completion-ignore-case)
+                                     (null completion-regexp-list)))
+                (aset request 2 nelisp--command-implementation-specs)
+                (aset request 3 nelisp--commandp-keys)))))
+    (nelisp--intern-table-symbols string t request)))
+
+(defun emacs-minibuffer-builtins--obarray-completions (string collection predicate try)
+  (let ((result (if (and (eq collection nelisp--initial-obarray)
+                         (null predicate)
+                         (null completion-ignore-case)
+                         (null completion-regexp-list))
+                    (nelisp--intern-table-symbols string (if try 1 t))
+                  1)))
+    (if (eq result 1)
+        (emacs-minibuffer-builtins--obarray-completions-slow string collection predicate try)
+      result)))
+
+(defconst emacs-minibuffer-builtins--ascii-case-probe
+  (apply #'unibyte-string (number-sequence 0 127)))
+
+(defconst emacs-minibuffer-builtins--ascii-uppercase-probe
+  (let ((probe (copy-sequence emacs-minibuffer-builtins--ascii-case-probe)))
+    (let ((ch ?a))
+      (while (<= ch ?z)
+        (aset probe ch (- ch 32))
+        (setq ch (1+ ch))))
+    probe))
+
+(defun emacs-minibuffer-builtins--update-obarray-filter (filter string)
+  "Update FILTER from STRING and the active completion case settings."
+  (let* ((prefix (let ((case-fold-search nil))
+                   (unless (emacs-minibuffer-builtins--completion-regexp-match-p
+                            "[^\000-\177]" string)
+                     string)))
+         ;; Fold only when the current upcase table agrees with the native
+         ;; ASCII filter. Non-ASCII name bytes still go to compare-strings.
+         (fold (and prefix completion-ignore-case
+                    (fboundp 'nelisp--casify-fast)
+                    (equal (nelisp--casify-fast
+                            emacs-minibuffer-builtins--ascii-case-probe
+                            1 (current-case-table))
+                           emacs-minibuffer-builtins--ascii-uppercase-probe))))
+    (aset filter 0 (and (or fold (not completion-ignore-case)) prefix))
+    (aset filter 1 fold)
+    filter))
+
+(defun emacs-minibuffer-builtins--obarray-completions-slow (string collection predicate try)
+  (let* ((length (length string))
+         (initial (eq collection nelisp--initial-obarray))
+         (filter (emacs-minibuffer-builtins--update-obarray-filter
+                  (vector nil nil) string))
+         ;; GNU calls Fcommandp directly when the predicate is this symbol.
+         ;; Function objects and Lisp predicates use their ordinary dispatch.
+         (direct-commandp (eq predicate 'commandp))
+         (commandp-subr
+          (when direct-commandp
+            (let ((function (symbol-function 'commandp)))
+              (and (subrp function)
+                   (equal (subr-name function) "commandp")
+                   function))))
+         (commands (and initial (not try) (null completion-ignore-case)
+                        (null completion-regexp-list) commandp-subr))
+         (predicate (if direct-commandp
+                        (or commandp-subr #'nelisp--commandp-reference)
+                      predicate))
+         (result
+          (cond
+           (commands
+            (emacs-minibuffer-builtins--obarray-command-completions string commands))
+           ((and initial (not try)
+                 (or (and predicate (zerop length))
+                     (and (null predicate) completion-regexp-list
+                          (aref filter 0) (not (aref filter 1))
+                          (not completion-ignore-case))))
+            (nelisp--intern-table-symbols
+             string 2 (vector predicate 'completion-regexp-list
+                              'emacs-minibuffer-builtins--obarray-regexps-p
+                              (and completion-regexp-list
+                                   (emacs-minibuffer-builtins--obarray-regexp-plan))
+                              'emacs-minibuffer-builtins--obarray-regexp-plan
+                              (cond
+                               (commandp-subr
+                                (vector nelisp--command-implementation-specs
+                                        nelisp--commandp-keys))
+                               ((and (null completion-regexp-list)
+                                     (byte-code-function-p predicate))
+                                (let ((function (symbol-function 'commandp)))
+                                  (when (and (subrp function)
+                                             (equal (subr-name function) "commandp"))
+                                    (vector 'commandp function
+                                            'nelisp--command-implementation-specs
+                                            'nelisp--commandp-keys)))))
+                              (and (> length 0) string))))
+           (t 1)))
+         (stop (make-symbol "completion-stop"))
+         matches best common multiple)
+    (if (eq result 1)
+        (progn
+          (catch stop
+            (nelisp--walk-obarray
+             (lambda (symbol)
+               (let ((name (symbol-name symbol)))
+                 (when (and (or (zerop length)
+                                (and initial (aref filter 0) (not (aref filter 1)))
+                                (and (>= (length name) length)
+                                     (eq t (compare-strings name 0 length string 0 nil
+                                                            completion-ignore-case))))
+                            (or (null completion-regexp-list)
+                                (emacs-minibuffer-builtins--obarray-regexps-p name)))
+                   (when (or (null predicate) (funcall predicate symbol))
+                     (cond
+                      ((not try) (push name matches))
+                      ((null best) (setq best name common (length name)))
+                      (t
+                       (let* ((size (length name))
+                              (limit (min common size))
+                              (difference (compare-strings best 0 limit name 0 limit
+                                                           completion-ignore-case))
+                              (shared (if (eq difference t) limit (1- (abs difference)))))
+                         (when (or (/= common size) (/= common shared)
+                                   (and completion-ignore-case
+                                        (not (eq t (compare-strings best 0 limit name 0 limit)))))
+                           (setq multiple t))
+                         (when (and completion-ignore-case
+                                    (or (and (= shared size) (< shared (length best)))
+                                        (and (eq (= shared size) (= shared (length best)))
+                                             (eq t (compare-strings name 0 length string 0 nil))
+                                             (not (eq t (compare-strings best 0 length string 0 nil))))))
+                           (setq best name))
+                         (setq common shared)
+                         (when (and multiple (<= common length) (not completion-ignore-case))
+                           (throw stop nil))))))
+                   ;; A predicate can change the case settings or mutate STRING.
+                   (when (and predicate (> length 0))
+                     (emacs-minibuffer-builtins--update-obarray-filter
+                      filter string)))))
+             collection filter))
+          (if try
+              (and best (if (and (not multiple) (equal best string)) t
+                          (substring best 0 common)))
+            (nreverse matches)))
+      result)))
+
+(defun emacs-minibuffer-builtins--obarray-test (string collection predicate)
+  (let* ((initial (eq collection nelisp--initial-obarray))
+         (table (unless initial (emacs-symbol--obarray-table collection)))
+         (exact (if initial
+                    (if (string= string "nil") '(nil)
+                      (let ((symbol (intern-soft string collection)))
+                        (and symbol (list symbol))))
+                  (let ((symbol (gethash string table)))
+                    (and symbol (list symbol)))))
+         (match (or exact
+                    (when completion-ignore-case
+                      (let ((stop (make-symbol "completion-exact")))
+                        (catch stop
+                          (nelisp--walk-obarray
+                           (lambda (symbol)
+                             (when (eq t (compare-strings string 0 nil (symbol-name symbol)
+                                                            0 nil t))
+                               (throw stop (list symbol))))
+                           collection [nil])))))))
+    (when (and match (emacs-minibuffer-builtins--obarray-regexps-p string))
+      (if predicate (funcall predicate (car match)) t))))
+
+;; Keep the primitive behind list completion independent of rebinding
+;; the public compare-strings function, as it is in GNU minibuf.c.
+(defalias 'emacs-minibuffer-builtins--compare-prefix-range
+  (symbol-function 'compare-strings))
+
+(defun emacs-minibuffer-builtins--list-prefix-p (prefix name limit)
+  "Check LIMIT characters of PREFIX against NAME without folding case."
+  (eq t (emacs-minibuffer-builtins--compare-prefix-range prefix 0 limit name 0 limit)))
+
+(defun emacs-minibuffer-builtins--plain-list-completions (string collection predicate)
+  "Collect the names completing STRING in the list COLLECTION, in reverse order."
+  (let* ((n (length string))
+         ;; ASCII characters compare identically across string representations.
+         ;; A predicate can mutate STRING, so only cache the character when
+         ;; the walk has no callback.
+         (initial (and (null predicate) (= n 1)
+                       (< (aref string 0) 128) (aref string 0)))
+         (wide-initial
+          (and (null predicate) (= n 1) (null initial)
+               (let ((char (aref string 0)))
+                 ;; Normalize a high unibyte character to its raw byte8
+                 ;; equivalent. This also preserves comparison when both
+                 ;; arguments are unibyte.
+                 (if (multibyte-string-p string) char (+ char #x3fff00)))))
+         matches)
+    (while (consp collection)
+      (let* ((item (car collection))
+             (key (if (consp item) (car item) item))
+             (name (cond ((stringp key) key)
+                         ((symbolp key) (symbol-name key)))))
+        ;; minibuf.c reads the next link before calling the predicate.
+        (setq collection (cdr collection))
+        (when (and name
+                   (cond
+                    ((or completion-ignore-case completion-regexp-list)
+                     (emacs-minibuffer-builtins--completion-match-p string name))
+                    ((= n 0) t)
+                    (initial (and (> (length name) 0) (eq initial (aref name 0))))
+                    (wide-initial
+                     (and (> (length name) 0)
+                          (let ((char (aref name 0)))
+                            (and (>= char 128)
+                                 (eq wide-initial
+                                     (if (multibyte-string-p name) char
+                                       (+ char #x3fff00)))))))
+                    (t (emacs-minibuffer-builtins--list-prefix-p string name n)))
+                   (or (null predicate) (funcall predicate item)))
+          (setq matches (cons name matches)))))
+    matches))
+
+(defun emacs-minibuffer-builtins--hash-completions (string collection predicate)
+  "Collect matching hash keys, passing keys and values to PREDICATE."
   (let (matches)
-    (cond
-     ((hash-table-p collection)
-      (maphash
-       (lambda (key value)
-         (let ((name (and (or (stringp key) (symbolp key))
-                          (emacs-minibuffer-builtins--completion-name key))))
-           (when (and name
-                      (emacs-minibuffer-builtins--completion-match-p string name)
-                      (or (null predicate) (funcall predicate key value)))
-             (setq matches (cons name matches)))))
-       collection))
-     ((obarrayp collection)
-      (mapatoms
-       (lambda (symbol)
-         (let ((name (symbol-name symbol)))
-           (when (and (emacs-minibuffer-builtins--completion-match-p string name)
-                      (or (null predicate) (funcall predicate symbol)))
-             (setq matches (cons name matches)))))
-       collection))
-     ((listp collection)
-      ;; GNU ignores improper tails and keys other than strings or symbols.
-      (while (consp collection)
-        (let* ((item (car collection))
-               (name (emacs-minibuffer-builtins--completion-name item)))
-          (when (and name
-                     (emacs-minibuffer-builtins--completion-match-p string name)
-                     (or (null predicate) (funcall predicate item)))
-            (setq matches (cons name matches))))
-        (setq collection (cdr collection))))
-     ((vectorp collection)
-      (signal 'wrong-type-argument (list 'obarrayp collection))))
+    (maphash
+     (lambda (key value)
+       (let ((name (cond ((stringp key) key)
+                         ((symbolp key) (symbol-name key)))))
+         (when (and name
+                    (emacs-minibuffer-builtins--completion-match-p string name)
+                    (or (null predicate) (funcall predicate key value)))
+           (setq matches (cons name matches)))))
+     collection)
     (nreverse matches)))
 
 (defun emacs-minibuffer-builtins--completion-result (string matches)
@@ -178,27 +419,96 @@ primitive to distinguish standalone execution from host Emacs."
     (let* ((best (car matches))
            (common (length best))
            (ignore-case (and (boundp 'completion-ignore-case)
-                            completion-ignore-case)))
-      (dolist (candidate (cdr matches))
-        (let ((i 0) (limit (min common (length candidate))))
-          (while (and (< i limit)
-                      (eq t (compare-strings best i (1+ i)
-                                             candidate i (1+ i) ignore-case)))
-            (setq i (1+ i)))
-          (setq common i))
-        ;; Prefer a candidate that is itself the common prefix, then
-        ;; a spelling whose prefix agrees with the input's case.
-        (when (and ignore-case
-                   (or (and (= (length candidate) common)
-                            (> (length best) common))
-                       (and (or (> (length best) common)
-                                (= (length candidate) common))
-                            (not (eq t (compare-strings
-                                        string 0 nil best 0 (length string))))
-                            (eq t (compare-strings
-                                   string 0 nil candidate 0 (length string))))))
-          (setq best candidate)))
+                            completion-ignore-case))
+           (remaining (cdr matches)))
+      (while remaining
+        (let* ((candidate (car remaining))
+               (limit (min common (length candidate)))
+               (comparison (if (= limit 0) t
+                             (compare-strings best 0 limit
+                                              candidate 0 limit ignore-case))))
+          ;; GNU minibuf.c uses the mismatch position from compare-strings
+          ;; to find the shared prefix in one traversal.
+          (setq common (if (eq comparison t) limit (1- (abs comparison))))
+          ;; Prefer a candidate that is itself the common prefix, then
+          ;; a spelling whose prefix agrees with the input's case.
+          (when (and ignore-case
+                     (or (and (= (length candidate) common)
+                              (> (length best) common))
+                         (and (or (> (length best) common)
+                                  (= (length candidate) common))
+                              (not (eq t (compare-strings
+                                          string 0 nil best 0 (length string))))
+                              (eq t (compare-strings
+                                     string 0 nil candidate 0 (length string))))))
+            (setq best candidate))
+          (setq remaining (cdr remaining))))
       (substring best 0 common)))))
+
+(defun emacs-minibuffer-builtins--try-plain-list (string collection predicate)
+  "Find STRING's common completion in COLLECTION without collecting matches."
+  (let ((prefix-size (length string)) best (common 0) multiple)
+    (while (consp collection)
+      (let* ((item (car collection))
+             (key (if (consp item) (car item) item))
+             (name (cond ((stringp key) key)
+                         ((symbolp key) (symbol-name key)))))
+        (setq collection (cdr collection))
+        (when (and name
+                   (if (or completion-ignore-case completion-regexp-list)
+                       (emacs-minibuffer-builtins--completion-match-p string name)
+                     (or (= prefix-size 0)
+                         (emacs-minibuffer-builtins--list-prefix-p string name prefix-size)))
+                   (or (null predicate) (funcall predicate item)))
+          (let ((size (length name)))
+            (if (null best)
+                (setq best name common size)
+              (let* ((fold completion-ignore-case)
+                     (limit (min common size))
+                     (shared 0))
+                ;; The common case is a short, case-sensitive ASCII prefix.
+                ;; Defer Unicode and case-table comparisons to compare-strings.
+                (unless fold
+                  (while (and (< shared limit)
+                              (let ((a (aref best shared)) (b (aref name shared)))
+                                (and (< a 128) (eq a b))))
+                    (setq shared (1+ shared))))
+                (when (and (< shared limit)
+                           (or fold (>= (aref best shared) 128)
+                               (>= (aref name shared) 128)))
+                  (let ((comparison (compare-strings best shared limit
+                                                     name shared limit fold)))
+                    (setq shared (if (eq comparison t) limit
+                                   (+ shared (1- (abs comparison)))))))
+                (when (or (not (= common size)) (not (= common shared))
+                          (and fold (not (eq t (compare-strings best 0 limit name 0 limit)))))
+                  (setq multiple t))
+                (when (and fold
+                           (or (and (= shared size) (< shared (length best)))
+                               (and (eq (= shared size) (= shared (length best)))
+                                    (eq t (compare-strings name 0 prefix-size string 0 nil))
+                                    (not (eq t (compare-strings best 0 prefix-size string 0 nil))))))
+                  (setq best name))
+                (setq common shared)
+                (when (and multiple (= common prefix-size) (not fold))
+                  (setq collection nil))))))))
+    (when best
+      (if (and (not multiple) (equal best string))
+          t
+        (substring best 0 common)))))
+
+(defun emacs-minibuffer-builtins--test-list (string collection predicate)
+  "Test the first exact name in COLLECTION, with the GNU predicate result."
+  (let ((fold completion-ignore-case) item found)
+    (while (and (consp collection) (not found))
+      (setq item (car collection))
+      (let ((name (emacs-minibuffer-builtins--completion-name item)))
+        (setq found (and name (eq t (compare-strings string 0 nil name 0 nil fold)))))
+      (setq collection (cdr collection)))
+    (when (and found item
+               (or (null completion-regexp-list)
+                   (emacs-minibuffer-builtins--obarray-regexps-p string)))
+      (if predicate (funcall predicate item) t))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'try-completion)
   (defun try-completion (&rest arguments)
@@ -212,13 +522,16 @@ expression filtering follow the standard completion variables."
           (predicate (car (cddr arguments))))
       (unless (stringp string)
         (signal 'wrong-type-argument (list 'stringp string)))
-      (if (or (functionp collection)
-              (not (or (listp collection) (hash-table-p collection)
-                       (obarrayp collection) (vectorp collection))))
-          (funcall collection string predicate nil)
+      (cond
+       ((or (null collection)
+            (and (consp collection) (not (functionp collection))))
+        (emacs-minibuffer-builtins--try-plain-list string collection predicate))
+       ((or (vectorp collection) (obarrayp collection))
+        (emacs-minibuffer-builtins--obarray-completions string collection predicate t))
+       ((hash-table-p collection)
         (emacs-minibuffer-builtins--completion-result
-         string (emacs-minibuffer-builtins--completion-candidates
-                 string collection predicate))))))
+         string (emacs-minibuffer-builtins--hash-completions string collection predicate)))
+       (t (funcall collection string predicate nil))))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'all-completions)
   (defun all-completions (&rest arguments)
@@ -232,15 +545,30 @@ and t.  Matching honors the standard completion variables."
           (predicate (car (cddr arguments))))
       (unless (stringp string)
         (signal 'wrong-type-argument (list 'stringp string)))
-      (if (or (functionp collection)
-              (not (or (listp collection) (hash-table-p collection)
-                       (obarrayp collection) (vectorp collection))))
-          (funcall collection string predicate t)
-        (emacs-minibuffer-builtins--completion-candidates
-         string collection predicate)))))
+      (cond
+       ((or (null collection)
+            (and (consp collection) (not (functionp collection))))
+        (nreverse (emacs-minibuffer-builtins--plain-list-completions
+                      string collection predicate)))
+       ((or (vectorp collection) (obarrayp collection))
+        (emacs-minibuffer-builtins--obarray-completions string collection predicate nil))
+       ((hash-table-p collection)
+        (emacs-minibuffer-builtins--hash-completions string collection predicate))
+       (t (funcall collection string predicate t))))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'test-completion)
-  (defalias 'test-completion #'emacs-minibuffer-test-completion))
+  (defun test-completion (string collection &optional predicate)
+    "Return non-nil if STRING is an exact completion in COLLECTION."
+    (unless (stringp string)
+      (signal 'wrong-type-argument (list 'stringp string)))
+    (cond
+     ((or (obarrayp collection) (vectorp collection))
+      (emacs-minibuffer-builtins--obarray-test string collection predicate))
+     ((and (consp collection) (not (functionp collection)))
+      (emacs-minibuffer-builtins--test-list string collection predicate))
+     ((hash-table-p collection)
+      (nelisp--test-completion-slow string collection predicate))
+     (t (emacs-minibuffer-test-completion string collection predicate)))))
 
 ;;;; --- minibuffer state / control --------------------------------------
 
@@ -256,6 +584,9 @@ and t.  Matching honors the standard completion variables."
   (defun minibuffer-window (&optional frame)
     "Return the minibuffer window belonging to FRAME."
     (emacs-cc-census-display-b34window01--minibuffer-window frame)))
+
+(when (emacs-minibuffer-builtins--install-function-p 'minibuffer-depth)
+  (defalias 'minibuffer-depth #'emacs-minibuffer-minibuffer-depth))
 
 (when (emacs-minibuffer-builtins--install-function-p 'minibuffer-prompt)
   (defalias 'minibuffer-prompt #'emacs-minibuffer-minibuffer-prompt))
@@ -279,17 +610,8 @@ Return `point-min' in an ordinary buffer or when no prompt field exists."
               (if (get-text-property start 'field) (point-max) start))
         start))))
 
-(when (emacs-minibuffer-builtins--install-function-p 'minibuffer-prompt-width)
-  (defalias 'minibuffer-prompt-width #'emacs-minibuffer-minibuffer-prompt-width))
-
-(when (emacs-minibuffer-builtins--install-function-p 'exit-minibuffer)
-  (defalias 'exit-minibuffer #'emacs-minibuffer-exit-minibuffer))
-
 (when (emacs-minibuffer-builtins--install-function-p 'abort-recursive-edit)
-  (defalias 'abort-recursive-edit #'emacs-minibuffer-abort-recursive-edit))
-
-(when (emacs-minibuffer-builtins--install-function-p 'minibuffer-message)
-  (defalias 'minibuffer-message #'emacs-minibuffer-minibuffer-message))
+  (defalias 'abort-recursive-edit (symbol-function 'emacs-minibuffer-abort-recursive-edit)))
 
 ;;;; --- history defvars ------------------------------------------------
 
@@ -332,15 +654,6 @@ Return `point-min' in an ordinary buffer or when no prompt field exists."
 ;; Keep the default behavior disabled, but make the symbols available so
 ;; vendor callers such as Magit can execute their real source unchanged.
 
-(unless (boundp 'minibuffer-visible-completions)
-  (defvar minibuffer-visible-completions nil
-    "When non-nil, visible *Completions* navigation is enabled.
-The standalone substrate currently keeps this disabled by default."))
-
-(unless (boundp 'minibuffer-visible-completions--always-bind)
-  (defvar minibuffer-visible-completions--always-bind nil
-    "Force visible completion bindings on when non-nil."))
-
 (unless (boundp 'minibuffer-completion-predicate)
   (defvar minibuffer-completion-predicate nil
     "Predicate for the active minibuffer completion session."))
@@ -348,49 +661,6 @@ The standalone substrate currently keeps this disabled by default."))
 (unless (boundp 'completion-list-insert-choice-function)
   (defvar completion-list-insert-choice-function nil
     "Function used to insert the selected completion choice."))
-
-(unless (boundp 'minibuffer-visible-completions-map)
-  (defvar minibuffer-visible-completions-map (make-sparse-keymap)
-    "Fallback keymap for visible completion navigation.
-The standalone substrate does not yet install the upstream navigation
-bindings here, but vendor code can safely compose this map."))
-
-(unless (fboundp 'add-to-history)
-(defun add-to-history (history-var newelt &optional maxelt keep-all)
-  "Add NEWELT to the history list stored in the variable HISTORY-VAR.
-Return the new history list.
-If MAXELT is non-nil, it specifies the maximum length of the history.
-Otherwise, the maximum history length is the value of the `history-length'
-property on symbol HISTORY-VAR, if set, or the value of the `history-length'
-variable.  The possible values of maximum length have the same meaning as
-the values of `history-length'.
-Remove duplicates of NEWELT if `history-delete-duplicates' is non-nil.
-If optional fourth arg KEEP-ALL is non-nil, add NEWELT to history even
-if it is empty or duplicates the most recent entry in the history.
-HISTORY-VAR cannot refer to a lexical variable."
-  (unless maxelt
-    (setq maxelt (or (get history-var 'history-length)
-		     history-length)))
-  (let ((history (symbol-value history-var))
-	tail)
-    (when (and (listp history)
-	       (or keep-all
-		   (not (stringp newelt))
-		   (> (length newelt) 0))
-	       (or keep-all
-		   (not (equal (car history) newelt))))
-      (if history-delete-duplicates
-	  (setq history (delete newelt history)))
-      (setq history (cons newelt history))
-      (when (integerp maxelt)
-        (if (>= 0 maxelt)
-	    (setq history nil)
-	  (setq tail (nthcdr (1- maxelt) history))
-	  (when (consp tail)
-            (setcdr tail nil))))
-      (set history-var history))))
-
-)
 
 (provide 'emacs-minibuffer-builtins)
 

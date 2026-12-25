@@ -1,0 +1,7 @@
+(negative-controls nil nil nil)
+(report-emacs-bug-address t "bug-gnu-emacs@gnu.org")
+(hourglass-delay t 1)
+(tool-bar-max-label-size t 14)
+(x-bitmap-file-path t ("/usr/include/X11/bitmaps"))
+(x-gtk-use-system-tooltips t t)
+(require-cus-start cus-start t)

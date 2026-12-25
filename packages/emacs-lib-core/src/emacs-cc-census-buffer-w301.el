@@ -21,34 +21,6 @@
    (t (signal 'wrong-type-argument
               (list 'integer-or-marker-p position)))))
 
-(defun emacs-cc-census-buffer-w301--removal-p (start end properties object)
-  "Return whether PROPERTIES occur explicitly between START and END."
-  (let ((position start) found)
-    (while (and (< position end) (not found))
-      (let ((plist (text-properties-at position object))
-            (rest properties))
-        (while (and (consp rest) (not found))
-          (when (plist-member plist (car rest)) (setq found t))
-          (setq rest (cdr rest))))
-      (unless found
-        (setq position (or (next-property-change position object end) end))))
-    found))
-
-(defun emacs-cc-census-buffer-w301--check-read-only (start end buffer)
-  "Check read-only restrictions on BUFFER between START and END."
-  (with-current-buffer buffer
-    (when (and buffer-read-only (not inhibit-read-only))
-      (signal 'buffer-read-only (list buffer)))
-    (let ((position start))
-      (while (< position end)
-        (let ((value (get-text-property position 'read-only)))
-          (when (and value
-                     (not (if (listp inhibit-read-only)
-                              (memq value inhibit-read-only)
-                            inhibit-read-only)))
-            (signal 'text-read-only nil)))
-        (setq position (or (next-property-change position nil end) end))))))
-
 (unless (fboundp 'current-input-mode)
   (defun current-input-mode (&rest arguments)
     "Return the batch terminal's (INTERRUPT FLOW META QUIT) input modes."
@@ -66,45 +38,6 @@ FLOW, META and QUIT arguments, including their types, in this setting."
     (setq emacs-cc-census-buffer-w301--interrupt-input
           (and (car arguments) t))
     nil))
-
-(unless (fboundp 'remove-list-of-text-properties)
-  (defun remove-list-of-text-properties (&rest arguments)
-    "Remove property names from START through END of optional OBJECT.
-OBJECT defaults to the current buffer.  Return t if a property was
-removed.  String positions are zero-based; buffer positions accept markers."
-    (emacs-cc-census-buffer-w301--check-arity
-     'remove-list-of-text-properties arguments 3 4)
-    (let ((start (nth 0 arguments))
-          (end (nth 1 arguments))
-          (properties (nth 2 arguments))
-          (object (nth 3 arguments)))
-      ;; GNU validates the object before either position, and accepts an
-      ;; empty range even when the positions lie outside the object.
-      (unless (or (null object) (bufferp object) (stringp object))
-        (signal 'wrong-type-argument (list 'buffer-or-string-p object)))
-      (setq start (emacs-cc-census-buffer-w301--position start)
-            end (emacs-cc-census-buffer-w301--position end))
-      (unless (= start end)
-        (let* ((lo (min start end))
-               (hi (max start end))
-               (buffer (unless (stringp object) (or object (current-buffer))))
-               (first (if buffer (with-current-buffer buffer (point-min)) 0))
-               (last (if buffer (with-current-buffer buffer (point-max))
-                       (length object)))
-               plist)
-          (unless (and (>= lo first) (<= hi last))
-            (signal 'args-out-of-range (list start end)))
-          ;; GNU traverses cons cells only, ignoring a non-list argument
-          ;; or the final non-cons tail of an improper list.
-          (while (consp properties)
-            (setq plist (cons (car properties) (cons nil plist))
-                  properties (cdr properties)))
-          (when (and plist
-                     (emacs-cc-census-buffer-w301--removal-p
-                      lo hi (nth 2 arguments) object))
-            (when buffer
-              (emacs-cc-census-buffer-w301--check-read-only lo hi buffer))
-            (and (remove-text-properties lo hi plist object) t)))))))
 
 (unless (fboundp 'search-backward-regexp)
   (defun search-backward-regexp (&rest arguments)

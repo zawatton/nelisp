@@ -1,0 +1,8 @@
+(integer (1 7 nil nil 3 6) (1 7 nil nil 3 6) nil 6)
+(reuse t (1 7 nil nil 3 6) t (1 7 nil nil 3 6 nil nil nil))
+(clear nil nil)
+(set-markers ((marker 2) (marker 4) nil nil (marker 3) (marker 4)) (2 4 nil nil 3 4 buffer) (nil nil nil nil 3 4) nil nil)
+(reseat t ((marker 2) (marker 4) nil nil (marker 3) (marker 4) nil) nil nil (2 4 nil nil 3 4 buffer))
+(marker-movement ((marker 3) (marker 5) nil nil (marker 4) (marker 5) nil))
+(three-integer-pairs (1 3 1 2 2 3) (1 3 1 2 2 3) 2 3)
+(two-integer-pairs (0 4 1 2) t (0 4 1 2))

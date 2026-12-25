@@ -1,0 +1,91 @@
+;;; nelisp-mcu-avr-adc-model-test.el --- ADC host register model -*- lexical-binding: t; -*-
+(require 'ert)
+(require 'cl-lib)
+(require 'nelisp-mcu-avr-io)
+(require 'nelisp-mcu-avr-irq)
+
+(defconst nelisp-mcu-avr-adc-model-test--file
+  (expand-file-name "../peripheral-corpus/04-adc-uart.el"
+                    (file-name-directory (or load-file-name buffer-file-name))))
+
+(ert-deftest nelisp-mcu-avr-adc-two-conversions-host-model ()
+  (let ((registers (copy-tree '((ADMUX . 0) (ADCSRA . 0) (ADCL . 0) (ADCH . 0))))
+        (conversions 0) (handler nil) writes reads output flag-history)
+    (cl-letf (((symbol-function 'nelisp-mcu-reg-write)
+               (lambda (reg value)
+                 (push (cons reg value) writes)
+                 (if (eq reg 'ADCSRA)
+                     (let ((old (alist-get reg registers)))
+                       (setf (alist-get reg registers)
+                             (logior (logand value #xef)
+                                     (if (/= 0 (logand value #x10)) 0
+                                       (logand old #x10))))
+                       (push (list 'write value
+                                   (/= 0 (logand (alist-get reg registers) #x10)))
+                             flag-history))
+                   (setf (alist-get reg registers) value))))
+              ((symbol-function 'nelisp-mcu-reg-bit-set)
+               (lambda (reg bit)
+                 (setf (alist-get reg registers)
+                       (logior (alist-get reg registers)
+                               (ash 1 (nelisp-mcu-avr--reg-bit reg bit))))))
+              ((symbol-function 'nelisp-mcu-reg-bit-p)
+               (lambda (reg bit)
+                 (if (eq bit 'ADSC)
+                     (progn
+                         (when (= (alist-get reg registers) 199)
+                         (setq conversions 1)
+                         (setf (alist-get 'ADCL registers) 85
+                               (alist-get 'ADCH registers) 1
+                               (alist-get reg registers) #x97)
+                         (push '(conversion-complete t) flag-history))
+                       nil)
+                   nil)))
+              ((symbol-function 'nelisp-mcu-reg-read)
+               (lambda (reg)
+                 (push reg reads)
+                 (alist-get reg registers)))
+              ((symbol-function 'nelisp-mcu-avr-irq-declare)
+               (lambda (source function) (setq handler function)))
+              ((symbol-function 'nelisp-mcu-dispatch)
+               (lambda ()
+                 (if (= conversions 1)
+                     (progn
+                       (should (= 0 (logand (alist-get 'ADCSRA registers) #x10)))
+                       (setf (alist-get 'ADCSRA registers)
+                             (logior (alist-get 'ADCSRA registers) #x10))
+                       (push '(conversion-complete t) flag-history)
+                       ;; AVR clears ADIF on vector entry before Lisp dispatch.
+                       (setf (alist-get 'ADCSRA registers)
+                             (logand (alist-get 'ADCSRA registers) #xef))
+                       (push '(vector-entry nil) flag-history)
+                       (setq conversions 2)
+                       (setf (alist-get 'ADCL registers) 170
+                             (alist-get 'ADCH registers) 2)
+                       (funcall handler 'adc)
+                       1)
+                   0)))
+              ((symbol-function 'nelisp-mcu-sei) #'ignore)
+              ((symbol-function 'nelisp-mcu-print)
+               (lambda (value) (push value output) value))
+              ((symbol-function 'nelisp-mcu-done) #'ignore))
+      (let ((forms (with-temp-buffer
+                     (insert-file-contents nelisp-mcu-avr-adc-model-test--file)
+                     (let (forms)
+                       (condition-case nil
+                           (while t (push (read (current-buffer)) forms))
+                         (end-of-file (nreverse forms)))))))
+        (dolist (form forms) (eval form t))))
+    (should (equal (nreverse output) '(341 682 done)))
+    (should (equal (nreverse reads) '(ADCL ADCH ADCL ADCH)))
+    (should (equal (nreverse writes)
+                   '((ADMUX . 64) (ADCSRA . 135)
+                     (ADMUX . 64) (ADCSRA . 223))))
+    (should (equal (nreverse flag-history)
+                   '((write 135 nil) (conversion-complete t) (write 223 nil)
+                     (conversion-complete t) (vector-entry nil))))
+    (should (= 0 (logand (alist-get 'ADCSRA registers) #x10)))
+    (should (= conversions 2))))
+
+(provide 'nelisp-mcu-avr-adc-model-test)
+;;; nelisp-mcu-avr-adc-model-test.el ends here

@@ -16,11 +16,28 @@
         (format "Cannot open doc string file \"%s\"\n" (car value)))))
    (t (eval value))))
 
+(defun emacs-cc-census-other-w301--substitute-keys (string)
+  "Return STRING as `substitute-command-keys' would.
+Its temporary-buffer pass costs about 0.6 ms on the standalone image.
+Without a backslash nothing but the quotes can change: a string with no
+quotes comes back as a copy (text properties kept, as the buffer pass
+keeps them), and a property-free one has its quotes curved by
+`nelisp--substitute-quotes', which follows the same `text-quoting-style'
+rule."
+  (cond ((string-search "\\" string) (substitute-command-keys string))
+        ((not (or (string-search "`" string) (string-search "'" string)))
+         (copy-sequence string))
+        ((and (fboundp 'nelisp--substitute-quotes)
+              (fboundp 'object-intervals)
+              (null (object-intervals string)))
+         (nelisp--substitute-quotes string))
+        (t (substitute-command-keys string))))
+
 (defun emacs-cc-census-other-w301--doc-result (value raw)
   "Apply command key substitution to VALUE unless RAW is non-nil."
   (if (and (stringp value) (not raw)
            (fboundp 'substitute-command-keys))
-      (substitute-command-keys value)
+      (emacs-cc-census-other-w301--substitute-keys value)
     value))
 
 (unless (fboundp 'documentation-property)
@@ -75,32 +92,6 @@ Unless RAW is non-nil, substitute command keys in the resulting string."
                       (emacs-cc-census-other-w301--doc-value doc)
                     nil)))
       (emacs-cc-census-other-w301--doc-result doc raw))))
-
-(unless (fboundp 'fillarray)
-  (defun fillarray (array item)
-    "Store ITEM in every element of ARRAY and return ARRAY.
-String replacements must preserve the string's byte length."
-    (unless (arrayp array)
-      (signal 'wrong-type-argument (list 'arrayp array)))
-    (cond
-     ((char-table-p array)
-      ;; GNU fills root slots, preserving allocated subtables.  The
-      ;; standalone range API does not expose that allocation topology.
-      (error "Char-table root slot access is unavailable"))
-     ((stringp array)
-      (unless (characterp item)
-        (signal 'wrong-type-argument (list 'characterp item)))
-      (if (multibyte-string-p array)
-          (unless (= (string-bytes array)
-                     (* (length array) (string-bytes (string item))))
-            (error "Attempt to change byte length of a string"))
-        (setq item (logand item 255))))
-     ((bool-vector-p array) (setq item (and item t))))
-    (let ((index 0) (size (length array)))
-      (while (< index size)
-        (aset array index item)
-        (setq index (1+ index))))
-    array))
 
 (defun emacs-cc-census-other-w301--index-description (index)
   "Describe INDEX as a character in GNU's vector description format."

@@ -135,6 +135,7 @@ here rather than as a bare `file-error'."
                  (expand-file-name "vendor/emacs-lisp/calendar" root)
                  (expand-file-name "vendor/emacs-lisp/international" root)
                  (expand-file-name "vendor/emacs-lisp/textmodes" root)
+                 (expand-file-name "vendor/emacs-lisp/progmodes" root)
                  (expand-file-name "vendor/emacs-lisp/url" root)
                  (expand-file-name "vendor/emacs-lisp/mail" root)
                  (expand-file-name "vendor/emacs-lisp/gnus" root)
@@ -158,7 +159,6 @@ here rather than as a bare `file-error'."
                   "src/emacs-time.el"
                   "src/emacs-eval.el"
                   "src/emacs-easy-mmode.el"
-                  "src/lisp.el"
                   "src/emacs-list.el"
                   "src/emacs-subr-extras.el"
                   "src/emacs-backquote.el"
@@ -187,11 +187,20 @@ here rather than as a bare `file-error'."
                   "src/emacs-keymap-builtins.el"
                   "src/emacs-font-lock-builtins.el"
                   "src/emacs-minibuffer-builtins.el"
-                  "src/emacs-textmodes-stub.el"
-                  "src/simple.el"))
+                  "src/emacs-textmodes-stub.el"))
     (nelisp-emacs-org-bridge--trace "core-load %s" file)
     (load (nelisp-emacs-org-bridge--source-file file)
           nil 'no-message t t))
+  ;; GNU emacs-lisp/lisp.el (sexp motion, defun navigation) replaces the
+  ;; removed src/lisp.el stand-in.
+  ;; GNU simple.el replaces the removed src/simple.el stand-in.
+  (nelisp-emacs-org-bridge--trace "core-load vendor simple")
+  (load (nelisp-emacs-org-bridge--vendor-file "vendor/emacs-lisp/simple.el")
+        nil 'no-message t t)
+  (nelisp-emacs-org-bridge--trace "core-load vendor lisp")
+  (load (nelisp-emacs-org-bridge--vendor-file
+         "vendor/emacs-lisp/emacs-lisp/lisp.el")
+        nil 'no-message t t)
   (nelisp-emacs-org-bridge--trace "core-load vendor outline")
   (load (nelisp-emacs-org-bridge--vendor-file
          "vendor/emacs-lisp/outline.el")
@@ -315,10 +324,14 @@ bodies in a live session."
 
 (defun nelisp-emacs-org-bridge--buffer-live-p (buffer)
   "Return non-nil when BUFFER is a live NeLisp buffer."
-  (and (fboundp 'nelisp-ec-buffer-p)
-       (ignore-errors (nelisp-ec-buffer-p buffer))
-       (not (and (fboundp 'nelisp-ec-buffer-killed-p)
-                 (ignore-errors (nelisp-ec-buffer-killed-p buffer))))))
+  (or (and (fboundp 'nelisp-ec-buffer-p)
+           (ignore-errors (nelisp-ec-buffer-p buffer))
+           (not (and (fboundp 'nelisp-ec-buffer-killed-p)
+                     (ignore-errors (nelisp-ec-buffer-killed-p buffer)))))
+      ;; Core buffers of the standalone runtime are not ec buffers.
+      (and (fboundp 'nelisp-buffer-p)
+           (ignore-errors (nelisp-buffer-p buffer))
+           (buffer-live-p buffer))))
 
 (defun nelisp-emacs-org-bridge--ensure-selected-window-buffer ()
   "Ensure the selected standalone window displays a live current buffer."
@@ -362,8 +375,7 @@ to become current, so use the selected window directly in this bridge lane."
                   (set-window-buffer window buffer)
                   (when (fboundp 'select-window)
                     (select-window window))))
-              (when (fboundp 'nelisp-ec-set-buffer)
-                (nelisp-ec-set-buffer buffer))
+              (set-buffer buffer)
               buffer)))
     (put 'switch-to-buffer-other-window
          'nelisp-emacs-org-bridge-wrapped t)))
@@ -380,8 +392,7 @@ to become current, so use the selected window directly in this bridge lane."
         (set-window-buffer window buffer)
         (when (fboundp 'select-window)
           (select-window window))))
-    (when (fboundp 'nelisp-ec-set-buffer)
-      (nelisp-ec-set-buffer buffer))
+    (set-buffer buffer)
     buffer))
 
 (defun nelisp-emacs-org-bridge--wrap-buffer-display-functions ()
@@ -566,6 +577,18 @@ without changing vendor Org source."
                 value))))
     (put 'org-agenda-list 'nelisp-emacs-org-bridge-wrapped t)))
 
+(defun nelisp-emacs-org-bridge--ensure-window-geometry-predicates ()
+  "Provide `window-full-width-p' when the runtime lacks it.
+Org's `org-fit-window-to-buffer' calls it; the standalone window model has
+a single full-width window per frame, so compare against the frame width."
+  (unless (fboundp 'window-full-width-p)
+    (defalias 'window-full-width-p
+      (lambda (&optional window)
+        (let ((window (or window (selected-window))))
+          (or (not (fboundp 'window-total-width))
+              (not (fboundp 'frame-width))
+              (>= (window-total-width window) (frame-width))))))))
+
 (defun nelisp-emacs-org-bridge-load ()
   "Load the generated vendor Org bridge bundle into the current session."
   (unless nelisp-emacs-org-bridge-loaded
@@ -595,6 +618,7 @@ without changing vendor Org source."
     (nelisp-emacs-org-bridge--disable-persist-cache)
     (nelisp-emacs-org-bridge--ensure-org-element-runtime-constants)
     (nelisp-emacs-org-bridge--ensure-selected-window-buffer)
+    (nelisp-emacs-org-bridge--ensure-window-geometry-predicates)
     (nelisp-emacs-org-bridge--wrap-switch-to-buffer-other-window)
     (nelisp-emacs-org-bridge--wrap-buffer-display-functions)
     (nelisp-emacs-org-bridge--wrap-org-capture-fill-template)

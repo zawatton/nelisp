@@ -26,31 +26,18 @@
           (setq resolved candidate))))
     resolved))
 
-(defun emacs-cc-census-files-w101--file-md5 (path)
-  "Hash PATH as raw bytes, without decoding it through a Lisp buffer."
-  (with-temp-buffer
-    ;; Use standard input so unusual file names do not escape the digest.
-    (unless (equal (call-process "md5sum" path t nil) 0)
-      (signal 'file-notify-error (list "hashing failed" path)))
-    (substring (buffer-string) 0 8)))
-
 (defun emacs-cc-census-files-w101--contents-hash (path compressed)
   "Return the first eight MD5 digits of PATH's optionally COMPRESSED contents."
   (condition-case nil
-      (if (not compressed)
-          (emacs-cc-census-files-w101--file-md5 path)
-        (let ((temporary (make-temp-file "nelisp-eln-contents-")))
-          (unwind-protect
-              (progn
-                ;; The process adapter redirects a string destination directly
-                ;; to a file, preserving bytes that the text reader would decode.
-                ;; Limitation: gzip reads concatenated members, whereas GNU's
-                ;; zlib decoder stops after the first member and ignores its tail.
-                (unless (equal (call-process "gzip" nil temporary nil
-                                            "-cd" "--" path) 0)
-                  (signal 'file-notify-error (list "hashing failed" path)))
-                (emacs-cc-census-files-w101--file-md5 temporary))
-            (delete-file temporary))))
+      (let ((bytes (nelisp--syscall-read-file path t)))
+        (unless bytes (signal 'file-error (list path)))
+        (when compressed
+          (require 'nelisp-deflate)
+          (setq bytes (nelisp-deflate-first-stream bytes)))
+        (substring (if (fboundp 'nelisp--md5-bytes)
+                       (secure-hash 'md5 bytes)
+                     (nelisp--md5-hex bytes))
+                   0 8))
     (error (signal 'file-notify-error (list "hashing failed" path)))))
 
 (unless (fboundp 'comp-el-to-eln-rel-filename)
@@ -75,18 +62,24 @@ decompress files ending in .gz before hashing their contents."
                 (emacs-cc-census-files-w101--contents-hash path compressed)))
           (concat base "-" name-hash "-" contents-hash ".eln"))))))
 
+(defvar emacs-cc-census-files--windows-modes #o777
+  "Default file modes on Windows, which has no mask system call.
+GNU fileio.c keeps the mask in `realumask' as well; the C runtime's starts at 0.")
+
 (unless (fboundp 'default-file-modes)
   (defun default-file-modes ()
     "Return the default permission bits for newly created files."
-    (let* ((os (nelisp--target-os-code))
-           (arch (nelisp--target-arch-code))
-           (number (cond ((= os 1) #x200003c)
-                         ((= os 0) (if (= arch 1) 166 95))
-                         (t (error "The process creation mask is unavailable"))))
-           (mask (syscall-direct number 0 0 0 0 0 0)))
-      (unwind-protect
-          (logand (lognot mask) #o777)
-        (syscall-direct number mask 0 0 0 0 0)))))
+    (if (eq system-type 'windows-nt)
+        emacs-cc-census-files--windows-modes
+      (let* ((os (nelisp--target-os-code))
+             (arch (nelisp--target-arch-code))
+             (number (cond ((= os 1) #x200003c)
+                           ((= os 0) (if (= arch 1) 166 95))
+                           (t (error "The process creation mask is unavailable"))))
+             (mask (syscall-direct number 0 0 0 0 0 0)))
+        (unwind-protect
+            (logand (lognot mask) #o777)
+          (syscall-direct number mask 0 0 0 0 0))))))
 
 (unless (fboundp 'file-newer-than-file-p)
   (defun file-newer-than-file-p (file1 file2)

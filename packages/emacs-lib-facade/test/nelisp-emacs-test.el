@@ -10,8 +10,7 @@
            (featurep 'nemacs-main)
            (featurep 'nemacs-gtk-frontend)
            (featurep 'nemacs-editor-transport)
-           (featurep 'nemacs-gtk-view-menu)
-           (featurep 'nemacs-gui-file-bridge-runtime)))
+           (featurep 'nemacs-gtk-view-menu)))
   "Non-nil when facade manifest smoke tests started in a fresh process.")
 
 (require 'nelisp-emacs)
@@ -23,13 +22,12 @@
     nemacs-gtk-frontend
     nemacs-editor-transport
     nemacs-gtk-view-menu
-    nemacs-gui-file-bridge-runtime
     emacs-tui-backend
     emacs-tui-event
     emacs-project
     emacs-elisp-eval
     emacs-ielm
-    emacs-redisplay-core
+    emacs-redisplay
     files-standalone-buffer
     emacs-redisplay
     emacs-font-lock-builtins
@@ -763,14 +761,7 @@
     emacs-minibuffer-gui-start-purpose-read
     emacs-minibuffer-read-from-minibuffer
     emacs-minibuffer-read-string
-    emacs-minibuffer-read-no-blanks-input
-    emacs-minibuffer-read-key
     emacs-minibuffer-read-buffer
-    emacs-minibuffer-read-file-name
-    emacs-minibuffer-read-directory-name
-    emacs-minibuffer-read-passwd
-    emacs-minibuffer-read-number
-    emacs-minibuffer-y-or-n-p
     emacs-minibuffer-yes-or-no-p
     emacs-minibuffer-completing-read
     emacs-minibuffer-try-completion
@@ -782,10 +773,7 @@
     emacs-minibuffer-minibuffer-prompt
     emacs-minibuffer-minibuffer-contents
     emacs-minibuffer-minibuffer-prompt-end
-    emacs-minibuffer-minibuffer-prompt-width
-    emacs-minibuffer-exit-minibuffer
     emacs-minibuffer-abort-recursive-edit
-    emacs-minibuffer-minibuffer-message
     emacs-minibuffer-feed-input
     emacs-minibuffer-reset
     emacs-command-loop-gui-backend
@@ -1207,14 +1195,11 @@ process (an earlier file may legitimately load a lazy feature)."
                    emacs-vc)))
   (should (equal (nelisp-emacs-library-package-lazy-features 'core)
                  '(emacs-buffer-ui
-                   emacs-isearch
-                   emacs-dired-min
-                   emacs-project
                    emacs-elisp-eval
                    emacs-elisp-mode
                    emacs-font-lock
                    emacs-ielm
-                   emacs-redisplay-core
+                   emacs-redisplay
                    emacs-syntax-table
                    emacs-tui-backend
                    emacs-tui-event
@@ -1477,7 +1462,6 @@ process (an earlier file may legitimately load a lazy feature)."
                      nemacs-gtk-frontend
                      nemacs-editor-transport
                      nemacs-gtk-view-menu
-                     nemacs-gui-file-bridge-runtime
                      emacs-tui-backend
                      emacs-tui-event
                      emacs-project
@@ -1486,7 +1470,7 @@ process (an earlier file may legitimately load a lazy feature)."
                      nemacs-loaddefs
                      emacs-elisp-eval
                      emacs-ielm
-                     emacs-redisplay-core
+                     emacs-redisplay
                      files-standalone-buffer
                      emacs-redisplay
                      emacs-font-lock-builtins

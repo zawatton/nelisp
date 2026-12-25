@@ -10,6 +10,8 @@
 
 ;;; Code:
 
+(declare-function nelisp-eln-limple-load "nelisp-eln-limple" (path))
+
 (defvar nelisp-eln-registration-debug nil)
 
 (defun nelisp-eln-registration--trace (text)
@@ -104,6 +106,22 @@ the same length; a fixture built with a stale, smaller length is exactly
 what made `nelisp-eln-registration--cleanup''s unconditional `(aset owner
 19 ...)' signal `args-out-of-range' on an unrelated, pre-existing test.")
 (defvar nelisp-eln-registration--owners nil)
+(defun nelisp-eln-registration-subr-info (subr)
+  "Return (UNIT . NAME) for the admitted native SUBR, or nil.
+Find it by callable identity so redefining or aliasing the symbol does
+not change the reported unit or its export name."
+  (catch 'info
+    (dolist (owner nelisp-eln-registration--owners)
+      (let* ((metadata (aref owner 18))
+             (lambdas (plist-get metadata :lambda-callables))
+             (name (cond ((eq subr (aref owner 9))
+                          (symbol-name (aref owner 3)))
+                         ((eq subr (cdr (aref owner 19)))
+                          (symbol-name (plist-get metadata :name2)))
+                         ((or (memq subr lambdas) (rassq subr lambdas))
+                          "anonymous-lambda"))))
+        (when name (throw 'info (cons (aref owner 1) name)))))))
+
 (defvar nelisp-eln-registration--active-owner nil)
 (defvar nelisp-eln-registration--registered-word nil)
 (defvar nelisp-eln-registration--registered-callable nil)
@@ -2330,7 +2348,8 @@ ignore it."
          (lambda-p (eq profile 'gnu-lambda-require-subr))
          (lambdas-p (eq profile 'gnu-lambdas-require-subr))
          (lcall-p (eq profile 'gnu-lambda-call-subr))
-         (common (and (equal (plist-get metadata :abi-hash) "ba35c031")
+         (common (and (equal (plist-get metadata :abi-hash)
+                             (or nelisp-eln-metadata-expected-abi-hash "ba35c031"))
                       (vectorp reloc)
                       (vectorp eph)
                       (= (length eph) (cond ((or pair lambda-p) 8)
@@ -3450,15 +3469,167 @@ S7.6 pin-end fixture."
                                 (plist-get objects-snapshot :pending-cleanups))
           :inconsistencies (nreverse problems))))
 
-(defun nelisp-eln-registration-load (path)
+(defconst nelisp-eln-registration-limple-plan-blob "nelisp_limple_functions_blob")
+
+(defun nelisp-eln-registration-limple-file-p (path)
+  "Check whether PATH exports a NeLisp LIMPLE unit description."
+  (let* ((bytes (nelisp-eln-system-loader--read-file path))
+         (elf (nelisp-eln-system-loader--file-symbols path bytes)))
+    (gethash nelisp-eln-registration-limple-plan-blob (plist-get elf :symbols))))
+
+(defun nelisp-eln-registration--limple-subr-address (value argv-base)
+  ;; Doc 215, GNU funcall_subr: kind 20 stores its argv entry as a signed
+  ;; offset from nl_subr_argv_call. The value is already rooted in its cell.
+  (when (and (= (logand value 7) 6)
+             (= (logand (ptr-read-u64 (- value 6) 0) 63) 20))
+    (let ((offset (ptr-read-u64 (- value 6) 16)))
+      (unless (= offset 0)
+        (+ argv-base (if (> offset #x7fffffffffffffff)
+                         (- offset #x10000000000000000)
+                       offset))))))
+
+(defun nelisp-eln-registration--limple-function-cells (names table width predicate &optional argv-base)
+  "Install live function cell guards for NAMES in TABLE and return their roots."
+  ;; The canonical WORDs of these symbols are held in a Lisp vector, which
+  ;; the unit retains. The second half roots the captured function WORDs
+  ;; themselves, including a primitive whose public value is a projection.
+  (let* ((count (length names))
+         (roots (vconcat names (make-vector count nil)))
+         (env (nelisp--native-env))
+         (begin (nelisp-native-load--symbol-addr "nl_root_pin_begin_v2"))
+         (reserve (nelisp-native-load--symbol-addr "nl_root_pin_reserve_v2"))
+         (end (nelisp-native-load--symbol-addr "nl_root_pin_end_v2"))
+         (ticket (ptr-call begin env 0 0 0 0 0)))
+    (when (> ticket 0)
+      (unwind-protect
+          (let ((slot (ptr-call reserve env ticket 0 0 0 0)))
+            (when (and (> slot 0)
+                       (= (nelisp--native-pin-copy-v2 env ticket 0 roots) slot)
+                       (= (ptr-read-u64 slot 0) 8))
+              ;; Doc 226 D9: canonical symbol WORD = address + 6,
+              ;; and its function cell is at object offset 24.
+              (let ((words (+ (ptr-read-u64 slot 8) 8)))
+                (cl-loop for name in names for i from 0 for row from 0 by width
+                         for definition = (symbol-function name)
+                         for symbol = (ptr-read-u64 words (* i 8))
+                         when (and (funcall predicate name definition)
+                                   (= (logand symbol 7) 6)
+                                   (= (logand (ptr-read-u64 (- symbol 6) 0) 63) 4))
+                         do (let* ((cell (+ (- symbol 6) 24))
+                                   (value (ptr-read-u64 cell 0))
+                                   (address (and argv-base
+                                                 (nelisp-eln-registration--limple-subr-address value argv-base))))
+                              (when (or (not argv-base) (and address (> address 0)))
+                                (ptr-write-u64 words (* (+ count i) 8) value)
+                                (ptr-write-u64 table (+ row 8) value)
+                                (when address
+                                  (ptr-write-u64 table (+ row 16) address)
+                                  (ptr-write-u64 table (+ row 24) symbol))
+                                (ptr-write-u64 table row cell)))))))
+        (unless (= (ptr-call end env ticket 0 0 0 0) 1)
+          (error "ELN LIMPLE: lost function cell guard roots"))))
+    roots))
+
+;; A loaded unit keeps raw addresses of its guard, import, direct-call, Subr
+;; and constant tables in native code (r15 and the imports table), where the
+;; collector cannot see them.  `alloc-bytes' blocks live in the collected
+;; arena, so the sweep freed them and reused the memory under a running
+;; loop.  These tables are therefore carved from libc `calloc' memory: it is
+;; outside the arena, so it is never swept and never moved by compaction.
+;; A unit stays loaded for the process lifetime; only a load that fails
+;; before native code can run releases its tables.
+(defvar nelisp-eln-registration--load-tables :unbound
+  "Table addresses made by the load in progress, or :unbound.")
+
+(defun nelisp-eln-registration--limple-zero-table (size)
+  "Return SIZE zeroed bytes outside the collected arena, 16-byte aligned."
+  ;; Look the address up each time: a cached one would be wrong in a session
+  ;; restored from a runtime image.
+  (let* ((calloc (nelisp-eln-system-loader-libc-symbol "calloc"))
+         (table (ptr-call calloc 1 (max 16 size) 0 0 0 0)))
+    (unless (> table 0) (error "ELN LIMPLE: cannot allocate a unit table"))
+    (unless (eq nelisp-eln-registration--load-tables :unbound)
+      (push table nelisp-eln-registration--load-tables))
+    table))
+
+(defun nelisp-eln-registration--release-load-tables (tables)
+  "Free TABLES made by a load whose native code never ran."
+  (let ((free (nelisp-eln-system-loader-libc-symbol "free")))
+    (dolist (table tables) (ptr-call free table 0 0 0 0 0))))
+
+(defun nelisp-eln-registration--limple-direct-template (count inits env ticket reserve)
+  (let ((scratch (ptr-call reserve env ticket 0 0 0 0))
+        (template (nelisp-eln-registration--limple-zero-table (* 32 count))))
+    (when (> scratch 0)
+      (cl-loop for init across inits for offset = (* (car init) 32)
+               do (unless (= (nelisp--native-pin-copy-v2 env ticket 1 (cdr init)) scratch)
+                    (error "ELN LIMPLE: cannot box a direct-call constant"))
+               do (dotimes (word 4)
+                    (ptr-write-u64 template (+ offset (* word 8))
+                                   (ptr-read-u64 scratch (* word 8)))))
+      template)))
+
+(defun nelisp-eln-registration--limple-publish-target (row name function entry arity count exit inits copy)
+  "Publish ROW when NAME's canonical cell still contains FUNCTION."
+  (let* ((roots (vector name function))
+         (env (nelisp--native-env))
+         (begin (nelisp-native-load--symbol-addr "nl_root_pin_begin_v2"))
+         (reserve (nelisp-native-load--symbol-addr "nl_root_pin_reserve_v2"))
+         (end (nelisp-native-load--symbol-addr "nl_root_pin_end_v2"))
+         (ticket (ptr-call begin env 0 0 0 0 0)))
+    (when (> ticket 0)
+      (unwind-protect
+          (let ((slot (ptr-call reserve env ticket 0 0 0 0)))
+            (when (and (> slot 0)
+                       (= (nelisp--native-pin-copy-v2 env ticket 0 roots) slot)
+                       (= (ptr-read-u64 slot 0) 8))
+              (let* ((words (ptr-read-u64 slot 8))
+                     (symbol (ptr-read-u64 words 8))
+                     (expected (ptr-read-u64 words 16)))
+                (when (and (= (logand symbol 7) 6)
+                           (= (logand (ptr-read-u64 (- symbol 6) 0) 63) 4))
+                  (let ((cell (+ (- symbol 6) 24)))
+                    (when (= (ptr-read-u64 cell 0) expected)
+                      (cl-loop for value in
+                               (list expected entry arity count exit
+                                     (or (and inits (nelisp-eln-registration--limple-direct-template
+                                                     count inits env ticket reserve))
+                                         0)
+                                     (or copy 0))
+                               for offset from 8 by 8
+                               do (ptr-write-u64 row offset value))
+                      ;; A caller can observe the row after its cell is set.
+                      (ptr-write-u64 row 0 cell)
+                      roots))))))
+        (unless (= (ptr-call end env ticket 0 0 0 0) 1)
+          (error "ELN LIMPLE: lost direct-call roots"))))))
+
+(defun nelisp-eln-registration--install-rooted-imports (link imports &optional data)
+  "Fill the authenticated LINK cell with a table of runtime IMPORTS."
+  (let* ((addresses (append (mapcar #'nelisp-native-load--symbol-addr imports) data))
+         (table (nelisp-eln-registration--limple-zero-table
+                 (* 8 (length addresses)))))
+    (cl-loop for address in addresses for offset from 0 by 8
+             do (ptr-write-u64 table offset address))
+    (ptr-write-u64 link 0 table)
+    table))
+
+(defun nelisp-eln-registration-load (path &optional allow-limple)
   "Load PATH's admitted scalar .eln module and retain its registered callable.
 When `nelisp-eln-registration-isolated-namespace' is non-nil, publish the
-registration(s) into that namespace instead of the global function cells."
+registration(s) into that namespace instead of the global function cells.
+With ALLOW-LIMPLE, also admit LIMPLE units and return their top-level result
+as (:value RESULT), including when RESULT is nil."
   (nelisp-eln-registration--trace "REGTRACE driver-entry\n")
-  (let ((nelisp-eln-registration--load-namespace
-         (nelisp-eln-registration--check-namespace
-          nelisp-eln-registration-isolated-namespace)))
-    (nelisp-eln-registration--load-1 path)))
+  (if (and allow-limple (nelisp-eln-registration-limple-file-p path))
+      (let ((nelisp-eln-registration-isolated-namespace nil))
+        (require 'emacs-cc-comp-1)
+        (require 'nelisp-eln-limple)
+        (list :value (nelisp-eln-limple-load path)))
+    (let ((nelisp-eln-registration--load-namespace
+           (nelisp-eln-registration--check-namespace
+            nelisp-eln-registration-isolated-namespace)))
+      (nelisp-eln-registration--load-1 path))))
 
 (defun nelisp-eln-registration--bind-handler-surface (handle preflight)
   "Bind Doc 210's native handler substrate to HANDLE when PREFLIGHT's admitted
@@ -3563,6 +3734,9 @@ but a handler-bearing proof is left untouched."
                         :d-reloc-address (plist-get preflight
                                                     :d-reloc-address)))
             (aset owner 12 (plist-get preflight :link-table))
+            ;; Publish the Lisp owner (including all metadata vectors in
+            ;; slot 7) before installing raw relocations.  The active owner
+            ;; traces ephemeral data even during callbacks in top_level_run.
             (setq nelisp-eln-registration--owners
                   (cons owner nelisp-eln-registration--owners)
                   nelisp-eln-registration--active-owner owner)

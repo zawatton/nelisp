@@ -1,0 +1,15 @@
+;;; par-copy-sequence-types.el --- copy-sequence argument types  -*- lexical-binding: t; -*-
+(defmacro par-cs (form) `(princ (format "%S => %S\n" ',form (condition-case e (let ((r ,form)) r) (error (list (car e) (if (markerp (cadr e)) 'marker (cadr e))))))))
+(with-temp-buffer (insert "abc") (let ((m (point-marker))) (par-cs (copy-sequence m)) (par-cs (copy-sequence (list m)))))
+(par-cs (copy-sequence 5))
+(par-cs (copy-sequence 'a))
+(par-cs (copy-sequence nil))
+(par-cs (copy-sequence "ab"))
+(par-cs (copy-sequence [1 2]))
+(par-cs (copy-sequence '(1 2 . 3)))
+(par-cs (copy-sequence (make-bool-vector 3 t)))
+(par-cs (copy-sequence (current-buffer)))
+(par-cs (copy-sequence 1.5))
+(par-cs (copy-sequence (lambda (x) x)))
+(par-cs (copy-sequence (propertize "ab" 'face 'bold)))
+;;; par-copy-sequence-types.el ends here

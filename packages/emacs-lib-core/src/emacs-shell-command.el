@@ -575,14 +575,16 @@ split from stdout in this MVP."
   ;; make on Windows the environment does not reach the recipe, SHELL is
   ;; unset, and it lands on cmdproxy.exe, which returns 255 for a
   ;; command whose real status is 7.
-  (call-process emacs-shell-command-shell-file-name nil destination nil
-                shell-command-switch command))
+  (let ((shell (emacs-process-shell-invocation
+                command emacs-shell-command-shell-file-name)))
+    (apply #'call-process (car shell) nil destination nil (cdr shell))))
 
 (defun emacs-shell-command--call-shell-region (start end command destination)
   "Run COMMAND synchronously on region START..END into DESTINATION."
-  (call-process-region start end emacs-shell-command-shell-file-name
-                       nil destination nil
-                       shell-command-switch command))
+  (let ((shell (emacs-process-shell-invocation
+                command emacs-shell-command-shell-file-name)))
+    (apply #'call-process-region start end (car shell)
+           nil destination nil (cdr shell))))
 
 (defun emacs-shell-command--replace-region (start end text)
   "Replace region START..END with TEXT."

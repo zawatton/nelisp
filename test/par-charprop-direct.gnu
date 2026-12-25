@@ -1,0 +1,8 @@
+(categories (Ll Lu Mn Cn Lo Ll So))
+(lazy-tables (Ll t (t t)))
+(uppercase (t nil nil t t nil t nil nil))
+(decoded-property (inherited updated updated inherited updated))
+(callback-property (1024 2 t))
+(plist-property (present nil))
+(invalid-input (characterp -1))
+(foreign-subtype error)

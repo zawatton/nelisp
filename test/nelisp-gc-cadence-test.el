@@ -16,10 +16,13 @@
                         ;; `nl_gc_debt_refresh_limit' ends in `nl_gc_budget_refill'
                         ;; (deb703a17), which reads `nl_gc_debt_now'; both must be
                         ;; compiled in, or the call is not a value expression.
-                        '(nl_gc_debt_pct nl_gc_debt_floor nl_gc_debt_limit_for
+                        '(nl_gc_policy_active nl_gc_debt_pct nl_gc_debt_floor nl_gc_debt_limit_for
                           nl_gc_debt_now nl_gc_budget_refill
                           nl_gc_debt_refresh_limit nl_gc_debt_rearm_for)))
          (path (make-temp-file "nelisp-cadence-native-")))
+    ;; The policy block stays zero (inside the until-base page), so
+    ;; `nl_gc_policy_active' answers 0 and the debt policy is what runs.
+    (setq forms (cl-subst #x32002800 '(data-addr nl_gc_policy) forms :test #'equal))
     (setq forms (cl-subst stats '(data-addr nl_gc_stats) forms :test #'equal))
     (setq forms (cl-subst pins '(data-addr nl_gc_conserv_state) forms :test #'equal))
     (setq forms (cl-subst #x32002000 '(data-addr nl_gc_until_base) forms :test #'equal))
@@ -35,6 +38,10 @@
         (progn
           (nelisp-aot-compile-sexp
            `(seq
+             ;; The active-policy branches must not run here: each exits 9.
+             (defun nl_gc_policy_debt () (syscall-direct 60 9 0 0 0 0 0))
+             (defun nl_gc_policy_limit (debt) (syscall-direct 60 9 0 0 0 0 0))
+             (defun nl_gc_policy_reset () (syscall-direct 60 9 0 0 0 0 0))
              ,@forms
              (defun cadence_case (live span override floor pinned expected)
                (ptr-write-u64 ,stats 16 live)
@@ -86,13 +93,16 @@
          (forms (mapcar (lambda (name)
                          (copy-tree (cl-find name (cdr nelisp-standalone--gc-source)
                                              :key #'cadr)))
-                       '(nl_gc_index_bytes nl_gc_index_fill)))
+                       '(nl_gc_sweep_map nl_gc_index_bytes
+                         nl_gc_index_count_bits nl_gc_index_fill)))
          (path (make-temp-file "nelisp-cadence-index-")))
     (dotimes (i 40)
       (let ((size (nth (% i (length sizes)) sizes)))
         (push (+ heap offset 8) objects)
         (push `(ptr-write-u64 ,(+ heap offset) 0 ,size) setup)
         (setq offset (+ offset size))))
+    (setq forms (cl-subst (+ map 12288) '(data-addr nl_gc_extent_state)
+                         forms :test #'equal))
     (setq objects (nreverse objects))
     (let* ((bytes (* 8 (/ (+ (/ (+ offset 63) 64) 7) 8)))
            (words (make-vector (/ bytes 8) 0)))
@@ -288,8 +298,8 @@
     (nelisp-gc-cadence-test--native
      `(seq
        (defun nl_gc_debt_due () 1)
-       ;; `nl_gc_midform_collect' asks the gate, which wraps the debt check.
-       (defun nl_gc_debt_gate_due () 1)
+       ;; `nl_gc_midform_collect' asks `nl_gc_midform_due' (debt or policy).
+       (defun nl_gc_midform_due () 1)
        (defun nl_gc_collect_from_recorded_roots (_mode)
          (ptr-write-u64 ,(+ state 128) 24
                         (+ (ptr-read-u64 ,(+ state 128) 24)

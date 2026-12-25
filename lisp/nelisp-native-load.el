@@ -40,6 +40,8 @@
 
 ;;; Code:
 
+(declare-function nelisp-native-value-abi-preparation-id-matches-p "nelisp-native-value-abi" (id))
+
 (declare-function nelisp-bytecode-native-rooted-cfg-data-print
                   "nelisp-bytecode-native-rooted-cfg-data" (value))
 (declare-function nelisp-native-windows-map "nelisp-native-windows" (size))
@@ -172,7 +174,18 @@ equality test and the port-count test both check it.")
    '("nelisp_aot_funcall1" "nelisp_aot_funcall2" "nelisp_aot_funcall3"
      "nelisp_aot_funcalln" "nelisp_aot_apply" "nelisp_aot_applyn")
    ;; S4.5 reuses the existing VM condition hierarchy matcher.
-   '("wf_bytecode_condition_matches"))
+   '("wf_bytecode_condition_matches")
+   ;; The pending exit's two WORDs (a BSS link symbol).  Appended last, so a
+   ;; runtime built before it answers 0 for this index and the loader falls
+   ;; back to `nelisp-native-load--exit-values-offset'.
+   '("nl_exit_values")
+   ;; Step D (pending batch build): buffer leaves for native code, provided by
+   ;; `nl_native_buf_leaf' in nelisp-cc-fx-call-primitives.  Appended.
+   '("nl_native_buf_leaf" "nl_native_buf_rec")
+   '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
+     "nl_native_limple_subr_v2" "nl_subr_argv_call")
+   ;; LIMPLE borrows the evaluator's existing catch chain and EQ service.
+   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
   "Runtime symbols a stub can be pointed at, in `nelisp--native-symbol-addr' order.
 
 The index is the contract: the builtin selects from a chain of
@@ -509,24 +522,10 @@ distinct from nil: a reader without a readable self image must report that
 fact instead of treating an absent identity as a wildcard.")
 
 (defun nelisp-native-load--call-process-file (path)
-  "Return the `call-process' DESTINATION that writes stdout to PATH.
-
-The two runtimes disagree about what a bare string means here, and the
-disagreement is silent.  The standalone runtime's `call-process' treats a
-string DESTINATION as the file to write stdout to -- which is what this
-file asked for, and got.  GNU Emacs does not: a string is not one of the
-DESTINATION forms it accepts, so it DISCARDS the output while still
-returning the child's exit status.  Measured 2026-09-12 under Emacs 30.2:
-the helper exited 0 and left a zero-byte file, so this entire fast path
-had been returning nil under the host Emacs and every caller was falling
-back to its slower in-process hashing without anything saying so.  Emacs
-spells the same request `(:file PATH)'.
-
-Detected by capability rather than by `system-type', because what differs
-is the runtime, not the operating system."
-  (if (fboundp 'nelisp--write-stdout-bytes)
-      path
-    (list :file path)))
+  "Return the GNU file DESTINATION for `call-process' stdout at PATH.
+The standalone process provider supports this form before artifact
+compatibility loads. A string destination names a buffer."
+  (list :file path))
 
 (defun nelisp-native-load--complete-file-bytes-p (path bytes)
   "Return non-nil when BYTES contains all of PATH.
@@ -712,6 +711,133 @@ The file is one `;;;' header line followed by a single readable plist."
       (setq rest (cdr rest)))
     found))
 
+;;;; Codegen settings record ------------------------------------------
+
+(defconst nelisp-native-load-codegen-flag-symbols
+  '(nelisp-aot-compiler-alignhot-perturb nelisp-aot-compiler-cold-layout
+    nelisp-aot-compiler-arm64-no-symbol-word-eq
+    nelisp-aot-compiler-jump-thread-functions nelisp-aot-compiler-slot-reload-functions
+    nelisp-aot-compiler-zero-init-batch-functions
+    nelisp-aot-compiler-fixnum-loop-budget nelisp-aot-compiler-fixnum-loops
+    nelisp-aot-compiler-fixnum-loop-quit-poll
+    nelisp-aot-compiler--fxloop-mutation
+    nelisp-aot-compiler-hot-alignment nelisp-aot-compiler-lisp-inline-incdec
+    nelisp-aot-compiler-lisp-open-defects nelisp-aot-compiler-lisp-word-fixnum-test
+    nelisp-aot-compiler-regalloc nelisp-aot-compiler-regraw
+    nelisp-aot-compiler-spillcall nelisp-aot-compiler-tco-enabled
+    nelisp-aot-compiler-threaded-dispatch
+    nelisp-aot-compiler-threaded-dispatch-functions
+    nelisp-aot-compiler-vm-register-functions
+    nelisp-aot-compiler-win64-unwind-function
+    nelisp-aot-compiler-wasm-genuine-alloc
+    nelisp-aot-compiler-wasm-genuine-alloc-raw-reservers
+    nelisp-aot-compiler-buffer-leaves nelisp-aot-compiler-buffer-leaves-inline)
+  "Every compiler switch that changes generated code.
+A host test checks this against every bound `nelisp-aot-compiler-*' variable,
+so a new switch cannot be forgotten.")
+
+(defconst nelisp-native-load-default-codegen-settings
+  '(:flags
+ ((nelisp-aot-compiler-alignhot-perturb)
+  (nelisp-aot-compiler-cold-layout . t)
+  (nelisp-aot-compiler-arm64-no-symbol-word-eq)
+  (nelisp-aot-compiler-jump-thread-functions wf_aot_1 wf_aot_2
+					     wf_aot_4 wf_aot_5
+					     wf_aot_6)
+  (nelisp-aot-compiler-slot-reload-functions wf_aot_1 wf_aot_2
+					     wf_aot_4 wf_aot_5
+					     wf_aot_6)
+  (nelisp-aot-compiler-zero-init-batch-functions wf_aot_1 wf_aot_2
+						 wf_aot_4 wf_aot_5
+						 wf_aot_6)
+  (nelisp-aot-compiler-fixnum-loop-budget . 65536)
+  (nelisp-aot-compiler-fixnum-loops)
+  (nelisp-aot-compiler-fixnum-loop-quit-poll . t)
+  (nelisp-aot-compiler--fxloop-mutation)
+  (nelisp-aot-compiler-hot-alignment :entry 64 :arm 32 :loop 32
+				     :unit-tail 64)
+  (nelisp-aot-compiler-lisp-inline-incdec . t)
+  (nelisp-aot-compiler-lisp-open-defects)
+  (nelisp-aot-compiler-lisp-word-fixnum-test . t)
+  (nelisp-aot-compiler-regalloc . t) (nelisp-aot-compiler-regraw . t)
+  (nelisp-aot-compiler-spillcall . t)
+  (nelisp-aot-compiler-tco-enabled)
+  (nelisp-aot-compiler-threaded-dispatch . t)
+  (nelisp-aot-compiler-threaded-dispatch-functions
+   wf_bytecode_w_fast_run)
+  (nelisp-aot-compiler-vm-register-functions
+   (wf_bytecode_w_fast_run pc sp raw data mem length go depth)
+   (wf_bytecode_execute_frame pc sp done depth)
+   (m5_fx_run_body pc sp base stk) (wf_aot_5 blk fail x1 x2 env)
+   (wf_aot_4 blk x5 x4 x3 env) (wf_aot_1 x7 blk x8 fail x4)
+   (wf_aot_2 blk fail env x2 x3) (wf_aot_6 blk fail env x2 x3))
+  (nelisp-aot-compiler-win64-unwind-function)
+  (nelisp-aot-compiler-wasm-genuine-alloc)
+  (nelisp-aot-compiler-wasm-genuine-alloc-raw-reservers)
+  (nelisp-aot-compiler-buffer-leaves)
+  (nelisp-aot-compiler-buffer-leaves-inline))
+ :compiler-sha256
+ "c790d61952030ee0b04bf68edc6a25281fee378efda7b58ab445296830bc97ec")
+  "Codegen settings and source hash that a compilerless loader enforces.
+Generated from the default session of `nelisp-aot-compiler'.  A host test fails
+when this drifts from the compiler (regenerate with
+`nelisp-native-load-codegen-settings' after loading it).  A process that has
+loaded the compiler uses its live settings instead.")
+
+(defvar nelisp-native-load-expected-codegen-settings nil
+  "Settings plist overriding `nelisp-native-load-default-codegen-settings'.
+Consulted only by a loader without the compiler (the runtime image); a process
+that has loaded `nelisp-aot-compiler' compares against its live settings.  Same
+shape as `nelisp-native-load-codegen-settings'.  Nil means use the defaults.")
+
+(defvar nelisp-native-load--compiler-source-sha nil)
+
+(defun nelisp-native-load--compiler-source-sha256 ()
+  "Return the sha256 of the loaded compiler source, or nil without a compiler."
+  (when (featurep 'nelisp-aot-compiler)
+    (or nelisp-native-load--compiler-source-sha
+        (let ((file (and (fboundp 'locate-library)
+                         (locate-library "nelisp-aot-compiler.el"))))
+          (when file
+            (setq nelisp-native-load--compiler-source-sha
+                  (with-temp-buffer
+                    (set-buffer-multibyte nil)
+                    (insert-file-contents-literally file)
+                    (secure-hash 'sha256 (current-buffer)))))))))
+
+(defun nelisp-native-load-codegen-settings ()
+  "Return the live codegen settings: every switch plus the compiler source hash.
+A switch that is not bound reads as `:unbound'."
+  (list :flags (mapcar (lambda (sym)
+                         (cons sym (if (boundp sym) (symbol-value sym) :unbound)))
+                       nelisp-native-load-codegen-flag-symbols)
+        :compiler-sha256 (nelisp-native-load--compiler-source-sha256)))
+
+(defun nelisp-native-load--codegen-problems (record)
+  "Return reasons the codegen RECORD of an artifact is not usable here."
+  (let ((want (cond ((featurep 'nelisp-aot-compiler)
+                     (nelisp-native-load-codegen-settings))
+                    (t (or nelisp-native-load-expected-codegen-settings
+                           nelisp-native-load-default-codegen-settings)))))
+    (cond
+     ((not (and (consp record) (plist-get record :flags)
+                (stringp (plist-get record :compiler-sha256))))
+      (list (list :codegen-settings-missing)))
+     (t
+      (let ((diffs nil))
+        (dolist (cell (plist-get want :flags))
+          (let ((have (assq (car cell) (plist-get record :flags))))
+            (unless (and have (equal (cdr have) (cdr cell)))
+              (push (list (car cell) :built (and have (cdr have))
+                          :now (cdr cell))
+                    diffs))))
+        (unless (equal (plist-get want :compiler-sha256)
+                       (plist-get record :compiler-sha256))
+          (push (list :compiler-sha256 :built (plist-get record :compiler-sha256)
+                      :now (plist-get want :compiler-sha256))
+                diffs))
+        (and diffs (list (cons :codegen-settings-mismatch (nreverse diffs)))))))))
+
 ;;;; Pre-flight -------------------------------------------------------
 
 (defun nelisp-native-load-check (manifest name)
@@ -733,6 +859,10 @@ every problem at once rather than the first one hit."
       (setq problems (cons (list :artifact-format (plist-get manifest :format))
                            problems)))
     (when native
+      (setq problems
+            (append (nelisp-native-load--codegen-problems
+                     (plist-get native :codegen-settings))
+                    problems))
       (unless (equal (plist-get native :arch) "x86_64")
         (setq problems (cons (list :arch (plist-get native :arch)) problems)))
       (unless (equal (plist-get native :object-format)
@@ -1771,12 +1901,18 @@ the standalone reader's in-process mmap, mprotect and six-GP `ptr-call'."
                      (write-region encoded nil input nil 'silent)
                      (unless (= 0 (call-process
                                    "base64" input
-                                   (if (fboundp 'nelisp-process-call-process)
-                                       output (list :file output))
+                                   (nelisp-native-load--call-process-file output)
                                    nil "-d"))
                        (error "nelisp-native-load: base64 decoding failed for %S"
                               field))
-                     (nelisp-native-load--read-file output))
+                     ;; Machine code must bypass text decoding, including
+                     ;; UTF-8 sequences and CRLF conversion.
+                     (if (fboundp 'nelisp--syscall-read-file)
+                         (nelisp--syscall-read-file output t)
+                       (with-temp-buffer
+                         (set-buffer-multibyte nil)
+                         (insert-file-contents-literally output)
+                         (buffer-string))))
                  (ignore-errors (delete-file input) (delete-file output))))
            (base64-decode-string encoded)))))
 
@@ -1810,12 +1946,15 @@ instruction byte is included in the digest rather than silently truncated."
     "nl_bind_clone_force" "nl_frame_push_sym0" "nl_frame_push_sym1"
     "nl_freelist_large_bins" "nl_freelist_small_mask"
     "nl_fvcache_disable_lookup" "nl_fvcache_table_base" "nl_gc_diag"
-    "nl_gc_loop_ctx" "nl_gc_reclaim_scratch" "nl_gc_start_index"
+    "nl_gc_loop_ctx" "nl_gc_policy" "nl_gc_done_cell"
+    "nl_gc_reclaim_scratch" "nl_gc_start_index"
     "nl_gc_stats" "nl_mxcache_disable_lookup" "nl_mxcache_epoch"
     "nl_mxcache_table_base" "nl_thread_parallel_ctx"
     "nl_gc_conserv_state" "nl_runtime_reload_state"
     "nl_freelist_large_mask" "nl_symbol_name_t" "nl_symbol_name_nil" "nl_symbol_name_state" "nl_fx_tbl_cache" "nl_boot_hole_map" "nl_native_subr_state" "nl_gc_typed_state" "nl_cold_chunk0_domain"
-    "nl_float_state" "nl_typed_alloc" "nl_vm_poll_force" "nl_symcells_root" "nl_gc_regs_calls" "nl_gc_weak_head" "nl_stackmap_state" "nl_gc_regs_trace" "nl_gc_conserv_seen" "nl_strings_state" "nl_gc_until" "nl_gc_until_base" "nl_oor_diag" "nl_empty_vector" "nl_thread_registry" "nl_function_epoch")
+    "nl_float_state" "nl_typed_alloc" "nl_vm_poll_force" "nl_symcells_root" "nl_gc_regs_calls" "nl_gc_weak_head" "nl_stackmap_state" "nl_gc_regs_trace" "nl_gc_conserv_seen" "nl_strings_state" "nl_gc_until" "nl_gc_until_base" "nl_oor_diag" "nl_empty_vector" "nl_thread_registry" "nl_function_epoch"
+    "nl_gc_extent_state" "nl_fx_mutation_epoch"
+    "nl_vmproto_mode")
   "Known shared writable exports used by a full GC/arena unit.
 
 The final import list still comes from the compiled unit.  This list only
@@ -2706,7 +2845,7 @@ not its import table. Reject every other local relocation encoding."
           (plist-put result :relocs (nreverse remaining))))))
 
   (defun nelisp-native-load-raw-v2-compile-file
-      (source-path artifact-path &optional build-id binary-sha256 call1-template rooted-stack-spec conditional-spec rooted-branch-spec rooted-branch-join-spec rooted-cfg-spec safe-v3-spec validation-receiver source-snapshot cache-only)
+      (source-path artifact-path &optional build-id binary-sha256 call1-template rooted-stack-spec conditional-spec rooted-branch-spec rooted-branch-join-spec rooted-cfg-spec safe-v3-spec validation-receiver source-snapshot cache-only value-abi-id)
     "Compile a complete GC/arena SOURCE-PATH to v2 ARTIFACT-PATH.
 
 The source is a snapshot of ordinary raw `defun' forms.  The canonical
@@ -2726,9 +2865,17 @@ object, its print digest and validator identity after output publication.
 SOURCE-SNAPSHOT is internal: (FORMS . SOURCE-BYTES) from the emitter, avoiding
 file reading and parsing while retaining identical source provenance.
 CACHE-ONLY is internal to the private rooted-CFG cache: return the manifest
-without publishing an intermediate artifact.  The cache owns publication."
+without publishing an intermediate artifact.  The cache owns publication.
+VALUE-ABI-ID opts into a standalone preparation fixture.  Such artifacts
+carry the preparation ID in both ABI fields and are refused by the active
+v2 loader.  Omitting it emits the production contract."
     (defvar nelisp-aot-compiler--runtime-entry-params)
     (defvar nelisp-native-load--serialization-receiver)
+    (when value-abi-id
+      (require 'nelisp-native-value-abi)
+      (when (or cache-only
+                (not (nelisp-native-value-abi-preparation-id-matches-p value-abi-id)))
+        (error "nelisp-native-load: invalid preparation artifact ABI")))
     ;; The complete collector is deeper than the host's default evaluation
     ;; budget. Match the ordinary standalone compiler locally; source/spec,
     ;; import, size and relocation validation below retain their own bounds.
@@ -3243,7 +3390,7 @@ without publishing an intermediate artifact.  The cache owns publication."
                 (list :format nelisp-native-load-raw-artifact-format-v2
                       :kind 'raw-runtime
                       :runtime-kind 'gc-arena
-                      :runtime-abi (nelisp-native-load--runtime-abi-v2)
+                      :runtime-abi (or value-abi-id (nelisp-native-load--runtime-abi-v2))
                       :layout-id layout :arch nelisp-native-load-raw-supported-arch
                       :build-id build :binary-sha256 binary
                       :source (expand-file-name source-path)
@@ -3263,7 +3410,7 @@ without publishing an intermediate artifact.  The cache owns publication."
                       (nelisp-native-load--raw-v2-import-contract-hash
                        resolver-symbols)
                       :native
-                      (list :raw-abi (nelisp-native-load--runtime-abi-v2)
+                      (list :raw-abi (or value-abi-id (nelisp-native-load--runtime-abi-v2))
                             :object-format 'nelisp-aot-raw-unit-v2
                             :text-size text-size
                             :text-base64 (base64-encode-string text t)
@@ -4365,7 +4512,7 @@ Function imports receive the usual absolute jump stub.  Shared data imports
 receive a `movabs rax, ADDRESS; ret' getter, so the mapped text never embeds
 a private copy of runtime BSS.  The GC contract table is allocated beside the
 code and retained by the handle; its first two words are the count and magic,
-followed by the 24 contract entry addresses in ABI order."
+followed by the contract entry addresses in ABI order."
   (let* ((manifest (if (stringp path) (nelisp-native-load-manifest path) path))
          (origin (if (stringp path) path origin))
          (native (nelisp-native-load--raw-native manifest))
@@ -4551,6 +4698,16 @@ followed by the 24 contract entry addresses in ABI order."
 The wire representation and authenticated bytes remain unchanged."
   (concat (substring unsigned 0 -1) " :artifact-sha256 "
           (prin1-to-string digest) ")"))
+
+(defun nelisp-native-load-preparation-manifest-abi-p (manifest)
+  "Return non-nil when MANIFEST carries both preparation ABI IDs.
+This checks artifact identity for preparation tooling.  Executable admission
+continues to require the production ABI and its full semantic checks."
+  (require 'nelisp-native-value-abi)
+  (and (nelisp-native-value-abi-preparation-id-matches-p
+        (plist-get manifest :runtime-abi))
+       (nelisp-native-value-abi-preparation-id-matches-p
+        (plist-get (nelisp-native-load--raw-native manifest) :raw-abi))))
 
 (defun nelisp-native-load--raw-v2-trusted-decode (manifest name)
   "Decode MANIFEST, checking memory safety independently of semantic admission."
@@ -6049,6 +6206,117 @@ what a cache wants and what the demo did."
       (nelisp-native-load-unbox raw))
      (t raw))))
 
+;; The pending exit's tag and value.  Runtimes before Doc 229 S4.4 stash two
+;; 32-byte Sexp views in the arena header (TAG@24, VALUE@56).  Later ones keep
+;; two WORDs in the BSS link symbol `nl_exit_values', which no bridge exports,
+;; so its address is the driver BSS base (`nl_arena_base') plus the link
+;; table's offset.  The layout is verified once per process, by raising a
+;; probe signal and reading it back, so a moved symbol is reported rather
+;; than read blind.
+(defconst nelisp-native-load--exit-values-offset 4783184
+  "Offset of `nl_exit_values' from the driver BSS base (`nl_arena_base').
+Equals `nelisp-standalone--catch-head-offset' + 8 + 128 + 32 + 56 + 96 + 512,
+the link symbol's offset in scripts/nelisp-standalone-build.el.")
+
+(defvar nelisp-native-load--exit-addr nil
+  "Address of the exit WORD pair, resolved while verifying the layout.
+Resolved before a call, because resolving can signal and a signal must not
+be raised while an exit is pending.")
+
+(defvar nelisp-native-load--exit-layout nil
+  "How the runtime stashes a pending exit: `words', `views', `unknown', or nil.")
+
+(defun nelisp-native-load--exit-values-addr ()
+  "Return the address of the runtime's `nl_exit_values' WORD pair.
+The bridged symbol when this runtime exports it; otherwise (a runtime built
+before it was bridged) the BSS base plus the link table's offset, which
+`nelisp-native-load--exit-layout' verifies before anything is read from it."
+  (or (condition-case nil (nelisp-native-load--symbol-addr "nl_exit_values")
+        (error nil))
+      (+ (nelisp-native-load--symbol-addr "nl_arena_base")
+         nelisp-native-load--exit-values-offset)))
+
+(defun nelisp-native-load--exit-word-into-slot (word-addr slot)
+  "Store the Sexp view of the exit WORD at WORD-ADDR into SLOT.
+A word of 0 (no exit yet) reads as nil, like `nl_exit_tag_w'."
+  (let* ((lo (logand (ptr-read-u32 word-addr 0) #xffffffff))
+         (hi (logand (ptr-read-u32 word-addr 4) #xffffffff)))
+    (cond
+     ((and (= lo 0) (= hi 0))
+      (ptr-write-u64 slot 0 0) (ptr-write-u64 slot 8 0)
+      (ptr-write-u64 slot 16 0) (ptr-write-u64 slot 24 0))
+     ((= (logand lo 3) 1)
+      ;; An immediate fixnum 4N+1: N may need the whole 64-bit word, which
+      ;; `ptr-read-u64' would truncate, so decode it from the two lanes.
+      (ptr-write-u64 slot 0 nelisp-native-load-tag-int)
+      (ptr-write-u64 slot 8 (ash (+ (ash (if (>= hi #x80000000) (- hi #x100000000) hi) 32) lo)
+                                 -2))
+      (ptr-write-u64 slot 16 0) (ptr-write-u64 slot 24 0))
+     (t
+      ;; nil, t, or a pointer word: the runtime's own word-to-view copy.
+      (ptr-call (nelisp-native-load--symbol-addr "nl_sexp_clone_into")
+                (+ lo (ash hi 32)) slot 0 0 0 0)))))
+
+(defun nelisp-native-load--probe-exit-layout (env pin-frame)
+  "Raise a probe signal and return `words', `views' or `unknown'.
+A failed probe never caches: a transient error must not turn every later
+signal into a decoding failure."
+  (condition-case nil
+      (let ((slot (nelisp-native-load--pin-reserve env pin-frame))
+            (arena (ptr-read-u64
+                    (nelisp-native-load--symbol-addr "nl_arena_base") 0))
+            (addr (nelisp-native-load--exit-values-addr))
+            (probe (list 'nelisp-native-load-exit-probe))
+            (layout 'unknown))
+        (condition-case nil
+            (signal 'wrong-type-argument probe)
+          (wrong-type-argument nil))
+        (nelisp-native-load--exit-word-into-slot addr slot)
+        (when (eq (nelisp-native-load-unbox slot env pin-frame)
+                  'wrong-type-argument)
+          (nelisp-native-load--exit-word-into-slot (+ addr 8) slot)
+          (when (equal (nelisp-native-load-unbox slot env pin-frame) probe)
+            (setq layout 'words)))
+        (when (and (eq layout 'unknown)
+                   (= (logand (ptr-read-u64 arena 24) 255)
+                      nelisp-native-load-tag-symbol)
+                   (eq (nelisp-native-load-unbox (+ arena 24) env pin-frame)
+                       'wrong-type-argument))
+          (setq layout 'views))
+        ;; The probe's handler ran; leave no exit pending.
+        (ptr-write-u64 arena 16 0)
+        layout)
+    (error 'unknown)))
+
+(defun nelisp-native-load--exit-layout (env pin-frame)
+  "Return how this runtime stashes a pending exit; cache only a success."
+  (or nelisp-native-load--exit-layout
+      (let ((layout (nelisp-native-load--probe-exit-layout env pin-frame)))
+        (when (memq layout '(words views))
+          (setq nelisp-native-load--exit-addr
+                (and (eq layout 'words) (nelisp-native-load--exit-values-addr)))
+          (setq nelisp-native-load--exit-layout layout))
+        layout)))
+
+(defun nelisp-native-load--capture-pending-exit (layout arena exit-tag exit-value)
+  "Copy the pending exit's tag and value into the pinned slots EXIT-TAG/EXIT-VALUE.
+LAYOUT is what `nelisp-native-load--exit-layout' answered before the call.
+ARENA is the arena base.  An unknown layout is an error, not a guess."
+  (cond
+   ((eq layout 'words)
+    (let ((addr nelisp-native-load--exit-addr))
+      (nelisp-native-load--exit-word-into-slot addr exit-tag)
+      (nelisp-native-load--exit-word-into-slot (+ addr 8) exit-value)))
+   ((eq layout 'views)
+    (let ((i 0))
+      (while (< i 8)
+        (ptr-write-u32 exit-tag (* i 4) (ptr-read-u32 arena (+ 24 (* i 4))))
+        (ptr-write-u32 exit-value (* i 4) (ptr-read-u32 arena (+ 56 (* i 4))))
+        (setq i (1+ i)))))
+   (t
+    (ptr-write-u64 arena 16 0)
+    (error "nelisp-native-load: a native call signalled but the runtime's pending-exit stash layout is unknown"))))
+
 (defun nelisp-native-load--resume-native-exit (kind tag-slot value-slot env pin-frame)
   "Resume a frozen native exit after the call's cleanup has completed.
 The already-running public caller copied the pair into pinned roots and
@@ -6064,12 +6332,15 @@ cleared the shared stash before any cleanup or cold helper dispatch."
         (signal tag value)))))
 
 (defun nelisp-native-load--immediate-word (value)
-  "Return VALUE's immediate native word, or nil when it needs a root."
+  "Return VALUE's immediate native word, or nil when it needs a root.
+The word is handed to `ptr-call', whose arguments are Lisp fixnums
+(62 bits), so a 4N+1 word must fit that range: N within 59 bits.  A
+wider fixnum goes in a rooted Int slot, which native code decodes."
   (cond ((null value) 3)
         ((eq value t) 7)
         ((and (integerp value)
-              (>= value -2305843009213693952)
-              (<= value 2305843009213693951))
+              (>= value -576460752303423488)
+              (<= value 576460752303423487))
          (logior (ash value 2) 1))))
 
 (defun nelisp-native-load-call (handle args)
@@ -6121,6 +6392,7 @@ including nested native calls and cleanup after an error."
                    (exit-tag (nelisp-native-load--pin-reserve env pin-frame))
                    (exit-value (nelisp-native-load--pin-reserve env pin-frame))
                    (exit-kind 0)
+                   (exit-layout 'unknown)
                    (callbacks
                     (let ((i 0) (slots nil))
                       (while (< i nelisp-native-load-callback-slots)
@@ -6143,6 +6415,7 @@ including nested native calls and cleanup after an error."
                    (patch-offsets (plist-get handle :boundary-imm64-offsets))
                    (patch-values (append (list out mirror frames scratch name-slot)
                                          callbacks)))
+              (setq exit-layout (nelisp-native-load--exit-layout env pin-frame))
               (nelisp-native-load--make-scratch-vector
                scratch (+ nelisp-native-load-scratch-slots
                           (length (plist-get handle :constants))))
@@ -6209,13 +6482,8 @@ including nested native calls and cleanup after an error."
                     ;; of a helper can clear the evaluator's shared stash.
                     (setq exit-kind (ptr-read-u64 exit-arena 16))
                     (unless (= exit-kind 0)
-                      (let ((i 0))
-                        (while (< i 8)
-                          (ptr-write-u32 exit-tag (* i 4)
-                                         (ptr-read-u32 exit-arena (+ 24 (* i 4))))
-                          (ptr-write-u32 exit-value (* i 4)
-                                         (ptr-read-u32 exit-arena (+ 56 (* i 4))))
-                          (setq i (1+ i))))
+                      (nelisp-native-load--capture-pending-exit
+                       exit-layout exit-arena exit-tag exit-value)
                       (ptr-write-u64 exit-arena 16 0)))
                 (let ((rc (nelisp-native-load--unmap call-entry call-size)))
                   (unless (= rc 0)

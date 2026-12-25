@@ -60,13 +60,15 @@ the underlying NeLisp runtime has no native property-cell.")
 ;; existing obarray operations, but their discarded size and insertion
 ;; history cannot be recovered by `internal--obarray-buckets'.
 (defun emacs-symbol--obarray-p (object)
-  "Recognize both prelude obarrays and obarrays with bucket state."
-  (and (recordp object)
-       (memq (nelisp--record-length object) '(3 4))
-       (eq (nelisp--record-type object) 'obarray)
-       (eq (nelisp--record-ref object 0) nelisp--obarray-marker)
-       (hash-table-p (nelisp--record-ref object 1))
-       (eq (hash-table-test (nelisp--record-ref object 1)) 'equal)))
+  "Recognize the initial obarray, prelude obarrays and obarrays with bucket state."
+  (or (and (boundp 'nelisp--initial-obarray) object
+           (eq object nelisp--initial-obarray))
+      (and (recordp object)
+           (memq (nelisp--record-length object) '(3 4))
+           (eq (nelisp--record-type object) 'obarray)
+           (eq (nelisp--record-ref object 0) nelisp--obarray-marker)
+           (let ((table (nelisp--record-ref object 1)))
+             (and (hash-table-p table) (eq (hash-table-test table) 'equal))))))
 
 (defun emacs-symbol--make-obarray (&rest arguments)
   "Allocate a standalone obarray, retaining GNU's bucket size hint."
@@ -100,7 +102,7 @@ the underlying NeLisp runtime has no native property-cell.")
     array))
 
 (defun emacs-symbol--obarray-table (object)
-  "Return OBJECT's name table, accepting prelude and legacy obarrays."
+  "Return OBJECT's name table or the initial obarray's native table marker."
   (nelisp--record-ref (emacs-symbol--obarray-object object) 1))
 
 (defun emacs-symbol--obarray-state (array)
@@ -108,59 +110,77 @@ the underlying NeLisp runtime has no native property-cell.")
   (when (= (nelisp--record-length array) 4)
     (nelisp--record-ref array 2)))
 
-(defun emacs-symbol--byte-word (string offset count)
-  "Read COUNT little-endian bytes of STRING at OFFSET, at most four."
-  (let ((word 0) (i 0))
-    (while (< i count)
-      (setq word (logior word (ash (string-byte string (+ offset i)) (* 8 i)))
-            i (1+ i)))
-    word))
+(defmacro emacs-symbol--word-at (name offset count)
+  "Little-endian word of COUNT (2 or 4) bytes of NAME at OFFSET, inline."
+  (if (= count 4)
+      `(logior (string-byte ,name ,offset)
+               (ash (string-byte ,name (+ ,offset 1)) 8)
+               (ash (string-byte ,name (+ ,offset 2)) 16)
+               (ash (string-byte ,name (+ ,offset 3)) 24))
+    `(logior (string-byte ,name ,offset)
+             (ash (string-byte ,name (+ ,offset 1)) 8))))
 
-(defun emacs-symbol--hash-combine (hash high low)
-  "Combine unsigned 64-bit HASH with the HIGH and LOW halves of a word.
-Represent HASH as a pair of 32-bit halves, avoiding bignum arithmetic."
-  (let* ((old-high (car hash)) (old-low (cdr hash))
-         (sum (+ (logand (ash old-low 4) #xffffffff)
-                 (ash old-high -28) low)))
-    (cons (logand (+ (ash old-high 4) (ash old-low -28) high
-                     (ash sum -32))
-                  #xffffffff)
-          (logand sum #xffffffff))))
+(defmacro emacs-symbol--hash-step (hi lo high low)
+  "Combine the 64-bit hash held as 32-bit halves HI / LO with HIGH / LOW.
+The same arithmetic as `emacs-symbol--hash-combine', on two variables."
+  (let ((sum (make-symbol "sum")) (h (make-symbol "high")) (l (make-symbol "low")))
+    `(let* ((,h ,high) (,l ,low)
+            (,sum (+ (logand (ash ,lo 4) #xffffffff) (ash ,hi -28) ,l)))
+       (setq ,hi (logand (+ (ash ,hi 4) (ash ,lo -28) ,h (ash ,sum -32))
+                         #xffffffff)
+             ,lo (logand ,sum #xffffffff)))))
 
-(defun emacs-symbol--bucket-index (name bits)
-  "Return NAME's GNU Emacs 31.1 bucket index for BITS index bits.
-Hash at most nine words using native byte access, without copying NAME."
+(defun emacs-symbol--name-reduced (name)
+  "Return NAME's GNU Emacs 31.1 symbol hash, folded to 32 bits.
+Hash at most nine words using native byte access, without copying NAME.
+The 64-bit hash is kept as two 32-bit halves in variables, not a pair."
   (let* ((length (string-bytes name))
-         (hash (cons 0 length)) (offset 0)
+         (hi 0) (lo length) (offset 0)
          (step (max 8 (ash length -3))))
     (if (>= length 8)
         (progn
           (while (<= (+ offset 8) length)
-            (setq hash (emacs-symbol--hash-combine
-                        hash (emacs-symbol--byte-word name (+ offset 4) 4)
-                        (emacs-symbol--byte-word name offset 4))
-                  offset (+ offset step)))
-          (setq hash (emacs-symbol--hash-combine
-                      hash (emacs-symbol--byte-word name (- length 4) 4)
-                      (emacs-symbol--byte-word name (- length 8) 4))))
+            (emacs-symbol--hash-step
+             hi lo (emacs-symbol--word-at name (+ offset 4) 4)
+             (emacs-symbol--word-at name offset 4))
+            (setq offset (+ offset step)))
+          (emacs-symbol--hash-step
+           hi lo (emacs-symbol--word-at name (- length 4) 4)
+           (emacs-symbol--word-at name (- length 8) 4)))
       (let ((tail 0))
         (when (>= length 4)
-          (setq tail (emacs-symbol--byte-word name 0 4) offset 4))
+          (setq tail (emacs-symbol--word-at name 0 4) offset 4))
         (when (>= (- length offset) 2)
-          (setq tail (+ (ash tail 16)
-                        (emacs-symbol--byte-word name offset 2))
+          (setq tail (+ (ash tail 16) (emacs-symbol--word-at name offset 2))
                 offset (+ offset 2)))
         (when (< offset length)
           (setq tail (+ (ash tail 8) (string-byte name offset))))
-        (setq hash (emacs-symbol--hash-combine
-                    hash (ash tail -32) (logand tail #xffffffff)))))
-    (let* ((reduced (logxor (car hash) (cdr hash)))
-           (low (logand reduced #xffff)) (high (ash reduced -16))
-           ;; Low 32 bits of multiplication by Knuth's 2654435769.
-           (product (logand (+ (* low 31161)
-                               (ash (+ (* low 40503) (* high 31161)) 16))
-                            #xffffffff)))
-      (ash product (- bits 32)))))
+        (emacs-symbol--hash-step hi lo (ash tail -32) (logand tail #xffffffff))))
+    (logxor hi lo)))
+
+(defvar emacs-symbol--reduced-cache (make-hash-table :test 'equal :size 256)
+  "Folded name hashes by name, for names whose length is their byte count.
+Hashing a name runs interpreted (about 28 us); intern, unintern and
+growth of the same names reuse it.  Only such names are cached, so two
+`equal' keys always have the same bytes.  Cleared beyond 4096 entries.")
+
+(defun emacs-symbol--bucket-index (name bits)
+  "Return NAME's GNU Emacs 31.1 bucket index for BITS index bits."
+  (let* ((plain (= (length name) (string-bytes name)))
+         (reduced (or (and plain (gethash name emacs-symbol--reduced-cache))
+                      (let ((value (emacs-symbol--name-reduced name)))
+                        (when plain
+                          (when (> (hash-table-count emacs-symbol--reduced-cache) 4096)
+                            (clrhash emacs-symbol--reduced-cache))
+                          (puthash (copy-sequence name) value
+                                   emacs-symbol--reduced-cache))
+                        value)))
+         (low (logand reduced #xffff)) (high (ash reduced -16))
+         ;; Low 32 bits of multiplication by Knuth's 2654435769.
+         (product (logand (+ (* low 31161)
+                             (ash (+ (* low 40503) (* high 31161)) 16))
+                          #xffffffff)))
+    (ash product (- bits 32))))
 
 (defun emacs-symbol--grow-obarray (state)
   "Double STATE's bucket count, rehashing chains in GNU's traversal order."
@@ -169,9 +189,15 @@ Hash at most nine words using native byte access, without copying NAME."
     (when (> bits 31) (error "Obarray too big"))
     (setq buckets (make-vector (ash 1 bits) nil))
     (while (< i (length old))
-      (dolist (symbol (aref old i))
-        (let ((index (emacs-symbol--bucket-index (symbol-name symbol) bits)))
-          (aset buckets index (cons symbol (aref buckets index)))))
+      (let ((chain (aref old i)))
+        (while chain
+          (let ((next (cdr chain))
+                (index (emacs-symbol--bucket-index (symbol-name (car chain)) bits)))
+            ;; Rehash the live links, as GNU's grow_obarray does. An iterator
+            ;; in a callback may still hold one of these cells.
+            (setcdr chain (aref buckets index))
+            (aset buckets index chain)
+            (setq chain next))))
       (setq i (1+ i)))
     (aset state 0 bits)
     (aset state 1 buckets)))
@@ -180,56 +206,57 @@ Hash at most nine words using native byte access, without copying NAME."
   "Intern NAME in OBARRAY, maintaining its name table and bucket chains."
   (unless (stringp name)
     (signal 'wrong-type-argument (list 'stringp name)))
-  (let* ((array (emacs-symbol--obarray-object obarray))
-         (table (nelisp--record-ref array 1))
-         (symbol (gethash name table)))
-    (or symbol
-        (let ((fresh (make-symbol name))
-              (state (emacs-symbol--obarray-state array)))
-          (when state
-            (let* ((buckets (aref state 1))
-                   (index (emacs-symbol--bucket-index name (aref state 0))))
-              (aset buckets index (cons fresh (aref buckets index)))))
-          (puthash name fresh table)
-          (when (and state (> (hash-table-count table) (length (aref state 1))))
-            (emacs-symbol--grow-obarray state))
-          fresh))))
+  (let ((array (emacs-symbol--obarray-object obarray)))
+    (if (eq array nelisp--initial-obarray)
+        (nelisp--native-intern name array)
+      (let* ((table (nelisp--record-ref array 1))
+             (symbol (gethash name table)))
+        (or symbol
+            (let ((fresh (make-symbol name))
+                  (state (emacs-symbol--obarray-state array)))
+              (when state
+                (let* ((buckets (aref state 1))
+                       (index (emacs-symbol--bucket-index name (aref state 0))))
+                  (aset buckets index (cons fresh (aref buckets index)))))
+              (puthash name fresh table)
+              (when (and state (> (hash-table-count table) (length (aref state 1))))
+                (emacs-symbol--grow-obarray state))
+              fresh))))))
 
 (defun emacs-symbol--unintern (&rest arguments)
   "Remove a name or identical symbol, keeping bucket chains synchronized."
-  (unless (and arguments (<= (length arguments) 2))
+  (unless (= (length arguments) 2)
     (signal 'wrong-number-of-arguments (list 'unintern (length arguments))))
-  (let ((name (car arguments)) (obarray (cadr arguments)))
-    (if (null obarray)
-        (progn
-          (nelisp--obarray-name name)
-          (signal 'unsupported-feature '(global-unintern)))
-      (let* ((array (emacs-symbol--obarray-object obarray))
-             (table (nelisp--record-ref array 1))
-             (key (nelisp--obarray-name name)) (found (gethash key table)))
+  (let* ((name (car arguments))
+         (name (if (and read-symbol-shorthands (stringp name))
+                   (nelisp--shorthand-name name)
+                 name))
+         (array (emacs-symbol--obarray-object (or (cadr arguments) obarray))))
+    (when (symbol-with-pos-p name)
+      (setq name (bare-symbol name)))
+    (if (eq array nelisp--initial-obarray)
+        (nelisp--unintern-slow name array)
+      (let* ((table (nelisp--record-ref array 1))
+             (key (nelisp--obarray-name name))
+             (found (gethash key table)))
         (when (and found (or (stringp name) (eq found name)))
           (let ((state (emacs-symbol--obarray-state array)))
             (when state
               (let* ((buckets (aref state 1))
-                     (index (emacs-symbol--bucket-index key (aref state 0))))
-                (aset buckets index (delq found (aref buckets index))))))
+                     (index (emacs-symbol--bucket-index key (aref state 0)))
+                     (chain (aref buckets index))
+                     previous)
+                (while (and chain (not (eq found (car chain))))
+                  (setq previous chain
+                        chain (cdr chain)))
+                (when chain
+                  ;; Like GNU unintern, change the incoming link and leave
+                  ;; the removed symbol's link available to an active walk.
+                  (if previous
+                      (setcdr previous (cdr chain))
+                    (aset buckets index (cdr chain)))))))
           (remhash key table)
           t)))))
-
-(defun emacs-symbol--mapatoms (function &optional obarray)
-  "Call FUNCTION on every symbol, using bucket order for managed obarrays."
-  (unless obarray (signal 'unsupported-feature '(global-mapatoms)))
-  (let* ((array (emacs-symbol--obarray-object obarray))
-         (state (emacs-symbol--obarray-state array)))
-    (if state
-        (let ((i 0))
-          (while (< i (length (aref state 1)))
-            (dolist (symbol (aref (aref state 1) i))
-              (funcall function symbol))
-            (setq i (1+ i))))
-      (maphash (lambda (_name symbol) (funcall function symbol))
-               (nelisp--record-ref array 1))))
-  nil)
 
 (defun emacs-symbol--obarray-clear (&rest arguments)
   "Clear OBARRAY and reset managed buckets to GNU's default size."
@@ -239,6 +266,9 @@ Hash at most nine words using native byte access, without copying NAME."
   (let ((obarray (car arguments)))
     (unless (emacs-symbol--obarray-p obarray)
       (signal 'wrong-type-argument (list 'obarrayp obarray)))
+    ;; The initial record's marker stands for the native intern store.
+    (when (eq obarray nelisp--initial-obarray)
+      (signal 'unsupported-feature '(global-obarray-clear)))
     (let ((state (emacs-symbol--obarray-state obarray)))
       (clrhash (nelisp--record-ref obarray 1))
       (when state
@@ -255,25 +285,7 @@ Hash at most nine words using native byte access, without copying NAME."
   (defalias 'nelisp--obarray-table #'emacs-symbol--obarray-table)
   (defalias 'nelisp--obarray-intern #'emacs-symbol--obarray-intern)
   (defalias 'unintern #'emacs-symbol--unintern)
-  (defalias 'mapatoms #'emacs-symbol--mapatoms)
   (defalias 'obarray-clear #'emacs-symbol--obarray-clear))
-
-
-(unless (fboundp 'intern-soft)
-  (defun intern-soft (name &optional _obarray)
-    "Return the canonical symbol interned as NAME, or nil if none exists.
-Unlike `intern', this does not create a new symbol on a miss.
-
-On NeLisp standalone this dispatches the string case to the native
-`nelisp--intern-lookup' probe-without-insert primitive (see Doc 163
-`dev/nelisp' \\=`docs/design/163-magit-bundle-intern-soft-hang.org\\=' §8)
-so a never-interned NAME reports nil instead of interning it.  The
-previous unconditional `intern' call never soft-failed, which hung
-Magit-bundle loads on message.el's `message-cited-text-N' discovery
-loop."
-    (if (symbolp name)
-        name
-      (nelisp--intern-lookup name))))
 
 (provide 'emacs-symbol)
 

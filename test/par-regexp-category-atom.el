@@ -1,0 +1,10 @@
+;;; par-regexp-category-atom.el --- category atom parity -*- lexical-binding: t; -*-
+(let ((case-fold-search t))
+  (string-match "a" "xa")
+  (let ((before (match-data t))
+        (plain (string-match-p "\\cj" "あa"))
+        (repeat (string-match-p "\\cj+" "あ日本a"))
+        (negative (string-match-p "\\CJ" "abc"))
+        (ascii-miss (string-match-p "\\cj" "abc")))
+    (prin1 (list plain repeat negative ascii-miss (equal before (match-data t))))
+    (terpri)))

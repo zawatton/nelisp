@@ -1,0 +1,6 @@
+(:weight t)
+(:weight t)
+(:slant t)
+(:width t)
+(:weight t)
+(:weight error)

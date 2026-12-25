@@ -63,16 +63,30 @@
       (get symbol 'emacs-stub-bulk)
       (not (fboundp symbol))))
 
-(defun emacs-command-loop-kill-emacs (&optional exit-code)
+(defun emacs-command-loop-kill-emacs (&optional exit-code restart)
   "Restore terminal input and terminate standalone NeLisp.
+EXIT-CODE and RESTART follow GNU's (kill-emacs &optional ARG RESTART)
+signature, which `save-buffers-kill-emacs' calls with two arguments;
+RESTART is not supported here and only reported.
 
 Host Emacs keeps its native `kill-emacs'.  This helper is installed as
 `kill-emacs' in standalone, or when the name is absent or a bulk stub."
-  (let ((code (or exit-code 0)))
+  (when restart
+    (message "kill-emacs: RESTART is not supported; exiting"))
+  (let ((code (if (integerp exit-code) exit-code 0)))
     (unless (and (integerp code) (<= 0 code) (<= code 255))
       (setq code 1))
     (unwind-protect
-        (when (boundp 'kill-emacs-hook) (run-hooks 'kill-emacs-hook))
+        (when (bound-and-true-p kill-emacs-hook)
+          (run-hook-wrapped
+           'kill-emacs-hook
+           (lambda (function)
+             ;; Like GNU, report a failing hook and finish the remaining hooks.
+             (condition-case err
+                 (funcall function)
+               ((error quit)
+                (message "Error in kill-emacs-hook (%S): %S" function err)))
+             nil)))
       (when (fboundp 'terminal-raw-mode-leave) (terminal-raw-mode-leave)))
     (if (fboundp 'nelisp--exit-process)
         (nelisp--exit-process code)
@@ -81,8 +95,15 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
 ;; The headless prelude provides these names but cannot see frontend input
 ;; or restore the library's raw-mode state before its immediate process exit.
 ;; These are deliberate standalone compatibility shims; host Emacs wins.
+(defun emacs-command-loop-builtins--sit-for (seconds &optional nodisp)
+  "Like `emacs-command-loop-sit-for', but as GNU does in batch sessions.
+There GNU only sleeps for SECONDS and returns t; NODISP is ignored."
+  (if noninteractive
+      (progn (sleep-for seconds) t)
+    (emacs-command-loop-sit-for seconds nodisp)))
+
 (when (emacs-command-loop-builtins--install-function-p 'sit-for)
-  (defalias 'sit-for #'emacs-command-loop-sit-for))
+  (defalias 'sit-for #'emacs-command-loop-builtins--sit-for))
 
 (when (emacs-command-loop-builtins--install-function-p 'sleep-for)
   (defalias 'sleep-for #'emacs-command-loop-sleep-for))
@@ -145,6 +166,12 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     (emacs-command-loop-read-key-sequence
      prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
 
+(defvar emacs-command-loop-builtins--key-vector-reader nil
+  "The installed reader, used to recognize unadvised macro playback.")
+
+(defvar emacs-command-loop-builtins--macro-key-reader nil
+  "When bound by macro playback, read one key vector with a local cache.")
+
 (when (emacs-command-loop-builtins--install-function-p 'read-key-sequence-vector)
   (defun read-key-sequence-vector (prompt &optional continue-echo
                                          dont-downcase-last
@@ -153,24 +180,148 @@ Host Emacs keeps its native `kill-emacs'.  This helper is installed as
     "Read a complete key sequence and return it as a vector of events."
     (unless (or (null prompt) (stringp prompt))
       (signal 'wrong-type-argument (list 'stringp prompt)))
-    (emacs-command-loop-read-key-sequence-vector
-     prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
+    (if (and emacs-command-loop-builtins--macro-key-reader
+             (not (or prompt dont-downcase-last can-return-switch-frame
+                      cmd-loop disable-text-conversion)))
+        (let ((reader emacs-command-loop-builtins--macro-key-reader)
+              (emacs-command-loop-builtins--macro-key-reader nil))
+          (funcall reader continue-echo))
+      (emacs-command-loop-read-key-sequence-vector
+       prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
+  (setq emacs-command-loop-builtins--key-vector-reader
+        (symbol-function 'read-key-sequence-vector)))
 
-;; The fixed reader does not expose GNU 31 nadvice oclosure metadata.
-;; Keep its ordinary recognition, adding the shared advice composition path.
-(defvar emacs-command-loop-builtins--native-commandp nil)
-(when (fboundp 'nelisp--write-stdout-bytes)
-  (unless emacs-command-loop--native-interactive-form
-    (setq emacs-command-loop--native-interactive-form
-          (symbol-function 'interactive-form)))
-  (unless emacs-command-loop-builtins--native-commandp
-    (setq emacs-command-loop-builtins--native-commandp (symbol-function 'commandp)))
-  (defalias 'interactive-form #'emacs-command-loop--interactive-form)
-  (defun commandp (object &optional for-call-interactively)
-    "Recognize commands, including GNU nadvice's composed interactive spec."
-    (or (funcall emacs-command-loop-builtins--native-commandp
-                 object for-call-interactively)
-        (emacs-command-loop--commandp object))))
+;; Interactive specs for GNU C commands whose editor-port implementations
+;; do not embed a spec. Extracted from GNU Emacs 31.1 with `interactive-form'.
+(defconst emacs-command-loop-builtins--c-command-specs
+  '(
+    (abort-minibuffers "")
+    (abort-recursive-edit "")
+    (add-name-to-file "fAdd name to file: \nGName to add to %s: \np")
+    (backward-char "^p")
+    (base64-decode-region "r")
+    (base64-encode-region "r")
+    (base64url-encode-region "r")
+    (buffer-enable-undo "")
+    (call-last-kbd-macro "p")
+    (capitalize-region (list (region-beginning) (region-end) (region-noncontiguous-p)))
+    (chmod (let ((file (read-file-name "File: "))) (list file (read-file-modes nil file))))
+    (copy-file "fCopy file: \nGCopy %s to file: \np\nP")
+    (decode-coding-region "r\nzCoding system: ")
+    (defining-kbd-macro "P")
+    (delete-char "p\nP")
+    (delete-region "r")
+    (delete-frame "")
+    (delete-other-windows-internal "")
+    (delete-process (list 'message))
+    (do-auto-save "")
+    (downcase-region (list (region-beginning) (region-end) (region-noncontiguous-p)))
+    (encode-coding-region "r\nzCoding system: ")
+    (end-kbd-macro "p")
+    (erase-buffer "*")
+    (eval-buffer "")
+    (eval-region "r")
+    (forward-char "^p")
+    (forward-line "^p")
+    (forward-word "^p")
+    (garbage-collect "")
+    (goto-char (goto-char--read-natnum-interactive "Go to char: "))
+    (handle-switch-frame "^e")
+    (iconify-frame "")
+    (indent-to "NIndent to column: ")
+    (indent-to-column "NIndent to column: ")
+    (insert-char (list (read-char-by-name "Insert character (Unicode name or hex): ") (prefix-numeric-value current-prefix-arg) t))
+    (kill-emacs "P")
+    (kill-local-variable "vKill Local Variable: ")
+    (kill-process (list (read-process-name "Kill process")))
+    (lossage-size (list (read-number "Set maximum keystrokes to: " (lossage-size))))
+    (lower-frame "")
+    (make-frame-invisible "")
+    (make-frame-visible "")
+    (make-indirect-buffer "bMake indirect buffer (to buffer): \nBName of indirect buffer: ")
+    (make-local-variable "vMake Local Variable: ")
+    (make-symbolic-link "FMake symbolic link to file: \nGMake symbolic link to file %s: \np")
+    (make-variable-buffer-local "vMake Variable Buffer Local: ")
+    (malloc-info "")
+    (malloc-trim "")
+    (modify-syntax-entry "cSet syntax for character: \nsSet syntax for %s to: ")
+    (move-to-column "NMove to column: ")
+    (move-to-window-line "P")
+    (narrow-to-region "r")
+    (open-dribble-file "FOpen dribble file: ")
+    (open-termscript "FOpen termscript file: ")
+    (posix-search-backward "sPosix search backward: ")
+    (posix-search-forward "sPosix search: ")
+    (raise-frame "")
+    (re-search-backward "sRE search backward: ")
+    (re-search-forward "sRE search: ")
+    (redirect-debugging-output "FDebug output file: \nP")
+    (redraw-display "")
+    (rename-file "fRename file: \nGRename %s to file: \np")
+    (replace-region-contents (list (if (use-region-p) (region-beginning) (point-min)) (if (use-region-p) (region-end) (point-max)) (get-buffer (read-buffer-to-switch "Source buffer: "))))
+    (scroll-left "^P\np")
+    (scroll-right "^P\np")
+    (search-backward "MSearch backward: ")
+    (search-backward-regexp "sRE search backward: ")
+    (search-forward "MSearch: ")
+    (search-forward-regexp "sRE search: ")
+    (select-frame "e")
+    (set-file-modes (let ((file (read-file-name "File: "))) (list file (read-file-modes nil file))))
+    (signal-process (list (read-string "Process (name or number): ") (read-signal-name)))
+    (start-kbd-macro "P")
+    (suspend-emacs "")
+    (transpose-regions (if (< (length mark-ring) 2) (error "Other region must be marked before transposing two regions") (let* ((num (if current-prefix-arg (prefix-numeric-value current-prefix-arg) 0)) (ring-length (length mark-ring)) (eltnum (mod num ring-length)) (eltnum2 (mod (1+ num) ring-length))) (list (point) (mark) (elt mark-ring eltnum) (elt mark-ring eltnum2)))))
+    (unix-sync "")
+    (upcase-initials-region (list (region-beginning) (region-end) (region-noncontiguous-p)))
+    (upcase-region (list (region-beginning) (region-end) (region-noncontiguous-p)))
+    (upcase-word "p")
+    (widen "")
+    (write-region "r\nFWrite region to file: \ni\ni\ni\np")
+    )
+  "GNU 31.1 interactive specs of commands implemented in C.")
+
+(defconst emacs-command-loop-builtins--fallback-command-specs
+  '((digit-argument "P" emacs-command-loop-digit-argument)
+    (execute-extended-command "P" emacs-command-loop-execute-extended-command)
+    (keyboard-quit nil emacs-command-loop-keyboard-quit)
+    (negative-argument "P" emacs-command-loop-negative-argument)
+    (recursive-edit "" emacs-command-loop-recursive-edit)
+    (top-level "" emacs-command-loop-top-level)
+    (universal-argument nil emacs-command-loop-universal-argument))
+  "Interactive declarations for the installed command-loop fallback aliases.")
+
+(defun emacs-command-loop-builtins--register-command-specs ()
+  "Register GNU C and fallback interactive declarations with their owners."
+  (unless nelisp--command-implementation-specs
+    (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+  (let ((registered (make-hash-table :test 'eq)))
+    (dolist (entry (append emacs-command-loop-builtins--c-command-specs
+                           emacs-command-loop-builtins--fallback-command-specs))
+      (let* ((name (car entry))
+             (provider (nth 2 entry))
+             (fun (and (or (null provider) (eq (symbol-function name) provider))
+                       (indirect-function name)))
+             (scoped (and fun (gethash fun registered))))
+        (when (and fun (not (autoloadp fun)))
+          (let ((owner (cons name (list 'interactive (cadr entry)))))
+            (if scoped
+                (aset scoped 0 (cons owner (aref scoped 0)))
+              (puthash fun (vector (list owner) nil) registered))))))
+    ;; Record the raw implementation bindings already sharing these objects.
+    ;; Symbol aliases and later copies of a public definition retain the
+    ;; usual command semantics. An implementation does not acquire the
+    ;; public declaration merely by occupying another function cell.
+    (mapatoms
+     (lambda (name)
+       (let ((scoped (gethash (symbol-function name) registered)))
+         (when (and scoped (not (assq name (aref scoped 0))))
+           (aset scoped 1 (cons name (aref scoped 1)))))))
+    (maphash
+     (lambda (fun scoped)
+       (let ((owners (aref scoped 0)))
+         (puthash fun (if (or (cdr owners) (aref scoped 1)) scoped (cdar owners))
+                  nelisp--command-implementation-specs)))
+     registered)))
 
 (when (emacs-command-loop-builtins--install-function-p 'call-interactively)
   (defun call-interactively (function &optional record-flag keys)
@@ -179,9 +330,9 @@ When RECORD-FLAG is non-nil, record the invocation in `command-history'.
 KEYS, when non-nil, must be a vector of invoking events."
     (unless (or (null keys) (vectorp keys))
       (signal 'wrong-type-argument (list 'vectorp keys)))
-    (unless (emacs-command-loop--commandp function)
+    (unless (commandp function t)
       (signal 'wrong-type-argument (list 'commandp function)))
-    (let* ((form (emacs-command-loop--interactive-form function))
+    (let* ((form (interactive-form function))
            (emacs-command-loop--current-prefix-arg current-prefix-arg)
            (args (emacs-command-loop--build-args (cadr form))))
       (unless (listp args)
@@ -203,7 +354,12 @@ KEYS, when non-nil, must be a vector of invoking events."
       (apply #'funcall-interactively function args))))
 
 (when (emacs-command-loop-builtins--install-function-p 'funcall-interactively)
-  (defalias 'funcall-interactively #'emacs-command-loop-funcall-interactively))
+  (defalias 'funcall-interactively
+    (symbol-function 'emacs-command-loop-funcall-interactively)))
+
+;; GNU subr.el: `called-interactively-p' recognizes the calling frame by it.
+(defconst internal--funcall-interactively
+  (symbol-function 'funcall-interactively))
 
 (when (emacs-command-loop-builtins--install-function-p 'command-execute)
   (defalias 'command-execute #'emacs-command-loop-command-execute))
@@ -249,7 +405,7 @@ KEYS, when non-nil, must be a vector of invoking events."
       (emacs-command-loop-exit-recursive-edit))))
 
 (when (emacs-command-loop-builtins--install-function-p 'kill-emacs)
-  (defalias 'kill-emacs #'emacs-command-loop-kill-emacs))
+  (defalias 'kill-emacs (symbol-function 'emacs-command-loop-kill-emacs)))
 
 (defvar emacs-command-loop--sigint-handler-installed-p nil
   "Non-nil after the pure-Elisp SIGINT compatibility handler is installed.")
@@ -305,6 +461,9 @@ idempotent success value expected by `nemacs-main'."
   "Command completed by the preceding command-loop iteration.")
 (defvar real-this-command nil
   "Selected command, preserved when hooks replace `this-command'.")
+(unless (boundp 'real-last-command)
+  (defvar real-last-command nil
+    "Previous command before remapping, for GNU transient commands."))
 
 (unless (boundp 'last-command-event)
   (defvar last-command-event nil
@@ -333,6 +492,29 @@ secondary source after `emacs-command-loop--unread-events' is empty."))
   (defvar inhibit-quit nil
     "Phase B.1 bridge: non-nil suppresses `quit-flag' processing."))
 
+;; GNU polls `quit-flag' in maybe_quit (eval, funcall, loops), so Lisp
+;; that sets it -- `map-y-or-n-p' answering C-g, `with-local-quit's
+;; handler -- quits at the next check.  The NeLisp evaluator has no such
+;; poll; signal `quit' when Lisp sets the flag while quitting is allowed.
+;; As in GNU, the quit leaves the flag nil.  `let'-bindings and the
+;; value `kill' (kill-emacs request) are left alone.
+(defun emacs-command-loop-builtins--quit-flag-watcher (_symbol newval op _where)
+  "Signal `quit' when OP sets `quit-flag' to NEWVAL while not inhibited."
+  (when (and (eq op 'set) newval (not (eq newval 'kill))
+             (not (and (boundp 'inhibit-quit) inhibit-quit)))
+    ;; eval.c process_quit_flag: a flag equal to `throw-on-input' (set by
+    ;; `while-no-input') throws to that tag with t instead of quitting.
+    (if (and (boundp 'throw-on-input) throw-on-input
+             (eq newval throw-on-input))
+        (throw newval t)
+      (signal 'quit nil))))
+
+(when (and (fboundp 'nelisp--repr) (fboundp 'add-variable-watcher))
+  ;; A nil value returns at once above, so plain nil writes skip the call.
+  (put 'emacs-command-loop-builtins--quit-flag-watcher 'nelisp--ignores-nil t)
+  (add-variable-watcher 'quit-flag
+                        #'emacs-command-loop-builtins--quit-flag-watcher))
+
 (unless (boundp 'throw-on-input)
   (defvar throw-on-input nil
     "Phase B.1 bridge: tag to `throw' to on next input read."))
@@ -340,6 +522,10 @@ secondary source after `emacs-command-loop--unread-events' is empty."))
 (unless (boundp 'prefix-arg)
   (defvar prefix-arg nil
     "Phase B.3 bridge: prefix arg pending for the next `call-interactively'."))
+
+(unless (boundp 'last-prefix-arg)
+  (defvar last-prefix-arg nil
+    "Prefix argument used by the most recently dispatched command."))
 
 (unless (boundp 'current-prefix-arg)
   (defvar current-prefix-arg nil
@@ -384,6 +570,9 @@ by `C-u') -> its car; anything else -> 1."
      ((integerp arg) arg)
      ((consp arg) (car arg))
      (t 1))))
+
+(when (boundp 'nelisp--command-implementation-specs)
+  (emacs-command-loop-builtins--register-command-specs))
 
 (provide 'emacs-command-loop-builtins)
 

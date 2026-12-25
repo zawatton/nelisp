@@ -1,5 +1,6 @@
 ;;; emacs-cc-indent-1.el --- indent.c primitives -*- lexical-binding: t; -*-
 
+(declare-function emacs-redisplay--window-hscroll "emacs-redisplay" (window))
 (defun emacs-cc-indent-1--text ()
   "Return current buffer text without properties."
   (buffer-substring-no-properties (point-min) (point-max)))
@@ -53,41 +54,317 @@ See GNU Emacs `compute-motion' for the argument semantics."
               (when (= v 0) (setq prev h))))))
       (list pos h v prev contin))))
 
+(defun emacs-cc-indent-1--line-start (&optional position)
+  "Return the current narrowed buffer's line start at POSITION.
+When POSITION is omitted, use point."
+  (save-excursion
+    (when position (goto-char position))
+    (let ((minimum (point-min)))
+      (while (and (> (point) minimum) (not (eq (char-before) ?\n)))
+        (backward-char 1))
+      (point))))
+
+(defun emacs-cc-indent-1--invisible-position-p (position)
+  "Return non-nil when POSITION is hidden by text or an overlay."
+  (or (and (fboundp 'emacs-redisplay--invisible-at-p)
+           (emacs-redisplay--invisible-at-p
+            position (current-buffer)
+            (and (fboundp 'overlays-at) (overlays-at position))))
+      (and (fboundp 'invisible-p) (invisible-p position))))
+
+(defun emacs-cc-indent-1--invisibility-boundary (position backward limit)
+  "Return the nearest invisibility boundary from POSITION toward LIMIT."
+  (let ((overlays (and (fboundp 'overlays-at) (overlays-at position)))
+        boundary)
+    (dolist (overlay overlays)
+      (when (overlay-get overlay 'invisible)
+        (let ((candidate (if backward
+                             (overlay-start overlay)
+                           (overlay-end overlay))))
+          (when candidate
+            (if backward
+                (when (and (< candidate position) (>= candidate limit)
+                           (or (null boundary) (> candidate boundary)))
+                  (setq boundary candidate))
+              (when (and (> candidate position) (<= candidate limit)
+                         (or (null boundary) (< candidate boundary)))
+                (setq boundary candidate)))))))
+    (or boundary
+        (and (fboundp 'emacs-redisplay--invisibility-boundary)
+             (emacs-redisplay--invisibility-boundary
+              position (current-buffer) backward limit))
+        (if backward
+            (or (and (fboundp 'previous-single-property-change)
+                     (previous-single-property-change
+                      position 'invisible nil limit))
+                (and (fboundp 'previous-overlay-change)
+                     (previous-overlay-change position))
+                limit)
+          (or (and (fboundp 'next-single-property-change)
+                   (next-single-property-change position 'invisible nil limit))
+              (and (fboundp 'next-overlay-change)
+                   (next-overlay-change position))
+              limit)))))
+
+(defun emacs-cc-indent-1--visible-line-step (position direction minimum maximum)
+  "Return the next visible logical line position from POSITION in DIRECTION."
+  (save-excursion
+    (goto-char position)
+    (let ((candidate
+           (if (< direction 0)
+               (if (<= position minimum)
+                   minimum
+                 (goto-char (1- position))
+                 (emacs-cc-indent-1--line-start))
+             (goto-char position)
+             (while (and (< (point) maximum) (not (eq (char-after) ?\n)))
+               (forward-char 1))
+             (if (and (< (point) maximum) (eq (char-after) ?\n))
+                 (1+ (point))
+               nil))))
+      (while (and (integerp candidate)
+                  (if (< direction 0) (> candidate minimum)
+                    (< candidate maximum))
+                  (emacs-cc-indent-1--invisible-position-p candidate))
+        (let ((boundary
+               (emacs-cc-indent-1--invisibility-boundary
+                candidate (< direction 0)
+                (if (< direction 0) minimum maximum))))
+          (if (< direction 0)
+              (setq candidate
+                    (emacs-cc-indent-1--line-start
+                     (max minimum (min maximum (1- (min candidate boundary))))))
+            (setq candidate
+                  (max candidate
+                       (min maximum (if (> boundary candidate)
+                                        boundary (1+ candidate))))))))
+      (when (and (> direction 0) (integerp candidate)
+                 (< candidate maximum)
+                 (eq (char-after candidate) ?\n)
+                 (emacs-cc-indent-1--invisible-position-p (1- candidate)))
+        (setq candidate (1+ candidate)))
+      candidate)))
+
+(defun emacs-cc-indent-1--invisible-motion-near-p (position)
+  "Whether a display-line motion from POSITION can cross hidden text."
+  (or (emacs-cc-indent-1--invisible-position-p position)
+      (save-excursion
+        (goto-char position)
+        (forward-line 1)
+        (emacs-cc-indent-1--invisible-position-p (point)))))
+
+(defun emacs-cc-indent-1--invisible-overlay-in-range-p (start end)
+  "Whether [START, END) contains an invisible overlay."
+  (let ((overlays (overlays-in start end)) found)
+    (while (and overlays (not found))
+      (setq found (overlay-get (car overlays) 'invisible)
+            overlays (cdr overlays)))
+    found))
+
+(declare-function emacs-window-builtins--gui-row-motion "emacs-window-builtins" (position count window))
+
+;; The GUI counts the rows its own layout makes, as GNU's iterator does.
+(defun emacs-cc-indent-1--gui-vertical-motion (lines window)
+  "Move point by LINES screen rows of GUI WINDOW; return the rows moved.
+LINES is a count, which leaves point at the row's start, or (COLS . COUNT)."
+  (let* ((cols (and (consp lines) (car lines)))
+         (motion (emacs-window-builtins--gui-row-motion
+                  (point) (if (consp lines) (cdr lines) lines) window)))
+    (goto-char (car motion))
+    (when (and cols (> cols 0))
+      (let* ((start (point))
+             (next (emacs-window-builtins--gui-row-motion start 1 window))
+             (limit (if (= (cdr next) 1)
+                        (if (eq (char-before (car next)) ?\n)
+                            ;; Stay before the line's newline, hidden text
+                            ;; before the next row included.
+                            (line-end-position)
+                          (1- (car next)))
+                      (point-max))))
+        ;; Columns count from the left edge of a window scrolled sideways.
+        (move-to-column (+ (current-column) (truncate cols) (emacs-redisplay--window-hscroll window)))
+        (when (> (point) limit) (goto-char limit))
+        (when (< (point) start) (goto-char start))))
+    (cdr motion)))
+
+(defun emacs-cc-indent-1--rows-may-differ-p (n window &optional shown-only)
+  "Whether the N lines from point may take other than N screen rows in WINDOW.
+A line can wrap, or text can be hidden or replaced; otherwise each line is
+one row and counting lines is enough.  Longer motions always count rows:
+looking at each line would cost more than counting its rows.
+With SHOWN-ONLY, hidden text is not a reason: the caller skips hidden lines
+itself, and only a line that can wrap or carries a prefix or display text
+needs rows."
+  (or (> (abs n) 2)
+      (save-excursion
+        (let* ((start (progn (forward-line (min n 0)) (point)))
+               (end (progn (goto-char start) (forward-line (1+ (abs n))) (point)))
+               (width (window-body-width window)))
+          (or (bound-and-true-p line-prefix) (bound-and-true-p wrap-prefix)
+              (and (not shown-only) (overlays-in start end))
+              (and (not shown-only)
+                   (text-property-not-all start end 'invisible nil))
+              (text-property-not-all start end 'display nil)
+              (text-property-not-all start end 'line-prefix nil)
+              (text-property-not-all start end 'wrap-prefix nil)
+              (and (not truncate-lines)
+                   (let ((found nil))
+                     (goto-char start)
+                     (while (and (not found) (< (point) end))
+                       (let* ((bol (point))
+                              (eol (line-end-position))
+                              (chars (- eol bol)))
+                         ;; A character takes at least one column and at
+                         ;; most two; only a tab takes more.
+                         (setq found
+                               (or (>= chars width)
+                                   (and (or (>= (* 2 chars) width)
+                                            (search-forward "\t" eol t))
+                                        (progn (goto-char eol)
+                                               (>= (current-column) width)))))
+                         (goto-char eol)
+                         (forward-line 1)))
+                     found)))))))
+
+(defun emacs-cc-indent-1--vertical-motion (lines &optional cur-col window)
+  "Move point by LINES displayed lines and return the number traversed.
+Use the GUI row matrix when available, and skip hidden runs when requested."
+  (let* ((cols (let ((value (and (consp lines) (car lines))))
+                 ;; `line-move-visual' gives its goal column as a float;
+                 ;; the rows below count whole columns.
+                 (if (floatp value) (truncate value) value)))
+         (n (if (consp lines) (cdr lines) lines))
+         (minimum (point-min))
+         (maximum (point-max))
+         (line-start (emacs-cc-indent-1--line-start))
+         (remaining (abs (if (integerp n) n
+                           (signal 'wrong-type-argument (list 'fixnump n)))))
+         ;; Without a column the motion ends at the start of the row.
+         (column (or cols 0))
+         ;; Folded or hidden text nearby: the matrix is not consulted.
+         (skip-matrix (and (not noninteractive)
+                           (bound-and-true-p line-move-ignore-invisible)
+                           (emacs-cc-indent-1--invisible-motion-near-p (point))))
+         (display-moved
+          (and (progn
+                 ;; Say no matrix was used, unless the call below finds one.
+                 (when (boundp 'emacs-redisplay--vertical-move-matrix)
+                   (set 'emacs-redisplay--vertical-move-matrix nil))
+                 (not noninteractive))
+               (not (and (bound-and-true-p line-move-ignore-invisible)
+                         (or skip-matrix
+                             (and (> (abs n) 100)
+                                  (emacs-cc-indent-1--invisible-overlay-in-range-p
+                                   minimum maximum)))))
+               (bound-and-true-p line-move-visual)
+               (fboundp 'emacs-redisplay-move-point-vertically)
+               (emacs-redisplay-move-point-vertically column n)))
+         (display-motion-p (and display-moved t))
+         (start (if display-motion-p (point) line-start))
+         (moved (or display-moved 0))
+         end)
+    (cond
+     (display-motion-p nil)
+     ;; Without a current matrix, still count screen rows: a wrapped line
+     ;; takes several, and hidden lines take none.
+     ((and (/= n 0)
+           ;; With a current matrix the target lies past its rows, as at the
+           ;; bottom of the window; lines are counted there as before.  The
+           ;; motion over painted rows used the selected window's matrix, so
+           ;; this holds only when WINDOW is that window.
+           (not (and (boundp 'emacs-redisplay--vertical-move-matrix)
+                     (eq (symbol-value 'emacs-redisplay--vertical-move-matrix)
+                         window)))
+           (not noninteractive)
+           (bound-and-true-p line-move-visual)
+           (emacs-window-p window)
+           (eq (window-buffer window) (current-buffer))
+           (fboundp 'emacs-window-builtins--gui-rows-p)
+           (emacs-window-builtins--gui-rows-p window)
+           ;; Next to hidden text the matrix was not consulted; lines are
+           ;; counted with hidden lines skipped unless one can wrap.
+           (emacs-cc-indent-1--rows-may-differ-p n window skip-matrix))
+      (setq moved (emacs-cc-indent-1--gui-vertical-motion lines window)
+            display-motion-p t
+            start (point)))
+     ((and noninteractive (emacs-window-p window)
+           (emacs-window--margins window))
+      (let ((motion (emacs-window-builtins--batch-motion-scan
+                     (point) n (emacs-window-builtins--batch-scroll-width window))))
+        (setq start (car motion) moved (cdr motion))))
+     ((and (/= n 0)
+           (or (and (boundp 'line-move-ignore-invisible)
+                    line-move-ignore-invisible)
+               (and (boundp 'selective-display)
+                    (integerp selective-display))))
+      (let ((direction (if (< n 0) -1 1)))
+        (while (> remaining 0)
+          (let ((next (emacs-cc-indent-1--visible-line-step
+                       start direction minimum maximum)))
+            (if (or (null next) (= next start) (>= next maximum))
+                ;; Past the last newline there is one more, empty, line.
+                (setq moved (if (and next (> next start) (> direction 0))
+                                (1+ moved)
+                              moved)
+                      start (if next next maximum)
+                      remaining 0)
+              (setq start next
+                    moved (+ moved direction)
+                    remaining (1- remaining)))))))
+     ((< n 0)
+      (while (> remaining 0)
+        ;; Step over the separator before finding the previous line's BOL.
+        (if (<= start minimum)
+            (setq remaining 0)
+          (goto-char (1- start))
+          (setq start (emacs-cc-indent-1--line-start)
+                moved (1- moved)
+                remaining (1- remaining)))))
+     (t
+      (while (> remaining 0)
+        (goto-char start)
+        (while (and (< (point) maximum) (not (eq (char-after) ?\n)))
+          (forward-char 1))
+        (if (and (< (point) maximum) (eq (char-after) ?\n))
+            (progn
+              (forward-char 1)
+              (setq start (point)
+                    moved (1+ moved)
+                    remaining (1- remaining)))
+          (setq start maximum remaining 0)))))
+    (goto-char start)
+    ;; The headless fallback treats a requested column as character columns.
+    (when (and (not display-motion-p)
+               (or cols cur-col) (not noninteractive))
+      (setq end (save-excursion
+                  (while (and (< (point) maximum) (not (eq (char-after) ?\n)))
+                    (forward-char 1))
+                  (point)))
+      (let ((col 0))
+        (while (and (< (point) end) (< col column))
+          (setq col (+ col (if (eq (char-after) ?\t)
+                               (- tab-width (% col tab-width))
+                             (max 1 (or (and (fboundp 'char-width)
+                                             (char-width (char-after))) 1)))))
+          (forward-char 1))))
+    moved))
+
 (unless (fboundp 'vertical-motion)
   (defun vertical-motion (&rest args)
     "Move point by LINES screen lines and return the number traversed."
     (unless (and (<= 1 (length args)) (<= (length args) 3))
       (signal 'wrong-number-of-arguments (list 'vertical-motion (length args))))
     (let* ((lines (car args))
-           (cur-col (nth 2 args))
-           (cols (and (consp lines) (car lines)))
-           (n (if (consp lines) (cdr lines) lines))
-           (text (emacs-cc-indent-1--text))
-           (origin (point))
-           (lc (emacs-cc-indent-1--line-col text (- origin (point-min))))
-           (target-line (+ (car lc) (if (integerp n) n (signal 'wrong-type-argument (list 'fixnump n)))))
-           (line 0) (idx 0) (start 0) (end 0) (col 0)
-           (found nil))
-      ;; This fallback maps each buffer line to one screen line.  CUR-COL is a
-      ;; source-position hint and cannot select a different destination column
-      ;; in this no-wrap model; integer LINES always targets the line start.
-      (ignore cur-col)
-      (while (and (<= idx (length text)) (not found))
-        (setq start idx)
-        (while (and (< idx (length text)) (/= (aref text idx) ?\n)) (setq idx (1+ idx)))
-        (setq end idx)
-        (when (= line target-line) (setq found t))
-        (if (< idx (length text)) (setq idx (1+ idx) line (1+ line))
-          (setq idx (1+ idx))))
-      (unless found (setq start (if (< target-line 0) 0 (length text)) end start))
-      ;; GNU's noninteractive implementation delegates to `vmotion' with only
-      ;; N LINES, so the optional COLS value is used only by its display path.
-      (when (and cols (not noninteractive)) (setq col cols))
-      (let ((p start) (c 0))
-        (while (and (< p end) (< c col))
-          (setq c (+ c (max 1 (or (and (fboundp 'char-width) (char-width (aref text p))) 1))) p (1+ p)))
-        (goto-char (+ (point-min) p)))
-      (- (car (emacs-cc-indent-1--line-col text (- (point) (point-min))))
-         (car lc)))))
+           (window (or (cadr args) (selected-window)))
+           (count (if (consp lines) (cdr lines) lines)))
+      ;; A column motion to a painted row uses the matrix below.
+      (or (and (integerp count)
+               (not (and (consp lines) (/= count 0)
+                         (bound-and-true-p line-move-visual)))
+               (fboundp 'emacs-window-builtins--gui-rows-p)
+               (eq (window-buffer window) (current-buffer))
+               (emacs-window-builtins--gui-rows-p window)
+               (emacs-cc-indent-1--gui-vertical-motion lines window))
+          (emacs-cc-indent-1--vertical-motion lines (nth 2 args) window)))))
 
 (provide 'emacs-cc-indent-1)

@@ -1,0 +1,6 @@
+(par-definers-bound 12 t "Keep the bound value." 0)
+(par-definers-void 1 t 1)
+(par-definers-local local default 1)
+(temporary outer)
+(par-definers-constant (2) par-definers-constant (3) "Updated constant doc." t)
+(lexical nil)

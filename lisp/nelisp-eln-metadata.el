@@ -173,6 +173,9 @@ Used only after the ambient reader raised `(invalid-read-syntax \"#[\")'."
                                  (list size required)))
     size))
 
+(defvar nelisp-eln-metadata-expected-abi-hash nil
+  "Expected hash for the current load, or nil for the legacy GNU fixture ABI.")
+
 (defun nelisp-eln-metadata-read (handle)
   "Return validated, inert metadata from GNU .eln HANDLE.
 The exact pinned ABI hash is read and checked first, before any other blob
@@ -201,8 +204,9 @@ the existing custom-loader API."
          (hash (nelisp-eln-metadata--read-static-object
                 handle "freloc_hash_blob" hash-dollar-marker
                 symbol-info-function read-root-object-bytes-function))
-         (expected (plist-get nelisp-eln-abi-gnu-31-1-x86_64
-                              :producer-abi-hash)))
+         (expected (or nelisp-eln-metadata-expected-abi-hash
+                       (plist-get nelisp-eln-abi-gnu-31-1-x86_64
+                                  :producer-abi-hash))))
     (unless (and (stringp hash) (equal hash expected))
       (nelisp-eln-metadata--fail "freloc_hash_blob" 'abi-hash-mismatch
                                  (list hash expected)))

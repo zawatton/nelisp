@@ -607,6 +607,219 @@
     (73 shared (if (and (= (logand) -1) (= (logior) 0) (= (logxor) 0)
                         (= (logand -1 15 6) 6) (= (logior 1 2 4) 7)
                         (= (logxor 7 3 1) 5)) 1 0))
+
+    ;; -- Text-property fast paths: interval boundaries, redefinition,
+    ;; buffer-local values and a negative lookup control.
+    (74 shared
+        (with-temp-buffer
+          (insert "abcdef")
+          (put-text-property 2 5 'face 'bold)
+          (put-text-property 2 5 'sample 'value)
+          (if (and (eq (get-text-property 1 'face) nil)
+                   (eq (get-text-property 3 'face) 'bold)
+                   (eq (plist-get (text-properties-at 4) 'face) 'bold)
+                   (eq (plist-get (text-properties-at 4) 'sample) 'value)
+                   (= (next-single-property-change 2 'face) 5))
+              1 0)))
+    (75 shared
+        (let ((original (symbol-function 'text-properties-at)) result)
+          (unwind-protect
+              (progn
+                (fset 'text-properties-at (lambda (&rest _) 'redefined))
+                (setq result (eq (text-properties-at 1) 'redefined)))
+            (fset 'text-properties-at original))
+          (if result 1 0)))
+    (76 shared
+        (let ((original (symbol-function 'get-text-property)) result)
+          (unwind-protect
+              (progn
+                (fset 'get-text-property (lambda (&rest _) 'redefined))
+                (setq result (eq (get-text-property 1 'face) 'redefined)))
+            (fset 'get-text-property original))
+          (if result 1 0)))
+    (77 shared
+        (let ((original (symbol-function 'next-single-property-change)) result)
+          (unwind-protect
+              (progn
+                (fset 'next-single-property-change (lambda (&rest _) 77))
+                (setq result (= (next-single-property-change 1 'face) 77)))
+            (fset 'next-single-property-change original))
+          (if result 1 0)))
+    (78 shared
+        (let ((a (generate-new-buffer " *tp-a*"))
+              (b (generate-new-buffer " *tp-b*")) result)
+          (unwind-protect
+              (progn
+                (with-current-buffer a
+                  (insert "abc") (put-text-property 1 3 'sample 'left))
+                (with-current-buffer b
+                  (insert "abc") (put-text-property 1 3 'sample 'right))
+                (setq result
+                      (and (eq (get-text-property 2 'sample a) 'left)
+                           (eq (get-text-property 2 'sample b) 'right)
+                           (null (get-text-property 2 'absent a))
+                           (null (text-properties-at 3 a)))))
+            (kill-buffer a) (kill-buffer b))
+          (if result 1 0)))
+    (79 shared
+        (let ((original (symbol-function 'buffer-live-p)) result)
+          (unwind-protect
+              (progn
+                (fset 'buffer-live-p (lambda (&rest _) 'redefined))
+                (setq result (eq (buffer-live-p nil) 'redefined)))
+            (fset 'buffer-live-p original))
+          (if result 1 0)))
+    (80 shared
+        (let ((b (generate-new-buffer " *live-control*")) result)
+          (setq result (and (buffer-live-p b)
+                            (not (buffer-live-p nil))
+                            (progn (kill-buffer b) (not (buffer-live-p b)))))
+          (if result 1 0)))
+
+    ;; -- Change notification preserves before/after order, local hook order,
+    ;; and the inhibit-modification-hooks dynamic binding; the suppressed edit
+    ;; still changes text and does not generate a hook event.
+    (81 shared
+        (with-temp-buffer
+          (let ((events nil))
+            (insert "a")
+            (setq-local before-change-functions
+                        (list (lambda (&rest _) (setq events (append events '(before-1))))
+                              (lambda (&rest _) (setq events (append events '(before-2)))))
+                        after-change-functions
+                        (list (lambda (&rest _) (setq events (append events '(after-1))))
+                              (lambda (&rest _) (setq events (append events '(after-2))))))
+            (insert "b")
+            (let ((inhibit-modification-hooks t)) (insert "c"))
+            (insert "d")
+            (if (and (equal events '(before-1 before-2 after-1 after-2
+                                     before-1 before-2 after-1 after-2))
+                     (equal (buffer-string) "abcd"))
+                1 0))))
+    (82 shared
+        (with-temp-buffer
+          (let ((events nil))
+            (insert "a")
+            (setq-local before-change-functions
+                        (list (lambda (&rest _) (setq events (cons 'before events))))
+                        after-change-functions
+                        (list (lambda (&rest _) (setq events (cons 'after events)))))
+            (let ((inhibit-modification-hooks t)) (insert "b"))
+            (if (and (null events) (equal (buffer-string) "ab")) 1 0))))
+    (83 shared
+        (progn
+          (put 'par-tp-category 'sample 'inherited)
+          (let ((char-property-alias-alist '((alias sample))))
+            (with-temp-buffer
+              (insert "abcd")
+              (put-text-property 1 2 'sample nil)
+              (put-text-property 2 3 'category 'par-tp-category)
+              (put-text-property 3 4 'sample 'direct)
+              (put-text-property 4 5 'other 'secondary)
+              (if (and (eq (text-property-any 1 5 'sample nil) 1)
+                       (eq (text-property-any 1 5 'sample 'inherited) 2)
+                       (null (text-property-any 1 5 'alias 'inherited))
+                       (eq (text-property-any 1 5 'alias 'direct) 3)
+                       (eq (text-property-not-all 1 5 'sample nil) 2)
+                       (null (text-property-any 4 5 'sample 'inherited))
+                       (null (text-property-not-all 1 2 'sample nil))
+                       (eq (let ((char-property-alias-alist '((alias other))))
+                             (get-text-property 4 'alias))
+                           'secondary))
+                  1 0)))))
+    (84 shared
+        (let ((a (generate-new-buffer " *par-narrow-a*"))
+              (b (generate-new-buffer " *par-narrow-b*"))
+              (dead (generate-new-buffer " *par-narrow-dead*"))
+              marker result)
+          (unwind-protect
+              (progn
+                (with-current-buffer a
+                  (insert "abcd")
+                  (put-text-property 2 4 'sample 'inside)
+                  (setq marker (copy-marker 1))
+                  (narrow-to-region 2 4))
+                (with-current-buffer b (insert "wxyz") (narrow-to-region 2 4))
+                (with-current-buffer dead
+                  (insert "dead")
+                  (put-text-property 1 3 'sample 'dead-value))
+                (kill-buffer dead)
+                (setq result
+                      (and (equal (with-current-buffer a (text-properties-at 2))
+                                  '(sample inside))
+                           (eq (with-current-buffer a
+                                 (condition-case nil (text-properties-at 1)
+                                   (error 'args-out-of-range)))
+                               'args-out-of-range)
+                           (eq (condition-case nil (text-properties-at marker a)
+                                 (error 'args-out-of-range))
+                               'args-out-of-range)
+                           (eq (condition-case nil (text-properties-at 1 b)
+                                 (error 'args-out-of-range))
+                               'args-out-of-range)
+                           (null (text-properties-at 1 dead))))
+                (if result 1 0))
+            (when marker (set-marker marker nil))
+            (when (buffer-live-p a) (kill-buffer a))
+            (when (buffer-live-p b) (kill-buffer b))
+            (when (buffer-live-p dead) (kill-buffer dead)))))
+    (85 shared
+        (with-temp-buffer
+          (let (events)
+            (insert "a")
+            (setq-local after-change-functions
+                        (list (lambda (beg end len)
+                                (setq events (cons (list beg end len) events)))))
+            (combine-after-change-calls
+              (insert "bc")
+              (insert "de"))
+            (insert "f")
+            (if (and (equal (nreverse events) '((2 6 0) (6 7 0)))
+                     (equal (buffer-string) "abcdef"))
+                1 0))))
+    ;; Relative interval descent must retain boundaries and property splits.
+    (86 shared
+        (with-temp-buffer
+          (insert "abcdefghijklmnopq")
+          (put-text-property 1 4 'face 'a)
+          (put-text-property 4 9 'face 'b)
+          (put-text-property 9 13 'face 'c)
+          (put-text-property 13 18 'face 'd)
+          (let ((ok t))
+            (dotimes (i 17)
+              (let ((expected (cond ((< i 3) 'a) ((< i 8) 'b)
+                                    ((< i 12) 'c) (t 'd))))
+                (unless (eq (get-text-property (1+ i) 'face) expected)
+                  (setq ok nil))))
+            (unless (and (= (next-single-property-change 1 'face nil 18) 4)
+                         (= (next-single-property-change 4 'face nil 18) 9)
+                         (= (next-single-property-change 9 'face nil 18) 13)
+                         (= (next-single-property-change 13 'face nil 18) 18)
+                         (null (text-properties-at 18)))
+              (setq ok nil))
+            (remove-text-properties 5 7 '(face nil))
+            (put-text-property 2 16 'sample t)
+            (dotimes (i 17)
+              (let* ((pos (1+ i))
+                     (expected (cond ((and (>= pos 5) (< pos 7)) nil)
+                                     ((< pos 4) 'a) ((< pos 9) 'b)
+                                     ((< pos 13) 'c) (t 'd))))
+                (unless (eq (get-text-property pos 'face) expected)
+                  (setq ok nil))))
+            (if ok 1 0))))
+    ;; Clipped string properties retain single-run and multi-run boundaries.
+    (87 shared
+        (let ((text (copy-sequence "abcdefghij")) results)
+          (put-text-property 0 6 'face 'a text)
+          (put-text-property 8 10 'face 'b text)
+          (dolist (range '((1 3) (0 6) (5 9) (6 6) (7 10)))
+            (let ((out (substring text (car range) (cadr range))) values)
+              (dotimes (i (length out))
+                (push (get-text-property i 'face out) values))
+              (push (list (length out) (nreverse values)) results)))
+          (if (equal (nreverse results)
+                     '((2 (a a)) (6 (a a a a a a)) (4 (a nil nil b))
+                       (0 nil) (3 (nil b b)))) 1 0)))
     ))
 
 (provide 'nelisp-substrate-parity-corpus)

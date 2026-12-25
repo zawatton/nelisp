@@ -5,19 +5,6 @@
 (defvar emacs-cc-census-files-w301--visited-time 0
   "Recorded modification time, made local when a buffer records a value.")
 
-(unless (fboundp 'get-load-suffixes)
-  (defun get-load-suffixes ()
-    "Return the ordered combinations of load and representation suffixes."
-    (let ((suffixes load-suffixes) result)
-      (while (consp suffixes)
-        (let ((representations load-file-rep-suffixes))
-          (while (consp representations)
-            (setq result (cons (concat (car suffixes) (car representations))
-                               result)
-                  representations (cdr representations))))
-        (setq suffixes (cdr suffixes)))
-      (nreverse result))))
-
 (defun emacs-cc-census-files-w301--accessible-p (filename predicate)
   "Test FILENAME with PREDICATE, respecting its directory acceptance rule."
   (let* ((access-mode (cond ((or (null predicate) (eq predicate t)) 4)
@@ -63,16 +50,14 @@ access modes; functional predicates may return `dir-ok' for directories."
         (setq directories (cdr directories)))
       result)))
 
-(unless (fboundp 'native-comp-available-p)
-  (defun native-comp-available-p ()
-    "Return whether GNU native compilation support is present."
-    (featurep 'native-compile)))
+(defvar nelisp-eln-registration-objects--live-units)
 
 (unless (fboundp 'native-comp-unit-file)
   (defun native-comp-unit-file (comp-unit)
-    "Return COMP-UNIT's file, requiring a GNU native compilation unit.
-This runtime does not allocate GNU native compilation unit objects."
-    (signal 'wrong-type-argument (list 'native-comp-unit comp-unit))))
+    "Return the ELF file of the live native compilation unit COMP-UNIT."
+    (unless (memq comp-unit (bound-and-true-p nelisp-eln-registration-objects--live-units))
+      (signal 'wrong-type-argument (list 'native-comp-unit comp-unit)))
+    (plist-get (aref comp-unit 1) :path)))
 
 (unless (fboundp 'native-comp-unit-set-file)
   (defun native-comp-unit-set-file (comp-unit new-file)
@@ -86,12 +71,14 @@ allocated by this runtime."
     "Set the process creation mask from the low nine permission bits of MODE."
     (unless (integerp mode)
       (signal 'wrong-type-argument (list 'fixnump mode)))
-    (let* ((os (nelisp--target-os-code))
-           (arch (nelisp--target-arch-code))
-           (number (cond ((= os 1) #x200003c)
-                         ((= os 0) (if (= arch 1) 166 95))
-                         (t (error "The process creation mask is unavailable")))))
-      (syscall-direct number (logand (lognot mode) #o777) 0 0 0 0 0))
+    (if (eq system-type 'windows-nt)
+        (set 'emacs-cc-census-files--windows-modes (logand mode #o777))
+      (let* ((os (nelisp--target-os-code))
+             (arch (nelisp--target-arch-code))
+             (number (cond ((= os 1) #x200003c)
+                           ((= os 0) (if (= arch 1) 166 95))
+                           (t (error "The process creation mask is unavailable")))))
+        (syscall-direct number (logand (lognot mode) #o777) 0 0 0 0 0)))
     nil))
 
 (defun emacs-cc-census-files-w301--fraction (numerator denominator scale)
@@ -183,10 +170,12 @@ Integer flags must be -1 or 0.  Other arguments are Lisp timestamps."
 
 (unless (fboundp 'subr-native-comp-unit)
   (defun subr-native-comp-unit (subr)
-    "Return SUBR's GNU native unit, or nil for ordinary builtin subrs.
-The runtime's subrs have no GNU native compilation unit."
+    "Return SUBR's native compilation unit, or nil for ordinary builtin subrs."
     (unless (subrp subr)
-      (signal 'wrong-type-argument (list 'subrp subr)))))
+      (signal 'wrong-type-argument (list 'subrp subr)))
+    (when (and (native-comp-function-p subr)
+               (fboundp 'nelisp-eln-registration-subr-info))
+      (car (nelisp-eln-registration-subr-info subr)))))
 
 (unless (fboundp 'visited-file-modtime)
   (defun visited-file-modtime ()

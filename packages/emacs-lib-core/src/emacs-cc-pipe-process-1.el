@@ -2,23 +2,15 @@
 
 ;;; Commentary:
 
-;; The event provider owns the first fourteen slots.  These pipe connections
-;; add a contact plist and a persistent marker in slots 14 and 15.
-;; Slots 16 through 18 own the outgoing fd and the two peer descriptors.
-;; Like GNU, the incoming and outgoing streams are separate OS pipes.
-;; Load this unit after the LIB process and event providers.
+;; The NeLisp core owns the one pipe representation (`nelisp-process-buffer-make',
+;; returned by `make-pipe-process').  This unit keeps the shared accept-output
+;; wait, `get-process', `process-command' and the default filter, and adds
+;; stateless GNU-visible delegates that read the core channel (process-type,
+;; process-name, process-contact, process-list membership, delete-process,
+;; set-process-filter and process-filter).  Load it after the LIB process and
+;; event providers.
 
 ;;; Code:
-
-(defun emacs-cc-pipe-process-1--pipe ()
-  "Return a fresh (READ-FD . WRITE-FD), or nil if pipe creation fails.
-Use the bundled FFI adapter instead of the optional pipe-process module."
-  (let ((buf (nl-ffi-malloc 8)))
-    (unwind-protect
-        (let ((rc (emacs-network-ffi--call "pipe" [:sint32 :pointer] buf)))
-          (when (and (integerp rc) (= rc 0))
-            (cons (nl-ffi-read-i32 buf 0) (nl-ffi-read-i32 buf 4))))
-      (nl-ffi-free buf))))
 
 (defun emacs-cc-pipe-process-1--poll (fds timeout-ms)
   "Return (FD . REVENTS) entries ready within TIMEOUT-MS milliseconds.
@@ -54,12 +46,6 @@ loop, whose compatibility definitions would replace this unit's dispatcher."
               (nreverse ready)))
         (nl-ffi-free buf)))))
 
-(defun emacs-cc-pipe-process-1--pipe-p (process)
-  "Recognize pipe connections with contact and marker storage."
-  (and (vectorp process) (>= (length process) 16)
-       (eq (aref process 0) :emacs-process-events)
-       (eq (aref process 3) 'pipe)))
-
 (defun emacs-cc-pipe-process-1--get-process (name)
   "Return a registered process named NAME, or NAME if it is a process."
   (cond
@@ -74,123 +60,178 @@ loop, whose compatibility definitions would replace this unit's dispatcher."
             (throw 'found process)))
         nil))))
 
-(defun emacs-cc-pipe-process-1--unique-name (name)
-  "Return an unused process name derived from NAME."
-  (let ((candidate name) (suffix 0))
-    (while (get-process candidate)
-      (setq suffix (1+ suffix)
-            candidate (format "%s<%d>" name suffix)))
-    candidate))
+(declare-function nelisp-process-buffer-user-plist "nelisp-process-buffer"
+                  (process))
 
-(defun emacs-cc-pipe-process-1--make-pipe-process (&rest args)
-  "Create and register a pipe process object with the options in ARGS."
-  (when args
-    (unless (= (% (length args) 2) 0)
-      (signal 'malformed-keyword-arg-list nil))
-    (let ((name (plist-get args :name)))
-      (unless (stringp name) (error ":name value not a string"))
-      (let* ((buffer (if (plist-member args :buffer)
-                         (plist-get args :buffer) name))
-             (buffer (cond ((null buffer) nil)
-                           ((bufferp buffer) buffer)
-                           (t (unless (stringp buffer)
-                                (signal 'wrong-type-argument (list 'stringp buffer)))
-                              (get-buffer-create buffer))))
-             (properties (copy-sequence (plist-get args :plist)))
-             (coding (or (plist-get args :coding)
-                         (if (boundp 'default-process-coding-system)
-                             default-process-coding-system
-                           '(utf-8-unix . utf-8-unix)))))
-        (if (consp coding)
-            (progn (check-coding-system (car coding))
-                   (check-coding-system (cdr coding)))
-          (check-coding-system coding))
-        (let* ((marker (make-marker))
-               (outgoing (emacs-cc-pipe-process-1--pipe))
-               (incoming (and outgoing (emacs-cc-pipe-process-1--pipe)))
-               (process
-                (vector :emacs-process-events
-                        (emacs-cc-pipe-process-1--unique-name name)
-                        (if incoming (car incoming) -1) 'pipe
-                        (if (plist-get args :stop) 'stop 'open)
-                        (or (plist-get args :filter) 'internal-default-process-filter)
-                        (or (plist-get args :sentinel) 'internal-default-process-sentinel)
-                        buffer properties
-                        (if (consp coding) (cons (car coding) (cdr coding))
-                          (cons coding coding))
-                        nil nil "" (not (plist-get args :noquery))
-                        (copy-sequence args) marker
-                        (and outgoing (cdr outgoing))
-                        (and outgoing (car outgoing))
-                        (and incoming (cdr incoming)))))
-          (unless incoming
-            (when outgoing
-              (emacs-network-ffi--close (car outgoing))
-              (emacs-network-ffi--close (cdr outgoing)))
-            (signal 'file-error (list "Creating pipe" "Cannot create pipe")))
-          (emacs-network-ffi--set-nonblocking (car incoming))
-          (emacs-network-ffi--set-nonblocking (cdr outgoing))
-          (when (buffer-live-p buffer)
-            (with-current-buffer buffer (set-marker marker (point-max) buffer)))
-          (emacs-process-events--register process)
-          process)))))
+(defun emacs-cc-pipe-process-1--core-pipe-p (object)
+  "Return non-nil when OBJECT is a core buffer pipe channel."
+  (and (fboundp 'nelisp-process-buffer-p) (nelisp-process-buffer-p object)))
 
-(defun emacs-cc-pipe-process-1--process-contact (process &optional key no-block)
-  "Return PROCESS's contact information or the field specified by KEY."
-  (if (emacs-cc-pipe-process-1--pipe-p process)
-      (let ((contact (aref process 14)))
-        (cond ((null key) t)
-              ((eq key t) (copy-sequence contact))
-              (t (plist-get contact key))))
-    (unless (or (processp process)
-                (and (vectorp process) (= (length process) 7)
-                     (eq (aref process 0) 'pipe-process)))
-      (signal 'wrong-type-argument (list 'processp process)))
-    (funcall #'emacs-cc-pipe-process-1--original-process-contact
-             process key no-block)))
+(defun emacs-cc-pipe-process-1--process-contact (next process &optional key no-block)
+  "Return PROCESS's contact information or the field specified by KEY.
+NEXT continues with the previous owner."
+  (unless (or (processp process)
+              (and (vectorp process) (= (length process) 7)
+                   (eq (aref process 0) 'pipe-process)))
+    (signal 'wrong-type-argument (list 'processp process)))
+  (funcall next process key no-block))
 
-(defun emacs-cc-pipe-process-1--process-mark (process)
-  "Return the persistent marker belonging to PROCESS."
-  (if (emacs-cc-pipe-process-1--pipe-p process)
-      (aref process 15)
-    (unless (processp process)
-      (signal 'wrong-type-argument (list 'processp process)))
-    (if (emacs-process--process-object-p process)
-        (or (emacs-process--native-metadata process :output-marker)
-            (progn
-              (emacs-process-builtins--initialize-command
-               process (emacs-process-process-command process))
-              (emacs-process--native-metadata process :output-marker)))
-      (funcall #'emacs-cc-pipe-process-1--original-process-mark process))))
+(defun emacs-cc-pipe-process-1--core-call (name args)
+  "Run public process function NAME on core buffer pipe ARGS.
+Stateless: every answer is read from, or written to, the core channel."
+  (let ((process (car args)))
+    (cond
+     ((eq name 'processp) t)
+     ((eq name 'process-name) (aref process 1))
+     ((eq name 'process-type) 'pipe)
+     ((eq name 'process-id) nil)
+     ((eq name 'process-plist)
+      (nelisp-process-buffer-user-plist process))
+     ((eq name 'process-filter)
+      (or (process-get process :filter) 'internal-default-process-filter))
+     ((eq name 'set-process-filter)
+      (process-put process :filter (cadr args))
+      (or (cadr args) 'internal-default-process-filter))
+     ((eq name 'process-sentinel)
+      (or (process-get process :sentinel) 'internal-default-process-sentinel))
+     ((eq name 'set-process-sentinel)
+      (process-put process :sentinel (cadr args))
+      (or (cadr args) 'internal-default-process-sentinel))
+     ((eq name 'delete-process)
+      (nelisp-process-buffer-delete process))
+     (t (let ((base (get name 'emacs-process-events--base)))
+          (if base (apply base args)
+            (signal 'void-function (list name))))))))
 
-(defun emacs-cc-pipe-process-1--set-process-buffer (process buffer)
-  "Assign BUFFER to PROCESS, retaining its marker identity."
-  (let ((result (funcall #'emacs-cc-pipe-process-1--original-set-process-buffer
-                         process buffer)))
-    (when (emacs-cc-pipe-process-1--pipe-p process)
-      (aset process 14 (plist-put (aref process 14) :buffer buffer))
-      ;; Nil disconnects output, but GNU leaves the marker at its old place.
-      (when (and (buffer-live-p buffer)
-                 (not (eq buffer (marker-buffer (aref process 15)))))
-        (with-current-buffer buffer
-          (set-marker (aref process 15) (point-max) buffer))))
-    result))
+(defun emacs-cc-pipe-process-1--create-core-pipe (_next &rest args)
+  "Create a pipe with the core owner, `nelisp-process-buffer-make'.
+The first call loads the core unit, which then installs its own
+`make-pipe-process' over this dispatcher."
+  (apply #'nelisp-process-buffer-make args))
 
-(defun emacs-cc-pipe-process-1--set-process-filter (process function)
-  "Set PROCESS's filter and update its contact field."
-  (let ((result (funcall #'emacs-cc-pipe-process-1--original-set-process-filter
-                         process function)))
-    (when (emacs-cc-pipe-process-1--pipe-p process)
-      (aset process 14 (plist-put (aref process 14) :filter result)))
-    result))
+(defun emacs-cc-pipe-process-1--validate-make (original &rest args)
+  "Call ORIGINAL (the core pipe constructor) after GNU's option checks.
+The core file is loaded from the runtime, so its constructor is wrapped."
+  (when (plist-member args :name)
+    (unless (stringp (plist-get args :name))
+      (signal 'error (list ":name value not a string"))))
+  (let ((process (apply original args)))
+    ;; GNU creates a pipe process stopped when :stop is non-nil.
+    (when (plist-get args :stop) (aset process 2 'stop))
+    process))
 
-(defun emacs-cc-pipe-process-1--set-process-sentinel (process function)
-  "Set PROCESS's sentinel and update its contact field."
-  (let ((result (funcall #'emacs-cc-pipe-process-1--original-set-process-sentinel
-                         process function)))
-    (when (emacs-cc-pipe-process-1--pipe-p process)
-      (aset process 14 (plist-put (aref process 14) :sentinel result)))
-    result))
+(defun emacs-cc-pipe-process-1--user-plist-p (key)
+  "Return non-nil when KEY belongs to the user's process plist.
+The core channel keeps its own options under keyword keys."
+  (not (and (symbolp key) (keywordp key))))
+
+(defun emacs-cc-pipe-process-1--pipe-call (name process args)
+  "Run public function NAME on core buffer pipe PROCESS with ARGS."
+  (cond
+   ((eq name 'process-plist)
+    (nelisp-process-buffer-user-plist process))
+   ((eq name 'set-process-plist)
+    (let ((plist (aref process 4)) (kept nil))
+      (while plist
+        (unless (emacs-cc-pipe-process-1--user-plist-p (car plist))
+          (setq kept (append kept (list (car plist) (cadr plist)))))
+        (setq plist (cddr plist)))
+      (aset process 4 (append kept (car args)))
+      (car args)))
+   ((eq name 'process-query-on-exit-flag)
+    (not (process-get process :noquery)))
+   ((eq name 'set-process-query-on-exit-flag)
+    (process-put process :noquery (not (car args)))
+    (car args))
+   ((eq name 'process-coding-system)
+    (let ((coding (process-get process :coding)))
+      (cond ((consp coding) coding)
+            (coding (cons coding coding))
+            (t (cons 'utf-8-unix 'utf-8-unix)))))
+   ((eq name 'process-send-string)
+    (unless (stringp (car args))
+      (signal 'wrong-type-argument (list 'stringp (car args))))
+    nil)
+   ((eq name 'process-send-region)
+    (let ((start (car args)) (end (cadr args)))
+      (when (and (markerp start) (not (marker-buffer start)))
+        (error "Marker does not point anywhere"))
+      (buffer-substring-no-properties start end)
+      nil))
+   ((eq name 'process-send-eof)
+    ;; A pipe keeps its status; only the write side conceptually closes.
+    process)))
+
+(defun emacs-cc-pipe-process-1--pipe-around (name)
+  "Return an :around advice serving core buffer pipes for public NAME.
+Other processes continue to the previous definition; no public name is
+defined here, so the core file stays the only owner of the pipe object."
+  (lambda (original &rest args)
+    (if (and args (emacs-cc-pipe-process-1--core-pipe-p (car args)))
+        (emacs-cc-pipe-process-1--pipe-call name (car args) (cdr args))
+      (apply original args))))
+
+(defvar emacs-cc-pipe-process-1--advised nil
+  "Public names already advised for core buffer pipes.")
+
+(defun emacs-cc-pipe-process-1--advise-public (names)
+  "Advise each fbound public name in NAMES once."
+  (dolist (name names)
+    (when (and (fboundp name) (fboundp 'advice-add)
+               (not (memq name emacs-cc-pipe-process-1--advised)))
+      (push name emacs-cc-pipe-process-1--advised)
+      (advice-add name :around (emacs-cc-pipe-process-1--pipe-around name)))))
+
+;; The core file notifies a closing pipe itself; only the constructor
+;; validation is advised here, once the core has loaded (lazily).
+(defun emacs-cc-pipe-process-1--advise-core ()
+  "Install the constructor validation on the core pipe maker, once."
+  (when (and (fboundp 'advice-add) (featurep 'nelisp-process-buffer)
+             (not (advice-member-p #'emacs-cc-pipe-process-1--validate-make
+                                   'nelisp-process-buffer-make)))
+    (advice-add 'nelisp-process-buffer-make :around
+                #'emacs-cc-pipe-process-1--validate-make)))
+
+(when (fboundp 'nelisp--repr)
+  (let ((entry (assq 'nelisp-process-buffer after-load-alist)))
+    (if entry
+        (unless (memq #'emacs-cc-pipe-process-1--advise-core (cdr entry))
+          (setcdr entry (cons #'emacs-cc-pipe-process-1--advise-core (cdr entry))))
+      (push (list 'nelisp-process-buffer #'emacs-cc-pipe-process-1--advise-core)
+            after-load-alist)))
+  (when (featurep 'nelisp-process-buffer)
+    (emacs-cc-pipe-process-1--advise-core)))
+
+(defun emacs-cc-pipe-process-1--process-list (next)
+  "Add live core buffer pipes to the list NEXT returns."
+  (let ((list (funcall next)))
+    (dolist (channel (and (boundp 'nelisp-process-buffer--channels)
+                          nelisp-process-buffer--channels))
+      (unless (memq channel list) (setq list (append list (list channel)))))
+    list))
+
+(defun emacs-cc-pipe-process-1--core-contact (_next process &optional key _no-block)
+  "Read the contact of core buffer pipe PROCESS from its channel."
+  (let ((contact (aref process 4)))
+    (cond ((null key) t)
+          ((eq key t) (copy-sequence contact))
+          ((eq key :name) (aref process 1))
+          (t (plist-get contact key)))))
+
+(defun emacs-cc-pipe-process-1--process-mark (next process)
+  "Return the persistent marker belonging to PROCESS.
+NEXT continues with the previous owner for processes that are not events
+vectors."
+  (unless (processp process)
+    (signal 'wrong-type-argument (list 'processp process)))
+  (or (and (emacs-process--process-object-p process)
+           (or (emacs-process--native-metadata process :output-marker)
+               (progn
+                 (emacs-process-builtins--initialize-command
+                  process (emacs-process-process-command process))
+                 (emacs-process--native-metadata process :output-marker))))
+      ;; A process whose marker lives on the core plist (adapter-owned).
+      (funcall next process)))
 
 (defun emacs-cc-pipe-process-1--process-command (process)
   "Return PROCESS's original command, or nil for a pipe or network."
@@ -221,23 +262,6 @@ Preserve the buffer's point unless it follows the process marker."
             (when marker (set-marker marker (point) buffer)))
           (when follow (goto-char marker))))))
   nil)
-
-(defun emacs-cc-pipe-process-1--send-eof (process)
-  "Replace the outgoing pipe with /dev/null, leaving input open."
-  (unless (memq (process-status process) '(open stop))
-    (error "Process %s not running: finished\n" (process-name process)))
-  (let* ((path (nl-ffi-malloc 10))
-         (fd (unwind-protect
-                 (progn
-                   (nl-ffi-write-bytes-at path 0 "/dev/null\0")
-                   (emacs-network-ffi--call
-                    "open" [:sint32 :pointer :sint32] path 1))
-               (nl-ffi-free path))))
-    (unless (and (integerp fd) (>= fd 0))
-      (signal 'file-error (list "Opening /dev/null")))
-    (emacs-network-ffi--close (aref process 16))
-    (aset process 16 fd))
-  process)
 
 (defun emacs-cc-pipe-process-1--accept-output
     (&optional process seconds millisec just-this-one)
@@ -292,55 +316,49 @@ Preserve the buffer's point unless it follows the process marker."
                                      '(run open listen connect stop)))))))
     any))
 
-(unless (fboundp 'make-pipe-process)
-  (defun make-pipe-process (&rest args)
-    "Create a pipe process object with keyword options ARGS."
-    (apply #'emacs-cc-pipe-process-1--make-pipe-process args)))
-
 (unless (fboundp 'process-contact)
   (defun process-contact (process &optional key no-block)
     "Return PROCESS's contact information or its field KEY."
-    (emacs-cc-pipe-process-1--process-contact process key no-block)))
+    (emacs-cc-pipe-process-1--process-contact nil process key no-block)))
 
 (unless (fboundp 'process-mark)
   (defun process-mark (process)
     "Return PROCESS's output marker."
-    (emacs-cc-pipe-process-1--process-mark process)))
+    (emacs-cc-pipe-process-1--process-mark nil process)))
 
 ;; Only the NeLisp runtime replaces existing owners; GNU keeps its subrs.
 ;; Capture each delegate once so reloading this unit cannot capture itself.
 (when (fboundp 'nelisp--repr)
-  (unless (fboundp 'emacs-cc-pipe-process-1--original-process-contact)
-    (fset 'emacs-cc-pipe-process-1--original-process-contact
-          (symbol-function 'process-contact)))
-  (unless (fboundp 'emacs-cc-pipe-process-1--original-process-mark)
-    (fset 'emacs-cc-pipe-process-1--original-process-mark
-          (symbol-function 'process-mark)))
-  (unless (fboundp 'emacs-cc-pipe-process-1--original-set-process-buffer)
-    (fset 'emacs-cc-pipe-process-1--original-set-process-buffer
-          (symbol-function 'set-process-buffer)))
-  (unless (fboundp 'emacs-cc-pipe-process-1--original-set-process-filter)
-    (fset 'emacs-cc-pipe-process-1--original-set-process-filter
-          (symbol-function 'set-process-filter)))
-  (unless (fboundp 'emacs-cc-pipe-process-1--original-set-process-sentinel)
-    (fset 'emacs-cc-pipe-process-1--original-set-process-sentinel
-          (symbol-function 'set-process-sentinel)))
   (unless (fboundp 'emacs-cc-pipe-process-1--original-process-command)
     (fset 'emacs-cc-pipe-process-1--original-process-command
           (symbol-function 'process-command)))
   (unless (fboundp 'emacs-cc-pipe-process-1--original-default-filter)
     (fset 'emacs-cc-pipe-process-1--original-default-filter
           (symbol-function 'internal-default-process-filter)))
-  (fset 'make-pipe-process (symbol-function 'emacs-cc-pipe-process-1--make-pipe-process))
-  (fset 'process-contact (symbol-function 'emacs-cc-pipe-process-1--process-contact))
-  (fset 'process-mark (symbol-function 'emacs-cc-pipe-process-1--process-mark))
-  (fset 'set-process-buffer (symbol-function 'emacs-cc-pipe-process-1--set-process-buffer))
-  (fset 'set-process-filter (symbol-function 'emacs-cc-pipe-process-1--set-process-filter))
-  (fset 'set-process-sentinel (symbol-function 'emacs-cc-pipe-process-1--set-process-sentinel))
-  (fset 'get-process (symbol-function 'emacs-cc-pipe-process-1--get-process))
-  (fset 'process-command (symbol-function 'emacs-cc-pipe-process-1--process-command))
-  (fset 'internal-default-process-filter (symbol-function 'emacs-cc-pipe-process-1--default-filter))
-  (fset 'accept-process-output (symbol-function 'emacs-cc-pipe-process-1--accept-output)))
+  ;; The names that several layers extend are installed once, by the single
+  ;; dispatcher in emacs-process-events.el; register this unit's handlers.
+  (when (fboundp 'emacs-process-events-register-handler)
+    (emacs-process-events-register-handler
+     'process-contact nil #'emacs-cc-pipe-process-1--process-contact)
+    (emacs-process-events-register-handler
+     'process-contact #'emacs-cc-pipe-process-1--core-pipe-p
+     #'emacs-cc-pipe-process-1--core-contact)
+    (emacs-process-events-register-handler
+     'make-pipe-process nil #'emacs-cc-pipe-process-1--create-core-pipe)
+    (emacs-process-events-register-handler
+     'process-list nil #'emacs-cc-pipe-process-1--process-list)
+    (emacs-process-events-register-handler
+     'process-mark nil #'emacs-cc-pipe-process-1--process-mark))
+  (emacs-cc-pipe-process-1--advise-public
+   (list 'process-plist 'set-process-plist 'process-query-on-exit-flag
+         'set-process-query-on-exit-flag 'process-coding-system
+         'process-send-string 'process-send-region 'process-send-eof))
+  ;; `accept-process-output' is owned by emacs-process-builtins' shared wait.
+  (dolist (entry '((get-process . emacs-cc-pipe-process-1--get-process)
+                   (process-command . emacs-cc-pipe-process-1--process-command)
+                   (internal-default-process-filter
+                    . emacs-cc-pipe-process-1--default-filter)))
+    (fset (car entry) (symbol-function (cdr entry)))))
 
 (provide 'emacs-cc-pipe-process-1)
 ;;; emacs-cc-pipe-process-1.el ends here

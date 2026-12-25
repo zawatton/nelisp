@@ -1,0 +1,174 @@
+#+TITLE: Building C libraries with NeLisp
+
+Load =nelisp-library= from a NeLisp source checkout using GNU Emacs 31.1.
+The builder compiles restricted AOT definitions to x86-64 machine code.
+Its inputs use the integer, pointer, floating-point and raw-memory forms
+of the AOT compiler, including =data-blob= for static data. Structs cross
+the ABI as pointers to C-owned layouts. Keep garbage-collected Lisp
+objects, tagged values and runtime-dependent operations out of this code.
+
+* Build specification
+
+Call =(nelisp-library-build SPEC)= with the following plist. Successful
+builds return the absolute path of the primary output and place the
+header and pkg-config file beside it.
+
+| Key | Value |
+|-----+-------|
+| =:name= | Library name, also the basename of =.h= and =.pc=. |
+| =:kind= | =object=, =static= or =shared=. |
+| =:target= | =linux-x86_64= or =windows-x86_64=. |
+| =:sources= | Nonempty list of AOT source paths, resolved against =default-directory=. Each file contains top-level four-element =defun= forms or =data-blob= definitions. All source files form one link unit. |
+| =:exports= | Nonempty list of export plists. |
+| =:imports= | Shared-library dependencies as lists of =(LIBRARY SYMBOL ...)=. Used by shared builds. For objects and archives the consumer linker resolves undefined references. |
+| =:version= | Package version string. Defaults to ="0.0.0"=. |
+| =:output= | Path of the main artifact. The basename becomes the ELF SONAME or PE DLL name for shared output. |
+
+Each export is =(:name PUBLIC :function LISP-NAME :args (TYPE ...) :return TYPE)=.
+The =:function= defaults to the Lisp symbol spelled like =PUBLIC=, and an
+empty =:args= means that the function takes no arguments. =PUBLIC= is a C
+identifier, given as a symbol or a string. Only listed definitions are
+visible to linkers and loaders. Duplicate names, unknown definitions,
+omitted declarations and signature/parameter mismatches are errors.
+
+Integer types are =i8 u8 i16 u16 i32 u32 i64 u64=. Incoming narrow
+integers are sign- or zero-extended before the AOT body runs. Unsigned
+64-bit inputs retain the full bit pattern. The source body chooses the
+signed or unsigned AOT operations it needs. =pointer= produces =void *=
+in C, and =void= is valid only as a result type. Use AOT =f64= forms
+for a =double= result and =(PARAM :type f64)= for each =double= argument.
+The existing AOT limits on arity and mixed argument classes apply.
+For example, Linux x86-64 uses a uniform GP or floating-point argument
+class. The source body must return the declared register class.
+
+The library module uses GNU binutils' =objcopy= and =ld= for ELF
+postprocessing and shared links, and =ar= for archives. The Windows
+shared build uses NeLisp's PE DLL writer and MinGW =dlltool= to make the
+=.dll.lib= import archive. The generated code runs independently of the NeLisp runtime.
+
+On Linux, each shared-library import library is an exact linker filename
+such as ="libc.so.6"= or a file path containing a slash. The input library
+should have a SONAME when passed by path. Make its SONAME available to the
+runtime loader. On Windows, use DLL basenames such as ="KERNEL32.dll"=.
+Every shared-build undefined symbol must appear in =:imports=, and each
+listed symbol must be used. Express calls with the AOT =extern-call=
+forms and their ABI annotations.
+
+On Linux shared builds, optional private zero-argument definitions named
+=nelisp-library-init= and =nelisp-library-fini= become the ELF initialization
+and finalization functions. The builder supplies no-op functions when
+the definitions are absent. They run through the ELF loader lifecycle,
+including when the library is used through =dlopen= and =dlclose=.
+
+* Worked examples
+
+Save =arithmetic.el= at the checkout root.
+
+#+begin_src emacs-lisp
+(defun add-words (a b) (+ a b))
+#+end_src
+
+Save =consumer.c= beside it. All six builds generate the same C declaration.
+
+#+begin_src c
+#include "arithmetic.h"
+
+int main(void) {
+    return add_words(40, 2) == 42 ? 0 : 1;
+}
+#+end_src
+
+Save =build-library.el= beside the source and run the commands below from
+the checkout root. Each form passes the same SPEC shape to the Lisp API. That shape is the contract for the
+application build frontend in binapp1.
+
+#+begin_src emacs-lisp
+;;; -*- lexical-binding: t; -*-
+(require 'nelisp-library)
+
+(defun build-arithmetic (target kind output)
+  (nelisp-library-build
+   (list :name "arithmetic" :kind kind :target target
+         :sources '("arithmetic.el")
+         :exports '((:name add_words :function add-words
+                     :args (i64 i64) :return i64))
+         :imports nil :version "1.0.0" :output output)))
+#+end_src
+
+** Linux object
+
+#+begin_src sh
+emacs -Q --batch -L lisp -L src -l build-library.el \
+  --eval '(build-arithmetic (quote linux-x86_64) (quote object) "out/o/arithmetic.o")'
+gcc -Iout/o consumer.c out/o/arithmetic.o -o out/o/consumer
+./out/o/consumer
+#+end_src
+
+** Linux static archive
+
+#+begin_src sh
+emacs -Q --batch -L lisp -L src -l build-library.el \
+  --eval '(build-arithmetic (quote linux-x86_64) (quote static) "out/a/libarithmetic.a")'
+gcc -fPIE -static-pie -Iout/a consumer.c out/a/libarithmetic.a -o out/a/consumer
+./out/a/consumer
+#+end_src
+
+** Linux shared library
+
+#+begin_src sh
+emacs -Q --batch -L lisp -L src -l build-library.el \
+  --eval '(build-arithmetic (quote linux-x86_64) (quote shared) "out/so/libarithmetic.so")'
+gcc -Iout/so consumer.c -Lout/so -larithmetic -Wl,-rpath,'$ORIGIN' -o out/so/consumer
+./out/so/consumer
+#+end_src
+
+To load the same artifact at runtime, pass =out/so/libarithmetic.so= to
+=dlopen= and resolve =add_words= with =dlsym=. Link the loader with =-ldl=.
+
+** Windows object
+
+#+begin_src sh
+emacs -Q --batch -L lisp -L src -l build-library.el \
+  --eval '(build-arithmetic (quote windows-x86_64) (quote object) "out/obj/arithmetic.obj")'
+x86_64-w64-mingw32-gcc -Iout/obj consumer.c out/obj/arithmetic.obj -o out/obj/consumer.exe
+wine out/obj/consumer.exe
+#+end_src
+
+** Windows static library
+
+#+begin_src sh
+emacs -Q --batch -L lisp -L src -l build-library.el \
+  --eval '(build-arithmetic (quote windows-x86_64) (quote static) "out/lib/arithmetic.lib")'
+x86_64-w64-mingw32-gcc -Iout/lib consumer.c out/lib/arithmetic.lib -o out/lib/consumer.exe
+wine out/lib/consumer.exe
+#+end_src
+
+** Windows DLL and import library
+
+#+begin_src sh
+emacs -Q --batch -L lisp -L src -l build-library.el \
+  --eval '(build-arithmetic (quote windows-x86_64) (quote shared) "out/dll/arithmetic.dll")'
+x86_64-w64-mingw32-gcc -Iout/dll consumer.c out/dll/arithmetic.dll.lib -o out/dll/consumer.exe
+wine out/dll/consumer.exe
+#+end_src
+
+The PE outputs include x86-64 unwind information in =.pdata= and =.xdata=.
+Place the DLL beside the consumer executable or on its DLL search path.
+
+** pkg-config
+
+For the Linux shared example, the generated =arithmetic.pc= supplies
+the same header directory and the path to the linkable artifact. Each
+example has a separate output directory so a single pkg-config package
+name identifies the selected kind.
+
+#+begin_src sh
+PKG_CONFIG_PATH="$PWD/out/so" pkg-config --cflags --libs arithmetic
+#+end_src
+
+* macOS work remaining
+
+- Add an =MH_DYLIB= writer and link path with Darwin export visibility,
+  install names, dependencies, rebasing and initialization/finalization.
+- Package Mach-O relocatable members with a Darwin archive symbol index.
+- Run clang-linked C consumers and a dyld loader against both outputs on macOS.

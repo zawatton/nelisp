@@ -1,0 +1,5 @@
+(plain nil nil nil nil (nil t t))
+(exit nil nil nil)
+(plain 0 0 0 0 (0 t t))
+(exit 0 0 0)
+(unbound nil ((void-variable par-lookup-status-value) "Symbol’s value as variable is void: par-lookup-status-value") ((void-variable par-lookup-status-alias) "Symbol’s value as variable is void: par-lookup-status-alias"))

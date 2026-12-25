@@ -244,10 +244,6 @@ the variable."))
 Vendor packages may bind or inspect this even on non-graphical runtime
 paths.  The compatibility surface only needs the variable to exist."))
 
-(unless (boundp 'font-lock-global-modes)
-  (defvar font-lock-global-modes t
-    "Compatibility binding for vendor font-lock consumers."))
-
 (unless (boundp 'line-move-visual)
   (defvar line-move-visual t
     "Compatibility binding for vendor line-motion consumers."))
@@ -286,6 +282,12 @@ that is absent, it falls back to the current host Emacs 30.1 oracle path
 `/usr/libexec/emacs/30.1/x86_64-linux-gnu/` directory on this machine), then
 to `emacs-stub--load-directory', and finally `/tmp/' as an existing
 last-resort directory."))
+
+;; GNU Emacs defines this C-level variable (callproc.c); vendored vc-rcs.el
+;; reads it at load time.
+(unless (boundp 'rcs2log-program-name)
+  (defvar rcs2log-program-name "rcs2log"
+    "Name of the `rcs2log' program distributed with Emacs."))
 
 (defun emacs-display-window-system (&optional frame)
   "Return the active window-system symbol (= `emacs-display-system'),
@@ -371,6 +373,10 @@ conservatively reports nil, matching stock Emacs's own tty default."
 
 (when (emacs-stub--install-function-p 'display-multi-frame-p)
   (defalias 'display-multi-frame-p #'emacs-display-multi-frame-p))
+
+;; GNU frame.el:2756; GNU info.el's node fontifier calls it.
+(when (emacs-stub--install-function-p 'display-multi-font-p)
+  (defalias 'display-multi-font-p #'display-graphic-p))
 
 (when (emacs-stub--install-function-p 'display-mouse-p)
   (defalias 'display-mouse-p #'emacs-display-mouse-p))
@@ -490,9 +496,6 @@ font/charset capability query."
     "Return advertised calling convention metadata for FUNCTION."
     (get function 'advertised-calling-convention)))
 
-(unless (fboundp 'byte-code-function-p)
-  (defun byte-code-function-p (object) (ignore object) nil))
-
 (unless (fboundp 'compiled-function-p)
   (defun compiled-function-p (object) (ignore object) nil))
 
@@ -508,18 +511,6 @@ It replaces a GNU C primitive with Lisp, while retaining its calling contract.
 Keep the callable itself, so later user redefinitions are not classified as
 primitive replacements just because they use the same symbol name.")
 
-(unless (fboundp 'subr-arity)
-  (defun subr-arity (subr)
-    "Return argument counts of SUBR or the registered buffer primitive.
-The standalone buffer constructor is Lisp; GNU packages such as org-compat
-introspect this primitive to select its optional-argument calling convention.
-Unregistered Lisp functions still fail the ordinary subr type check."
-    (unless (or (subrp subr)
-                (and emacs-subr-metadata--buffer-constructor
-                     (eq subr emacs-subr-metadata--buffer-constructor)))
-      (signal 'wrong-type-argument (list 'subrp subr)))
-    (func-arity subr)))
-
 (unless (fboundp 'special-form-p)
   (defun special-form-p (object) (ignore object) nil))
 
@@ -531,16 +522,6 @@ Unregistered Lisp functions still fail the ordinary subr type check."
     (if (boundp symbol)
         (eval symbol)
       (signal 'void-variable (list symbol)))))
-
-(unless (fboundp 'default-value)
-  (defalias 'default-value 'symbol-value))
-
-(unless (fboundp 'default-boundp)
-  (defalias 'default-boundp 'boundp))
-
-(unless (fboundp 'set-default)
-  (defun set-default (symbol value)
-    (set symbol value)))
 
 (when (fboundp 'nl-ffi-call)
   (when (or (not (boundp 'emacs-version))
@@ -590,39 +571,6 @@ Unregistered Lisp functions still fail the ordinary subr type check."
 	(put symbol 'variable-documentation doc))
       nil)))
 
-(when (fboundp 'nl-ffi-call)
-  (when (or (not (boundp 'emacs-version))
-            (get 'make-variable-buffer-local 'emacs-stub-bulk)
-            (not (fboundp 'make-variable-buffer-local)))
-    (defun make-variable-buffer-local (variable)
-      "Stub: accept VARIABLE and return it.
-Even without a full buffer-local subsystem, callers such as
-`setq-local' depend on Emacs's contract that this returns the symbol
-that can then be passed to `set'."
-      variable)))
-
-(when (fboundp 'nl-ffi-call)
-  (when (or (not (boundp 'emacs-version))
-            (get 'make-local-variable 'emacs-stub-bulk)
-            (not (fboundp 'make-local-variable)))
-    (defun make-local-variable (variable)
-      "Stub: accept VARIABLE and return it.
-This keeps `(set (make-local-variable 'foo) value)' from attempting to
-set nil or another constant symbol in standalone NeLisp."
-      variable)))
-
-(unless (fboundp 'local-variable-p)
-  (defun local-variable-p (variable &optional buffer) (ignore variable buffer) nil))
-
-(unless (fboundp 'kill-local-variable)
-  (defun kill-local-variable (variable) (ignore variable) nil))
-
-;; condition-case variants used by subr.el
-(unless (fboundp 'condition-case-unless-debug)
-  (defmacro condition-case-unless-debug (var bodyform &rest handlers)
-    "Stub: route through plain condition-case (= NeLisp has no debug-on-error toggle)."
-    (cons 'condition-case (cons var (cons bodyform handlers)))))
-
 (unless (fboundp 'with-silent-modifications)
   (defmacro with-silent-modifications (&rest body)
     "Execute BODY, pretending it does not modify the buffer.
@@ -648,10 +596,6 @@ of that nature."
                   (list 'when
                         (list 'memq modified (list 'quote (list nil 'autosaved)))
                         (list 'restore-buffer-modified-p modified)))))))
-
-;; Quoting helpers
-(unless (fboundp 'kbd)
-  (defun kbd (keys) (ignore) keys))
 
 (defun emacs-stub--human-readable-format (size prefix flavor space unit)
   "Format SIZE with PREFIX according to FLAVOR, SPACE, and UNIT."
@@ -776,132 +720,6 @@ Empty elements become nil, meaning `default-directory'."
     `(progn (defvar ,var ,val ,docstring)
             (make-variable-buffer-local ',var))))
 
-;;;; --- version helpers -----------------------------------------------------
-
-(unless (boundp 'version-separator)
-  (defvar version-separator "."
-    "String separating numeric version components."))
-
-(unless (boundp 'version-regexp-alist)
-  (defvar version-regexp-alist
-    '(("^[-._+ ]?snapshot$"                                 . -4)
-      ("^[-._+]$"                                           . -4)
-      ("^[-._+ ]?\\(cvs\\|git\\|bzr\\|svn\\|hg\\|darcs\\)$" . -4)
-      ("^[-._+ ]?unknown$"                                  . -4)
-      ("^[-._+ ]?alpha$"                                    . -3)
-      ("^[-._+ ]?beta$"                                     . -2)
-      ("^[-._+ ]?\\(pre\\|rc\\)$"                           . -1))
-    "Association between non-numeric version fragments and priorities."))
-
-(unless (fboundp 'version-list-not-zero)
-  (defun version-list-not-zero (list)
-    "Return the first non-zero element of LIST, or 0 when none remains."
-    (while (and list (zerop (car list)))
-      (setq list (cdr list)))
-    (or (car list) 0)))
-
-(unless (fboundp 'version-to-list)
-  (defun version-to-list (ver)
-    "Convert version string VER into a list of integers."
-    (unless (stringp ver)
-      (error "Version must be a string"))
-    (if (and (>= (length ver) (length version-separator))
-             (string-equal (substring ver 0 (length version-separator))
-                           version-separator))
-        (setq ver (concat "0" ver)))
-    (unless (string-match-p "^[0-9]" ver)
-      (error "Invalid version syntax: `%s' (must start with a number)" ver))
-    (save-match-data
-      (let ((i 0)
-            (case-fold-search t)
-            lst s al)
-        (while (and (setq s (string-match "[0-9]+" ver i))
-                    (= s i))
-          (setq lst (cons (string-to-number
-                           (substring ver i (match-end 0)))
-                          lst)
-                i (match-end 0))
-          (when (and (setq s (string-match "[^0-9]+" ver i))
-                     (= s i))
-            (setq s (substring ver i (match-end 0))
-                  i (match-end 0))
-            (unless (string= s version-separator)
-              (setq al version-regexp-alist)
-              (while (and al (not (string-match (caar al) s)))
-                (setq al (cdr al)))
-              (cond
-               (al
-                (push (cdar al) lst))
-               ((and (string-match "^[-._+ ]?\\([a-zA-Z]\\)$" s)
-                     (= i (length ver)))
-                (push (- (aref (downcase (match-string 1 s)) 0)
-                         ?a -1)
-                      lst))
-               (t
-                (error "Invalid version syntax: `%s'" ver))))))
-        (nreverse lst)))))
-
-(unless (fboundp 'version-list-<)
-  (defun version-list-< (l1 l2)
-    "Return non-nil when version list L1 is lower than L2."
-    (while (and l1 l2 (= (car l1) (car l2)))
-      (setq l1 (cdr l1)
-            l2 (cdr l2)))
-    (cond
-     ((and l1 l2) (< (car l1) (car l2)))
-     ((and (null l1) (null l2)) nil)
-     (l1 (< (version-list-not-zero l1) 0))
-     (t (< 0 (version-list-not-zero l2))))))
-
-(unless (fboundp 'version-list-=)
-  (defun version-list-= (l1 l2)
-    "Return non-nil when version list L1 is equal to L2."
-    (while (and l1 l2 (= (car l1) (car l2)))
-      (setq l1 (cdr l1)
-            l2 (cdr l2)))
-    (cond
-     ((and l1 l2) nil)
-     ((and (null l1) (null l2)))
-     (l1 (zerop (version-list-not-zero l1)))
-     (t (zerop (version-list-not-zero l2))))))
-
-(unless (fboundp 'version-list-<=)
-  (defun version-list-<= (l1 l2)
-    "Return non-nil when version list L1 is lower than or equal to L2."
-    (while (and l1 l2 (= (car l1) (car l2)))
-      (setq l1 (cdr l1)
-            l2 (cdr l2)))
-    (cond
-     ((and l1 l2) (< (car l1) (car l2)))
-     ((and (null l1) (null l2)))
-     (l1 (<= (version-list-not-zero l1) 0))
-     (t (<= 0 (version-list-not-zero l2))))))
-
-(defun emacs-stub--version-compare (v1 v2)
-  "Compare V1 and V2 using Emacs version ordering.
-Return -1, 0, or 1 when V1 is less than, equal to, or greater than V2."
-  (let ((l1 (version-to-list (if (stringp v1) v1 (format "%s" v1))))
-        (l2 (version-to-list (if (stringp v2) v2 (format "%s" v2)))))
-    (cond
-     ((version-list-< l1 l2) -1)
-     ((version-list-= l1 l2) 0)
-     (t 1))))
-
-(unless (fboundp 'version<)
-  (defun version< (v1 v2)
-    "Return non-nil when version string V1 is older than V2."
-    (< (emacs-stub--version-compare v1 v2) 0)))
-
-(unless (fboundp 'version<=)
-  (defun version<= (v1 v2)
-    "Return non-nil when version string V1 is not newer than V2."
-    (not (version< v2 v1))))
-
-(unless (fboundp 'version=)
-  (defun version= (v1 v2)
-    "Return non-nil when version string V1 is equal to V2."
-    (version-list-= (version-to-list v1) (version-to-list v2))))
-
 (unless (fboundp 'set-keyboard-coding-system)
   (defun set-keyboard-coding-system (_coding-system &optional _terminal)
     "Headless standalone fallback: accept the request and do nothing."
@@ -913,9 +731,13 @@ Return -1, 0, or 1 when V1 is less than, equal to, or greater than V2."
     nil))
 
 (unless (fboundp 'combine-change-calls)
-  (defmacro combine-change-calls (_beg _end &rest body)
-    "Standalone fallback: evaluate BODY without buffer-change coalescing."
-    (cons 'progn body)))
+  (defmacro combine-change-calls (beg end &rest body)
+    "Evaluate BODY, running the change hooks only once around BEG..END.
+Without `combine-change-calls-1' BODY is evaluated uncombined."
+    (declare (debug (form form def-body)) (indent 2))
+    (if (fboundp 'combine-change-calls-1)
+        (list 'combine-change-calls-1 beg end (cons 'lambda (cons nil body)))
+      (cons 'progn body))))
 
 (defun emacs-stub--advice-records (symbol)
   "Return SYMBOL's advice records."
@@ -1177,6 +999,230 @@ without attempting to weave advice into existing function cells."
             (set-marker position nil))))
       nil)))
 
+(defvar emacs-stub--set-match-data-spine-owner nil
+  "Original standalone `set-match-data' function captured by the adapter.")
+(defvar emacs-stub--set-match-data-spine-installed nil
+  "Function object installed by `emacs-stub--install-set-match-data-spine-adapter'.")
+
+(defvar emacs-stub--set-match-data-capture-owner nil
+  "The captured setter when it owns the standalone regexp registers.")
+
+(defvar nlre--last-caps)
+(defvar nlre--last-buffer)
+(defvar nelisp--match-register-setter-body)
+
+(defun emacs-stub--finite-match-data-spine (data)
+  "Signal like GNU Emacs when DATA is not a finite proper list.
+Only inspect cons-cell links; leave elements and the input cells untouched."
+  (let ((tail data)
+        (tortoise data)
+        (power 2)
+        (remaining 2))
+    (while tail
+      (unless (consp tail)
+        (signal 'wrong-type-argument (list 'listp tail)))
+      (setq tail (cdr tail)
+            remaining (1- remaining))
+      (if (= remaining 0)
+          (setq power (* 2 power)
+                remaining power
+                tortoise tail)
+        (when (and tail (eq tail tortoise))
+          (signal 'circular-list (list tail)))))))
+
+(defun emacs-stub--set-match-data-spine-adapter (list &optional reseat)
+  "Validate LIST's spine and apply its match registers in GNU element order.
+The captured setter remains the storage backend.  On an invalid element,
+restore the committed prefix and the untouched old suffix before signaling."
+  ;; Empty snapshots and two or three normalized integer register pairs
+  ;; need no normalization. There are no markers for RESEAT to detach.
+  (let* ((second (and (consp list) (cdr list)))
+         (third (and (consp second) (cdr second)))
+         (fourth (and (consp third) (cdr third)))
+         (fifth (and (consp fourth) (cdr fourth)))
+         (sixth (and (consp fifth) (cdr fifth))))
+    (cond
+     ((and emacs-stub--set-match-data-capture-owner
+           (eq emacs-stub--set-match-data-spine-owner
+               emacs-stub--set-match-data-capture-owner)
+           (or (null list)
+               (and (consp second)
+                    (fixnump (car list)) (>= (car list) 0)
+                    (fixnump (car second))
+                    (or (null third)
+                        (and (consp fourth)
+                             (fixnump (car third)) (>= (car third) 0)
+                             (fixnump (car fourth))
+                             (or (null fifth)
+                                 (and (consp sixth) (null (cdr sixth))
+                                      (fixnump (car fifth)) (>= (car fifth) 0)
+                                      (fixnump (car sixth)))))))))
+      (setq nlre--last-caps
+            (cond (sixth (vector (cons (car list) (car second))
+                                 (cons (car third) (car fourth))
+                                 (cons (car fifth) (car sixth))))
+                  (fourth (vector (cons (car list) (car second))
+                                  (cons (car third) (car fourth))))
+                  (second (vector (cons (car list) (car second)))))
+            nlre--last-buffer nil))
+     (t (emacs-stub--set-match-data-normalize list reseat)))))
+
+(defun emacs-stub--set-match-data-normalize (list reseat)
+  "Normalize general match data LIST, preserving GNU's partial error semantics."
+  (condition-case err
+      (emacs-stub--finite-match-data-spine list)
+    (error
+     ;; GNU clears buffer provenance for listlike spine failures before it
+     ;; signals.  A scalar error does not enter that path.
+     (when (consp list)
+       (let ((saved (match-data t)))
+         (when (and saved (bufferp (car (last saved))))
+           (setq saved (butlast saved)))
+         (funcall emacs-stub--set-match-data-spine-owner saved nil)))
+     (signal (car err) (cdr err))))
+  (let* ((tail list)
+         (index 0)
+         (captures nil)
+         (desired-buffer nil)
+         (stopped nil)
+         (failed nil)
+         (bad-element nil))
+    (while (and tail (not stopped) (not failed))
+      (let ((start-cell tail)
+            (start (car tail)))
+        (cond
+         ;; GNU recognizes an explicit buffer before checking the pair extent,
+         ;; including when the buffer is the odd final cell.
+         ((bufferp start)
+          (setq desired-buffer start
+                stopped t))
+         ((null (cdr start-cell))
+          ;; Ignore an incomplete final element, including a marker under
+          ;; RESEAT.  It has no register or provenance effect.
+          (setq stopped t))
+         ((null start)
+          ;; A nil start commits an unmatched pair and skips its end cell.
+          (setq captures (cons nil captures)
+                tail (cddr start-cell)
+                index (1+ index)))
+         (t
+          (let ((start-position nil)
+                (end-cell (cdr start-cell))
+                (end nil)
+                (end-position nil))
+            (cond
+             ((markerp start)
+              (let ((buffer (marker-buffer start))
+                    (position (marker-position start)))
+                (when buffer
+                  (setq desired-buffer buffer))
+                (setq start-position (or position 0))))
+             ((fixnump start)
+              (setq start-position start))
+             (t
+              (setq failed t
+                    bad-element start)))
+            ;; GNU detaches/nils a valid marker start before inspecting the
+            ;; end element.  Keep the original cell so the caller sees that
+            ;; destructive RESEAT side effect even if the end is invalid.
+            (when (and (not failed) reseat (markerp start))
+              (set-marker start nil)
+              (setcar start-cell nil))
+            (when (not failed)
+              (setq end (car end-cell))
+              (cond
+               ((markerp end)
+                (setq end-position (or (marker-position end) 0)))
+               ((fixnump end)
+                (setq end-position end))
+               (t
+                (setq failed t
+                      bad-element end)))
+              (when (and (not failed) reseat (markerp end))
+                (set-marker end nil)
+                (setcar end-cell nil))
+              (when (not failed)
+                (push (and (>= start-position 0) (cons start-position end-position))
+                      captures)
+                (setq tail (cdr end-cell)
+                      index (1+ index)))))))))
+    (if (and (not failed) emacs-stub--set-match-data-capture-owner
+             (eq emacs-stub--set-match-data-spine-owner
+                 emacs-stub--set-match-data-capture-owner))
+        (progn
+          (setq nlre--last-caps (and captures (vconcat (nreverse captures)))
+                nlre--last-buffer desired-buffer)
+          nil)
+      (let (committed)
+        (dolist (capture captures)
+          (setq committed (cons (car capture) (cons (cdr capture) committed))))
+        (let* ((values
+                (if failed
+                    ;; An element error retains the untouched register suffix.
+                    (let* ((saved (match-data t))
+                           (saved-values
+                            (if (and saved (bufferp (car (last saved))))
+                                (butlast saved)
+                              saved)))
+                      (append committed (nthcdr (* 2 index) saved-values)))
+                  committed))
+               (normalized
+                (append values (and desired-buffer (list desired-buffer))))
+               (result (funcall emacs-stub--set-match-data-spine-owner
+                                normalized nil)))
+          (when failed
+            (signal 'wrong-type-argument (list 'integer-or-marker-p bad-element)))
+          result)))))
+
+(defun emacs-stub--install-set-match-data-spine-adapter ()
+  "Install a finite-spine validator around the current standalone setter.
+Preserve GNU's host primitive and never wrap a later owner or this adapter."
+  (let ((current (and (fboundp 'set-match-data)
+                      (symbol-function 'set-match-data))))
+    (cond
+     ((eq current emacs-stub--set-match-data-spine-installed) current)
+     ((or emacs-stub--set-match-data-spine-owner
+          emacs-stub--set-match-data-spine-installed)
+      current)
+     ((not (and current
+                (fboundp 'nelisp--closure-p)
+                (nelisp--closure-p current)))
+      current)
+     (t
+      (setq emacs-stub--set-match-data-spine-owner current)
+      ;; The public function can be the same closure wrapped as a Lisp subr.
+      (when (and (boundp 'nelisp--match-register-setter-body)
+                 (eq (nelisp--closure-cons current)
+                     nelisp--match-register-setter-body))
+        (setq emacs-stub--set-match-data-capture-owner current))
+      (let* ((adapter (symbol-function 'emacs-stub--set-match-data-spine-adapter))
+             (installed
+              (if (and (subrp current)
+                       (nelisp--closure-p current)
+                       (fboundp 'nelisp--make-lisp-primitive))
+                  (nelisp--make-lisp-primitive adapter 'set-match-data)
+                adapter)))
+        (setq emacs-stub--set-match-data-spine-installed installed)
+        (fset 'set-match-data installed)
+        installed)))))
+
+(emacs-stub--install-set-match-data-spine-adapter)
+
+;; The standalone native setter takes fixnum and nil register pairs in place
+;; and calls the adapter above, kept under the reference name, for the rest.
+(when (and (fboundp 'nelisp--set-match-data)
+           emacs-stub--set-match-data-capture-owner
+           (eq (symbol-function 'set-match-data)
+               emacs-stub--set-match-data-spine-installed))
+  (fset 'nelisp--set-match-data-reference
+        emacs-stub--set-match-data-spine-installed)
+  (setq emacs-stub--set-match-data-spine-installed
+        (symbol-function 'nelisp--set-match-data))
+  (fset 'set-match-data emacs-stub--set-match-data-spine-installed))
+
+(unless (fboundp 'store-match-data)
+  (defalias 'store-match-data #'set-match-data))
+
 (unless (fboundp 'function-get)
   (defun function-get (f prop &optional _autoload)
     "Polyfill: value of F's function property PROP, following defalias chains.
@@ -1269,16 +1315,18 @@ nadvice, etc.; the runtime previously left it void."
   (defun line-end-position (&optional n) (ignore n) 1)
   (put 'line-end-position 'emacs-stub-bulk t))
 
-(unless (fboundp 'line-number-at-pos)
-  (defun line-number-at-pos (&optional pos absolute) (ignore pos absolute) 1)
-  (put 'line-number-at-pos 'emacs-stub-bulk t))
-
 (unless (fboundp 'line-number-display-width)
   (defun line-number-display-width (&optional pixelwise)
-    "Return the line-number width of the headless selected window.
-There is no redisplay margin in the standalone.  The `columns' unit
-returns a float, while pixels and face columns return an integer."
-    (if (eq pixelwise 'columns) 0.0 0)))
+    "Return the width of the line numbers in the selected window.
+The `columns' unit returns a float that includes the blank on each side, any
+other non-nil unit returns pixels, and nil the columns of the number itself."
+    (let ((columns (if (and (not noninteractive)
+                            (fboundp 'emacs-redisplay--line-number-columns))
+                       (emacs-redisplay--line-number-columns (window-buffer))
+                     0)))
+      (cond ((eq pixelwise 'columns) (float columns))
+            (pixelwise (* columns (frame-char-width)))
+            (t (max 0 (- columns 2)))))))
 
 (unless (boundp 'display-line-numbers)
   (defvar display-line-numbers nil))
@@ -1393,17 +1441,10 @@ returns a float, while pixels and face columns return an integer."
 (unless (fboundp 'tty-display-color-p)
   (defun tty-display-color-p (&optional _terminal) nil))
 
-;; A fresh table that inherits the standard one, never the standard table
-;; itself: `define-derived-mode' sets the mode table's parent, so sharing
-;; `standard-syntax-table' made `outline-mode' (derived from `text-mode')
-;; try to make the standard table its own ancestor ("Attempt to make a
-;; chartable be its own parent") on a host that loads this file.
-(unless (boundp 'outline-mode-syntax-table)
-  (defvar outline-mode-syntax-table
-    (if (fboundp 'make-syntax-table) (make-syntax-table) (standard-syntax-table))))
-(unless (boundp 'text-mode-syntax-table)
-  (defvar text-mode-syntax-table
-    (if (fboundp 'make-syntax-table) (make-syntax-table) (standard-syntax-table))))
+;; `text-mode-syntax-table' and `outline-mode-syntax-table' come from GNU
+;; text-mode.el and outline.el.  Binding them here to the standard syntax
+;; table itself made the GNU defvars no-ops, so all three were one object
+;; and define-derived-mode's parent fix-up made it its own parent.
 
 ;; `set' is a special form in NeLisp bootstrap but appears as void-function
 ;; in some funcall contexts.  Polyfill by routing through `eval' + `setq'.
@@ -1416,62 +1457,7 @@ returns a float, while pixels and face columns return an integer."
 (unless (fboundp 'eq)
   (defalias 'eq 'equal))  ;; conservative — bootstrap should have eq, but harmless
 
-(unless (fboundp 'memql)
-  (defun memql (element list)
-    "Stub: like memq but uses eql."
-    (let ((c list) (found nil))
-      (while (and c (not found))
-        (if (or (eq (car c) element) (equal (car c) element))
-            (setq found c)
-          (setq c (cdr c))))
-      found)))
-
 ;;;; --- format / message helpers ----------------------------------------
-
-(unless (fboundp 'format-message)
-  (defun format-message (string &rest objects)
-    "Stub: route through plain `format' (= no curly-quote substitution)."
-    (apply #'format string objects)))
-
-(defun emacs-stub--standalone-batch-message-p ()
-  "Return non-nil when `message' should use standalone batch stdio."
-  (and (boundp 'noninteractive)
-       noninteractive
-       (fboundp 'nelisp--write-stdout-bytes)))
-
-(defun emacs-stub--message (format-string &rest args)
-  "Format and emit a compatibility message, returning the formatted text.
-In standalone batch mode write to stderr with
-`nelisp--write-stderr-line'.  The stdout fallback is for runtimes that expose
-only `nelisp--write-stdout-bytes'; its prefix keeps diagnostics distinct from
-machine-readable stdout.  Nil and empty messages emit a blank line unless
-`inhibit-message' is non-nil.  Use the message-log owner when available."
-  (if (fboundp 'emacs-special-buffers-message)
-      (apply #'emacs-special-buffers-message format-string args)
-    (let ((text (and format-string
-                     (apply #'format-message format-string args))))
-      (unless (and (boundp 'inhibit-message) inhibit-message)
-        (cond
-         ((and (emacs-stub--standalone-batch-message-p)
-               (fboundp 'nelisp--write-stderr-line))
-          (when (and (boundp 'emacs-batch-stdio-pending-newline)
-                     emacs-batch-stdio-pending-newline)
-            (setq emacs-batch-stdio-pending-newline nil)
-            (nelisp--write-stderr-line ""))
-          (nelisp--write-stderr-line (or text "")))
-         ((emacs-stub--standalone-batch-message-p)
-          (nelisp--write-stdout-bytes (concat "nemacs: " (or text "") "\n")))
-         (t
-          (princ (or text ""))
-          (princ "\n"))))
-      text)))
-
-;; The standalone runtime may already expose a silent `message' binding.
-;; Replace that binding in noninteractive standalone sessions; host Emacs keeps
-;; its native echo-area/batch-stderr implementation.
-(when (or (emacs-stub--standalone-batch-message-p)
-          (not (fboundp 'message)))
-  (defalias 'message #'emacs-stub--message))
 
 (unless (fboundp 'error)
   (defun error (format-string &rest args)
@@ -1479,27 +1465,6 @@ machine-readable stdout.  Nil and empty messages emit a blank line unless
     (signal 'error (list (apply #'format format-string args)))))
 
 ;;;; --- numeric primitives -------------------------------------------------
-
-(unless (fboundp 'min)
-  (defun min (&rest numbers)
-    (let ((acc (car numbers)))
-      (setq numbers (cdr numbers))
-      (while numbers
-        (when (< (car numbers) acc) (setq acc (car numbers)))
-        (setq numbers (cdr numbers)))
-      acc)))
-
-(unless (fboundp 'max)
-  (defun max (&rest numbers)
-    (let ((acc (car numbers)))
-      (setq numbers (cdr numbers))
-      (while numbers
-        (when (> (car numbers) acc) (setq acc (car numbers)))
-        (setq numbers (cdr numbers)))
-      acc)))
-
-(unless (fboundp 'abs)
-  (defun abs (n) (if (< n 0) (- n) n)))
 
 (unless (fboundp 'zerop)
   (defun zerop (n) (= n 0)))
@@ -1510,60 +1475,8 @@ machine-readable stdout.  Nil and empty messages emit a blank line unless
 (unless (fboundp 'minusp)
   (defun minusp (n) (< n 0)))
 
-(unless (fboundp 'oddp)
-  (defun oddp (n) (= 1 (mod n 2))))
-
-(unless (fboundp 'evenp)
-  (defun evenp (n) (= 0 (mod n 2))))
-
-(unless (fboundp 'natnump)
-  (defun natnump (n) (and (integerp n) (>= n 0))))
-
-(unless (fboundp '1+)
-  (defun 1+ (n) (+ n 1)))
-
-(unless (fboundp '1-)
-  (defun 1- (n) (- n 1)))
-
 
 ;;;; --- bitwise ops --------------------------------------------------------
-
-(unless (fboundp 'logior)
-  (defun logior (&rest ints)
-    "Stub: bitwise OR of all INTS."
-    (let ((acc 0))
-      (while ints
-        (setq acc (+ acc (- (car ints) (logand acc (car ints)))))
-        (setq ints (cdr ints)))
-      acc)))
-
-(unless (fboundp 'logand)
-  (defun logand (&rest ints)
-    "Stub: bitwise AND of all INTS.  Approximation via min for non-negative."
-    (if (null ints)
-        -1
-      (let ((acc (car ints)))
-        (setq ints (cdr ints))
-        (while ints
-          ;; Conservative: use min as a lower bound; not strictly correct
-          ;; but adequate for the bit-flag use cases in subr.el load path.
-          (setq acc (min acc (car ints)))
-          (setq ints (cdr ints)))
-        acc))))
-
-(unless (fboundp 'logxor)
-  (defun logxor (&rest ints)
-    "Stub: bitwise XOR (= using +/- proxy for non-overlapping flags)."
-    (let ((acc 0))
-      (while ints
-        (setq acc (+ acc (car ints)))
-        (setq ints (cdr ints)))
-      acc)))
-
-(unless (fboundp 'lognot)
-  (defun lognot (int)
-    "Stub: bitwise NOT."
-    (- (- int) 1)))
 
 (unless (fboundp 'ash)
   (defun ash (value count)
@@ -1584,26 +1497,11 @@ machine-readable stdout.  Nil and empty messages emit a blank line unless
 
 ;;;; --- char.c / fns.c -----------------------------------------------------
 
-(unless (fboundp 'clear-string)
-  (defun clear-string (string) (ignore string) nil))
-
 (unless (fboundp 'store-substring)
   (defun store-substring (string idx obj) (ignore idx obj) string))
 
 
 ;;;; --- display.c ----------------------------------------------------------
-
-(unless (fboundp 'redraw-display)
-  (defun redraw-display (&rest args)
-    (when args
-      (signal 'wrong-number-of-arguments
-              (list 'redraw-display (length args))))
-    (let ((handle (and (fboundp 'emacs-redisplay-current-handle)
-                       (emacs-redisplay-current-handle))))
-      (when (and handle (fboundp 'emacs-redisplay-redraw-display))
-        (emacs-redisplay-redraw-display handle)))
-    nil)
-  (put 'redraw-display 'emacs-stub-bulk t))
 
 (unless (fboundp 'redisplay)
   (defun redisplay (&rest args)
@@ -1644,10 +1542,6 @@ machine-readable stdout.  Nil and empty messages emit a blank line unless
     "Stub: synthetic placeholder.  Real impl needs nelisp-ec-current-buffer alias."
     (cons 'buffer nil))
   (put 'current-buffer 'emacs-stub-bulk t))
-
-(unless (fboundp 'bufferp)
-  (defun bufferp (object) (and (consp object) (eq (car object) 'buffer)))
-  (put 'bufferp 'emacs-stub-bulk t))
 
 (unless (fboundp 'buffer-live-p)
   (defun buffer-live-p (buffer) (bufferp buffer))
@@ -1798,52 +1692,8 @@ resolved to its canonical (obsolete-alias aware) variable first."
     "Remove FUNCTION from HOOK."
     (emacs-stub--remove-hook hook function local)))
 
-(unless (fboundp 'run-hooks)
-  (defun run-hooks (&rest hooks)
-    "Run each normal hook in HOOKS."
-    (while hooks
-      (emacs-stub--run-hook (car hooks) nil)
-      (setq hooks (cdr hooks)))
-    nil))
-
-(unless (fboundp 'run-hook-with-args)
-  (defun run-hook-with-args (hook &rest args)
-    "Run HOOK as an abnormal hook with ARGS."
-    (emacs-stub--run-hook hook args)))
-
-
-;;;; --- list helpers ------------------------------------------------------
-
-(unless (fboundp 'add-to-list)
-  (defun add-to-list (list-var element &optional append compare-fn)
-    "Stub: prepend (or append) ELEMENT to LIST-VAR if not already present."
-    (ignore compare-fn)
-    (let ((cur (and (boundp list-var) (symbol-value list-var))))
-      (unless (member element cur)
-        (set list-var (if append
-                          (append cur (list element))
-                        (cons element cur))))
-      (and (boundp list-var) (symbol-value list-var)))))
-
-(unless (fboundp 'add-to-ordered-list)
-  (defun add-to-ordered-list (list-var element &optional order)
-    (ignore order)
-    (add-to-list list-var element)))
 
 ;;;; --- regex/menu load-time helpers --------------------------------------
-
-(unless (fboundp 'regexp-quote)
-  (defun regexp-quote (string)
-    "Minimal regexp quote for standalone load-time keyword tables."
-    (let ((i 0)
-          (out ""))
-      (while (< i (length string))
-        (let ((ch (aref string i)))
-          (when (memq ch '(?\\ ?. ?* ?+ ?? ?^ ?$ ?\[ ?\] ?\( ?\) ?{ ?} ?|))
-            (setq out (concat out "\\")))
-          (setq out (concat out (string ch))))
-        (setq i (1+ i)))
-      out)))
 
 ;; Unconditional: an earlier no-op bulk stub may claim `regexp-opt' first
 ;; (closure (&rest _) nil), so always install the real implementation.
@@ -1884,58 +1734,10 @@ word / symbol boundaries (matches the GNU `regexp-opt' grouping contract)."
     (ignore command)
     ""))
 
-(unless (fboundp 'call-process-shell-command)
-  (defun call-process-shell-command (&rest _args)
-    "Standalone fallback: report external shell command failure."
-    1))
-
 (unless (fboundp 'syntax-propertize-rules)
   (defmacro syntax-propertize-rules (&rest _rules)
     "Standalone fallback: return an inert syntax propertizer."
     `(lambda (&rest _args) nil)))
-
-(unless (fboundp 'cc-require)
-  (defmacro cc-require (feature)
-    "Standalone fallback: preserve CC Mode's runtime REQUIRE dependency."
-    `(require ,feature)))
-
-(unless (fboundp 'cc-require-when-compile)
-  (defmacro cc-require-when-compile (feature)
-    "Standalone fallback: load FEATURE when no compiler is present."
-    `(require ,feature)))
-
-(unless (fboundp 'cc-external-require)
-  (defmacro cc-external-require (feature)
-    "Standalone fallback: preserve CC Mode's external REQUIRE dependency."
-    `(require ,feature)))
-
-(unless (fboundp 'cc-bytecomp-defvar)
-  (defmacro cc-bytecomp-defvar (&rest _args)
-    "Standalone fallback: ignore compiler-only variable declarations."
-    nil))
-
-(unless (fboundp 'cc-bytecomp-defun)
-  (defmacro cc-bytecomp-defun (&rest _args)
-    "Standalone fallback: ignore compiler-only function declarations."
-    nil))
-
-(unless (fboundp 'cc-provide)
-  (defmacro cc-provide (feature)
-    "Standalone load-time fallback: provide FEATURE for CC Mode fragments."
-    (list 'provide feature)))
-
-(unless (boundp 'c-style-alist)
-  (defvar c-style-alist nil))
-
-(unless (fboundp 'c-add-style)
-  (defun c-add-style (style description &optional set-p)
-    "Standalone load-time fallback: remember a CC Mode STYLE."
-    (ignore set-p)
-    (let ((existing (assoc style c-style-alist)))
-      (if existing
-          (setcdr existing description)
-        (setq c-style-alist (cons (cons style description) c-style-alist))))
-    style))
 
 ;;;; --- mark-marker (one mark marker per buffer, as in GNU buffer.c) ---
 ;; Without this, `emacs-stub-bulk' binds `mark-marker' to a nil stub and
@@ -2082,11 +1884,6 @@ Supports symbol variables and `(local 'SYMBOL)' function variables."
 	(list 'emacs-stub--remove-function-symbol (list 'quote place) function nil))
        (t nil)))))
 
-(unless (fboundp 'register-definition-prefixes)
-  (defun register-definition-prefixes (file prefixes)
-    "Stub: loaddefs prefix registration is unused in standalone."
-    (ignore file prefixes) nil))
-
 (unless (fboundp 'custom-add-load)
   (defun custom-add-load (symbol load)
     "Add LOAD to SYMBOL's `custom-loads' metadata."
@@ -2192,26 +1989,6 @@ Preserve existing entries and prepend any unseen dependency."
     "Stub: degrade to global `setq' (standalone has no buffer-local cells)."
     (cons 'setq pairs)))
 
-(unless (fboundp 'default-value)
-  (defun default-value (symbol)
-    "Stub: standalone has no buffer-local cells; return the global value."
-    (symbol-value symbol)))
-
-(unless (fboundp 'set-default)
-  (defun set-default (symbol value)
-    "Stub: degrade to global `set'."
-    (set symbol value)))
-
-(unless (fboundp 'format-prompt)
-  (defun format-prompt (prompt default &rest format-args)
-    "Stub: minimal `format-prompt' — PROMPT plus an optional default hint."
-    (concat (if format-args (apply #'format prompt format-args) prompt)
-            (if (and default (not (equal default "")))
-                (format " (default %s)"
-                        (if (consp default) (car default) default))
-              "")
-            ": ")))
-
 (unless (fboundp 'derived-mode-p)
   (defun derived-mode-p (&optional modes &rest old-modes)
     "Return non-nil if the current `major-mode' is derived from one of MODES.
@@ -2258,57 +2035,6 @@ friends nil so that `org-element-parse-buffer' returned nil."
   (defun debug (&rest args)
     "Stub: no debugger in standalone; no-op."
     (ignore args) nil))
-
-;;;; --- markers (vendor-coverage 2026-06-06 batch) --------------------------
-;; A marker is the vector [marker POSITION BUFFER INSERTION-TYPE].  Standalone
-;; has no gap buffer, so markers do NOT auto-adjust when text is inserted or
-;; deleted; they hold a position+buffer that code can create / set / read /
-;; compare.  `current-buffer' returns a fresh sentinel each call, so
-;; `marker-buffer' is only meaningful as a non-nil "is this marker set" flag.
-
-(unless (fboundp 'make-marker)
-  (defun make-marker ()
-    "Return a new marker that points nowhere."
-    (vector 'marker nil nil nil)))
-
-(unless (fboundp 'markerp)
-  (defun markerp (object)
-    "Return non-nil if OBJECT is a marker created by this substrate."
-    (and (vectorp object) (= (length object) 4) (eq (aref object 0) 'marker))))
-
-(unless (fboundp 'marker-position)
-  (defun marker-position (marker)
-    "Return the position MARKER points to, or nil."
-    (and (markerp marker) (aref marker 1))))
-
-(unless (fboundp 'marker-buffer)
-  (defun marker-buffer (marker)
-    "Return the buffer MARKER points into, or nil."
-    (and (markerp marker) (aref marker 2))))
-
-(unless (fboundp 'marker-insertion-type)
-  (defun marker-insertion-type (marker)
-    "Return MARKER's insertion type."
-    (and (markerp marker) (aref marker 3))))
-
-(unless (fboundp 'set-marker-insertion-type)
-  (defun set-marker-insertion-type (marker type)
-    "Set MARKER's insertion type to TYPE."
-    (when (markerp marker) (aset marker 3 type))
-    type))
-
-(unless (fboundp 'set-marker)
-  (defun set-marker (marker position &optional buffer)
-    "Point MARKER at POSITION in BUFFER (default current).  nil POSITION detaches."
-    (when (markerp marker)
-      (if (null position)
-          (progn (aset marker 1 nil) (aset marker 2 nil))
-        (aset marker 1 (if (markerp position) (marker-position position) position))
-        (aset marker 2 (or buffer (and (fboundp 'current-buffer) (current-buffer))))))
-    marker))
-
-(unless (fboundp 'move-marker)
-  (defalias 'move-marker 'set-marker))
 
 (unless (fboundp 'copy-marker)
   (defun copy-marker (&optional position type)
@@ -2357,17 +2083,6 @@ Standalone: returns FILENAME unchanged (no directory arithmetic)."
 Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
     filename))
 
-(unless (fboundp 'shell-quote-argument)
-  (defun shell-quote-argument (argument)
-    "Quote ARGUMENT for passing to an inferior POSIX shell."
-    (if (equal argument "")
-        "''"
-      (concat "'"
-              (if (fboundp 'string-replace)
-                  (string-replace "'" "'\\''" argument)
-                argument)
-              "'"))))
-
 (unless (fboundp 'executable-find)
   (defun executable-find (command &optional remote)
     "Stub: standalone cannot search PATH, so always returns nil."
@@ -2401,11 +2116,6 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
     "Stub: the standalone reader only sees local files, so always nil."
     (ignore file identification connected) nil))
 
-(unless (fboundp 'file-attribute-modification-time)
-  (defun file-attribute-modification-time (attributes)
-    "Return the modification time from a `file-attributes' list (element 5)."
-    (nth 5 attributes)))
-
 (unless (fboundp 'get-char-property)
   (defun get-char-property (position prop &optional object)
     "Stub: standalone tracks no text properties / overlays, so always nil."
@@ -2415,11 +2125,6 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
   (defun next-single-property-change (position prop &optional object limit)
     "Stub: no text properties in standalone; report no change (LIMIT or nil)."
     (ignore position prop object) limit))
-
-(unless (fboundp 'string-width)
-  (defun string-width (string &optional from to)
-    "Degraded width: count characters (wide chars not doubled) in STRING."
-    (length (if (or from to) (substring string (or from 0) to) string))))
 
 (unless (fboundp 'ding)
   (defun ding (&optional arg)
@@ -2434,56 +2139,6 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
 ;;;; --- character / arithmetic helpers (vendor-coverage 2026-06-07 batch3) ---
 ;; Re-provided in the substrate because the current standalone reader no longer
 ;; bakes them in; `unless fboundp' keeps them inert when the reader does.
-
-(unless (fboundp 'characterp)
-  (defun characterp (object)
-    "Return non-nil if OBJECT is a valid character code point (0..#x3FFFFF)."
-    (and (integerp object) (>= object 0) (<= object #x3FFFFF))))
-
-(unless (fboundp 'expt)
-  (defun expt (base exponent)
-    "Return BASE raised to EXPONENT.
-Integer BASE and non-negative integer EXPONENT give an integer.  A negative
-integer EXPONENT gives a float reciprocal.  A float EXPONENT is computed as
-exp(EXPONENT * log(BASE)) for a positive BASE; a zero BASE gives 0.0 or
-infinity; a negative BASE with a non-integral EXPONENT gives NaN.  An
-integral float EXPONENT is treated as that integer, on a float result."
-    (unless (numberp base)
-      (signal 'wrong-type-argument (list 'numberp base)))
-    (unless (numberp exponent)
-      (signal 'wrong-type-argument (list 'numberp exponent)))
-    (cond
-     ((and (integerp exponent) (>= exponent 0))
-      (let ((acc 1) (b base) (n exponent))
-        (while (> n 0)
-          (when (= (% n 2) 1) (setq acc (* acc b)))
-          (setq n (/ n 2))
-          (when (> n 0) (setq b (* b b))))
-        acc))
-     ((integerp exponent)
-      (let ((acc 1) (b base) (n (- exponent)))
-        (while (> n 0)
-          (when (= (% n 2) 1) (setq acc (* acc b)))
-          (setq n (/ n 2))
-          (when (> n 0) (setq b (* b b))))
-        (/ 1.0 (float acc))))
-     (t
-      (let ((x (float base)) (y (float exponent)))
-        (cond
-         ((or (/= x x) (/= y y)) (+ x y))
-         ((and (< (abs y) 9007199254740992.0) (/= y 0.0)
-               (= y (float (truncate y))))
-          (float (expt x (truncate y))))
-         ((= y 0.0) 1.0)
-         ((= x 0.0) (if (< y 0.0) (/ 1.0 0.0) 0.0))
-         ((< x 0.0)
-          (if (= y (* y 0.5)) (if (< y 0.0) 0.0 (/ 1.0 0.0)) (/ 0.0 0.0)))
-         ;; Split Y so the integral part uses exact-ish repeated squaring and
-         ;; only the fraction goes through exp/log (keeps large results tight).
-         (t (let* ((yi (truncate y)) (yf (- y (float yi))))
-              (if (and (/= yi 0) (< (abs yi) 1000000))
-                  (* (expt x yi) (exp (* yf (log x))))
-                (exp (* y (log x))))))))))))
 
 ;;;; --- define-inline (Doc 15 B4): runtime-compatible function-only impl ---
 ;;
@@ -2587,21 +2242,6 @@ left them intact, yielding `void-function inline-const-val' at runtime."
             (cons 'progn (mapcar #'emacs-stub--inline-lower body))
           (emacs-stub--inline-lower (car body)))))
 
-(when (and (fboundp 'rdf) (not (featurep 'inline)))
-  (defmacro define-inline (name args &rest body)
-    "Runtime `define-inline': define NAME as a plain function (no inlining).
-The inline DSL in BODY is lowered against the runtime backquote."
-    (emacs-stub--define-inline name args body)))
-
-;; Pre-provide `inline' so a later `(require 'inline)' is inert.  On the
-;; standalone, `inline.el' is not on the load-path, so `require' silent-succeeds
-;; (sets featurep) AND leaves the runtime `define-inline' above a no-op -- every
-;; subsequent `define-inline' form then fails (observed: org-element-ast.el,
-;; which does `(require 'inline)' before defining many inline accessors, crashed
-;; the whole load).  Providing the feature here keeps the working macro.
-(when (and (fboundp 'rdf) (not (featurep 'inline)))
-  (provide 'inline))
-
 ;; `buffer-base-buffer' (C primitive, buffer.c) returns the base buffer of an
 ;; indirect buffer, or nil for a normal buffer.  It is only registered under
 ;; the `emacs-buffer-buffer-base-buffer' name (nelisp-emacs.el) and never
@@ -2635,23 +2275,6 @@ CLONE is accepted for API compatibility."
 ;; Emacs stays a no-op.  Reader notes verified by direct --load: the bare
 ;; reader has no `/=' (use `(not (= ...))') and treats POSIX `[[:blank:]]'
 ;; classes literally, so explicit char sets are used where needed.
-
-(unless (fboundp 'xor)
-  (defun xor (cond1 cond2)
-    "Return the boolean exclusive-or of COND1 and COND2.
-If only one of the arguments is non-nil, return it; otherwise return nil."
-    (cond ((not cond1) cond2)
-          ((not cond2) cond1))))
-
-(unless (fboundp 'ntake)
-  (defun ntake (n list)
-    "Modify LIST to keep only the first N elements, and return it.
-If N is zero or negative, return nil.  If N is greater or equal to the
-length of LIST, return LIST unmodified.  Destructive counterpart of `take'."
-    (when (and (> n 0) list)
-      (let ((cell (nthcdr (1- n) list)))
-        (when (consp cell) (setcdr cell nil)))
-      list)))
 
 (unless (fboundp 'char-uppercase-p)
   (defun char-uppercase-p (char)
@@ -2732,46 +2355,13 @@ result is the value of the last binding."
     "Return the value of CODE, caching it in PLACE.
 If PLACE is already non-nil, return it without evaluating CODE."
     (declare (indent 1) (debug (gv-place body)))
+    (unless (or (symbolp place) (consp place))
+      (signal 'gv-invalid-place (list place)))
     (let ((val (make-symbol "val")))
       `(or ,place
            (let ((,val (progn ,@code)))
              (setf ,place ,val)
              ,val)))))
-
-;;;; --- Doc 16 breadth round 12: subr.el / macroexp list helpers --------
-;; delete-consecutive-dups / rassq-delete-all (subr.el) and macroexp-quote
-;; (macroexp.el) were void.  Mirror the Emacs definitions; gated on
-;; `unless (fboundp ...)'.  (`dlet' and `with-output-to-string' are not
-;; shimmed here: the runtime's `let' is lexical so `dlet's dynamic binding
-;; does not take effect, and `princ' ignores a buffer `standard-output' so
-;; output capture is unavailable.)
-
-(unless (fboundp 'delete-consecutive-dups)
-  (defun delete-consecutive-dups (list &optional circular)
-    "Destructively remove `equal' consecutive duplicates from LIST.
-With CIRCULAR, the first and last elements are treated as consecutive."
-    (let ((tail list) last)
-      (while (cdr tail)
-        (if (equal (car tail) (cadr tail))
-            (setcdr tail (cddr tail))
-          (setq last tail
-                tail (cdr tail))))
-      (when (and circular last (equal (car tail) (car list)))
-        (setcdr last nil))
-      list)))
-
-(unless (fboundp 'rassq-delete-all)
-  (defun rassq-delete-all (value alist)
-    "Delete from ALIST all elements whose cdr is `eq' to VALUE.
-Return the modified alist; non-cons elements are ignored."
-    (while (and (consp (car alist)) (eq (cdr (car alist)) value))
-      (setq alist (cdr alist)))
-    (let ((tail alist) tail-cdr)
-      (while (setq tail-cdr (cdr tail))
-        (if (and (consp (car tail-cdr)) (eq (cdr (car tail-cdr)) value))
-            (setcdr tail (cdr tail-cdr))
-          (setq tail tail-cdr))))
-    alist))
 
 (unless (fboundp 'macroexp-quote)
   (defun macroexp-quote (v)
@@ -2809,15 +2399,6 @@ E is V itself when V is self-quoting, otherwise (quote V)."
 ;; `copy-hash-table' was void, which broke `map-copy' on hash tables.  The
 ;; runtime does not expose `hash-table-test', so the copy uses the default
 ;; test -- correct for the common `eql'/`eq'-keyed tables.
-
-(unless (fboundp 'copy-hash-table)
-  (defun copy-hash-table (table)
-    "Return a shallow copy of hash TABLE.
-The copy uses the default hash test, since the runtime does not expose
-`hash-table-test'."
-    (let ((new (make-hash-table)))
-      (maphash (lambda (k v) (puthash k v new)) table)
-      new)))
 
 (provide 'emacs-stub)
 
@@ -2860,7 +2441,8 @@ normal macro-writing contract."
 ;; `(&rest _) nil' macro, so a plain `unless fboundp' guard never installed
 ;; the working version below (`cl-callf' then expanded to nil and silently
 ;; skipped the write, e.g. eieio's slots-list -> vector conversion).
-(when (fboundp 'nl-ffi-call)
+(when (and (fboundp 'nl-ffi-call)
+           (not (and (featurep 'gv) (fboundp 'gv-deref))))
   (unless (and (fboundp 'gv-letplace) (not (fboundp 'nelisp--record-set)))
     (defmacro gv-letplace (vars place &rest body)
       "Simplified `gv-letplace': bind VARS to PLACE's expression and a setter.
@@ -2983,241 +2565,6 @@ on) hit `void-variable' on the setter symbol at first invocation."
   ;; bootstrap bundler scans for literal provide forms and would emit an
   ;; unconditional one after this file, defeating the guard above.
   (provide (identity 'gv)))
-
-;;;; --- pcase placeholder (avoid loading vendor pcase.el which uses old `\,' symbol escape) ---
-
-(unless (fboundp 'pcase)
-  ;; Phase 4 batch 2 — pcase with backquote / pred / and / or patterns.
-  ;; Implements the pattern subset cl-macs / cl-loop / cl-some etc.
-  ;; expand into.  Pure elisp on top of bootstrap eval primitives.
-  ;;
-  ;; Pattern syntax supported:
-  ;;   `_'                — catch-all
-  ;;   INTEGER / STRING   — `equal' test
-  ;;   `(quote X)' / `'X' — `eq' test
-  ;;   SYMBOL (bare)      — bind to value, always match
-  ;;   `(pred FN)'        — call (FN value), match if non-nil
-  ;;   `(and P1 P2 ...)'  — match if every P matches (binds ALL)
-  ;;   `(or P1 P2 ...)'   — match if any P matches (no bindings)
-  ;;   `(guard EXPR)'     — match if EXPR true
-  ;;   `(let PAT EXPR)'   — bind PAT to result of EXPR (always match)
-  ;;   `(backquote PAT)'  — destructure PAT.  Inside PAT:
-  ;;     - `(comma SYM)'  → bind SYM to value-at-position
-  ;;     - literal cons   → recursive shape match
-  ;;     - literal atom   → equality test
-  ;;
-  ;; Backquote-pattern is the critical one — cl-macs uses it heavily
-  ;; for destructuring.  E.g. `\`(,a ,b)' matches a 2-elem cons; binds
-  ;; a=(car val), b=(cadr val).
-
-  (defun emacs-stub--pcase-test (pattern value-form)
-    "Build (TEST-FORM . BINDINGS) for matching PATTERN against VALUE-FORM.
-VALUE-FORM is an elisp expression that evaluates to the value being
-tested.  TEST-FORM is an elisp expression that evaluates to non-nil
-when the pattern matches.  BINDINGS is a list of (SYMBOL FORM) pairs
-to let-bind in the case body when matched."
-    (cond
-     ;; `_' wildcard.
-     ((eq pattern '_) (cons t nil))
-     ;; Bare symbol: bind to value, always match.
-     ((symbolp pattern)
-      (cons t (list (list pattern value-form))))
-     ;; Number / string literal.
-     ((or (integerp pattern) (stringp pattern))
-      (cons (list 'equal value-form pattern) nil))
-     ;; Cons cell — examine head for pattern type.
-     ((consp pattern)
-      (let ((head (car pattern))
-            (rest (cdr pattern)))
-        (cond
-         ;; (quote X)
-         ((eq head 'quote)
-          (cons (list 'eq value-form (list 'quote (car rest))) nil))
-         ;; (pred FN)
-         ((eq head 'pred)
-          (let ((fn (car rest)))
-            (cons (list 'funcall (list 'function fn) value-form) nil)))
-         ;; (guard EXPR)
-         ((eq head 'guard)
-          (cons (car rest) nil))
-         ;; (let PAT EXPR)
-         ((eq head 'let)
-          (let* ((sub-pat (car rest))
-                 (sub-expr (car (cdr rest)))
-                 (built (emacs-stub--pcase-test sub-pat sub-expr)))
-            (cons (car built) (cdr built))))
-         ;; (and P1 P2 ...)
-         ((eq head 'and)
-          (emacs-stub--pcase-and rest value-form))
-         ;; (or P1 P2 ...)
-         ((eq head 'or)
-          (emacs-stub--pcase-or rest value-form))
-         ;; (backquote ...) - destructure cons / atom shape.  Accept both
-         ;; the NeLisp reader's normalized `backquote' head and host
-         ;; Emacs's `\\=`' symbol (host-normalized bundles print patterns
-         ;; as `(\\=` ...)', Doc 33 item 243).
-         ((or (eq head 'backquote) (eq head '\`))
-          (emacs-stub--pcase-backquote (car rest) value-form))
-         ;; Unknown — treat as opaque catch-all (= permissive).
-         (t (cons t nil)))))
-     ;; Other atom (symbol via symbolp above; vector etc.)
-     (t (cons (list 'equal value-form (list 'quote pattern)) nil))))
-
-  (defun emacs-stub--pcase-and (patterns value-form)
-    "Build (TEST . BINDINGS) for an `and' pattern (= all PATTERNS match)."
-    (let ((tests nil)
-          (bindings nil)
-          (cur patterns))
-      (while cur
-        (let* ((built (emacs-stub--pcase-test (car cur) value-form))
-               (t1 (car built))
-               (b1 (cdr built)))
-          (setq tests (cons t1 tests))
-          (setq bindings (append bindings b1)))
-        (setq cur (cdr cur)))
-      (cons (cons 'and (let ((rev nil))
-                         (while tests (setq rev (cons (car tests) rev)) (setq tests (cdr tests)))
-                         rev))
-            bindings)))
-
-  (defun emacs-stub--pcase-or (patterns value-form)
-    "Build (TEST . BINDINGS) for an `or' pattern.  No bindings (= ambiguous)."
-    (let ((tests nil)
-          (cur patterns))
-      (while cur
-        (let* ((built (emacs-stub--pcase-test (car cur) value-form))
-               (t1 (car built)))
-          (setq tests (cons t1 tests)))
-        (setq cur (cdr cur)))
-      (cons (cons 'or (let ((rev nil))
-                        (while tests (setq rev (cons (car tests) rev)) (setq tests (cdr tests)))
-                        rev))
-            nil)))
-
-  (defun emacs-stub--pcase-backquote (pat value-form)
-    "Build (TEST . BINDINGS) for a backquote-pattern.
-Walks PAT recursively; `(comma SYM)' binds SYM to corresponding
-position; literal cons recurses with `car'/`cdr' index forms; atom
-does `equal' check."
-    (cond
-     ;; (comma SYM) — bind SYM to value-form, always match.  `\\=,' is
-     ;; host Emacs's comma symbol (host-normalized bundles, item 243).
-     ((and (consp pat) (or (eq (car pat) 'comma) (eq (car pat) '\,)))
-      (let ((sym (car (cdr pat))))
-        (cond
-         ((eq sym '_) (cons t nil))
-         ((symbolp sym) (cons t (list (list sym value-form))))
-         (t (emacs-stub--pcase-test sym value-form)))))
-     ;; (comma-at SYM) — bind SYM to remaining list (= value-form is tail).
-     ((and (consp pat) (or (eq (car pat) 'comma-at) (eq (car pat) '\,@)))
-      (let ((sym (car (cdr pat))))
-        (cons t (list (list sym value-form)))))
-     ;; Cons cell — recursively destructure car / cdr.
-     ((consp pat)
-      (let* ((head-build (emacs-stub--pcase-backquote
-                          (car pat) (list 'car value-form)))
-             (tail-build (emacs-stub--pcase-backquote
-                          (cdr pat) (list 'cdr value-form))))
-        (cons (list 'and
-                    (list 'consp value-form)
-                    (car head-build)
-                    (car tail-build))
-              (append (cdr head-build) (cdr tail-build)))))
-     ;; nil at end of list — match nil tail.
-     ((null pat)
-      (cons (list 'null value-form) nil))
-     ;; Other atom — equality test.
-     (t
-      (cons (list 'equal value-form (list 'quote pat)) nil))))
-
-  (defmacro pcase (expr &rest cases)
-    "Phase 4 batch 2 pcase: dispatch EXPR through CASES.
-See `emacs-stub--pcase-test' for supported pattern shapes."
-    (let ((value-sym (make-symbol "--pcase-value--"))
-          (cond-clauses nil))
-      (dolist (case cases)
-        (let* ((pat (car case))
-               (body (cdr case))
-               (built (emacs-stub--pcase-test pat value-sym))
-               (test (car built))
-               (bindings (cdr built)))
-          (push (list test
-                      (if bindings
-                          (cons 'let (cons bindings body))
-                        (cons 'progn body)))
-                cond-clauses)))
-      (let ((forward nil))
-        (while cond-clauses
-          (setq forward (cons (car cond-clauses) forward))
-          (setq cond-clauses (cdr cond-clauses)))
-        (list 'let (list (list value-sym expr))
-              (cons 'cond forward))))))
-
-(defun emacs-stub--pcase-let-binding (binding)
-  "Return (TEMP TEST BINDINGS) for a single pcase-let BINDING."
-  (let* ((pattern (car binding))
-         (expr (car (cdr binding)))
-         (value-sym (make-symbol "--pcase-let-value--"))
-         (built (emacs-stub--pcase-test pattern value-sym)))
-    (list (list value-sym expr) (car built) (cdr built))))
-
-(unless (fboundp 'pcase-let)
-  (defmacro pcase-let (bindings &rest body)
-    "Minimal `pcase-let' supporting the local pcase pattern subset.
-Faithful to Emacs semantics: the patterns are ASSUMED to match, so the
-bindings destructure unconditionally instead of gating BODY behind a
-match test (Emacs: \"BINDINGS are treated as if they always match\").
-A too-short list therefore binds the missing positions to nil -- e.g.
-`(pcase-let ((\\=`(,a ,b ,c) \\='(1))) ...)' binds a=1, b=nil, c=nil,
-because the binding value-forms are plain `car'/`cdr' chains and
-`(car nil)' is nil.  Doc 33 item 243: the previous strict `(when TEST
-...)' gating silently evaluated the whole form to nil whenever the
-value was shorter than the pattern -- vendor code like magit's
-`magit-insert-section' macro (pattern `((,class ,value ,hide . ,args)
-. ,body)' against the common short form `((status) BODY...)') relies
-on the real, lenient destructuring, and the strict variant made that
-macro expand to nil, so no status section was ever inserted."
-    (let ((forms body)
-          (rev-bindings nil))
-      (dolist (binding bindings)
-        (push binding rev-bindings))
-      (dolist (binding rev-bindings)
-        (let* ((built (emacs-stub--pcase-let-binding binding))
-               (temp-binding (car built))
-               (pattern-bindings (car (cdr (cdr built)))))
-          (setq forms
-                (list (list 'let (list temp-binding)
-                            (if pattern-bindings
-                                (cons 'let (cons pattern-bindings forms))
-                              (cons 'progn forms)))))))
-      (if bindings (car forms) (cons 'progn body)))))
-
-(unless (fboundp 'pcase-let*)
-  (defmacro pcase-let* (bindings &rest body)
-    "Minimal `pcase-let*' supporting sequential pcase bindings."
-    (if bindings
-        (list 'pcase-let (list (car bindings))
-              (cons 'pcase-let* (cons (cdr bindings) body)))
-      (cons 'progn body))))
-
-(unless (fboundp 'pcase-dolist)
-  (defmacro pcase-dolist (spec &rest body)
-    "Minimal `pcase-dolist' supporting the local pcase pattern subset.
-Like `pcase-let' (see there), Emacs treats PATTERN as if it always
-matches, so each element destructures unconditionally -- no per-element
-match filtering (Doc 33 item 243, same lenient-destructure fix)."
-    (let* ((pattern (car spec))
-           (list-form (car (cdr spec)))
-           (result-form (car (cdr (cdr spec))))
-           (value-sym (make-symbol "--pcase-dolist-value--"))
-           (built (emacs-stub--pcase-test pattern value-sym))
-           (pattern-bindings (cdr built)))
-      (list 'dolist (list value-sym list-form result-form)
-            (if pattern-bindings
-                (cons 'let (cons pattern-bindings body))
-              (cons 'progn body))))))
-
-(unless (featurep 'pcase) (provide 'pcase))
 
 ;;;; --- cl-* macros / fns (Phase 4 batch 3 — minimal cl-lib subset) ---
 ;;
@@ -3353,28 +2700,6 @@ Each binding is (PARAM (or (cadr (memq KW RESTSYM)) DEFAULT))."
 (unless (fboundp 'cl-decf)
   (defmacro cl-decf (place &optional delta)
     (list 'setq place (list '- place (or delta 1)))))
-
-(unless (fboundp 'cl-some)
-  (defun cl-some (predicate sequence &rest more)
-    "Stub: return first non-nil PREDICATE result over SEQUENCE.
-Ignores MORE (= multi-list version)."
-    (ignore more)
-    (let ((cur sequence)
-          (result nil))
-      (while (and cur (not result))
-        (setq result (funcall predicate (car cur)))
-        (setq cur (cdr cur)))
-      result)))
-
-(unless (fboundp 'cl-every)
-  (defun cl-every (predicate sequence &rest more)
-    (ignore more)
-    (let ((cur sequence)
-          (ok t))
-      (while (and cur ok)
-        (unless (funcall predicate (car cur)) (setq ok nil))
-        (setq cur (cdr cur)))
-      ok)))
 
 (unless (fboundp 'cl-position)
   (defun cl-position (item sequence &rest _keys)
@@ -3592,7 +2917,6 @@ specializer cons-cells from arglist (e.g. `(SEQUENCE array)' → `SEQUENCE')."
                   forms)))
         (cons 'progn (nreverse forms))))))
 
-(put 'cl-defstruct 'emacs-stub-placeholder t)
 
 (unless (fboundp 'cl-case)
   (defmacro cl-case (expr &rest cases)
@@ -3612,20 +2936,11 @@ specializer cons-cells from arglist (e.g. `(SEQUENCE array)' → `SEQUENCE')."
         (list 'let (list (list value-sym expr))
               (cons 'cond rev))))))
 
-(unless (fboundp 'cl-pushnew)
-  (defmacro cl-pushnew (item place &rest _keys)
-    ;; Same generalized-place handling as `push' below: a non-symbol
-    ;; PLACE goes through the substrate's `setf' polyfill instead of an
-    ;; invalid `(setq (cdr ...) ...)' expansion.
-    (list 'unless (list 'member item place)
-          (if (symbolp place)
-              (list 'setq place (list 'cons item place))
-            (list 'setf place (list 'cons item place))))))
-
-(when (or (fboundp 'nl-write-file)
-          (fboundp 'nelisp--write-stdout-bytes)
-          (not (boundp 'emacs-version))
-          (get 'push 'emacs-stub-bulk))
+(when (and (not (and (featurep 'gv) (fboundp 'gv-deref)))
+           (or (fboundp 'nl-write-file)
+               (fboundp 'nelisp--write-stdout-bytes)
+               (not (boundp 'emacs-version))
+               (get 'push 'emacs-stub-bulk)))
   (defmacro push (item place)
     "Compatibility macro: cons ITEM onto PLACE.
 PLACE may be a symbol (expands to `setq', as before) or a generalized
@@ -3667,9 +2982,6 @@ real Emacs `push' accepts any gv place, and vendor code relies on that
 (unless (fboundp 'cl-return)
   (defalias 'cl-return 'cl-return-from))
 
-(unless (fboundp 'cl-getf)
-  (defalias 'cl-getf 'plist-get))
-
 (unless (fboundp 'cl-first)
   (defalias 'cl-first 'car))
 (unless (fboundp 'cl-second)
@@ -3677,18 +2989,7 @@ real Emacs `push' accepts any gv place, and vendor code relies on that
 (unless (fboundp 'cl-third)
   (defun cl-third (l) (car (cdr (cdr l)))))
 
-(unless (featurep 'cl-macs) (provide 'cl-macs))
-(unless (featurep 'cl-seq) (provide 'cl-seq))
-(unless (featurep 'cl-extra) (provide 'cl-extra))
 (unless (featurep 'cl-generic) (provide 'cl-generic))
-;; Phase B5 (= 2026-05-09): phantom-provide cl-lib so anvil-server's
-;; `(require 'cl-lib)' short-circuits without descending into vendor
-;; cl-lib.el (= ~80s load on standalone NeLisp).  The Cl primitives
-;; anvil-* uses are already covered by NeLisp natives (`cl-defstruct',
-;; `cl-incf', `cl-decf', `setf' from Phase B4) plus the `cl-loop' /
-;; `cl-some' / `cl-pushnew' / etc. stubs lower in this file.
-(unless (featurep 'cl-lib) (provide 'cl-lib))
-(unless (featurep 'cl-loaddefs) (provide 'cl-loaddefs))
 ;; The genuine `cl-loaddefs' registers `cl-typep--inliner' (a `define-inline'
 ;; product of cl-macs.el) as the `cl-typep' compiler macro.  Standalone keeps
 ;; the native `cl-typep' and does not load cl-macs.el, so drop the dangling
@@ -3732,33 +3033,6 @@ it) and `file-missing' would lose `file-error'."
   (emacs-stub--define-missing-error 'invalid-read-syntax "Invalid read syntax")
   (emacs-stub--define-missing-error 'user-error "User error")
   (emacs-stub--define-missing-error 'quit "Quit"))
-
-;;;; --- rx.el placeholder (= regex DSL not used by anvil dispatch) ---
-
-(unless (fboundp 'rx-define)
-  (defmacro rx-define (name &rest body)
-    "Stub: no-op (= NeLisp standalone uses raw regex strings)."
-    (ignore name body) nil))
-
-(unless (fboundp 'rx-let)
-  (defmacro rx-let (bindings &rest body)
-    "Stub: drop BINDINGS, eval BODY."
-    (ignore bindings) (cons 'progn body)))
-
-(unless (fboundp 'rx-let-eval)
-  (defmacro rx-let-eval (bindings &rest body)
-    (ignore bindings) (cons 'progn body)))
-
-(unless (fboundp 'rx)
-  (defmacro rx (&rest forms)
-    "Stub: return empty regex string (= placeholder, never matches)."
-    (ignore forms) ""))
-
-(unless (fboundp 'rx-to-string)
-  (defun rx-to-string (form &optional no-group)
-    (ignore form no-group) ""))
-
-(unless (featurep 'rx) (provide 'rx))
 
 ;;;; --- url stack ---
 ;; The genuine GNU url stack (url.el, url-vars, url-parse, ...) is vendored
@@ -3804,26 +3078,6 @@ Returns FILENAME unchanged when no extension is present."
 
 
 
-(unless (and (fboundp 'truncate)
-             ;; If truncate is the no-op bulk stub, override with real impl.
-             (not (get 'truncate 'emacs-stub-bulk)))
-  (defun truncate (number &optional divisor)
-    "Phase 6 polyfill: integer truncation toward zero.
-NUMBER may be int or float; DIVISOR optional (= NUMBER / DIVISOR)."
-    (cond
-     ((null number) 0)
-     (divisor
-      (truncate (/ number divisor)))
-     ((integerp number) number)
-     ((< number 0)
-      (- (truncate (- number))))
-     ((>= number 1)
-      ;; Avoid float literals and `while' in this early bootstrap body:
-      ;; standalone-reader currently segfaults while installing that shape.
-      (+ 1 (truncate (- number 1))))
-     (t 0)))
-  (put 'truncate 'emacs-stub-bulk nil))
-
 ;;;; --- terminal/IO no-op stubs (= avoid void-function during process load) ---
 
 (unless (fboundp 'send-string-to-terminal)
@@ -3836,7 +3090,11 @@ NUMBER may be int or float; DIVISOR optional (= NUMBER / DIVISOR)."
     (unless (stringp s)
       (signal 'wrong-type-argument (list 'stringp s)))
     (unless terminal
-      (princ s t))
+      ;; The terminal byte stream, not the echo area an interactive
+      ;; `princ' to t now reaches.
+      (if (fboundp 'emacs-cc-print-1--native-princ)
+          (emacs-cc-print-1--native-princ s t)
+        (princ s t)))
     nil))
 (unless (fboundp 'discard-input) (defun discard-input () nil))
 (unless (fboundp 'open-termscript)
@@ -4004,19 +3262,6 @@ Non-positive durations return immediately.  Always return nil."
 
 ;;;; --- Custom metadata helpers (= preloaded in real Emacs) ---
 
-(unless (boundp 'customize-package-emacs-version-alist)
-  (defvar customize-package-emacs-version-alist nil
-    "Alist mapping package versions to Emacs versions.
-We use this for packages that keep :package-version metadata.
-
-Each entry looks like:
-
-  (PACKAGE (PVERSION . EVERSION)...)
-
-PACKAGE is a package symbol.  PVERSION and EVERSION are strings, where
-PVERSION identifies a package version and EVERSION is the first Emacs
-release that package version targets."))
-
 (unless (fboundp 'custom-add-option)
   (defun custom-add-option (symbol option)
     "Polyfill: add OPTION to SYMBOL's `custom-options' metadata."
@@ -4052,15 +3297,23 @@ release that package version targets."))
   (defmacro defcustom (symbol standard doc &rest args)
     "Standalone load-time fallback for Custom variable declarations."
     `(prog1
-         (custom-declare-variable ',symbol ,standard ,doc ,@args)
+         (custom-declare-variable ',symbol ',standard ,doc ,@args)
        (when (fboundp 'nelisp--defvaralias-resync)
          (nelisp--defvaralias-resync ',symbol)))))
 
 (unless (fboundp 'custom-declare-variable)
   (defun custom-declare-variable (symbol default doc &rest args)
-    "Standalone load-time fallback for evaluated Custom variables."
+    "Standalone load-time fallback for Custom variable declarations.
+DEFAULT is the standard-value expression, as in GNU custom.el: it is
+evaluated here.  Byte-compiled `defcustom' forms (GNU .elc) pass it
+quoted, such as (funcall #'(lambda () nil))."
+    ;; GNU custom.el declares every option special
+    ;; (`internal--define-uninitialized-variable'), so a lexical `let'
+    ;; of it reaches called functions.
+    (when (fboundp 'internal--define-uninitialized-variable)
+      (internal--define-uninitialized-variable symbol))
     (unless (boundp symbol)
-      (set symbol default))
+      (set symbol (eval default t)))
     (put symbol 'standard-value (list default))
     (put symbol 'variable-documentation doc)
     (put symbol 'custom-args args)
@@ -4364,25 +3617,8 @@ The POST-FILTER should also take a single argument, the value after
 being customized, and should return a value suitable for setting the
 given face attribute."))
 
-(unless (fboundp 'custom-face-attributes-get)
-  (defun custom-face-attributes-get (face frame)
-    "For FACE on FRAME, return an alternating list describing its attributes.
-The list has the form (KEYWORD VALUE KEYWORD VALUE...).
-Each keyword should be listed in `custom-face-attributes'.
-
-If FRAME is nil, use the global defaults for FACE."
-    (let ((attrs custom-face-attributes)
-	  plist)
-      (while attrs
-	(let* ((attribute (car (car attrs)))
-	       (value (face-attribute face attribute frame)))
-	  (setq attrs (cdr attrs))
-	  (unless (or (eq value 'unspecified)
-		      (and (null value) (memq attribute '(:inherit))))
-	    (setq plist (cons attribute (cons value plist))))))
-      plist)))
-
-(unless (fboundp 'custom-declare-group)
+(when (or (not (fboundp 'custom-declare-group))
+          (autoloadp (symbol-function 'custom-declare-group)))
   (defun custom-declare-group (symbol members doc &rest args)
     "Standalone load-time fallback for evaluated Custom groups."
     (put symbol 'custom-group members)
@@ -4402,18 +3638,6 @@ If FRAME is nil, use the global defaults for FACE."
 NeLisp currently targets POSIX paths, so no platform-specific rewriting
 is required."
     filename))
-
-(unless (fboundp 'string-to-list)
-  (defun string-to-list (string)
-    "Return a list of character codes in STRING."
-    (unless (stringp string)
-      (signal 'wrong-type-argument (list 'stringp string)))
-    (let ((i (1- (length string)))
-          chars)
-      (while (>= i 0)
-        (setq chars (cons (aref string i) chars))
-        (setq i (1- i)))
-      chars)))
 
 ;; Phase B5 globals — anvil-server.el / vendor cl-* reach for these as
 ;; `defcustom' defaults / load-path participants.  Empty defaults are
@@ -4695,7 +3919,12 @@ EOL is 0, 1, 2 or `detect'; DECODE selects the direction."
 
 (defun emacs-stub--decode-latin-1 (original &rest arguments)
   "Handle Latin-1 ARGUMENTS, preserving ORIGINAL for other coding systems."
-  (let ((eol (emacs-stub--latin-1-eol-type (nth 1 arguments))))
+  (let* ((coding (nth 1 arguments))
+         (base (and (memq coding '(utf-8 utf-8-unix utf-8-dos utf-8-mac))
+                    (get coding 'coding-system-base)))
+         (eol (unless (and (memq coding '(utf-8 utf-8-unix utf-8-dos utf-8-mac))
+                           (or (null base) (eq base coding)))
+                (emacs-stub--latin-1-eol-type coding))))
     (if (and eol (>= (length arguments) 2) (<= (length arguments) 3))
         (emacs-stub--latin-1-convert (car arguments) eol t)
       (apply original arguments))))
@@ -4765,36 +3994,30 @@ EOL is 0, 1, 2 or `detect'; DECODE selects the direction."
     "The native `fboundp' primitive, before the nil-input parity wrap below.")
   (defvar emacs-stub--native-macrop (symbol-function 'macrop)
     "The native `macrop' primitive, before the nil-input parity wrap below.")
-  (defvar emacs-stub--native-commandp (symbol-function 'commandp)
-    "The native `commandp' primitive, before the nil-input parity wrap below.")
   (defvar emacs-stub--native-indirect-function (symbol-function 'indirect-function)
     "The native `indirect-function' primitive, before the nil-input parity
 wrap below.")
 
   (when (and (functionp emacs-stub--native-fboundp)
              (functionp emacs-stub--native-macrop)
-             (functionp emacs-stub--native-commandp)
              (functionp emacs-stub--native-indirect-function))
 
-    (defun fboundp (symbol)
-      "Return non-nil if SYMBOL's function definition is not void.
+    ;; gnu562: each wrapper only where the native primitive still gets nil
+    ;; wrong.  A wrapper the native already matches costs an extra call on
+    ;; every use (`fboundp' was 4.6 us against 0.25 us for the native).
+    (when (condition-case nil (funcall emacs-stub--native-fboundp nil) (error t))
+      (defun fboundp (symbol)
+        "Return non-nil if SYMBOL's function definition is not void.
 Matches host Emacs for SYMBOL = nil (nil's function cell is void, so this
 is nil, not an error); delegates to the native primitive otherwise."
-      (if (null symbol) nil (funcall emacs-stub--native-fboundp symbol)))
+        (if (null symbol) nil (funcall emacs-stub--native-fboundp symbol))))
 
-    (defun macrop (object)
-      "Return non-nil if OBJECT is a macro.
+    (when (condition-case nil (funcall emacs-stub--native-macrop nil) (error t))
+      (defun macrop (object)
+        "Return non-nil if OBJECT is a macro.
 Matches host Emacs for OBJECT = nil (nil is not a macro); delegates to the
 native primitive otherwise."
-      (if (null object) nil (funcall emacs-stub--native-macrop object)))
-
-    (defun commandp (function &optional for-call-interactively)
-      "Return non-nil if FUNCTION is a command.
-Matches host Emacs for FUNCTION = nil (nil is not a command); delegates to
-the native primitive otherwise."
-      (if (null function)
-          nil
-        (funcall emacs-stub--native-commandp function for-call-interactively)))
+        (if (null object) nil (funcall emacs-stub--native-macrop object))))
 
     (defun indirect-function (object &optional noerror)
       "Return the function OBJECT ultimately refers to, following aliases.

@@ -1,0 +1,252 @@
+#+TITLE: GNU Emacs 31.1 terminal acceptance profile
+#+SUBTITLE: Linux PTY, tmux, and SSH
+#+VERSION: 1.3
+#+DATE: 2026-11-27
+
+* Reference and reuse
+
+Compare the stock NeLisp terminal session with GNU Emacs 31.1 =-Q -nw=
+on matched terminal profiles. Exercise =bin/nemacs -Q -nw= with the
+stock terminal dump selected by the ordinary launcher. Track the older
+=bin/nemacs-nw -Q= launcher as a separate startup variant. Use an
+isolated home, working directory and fixture files. The standard
+runtime image and the user's initialization have the same boundary as
+in the [[file:42-gnu-emacs-gui-acceptance.org][graphical inventory]]. Use the [[file:39-emacs-replacement-verification-checklist.org][replacement checklist]] for configured
+environment and package-specific gates.
+
+Retain the linked GUI case IDs and their fixtures when exercising shared
+behavior. Feed the corresponding terminal key sequences to the same
+commands. Compare point, mark, selected buffer/window, viewport, prompts,
+command order, file bytes and exit as appropriate. Where GUI positions
+are measured in pixels, compare the terminal's character cells and
+corresponding source offsets. When the reference terminal advertises a
+capability, compare its visible behavior. Otherwise record the reference
+fallback in the profile.
+
+The shared command loop, buffer/file semantics and redisplay row model
+provide the common assertions. Native screen pixels, desktop clipboard,
+GUI windows, toolbar and native IME keep their GUI criteria. Terminal
+attributes, key decoding, mouse reports and clipboard transport are
+exercised through the terminal profile below. A GUI, terminal or batch
+run supplies evidence for the entry point it actually used.
+
+* Shared cases and terminal observations
+
+Run the fixed T01–T04 smoke before running broader imported cases.
+The case references identify which assertions to bring across. Keep the
+same fixture bytes, logical operations and expected editor state, and
+add terminal observations where they affect the result.
+
+| GUI IDs | Terminal fixture and observation |
+|---------+----------------------------------|
+| A01–A08, A13 | Repeat flags, profile selection, first paint, startup file, public options and errors on a real PTY. Test the batch contract as a separate invocation. |
+| A09–A10, A12, A14, G08 | Test relocated packages, startup arguments and the shipped terminal client or session connection on their supported profiles. Recheck that the normal launcher can finish the file workflow. |
+| B04–B09, D11–D14, D17 | Check rows and columns after split/resize, selection and line allocation, per-window point/start, mode/header/tab lines and prompt rows. Check native-widget equivalents only where exposed by the terminal reference. |
+| C01–C04, C07–C14, C17–C18 | Compare cells, attributes and source positions for Unicode widths, visual motion, wrapping, gutters, truncation, horizontal/vertical scroll and decorated rows. Repeat from forced redraw. |
+| C05–C06, C15–C16, D01–D10, D16 | Preserve shared display-property and composition assertions. Compare terminal glyph/attribute fallback and public position/query results where supported by GNU on that profile. |
+| E01–E04, E11–E15, E19–E20 | Run shared keyboard, supported terminal mouse, built-in input method and event ordering cases. Use actual terminal sequences and check their configured fallbacks. |
+| F01–F16 | Reuse keyboard variants of open/edit/save, minibuffer, search, undo, recovery, navigation and shipped-mode fixtures. Use reference-equivalent terminal controls for dialogs and selection. |
+| G01–G03, G09 | Reuse exact text/encoding fixtures for applicable selection transport. Exercise the internal kill ring even when no external clipboard peer exists. Check optional transport in T12. |
+| G11, G13 | Reuse keyboard-only navigation and modified-buffer protection. Check terminal-device state for accessibility, suspend, disconnect and recovery. |
+| H01–H11, I01–I07 | Apply redraw, stress, startup and receipt rules to terminal events and profiles. Include the terminal command, variable and capability inventory in closure. |
+
+* Terminal cases
+
+L uses a direct Linux PTY. M uses a separate tmux server on Linux without
+loading a user configuration. R uses SSH with an allocated PTY and tmux
+in the remote session. Test the user's terminal multiplexer settings
+separately from the stock M profile. A local M run supplies its own scope
+and an SSH run has its own receipt. A native Windows console is an
+additional target that requires its own launcher, host and evidence.
+
+Status codes P, S, F, U and the dash have the same meanings as in the
+GUI inventory. Score L, M and R independently. Count only P as passing.
+Require the terminal case's input and output assertions for a pass.
+
+| ID | Terminal acceptance condition | L | M | R |
+|----+-------------------------------+---+---+---|
+| T01 | Standard headless =-Q -nw FILE= paints known fixture text, accepts input and quits cleanly via =C-x C-c=. | P | S | S |
+| T02 | Send actual Meta-x bytes for =end-of-buffer=. Compare the resulting insertion position and command ordering with GNU. | P | S | S |
+| T03 | Use =C-x C-f= to visit a second file. Edit with ASCII and UTF-8 keyboard input, save with =C-x C-s=, quit and compare complete file bytes. | S | P | P |
+| T04 | Repeat the stock file workflow in a path with spaces and confirm its bytes and displayed text on reopening in a fresh process. | P | S | S |
+| T05 | Compare advertised =TERM= capability handling for xterm, tmux/screen, 16- and 256-color modes, truecolor and limited terminals. Check cursor position, attributes and alternate-screen entry/exit for each profile. | U | U | U |
+| T06 | Resize the PTY through narrower, wider and smaller geometries while typing and scrolling. Check body rows, mode and echo lines, edit point and redraw after =C-l=. | U | U | U |
+| T07 | Decode arrows, Home/End, PageUp/Down, function keys, Meta, prefixes and modifier combinations supported by the terminal. Exercise a standalone Escape, split writes and cancellation. | U | U | U |
+| T08 | Receive direct UTF-8 and bracketed paste, including split multibyte sequences, combining characters and newlines. Verify exact insertion and distinguish paste from commands. | S | S | S |
+| T09 | Compare visual rows and forward/backward move boundaries for narrow/wide Unicode, bidi, tabs, long lines, horizontal scroll and hidden fringe markers. | S | U | U |
+| T10 | With terminal mouse mode enabled, check reported click, drag, wheel and selection in one and two panes. With it disabled, native terminal interaction follows the reference profile. | U | U | U |
+| T11 | Check tty mode, cursor, alternate screen and input restoration after normal exit, suspension/resume and startup failure. Exercise terminal hangup and another shell command where applicable. | S | S | S |
+| T12 | Check internal kill/yank and optional external clipboard transport such as OSC 52 or a tmux bridge under the same capability and policy. Compare the reference fallback when the peer is unavailable. | U | U | U |
+| T13 | Detach and reattach a private tmux client. Preserve point, buffer, size changes and dirty edits through reconnect, then save and exit. | — | U | U |
+| T14 | Start and reattach a real SSH-allocated PTY session. Check =TERM= and locale propagation, UTF-8, Meta handling, disconnection and subsequent save. | — | — | S |
+| T15 | Compare missing/invalid terminal and non-tty stdin behavior, =-nw= when a display is set, profile/option errors and batch exit/output. | U | U | U |
+| T16 | Compare terminal client/server, stock help, Dired, Org, shell, compilation, save/recovery and repeated short/long edit loops. Apply the relevant imported cases and shared replacement gates. | U | U | U |
+| T17 | Validate release artifacts on the supported terminal matrix. Record ready-for-input, input-to-redraw, idle/active resource use, usable long sessions and remaining unsupported terminal capabilities. | U | U | U |
+
+* Paired regression command
+
+Bake and start the stock terminal dump from the NeLisp root:
+
+#+begin_src sh
+ulimit -v 8388608
+make -f mk/emacs-lib.mk bake-terminal-runtime-dump
+bin/nemacs -Q -nw FILE
+#+end_src
+
+The build uses the standard bootstrap and full redisplay provider. It
+saves the heap before opening the terminal. The launcher finds the
+dump at =build/nemacs-terminal-runtime.dump= in its checkout. This
+default applies to an interactive TTY with the standalone reader.
+Explicit image and dump flags retain their meaning.
+
+From the NeLisp root, use the existing =tools/nemacs-pty-smoke.py=
+scenario. It covers real terminal editing keys, searching, replacing,
+kill/yank, undo, splits, scrolling, save and quit. It sends the same
+keys to both editors and compares their file bytes and cell grids.
+Set =EMACS= to the GNU Emacs 31.1 executable and =NELISP_BIN= to the
+candidate build. The scenario uses =TERM=vt100=, 80 columns by 24 rows
+and a test fixture that disables the menu bar.
+
+#+begin_src sh
+ulimit -v 8388608
+make build-nelisp-bootstrap
+bin/nemacs-nw --build-image
+python3 tools/nemacs-pty-smoke.py --group scenario \
+  --binary "$NELISP_BIN" --emacs "$EMACS" --output "$RECEIPT_DIR"
+#+end_src
+
+Keep the scenario's screen, status, saved bytes and verifier controls.
+Run T02 and UTF-8 keyboard insertion separately because their input
+sequences are outside the paired editing scenario. Run T13 and T14 in
+separate tmux and SSH environments.
+
+The shared launcher has its own stock terminal image recipe:
+
+#+begin_src sh
+ulimit -v 8388608
+make -f mk/emacs-lib.mk bake-interactive-runtime-image
+env -u NEMACS_RUNTIME_DUMP NEMACS_RUNTIME_IMAGE=auto bin/nemacs -Q -nw FILE
+#+end_src
+
+Run the shared-launcher variant with its interactive image. Pin its
+artifact explicitly with =NEMACS_INTERACTIVE_RUNTIME_IMAGE= when using
+a nondefault build directory. Record any inherited =NEMACS_RUNTIME_DUMP=
+override, which can select a different image.
+
+* Integrated terminal dump, 2026-11-27
+
+The standard launcher selects the terminal dump for =-Q -nw= with no
+image override. The aggregate checks record artifact identities in
+=xdisp-parity-evidence/tty-repair-2026-11-27/integrated-build/= and
+transcripts in the sibling =verify/= directory.
+
+| Target | Observed result | Receipt |
+|--------+-----------------+---------|
+| Direct PTY | File argument with spaces, =M-x end-of-buffer=, exact Japanese/accented/supplementary save, both exits and tty restoration pass. The reopened buffer serializes an extra space after each CJK character. | =verify/integrated-direct-pty-87m8o3ga/result.json= |
+| Private tmux | =C-x C-f=, =M-x=, Unicode save, kill/reopen/append, exit zero and tty restoration pass. | =verify/integrated-local-tmux-9xqhddd8/result.json= |
+| Loopback SSH with private remote tmux | The synchronized file visit, exact UTF-8 save, exit zero and remote tty restoration pass. The original image's separate kill-and-reopen flow failed at selecting the current buffer for =C-x k=. | =verify/integrated-T03-ssh-kl9kyu8k/result.json= and =verify/integrated-sync-ssh-9znlho8_/result.json= |
+| Explicit old dump | The same launcher respects the explicit dump. The historical image starts and exits, while its Unicode save and revisit checks fail. | =verify/integrated-explicit-old-image-tl97c3v3/result.json= |
+| Linux GUI smoke with the same shared sources | =Alt+x=, file edit, save and quit pass under Xvfb. | =integrated-build/gui-alt-x.out= |
+
+The stock dump preflight confirms the absence of raw terminal state
+and the three checked third-party packages. The focused hosted run has
+485 expected results of 486. The same =kill-emacs-helper-calls-exit=
+failure is present on the unchanged checkout.
+
+** Stock wide-character redraw follow-up
+
+The terminal painter advances by the number of cells occupied by a wide
+glyph when building an output segment. An explicit space or unoccupied
+cell still takes one column. The GUI's glyph matrix and its coordinate
+consumers follow the same existing layout path.
+
+The rebuilt default image passes the direct PTY file, append and
+fresh-process redraw checks in
+=verify/wide-stock-direct-b_cdc37l/result.json= (6/6).
+The default launcher also passes save and quit in private tmux
+(=verify/wide-stock-tmux-wb91v_c_/result.json=) and nested SSH to private
+remote tmux (=verify/wide-stock-ssh-31u8hbfy/result.json=), both at 4/4.
+See =wide-final-build/live-artifact.sha256= for input identities and
+=wide-final-build/gui.out= for the Linux XCB file workflow smoke.
+The focused renderer suite passes 145/145, and the same new regression
+fails against the original painter. The combined hosted run on the final
+sources has 486 expected results of 487, with the same baseline failure.
+The terminal release-slice receipt is
+=wide-final-build/check-receipt/summary.json=. The earlier image is
+preserved in =integrated-build/terminal-runtime-before-wide.dump=.
+
+** Stock buffer selection and close follow-up
+
+The terminal's =C-x k= uses the public buffer operations when the stock
+runtime has a live current buffer and the C-core provider has no current
+buffer name. Lookup uses the exact buffer name. Confirmation for a
+modified buffer uses the same terminal reader as the name prompt.
+
+| Target | Observed result | Receipt |
+|--------+-----------------+---------|
+| Private tmux | Empty RET closes the current buffer. An unknown name retains it. The result is checked against the live buffer list. | =verify/stock-kill-empty-kzcdyjcc/result.json= and =verify/stock-kill-unknown-2jz3h676/result.json= |
+| Private tmux modified file | Declining preserves the unsaved text and modified flag. Explicit confirmation closes the buffer without a second prompt. Both cases preserve the saved file bytes. | =verify/stock-kill-modified-decline-ds515g5d/result.json= and =verify/stock-kill-modified-accept-8oooytn1/result.json= |
+| Loopback SSH with private remote tmux | Exact basename with spaces closes the live buffer. The entire visit, UTF-8 save, close, reopen, append and quit scenario passes with remote tty restoration. | =verify/stock-kill-basename-3ypr3w1o/result.json= and =verify/stock-kill-ssh-full-rtyu1n87/result.json= |
+| Linux GUI smoke | =Alt+x=, open, edit, save, and quit pass using the same shared sources. | =kill-buffer/stock-gui.out= |
+
+The rebuilt stock image is identified in =kill-buffer/live-artifact.sha256=.
+The prior image remains available at
+=kill-buffer/terminal-runtime-before-kill.dump= for the negative control.
+The focused hosted run has 131 expected results of 133. The same two
+buffer-switch tests fail on the baseline, and the added buffer-provider
+test fails only with the previous source.
+
+** Stock terminal Unicode prompt follow-up
+
+The shared terminal line reader accepts Unicode scalars from the decoded
+event queue. Prompts using the minimal raw-stdin fallback retain the
+existing ASCII behavior. Control and modifier events stay out of the
+entered text.
+
+The ordinary stock launcher passes six checks each in
+=verify/stock-minibuffer-utf8-local-jp0hc0ew/result.json= and
+=verify/stock-minibuffer-utf8-ssh-_wutqqc3/result.json=. Both fixtures
+visit an existing spaced path with Japanese, an accent and an emoji,
+save exactly to that file, close it by its Unicode buffer name, and
+reopen it in a fresh process. The live buffer object proves removal and
+the directory check detects a truncated sibling. The old stock image
+created an ASCII sibling in =verify/jpath-stock-cenlkbs4/result.json=;
+the GNU reference passed in =verify/jpath-gnu-f9ezdd1c/result.json=.
+
+The rebuilt image also preserves a modified buffer on declined =C-x k=
+confirmation and passes the XCB open, edit, save and quit smoke.
+The 166 focused hosted tests pass. The new decoded Unicode test fails
+against the previous source. The current image identity is
+=utf8-minibuffer/live-artifact.sha256= and the previous stock image is
+=utf8-minibuffer/terminal-runtime-before-minibuffer-utf8.dump=.
+The combined verification receipt is
+=utf8-minibuffer/check-receipt/summary.json=.
+
+* Observed baseline, 2026-11-27
+
+Evidence paths below are relative to
+=xdisp-parity-evidence/terminal-acceptance-2026-11-27/= in the verification
+archive. All tests used the stock Linux executable from the GUI
+acceptance run.
+
+| Route | Observed result | Receipt |
+|-------+-----------------+---------|
+| Shared launcher with the stock batch and GUI test images | The base dump exits with =nemacs: TUI not available=. The GUI stock dump paints scratch, then stops at =terminal-take-sigcont= before editing. | =tmux/{identities,tmux-result,gui-dump-result}.json= |
+| Shared launcher with =NEMACS_RUNTIME_IMAGE=auto= and the baked interactive recipe | Starting from the repository root in private tmux exits 1 before reaching the key loop with =nemacs: TUI not available=. | =interactive-identity.sha256= and =tmux/{ready-result.json,ready-final.log}= |
+| Dedicated =bin/nemacs-nw= heap preparation | The C-core image build refuses stderr from loading the obsolete GNU =cl.elc= even when the build step exits zero. | =tty-image.err= |
+| Diagnostic cold dump with the =emacs-tui-event= provider restored | A direct PTY using =TERM=xterm-256color= paints a file opened from a path with spaces. Actual =M-x end-of-buffer=, ASCII insertion, save and quit produce exact bytes and exit zero. The separate UTF-8 input run drops non-ASCII bytes. | =diagnostic-identity.sha256= and =direct-keyboard/diagnostic-{ascii,utf8}/result.json= |
+| Diagnostic cold dump and GNU on private tmux servers | Both execute =M-x find-file= and quit with status zero. GNU saves the full Japanese, accented and supplementary text. The diagnostic NeLisp run saves the ASCII subset. | =tmux/{diagnostic-result,gnu-tmux-result}.json= |
+| Paired VT100 editing scenario | GNU completes the scenario and the comparator controls pass. The diagnostic NeLisp image paints the file, then fails the settled redraw check before completing the sequence. | =shared-pty/scenario.gnu.json= and =diagnostic-pty/scenario.json= |
+
+These diagnostic receipts preserve the initial failures for future
+negative controls. Native Windows console receipts remain unrun.
+
+* Receipts
+
+Record =TERM=, locale, PTY dimensions, tmux/SSH settings, reference and
+candidate runtime identities, launcher command, input sequence, exit,
+transcript or normalized screen cells, resulting bytes, and the first
+unequal assertion. Use a negative control for checks that might also pass
+without the tested operation. For pane text compare normalized cells so
+escape encoding may vary while visible state agrees. Save the raw
+terminal bytes too when testing the transport.

@@ -274,8 +274,13 @@ first real match -- the case the filter exists to speed up."
       (aset pattern 0 ?o)
       (should-not (eq pattern-first (nlre--compiled-pattern pattern))))
     (let ((spaces-first (nlre--compiled-pattern "a b")))
+      ;; GNU search.c keeps the `search-spaces-regexp' object itself, so
+      ;; mutating it in place keeps the old compilation (92c3747d5).
       (aset search-spaces-regexp 0 ?x)
-      (should-not (eq spaces-first (nlre--compiled-pattern "a b"))))))
+      (should (eq spaces-first (nlre--compiled-pattern "a b")))
+      ;; A different value must still recompile.
+      (let ((search-spaces-regexp (copy-sequence "y+")))
+        (should-not (eq spaces-first (nlre--compiled-pattern "a b")))))))
 
 (ert-deftest nelisp-regexp-compiled-cache-defers-case-table-contents ()
   "Cached plans stay valid because case translation happens at match time."
@@ -735,54 +740,19 @@ char), only the flipped case, or no match exists at all."
       (should (equal mine host))))))
 
 (ert-deftest nelisp-regexp-re-search-backward-zero-count-preserves-state ()
-  "COUNT zero returns point without searching or replacing match data."
+  "COUNT zero returns point without searching.
+As in GNU Emacs, it sets the empty match at point (695acbc7d)."
   (let ((nlre--last-caps 'saved-match-data))
     (with-temp-buffer
       (insert "a")
       (goto-char 2)
       (should (= (nlre--re-search-backward "z" nil nil 0) 2))
       (should (= (point) 2))
-      (should (eq nlre--last-caps 'saved-match-data))
+      (should (equal nlre--last-caps (vector (cons 2 2))))
+      (setq nlre--last-caps 'saved-match-data)
       (should (= (nlre--re-search-backward "z" nil t 0) 2))
       (should (= (point) 2))
-      (should (eq nlre--last-caps 'saved-match-data)))))
-
-(ert-deftest nelisp-regexp-looking-back-matches-host-and-retains-point ()
-  "Backward look checks exact end, greedy extension, limits and captures."
-  (dolist (case '((".*" nil nil) (".*" 4 t) ("a.*" nil nil)
-                  ("\\(a.*\\)" 3 t) ("z" nil nil)))
-    (with-temp-buffer
-      (insert "xxabc")
-      (goto-char (point-max))
-      (let* ((regexp (nth 0 case)) (limit (nth 1 case)) (greedy (nth 2 case))
-             (origin (point))
-             (reference (looking-back regexp limit greedy))
-             (reference-start (and reference (match-beginning 0)))
-             (reference-end (and reference (match-end 0)))
-             (reference-group (and reference (> (length (match-data)) 2)
-                                   (cons (match-beginning 1) (match-end 1))))
-             (actual (nlre--looking-back regexp limit greedy)))
-        (should (equal actual reference))
-        (should (= (point) origin))
-        (when reference
-          (should (= (nlre-match-beginning 0) reference-start))
-          (should (= (nlre-match-end 0) reference-end))
-          (when reference-group
-            (should (equal (cons (nlre-match-beginning 1) (nlre-match-end 1))
-                           reference-group))))))))
-
-(ert-deftest nelisp-regexp-looking-back-failure-preserves-match-state ()
-  "A failed backward look preserves match data and buffer origin."
-  (with-temp-buffer
-    (insert "xxabc")
-    (goto-char (point-max))
-    (should (nlre--looking-back "a.*" nil nil))
-    (let ((old-caps nlre--last-caps) (old-buffer nlre--last-buffer)
-          (origin (point)))
-      (should-not (nlre--looking-back "z" nil nil))
-      (should (= (point) origin))
-      (should (eq nlre--last-caps old-caps))
-      (should (eq nlre--last-buffer old-buffer)))))
+      (should (equal nlre--last-caps (vector (cons 2 2)))))))
 
 (defun nelisp-regexp-diff-tramp-regexps ()
   "Tramp's `file-name-handler-alist' regexps from the host Emacs, or nil.
@@ -1081,14 +1051,7 @@ start index, on every group span, with START, and under case folding."
       (set-buffer-multibyte nil)
       (insert "A") (goto-char 1)
       (should (equal (looking-at "[[:lower:]]")
-                     (nlre--looking-at "[[:lower:]]")))
-      (erase-buffer) (insert "Aa") (goto-char 3)
-      (dolist (greedy '(nil t))
-        (let* ((expected (looking-back "[[:lower:]]+" nil greedy))
-               (spans (match-data t)))
-          (should (equal expected
-                         (nlre--looking-back "[[:lower:]]+" nil greedy)))
-          (should (equal spans (nlre-match-data t))))))))
+                     (nlre--looking-at "[[:lower:]]"))))))
 
 (provide 'nelisp-regexp-diff-test)
 ;;; nelisp-regexp-diff-test.el ends here

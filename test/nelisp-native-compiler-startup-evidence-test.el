@@ -86,7 +86,7 @@
     (while work
       (let* ((item (pop work)) (object (car item)) (depth (cdr item)))
         (setq nodes (+ nodes 1))
-        (unless (and (<= nodes 98304) (<= depth 64))
+        (unless (and (<= nodes 118784) (<= depth 64))
           (error "Root evidence node/depth bound exceeded"))
         (cond
          ((consp object)
@@ -126,7 +126,9 @@
 (ert-deftest nelisp-native-compiler-startup-evidence-serializer-refusals ()
   (nelisp-native-compiler-startup-evidence-test--serializers)
   (let* ((shared (list 'x)) (cycle (list 'x))
-         (deep 'leaf) (long (make-list 49152 nil)))
+         ;; ce9646371 raised the node bound from 98304 to 118784.  A list of
+         ;; N nils is 2N+1 nodes, so 59392 is the first length over it.
+         (deep 'leaf) (long (make-list 59392 nil)))
     (setcdr cycle cycle)
     (dotimes (_ 65) (setq deep (list deep)))
     (dolist (value (list (list shared shared) cycle deep long
@@ -134,8 +136,8 @@
                          (make-list 257 (make-string 4096 ?x)) [1] 1.5))
       (should (equal (should-error (nelisp-serializer-test-original value))
                      (should-error (nelisp-serializer-test-fast value)))))
-  (should (equal (nelisp-serializer-test-original (make-list 49151 nil))
-                 (nelisp-serializer-test-fast (make-list 49151 nil))))))
+  (should (equal (nelisp-serializer-test-original (make-list 59391 nil))
+                 (nelisp-serializer-test-fast (make-list 59391 nil))))))
 
 (defvar nelisp-serializer-test-ascii-calls 0)
 

@@ -77,16 +77,6 @@ return nil."
     "Join all STRINGS using SEPARATOR (default empty string)."
     (mapconcat #'identity strings (or separator ""))))
 
-(unless (fboundp 'member-ignore-case)
-  (defun member-ignore-case (elt list)
-    "Like `member', but case-insensitive on string elements.
-Non-string elements in LIST are ignored, matching `subr.el'."
-    (while (and list
-                (not (and (stringp (car list))
-                          (string-equal-ignore-case elt (car list)))))
-      (setq list (cdr list)))
-    list))
-
 (unless (fboundp 'md5)
   (defun md5 (object &optional start end coding-system noerror)
     "Return the MD5 digest of OBJECT, a string or buffer.
@@ -231,69 +221,35 @@ UID may be a numeric user ID or a login name.  Unknown users return nil."
 		(replace-regexp-in-string "&" capitalized (or name "") t t))
             (and (null uid) "unknown")))))))
 
+(defun emacs-subr-extras-initialize-user-identity ()
+  "Initialize the current user and mail identity from the running process."
+  ;; Write the dynamic bindings without adding file-wide lexical
+  ;; declarations to the concatenated bootstrap source.
+  (let ((uid (user-uid)))
+    (set 'user-login-name
+         (or (getenv "LOGNAME") (getenv "USER")
+             (condition-case nil (user-login-name uid) (file-error nil))
+             "unknown"))
+    (set 'user-full-name
+         (or (getenv "NAME")
+             (condition-case nil (user-full-name uid) (file-error nil))
+             "unknown"))
+    (set 'user-mail-address
+         (or (getenv "EMAIL")
+             (concat (symbol-value 'user-login-name) "@"
+                     (or (and (boundp 'mail-host-address)
+                              (symbol-value 'mail-host-address))
+                         (system-name)))))))
+
 ;; ---- length comparison primitives (Emacs 29+ C builtins) ----
 ;; Vendor packages (and modern subr-x users) call `length<' / `length=' /
 ;; `length>' pervasively.  For lists these walk at most LENGTH cells instead
 ;; of computing the full length, so they stay correct on long lists; arrays
 ;; fall back to `length'.
 
-(unless (fboundp 'length=)
-  (defun length= (sequence length)
-    "Return non-nil if SEQUENCE has exactly LENGTH elements."
-    (if (listp sequence)
-        (let ((n length))
-          (while (and (consp sequence) (> n 0))
-            (setq sequence (cdr sequence) n (1- n)))
-          (and (= n 0) (null sequence)))
-      (= (length sequence) length))))
-
-(unless (fboundp 'length<)
-  (defun length< (sequence length)
-    "Return non-nil if SEQUENCE is shorter than LENGTH."
-    (if (listp sequence)
-        (let ((n length))
-          (while (and (consp sequence) (> n 0))
-            (setq sequence (cdr sequence) n (1- n)))
-          (and (null sequence) (> n 0)))
-      (< (length sequence) length))))
-
-(unless (fboundp 'length>)
-  (defun length> (sequence length)
-    "Return non-nil if SEQUENCE is longer than LENGTH."
-    (if (listp sequence)
-        (let ((n length))
-          (while (and (consp sequence) (> n 0))
-            (setq sequence (cdr sequence) n (1- n)))
-          (consp sequence))
-      (> (length sequence) length))))
-
 ;; ---- value< : standard value order (Emacs 30 C builtin) ----
 ;; A total-ish order over like-typed values; `sort' and friends rely on it.
 ;; Covers numbers, strings, symbols, and conses/arrays lexicographically.
-
-(unless (fboundp 'value<)
-  (defun value< (a b)
-    "Return non-nil if A precedes B in standard value order.
-A and B should be of the same kind: numbers, strings, symbols, lists, or
-arrays (compared lexicographically)."
-    (cond
-     ((and (numberp a) (numberp b)) (< a b))
-     ((and (stringp a) (stringp b)) (string< a b))
-     ((and (symbolp a) (symbolp b)) (string< (symbol-name a) (symbol-name b)))
-     ((and (consp a) (consp b))
-      (cond ((value< (car a) (car b)) t)
-            ((value< (car b) (car a)) nil)
-            (t (value< (cdr a) (cdr b)))))
-     ((and (null a) (consp b)) t)
-     ((and (consp a) (null b)) nil)
-     ((and (arrayp a) (arrayp b))
-      (let ((la (length a)) (lb (length b)) (i 0) (res 'equal))
-        (while (and (eq res 'equal) (< i la) (< i lb))
-          (cond ((value< (aref a i) (aref b i)) (setq res t))
-                ((value< (aref b i) (aref a i)) (setq res nil))
-                (t (setq i (1+ i)))))
-        (if (eq res 'equal) (< la lb) res)))
-     (t (error "value<: unsupported or mismatched types: %S %S" a b)))))
 
 ;; ---- four-level caaaar..cddddr (cadddr is NeLisp builtin) ----
 
@@ -365,41 +321,89 @@ not supported in this minimal port)."))
   (defalias 'when-let 'when-let*
     "Compatibility alias for `when-let*'."))
 
-;; ---- derived mode parent cache helpers ----
-;;
-;; Runtime mode inheritance metadata is cached; when additional parents are
-;; injected we need to clear cached parent lists and recurse through followers.
-
-(unless (fboundp 'derived-mode--flush)
-  (defun derived-mode--flush (mode)
-    "Flush the cached parent list of MODE and its followers."
-    (put mode 'derived-mode--all-parents nil)
-    (let ((followers (get mode 'derived-mode--followers)))
-      (when followers
-        (put mode 'derived-mode--followers nil)
-        (mapc #'derived-mode--flush followers)))))
-
-(unless (fboundp 'derived-mode-add-parents)
-  (defun derived-mode-add-parents (mode extra-parents)
-    "Add EXTRA-PARENTS (list of symbols) to the parents of MODE."
-    (put mode 'derived-mode-extra-parents extra-parents)
-    (derived-mode--flush mode)))
-
 ;; ---- interactive-context primitives ----
 ;;
-;; Standalone NeLisp has no Emacs UI, so `called-interactively-p'
-;; always returns nil — every call is a programmatic call.  This
-;; matches the safe behaviour for batch-mode Emacs.
+;; GNU subr.el defines this hook; nadvice.el adds to it.  Define it here so
+;; it is special like in GNU (a later `add-hook' would only set a value).
+(defvar called-interactively-p-functions nil
+  "Special hook called to skip special frames in `called-interactively-p'.")
 
+;; Verbatim from GNU 31.1 subr.el, on top of `backtrace-frame'.
 (unless (fboundp 'called-interactively-p)
-  (defun called-interactively-p (&optional _kind)
-    "Return non-nil when the calling command was invoked interactively.
-Reads the interactive-call flag set by `call-interactively' /
-`funcall-interactively' (Doc 06 A5); see
-`emacs-command-loop--called-interactively' for the approximation's limits.
-KIND is accepted for API parity but not distinguished."
-    (and (boundp 'emacs-command-loop--called-interactively)
-         emacs-command-loop--called-interactively)))
+(defun called-interactively-p (&optional kind)
+  "Return t if the containing function was called by `call-interactively'.
+If KIND is `interactive', then return t only if the call was made
+interactively by the user, i.e. not in `noninteractive' mode nor
+when `executing-kbd-macro'.
+If KIND is `any', on the other hand, it will return t for any kind of
+interactive call, including being called as the binding of a key or
+from a keyboard macro, even in `noninteractive' mode.
+
+This function is very brittle, it may fail to return the intended result when
+the code is debugged, advised, or instrumented in some form.  Some macros and
+special forms (such as `condition-case') may also sometimes wrap their bodies
+in a `lambda', so any call to `called-interactively-p' from those bodies will
+indicate whether that lambda (rather than the surrounding function) was called
+interactively.
+
+Instead of using this function, it is cleaner and more reliable to give your
+function an extra optional argument whose `interactive' spec specifies
+non-nil unconditionally (\"p\" is a good way to do this), or via
+\(not (or executing-kbd-macro noninteractive)).
+
+The only known proper use of `interactive' for KIND is in deciding
+whether to display a helpful message, or how to display it.  If you're
+thinking of using it for any other purpose, it is quite likely that
+you're making a mistake.  Think: what do you want to do when the
+command is called from a keyboard macro?"
+  (declare (advertised-calling-convention (kind) "23.1"))
+  (when (not (and (eq kind 'interactive)
+                  (or executing-kbd-macro noninteractive)))
+    (let* ((i 1) ;; 0 is the called-interactively-p frame.
+           frame nextframe
+           (get-next-frame
+            (lambda ()
+              (setq frame nextframe)
+              (setq nextframe (backtrace-frame i 'called-interactively-p))
+              ;; (message "Frame %d = %S" i nextframe)
+              (setq i (1+ i)))))
+      (funcall get-next-frame) ;; Get the first frame.
+      (while
+          ;; FIXME: The edebug and advice handling should be made modular and
+          ;; provided directly by edebug.el and nadvice.el.
+          (progn
+            ;; frame    =(backtrace-frame i-2)
+            ;; nextframe=(backtrace-frame i-1)
+            (funcall get-next-frame)
+            ;; `pcase' would be a fairly good fit here, but it sometimes moves
+            ;; branches within local functions, which then messes up the
+            ;; `backtrace-frame' data we get,
+            (or
+             ;; Skip special forms (from non-compiled code).
+             (and frame (null (car frame)))
+             ;; Skip also `interactive-p' (because we don't want to know if
+             ;; interactive-p was called interactively but if its caller was).
+             (eq (nth 1 frame) 'interactive-p)
+             ;; Skip package-specific stack-frames.
+             (let ((skip (run-hook-with-args-until-success
+                          'called-interactively-p-functions
+                          i frame nextframe)))
+               (pcase skip
+                 ('nil nil)
+                 (0 t)
+                 (_ (setq i (+ i skip -1)) (funcall get-next-frame)))))))
+      ;; Now `frame' should be "the function from which we were called".
+      (pcase (cons frame nextframe)
+        ;; No subr calls `interactive-p', so we can rule that out.
+        (`((,_ ,(pred (lambda (f) (subr-primitive-p (indirect-function f)))) . ,_) . ,_) nil)
+        ;; In case #<subr funcall-interactively> without going through the
+        ;; `funcall-interactively' symbol (bug#3984).
+        (`(,_ . (t ,(pred (lambda (f)
+                            (eq internal--funcall-interactively
+                                (indirect-function f))))
+                   . ,_))
+         t)))))
+)
 
 (unless (fboundp 'apply-partially)
   (defun apply-partially (fun &rest args)
@@ -416,42 +420,6 @@ KIND is accepted for API parity but not distinguished."
   (defun ignore (&rest _ignored)
     "Do nothing and return nil — for use as a callback that disregards args."
     nil))
-
-;; ---- subr.el property-helper primitives ----
-;;
-;; Vendor `cl-macs.el' uses `define-symbol-prop' to attach metadata
-;; (= cl-deftype, cl-typep, compiler-macro etc.) to symbols.  Minimal
-;; port matches host Emacs `put' semantics; the current-load-list
-;; bookkeeping that real `define-symbol-prop' performs is irrelevant
-;; on standalone (= unload-feature is not used).
-
-;; Unconditional, NOT `unless fboundp': NeLisp core's own automatic default
-;; bootstrap (loaded from `$NELISP_HOME's `vendor/staged-emacs-lisp/subr.el'
-;; before any of this library's own files run) already provides a REAL
-;; `define-symbol-prop' with `current-load-list' push/assq bookkeeping, so
-;; the `unless fboundp' guard this used to have never installed this
-;; simpler version at all.  That bookkeeping does not survive
-;; `exec-runtime-image''s cold replay faithfully (S5.4): `current-load-list'
-;; ends up holding the bare symbol `define-symbol-props' instead of a
-;; list, so a later `cl-define-compiler-macro' call's `(assq
-;; 'define-symbol-props current-load-list)' aborts with
-;; `wrong-type-argument'.  Reproduces with zero magit content -- generic
-;; `cl-macs.el''s own top-level self-application
-;; `(cl-define-compiler-macro cl--block-wrapper ...)' is enough; see
-;; ~/.cache/tmp/nel-lib-s54c/repro/.  The same crash does NOT happen under
-;; `dump-runtime-image'/`extend-runtime-image''s forward execution of the
-;; identical content, only under `exec-runtime-image' replay -- a core
-;; replay-fidelity gap this library cannot fix directly.  Since
-;; `unload-feature' is never used on this headless standalone runtime, the
-;; bookkeeping this skips is genuinely unneeded here (not merely a
-;; workaround), so unconditionally overriding core's real-but-broken-under-
-;; replay version with this simpler, replay-safe one is the correct fix.
-(when (fboundp 'nl-ffi-call)
-  (defun define-symbol-prop (symbol prop val)
-    "Define the property PROP of SYMBOL to be VAL.
-Minimal subr.el port — matches host Emacs `put' behaviour but
-skips the `current-load-list' bookkeeping (= unused on standalone)."
-    (put symbol prop val)))
 
 ;; ---- byte-compile-only metadata declarations ----
 ;;
@@ -634,68 +602,74 @@ Per-type totals are not exposed by the standalone runtime:
     (require 'emacs-cc-treesit-1)
     (emacs-cc-treesit-available-p)))
 
-(unless (fboundp 'treesit-font-lock-rules)
-  (defun treesit-font-lock-rules (&rest query-specs)
-    "Return a value suitable for `treesit-font-lock-settings'.
-QUERY-SPECS is a series of QUERY-SPECs; each QUERY is preceded by pairs of
-:KEYWORD VALUE (notably :language and :feature).  See the stock docstring."
-    ;; This is usually called inside a `defvar', which runs regardless of
-    ;; whether tree-sitter is enabled, so we guard on availability.
-    (when (treesit-available-p)
-      (let (current-language current-override
-			     current-feature
-			     default-language
-			     (result nil))
-        (while query-specs
-          (let ((token (pop query-specs)))
-            (pcase token
-              (:default-language
-               (let ((lang (pop query-specs)))
-                 (when (or (not (symbolp lang)) (null lang))
-                   (signal 'treesit-font-lock-error
-                           `("Value of :default-language should be a symbol"
-                             ,lang)))
-                 (setq default-language lang)))
-              (:language
-               (let ((lang (pop query-specs)))
-                 (when (or (not (symbolp lang)) (null lang))
-                   (signal 'treesit-font-lock-error
-                           `("Value of :language should be a symbol" ,lang)))
-                 (setq current-language lang)))
-              (:override
-               (let ((flag (pop query-specs)))
-                 (when (not (memq flag '(t nil append prepend keep)))
-                   (signal 'treesit-font-lock-error
-                           `("Value of :override should be one of t, nil, append, prepend, keep"
-                             ,flag))
-                   (signal 'wrong-type-argument
-                           `((or t nil append prepend keep) ,flag)))
-                 (setq current-override flag)))
-              (:feature
-               (let ((var (pop query-specs)))
-                 (when (or (not (symbolp var)) (memq var '(t nil)))
-                   (signal 'treesit-font-lock-error
-                           `("Value of :feature should be a symbol" ,var)))
-                 (setq current-feature var)))
-              ((pred treesit-query-p)
-               (let ((lang (or default-language current-language)))
-                 (when (null lang)
-                   (signal 'treesit-font-lock-error
-                           `("Language unspecified, use :language keyword or :default-language to specify a language for this query" ,token)))
-                 (when (null current-feature)
-                   (signal 'treesit-font-lock-error
-                           `("Feature unspecified, use :feature keyword to specify the feature name for this query" ,token)))
-                 (if (treesit-compiled-query-p token)
-                     (push `(,lang token) result)
-                   (push `(,(treesit-query-compile lang token)
-                           t
-                           ,current-feature
-                           ,current-override)
-                         result))
-                 (setq current-language nil
-                       current-override nil
-                       current-feature nil)))
-              (_ (signal 'treesit-font-lock-error
-                         `("Unexpected value" ,token))))))
-        (nreverse result)))))
+;; GNU subr.el macros that GNU simple.el's `filter-buffer-substring'
+;; (hence `kill-region' and every kill command) expands at call time.  Text is
+;; GNU Emacs 31.1 subr.el, verbatim, defined only when absent.
+(unless (fboundp 'subr--with-wrapper-hook-no-warnings)
+(defmacro with-wrapper-hook (hook args &rest body)
+  "Run BODY, using wrapper functions from HOOK with additional ARGS.
+HOOK is an abnormal hook.  Each hook function in HOOK \"wraps\"
+around the preceding ones, like a set of nested `around' advices.
+
+Each hook function should accept an argument list consisting of a
+function FUN, followed by the additional arguments in ARGS.
+
+The first hook function in HOOK is passed a FUN that, if it is called
+with arguments ARGS, performs BODY (i.e., the default operation).
+The FUN passed to each successive hook function is defined based
+on the preceding hook functions; if called with arguments ARGS,
+it does what the `with-wrapper-hook' call would do if the
+preceding hook functions were the only ones present in HOOK.
+
+Each hook function may call its FUN argument as many times as it wishes,
+including never.  In that case, such a hook function acts to replace
+the default definition altogether, and any preceding hook functions.
+Of course, a subsequent hook function may do the same thing.
+
+Each hook function definition is used to construct the FUN passed
+to the next hook function, if any.  The last (or \"outermost\")
+FUN is then called once."
+  (declare (indent 2) (debug (form sexp body))
+           (obsolete "use a <foo>-function variable modified by `add-function'."
+                     "24.4"))
+  `(subr--with-wrapper-hook-no-warnings ,hook ,args ,@body))
+
+(defmacro subr--with-wrapper-hook-no-warnings (hook args &rest body)
+  "Like (with-wrapper-hook HOOK ARGS BODY), but without warnings."
+  (declare (debug (form sexp def-body)))
+  ;; We need those two gensyms because CL's lexical scoping is not available
+  ;; for function arguments :-(
+  (let ((funs (make-symbol "funs"))
+        (global (make-symbol "global"))
+        (argssym (make-symbol "args"))
+        (runrestofhook (make-symbol "runrestofhook")))
+    ;; Since the hook is a wrapper, the loop has to be done via
+    ;; recursion: a given hook function will call its parameter in order to
+    ;; continue looping.
+    `(letrec ((,runrestofhook
+               (lambda (,funs ,global ,argssym)
+                 ;; `funs' holds the functions left on the hook and `global'
+                 ;; holds the functions left on the global part of the hook
+                 ;; (in case the hook is local).
+                 (if (consp ,funs)
+                     (if (eq t (car ,funs))
+                         (funcall ,runrestofhook
+                                  (append ,global (cdr ,funs)) nil ,argssym)
+                       (apply (car ,funs)
+                              (apply-partially
+                               (lambda (,funs ,global &rest ,argssym)
+                                 (funcall ,runrestofhook ,funs ,global ,argssym))
+                               (cdr ,funs) ,global)
+                              ,argssym))
+                   ;; Once there are no more functions on the hook, run
+                   ;; the original body.
+                   (apply (lambda ,args ,@body) ,argssym)))))
+       (funcall ,runrestofhook ,hook
+                ;; The global part of the hook, if any.
+                ,(if (symbolp hook)
+                     `(if (local-variable-p ',hook)
+                          (default-value ',hook)))
+                (list ,@args)))))
+)
+
 ;;; emacs-subr-extras.el ends here

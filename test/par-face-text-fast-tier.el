@@ -1,0 +1,32 @@
+;;; -*- lexical-binding: t; -*-
+;; Exercise the same public definition on plain strings and managed buffers.
+(dolist (old '(absent nil bold (bold italic) (:weight bold)))
+ (dolist (face '(nil bold italic (:slant italic)))
+  (dolist (append '(nil t))
+   (let ((s (copy-sequence "abcdef")))
+    (unless (eq old 'absent) (put-text-property 1 5 'face old s))
+    (add-face-text-property 1 3 face append s)
+    (add-face-text-property 3 5 face append s)
+    (prin1 (list old face append
+                 (mapcar (lambda (i) (get-text-property i 'face s)) '(0 1 2 3 4 5))
+                 (next-property-change 1 s 6)))
+    (terpri)))))
+(dolist (append '(nil t))
+ (with-temp-buffer
+  (insert "abcdef")
+  (put-text-property 2 5 'face '(bold italic))
+  (narrow-to-region 2 6)
+  (buffer-enable-undo)
+  (setq buffer-undo-list nil)
+  (let (events)
+   (add-hook 'before-change-functions (lambda (&rest a) (push (cons 'before a) events)) nil t)
+   (add-hook 'after-change-functions (lambda (&rest a) (push (cons 'after a) events)) nil t)
+   (add-face-text-property 2 4 'underline append (current-buffer))
+   (prin1 (list append (nreverse events) buffer-undo-list
+                (mapcar (lambda (i) (get-text-property i 'face)) '(2 3 4 5))))
+   (terpri))))
+(dolist (props '(nil (face nil) (face bold other 7)))
+ (let ((s (copy-sequence "abcd")))
+  (prin1 (list props (add-text-properties 1 3 props s)
+               (mapcar (lambda (i) (text-properties-at i s)) '(0 1 2 3))))
+  (terpri)))

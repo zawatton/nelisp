@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # nelisp-async-tty-smoke.sh -- end-to-end check that the async TTY input layer
 # delivers real stdin bytes to the event-loop actor.
 #

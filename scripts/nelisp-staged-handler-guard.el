@@ -90,6 +90,19 @@
      ((eq head 'nelisp-vendor-source-forms)
       (and (listp (cadr arg)) (cadr arg))))))
 
+;; A list of names may be a top-level `defconst'; other variables stay
+;; unresolved.
+(defun nelisp-staged-handler-guard--resolve (form constants)
+  "Return extraction FORM with a names variable replaced from CONSTANTS."
+  (let* ((arg (nth 2 form))
+         (constant (and arg (symbolp arg) (assq arg constants))))
+    (if constant (list (car form) (nth 1 form) (cdr constant)) form)))
+
+(defconst nelisp-staged-handler-guard--sections
+  '((nelisp-standalone--vendor-mode-hook-section
+     "vendor/staged-emacs-lisp/subr.el" run-mode-hooks delay-mode-hooks))
+  "Build helpers that stage one section of a file: (HELPER FILE . NAMES).")
+
 (defun nelisp-staged-handler-guard-sites (root)
   "Return (SITES . UNRESOLVED) for the extraction calls in ROOT's build script.
 SITES is a list of (RELATIVE-FILE . NAMES), NAMES a list of symbols or :whole.
@@ -97,8 +110,11 @@ UNRESOLVED lists (OWNER . FORM) for calls whose arguments are not literal.
 The helpers that wrap the extractors (names starting with
 `nelisp-standalone--vendor-') pass their arguments on and are not sites."
   (let ((script (expand-file-name "scripts/nelisp-standalone-build.el" root))
-        (sites nil) (unresolved nil) (max-lisp-eval-depth 20000))
+        (sites nil) (unresolved nil) (constants nil) (max-lisp-eval-depth 20000))
     (unless (file-readable-p script) (error "No build script at %s" script))
+    (dolist (top (nelisp-staged-handler-guard--read-forms script))
+      (when (and (eq (car-safe top) 'defconst) (eq (car-safe (nth 2 top)) 'quote))
+        (push (cons (nth 1 top) (nth 2 top)) constants)))
     (dolist (top (nelisp-staged-handler-guard--read-forms script))
       (let ((owner (if (and (memq (car-safe top) '(defun defmacro))
                             (symbolp (nth 1 top)))
@@ -107,11 +123,14 @@ The helpers that wrap the extractors (names starting with
         (while stack
           (let ((form (pop stack)))
             (when (consp form)
+              (let ((section (assq (car form) nelisp-staged-handler-guard--sections)))
+                (when section (push (cdr section) sites)))
               (when (memq (car form) nelisp-staged-handler-guard--extractors)
-                (let ((names (nelisp-staged-handler-guard--literal-names form)))
+                (let* ((call (nelisp-staged-handler-guard--resolve form constants))
+                       (names (nelisp-staged-handler-guard--literal-names call)))
                   (cond
                    ((and names (not (eq names 'unresolved)))
-                    (push (cons (nth 1 form) names) sites))
+                    (push (cons (nth 1 call) names) sites))
                    ((not (string-prefix-p "nelisp-standalone--vendor-" owner))
                     (push (cons owner form) unresolved)))))
               (let ((rest form))

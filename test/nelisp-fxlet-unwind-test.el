@@ -15,7 +15,22 @@
           (error "Missing generated helper: %s" name))
       (eval `(lambda ,(nth 2 definition)
              (cl-macrolet ((seq (&rest forms) (cons 'progn forms)))
-               ,@(cdddr definition))) t))))
+               ,@(fxlet-test--host-arm (cdddr definition)))) t))))
+
+;; Kernel truth is "non-zero" and kernel comparisons yield 0 or 1.  Adapt the
+;; two places where an extracted arm would otherwise read a host 0 as true.
+(defun fxlet-test--truth (value)
+  (and value (not (eql value 0))))
+
+(defun fxlet-test--host-arm (node)
+  (cond
+   ((not (consp node)) node)
+   ((and (memq (car node) '(if while)) (eq (car-safe (cadr node)) 'if))
+    `(,(car node) (fxlet-test--truth ,(fxlet-test--host-arm (cadr node)))
+         ,@(mapcar #'fxlet-test--host-arm (cddr node))))
+   ((equal node '(boxed (< index 0))) '(boxed (if (< index 0) 1 0)))
+   (t (cons (fxlet-test--host-arm (car node))
+            (fxlet-test--host-arm (cdr node))))))
 
 (defmacro fxlet-test--with-events (&rest body)
   `(let ((memory (make-hash-table :test #'eql)) (cells (make-hash-table :test #'eql))
@@ -45,6 +60,9 @@
                ((symbol-function 'wf_bytecode_w_lean_store) (fxlet-test--generated 'wf_bytecode_w_lean_store))
                ((symbol-function 'wf_bytecode_w_aux_spill) (fxlet-test--generated 'wf_bytecode_w_aux_spill))
                ((symbol-function 'wf_bytecode_unwind_push) (fxlet-test--generated 'wf_bytecode_unwind_push))
+               ((symbol-function 'wf_bytecode_cleanup_kind_p)
+                (let ((kind-p (fxlet-test--generated 'wf_bytecode_cleanup_kind_p)))
+                  (lambda (word) (if (funcall kind-p word) 1 0))))
                ((symbol-function 'm5_fx_general_event) (fxlet-test--generated 'm5_fx_general_event t))
                ((symbol-function 'm5_fx_pop_event) (fxlet-test--generated 'm5_fx_pop_event t))
                ((symbol-function 'm5_fx_unbind) (fxlet-test--generated 'm5_fx_unbind)))
@@ -55,15 +73,18 @@
    (let* ((definition (cl-find 'm5_fx_run_body nelisp-standalone--applyfn-m5-helpers :key #'cadr))
           (branch (cl-labels ((find-arm (node)
                                (when (consp node)
-                                 (if (equal (car-safe (cdr node)) '(= op 20))
+                                 (if (equal (car-safe (cdr node))
+                                            ;; VARBIND shares its arm with
+                                            ;; ops 32 and 36.
+                                            '(if (= op 20) 1 (if (= op 32) 1 (= op 36))))
                                      (nth 2 node)
                                    (or (find-arm (car node)) (find-arm (cdr node)))))))
                     (find-arm definition)))
           (run (eval `(lambda ()
                         (let ((env 0) (aux 1000) (base 0) (pc 0) (stk 5000)
-                              (sp 1) (nb 0) (status 0) (a 0) (r 0))
+                              (sp 1) (nb 0) (status 0) (a 0) (r 0) (op 20) (mem 0))
                           (cl-macrolet ((seq (&rest forms) (cons 'progn forms)))
-                            ,branch)
+                            ,(fxlet-test--host-arm branch))
                           (list sp nb status pc))) t)))
      (should branch)
      (cl-letf (((symbol-function 'wf_bytecode_w_lean_bind) (lambda (&rest _) 1))

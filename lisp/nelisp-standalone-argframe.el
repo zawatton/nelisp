@@ -74,10 +74,25 @@
     "nelisp--region-close" "nelisp--region-move" "nelisp--region-live-p"
     "nelisp--region-size" "nelisp--region-u8-ref" "nelisp--region-u8-set"
     "nelisp--region-i64-ref" "nelisp--region-i64-set" "nelisp--region-stats"
-    "nelisp--function-epoch" "nl-local-utc-offset")
+    "nelisp--function-epoch" "nl-local-utc-offset" "make-closure"
+    "arrayp" "sequencep" "bufferp" "markerp"
+    "nelisp-buffer" "nelisp-marker" "nelisp-marker-ins")
   "Frozen append-only IDs needed before the first dispatch is generated.
 The full reader table later ratchets this suffix against structural admission;
 no old symbol ID is moved and no late mutation changes a generated dispatch.")
+
+(defconst nelisp-argframe-static-symbol-late
+  '("nelisp--vmproto-mode" "nelisp--byte-code-verify" "nelisp--byte-code-prepare"
+    "nelisp--byte-code-prepared-p" "nelisp--byte-code-verify-n" "functionp" "commandp"
+    "type-of" "nelisp--make-native-sub-char-table" "nelisp--native-sub-char-table-p"
+    "nelisp--native-sub-char-table-slot" "nelisp--char-table-epoch"
+    "nelisp--file-attribute-list" "nelisp--expand-clean-file-name"
+    "nelisp--file-name-slice" "file-name-directory" "file-name-nondirectory"
+    "nelisp--local-file-test" "nelisp--readdir-sort" "nelisp--load-external-utf8-p"
+    "nelisp--profiler-control" "nelisp--aot-cache-invalidate")
+  "Admitted handlers that got their ID after other IDs followed the suffix.
+Append-only, and the last block of `nelisp-standalone--static-symbols', so no
+older ID moves.  Without an ID a handler keeps the slower list transport.")
 
 (defvar nelisp-argframe-inline-helpers nil
   "callpath: helper definitions the lowering may open, or nil for none.

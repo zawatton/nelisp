@@ -5,52 +5,31 @@
 
 ;; auto-mode-alist moved to emacs-mode-builtins (Track H).
 
+;; GNU defines these names as aliases.  They were in the nil no-op list below,
+;; so `wholenump' answered nil for every number (org-clock lost its time
+;; columns) and `rplaca' changed nothing.
+(dolist (pair '((beep . ding)
+                (chmod . set-file-modes)
+                (compare-window-configurations . window-configuration-equal-p)
+                (flatten-list . flatten-tree)
+                (indent-to-column . indent-to)
+                (mkdir . make-directory)
+                (point-at-bol . line-beginning-position)
+                (point-at-eol . line-end-position)
+                (rplaca . setcar)
+                (rplacd . setcdr)
+                (send-region . process-send-region)
+                (send-string . process-send-string)
+                (set-temporary-overlay-map . set-transient-map)
+                (user-original-login-name . user-login-name)
+                (wholenump . natnump)))
+  (unless (fboundp (car pair))
+    (defalias (car pair) (cdr pair))))
+
 ;; Pure value-passing functions must NEVER fall into the nil no-op
 ;; bulk below — a nil-returning `identity' silently breaks every
 ;; `(mapconcat 'identity ...)' pipeline (s.el's s-join returned
 ;; "nil-nil-..." on the standalone reader, found 2026-06-11).
-(unless (fboundp 'float)
-  (defun float (x)
-    "Numeric coercion (never a nil no-op: same hazard as `identity')."
-    (+ x 0.0)))
-(unless (fboundp 'floor)
-  (defun floor (x &optional d)
-    ;; integer pair: exact flooring division without floats (the
-    ;; reader's float division/`integerp' are unreliable - recorded
-    ;; caveat); float input falls back to truncate-and-adjust
-    (if (and d (integerp x) (integerp d))
-        (let ((q (/ x d)))
-          (if (and (/= (* q d) x) (< (* x d) 0))
-              (1- q)
-            q))
-      (progn
-        (when d (setq x (/ (float x) d)))
-        (if (integerp x)
-            x
-          (let ((tr (truncate x)))
-            (if (> (float tr) x) (1- tr) tr)))))))
-(unless (fboundp 'ceiling)
-  (defun ceiling (x &optional d)
-    (when d (setq x (/ (float x) d)))
-    (if (integerp x)
-        x
-      (let ((tr (truncate x)))
-        (if (< (float tr) x) (1+ tr) tr)))))
-(unless (fboundp 'round)
-  (defun round (x &optional d)
-    (when d (setq x (/ (float x) d)))
-    (if (integerp x)
-        x
-      (truncate (if (< x 0) (- x 0.5) (+ x 0.5))))))
-(unless (fboundp 'identity)
-  (defun identity (arg)
-    "Return ARG unchanged."
-    arg))
-(unless (fboundp 'int-to-string)
-  (defun int-to-string (n)
-    "Alias of `number-to-string' (same nil no-op hazard as `identity')."
-    (number-to-string n)))
-
 ;; `subr-arity' (T51, 2026-09-05): real Emacs requires SUBR to be a true
 ;; built-in (a C primitive) and signals `wrong-type-argument' otherwise;
 ;; this runtime never represents any function as a true subr (`subrp' is
@@ -103,28 +82,6 @@
     (if (fboundp 'emacs-frame-frame-char-height)
         (emacs-frame-frame-char-height frame)
       16)))
-
-(unless (fboundp 'subr-arity)
-  (defun subr-arity (subr)
-    "Return minimum and maximum number of args allowed for SUBR.
-The returned value is a pair (MIN . MAX).  MAX is the symbol `many'
-for a function with `&rest' args.  Unlike real Emacs, SUBR need not be
-a true built-in subr on this runtime -- see the commentary above."
-    (unless (or (functionp subr) (symbolp subr))
-      (signal 'wrong-type-argument (list 'subrp subr)))
-    (let ((arglist (help-function-arglist subr t))
-          (min 0) (max 0) (state 'req))
-      (if (not (listp arglist))
-          (cons 0 'many)
-        (progn
-          (dolist (arg arglist)
-            (cond
-             ((eq arg '&optional) (setq state 'opt))
-             ((eq arg '&rest) (setq state 'rest))
-             ((eq state 'req) (setq min (1+ min) max (1+ max)))
-             ((eq state 'opt) (setq max (1+ max)))
-             ((eq state 'rest) (setq max 'many))))
-          (cons min max))))))
 
 (unless (fboundp 'backward-char)
   (defun backward-char (&optional n)
@@ -193,17 +150,6 @@ Forwarder to `forward-char' with negated count."
 
 ;; mode-name moved to emacs-mode-builtins (Track H).
 
-(unless (fboundp 'multibyte-string-p)
-  ;; NeLisp の Sexp::Str は内部 UTF-8 — 上位 ASCII bit を含む文字が
-  ;; あれば multibyte 扱い。pure-ASCII なら nil を返す。
-  (defun multibyte-string-p (string)
-    (when (stringp string)
-      (let ((i 0) (n (length string)) found)
-        (while (and (not found) (< i n))
-          (when (>= (aref string i) 128) (setq found t))
-          (setq i (1+ i)))
-        found))))
-
 ;; negative-argument moved to emacs-command-loop-builtins (Phase B.5).
 
 ;; post-command-hook moved to emacs-command-loop-builtins (Phase B.4).
@@ -266,29 +212,29 @@ Forwarder to `forward-char' with negated count."
        '(abbreviate-file-name abbrev-mode abort-recursive-edit abs add-text-properties advice-add advice-member-p advice-remove
     all-completions append apply aref arrayp aset ash assoc
     assq atom auto-fill-mode autoload autoload-do-load auto-save-mode backtrace backtrace-frame--internal
-    backward-delete-char backward-sexp backward-word beep beginning-of-line bobp bolp bool-vector
+    backward-delete-char backward-sexp backward-word beginning-of-line bobp bolp bool-vector
     bool-vector-p boundp bounds-of-thing-at-point buffer-file-name buffer-list buffer-live-p buffer-local-value buffer-modified-p
     buffer-name bufferp buffer-size buffer-string buffer-substring buffer-substring-no-properties byte-code byte-compile byte-compile-disable-warning byte-compile-enable-warning byte-compile-warning-enabled-p byte-compile-warn-obsolete byte-run--set-speed cancel-timer 
     car car-less-than-car car-safe cdr cdr-safe char-after
-    char-before char-syntax char-table-p char-table-range char-to-string chmod cl--assertion-failed cl--class-allparents
+    char-before char-syntax char-table-p char-table-range char-to-string cl--assertion-failed cl--class-allparents
     cl--class-docstring cl--class-index-table cl--class-name cl--class-parents cl--class-slots cl-generic-combine-methods cl--generic-dispatches cl--generic-generalizer-name
     cl--generic-generalizer-p cl--generic-generalizer-priority cl-generic-generalizers cl--generic-generalizer-specializers-function cl--generic-generalizer-tagcode-function cl--generic-make cl-generic-make-generalizer cl--generic-make-method
     cl--generic-method-call-con cl--generic-method-function cl--generic-method-qualifiers cl--generic-method-specializers cl--generic-method-table cl--generic-name cl--generic-options cl-method-qualifiers
     cl-no-applicable-method cl-no-next-method cl-no-primary-method cl-old-struct-compat-mode cl-prin1-to-string cl--slot-descriptor-initform cl--slot-descriptor-name cl--slot-descriptor-props
     cl--slot-descriptor-type cl--struct-class-named cl--struct-class-p cl--struct-class-print cl--struct-class-slots cl--struct-class-type cl-struct-define cl--struct-get-class
-    cl--struct-name-p cl-type-of c-mode commandp compare-window-configurations
+    cl--struct-name-p cl-type-of c-mode commandp 
     compile completing-read compose-mail concat cons consp copy-keymap
     copy-marker copy-sequence ctl-x-4-prefix ctl-x-5-prefix current-buffer current-case-table current-column current-global-map
     current-local-map current-window-configuration cursor-intangible-mode cursor-sensor-mode debug defalias
     default-boundp default-value define-button-type define-key defvaralias delete
-    delete-backward-char delete-char delete-minibuffer-contents delete-region delq describe-bindings describe-function
+    delete-backward-char delete-char delete-region delq describe-bindings describe-function
     describe-key describe-symbol describe-variable directory-file-name display-buffer display-graphic-p
     display-popup-menus-p display-warning downcase drop
     elt emacs-pid emacs-version end-of-line enlarge-window eobp eq eql
     equal erase-buffer error-message-string eval eval-after-load event-convert-list exec-path
-    execute-extended-command-for-buffer exit-minibuffer exp expand-file-name face-background-pixmap face-stipple face-underline-p
+    execute-extended-command-for-buffer exp expand-file-name face-background-pixmap face-stipple face-underline-p
     fboundp featurep fetch-bytecode file-exists-p file-modes file-name-extension file-name-nondirectory file-name-sans-extension find-function-search-for-symbol
-    find-lisp-object-file-name flatten-list floatp float-time fmakunbound format
+    find-lisp-object-file-name floatp float-time fmakunbound format
     format-message format-spec forward-char forward-line forward-sexp forward-word
     frame-height frame-live-p framep frame-parameter frame-parameters frame-selected-window frame-toggle-on-screen-keyboard
     frame-visible-p frame-width fset funcall function-documentation functionp function-put
@@ -296,7 +242,7 @@ Forwarder to `forward-char' with negated count."
     getenv gethash get-register get-text-property gnus goto-char grep
     hack-local-variables handler-bind-1 hash-table-p help help-add-fundoc-usage help-buffer help--docstring-quote help-form-show
     help-function-arglist help-insert-xref-button help-mode help-setup-xref help-split-fundoc hs-minor-mode iconify-frame
-    indent-to indent-to-column indirect-function info insert integerp
+    indent-to indirect-function info insert integerp
     intern intern-soft 
     isearch-mode key-binding key-description keymap-global-lookup keymap-global-set keymap-global-unset
     keymap-local-lookup keymap-local-set keymap-local-unset keymapp keymap-parent keymap-prompt keymap-set-after keymap-substitute
@@ -310,40 +256,40 @@ Forwarder to `forward-char' with negated count."
     make-string make-symbol make-text-button make-variable-buffer-local make-vector mapatoms mapbacktrace mapc
     mapcar mapconcat maphash map-keymap mark markerp marker-position
     mark-marker match-beginning match-data match-end max member memq
-    message min minibuffer-message minibufferp minibuffer-prompt minibuffer-prompt-end minibuffer-recenter-top-bottom
-    minibuffer-scroll-down-command minibuffer-scroll-other-window minibuffer-scroll-other-window-down minibuffer-scroll-up-command mkdir mod modify-frame-parameters
+    message min minibufferp minibuffer-prompt minibuffer-prompt-end 
+     mod modify-frame-parameters
     move-marker move-to-column narrow-to-region 
     native-comp-function-p natnump nconc newline next-property-change next-single-property-change
     next-window nlistp normal-mode nreverse nth nthcdr null number-at-point
     numberp number-to-string occur oclosure-type other-frame 
     overlay-recenter overwrite-mode
-    pcase--make-docstring plist-get plist-member plist-put point point-at-bol point-at-eol
+    pcase--make-docstring plist-get plist-member plist-put point  
     point-marker point-max point-min prefix-numeric-value prin1
     prin1-to-string princ print process-file process-filter process-plist process-query-on-exit-flag
-    process-send-region process-sentinel progress-reporter-make propertize purecopy put puthash
+    process-send-region process-sentinel propertize purecopy put puthash
     put-text-property raise-frame random rassq read read-from-minibuffer read-from-string read-kbd-macro
     read-library-name read-string recenter recenter-top-bottom record recordp regexp-opt
     regexp-quote remember rename-buffer repeat replace-match re-search-backward re-search-forward
-    restore-buffer-modified-p reverse rplaca rplacd run-hooks run-hook-with-args run-hook-with-args-until-success
+    restore-buffer-modified-p reverse run-hooks run-hook-with-args run-hook-with-args-until-success
     run-with-idle-timer safe-length save-current-buffer save-excursion save-restriction scroll-bar-scale
     scroll-down scroll-down-command scroll-other-window scroll-other-window-down scroll-up scroll-up-command
     search-forward search-forward-regexp secure-hash selected-frame selected-window select-frame select-window
-    self-insert-command send-region send-string seq-concatenate seq-find seq-some seq-subseq seq-uniq
+    self-insert-command seq-concatenate seq-find seq-some seq-subseq seq-uniq
     set-advertised-calling-convention set-buffer set-buffer-modified-p setcar set-case-table setcdr set-char-table-parent set-char-table-range
     set-default setenv set-face-font set-face-stipple set-face-underline set-file-modes 
     set-frame-parameter set-keymap-parent set-mark set-marker set-match-data
     setplist set-process-buffer set-process-filter set-process-plist set-process-sentinel set-register set-standard-case-table
-    set-syntax-table set-temporary-overlay-map set-text-conversion-style set-text-properties set-visited-file-name set-window-buffer
+    set-syntax-table set-text-conversion-style set-text-properties set-visited-file-name set-window-buffer
     set-window-configuration set-window-parameter set-window-point set-window-start shell
     signal single-key-description skip-chars-backward skip-chars-forward sort
-    special-variable-p standard-case-table standard-syntax-table start-file-process store-match-data string string-as-multibyte string-as-unibyte
+    special-variable-p standard-case-table standard-syntax-table start-file-process string string-as-multibyte string-as-unibyte
     string-equal string-lessp string-make-multibyte string-make-unibyte string-match stringp string-search string-split
     string-to-multibyte string-to-number string-to-unibyte string-width substitute-quotes substring substring-no-properties switch-to-buffer sxhash sxhash-equal symbol-function
     symbol-name symbolp symbol-plist symbol-value syntax-ppss-flush-cache syntax-propertize syntax-table take
     temp-buffer-resize-mode temporary-file-directory terminal-parameter terpri text-properties-at time-convert time-less-p truncate
     tty-top-frame type-of undo-amalgamate-change-group undo-auto-amalgamate undo-more unhandled-file-name-directory unintern upcase
-    update-directory-autoloads use-global-map use-local-map user-login-name user-original-login-name variable-at-point
-    vconcat vector vectorp view-mode walk-windows warn wholenump
+    update-directory-autoloads use-global-map use-local-map user-login-name variable-at-point
+    vconcat vector vectorp view-mode walk-windows warn
     widen window-buffer window-end window-font-height
     window-font-width window-frame window-height window-live-p windowp window-parameter window-point
     window-start window-width with-no-warnings write-region xterm-mouse-mode yank yes-or-no-p
@@ -354,7 +300,7 @@ Forwarder to `forward-char' with negated count."
       (put --s-- 'emacs-stub-bulk t))))
 
 (let ((--stub-defmacros--
-       '(add-function bound-and-true-p cl--define-built-in-type define-inline define-minor-mode define-obsolete-function-alias define-obsolete-variable-alias defsubst
+       '(add-function bound-and-true-p cl--define-built-in-type define-minor-mode define-obsolete-function-alias define-obsolete-variable-alias defsubst
     eval-and-compile eval-when-compile gv-letplace macroexp-let2 minibuffer-with-setup-hook oclosure-define oclosure-lambda pcase
     pcase-defmacro pcase-dolist pcase-exhaustive pcase-let setf with-connection-local-variables with-help-window with-suppressed-warnings
     with-temp-buffer-window)))
@@ -377,31 +323,24 @@ Forwarder to `forward-char' with negated count."
       (put --s-- 'emacs-stub-bulk t))))
 
 (let ((--stub-defvars--
-       '(after-change-functions after-load-alist before-change-functions buffer-invisibility-spec buffer-list-update-hook buffer-read-only case-fold-search cl--generic-derived-generalizer
+       '(after-change-functions after-load-alist before-change-functions buffer-list-update-hook buffer-read-only case-fold-search cl--generic-derived-generalizer
     cl--generic-eql-generalizer cl--generic-head-generalizer cl--generic-oclosure-generalizer cl--generic-t-generalizer cl--generic-typeof-generalizer command-debug-status command-error-function comp-enable-subr-trampolines
     current-load-list cursor-in-echo-area data-directory debugger debug-ignored-errors debug-on-error default-directory defun-declarations-alist
     delayed-after-hook-functions delayed-mode-hooks delayed-warnings-list echo-keystrokes emacs-basic-display emacs-startup-hook enable-recursive-minibuffers executing-kbd-macro features
     find-tag-default-function find-word-boundary-function-table font-lock-defaults function-key-map help-char help-fns-describe-function-functions help-form history-delete-duplicates
-    history-length horizontal-scroll-bar inhibit-changing-match-data inhibit-field-text-motion inhibit-modification-hooks inhibit-nul-byte-detection inhibit-null-byte-detection inhibit-point-motion-hooks
-    inhibit-read-only input-decode-map input-method-function jka-compr-load-suffixes keyboard-translate-table kill-buffer-hook kill-buffer-query-functions lexical-binding
+    history-length inhibit-changing-match-data inhibit-field-text-motion inhibit-modification-hooks inhibit-nul-byte-detection inhibit-null-byte-detection inhibit-point-motion-hooks
+    inhibit-read-only input-decode-map input-method-function keyboard-translate-table kill-buffer-hook kill-buffer-query-functions lexical-binding
     line-spacing load-dangerous-libraries load-file-name load-file-rep-suffixes load-history load-path load-suffixes macro-declarations-alist
-    macroexpand-all-environment macroexp--dynvars magic-fallback-mode-alist mail-user-agent major-mode--suspended menu-prompting
-    messages-buffer-max-lines minibuffer-auto-raise minibuffer-default-prompt-format minibuffer-local-map minibuffer-scroll-window minor-mode-alist minor-mode-map-alist mode-line-mode-menu
-    most-negative-fixnum most-positive-fixnum native-comp-deferred-compilation native-comp-enable-subr-trampolines native-comp-jit-compilation needed noninteractive obarray
-    operating-system-release output overriding-local-map overriding-terminal-local-map parse-sexp-lookup-properties pending-undo-list post-self-insert-hook print-escape-newlines
-    print-gensym print-quoted print-unreadable-function purify-flag query-replace-map redisplay-dont-pause s set-variable-value-history
-    shell-file-name standard-output sym symbols-with-pos-enabled syntax-propertize-function system-type temp-buffer-show-function text-conversion-style
-    translation-table-for-input undo-in-progress use-dialog-box values vertical-scroll-bar
+    macroexpand-all-environment macroexp--dynvars mail-user-agent major-mode--suspended menu-prompting
+    messages-buffer-max-lines minibuffer-auto-raise minibuffer-local-map minibuffer-scroll-window minor-mode-alist minor-mode-map-alist mode-line-mode-menu
+    most-negative-fixnum most-positive-fixnum noninteractive obarray
+    operating-system-release overriding-local-map overriding-terminal-local-map parse-sexp-lookup-properties pending-undo-list post-self-insert-hook print-escape-newlines
+    print-gensym print-quoted print-unreadable-function purify-flag redisplay-dont-pause set-variable-value-history
+    shell-file-name standard-output symbols-with-pos-enabled syntax-propertize-function system-type temp-buffer-show-function text-conversion-style
+    translation-table-for-input undo-in-progress values
     x-gtk-use-window-move yank-transform-functions)))
   (dolist (--s-- --stub-defvars--)
-    ;; `s', `sym', `needed' and `output' are not Emacs special variables;
-    ;; they are listed only for vendored code that leaks free references
-    ;; on the NeLisp runtime.  On a host Emacs, making them special would
-    ;; turn every later `(lambda (s) ...)' in the same process into a
-    ;; "Lexical argument shadows the dynamic variable" byte-compile error.
-    (unless (or (boundp --s--)
-                (and (not (fboundp 'nl-ffi-call))
-                     (memq --s-- '(s sym needed output))))
+    (unless (boundp --s--)
       ;; Constructed `defvar', not `set': every name in this list is a
       ;; real dynamic (special) variable in Emacs, and vendor code
       ;; let-binds many of them expecting other functions to observe the
@@ -420,12 +359,6 @@ Forwarder to `forward-char' with negated count."
 (when (fboundp 'nl-ffi-call)
   (defvar max-lisp-eval-depth 1600))
 (defvar max-specpdl-size 2500)
-
-(unless (fboundp 'define-abbrev-table)
-  (defun define-abbrev-table (symbol definitions &optional _docstring &rest _props)
-    "Standalone load-time stub for Emacs abbrev tables."
-    (set symbol definitions)
-    symbol))
 
 (unless (fboundp 'make-syntax-table)
   (defun make-syntax-table (&optional _table)

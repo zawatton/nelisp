@@ -1,0 +1,7 @@
+(custom (7 integer "Compiled declaration group." ((t (:weight bold)))))
+(modes (t t nil))
+(classes (4 t 5))
+(obsolete (3 11 identity par-compiled-declarations-option))
+(autoload (t "par-compiled-declarations-target" "Deferred function." t))
+(phases 9)
+(unevaluated-options nil)

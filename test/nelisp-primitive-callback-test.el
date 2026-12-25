@@ -71,7 +71,8 @@
   ;; cbfast: the id is computed once by `wf_cb_kind' (for the walk's own argc);
   ;; `wf_cb_call_words' never asks `nl_directcall_id' again for an unchanged
   ;; cell, and a changed cell re-resolves through `nl_directcall_invoke'.
-  (hf--install '(wf_cb_target wf_cb_kind wf_cb_prim_call wf_cb_call_words))
+  (hf--install '(wf_callback_definition wf_cb_target wf_cb_kind
+                 wf_cb_prim_call wf_cb_call_words))
   (let ((mem (make-hash-table :test #'eql)) (current 10002) (seen nil) (ids 0)
         (frames 0) (finished 0) (ran nil))
     (puthash 100 20024 mem) (puthash 1112 0 mem)
@@ -94,7 +95,10 @@
                  (push (list id base argc result) ran) (puthash result 555 mem) 0))
               ((symbol-function 'nl_n4_finish_w)
                (lambda (w _env _pad frame) (cl-incf finished) (should (= frame 7777)) w))
-              ((symbol-function 'nl_directcall_invoke)
+              ((symbol-function 'nl_sb_worker_p) (lambda (_) 0))
+                ;; 0 keeps the wider debug-policy mask.
+                ((symbol-function 'nl_directcall_readonly_p) (lambda (_) 0))
+                ((symbol-function 'nl_directcall_invoke)
                (lambda (fn original base argc env out)
                  (push (list fn original base argc env out) seen)
                  2)))
@@ -125,7 +129,7 @@
 (ert-deftest npc-callback-cell-mutated-in-place-takes-old-route ()
   ;; The builtin cell is a cons: a setcar on its head (or its name) keeps the
   ;; cell word but must not keep the walk's id.
-  (hf--install '(wf_cb_prim_call))
+  (hf--install '(wf_callback_definition wf_cb_prim_call))
   (dolist (mutation '((10000 . 29) (10016 . 31) (10008 . 10098)))
     (let ((mem (make-hash-table :test #'eql)) (seen nil) (ran 0))
       (puthash 100 20024 mem) (puthash 1112 0 mem) (puthash 140 10002 mem)
@@ -143,6 +147,9 @@
                 ((symbol-function 'nl_n4_push_words) (lambda (&rest _) (cl-incf ran) 1))
                 ((symbol-function 'nl_directcall_fast_run) (lambda (&rest _) (cl-incf ran) -4))
                 ((symbol-function 'nl_directcall_run) (lambda (&rest _) (cl-incf ran) 0))
+                ((symbol-function 'nl_sb_worker_p) (lambda (_) 0))
+                ;; 0 keeps the wider debug-policy mask.
+                ((symbol-function 'nl_directcall_readonly_p) (lambda (_) 0))
                 ((symbol-function 'nl_directcall_invoke)
                  (lambda (fn &rest _) (push fn seen) 2)))
         (should (= (wf_cb_prim_call 1000 100 1 40 (+ 1000 17 105)) 2))
@@ -152,7 +159,7 @@
 (ert-deftest npc-callback-debug-policy-and-symbol-object-cell-read ()
   ;; A tag-6 symbol object's function slot (+24) is read in place, as GNU
   ;; reads XSYMBOL (fun)->u.s.function; the debug policy bits decline per element.
-  (hf--install '(wf_cb_prim_call))
+  (hf--install '(wf_callback_definition wf_cb_prim_call))
   (dolist (policy '(0 1048576))
     (let ((mem (make-hash-table :test #'eql)) (lookups 0) (invoked 0) (pushed nil))
       (puthash 100 20006 mem) (puthash 140 10002 mem)
@@ -164,7 +171,10 @@
       (cl-letf (((symbol-function 'heap-read-u64) (lambda (p i) (gethash (+ p i) mem)))
                 ((symbol-function 'ptr-write-u64) (lambda (p i w) (puthash (+ p i) w mem)))
                 ((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) mem)))
-                ((symbol-function 'nl_val_tag) (lambda (_) 4))
+                ((symbol-function 'nl_val_tag)
+                 ;; Only the symbol object is a symbol; the declined path
+                 ;; walks its alias chain (`wf_callback_definition').
+                 (lambda (w) (if (= w 20006) 4 7)))
                 ((symbol-function 'nelisp_env_lookup_function_w)
                  (lambda (&rest _) (cl-incf lookups) 10002))
                 ((symbol-function 'nelisp_env_lookup_function_raw_w)
@@ -174,6 +184,9 @@
                 ((symbol-function 'nl_directcall_fast_run) (lambda (&rest _) -4))
                 ((symbol-function 'nl_directcall_run) (lambda (&rest _) 0))
                 ((symbol-function 'nl_n4_finish_w) (lambda (w &rest _) w))
+                ((symbol-function 'nl_sb_worker_p) (lambda (_) 0))
+                ;; 0 keeps the wider debug-policy mask.
+                ((symbol-function 'nl_directcall_readonly_p) (lambda (_) 0))
                 ((symbol-function 'nl_directcall_invoke)
                  (lambda (&rest _) (cl-incf invoked) 2)))
         (should (= (wf_cb_prim_call 2000 100 1 40 (+ 1000 17 112)) (if (= policy 0) 0 2)))
@@ -326,6 +339,14 @@
                                   (and (consp x) (or (has needle (car x)) (has needle (cdr x)))))))
       (should (has '(nl_root_words env 9) f))
       ;; 02a1dccef: a heap closure object is unwrapped to its cons before rooting.
-      (should (has '(ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon fnw))) f)))))
+      ;; 2df86444e moved that rooting into `wf_mapcar_root_function'.
+      (should (has '(wf_mapcar_root_function roots fnw) f)))
+    (let ((g (hf--definition 'wf_mapcar_root_function)))
+      (cl-labels ((has (needle x) (or (equal needle x)
+                                      (and (consp x) (or (has needle (car x))
+                                                         (has needle (cdr x)))))))
+        (should (has '(word (nl_word_canon function)) g))
+        (should (has '(view (nl_cl_unwrap word)) g))
+        (should (has '(ptr-write-u64 roots 0 view) g))))))
 
 (provide 'nelisp-primitive-callback-test)

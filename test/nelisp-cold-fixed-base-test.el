@@ -6,12 +6,13 @@
 ;; region are reserved at fixed bases with MAP_FIXED_NOREPLACE and a
 ;; kernel-chosen fallback, the writer pre-biases the image to those bases,
 ;; the loader maps the content without relocating when the bases match, the
-;; force-relocate switch is read, and only trailer version 5 is accepted.
+;; force-relocate switch is read, and only the current Linux trailer is accepted.
 
 ;;; Code:
 
 (require 'ert)
 (require 'subr-x)
+(require 'nelisp-standalone-build)
 
 (defconst nelisp-cold-fixed-base-test--script
   (expand-file-name "../scripts/nelisp-standalone-build.el"
@@ -59,7 +60,8 @@ target-neutral stubs of the same name)."
     ;; fallback to the kernel-chosen chunk
     (should (nelisp-cold-fixed-base-test--has first "nl_os_alloc_fixed" "(nl_os_alloc_chunk size)"))
     (should (nelisp-cold-fixed-base-test--has
-             ireg "(nl_os_alloc_fixed 35185445830656 67108864)" "(syscall-direct 9 0 67108864 3 34 -1 0)"))))
+             ireg "(nl_os_alloc_fixed ,nelisp-standalone--cold-fixed-ib"
+             "(syscall-direct 9 0 ,(nelisp-intern-layout :intern-bytes) 3 34 -1 0)"))))
 
 (ert-deftest nelisp-cold-fixed-base-writer-prebiases-content-and-intern ()
   (let ((w (nelisp-cold-fixed-base-test--defun "bf_arena_dump_image_stream_body_w"))
@@ -68,9 +70,9 @@ target-neutral stubs of the same name)."
     ;; Linux x86_64 open(2) is syscall 2 (5 is fstat; 5 is open only on macOS).
     (should (nelisp-cold-fixed-base-test--has b "(syscall-direct 2 cpath 2 0 0 0 0)"))
     (should (nelisp-cold-fixed-base-test--has
-             w "(nl_cold_bias_file cpath tbl tlen ctotal)"
-             "(nl_cold_sparse_write fd ib isz (- 35185445830656 ib))"
-             "(ptr-write-u64 hdr 64 #x35425553)"))
+             w "(nl_cold_bias_file cpath tbl tlen ctotal ib"
+             "(nl_cold_sparse_write fd ib isz (- ,nelisp-standalone--cold-fixed-ib ib))"
+             "(ptr-write-u64 hdr 64 ,nelisp-standalone--cold-mapped-magic)"))
     (should (nelisp-cold-fixed-base-test--has
              b "(syscall-direct 9 0 len 3 1 fd 4096)"
              ",(+ nelisp-standalone--cold-fixed-base 1024)"
@@ -81,14 +83,16 @@ target-neutral stubs of the same name)."
   (let ((ld (nelisp-cold-fixed-base-test--defun "nl_cold_load_arena"))
         (rc (nelisp-cold-fixed-base-test--defun "nl_cold_read_content")))
     (should (nelisp-cold-fixed-base-test--has
-             ld "(= base fixb) (= ib fixi)" "(nl_cold_read_content fd base ds slen fco fast)"
+             ld "(= base fixb) (= ib fixi)" "(nl_cold_read_content fd base ds slen fco fast (+ slots-off slots-len) ib)"
              "(if (= fast 1) 1" "nl_cold_reloc_rebase"
              "(if (= fast 1) 0"))
-    ;; the relocation section is only read on the fallback path
-    (should (nelisp-cold-fixed-base-test--has ld "(rok (if (= fast 1) 1 (nl_cold_reloc_read fd tbl tlen)))"))
+    ;; The fixed-base path checks the relocation header without reading the stream.
+    (should (nelisp-cold-fixed-base-test--has ld "(nl_cold_read_mapped_relocations fd tbl tlen slots-off fast)"))
     ;; 18 = MAP_PRIVATE|MAP_FIXED over whole pages of the content
     (should (nelisp-cold-fixed-base-test--has
-             rc "(syscall-direct 9 (+ base 4096) l 3 18 fd (+ fco head))" "(< sz (+ fco slen))"))))
+             rc "(syscall-direct 9 (+ base 4096) l 3 18 fd (+ fco head))"
+             "(= sz image-end)" "(= sz (+ image-end 32))"
+             "(nl_artifact_image_footer_p fd ib image-end)"))))
 
 (ert-deftest nelisp-cold-fixed-base-force-relocate-switch-is-read ()
   (let ((fr (nelisp-cold-fixed-base-test--defun "nl_cold_force_reloc_p"))
@@ -98,18 +102,70 @@ target-neutral stubs of the same name)."
     (should (nelisp-cold-fixed-base-test--has
              ld "(nl_cold_force_reloc_p)" "(nl_cold_move_intern)"))))
 
-(ert-deftest nelisp-cold-fixed-base-requires-trailer-version-5 ()
+(ert-deftest nelisp-cold-fixed-base-requires-current-trailer-version ()
   (let ((tv (nelisp-cold-fixed-base-test--defun "nl_cold_trailer_valid_p"))
         (ld (nelisp-cold-fixed-base-test--defun "nl_cold_load_arena"))
         (f (nelisp-cold-fixed-base-test--file)))
     (should (nelisp-cold-fixed-base-test--has
-             tv "(/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 5 4))"))
+             tv "(/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4))"))
     (should (nelisp-cold-fixed-base-test--has
-             ld "(/= (heap-read-u64 ib0 64) 893539667)" "(/= fco 5120)" "(/= fixi oldib)"
-             "(liveonly (if (= (heap-read-u64 trl 8) 5) 1 0))"))
+             ld "(/= (heap-read-u64 ib0 64) ,nelisp-standalone--cold-mapped-magic)"
+             "(/= fco ,nelisp-standalone--cold-content-off)" "(/= fixi oldib)"
+             "(liveonly (if (= (heap-read-u64 trl 8) ,nelisp-standalone--cold-mapped-version) 1 0))"))
     (should (nelisp-cold-fixed-base-test--has
-             f "(defun nelisp-standalone--cold-v5-p ()" "'linux-x86_64"
-             "not a complete version 5 packed image"))))
+             f "(defun nelisp-standalone--cold-mapped-p ()" "'linux-x86_64"
+             "not a complete version 6 packed image"))))
+
+(ert-deftest nelisp-cold-v6-other-platforms-keep-v4-sparse-reader ()
+  (dolist (target '(linux-aarch64 macos-x86_64 macos-aarch64 windows-x86_64))
+    (let* ((nelisp-standalone--target target)
+           (forms (nelisp-standalone--reader-cold-source-forms))
+           (loader (cl-find 'nl_cold_load_arena forms :key #'cadr))
+           (trailer (cl-find 'nl_cold_trailer_valid_p forms :key #'cadr)))
+      (should (string-search "(nl_cold_read_intern fd ib isz oldib)" (prin1-to-string loader)))
+      (should (string-search "(/= (heap-read-u64 trl 8) 4)" (prin1-to-string trailer)))
+      (should-not (cl-find 'nl_cold_map_slots forms :key #'cadr))
+      (should-not (cl-find 'nl_cold_write_slots forms :key #'cadr)))))
+
+(ert-deftest nelisp-cold-v6-header-checks-each-field ()
+  (let* ((nelisp-standalone--target 'linux-x86_64)
+         (forms (nelisp-standalone--reader-cold-source-forms))
+         (loader (cl-find 'nl_cold_load_arena forms :key #'cadr))
+         (fixed-ib nelisp-standalone--cold-fixed-ib)
+         (fixed-base nelisp-standalone--cold-fixed-base)
+         (size (nelisp-intern-layout :table-bytes))
+         (magic nelisp-standalone--cold-mapped-magic)
+         (fields `((ib0 . 0) (fco . 5120) (slen . 4096) (slots-off . 12288)
+                   (slots-len . ,size) (oldib . ,fixed-ib)
+                   (fixi . ,fixed-ib) (fixb . ,fixed-base)))
+         (mutations `((nil)
+                      ((fco . 4096))
+                      ((oldib . 4096))
+                      ((fixi . 4096) (oldib . 4096))
+                      ((fixb . 4096))
+                      ((slots-len . ,(- size 4096)))
+                      ((slots-off . 12289))
+                      ((slots-off . 8192))
+                      ((slots-off . ,(ash 1 35)))))
+         (guard
+          (cl-labels ((find-guard (form)
+                        (when (consp form)
+                          (if (eq (car form) 'bad-layout) (cadr form)
+                            (or (find-guard (car form)) (find-guard (cdr form)))))))
+            (find-guard loader))))
+    (should guard)
+    (cl-letf (((symbol-function 'heap-read-u64) (lambda (&rest _) magic)))
+      (should (= (eval guard fields) 0))
+      ;; If a particular predicate is dropped, its own invalid header is
+      ;; accepted by the remaining tests. The live-image test checks rejection.
+      (cl-loop for change in mutations for index from 0 do
+               (setq magic (if (= index 0) #x35425553 nelisp-standalone--cold-mapped-magic))
+               (let* ((state (append change fields))
+                      (predicates (cdr (cadr guard)))
+                      (pruned (cl-loop for predicate in predicates for i from 0
+                                       unless (= index i) collect predicate)))
+                 (should (= (eval guard state) 1))
+                 (should (= (eval `(if (or ,@pruned) 1 0) state) 0)))))))
 
 (provide 'nelisp-cold-fixed-base-test)
 ;;; nelisp-cold-fixed-base-test.el ends here

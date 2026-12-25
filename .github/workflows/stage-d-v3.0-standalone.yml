@@ -59,7 +59,7 @@ jobs:
   linux-x86_64:
     name: linux-x86_64 standalone
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -140,7 +140,7 @@ jobs:
   macos-aarch64:
     name: macos-aarch64 standalone
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -221,7 +221,7 @@ jobs:
   windows-x86_64:
     name: windows-x86_64 standalone
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 

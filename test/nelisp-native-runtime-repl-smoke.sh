@@ -27,8 +27,8 @@ emacs --batch -Q -L "$root/lisp" -L "$root/src" -L "$root/scripts" \
               (unless definition (error "Missing GC percentage function"))
               (setcdr (cddr definition)
                 (quote ((if (= (ptr-read-u64 (data-addr nl_gc_stats) 48) 0)
-                            (nl_gc_probe_pct)
-                          (ptr-read-u64 (data-addr nl_gc_stats) 48)))))
+                            300
+                          (nl_gc_probe_pct)))))
               (push (quote (defun nl_gc_probe_pct () 301)) forms)
               (with-temp-file path
                 (let ((print-length nil) (print-level nil))
@@ -42,6 +42,7 @@ cat >"$dir/invalid.el" <<'EOF'
 EOF
 cat >"$dir/fixture.el" <<EOF
 (progn
+(load "$root/lisp/nelisp-native-load.el")
 (load "$root/lisp/nelisp-runtime-development.el")
 (setq smoke-retained (list "retained" (vector 17 29)))
 (put 'smoke-char-word 'char-table-extra-slots 1)
@@ -69,7 +70,9 @@ cat >"$dir/fixture.el" <<EOF
 (setq smoke-floor (ptr-read-u64 smoke-stats 40))
 (setq smoke-percent (ptr-read-u64 smoke-stats 48))
 (ptr-write-u64 smoke-stats 40 1)
-(ptr-write-u64 smoke-stats 48 0)
+;; Use an explicit diagnostic percentage so the large-image debt credit
+;; and conservative-pin discount do not mask the private-helper check.
+(ptr-write-u64 smoke-stats 48 300)
 (garbage-collect)
 (unless (= (ptr-read-u64 smoke-stats 8) (/ (* (ptr-read-u64 smoke-stats 16) 300) 100)) (error "A collector threshold mismatch"))
 (smoke-check-table)
@@ -87,6 +90,7 @@ cat >"$dir/fixture.el" <<EOF
 (smoke-check-table)
 (setq smoke-restore (nelisp-runtime-reload-restore-originals))
 (unless (eq (plist-get smoke-restore :status) 'published) (error "restore failed: %S" smoke-restore))
+(ptr-write-u64 smoke-stats 48 300)
 (garbage-collect)
 (unless (= (ptr-read-u64 smoke-stats 8) (/ (* (ptr-read-u64 smoke-stats 16) 300) 100)) (error "Original collector behavior was not restored"))
 (smoke-check-table)

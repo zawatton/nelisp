@@ -1,0 +1,149 @@
+# pps exclusive Callgrind 3.24.0 instruction deltas on the 27,300-character fixture.
+# Base 33596025b uses (Ir(8) - Ir(0)) / 8; GNU 31.1 uses (Ir(64) - Ir(0)) / 64.
+# NeLisp symbols are resolved with nm. The binary has no line tables, so
+# NeLisp locations are definition or code-generation sites, not sampled lines.
+# GNU source lines come from its Callgrind line tables. Inlined C code is included.
+# In the base, neither pps nor ppc called get-text-property for syntax-table.
+# The 20 ppc queries scanned the same ranges on NeLisp and GNU, with old state
+# in 19 of 20 calls. Both used 39,585 positions of scanning per batch.
+# Totals: r85 442645508 Ir, GNU 5221092 Ir, excess 437424416 Ir (84.8x).
+runtime	function	source	Ir_per_call
+r85	m5_fx_run_body	scripts/nelisp-standalone-build.el:35428	207415656
+r85	m5_fx_call_subr_resolved	scripts/nelisp-standalone-build.el:46751,lisp/nelisp-cc-fx-call-primitives.el:2089	64957323
+r85	nl_subr_argv_call	scripts/nelisp-standalone-build.el:72304	23896129
+r85	nl_n4_push_words	scripts/nelisp-standalone-build.el:70496	22043306
+r85	nl_directcall_invoke_id	scripts/nelisp-standalone-build.el:73003	16171372
+r85	nl_directcall_run	scripts/nelisp-standalone-build.el:72469	9377396
+r85	m5_fx_leaf_access	scripts/nelisp-standalone-build.el:33855	9011416
+r85	nl_alloc_bytes	scripts/nelisp-standalone-build.el:1833,scripts/nelisp-standalone-build.el:8804	8588846
+r85	wf_bytecode_w_local_read	scripts/nelisp-standalone-build.el:28994	8410864
+r85	nl_chunk_try_alloc	scripts/nelisp-standalone-build.el:7192,scripts/nelisp-standalone-build.el:8548	7668612
+r85	nl_n4_finish_w	scripts/nelisp-standalone-build.el:70635	7425288
+r85	nl_subr_argv_arity_p	scripts/nelisp-standalone-build.el:72298	5568038
+r85	nl_sexp_clone_into	lisp/nelisp-cc-sexp-clone-into.el:173	5355184
+r85	wf_bytecode_w_memq_fast	scripts/nelisp-standalone-build.el:27476	5236465
+r85	m5_fx_word_ptr	lisp/nelisp-cc-fx-call-primitives.el:2133	5148986
+r85	m5_fx_primitive_run	lisp/nelisp-cc-fx-call-primitives.el:1913	4997048
+r85	nl_apply_builtin_frame_leaf_68_w	scripts/nelisp-standalone-build.el:59703 (generated leaf table)	4755308
+r85	nl_eic_prim2_run	scripts/nelisp-standalone-build.el:73513	4499447
+r85	wf_chain_eq__af0	scripts/nelisp-standalone-build.el:16081	2948410
+r85	wf_numeric_has_marker__af0	scripts/nelisp-standalone-build.el:15638	2721600
+r85	wf_bytecode_w_varref	scripts/nelisp-standalone-build.el:27712	2646360
+r85	nl_gv_fast	lisp/nelisp-cc-frame-stack-find.el:860	2205645
+r85	nl_val_tag	scripts/nelisp-standalone-build.el:7278	1921582
+r85	nl_string_read64	lisp/nelisp-cc-string-blocks.el:202	1906110
+r85	nl_apply_builtin_frame_leaf_262_w	scripts/nelisp-standalone-build.el:59703 (generated leaf table)	1650138
+r85	nl_cons_cdr_ptr	lisp/nelisp-cc-jit-cons-cdr-ptr.el:37	1201859
+r85	nl_apply_builtin_frame_leaf_55_w	scripts/nelisp-standalone-build.el:59703 (generated leaf table)	1198800
+r85	wf_fix2_p	scripts/nelisp-standalone-build.el:16016	712830
+r85	bf_eq2	scripts/nelisp-standalone-build.el:43395,scripts/nelisp-standalone-build.el:52540	656164
+r85	nl_apply_builtin_frame_leaf_66_w	scripts/nelisp-standalone-build.el:59703 (generated leaf table)	607848
+r85	nl_sb_worker_p	scripts/nelisp-standalone-build.el:70906	514251
+r85	nl_sym_direct_env_p	scripts/nelisp-standalone-build.el:41881	502661
+r85	m5_fx_callout_resolve	scripts/nelisp-standalone-build.el:34105	159818
+r85	nl_directcall_id	scripts/nelisp-standalone-build.el:72134	91974
+r85	nl_cons_alloc	scripts/nelisp-standalone-build.el:4873	64273
+r85	nl_apply_builtin_frame_leaf_70_w	scripts/nelisp-standalone-build.el:59703 (generated leaf table)	62356
+r85	nl_cons_cdr_word	scripts/nelisp-standalone-build.el:7297	55079
+r85	nelisp_cons_construct_w	lisp/nelisp-cc-cons-construct.el:49	49594
+r85	m5_fx_callout_prepared	scripts/nelisp-standalone-build.el:34025	25124
+r85	nl_directcall_invoke	scripts/nelisp-standalone-build.el:72999	24974
+r85	nl_val_clone_into	lisp/nelisp-cc-val-load.el:258	12734
+r85	wf_bytecode_w_fast_run	scripts/nelisp-standalone-build.el:29082	12523
+r85	wf_eqd	scripts/nelisp-standalone-build.el:21306	9300
+r85	wf_bytecode_w_assq_fast	scripts/nelisp-standalone-build.el:27499	8715
+r85	nl_root_frame	lisp/nelisp-cc-rootstack.el:516	5554
+r85	remaining net costs below 5000 Ir each	-	142546
+GNU	scan_sexps_forward	src/lisp.h:1058	489300
+GNU	scan_sexps_forward	src/lisp.h:2143	361500
+GNU	scan_sexps_forward	src/lisp.h:726	292200
+GNU	scan_sexps_forward	src/lisp.h:2140	229800
+GNU	scan_sexps_forward	src/lisp.h:2141	207600
+GNU	scan_sexps_forward	src/buffer.h:1080	198900
+GNU	scan_sexps_forward	src/lisp.h:1059	198300
+GNU	forw_comment	src/lisp.h:1058	136500
+GNU	forw_comment	src/lisp.h:2143	105000
+GNU	scan_sexps_forward	src/syntax.c:3273	104400
+GNU	scan_sexps_forward	src/lisp.h:2095	103800
+GNU	scan_sexps_forward	src/lisp.h:2138	103800
+GNU	scan_sexps_forward	src/syntax.h:103	94500
+GNU	forw_comment	src/lisp.h:2140	94500
+GNU	scan_sexps_forward	src/buffer.h:1393	94200
+GNU	forw_comment	src/lisp.h:726	84000
+GNU	scan_sexps_forward	src/syntax.h:119	81000
+GNU	scan_sexps_forward	src/buffer.h:1395	75600
+GNU	scan_sexps_forward	src/syntax.h:177	75596
+GNU	scan_sexps_forward	src/lisp.h:3910	73800
+GNU	scan_sexps_forward	src/syntax.c:3311	73200
+GNU	scan_sexps_forward	src/lisp.h:2142	72000
+GNU	scan_sexps_forward	src/character.h:375	63000
+GNU	scan_sexps_forward	src/syntax.c:3302	63000
+GNU	scan_sexps_forward	src/lisp.h:1194	62400
+GNU	scan_sexps_forward	src/buffer.h:1804	60900
+GNU	scan_sexps_forward	src/syntax.c:3284	60900
+GNU	forw_comment	src/lisp.h:2141	58800
+GNU	forw_comment	src/lisp.h:1059	54600
+GNU	scan_sexps_forward	src/character.h:374	54300
+GNU	forw_comment	src/buffer.h:1080	50400
+GNU	forw_comment	src/syntax.c:2383	41100
+GNU	scan_sexps_forward	src/buffer.h:1805	39300
+GNU	scan_sexps_forward	src/buffer.h:1772	38700
+GNU	scan_sexps_forward	src/buffer.h:1806	38700
+GNU	scan_sexps_forward	src/buffer.h:1415	38400
+GNU	scan_sexps_forward	src/buffer.h:1416	38400
+GNU	scan_sexps_forward	src/character.h:297	38400
+GNU	in_2char_comment_start	src/syntax.c:3146	35402
+GNU	scan_sexps_forward	src/syntax.c:3270	34800
+GNU	forw_comment	src/syntax.h:177	32400
+GNU	scan_sexps_forward	src/lisp.h:2154	31500
+GNU	scan_sexps_forward	src/syntax.c:3267	30599
+GNU	forw_comment	src/lisp.h:2095	29400
+GNU	forw_comment	src/lisp.h:2138	29400
+GNU	forw_comment	src/syntax.c:2327	25200
+GNU	forw_comment	src/buffer.h:1395	25200
+GNU	forw_comment	src/syntax.h:119	25200
+GNU	forw_comment	src/syntax.h:103	25200
+GNU	forw_comment	src/buffer.h:1805	24300
+GNU	forw_comment	src/buffer.h:1804	24300
+GNU	forw_comment	src/syntax.c:525	24300
+GNU	forw_comment	src/lisp.h:2142	21000
+GNU	scan_sexps_forward	src/syntax.c:3325	19800
+GNU	scan_sexps_forward	src/buffer.h:1778	19200
+GNU	scan_sexps_forward	src/character.h:296	18900
+GNU	in_2char_comment_start	src/syntax.c:3162	17701
+GNU	in_2char_comment_start	src/syntax.c:3163	17701
+GNU	scan_sexps_forward	src/syntax.c:3281	17400
+GNU	forw_comment	src/syntax.c:2404	16800
+GNU	forw_comment	src/lisp.h:3910	16800
+GNU	forw_comment	src/buffer.h:1393	16800
+GNU	forw_comment	src/character.h:375	16800
+GNU	forw_comment	src/lisp.h:1194	16800
+GNU	forw_comment	src/syntax.c:2344	16800
+GNU	forw_comment	src/syntax.c:2343	16500
+GNU	forw_comment	src/syntax.c:2355	16200
+GNU	forw_comment	src/syntax.c:2361	16200
+GNU	forw_comment	src/buffer.h:1806	16200
+GNU	forw_comment	src/buffer.h:1415	16200
+GNU	forw_comment	src/buffer.h:1416	16200
+GNU	forw_comment	src/buffer.h:1772	16200
+GNU	forw_comment	src/character.h:297	16200
+GNU	forw_comment	src/syntax.c:2368	16200
+GNU	scan_sexps_forward	src/syntax.c:3424	15000
+GNU	scan_sexps_forward	src/syntax.c:3297	14400
+GNU	scan_sexps_forward	src/syntax.h:101	13800
+GNU	scan_sexps_forward	src/syntax.c:3326	13200
+GNU	scan_sexps_forward	src/syntax.c:3427	13200
+GNU	scan_sexps_forward	src/syntax.h:130	12600
+GNU	scan_sexps_forward	src/syntax.c:3443	9900
+GNU	scan_sexps_forward	src/syntax.c:3283	8700
+GNU	forw_comment	src/syntax.c:2384	8400
+GNU	forw_comment	src/character.h:374	8400
+GNU	forw_comment	src/syntax.h:101	8400
+GNU	forw_comment	src/lisp.h:2154	8400
+GNU	forw_comment	src/buffer.h:1778	8100
+GNU	forw_comment	src/character.h:296	8100
+GNU	scan_sexps_forward	src/syntax.c:3417	7200
+GNU	scan_sexps_forward	src/syntax.c:3352	6000
+GNU	scan_sexps_forward	src/syntax.c:3391	6000
+GNU	scan_sexps_forward	src/syntax.c:3382	6000
+GNU	remaining net costs below 5000 Ir each	-	118693

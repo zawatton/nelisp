@@ -1,10 +1,16 @@
 ;;; emacs-cc-xfaces-1.el --- xfaces C primitive replacements -*- lexical-binding: t; -*-
 
+
+(defvar emacs-cc-xfaces-1-change-tick 0
+  "Incremented whenever a Lisp face attribute changes (xfaces.c face_change).")
+
 (defvar emacs-cc-xfaces-1--alternative-font-family-alist nil)
 (defvar emacs-cc-xfaces-1--alternative-font-registry-alist nil)
 (defvar emacs-cc-xfaces-1--font-selection-order '(:width :height :weight :slant))
 (defvar emacs-cc-xfaces-1--suppress-bold-inverse-default-colors nil)
 (defvar emacs-cc-xfaces-1--face-table (make-hash-table :test 'eq))
+(defvar emacs-cc-xfaces-1--storing-default-color nil
+  "Non-nil while a default face color is being stored as a frame parameter.")
 
 (defun emacs-cc-xfaces-1--color (spec)
   (unless (stringp spec) (signal 'wrong-type-argument (list 'stringp spec)))
@@ -62,13 +68,18 @@
   (defun color-values-from-color-spec (spec)
     "Parse color SPEC as a numeric color and return (RED GREEN BLUE)."
     (unless (stringp spec) (signal 'wrong-type-argument (list 'stringp spec)))
-    (let ((case-fold-search t))
+    (let ((case-fold-search nil))
       (cond
-       ((string-match "\\`#\\([[:xdigit:]]\\{1,4\\}\\)\\([[:xdigit:]]\\{1,4\\}\\)\\([[:xdigit:]]\\{1,4\\}\\)\\'" spec)
-        (let* ((parts (list (match-string 1 spec) (match-string 2 spec) (match-string 3 spec)))
-               (width (length (car parts))))
-          (when (and (= width (length (cadr parts))) (= width (length (caddr parts))))
-            (mapcar (lambda (s) (/ (* (string-to-number s 16) 65535) (1- (expt 16 width)))) parts))))
+       ;; #RGB, #RRGGBB, #RRRGGGBBB or #RRRRGGGGBBBB: the digits split in three equal parts.
+       ((and (string-match "\\`#[[:xdigit:]]+\\'" spec)
+             (memq (length spec) '(4 7 10 13)))
+        (let* ((width (/ (1- (length spec)) 3))
+               (scale (1- (expt 16 width))))
+          (mapcar (lambda (i)
+                    (/ (* (string-to-number (substring spec (+ 1 (* i width)) (+ 1 (* (1+ i) width))) 16)
+                          65535)
+                       scale))
+                  '(0 1 2))))
        ((string-match "\\`rgb:\\([[:xdigit:]]+\\)/\\([[:xdigit:]]+\\)/\\([[:xdigit:]]+\\)\\'" spec)
         (let ((parts (list (match-string 1 spec) (match-string 2 spec) (match-string 3 spec))))
           (when (and (<= (length (car parts)) 4) (<= (length (cadr parts)) 4) (<= (length (caddr parts)) 4))
@@ -128,10 +139,7 @@
 ;; each live frame independent vectors.  Host C primitives stay untouched.
 (when (fboundp 'nelisp--lface-from-face-name)
   (defvar emacs-cc-xfaces-1--frame-stores (make-hash-table :test 'eq)
-    "Frame to (ID/attribute table . public attribute table).")
-  (defvar emacs-cc-xfaces-1--set-attribute
-    (symbol-function 'internal-set-lisp-face-attribute)
-    "Prelude setter retained for its GNU attribute validation.")
+    "Frame to its table of face vectors.")
   (defvar emacs-cc-xfaces-1--stores-separated nil)
 
   (defun emacs-cc-xfaces-1--empty-vector ()
@@ -140,93 +148,137 @@
       (aset attributes 0 'face)
       attributes))
 
-  (defun emacs-cc-xfaces-1--frame-store (frame)
-    "Return FRAME's face tables, initializing from new-frame defaults."
-    (setq frame (or frame (selected-frame)))
-    (nelisp--check-live-frame frame)
-    (or (gethash frame emacs-cc-xfaces-1--frame-stores)
-        (let ((store (make-hash-table :test 'eq))
-              (public (make-hash-table :test 'eq)))
-          (maphash
-           (lambda (name entry)
-             (let ((attributes (copy-sequence (cdr entry))))
-               (puthash name (cons (car entry) attributes) store)
-               (puthash name attributes public)))
-           face--new-frame-defaults)
-          (let ((tables (cons store public)))
-            ;; Publish before applying specs, whose setters reenter here.
-            (puthash frame tables emacs-cc-xfaces-1--frame-stores)
-            (when (fboundp 'face-set-after-frame-default)
-              (face-set-after-frame-default frame))
-            tables))))
+  (defun emacs-cc-xfaces-1--frame-twin (frame)
+    "Return the other object for FRAME's GUI frame: its shared record or
+the public frame of the selected shared record, or nil."
+    (cond
+     ((and (fboundp 'emacs-frame-p) (emacs-frame-p frame))
+      (let ((public (selected-frame)))
+        (and (not (eq public frame))
+             (fboundp 'emacs-frame-builtins--public-shared-frame)
+             (eq frame (emacs-frame-builtins--public-shared-frame public))
+             public)))
+     ((fboundp 'emacs-frame-builtins--public-shared-frame)
+      (let ((record (emacs-frame-builtins--public-shared-frame frame)))
+        (and record (not (eq record frame)) record)))))
 
-  (defun emacs-cc-xfaces-1--store (frame)
-    "Return the defaults table for t, or FRAME's private face table."
-    (if (eq frame t) face--new-frame-defaults
-      (car (emacs-cc-xfaces-1--frame-store frame))))
+  (defun emacs-cc-xfaces-1--share-twin-store (frame)
+    "Give FRAME the face store of its twin, when the twin has one.
+The XCB frame is one frame reached through a public object and a shared
+record.  One store keeps theme and spec recalculation visible to the
+painter.  The store was filled while the frame was provisional, so its
+faces are realized again from the final parameters, as GNU realizes them
+on the real frame.  Return the store, or nil."
+    (let* ((twin (emacs-cc-xfaces-1--frame-twin frame))
+           (store (and twin (gethash twin emacs-cc-xfaces-1--frame-stores))))
+      (when store
+        (puthash frame store emacs-cc-xfaces-1--frame-stores)
+        (let ((public (if (and (fboundp 'emacs-frame-p) (emacs-frame-p frame))
+                          twin frame)))
+          ;; Only specs that test the display can have changed.
+          (dolist (face (face-list))
+            (when (emacs-cc-xfaces-1--display-conditioned-p face)
+              (condition-case nil
+                  (progn
+                    (face-spec-recalc face public)
+                    (internal-merge-in-global-face face public))
+                (error nil)))))
+        store)))
+
+  (defun emacs-cc-xfaces-1--display-conditioned-p (face)
+    "Return non-nil when FACE's defface or theme specs test the display."
+    (let ((conditioned nil))
+      (dolist (spec (cons (get face 'face-defface-spec)
+                          (mapcar #'cdr (get face 'theme-face))))
+        (when (listp spec)
+          (dolist (clause spec)
+            (when (and (consp clause) (consp (car clause)))
+              (setq conditioned t)))))
+      conditioned))
+
+  (defun emacs-cc-xfaces-1--frame-store (frame)
+    "Return FRAME's face table, initializing it from new-frame defaults."
+    ;; Like decode_live_frame in xfaces.c, nil selects a live frame.
+    (if frame
+        ;; The runtime's alist frames have a boolean liveness check.
+        ;; This is CHECK_LIVE_FRAME, so we do not need the backend lookup
+        ;; that the public predicate performs for its return value.
+        (unless (if (and (consp frame) (fboundp 'emacs-frame--runtime-live-p))
+                    (emacs-frame--runtime-live-p frame)
+                  (frame-live-p frame))
+          (signal 'wrong-type-argument (list 'frame-live-p frame)))
+      (setq frame (or (selected-frame)
+                      (nelisp--check-live-frame nil))))
+    (or (gethash frame emacs-cc-xfaces-1--frame-stores)
+        (emacs-cc-xfaces-1--share-twin-store frame)
+        (let ((store (make-hash-table :test 'eq)))
+          (maphash (lambda (name entry)
+                     (puthash name (copy-sequence (cdr entry)) store))
+                   face--new-frame-defaults)
+          ;; Publish before applying specs, whose setters reenter here.
+          (puthash frame store emacs-cc-xfaces-1--frame-stores)
+          (when (fboundp 'face-set-after-frame-default)
+            (face-set-after-frame-default frame))
+          store)))
 
   (defun emacs-cc-xfaces-1--lface (face frame signal-p)
     "Resolve FACE and look up its vector in FRAME's store."
-    (let* ((store (emacs-cc-xfaces-1--store frame))
+    (let* ((store (unless (eq frame t) (emacs-cc-xfaces-1--frame-store frame)))
            (name (nelisp--resolve-face-name face signal-p))
-           (entry (gethash name store)))
-      (if entry (cdr entry)
-        (when signal-p (signal 'error (list "Invalid face" name))))))
+           (attributes (if store (gethash name store)
+                         (cdr (gethash name face--new-frame-defaults)))))
+      (or attributes
+          (when signal-p (signal 'error (list "Invalid face" name))))))
 
-  ;; All attributes present at this point came from startup face specs on
-  ;; the selected frame.  GNU keeps those specs out of new-frame defaults;
-  ;; later explicit FRAME t writes populate that separate table.
+  ;; Attributes present at this point came from startup specs on the
+  ;; selected frame. GNU keeps those specs out of the new-frame defaults.
   (unless emacs-cc-xfaces-1--stores-separated
-    (let ((store (make-hash-table :test 'eq))
-          (public (make-hash-table :test 'eq)))
-      (maphash
-       (lambda (name entry)
-         (let ((attributes (cdr entry)))
-           (puthash name (cons (car entry) attributes) store)
-           (puthash name attributes public)
-           (setcdr entry (emacs-cc-xfaces-1--empty-vector))))
-       face--new-frame-defaults)
-      (puthash (selected-frame) (cons store public)
-               emacs-cc-xfaces-1--frame-stores))
+    (let ((store (make-hash-table :test 'eq)))
+      (maphash (lambda (name entry)
+                 (puthash name (cdr entry) store)
+                 (setcdr entry (emacs-cc-xfaces-1--empty-vector)))
+               face--new-frame-defaults)
+      (puthash (selected-frame) store emacs-cc-xfaces-1--frame-stores))
     (setq emacs-cc-xfaces-1--stores-separated t))
 
   (defun frame--face-hash-table (&optional frame)
     "Return the table of face vectors belonging to FRAME."
-    (cdr (emacs-cc-xfaces-1--frame-store frame)))
+    (emacs-cc-xfaces-1--frame-store frame))
 
   (defun internal-lisp-face-p (face &optional frame)
     "Return FACE's global vector, or its frame-local vector on FRAME."
-    (setq face (nelisp--resolve-face-name face t))
-    (when frame (nelisp--check-live-frame frame))
-    (emacs-cc-xfaces-1--lface face (or frame t) nil))
+    (let ((name (nelisp--resolve-face-name face t)))
+      (if frame
+          (gethash name (emacs-cc-xfaces-1--frame-store frame))
+        (cdr (gethash name face--new-frame-defaults)))))
 
   (defun internal-make-lisp-face (face &optional frame)
     "Create or reset FACE globally for nil FRAME, or locally on FRAME."
     (unless (symbolp face)
       (signal 'wrong-type-argument (list 'symbolp face)))
-    (when frame (nelisp--check-live-frame frame))
-    (let* ((name (nelisp--resolve-face-name face nil))
-           (global (gethash name face--new-frame-defaults)))
+    (let* ((name (if (get face 'face-alias)
+                     (nelisp--resolve-face-name face nil)
+                   face))
+           (global (cdr (gethash name face--new-frame-defaults)))
+           (store (when frame (emacs-cc-xfaces-1--frame-store frame)))
+           (attributes (if store (gethash name store) global)))
       (unless global
-        (setq global (cons nelisp--face-next-id
-                           (emacs-cc-xfaces-1--empty-vector)))
-        (setq nelisp--face-next-id (1+ nelisp--face-next-id))
-        (puthash face global face--new-frame-defaults)
-        (put face 'face (car global))
-        (setq name face))
-      (let* ((tables (and frame (emacs-cc-xfaces-1--frame-store frame)))
-             (store (if frame (car tables) face--new-frame-defaults))
-             (entry (gethash name store))
-             (attributes (if entry (cdr entry)
-                           (emacs-cc-xfaces-1--empty-vector)))
-             (i 1))
-        (while (< i (length attributes))
-          (aset attributes i 'unspecified)
-          (setq i (1+ i)))
-        (unless entry
-          (puthash face (cons (car global) attributes) store)
-          (when frame (puthash face attributes (cdr tables))))
-        attributes)))
+        (setq global (emacs-cc-xfaces-1--empty-vector))
+        (puthash face (cons nelisp--face-next-id global) face--new-frame-defaults)
+        (put face 'face nelisp--face-next-id)
+        (setq nelisp--face-next-id (1+ nelisp--face-next-id)))
+      (cond
+       (attributes
+        (let ((i 1))
+          (while (< i (length attributes))
+            (aset attributes i 'unspecified)
+            (setq i (1+ i))))
+        attributes)
+       (store
+        (setq attributes (emacs-cc-xfaces-1--empty-vector))
+        (puthash face attributes store)
+        attributes)
+       (t global))))
 
   (defun internal-get-lisp-face-attribute (symbol keyword &optional frame)
     "Return SYMBOL's KEYWORD attribute on FRAME, or its defaults for t."
@@ -235,11 +287,40 @@
     (unless (symbolp keyword)
       (signal 'wrong-type-argument (list 'symbolp keyword)))
     (let* ((attributes (emacs-cc-xfaces-1--lface symbol frame t))
-           (index (cdr (assq keyword nelisp--lface-attr-index-alist))))
+           (index (gethash keyword nelisp--lface-attr-indices)))
       (unless index
         (signal 'error (list "Invalid face attribute name" keyword)))
       (let ((value (aref attributes index)))
         (if (eq value :ignore-defface) 'unspecified value))))
+
+  (defun emacs-cc-xfaces-1--set-attribute (face attr value &optional frame)
+    "Set ATTR on one FRAME or the defaults for an already resolved FACE."
+    (setq emacs-cc-xfaces-1-change-tick (1+ emacs-cc-xfaces-1-change-tick))
+    (let* ((store (unless (eq frame t) (emacs-cc-xfaces-1--frame-store frame)))
+           (lface (if store (gethash face store)
+                    (cdr (gethash face face--new-frame-defaults)))))
+      (unless lface
+        (if store
+            (setq lface (internal-make-lisp-face face (or frame (selected-frame))))
+          (signal 'error (list "Invalid face" face))))
+      (when (and (eq frame t) (eq value 'unspecified))
+        (setq value :ignore-defface))
+      (nelisp--set-lface-attribute face lface attr value store)))
+
+  (defun emacs-cc-xfaces-1--store-default-color (face attr value frame)
+    "Store the DEFAULT face's color VALUE for ATTR as FRAME's parameter.
+GNU's xfaces.c does this for a live GUI frame; a new background color
+then recomputes the frame's background mode."
+    (when (and (eq face 'default) (memq attr '(:background :foreground))
+               (stringp value) (framep frame) (frame-live-p frame)
+               (not emacs-cc-xfaces-1--storing-default-color)
+               (display-graphic-p frame))
+      (let ((emacs-cc-xfaces-1--storing-default-color t)
+            (param (if (eq attr :background) 'background-color 'foreground-color)))
+        (unless (equal (frame-parameter frame param) value)
+          (modify-frame-parameters frame (list (cons param value)))
+          (when (and (eq attr :background) (fboundp 'frame-set-background-mode))
+            (frame-set-background-mode frame))))))
 
   (defun internal-set-lisp-face-attribute (face attr value &optional frame)
     "Set FACE's ATTR on FRAME; t sets defaults, 0 sets defaults and frames."
@@ -247,26 +328,30 @@
       (signal 'wrong-type-argument (list 'symbolp face)))
     (unless (symbolp attr)
       (signal 'wrong-type-argument (list 'symbolp attr)))
-    (setq face (nelisp--resolve-face-name face t))
+    (when (get face 'face-alias)
+      (setq face (nelisp--resolve-face-name face t)))
     (if (eq frame 0)
         (progn
-          (internal-set-lisp-face-attribute face attr value t)
-          (dolist (target (frame-list))
-            (internal-set-lisp-face-attribute face attr value target))
+          (setq emacs-cc-xfaces-1-change-tick (1+ emacs-cc-xfaces-1-change-tick))
+          (emacs-cc-xfaces-1--set-attribute face attr value t)
+          ;; GNU's xfaces.c walks the internal frame list directly.
+          (dolist (target (if (fboundp 'emacs-frame--runtime-frame-list)
+                              (emacs-frame--runtime-frame-list)
+                            (frame-list)))
+            (emacs-cc-xfaces-1--set-attribute face attr value target)
+            ;; Only the default face's colors go to the frame; other
+            ;; faces pay these two compares.
+            (when (and (eq face 'default) (memq attr '(:background :foreground)))
+              (emacs-cc-xfaces-1--store-default-color face attr value target)))
           face)
-      (unless (eq frame t)
-        (setq frame (or frame (selected-frame)))
-        (nelisp--check-live-frame frame)
-        (unless (emacs-cc-xfaces-1--lface face frame nil)
-          (internal-make-lisp-face face frame)))
-      ;; The prelude's lookup and inheritance validator both consult this
-      ;; dynamically bound table.  A local face already exists, so its
-      ;; global-only creation fallback cannot run.
-      (let ((face--new-frame-defaults (emacs-cc-xfaces-1--store frame)))
-        (funcall emacs-cc-xfaces-1--set-attribute face attr value frame))))
+      (if (and (eq face 'default) (memq attr '(:background :foreground)))
+          (prog1 (emacs-cc-xfaces-1--set-attribute face attr value frame)
+            (emacs-cc-xfaces-1--store-default-color face attr value frame))
+        (emacs-cc-xfaces-1--set-attribute face attr value frame))))
 
   (defun internal-copy-lisp-face (from to frame new-frame)
     "Copy FROM on FRAME into TO on NEW-FRAME, preserving independent stores."
+    (setq emacs-cc-xfaces-1-change-tick (1+ emacs-cc-xfaces-1-change-tick))
     (unless (symbolp from)
       (signal 'wrong-type-argument (list 'symbolp from)))
     (unless (symbolp to)

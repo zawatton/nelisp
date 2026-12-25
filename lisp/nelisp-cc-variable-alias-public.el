@@ -85,6 +85,13 @@
     (defun nl_pa_binding_name (env frames name)
       (let ((entry (nelisp_mirror_lookup_entry env name)))
         (if (= entry 0) name
+          (if (if (= (nl_so_p entry) 1)
+                  (if (= (nl_sym_redirect entry) 2) (= (nl_sym_direct_env_p env) 1) 0) 0)
+              ;; A localized symbol is neither an alias nor a constant.
+              (let ((selected (nl_sb_private_cell entry
+                                (nl_sym_find_value_w env
+                                  (nl_vector_slot_word (nl_ent_w entry 5) 0) 0))))
+                (if (= selected 0) name selected))
           (let* ((address (alloc-bytes 8 8))
                  (status (nelisp_env_variable_canonicalize env frames entry name address 0))
                  (canonical (if (or (= status 0) (= status 3))
@@ -92,7 +99,7 @@
             (seq (dealloc-bytes address 8 8)
                  (if (= canonical 0) 0
                    (if (= (nelisp_mirror_is_constant env canonical) 1)
-                       (seq (bf_setting_constant (nl_pa_public_name canonical 0)) 0) canonical)))))))
+                       (seq (bf_setting_constant (nl_pa_public_name canonical 0)) 0) canonical))))))))
     (defun nl_pa_source_kind (env name)
       ;; 1=let-bound source, 2=buffer-local source, 0=ordinary variable.
       (let* ((frames (+ env 32)) (entry (nelisp_mirror_lookup_entry env name))
@@ -284,9 +291,22 @@
             (setq i (+ i 1)))
           (setq blk (nl_symbol_block_next blk)))
         result))
+    (defun nl_pa_dirty_default (name frame-entry)
+      ;; Ordinary symbol-cell writes already guard the FX table binding.
+      ;; A default written straight to a saved frame cell bypasses that store.
+      (if (or (= (nl_fx_guard_symbol_p (nl_word_canon name)) 1)
+              (and (/= frame-entry 0)
+                   (= (nl_word_canon frame-entry)
+                      (ptr-read-u64 (data-addr nl_fx_tbl_cache) 0))))
+          (wf_dirty)
+        (wf_dirty_escape)))
     (defun nl_pa_default_w (op name value env)
       (let ((canonical (nl_pa_canonical env name)))
-        (if (= canonical 0) 0
+        (if (= canonical 0)
+            (if (and (= (nl_val_tag name) 19)
+                     (= (nl_positioned_flag 0) 1))
+                (nl_pa_default_w op (heap-read-u64 (wf_word_view name) 8) value env)
+              0)
           (let* ((entry (nelisp_mirror_lookup_entry env canonical))
                  (cell (nelisp_frame_stack_find_kind (+ env 32) canonical 1 0))
                  (old (if (/= cell 0) (nl_cell_get_value_w cell 0)
@@ -302,12 +322,17 @@
                           ;; Preserve the source across callbacks: GNU set
                           ;; follows a watcher-retargeted alias afterwards.
                           (nl_pa_watched_default_w env name value 0)
-                        (seq (wf_dirty)
+                        (seq (nl_pa_dirty_default canonical (if (= cell 0) 0 entry))
                              (if (/= cell 0) (nl_cell_set_w cell value)
                                (nelisp_env_setv_mirror_lazy env canonical value (+ env 64)))
                              value))))
                 (if (= void 1)
-                    (seq (nl_stash_void_variable env name) 0) old)))))))
+                    (if (and (= entry 0) (= (nl_val_tag name) 19)
+                             (= (nl_positioned_flag 0) 1))
+                        (nl_pa_default_w op
+                         (heap-read-u64 (wf_word_view name) 8) value env)
+                      (seq (nl_stash_void_variable env name) 0))
+                  old)))))))
     (defun nl_pa_watched_default_w (env name value _pad)
       (let* ((mark (nl_root_mark env)) (roots (nl_anchor_views env 2))
              (result (alloc-bytes 8 8)))
@@ -325,7 +350,8 @@
                     (if (= (nelisp_mirror_is_constant env canonical) 1)
                         (bf_setting_constant (heap-read-u64 roots 0))
                       (if (= (nl_thread_mirror_mutation_guard env canonical) 1) 0
-                        (seq (wf_dirty)
+                        (seq (nl_pa_dirty_default
+                              canonical (if (= cell 0) 0 (nelisp_mirror_lookup_entry env canonical)))
                              (if (= (if (/= cell 0)
                                         (seq (nl_cell_set_w cell (heap-read-u64 roots 8)) 0)
                                       (nelisp_env_setv_mirror_lazy env canonical (heap-read-u64 roots 8) (+ env 64))) 0)
@@ -338,12 +364,21 @@
         ;; Doc 226 D5: GNU Fdefvaralias refuses a FORWARDED new alias.
         (if (= (sexp-name-eq op "variable-forwarded-p") 1)
             (if (= (extern-call nl_sym_forwarded_p env name) 1) 7 3)
+        (if (= (sexp-name-eq op "variable-special-p") 1)
+            (if (= (extern-call bf_declared_special_p env name) 1) 7 3)
         ;; GNU eval.c:889 internal--define-uninitialized-variable sets the
         ;; declared_special bit; internal-make-var-non-special clears it.
         (if (= (sexp-name-eq op "variable-declare-special") 1)
             (seq (extern-call bf_declare_special env name) 3)
         (if (= (sexp-name-eq op "variable-make-non-special") 1)
             (seq (extern-call nl_sym_set_special env name 0) 3)
+        ;; GNU add-variable-watcher / remove: trapped_write of NAME's own cell.
+        (if (= (sexp-name-eq op "variable-set-trapped") 1)
+            (seq (extern-call nl_sym_set_trapped env name
+                              ;; 0 off, 1 on, 2 (the fixnum) on with nil writes unnotified.
+                              (let* ((on (nl_apply_list_nth args 2)))
+                                (if (= (nl_val_tag on) 0) 0
+                                  (if (= (nl_val_tag on) 2) 2 1)))) 3)
         (if (or (= (sexp-name-eq op "variable-default-value") 1)
                 (= (sexp-name-eq op "variable-default-boundp") 1)
                 (= (sexp-name-eq op "variable-set-default") 1))
@@ -392,7 +427,7 @@
               (if (= canonical 0) 0
                 (if (= (sexp-name-eq op "constant-variable-p") 1)
                     (if (= (nelisp_mirror_is_constant env canonical) 1) 7 3)
-                  (nl_pa_public_name canonical 0)))))))))))))))))
+              (nl_pa_public_name canonical 0)))))))))))))))))))
   "WORD-only variable alias operations; no additional public native entry.")
 
 (provide 'nelisp-cc-variable-alias-public)

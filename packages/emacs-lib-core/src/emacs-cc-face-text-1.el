@@ -1,11 +1,10 @@
 ;;; emacs-cc-face-text-1.el --- Face text-property compatibility -*- lexical-binding: t; -*-
 
-(defun emacs-cc-face-text-1--combine (face old append present)
-  "Combine FACE with OLD, respecting APPEND and property PRESENT."
+(defun emacs-cc-face-text-1--combine (face old append)
+  "Combine FACE with the existing face OLD, respecting APPEND."
   (cond
-   ((not present) face)
-   ((and (atom old) (eq face old)) old)
-   ((consp old)
+   ((eq face old) old)
+   ((and (consp old) (not (keywordp (car old))))
     (if append (append old (list face)) (cons face old)))
    (append (list old face))
    (t (list face old))))
@@ -41,16 +40,46 @@
       (when (> start end)
         (let ((old-start start))
           (setq start end end old-start)))
-      (let ((position start))
-        (while (< position end)
-          (let* ((next (or (next-property-change position object end) end))
-                 (properties (text-properties-at position object))
-                 (present (plist-member properties 'face))
-                 (old (get-text-property position 'face object))
-                 (value (emacs-cc-face-text-1--combine
-                         face old append present)))
-            (put-text-property position next 'face value object)
-            (setq position next))))
+      ;; A plain string with no intervals has no face to combine.
+      ;; For a single character we can inspect its plist directly.
+      ;; Retain the public readers for managed strings and mixed runs.
+      (if (and (stringp object) (integerp start) (integerp end) (< start end)
+               (fboundp 'nelisp--tp-get-intervals)
+               (not (and (boundp 'emacs-buffer--string-state)
+                         (gethash object emacs-buffer--string-state)))
+               (let ((root (nelisp--tp-get-intervals object)))
+                 (or (null root)
+                     (and (= end (1+ start))
+                          (not (plist-member (nelisp--tp-plist-at start root) 'face))))))
+          (put-text-property start end 'face face object)
+        (if (and (fboundp 'nelisp--tp-face-combine)
+                 (not (and (stringp object) (boundp 'emacs-buffer--string-state)
+                           (gethash object emacs-buffer--string-state))))
+            ;; GNU add_text_properties_1 with a set_type: one combination per
+            ;; interval with a fresh list, done by the interval walk of the `add'
+            ;; mutation (its VALUE says append or prepend).  Strings that carry
+            ;; managed runs keep the per-run loop below, which is the only
+            ;; one that also updates those runs.
+            (nelisp--tp-mutate 'add start end (list 'face face)
+                               (if append 'append 'prepend) object)
+        (let ((position start))
+          (while (< position end)
+            (let* ((next (if (and (integerp position) (integerp end)
+                                   (= (1+ position) end))
+                              end
+                            (or (next-property-change position object end) end)))
+                   (present (plist-member
+                            (if (fboundp 'emacs-buffer-builtins--text-properties-at-private)
+                                (emacs-buffer-builtins--text-properties-at-private
+                                 position object)
+                              (text-properties-at position object))
+                            'face))
+                   (value (if present
+                              (emacs-cc-face-text-1--combine
+                               face (cadr present) append)
+                            face)))
+              (put-text-property position next 'face value object)
+              (setq position next))))))
       nil)))
 
 (provide 'emacs-cc-face-text-1)

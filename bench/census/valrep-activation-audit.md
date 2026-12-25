@@ -1,0 +1,1537 @@
+# Doc 252 pre-activation audit
+
+This report inventories the current encoding. A rooted Lisp nil is the WORD 3 and fixnum zero is WORD 1. The value layout version is 1. Doc 252 assigns raw 0 to Lisp nil at activation and low-three-bit classes 010 and 110 to fixnums. Every boundary that currently overloads raw zero or 2 needs to use the owner of the surrounding status or metadata to determine its interpretation.
+
+## Zero-filled storage
+
+| Storage | Current interpretation and activation dependency | Source |
+|---|---|---|
+| Root-stack base and top | Raw BSS zero means no installed stack. Publication begins after a nonzero top is installed. | `lisp/nelisp-cc-rootstack.el:71` |
+| Legacy root slots | Public and worker reserve paths clear a 32-byte Sexp to physical nil before publishing it. Track these separately until the last physical slot user migrates. | `lisp/nelisp-cc-rootstack.el:403`, `lisp/nelisp-cc-rootstack.el:412` |
+| Precise frames and bytecode operands | Published value slots initialize to 3. The word-frame descriptor has zeroed raw header fields. Reused operand and result slots start at 3 as well. | `lisp/nelisp-cc-rootstack.el:487`, `lisp/nelisp-cc-rootstack.el:516`, `scripts/nelisp-standalone-build.el:31103` |
+| Nonlocal-exit roots | The two exit values start at BSS zero. Stashing writes owned WORDs. Only the raw kind is cleared when an exit is consumed. Initial zero is interpreted as nil by the compatibility accessor. | `lisp/nelisp-cc-rootstack.el:179`, `lisp/nelisp-cc-rootstack.el:195`, `lisp/nelisp-cc-rootstack.el:997` |
+| N4 zero-filled activation chunk | The nil view is a zero-filled 32-byte physical slot. The feature-symbol root at +4195432 can remain zero until populated. Depth, active lengths and link cells govern which other fields are live. | `scripts/nelisp-standalone-build.el:70567`, `scripts/nelisp-standalone-build.el:70762`, `scripts/nelisp-standalone-build.el:70872` |
+| Handler and binding metadata | An absent raw aux address is 0. Precise aux slots use Lisp nil, fixnum-coded counts and addresses. The compatibility link still uses a physical integer view with raw link fields. | `scripts/nelisp-standalone-build.el:28695`, `scripts/nelisp-standalone-build.el:28808` |
+| Evaluator context and exit tracking | Depth, optional slot addresses and unused reader roots are initialized or cleared to raw zero. The compiler and collector must keep the distinction between an absent address and a value stored at that address. | `scripts/nelisp-standalone-build.el:13778`, `scripts/nelisp-standalone-build.el:13795`, `scripts/nelisp-standalone-build.el:10563` |
+| Legacy output slots | Compatibility paths still explicitly zero tag and payload words for nil, including error-cleared output. They describe 32-byte views. | `scripts/nelisp-standalone-build.el:66524`, `scripts/nelisp-standalone-build.el:16183`, `lisp/nelisp-cc-val-load.el:149` |
+
+## Failure, decline and unbound values
+
+| Boundary | Current contract | Source |
+|---|---|---|
+| Evaluator and apply WORD return | Raw 0 means a stashed exit or abort. The special-form dispatcher uses raw 2 to decline. Successful nil and fixnum zero are 3 and 1. | `scripts/nelisp-standalone-build.el:14040`, `scripts/nelisp-standalone-build.el:8024`, `scripts/nelisp-standalone-build.el:15683`, `scripts/nelisp-standalone-build.el:71827` |
+| Variable and function lookup | Raw 2 means miss in the WORD-returning lookup ABI, and some fast paths separately compare the context’s unbound marker. The unbound variable path stashes void-variable. The marker is a private value with identity. | `lisp/nelisp-cc-evalport-env-leaves-simple.el:47`, `scripts/nelisp-standalone-build.el:74510`, `scripts/nelisp-standalone-build.el:27646`, `scripts/nelisp-standalone-build.el:8040` |
+| Bytecode/JIT and direct call | Some entries return a WORD with 0 failure and 2 decline. Status-plus-slot entries instead use status 0 success, 1 exit and 2 decline. Check callers individually before interpreting a 0 or 2 as a WORD. | `scripts/nelisp-standalone-build.el:27170`, `scripts/nelisp-standalone-build.el:25425`, `scripts/nelisp-standalone-build.el:27700` |
+| Pending exit kind | The out-of-band field contains 0 for no exit, 1 for signal, and 2 for throw. The two value roots carry the separate tag and payload. | `lisp/nelisp-cc-rootstack.el:179`, `lisp/nelisp-cc-rootstack.el:195` |
+| Raw native call | Authenticated root slots carry outputs and exit values. A declined call returns 2 without making a result available. | `lisp/nelisp-native-call-v2.el:191`, `lisp/nelisp-native-value-abi.el:4` |
+
+## Remaining view producers and consumers
+
+The index gives source references for physical view construction, transport, slot borrows, accessors that accept either representation, compatibility writers and the evaluator and native result protocols. A line can name more than one call or a generator template, especially in the evalports. The WORD branch of a dual-representation helper contributes no view by itself. The inventory includes references through declarations and compiler templates so generated clients can be traced back to their source. Vendor libraries are GNU source inputs. Runtime copies generated from templates use the listed source locations.
+
+### Boundaries that still need coordinated migration
+
+- **Bytecode gateway and flat OS path.** The legacy gateway still accepts a view argv and a physical output slot. The flat OS bridge uses its existing frame convention. Both need their clients and signatures checked before the physical storage is retired. `scripts/nelisp-standalone-build.el:25425`, `scripts/nelisp-standalone-build.el:28029`.
+- **Tree and backtrace materialization.** The activation list and operator are stored as WORDs. Several apply and debugger interfaces still borrow a nil or immediate view from the activation. Backtrace snapshot and watcher reentry depend on their lifetime. `scripts/nelisp-standalone-build.el:70756`, `scripts/nelisp-standalone-build.el:70765`, `scripts/nelisp-standalone-build.el:70692`, `scripts/nelisp-standalone-build.el:66947`.
+- **Eval slot compatibility.** The legacy evaluator and error-result adapters still write 32-byte physical outputs. They serve generated standalone, special-form, and evalport clients. Retiring them requires the owner-approved entry inventory and artifact rebuild. `scripts/nelisp-standalone-build.el:14018`, `scripts/nelisp-standalone-build.el:66544`, `scripts/compile-elisp-objects.el:1273`.
+
+### View construction and value transport
+
+- `lisp/nelisp-aot-compiler.el`
+  - `nl_record_type_copy` lines 22620, 24983.
+  - `nl_sexp_clone_into` lines 2310, 2340, 2520, 2522, 8367, 12297, 22406, 22435, 22646, 22669, 22689, 22883, 22904, 22918, 22952, 24781, 24793, 24812, 24816, 25003, 25013, 25079, 25089, 25153, 25894, 25906, 25910, 25915.
+  - `nl_val_clone_into` lines 24803, 24839, 24844, 25881, 25961, 25987.
+  - `nl_val_load` lines 22580, 22771, 24969, 25037.
+- `lisp/nelisp-artifact.el`
+  - `nl_sexp_clone_into` lines 4464, 4886.
+- `lisp/nelisp-cc-apply-lambda-inner.el`
+  - `nl_abi_word_to_rc` lines 676.
+- `lisp/nelisp-cc-bi-meta-dispatch-loop.el`
+  - `nl_sexp_clone_into` lines 329.
+- `lisp/nelisp-cc-cons-prepend-clone.el`
+  - `nl_abi_word_to_rc` lines 76.
+  - `nl_sexp_clone_into` lines 80.
+- `lisp/nelisp-cc-env-lookup-function.el`
+  - `nl_abi_word_to_rc` lines 97.
+- `lisp/nelisp-cc-env-lookup-value.el`
+  - `nl_abi_lookup_to_rc` lines 276.
+  - `nl_sexp_clone_into` lines 239, 251, 320.
+- `lisp/nelisp-cc-env-set-value.el`
+  - `nl_sexp_clone_into` lines 180.
+- `lisp/nelisp-cc-env-shim-op.el`
+  - `nl_sexp_clone_into` lines 86, 116.
+- `lisp/nelisp-cc-eval-inner.el`
+  - `nl_sexp_clone_into` lines 99, 129.
+- `lisp/nelisp-cc-evalport-aot-apply.el`
+  - `nl_abi_word_to_rc` lines 132, 137.
+  - `nl_val_clone_into` lines 80, 81, 82, 83, 99, 105.
+  - `nl_word_canon_view` lines 41.
+- `lisp/nelisp-cc-evalport-aot-builtin-call1.el`
+  - `nl_abi_word_to_rc` lines 4.
+- `lisp/nelisp-cc-evalport-aot-builtin-calln.el`
+  - `nl_abi_word_to_rc` lines 136.
+- `lisp/nelisp-cc-evalport-bootstrap.el`
+  - `nl_sexp_clone_into` lines 16.
+- `lisp/nelisp-cc-evalport-capture-lexical.el`
+  - `nl_sexp_clone_into` lines 17.
+- `lisp/nelisp-cc-evalport-combiner-apply.el`
+  - `nl_abi_word_to_rc` lines 7.
+  - `nl_sexp_clone_into` lines 7.
+- `lisp/nelisp-cc-evalport-combiner-arglist.el`
+  - `nl_abi_word_to_rc` lines 29, 31.
+- `lisp/nelisp-cc-evalport-combiner-cons.el`
+  - `nl_sexp_clone_into` lines 5.
+  - `nl_word_canon_view` lines 5.
+- `lisp/nelisp-cc-evalport-combiner-entry.el`
+  - `nl_sexp_clone_into` lines 4.
+- `lisp/nelisp-cc-evalport-env-leaves-bind.el`
+  - `nl_sexp_clone_into` lines 4.
+- `lisp/nelisp-cc-evalport-env-leaves-frame.el`
+  - `nl_sexp_clone_into` lines 40.
+- `lisp/nelisp-cc-evalport-env-leaves-logic.el`
+  - `nl_sexp_clone_into` lines 4, 40.
+  - `nl_val_clone_into` lines 4.
+- `lisp/nelisp-cc-evalport-env-leaves-simple.el`
+  - `nl_abi_lookup_to_rc` lines 44.
+- `lisp/nelisp-cc-evalport-nonenv-char-table-map.el`
+  - `wf_copy32` lines 72, 73, 109, 110, 127.
+- `lisp/nelisp-cc-evalport-nonenv-char-table.el`
+  - `nl_abi_word_to_rc` lines 83, 94.
+- `lisp/nelisp-cc-frame-stack-find.el`
+  - `nl_abi_word_to_rc` lines 1049.
+- `lisp/nelisp-cc-fx-call-primitives.el`
+  - `m5_fx_word_ptr` lines 2026, 2027, 2133.
+  - `nl_sexp_clone_into` lines 2140.
+  - `nl_string_from_view` lines 435.
+  - `wf_arg_ptr` lines 1105.
+- `lisp/nelisp-cc-fxir-inline.el`
+  - `nl_abi_word_to_rc` lines 79.
+- `lisp/nelisp-cc-fxir-native.el`
+  - `nl_abi_word_to_rc` lines 1406.
+- `lisp/nelisp-cc-jit-access-aset-bool-vector-inner.el`
+  - `nl_sexp_clone_into` lines 72, 91.
+- `lisp/nelisp-cc-jit-aset.el`
+  - `nl_sexp_clone_into` lines 42, 52, 60.
+- `lisp/nelisp-cc-jit-cons-car-ptr.el`
+  - `nl_sexp_clone_into` lines 50, 51.
+  - `nl_val_load` lines 60.
+- `lisp/nelisp-cc-jit-cons-cdr-ptr.el`
+  - `nl_sexp_clone_into` lines 54, 55.
+  - `nl_val_load` lines 64.
+- `lisp/nelisp-cc-jit-cons-make.el`
+  - `nl_sexp_clone_into` lines 85.
+- `lisp/nelisp-cc-jit-cons.el`
+  - `nl_sexp_clone_into` lines 78, 89, 104, 131, 139, 150.
+- `lisp/nelisp-cc-jit-elt.el`
+  - `nl_sexp_clone_into` lines 49, 78.
+- `lisp/nelisp-cc-jit-record.el`
+  - `nl_sexp_clone_into` lines 64, 74, 81, 122, 138, 147.
+- `lisp/nelisp-cc-jit-type-of.el`
+  - `nl_sexp_clone_into` lines 269.
+- `lisp/nelisp-cc-mirror-alias-install.el`
+  - `wf_copy32` lines 47, 48, 49, 50, 51, 52, 53.
+- `lisp/nelisp-cc-mirror-alias-resolve.el`
+  - `nl_sexp_clone_into` lines 101.
+- `lisp/nelisp-cc-mirror-alias-stage.el`
+  - `nl_sexp_clone_into` lines 149.
+  - `wf_copy32` lines 84, 134, 135, 136, 264, 265, 266, 267, 268, 269, 270, 271.
+- `lisp/nelisp-cc-mirror-alloc-entry.el`
+  - `nl_val_clone_into` lines 86, 87, 88.
+- `lisp/nelisp-cc-mirror-bucket-prepend.el`
+  - `nl_sexp_clone_into` lines 197.
+- `lisp/nelisp-cc-mirror-lookup-value.el`
+  - `nl_abi_word_to_rc` lines 44.
+- `lisp/nelisp-cc-nlboolvector-alloc.el`
+  - `nl_abi_word_to_rc` lines 190, 207, 216, 226.
+- `lisp/nelisp-cc-nlcell-alloc.el`
+  - `nl_val_clone_into` lines 80, 91, 99.
+- `lisp/nelisp-cc-nlcell-get-value.el`
+  - `nl_sexp_clone_into` lines 75, 88, 92.
+- `lisp/nelisp-cc-nlcell-set-value.el`
+  - `nl_val_clone_into` lines 52, 56, 62, 66.
+- `lisp/nelisp-cc-nlconsbox-set-car.el`
+  - `nl_val_clone_into` lines 66, 72, 76.
+- `lisp/nelisp-cc-nlconsbox-set-cdr.el`
+  - `nl_val_clone_into` lines 45, 51, 55.
+- `lisp/nelisp-cc-nlrecord-set-slot.el`
+  - `nl_val_clone_into` lines 72, 79, 87.
+- `lisp/nelisp-cc-nlrecord-slot-ptr.el`
+  - `nl_val_load` lines 72, 81, 91.
+- `lisp/nelisp-cc-nlstr-direct-ops.el`
+  - `nl_sexp_clone_into` lines 796, 799.
+  - `nl_string_store_view` lines 209, 216, 224, 247.
+  - `nl_string_view_header` lines 826.
+  - `nl_sym_view_into` lines 482, 783.
+  - `nl_val_clone_into` lines 444, 450.
+- `lisp/nelisp-cc-nlvector-set-slot.el`
+  - `nl_val_clone_into` lines 72, 79, 86.
+- `lisp/nelisp-cc-nlvector-slot-ptr.el`
+  - `nl_val_load` lines 82, 91, 101.
+- `lisp/nelisp-cc-reader-parser.el`
+  - `nl_abi_word_to_rc` lines 742, 914, 954, 1054, 1066, 1108, 1137, 1169, 1196, 1245, 1256, 1269, 1283, 1316, 1449, 1505, 1521, 1608, 1866, 1907.
+  - `nl_sexp_clone_into` lines 1903.
+  - `nl_string_store_view` lines 328.
+  - `nl_string_view_header` lines 319.
+- `lisp/nelisp-cc-rootstack.el`
+  - `nl_sexp_clone_into` lines 909.
+  - `nl_val_clone_into` lines 183, 186, 196, 197.
+- `lisp/nelisp-cc-sexp-clone-into.el`
+  - `nl_sci_copy` lines 87, 112, 140, 143, 152, 154, 155, 240, 242.
+  - `nl_sci_dispatch` lines 136, 182, 235, 243.
+  - `nl_sci_rc` lines 109, 156, 235, 242.
+  - `nl_sci_store_imm` lines 161, 212.
+  - `nl_sexp_clone_into` lines 173, 213, 244.
+  - `nl_string_store_view` lines 181, 184.
+  - `nl_string_view_header` lines 179.
+  - `nl_sym_view_into` lines 194.
+- `lisp/nelisp-cc-sf-condition-case.el`
+  - `nl_abi_word_to_rc` lines 175, 216.
+  - `nl_sexp_clone_into` lines 232, 243.
+  - `nl_word_canon_view` lines 124.
+- `lisp/nelisp-cc-sf-function.el`
+  - `nl_abi_word_to_rc` lines 88.
+  - `nl_sexp_clone_into` lines 97, 100.
+- `lisp/nelisp-cc-sf-if.el`
+  - `nl_abi_word_to_rc` lines 95.
+- `lisp/nelisp-cc-sf-lambda.el`
+  - `nl_abi_word_to_rc` lines 107.
+- `lisp/nelisp-cc-sf-let-star.el`
+  - `nl_abi_word_to_rc` lines 141.
+  - `wf_word_view` lines 130.
+- `lisp/nelisp-cc-sf-let.el`
+  - `nl_abi_word_to_rc` lines 107.
+- `lisp/nelisp-cc-sf-progn.el`
+  - `nl_abi_word_to_rc` lines 86.
+- `lisp/nelisp-cc-sf-quote.el`
+  - `nl_sexp_clone_into` lines 56.
+- `lisp/nelisp-cc-sf-setq.el`
+  - `nl_abi_word_to_rc` lines 138.
+- `lisp/nelisp-cc-sf-unwind-protect.el`
+  - `nl_abi_word_to_rc` lines 72.
+- `lisp/nelisp-cc-sf-while.el`
+  - `nl_abi_word_to_rc` lines 179.
+- `lisp/nelisp-cc-sort.el`
+  - `wf_word_view` lines 114, 119.
+- `lisp/nelisp-cc-string-blocks.el`
+  - `nl_string_from_view` lines 414.
+  - `nl_string_store_view` lines 392.
+  - `nl_string_view_header` lines 403, 417, 578.
+- `lisp/nelisp-cc-val-load.el`
+  - `nl_sci_store_imm` lines 299, 312.
+  - `nl_sexp_clone_into` lines 103, 116, 299, 301, 313.
+  - `nl_string_view_header` lines 286.
+  - `nl_symview_object` lines 266.
+  - `nl_val_clone_into` lines 258, 305.
+  - `nl_val_clone_legacy` lines 156, 268, 288, 292.
+  - `nl_val_load` lines 101, 297.
+  - `nl_vci_box` lines 114, 160, 188, 190, 300.
+  - `nl_vci_copy32` lines 120, 132, 302.
+  - `nl_vci_rebox` lines 130, 155, 189, 303.
+  - `nl_vci_scalar` lines 149, 169.
+- `lisp/nelisp-cc-variable-alias-public.el`
+  - `nl_val_clone_into` lines 341.
+  - `nl_word_clone` lines 233.
+  - `wf_word_store_out` lines 174, 175, 184, 196, 199, 327, 328.
+  - `wf_word_view` lines 144, 145, 147, 292, 317.
+- `lisp/nelisp-cc-wrap-alist-cells.el`
+  - `nl_sexp_clone_into` lines 116, 134, 239, 244.
+- `lisp/nelisp-heap-accessors.el`
+  - `nl_abi_word_to_rc` lines 299.
+  - `nl_sexp_clone_into` lines 299.
+  - `wf_copy32` lines 299.
+  - `wf_word_store_out` lines 299.
+  - `wf_word_view` lines 119.
+- `lisp/nelisp-native-arithmetic-v2.el`
+  - `wf_copy32` lines 21, 257.
+- `lisp/nelisp-native-call-v2.el`
+  - `nl_sexp_clone_into` lines 152, 155.
+  - `nl_val_clone_into` lines 161, 170, 171.
+- `lisp/nelisp-native-load.el`
+  - `nl_sexp_clone_into` lines 135, 6255.
+- `lisp/nelisp-native-rooted-startup-evidence.el`
+  - `wf_copy32` lines 179.
+- `lisp/nelisp-runtime-reload-abi.el`
+  - `nl_sci_store_imm` lines 14.
+  - `nl_sexp_clone_into` lines 14.
+  - `nl_string_store_view` lines 14.
+  - `nl_string_view_header` lines 14.
+  - `nl_val_clone_into` lines 14.
+  - `nl_val_load` lines 14.
+  - `wf_argval` lines 14.
+- `lisp/nelisp-standalone-argframe.el`
+  - `m5_fx_word_ptr` lines 165, 352, 377.
+  - `wf_arg_ptr` lines 152, 165, 372, 377.
+  - `wf_argval` lines 152, 164, 372, 376.
+- `packages/nelisp-sys/eval-port/bootstrap.nl`
+  - `nl_sexp_clone_into` lines 98, 99, 159, 160.
+- `packages/nelisp-sys/eval-port/combiner-apply.nl`
+  - `nl_sexp_clone_into` lines 250, 251, 791, 797, 798, 821, 827, 828, 848, 886, 887, 989, 990, 1088, 1179, 1243, 1331, 1332, 1394, 1407, 1449, 1450, 1451.
+- `packages/nelisp-sys/eval-port/combiner-cons.nl`
+  - `nl_sexp_clone_into` lines 246, 247, 351, 381, 382.
+- `packages/nelisp-sys/eval-port/combiner-entry.nl`
+  - `nl_sexp_clone_into` lines 132, 133, 301, 302, 359, 360, 467, 469.
+- `packages/nelisp-sys/eval-port/env-leaves-bind.nl`
+  - `nl_sexp_clone_into` lines 115, 116, 238, 239, 632.
+- `packages/nelisp-sys/eval-port/env-leaves-frame.nl`
+  - `nl_sexp_clone_into` lines 163, 164, 286, 287.
+- `packages/nelisp-sys/eval-port/env-leaves-logic.nl`
+  - `nl_sexp_clone_into` lines 137, 138, 208, 209, 842, 878.
+- `packages/nelisp-sys/eval-port/env-leaves-simple.nl`
+  - `nl_sexp_clone_into` lines 115, 116.
+- `packages/nelisp-sys/eval-port/nonenv-capture-lexical.nl`
+  - `nl_sexp_clone_into` lines 126, 127, 177.
+- `packages/nelisp-sys/eval-port/nonenv-char-table.nl`
+  - `nl_sexp_clone_into` lines 93, 94, 225, 247, 308, 309, 339, 345.
+- `packages/nl-ffi/src/nl-ffi.el`
+  - `wf_argval` lines 498.
+- `scripts/compile-elisp-objects.el`
+  - `nl_sexp_clone_into` lines 1523.
+  - `nl_val_load` lines 1538.
+- `scripts/nelisp-aot-bytecode.el`
+  - `wf_bytecode_w_view` lines 456, 476, 499, 686, 698.
+- `scripts/nelisp-native-compiler-numeric-prelink.py`
+  - `wf_copy32` lines 27.
+- `scripts/nelisp-standalone-build.el`
+  - `m5_fx_view_slot` lines 34095, 35507, 35526, 35553.
+  - `m5_fx_word_ptr` lines 850, 854.
+  - `nl_abi_lookup_to_rc` lines 8040, 41188, 50333, 69609, 69611.
+  - `nl_abi_word_to_rc` lines 4275, 8024, 8041, 15309, 15736, 15738, 15762, 16190, 16213, 17192, 17805, 17836, 17995, 18080, 18168, 18228, 18844, 19286, 19598, 19962, 20006, 20546, 20917, 20998, 21024, 22033, 22066, 22080, 22221, 22239, 22277, 22339, 22488, 24689, 27253, 32123, 33621, 35270, 35337, 35579, 38163, 38176, 38497, 38553, 38701, 38799, 38937, 38992, 39096, 39584, 39600, 39674, 39734, 40003, 40032, 40061, 40144, 40184, 40778, 41203, 41252, 41274, 41437, 41518, 41531, 41561, 41577, 41782, 41794, 41887, 41900, 42502, 42628, 42795, 42829, 42849, 42855, 42870, 42917, 42939, 43089, 43108, 43121, 43498, 43598, 43633, 43804, 44202, 44237, 46315, 46784, 47582, 47963, 48043, 48575, 48668, 48759, 49022, 49077, 49110, 49185, 49200, 49211, 49267, 49332, 49464, 49664, 49788, 50123, 50223, 50559, 50561, 50683, 50723, 50977, 51255, 52717, 60968, 60997, 61049, 61065, 61085, 61098, 61153, 61184, 61277, 61297, 61338, 61347, 61356, 61385, 61400, 61406, 61516, 61918, 62270, 62277, 62283, 62288, 62337, 62354, 62360, 62418, 66625, 66632, 66680, 67069, 67079, 67213, 67343, 67431, 67673, 67695, 67790, 67900, 69337, 69447, 69541, 70819, 70847, 70871, 70945, 71038, 71415, 71585, 71639, 72021, 72916, 74508.
+  - `nl_n4_args_view` lines 68876, 68877, 70765, 70858, 70932, 70933, 71970, 71972.
+  - `nl_n4_make_view` lines 69067, 70559, 70985.
+  - `nl_n4_nil_view` lines 34168, 47380, 47425, 70762, 70767, 71874.
+  - `nl_n4_op_view` lines 34172, 47383, 47412, 47429, 68875, 70756, 70845, 70858, 70868, 70930, 71972.
+  - `nl_record_type_copy` lines 8006, 69058, 70976.
+  - `nl_sci_copy` lines 76533.
+  - `nl_sci_store_imm` lines 3653, 27376, 27577, 27610, 27612, 45173.
+  - `nl_sexp_clone_into` lines 850, 852, 3652, 4239, 7421, 8007, 8033, 15632, 16102, 16443, 23848, 25927, 25957, 27594, 27605, 34181, 39840, 41064, 41609, 42914, 47543, 47574, 50398, 50415, 50792, 50817, 51096, 51097, 51098, 51099, 51100, 51101, 52154, 52155, 52156, 59490, 65733, 65734, 65735, 66862, 66918, 66936, 66937, 67239, 67242, 68075, 68081, 68084, 68085, 68088, 68089, 68091, 68092, 68171, 68202, 68207, 68218, 68228, 68234, 68239, 68320, 68441, 68489, 69056, 69057, 69076, 69077, 70179, 70249, 70942, 70952, 70974, 70975, 70994, 70995, 71023, 71081, 71083, 71322, 71338, 71446, 74507.
+  - `nl_string_from_view` lines 37259, 37275, 37279.
+  - `nl_string_store_view` lines 7831, 16955, 36635, 36762, 49752, 49753.
+  - `nl_string_view_header` lines 7826, 10609, 20197, 20779, 36753, 43702.
+  - `nl_sym_view_into` lines 7744.
+  - `nl_symview_canon` lines 7408, 7993, 24522, 36844, 36935.
+  - `nl_symview_object` lines 7983, 7994, 68805.
+  - `nl_val_clone_into` lines 3652, 7534, 7594, 7599, 7605, 7614, 7640, 7729, 22004, 22005, 22019, 22020, 22029, 22058, 25443, 25445, 26056, 26057, 27198, 27204, 27596, 31237, 31242, 31249, 38239, 38495, 38496, 41150, 41151, 42097, 50086, 50087, 65348, 66187, 66966, 66967, 66968, 67032, 67033, 67040, 67054, 67055, 67062, 67063, 67072, 67073, 67083, 67084, 67137, 67138, 67139, 67140, 67142, 67143, 67145, 67156, 69956, 69973, 69974, 69975, 69976, 70189, 70190, 70191, 70196, 70199, 70201, 72502.
+  - `nl_val_load` lines 8001, 19260, 19263, 19275, 26831, 26840, 49984, 49985.
+  - `nl_word_canon_view` lines 7413, 50060, 51463, 51464, 72010, 72011.
+  - `nl_word_clone` lines 850, 853, 7419, 16207, 16209, 36936, 41792, 41882, 50060, 50486, 50721.
+  - `wf_arg_ptr` lines 14256, 14266, 14279, 14298, 14314, 14320, 14326, 14368, 14369, 14370, 14388, 14391, 14392, 14395, 14398, 14401, 14402, 14405, 14464, 14467, 14468, 14471, 14519, 14528, 14529, 14537, 14540, 14547, 14553, 14556, 14559, 14560, 14561, 14568, 14569, 14570, 14571, 14573, 14574, 14576, 14579, 14585, 14590, 14595, 14600, 14605, 14610, 14614, 14615, 14616, 14617, 14618, 14619, 14620, 14621, 14623, 14624, 14636, 14643, 14644, 14645, 14648, 14649, 14651, 14653, 14655, 14665, 14670, 14671, 14710, 14711, 14712, 14721, 14722, 14724, 14725, 14727, 14731, 14734, 14736, 14816, 14845, 14848, 14863, 14865, 14880, 14910, 14922, 14926, 14934, 14943, 14949, 14953, 14954, 14958, 14959, 14968, 14970, 15572, 15573, 18666, 18667, 19528, 19702, 19792, 19959, 19965, 20022, 20078, 20140, 20141, 20781, 22341, 22412, 22424, 22437, 22470, 22472, 22566, 22568, 22624, 22626, 22857, 22948, 23046, 24478, 24481, 24487, 24490, 24498, 38143, 38311, 38312, 38313, 38315, 38324, 38331, 38613, 38630, 38631, 38732, 38941, 38989, 39287, 39292, 39586, 39677, 40006, 40008, 40016, 40021, 40043, 40044, 40050, 40051, 40976, 41285, 41307, 41679, 41683, 41902, 41903, 41921, 41935, 42276, 42664, 42750, 42861, 42863, 42864, 42868, 43004, 43075, 43092, 43126, 43414, 43427, 43436, 43596, 43613, 43672, 43802, 44475, 44504, 44525, 44527, 44528, 44529, 44534, 44535, 44542, 44544, 44545, 44546, 44551, 44552, 44628, 44723, 44737, 44747, 44752, 44760, 44802, 44812, 44834, 44841, 44845, 44857, 44866, 44867, 44868, 44886, 44914, 44950, 44956, 45008, 45059, 45060, 45062, 45096, 45100, 45104, 45220, 45222, 45223, 45224, 45225, 45247, 45249, 45250, 45251, 45254, 45255, 45256, 45257, 45258, 45259, 45291, 45292, 45365, 45385, 45388, 45420, 45423, 45447, 45448, 45483, 45493, 45833, 45877, 46054, 46123, 46201, 46829, 46834, 47797, 47803, 47927, 47934, 47935, 48030, 48073, 48083, 48129, 48160, 48194, 48195, 48233, 48249, 48618, 48635, 48636, 48648, 48672, 48696, 48960, 48961, 48963, 48966, 48967, 49028, 49029, 49030, 49165, 49187, 49188, 49202, 49242, 49269, 49386, 49399, 49418, 49433, 49434, 49450, 49489, 49551, 49555, 49594, 49679, 49800, 49801, 49804, 49805, 49807, 49819, 49840, 49874, 49875, 49876, 49878, 49888, 49889, 49896, 49897, 49912, 52715, 60937, 61024, 61059, 61239, 61302, 61341, 61794, 61894, 62299, 68627, 68768, 68789, 69450.
+  - `wf_argval` lines 12028, 12034, 12047, 12048, 12051, 12053, 12054, 12055, 12056, 12058, 12060, 14200, 14203, 14205, 14218, 14221, 14223, 14226, 14228, 14873, 14874, 14898, 14949, 14960, 14969, 15015, 15825, 16317, 16319, 16323, 16337, 16343, 16345, 16347, 16357, 16364, 16366, 16374, 16376, 16382, 16383, 16389, 16390, 16399, 16404, 16740, 16750, 16880, 16882, 16883, 16926, 16928, 16931, 16933, 16935, 16937, 16939, 16941, 16952, 16980, 17051, 17065, 17069, 17070, 17072, 17074, 17076, 17078, 17080, 17082, 17085, 17086, 17087, 17088, 17095, 17103, 17105, 17107, 17109, 17111, 17113, 17115, 17123, 17125, 17127, 17129, 17131, 17133, 38325, 38326, 38327, 38332, 38333, 38334, 38335, 38357, 38358, 38370, 38371, 38377, 38380, 38383, 43427, 43428, 43438, 43439, 44493, 44603, 44612, 44631, 44642, 44643, 44753, 44756, 45002, 45223, 45248, 45281, 45282, 45283, 45284, 45285, 45295, 45306, 45307, 45308, 45309, 45790, 45836, 46029, 46070, 46086, 46105, 46207, 46208, 46209, 46210, 46831, 46836, 46837, 46840, 46845, 48112, 48113, 48128, 48263, 48378, 48619, 49166, 49417, 49432, 49474, 49820, 49821, 49841, 49860, 49877, 60940, 60991, 61027, 61058, 61072, 61073, 61093, 61139, 61141, 61175, 61242, 61280, 61305, 61340, 61349, 61350, 61367, 61369, 61387, 61404, 61793, 61889, 62027, 62032, 62042, 62076, 62276, 62281, 62282, 62287, 62296, 62297, 62300, 62301, 62302, 62358, 62370.
+  - `wf_bytecode_build_args` lines 24927, 24935, 26013, 27108, 28040, 31234.
+  - `wf_bytecode_copy` lines 24878, 25466, 25579, 25580, 25651, 25652, 25671, 25722, 25724, 25728, 25732, 25750, 25751, 25752, 25767, 25768, 25769, 25819, 25823, 25827, 25829, 25832, 25837, 25838, 25858, 25864, 25881, 25888, 25926, 25928, 25946, 25958, 25977, 25980, 25985, 26006, 26007, 26021, 26033, 26034, 26038, 26045, 26046, 26082, 26085, 26092, 26093, 26135, 26136, 26285, 26288, 26830, 26839, 27118.
+  - `wf_bytecode_w_call_views` lines 27888, 28029.
+  - `wf_bytecode_w_load` lines 25488, 26265, 27237, 27374.
+  - `wf_bytecode_w_out` lines 27601, 32057.
+  - `wf_bytecode_w_store` lines 27595, 31773.
+  - `wf_bytecode_w_view` lines 24864, 24874, 24963, 26222, 27327, 27592, 31582, 31590, 31685, 31694, 31710, 31715, 31730, 31744, 31745, 31772, 31784, 31853, 34120.
+  - `wf_bytecode_w_view_into` lines 27575, 28036.
+  - `wf_copy32` lines 3653, 15670, 15706, 16093, 16143, 19143, 19274, 21077, 24885, 27376, 27577, 36651, 36673, 36719, 36742, 38191, 38311, 38312, 38313, 38315, 38391, 38641, 38642, 39615, 39633, 39663, 41109, 41323, 41660, 41691, 42440, 43004, 43075, 44755, 65097, 65141, 65156, 69403, 69405, 69435, 69510.
+  - `wf_word_car_view` lines 19278, 46818.
+  - `wf_word_store_out` lines 19267, 26285, 34169, 42457, 42461, 42466, 42468, 42479, 42677, 42727, 47426, 68863, 68864, 68991, 68992, 69072, 69110, 69130, 69415, 69427, 70990.
+  - `wf_word_view` lines 4223, 15599, 15716, 15756, 15777, 15783, 15784, 18570, 19253, 19279, 19294, 22543, 22679, 23158, 23500, 23802, 23853, 23891, 23962, 23964, 23967, 23968, 24020, 24022, 24165, 24438, 24443, 24541, 24543, 26236, 31958, 31960, 33281, 36398, 36416, 36418, 36420, 36428, 36430, 36432, 37125, 38726, 39213, 40106, 40475, 40477, 40479, 40538, 40755, 40800, 40809, 40818, 40961, 41220, 41221, 41222, 41670, 41671, 41675, 41725, 41726, 41728, 41733, 41737, 41742, 42072, 42883, 42895, 42896, 43099, 43845, 43998, 43999, 44003, 44004, 44213, 44374, 50555, 50601, 67015, 67483, 67485, 67509, 67513, 67532, 67534, 67556, 67611, 68641, 68646, 68651, 68653, 68654, 68655, 68672, 68690, 68705, 68714, 68741, 68770, 68778, 69153, 69155, 69201, 69214, 69220, 69242, 69257, 69269, 69278, 69292, 69602, 70349, 70758, 70857, 71519, 71520, 71561, 71971, 73287, 73724.
+- `tools/ai/abi-partition.py`
+  - `nl_abi_word_to_rc` lines 84.
+- `tools/ai/abi-wordify.py`
+  - `nl_abi_word_to_rc` lines 64.
+  - `nl_sexp_clone_into` lines 128.
+  - `wf_copy32` lines 22, 106, 121.
+  - `wf_word_store_out` lines 101.
+- `tools/ai/box-apply.py`
+  - `nl_abi_lookup_to_rc` lines 840, 849.
+  - `nl_abi_word_to_rc` lines 840, 849.
+  - `nl_sexp_clone_into` lines 157.
+  - `nl_val_clone_into` lines 149.
+  - `nl_word_clone` lines 676.
+  - `wf_arg_ptr` lines 26, 144.
+  - `wf_copy32` lines 157, 668.
+- `tools/ai/box-census-walker-check.py`
+  - `wf_copy32` lines 6, 43, 52.
+- `tools/ai/box-census.py`
+  - `nl_sci_store_imm` lines 33.
+  - `wf_copy32` lines 32.
+- `tools/ai/box-rewrite.py`
+  - `nl_sci_store_imm` lines 52.
+  - `nl_sexp_clone_into` lines 52.
+  - `nl_val_clone_into` lines 66.
+  - `nl_val_load` lines 25, 52.
+  - `wf_copy32` lines 52.
+- `tools/ai/callpath-gencheck.el`
+  - `wf_arg_ptr` lines 88.
+- `tools/ai/callpath-perf-s63.py`
+  - `wf_copy32` lines 9, 51.
+- `tools/ai/n4-cache-probe-build.el`
+  - `nl_word_clone` lines 23.
+- `tools/ai/sbcl-impl-evidence/r238-a0/b21c/census-dump.el`
+  - `m5_fx_word_ptr` lines 5.
+  - `nl_sexp_clone_into` lines 4.
+  - `nl_word_clone` lines 4.
+- `tools/ai/sbcl-impl-evidence/r238-a0/b21c/print-wrap.el`
+  - `m5_fx_word_ptr` lines 5.
+  - `nl_sexp_clone_into` lines 4.
+  - `nl_word_clone` lines 4.
+- `tools/ai/sbcl-impl-evidence/r238-a0/census-probe.el`
+  - `m5_fx_word_ptr` lines 6.
+  - `nl_sexp_clone_into` lines 5.
+  - `nl_word_clone` lines 5.
+- `tools/ai/sbcl-impl-evidence/r238-a1/b25c/census-dump.el`
+  - `m5_fx_word_ptr` lines 5.
+  - `nl_sexp_clone_into` lines 4.
+  - `nl_word_clone` lines 4.
+- `tools/ai/strings-check.py`
+  - `nl_sci_copy` lines 21.
+  - `nl_sci_dispatch` lines 21.
+  - `nl_sexp_clone_into` lines 20.
+  - `nl_word_clone` lines 20.
+  - `wf_word_view` lines 20.
+- `tools/ai/strings-kernel.el`
+  - `nl_sexp_clone_into` lines 24.
+- `tools/ai/subr1-gencheck.el`
+  - `m5_fx_word_ptr` lines 55.
+  - `wf_arg_ptr` lines 92.
+- `tools/ai/symbols-name-word-scan.el`
+  - `nl_val_clone_into` lines 95.
+- `tools/ai/word-heap-attribution.py`
+  - `wf_arg_ptr` lines 16.
+  - `wf_copy32` lines 95.
+  - `wf_word_view` lines 16.
+- `tools/ai/word-heap-vectorlike-boundaries.py`
+  - `nl_abi_word_to_rc` lines 58, 192, 258, 268, 275, 276, 344.
+  - `nl_sexp_clone_into` lines 71, 194, 239, 343, 346, 349.
+  - `wf_copy32` lines 58, 191, 266, 342.
+- `tools/dev/applyfn-chunk-pins.el`
+  - `wf_bytecode_build_args` lines 88.
+  - `wf_bytecode_copy` lines 90.
+  - `wf_bytecode_w_load` lines 98.
+  - `wf_copy32` lines 103.
+  - `wf_word_view` lines 112.
+- `tools/macos-selfhost-test.sh`
+  - `nl_record_type_copy` lines 782.
+  - `nl_sexp_clone_into` lines 227, 236, 347, 356, 678, 688, 715, 732, 755, 773, 783.
+  - `nl_val_clone_into` lines 232, 352, 361, 362, 684, 728, 746, 750, 764, 778.
+  - `nl_val_load` lines 238, 358, 690, 734, 766, 785.
+
+### View-producing accessors and physical field readers
+
+- `lisp/nelisp-aot-compiler.el`
+  - `nl_record_slot_ptr` lines 22603, 22613, 24968, 24978.
+  - `nl_vector_slot_ptr` lines 22786, 22794, 25036, 25046.
+  - `record-slot-ref-ptr` lines 1278, 1293, 2708, 13567, 13571, 17777, 17991, 24996.
+  - `sexp-int-make` lines 1601, 1776, 1818, 1845, 2714, 3912, 5960, 6004, 6052, 6109, 6163, 7863, 8086, 13481, 13485, 17696, 17969, 24754, 28153, 28220.
+  - `sexp-int-unwrap` lines 1591, 1622, 2329, 2715, 5894, 8051, 13473, 13477, 16849, 17714, 17957, 22252, 25257, 26993, 27984, 28153, 28219, 30122.
+  - `sexp-payload-ptr` lines 1277, 1292, 1328, 2717, 13525, 13529, 17710, 17981, 22508, 24855.
+  - `sexp-write-float` lines 2720, 13969, 13973, 17865, 18047, 23814.
+  - `sexp-write-nil` lines 1265, 2721, 3916, 4008, 4075, 6160, 7836, 13866, 13870, 17813, 18031, 25614.
+  - `sexp-write-t` lines 2726, 3918, 4014, 4084, 6166, 13873, 13877, 17816, 18034, 25614.
+  - `vector-ref-ptr` lines 2746, 3843, 3862, 12192, 13607, 13611, 17785, 17999, 25072.
+- `lisp/nelisp-artifact.el`
+  - `nl_vector_slot_ptr` lines 4441, 4564.
+- `lisp/nelisp-cc-aref-vector.el`
+  - `sexp-int-unwrap` lines 24.
+- `lisp/nelisp-cc-bf-args-nth-ptr.el`
+  - `nl_cons_car_ptr` lines 116.
+  - `nl_cons_cdr_ptr` lines 112.
+- `lisp/nelisp-cc-bf-precompute.el`
+  - `nl_cons_car_ptr` lines 117.
+- `lisp/nelisp-cc-bi-emit-value.el`
+  - `sexp-int-make` lines 128, 159, 180, 189, 241, 246.
+  - `sexp-int-unwrap` lines 144, 147, 150, 153, 173, 241.
+  - `vector-ref-ptr` lines 144, 147, 150, 153, 173, 239.
+- `lisp/nelisp-cc-bi-f64-trunc.el`
+  - `sexp-int-make` lines 83, 89, 96, 103, 127.
+- `lisp/nelisp-cc-bi-getenv.el`
+  - `sexp-write-nil` lines 93, 149.
+- `lisp/nelisp-cc-bi-make-vector.el`
+  - `sexp-int-unwrap` lines 64, 66.
+- `lisp/nelisp-cc-bi-meta-dispatch-loop.el`
+  - `sexp-int-make` lines 140, 210, 319.
+  - `sexp-int-unwrap` lines 158, 191, 200, 319, 325.
+  - `vector-ref-ptr` lines 158, 191, 200, 238, 239, 282, 315, 324.
+- `lisp/nelisp-cc-bi-meta-walk.el`
+  - `sexp-int-make` lines 191, 268.
+  - `sexp-int-unwrap` lines 133, 268.
+  - `vector-ref-ptr` lines 175, 176, 244, 245, 262, 283.
+- `lisp/nelisp-cc-bi-nl-fact-i64.el`
+  - `sexp-int-make` lines 38, 47.
+  - `sexp-int-unwrap` lines 34, 36, 40.
+- `lisp/nelisp-cc-bi-string-bytes.el`
+  - `sexp-int-make` lines 53, 62, 64.
+- `lisp/nelisp-cc-bi-syscall-stat-mtime.el`
+  - `sexp-int-make` lines 73, 122.
+- `lisp/nelisp-cc-bind-formals.el`
+  - `nl_cons_car_ptr` lines 283, 333.
+  - `nl_cons_cdr_ptr` lines 333.
+- `lisp/nelisp-cc-eln-callback7.el`
+  - `heap-sexp-tag-word` lines 297.
+  - `nl_cons_car_ptr` lines 309.
+  - `nl_cons_cdr_ptr` lines 310.
+- `lisp/nelisp-cc-env-bind-local.el`
+  - `vector-ref-ptr` lines 148, 149, 150.
+- `lisp/nelisp-cc-env-install-empty.el`
+  - `sexp-int-make` lines 211.
+  - `vector-ref-ptr` lines 140, 171, 183, 212.
+- `lisp/nelisp-cc-env-lookup-function.el`
+  - `heap-sexp-payload` lines 57.
+- `lisp/nelisp-cc-env-lookup-value.el`
+  - `nl_cons_cdr_ptr` lines 182, 184.
+- `lisp/nelisp-cc-env-makunbound-alias.el`
+  - `sexp-write-nil` lines 30, 86.
+- `lisp/nelisp-cc-env-shim-op.el`
+  - `nl_ent_ptr` lines 86.
+  - `sexp-write-nil` lines 106.
+  - `sexp-write-t` lines 107.
+- `lisp/nelisp-cc-eq-symbol.el`
+  - `sexp-write-nil` lines 22.
+  - `sexp-write-t` lines 23.
+- `lisp/nelisp-cc-eval-inner.el`
+  - `nl_cons_car_ptr` lines 125.
+  - `nl_cons_cdr_ptr` lines 134.
+- `lisp/nelisp-cc-evalport-combiner-apply.el`
+  - `heap-sexp-data` lines 7.
+  - `heap-sexp-length` lines 7.
+  - `heap-sexp-tag-word` lines 7.
+  - `nl_cons_car_ptr` lines 7.
+  - `nl_cons_cdr_ptr` lines 7.
+- `lisp/nelisp-cc-evalport-combiner-cons.el`
+  - `heap-sexp-data` lines 5.
+  - `heap-sexp-length` lines 5.
+  - `nl_cons_car_ptr` lines 5.
+  - `nl_cons_cdr_ptr` lines 5.
+- `lisp/nelisp-cc-evalport-env-leaves-bind.el`
+  - `heap-sexp-payload` lines 4.
+  - `nl_cons_car_ptr` lines 4.
+  - `nl_cons_cdr_ptr` lines 4.
+- `lisp/nelisp-cc-evalport-env-leaves-frame.el`
+  - `nl_cons_car_ptr` lines 40.
+  - `nl_cons_cdr_ptr` lines 40.
+- `lisp/nelisp-cc-evalport-env-leaves-logic.el`
+  - `nl_cons_car_ptr` lines 4, 35.
+  - `nl_cons_cdr_ptr` lines 4.
+- `lisp/nelisp-cc-frame-bind.el`
+  - `heap-sexp-data` lines 334.
+  - `nl_cons_car_ptr` lines 171, 173, 367, 369, 443.
+  - `record-slot-ref-ptr` lines 252, 280, 339, 352, 392, 450.
+  - `sexp-int-make` lines 452.
+  - `sexp-int-unwrap` lines 452.
+  - `sexp-payload-ptr` lines 453.
+  - `vector-ref-ptr` lines 319, 451.
+- `lisp/nelisp-cc-frame-ensure-capacity.el`
+  - `record-slot-ref-ptr` lines 176, 184, 187, 210.
+  - `sexp-int-unwrap` lines 213.
+- `lisp/nelisp-cc-frame-pop.el`
+  - `record-slot-ref-ptr` lines 107, 145.
+  - `sexp-int-make` lines 147.
+  - `sexp-int-unwrap` lines 147.
+- `lisp/nelisp-cc-frame-push.el`
+  - `record-slot-ref-ptr` lines 130, 224.
+  - `sexp-int-make` lines 226.
+  - `sexp-int-unwrap` lines 226.
+  - `vector-ref-ptr` lines 188, 189, 190, 225.
+- `lisp/nelisp-cc-frame-stack-find.el`
+  - `heap-sexp-payload` lines 115, 124.
+  - `nl_cons_car_ptr` lines 509.
+  - `nl_cons_cdr_ptr` lines 516.
+  - `record-slot-ref-ptr` lines 378, 606, 646.
+  - `sexp-int-unwrap` lines 1056.
+  - `sexp-payload-ptr` lines 1054.
+  - `vector-ref-ptr` lines 218, 451, 564, 592, 654, 667, 743, 888, 1054.
+- `lisp/nelisp-cc-frame-stack-install.el`
+  - `record-slot-ref-ptr` lines 77, 82, 84, 91, 107.
+  - `sexp-int-make` lines 89, 109.
+  - `sexp-int-unwrap` lines 76, 83, 90, 106.
+- `lisp/nelisp-cc-gc-walk-children.el`
+  - `nl_cons_car_ptr` lines 142.
+  - `nl_cons_cdr_ptr` lines 139.
+  - `sexp-write-nil` lines 138, 152.
+- `lisp/nelisp-cc-jit-access-aref-bool-vector-inner.el`
+  - `sexp-payload-ptr` lines 79, 92, 95.
+  - `sexp-write-nil` lines 71, 88.
+  - `sexp-write-t` lines 72, 88.
+- `lisp/nelisp-cc-jit-access-aset-bool-vector-inner.el`
+  - `sexp-payload-ptr` lines 81, 95.
+- `lisp/nelisp-cc-jit-bool-vector-len.el`
+  - `sexp-int-make` lines 62, 75.
+- `lisp/nelisp-cc-jit-concat-ints.el`
+  - `sexp-int-unwrap` lines 99, 100, 101, 102, 105.
+  - `sexp-payload-ptr` lines 94, 99, 100, 101, 102, 106, 108.
+- `lisp/nelisp-cc-jit-cons-car-ptr.el`
+  - `nl_cons_car_ptr` lines 33, 52, 62.
+- `lisp/nelisp-cc-jit-cons-cdr-ptr.el`
+  - `nl_cons_cdr_ptr` lines 37, 56, 66.
+- `lisp/nelisp-cc-jit-cons.el`
+  - `nl_cons_car_ptr` lines 79, 87.
+  - `nl_cons_cdr_ptr` lines 105, 111.
+  - `sexp-write-nil` lines 74, 100.
+- `lisp/nelisp-cc-jit-elt.el`
+  - `sexp-payload-ptr` lines 64, 76.
+- `lisp/nelisp-cc-jit-length.el`
+  - `sexp-int-make` lines 33, 35, 37, 39, 46, 47.
+- `lisp/nelisp-cc-jit-predicate-eq.el`
+  - `sexp-int-unwrap` lines 53.
+- `lisp/nelisp-cc-jit-record.el`
+  - `sexp-int-make` lines 94, 101.
+  - `sexp-payload-ptr` lines 159, 168, 178, 182, 184, 191, 195, 197.
+- `lisp/nelisp-cc-jit-ref-eq.el`
+  - `sexp-write-nil` lines 40.
+  - `sexp-write-t` lines 41.
+- `lisp/nelisp-cc-jit-regex.el`
+  - `sexp-write-nil` lines 355.
+  - `sexp-write-t` lines 354.
+- `lisp/nelisp-cc-jit-split-by-non-alnum.el`
+  - `sexp-write-nil` lines 180.
+- `lisp/nelisp-cc-jit-str-codepoint-at.el`
+  - `sexp-int-make` lines 75, 107, 115.
+- `lisp/nelisp-cc-jit-sxhash.el`
+  - `record-slot-ref-ptr` lines 112.
+  - `sexp-int-make` lines 213.
+  - `sexp-int-unwrap` lines 142.
+  - `sexp-payload-ptr` lines 173, 175, 189, 220.
+  - `vector-ref-ptr` lines 99.
+- `lisp/nelisp-cc-jit-type-of.el`
+  - `sexp-payload-ptr` lines 262, 286.
+- `lisp/nelisp-cc-length-cons.el`
+  - `sexp-int-make` lines 27, 42.
+  - `sexp-payload-ptr` lines 29, 34.
+- `lisp/nelisp-cc-meta-driver.el`
+  - `sexp-int-make` lines 181, 258.
+  - `sexp-int-unwrap` lines 184, 186, 257.
+- `lisp/nelisp-cc-mirror-alias-install.el`
+  - `sexp-write-nil` lines 54, 55, 56, 88.
+  - `sexp-write-t` lines 57.
+- `lisp/nelisp-cc-mirror-alias-resolve.el`
+  - `record-slot-ref-ptr` lines 38, 45.
+  - `sexp-write-nil` lines 95.
+- `lisp/nelisp-cc-mirror-alias-slot.el`
+  - `sexp-write-nil` lines 24, 38.
+- `lisp/nelisp-cc-mirror-alias-stage.el`
+  - `record-slot-ref-ptr` lines 46, 60, 64, 401.
+  - `sexp-int-make` lines 161, 346, 352.
+  - `sexp-int-unwrap` lines 399.
+  - `sexp-write-nil` lines 458, 459, 460, 461, 462, 463, 464, 465, 466, 467.
+  - `sexp-write-t` lines 29.
+  - `vector-ref-ptr` lines 403, 405.
+- `lisp/nelisp-cc-mirror-bucket-prepend.el`
+  - `record-slot-ref-ptr` lines 217, 236.
+  - `sexp-int-make` lines 230.
+  - `vector-ref-ptr` lines 202, 203, 209, 210.
+- `lisp/nelisp-cc-mirror-install-entry-or-insert.el`
+  - `vector-ref-ptr` lines 50, 52, 54, 56.
+- `lisp/nelisp-cc-mirror-is-bound.el`
+  - `nl_ent_ptr` lines 43.
+- `lisp/nelisp-cc-mirror-is-fbound.el`
+  - `record-slot-ref-ptr` lines 31.
+- `lisp/nelisp-cc-mirror-lookup-entry.el`
+  - `record-slot-ref-ptr` lines 396.
+  - `vector-ref-ptr` lines 396.
+- `lisp/nelisp-cc-mirror-lookup-function.el`
+  - `sexp-write-nil` lines 31.
+- `lisp/nelisp-cc-mirror-lookup-value.el`
+  - `sexp-write-nil` lines 53.
+- `lisp/nelisp-cc-mut-str.el`
+  - `sexp-int-make` lines 160.
+  - `sexp-int-unwrap` lines 114, 115, 116, 118, 131, 133, 135, 139, 143.
+  - `sexp-payload-ptr` lines 114, 115, 116, 118, 129, 130, 131, 133, 135, 139, 143.
+- `lisp/nelisp-cc-nlconsbox-alloc.el`
+  - `sexp-write-nil` lines 120.
+- `lisp/nelisp-cc-nlrecord-slot-ptr.el`
+  - `nl_record_slot_ptr` lines 59, 73, 76.
+- `lisp/nelisp-cc-nlstr-direct-ops.el`
+  - `heap-sexp-data` lines 131, 133.
+  - `heap-sexp-payload` lines 129, 486.
+- `lisp/nelisp-cc-nlvector-slot-ptr.el`
+  - `nl_vector_slot_ptr` lines 69, 83, 86.
+- `lisp/nelisp-cc-reader-lexer.el`
+  - `sexp-int-make` lines 735, 738, 781, 1139, 1143, 1147, 1151, 1155, 1158, 1175, 1179, 1199, 1223, 1227, 1230, 1304, 1309, 1312, 1352.
+- `lisp/nelisp-cc-reader-parser.el`
+  - `heap-sexp-payload` lines 1787.
+  - `nl_cons_car_ptr` lines 1375.
+  - `nl_cons_cdr_ptr` lines 1582.
+  - `sexp-int-make` lines 1773, 1783.
+  - `sexp-int-unwrap` lines 798, 1756, 1779.
+- `lisp/nelisp-cc-recordp.el`
+  - `sexp-write-nil` lines 23.
+  - `sexp-write-t` lines 22.
+- `lisp/nelisp-cc-rootstack.el`
+  - `heap-sexp-tag-word` lines 919, 955.
+- `lisp/nelisp-cc-sexp-eq.el`
+  - `sexp-int-unwrap` lines 53, 82.
+  - `sexp-payload-ptr` lines 92.
+- `lisp/nelisp-cc-sexp-fmt.el`
+  - `record-slot-ref-ptr` lines 369.
+  - `sexp-int-unwrap` lines 423.
+  - `sexp-payload-ptr` lines 168, 169, 170, 171, 173, 176, 179, 182, 185, 188, 191, 195, 198, 202, 219, 220, 451, 454, 458.
+  - `vector-ref-ptr` lines 238.
+- `lisp/nelisp-cc-sexp-write-float.el`
+  - `sexp-write-float` lines 49, 50.
+- `lisp/nelisp-cc-sf-function.el`
+  - `nl_cons_car_ptr` lines 77, 96, 98.
+  - `nl_cons_cdr_ptr` lines 101.
+- `lisp/nelisp-cc-sf-if.el`
+  - `nl_cons_cdr_ptr` lines 91.
+- `lisp/nelisp-cc-sf-let-star.el`
+  - `nl_cons_car_ptr` lines 137.
+  - `nl_cons_cdr_ptr` lines 113.
+- `lisp/nelisp-cc-sf-let.el`
+  - `nl_cons_car_ptr` lines 103, 118.
+  - `nl_cons_cdr_ptr` lines 118.
+- `lisp/nelisp-cc-sf-progn.el`
+  - `nl_cons_cdr_ptr` lines 69, 99.
+- `lisp/nelisp-cc-sf-quote.el`
+  - `nl_cons_car_ptr` lines 70.
+  - `nl_cons_cdr_ptr` lines 68.
+- `lisp/nelisp-cc-sf-setq.el`
+  - `heap-sexp-payload` lines 76.
+  - `nl_cons_car_ptr` lines 112.
+  - `nl_cons_cdr_ptr` lines 84, 131, 134.
+- `lisp/nelisp-cc-sf-while.el`
+  - `heap-sexp-payload` lines 106.
+- `lisp/nelisp-cc-truncate-float.el`
+  - `sexp-int-make` lines 45, 63.
+- `lisp/nelisp-cc-truncate-int.el`
+  - `sexp-int-make` lines 37, 45, 47.
+  - `sexp-int-unwrap` lines 37, 44.
+- `lisp/nelisp-cc-wrap-alist-cells.el`
+  - `sexp-payload-ptr` lines 104, 117, 132, 135, 140, 186, 191, 192, 219, 222, 243.
+  - `sexp-write-nil` lines 147, 216, 229, 230, 231, 243.
+- `lisp/nelisp-heap-accessors.el`
+  - `heap-sexp-data` lines 39, 376.
+  - `heap-sexp-length` lines 40, 377.
+  - `heap-sexp-payload` lines 38, 65, 375.
+  - `heap-sexp-tag-byte` lines 36, 370, 373.
+  - `heap-sexp-tag-word` lines 37, 370, 374.
+- `lisp/nelisp-native-load.el`
+  - `nl_vector_slot_ptr` lines 137, 354, 1725.
+  - `vector-ref-ptr` lines 354.
+- `lisp/nelisp-runtime-reload-abi.el`
+  - `nl_record_slot_ptr` lines 14.
+- `lisp/nelisp-standalone-argframe.el`
+  - `heap-sexp-tag-word` lines 236.
+  - `nl_cons_car_ptr` lines 350, 352.
+  - `nl_cons_cdr_ptr` lines 361.
+- `packages/nelisp-sys/eval-port/combiner-apply.nl`
+  - `nl_cons_car_ptr` lines 215, 216, 1011, 1042, 1060, 1080, 1466, 1470, 1478, 1541, 1635, 1638, 1653, 1695.
+  - `nl_cons_cdr_ptr` lines 222, 223, 1016, 1027, 1038, 1057, 1081, 1128, 1166, 1467, 1471, 1539, 1618, 1633, 1636, 1639, 1651, 1654.
+- `packages/nelisp-sys/eval-port/combiner-arglist.nl`
+  - `nl_cons_car_ptr` lines 97, 98, 167.
+  - `nl_cons_cdr_ptr` lines 104, 105, 168.
+- `packages/nelisp-sys/eval-port/combiner-cons.nl`
+  - `nl_cons_car_ptr` lines 217, 218, 614, 640.
+  - `nl_cons_cdr_ptr` lines 224, 225, 638.
+- `packages/nelisp-sys/eval-port/env-leaves-bind.nl`
+  - `nl_cons_car_ptr` lines 129, 130, 320.
+  - `nl_cons_cdr_ptr` lines 136, 137, 322, 381.
+- `packages/nelisp-sys/eval-port/env-leaves-frame.nl`
+  - `nl_cons_car_ptr` lines 170, 171, 379, 383.
+  - `nl_cons_cdr_ptr` lines 177, 178, 380, 384.
+- `packages/nelisp-sys/eval-port/env-leaves-logic.nl`
+  - `nl_cons_car_ptr` lines 151, 152, 428, 459, 489, 554, 608, 611, 755, 815, 819, 873.
+  - `nl_cons_cdr_ptr` lines 158, 159, 456, 490, 555, 609, 612, 756, 816, 820.
+- `scripts/compile-elisp-objects-meta.el`
+  - `sexp-int-unwrap` lines 565, 621.
+  - `vector-ref-ptr` lines 620.
+- `scripts/compile-elisp-objects.el`
+  - `nl_record_slot_ptr` lines 945.
+  - `nl_vector_slot_ptr` lines 941.
+- `scripts/nelisp-standalone-build.el`
+  - `heap-sexp-data` lines 9997, 10003, 15110, 21488, 25898, 25936, 25943, 32188, 36187, 40663, 41143, 47779, 49338, 50154, 50160, 50171, 52688, 52709, 67187, 67663, 70590, 71677, 71732, 73354.
+  - `heap-sexp-length` lines 9996, 10002, 15110, 21488, 23031, 25897, 25935, 25943, 33431, 40661, 47784, 49342, 50151, 50152, 50157, 50158, 52693, 52706, 52707, 70589.
+  - `heap-sexp-payload` lines 7292, 7295, 19120, 19133, 19134, 19135, 21724, 22261, 22302, 22356, 25217, 25225, 25236, 27379, 32114, 32185, 33063, 33440, 33443, 33482, 34733, 35899, 38983, 40773, 42676, 42689, 42703, 42726, 42741, 43471, 43769, 43770, 43772, 43773, 43774, 43784, 43785, 43786, 43787, 43788, 43789, 43790, 43791, 43792, 43793, 43794, 43795, 47775, 47783, 48698, 50172, 50354, 52684, 52692, 57312, 57325, 64876, 64888, 66219, 66440, 68870, 68881, 68890, 68892, 68920, 68922, 68924, 69091, 69102, 69104, 69322, 69367, 69368, 69369.
+  - `heap-sexp-tag-word` lines 7292, 7295, 15987, 15988, 17979, 18017, 18050, 18083, 18104, 18109, 18115, 18143, 18171, 18206, 18211, 18218, 18592, 18632, 18639, 18646, 18659, 19097, 19116, 21481, 21721, 21751, 21796, 22390, 22408, 22414, 22427, 22536, 22569, 22636, 23072, 23664, 25020, 27591, 32130, 32141, 32143, 32158, 32167, 32269, 32979, 32983, 32987, 32990, 33004, 33016, 33022, 33030, 33059, 33159, 33214, 33242, 33263, 33275, 33286, 33323, 33360, 33411, 33436, 33481, 34450, 34483, 34500, 34773, 35077, 35083, 35101, 35891, 35907, 35964, 35967, 36369, 36382, 36407, 36409, 36435, 36436, 36446, 36448, 36457, 36468, 36476, 36481, 36488, 36494, 38060, 38064, 38167, 38169, 38802, 38807, 38844, 38863, 38905, 38943, 39036, 39038, 39047, 39050, 39084, 39087, 39315, 39320, 39389, 39396, 39410, 39446, 39458, 39468, 39478, 39487, 39541, 39545, 39587, 39680, 39692, 39693, 39695, 39696, 39705, 39721, 39728, 39750, 39761, 40586, 40757, 41065, 41276, 41440, 43501, 43766, 43931, 43976, 43979, 44007, 44718, 44719, 44729, 44733, 44800, 44806, 44808, 44813, 44818, 44821, 47116, 48393, 48397, 48401, 48549, 48697, 49365, 52719, 64816, 64872, 64887, 68418, 68420, 68433, 71253, 71579, 71580.
+  - `nl_cons_car_ptr` lines 3651, 4221, 14197, 14215, 14291, 14310, 15573, 16033, 16046, 16059, 16072, 16085, 17982, 18018, 18051, 18084, 18116, 18144, 18172, 18207, 18548, 18560, 18566, 18568, 18633, 18640, 18647, 18653, 19431, 21738, 21769, 22401, 25736, 25868, 26006, 26033, 26038, 32142, 32159, 32168, 32984, 32995, 33005, 33007, 33018, 33033, 33041, 33163, 33200, 33215, 33226, 33243, 33250, 33266, 33272, 33274, 33276, 33289, 33315, 33342, 33346, 33364, 33408, 36436, 36447, 36477, 36482, 36495, 36499, 38735, 39036, 39039, 39046, 39082, 39100, 39227, 39252, 40125, 41277, 41570, 42459, 42465, 42790, 42838, 42842, 43620, 43652, 43844, 44214, 48404, 48842, 48847, 48888, 48889, 50271, 50372, 50733, 50736, 50764, 51047, 51293, 51402, 64822, 66572, 66792, 66805, 66856, 66865, 67092, 67305, 67451, 67653, 68140, 68176, 68421, 68434, 68511, 69405, 69577, 70165, 71027, 71368.
+  - `nl_cons_cdr_ptr` lines 3651, 14192, 14210, 16030, 16043, 16056, 16069, 16082, 17991, 18007, 18025, 18031, 18060, 18076, 18077, 18091, 18097, 18105, 18112, 18119, 18153, 18164, 18165, 18179, 18185, 18207, 18549, 18553, 18555, 18560, 18564, 18571, 18595, 18636, 18643, 18650, 18654, 21739, 21770, 22417, 22421, 22430, 22434, 22537, 23075, 25864, 25985, 26007, 26034, 28884, 28885, 28923, 28924, 32132, 32152, 32163, 32173, 32981, 32988, 32996, 33013, 33019, 33027, 33034, 33046, 33164, 33297, 33303, 33316, 33320, 33344, 33366, 33367, 33368, 36384, 36408, 36439, 36442, 36443, 36451, 36453, 36478, 36484, 36496, 38061, 38066, 38070, 38168, 38736, 38804, 38808, 38846, 38852, 38867, 38909, 39001, 39025, 39041, 39046, 39082, 39544, 41279, 41442, 43977, 43980, 44008, 48394, 48398, 48405, 48699, 48843, 48852, 48889, 49270, 49368, 50363, 50364, 50858, 50868, 50918, 51284, 51446, 64823, 66793, 66806, 66862, 66905, 67242, 67306, 68089, 68357, 68419, 68435, 68478, 69406, 71369, 71992, 74524.
+  - `nl_ent_ptr` lines 7998, 41064, 50717, 67668, 67707.
+  - `nl_record_slot_ptr` lines 3652.
+  - `nl_vector_slot_ptr` lines 3652, 59492.
+  - `record-slot-ref-ptr` lines 2344, 3651, 12314, 25938, 33353, 50714, 66820, 67644, 69342, 69533, 70860.
+  - `sexp-int-make` lines 28822, 49993.
+  - `sexp-int-unwrap` lines 2345, 25765, 25841, 25842, 25872, 25937, 25968, 25969, 25970, 25997, 26025, 26065, 50143, 50163, 69021, 69024, 71008, 71011.
+  - `sexp-write-float` lines 14260, 14270, 14283, 14302, 18118, 18627, 18630, 18635, 18642, 18649, 18662, 18669, 18794, 19092, 33615, 44610, 44636, 45374, 45847.
+  - `vector-ref-ptr` lines 3651, 21484, 25504, 25506, 25508, 25617, 25695, 25732, 25742, 25769, 25823, 25858, 25866, 25928, 25958, 25977, 26082, 33052, 33177, 33193, 33373, 33429, 39125, 39467, 39483, 39752, 39763, 39928, 39986, 40589, 41117, 41140, 48963, 49037, 49041, 49042, 49043, 52722, 64841, 66820, 66877, 69348, 69349, 69353, 69363, 69374, 69410, 69417, 69461, 69467, 69481, 70174, 70220, 70226, 70229, 71042, 71194, 71354.
+- `scripts/nelisp-standalone-profiler.el`
+  - `heap-sexp-data` lines 107.
+  - `heap-sexp-length` lines 105.
+- `src/nelisp-cc-runtime.el`
+  - `vector-ref-ptr` lines 3718.
+- `tools/ai/abi-wordify.py`
+  - `nl_cons_car_ptr` lines 22, 107, 109.
+  - `nl_cons_cdr_ptr` lines 107.
+  - `record-slot-ref-ptr` lines 122.
+  - `sexp-write-float` lines 47.
+  - `vector-ref-ptr` lines 122, 124.
+- `tools/ai/box-apply.py`
+  - `nl_cons_car_ptr` lines 16, 139.
+  - `nl_cons_cdr_ptr` lines 16, 139.
+  - `nl_record_slot_ptr` lines 142.
+  - `nl_vector_slot_ptr` lines 143.
+  - `record-slot-ref-ptr` lines 140.
+  - `sexp-int-make` lines 153.
+  - `sexp-int-unwrap` lines 21, 384.
+  - `sexp-write-nil` lines 154.
+  - `sexp-write-t` lines 156.
+  - `vector-ref-ptr` lines 141.
+- `tools/ai/box-census.py`
+  - `nl_cons_car_ptr` lines 30, 35.
+  - `nl_cons_cdr_ptr` lines 30, 35.
+  - `nl_record_slot_ptr` lines 32.
+  - `nl_vector_slot_ptr` lines 31.
+  - `record-slot-ref-ptr` lines 31.
+  - `vector-ref-ptr` lines 31.
+- `tools/ai/box-rewrite.py`
+  - `nl_cons_car_ptr` lines 70, 76.
+  - `nl_cons_cdr_ptr` lines 70, 76.
+  - `nl_record_slot_ptr` lines 71, 77.
+  - `nl_vector_slot_ptr` lines 72, 77.
+  - `record-slot-ref-ptr` lines 71, 76.
+  - `sexp-int-make` lines 49.
+  - `sexp-int-unwrap` lines 21, 75.
+  - `sexp-write-nil` lines 49.
+  - `sexp-write-t` lines 49.
+  - `vector-ref-ptr` lines 71, 76.
+- `tools/ai/callpath-perf-s63.py`
+  - `nl_cons_car_ptr` lines 51.
+  - `nl_cons_cdr_ptr` lines 51.
+  - `nl_record_slot_ptr` lines 52.
+  - `nl_vector_slot_ptr` lines 52.
+  - `record-slot-ref-ptr` lines 51.
+  - `vector-ref-ptr` lines 52.
+- `tools/ai/codegen-runtime.py`
+  - `heap-sexp-payload` lines 222.
+  - `heap-sexp-tag-word` lines 222, 223.
+  - `sexp-int-make` lines 226.
+  - `sexp-int-unwrap` lines 224.
+- `tools/ai/runtime-provider-check.py`
+  - `sexp-payload-ptr` lines 25.
+- `tools/ai/word-heap-accessor-code.el`
+  - `heap-sexp-data` lines 27.
+  - `heap-sexp-length` lines 28.
+  - `heap-sexp-payload` lines 26, 54, 56.
+  - `heap-sexp-tag-byte` lines 24.
+  - `heap-sexp-tag-word` lines 25.
+- `tools/ai/word-heap-accessors.py`
+  - `heap-sexp-data` lines 42.
+  - `heap-sexp-length` lines 43.
+  - `heap-sexp-payload` lines 41.
+  - `heap-sexp-tag-byte` lines 39.
+  - `heap-sexp-tag-word` lines 40.
+  - `nl_cons_car_ptr` lines 269.
+  - `nl_cons_cdr_ptr` lines 269.
+  - `record-slot-ref-ptr` lines 270.
+  - `sexp-int-unwrap` lines 267.
+  - `vector-ref-ptr` lines 271.
+- `tools/ai/word-heap-attribution.py`
+  - `nl_cons_car_ptr` lines 16, 20.
+  - `nl_cons_cdr_ptr` lines 16, 20.
+  - `nl_record_slot_ptr` lines 16.
+  - `nl_vector_slot_ptr` lines 16.
+- `tools/ai/word-heap-vectorlike-boundaries.py`
+  - `sexp-payload-ptr` lines 39.
+- `tools/macos-selfhost-test.sh`
+  - `nl_record_slot_ptr` lines 784.
+  - `nl_vector_slot_ptr` lines 765.
+  - `record-slot-ref-ptr` lines 815.
+  - `sexp-int-make` lines 245, 246, 259, 367, 368, 370, 371, 697, 698, 792, 793, 794.
+  - `sexp-int-unwrap` lines 260, 812, 815.
+  - `sexp-write-float` lines 1005.
+  - `sexp-write-nil` lines 841.
+  - `sexp-write-t` lines 842.
+  - `vector-ref-ptr` lines 812.
+
+### View result, call and root protocols
+
+- `lisp/nelisp-aot-compiler.el`
+  - `wf_bytecode_execute_frame` lines 742, 753.
+- `lisp/nelisp-bytecode-native-call1-layout.el`
+  - `nl_native_call_v2` lines 95.
+- `lisp/nelisp-bytecode-native-compiler.el`
+  - `wf_bytecode_call_gateway_exit` lines 122, 125.
+- `lisp/nelisp-bytecode-native-rooted-cfg-plan.el`
+  - `nl_native_call_v2` lines 769.
+- `lisp/nelisp-cc-apply-lambda-inner.el`
+  - `nl_apply_lambda_inner` lines 675, 679, 694.
+- `lisp/nelisp-cc-eln-callback.el`
+  - `wf_bytecode_call_gateway` lines 48, 253.
+- `lisp/nelisp-cc-eln-callback7.el`
+  - `nl_exit_condition_into` lines 172.
+  - `nl_root_reserve_checked` lines 211, 213, 269, 271.
+  - `wf_bytecode_call_gateway` lines 233, 295.
+- `lisp/nelisp-cc-evalport-combiner-apply.el`
+  - `nelisp_apply_function` lines 7.
+  - `nelisp_eval_call` lines 7.
+  - `nl_apply_function` lines 7.
+  - `nl_apply_lambda_inner` lines 7.
+- `lisp/nelisp-cc-evalport-combiner-cons.el`
+  - `nelisp_eval_call` lines 5.
+  - `nl_apply_function` lines 5.
+- `lisp/nelisp-cc-evalport-env-leaves-logic.el`
+  - `nelisp_eval_call` lines 4.
+- `lisp/nelisp-cc-evalport-nonenv-char-table-map.el`
+  - `nl_root_reserve_checked` lines 60, 61, 62, 79, 80, 81, 82, 83, 84, 85, 86, 87.
+  - `wf_bytecode_call_gateway` lines 74.
+- `lisp/nelisp-cc-fxir-native.el`
+  - `nl_root_reserve` lines 363, 1759.
+- `lisp/nelisp-cc-mirror-alias-install.el`
+  - `nl_root_reserve_checked` lines 20, 21, 22, 23, 24, 25, 26, 27, 28, 29.
+- `lisp/nelisp-cc-mirror-alias-stage.el`
+  - `nl_root_reserve_checked` lines 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 229, 230, 231, 232, 233, 234, 235, 236, 305, 306, 307.
+- `lisp/nelisp-cc-nlstr-direct-ops.el`
+  - `nl_root_reserve_checked` lines 414, 415, 851, 853, 896.
+- `lisp/nelisp-cc-rootstack.el`
+  - `nl_exit_condition_into` lines 209.
+  - `nl_root_reserve` lines 439, 1045.
+  - `nl_root_reserve_checked` lines 445.
+  - `nl_root_reserve_private` lines 412, 438, 465.
+  - `nl_root_reserve_slot` lines 403, 435, 457.
+- `lisp/nelisp-cc-sf-condition-case.el`
+  - `nelisp_eval_call` lines 246.
+  - `nelisp_eval_call_with_err` lines 231.
+  - `nl_exit_condition_into` lines 178.
+  - `nl_root_reserve` lines 242.
+- `lisp/nelisp-cc-sf-let-star.el`
+  - `nelisp_eval_call` lines 155.
+- `lisp/nelisp-cc-sf-let.el`
+  - `nelisp_eval_call` lines 118, 125.
+- `lisp/nelisp-cc-sf-progn.el`
+  - `nelisp_eval_call` lines 91, 93.
+- `lisp/nelisp-cc-sf-setq.el`
+  - `nelisp_eval_call` lines 148.
+- `lisp/nelisp-cc-sort.el`
+  - `nl_root_reserve_checked` lines 45, 46, 112, 117.
+- `lisp/nelisp-eln-callable-import.el`
+  - `wf_bytecode_call_gateway` lines 763, 962.
+- `lisp/nelisp-eln-registration.el`
+  - `wf_bytecode_call_gateway` lines 3718.
+- `lisp/nelisp-heap-accessors.el`
+  - `wf_bytecode_execute_frame` lines 111.
+- `lisp/nelisp-native-arithmetic-v2.el`
+  - `wf_bytecode_call_gateway` lines 143, 243.
+- `lisp/nelisp-native-call-v2.el`
+  - `nl_native_call_v2` lines 84, 229.
+  - `wf_bytecode_call_gateway` lines 60, 158, 245.
+- `lisp/nelisp-native-funcall-startup-evidence.el`
+  - `nl_apply_function` lines 78.
+- `lisp/nelisp-native-load.el`
+  - `wf_bytecode_call_gateway` lines 144, 6591.
+  - `wf_bytecode_call_gateway_exit` lines 165, 1576, 1969, 1975, 2102, 2104, 2935, 6590.
+  - `wf_bytecode_execute_frame` lines 777.
+- `lisp/nelisp-static-linker.el`
+  - `wf_bytecode_execute_frame` lines 866.
+- `packages/nelisp-sys/eval-port/combiner-apply.nl`
+  - `nelisp_apply_function` lines 149, 150, 1579.
+  - `nelisp_eval_call` lines 140, 141, 1106.
+  - `nl_apply_function` lines 1142, 1146, 1191, 1682, 1722.
+  - `nl_apply_lambda_inner` lines 170, 171, 1641, 1659.
+- `packages/nelisp-sys/eval-port/combiner-arglist.nl`
+  - `nelisp_eval_call` lines 90, 91, 172.
+- `packages/nelisp-sys/eval-port/combiner-cons.nl`
+  - `nelisp_eval_call` lines 110, 111, 648, 698.
+  - `nl_apply_function` lines 125, 126, 645, 691, 708.
+- `packages/nelisp-sys/eval-port/env-leaves-logic.nl`
+  - `nelisp_eval_call` lines 77, 78, 460.
+- `packages/nelisp-sys/eval-port/nonenv-aot-builtin-call1.nl`
+  - `nelisp_apply_function` lines 30, 31, 78.
+- `scripts/compile-elisp-objects.el`
+  - `nl_apply_lambda_inner` lines 1285.
+- `scripts/nelisp-native-compiler-f1-prelink.el`
+  - `nl_apply_function` lines 35.
+- `scripts/nelisp-native-compiler-f1-prelink.py`
+  - `nl_apply_function` lines 45.
+- `scripts/nelisp-native-load-fixtures.el`
+  - `wf_bytecode_call_gateway` lines 47.
+- `scripts/nelisp-native-rooted-prelink-closure.el`
+  - `nl_apply_function` lines 376.
+- `scripts/nelisp-native-rooted-prelink-closure.py`
+  - `nl_apply_function` lines 78.
+- `scripts/nelisp-standalone-build.el`
+  - `nelisp_apply_function` lines 15035, 46230, 46314, 53994, 61410, 71465, 71471.
+  - `nelisp_eval_call` lines 4242, 14018, 20757, 42503, 44507, 50413, 50739, 50740, 50812, 51304, 51472, 51558, 52183, 62219, 66546, 66945, 68367.
+  - `nelisp_eval_call_inner` lines 14025, 14026, 14027.
+  - `nelisp_eval_call_with_err` lines 4198, 66544, 66556.
+  - `nl_apply_function` lines 2368, 34930, 42377, 51287, 51467, 51487, 66913, 69374, 69532, 69547, 69548, 69633, 71396, 71405, 71406, 71414, 71418, 71421, 71423.
+  - `nl_apply_lambda_inner` lines 51679, 67301, 67330, 67345, 71484.
+  - `nl_exit_condition_into` lines 66551, 66554, 68288, 68661.
+  - `nl_gc_ctx_store` lines 13778, 13786.
+  - `nl_gc_eval_ctx_pop` lines 13828.
+  - `nl_gc_eval_ctx_push` lines 13795.
+  - `nl_gc_mark_legacy_slot` lines 10563, 10672.
+  - `nl_gc_mark_recorded_slot` lines 13346, 13362, 13364, 13365, 13403, 13404, 13406, 13407, 13408.
+  - `nl_n4_finish_rc` lines 70818, 70825.
+  - `nl_root_reserve` lines 3653, 3661, 26263, 26264, 26279, 26280, 34096, 51523, 51532, 51542, 51553, 51563, 68859, 68860, 68988, 68989, 70914, 70915.
+  - `nl_root_reserve_checked` lines 3654, 25402, 25406, 28819, 38292, 38293, 38294, 38295, 38296, 38297, 38634, 38635, 42306, 42311, 42427, 42431, 65410, 69502.
+  - `wf_bytecode_call_gateway` lines 25425, 25557, 25617, 26014, 26051, 26127, 59503.
+  - `wf_bytecode_call_gateway_exit` lines 26098, 59524.
+  - `wf_bytecode_dynamic_function_frame` lines 27124, 27233.
+  - `wf_bytecode_execute_frame` lines 23445, 27084, 27137, 27247, 27304, 27320, 27346, 27359, 27737, 27756, 31103.
+  - `wf_bytecode_function_frame` lines 27223.
+- `tools/ai/abi-partition.py`
+  - `nelisp_apply_function` lines 83.
+  - `nelisp_eval_call` lines 77.
+  - `nelisp_eval_call_inner` lines 77.
+  - `nl_apply_function` lines 78.
+- `tools/ai/box-census-walker-check.py`
+  - `nl_root_reserve` lines 6, 10, 37, 39, 41, 45, 49, 50, 51, 53.
+- `tools/ai/box-census.py`
+  - `nl_root_reserve` lines 32.
+- `tools/ai/box-rewrite.py`
+  - `nl_root_reserve` lines 30, 78.
+  - `nl_root_reserve_checked` lines 31, 78.
+- `tools/ai/callpath-perf-s63.py`
+  - `nl_root_reserve` lines 9, 49.
+  - `nl_root_reserve_checked` lines 49.
+- `tools/ai/codegen-alignment.py`
+  - `wf_bytecode_execute_frame` lines 19.
+- `tools/ai/codegen-runtime.py`
+  - `wf_bytecode_execute_frame` lines 44.
+- `tools/ai/integ-wh-f1-indirect.py`
+  - `nl_apply_function` lines 9, 29.
+- `tools/ai/n4-cache-probe-build.el`
+  - `nl_root_reserve` lines 19.
+- `tools/ai/nc5-gencheck.el`
+  - `nl_root_reserve` lines 14.
+- `tools/ai/prim-callfloor-check.py`
+  - `wf_bytecode_execute_frame` lines 259.
+- `tools/ai/wasm-rootstack-compose.el`
+  - `nl_root_reserve_slot` lines 10.
+- `tools/ai/word-heap-stage-check.py`
+  - `nl_root_reserve` lines 39, 271, 283.
+- `tools/dev/applyfn-chunk-map.el`
+  - `nelisp_apply_function` lines 11.
+- `tools/dev/applyfn-chunk-pins.el`
+  - `wf_bytecode_call_gateway` lines 89.
+
+### Explicit view writers and typed compatibility adapters
+
+- `lisp/nelisp-aot-compiler.el`
+  - `cell-make` lines 2651, 2786, 13665, 13669, 17797, 18011, 23031, 23036, 23039, 23043, 23160, 23720, 25182.
+  - `cons-make-with-clone` lines 1245, 1246, 2661, 2788, 3942, 13724, 13729, 13733, 17708, 18098, 24810, 25886, 25892.
+  - `nelisp_cons_construct` lines 2524, 13727.
+  - `nl_alloc_str` lines 17819, 17821, 17828, 17830, 18039, 23697, 23710, 23811, 31786.
+  - `nl_alloc_symbol` lines 15626, 17822, 17824, 17825, 17827, 18042, 23698, 23710, 23806, 31786, 31792.
+  - `nl_cell_get_value` lines 22949, 22982, 25153, 25164.
+  - `record-make` lines 1193, 1200, 1203, 2705, 2790, 13740, 13744, 17791, 18005, 23091, 23700, 23720, 25128.
+  - `vector-make` lines 2744, 2795, 3946, 13688, 13692, 17789, 18003, 23028, 23095, 23104, 23109, 23720, 25110.
+- `lisp/nelisp-artifact.el`
+  - `nl_alloc_str` lines 4445, 4894, 4899, 4956.
+  - `nl_alloc_symbol` lines 4444, 4833, 4838, 5334.
+  - `nl_word_data` lines 4457, 4878, 4882.
+- `lisp/nelisp-asm-arm64.el`
+  - `nl_alloc_str` lines 328.
+- `lisp/nelisp-cc-apply-lambda-inner.el`
+  - `nl_val_tag` lines 547, 630, 631, 643.
+  - `nl_word_payload` lines 502.
+- `lisp/nelisp-cc-bi-make-vector.el`
+  - `vector-make` lines 64.
+- `lisp/nelisp-cc-cell-ops.el`
+  - `cell-make` lines 65, 66.
+- `lisp/nelisp-cc-cons-construct.el`
+  - `nelisp_cons_construct` lines 21.
+- `lisp/nelisp-cc-cons-prepend-clone.el`
+  - `cons-make-with-clone` lines 73, 79.
+- `lisp/nelisp-cc-eln-callback7.el`
+  - `wf_write_int` lines 173, 190, 231, 293.
+  - `wf_write_nil` lines 232, 294.
+- `lisp/nelisp-cc-env-bind-local.el`
+  - `cell-make` lines 144, 187.
+- `lisp/nelisp-cc-env-install-empty.el`
+  - `record-make` lines 140, 171, 183, 208.
+  - `vector-make` lines 145, 154, 181, 209.
+- `lisp/nelisp-cc-env-lookup-function.el`
+  - `nl_val_tag` lines 56.
+- `lisp/nelisp-cc-env-lookup-value.el`
+  - `nl_cell_get_value` lines 254, 315, 328.
+  - `nl_val_tag` lines 89, 134, 180.
+  - `nl_word_payload` lines 181.
+- `lisp/nelisp-cc-env-makunbound-alias.el`
+  - `nelisp_cons_construct` lines 76.
+  - `nl_alloc_symbol` lines 75, 85.
+- `lisp/nelisp-cc-env-set-value.el`
+  - `nl_val_tag` lines 294, 383.
+- `lisp/nelisp-cc-eval-inner.el`
+  - `bf_sig_copy32` lines 103, 104.
+  - `nelisp_cons_construct` lines 101, 102.
+  - `nl_alloc_symbol` lines 98.
+  - `nl_cell_get_value` lines 127.
+  - `nl_cons_write_nil` lines 100.
+- `lisp/nelisp-cc-eval-is-truthy.el`
+  - `nl_val_tag` lines 28.
+- `lisp/nelisp-cc-evalport-aot-builtin-call1.el`
+  - `nelisp_cons_construct` lines 4.
+  - `nl_alloc_symbol` lines 4.
+- `lisp/nelisp-cc-evalport-aot-builtin-calln.el`
+  - `nelisp_cons_construct` lines 67, 79, 129, 130.
+  - `nl_alloc_symbol` lines 127.
+- `lisp/nelisp-cc-evalport-bootstrap.el`
+  - `nelisp_cons_construct` lines 7.
+  - `nl_alloc_symbol` lines 7, 17.
+- `lisp/nelisp-cc-evalport-combiner-apply.el`
+  - `bf_sig_copy32` lines 7.
+  - `nelisp_cons_construct` lines 7.
+  - `nl_alloc_symbol` lines 7.
+- `lisp/nelisp-cc-evalport-combiner-cons.el`
+  - `bf_sig_copy32` lines 5.
+  - `nelisp_cons_construct` lines 5.
+  - `nl_alloc_symbol` lines 5.
+  - `nl_cons_write_nil` lines 5.
+- `lisp/nelisp-cc-evalport-combiner-entry.el`
+  - `nelisp_cons_construct` lines 4.
+  - `nl_alloc_symbol` lines 4.
+- `lisp/nelisp-cc-evalport-env-leaves-bind-trace.el`
+  - `nelisp_cons_construct` lines 5.
+  - `nl_alloc_symbol` lines 5.
+- `lisp/nelisp-cc-evalport-env-leaves-bind.el`
+  - `cell-make` lines 4.
+  - `nelisp_cons_construct` lines 4.
+  - `nl_alloc_symbol` lines 4.
+- `lisp/nelisp-cc-evalport-env-leaves-frame.el`
+  - `cell-make` lines 40.
+  - `nl_alloc_symbol` lines 40.
+- `lisp/nelisp-cc-evalport-env-leaves-logic.el`
+  - `nelisp_cons_construct` lines 4.
+  - `nl_alloc_symbol` lines 4.
+  - `nl_val_tag` lines 4.
+- `lisp/nelisp-cc-evalport-nonenv-char-table-map.el`
+  - `nelisp_cons_construct` lines 112.
+  - `nl_word_payload` lines 116.
+  - `wf_write_int` lines 120, 122, 123.
+  - `wf_write_nil` lines 111.
+- `lisp/nelisp-cc-evalport-nonenv-char-table.el`
+  - `nl_val_tag` lines 92, 96, 107, 109, 113.
+  - `nl_word_payload` lines 91, 98, 114.
+- `lisp/nelisp-cc-fnv1a.el`
+  - `nl_word_data` lines 205.
+  - `nl_word_payload` lines 79.
+- `lisp/nelisp-cc-frame-bind.el`
+  - `record-make` lines 413.
+  - `vector-make` lines 414.
+- `lisp/nelisp-cc-frame-ensure-capacity.el`
+  - `vector-make` lines 106, 212.
+- `lisp/nelisp-cc-frame-push.el`
+  - `record-make` lines 223.
+  - `vector-make` lines 224.
+- `lisp/nelisp-cc-frame-stack-find.el`
+  - `cell-make` lines 518.
+  - `cons-make-with-clone` lines 608, 648.
+  - `nl_val_tag` lines 99, 163, 171, 304, 306, 307, 308, 309, 331, 626, 627, 630, 701, 708, 724, 958, 967, 969, 981, 1007.
+  - `nl_word_payload` lines 102, 292, 418, 439, 1009, 1037, 1046.
+  - `vector-make` lines 1043.
+- `lisp/nelisp-cc-fx-call-primitives.el`
+  - `nl_alloc_symbol` lines 1224, 1533, 1576, 1831.
+  - `nl_val_tag` lines 1230, 1232, 1233, 1242, 1270, 1272, 1275, 1583, 1586, 1602, 1615, 2252.
+  - `nl_word_payload` lines 1276, 1278, 1979, 1980, 2326, 2327.
+- `lisp/nelisp-cc-fxir-inline.el`
+  - `nl_val_tag` lines 286, 288.
+  - `nl_word_payload` lines 72.
+- `lisp/nelisp-cc-fxir-native.el`
+  - `nl_val_tag` lines 1441, 1591, 1592, 1598, 1607.
+  - `nl_word_payload` lines 1378, 1794, 1795, 1801.
+- `lisp/nelisp-cc-jit-cons-car-ptr.el`
+  - `nl_val_tag` lines 35.
+  - `nl_word_payload` lines 35.
+- `lisp/nelisp-cc-jit-cons-cdr-ptr.el`
+  - `nl_val_tag` lines 39.
+  - `nl_word_payload` lines 39.
+- `lisp/nelisp-cc-jit-cons-make.el`
+  - `cons-make-with-clone` lines 74.
+- `lisp/nelisp-cc-jit-length.el`
+  - `nl_word_payload` lines 40.
+- `lisp/nelisp-cc-jit-record.el`
+  - `record-make` lines 176, 181, 189, 194, 204.
+- `lisp/nelisp-cc-mirror-alias-install.el`
+  - `record-make` lines 58, 63.
+- `lisp/nelisp-cc-mirror-alias-resolve.el`
+  - `nl_val_tag` lines 67, 69.
+  - `nl_word_payload` lines 48, 49, 50, 51.
+- `lisp/nelisp-cc-mirror-alias-stage.el`
+  - `nelisp_cons_construct` lines 155, 158.
+  - `nl_val_tag` lines 279, 280.
+  - `nl_word_payload` lines 347.
+  - `record-make` lines 338.
+  - `vector-make` lines 315.
+- `lisp/nelisp-cc-mirror-alloc-entry.el`
+  - `nl_val_tag` lines 89.
+  - `record-make` lines 95.
+- `lisp/nelisp-cc-mirror-bucket-prepend.el`
+  - `nl_word_payload` lines 222, 231.
+- `lisp/nelisp-cc-mirror-is-constant.el`
+  - `nl_val_tag` lines 68.
+- `lisp/nelisp-cc-mirror-lookup-entry.el`
+  - `nl_val_tag` lines 99, 104.
+  - `nl_word_payload` lines 102, 105, 237, 260, 270, 292, 296, 383.
+- `lisp/nelisp-cc-nlcell-get-value.el`
+  - `nl_cell_get_value` lines 72, 82, 85.
+- `lisp/nelisp-cc-nlstr-direct-ops.el`
+  - `nl_alloc_str` lines 217, 480, 906, 1117, 1121, 1164, 1333.
+  - `nl_alloc_symbol` lines 649, 679, 702, 1069, 1117, 1122, 1125, 1140, 1165.
+  - `nl_alloc_symbol_cached` lines 701.
+  - `nl_alloc_symbol_write` lines 231, 573, 718, 1143.
+  - `nl_alloc_unibyte_str` lines 225, 1332.
+  - `nl_val_tag` lines 441, 447.
+- `lisp/nelisp-cc-number-order.el`
+  - `nl_val_tag` lines 10, 18, 67.
+  - `nl_word_payload` lines 13, 19, 60, 79.
+- `lisp/nelisp-cc-reader-lexer.el`
+  - `nl_alloc_str` lines 1232, 1356.
+  - `nl_alloc_unibyte_str` lines 1355.
+- `lisp/nelisp-cc-reader-parser.el`
+  - `cons-make-with-clone` lines 1985.
+  - `nelisp_reader_p_copy32` lines 1226, 1235, 1236, 1239.
+  - `nl_alloc_symbol` lines 225, 249, 819, 824, 829, 834, 839.
+  - `nl_alloc_unibyte_str` lines 361.
+  - `nl_val_tag` lines 933, 961, 999, 1016, 1112, 1114, 1140, 1334, 1351, 1362, 1373, 1381, 1384, 1399, 1402, 1417, 1419, 1429, 1438, 1440, 1477, 1482, 1492, 1508, 1616, 1625, 1666, 1795, 1830, 1831, 1832, 1834, 1851.
+  - `nl_word_payload` lines 973, 1022, 1141, 1155, 1174, 1835, 1843, 1844.
+  - `record-make` lines 1513, 1645, 1726, 1809, 1872.
+- `lisp/nelisp-cc-rootstack.el`
+  - `nelisp_cons_construct` lines 210, 244, 944.
+  - `nl_alloc_symbol` lines 100, 239.
+- `lisp/nelisp-cc-sexp-clone-into.el`
+  - `nl_alloc_str` lines 144, 224.
+  - `nl_alloc_symbol` lines 153, 222.
+- `lisp/nelisp-cc-sexp-eq.el`
+  - `nl_word_payload` lines 56.
+- `lisp/nelisp-cc-sexp-fmt.el`
+  - `nl_val_tag` lines 264.
+  - `nl_word_data` lines 392, 393.
+  - `nl_word_payload` lines 392.
+- `lisp/nelisp-cc-sf-function.el`
+  - `nl_val_tag` lines 76.
+- `lisp/nelisp-cc-sf-lambda.el`
+  - `nl_val_tag` lines 92.
+- `lisp/nelisp-cc-sf-progn.el`
+  - `nl_val_tag` lines 60.
+  - `nl_word_payload` lines 67.
+- `lisp/nelisp-cc-sf-setq.el`
+  - `nl_val_tag` lines 82.
+- `lisp/nelisp-cc-sf-while.el`
+  - `nl_val_tag` lines 117.
+- `lisp/nelisp-cc-sort.el`
+  - `nl_val_tag` lines 46, 59, 77, 94, 150, 152, 161, 183, 195, 196, 197, 200, 202, 203, 206, 208, 271, 276, 279, 283, 286, 300, 308, 311, 312, 313, 314, 319, 320, 326.
+  - `nl_word_payload` lines 64, 98, 99, 212, 219, 251.
+- `lisp/nelisp-cc-string-compare.el`
+  - `nl_val_tag` lines 30, 76, 77, 97, 114.
+  - `nl_word_payload` lines 30, 78.
+- `lisp/nelisp-cc-val-load.el`
+  - `nl_big_word` lines 172, 235.
+- `lisp/nelisp-cc-variable-alias-public.el`
+  - `nl_val_tag` lines 22, 29, 31, 48, 49, 66, 107, 109, 136, 137, 143, 146, 180, 185, 201, 231, 232, 241, 245, 246, 290, 314, 361, 405.
+  - `nl_word_payload` lines 99, 164.
+  - `record-make` lines 153.
+- `lisp/nelisp-cc-wrap-alist-cells.el`
+  - `cell-make` lines 140, 240, 242.
+- `lisp/nelisp-heap-accessors.el`
+  - `nl_val_tag` lines 171, 234, 314, 373.
+  - `nl_word_data` lines 171, 331, 337, 344, 376.
+  - `nl_word_payload` lines 65, 375.
+- `lisp/nelisp-native-arithmetic-v2.el`
+  - `nelisp_cons_construct` lines 60, 61, 139, 140, 238, 249.
+  - `nl_alloc_symbol` lines 134, 136, 237.
+- `lisp/nelisp-native-compiler-runtime-capability.el`
+  - `nelisp_cons_construct` lines 26.
+  - `nl_alloc_symbol` lines 25.
+- `lisp/nelisp-native-compiler-startup-evidence.el`
+  - `nelisp_cons_construct` lines 13.
+  - `nl_alloc_symbol` lines 10, 12.
+- `lisp/nelisp-native-load.el`
+  - `nelisp_cons_construct` lines 143, 1238, 1322, 6592.
+  - `nl_alloc_str` lines 130, 1206.
+  - `nl_alloc_symbol` lines 129, 1224, 6591.
+- `lisp/nelisp-native-rooted-startup-evidence.el`
+  - `nl_alloc_symbol` lines 172.
+- `lisp/nelisp-runtime-reload-abi.el`
+  - `nelisp_cons_construct` lines 14.
+  - `nl_alloc_symbol` lines 14.
+- `lisp/nelisp-standalone-argframe.el`
+  - `nl_val_tag` lines 236.
+  - `nl_word_payload` lines 164, 376.
+- `packages/emacs-lib-core/src/emacs-load.el`
+  - `nl_alloc_str` lines 2884.
+  - `nl_alloc_symbol` lines 2883.
+- `packages/emacs-lib-core/test/emacs-load-test.el`
+  - `nl_alloc_str` lines 2923, 2950.
+  - `nl_alloc_symbol` lines 276, 301, 326, 382, 429, 435, 2531, 2618, 2622, 2922, 2923, 2949.
+- `packages/emacs-lib-core/test/emacs-load-v5-reader-test.el`
+  - `nl_alloc_symbol` lines 126, 173, 179, 195.
+- `packages/nelisp-process-adapter/src/nelisp-process-adapter.el`
+  - `nl_alloc_str` lines 999, 1214.
+- `packages/nelisp-sys/eval-port/bootstrap.nl`
+  - `nelisp_cons_construct` lines 82, 83, 202, 203.
+  - `nl_alloc_symbol` lines 58, 59, 117, 199, 230, 613, 615, 618, 623.
+- `packages/nelisp-sys/eval-port/combiner-apply.nl`
+  - `nelisp_cons_construct` lines 208, 209, 794, 795, 824, 825, 851, 852, 853, 1064, 1085.
+  - `nl_alloc_symbol` lines 229, 230, 332, 757, 766, 777, 810, 864, 882, 924, 927, 985, 1327, 1445.
+- `packages/nelisp-sys/eval-port/combiner-arglist.nl`
+  - `nelisp_cons_construct` lines 112, 113, 179.
+- `packages/nelisp-sys/eval-port/combiner-cons.nl`
+  - `nelisp_cons_construct` lines 210, 211, 354, 355.
+  - `nl_alloc_symbol` lines 231, 232, 315, 350, 373, 377.
+  - `nl_cons_write_nil` lines 278, 352, 547, 552, 562.
+- `packages/nelisp-sys/eval-port/combiner-entry.nl`
+  - `nelisp_cons_construct` lines 155, 156, 278, 280, 338.
+  - `nl_alloc_symbol` lines 148, 149, 243, 268, 274, 296, 334, 354.
+- `packages/nelisp-sys/eval-port/env-leaves-bind.nl`
+  - `nelisp_cons_construct` lines 122, 123, 551, 552, 577, 578, 579, 635, 636, 637, 694, 695, 696.
+  - `nl_alloc_symbol` lines 107, 108, 161, 424, 479, 488, 503, 516, 608, 617, 667, 676.
+- `packages/nelisp-sys/eval-port/env-leaves-frame.nl`
+  - `nl_alloc_symbol` lines 156, 157, 211, 225, 274.
+- `packages/nelisp-sys/eval-port/env-leaves-logic.nl`
+  - `nelisp_cons_construct` lines 144, 145, 588, 591.
+  - `nl_alloc_symbol` lines 130, 131, 187, 235, 245, 339, 723, 740.
+- `packages/nelisp-sys/eval-port/nonenv-aot-builtin-call1.nl`
+  - `nelisp_cons_construct` lines 36, 37, 71, 73, 75.
+  - `nl_alloc_symbol` lines 42, 43, 69.
+- `scripts/compile-elisp-objects.el`
+  - `nelisp_cons_construct` lines 74.
+  - `nl_alloc_str` lines 1073.
+  - `nl_cell_get_value` lines 917.
+- `scripts/nelisp-aot-bytecode.el`
+  - `nl_alloc_symbol` lines 1268.
+  - `nl_val_tag` lines 1054.
+  - `nl_word_payload` lines 1316, 1318, 1343, 1344, 1365, 1366, 1490, 1499.
+- `scripts/nelisp-native-compiler-constructor-prelink.el`
+  - `nl_alloc_symbol` lines 22.
+- `scripts/nelisp-native-compiler-constructor-prelink.py`
+  - `nl_alloc_symbol` lines 10.
+- `scripts/nelisp-native-compiler-f1-prelink.el`
+  - `nl_alloc_symbol` lines 23.
+- `scripts/nelisp-native-compiler-f1-prelink.py`
+  - `nl_alloc_symbol` lines 10.
+- `scripts/nelisp-native-compiler-numeric-prelink.py`
+  - `nl_alloc_symbol` lines 22.
+- `scripts/nelisp-standalone-build.el`
+  - `bf_sig_copy32` lines 19142, 19440, 40139, 40157, 60848, 61569, 64745.
+  - `cell-make` lines 25942, 26012, 66863, 70180, 70195, 70198, 70225, 70250.
+  - `cons-make-with-clone` lines 26266, 41126, 41178.
+  - `m5_concat_arg_ptr` lines 36467, 36485.
+  - `m5_fmt_argptr` lines 36498, 36525, 36528, 36531, 36534, 36537, 36540, 36543, 36546, 36549, 36552.
+  - `nelisp_cons_construct` lines 866, 2125, 2205, 7655, 7656, 13986, 14290, 14291, 14309, 14310, 15113, 15275, 15666, 15702, 16243, 16253, 16264, 19028, 19029, 19030, 19176, 19177, 19314, 19315, 19441, 19508, 19509, 19510, 22598, 23074, 24919, 24933, 25723, 25766, 25929, 25952, 25959, 26000, 27634, 28499, 38187, 38527, 38528, 38549, 38697, 38762, 38763, 40138, 40179, 40180, 40221, 40245, 40264, 40265, 40286, 40287, 40307, 40308, 40331, 40332, 40351, 40352, 40383, 40397, 40437, 40438, 40461, 40462, 40498, 40499, 40500, 40572, 40573, 40686, 40687, 40703, 40704, 40705, 40720, 40721, 41318, 41611, 41612, 41613, 41634, 41648, 42258, 42343, 42453, 43643, 43921, 43922, 44695, 44790, 44791, 44792, 44793, 45970, 50403, 50405, 50406, 50408, 50409, 50410, 50621, 50622, 50623, 50797, 50799, 50800, 50802, 50803, 50804, 50806, 50807, 50809, 50810, 50811, 51103, 51104, 51106, 51107, 51108, 51110, 51111, 51113, 51114, 51115, 51117, 51119, 51120, 51121, 51122, 51124, 51125, 51126, 51128, 51129, 51130, 51131, 51132, 51133, 51134, 52179, 52180, 52181, 59502, 62697, 62729, 62854, 62857, 65073, 65246, 65807, 67532, 67534, 67535, 68078, 68425, 68439, 69085, 69086, 69087, 69397, 70200, 70226, 70940, 70948, 71003, 71004, 71005, 71359, 71360, 72475, 72476.
+  - `nl_alloc_str` lines 2123, 2124, 2226, 2228, 15665, 15701, 19449, 19454, 19459, 19464, 19469, 19474, 19479, 24911, 25943, 28497, 38185, 38547, 38691, 38695, 40176, 40202, 40211, 40219, 40243, 41601, 41606, 41608, 42255, 49912, 51093, 52652, 52955, 53016, 53103, 53166, 53172, 53213, 56713, 59485, 61487, 62088, 62684, 62768, 62770, 62851, 62852, 62942, 62944, 64144, 64630, 64639, 64643, 64754, 64964, 64977, 65063, 65095, 65106, 65139, 65149, 65155, 65158, 65189, 65317, 65324, 65329, 65365, 65368, 66132, 66144, 66149, 66403, 66406, 67530, 78101.
+  - `nl_alloc_symbol` lines 7652, 7654, 13983, 15105, 15110, 15275, 15567, 15669, 15705, 18296, 19170, 19174, 19186, 19204, 19215, 19308, 19312, 19436, 19484, 19489, 21803, 21807, 22695, 22713, 22833, 22841, 22942, 22999, 23037, 23087, 23819, 23859, 23947, 24038, 24894, 26855, 28496, 34878, 34902, 35830, 38190, 38521, 38524, 38560, 38757, 38760, 39857, 39997, 40129, 40155, 40260, 40262, 40282, 40284, 40302, 40305, 40327, 40329, 40347, 40349, 40381, 40395, 40431, 40434, 40455, 40458, 40494, 40568, 40570, 40681, 40684, 40701, 40718, 41012, 41263, 41332, 41346, 41360, 41593, 41628, 42176, 42192, 42257, 42907, 42911, 43641, 43838, 43918, 43928, 44687, 44693, 44782, 44784, 44788, 45962, 45968, 50022, 50039, 50052, 50329, 50394, 50395, 50396, 50619, 50786, 50787, 50788, 50789, 50790, 50791, 51082, 51083, 51084, 51085, 51086, 51087, 51455, 52151, 52175, 52652, 56958, 59484, 60845, 61566, 64741, 65423, 65695, 65722, 65724, 65726, 65728, 65730, 65732, 65776, 65778, 65802, 66927, 67523, 68286, 72000, 72474.
+  - `nl_alloc_symbol_cached` lines 24984, 24993.
+  - `nl_alloc_unibyte_str` lines 61487, 61960, 62022, 62034, 62039.
+  - `nl_bignum_finish` lines 17835.
+  - `nl_bignum_write` lines 17804.
+  - `nl_cell_get_value` lines 51678, 67099, 67110, 67144, 67157, 67234, 71371, 71376.
+  - `nl_cons_write_nil` lines 50400, 50401, 50620, 50794, 50795, 51459, 72004.
+  - `nl_val_tag` lines 2441, 7274, 7298, 7354, 7562, 7565, 7566, 7601, 7603, 7608, 9988, 9995, 10001, 10024, 10091, 10144, 10158, 10292, 10343, 11140, 11146, 11219, 14377, 14660, 14662, 14667, 14688, 14720, 14824, 14827, 14831, 14835, 14841, 14898, 14916, 14921, 14933, 14942, 15629, 15712, 15715, 15723, 15756, 15768, 15773, 15796, 15816, 16246, 16455, 16469, 18593, 19056, 19070, 19102, 19123, 19131, 19132, 19279, 19290, 19292, 20252, 20317, 20365, 20373, 21164, 21165, 21197, 21198, 21274, 21276, 21289, 21290, 21309, 21349, 21356, 21375, 21414, 21432, 21436, 21445, 21447, 21451, 21709, 21713, 22255, 22286, 22296, 22333, 22350, 22360, 22389, 22542, 22551, 22654, 22655, 22674, 22678, 22681, 22730, 22745, 22761, 22847, 22848, 22877, 22880, 22884, 22910, 22935, 22936, 22971, 22973, 22974, 22984, 22986, 22988, 23005, 23009, 23012, 23020, 23021, 23101, 23112, 23118, 23121, 23166, 23181, 23190, 23226, 23512, 23516, 23532, 23536, 23538, 23540, 23577, 23593, 23792, 23852, 23869, 23955, 23957, 23961, 23963, 23969, 23982, 23993, 23994, 24019, 24021, 24053, 24064, 24079, 24101, 24139, 24170, 24172, 24177, 24187, 24199, 24229, 24243, 24251, 24257, 24283, 24314, 24318, 24369, 24389, 24412, 24441, 24453, 24456, 24458, 24472, 24483, 24528, 24536, 24542, 24552, 24558, 24568, 24573, 25171, 25449, 25454, 25686, 25693, 26232, 26452, 26646, 26649, 26691, 26721, 27259, 27261, 27581, 27584, 27648, 27825, 27840, 27878, 27911, 27923, 27927, 28206, 28330, 28331, 28335, 28390, 28407, 28882, 28921, 31953, 31955, 33220, 33254, 33264, 33267, 33283, 33417, 33713, 34052, 34107, 34111, 34292, 34312, 34342, 34347, 34463, 34483, 34488, 34495, 34498, 34575, 34633, 34634, 34814, 34815, 35086, 35186, 35246, 36394, 36395, 36411, 36413, 36425, 36865, 36904, 37062, 37098, 37134, 37221, 37257, 37282, 37302, 37322, 37336, 37342, 37348, 37372, 37490, 37500, 37502, 37616, 37617, 37668, 37698, 37701, 37725, 37729, 37745, 37758, 37783, 37812, 37909, 37921, 37982, 37993, 38010, 38430, 38569, 38574, 38579, 38585, 38593, 38615, 38632, 38656, 38657, 38705, 38707, 38717, 38718, 38734, 38827, 38907, 39012, 39015, 39045, 39054, 39081, 39091, 39106, 39107, 39123, 39144, 39157, 39162, 39184, 39207, 39224, 39226, 39245, 39247, 39264, 39266, 39426, 39434, 39515, 39522, 39779, 39782, 39784, 39786, 39787, 39799, 39804, 39808, 39810, 39820, 39877, 39880, 39886, 39889, 39904, 39939, 39948, 39950, 39959, 39964, 39966, 39970, 39983, 40035, 40095, 40099, 40103, 40470, 40472, 40520, 40534, 40535, 40548, 40622, 40624, 40740, 40749, 40753, 40803, 40806, 40828, 40832, 40836, 40839, 40841, 40850, 40855, 40869, 40880, 40882, 40916, 40923, 40940, 40948, 41067, 41098, 41101, 41105, 41142, 41209, 41284, 41287, 41294, 41406, 41408, 41411, 41413, 41415, 41567, 41757, 41797, 41799, 41800, 41802, 41820, 41822, 41834, 41836, 41841, 41843, 41847, 41849, 41850, 41870, 41879, 42067, 42071, 42111, 42183, 42746, 42752, 42835, 43093, 43094, 43124, 43190, 43437, 43609, 43611, 43617, 43619, 43649, 43651, 43655, 43657, 43739, 43842, 43869, 43888, 43906, 43932, 43989, 43992, 43995, 44212, 44961, 44965, 44988, 45060, 45087, 45088, 45170, 46778, 46816, 46963, 47169, 47238, 47244, 47247, 47311, 47806, 48062, 48063, 48064, 48626, 49179, 49546, 49550, 49671, 49676, 49796, 50281, 50453, 50455, 50543, 50544, 50551, 50552, 50599, 50881, 50895, 50916, 51067, 66578, 66593, 66604, 66616, 66668, 66861, 66891, 67133, 67150, 67158, 67166, 67170, 67173, 67238, 67248, 67422, 67426, 67449, 67462, 67467, 67477, 67492, 67508, 67512, 67553, 67555, 67560, 67569, 67600, 67610, 68006, 68626, 68630, 68631, 68639, 68647, 68703, 68724, 68759, 68771, 68780, 68786, 68788, 68791, 68822, 68896, 68898, 68906, 68929, 68930, 68937, 68939, 68947, 68960, 68963, 68971, 69032, 69033, 69112, 69114, 69122, 69124, 69131, 69144, 69150, 69154, 69166, 69180, 69195, 69197, 69200, 69207, 69218, 69219, 69224, 69237, 69238, 69253, 69255, 69261, 69551, 70109, 70157, 70158, 70168, 70170, 70211, 70214, 70238, 70240, 70263, 70264, 70291, 70294, 70483, 70519, 70543, 70551, 70753, 71108, 71133, 71136, 71139, 71140, 71156, 71221, 71225, 71284, 71295, 71333, 71334, 71458, 71459, 71516, 71548, 71549, 71625, 71629, 71635, 71675, 71686, 71717, 71731, 71829, 71868, 71906, 71913, 71916, 71926, 71934, 72268, 72277, 72332, 72365, 72367, 72370, 72374, 72580, 72586, 72636, 72637, 72644, 72767, 72778, 72784, 72787, 72893, 72920, 72921, 73218, 73646, 74074, 74128, 74350, 74352, 74366, 78857, 78858, 78861, 78869, 78878, 78879, 78883, 78884, 78896, 78902, 78950, 78951.
+  - `nl_word_data` lines 848, 7309, 7335, 7750, 7805, 15888, 37262, 43582, 43703, 43729, 68808.
+  - `nl_word_payload` lines 7301, 7350, 7352, 7356, 7426, 7428, 7455, 7549, 7577, 7584, 7592, 7880, 7883, 7884, 7885, 7894, 8005, 9981, 10041, 10044, 10056, 10154, 10159, 10179, 10180, 10181, 10182, 10183, 10243, 10333, 13187, 14900, 14901, 14905, 14924, 15778, 15781, 15825, 15841, 15892, 16018, 16248, 16256, 16259, 16429, 16456, 16470, 16885, 17067, 17692, 18106, 18110, 19541, 19752, 20366, 20374, 21114, 21132, 21210, 21378, 21383, 21391, 21432, 21436, 21447, 21452, 21686, 21702, 21748, 21856, 21893, 21922, 21940, 21946, 21949, 21950, 21961, 21962, 22019, 22020, 22029, 22059, 22229, 22470, 22481, 23118, 23129, 23204, 23372, 23430, 23575, 23603, 23884, 23957, 23969, 24290, 24291, 24950, 24951, 24961, 25038, 25058, 25421, 25514, 25670, 25674, 25675, 25676, 25712, 25760, 25762, 25835, 25873, 25987, 25995, 26078, 26079, 26081, 26180, 26183, 26184, 26202, 26203, 26832, 26841, 26870, 26878, 26889, 26994, 26995, 27007, 27008, 27035, 27039, 27041, 27051, 27052, 27057, 27065, 27066, 27100, 27101, 27106, 27262, 27263, 27388, 27711, 28238, 28422, 28423, 28436, 28883, 28922, 31174, 31250, 31251, 31352, 31780, 32131, 32137, 34153, 34154, 34291, 34335, 34353, 34952, 34955, 34957, 35195, 35247, 35340, 35391, 35392, 35918, 36383, 36388, 36922, 36926, 37262, 37291, 37292, 37376, 37379, 37815, 37923, 37926, 37927, 38088, 38089, 38099, 38108, 38109, 38118, 38134, 38135, 38153, 38215, 38228, 38231, 38246, 38472, 38579, 38580, 38593, 38599, 38615, 38619, 38645, 38658, 38668, 38706, 38708, 38719, 38721, 38722, 38727, 38735, 38778, 38865, 38890, 38894, 38897, 38942, 39132, 39133, 39158, 39164, 39176, 39177, 39183, 39449, 39461, 39490, 39533, 39589, 39594, 39609, 39619, 39641, 39678, 39710, 39788, 39789, 39881, 39960, 39965, 39969, 40007, 40009, 40020, 40022, 40039, 40045, 40052, 41069, 42753, 43096, 43097, 43534, 43535, 43538, 43593, 43603, 43695, 43734, 43735, 43754, 43907, 43977, 43980, 43996, 43997, 44008, 45059, 45062, 45063, 47084, 47085, 48084, 48234, 48546, 48551, 49367, 52698, 52712, 66851, 67464, 68087, 68949, 68973, 69103, 69136, 69183, 69189, 69317, 69330, 69462, 69463, 69464, 69465, 69466, 69487, 69488, 69490, 69492, 69493, 69495, 69499, 69500, 69522, 69791, 69881, 69911, 69915, 69922, 69966, 69986, 70004, 70017, 70023, 70033, 70108, 70402, 70406, 72784, 72794, 74390, 74490, 74497, 78850, 78871, 78897, 78904, 78930, 78931, 78934, 78952, 79470, 79550.
+  - `record-make` lines 38073, 38158, 38217, 38245, 38355, 62172, 69064, 69504, 70346, 70982.
+  - `vector-make` lines 25989, 38794, 38856, 48561, 62171, 66623, 69059, 70251, 70562, 70924, 70977, 73817.
+  - `wf_write_int` lines 13926, 14288, 14307, 16128, 16172, 25244, 25469, 25581, 25653, 25746, 25828, 25830, 25833, 25970, 25995, 25997, 26061, 26094, 26130, 26137, 27604, 38353, 38525, 40177, 40435, 40459, 40495, 40496, 41487, 43919, 45792, 48375, 48540, 49912, 61485, 61749, 61906, 68873, 68880, 69369, 70925, 70938.
+  - `wf_write_nil` lines 2077, 2192, 2208, 2229, 13917, 14289, 14308, 15112, 16183, 16441, 17149, 17249, 17314, 17352, 17619, 18297, 19175, 19187, 19205, 19313, 19971, 20000, 20028, 20056, 20084, 20124, 20541, 20614, 20685, 20904, 20985, 21020, 21063, 24912, 25573, 25574, 25627, 25628, 25645, 25646, 25678, 25729, 25828, 25831, 25947, 25948, 25949, 25951, 25978, 25981, 26026, 26086, 26834, 26843, 27098, 27107, 27120, 27154, 27602, 28039, 28498, 31233, 34179, 38186, 38526, 38548, 38696, 38761, 40137, 40156, 40178, 40220, 40244, 40263, 40285, 40306, 40330, 40350, 40382, 40396, 40436, 40460, 40497, 40571, 40685, 40702, 40719, 41610, 41633, 41647, 41662, 41665, 41710, 41716, 42326, 42327, 42328, 42329, 42330, 42331, 42656, 42717, 42728, 42766, 43005, 43076, 43642, 43920, 44694, 44789, 45969, 48346, 48348, 48356, 48370, 48376, 48386, 48388, 60846, 61484, 61567, 62073, 62706, 62752, 62766, 62833, 62837, 62840, 62877, 62880, 62894, 62933, 62945, 62946, 65066, 65237, 65345, 65413, 66184, 66783, 66938, 67199, 67533, 68694, 68874, 68878, 69069, 69070, 69074, 69082, 69373, 70205, 70918, 70927, 70935, 70987, 70988, 70992, 71000, 71013, 71016.
+  - `wf_write_t` lines 16177, 27603, 43085, 48341, 48360, 48369, 65787, 68874, 68878, 69084, 70928, 70936, 71002, 71017.
+- `scripts/nelisp-standalone-profiler.el`
+  - `nl_val_tag` lines 103, 241.
+- `tools/ai/abi-partition.py`
+  - `nl_alloc_symbol` lines 78.
+  - `nl_cell_get_value` lines 81.
+- `tools/ai/abi-wordify.py`
+  - `nelisp_cons_construct` lines 54.
+  - `nl_alloc_str` lines 54.
+  - `nl_alloc_symbol` lines 54.
+  - `wf_write_int` lines 21, 99.
+  - `wf_write_nil` lines 20, 97, 98.
+  - `wf_write_t` lines 97.
+- `tools/ai/box-apply.py`
+  - `cons-make-with-clone` lines 149, 159.
+  - `nelisp_cons_construct` lines 148, 158.
+  - `nl_val_tag` lines 20, 22.
+  - `nl_word_payload` lines 23, 385, 393.
+  - `vector-make` lines 160.
+  - `wf_write_int` lines 153.
+  - `wf_write_nil` lines 154.
+  - `wf_write_t` lines 156.
+- `tools/ai/box-rewrite.py`
+  - `cons-make-with-clone` lines 53.
+  - `nelisp_cons_construct` lines 53, 65.
+  - `nl_alloc_str` lines 55.
+  - `nl_alloc_symbol` lines 55.
+  - `nl_val_tag` lines 75.
+  - `vector-make` lines 54.
+  - `wf_write_int` lines 48.
+  - `wf_write_nil` lines 48.
+  - `wf_write_t` lines 48.
+- `tools/ai/callpath2-gencheck.el`
+  - `nl_val_tag` lines 94.
+- `tools/ai/codegen-check.py`
+  - `nelisp_cons_construct` lines 341.
+- `tools/ai/codegen-runtime.py`
+  - `nl_word_payload` lines 223.
+- `tools/ai/gc-visibility-matrix.el`
+  - `nl_alloc_str` lines 29.
+- `tools/ai/htmake-check.py`
+  - `nl_alloc_symbol` lines 18.
+- `tools/ai/integ-wh-check.sh`
+  - `nl_val_tag` lines 125.
+- `tools/ai/n4-cache-probe-build.el`
+  - `nl_alloc_symbol` lines 21.
+  - `nl_word_payload` lines 22.
+- `tools/ai/native-free-symbol-census-controls.py`
+  - `nl_alloc_symbol` lines 64.
+- `tools/ai/native-free-symbol-census.py`
+  - `nl_alloc_symbol` lines 19, 37, 54, 70.
+- `tools/ai/prim-sort-number-host.el`
+  - `nl_val_tag` lines 11.
+  - `nl_word_payload` lines 12.
+- `tools/ai/sbcl-impl-evidence/r238-a0/b21c/census-dump.el`
+  - `nl_word_data` lines 3.
+- `tools/ai/sbcl-impl-evidence/r238-a0/b21c/print-wrap.el`
+  - `nl_word_data` lines 3.
+- `tools/ai/sbcl-impl-evidence/r238-a0/census-probe.el`
+  - `nl_word_data` lines 4.
+- `tools/ai/sbcl-impl-evidence/r238-a1/b25c/census-dump.el`
+  - `nl_word_data` lines 3.
+- `tools/ai/strings-kernel.el`
+  - `nl_val_tag` lines 18.
+  - `nl_word_data` lines 22.
+- `tools/ai/wasm-genuine-alloc-probe.el`
+  - `nl_alloc_symbol` lines 65.
+- `tools/ai/wasm-intern-symbol-oracle.el`
+  - `nl_alloc_symbol` lines 14.
+- `tools/ai/wasm-intern-symbol.el`
+  - `nl_alloc_symbol` lines 6.
+  - `nl_alloc_symbol_write` lines 7.
+- `tools/ai/word-heap-accessors.py`
+  - `nl_val_tag` lines 267.
+  - `nl_word_payload` lines 268.
+- `tools/ai/word-heap-attribution.py`
+  - `nl_val_tag` lines 5, 17.
+  - `nl_word_payload` lines 17.
+- `tools/ai/word-heap-decoders.py`
+  - `nl_val_tag` lines 33, 40, 48.
+  - `nl_word_payload` lines 33, 40.
+- `tools/ai/word-heap-frames.py`
+  - `record-make` lines 267, 277, 291.
+- `tools/ai/word-heap-identity-stamp.py`
+  - `nl_val_tag` lines 26.
+  - `nl_word_payload` lines 26, 163.
+- `tools/ai/word-heap-prim-boundaries.py`
+  - `nl_val_tag` lines 44.
+  - `nl_word_payload` lines 44, 342, 343, 346, 348, 350, 354.
+- `tools/ai/word-heap-vectorlike-boundaries.py`
+  - `nl_alloc_str` lines 55.
+  - `nl_alloc_symbol` lines 215.
+- `tools/dev/applyfn-chunk-pins.el`
+  - `wf_write_int` lines 113.
+  - `wf_write_nil` lines 115.
+- `tools/macos-selfhost-test.sh`
+  - `cell-make` lines 795.
+  - `cons-make-with-clone` lines 699.
+  - `nl_alloc_str` lines 877, 935, 975.
+  - `nl_alloc_symbol` lines 883, 929.
+  - `nl_cell_get_value` lines 751.
+  - `record-make` lines 803.
+  - `vector-make` lines 799.
+
+### Literal zero writes to 64-bit storage
+
+These are source-level candidates. A site may address raw metadata, a byte buffer, scratch for a physical view, or a published root. The storage table identifies the activation-sensitive root owners.
+
+- `lisp/nelisp-aot-compiler.el` lines 15718.
+- `lisp/nelisp-bytecode-native-rooted-cfg-emit.el` lines 159, 160, 161, 162.
+- `lisp/nelisp-cc-apply-lambda-inner.el` lines 516, 571.
+- `lisp/nelisp-cc-bi-tty-raw.el` lines 195.
+- `lisp/nelisp-cc-cons-construct.el` lines 43, 44.
+- `lisp/nelisp-cc-eln-callback.el` lines 26, 77, 117, 118, 119, 120, 121, 123, 128, 293.
+- `lisp/nelisp-cc-eln-callback7.el` lines 61, 99, 118, 119, 120, 121, 122, 123, 124, 126, 285, 341.
+- `lisp/nelisp-cc-env-lookup-value.el` lines 147.
+- `lisp/nelisp-cc-env-set-value.el` lines 85.
+- `lisp/nelisp-cc-evalport-aot-apply.el` lines 107.
+- `lisp/nelisp-cc-evalport-aot-builtin-calln.el` lines 58, 59, 60, 61, 92, 93, 94, 95.
+- `lisp/nelisp-cc-evalport-bootstrap.el` lines 7.
+- `lisp/nelisp-cc-evalport-capture-lexical.el` lines 17.
+- `lisp/nelisp-cc-evalport-combiner-apply.el` lines 7.
+- `lisp/nelisp-cc-evalport-combiner-cons.el` lines 5.
+- `lisp/nelisp-cc-evalport-combiner-entry.el` lines 4.
+- `lisp/nelisp-cc-evalport-env-leaves-bind-trace.el` lines 5.
+- `lisp/nelisp-cc-evalport-env-leaves-bind.el` lines 4.
+- `lisp/nelisp-cc-evalport-env-leaves-frame.el` lines 40.
+- `lisp/nelisp-cc-evalport-env-leaves-logic.el` lines 4.
+- `lisp/nelisp-cc-evalport-nonenv-char-table.el` lines 56, 61.
+- `lisp/nelisp-cc-evalport-str-to-float.el` lines 4, 306, 307, 319, 320, 366, 376, 380, 381, 399, 400.
+- `lisp/nelisp-cc-fx-call-primitives.el` lines 596, 622, 630, 644, 673, 791, 793, 795, 796, 902, 938, 1094, 1214, 1215, 1216, 1217, 1218, 1219, 1220, 1221, 1222, 1223, 1359, 1374, 1377, 1380, 1383, 1386, 1389, 1392, 1395, 1398, 1401, 1404, 1407, 1410, 1413, 1416, 1419, 1422, 1425, 1428, 1431, 1434, 1437, 1440, 1443, 1446, 1449, 1452, 1455, 1457, 1530, 1537, 1538, 1623, 1638, 1751, 1752, 1755, 1756, 1760, 1761, 1765, 1781, 1782, 1839, 1842, 1845, 1848, 1851, 1854, 1857, 1860, 1862, 1868, 1869, 1921, 1942, 1949, 1955, 1960, 2050.
+- `lisp/nelisp-cc-fxir-native.el` lines 763, 815, 1447, 1452, 1616, 1617, 1618, 1670, 1741, 1742, 1746, 1747, 1748, 1749, 1784, 1787, 1794, 1956, 2012.
+- `lisp/nelisp-cc-jit-secure-hash-ext.el` lines 202, 252, 300, 312, 427, 688, 740, 784, 796, 916, 1062, 1183, 1264, 1277, 1354.
+- `lisp/nelisp-cc-jit-secure-hash.el` lines 159, 189, 235, 253, 361.
+- `lisp/nelisp-cc-mirror-alias-resolve.el` lines 32.
+- `lisp/nelisp-cc-mirror-alias-stage.el` lines 87, 88, 89.
+- `lisp/nelisp-cc-mirror-alloc-entry.el` lines 90.
+- `lisp/nelisp-cc-nlstr-direct-ops.el` lines 378, 434, 554, 555, 559, 613, 614, 617, 618, 711, 1107, 1203, 1213.
+- `lisp/nelisp-cc-reader-parser.el` lines 190, 228, 229, 250, 251, 252, 253, 785, 884, 908, 938, 947, 965, 1227, 1464, 1917, 1920, 1921, 1922, 1923, 1955, 1956.
+- `lisp/nelisp-cc-rootstack.el` lines 124, 147, 148, 150, 189, 198, 224, 225, 240, 241, 242, 243, 406, 407, 408, 409, 415, 416, 417, 418, 501, 502, 525, 526, 620, 621, 622, 623, 668, 669, 670, 671, 686, 687, 688, 768, 769, 770, 771, 795, 796, 797, 798, 822, 823, 824, 825, 830, 831, 832, 833, 910, 913, 922, 923, 924, 925, 958, 959, 960, 961.
+- `lisp/nelisp-cc-sexp-clone-into.el` lines 89, 167, 169, 170, 171, 172, 188, 189.
+- `lisp/nelisp-cc-sf-condition-case.el` lines 137, 138, 185, 186.
+- `lisp/nelisp-cc-sf-unwind-protect.el` lines 32.
+- `lisp/nelisp-cc-sort.el` lines 10, 11, 12, 13, 14, 15, 262, 273, 277.
+- `lisp/nelisp-cc-string-blocks.el` lines 101, 151, 157, 186, 187, 264, 268, 270, 274, 279, 280, 281, 338, 398, 424, 434, 437, 452, 529, 538, 543, 544, 551, 557, 558, 579, 581.
+- `lisp/nelisp-cc-val-load.el` lines 122, 255.
+- `lisp/nelisp-cc-variable-alias-public.el` lines 136, 165, 324.
+- `lisp/nelisp-com-dsl.el` lines 487, 600, 650, 651, 657, 660, 825.
+- `lisp/nelisp-eln-callable-import.el` lines 327, 328, 438, 439, 783, 982.
+- `lisp/nelisp-eln-handler-port.el` lines 553.
+- `lisp/nelisp-eln-handler-substrate.el` lines 182.
+- `lisp/nelisp-eln-registration.el` lines 2593, 3243, 3316, 3317, 3885.
+- `lisp/nelisp-eln-string.el` lines 105.
+- `lisp/nelisp-eln-system-loader.el` lines 259.
+- `lisp/nelisp-native-arithmetic-v2.el` lines 27, 30, 40, 41, 44, 97, 100, 110, 111, 114.
+- `lisp/nelisp-native-call-v2.el` lines 16, 19, 29, 30, 35, 164, 173.
+- `lisp/nelisp-native-funcall-v2.el` lines 337, 339, 392, 393, 394.
+- `lisp/nelisp-native-load.el` lines 1121, 1122, 1123, 1124, 1729, 1730, 1731, 1732, 1735, 1736, 6244, 6245, 6252, 6285, 6315, 6485.
+- `lisp/nelisp-native-optimization-guard-v1.el` lines 34.
+- `lisp/nelisp-native-unit.el` lines 198.
+- `scripts/nelisp-aot-bytecode.el` lines 837, 1234, 1235, 1236, 1272, 1425, 1426, 1436, 1437, 1525.
+- `scripts/nelisp-boot-image.el` lines 956.
+- `scripts/nelisp-prelude-kernel.el` lines 37, 38, 39.
+- `scripts/nelisp-standalone-build.el` lines 859, 872, 1814, 1897, 1898, 1900, 1928, 1929, 1931, 4797, 4799, 4803, 4820, 4822, 4826, 4836, 4847, 4858, 4937, 4941, 4942, 4991, 5136, 5141, 5160, 5330, 5383, 5485, 5511, 5555, 5591, 5634, 5635, 5636, 5637, 5638, 5640, 5641, 5642, 5643, 5644, 5645, 5646, 5832, 5859, 5930, 5942, 6092, 6109, 6129, 6141, 6188, 6202, 6302, 6313, 6314, 6317, 6318, 6325, 6326, 6327, 6328, 6390, 6391, 6392, 6454, 6720, 6721, 6722, 6723, 6724, 6725, 6726, 6741, 6742, 6799, 6817, 6839, 6873, 6874, 6884, 6885, 7037, 7043, 7047, 7051, 7054, 7143, 7144, 7148, 7162, 7168, 7176, 7184, 7185, 7492, 7604, 7748, 8030, 8031, 8034, 8037, 8112, 8113, 8114, 8115, 8116, 8118, 8119, 8120, 8126, 8127, 8128, 8181, 8182, 8183, 8184, 8185, 8187, 8188, 8189, 8190, 8191, 8192, 8193, 8199, 8200, 8201, 8204, 8212, 9280, 9337, 9355, 9376, 9378, 9379, 9514, 9565, 10231, 10406, 10407, 10469, 10534, 10535, 10705, 10776, 10777, 10780, 10785, 10794, 10885, 10925, 10928, 10988, 10991, 11026, 11027, 11028, 11106, 11107, 11108, 11167, 11173, 11334, 11338, 11339, 11340, 11352, 11538, 11539, 11550, 11614, 11615, 11616, 11617, 11618, 11619, 11620, 11621, 11665, 11670, 11681, 11684, 11772, 11884, 12033, 12038, 12048, 12051, 12053, 12054, 12055, 12056, 12067, 12133, 12149, 12243, 12267, 12268, 12269, 12270, 12698, 12706, 12713, 12717, 12730, 12731, 12741, 12742, 12743, 13150, 13188, 13189, 13210, 13211, 13212, 13220, 13254, 13260, 13261, 13263, 13268, 13281, 13286, 13287, 13300, 13310, 13312, 13530, 13703, 13782, 13803, 13804, 13805, 13806, 14458, 15694, 16097, 16100, 16103, 16106, 16112, 16130, 16178, 16179, 16184, 16185, 16318, 16320, 16332, 16333, 16334, 16335, 16339, 16340, 16341, 16350, 16351, 16352, 16353, 16354, 16355, 16358, 16365, 16367, 16375, 16377, 16444, 16446, 16514, 16515, 16696, 16906, 16909, 16911, 16929, 16986, 16990, 17086, 17101, 17104, 17108, 17112, 17116, 17126, 17130, 17134, 17286, 17288, 17290, 17291, 17293, 17294, 17311, 17312, 17344, 17380, 17382, 17526, 17530, 17550, 17574, 18855, 18863, 18963, 18964, 18965, 19019, 19185, 19203, 19214, 19270, 19273, 19402, 19550, 19553, 19555, 19561, 19572, 19797, 19823, 19846, 19874, 19876, 19946, 20517, 20518, 20521, 20528, 20533, 20539, 20583, 20586, 20590, 20598, 20607, 20609, 20610, 20613, 20650, 20651, 20654, 20657, 20665, 20668, 20679, 20681, 20682, 20684, 20804, 20805, 20808, 20858, 20860, 20862, 20864, 20865, 20867, 20869, 20899, 20900, 20901, 20902, 20934, 20973, 20974, 20976, 21012, 21013, 21018, 21042, 21043, 21048, 21058, 21062, 21856, 22711, 22714, 22831, 22832, 22839, 22840, 23137, 23238, 23241, 23313, 23417, 23462, 23476, 23477, 23552, 23592, 23775, 24214, 24259, 24339, 24380, 24432, 24437, 24496, 24943, 25000, 25017, 25031, 25034, 25043, 25060, 25145, 25153, 25582, 25654, 25964, 26047, 26095, 26358, 26364, 26425, 26463, 26468, 26511, 26556, 26557, 26599, 26605, 26608, 26619, 26884, 27169, 27341, 27345, 27619, 27622, 27628, 27681, 27687, 27691, 27692, 27699, 27721, 27744, 27769, 27770, 27806, 28013, 28044, 28090, 28165, 28171, 28439, 28630, 28631, 28649, 28667, 28675, 28676, 28742, 28743, 29517, 29614, 30149, 30545, 30698, 31247, 31250, 31392, 31393, 31505, 31514, 31574, 31654, 31656, 31662, 31713, 31830, 32036, 32039, 32056, 32072, 32179, 32180, 32182, 32183, 32189, 32719, 32814, 32815, 32816, 32817, 32818, 32819, 32820, 32821, 32869, 33775, 33861, 33867, 33868, 33876, 34184, 34203, 34204, 34458, 34640, 34664, 34689, 34696, 34701, 34836, 34837, 34848, 34849, 34928, 34929, 34952, 35113, 35195, 35286, 35292, 35293, 35391, 35411, 35446, 35449, 35459, 35545, 35556, 35564, 35575, 35580, 35589, 35644, 35691, 35692, 35703, 35709, 35722, 35756, 35768, 35788, 36167, 36201, 36204, 37076, 37077, 37118, 37124, 37147, 37551, 37552, 37775, 37831, 38004, 38127, 38454, 38455, 38487, 38488, 38603, 38617, 38791, 40394, 41006, 41059, 41662, 41665, 41674, 41677, 42500, 42526, 42539, 42543, 42572, 42576, 42580, 42647, 42671, 42707, 42718, 42740, 42767, 42930, 42956, 42957, 42959, 43012, 43027, 43028, 43030, 43083, 43135, 43474, 43495, 43522, 43523, 43524, 43525, 43528, 44337, 44348, 44350, 44390, 44392, 44393, 44394, 44405, 44436, 44460, 44475, 44758, 45308, 47276, 47280, 48310, 48406, 48526, 48588, 48708, 49057, 49702, 49826, 49828, 50009, 50181, 50182, 51295, 52173, 52174, 52176, 52177, 52178, 52182, 56712, 56794, 56857, 56862, 56863, 56866, 57030, 57031, 57040, 57041, 57050, 57051, 57193, 57194, 57254, 57262, 57283, 57305, 57327, 59770, 59771, 59772, 59773, 59779, 59780, 60123, 60233, 60252, 60330, 60388, 60438, 60450, 60624, 60625, 60811, 60812, 60813, 61650, 61674, 61745, 61815, 61818, 62020, 62200, 62201, 62202, 62204, 62205, 62206, 62207, 62208, 62209, 62326, 62381, 62487, 62488, 62489, 62527, 62832, 62836, 62839, 62865, 62949, 62952, 62957, 63127, 63128, 63516, 63604, 63605, 63606, 63607, 63609, 63644, 64133, 64134, 64311, 64334, 64693, 65825, 65826, 65874, 65896, 65897, 65903, 65904, 65905, 65906, 65915, 65918, 65947, 65952, 65953, 65954, 65955, 65963, 65986, 66231, 66256, 66410, 66525, 66526, 66568, 66569, 66980, 66981, 66982, 66995, 66997, 66998, 67004, 67011, 67012, 67016, 67021, 67022, 67023, 68178, 68869, 68870, 69295, 69421, 69422, 69590, 69701, 69732, 69818, 69823, 69828, 69880, 69881, 69895, 69896, 69915, 69948, 70056, 70059, 70326, 70398, 70629, 70667, 70698, 70799, 70809, 70816, 70834, 70841, 70855, 71736, 71966, 72404, 72498, 72519, 72527, 72540, 72552, 72553, 72554, 72568, 72612, 72653, 72658, 72684, 72696, 72718, 72738, 72750, 72796, 72820, 72842, 73008, 73009, 73020, 73022, 73037, 73131, 73240, 73386, 73414, 73457, 73560, 73578, 73686, 73710, 73735, 73814, 73852, 74045, 74052, 74462, 74481, 78711, 78718, 79132, 79256.
+- `scripts/nelisp-standalone-profiler.el` lines 28, 91, 111, 113, 114, 115, 184, 185, 203, 234.
+- `scripts/nemacs-runtime-process-preload.el` lines 358, 475.
+
+### Fixed-size allocations that can hold a physical slot
+
+These are source-level candidates. A site may address raw metadata, a byte buffer, scratch for a physical view, or a published root. The storage table identifies the activation-sensitive root owners.
+
+- `lisp/nelisp-aot-compiler.el` lines 1780, 1817, 1843, 2309, 2339, 2510, 2511, 3810, 7862, 8085, 8366, 12170, 12296, 14767.
+- `lisp/nelisp-cc-bi-emit-value.el` lines 128.
+- `lisp/nelisp-cc-bi-meta-dispatch-loop.el` lines 154.
+- `lisp/nelisp-cc-bi-meta-walk.el` lines 222.
+- `lisp/nelisp-cc-cons-prepend-clone.el` lines 72.
+- `lisp/nelisp-cc-env-bind-local.el` lines 142.
+- `lisp/nelisp-cc-env-install-empty.el` lines 133, 134, 135, 136.
+- `lisp/nelisp-cc-env-makunbound-alias.el` lines 28, 70, 83.
+- `lisp/nelisp-cc-env-set-value.el` lines 123, 145, 179.
+- `lisp/nelisp-cc-eval-inner.el` lines 87, 88, 90, 91, 92, 93, 94.
+- `lisp/nelisp-cc-evalport-aot-builtin-call1.el` lines 4.
+- `lisp/nelisp-cc-evalport-aot-builtin-calln.el` lines 110, 111, 113, 118, 121, 122.
+- `lisp/nelisp-cc-evalport-bootstrap.el` lines 7.
+- `lisp/nelisp-cc-evalport-capture-lexical.el` lines 17.
+- `lisp/nelisp-cc-evalport-combiner-apply.el` lines 7.
+- `lisp/nelisp-cc-evalport-combiner-cons.el` lines 5.
+- `lisp/nelisp-cc-evalport-combiner-entry.el` lines 4.
+- `lisp/nelisp-cc-evalport-env-leaves-bind-trace.el` lines 5.
+- `lisp/nelisp-cc-evalport-env-leaves-bind.el` lines 4.
+- `lisp/nelisp-cc-evalport-env-leaves-frame.el` lines 40.
+- `lisp/nelisp-cc-evalport-env-leaves-logic.el` lines 4, 39.
+- `lisp/nelisp-cc-evalport-str-to-float.el` lines 35.
+- `lisp/nelisp-cc-frame-bind.el` lines 420, 440.
+- `lisp/nelisp-cc-frame-ensure-capacity.el` lines 181.
+- `lisp/nelisp-cc-frame-stack-find.el` lines 456, 607, 647, 753, 1040.
+- `lisp/nelisp-cc-fx-call-primitives.el` lines 1529, 1569, 1830, 2018, 2140.
+- `lisp/nelisp-cc-jit-cons-car-ptr.el` lines 50, 51.
+- `lisp/nelisp-cc-jit-cons-cdr-ptr.el` lines 54, 55.
+- `lisp/nelisp-cc-jit-split-by-non-alnum.el` lines 191.
+- `lisp/nelisp-cc-meta-driver.el` lines 218, 219.
+- `lisp/nelisp-cc-mirror-alias-install.el` lines 79.
+- `lisp/nelisp-cc-mirror-alias-slot.el` lines 23.
+- `lisp/nelisp-cc-mirror-alias-stage.el` lines 28.
+- `lisp/nelisp-cc-mirror-bucket-prepend.el` lines 188, 189, 190, 191.
+- `lisp/nelisp-cc-nlboolvector-alloc.el` lines 184, 211, 245, 253, 259, 274.
+- `lisp/nelisp-cc-nlrecord-slot-ptr.el` lines 72.
+- `lisp/nelisp-cc-nlstr-direct-ops.el` lines 391, 424, 470, 479, 648, 723, 739, 775, 844, 885, 916, 953, 996, 1230, 1246, 1253.
+- `lisp/nelisp-cc-nlvector-slot-ptr.el` lines 82.
+- `lisp/nelisp-cc-reader-parser.el` lines 217, 241, 748, 766, 1093, 1201, 1512, 1643, 1681, 1690, 1712, 1808, 1871, 1901.
+- `lisp/nelisp-cc-rootstack.el` lines 103, 232, 233, 249, 428.
+- `lisp/nelisp-cc-sf-condition-case.el` lines 184.
+- `lisp/nelisp-cc-sf-lambda.el` lines 77.
+- `lisp/nelisp-cc-val-load.el` lines 155, 160, 188, 189, 190.
+- `lisp/nelisp-cc-variable-alias-public.el` lines 127, 135, 151.
+- `lisp/nelisp-native-arithmetic-v2.el` lines 20.
+- `scripts/nelisp-aot-bytecode.el` lines 456, 499, 1263.
+- `scripts/nelisp-prelude-kernel.el` lines 35.
+- `scripts/nelisp-standalone-build.el` lines 865, 2119, 2120, 2121, 2198, 3657, 7421, 7646, 7647, 7648, 7692, 7830, 8001, 9360, 9364, 13916, 13920, 13921, 13922, 13976, 14121, 14128, 14135, 14139, 14146, 14153, 14157, 14164, 14171, 14186, 14197, 14202, 14215, 14220, 14251, 14258, 14268, 14274, 14281, 14284, 14285, 14286, 14287, 14300, 14303, 14304, 14305, 14306, 14625, 14640, 14641, 14650, 14678, 14844, 14847, 14857, 14862, 14871, 14883, 15097, 15098, 15100, 15101, 15254, 15566, 15631, 15655, 15656, 15657, 15658, 15689, 15690, 15691, 15692, 16110, 16142, 16241, 16251, 16262, 16440, 16506, 16694, 16955, 17139, 17140, 17141, 17142, 17143, 17144, 17145, 17146, 17147, 17231, 17232, 17233, 17234, 17235, 17236, 17237, 17238, 17239, 17240, 17241, 17242, 17243, 17244, 17245, 17307, 17308, 17309, 17340, 17341, 17617, 17645, 18289, 18779, 18793, 18841, 19026, 19116, 19159, 19160, 19163, 19164, 19165, 19181, 19199, 19209, 19260, 19263, 19297, 19298, 19301, 19302, 19303, 19373, 19430, 19432, 19433, 19457, 19495, 19496, 19497, 19547, 19966, 19968, 19969, 20019, 20023, 20025, 20026, 20039, 20079, 20081, 20082, 20142, 20155, 20515, 20581, 20647, 20648, 20889, 20890, 20891, 20892, 20893, 20894, 20895, 20896, 20897, 20961, 20962, 20963, 20964, 20965, 20966, 20967, 20968, 20969, 20970, 20971, 21010, 21056, 21800, 21806, 21838, 22597, 22694, 22707, 22829, 22941, 22998, 23036, 23073, 23080, 23818, 23857, 23944, 24036, 24890, 24899, 24900, 24901, 24902, 24974, 24990, 26846, 27093, 27145, 27146, 27181, 27327, 27337, 27574, 27730, 27768, 28179, 28489, 28490, 28492, 28493, 28820, 32027, 32069, 32178, 32394, 32858, 33576, 34834, 34847, 35819, 36645, 36653, 36669, 36675, 36716, 36720, 36735, 36738, 36762, 36829, 37075, 37171, 37512, 37805, 37835, 37999, 38014, 38072, 38155, 38178, 38179, 38180, 38181, 38196, 38232, 38284, 38508, 38509, 38512, 38513, 38514, 38515, 38537, 38538, 38539, 38556, 38601, 38622, 38646, 38680, 38681, 38682, 38746, 38747, 38750, 38751, 38752, 38793, 38855, 38871, 38873, 39839, 39851, 39996, 40122, 40123, 40131, 40132, 40133, 40146, 40147, 40149, 40164, 40165, 40166, 40167, 40168, 40190, 40191, 40192, 40235, 40236, 40237, 40249, 40250, 40253, 40254, 40255, 40271, 40272, 40275, 40276, 40277, 40291, 40292, 40295, 40296, 40297, 40316, 40317, 40320, 40321, 40322, 40336, 40337, 40340, 40341, 40342, 40372, 40373, 40375, 40387, 40388, 40390, 40418, 40419, 40422, 40423, 40424, 40425, 40442, 40443, 40446, 40447, 40448, 40449, 40482, 40483, 40485, 40486, 40487, 40488, 40489, 40557, 40558, 40561, 40562, 40563, 40638, 40642, 40650, 40670, 40671, 40674, 40675, 40676, 40691, 40692, 40694, 40695, 40696, 40709, 40710, 40712, 40713, 40997, 41011, 41054, 41125, 41177, 41308, 41309, 41310, 41311, 41312, 41342, 41355, 41356, 41478, 41479, 41480, 41481, 41482, 41526, 41568, 41579, 41580, 41584, 41585, 41586, 41587, 41588, 41589, 41620, 41621, 41623, 41644, 41645, 41656, 41680, 41704, 41705, 41734, 42175, 42190, 42246, 42247, 42387, 42388, 42399, 42400, 42438, 42644, 42654, 42658, 42690, 42750, 42757, 42758, 42836, 42858, 42901, 42902, 42951, 42952, 42953, 42954, 42991, 42992, 42996, 42997, 43022, 43023, 43024, 43025, 43062, 43063, 43067, 43068, 43116, 43126, 43446, 43519, 43520, 43637, 43831, 43832, 43852, 43895, 43896, 43898, 43899, 43900, 43926, 44506, 44636, 44675, 44676, 44679, 44680, 44754, 44767, 44768, 44772, 44773, 44774, 44775, 44776, 44777, 44849, 44877, 44920, 44924, 44928, 45172, 45373, 45847, 45950, 45951, 45954, 45955, 47553, 48109, 48114, 48538, 48558, 49823, 49984, 49985, 50019, 50041, 50062, 50327, 50340, 50347, 50375, 50377, 50379, 50380, 50382, 50383, 50384, 50385, 50386, 50387, 50388, 50389, 50390, 50612, 50613, 50614, 50615, 50616, 50694, 50737, 50738, 50767, 50768, 50769, 50770, 50771, 50772, 50773, 50775, 50776, 50777, 50778, 50779, 50780, 50781, 50782, 50783, 50784, 51052, 51053, 51054, 51055, 51056, 51057, 51058, 51059, 51060, 51061, 51062, 51063, 51070, 51071, 51072, 51073, 51074, 51075, 51076, 51077, 51078, 51079, 51080, 51285, 51447, 51449, 51450, 51451, 52141, 52143, 52144, 52145, 52146, 52147, 57019, 57020, 57021, 57118, 57119, 57120, 57121, 57181, 57182, 57183, 60436, 60838, 60839, 60841, 60842, 61559, 61560, 61562, 61563, 61807, 61809, 61965, 62003, 62005, 62050, 62192, 62193, 62194, 62480, 62691, 62692, 62693, 62721, 62845, 62846, 62847, 62848, 64114, 64115, 64523, 64688, 64689, 64738, 65067, 65068, 65093, 65137, 65241, 65242, 65281, 65315, 65322, 65330, 65362, 65380, 65411, 65606, 65608, 65609, 65612, 65613, 65615, 65622, 65624, 65626, 65627, 65629, 65631, 65632, 65640, 65641, 65643, 65644, 65646, 65647, 65664, 65665, 65666, 65667, 66004, 66130, 66142, 66170, 66401, 66634, 66782, 66860, 66907, 66926, 66934, 67096, 67106, 67125, 67517, 67518, 67519, 67520, 67580, 68065, 68066, 68067, 68068, 68069, 68079, 68098, 68110, 68170, 68196, 68197, 68215, 68221, 68232, 68281, 68282, 68422, 68436, 68656, 68691, 68809, 69043, 69044, 69045, 69046, 69047, 69048, 69434, 70223, 70246, 70961, 70962, 70963, 70964, 70965, 70966, 71080, 71321, 71358, 71369, 71373, 71534, 71994, 71995, 71996, 72470, 72471, 73816, 74201, 74283, 78911, 78978, 79045.
+- `scripts/nl-safe-native-bench-fixtures.el` lines 155, 163.

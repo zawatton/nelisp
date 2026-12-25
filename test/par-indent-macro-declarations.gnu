@@ -1,0 +1,1 @@
+(defun 3 1 1 ("(defvar-local par-indent-example nil" "  \"Doc string.\")" "(letrec ((walk (lambda () (funcall walk))))" "  (funcall walk))" "(with-demoted-errors \"Failure: %S\"" "  (message \"x\"))"))

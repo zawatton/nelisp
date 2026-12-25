@@ -255,7 +255,7 @@ SPANS contains (START . END) pairs for each element after the list head."
                 "7a446243362c27d43becd834dd9ab1cfe3a5290e8f8f19eedd568836877b6b1e" "-")
                (regexp-quote "" "" "pass"
                 "standalone-byte-opcode-parity" "bytecode"
-                "1c263589f0769e7d2c925cd7f2bad037b6338a1a149995db7aa29a77f937d820" "-")
+                "55a745032b8833d3402ccaefa1201a6281fe398f148c30091069c05eade3533c" "-")
                (file-name-as-directory "" "" "pass"
                 "standalone-byte-opcode-parity" "bytecode"
                 "e64ec629e62104e67a39b8957ac456a5d0500b2d7160ede619061dfd5a7ac200" "-")
@@ -446,10 +446,20 @@ them."
                                :key #'car :test #'equal)))
         declarations))))
 
+(defun nelisp-prelude-bytecode--prelude-macros ()
+  "Return the prelude's `defmacro' forms whose names start with `nelisp--'."
+  (let ((path (expand-file-name "scripts/nelisp-stdlib-prelude.el"
+                                (nelisp-prelude-bytecode--repo-root))))
+    (when (file-readable-p path)
+      (cl-remove-if-not
+       (lambda (form) (string-prefix-p "nelisp--" (symbol-name (nth 1 form))))
+       (nth 1 (nelisp-prelude-bytecode--file-declarations path))))))
+
 (defun nelisp-prelude-bytecode--compile-context (source)
   "Return (SPECIALS MACRO-NAMES . MACRO-ENVIRONMENT) for compiling SOURCE.
 SPECIALS and MACRO-NAMES are SOURCE's own top-level declarations plus those
-of every module it transitively `require's from this tree.
+of every module it transitively `require's from this tree; the prelude's
+`nelisp--' macros belong to every SOURCE, since no file requires the prelude.
 MACRO-ENVIRONMENT holds a compile-time definition for each such macro the
 host does not already define, as `byte-compile-file' would have after
 evaluating the `defmacro' (or loading the required file).  Names the host
@@ -473,6 +483,7 @@ libraries the vendored copies were taken from."
                 (setq specials (append (nth 0 declarations) specials)
                       macro-forms (append (nth 1 declarations) macro-forms)
                       queue (append queue (nth 2 declarations)))))))))
+    (setq macro-forms (append macro-forms (nelisp-prelude-bytecode--prelude-macros)))
     (dolist (form macro-forms)
       (let ((name (nth 1 form)))
         ;; Evaluating a `function' form only builds the closure; the
@@ -764,7 +775,8 @@ the value."
     file-attribute-modification-time file-attribute-size
     nelisp--record-type nelisp--record-ref nelisp--prn-float
     string-to-vector proper-list-p max-char file-remote-p
-    make-sparse-keymap standard-syntax-table)
+    make-sparse-keymap standard-syntax-table
+    nelisp--jp-value nelisp--json-emit-value)
   "Prelude defuns compiled as lexical byte code (see above).")
 
 (defvar nelisp-prelude-bytecode--prelude-specials-cache nil

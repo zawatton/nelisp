@@ -300,10 +300,33 @@ Refuse (nil) unless every opcode is one the VM runs."
                            (substring text (car patch)))))
       text)))
 
+(defun nelisp-boot-image--defer-cl-extra-help (text)
+  "Defer the Help button registration in bundled cl-extra TEXT."
+  (require 'nelisp-prelude-bytecode)
+  (let (patches)
+    (dolist (span (nelisp-prelude-bytecode--top-level-spans text))
+      (let ((start (nth 0 span)) (end (nth 1 span)) (form (nth 2 span)))
+        (cond
+         ;; The Help entry points already autoload help-mode when invoked.
+         ((equal form '(require 'help-mode))
+          (push (list start end "") patches))
+         ((and (eq (car-safe form) 'define-button-type)
+               (equal (nth 1 form) ''cl-type-definition))
+          (push (list start end
+                      (concat "(with-eval-after-load 'help-mode\n  "
+                              (substring text start end) ")"))
+                patches)))))
+    (unless (= (length patches) 2)
+      (error "Unexpected cl-extra Help initialization"))
+    (dolist (patch patches)
+      (setq text (concat (substring text 0 (nth 0 patch)) (nth 2 patch)
+                         (substring text (nth 1 patch)))))
+    text))
+
 (defun nelisp-boot-image-provider (name)
   "Return NAME's provider for embedding, with a trailing form.
-GNU macroexp functions use the existing reviewed bytecode selector. Other
-providers and source-only builds retain their exact source text."
+GNU macroexp functions use the existing reviewed bytecode selector.
+The bundled cl-extra defers its Help integration."
   (let* ((path (or (cdr (assq name nelisp-boot-image--providers))
                    (cdr (assq name nelisp-boot-image--embedded-providers))
                    (cdr (assq name nelisp-boot-image--source-only-providers))
@@ -325,6 +348,7 @@ providers and source-only builds retain their exact source text."
             (nelisp-boot-image--pcase-source source path name))
            ;; GNU's cl-lib.elc has `cl-old-struct-compat-mode' already expanded.
            ((eq name 'cl-lib) (nelisp-boot-image--expand-load-time-macros source))
+           ((eq name 'cl-extra) (nelisp-boot-image--defer-cl-extra-help source))
            (t source))
      "\nt\n")))
 
@@ -565,7 +589,10 @@ name that is already defined is not replaced."
                   (and (string-prefix-p vendor (file-name-as-directory dir))
                        (not (string-prefix-p staged dir))))
                 (nelisp-standalone--reader-tree-load-path)))
-         (forms nil))
+         (vendored (mapcar #'file-name-nondirectory
+                           (directory-files-recursively
+                            (expand-file-name "vendor/emacs-lisp" root) "\\.el\\'")))
+         (forms nil) (pending-defvar nil) (pending-sym nil))
     (with-temp-buffer
       (let ((coding-system-for-read 'utf-8-unix))
         (insert-file-contents (expand-file-name "vendor/emacs-lisp/loaddefs.el" root)))
@@ -573,15 +600,55 @@ name that is already defined is not replaced."
       (condition-case nil
           (while t
             (forward-comment (point-max))
-            (let* ((start (point)) (form (read (current-buffer))))
-              (when (and (eq (car-safe form) 'autoload)
-                         (stringp (nth 2 form))
-                         (or (member (nth 2 form) '("cl-lib" "cl-print"))
-                             (cl-some (lambda (dir)
-                                        (file-exists-p
-                                         (expand-file-name (concat (nth 2 form) ".el") dir)))
-                                      dirs)))
-                (push (buffer-substring-no-properties start (point)) forms))))
+            (let* ((start (point)) (form (read (current-buffer)))
+                   (lib (and (memq (car-safe form) '(autoload custom-autoload))
+                             (stringp (nth 2 form)) (nth 2 form)))
+                   (present (and lib
+                                 (or (member lib '("cl-lib" "cl-print"))
+                                     (cl-some (lambda (dir)
+                                                (file-exists-p
+                                                 (expand-file-name (concat lib ".el") dir)))
+                                              dirs)
+                                     ;; A library vendored in a subdirectory
+                                     ;; the runtime load-path does not list
+                                     ;; (e.g. vendor/emacs-lisp/org/org.el).
+                                     (member (concat lib ".el") vendored)))))
+              ;; A loaddefs.el option or minor mode is `(defvar SYM VALUE DOC)'
+              ;; (or a `defcustom' with :initialize) followed by `custom-autoload' and `autoload'.  GNU binds SYM at
+              ;; startup whether or not the library has loaded, so keep the
+              ;; defvar of every such entry, present library or not: savehist's
+              ;; defcustom :set reads `savehist-mode' while loading, and time.el
+              ;; reads `rmail-spool-directory' without requiring rmail.  A
+              ;; computed value is wrapped in `ignore-errors': one that needs a
+              ;; function the image lacks stays unbound, as before.
+              (cond
+               ((and (memq (car-safe form) '(defvar defcustom defconst)) (cddr form))
+                (when pending-defvar (push pending-defvar forms))
+                (setq pending-defvar
+                      (let ((text (buffer-substring-no-properties start (point))))
+                        ;; A literal value is copied as is; anything that
+                        ;; is evaluated, a variable reference included,
+                        ;; is wrapped.
+                        (if (and (memq (car form) '(defvar defconst))
+                                 (let ((v (nth 2 form)))
+                                   (or (and (atom v)
+                                            (or (not (symbolp v)) (memq v '(nil t))
+                                                (keywordp v)))
+                                       (eq (car-safe v) 'quote))))
+                            text
+                          (concat "(ignore-errors " text ")")))
+                      pending-sym (nth 1 form)))
+               ((eq (car-safe form) 'custom-autoload)
+                (when pending-defvar (push pending-defvar forms))
+                (setq pending-defvar nil))
+               (t
+                ;; GNU evaluates every top-level loaddefs.el defvar, not
+                ;; only those of options (e.g. `tramp-mode', which
+                ;; files.el's `directory-files-recursively' binds).
+                (when pending-defvar (push pending-defvar forms))
+                (setq pending-defvar nil)
+                (when (and present (eq (car-safe form) 'autoload))
+                  (push (buffer-substring-no-properties start (point)) forms))))))
         (end-of-file nil)))
     (concat "\n;; --- GNU Emacs 31.1 loaddefs.el: autoloads of vendored libraries ---\n"
             (mapconcat #'identity (nreverse forms) "\n")
@@ -636,7 +703,6 @@ existing function cell alone."
         (nelisp-process-buffer--original-put . process-put)
         (nelisp-process-buffer--original-p . processp)
         (nelisp-process-buffer--original-status . process-status)
-        (nelisp-process-buffer--original-live . process-live-p)
         (nelisp-process-buffer--original-buffer . process-buffer)
         (nelisp-process-buffer--original-exit . process-exit-status)
         (nelisp-process-buffer--original-markerp . markerp)) "")
@@ -712,6 +778,34 @@ memory must be available before the first Lisp form or heap restoration."
                           (let ((digits (nl_boot_image_decimal (+ pinned 14) image)))
                             (ptr-write-u8 pinned (+ 14 digits) 0))
                           pinned))))))))))
+        ;; Bootstrap OS access (minimal native surface clauses 3/4). Like
+        ;; the substrate companion, resolve from the executable, never cwd.
+        (defun nl_boot_runtime_at (installed)
+          (let ((scratch (nl_os_alloc_chunk 8192)))
+            (if (= scratch 0) 0
+              (let ((path (+ scratch 32)))
+                (seq
+                 ,@(nelisp-standalone--byte-write-forms 'scratch "/proc/self/exe")
+                 (ptr-write-u8 scratch 14 0)
+                 (let ((n (nl_os_readlink_path scratch path 4000)))
+                   (if (or (<= n 0) (>= n 4000))
+                       (seq (nl_os_free_chunk scratch 8192) 0)
+                     (seq
+                      (while (and (> n 0) (/= (heap-read-u8 path (- n 1)) 47))
+                        (setq n (- n 1)))
+                      (if (= installed 0)
+                          (seq
+                           ,@(nelisp-standalone--byte-write-forms
+                              '(+ path n) "../build/nemacs-runtime.dump")
+                           (ptr-write-u8 (+ path n) 28 0))
+                        (seq
+                         ,@(nelisp-standalone--byte-write-forms
+                            '(+ path n) "../lib/nelisp/nemacs-runtime.dump")
+                         (ptr-write-u8 (+ path n) 33 0)))
+                      (nl_boot_image_pin scratch path)))))))))
+        (defun nl_boot_runtime_companion ()
+          (let ((image (nl_boot_runtime_at 0)))
+            (if (= image 0) (nl_boot_runtime_at 1) image)))
         (defun nl_boot_image_companion ()
           (let* ((scratch (nl_os_alloc_chunk 8192)))
             (if (= scratch 0) 0
@@ -746,6 +840,13 @@ memory must be available before the first Lisp form or heap restoration."
                (seq (setq s (+ (* s 31) (heap-read-u8 buf i)))
                     (setq i (+ i 1))))
              s)))
+        (defun nl_artifact_image_footer_p (fd buf end)
+          (if (and (= (syscall-direct ,(if arm 62 8) fd end 0 0 0 0) end)
+                   (= (nl_fa_read_all fd buf 32 0) 32)
+                   (= (heap-read-u64 buf 0) 21754199712812110)
+                   (= (heap-read-u64 buf 8) end)
+                   (= (heap-read-u64 buf 24) 0))
+              1 0))
         (defun nl_artifact_image_ok_p (path)
           (let* ((fd (nl_os_open_read path)))
             (if (< fd 0) 0
@@ -754,13 +855,9 @@ memory must be available before the first Lisp form or heap restoration."
                 (if (or (= buf 0) (< size 4128))
                     (seq (if (= buf 0) 0 (nl_os_free_chunk buf 4194304))
                          (nl_os_close_handle fd) 0)
-                  (let* ((_p (syscall-direct ,(if arm 62 8) fd (- size 32) 0 0 0 0))
-                         (n (nl_fa_read_all fd buf 32 0))
-                         (len (heap-read-u64 buf 8))
+                  (let* ((len (- size 32))
+                         (ok (nl_artifact_image_footer_p fd buf len))
                          (want (heap-read-u64 buf 16))
-                         (ok (if (and (= n 32) (= (heap-read-u64 buf 0) 21754199712812110)
-                                      (= len (- size 32)))
-                                 1 0))
                          (_q (syscall-direct ,(if arm 62 8) fd 0 0 0 0 0))
                          (sum 0) (left len))
                     (seq
@@ -796,13 +893,14 @@ memory must be available before the first Lisp form or heap restoration."
             (let ((scratch (- path 4672)))
               (seq (nl_os_close_handle (heap-read-u64 scratch 4640))
                    (nl_os_free_chunk scratch 8192))))))))
-   (t '((defun nl_boot_image_companion () 0)
+   (t '((defun nl_boot_runtime_companion () 0)
+        (defun nl_boot_image_companion () 0)
         (defun nl_boot_artifact_companion () 0)
         (defun nl_boot_image_release (_path) 0)))))
 
 (defun nelisp-boot-image--windows-native-forms ()
   "Return pre-heap Win32 discovery and handle-pinned cold input helpers."
-  '((defun nl_boot_image_windows_valid (scratch executable image)
+  `((defun nl_boot_image_windows_valid (scratch executable image)
       ;; Match Linux's same-owner policy using the owner SID, not the current
       ;; token (an installed executable may belong to an administrator).
       ;; READ_CONTROL failure rejects discovery. FILE_SHARE_READ alone denies
@@ -826,8 +924,12 @@ memory must be available before the first Lisp form or heap restoration."
             0
           (extern-call EqualSid (heap-read-u64 exe_owner 0)
                        (heap-read-u64 image_owner 0)))))
+    (defun nl_boot_runtime_companion ()
+      (let ((image (nl_boot_windows_companion 1)))
+        (if (= image 0) (nl_boot_windows_companion 2) image)))
     (defun nl_boot_artifact_companion () 0) ; no artifact boot image on Windows
-    (defun nl_boot_image_companion ()
+    (defun nl_boot_image_companion () (nl_boot_windows_companion 0))
+    (defun nl_boot_windows_companion (runtime)
       ;; 32768 UTF-16 units plus metadata. This mapping must survive arena
       ;; restoration; no pathname or handle is allocated inside the heap.
       (let ((scratch (nl_os_alloc_chunk 73728)))
@@ -842,12 +944,30 @@ memory must be available before the first Lisp form or heap restoration."
                 (if (< executable 0)
                     (seq (nl_os_free_chunk scratch 73728) 0)
                   (seq
-                   (ptr-write-u16 scratch (* n 2) 46)
-                   (ptr-write-u16 scratch (* (+ n 1) 2) 99)
-                   (ptr-write-u16 scratch (* (+ n 2) 2) 111)
-                   (ptr-write-u16 scratch (* (+ n 3) 2) 108)
-                   (ptr-write-u16 scratch (* (+ n 4) 2) 100)
-                   (ptr-write-u16 scratch (* (+ n 5) 2) 0)
+                   (if (= runtime 0)
+                       (seq
+                         (ptr-write-u16 scratch (* n 2) 46)
+                         (ptr-write-u16 scratch (* (+ n 1) 2) 99)
+                         (ptr-write-u16 scratch (* (+ n 2) 2) 111)
+                         (ptr-write-u16 scratch (* (+ n 3) 2) 108)
+                         (ptr-write-u16 scratch (* (+ n 4) 2) 100)
+                         (ptr-write-u16 scratch (* (+ n 5) 2) 0))
+                     (seq
+                      (while (and (> n 0)
+                                  (/= (heap-read-u16 scratch (* (- n 1) 2)) 47)
+                                  (/= (heap-read-u16 scratch (* (- n 1) 2)) 92))
+                        (setq n (- n 1)))
+                      (if (= runtime 1)
+                          (seq
+                           ,@(cl-loop for c across "../build/nemacs-runtime.dump"
+                                      for i from 0 collect
+                                      `(ptr-write-u16 scratch (* (+ n ,i) 2) ,c))
+                           (ptr-write-u16 scratch (* (+ n 28) 2) 0))
+                        (seq
+                         ,@(cl-loop for c across "../lib/nelisp/nemacs-runtime.dump"
+                                    for i from 0 collect
+                                    `(ptr-write-u16 scratch (* (+ n ,i) 2) ,c))
+                         (ptr-write-u16 scratch (* (+ n 33) 2) 0)))))
                    (let* ((image (extern-call CreateFileW scratch 2147614720 1 0 3 2097280 0))
                           (valid (if (< image 0) 0
                                    (nl_boot_image_windows_valid scratch executable image))))

@@ -15,6 +15,9 @@
 (declare-function nelisp--record-ref "nelisp-runtime")
 (declare-function nelisp-native-load--symbol-addr "nelisp-runtime")
 
+;; Owned by scripts/nelisp-stdlib-prelude.el.
+(defvar nelisp-buffer-local--owned)
+
 (defvar nelisp-buffer-local--mirror nil)
 (defvar nelisp-buffer-local--serial 0)
 (defvar nelisp-buffer-local--root-api-indices nil
@@ -88,7 +91,9 @@ operations; the symbol object itself never reaches Lisp."
       (let ((entry (nelisp-buffer-local--legacy-entry variable create)))
         (and entry (> (length entry) 6) (nelisp--record-ref entry 5)))
     (unless (symbolp variable) (signal 'wrong-type-argument (list 'symbolp variable)))
-    (let ((name (indirect-variable variable)))
+    ;; Reading slot 5 through the globals operation already follows aliases.
+    ;; Creation also needs the canonical name to validate and install the slot.
+    (let ((name (if create (indirect-variable variable) variable)))
       (when (and create (or (memq name '(nil t)) (keywordp name)
                             (nelisp--env-globals-op 'variable-entry-slot name 3)))
         (signal 'setting-constant (list variable)))
@@ -112,7 +117,7 @@ operations; the symbol object itself never reaches Lisp."
          (buffer (current-buffer)))
     (unless (assq buffer (aref redirect 1))
       ;; Cells are recycled: a killed buffer or local returns its cell.
-      (let ((cell (nelisp-buffer-local--new-cell)))
+      (let ((cell (nelisp-buffer-local--new-cell buffer (indirect-variable variable))))
         ;; Populate the private cell before publishing its watcher identity:
         ;; make-local-variable itself must not notify public variable watchers.
         (when (boundp variable) (set cell (symbol-value variable)))
@@ -121,6 +126,72 @@ operations; the symbol object itself never reaches Lisp."
         (aset redirect 1 (cons (cons buffer cell) (aref redirect 1)))
         (nelisp-buffer-local--note buffer (indirect-variable variable) cell)))
     variable))
+(defun nelisp-buffer-local--initialize-multibyte-cell (buffer flag)
+  "Initialize BUFFER's private enable-multibyte-characters cell to FLAG.
+Return the private cell.  This is a constructor operation and does not
+change the native multibyte table."
+  (let* ((variable (indirect-variable 'enable-multibyte-characters))
+         (owned (gethash buffer nelisp-buffer-local--owned))
+         (entry (assq variable owned))
+         (cell (cdr entry))
+         redirect)
+    (unless (buffer-live-p buffer)
+      (signal 'wrong-type-argument (list 'buffer-live-p buffer)))
+    (unless entry
+      ;; This is the constructor-only path proven to localize the constant
+      ;; metadata without changing its constant flag.
+      (setq redirect (nelisp--env-globals-op
+                      'variable-entry-slot-create variable 5))
+      (unless (vectorp redirect)
+        (setq redirect (nelisp--env-globals-op
+                        'variable-entry-slot-set variable
+                        (cons 5 (vector 'nelisp--current-buffer nil)))))
+      (unless (and (vectorp redirect)
+                   (eq (aref redirect 0) 'nelisp--current-buffer))
+        (error "Invalid multibyte redirect metadata"))
+      (let ((pair (assq buffer (aref redirect 1))))
+        (if pair
+            (setq cell (cdr pair))
+          (setq cell (nelisp-buffer-local--new-cell buffer variable))
+          (set cell (and flag t))
+          (put cell 'nelisp--buffer-local-buffer buffer)
+          (put cell 'nelisp--buffer-local-variable variable)
+          (aset redirect 1 (cons (cons buffer cell) (aref redirect 1)))
+          (nelisp-buffer-local--note buffer variable cell)))
+      (unless (assq variable (gethash buffer nelisp-buffer-local--owned))
+        (nelisp-buffer-local--note buffer variable cell)))
+    (set cell (and flag t))
+    cell))
+(defun nelisp-buffer-local--clone (source target)
+  "Clone SOURCE's owned local values into TARGET using distinct cells."
+  (let ((snapshot
+         (mapcar (lambda (entry)
+                   (let ((cell (cdr entry)))
+                     (list (indirect-variable (car entry))
+                           (boundp cell)
+                           (and (boundp cell) (symbol-value cell)))))
+                 (copy-sequence (gethash source nelisp-buffer-local--owned)))))
+    (dolist (item snapshot)
+      (let* ((variable (car item))
+             (bound (cadr item))
+             (value (nth 2 item))
+             (target-entry (assq variable
+                                 (gethash target nelisp-buffer-local--owned)))
+             (target-cell (cdr target-entry)))
+        (unless target-entry
+          (when (eq variable 'enable-multibyte-characters)
+            (error "Target lacks its constructor-owned multibyte cell"))
+          (with-current-buffer target
+            (nelisp-buffer-local-make variable))
+          (setq target-entry
+                (assq variable (gethash target nelisp-buffer-local--owned)))
+          (unless target-entry
+            (error "Manager failed to publish cloned local %S" variable))
+          (setq target-cell (cdr target-entry)))
+        (if bound
+            (set target-cell value)
+          (makunbound target-cell))))
+    target))
 (defun nelisp-buffer-local-p (variable &optional buffer)
   "Return non-nil for an explicit local cell in BUFFER, including void cells."
   (or (eq (indirect-variable variable) 'enable-multibyte-characters)
@@ -168,7 +239,15 @@ operations; the symbol object itself never reaches Lisp."
   (defvar enable-multibyte-characters t)
   (fset 'make-local-variable #'nelisp-buffer-local-make)
   (fset 'local-variable-p #'nelisp-buffer-local-p)
-  (fset 'default-value (lambda (variable) (nelisp-buffer-local-default 'symbol-value variable)))
+  (fset 'default-value
+        (lambda (variable)
+          (if (and (symbolp variable)
+                   (not (memq variable '(nil t)))
+                   (not (keywordp variable))
+                   (boundp 'nelisp--native-variable-aliases)
+                   nelisp--native-variable-aliases)
+              (nelisp--env-globals-op 'variable-default-value variable)
+            (nelisp-buffer-local-default 'symbol-value variable))))
   (fset 'default-boundp (lambda (variable) (nelisp-buffer-local-default 'boundp variable)))
   (fset 'set-default (lambda (variable value) (nelisp-buffer-local-default 'set variable value)))
   (fset 'kill-local-variable #'nelisp-buffer-local-kill))

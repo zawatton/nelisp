@@ -5,6 +5,7 @@
 ;; at ADDR and the cdr at ADDR+8; a symbol word is N*16+6 named by `npx--names'.
 
 (require 'nelisp-directcall-alloc-test)
+(require 'nelisp-bytecode-stackset-fast-test)
 
 (defvar npx--names nil)
 (defvar npx--tables nil)
@@ -13,7 +14,10 @@
 
 (defun npx--sym (name)
   (or (car (rassoc name npx--names))
-      (let ((w (+ (* 16 (+ 1000 (length npx--names))) 6))) (push (cons w name) npx--names) w)))
+      (let ((w (+ (* 16 (+ 1000 (length npx--names))) 6))) (push (cons w name) npx--names)
+        ;; Symbol object header (vectorlike kind 4), read by `eq' canonicality.
+        (puthash (- w 6) 4 nda--mem)
+        w)))
 
 (defun npx--cons (a d)
   (let ((c (nda--alloc 16))) (puthash c a nda--mem) (puthash (+ c 8) d nda--mem) (+ c 2)))
@@ -25,11 +29,20 @@
   (cond ((= (logand w 3) 1) 2) ((= w 3) 0) ((= w 7) 1)
         ((= (logand w 7) 2) 7) ((= (logand w 7) 6) 4) (t 99)))
 
+(defun npx--prod (name)
+  (eval (cons 'lambda (cddr (sst--host-form (sst--function name)))) t))
+
 (defun npx--with (thunk)
   (nda--with-model
    (lambda ()
      (let ((npx--names nil) (npx--tables nil) (npx--markers nil) (npx--reserved nil))
        (cl-letf (((symbol-function 'nl_val_tag) #'npx--tag)
+                 ;; Leaf 100 tries the fast loop's walk first; install the
+                 ;; production definitions (restored on exit).
+                 ((symbol-function 'wf_bytecode_w_symobj_p) (npx--prod 'wf_bytecode_w_symobj_p))
+                 ((symbol-function 'wf_bytecode_w_canon_p) (npx--prod 'wf_bytecode_w_canon_p))
+                 ((symbol-function 'wf_bytecode_w_plist_get_fast)
+                  (npx--prod 'wf_bytecode_w_plist_get_fast))
                  ((symbol-function 'nl_cons_car_word)
                   (lambda (w) (if (= (npx--tag w) 7) (gethash (- w 2) nda--mem) 0)))
                  ((symbol-function 'nl_cons_cdr_word)
@@ -64,8 +77,9 @@
             (sid (nelisp-standalone--sid (car spec))))
         (should sid)
         (should (= (aref blob (* sid 4)) (+ (cadr spec) 17)))))
-    ;; plist-get is a leaf entry (below 112) and carries the leaf flag.
-    (should (/= 0 (logand (ash 1 24) (nelisp-standalone--subr-desc "plist-get"))))
+    ;; The former unused leaf hint now marks watcher-safe full argv entries.
+    ;; plist-get can run a custom equality test at arity three.
+    (should (= 0 (logand (ash 1 24) (nelisp-standalone--subr-desc "plist-get"))))
     (should (= 0 (logand (ash 1 24) (nelisp-standalone--subr-desc "make-hash-table"))))))
 
 (ert-deftest npx-plist-get ()
@@ -77,18 +91,21 @@
        (should (equal (nda--call 100 (list pl c)) (cons 0 (nda--fix 3))))
        (should (equal (nda--call 100 (list pl (npx--sym "z"))) (cons 0 3)))
        (should (equal (nda--call 100 (list 3 b)) (cons 0 3)))
-       ;; odd-length plist: key present with no value cell yields nil
-       (should (equal (nda--call 100 (list (npx--plist a (nda--fix 1) b) b)) (cons 0 3)))
-       ;; improper tail ends the walk
-       (should (equal (nda--call 100 (list (npx--cons a (nda--fix 5)) b)) (cons 0 3)))
-       ;; a non-list plist is nil
-       (should (equal (nda--call 100 (list (nda--fix 7) b)) (cons 0 3)))
+       ;; cacbc1978 routed leaf 100 to the fast loop's walk, which answers only
+       ;; proper conses: a malformed or long walk declines (-3, nothing
+       ;; written) and the general implementation decides.
+       ;; odd-length plist
+       (should (equal (nda--call 100 (list (npx--plist a (nda--fix 1) b) b)) (cons -3 nil)))
+       ;; improper tail
+       (should (equal (nda--call 100 (list (npx--cons a (nda--fix 5)) b)) (cons -3 nil)))
+       ;; a non-list plist
+       (should (equal (nda--call 100 (list (nda--fix 7) b)) (cons -3 nil)))
        ;; a predicate argument declines with nothing written
        (should (equal (nda--call 100 (list pl b 3)) (cons -3 nil)))
-       ;; circular plist terminates with nil
+       ;; circular plist terminates with a decline
        (let* ((c1 (npx--cons a 0)) (c2 (npx--cons (nda--fix 1) c1)))
          (puthash (+ (- c1 2) 8) c2 nda--mem)
-         (should (equal (nda--call 100 (list c1 b)) (cons 0 3))))
+         (should (equal (nda--call 100 (list c1 b)) (cons -3 nil))))
        (should (= nda--allocs 0))))))
 
 (ert-deftest npx-make-hash-table ()

@@ -57,8 +57,20 @@ Supported keys:
 
 (defun emacs-special-buffers--backend-call (key &rest args)
   "Call backend function KEY with ARGS when installed."
-  (let ((fn (plist-get emacs-special-buffers-backend key)))
-    (and fn (apply fn args))))
+  (let* ((name (car args))
+         (standard-name
+          (member name (list emacs-special-buffers-scratch-name
+                             emacs-special-buffers-messages-name
+                             emacs-special-buffers-warnings-name)))
+         (fn (plist-get emacs-special-buffers-backend key)))
+    ;; The GUI file bridge serializes its three standard buffers by using
+    ;; their names as path components.  A customized `messages-buffer-name'
+    ;; is an ordinary Emacs buffer name and may contain path separators, so
+    ;; keep it in the regular buffer substrate instead of passing it through
+    ;; that transport.
+    (and fn
+         (or standard-name (not (equal name messages-buffer-name)))
+         (apply fn args))))
 
 (defun emacs-special-buffers--core-buffer-substrate-p ()
   "Return non-nil when special buffers should use NeLisp core buffers."
@@ -99,7 +111,9 @@ after a successful file write).  See the same per-buffer type check
          (use-nelisp-ec
           (if existing
               (and (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p existing))
-            (emacs-special-buffers--core-buffer-substrate-p))))
+            (and (emacs-special-buffers--core-buffer-substrate-p)
+                 (or (not (equal name messages-buffer-name))
+                     (equal name emacs-special-buffers-messages-name))))))
   (if use-nelisp-ec
       (let ((buf (or existing
                      (nelisp-ec-generate-new-buffer name))))
@@ -110,6 +124,8 @@ after a successful file write).  See the same per-buffer type check
           (when (boundp 'buffer-read-only)
             (setq buffer-read-only
                   (emacs-special-buffers-read-only-p name)))
+          (when (and (not existing) (equal name messages-buffer-name))
+            (buffer-disable-undo))
           (when (fboundp 'emacs-buffer-set-buffer-modified-p)
             (emacs-buffer-set-buffer-modified-p nil buf)))
         buf)
@@ -122,6 +138,8 @@ after a successful file write).  See the same per-buffer type check
         (when (boundp 'buffer-read-only)
           (setq buffer-read-only
                 (emacs-special-buffers-read-only-p name)))
+        (when (and (not existing) (equal name messages-buffer-name))
+          (setq-local buffer-undo-list t))
         (when (fboundp 'set-buffer-modified-p)
           (set-buffer-modified-p nil)))
       buf))))
@@ -153,12 +171,15 @@ The result contains `:status', `:buffer', `:buffer-name',
 (defun emacs-special-buffers-append-to-buffer (name text)
   "Append TEXT to special buffer NAME."
   (or (emacs-special-buffers--backend-call :append name text)
-      (let ((buf (emacs-special-buffers-ensure-buffer name)))
+      (let ((buf (emacs-special-buffers-ensure-buffer name))
+            (message-log (equal name messages-buffer-name)))
         (if (and (fboundp 'nelisp-ec-buffer-p)
                  (nelisp-ec-buffer-p buf))
             (nelisp-ec-with-current-buffer buf
               (let ((was-read-only (and (boundp 'buffer-read-only)
                                         buffer-read-only)))
+                (when (and message-log (not (eq buffer-undo-list t)))
+                  (buffer-disable-undo))
                 (when (boundp 'buffer-read-only)
                   (setq buffer-read-only nil))
                 (nelisp-ec-goto-char (nelisp-ec-point-max))
@@ -170,6 +191,10 @@ The result contains `:status', `:buffer', `:buffer-name',
           (with-current-buffer buf
             (let ((was-read-only (and (boundp 'buffer-read-only)
                                       buffer-read-only)))
+              ;; GNU message_dolog disables undo on every log write,
+              ;; including in an existing buffer with undo re-enabled.
+              (when (and message-log (not (eq buffer-undo-list t)))
+                (buffer-disable-undo))
               (when (boundp 'buffer-read-only)
                 (setq buffer-read-only nil))
               (goto-char (point-max))
@@ -237,19 +262,41 @@ The result contains `:status', `:buffer', `:buffer-name',
 
 (defun emacs-special-buffers--trim-message-log ()
   "Trim `messages-buffer-name' according to `message-log-max'."
-  (when (integerp message-log-max)
-    (let* ((buffer (emacs-special-buffers-ensure-buffer messages-buffer-name))
-           (text (emacs-special-buffers--buffer-string buffer))
-           (trimmed (emacs-special-buffers--last-n-lines
-                     text message-log-max)))
-      (unless (equal text trimmed)
-        (emacs-special-buffers--replace-buffer-text buffer trimmed)))))
+  (when (natnump message-log-max)
+    (let ((buffer (emacs-special-buffers-ensure-buffer messages-buffer-name))
+          (limit message-log-max))
+      (if (and (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p buffer))
+          (let* ((text (emacs-special-buffers--buffer-string buffer))
+                 (trimmed (emacs-special-buffers--last-n-lines text limit)))
+            (unless (equal text trimmed)
+              (emacs-special-buffers--replace-buffer-text buffer trimmed)))
+        ;; Delete the prefix in place, preserving markers in the retained
+        ;; lines and avoiding a copy of the log on each message.
+        (with-current-buffer buffer
+          (save-restriction
+            (widen)
+            (when (> (buffer-size) limit)
+              (save-excursion
+                (goto-char (point-max))
+                (unless (= limit 0)
+                  (forward-line (if (bolp) (- limit) (- 1 limit))))
+                (when (> (point) (point-min))
+                  (let ((inhibit-read-only t)
+                        (inhibit-modification-hooks t))
+                    (delete-region (point-min) (point)))
+                  (set-buffer-modified-p nil))))))))))
 
 (defvar emacs-special-buffers-echo-message nil
   "Current interactive echo-area text; nil means the area is clear.")
 
+(defvar emacs-cc-print-1--echo-printed)
+
 (defun emacs-special-buffers--set-echo-message (text)
   "Publish TEXT to known echo-area state holders."
+  ;; Any echo change other than printing to t ends GNU's print sequence
+  ;; (message_buf_print); the printer sets its own state after calling us.
+  (when (boundp 'emacs-cc-print-1--echo-printed)
+    (setq emacs-cc-print-1--echo-printed nil))
   (setq emacs-special-buffers-echo-message
         (and text (> (length text) 0) text))
   (when (boundp 'nemacs-next-session-echo-message)
@@ -298,12 +345,23 @@ stderr output independently of `message-log-max'."
 
 (defun emacs-special-buffers-display-warning
     (type message &optional level buffer-name)
-  "Record warning TYPE and MESSAGE in warnings/messages buffers."
+  "Record warning TYPE and MESSAGE in BUFFER-NAME, defaulting to warnings."
   (ignore level)
-  (let ((line (format "Warning [%s]: %s" type message)))
-    (emacs-special-buffers-append-to-buffer
-     (or buffer-name emacs-special-buffers-warnings-name)
-     (concat line "\n"))
+  (let ((line (format "Warning [%s]: %s" type message))
+        (destination (or buffer-name emacs-special-buffers-warnings-name)))
+    (if (emacs-special-buffers-special-buffer-p destination)
+        (emacs-special-buffers-append-to-buffer destination (concat line "\n"))
+      ;; GNU warnings.el creates a normal buffer for an explicit destination,
+      ;; such as *Compile-Log*, and disables undo when it creates the buffer.
+      (let* ((existing (get-buffer destination))
+             (buffer (or existing (get-buffer-create destination))))
+        (with-current-buffer buffer
+          (unless existing
+            (buffer-disable-undo))
+          (save-excursion
+            (let ((inhibit-read-only t))
+              (goto-char (point-max))
+              (insert line "\n"))))))
     (emacs-special-buffers-append-to-buffer
      emacs-special-buffers-messages-name
      (concat line "\n"))
@@ -359,7 +417,6 @@ stderr output independently of `message-log-max'."
        (fboundp 'nelisp--write-stdout-bytes)))
 
 (when (emacs-special-buffers--standalone-p)
-  (fset 'message #'emacs-special-buffers-message)
   (fset 'display-warning #'emacs-special-buffers-display-warning)
   (fset 'lwarn #'emacs-special-buffers-lwarn)
   (fset 'warn #'emacs-special-buffers-warn))

@@ -296,6 +296,34 @@
             (should-not (memq proc (emacs-process-process-list))))
         (kill-buffer buffer)))))
 
+(ert-deftest emacs-process-builtins-test/native-pid-bypasses-wrapper-accessor ()
+  "Native process vectors carry their own PID, independent of wrappers."
+  (let ((native (vector 'native-process 4242 -1 0 0 -1))
+        (wrapper 'host-process-wrapper))
+    (cl-letf (((symbol-function 'nelisp-process-object-p)
+               (lambda (object) (memq object (list native wrapper))))
+              ((symbol-function 'nelisp-process-pid)
+               (lambda (process)
+                 (if (eq process wrapper) 5151
+                   (error "wrapper PID accessor received a native vector")))))
+      (should (= (emacs-process-process-id native) 4242))
+      (should (= (emacs-process-process-id wrapper) 5151)))))
+
+(ert-deftest emacs-process-builtins-test/native-posix-signal-uses-vector-pid ()
+  "POSIX process operations do not pass native vectors to wrapper accessors."
+  (require 'emacs-process-posix-signals)
+  (let ((native (vector 'native-process 4242 -1 0 0 -1))
+        syscall-args)
+    (cl-letf (((symbol-function 'nelisp-process-object-p)
+               (lambda (object) (eq object native)))
+              ((symbol-function 'nelisp-process-pid)
+               (lambda (_process)
+                 (error "wrapper PID accessor received a native vector")))
+              ((symbol-function 'emacs-process-posix--syscall)
+               (lambda (&rest args) (setq syscall-args args) 0)))
+      (should (= (emacs-process-posix--signal native 'TERM) 0))
+      (should (= (nth 2 syscall-args) 4242)))))
+
 (ert-deftest emacs-process-builtins-test/make-process-uses-native-nelisp-object ()
   "Standalone native process builtins should be preferred over fallback."
   (let ((emacs-standalone-force-mode t)
@@ -458,26 +486,53 @@
 
 (ert-deftest emacs-process-builtins-test/native-wait-includes-separate-stderr ()
   (let ((system-type 'gnu/linux)
+        (system-configuration "x86_64-unknown-linux-gnu")
         (emacs-process--native-process-metadata nil)
         (process (vector 'native-process 4242 10 0 0 -1))
-        (fds nil) (poll-count nil))
+        (writes nil) (poll-count nil) (alloc-count 0) (release-count 0))
     (cl-letf (((symbol-function 'emacs-process--native-process-p) (lambda (p) (eq p process)))
               ((symbol-function 'emacs-process--native-status-symbol) (lambda (_) 'run))
-              ((symbol-function 'alloc-bytes) (lambda (&rest _) 100))
-              ((symbol-function 'dealloc-bytes) #'ignore)
-              ((symbol-function 'ptr-write-u32)
-               (lambda (_pointer offset value) (when (= 0 (% offset 8)) (push value fds))))
+              ((symbol-function 'nl-ffi-memory-allocate)
+               (lambda (size) (setq alloc-count (1+ alloc-count)) (should (> size 0)) 'owner))
+              ((symbol-function 'nl-ffi-memory-address) (lambda (_) 100))
+              ((symbol-function 'nl-ffi-memory-release)
+               (lambda (_) (setq release-count (1+ release-count))))
+              ((symbol-function 'ptr-write-u64)
+               (lambda (_pointer offset value)
+                 (push (list offset value) writes)))
               ((symbol-function 'syscall-direct)
-               (lambda (number _pointer count &rest _) (should (= number 7)) (setq poll-count count) 0)))
+               (lambda (number _pointer count &rest _)
+                 (should (= number 7)) (setq poll-count (cons count poll-count)) 0)))
       (emacs-process--native-put-metadata process '(:stderr-fd 42))
       (should (emacs-process-wait-fds 1 nil process t))
-      (should (= poll-count 2))
-      (should (equal (sort fds #'<) '(10 42)))
-      (setq fds nil)
+      (should (= (car poll-count) 2))
+      (setq writes (nreverse writes))
+      (should (equal (mapcar #'car writes) '(0 8)))
+      (should (equal (sort (mapcar (lambda (record)
+                                     (logand (cadr record) #xffffffff))
+                                   writes)
+                           #'<)
+                     '(10 42)))
+      (dolist (record writes)
+        (let ((packed (cadr record)))
+          (should (= (logand (lsh packed -32) #xffff) 1))
+          (should (= (lsh packed -48) 0))))
+      (should (= alloc-count 1))
+      (should (= release-count 1))
+      (setq writes nil poll-count nil)
       (emacs-process--native-set-metadata process :filter t)
       (should (emacs-process-wait-fds 1 nil process t))
-      (should (= poll-count 1))
-      (should (equal fds '(42))))))
+      (should (= (car poll-count) 1))
+      (should (equal writes '((0 4294967338))))
+      (should (= alloc-count 2))
+      (should (= release-count 2))
+      (setq poll-count nil)
+      (emacs-process--native-set-metadata process :stderr-fd nil)
+      (aset process 2 -1)
+      (should-not (emacs-process-wait-fds 1 nil process t))
+      (should-not poll-count)
+      (should (= alloc-count 2))
+      (should (= release-count 2)))))
 
 (ert-deftest emacs-process-builtins-test/process-accessors-and-mutators-roundtrip ()
   "Process accessor and mutator helpers should operate on fallback objects."
@@ -633,7 +688,7 @@
           (should (equal (buffer-string) "hello world\n")))))))
 
 (ert-deftest emacs-process-builtins-test/standalone-call-process-discards-stderr ()
-  "A (STDOUT nil) destination asks the shell wrapper to discard stderr."
+  "A (STDOUT nil) destination opens the null device for stderr."
   (let ((chunks (list "stdout\n"))
         (command nil))
     (cl-letf (((symbol-function 'nelisp-process-start)
@@ -646,7 +701,8 @@
         (let ((rc (emacs-process--standalone-call-process
                    "/bin/sh" nil (list t nil) '("arg"))))
           (should (eq rc 0))
-          (should (member "exec \"$@\" 2>/dev/null" command))
+          (should (string-prefix-p "exec 2>\"$1\"; shift; " (nth 2 command)))
+          (should (equal (nth 4 command) "/dev/null"))
           (should (member "/bin/sh" command))
           (should (equal (buffer-string) "stdout\n")))))))
 
@@ -664,11 +720,11 @@
         (let ((rc (emacs-process--standalone-call-process
                    "/bin/sh" nil t '("arg"))))
           (should (eq rc 0))
-          (should (member "exec \"$@\" 2>&1" command))
+          (should-not (string-match-p "2>" (nth 2 command)))
           (should (equal (buffer-string) "stdout+stderr\n")))))))
 
 (ert-deftest emacs-process-builtins-test/standalone-call-process-routes-stderr-to-file ()
-  "A (STDOUT STDERR-FILE) destination expands stderr redirection."
+  "A (STDOUT STDERR-FILE) destination passes an absolute stderr path."
   (let ((chunks (list "stdout\n"))
         (command nil)
         (stderr-file "stderr.log"))
@@ -682,11 +738,8 @@
         (let ((rc (emacs-process--standalone-call-process
                    "/bin/sh" nil (list t stderr-file) '("arg"))))
           (should (eq rc 0))
-          (should
-           (member
-            (concat "exec \"$@\" 2>"
-                    (shell-quote-argument (expand-file-name stderr-file)))
-            command))
+          (should (string-prefix-p "exec 2>\"$1\"; shift; " (nth 2 command)))
+          (should (equal (nth 4 command) (expand-file-name stderr-file)))
           (should (equal (buffer-string) "stdout\n")))))))
 
 (ert-deftest emacs-process-builtins-test/standalone-call-process-discards-and-keeps-rc ()
@@ -707,7 +760,9 @@
     (unwind-protect
         (cl-letf (((symbol-function 'nelisp-process-start) (lambda (&rest _) 'p))
                   ((symbol-function 'nelisp-process-read-output)
-                   (lambda (_p _n) (pop chunks)))
+                   (lambda (_p _n raw)
+                     (should raw)
+                     (pop chunks)))
                   ((symbol-function 'nelisp-process-wait) (lambda (_p) 0)))
           (let ((rc (emacs-process--standalone-call-process
                      "/bin/echo" nil (list :file file) '("ignored"))))
@@ -720,7 +775,11 @@
 
 (ert-deftest emacs-process-builtins-test/standalone-call-process-infile-shell-wrapper ()
   "INFILE is represented through the shell redirection wrapper."
-  (let ((captured nil))
+  ;; No usable `default-directory', so no cwd wrapper: this test pins only
+  ;; the infile and stderr wrappers.  (A batch `default-directory' is an
+  ;; abbreviated "~/..." name, which the cwd helper now expands.)
+  (let ((captured nil)
+        (default-directory nil))
     (cl-letf (((symbol-function 'nelisp-process-start)
                (lambda (&rest command) (setq captured command) 'p))
               ((symbol-function 'nelisp-process-read-output) (lambda (_p _n) nil))
@@ -729,16 +788,11 @@
                    "/bin/cat" "/tmp/input.txt" nil '("--flag"))
                   0))
       (should (equal captured
-                     ;; DESTINATION nil discards stderr as well, so the
-                     ;; infile wrapper is nested inside the stderr wrapper.
                      (list emacs-process-shell-file-name
                            emacs-process-shell-command-switch
-                           "exec \"$@\" 2>/dev/null"
-                           "emacs-process-call-process-stderr"
-                           emacs-process-shell-file-name
-                           emacs-process-shell-command-switch
-                           "infile=$1; shift; exec \"$@\" < \"$infile\""
+                           "exec 2>\"$1\"; shift; exec <\"$1\"; shift; exec \"$@\""
                            "emacs-process-call-process"
+                           "/dev/null"
                            "/tmp/input.txt"
                            "/bin/cat"
                            "--flag"))))))
@@ -808,12 +862,11 @@ in `fake-command'."
     (with-temp-buffer
       (should (eq (emacs-process-call-process "/bin/sh" nil '(t nil) nil) 0))
       (should (equal (buffer-string) "hi"))
-      (should (string-match-p "2>/dev/null" (mapconcat #'identity fake-command " ")))))
+      (should (equal (nth 4 fake-command) "/dev/null"))))
   (emacs-process-builtins-test--with-fake-capture "hi"
     (with-temp-buffer
       (should (eq (emacs-process-call-process "/bin/sh" nil '(t "/tmp/cp-err") nil) 0))
-      (should (string-match-p "2>/tmp/cp-err"
-                              (mapconcat #'identity fake-command " ")))))
+      (should (equal (nth 4 fake-command) "/tmp/cp-err"))))
   (emacs-process-builtins-test--with-fake-capture "hi"
     (with-temp-buffer
       ;; DESTINATION 0 discards output and returns nil, as GNU does.
@@ -842,9 +895,9 @@ in `fake-command'."
     (should (eq (emacs-process--call-process-real-destination ec-buffer)
                 ec-buffer))
     (should-not (emacs-process--call-process-stderr-destination ec-buffer))
-    (should (equal (emacs-process--standalone-call-process-stderr-wrapper
-                    ec-buffer nil)
-                   "exec \"$@\" 2>&1"))
+    (should (equal (emacs-process--call-process-command
+                    "/bin/sh" nil ec-buffer nil nil)
+                   '("/bin/sh")))
     (should (emacs-process--destination-list-p '(t nil)))
     (should (emacs-process--destination-list-p '(:file "f")))
     (should (eq (emacs-process--call-process-real-destination '(t "err")) t))
@@ -855,7 +908,7 @@ in `fake-command'."
   (emacs-process-builtins-test--with-fake-capture "a\nb\n"
     (should (equal (emacs-process-capture-output "/bin/sh" '("-c" "x"))
                    '(0 . "a\nb\n")))
-    (should (string-match-p "2>&1" (mapconcat #'identity fake-command " ")))))
+    (should-not (string-match-p "2>" (nth 2 fake-command)))))
 
 (ert-deftest emacs-process-builtins-test/process-lines-family ()
   (should (fboundp 'process-lines))

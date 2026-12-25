@@ -1,0 +1,51 @@
+;;; par-loadpath-tree-primitives.el --- File primitive controls -*- lexical-binding: t; -*-
+
+(defun par-loadpath-tree-handler (operation &rest args)
+  (if (eq operation 'expand-file-name)
+      (car args)
+    (list 'handled operation)))
+
+(defun par-loadpath-tree-probe (name)
+  (list (substring (expand-file-name name) (length default-directory))
+        (file-directory-p name)
+        (file-exists-p name)
+        (and (file-attributes name) (car (file-attributes name)))
+        (condition-case err
+            (directory-files name)
+          (file-error (car err)))))
+
+(let* ((root (make-temp-file "par-loadpath-tree-" t))
+       (default-directory (file-name-as-directory root)))
+  (unwind-protect
+      (progn
+        (dolist (directory '(".x" "plain" "café"))
+          (make-directory directory))
+        (write-region "" nil "plain/file.el" nil 'silent)
+        (make-symbolic-link "plain" "link")
+        (make-symbolic-link "absent" "broken")
+        (dolist (name '(".x/" "plain/./" "plain/../.x" "plain/."
+                        "link" "broken" "café" "absent" "plain/file.el"))
+          (prin1 (par-loadpath-tree-probe name))
+          (terpri))
+        (prin1 (list (equal (expand-file-name "~")
+                            (directory-file-name (getenv "HOME")))
+                     (expand-file-name "~root")
+                     (file-directory-p "~root")
+                     (par-loadpath-tree-probe "~nelisp-no-such-user")))
+        (terpri)
+        (let* ((file-name-handler-alist
+                (cons '("\\`/handled/" . par-loadpath-tree-handler)
+                      file-name-handler-alist))
+               (name "/handled/dir"))
+          (prin1 (list (find-file-name-handler name 'file-directory-p)
+                       (expand-file-name name)
+                       (file-directory-p name)
+                       (file-exists-p name)
+                       (file-attributes name)
+                       (directory-files name)))
+          (terpri)
+          (let ((inhibit-file-name-operation 'find-file-name-handler)
+                (inhibit-file-name-handlers '(par-loadpath-tree-handler)))
+            (prin1 (find-file-name-handler name 'find-file-name-handler))
+            (terpri))))
+    (delete-directory root t)))

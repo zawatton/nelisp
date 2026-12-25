@@ -45,8 +45,8 @@
 ;;                                (after the leading `?'; parser decodes)
 ;;   25  RadixInt `#x..'/`#o..'/  payload = Sexp::Str of base byte
 ;;                `#b..'           (`x'/`o'/`b'/`X'/`O'/`B') + digit text
-;;   26  LabelDef `#N='             payload = decimal label text
-;;   27  LabelRef `#N#'             payload = decimal label text
+;;   26  LabelDef `#N='             payload = label fixnum
+;;   27  LabelRef `#N#'             payload = label fixnum
 ;;   -1  Error / unexpected
 ;;
 ;; The Rust safe wrapper in `lib.rs::elisp_cc_spike::reader_lex_one'
@@ -530,12 +530,25 @@
           (if (> next 4194303) -1
             (nelisp_reader_escape_digits
              src (+ at 1) n radix cap exact next (+ count 1))))))
+    ;; An octal escape starts with FIRST and may consume two more digits.
+    ;; GNU's byte compiler emits these for byte-code strings, so keep the
+    ;; bounded walk out of the general radix and overflow decoder.
+    (defun nelisp_reader_escape_octal (src at n first)
+      (let* ((data (str-data-ptr src))
+             (next (+ at 1))
+             (limit (if (< (+ at 3) n) (+ at 3) n))
+             (value (- first 48)))
+        (seq
+         (while (and (< next limit)
+                     (= (logand (- (ptr-byte-at data next) 48) -8) 0))
+           (seq (setq value (+ (* value 8) (- (ptr-byte-at data next) 48)))
+                (setq next (+ next 1))))
+         (nelisp_reader_escape_pack
+          next value (if (and (>= value 128) (<= value 255)) 1 0)))))
     (defun nelisp_reader_escape_numeric (src at n selector)
-      (let* ((start (if (and (>= selector 48) (<= selector 55)) at (+ at 1)))
+      (let* ((start (+ at 1))
              (packed
               (cond
-               ((and (>= selector 48) (<= selector 55))
-                (nelisp_reader_escape_digits src start n 8 3 0 0 0))
                ((= selector 120)
                 (nelisp_reader_escape_digits src start n 16 n 0 0 0))
                ((or (= selector 117) (= selector 85))
@@ -565,8 +578,7 @@
                 (nelisp_reader_escape_pack
                  next code
                  (if (and (>= code 128) (<= code 255)
-                          (or (and (>= selector 48) (<= selector 55))
-                              (and (= selector 120) (< (- next start) 3))))
+                          (= selector 120) (< (- next start) 3))
                      1 0))))))))
     (defun nelisp_reader_escape_plain (src at n)
       (let* ((b (str-byte-at src at)) (width (nelisp_reader_utf8_width b)))
@@ -588,10 +600,13 @@
            0))))
     (defun nelisp_reader_escape_base (src at n escaped)
       (let ((b (str-byte-at src at)))
-        (if (= escaped 0) (nelisp_reader_escape_plain src at n)
-          (if (or (and (>= b 48) (<= b 55))
-                  (= b 120) (= b 117) (= b 85) (= b 78))
-              (nelisp_reader_escape_numeric src at n b)
+        ;; `\' before a multibyte character is that character (GNU
+        ;; `read_char_escape' default arm): `?\‘' is #x2018, not its lead byte.
+        (if (or (= escaped 0) (>= b 128)) (nelisp_reader_escape_plain src at n)
+          (if (and (>= b 48) (<= b 55))
+              (nelisp_reader_escape_octal src at n b)
+            (if (or (= b 120) (= b 117) (= b 85) (= b 78))
+                (nelisp_reader_escape_numeric src at n b)
             ;; `?\<newline>' is an error in GNU (`read_char_escape'), also as
             ;; the target of a modifier prefix; decline it to the interpreted
             ;; reader.  A string's own `\<newline>' never gets here.
@@ -601,7 +616,7 @@
                (cond ((= b 97) 7) ((= b 98) 8) ((= b 100) 127)
                      ((= b 101) 27) ((= b 102) 12) ((= b 110) 10)
                      ((= b 114) 13) ((= b 115) 32) ((= b 116) 9)
-                     ((= b 118) 11) (t b)) 0))))))
+                     ((= b 118) 11) (t b)) 0)))))))
     (defun nelisp_reader_escape_resolve (packed mods control mode)
       (if (< packed 0) -1
         (let* ((next (/ packed 4294967296))
@@ -665,7 +680,7 @@
         (if (< code 128)
             (nelisp_reader_prog2 (mut-str-push-byte scratch code)
                                 (nelisp_reader_string_body src next n scratch))
-          (if (= (sexp-tag scratch) 15) -2
+          (if (= (nelisp_reader_scratch_to_multibyte scratch) 0) -2
             (seq
              (cond
               ((< code 2048)
@@ -770,34 +785,27 @@
 
     ;; `#N=' / `#N#'.  CURSOR points at the first decimal digit.  Preserve
     ;; just the digits as payload; the parser owns scope and resolution.
-    (defun nelisp_reader_label_digits (str-ptr cursor n scratch)
-      (if (>= cursor n)
-          cursor
-        (if (= (nelisp_reader_is_digit (str-byte-at str-ptr cursor)) 1)
-            (nelisp_reader_prog2
-             (mut-str-push-byte scratch (str-byte-at str-ptr cursor))
-             (nelisp_reader_label_digits str-ptr (+ cursor 1) n scratch))
-          cursor)))
-
-    (defun nelisp_reader_lex_label_finish
-        (str-ptr end n payload-slot cursor-out-slot scratch)
-      (if (>= end n)
-          (nelisp_reader_emit_error cursor-out-slot end)
-        (cond
-         ((= (str-byte-at str-ptr end) 61)
-          (nelisp_reader_finalize_classified
-           scratch payload-slot cursor-out-slot (+ end 1) 26))
-         ((= (str-byte-at str-ptr end) 35)
-          (nelisp_reader_finalize_classified
-           scratch payload-slot cursor-out-slot (+ end 1) 27))
-         (t (nelisp_reader_emit_error cursor-out-slot end)))))
-
     (defun nelisp_reader_lex_label
-        (str-ptr cursor n payload-slot cursor-out-slot scratch)
-      (nelisp_reader_lex_label_finish
-       str-ptr
-       (nelisp_reader_label_digits str-ptr cursor n scratch)
-       n payload-slot cursor-out-slot scratch))
+        (str-ptr cursor n payload-slot cursor-out-slot _scratch)
+      (let* ((label 0) (digit 0) (byte 0))
+        (seq
+         (while (and (< cursor n)
+                     (= (nelisp_reader_is_digit (str-byte-at str-ptr cursor)) 1)
+                     (>= label 0))
+           (seq
+            (setq digit (- (str-byte-at str-ptr cursor) 48))
+            (setq label (if (or (> label 230584300921369395)
+                                (and (= label 230584300921369395) (> digit 1)))
+                            -1
+                          (+ (* label 10) digit)))
+            (setq cursor (+ cursor 1))))
+         (setq byte (if (< cursor n) (str-byte-at str-ptr cursor) 0))
+         (if (and (>= label 0) (or (= byte 61) (= byte 35)))
+             (seq (ptr-write-u64 payload-slot 0 2)
+                  (ptr-write-u64 payload-slot 8 label)
+                  (nelisp_reader_emit_single cursor-out-slot cursor
+                    (if (= byte 61) 26 27)))
+           (nelisp_reader_emit_error cursor-out-slot cursor)))))
 
     ;; ===========================================================
     ;; String literal scanner.  Caller has already consumed `"'.
@@ -817,19 +825,72 @@
       (nelisp_reader_scratch_has_high_loop
        (str-bytes-ptr scratch) 0 (mut-str-len scratch)))
 
+    ;; GNU `read_string_literal' lets raw-byte escapes (\NNN, \xNN in
+    ;; 128..255) and multibyte characters share one literal: the string is
+    ;; then multibyte and each raw byte is the BYTE8 character #x3FFF00+B,
+    ;; stored as C0|((B>>6)&1), 80|(B&3F).  A builder still in unibyte form
+    ;; (tag 15) is widened in place when the first multibyte character comes.
+    (defun nelisp_reader_scratch_count_high (data i len k)
+      (if (>= i len)
+          k
+        (nelisp_reader_scratch_count_high
+         data (+ i 1) len (if (>= (nl_bytes_byte_at data i) 128) (+ k 1) k))))
+
+    (defun nelisp_reader_scratch_widen_byte8 (scratch)
+      (let* ((n (mut-str-len scratch))
+             (k (nelisp_reader_scratch_count_high (str-bytes-ptr scratch) 0 n 0))
+             (pad 0) (i (- n 1)) (j 0) (data 0) (b 0))
+        (seq
+         (while (< pad k) (seq (mut-str-push-byte scratch 0) (setq pad (+ pad 1))))
+         ;; The pushes may have moved the buffer: take its address afterwards.
+         (setq data (str-bytes-ptr scratch))
+         (setq j (+ n (- k 1)))
+         (while (>= i 0)
+           (seq
+            (setq b (nl_bytes_byte_at data i))
+            (if (< b 128)
+                (seq (nl_bytes_set_byte data j b) (setq j (- j 1)))
+              (seq (nl_bytes_set_byte data j (+ 128 (logand b 63)))
+                   (nl_bytes_set_byte data (- j 1) (+ 192 (logand (/ b 64) 1)))
+                   (setq j (- j 2))))
+            (setq i (- i 1))))
+         (nl_mut_str_mark_multibyte scratch)
+         1)))
+
+    ;; 1 once SCRATCH is a multibyte (tag 6) builder, widening a unibyte one.
+    (defun nelisp_reader_scratch_to_multibyte (scratch)
+      (if (= (sexp-tag scratch) 15)
+          (nelisp_reader_scratch_widen_byte8 scratch)
+        1))
+
     (defun nelisp_reader_string_plain (str-ptr cursor n scratch)
       (nelisp_reader_string_plain_p str-ptr (str-data-ptr str-ptr) cursor n scratch))
 
+    (defun nelisp_reader_string_byte8 (dp cursor n first)
+      ;; Internal UTF-8 encodes byte8 values as C0/C1 plus a continuation.
+      ;; Return the raw byte, or 0 for a non-byte8 sequence.
+      (if (and (or (= first 192) (= first 193)) (< (+ cursor 1) n))
+          (let* ((next (ptr-byte-at dp (+ cursor 1))))
+            (if (= (logand next 192) 128)
+                (+ (* (- first 192) 64) next)
+              0))
+        0))
+
     (defun nelisp_reader_string_plain_p (str-ptr dp cursor n scratch)
-      (let* ((b (ptr-byte-at dp cursor)))
-        ;; A plain high source byte belongs to a UTF-8 character.  Once a
-        ;; raw-byte escape has made SCRATCH tag 15 the two representations
-        ;; cannot coexist.
-        (if (if (>= b 128) (= (sexp-tag scratch) 15) 0)
-            -2
-          (nelisp_reader_prog2
-           (mut-str-push-byte scratch b)
-           (nelisp_reader_string_body_p str-ptr dp (+ cursor 1) n scratch)))))
+      (let* ((b (ptr-byte-at dp cursor))
+             (raw (if (and (or (= b 192) (= b 193))
+                           (or (= (sexp-tag str-ptr) 5) (= (sexp-tag str-ptr) 6)))
+                      (nelisp_reader_string_byte8 dp cursor n b)
+                    0)))
+        ;; A plain high source byte belongs to a UTF-8 character; a builder
+        ;; made unibyte by a raw-byte escape is widened first.
+        (if (/= raw 0)
+            (nelisp_reader_string_push_raw_byte str-ptr (+ cursor 2) n scratch raw)
+          (if (if (>= b 128) (= (nelisp_reader_scratch_to_multibyte scratch) 0) 0)
+              -2
+            (nelisp_reader_prog2
+             (mut-str-push-byte scratch b)
+             (nelisp_reader_string_body_p str-ptr dp (+ cursor 1) n scratch))))))
 
     (defun nelisp_reader_oct_count (str-ptr cursor n count)
       (if (>= count 3)
@@ -850,7 +911,7 @@
 
     (defun nelisp_reader_string_push_multibyte
         (str-ptr next n scratch value)
-      (if (= (sexp-tag scratch) 15)
+      (if (= (nelisp_reader_scratch_to_multibyte scratch) 0)
           -2
         ;; A three-digit octal escape is at most 511, hence two UTF-8 bytes.
         (nelisp_reader_prog2
@@ -867,9 +928,14 @@
            (mut-str-push-byte scratch value)
            (nelisp_reader_string_body str-ptr next n scratch))
         ;; A high byte already in a tag-6 builder is a UTF-8 character seen
-        ;; before this escape.  Do not flip that invalid mixture to tag 15.
+        ;; before this escape: the literal is multibyte and the raw byte is
+        ;; its BYTE8 character.
         (if (= (nelisp_reader_scratch_has_high_p scratch) 1)
-            -2
+            (nelisp_reader_prog2
+             (mut-str-push-byte scratch (+ 192 (logand (/ value 64) 1)))
+             (nelisp_reader_prog2
+              (mut-str-push-byte scratch (+ 128 (logand value 63)))
+              (nelisp_reader_string_body str-ptr next n scratch)))
           (nelisp_reader_prog2
            (nl_mut_str_mark_unibyte scratch)
            (nelisp_reader_prog2
@@ -1257,18 +1323,23 @@
 
     ;; Span fast path: a literal with no backslash is its own bytes.  Answers
     ;; 2*Q + H, Q the index of the closing quote and H 1 when a byte >= 128
-    ;; was seen, or -1 (a backslash, or no closing quote: the general scanner
-    ;; decides).
-    (defun nelisp_reader_string_span (dp cursor n)
+    ;; was seen. A backslash or an internal byte8 needs the general scanner,
+    ;; which chooses unibyte when the decoded literal has only raw bytes.
+    (defun nelisp_reader_string_span (dp cursor n multibyte)
       (let* ((i cursor) (high 0) (r -2))
         (seq
          (while (= r -2)
            (if (>= i n) (setq r -1)
              (let* ((b (ptr-byte-at dp i)))
-               (if (= b 34) (setq r (+ (* i 2) high))
-                 (if (= b 92) (setq r -1)
-                   (seq (if (>= b 128) (setq high 1) 0)
-                        (setq i (+ i 1))))))))
+               (cond
+                ((= b 34) (setq r (+ (* i 2) high)))
+                ((= b 92) (setq r -1))
+                ((>= b 128)
+                 (if (and (= multibyte 1) (or (= b 192) (= b 193))
+                          (/= (nelisp_reader_string_byte8 dp i n b) 0))
+                     (setq r -1)
+                   (seq (setq high 1) (setq i (+ i 1)))))
+                (t (setq i (+ i 1)))))))
          r)))
 
     ;; Same payload as the scratch path: an all-ASCII literal is unibyte (as
@@ -1288,7 +1359,8 @@
     (defun nelisp_reader_lex_string
         (str-ptr cursor n payload-slot cursor-out-slot scratch)
       (let* ((dp (str-data-ptr str-ptr))
-             (packed (nelisp_reader_string_span dp cursor n)))
+             (multibyte (or (= (sexp-tag str-ptr) 5) (= (sexp-tag str-ptr) 6)))
+             (packed (nelisp_reader_string_span dp cursor n multibyte)))
         (if (>= packed 0)
             (nelisp_reader_lex_string_span
              dp cursor packed payload-slot cursor-out-slot)
@@ -1376,9 +1448,8 @@
             (if (= (str-byte-at str-ptr (+ cursor 2)) 40)
                 (nelisp_reader_emit_triple cursor-out-slot cursor 11)
               (nelisp_reader_emit_error cursor-out-slot (+ cursor 2)))))
-         ;; `#^[' / `#^^[' -> char-table/sub-char-table bracket.  Parser
-         ;; currently materialises these as vector literals so generated
-         ;; vendor char-table data can pass through the standalone reader.
+         ;; `#^[' / `#^^[' -> char-table/sub-char-table bracket.  The parser
+         ;; can distinguish them by the consumed prefix.
          ((= (str-byte-at str-ptr (+ cursor 1)) 94)
           (if (>= (+ cursor 2) n)
               (nelisp_reader_emit_error cursor-out-slot (+ cursor 2))

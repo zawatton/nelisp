@@ -92,11 +92,6 @@ Operates on raw bytes, so multibyte UTF-8 is encoded byte-by-byte
 ;; `(require 'subr-x)' / `(require 'cl-lib)' and uses these load on the
 ;; standalone GUI runtime.
 
-(unless (fboundp 'mapcan)
-  (defun mapcan (func sequence)
-    "Apply FUNC to each element of SEQUENCE; nconc the results."
-    (apply #'nconc (mapcar func sequence))))
-
 (unless (fboundp 'assoc-default)
   (defun assoc-default (key alist &optional test default)
     "Find the first ALIST element whose car matches KEY; return its cdr.
@@ -191,27 +186,6 @@ Accepts the single-binding `(SYM VALUE)' form and the list-of-bindings form."
     "Compatibility alias for `when-let*'."
     (nemacs--if-let-expand (nemacs--if-let-normalize bindings)
                            (cons 'progn body) nil)))
-
-;; `add-to-list' -- pervasive in real init.el (load-path, auto-mode-alist,
-;; package-archives, ...).  Its absence breaks almost any config, so it is the
-;; single highest-value init-parity helper.
-(unless (fboundp 'add-to-list)
-  (defun add-to-list (list-var element &optional append compare-fn)
-    "Add ELEMENT to the list in symbol LIST-VAR if not already present.
-Prepends by default, or appends when APPEND is non-nil.  Membership is tested
-with COMPARE-FN (default `equal').  Returns the new list value."
-    (let ((lst (if (boundp list-var) (symbol-value list-var) nil))
-          (cmp (or compare-fn #'equal))
-          (found nil))
-      (let ((l lst))
-        (while (and l (not found))
-          (when (funcall cmp element (car l)) (setq found t))
-          (setq l (cdr l))))
-      (if found
-          lst
-        (let ((new (if append (append lst (list element)) (cons element lst))))
-          (set list-var new)
-          new)))))
 
 (unless (fboundp 'ignore)
   (defun ignore (&rest _) "Do nothing and return nil." nil))
@@ -315,21 +289,6 @@ Supports :test/:key.  Keeps the LAST occurrence, matching cl-lib's default."
       (let ((current (symbol-value hook)))
         (when (listp current)
           (set hook (delete function current)))))))
-
-(unless (fboundp 'run-hooks)
-  (defun run-hooks (&rest hooks)
-    "Run each function on each hook variable in HOOKS."
-    (let ((hs hooks))
-      (while hs
-        (let ((hook (car hs)))
-          (when (boundp hook)
-            (let ((fns (symbol-value hook)))
-              (when (listp fns)
-                (let ((l fns))
-                  (while l
-                    (unless (eq (car l) t) (funcall (car l)))
-                    (setq l (cdr l))))))))
-        (setq hs (cdr hs))))))
 
 ;; `eval-after-load' / `with-eval-after-load': run BODY when FILE is loaded.
 ;; This runtime has no deferred-load machinery and `featurep' does not round-trip

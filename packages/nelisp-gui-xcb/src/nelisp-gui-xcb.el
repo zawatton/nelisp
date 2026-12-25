@@ -8,17 +8,34 @@
 (declare-function ptr-write-u32 "ext:nelisp-runtime")
 (declare-function ptr-write-u64 "ext:nelisp-runtime")
 (defconst nelisp-gui-xcb-cookie-type '(:struct :uint32))
+(defconst nelisp-gui-xcb-config-window-x-mask 1
+  "XCB_CONFIG_WINDOW_X bit from xproto.h.")
+(defconst nelisp-gui-xcb-config-window-y-mask 2
+  "XCB_CONFIG_WINDOW_Y bit from xproto.h.")
+(defconst nelisp-gui-xcb-config-window-height-mask 8
+  "XCB_CONFIG_WINDOW_HEIGHT bit from xproto.h.")
+(defconst nelisp-gui-xcb-config-window-width-mask 4
+  "XCB_CONFIG_WINDOW_WIDTH bit from xproto.h.")
 ;; State: connection, window, visual, screen, xkb context/keymap/state, alive,
 ;; negotiated XKB event base, input fd, owned pollfd storage, selected device,
 ;; serialized effective keyboard group, prefetched owned native event.
 ;; No live native pointer is installed while loading/baking this file.
 
 (declare-function ptr-read-u8 "ext:nelisp-runtime" (pointer offset))
+(declare-function ptr-read-u32 "ext:nelisp-runtime" (pointer offset))
 (declare-function ptr-read-u64 "ext:nelisp-runtime" (pointer offset))
 (declare-function syscall-direct "ext:nelisp-runtime"
                   (number a b c d e f))
+(defvar tab-bar-button-margin)          ; emacs-c-vars-gnu.el
+
 (defvar nelisp-gui-xcb--calls (make-hash-table :test 'eq)
   "Process-local prepared scalar calls; never populated at image build time.")
+(defvar nelisp-gui-xcb--call-name-cache
+  (make-hash-table :test 'eq :weakness 'key)
+  "Interned call symbols keyed by the identity of stable name strings.")
+(defvar nelisp-gui-xcb--call-sites (make-hash-table :test 'eq)
+  "Process-local scalar addresses for `nelisp-gui-xcb-fast-call' sites.
+Keys are per-site symbols; never populated at image build time.")
 
 (defvar nelisp-gui-xcb-trace-events nil
   "Log every received core/extension event when explicitly requested.")
@@ -68,12 +85,14 @@ Reuse owned argument storage; a key snapshot preserves the ordered XKB group."
                eligible))
     (let ((library
            (cond ((string-prefix-p "ffi_" name) "libffi.so.8")
+                 ((string-prefix-p "gtk_" name) "libgtk-3.so.0")
                  ((string-prefix-p "xcb_xkb_" name) "libxcb-xkb.so.1")
                  ((string-prefix-p "xcb_" name) "libxcb.so.1")
                  ((string-prefix-p "xkb_x11_" name) "libxkbcommon-x11.so.0")
                  ((string-prefix-p "xkb_" name) "libxkbcommon.so.0")
                  ((string-prefix-p "cairo_" name) "libcairo.so.2")
                  ((string-prefix-p "pango_" name) "libpangocairo-1.0.so.0")
+                 ((string-prefix-p "g_settings_" name) "libgio-2.0.so.0")
                  ((string-prefix-p "g_" name) "libgobject-2.0.so.0")
                  (t "libc.so.6"))))
       (aref (nl-ffi-libffi-prepare library name (aref signature 0)
@@ -84,7 +103,13 @@ Reuse owned argument storage; a key snapshot preserves the ordered XKB group."
 The existing scalar provider validates the first call.  Later numeric calls
 use the same public ptr-call ABI with six padded arguments.  Aggregate calls
 and unsupported scalar signatures continue through the original provider."
-  (let* ((key (intern name)) (cached (gethash key nelisp-gui-xcb--calls))
+  (let* ((key (let ((known (gethash name nelisp-gui-xcb--call-name-cache)))
+                (if (and known (equal name (symbol-name known)))
+                    known
+                  (let ((symbol (intern name)))
+                    (puthash name symbol nelisp-gui-xcb--call-name-cache)
+                    symbol))))
+         (cached (gethash key nelisp-gui-xcb--calls))
          (entry (and cached (or (eq signature (aref cached 3)) (equal signature (aref cached 3))) cached)))
     (if (not entry)
         (let ((result (apply #'nl-ffi-libffi-scalar name signature args))
@@ -99,23 +124,120 @@ and unsupported scalar signatures continue through the original provider."
         (signal 'nl-ffi-wrong-arity (list name (aref entry 2) (length args))))
       ;; This adapter receives already-owned addresses, never Lisp strings.
       ;; Retain scalar argument checks before crossing the ABI seam.
-      (let ((i 1) (rest args))
-        (while rest
-          (unless (if (eq (aref signature i) :double) (numberp (car rest))
-                    (integerp (car rest)))
-            (signal 'wrong-type-argument (list 'numberp (car rest))))
-          (when (eq (aref signature i) :double) (setcar rest (float (car rest))))
-          (setq i (1+ i) rest (cdr rest))))
-      ;; Fixed arity avoids an appended/padded list on every native call.
-      (let ((result (if (= 0 (aref entry 1))
-                        (ptr-call (aref entry 0) (or (car args) 0) (or (cadr args) 0)
-                                  (or (nth 2 args) 0) (or (nth 3 args) 0)
-                                  (or (nth 4 args) 0) (or (nth 5 args) 0))
-                      (ptr-call-typed (aref entry 0) (aref entry 1)
-                                      (or (car args) 0) (or (cadr args) 0)
-                                      (or (nth 2 args) 0) (or (nth 3 args) 0)
-                                      (or (nth 4 args) 0) (or (nth 5 args) 0)))))
+      (if (= 0 (aref entry 1))
+          (let ((rest args))
+            (while rest
+              (unless (integerp (car rest))
+                (signal 'wrong-type-argument (list 'numberp (car rest))))
+              (setq rest (cdr rest))))
+        (let ((i 1) (rest args))
+          (while rest
+            (unless (if (eq (aref signature i) :double) (numberp (car rest))
+                      (integerp (car rest)))
+              (signal 'wrong-type-argument (list 'numberp (car rest))))
+            (when (eq (aref signature i) :double) (setcar rest (float (car rest))))
+            (setq i (1+ i) rest (cdr rest)))))
+      ;; Call the fixed native ABI with arity-specific padding.  Hot one- and
+      ;; two-argument calls avoid repeated `nth' walks and `or' tests.
+      (let* ((address (aref entry 0))
+             (mask (aref entry 1))
+             (arity (aref entry 2))
+             (result
+              (if (= mask 0)
+                  (pcase arity
+                    (0 (ptr-call address 0 0 0 0 0 0))
+                    (1 (ptr-call address (car args) 0 0 0 0 0))
+                    (2 (ptr-call address (car args) (cadr args) 0 0 0 0))
+                    (3 (ptr-call address (car args) (cadr args) (nth 2 args) 0 0 0))
+                    (4 (ptr-call address (car args) (cadr args) (nth 2 args) (nth 3 args) 0 0))
+                    (5 (ptr-call address (car args) (cadr args) (nth 2 args) (nth 3 args) (nth 4 args) 0))
+                    (6 (ptr-call address (car args) (cadr args) (nth 2 args) (nth 3 args) (nth 4 args) (nth 5 args))))
+                (pcase arity
+                  (0 (ptr-call-typed address mask 0 0 0 0 0 0))
+                  (1 (ptr-call-typed address mask (car args) 0 0 0 0 0))
+                  (2 (ptr-call-typed address mask (car args) (cadr args) 0 0 0 0))
+                  (3 (ptr-call-typed address mask (car args) (cadr args) (nth 2 args) 0 0 0))
+                  (4 (ptr-call-typed address mask (car args) (cadr args) (nth 2 args) (nth 3 args) 0 0))
+                  (5 (ptr-call-typed address mask (car args) (cadr args) (nth 2 args) (nth 3 args) (nth 4 args) 0))
+                  (6 (ptr-call-typed address mask (car args) (cadr args) (nth 2 args) (nth 3 args) (nth 4 args) (nth 5 args)))))))
         (if (eq (aref signature 0) :void) nil result)))))
+
+;; The generic entry above pays for a function call, a `&rest' list and
+;; two lookups on every call, several times the native call itself.  Hot
+;; painters use this macro: a call with a literal name and an eligible
+;; scalar signature expands to a direct `ptr-call' on the address cached for
+;; its site, after the same integer and float argument checks.  The first
+;; call, and any call whose arguments fail a check, goes through
+;; `nelisp-gui-xcb-call', which validates, prepares and signals as before.
+;; A site symbol spells the name and its signature, one letter per type, so
+;; that a call site carries neither of them as a separate constant.  Use the
+;; macro only for calls repeated while painting: the expansion is several
+;; times the size of an ordinary call, and startup loads all of it.  The
+;; macro itself is in nelisp-gui-xcb-macros.el, which only compilation needs.
+
+(defun nelisp-gui-xcb--call-site-resolve (site &rest args)
+  "Call SITE with ARGS through the generic entry and cache its address."
+  ;; The decoded parts stay on SITE: the generic entry's caches are keyed by
+  ;; the identity of the name string.
+  (let* ((parts (or (get site 'nelisp-gui-xcb--call)
+                    (let ((text (split-string (symbol-name site) "/")))
+                      (put site 'nelisp-gui-xcb--call
+                           (cons (car text)
+                                 (vconcat
+                                  (mapcar
+                                   (lambda (code)
+                                     (cdr (assq code
+                                                '((?v . :void) (?p . :pointer) (?d . :double)
+                                                  (?b . :sint8) (?h . :sint16) (?i . :sint32)
+                                                  (?l . :sint64) (?B . :uint8) (?H . :uint16)
+                                                  (?I . :uint32) (?L . :uint64)))))
+                                   (cadr text))))))))
+         (name (car parts)) (signature (cdr parts)))
+    (prog1 (apply #'nelisp-gui-xcb-call name signature args)
+      (let ((entry (gethash (intern name) nelisp-gui-xcb--calls)))
+        (when (and entry (equal signature (aref entry 3))
+                   (integerp (aref entry 0)) (> (aref entry 0) 0))
+          (puthash site (aref entry 0) nelisp-gui-xcb--call-sites))))))
+
+(defun nelisp-gui-xcb--call-1 (site arg)
+  "Call the one-argument integer SITE with ARG.
+These calls are too many to expand each one in place."
+  (let ((address (gethash site nelisp-gui-xcb--call-sites)))
+    (if (and address (integerp arg))
+        (ptr-call address arg 0 0 0 0 0)
+      (nelisp-gui-xcb--call-site-resolve site arg))))
+
+(defun nelisp-gui-xcb--call-point (site arg x y)
+  "Call SITE, a void function of a pointer and two doubles, with ARG, X, Y."
+  (let ((address (gethash site nelisp-gui-xcb--call-sites)))
+    (if (and address (integerp arg) (numberp x) (numberp y))
+        (ptr-call-typed address 6 arg (float x) (float y) 0 0 0)
+      (nelisp-gui-xcb--call-site-resolve site arg x y))))
+
+(defun nelisp-gui-xcb-widget-draw (widget cairo)
+  "Draw mapped GTK WIDGET into CAIRO after its parent has allocated it.
+GTK3 rejects `gtk_widget_draw' while a widget still has a pending allocation.
+Resolve the parent's resize first, then require a visible mapped allocation."
+  (when (and (integerp widget) (> widget 0))
+    (let ((allocation (nl-ffi-memory-allocate 16)))
+      (unwind-protect
+          (let* ((parent (nelisp-gui-xcb-call "gtk_widget_get_parent"
+                                              [:pointer :pointer] widget))
+                 (p (nl-ffi-memory-address allocation)))
+            (when (and (integerp parent) (> parent 0))
+              (nelisp-gui-xcb-call "gtk_container_check_resize" [:void :pointer] parent))
+            (nelisp-gui-xcb-call "gtk_widget_get_allocation" [:void :pointer :pointer]
+                                 widget p)
+            (when (and (= 1 (nelisp-gui-xcb-call "gtk_widget_get_visible"
+                                                 [:sint32 :pointer] widget))
+                       (= 1 (nelisp-gui-xcb-call "gtk_widget_get_mapped"
+                                                 [:sint32 :pointer] widget))
+                       (> (ptr-read-u32 p 8) 0)
+                       (> (ptr-read-u32 p 12) 0))
+              (nelisp-gui-xcb-call "gtk_widget_draw" [:void :pointer :pointer]
+                                   widget cairo)
+              t))
+        (nl-ffi-memory-release allocation)))))
 
 (defun nelisp-gui-xcb-bytes-number (bytes offset count)
   (let ((n 0))
@@ -123,8 +245,8 @@ and unsupported scalar signatures continue through the original provider."
 
 (defun nelisp-gui-xcb-check (state)
   "Signal a controlled condition on dead connections, never enter a blocking wait."
-  (unless (and (aref state 7) (= 0 (nelisp-gui-xcb-call
-                                    "xcb_connection_has_error" [:sint32 :pointer] (aref state 0))))
+  (unless (and (aref state 7) (= 0 (nelisp-gui-xcb--call-1
+                                    'xcb_connection_has_error/ip (aref state 0))))
     (signal 'nelisp-gui-xcb-error (list 'server-death)))
   t)
 
@@ -151,7 +273,13 @@ and unsupported scalar signatures continue through the original provider."
             (setq done (= 1 (nelisp-gui-xcb-call
                              "xcb_poll_for_reply" [:sint32 :pointer :uint32 :pointer :pointer]
                              (aref state 0) seq p (+ p 8))))
-            (unless done (sleep-for 0.005)))
+            ;; GNU's XSync and checked requests are blocking round trips
+            ;; that never run timers; `sleep-for' would dispatch them, e.g.
+            ;; from a title update inside redisplay.
+            (unless done
+              (if (fboundp 'emacs-command-loop--delay)
+                  (emacs-command-loop--delay 0.005)
+                (sleep-for 0.005))))
           (unless done (signal 'nelisp-gui-xcb-error (list 'reply-timeout seq)))
           (let ((reply (ptr-read-u64 p 0)) (err (ptr-read-u64 p 8)))
             (when (> reply 0) (nelisp-gui-xcb-call "free" [:void :pointer] reply))
@@ -181,6 +309,100 @@ and unsupported scalar signatures continue through the original provider."
   (let* ((seq (apply #'nelisp-gui-xcb-cookie state name types args))
          (err (nelisp-gui-xcb-request-check state seq)))
     (when err (signal 'nelisp-gui-xcb-error (list name err))) seq))
+
+(defun nelisp-gui-xcb-resize-height (state height)
+  "Resize STATE's client window to physical HEIGHT pixels and flush it."
+  (unless (and (integerp height) (> height 0))
+    (signal 'wrong-type-argument (list 'positive-integer-p height)))
+  (let ((owner (nl-ffi-memory-allocate 4)))
+    (unwind-protect
+        (let ((p (nl-ffi-memory-address owner)))
+          (ptr-write-u32 p 0 height)
+          (nelisp-gui-xcb-checked state "xcb_configure_window_checked"
+                                  '(:uint32 :uint16 :pointer) (aref state 1)
+                                  nelisp-gui-xcb-config-window-height-mask p)
+          (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
+      (nl-ffi-memory-release owner))))
+
+(defun nelisp-gui-xcb-set-position (state x y)
+  "Move STATE's client window to physical display position X, Y."
+  (unless (and (integerp x) (integerp y))
+    (signal 'wrong-type-argument (list 'integerp (list x y))))
+  (let ((owner (nl-ffi-memory-allocate 8)))
+    (unwind-protect
+        (let ((p (nl-ffi-memory-address owner)))
+          ;; ConfigureWindow takes signed 16-bit coordinates in 32-bit slots.
+          (ptr-write-u32 p 0 (logand x 65535))
+          (ptr-write-u32 p 4 (logand y 65535))
+          (nelisp-gui-xcb-checked state "xcb_configure_window_checked"
+                                  '(:uint32 :uint16 :pointer) (aref state 1)
+                                  (+ nelisp-gui-xcb-config-window-x-mask
+                                     nelisp-gui-xcb-config-window-y-mask) p)
+          (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
+      (nl-ffi-memory-release owner))))
+
+(defun nelisp-gui-xcb-resize-width (state width)
+  "Resize STATE's client window to physical WIDTH pixels and flush it."
+  (unless (and (integerp width) (> width 0))
+    (signal 'wrong-type-argument (list 'positive-integer-p width)))
+  (let ((owner (nl-ffi-memory-allocate 4)))
+    (unwind-protect
+        (let ((p (nl-ffi-memory-address owner)))
+          (ptr-write-u32 p 0 width)
+          (nelisp-gui-xcb-checked state "xcb_configure_window_checked"
+                                  '(:uint32 :uint16 :pointer) (aref state 1)
+                                  nelisp-gui-xcb-config-window-width-mask p)
+          (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
+      (nl-ffi-memory-release owner))))
+
+(defun nelisp-gui-xcb-create-child-window (state parent x y width height)
+  "Create an unmapped X child of PARENT on STATE's existing connection."
+  (let ((window (nelisp-gui-xcb-call "xcb_generate_id" [:uint32 :pointer]
+                                     (aref state 0)))
+        (owner (nl-ffi-memory-allocate 4)))
+    (unwind-protect
+        (let ((p (nl-ffi-memory-address owner)))
+          ;; Select only Exposure events.  Structure events from a child must
+          ;; not be mistaken for a resize of STATE's top-level window.
+          (ptr-write-u32 p 0 32768)
+          (nelisp-gui-xcb-checked
+           state "xcb_create_window_checked"
+           '(:uint8 :uint32 :uint32 :sint16 :sint16 :uint16 :uint16
+             :uint16 :uint16 :uint32 :uint32 :pointer)
+           (ptr-read-u8 (aref state 3) 38) window parent x y width height
+           0 1 (nl-ffi-libffi-u32 (aref state 3) 32) 2048 p)
+          window)
+      (nl-ffi-memory-release owner))))
+
+(defun nelisp-gui-xcb-configure-child-window (state window x y width height)
+  "Set child WINDOW's X, Y, WIDTH and HEIGHT on STATE's connection."
+  (unless (and (integerp x) (integerp y) (integerp width) (> width 0)
+               (integerp height) (> height 0))
+    (signal 'wrong-type-argument (list 'frame-geometry x y width height)))
+  (let ((owner (nl-ffi-memory-allocate 16)))
+    (unwind-protect
+        (let ((p (nl-ffi-memory-address owner)))
+          (ptr-write-u32 p 0 (logand x 65535))
+          (ptr-write-u32 p 4 (logand y 65535))
+          (ptr-write-u32 p 8 width)
+          (ptr-write-u32 p 12 height)
+          (nelisp-gui-xcb-checked state "xcb_configure_window_checked"
+                                  '(:uint32 :uint16 :pointer) window 15 p)
+          (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
+      (nl-ffi-memory-release owner))))
+
+(defun nelisp-gui-xcb-map-child-window (state window visible)
+  "Map or unmap child WINDOW according to VISIBLE on STATE's connection."
+  (nelisp-gui-xcb-checked
+   state (if visible "xcb_map_window_checked" "xcb_unmap_window_checked")
+   '(:uint32) window)
+  (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0)))
+
+(defun nelisp-gui-xcb-destroy-child-window (state window)
+  "Destroy child WINDOW on STATE's connection."
+  (when (and (integerp window) (> window 0))
+    (nelisp-gui-xcb-checked state "xcb_destroy_window_checked" '(:uint32) window)
+    (nelisp-gui-xcb-call "xcb_flush" [:sint32 :pointer] (aref state 0))))
 
 (defun nelisp-gui-xcb--screen (connection screen-number)
   "Parse setup only inside its advertised byte bounds; select matching visual."
@@ -212,16 +434,99 @@ and unsupported scalar signatures continue through the original provider."
     (unless visual (error "XCB: root visual not found"))
     (list screen visual)))
 
+(defun nelisp-gui-xcb-display-properties ()
+  "Return XCB display depth and visual class without creating a window."
+  (dolist (lib '("libxcb.so.1" "libc.so.6")) (ffi:library lib))
+  ;; Match the environment synchronization used by `nelisp-gui-xcb-open';
+  ;; the reader process environment may differ from libc's startup copy.
+  (dolist (name '("DISPLAY" "XAUTHORITY" "HOME"))
+    (let* ((value (or (and (equal name "DISPLAY")
+                          (condition-case nil (frame-parameter nil 'display)
+                            (error nil)))
+                      (getenv name)))
+           (key (nl-ffi-memory-cstring name)))
+      (unwind-protect
+          (if value
+              (let ((native-value (nl-ffi-memory-cstring value)))
+                (unwind-protect
+                    (nelisp-gui-xcb-call "setenv" [:sint32 :pointer :pointer :sint32]
+                                         (nl-ffi-memory-address key)
+                                         (nl-ffi-memory-address native-value) 1)
+                  (nl-ffi-memory-release native-value)))
+            (nelisp-gui-xcb-call "unsetenv" [:sint32 :pointer]
+                                 (nl-ffi-memory-address key)))
+        (nl-ffi-memory-release key))))
+  (let ((screen-number (nl-ffi-memory-allocate 4)) (connection nil))
+    (unwind-protect
+        (progn
+          (setq connection
+                (nelisp-gui-xcb-call "xcb_connect" [:pointer :pointer :pointer]
+                                     0 (nl-ffi-memory-address screen-number)))
+          (unless (> connection 0)
+            (signal 'nelisp-gui-xcb-error '("display connection failed")))
+          (let ((error-code
+                 (nelisp-gui-xcb-call "xcb_connection_has_error" [:sint32 :pointer]
+                                      connection)))
+            (unless (= error-code 0)
+              (signal 'nelisp-gui-xcb-error
+                      (list (format "display connection error %d" error-code)))))
+          (let* ((screen-and-visual
+                  (nelisp-gui-xcb--screen
+                   connection
+                   (nl-ffi-libffi-u32 (nl-ffi-memory-address screen-number) 0)))
+                 (screen (car screen-and-visual))
+                 (visual (cadr screen-and-visual))
+                 (depth (ptr-read-u8 screen 38))
+                 (visual-class (ptr-read-u8 visual 4)))
+            (list :display-depth depth
+                  :display-color-cells (ash 1 depth)
+                  :display-type (if (memq visual-class '(0 1))
+                                    (if (> depth 1) 'grayscale 'mono)
+                                  'color))))
+      (when (and connection (> connection 0))
+        (nelisp-gui-xcb-call "xcb_disconnect" [:void :pointer] connection))
+      (nl-ffi-memory-release screen-number))))
+
+(defun nelisp-gui-xcb-intern-atom (state name)
+  "Return the X atom for NAME on STATE's connection (blocking round trip)."
+  (let ((o (nl-ffi-memory-cstring name)) (r 0))
+    (unwind-protect
+        (let ((cookie (nelisp-gui-xcb-call "xcb_intern_atom" [:uint32 :pointer :uint8 :uint16 :pointer]
+                                           (aref state 0) 0 (length name) (nl-ffi-memory-address o))))
+          (setq r (nelisp-gui-xcb-call "xcb_intern_atom_reply" [:pointer :pointer :uint32 :pointer]
+                                       (aref state 0) cookie 0))
+          (and (> r 0) (nl-ffi-libffi-u32 r 8)))
+      (when (> r 0) (nelisp-gui-xcb-call "free" [:void :pointer] r))
+      (nl-ffi-memory-release o))))
+
+(defun nelisp-gui-xcb-set-title (state title)
+  "Set STATE's window title to the string TITLE (WM_NAME and _NET_WM_NAME, UTF-8)."
+  (let* ((bytes (encode-coding-string title 'utf-8 t))
+         (utf8 (nelisp-gui-xcb-intern-atom state "UTF8_STRING"))
+         (net (nelisp-gui-xcb-intern-atom state "_NET_WM_NAME"))
+         (o (nl-ffi-memory-cstring bytes)))
+    (unwind-protect
+        (dolist (prop (list 39 net))
+          (when (and prop utf8 (> prop 0))
+            (nelisp-gui-xcb-checked state "xcb_change_property_checked"
+                                    '(:uint8 :uint32 :uint32 :uint32 :uint8 :uint32 :pointer)
+                                    0 (aref state 1) prop utf8 8 (length bytes)
+                                    (nl-ffi-memory-address o))))
+      (nl-ffi-memory-release o))))
+
 (defun nelisp-gui-xcb-open (title width height)
   "Create an authenticated, checked, mapped XCB window with server XKB state."
   (clrhash nelisp-gui-xcb--calls)
+  (clrhash nelisp-gui-xcb--call-sites)
   (dolist (lib '("libxcb.so.1" "libcairo.so.2" "libxkbcommon.so.0"
                  "libxkbcommon-x11.so.0" "libxcb-xkb.so.1" "libc.so.6")) (ffi:library lib))
   ;; Cold images may have been baked under another DISPLAY.  The reader's
   ;; environment is authoritative; synchronize libc's lazy-loaded environment
   ;; before XCB performs authentication or consults its default display.
   (dolist (name '("DISPLAY" "XAUTHORITY" "HOME"))
-    (let ((value (getenv name)) (key (nl-ffi-memory-cstring name)))
+    (let ((value (or (and (equal name "DISPLAY") (frame-parameter nil 'display))
+                     (getenv name)))
+          (key (nl-ffi-memory-cstring name)))
       (unwind-protect
           (if value
               (let ((o (nl-ffi-memory-cstring value)))
@@ -251,24 +556,28 @@ and unsupported scalar signatures continue through the original provider."
              state "xcb_create_window_checked"
              '(:uint8 :uint32 :uint32 :sint16 :sint16 :uint16 :uint16 :uint16 :uint16 :uint32 :uint32 :pointer)
              (ptr-read-u8 screen 38) wid (nl-ffi-libffi-u32 screen 0)
-             32 32 width height 0 1 (nl-ffi-libffi-u32 screen 32) (+ 2 2048) p)
+             ;; GNU places a frame without a requested position at 0,0.
+             0 0 width height 0 1 (nl-ffi-libffi-u32 screen 32) (+ 2 2048) p)
             (let ((text (nl-ffi-memory-cstring title)))
               (unwind-protect
                   (nelisp-gui-xcb-checked state "xcb_change_property_checked"
                                           '(:uint8 :uint32 :uint32 :uint32 :uint8 :uint32 :pointer)
                                           0 wid 39 31 8 (length title) (nl-ffi-memory-address text))
                 (nl-ffi-memory-release text)))
-            (nelisp-gui-xcb-checked state "xcb_map_window_checked" '(:uint32) wid)
-            ;; Under a window manager the map request is redirected, so the
-            ;; window is not viewable yet and SetInputFocus fails with
-            ;; BadMatch (8).  The WM gives focus on map, as for GNU Emacs;
-            ;; only a bare server (Xvfb) needs this request.
-            (condition-case err
-                (nelisp-gui-xcb-checked state "xcb_set_input_focus_checked" '(:uint8 :uint32 :uint32)
-                                        1 wid 0)
-              (nelisp-gui-xcb-error
-               (unless (eq 8 (car-safe (nth 2 err)))
-                 (signal (car err) (cdr err))))))
+            ;; WM_CLASS (atom 67, type STRING 31) "emacs\0Emacs\0", as GNU
+            ;; sets from `x-resource-name' and the "Emacs" class; window
+            ;; managers and taskbars match frames by it.
+            (let* ((class (concat "emacs" (string 0) "Emacs" (string 0)))
+                   (text (nl-ffi-memory-cstring class)))
+              (unwind-protect
+                  (nelisp-gui-xcb-checked state "xcb_change_property_checked"
+                                          '(:uint8 :uint32 :uint32 :uint32 :uint8 :uint32 :pointer)
+                                          0 wid 67 31 8 (length class) (nl-ffi-memory-address text))
+                (nl-ffi-memory-release text)))
+            (nelisp-gui-xcb-checked state "xcb_map_window_checked" '(:uint32) wid))
+          ;; As in GNU Emacs the frame does not ask for the input focus: a
+          ;; window manager gives it on map, and on a bare server (Xvfb) the
+          ;; frame stays unfocused and its box cursor hollow.
           (let ((o (nl-ffi-memory-allocate 16)))
             (unwind-protect
                 (let ((p (nl-ffi-memory-address o)))
@@ -471,6 +780,7 @@ Return nonzero for pending input or fd readiness, zero for a timeout."
     (nelisp-gui-xcb-call "xcb_disconnect" [:void :pointer] (aref state 0))
     (aset state 0 0))
   (aset state 7 nil)
-  (clrhash nelisp-gui-xcb--calls))
+  (clrhash nelisp-gui-xcb--calls)
+  (clrhash nelisp-gui-xcb--call-sites))
 
 (provide 'nelisp-gui-xcb)

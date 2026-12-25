@@ -233,6 +233,51 @@
       (should (eq b (emacs-window-window-buffer)))
       (should (member "Kill buffer (default alpha): " prompts)))))
 
+(ert-deftest run-kill-buffer-command-uses-public-buffer-provider-when-core-is-empty ()
+  (let ((active (generate-new-buffer " *kill-public-active*"))
+        (named (generate-new-buffer "file with spaces.utf8"))
+        (window (selected-window)) prompts message before-list)
+    (unwind-protect
+        (with-current-buffer active
+          (set-window-buffer window active)
+          (cl-letf (((symbol-function 'nelisp-ec-current-buffer) (lambda () nil))
+                    ((symbol-function 'emacs-buffer-buffer-list) (lambda () nil)))
+            ;; Empty RET uses GNU's current public buffer as the default.
+            (should
+             (emacs-buffer-ui-run-kill-buffer-command
+              :read-string (lambda (prompt)
+                             (push prompt prompts)
+                             "")))
+            (should (equal "Kill buffer (default  *kill-public-active*): "
+                           (car prompts)))
+            (should-not (buffer-live-p active))
+            (should-not (eq active (window-buffer window)))
+            ;; An exact name selects a public buffer; no basename/extension
+            ;; aliases are introduced by the adapter.
+            (with-current-buffer named (insert "modified"))
+            (let ((answers '("file with spaces.utf8" "no")))
+              (should-not
+               (emacs-buffer-ui-run-kill-buffer-command
+                :read-string (lambda (_prompt) (pop answers)))))
+            (should (buffer-live-p named))
+            (let ((answers '("file with spaces.utf8" "yes")))
+              (should
+               (emacs-buffer-ui-run-kill-buffer-command
+                :read-string (lambda (_prompt) (pop answers)))))
+            (should-not (buffer-live-p named))
+            ;; A near-match is not treated as an alias.
+            (setq before-list (buffer-list))
+            (should-not
+             (emacs-buffer-ui-run-kill-buffer-command
+              :read-string (lambda (_prompt) "file with spaces")
+              :message-function (lambda (format-string &rest args)
+                                  (setq message (apply #'format
+                                                       format-string args)))))
+            (should (equal "No buffer named file with spaces" message))
+            (should (equal before-list (buffer-list)))))
+      (when (buffer-live-p active) (kill-buffer active))
+      (when (buffer-live-p named) (kill-buffer named)))))
+
 (ert-deftest run-kill-buffer-plan-command-uses-frontend-hooks ()
   (let (killed applied status)
     (let ((plan
@@ -277,30 +322,6 @@
         (should (eq t (emacs-buffer-ui-kill-buffer-interactive a))))
       (should (equal '("Buffer alpha modified; kill anyway? ") prompts)))))
 
-(ert-deftest list-buffers-renders-four-columns ()
-  (emacs-buffer-ui-test--with-fresh-world
-    (let ((a (nelisp-ec-generate-new-buffer "alpha"))
-          (b (nelisp-ec-generate-new-buffer "beta")))
-      (nelisp-ec-with-current-buffer a
-        (nelisp-ec-insert "hello")
-        (emacs-buffer-set-buffer-local-value 'major-mode a 'text-mode))
-      (nelisp-ec-with-current-buffer b
-        (emacs-buffer-set-buffer-local-value 'major-mode b 'emacs-lisp-mode))
-      (cl-letf (((symbol-function 'buffer-file-name)
-                 (lambda (buffer)
-                   (and (eq buffer b) "/tmp/beta.txt"))))
-        (let ((buf (emacs-buffer-ui-list-buffers)))
-          (should (equal "*Buffer List*" (nelisp-ec-buffer-name buf)))
-          (let ((text (nelisp-ec-with-current-buffer buf
-                        (nelisp-ec-buffer-string))))
-            (should (string-match-p "^name[[:space:]]+size[[:space:]]+mode[[:space:]]+file$" text))
-            (should (string-match-p "^alpha[[:space:]]+5[[:space:]]+text-mode[[:space:]]*$" text))
-            (should (string-match-p "^beta[[:space:]]+0[[:space:]]+emacs-lisp-mode[[:space:]]+/tmp/beta.txt$" text)))
-          (should (= (nelisp-ec-with-current-buffer buf
-                       (nelisp-ec-point))
-                     (nelisp-ec-with-current-buffer buf
-                       (nelisp-ec-point-min)))))))))
-
 (ert-deftest move-to-buffer-start-reports-display-position ()
   (emacs-buffer-ui-test--with-fresh-world
     (let ((buf (nelisp-ec-generate-new-buffer "display")))
@@ -340,38 +361,6 @@
       (should (equal "bye\n"
                      (nelisp-ec-with-current-buffer buf
                        (nelisp-ec-buffer-string)))))))
-
-(ert-deftest run-list-buffers-command-uses-frontend-hooks ()
-  (emacs-buffer-ui-test--with-fresh-world
-    (let ((a (nelisp-ec-generate-new-buffer "alpha"))
-          synced emitted after)
-      (nelisp-ec-set-buffer a)
-      (let ((out (emacs-buffer-ui-run-list-buffers-command
-                  :sync-window (lambda (buffer)
-                                 (setq synced buffer))
-                  :emit-text (lambda (text)
-                               (setq emitted text))
-                  :after-success (lambda (buffer)
-                                   (setq after buffer)))))
-        (should (equal "*Buffer List*"
-                       (nelisp-ec-buffer-name out)))
-        (should (eq synced out))
-        (should (eq after out))
-        (should (string-match-p "^name[[:space:]]+size"
-                                emitted))))))
-
-(ert-deftest list-buffers-renders-files-standalone-visited-file ()
-  (emacs-buffer-ui-test--with-fresh-world
-    (let ((buf (nelisp-ec-generate-new-buffer "standalone.txt")))
-      (cl-letf (((symbol-function 'buffer-file-name)
-                 (lambda (buffer)
-                   (and (eq buffer buf) "/tmp/standalone.txt"))))
-        (let ((out (emacs-buffer-ui-list-buffers)))
-          (let ((text (nelisp-ec-with-current-buffer out
-                        (nelisp-ec-buffer-string))))
-            (should (string-match-p
-                     "^standalone\\.txt[[:space:]]+0[[:space:]]+fundamental-mode[[:space:]]+/tmp/standalone\\.txt$"
-                     text))))))))
 
 (provide 'emacs-buffer-ui-test)
 

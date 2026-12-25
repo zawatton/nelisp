@@ -3,7 +3,12 @@
 (defun emacs-cc-census-display-b34window01--frame (frame)
   "Validate FRAME and return the selected frame when it is nil."
   (let ((target (or frame (selected-frame))))
-    (unless (frame-live-p target)
+    ;; The window layer passes its shared frame record, which the public
+    ;; `frame-live-p' of a batch session (GNU's native frames) does not
+    ;; know; accept it like `emacs-window-builtins--frame' does.
+    (unless (or (and (fboundp 'emacs-frame-p) (emacs-frame-p target)
+                     (not (emacs-frame-dead-p target)))
+                (frame-live-p target))
       (signal 'wrong-type-argument (list 'frame-live-p target)))
     target))
 
@@ -12,8 +17,19 @@
   (let* ((target (emacs-cc-census-display-b34window01--frame frame))
          (entry (and (emacs-frame-p target)
                      (assq 'minibuffer-window (emacs-frame-parameters target))))
-         (window (cdr entry)))
-    (unless (and window (window-valid-p window))
+         (window (cdr entry))
+         (valid (and window (window-valid-p window))))
+    ;; The frame object may not carry parameters (stub frames), so the
+    ;; selected frame's window is also cached in `emacs-minibuffer--window'.
+    ;; GNU has exactly one minibuffer window per frame.
+    (when (and (not valid)
+               (eq target (selected-frame))
+               (boundp 'emacs-minibuffer--window)
+               (emacs-window-p emacs-minibuffer--window)
+               (window-valid-p emacs-minibuffer--window))
+      (setq window emacs-minibuffer--window
+            valid t))
+    (unless valid
       (let ((root (or (and (emacs-frame-p target)
                            (emacs-frame-root-window target))
                       (and (eq target (selected-frame))
@@ -88,13 +104,5 @@
         (when handle
           (emacs-redisplay-redisplay handle)))
       t)))
-
-(unless (fboundp 'redraw-display)
-  (defun redraw-display ()
-    "Request a complete display refresh."
-    (let ((handle (emacs-redisplay-current-handle)))
-      (when handle
-        (emacs-redisplay-redraw-display handle)))
-    nil))
 
 (provide 'emacs-cc-census-display-b34window01)

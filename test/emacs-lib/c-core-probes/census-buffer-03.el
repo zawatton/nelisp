@@ -72,7 +72,14 @@
 (insert-char
  (with-temp-buffer (insert-char ?x 3) (buffer-string))
  (with-temp-buffer (insert-char ?x 0) (buffer-string))
- (with-temp-buffer (condition-case e (insert-char 'bad 1) (error e))))
+ (with-temp-buffer (condition-case e (insert-char 'bad 1) (error e)))
+ (with-temp-buffer
+   (insert "abcd")
+   (put-text-property 2 3 'face 'bold)
+   (goto-char 1)
+   (insert-char ?x 12 t)
+   (list (get-text-property 2 'face)
+         (get-text-property 14 'face))))
 (interactive-form
  (interactive-form '(lambda (x) (interactive "p") x))
  (interactive-form '(lambda (x) x)))

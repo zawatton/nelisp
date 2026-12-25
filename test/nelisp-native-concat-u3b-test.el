@@ -6,6 +6,16 @@
 (require 'nelisp-bytecode-native-rooted-cfg-safe-contract)
 (require 'nelisp-native-load)
 (load "support/native-concat-u3b-fixtures.el" nil t t)
+;; The standalone prelude freezes the Lisp-owned buffer operations into
+;; `nelisp--bytecode-lisp-providers' before user code.  A host process has no
+;; prelude, so build the same table from the host primitives.
+(defvar nelisp--bytecode-lisp-providers)
+(defmacro u3b--with-providers (&rest body)
+  (declare (indent 0))
+  `(let ((nelisp--bytecode-lisp-providers
+          (mapcar (lambda (name) (cons name (symbol-function name)))
+                  '(insert))))
+     ,@body))
 (ert-deftest u3b/ordered-operands-and-shared-contracts ()
   (skip-unless (equal emacs-version "31.1"))
   (dolist (row (native-concat-u3b-fixtures))
@@ -68,6 +78,7 @@
       (should-not (eq (plist-get (nelisp-bytecode-native-rooted-cfg-plan
                                  (nelisp-bytecode-compiler-input-build fn)) :status) 'complete)))))
 (ert-deftest u3b/frozen-values-and-defensive-family-copy ()
+  (u3b--with-providers
   (let ((native-comp-enable-subr-trampolines nil))
     (dolist (name '(concat insert apply))
       (let ((value (nelisp-native-funcall-v2-initializer name))
@@ -80,7 +91,7 @@
   (dolist (op '(80 81 82 176 177))
     (let* ((row (nelisp-native-funcall-v2-primitive op)) (expected (if (= op 177) 'insert 'concat)))
       (should (eq (cadr row) expected)) (setcar (cdr row) 'poison)
-      (should (eq (cadr (nelisp-native-funcall-v2-primitive op)) expected)))))
+      (should (eq (cadr (nelisp-native-funcall-v2-primitive op)) expected))))))
 (ert-deftest u3b/error-retains-mutation-and-partial-insert ()
   (dolist (op '(80 177))
     (let ((cell (cons 'before 'tail)))

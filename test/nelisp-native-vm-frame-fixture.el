@@ -18,7 +18,7 @@
  (pcase variant
   ("bad-tag" (setq helper (cl-subst nil '(/= (sexp-tag func) 17) helper :test #'equal)))
   ("bad-frame" (setq helper (cl-subst '(wf_bytecode_execute_frame (nl_record_slot_word func 1) (nl_record_slot_word func 2) (wf_bytecode_w_int (nl_record_slot_word func 3)) env out 0 argc maxargs rest 0 0 0 0 0) '(wf_bytecode_execute_frame (nl_record_slot_word func 1) (nl_record_slot_word func 2) (wf_bytecode_w_int (nl_record_slot_word func 3)) env out 0 argc maxargs rest frame 0 0 0 0) helper :test #'equal)))
-  ("bad-jit" (setq helper (cl-subst 2 '(wf_bytecode_try_jit_frame_w func 0 argc env frame 0) helper :test #'equal)))
+  ("bad-jit" (setq helper (cl-subst 2 '(wf_bytecode_try_jit_frame_s func 0 argc env frame 0 jit-outw) helper :test #'equal)))
   ("bad-descriptor" (setq helper (cl-subst '(wf_bytecode_w_int (nl_record_slot_word func 0)) '(wf_bytecode_w_int dw) helper :test #'equal)))
   ("bad-code-order" (setq helper (cl-subst 'saved-code '(nl_record_slot_word func 1) helper :test #'equal)) (setq helper (cl-subst '((dw (nl_record_slot_word func 0)) (saved-code (nl_record_slot_word func 1))) '((dw (nl_record_slot_word func 0))) helper :test #'equal)))
   ("bad-arity" (setq helper (cl-subst nil '(< argc mandatory) helper :test #'equal)))
@@ -83,14 +83,14 @@
           (defun wf_bytecode_dynamic_function_frame (func formals frame argc env out) 2)
           (defun bf_invalid_byte_code_object (out) (seq (ptr-write-u64 out 0 3) 1))
           (defun bf_wrong_number_of_args (func argc) (seq (ptr-write-u64 ,out 0 4) 1))
-          ;; The ordinary JIT callback: 2 is a miss, 0 a stashed signal, any other word a value.
-          (defun wf_bytecode_try_jit_frame_w (func args argc env frame words)
+          ;; JIT status: 0 publishes OUTW, 1 signals, 2 declines unchanged.
+          (defun wf_bytecode_try_jit_frame_s (func args argc env frame words outw)
             (seq (ptr-write-u64 ,base 0 (+ (ptr-read-u64 ,base 0) 1))
              (if (or (/= frame ,frame) (/= args 0) (/= env 77) (/= words 0) (/= argc (ptr-read-u64 ,base 56))) (syscall-direct 60 196 0 0 0 0 0) 0)
              (if (= (ptr-read-u64 ,base 48) 3)
               (seq (ptr-write-u64 ,rec 16 ,(imm 257)) (ptr-write-u64 ,rec 24 ,newcode) (ptr-write-u64 ,rec 32 ,newconstants) 2)
-              (if (= (ptr-read-u64 ,base 48) 1) ,(imm 123)
-               (if (= (ptr-read-u64 ,base 48) 2) 0 2)))))
+              (if (= (ptr-read-u64 ,base 48) 1) (seq (ptr-write-u64 outw 0 ,(imm 123)) 0)
+               (if (= (ptr-read-u64 ,base 48) 2) 1 2)))))
           (defun wf_bytecode_execute_frame (code constants depth env out initial-args initial-argc initial-maxargs initial-rest initial-frame initial-words outw formals pre)
             (seq (ptr-write-u64 ,base 8 (+ (ptr-read-u64 ,base 8) 1))
              (ptr-write-u64 ,base 64 initial-frame) (ptr-write-u64 ,base 72 initial-args) (ptr-write-u64 ,base 80 code) (ptr-write-u64 ,base 88 constants)

@@ -47,8 +47,8 @@
             "bf_arena_dump_image_stream_body_w")))
     (should (nelisp-cold-sparse-intern-test--has
              w "(nl_cold_sparse_write fd ib isz 0)" "(nl_cold_fmt_dense_p)"
-             "(nl_cold_sparse_write fd ib isz (- 35185445830656 ib))"
-             "(ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-v5-p) 5 4)))"
+             "(nl_cold_sparse_write fd ib isz (- ,nelisp-standalone--cold-fixed-ib ib))"
+             "(ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4)))"
              "(nl_fa_write_all fd ib isz 0)"))))
 
 (ert-deftest nelisp-cold-sparse-intern-dense-switch-reads-environment ()
@@ -69,21 +69,27 @@
   (let ((tv (nelisp-cold-sparse-intern-test--defun "nl_cold_trailer_valid_p"))
         (ld (nelisp-cold-sparse-intern-test--defun "nl_cold_load_arena")))
     (should (nelisp-cold-sparse-intern-test--has
-             tv "(/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-v5-p) 5 4))"))
+             tv "(/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4))"))
     (should-not (string-search "(= (heap-read-u64 trl 8) 2) 0" (or tv "")))
     (should (nelisp-cold-sparse-intern-test--has
              ld "(nl_cold_read_intern fd ib isz oldib)" "(nl_cold_diag_bad_intern)"
-             "(liveonly (if (= (heap-read-u64 trl 8) 5) 1 0))"
+             "(liveonly (if (= (heap-read-u64 trl 8) ,nelisp-standalone--cold-mapped-version) 1 0))"
              "(liveonly (if (= (heap-read-u64 trl 8) 4) 1 0))"))
     (should-not (string-search "(nl_fa_read_all fd ib isz 0)" (or ld "")))))
 
 (ert-deftest nelisp-cold-sparse-intern-loader-writes-records-by-index ()
-  (let ((r (nelisp-cold-sparse-intern-test--defun "nl_cold_read_intern")))
+  (require 'nelisp-standalone-build)
+  (let ((r (prin1-to-string
+            (nelisp-standalone--cold-intern-reader-form 'nl_cold_read_intern t)))
+        (fast (prin1-to-string
+               (nelisp-standalone--cold-intern-reader-form 'nl_cold_index_intern nil))))
+    (dolist (body (list r fast))
+      (should (nelisp-cold-sparse-intern-test--has
+               body "1397773107" "(> nrec nslots)" "(>= idx nslots)"
+               "(nl_intern_set_occupied ib sl 1)")))
     (should (nelisp-cold-sparse-intern-test--has
-             r "1397773107" "(> nrec nslots)" "(>= idx nslots)"
-             "(ptr-write-u64 sl 0 w0)" "(ptr-write-u64 sl 8"
-             "(nl_cold_zero scratch")))
-  (should (equal (nelisp-cold-sparse-intern-test--count "nl_cold_read_intern") 1)))
+             r "(ptr-write-u64 sl 0 w0)" "(ptr-write-u64 sl 8"))
+    (should-not (string-search "(ptr-write-u64 sl" fast))))
 
 (provide 'nelisp-cold-sparse-intern-test)
 ;;; nelisp-cold-sparse-intern-test.el ends here

@@ -384,10 +384,6 @@ files))
 (standalone-diagnostics-test--src-file
 "emacs-mode-builtins.el")
 files))
-(parity-org-pos (standalone-diagnostics-test--position
-(standalone-diagnostics-test--src-file
-"emacs-parity-org.el")
-files))
 (parity-shims-pos (standalone-diagnostics-test--position
 (standalone-diagnostics-test--src-file
 "emacs-parity-shims.el")
@@ -418,7 +414,6 @@ files)))
 (should mode-builtins-pos)
 (should parity-misc-pos)
 (should parity-fns2-pos)
-(should parity-org-pos)
 (should emacs-load-pos)
 (should (< core-vars-pos vars-pos))
 (should (< regex-pos compat-pos))
@@ -427,14 +422,10 @@ files)))
 (should (< window-pos redisplay-pos))
 (should (< fileio-gui-pos fileio-pos))
 (should (< mode-pos mode-builtins-pos))
-(should (< keymap-builtins-pos parity-org-pos))
-(should (< mode-builtins-pos parity-org-pos))
 (should parity-shims-pos)
 (should (< mode-builtins-pos parity-misc-pos))
 (should (< parity-shims-pos parity-misc-pos))
 (should (< parity-misc-pos parity-fns2-pos))
-(should (< parity-fns2-pos parity-org-pos))
-(should (< parity-org-pos emacs-load-pos))
 (should (< mode-builtins-pos fileio-pos)))))
 
 (ert-deftest standalone-diagnostics-test/bootstrap-define-skeleton-creates-command ()
@@ -577,31 +568,23 @@ files)))
     (should-not (member "Large struct docstring that is metadata only."
                         normalized))))
 
-(ert-deftest standalone-diagnostics-test/calendar-binds-elided-popup-menus-before-load ()
-  "The standalone calendar wrapper supplies variables elided from cal-menu."
-  (with-temp-buffer
-    (insert-file-contents
-     (standalone-diagnostics-test--src-file "calendar.el"))
-    (let* ((context (search-forward
-                     "(defvar cal-menu-context-mouse-menu nil)" nil t))
-           (global (search-forward
-                    "(defvar cal-menu-global-mouse-menu nil)" nil t))
-           (vendor-load (search-forward "(load file nil t)" nil t)))
-      (should (integerp context))
-      (should (integerp global))
-      (should (integerp vendor-load))
-      (should (< context global))
-      (should (< global vendor-load)))))
+(ert-deftest standalone-diagnostics-test/calendar-popup-menu-declarations-survive-normalization ()
+  "The cal-menu variables survive because GNU Calendar reads them during load."
+  (let ((file (expand-file-name "vendor/emacs-lisp/calendar/cal-menu.el"
+                                nemacs-test-paths-repo-root)))
+    (let ((normalized (standalone-source-normalize-file-to-string file)))
+      (dolist (name '(cal-menu-context-mouse-menu cal-menu-global-mouse-menu))
+        (should (string-match-p (regexp-quote (format "(defvar %s nil)" name))
+                                normalized))))))
 
-(ert-deftest standalone-diagnostics-test/calendar-package-owns-source ()
-  "The nelisp-emacs-foundation package is the only owner of the calendar wrapper.
-A second copy under another packages/*/src would be resolved arbitrarily."
-  (should (equal (mapcar #'file-truename
-                         (nemacs-test-paths-source-owners "calendar.el"))
-                 (list (file-truename
-                        (expand-file-name
-                         "packages/emacs-lib-core/src/calendar.el"
-                         nemacs-test-paths-repo-root))))))
+(ert-deftest standalone-diagnostics-test/calendar-autoload-comes-from-gnu-loaddefs ()
+  (let* ((source "vendor/emacs-lisp/loaddefs.el")
+         (file (expand-file-name source nemacs-test-paths-repo-root))
+         (forms (read (concat "(" (nelisp-bootstrap--early-gnu-source file source)
+                              ")"))))
+    (should-not (nemacs-test-paths-source-owners "calendar.el"))
+    (should (member '(autoload 'calendar "calendar")
+                    (mapcar (lambda (form) (seq-take form 3)) forms)))))
 
 (ert-deftest standalone-diagnostics-test/bootstrap-repl-emits-cl-defstruct-directly ()
   (let ((nelisp-bootstrap-repl-nested-eval-source t))

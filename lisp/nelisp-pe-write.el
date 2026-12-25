@@ -142,6 +142,7 @@
 (defconst nelisp-pe--scn-mem-read       #x40000000 "IMAGE_SCN_MEM_READ.")
 (defconst nelisp-pe--scn-mem-write      #x80000000 "IMAGE_SCN_MEM_WRITE.")
 (defconst nelisp-pe--scn-align-16bytes  #x00500000 "IMAGE_SCN_ALIGN_16BYTES (= alignment 16).")
+(defconst nelisp-pe--scn-align-4bytes   #x00300000 "IMAGE_SCN_ALIGN_4BYTES.")
 (defconst nelisp-pe--scn-align-8bytes   #x00400000 "IMAGE_SCN_ALIGN_8BYTES (= alignment 8).")
 
 ;; Combined Characteristics for common sections.
@@ -371,22 +372,6 @@ Raw integers pass through unchanged."
    ((eq sym 'abs64) nelisp-pe--rel-addr64)
    (t (error "nelisp-pe: unknown relocation type %S" sym))))
 
-;; ---- symbol section-number mapping ----
-
-(defun nelisp-pe--section-number (sect text-sn rdata-sn data-sn)
-  "Map section keyword SECT to its COFF 1-based section number.
-TEXT-SN, RDATA-SN, DATA-SN are the assigned section numbers (or nil
-when the section is absent).
-`undef' maps to IMAGE_SYM_UNDEFINED (= 0)."
-  (cond
-   ((eq sect 'text)   text-sn)
-   ((eq sect 'rodata) (or rdata-sn
-                          (error "nelisp-pe: symbol in rodata but no .rdata section")))
-   ((eq sect 'data)   (or data-sn
-                          (error "nelisp-pe: symbol in data but no .data section")))
-   ((eq sect 'undef)  nelisp-pe--sym-sn-undef)
-   (t (error "nelisp-pe: unsupported symbol section %S" sect))))
-
 ;; ---- IMAGE_FILE_HEADER writer ----
 
 (defun nelisp-pe--write-file-header (cbuf fields)
@@ -555,278 +540,143 @@ Other / nil -> 0."
 ;; ---- top-level orchestrator ----
 
 (defun nelisp-pe--build-object (plist)
-  "Build a PE32+/COFF relocatable object from PLIST.
-Returns a unibyte string of the complete .obj file contents.
-
-PLIST keys (= same shape as `nelisp-elf--build-rel' for the ET_REL case):
-  :text      unibyte instruction bytes (required).
-  :rodata    unibyte read-only data bytes (optional; emitted as .rdata).
-  :data      unibyte read-write data bytes (optional; emitted as .data).
-  :symbols   list of symbol plists — each with :name :value :size
-             :section (:text / :rodata / :data / :undef)
-             :bind (:global / :local / :weak)
-             :type (:func / :notype / :object / nil)
-  :relocs    list of relocation plists — each with :offset :symbol :type
-             :addend (= addend is IGNORED in COFF; embedded in instruction).
-  :machine   must be `x86_64' (default; only value supported in v1).
-
-Section numbers (1-based, per COFF spec §4):
-  1 = .text
-  2 = .rdata  (when :rodata is non-empty)
-  3 = .data   (when :data is non-empty)"
-  (let* ((text    (or (plist-get plist :text)
-                      (error "nelisp-pe: :text is required")))
-         (rodata  (plist-get plist :rodata))
-         (data    (plist-get plist :data))
+  "Build an AMD64 COFF relocatable object from PLIST.
+:unwind, when present, is a list of (BEGIN END UNWIND-INFO) triples
+with text-relative offsets. :bss-size declares zero-filled storage.
+COFF relocation addends are stored in the section bytes."
+  (let* ((text (or (plist-get plist :text) (error "nelisp-pe: :text is required")))
+         (rodata (plist-get plist :rodata))
+         (data (plist-get plist :data))
+         (bss (or (plist-get plist :bss-size) 0))
+         (unwind (plist-get plist :unwind))
+         (tables (and unwind (nelisp-pe--unwind-tables unwind 0 0 (length text))))
+         (unwind-flags (logior nelisp-pe--scn-cnt-init-data nelisp-pe--scn-mem-read
+                               nelisp-pe--scn-align-4bytes))
+         (sections
+          (delq nil
+                (list (list 'text ".text" text nelisp-pe--scn-text-flags)
+                      (when (> (length rodata) 0)
+                        (list 'rodata ".rdata" rodata nelisp-pe--scn-rdata-flags))
+                      (when (> (length data) 0)
+                        (list 'data ".data" data nelisp-pe--scn-data-flags))
+                      (when (> bss 0)
+                        (list 'bss ".bss" bss
+                              (logior #x80 nelisp-pe--scn-mem-read
+                                      nelisp-pe--scn-mem-write nelisp-pe--scn-align-8bytes)))
+                      (when tables
+                        (list 'pdata ".pdata" (car tables) unwind-flags))
+                      (when tables
+                        (list 'xdata ".xdata" (cdr tables) unwind-flags)))))
          (symbols (plist-get plist :symbols))
-         (relocs  (plist-get plist :relocs))
-         (machine-arg (or (plist-get plist :machine) 'x86_64))
-         (_machine-code
-          (cond
-           ((or (eq machine-arg 'x86_64) (eq machine-arg 'x86-64))
-            nelisp-pe--machine-amd64)
-           (t (error "nelisp-pe: unsupported :machine %S (only x86_64 in v1)"
-                     machine-arg))))
-         (have-rodata (and rodata (> (length rodata) 0)))
-         (have-data   (and data   (> (length data)   0)))
-         (have-relocs (and relocs (> (length relocs)  0)))
-
-         ;; Section numbers (1-based; absent sections = nil).
-         (text-sn   1)
-         (rdata-sn  (and have-rodata 2))
-         (data-sn   (and have-data   (if have-rodata 3 2)))
-         (num-sections (+ 1
-                          (if have-rodata 1 0)
-                          (if have-data   1 0)))
-
-         ;; Build symbol table and string table first to know sizes.
+         (relocs (append (plist-get plist :relocs)
+                         (cl-loop for index below (length unwind)
+                                  for site = (* 12 index)
+                                  append (list (list :section 'pdata :offset site
+                                                     :symbol 'text :type 'abs32)
+                                               (list :section 'pdata :offset (+ site 4)
+                                                     :symbol 'text :type 'abs32)
+                                               (list :section 'pdata :offset (+ site 8)
+                                                     :symbol 'xdata :type 'abs32)))))
+         (section-numbers (make-hash-table :test 'eq))
+         (symbol-indices (make-hash-table :test 'equal))
+         (relocs-by-section (make-hash-table :test 'eq))
          (strtab (nelisp-pe--strtab-make))
-
-         ;; Assign a 0-based symbol-table index to every symbol so
-         ;; relocations can reference them by index.
-         ;; Symbol layout:
-         ;;   - Section symbols for each non-null section (STATIC, section-local).
-         ;;   - User-supplied symbols in declaration order.
-         (section-sym-count num-sections)
-         ;; Build ordered symbol list (= section symbols first, then user symbols,
-         ;; locals before globals within user symbols — COFF requires locals first
-         ;; so the loader can find the first non-local via AuxiliaryCount).
-         (user-locals  nil)
-         (user-globals nil)
-         (_classify
-          (dolist (sym symbols)
-            (let ((bind (or (plist-get sym :bind) 'local)))
-              (if (eq bind 'local)
-                  (push sym user-locals)
-                (push sym user-globals)))))
-         (ordered-user-symbols (append (nreverse user-locals)
-                                       (nreverse user-globals)))
-         ;; Total symbol count = section symbols + user symbols.
-         (total-sym-count (+ section-sym-count (length symbols)))
-
-         ;; Pre-compute name bytes for all user symbols (may extend strtab).
-         (sym-name-bytes-map
-          (mapcar (lambda (sym)
-                    (cons (plist-get sym :name)
-                          (nelisp-pe--symbol-name-bytes
-                           (plist-get sym :name) strtab)))
-                  symbols))
-
-         ;; Text relocs: all relocs whose :section is 'text (or absent).
-         ;; v1: we map all relocs to .text (= AOT only emits .text code).
-         (text-relocs (when have-relocs relocs))
-         (num-text-relocs (if text-relocs (length text-relocs) 0))
-
-         ;; Build a 0-based index → symbol lookup for reloc resolution.
-         ;; Index 0..section-sym-count-1 are section symbols.
-         ;; Index section-sym-count.. are user symbols in ordered-user-symbols order.
-         (sym-index-map
-          (let ((acc nil)
-                (i section-sym-count))
-            (dolist (sym ordered-user-symbols)
-              (push (cons (plist-get sym :name) i) acc)
-              (setq i (1+ i)))
-            acc))
-
-         ;; File layout calculation.
-         ;; +0                  IMAGE_FILE_HEADER        (20 bytes)
-         ;; +20                 IMAGE_SECTION_HEADER[0]  .text
-         ;; +60                 IMAGE_SECTION_HEADER[1]  .rdata (optional)
-         ;; ...
-         ;; +20+40*num-sections .text raw data
-         ;; ...                 .rdata raw data (optional)
-         ;; ...                 .data raw data  (optional)
-         ;; ...                 IMAGE_RELOCATION[] for .text (optional)
-         ;; ...                 IMAGE_RELOCATION[] for .rdata (optional)
-         ;; ...                 IMAGE_SYMBOL[]
-         ;; ...                 String table
-
-         (section-headers-size (* num-sections nelisp-pe--section-header-size))
-         (headers-end          (+ nelisp-pe--header-size section-headers-size))
-
-         ;; Raw data offsets.
-         (text-raw-ptr   headers-end)
-         (text-raw-size  (length text))
-         (rdata-raw-ptr  (and have-rodata (+ text-raw-ptr text-raw-size)))
-         (rdata-raw-size (if have-rodata (length rodata) 0))
-         (data-raw-ptr   (and have-data
-                              (if have-rodata
-                                  (+ rdata-raw-ptr rdata-raw-size)
-                                (+ text-raw-ptr text-raw-size))))
-         (data-raw-size  (if have-data (length data) 0))
-
-         ;; Relocation tables follow raw data (no inter-section padding needed
-         ;; per COFF spec; linker alignment is section Characteristics based).
-         (after-raw-data (+ text-raw-ptr text-raw-size
-                            rdata-raw-size
-                            data-raw-size))
-         (text-reloc-ptr (and (> num-text-relocs 0) after-raw-data))
-         (after-relocs   (if (> num-text-relocs 0)
-                             (+ after-raw-data (* num-text-relocs nelisp-pe--reloc-size))
-                           after-raw-data))
-
-         ;; Symbol table and string table.
-         (symtab-ptr after-relocs)
-         (symtab-size (* total-sym-count nelisp-pe--sym-size))
-
-         ;; cbuf accumulator.
-         (cbuf (nelisp-pe--make-buffer)))
-
-    ;; ---- IMAGE_FILE_HEADER ----
-    (nelisp-pe--write-file-header
-     cbuf
-     (list :machine       nelisp-pe--machine-amd64
-           :num-sections  num-sections
-           :timestamp     0
-           :sym-table-ptr symtab-ptr
-           :num-symbols   total-sym-count
-           :characteristics 0))
-
-    ;; ---- IMAGE_SECTION_HEADER for .text ----
-    (nelisp-pe--write-section-header
-     cbuf
-     (list :name            ".text"
-           :virtual-size    0
-           :virtual-address 0
-           :raw-data-size   text-raw-size
-           :raw-data-ptr    text-raw-ptr
-           :reloc-ptr       (or text-reloc-ptr 0)
-           :num-relocs      num-text-relocs
-           :characteristics nelisp-pe--scn-text-flags))
-
-    ;; ---- IMAGE_SECTION_HEADER for .rdata (optional) ----
-    (when have-rodata
-      (nelisp-pe--write-section-header
-       cbuf
-       (list :name            ".rdata"
-             :virtual-size    0
-             :virtual-address 0
-             :raw-data-size   rdata-raw-size
-             :raw-data-ptr    rdata-raw-ptr
-             :reloc-ptr       0
-             :num-relocs      0
-             :characteristics nelisp-pe--scn-rdata-flags)))
-
-    ;; ---- IMAGE_SECTION_HEADER for .data (optional) ----
-    (when have-data
-      (nelisp-pe--write-section-header
-       cbuf
-       (list :name            ".data"
-             :virtual-size    0
-             :virtual-address 0
-             :raw-data-size   data-raw-size
-             :raw-data-ptr    data-raw-ptr
-             :reloc-ptr       0
-             :num-relocs      0
-             :characteristics nelisp-pe--scn-data-flags)))
-
-    ;; Verify we are at the expected raw-data start offset.
-    (unless (= (nelisp-pe--buffer-length cbuf) headers-end)
-      (error "nelisp-pe: headers size drift (at %d expected %d)"
-             (nelisp-pe--buffer-length cbuf) headers-end))
-
-    ;; ---- Raw section data ----
-    (nelisp-pe--write-bytes cbuf text)
-    (when have-rodata
-      (nelisp-pe--write-bytes cbuf rodata))
-    (when have-data
-      (nelisp-pe--write-bytes cbuf data))
-
-    ;; ---- IMAGE_RELOCATION[] for .text ----
-    (when (> num-text-relocs 0)
-      (unless (= (nelisp-pe--buffer-length cbuf) text-reloc-ptr)
-        (error "nelisp-pe: reloc table offset drift (at %d expected %d)"
-               (nelisp-pe--buffer-length cbuf) text-reloc-ptr))
-      (dolist (rel text-relocs)
-        (let* ((rsym  (plist-get rel :symbol))
-               (rtype (nelisp-pe--reloc-type-code (plist-get rel :type)))
-               (sidx  (or (cdr (assoc rsym sym-index-map))
-                          (error "nelisp-pe: relocation references unknown symbol %S"
-                                 rsym))))
+         (raw-pos (+ nelisp-pe--header-size (* (length sections) nelisp-pe--section-header-size)))
+         (symbol-count 0)
+         (cbuf (nelisp-pe--make-buffer))
+         section-rows symbol-rows)
+    (unless (memq (plist-get plist :machine) '(nil x86_64 x86-64))
+      (error "nelisp-pe: COFF requires x86_64"))
+    (dolist (section sections)
+      (puthash (car section) (1+ symbol-count) section-numbers)
+      (puthash (car section) symbol-count symbol-indices)
+      (cl-incf symbol-count))
+    (setq symbols (append (cl-remove-if-not
+                           (lambda (s) (eq (or (plist-get s :bind) 'local) 'local))
+                           symbols)
+                          (cl-remove-if
+                           (lambda (s) (eq (or (plist-get s :bind) 'local) 'local))
+                           symbols)))
+    (dolist (symbol symbols)
+      (let ((name (plist-get symbol :name))
+            (section (or (plist-get symbol :section) 'text)))
+        (puthash name symbol-count symbol-indices)
+        (cl-incf symbol-count)
+        (push (list :name-bytes (nelisp-pe--symbol-name-bytes name strtab)
+                    :value (or (plist-get symbol :value) 0)
+                    :section-num (if (eq section 'undef) 0
+                                   (or (gethash section section-numbers)
+                                       (error "nelisp-pe: symbol %s in absent section %S" name section)))
+                    :type (nelisp-pe--sym-type (or (plist-get symbol :type) 'notype))
+                    :storage-class (nelisp-pe--sym-storage-class (or (plist-get symbol :bind) 'local))
+                    :num-aux 0)
+              symbol-rows)))
+    (dolist (reloc relocs)
+      (let ((section (or (plist-get reloc :section) 'text)))
+        (unless (gethash section section-numbers)
+          (error "nelisp-pe: relocation in absent section %S" section))
+        (push reloc (gethash section relocs-by-section))))
+    (dolist (section sections)
+      (pcase-let ((`(,key ,name ,payload ,flags) section))
+        (let* ((bss-p (integerp payload))
+               (size (if bss-p payload (length payload)))
+               (fixups (nreverse (gethash key relocs-by-section))))
+          (when (> (length fixups) #xffff)
+            (error "nelisp-pe: too many COFF relocations in %s" name))
+          (push (list name payload flags size (if bss-p 0 raw-pos) fixups) section-rows)
+          (unless bss-p (cl-incf raw-pos size)))))
+    (setq section-rows (nreverse section-rows))
+    (let ((reloc-pos raw-pos))
+      (dolist (row section-rows)
+        (cl-incf raw-pos (* (length (nth 5 row)) nelisp-pe--reloc-size)))
+      (nelisp-pe--write-file-header
+       cbuf (list :machine nelisp-pe--machine-amd64 :num-sections (length sections)
+                  :timestamp 0 :sym-table-ptr raw-pos :num-symbols symbol-count))
+      (dolist (row section-rows)
+        (pcase-let ((`(,name ,_payload ,flags ,size ,ptr ,fixups) row))
+          (nelisp-pe--write-section-header
+           cbuf (list :name name :virtual-size 0 :virtual-address 0
+                      :raw-data-size size :raw-data-ptr ptr
+                      :reloc-ptr (if fixups reloc-pos 0)
+                      :num-relocs (length fixups) :characteristics flags))
+          (cl-incf reloc-pos (* (length fixups) nelisp-pe--reloc-size)))))
+    (dolist (row section-rows)
+      (when (stringp (nth 1 row))
+        (nelisp-pe--write-bytes cbuf (nth 1 row))))
+    (dolist (row section-rows)
+      (dolist (reloc (nth 5 row))
+        (let* ((name (plist-get reloc :symbol))
+               (index (or (gethash name symbol-indices)
+                          (error "nelisp-pe: relocation references unknown symbol %S" name))))
           (nelisp-pe--write-relocation
-           cbuf
-           (list :virt-addr (or (plist-get rel :offset) 0)
-                 :sym-index sidx
-                 :type      rtype)))))
-
-    ;; ---- Symbol table ----
-    (unless (= (nelisp-pe--buffer-length cbuf) symtab-ptr)
-      (error "nelisp-pe: symbol table offset drift (at %d expected %d)"
-             (nelisp-pe--buffer-length cbuf) symtab-ptr))
-
-    ;; Section symbols (one per section, STATIC / section-number).
-    (nelisp-pe--write-symbol
-     cbuf
-     (list :name-bytes    (nelisp-pe--symbol-name-bytes ".text" strtab)
-           :value         0
-           :section-num   text-sn
-           :type          0
-           :storage-class nelisp-pe--sym-class-static
-           :num-aux       0))
-    (when have-rodata
+           cbuf (list :virt-addr (or (plist-get reloc :offset) 0) :sym-index index
+                      :type (nelisp-pe--reloc-type-code (plist-get reloc :type)))))))
+    (dolist (section sections)
       (nelisp-pe--write-symbol
-       cbuf
-       (list :name-bytes    (nelisp-pe--symbol-name-bytes ".rdata" strtab)
-             :value         0
-             :section-num   rdata-sn
-             :type          0
-             :storage-class nelisp-pe--sym-class-static
-             :num-aux       0)))
-    (when have-data
-      (nelisp-pe--write-symbol
-       cbuf
-       (list :name-bytes    (nelisp-pe--symbol-name-bytes ".data" strtab)
-             :value         0
-             :section-num   data-sn
-             :type          0
-             :storage-class nelisp-pe--sym-class-static
-             :num-aux       0)))
-
-    ;; User-supplied symbols (locals first per COFF ABI, already ordered).
-    (dolist (sym ordered-user-symbols)
-      (let* ((nm         (plist-get sym :name))
-             (bind       (or (plist-get sym :bind) 'local))
-             (type       (or (plist-get sym :type) 'notype))
-             (sect       (or (plist-get sym :section) 'text))
-             (value      (or (plist-get sym :value) 0))
-             (name-bytes (cdr (assoc nm sym-name-bytes-map)))
-             (sn         (nelisp-pe--section-number
-                          sect text-sn rdata-sn data-sn)))
-        (nelisp-pe--write-symbol
-         cbuf
-         (list :name-bytes    name-bytes
-               :value         value
-               :section-num   sn
-               :type          (nelisp-pe--sym-type type)
-               :storage-class (nelisp-pe--sym-storage-class bind)
-               :num-aux       0))))
-
-    ;; ---- String table ----
+       cbuf (list :name-bytes (nelisp-pe--symbol-name-bytes (nth 1 section) strtab)
+                  :value 0 :section-num (gethash (car section) section-numbers)
+                  :type 0 :storage-class nelisp-pe--sym-class-static :num-aux 0)))
+    (dolist (symbol (nreverse symbol-rows))
+      (nelisp-pe--write-symbol cbuf symbol))
     (nelisp-pe--write-bytes cbuf (nelisp-pe--strtab-bytes strtab))
-
-    ;; Finalize.
-    (ignore symtab-size) ; used for offset documentation only
     (nelisp-pe--buffer-bytes cbuf)))
+
+(defun nelisp-pe--unwind-tables (entries text-rva xdata-rva text-size)
+  "Build the .pdata and .xdata byte strings for AMD64 unwind ENTRIES."
+  (let ((pdata (nelisp-pe--make-buffer))
+        (xdata (nelisp-pe--make-buffer))
+        (previous-end 0))
+    (dolist (entry entries)
+      (pcase-let ((`(,begin ,end ,info) entry))
+        (unless (and (<= previous-end begin) (< begin end) (<= end text-size) (>= (length info) 4)
+                     (zerop (% (length info) 4)))
+          (error "nelisp-pe: invalid AMD64 unwind entry for range %S..%S" begin end))
+        (nelisp-pe--write-le32 pdata (+ text-rva begin))
+        (nelisp-pe--write-le32 pdata (+ text-rva end))
+        (nelisp-pe--write-le32 pdata (+ xdata-rva (nelisp-pe--buffer-length xdata)))
+        (nelisp-pe--write-bytes xdata info)
+        (setq previous-end end)))
+    (cons (nelisp-pe--buffer-bytes pdata) (nelisp-pe--buffer-bytes xdata))))
 
 ;;; ---- Doc 138 Stage 1 PE32+ EXE writer ----
 
@@ -854,16 +704,22 @@ Section numbers (1-based, per COFF spec §4):
 (defun nelisp-pe--write-data-directory-table (cbuf import-rva import-size
                                                    iat-rva iat-size
                                                    &optional export-rva export-size
-                                                   reloc-rva reloc-size)
+                                                   reloc-rva reloc-size
+                                                   exception-rva exception-size)
   "Write the PE32+ 16-entry data-directory table.
 The optional EXPORT-* / RELOC-* arguments fill IMAGE_DIRECTORY_ENTRY_EXPORT
-and IMAGE_DIRECTORY_ENTRY_BASERELOC; omitted they are zero (EXE output)."
+and IMAGE_DIRECTORY_ENTRY_BASERELOC.
+EXCEPTION-* fill the AMD64 exception directory."
   (dotimes (i 16)
     (cond
      ;; IMAGE_DIRECTORY_ENTRY_EXPORT
      ((= i 0)
       (nelisp-pe--write-le32 cbuf (or export-rva 0))
       (nelisp-pe--write-le32 cbuf (or export-size 0)))
+     ;; IMAGE_DIRECTORY_ENTRY_EXCEPTION
+     ((= i 3)
+      (nelisp-pe--write-le32 cbuf (or exception-rva 0))
+      (nelisp-pe--write-le32 cbuf (or exception-size 0)))
      ;; IMAGE_DIRECTORY_ENTRY_BASERELOC
      ((= i 5)
       (nelisp-pe--write-le32 cbuf (or reloc-rva 0))
@@ -939,7 +795,8 @@ and IMAGE_DIRECTORY_ENTRY_BASERELOC; omitted they are zero (EXE output)."
     (nelisp-pe--write-data-directory-table
      cbuf import-rva import-size iat-rva iat-size
      (plist-get fields :export-rva) (plist-get fields :export-size)
-     (plist-get fields :reloc-rva) (plist-get fields :reloc-size))))
+     (plist-get fields :reloc-rva) (plist-get fields :reloc-size)
+     (plist-get fields :exception-rva) (plist-get fields :exception-size))))
 
 (defun nelisp-pe--write-pe-section-header (cbuf fields)
   "Write an IMAGE_SECTION_HEADER for a PE image."
@@ -5211,6 +5068,7 @@ SPEC keys:
   :abs64-relocs  list of RVAs of 8-byte absolute addresses (each gets a
                  DIR64 base relocation).
   :entry-rva     DllMain RVA; default appends `mov eax,1; ret' to .text.
+  :unwind        sorted (BEGIN END UNWIND-INFO) triples relative to .text.
   :dll-name      export directory name (default \"nelisp.dll\").
   :image-base    preferred base (default #x180000000).
   :no-reloc      non-nil omits .reloc entirely (negative-control hook).
@@ -5253,6 +5111,14 @@ SPEC keys:
           (setq spec (plist-put (copy-sequence spec) :--edata-rva rva))
           (setq spec (plist-put spec :--edata-size (plist-get ed :size)))
           (add ".edata" (plist-get ed :bytes) nelisp-pe--scn-rdata-flags)))
+      (let ((entries (plist-get spec :unwind)))
+        (when entries
+          (let ((tables (nelisp-pe--unwind-tables entries text-rva rva (length text)))
+                (flags (logior nelisp-pe--scn-cnt-init-data nelisp-pe--scn-mem-read)))
+            (add ".xdata" (cdr tables) flags)
+            (setq spec (plist-put (copy-sequence spec) :--exception-rva rva))
+            (setq spec (plist-put spec :--exception-size (length (car tables))))
+            (add ".pdata" (car tables) flags))))
       (when want-reloc
         (let ((rb (nelisp-pe--build-reloc-section relocs)))
           (setq spec (plist-put (copy-sequence spec) :--reloc-rva rva))
@@ -5309,6 +5175,8 @@ SPEC keys:
              :iat-size (if idata-info (plist-get idata-info :iat-size) 0)
              :export-rva (plist-get spec :--edata-rva)
              :export-size (plist-get spec :--edata-size)
+             :exception-rva (plist-get spec :--exception-rva)
+             :exception-size (plist-get spec :--exception-size)
              :reloc-rva (plist-get spec :--reloc-rva)
              :reloc-size (plist-get spec :--reloc-size)
              :dll-characteristics
@@ -5358,14 +5226,17 @@ writer's ET_REL input (see `nelisp-elf-write-binary' :e-type `rel'):
   :text      unibyte instruction bytes (required).
   :rodata    unibyte read-only data bytes (optional → .rdata section).
   :data      unibyte read-write data bytes (optional → .data section).
+  :bss-size  number of uninitialized writable bytes (optional → .bss).
+  :unwind    sorted (BEGIN END UNWIND-INFO) triples relative to .text.
   :symbols   list of symbol plists, each with keys:
                :name     symbol name string (required)
                :value    section-relative byte offset (default 0)
                :size     size in bytes (default 0; informational)
-               :section  section keyword: `text' / `rodata' / `data' / `undef'
+               :section  `text' / `rodata' / `data' / `bss' / `undef'
                :bind     `global' / `local' / `weak' (default `local')
                :type     `func' / `object' / `notype' / nil (default nil)
   :relocs    list of relocation plists, each with keys:
+               :section  patched section (default `text')
                :offset   relocation target offset inside the section
                :symbol   target symbol name string
                :type     `pc32' / `plt32' / `abs32' / `abs64' (or raw int)

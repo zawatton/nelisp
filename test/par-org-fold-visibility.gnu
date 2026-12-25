@@ -1,0 +1,8 @@
+(nil t 2 t 2)
+(nil t 2 t 2)
+(nil t t t nil)
+(nil 2 2 2 nil)
+(nil t t t t)
+(nil nil nil nil nil)
+((2 3 nil 3) (3 6 a 6) (6 7 b 7) (7 14 a 10) (14 19 nil 17) (19 25 a 22) (25 26 nil 26) (26 28 b 28))
+((2 3 nil 3) (3 6 a 6) (6 7 b 7) (7 25 a 10) (25 26 nil 26) (26 28 b 28))

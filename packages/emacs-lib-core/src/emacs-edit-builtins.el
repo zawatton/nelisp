@@ -40,8 +40,23 @@
 (declare-function emacs-undo-record-delete "emacs-undo")
 (declare-function emacs-undo-record-insert "emacs-undo")
 
+(defconst emacs-edit-builtins--genuine-gnu-commands
+  '(forward-paragraph backward-paragraph forward-sentence backward-sentence
+    kill-sentence backward-kill-sentence fill-paragraph tab-to-tab-stop
+    delete-backward-char backward-sexp)
+  "Commands whose owner is the vendored GNU Lisp when native buffers own buffers.
+The ec polyfills below read the `nelisp-ec-buffer' layer and fail inside a
+native buffer.  GNU implements these in simple.el, paragraphs.el, fill.el,
+indent.el and lisp.el, which the bootstrap bundle loads unmodified.")
+
 (defun emacs-edit-builtins--install-function-p (symbol)
   "Return non-nil when SYMBOL should be installed by this bridge."
+  (and (not (and (memq symbol emacs-edit-builtins--genuine-gnu-commands)
+                 (not emacs-buffer-builtins--ec-owns-buffers)))
+       (emacs-edit-builtins--install-function-p-1 symbol)))
+
+(defun emacs-edit-builtins--install-function-p-1 (symbol)
+  "Return non-nil when SYMBOL passes the stub/absent install gate."
   ;; Standalone NeLisp loads `emacs-stub-bulk' first, so many of these names
   ;; are already `fboundp' as nil-returning shims.  The NeLisp bootstrap now
   ;; also binds `emacs-version', so do not use that alone as the host/standalone
@@ -92,6 +107,15 @@ ec-buffer exists.  The shared key-dispatch adapter binds this context.")
 (when (fboundp 'nelisp--write-stdout-bytes)
   (emacs-buffer-declare-per-buffer 'buffer-saved-size 0))
 
+;; GNU buffer.c's per-buffer `list-buffers-directory' (default nil): the
+;; directory Buffer Menu shows for a non-file buffer.  PCL-CVS sets it in
+;; its *cvs* buffer (`cvs-make-cvs-buffer').
+(unless (boundp 'list-buffers-directory)
+  (defvar-local list-buffers-directory nil
+    "String to display in buffer listings for buffers not visiting a file."))
+(when (fboundp 'nelisp--write-stdout-bytes)
+  (emacs-buffer-declare-per-buffer 'list-buffers-directory nil))
+
 ;;;; --- character insertion --------------------------------------------
 
 (unless (boundp 'overwrite-mode)
@@ -102,7 +126,7 @@ minor-mode in real Emacs).  Set to t / nil; richer values like
 `overwrite-mode-binary' are deferred."))
 
 (unless (boundp 'line-move-ignore-invisible)
-  (defvar line-move-ignore-invisible nil
+  (defvar line-move-ignore-invisible t
     "Non-nil means line motion ignores invisible text."))
 
 (unless (boundp 'auto-fill-inhibit-regexp)
@@ -209,6 +233,58 @@ The result contains `:status', `:message', and `:edit'."
           :message (format "quoted-insert: %c (#%d)" char char)
           :edit edit)))
 
+(defvar undo-auto--this-command-amalgamating)
+
+(defun emacs-edit--self-insert-overwrite (beg c n)
+  "Clear and pad the columns for N copies of C to overwrite at BEG."
+  (let ((end beg)
+        (padding 0))
+    (if (eq overwrite-mode 'overwrite-mode-binary)
+        (setq end (min (+ beg n) (point-max)))
+      ;; Preserve newlines and tabs that extend past the target column.
+      ;; Fill the unused columns of a partially covered wide character.
+      (unless (eq c ?\n)
+        (let* ((column (current-column))
+               (target (+ column
+                          (if (eq c ?\t)
+                              (+ (- tab-width (% column tab-width))
+                                 (* (1- n) tab-width))
+                            (* n (char-width c)))))
+               (scanning t))
+          (while (and scanning (< end (point-max)) (< column target))
+            (let* ((next (char-after end))
+                   (width (if (eq next ?\t)
+                              (- tab-width (% column tab-width))
+                            (char-width next))))
+              (if (or (eq next ?\n)
+                      (and (eq next ?\t) (> (+ column width) target)))
+                  (setq scanning nil)
+                (setq end (1+ end)
+                      column (+ column width))
+                (when (> column target)
+                  (setq padding (- column target)))))))))
+    (let ((deleted (buffer-substring beg end)))
+      (delete-region beg end)
+      (when (fboundp 'emacs-undo-record-delete)
+        (emacs-undo-record-delete deleted beg)))
+    (when (> padding 0)
+      (insert-char ?\s padding t)
+      (when (fboundp 'emacs-undo-record-insert)
+        (emacs-undo-record-insert beg (point))))
+    (goto-char beg)))
+
+(defmacro emacs-edit--modification-tick ()
+  "Read the current text and property tick for abbrev amalgamation."
+  ;; MODIFF includes property changes. The native buffer's text counter is
+  ;; separate from the property delta, which belongs to the base buffer.
+  '(let ((buffer (bound-and-true-p nelisp--current-buffer)))
+     (if buffer
+         (let* ((ext (gethash buffer emacs-buffer--state))
+                (base (and ext (aref ext 7)))
+                (owner (if base (gethash base emacs-buffer--state) ext)))
+           (+ (nelisp-buffer-tick buffer) (if owner (aref owner 9) 0)))
+       (buffer-modified-tick))))
+
 (defun emacs-edit--self-insert-command (n char)
   "Insert CHAR N times in the current buffer, running insertion hooks."
   (unless (fixnump n)
@@ -217,72 +293,54 @@ The result contains `:status', `:message', and `:edit'."
     (setq last-command-event char))
   (when (< n 0)
     (error "Negative repetition argument %d" n))
-  (let ((c (or char last-command-event)))
-    (if (not (characterp c))
-        (ding)
-      (if (emacs-edit--pure-buffer-p)
-          (let ((remaining n))
-            (while (> remaining 0)
-              (emacs-edit-self-insert-direct c)
-              (setq remaining (1- remaining))))
-        (progn
-	  (when (and (> n 0) (not inhibit-read-only))
-            (barf-if-buffer-read-only))
-	  (when (and (boundp 'abbrev-mode) abbrev-mode
-                     (not (eq (char-syntax c) ?w))
-                     (eq (char-syntax (preceding-char)) ?w))
-            (expand-abbrev))
-	  (let ((beg (point)))
-            (when (and (emacs-edit-overwrite-mode-active-p) (> n 0))
-              (let ((end beg)
-                    (padding 0))
-		(if (eq overwrite-mode 'overwrite-mode-binary)
-                    (setq end (min (+ beg n) (point-max)))
-		  ;; Text overwrite preserves newlines and tabs extending past
-		  ;; the insertion's target column.  A partially covered wide
-		  ;; character is replaced by spaces for its remaining columns.
-		  (unless (eq c ?\n)
-                    (let* ((column (current-column))
-			   (target (+ column
-                                      (if (eq c ?\t)
-					  (+ (- tab-width (% column tab-width))
-                                             (* (1- n) tab-width))
-					(* n (char-width c)))))
-			   (scanning t))
-                      (while (and scanning (< end (point-max))
-				  (< column target))
-			(let* ((next (char-after end))
-                               (width (if (eq next ?\t)
-					  (- tab-width (% column tab-width))
-					(char-width next))))
-			  (cond
-			   ((or (eq next ?\n)
-				(and (eq next ?\t) (> (+ column width) target)))
-                            (setq scanning nil))
-			   (t
-                            (setq end (1+ end)
-				  column (+ column width))
-                            (when (> column target)
-                              (setq padding (- column target))))))))))
-		(let ((deleted (buffer-substring beg end)))
-		  (delete-region beg end)
-		  (when (fboundp 'emacs-undo-record-delete)
-                    (emacs-undo-record-delete deleted beg)))
-		(when (> padding 0)
-		  (insert-char ?\s padding t)
-		  (when (fboundp 'emacs-undo-record-insert)
-                    (emacs-undo-record-insert beg (point)))
-		  (goto-char beg))))
-            (insert-char c n t)
-            (when (fboundp 'emacs-undo-record-insert)
-              (emacs-undo-record-insert beg (point)))
-            (when (and (boundp 'auto-fill-function) auto-fill-function
-                       (boundp 'auto-fill-chars)
-                       (aref auto-fill-chars c))
-              (internal-auto-fill))
-            (when (fboundp 'emacs-font-lock-mark-dirty-region)
-              (emacs-font-lock-mark-dirty-region beg (point))))))
-      (run-hooks 'post-self-insert-hook)))
+  ;; cmds.c calls this even when N is zero or the event isn't a character.
+  (when (and (< n 2) (fboundp 'undo-auto-amalgamate))
+    (undo-auto-amalgamate))
+  (let ((c (or char last-command-event))
+        (boundary nil)
+        (skip nil))
+    (cond
+     ((not (characterp c)) (ding))
+     ((emacs-edit--pure-buffer-p)
+      (let ((remaining n))
+        (while (> remaining 0)
+          (emacs-edit-self-insert-direct c)
+          (setq remaining (1- remaining)))))
+     (t
+      (when (and (> n 0) buffer-read-only (not inhibit-read-only))
+        (barf-if-buffer-read-only))
+      (when (and (bound-and-true-p abbrev-mode)
+                 (not (eq (char-syntax c) ?w))
+                 (eq (char-syntax (preceding-char)) ?w))
+        (let* ((tick (emacs-edit--modification-tick))
+               (abbrev (expand-abbrev))
+               (hook (and abbrev (symbolp abbrev) (symbol-function abbrev))))
+          (setq skip (and hook (symbolp hook) (get hook 'no-self-insert))
+                boundary (not (= (emacs-edit--modification-tick) tick)))))
+      (unless skip
+        (let ((beg (point)))
+          (when (and (> n 0) (< beg (point-max))
+                     (emacs-edit-overwrite-mode-active-p))
+            (emacs-edit--self-insert-overwrite beg c n)
+            (setq boundary t))
+          (insert-char c n t)
+          (when (fboundp 'emacs-undo-record-insert)
+            (emacs-undo-record-insert beg (point)))
+          ;; Fill on the previous line when the inserted character is LF.
+          (when (and (bound-and-true-p auto-fill-function)
+                     (if (and (boundp 'auto-fill-chars) (char-table-p auto-fill-chars))
+                         (aref auto-fill-chars c)
+                       (memq c '(?\s ?\n))))
+            (when (eq c ?\n) (goto-char (1- (point))))
+            (when (internal-auto-fill) (setq boundary t))
+            (when (and (eq c ?\n) (< (point) (point-max)))
+              (goto-char (1+ (point)))))
+          (when (fboundp 'emacs-font-lock-mark-dirty-region)
+            (emacs-font-lock-mark-dirty-region beg (point)))))))
+    (when (and (characterp c) (not skip) (bound-and-true-p post-self-insert-hook))
+      (run-hooks 'post-self-insert-hook))
+    (when (and boundary (not skip))
+      (setq undo-auto--this-command-amalgamating nil)))
   nil)
 
 (when (emacs-edit-builtins--install-function-p 'self-insert-command)
@@ -294,17 +352,58 @@ Run `post-self-insert-hook' once after the insertion, even when N is zero."
     (interactive "p")
     (emacs-edit--self-insert-command n char)))
 
+;; GNU 31.1 simple.el `newline', unchanged: it inserts through
+;; `self-insert-command', so the newline inherits sticky properties
+;; (insert-and-inherit), auto-fill and abbrevs run, and an interactive call
+;; runs `post-self-insert-hook' (`electric-indent-mode' indents the new line).
+(defun emacs-edit--gnu-newline (&optional arg interactive)
+  "Body of GNU's `newline' for ARG and INTERACTIVE."
+  (barf-if-buffer-read-only)
+  (when (and arg
+             (< (prefix-numeric-value arg) 0))
+    (error "Repetition argument has to be non-negative"))
+  (let* ((was-page-start (and (bolp) (looking-at page-delimiter)))
+         (beforepos (point))
+         (last-command-event ?\n)
+         (inhibit-auto-fill (or (bound-and-true-p inhibit-auto-fill) arg))
+         (arg (prefix-numeric-value arg))
+         (procsym (make-symbol "newline-postproc"))
+         (postproc
+          (lambda ()
+            (remove-hook 'post-self-insert-hook procsym t)
+            (if (bound-and-true-p use-hard-newlines)
+                (set-hard-newline-properties
+                 (- (point) arg) (point)))
+            (save-excursion
+              (goto-char beforepos)
+              (beginning-of-line)
+              (and (looking-at "[ \t]+$")
+                   (> (current-left-margin) 0)
+                   (delete-region (point)
+                                  (line-end-position))))
+            (or was-page-start
+                (move-to-left-margin nil t)))))
+    (fset procsym postproc)
+    (if (not interactive)
+        (let ((post-self-insert-hook (list postproc)))
+          (self-insert-command arg))
+      (unwind-protect
+          (progn
+            (add-hook 'post-self-insert-hook procsym nil t)
+            (self-insert-command arg))
+        (remove-hook 'post-self-insert-hook procsym t))))
+  nil)
+
 (when (emacs-edit-builtins--install-function-p 'newline)
   (defun newline (&optional n interactive)
     "Insert N newlines in the selected editing buffer (default one).
 Native commands use `current-buffer' and its change hooks/undo.  The shared
 pure-buffer adapter records changes in its ec-buffer undo history."
     (interactive "*P\np")
-    (ignore interactive)
     (let ((count (prefix-numeric-value n)))
       (when (< count 0) (error "Negative repetition argument %d" count))
       (if (not (emacs-edit--pure-buffer-p))
-          (when (> count 0) (insert (make-string count ?\n)))
+          (emacs-edit--gnu-newline n interactive)
         (let ((beg (nelisp-ec-point)))
           (nelisp-ec-insert (make-string count ?\n))
           (when (fboundp 'emacs-undo-record-insert)
@@ -367,7 +466,7 @@ Track E.2: captures the deleted text and records it on
     "Phase E placeholder: list of killed strings, most recent first."))
 
 (unless (boundp 'kill-ring-max)
-  (defvar kill-ring-max 60
+  (defvar kill-ring-max 120
     "Phase E placeholder: maximum length of `kill-ring'."))
 
 (unless (boundp 'kill-ring-yank-pointer)
@@ -2017,22 +2116,6 @@ shape used by frontends."
   (emacs-edit-yank-direct arg)
   nil)
 
-(when (emacs-edit-builtins--install-function-p 'yank)
-  (defun yank (&optional arg)
-    "Phase E polyfill: insert the most recent kill at point.
-ARG selects which kill-ring entry: 1 (default) = head; N>1 = N-th
-older entry; `-' = `yank-pop'-style (deferred).  Negative / `-'
-arg currently coerced to head-yank.
-
-When ARG is nil (= head yank) and `interprogram-paste-function'
-returns a non-nil string, that string is pushed onto `kill-ring'
-first so the GUI clipboard wins over the local kill-ring head
-(= matches Emacs' `current-kill' behaviour).
-
-Track E.2: records the inserted span on `buffer-undo-list'."
-    (interactive "*P")
-    (emacs-edit--yank arg)))
-
 (defun emacs-edit-yank-pop-direct (&optional arg)
   "Replace the most recent yank with another kill-ring entry.
 Return an edit plist containing `:beg', `:end', `:text', `:delete-len',
@@ -2808,54 +2891,135 @@ Return an edit plist.  A zero-width range returns a no-op plist with
   (defvar words-include-escapes nil
     "Non-nil means escape and character-quote syntax belongs to words."))
 
-(defun emacs-edit--word-constituent-p (position)
-  "Return whether POSITION has word syntax in the current buffer."
-  (let* ((entry (and (fboundp 'syntax-after) (syntax-after position)))
+(unless (boundp 'open-paren-in-column-0-is-defun-start)
+  ;; syntax.c DEFVAR_BOOL; GNU lisp.el and lisp-mode.el read it.
+  (defvar open-paren-in-column-0-is-defun-start t
+    "Non-nil means an open paren in column 0 denotes the start of a defun."))
+
+(defvar emacs-edit--word-pending nil
+  "First position of the current word scan which still needs propertizing.")
+
+(defun emacs-edit--word-constituent-p (position &optional char)
+  "Return whether POSITION has word syntax, reusing CHAR when supplied."
+  (when (and emacs-edit--word-pending (>= position emacs-edit--word-pending))
+    (setq emacs-edit--word-pending (nelisp--syntax-propertize-step position)))
+  (let* ((entry (and (fboundp 'syntax-after)
+                     ;; Without syntax-table text properties the entry is the
+                     ;; table's, which `char-syntax' reads more cheaply.
+                     (or (not (boundp 'parse-sexp-lookup-properties))
+                         parse-sexp-lookup-properties)
+                     (syntax-after position)))
          (syntax (if (consp entry)
                      (aref " .w_()'\"$\\/<>@!|" (logand (car entry) 255))
-                   (char-syntax (char-after position)))))
+                   (char-syntax (or char (char-after position))))))
     (or (eq syntax ?w)
         (and (boundp 'words-include-escapes) words-include-escapes
              (memq syntax '(?\\ ?/))))))
 
+(defvar word-combining-categories
+  '((nil . ?^) (?^) (?C . ?H) (?C . ?K))
+  "List of pairs of categories that should not be broken into words.
+GNU default, set by characters.el.")
+
+(defvar word-separating-categories '((?H . ?K))
+  "List of pairs of categories that should be broken into words.
+GNU default, set by characters.el.")
+
+(defun emacs-edit--word-data-code (char)
+  "Return the generated script/category code of CHAR, or nil without data.
+The data (emacs-word-boundary-data.el) is generated from GNU's own
+`char-script-table' and category tables; see scripts/gen-word-boundary-data.el."
+  (when (boundp 'emacs-word-boundary-data-starts)
+    (if (> char #x10ffff) 0
+      (let* ((starts emacs-word-boundary-data-starts)
+             (lo 0) (hi (1- (length starts))))
+        (while (< lo hi)
+          (let ((mid (/ (+ lo hi 1) 2)))
+            (if (<= (aref starts mid) char) (setq lo mid) (setq hi (1- mid)))))
+        (aref emacs-word-boundary-data-codes lo)))))
+
+(defun emacs-edit--word-has-category-p (code set category)
+  "Return non-nil when a character is in CATEGORY.
+CODE is its generated script/category code (categories ^, C, H and K), or
+nil, in which case SET is its category set."
+  (if code
+      (let ((bit (cdr (assq category '((?^ . 1) (?C . 2) (?H . 4) (?K . 8))))))
+        (and bit (/= (logand code bit) 0)))
+    (aref set category)))
+
 (defun emacs-edit--word-category-match-p (left right pairs)
   "Return whether LEFT and RIGHT match a category pair in PAIRS."
-  (let (matched)
-    (when (and (fboundp 'char-category-set)
-               (not (get 'char-category-set 'emacs-stub-bulk)))
-      (let ((left-set (char-category-set left))
-            (right-set (char-category-set right)))
+  (let ((left-code (emacs-edit--word-data-code left))
+        (right-code (emacs-edit--word-data-code right))
+        matched)
+    (when (or (and left-code right-code)
+              (and (fboundp 'char-category-set)
+                   (not (get 'char-category-set 'emacs-stub-bulk))))
+      (let ((left-set (and (not left-code) (char-category-set left)))
+            (right-set (and (not right-code) (char-category-set right))))
         (while (and pairs (not matched))
           (let ((a (caar pairs)) (b (cdar pairs)))
             (setq matched
-                  (and (or (null a) (aref left-set a))
-                       (or (null b) (aref right-set b))
-                       (or (null b) (not (aref left-set b)))
-                       (or (null a) (not (aref right-set a))))))
+                  (and (or (null a)
+                           (emacs-edit--word-has-category-p left-code left-set a))
+                       (or (null b)
+                           (emacs-edit--word-has-category-p right-code right-set b))
+                       (or (null b)
+                           (not (emacs-edit--word-has-category-p left-code left-set b)))
+                       (or (null a)
+                           (not (emacs-edit--word-has-category-p
+                                 right-code right-set a))))))
           (setq pairs (cdr pairs)))))
     matched))
 
-(defun emacs-edit--word-boundary-p (position)
-  "Return whether adjacent word characters separate at POSITION.
-Use the script and category tables when supplied by the runtime."
-  (when (and (boundp 'char-script-table)
-             (char-table-p char-script-table))
-    (let* ((left (char-before position))
-           (right (char-after position))
-           (same-script (eq (aref char-script-table left)
-                            (aref char-script-table right))))
-      (if same-script
-          (and (boundp 'word-separating-categories)
-               (emacs-edit--word-category-match-p
-                left right word-separating-categories))
-        (not (and (boundp 'word-combining-categories)
-                  (emacs-edit--word-category-match-p
-                   left right word-combining-categories)))))))
+(defsubst emacs-edit--word-boundary-between-p (left right)
+  "Return whether the adjacent word characters LEFT and RIGHT separate.
+Word-separating categories apply within scripts and word-combining
+categories apply across scripts."
+  ;; ASCII is one script with neither of the default separating categories.
+  (unless (and (< left 128) (< right 128)
+               (equal word-separating-categories '((?H . ?K))))
+    (let ((lcode (emacs-edit--word-data-code left))
+          (rcode (emacs-edit--word-data-code right)))
+      (cond
+       ;; Generated GNU data: script identity and categories are exact.
+       ((and lcode rcode)
+        (if (= (ash lcode -4) (ash rcode -4))
+            (emacs-edit--word-category-match-p left right word-separating-categories)
+          (not (emacs-edit--word-category-match-p left right word-combining-categories))))
+       ;; No data: use the runtime tables when they are populated.
+       ((and (boundp 'char-script-table) (char-table-p char-script-table)
+             (fboundp 'char-category-set)
+             (not (get 'char-category-set 'emacs-stub-bulk))
+             (aref char-script-table left))
+        (if (eq (aref char-script-table left) (aref char-script-table right))
+            (emacs-edit--word-category-match-p left right word-separating-categories)
+          (not (emacs-edit--word-category-match-p left right word-combining-categories))))))))
 
-(defun emacs-edit--word-field-at (position)
-  "Return the field property at POSITION, including overlays when available."
-  (if (and (fboundp 'get-char-property)
-           (not (get 'get-char-property 'emacs-stub-bulk)))
+(defun emacs-edit--word-no-fields-p ()
+  "Return non-nil when the current buffer cannot have fields.
+A buffer whose property sidecar holds neither text properties nor overlays
+has no `field' property, so field constraints leave motion unchanged."
+  (and (boundp 'emacs-buffer--state) (hash-table-p emacs-buffer--state)
+       (fboundp 'emacs-buffer--ext-text-props)
+       (fboundp 'emacs-buffer--ext-overlays)
+       (let ((ext (gethash (current-buffer) emacs-buffer--state)))
+         (or (null ext)
+             (and (null (emacs-buffer--ext-text-props ext))
+                  (null (emacs-buffer--ext-overlays ext)))))
+       (or (not (and (fboundp 'nelisp-buffer-p)
+                     (nelisp-buffer-p nelisp--current-buffer)
+                     (fboundp 'nelisp-buffer-text-properties)))
+           (null (nelisp-buffer-text-properties nelisp--current-buffer)))
+       ;; Standalone NeLisp keeps overlays only in the buffer record, so the
+       ;; sidecar test above alone reported no fields in a buffer whose only
+       ;; field is an overlay (F426).
+       (or (not (fboundp 'nelisp-buffer-overlays))
+           (null (nelisp-buffer-overlays nelisp--current-buffer)))))
+
+(defun emacs-edit--word-field-at (position overlays)
+  "Return the field at POSITION, checking OVERLAYS when needed."
+  (if overlays
       (get-char-property position 'field)
     (get-text-property position 'field)))
 
@@ -2864,41 +3028,43 @@ Use the script and category tables when supplied by the runtime."
   (if (and (boundp 'inhibit-field-text-motion) inhibit-field-text-motion)
       position
     (let* ((low (point-min))
-           (high (point-max))
-           (at (emacs-edit--word-field-at start))
+           (overlays (and (fboundp 'get-char-property)
+                          (not (get 'get-char-property 'emacs-stub-bulk))
+                          (or (not (fboundp 'nelisp--repr))
+                              (nelisp-buffer-overlays nelisp--current-buffer))))
+           (at (emacs-edit--word-field-at start overlays))
            (before (and (> start low)
-                        (emacs-edit--word-field-at (1- start))))
-           ;; At an edge, motion belongs to the field before point.
-           (field (if (> start low) before at))
-           (edge start))
-      ;; GNU checks the endpoint properties before searching for an edge.
-      ;; Equal fields at both endpoints can span an intervening field.
+                        (emacs-edit--word-field-at (1- start) overlays))))
+      ;; Equal properties at both endpoints need no field search.
       (if (and (eq at before)
-               (eq at (emacs-edit--word-field-at position))
+               (eq at (emacs-edit--word-field-at position overlays))
                (eq at (and (> position low)
-                           (emacs-edit--word-field-at (1- position)))))
+                           (emacs-edit--word-field-at (1- position) overlays))))
           position
-        (if (> position start)
-            (progn
-              (while (and (< edge high)
-                          (eq (emacs-edit--word-field-at edge) field))
-                (setq edge (1+ edge)))
-              (min position edge))
-          (while (and (> edge low)
-                      (eq (emacs-edit--word-field-at (1- edge)) field))
-            (setq edge (1- edge)))
-          (max position edge))))))
+        (constrain-to-field position start)))))
 
-(when (emacs-edit-builtins--install-function-p 'forward-word)
-  (defun forward-word (&optional arg)
+;; The prelude's native-first `forward-word' ignores fields,
+;; `words-include-escapes' and syntax-table text properties; GNU's scan_words
+;; honours them, and this definition follows it, so standalone NeLisp
+;; (which has `nelisp--repr') takes ownership of the name.
+(progn
+  (defun emacs-edit--forward-word-lisp (&optional arg)
     "Move point forward ARG words, or backward if ARG is negative.
 ARG defaults to one.  Word boundaries follow the current syntax table,
 script categories, and `find-word-boundary-function-table'.  Return t
 if all requested words were traversed, nil at a buffer or field edge."
-    (interactive "p")
-    (let ((count (or arg 1)))
+    (let ((count (or arg 1))
+          pending)
       (unless (fixnump count)
         (signal 'wrong-type-argument (list 'fixnump count)))
+      (if (and (bound-and-true-p parse-sexp-lookup-properties)
+               (< syntax-propertize--done (point-max))
+               (not emacs-edit--word-pending)
+               (fboundp 'nelisp--syntax-pending-propertize)
+               (setq pending (nelisp--syntax-pending-propertize)))
+          ;; Bind only for a pending scan, then scan under the binding.
+          (let ((emacs-edit--word-pending pending))
+            (emacs-edit--forward-word-lisp count))
       (let* ((start (point))
              (position start)
              (low (point-min))
@@ -2917,10 +3083,12 @@ if all requested words were traversed, nil at a buffer or field edge."
               (setq complete nil)
             (let* ((first (if forward position (1- position)))
                    (function
-                    (and (boundp 'find-word-boundary-function-table)
-                         (char-table-p find-word-boundary-function-table)
-                         (aref find-word-boundary-function-table
-                               (char-after first)))))
+                    ;; GNU treats a `t' entry as no function (syntax.c).
+                   (let ((entry (and (boundp 'find-word-boundary-function-table)
+                                     (char-table-p find-word-boundary-function-table)
+                                     (aref find-word-boundary-function-table
+                                           (char-after first)))))
+                     (and (not (eq entry t)) entry))))
               (if function
                   (progn
                     (unless (symbolp function)
@@ -2932,118 +3100,148 @@ if all requested words were traversed, nil at a buffer or field edge."
                                        (and (>= end low) (<= end first))))
                                 end
                               (if forward (1+ first) first)))))
-                (setq position (+ position (if forward 1 -1)))
-                (while (and (if forward (< position high) (> position low))
-                            (emacs-edit--word-constituent-p
-                             (if forward position (1- position)))
-                            (not (emacs-edit--word-boundary-p position)))
-                  (setq position (+ position (if forward 1 -1)))))
+                (let ((previous (char-after first))
+                      (step (if forward 1 -1)) char)
+                  (setq position (+ position step))
+                  (while
+                      (and (if forward (< position high) (> position low))
+                           (let ((at (if forward position (1- position))))
+                             (setq char (char-after at))
+                             (and (emacs-edit--word-constituent-p at char)
+                                  (not (if forward
+                                           (emacs-edit--word-boundary-between-p previous char)
+                                         (emacs-edit--word-boundary-between-p char previous))))))
+                    (setq previous char position (+ position step)))))
               (setq remaining (1- remaining)))))
-        (let ((constrained (emacs-edit--word-field-position position start)))
+        (let ((constrained (if (emacs-edit--word-no-fields-p)
+                               position
+                             (emacs-edit--word-field-position position start))))
           (goto-char constrained)
-          (and complete (= constrained position)))))))
+          (and complete (= constrained position))))))))
+
+(defvar emacs-edit--forward-word-native)
+(defvar emacs-buffer--char-props-seen)
+(defvar inhibit-field-text-motion)
+(defvar emacs-edit--word-retrying-native nil
+  "Non-nil while retrying an ASCII word scan with fields handled in Lisp.")
+
+(defun emacs-edit--forward-word-reference (&optional arg)
+  "Scan ARG words, retrying native ASCII motion when only fields need Lisp."
+  (let* ((buffer nelisp--current-buffer)
+         (ext (and buffer (gethash buffer emacs-buffer--state))))
+    (if (and (bound-and-true-p emacs-edit--forward-word-native)
+             (not emacs-edit--word-retrying-native)
+             (bound-and-true-p emacs-buffer--char-props-seen)
+             buffer
+             (or (null ext) (null (emacs-buffer--ext-text-props ext)))
+             (null (nelisp-buffer-overlays buffer))
+             (not words-include-escapes)
+             (not parse-sexp-lookup-properties)
+             (not (bound-and-true-p find-word-boundary-function-table))
+             (not (nelisp-buffer-unibyte buffer))
+             (= (nelisp-buffer-zbyte buffer) (nelisp-buffer-len buffer)))
+        ;; Syntax properties and callbacks are absent. Scan independently
+        ;; of fields, then constrain the result once from the original point.
+        (let* ((start (nelisp-point buffer))
+               (complete
+                (let ((emacs-edit--word-retrying-native t)
+                      (emacs-buffer--char-props-seen nil)
+                      (inhibit-field-text-motion t))
+                  (funcall emacs-edit--forward-word-native arg)))
+               (end (nelisp-point buffer)))
+          (if (or (= start end) (bound-and-true-p inhibit-field-text-motion))
+              complete
+            (nelisp-goto-char start buffer)
+            (let ((position (emacs-edit--word-field-position end start)))
+              (nelisp-goto-char position buffer)
+              (and complete (= position end)))))
+      (emacs-edit--forward-word-lisp arg))))
+
+;; Standalone NeLisp answers `forward-word' natively (explicit user instruction;
+;; GNU implements it in C, syntax.c Fforward_word/scan_words) and declines to
+;; `nelisp--forward-word-reference'.  Make that reference this GNU-exact
+;; scan.  Without a native `forward-word' (the cell is still the prelude
+;; reference), take over the name as before.
+(let ((prelude-owned
+       (and (fboundp 'nelisp--forward-word-reference)
+            (fboundp 'forward-word)
+            (eq (symbol-function 'forward-word)
+                (symbol-function 'nelisp--forward-word-reference)))))
+  (when (fboundp 'nelisp--forward-word-reference)
+    (fset 'nelisp--forward-word-reference #'emacs-edit--forward-word-reference))
+  (when (or prelude-owned
+            (and (not (fboundp 'nelisp--forward-word-reference))
+                 (or (emacs-edit-builtins--install-function-p 'forward-word)
+                     (fboundp 'nelisp--repr))))
+    (fset 'forward-word #'emacs-edit--forward-word-lisp)))
+;; F426: the native `forward-word' declines to the Lisp scan whenever the
+;; global, monotone `emacs-buffer--char-props-seen' is set, and image boot
+;; sets it, so every call paid the Lisp scan.  Fields come only from text
+;; properties and overlays, so a buffer whose sidecar holds neither can run
+;; the native leaf with the flag bound to nil.  The test is O(1), the same
+;; one the `buffer-substring' fast path uses.  Every other decline reason
+;; of the native leaf (non-ASCII, `words-include-escapes', ...) is unchanged.
+;; Limitation: the native scan may decline to the Lisp scan with the flag
+;; bound to nil; a boundary callback that creates the first property
+;; interval of the session would have its global flag write undone on exit
+;; (the per-buffer test still sees the sidecar, so only a direct caller of
+;; the private native subr is affected).
+(defvar emacs-buffer--char-props-seen)
+(defvar emacs-edit--forward-word-wrapper nil
+  "The installed per-buffer `forward-word' wrapper object, or nil.")
+(defvar emacs-edit--forward-word-native nil
+  "The native `forward-word' subr kept under a private name (F426).")
+
+(defun emacs-edit--forward-word-perbuf (&optional arg)
+  "Move point forward ARG words; like `forward-word'.
+Runs the native scan with the global property flag cleared when the current
+buffer has no text-property intervals and no overlays.  Overlays live only in
+the buffer record (`nelisp-buffer-overlays', an interval tree or nil), not in
+the emacs-buffer sidecar; text properties are checked in both stores."
+  (let ((ext (gethash (current-buffer) emacs-buffer--state)))
+    ;; Bind only when the global flag is set: binding an already-nil flag would
+    ;; drop a first-property write made during the call at unbind.
+    (if (and emacs-buffer--char-props-seen
+             (or (null ext) (null (emacs-buffer--ext-text-props ext)))
+             (null (nelisp-buffer-overlays nelisp--current-buffer))
+             (null (nelisp-buffer-text-properties nelisp--current-buffer)))
+        (let ((emacs-buffer--char-props-seen nil))
+          (funcall emacs-edit--forward-word-native arg))
+      (funcall emacs-edit--forward-word-native arg))))
+
+(let ((cur (and (fboundp 'forward-word) (symbol-function 'forward-word))))
+  (cond
+   ;; Reloaded: the cell holds the previous wrapper; keep the native subr.
+   ((and emacs-edit--forward-word-wrapper
+         (eq cur emacs-edit--forward-word-wrapper))
+    (fset 'forward-word
+          (setq emacs-edit--forward-word-wrapper
+                (symbol-function 'emacs-edit--forward-word-perbuf))))
+   ;; A native `forward-word' (it declines to the reference scan): wrap it.
+   ((and cur
+         (fboundp 'nelisp--forward-word-reference)
+         (boundp 'emacs-buffer--char-props-seen)
+         (boundp 'emacs-buffer--state)
+         (fboundp 'nelisp-buffer-overlays)
+         (fboundp 'nelisp-buffer-text-properties)
+         (not (eq cur (symbol-function 'emacs-edit--forward-word-lisp)))
+         (not (eq cur (symbol-function 'nelisp--forward-word-reference))))
+    (setq emacs-edit--forward-word-native cur)
+    (fset 'forward-word
+          (setq emacs-edit--forward-word-wrapper
+                (symbol-function 'emacs-edit--forward-word-perbuf))))))
+;; The `forward-word' opcode calls its own frozen provider, which was taken
+;; before the wrapper existed.  Without the wrapper the native scan declines
+;; as soon as any buffer has had a property, and every byte-compiled caller
+;; ran the Lisp scan.
+(when (and emacs-edit--forward-word-wrapper
+           (fboundp 'nelisp--bytecode-forward-word))
+  (fset 'nelisp--bytecode-forward-word emacs-edit--forward-word-wrapper))
 
 (when (emacs-edit-builtins--install-function-p 'backward-word)
   (defun backward-word (&optional arg)
     "Phase E polyfill: equivalent to `(forward-word (- ARG))'."
     (forward-word (- (or arg 1)))))
-
-(defvar word-move-empty-char-table nil
-  "Char table used to suppress language-specific word boundary callbacks.")
-
-(when (emacs-edit-builtins--install-function-p 'forward-word-strictly)
-  (defun forward-word-strictly (&optional arg)
-    "Move by ARG words, ignoring find-word-boundary-function-table."
-    (let ((find-word-boundary-function-table
-           (if (char-table-p word-move-empty-char-table)
-               word-move-empty-char-table
-             (setq word-move-empty-char-table (make-char-table nil)))))
-      (forward-word (or arg 1)))))
-
-(when (emacs-edit-builtins--install-function-p 'backward-word-strictly)
-  (defun backward-word-strictly (&optional arg)
-    "Move backward by ARG words without language-specific word callbacks."
-    (forward-word-strictly (- (or arg 1)))))
-
-;;;; --- skip-chars set scanning --------------------------------------
-
-;; Reusable core for `skip-chars-forward' / `skip-chars-backward'
-;; (src/syntax.c:skip_chars).  The set spec is parsed into inclusive
-;; codepoint ranges plus a negate flag, then membership is tested while
-;; stepping over the nelisp-ec substrate.  This is the editor-core owner
-;; for the Doc 06 MISSING skip-chars primitives; the emacs-core-delegation
-;; cfront MCF0-W2 probe modeled the same charset semantics as evidence.
-
-(defun emacs-edit--skip-chars-parse (string)
-  "Parse a skip-chars STRING spec into (NEGATE . RANGES).
-RANGES is a list of (LO . HI) inclusive codepoint ranges.  Supports a
-leading `^' negation, `A-Z' style ranges, backslash quoting of the next
-character, and literal characters.  POSIX `[:class:]' forms are not yet
-modeled."
-  (let ((chars (append string nil))
-        (negate nil)
-        (ranges nil))
-    (when (and (cdr chars) (eq (car chars) ?^))
-      (setq negate t
-            chars (cdr chars)))
-    (while chars
-      (let ((c (car chars)))
-        (cond
-         ((and (eq c ?\\) (cdr chars))
-          (push (cons (cadr chars) (cadr chars)) ranges)
-          (setq chars (cddr chars)))
-         ((and (cddr chars) (eq (cadr chars) ?-) (not (eq c ?-)))
-          (push (cons c (nth 2 chars)) ranges)
-          (setq chars (nthcdr 3 chars)))
-         (t
-          (push (cons c c) ranges)
-          (setq chars (cdr chars))))))
-    (cons negate (nreverse ranges))))
-
-(defun emacs-edit--skip-chars-member-p (ch parsed)
-  "Return non-nil when CH is in the PARSED skip-chars set.
-PARSED is the (NEGATE . RANGES) value from `emacs-edit--skip-chars-parse'."
-  (let ((in nil))
-    (dolist (r (cdr parsed))
-      (when (and (>= ch (car r)) (<= ch (cdr r)))
-        (setq in t)))
-    (if (car parsed) (not in) in)))
-
-(when (emacs-edit-builtins--install-function-p 'skip-chars-forward)
-  (defun skip-chars-forward (string &optional lim)
-    "Phase E polyfill: move point forward across characters matching STRING.
-STRING uses the `skip-chars' set-spec subset modeled by
-`emacs-edit--skip-chars-parse' (leading `^' negation, `A-Z' ranges,
-backslash quoting, and literals; POSIX `[:class:]' is not yet modeled).
-Point stops before the first non-matching character, but never moves past
-LIM.  Return the (non-negative) distance traveled."
-    (let* ((parsed (emacs-edit--skip-chars-parse string))
-           (start (nelisp-ec-point))
-           (end (or lim (nelisp-ec-point-max)))
-           (p start))
-      (while (and (< p end)
-                  (let ((ch (emacs-edit--char-at p)))
-                    (and ch (emacs-edit--skip-chars-member-p ch parsed))))
-        (setq p (+ p 1)))
-      (nelisp-ec-goto-char p)
-      (- p start))))
-
-(when (emacs-edit-builtins--install-function-p 'skip-chars-backward)
-  (defun skip-chars-backward (string &optional lim)
-    "Phase E polyfill: move point backward across characters matching STRING.
-See `skip-chars-forward' for the supported STRING set-spec.  Point stops
-just after the first non-matching character scanning back, but never moves
-past LIM.  Return the (non-positive) distance traveled."
-    (let* ((parsed (emacs-edit--skip-chars-parse string))
-           (start (nelisp-ec-point))
-           (begin (or lim (nelisp-ec-point-min)))
-           (p start))
-      (while (and (> p begin)
-                  (let ((ch (emacs-edit--char-at (- p 1))))
-                    (and ch (emacs-edit--skip-chars-member-p ch parsed))))
-        (setq p (- p 1)))
-      (nelisp-ec-goto-char p)
-      (- p start))))
 
 (when (emacs-edit-builtins--install-function-p 'kill-word)
   (defun kill-word (&optional arg)
@@ -3241,74 +3439,6 @@ Called with two arguments, the start and end of the region."))
     "Predicate deciding whether `kill-ring-save' blinks the other end.
 nil here: `region-indistinguishable-p' is not ported."))
 
-(defun current-kill (n &optional do-not-move)
-  "Rotate the yanking point by N places and return the kill there.
-With N zero and `interprogram-paste-function' returning a string or a list
-of strings, add those to the front of the kill ring and return the newest.
-If DO-NOT-MOVE is non-nil, return the Nth kill forward without moving the
-yanking point."
-  (let ((interprogram-paste (and (= n 0)
-                                 interprogram-paste-function
-                                 (functionp interprogram-paste-function)
-                                 (funcall interprogram-paste-function))))
-    (if interprogram-paste
-        (progn
-          ;; Disable both hooks while pushing: the cut function would make
-          ;; Emacs re-own a selection it just read, and the paste function
-          ;; would be called again by `kill-new'.
-          (let ((interprogram-cut-function nil)
-                (interprogram-paste-function nil))
-            (if (listp interprogram-paste)
-                (mapc #'kill-new (reverse interprogram-paste))
-              (kill-new interprogram-paste)))
-          (car kill-ring))
-      (or kill-ring (error "Kill ring is empty"))
-      (let ((nth-kill-element
-             (nthcdr (mod (- n (length kill-ring-yank-pointer))
-                          (length kill-ring))
-                     kill-ring)))
-        (unless do-not-move
-          (setq kill-ring-yank-pointer nth-kill-element)
-          (when (and yank-pop-change-selection
-                     (> n 0)
-                     interprogram-cut-function
-                     (functionp interprogram-cut-function))
-            (funcall interprogram-cut-function (car nth-kill-element))))
-        (car nth-kill-element)))))
-
-(defun kill-append (string before-p)
-  "Append STRING to the latest kill in the kill ring.
-If BEFORE-P is non-nil, prepend it instead."
-  (let ((cur (car kill-ring)))
-    (kill-new (if before-p (concat string cur) (concat cur string))
-              (or (null cur)
-                  (= (length cur) 0)
-                  (null (get-text-property 0 'yank-handler cur)))))
-  ;; The undo-boundary merge GNU Emacs does here needs `buffer-undo-list'
-  ;; surgery; it runs only when the user opts in, and the default is nil,
-  ;; so the default behaviour matches without inventing that surgery.
-  (when (and kill-append-merge-undo
-             (boundp 'buffer-undo-list)
-             (not (and (boundp 'buffer-read-only) buffer-read-only)))
-    (let ((prev buffer-undo-list))
-      (when (and (consp prev) (null (car prev)))
-        (setq buffer-undo-list (cdr prev)))))
-  nil)
-
-(defun kill-ring-save (beg end &optional region)
-  "Save BEG..END as if killed, without killing it.
-With REGION non-nil, ignore BEG and END and save the current region."
-  (interactive "r")
-  (if region
-      (copy-region-as-kill (region-beginning) (region-end))
-    (copy-region-as-kill beg end))
-  ;; GNU Emacs blinks the other end of the region here when called
-  ;; interactively.  That needs `sit-for' plus redisplay, and
-  ;; `copy-region-blink-predicate' is nil here, so there is nothing to do.
-  (when (fboundp 'deactivate-mark)
-    (deactivate-mark))
-  nil)
-
 (unless (fboundp 'kill-forward-chars)
   (defun kill-forward-chars (arg)
     "Kill ARG characters forward from point."
@@ -3324,79 +3454,6 @@ With REGION non-nil, ignore BEG and END and save the current region."
     (kill-region (point) (- (point) arg))))
 
 ;;;; --- buffer motion and transposition -------------------------------
-;;
-;; `make nemacs-feature-coverage' named these under `simple'.  Ported from
-;; `vendor/emacs-lisp/simple.el'; divergences are stated where they exist
-;; rather than left for a caller to discover.
-
-(defun exchange-point-and-mark (&optional arg)
-  "Put the mark where point is now, and point where the mark is now."
-  (let ((omark (mark t)))
-    (unless omark
-      (error "No mark set in this buffer"))
-    (set-mark (point))
-    (goto-char omark)
-    ;; GNU Emacs decides here whether to leave the region active, using
-    ;; `transient-mark-mode' and `xor'.  ARG is accepted for call
-    ;; compatibility and the region state is left as it was.
-    (ignore arg)
-    nil))
-
-(defun beginning-of-buffer (&optional arg)
-  "Move point to the beginning of the buffer.
-With numeric ARG N, put point N/10 of the way from the beginning.
-Pushes the mark at the previous position unless ARG is a raw prefix or the
-region is active."
-  (interactive "P")
-  (or (consp arg)
-      (and (fboundp 'region-active-p) (region-active-p))
-      (push-mark))
-  (let ((size (- (point-max) (point-min))))
-    (goto-char (if (and arg (not (consp arg)))
-                   (+ (point-min) 1
-                      (/ (* size (prefix-numeric-value arg)) 10))
-                 (point-min))))
-  (when (and arg (not (consp arg))) (forward-line 1))
-  nil)
-
-(defun end-of-buffer (&optional arg)
-  "Move point to the end of the buffer.
-With numeric ARG N, put point N/10 of the way from the end.
-Pushes the mark at the previous position unless ARG is a raw prefix or the
-region is active."
-  (interactive "P")
-  (or (consp arg)
-      (and (fboundp 'region-active-p) (region-active-p))
-      (push-mark))
-  (let ((size (- (point-max) (point-min))))
-    (goto-char (if (and arg (not (consp arg)))
-                   (- (point-max)
-                      (/ (* size (prefix-numeric-value arg)) 10))
-                 (point-max))))
-  ;; GNU Emacs also recenters when the end of the buffer is off screen.
-  ;; That is a window operation and this is the buffer-level command; the
-  ;; motion is identical either way.
-  (when (and arg (not (consp arg))) (forward-line 1))
-  nil)
-
-(defun goto-line (line &optional buffer relative)
-  "Go to LINE, counting from line 1 at the beginning of the buffer.
-With BUFFER, move point in that buffer instead.  With RELATIVE, count from
-the beginning of the accessible portion rather than widening first."
-  (when buffer
-    (set-buffer buffer))
-  (or (and (fboundp 'region-active-p) (region-active-p)) (push-mark))
-  (let ((pos (save-restriction
-               (unless relative (widen))
-               (goto-char (point-min))
-               (forward-line (1- line))
-               (point))))
-    (goto-char pos))
-  nil)
-
-(defun goto-line-relative (line &optional buffer)
-  "Go to LINE, counting from line 1 at the beginning of the accessible part."
-  (goto-line line buffer t))
 
 (unless (fboundp 'forward-to-indentation)
   (defun forward-to-indentation (&optional arg)
@@ -3477,39 +3534,124 @@ With ARG zero, exchange the object at point with the one at the mark."
 	(goto-char (+ (car pos2) (- (cdr pos1) (car pos1))))))
       nil)))
 
-(defun transpose-words (arg)
-  "Interchange the words around point, leaving point at the end of them."
-  (transpose-subr #'forward-word arg))
-
-(defun transpose-lines (arg)
-  "Exchange the current line and the previous one, leaving point after both."
-  (transpose-subr
-   (lambda (n)
-     (if (> n 0)
-         (progn
-           (setq n (forward-line n))
-           (when (/= (preceding-char) ?\n) (setq n (1+ n)))
-           (when (> n 0) (newline n)))
-       (forward-line n)))
-   arg))
-
 (defvar emacs-edit--line-goal-column nil
   "Display column retained across consecutive vertical motion commands.")
+
+(declare-function emacs-redisplay--ovly-prop "emacs-redisplay" (overlay prop))
+(declare-function emacs-redisplay-move-point-vertically
+  "emacs-redisplay" (column count))
+
+(defun emacs-edit--visible-display-decoration-p ()
+  "Whether the selected GUI window contains display or string overlays."
+  (let* ((window (and (fboundp 'emacs-window-selected-window)
+                      (emacs-window-selected-window)))
+         (start (and window (fboundp 'emacs-window-window-start)
+                     (emacs-window-window-start window)))
+         (end (and window (fboundp 'emacs-window-window-end)
+                   (emacs-window-window-end window nil)))
+         (buffer (current-buffer)))
+    (and (integerp start) (integerp end) (> end start)
+         (or (and (fboundp 'emacs-redisplay--trace-display-property-p)
+                  (emacs-redisplay--trace-display-property-p buffer start end))
+             (let ((overlays (and (fboundp 'overlays-in)
+                                  (overlays-in start end)))
+                   found)
+               (while (and overlays (not found))
+                 (let ((overlay (car overlays)))
+                   (when (or (emacs-redisplay--ovly-prop overlay 'display)
+                             (emacs-redisplay--ovly-prop overlay 'before-string)
+                             (emacs-redisplay--ovly-prop overlay 'after-string))
+                     (setq found t)))
+                 (setq overlays (cdr overlays)))
+               found)))))
 
 (defun emacs-edit-next-line (&optional n)
   "Move N display lines while preserving the current or explicit goal column.
 The standalone `vertical-motion' primitive owns display-line traversal."
-  (interactive "^p")
   (let* ((n (or n 1))
          (continuing (memq last-command '(next-line previous-line
                                           emacs-edit-next-line emacs-edit-previous-line)))
          (column (or goal-column
                      (and continuing emacs-edit--line-goal-column)
                      (current-column)))
-         (moved (if noninteractive
-                    (let ((left (forward-line n)))
-                      (move-to-column column) (- n left))
-                  (vertical-motion (cons column n)))))
+         ;; GUI standard buffers use the same display-matrix vertical motion
+         ;; as GNU, including visual-line and image overlay rows.  The Lisp
+         ;; visibility walker remains for NeLisp's legacy buffer substrate.
+         (invisible-motion-p
+          (and (not noninteractive)
+               (fboundp 'emacs-redisplay--move-by-visible-lines)
+               (or (and (boundp 'line-move-ignore-invisible)
+                        line-move-ignore-invisible)
+                   (and (boundp 'selective-display)
+                        (integerp selective-display)))))
+         (matrix-display-motion-p
+          (and (fboundp 'nelisp-gui-frontend--paint)
+               (fboundp 'emacs-redisplay-move-point-vertically)
+               (fboundp 'emacs-redisplay--standard-buffer-p)
+               (emacs-redisplay--standard-buffer-p (current-buffer))
+               (or (not invisible-motion-p)
+                   (emacs-edit--visible-display-decoration-p))))
+         (matrix-moved
+          (and matrix-display-motion-p
+               (emacs-redisplay-move-point-vertically column n)))
+         (display-motion-p
+          ;; The logical-line walker handles folded standard buffers only
+          ;; when the painted matrix has no target row, and legacy buffers
+          ;; that do not use the GUI matrix at all.
+          (and invisible-motion-p
+               (fboundp 'nelisp-gui-frontend--paint)
+               (fboundp 'emacs-redisplay--move-by-visible-lines)
+               (not matrix-moved)))
+         (moved
+          (cond
+           (matrix-moved matrix-moved)
+           (display-motion-p
+            (let* ((buffer (current-buffer))
+                   (old-point (point))
+                   ;; The visible-line walker counts newline boundaries.  A
+                   ;; backward move must begin at this logical line's start,
+                   ;; or a nonzero goal column makes it select this same line.
+                   (origin (if (< n 0)
+                               (save-excursion (line-beginning-position))
+                             old-point))
+                   (target (emacs-redisplay--move-by-visible-lines
+                            buffer origin n))
+                   (target-hidden
+                    (and (integerp target) (< n 0)
+                         (fboundp 'emacs-redisplay--point-hidden-p)
+                         (emacs-redisplay--point-hidden-p buffer target)))
+                   (hidden-eob-newline
+                    (and (integerp target) (< n 0)
+                         (= old-point (point-max))
+                         (fboundp 'emacs-redisplay--point-hidden-p)
+                         (emacs-redisplay--point-hidden-p buffer old-point)
+                         (> target (point-min))
+                         (= (char-before target) ?\n)
+                         (fboundp 'emacs-redisplay--position-at-line-start-p)
+                         (emacs-redisplay--position-at-line-start-p buffer target))))
+              (if (integerp target)
+                  (progn
+                    ;; A newline boundary may be the first hidden position.
+                    ;; At hidden EOB GNU also keeps point on the newline just
+                    ;; before the final visible line; otherwise the next insert
+                    ;; lands one character too far and forces a full recenter.
+                    (goto-char
+                     (cond
+                      (hidden-eob-newline (1- target))
+                      (target-hidden
+                       (save-excursion
+                         (goto-char (max (point-min) (1- target)))
+                         (line-beginning-position)))
+                      (t target)))
+                    (unless hidden-eob-newline (move-to-column column))
+                    n)
+                (let ((left (forward-line n)))
+                  (move-to-column column) (- n left)))))
+           ((or matrix-display-motion-p (not noninteractive))
+            (vertical-motion (cons column n)))
+           (t
+            (let ((left (forward-line n)))
+              (move-to-column column) (- n left))))))
     (setq emacs-edit--line-goal-column column)
     (unless (= moved n)
       (signal (if (< n 0) 'beginning-of-buffer 'end-of-buffer) nil)))
@@ -3517,13 +3659,11 @@ The standalone `vertical-motion' primitive owns display-line traversal."
 
 (defun emacs-edit-previous-line (&optional n)
   "Move N display lines backward, retaining the vertical goal column."
-  (interactive "^p")
   (emacs-edit-next-line (- (or n 1))))
 
 (defun emacs-edit-native-kill-line (&optional arg)
   "Kill from point through the line end, or ARG buffer lines.
 The newline is included when point starts at the line end."
-  (interactive "P")
   (let* ((beg (point))
          (end (if arg
                   (save-excursion (forward-line (prefix-numeric-value arg)) (point))
@@ -3538,13 +3678,29 @@ The newline is included when point starts at the line end."
     (setq this-command 'kill-line))
   nil)
 
+(defvar nelisp--command-implementation-specs)
+
 (defun emacs-edit-install-native-command-shims ()
   "Install native-buffer editing commands explicitly for standalone consumers.
 Host Emacs keeps its own commands.  Editor semantics remain in this module."
   (when (fboundp 'nelisp-buffer-p)
-    (defalias 'next-line #'emacs-edit-next-line)
-    (defalias 'previous-line #'emacs-edit-previous-line)
-    (defalias 'kill-line #'emacs-edit-native-kill-line)))
+    ;; GNU's own commands move by screen lines and keep the goal column in
+    ;; `temporary-goal-column'.  These stand in only without simple.el.
+    (unless (fboundp 'line-move)
+      (defun next-line (&optional n)
+        "Move N display lines forward, retaining the current goal column."
+        (interactive "p")
+        (emacs-edit-next-line n))
+      (defun previous-line (&optional n)
+        "Move N display lines backward, retaining the vertical goal column."
+        (interactive "p")
+        (emacs-edit-previous-line n)))
+    (defalias 'kill-line #'emacs-edit-native-kill-line)
+    (unless nelisp--command-implementation-specs
+      (setq nelisp--command-implementation-specs (make-hash-table :test 'eq)))
+    (puthash (symbol-function 'emacs-edit-native-kill-line)
+             (vector '((kill-line interactive "P")) '(emacs-edit-native-kill-line))
+             nelisp--command-implementation-specs)))
 
 (provide 'emacs-edit-builtins)
 

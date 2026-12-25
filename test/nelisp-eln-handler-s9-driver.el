@@ -218,9 +218,9 @@
                               (list (cons tag-word '(error)))))
            (nelisp-eln-callable-import--frames (list frame2))
            (before (nelisp-eln-handler-substrate-live-block-count))
-           (answer (nelisp-eln-handler-port-push tag-word 0))
+           (answer (nelisp-eln-handler-port-push tag-word 2))
            (now (car nelisp-eln-callable-import--frames)))
-      (s9-driver--check "PORT_ENTRY_TYPE_0_FAILS_CLOSED"
+      (s9-driver--check "PORT_ENTRY_TYPE_2_FAILS_CLOSED"
                         (and (eq (car (plist-get now :condition))
                                  'nelisp-eln-handler-port-error)
                              (eq (cadr (plist-get now :condition))
@@ -275,11 +275,11 @@
                                  (eq (plist-get (car (plist-get frame :native-handlers))
                                                 :block)
                                      inner))))
-        ;; Negative controls: everything but CONDITION_CASE is refused and
+        ;; Negative controls: unsupported kinds are refused and
         ;; leaves neither a block nor a chain change behind.
         (let ((live (nelisp-eln-handler-substrate-live-block-count))
               (head (nelisp-eln-handler-substrate-handlerlist)))
-          (dolist (type '(0 2 3 4 5 6 -1))
+          (dolist (type '(2 3 4 5 6 -1))
             (s9-driver--signals (format "PORT_REJECTS_TYPE_%d" (if (< type 0) 99 type))
                                 (lambda ()
                                   (nelisp-eln-handler-port-mint

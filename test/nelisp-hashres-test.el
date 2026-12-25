@@ -21,7 +21,11 @@
       (unless (search-forward pattern nil t) (error "Missing %s" name))
       (goto-char (match-beginning 0))
       (setq form (read (current-buffer)))
-      form)))
+      ;; Some kernels sit in a backquoted source list and splice build-time
+      ;; address expressions with `,'; expand them exactly as the build does.
+      (require 'nelisp-value-width)
+      (require 'nelisp-value-layout)
+      (eval (list '\` form) t))))
 (defun hr--truth (x) (and x (not (equal x 0))))
 (defun hr--host (form)
   (cond ((atom form) form)
@@ -103,9 +107,10 @@
     nl_cons_car_word nl_cons_cdr_word nl_vector_slot_word nl_ht_marker_word
     nl_ht_int nl_ht_meta_slot nl_ht_data_slot))
 (defconst hr--defs
-  '(nl_val_tag nl_word_payload nl_word_data nl_word_length nl_word_tag64
+  '(nl_ht_obj nl_ht_raw_meta nl_ht_raw_index
+    nl_val_tag nl_word_payload nl_word_data nl_word_length nl_word_tag64
     nl_cons_car_word nl_cons_cdr_word nl_vector_slot_word nl_ht_marker_word
-    nl_ht_marker_word_set nl_ht_int nl_ht_set_int nl_ht_obj nl_ht_meta_slot nl_ht_data_slot
+    nl_ht_marker_word_set nl_ht_int nl_ht_set_int nl_ht_meta_slot nl_ht_data_slot
     nl_ht_hash_index nl_ht_hash nl_ht_identity_key_hash nl_so_p bf_hash_table_p_raw
     nl_ht_test_mode nl_ht_identity_sync nl_ht_custom_function_w nl_ht_entry_value
     nl_ht_find_index nl_ht_find_in wf_bytecode_switch_find bf_identity_hash))
@@ -145,7 +150,7 @@
                        (hr--w a 4) (hr--w (+ a 8) (hr--str-flagged "hash-table")) (hr--w (+ a 40) 0)
                        (+ a 6)))))
 (defun hr--build (test cache &optional keys)
-  "A table of TEST (\"eq\" \"eql\" \"equal\") with slot 5 = CACHE (nil = 0).
+  "A kind-22 table of TEST with slot 5 = CACHE (nil = 0).
 KEYS are fixnum values inserted in order.  Returns (TABLE META INDEX)."
   (let* ((meta (hr--vec 15)) (cap 6) (isz 8)
          (pairs (hr--vec (* cap 2))) (hashes (hr--vec cap)) (next (hr--vec cap))
@@ -190,10 +195,19 @@ KEYS are fixnum values inserted in order.  Returns (TABLE META INDEX)."
 
 (ert-deftest hr-table-p ()
   (hr--setup)
-  (let ((tb (car (hr--build "eq" -102))))
-    (setq hr--calls nil)
-    (should (= (bf_hash_table_p_raw tb) 1))
-    (should (= (hr--n) 0)))
+  (dolist (kind '(view object object-view-name object-flagged))
+    (let* ((hr--marker-kind kind) (tb (car (hr--build "eq" -102))))
+      (setq hr--calls nil)
+      (should (= (bf_hash_table_p_raw tb) 1))
+      ;; Marker metadata shape does not distinguish actual kind-22 tables.
+      (should (= (hr--n) 0))
+      ;; A legacy cons-shaped view is not a hash table, even when its
+      ;; payload points to a valid kind-22 object.
+      (let ((v (hr--alloc 32)))
+        (hr--w v 7) (hr--w (+ v 8) (- tb 6))
+        (setq hr--calls nil)
+        (should (= (bf_hash_table_p_raw v) 0))
+        (should (= (hr--n) 0)))))
   ;; 7d7ba0c02: recognition is one header-kind read (masked with 63).
   (should (= (bf_hash_table_p_raw (hr--hdr-obj (logior 22 (ash 1 8)))) 1))
   ;; high bits above the 6-bit kind do not change the class
@@ -209,10 +223,6 @@ KEYS are fixnum values inserted in order.  Returns (TABLE META INDEX)."
   ;; other vectorlike kinds, including the neighbours of 22
   (dolist (k '(0 8 11 20 21 23 38 54))
     (should (= (bf_hash_table_p_raw (hr--hdr-obj (logior k (ash 1 8)))) 0)))
-  ;; a legacy view (tag byte 7 over the old cons container) is not a table
-  (let ((tb (car (hr--build "eq" -102))) (v (hr--alloc 32)))
-    (hr--w v 7) (hr--w (+ v 8) (- tb 6))
-    (should (= (bf_hash_table_p_raw v) 0)))
   (let* ((tb (car (hr--build "eq" -102)))
          ;; Cons cells whose car looks like table metadata: not tables now.
          (bad-name (let ((m (hr--vec 15)))
@@ -225,6 +235,7 @@ KEYS are fixnum values inserted in order.  Returns (TABLE META INDEX)."
          (nonvec (hr--cons (hr--fix 5) 3)))
     (setq hr--calls nil)
     (should (= (bf_hash_table_p_raw tb) 1))
+    (should (= (bf_hash_table_p_raw (- tb 6)) 1))
     (should (= (hr--n) 0))
     (should (= (bf_hash_table_p_raw (hr--fix 3)) 0))
     (should (= (bf_hash_table_p_raw 3) 0))
@@ -234,6 +245,14 @@ KEYS are fixnum values inserted in order.  Returns (TABLE META INDEX)."
     (should (= (bf_hash_table_p_raw short) 0))
     (should (= (bf_hash_table_p_raw nonvec) 0))
     (should (= (bf_hash_table_p_raw (hr--vec 4)) 0))))
+
+(ert-deftest hr-object-accessors ()
+  (hr--setup)
+  (let* ((built (hr--build "eq" -102 '(5 6)))
+         (table (car built)))
+    (should (= (nl_ht_obj table) (- table 6)))
+    (should (= (nl_ht_raw_meta table) (cadr built)))
+    (should (= (nl_ht_raw_index table) (nth 2 built)))))
 
 (ert-deftest hr-test-mode ()
   (hr--setup)
@@ -323,6 +342,21 @@ KEYS are fixnum values inserted in order.  Returns (TABLE META INDEX)."
     (let* ((s (hr--sym "foo")) (meta (cadr b)) (pairs (hr--vget meta 11)))
       (should (= (wf_bytecode_switch_find tb s 1) 0))
       (ignore pairs))))
+
+(ert-deftest hr-find-accessor-negative-control ()
+  (hr--setup)
+  (let* ((built (hr--build "eq" -102 '(5 6 7)))
+         (table (car built))
+         (key (hr--fix 5)))
+    (setq hr--calls nil)
+    (should (= (nl_ht_find_index table key (bf_identity_hash key) 1) 0))
+    (should (equal (hr--helper-calls)
+                   '(nl_ht_data_slot nl_ht_meta_slot)))
+    ;; An actual unexpected helper call must fail the acceptance predicate.
+    (setq hr--calls nil)
+    (nl_word_payload table)
+    (should-not (equal (hr--helper-calls)
+                       '(nl_ht_data_slot nl_ht_meta_slot)))))
 
 (ert-deftest hr-identity-hash ()
   (hr--setup)

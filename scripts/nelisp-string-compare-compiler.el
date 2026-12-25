@@ -5,10 +5,11 @@
 ;; Ordinary Lisp definitions remain the reference and fallback implementation.
 (when (nelisp--fx-active-p)
   (dolist (row '((string-lessp 0 2 2) (string-greaterp 1 2 2)
-                 (string-equal 2 2 2) (compare-strings 3 6 7)
+                 (string-equal 2 2 2)
                  (string-prefix-p 4 2 3)))
     (let* ((name (car row)) (fn (and (fboundp name) (symbol-function name)))
-           (key (and (eq (car-safe fn) 'closure) (nthcdr 3 fn)))
+           (closure (or (nelisp--closure-cons fn) fn))
+           (key (and (eq (car-safe closure) 'closure) (nthcdr 3 closure)))
            (dependencies (cond ((eq name 'string-greaterp) '(string-lessp))
                                ((eq name 'string-prefix-p) '(length compare-strings))))
            (code (list 18 (nth 1 row) 0)))

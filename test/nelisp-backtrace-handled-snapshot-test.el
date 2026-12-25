@@ -84,6 +84,40 @@
     (should (equal (car frames) "funcall"))
     (should (member "bt-inner" frames))))
 
+(ert-deftest nelisp-backtrace-warning-before-uncaught-error ()
+  "A successful compiler warning leaves the next signal's trace intact."
+  (let* ((out (nelisp-backtrace-handled-snapshot--run
+               "(require 'bytecomp)
+(defvar bt-substring-source nil)
+(progn
+  (fset 'bt-after-warning
+        (byte-compile (lambda ()
+                        (let ((unused-binding 42))
+                          (substring bt-substring-source 15 25)))))
+  (princ (if (get-buffer \"*Compile-Log*\") \"compile-log-exists\\n\"))
+  (bt-after-warning))"))
+         (frames (nelisp-backtrace-handled-snapshot--frames out)))
+    (should (string-match-p "Unused lexical variable" out))
+    (should (string-match-p "compile-log-exists" out))
+    (should (string-match-p "wrong-type-argument: (arrayp nil)" out))
+    (should (equal (car frames) "signal"))
+    (should (member "substring" frames))
+    (should (member "bt-after-warning" frames))
+    (should-not (member "byte-compile-warn" frames))
+    (should-not (member "get-buffer-create" frames))))
+
+(ert-deftest nelisp-backtrace-cleanup-replaces-pending-error ()
+  "Report the cleanup signal that replaced the protected form's error."
+  (let* ((out (nelisp-backtrace-handled-snapshot--run
+               "(defun bt-protected-error () (error \"discarded error\"))
+(defun bt-cleanup-error () (car 17))
+(unwind-protect (bt-protected-error) (bt-cleanup-error))"))
+         (frames (nelisp-backtrace-handled-snapshot--frames out)))
+    (should (string-match-p "wrong-type-argument: (listp 17)" out))
+    (should (equal (car frames) "car"))
+    (should (member "bt-cleanup-error" frames))
+    (should-not (member "bt-protected-error" frames))))
+
 (provide 'nelisp-backtrace-handled-snapshot-test)
 
 ;;; nelisp-backtrace-handled-snapshot-test.el ends here

@@ -1,0 +1,16 @@
+;;; par-bytecomp-print-table.el --- Read syntax for printer substitutions -*- lexical-binding: t; -*-
+
+(let* ((path (copy-sequence "/tmp/a.elc"))
+       (other (copy-sequence path))
+       (print-number-table (make-hash-table :test #'eq))
+       (print-continuous-numbering t)
+       (print-circle t))
+  (puthash path "#$" print-number-table)
+  (princ (prin1-to-string (list (cons path 83) other (cons path 228))))
+  (terpri)
+  (let ((print-circle nil))
+    (princ (prin1-to-string (cons path 83)))
+    (terpri))
+  (let ((print-continuous-numbering nil))
+    (princ (prin1-to-string (cons path 83)))
+    (terpri)))

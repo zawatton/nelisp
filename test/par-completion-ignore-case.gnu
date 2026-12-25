@@ -1,0 +1,7 @@
+(private ("PAR-CIC-ROW-Beta" "par-cic-row-Alpha" "par-cic-row-Äpfel" "par-cic-row-ärger" "par-cic-row-ſeed") t t (t t t t t) t ("par-cic-row-Äpfel" "par-cic-row-ärger") nil t "par-cic-row-Alpha" "par-cic-row-Äpfel" (nil nil nil))
+(initial ("PAR-CIC-ROW-Beta" "par-cic-row-Alpha" "par-cic-row-Äpfel" "par-cic-row-ärger" "par-cic-row-ſeed") t t (t t t t t) t ("par-cic-row-Äpfel" "par-cic-row-ärger") nil t "par-cic-row-Alpha" "par-cic-row-Äpfel" (nil nil nil))
+(alist ("Alpha" "ALPINE") (("Alpha" . 1) ("ALPINE" . 2)) "ALP" 1)
+(hash ("Alpha" "ALPINE") (("Alpha" 1) ("ALPINE" 2)) 1)
+(custom nil)
+(ascii-boundaries ("par-cic-ascii-A" "par-cic-ascii-a") ("par-cic-ascii-Z" "par-cic-ascii-z") ("par-cic-ascii-@") ("par-cic-ascii-["))
+(initial-after-unintern t ("PAR-CIC-SLOTS-First" "par-cic-slots-last"))

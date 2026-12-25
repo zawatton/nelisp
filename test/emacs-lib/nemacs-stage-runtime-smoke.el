@@ -1,0 +1,16 @@
+;;; nemacs-stage-runtime-smoke.el --- verify installed Tramp lookup -*- lexical-binding: t; -*-
+
+(let* ((home (getenv "NELISP_HOME"))
+       (net (expand-file-name "vendor/emacs-lisp/net/" home))
+       (tramp (locate-library "tramp")))
+  (unless (and (equal tramp (concat net "tramp.elc"))
+               (equal (locate-library "trampver") (concat net "trampver.elc"))
+               (equal (file-truename tramp)
+                      (expand-file-name "share/emacs/31.1/lisp/net/tramp.elc" home))
+               (null (locate-dominating-file tramp ".git"))
+               (not (file-directory-p source-directory))
+               (require 'trampver)
+               (null tramp-repository-branch)
+               (null tramp-repository-version))
+    (error "Installed Tramp layout verification failed")))
+(kill-emacs 0)

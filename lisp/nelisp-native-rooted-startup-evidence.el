@@ -67,8 +67,10 @@ NELISP_ROOT_EVIDENCE_REPORT logs the size of accepted evidence too."
       ;; 98,304 (1.2 x 81,920) at the GNU-speed integration: the F1 closure grew
       ;; to 352 (Linux) / 354 (Win64) helpers and the Win64 evidence reached
       ;; 82,711 nodes (Linux 81,785).  Depth stays 64 (measured 6).
-      (unless (and (<= nodes 98304) (<= deepest 64))
-        (error "Root evidence node/depth bound exceeded: %d nodes (bound 98304), depth %d (bound 64)"
+      ;; 118,784 (1.2 x 98,561, rounded up to 4,096) on 2026-12-24: growth of
+      ;; the same closure since October reached the old bound on Linux.
+      (unless (and (<= nodes 118784) (<= deepest 64))
+        (error "Root evidence node/depth bound exceeded: %d nodes (bound 118784), depth %d (bound 64)"
                nodes deepest))
       (let ((print-circle nil) (print-length nil) (print-level nil)
             (print-escape-newlines t) (print-escape-control-characters t)
@@ -192,7 +194,9 @@ Return startup source and its manifest; constructor/numeric/call remain refused.
            (manifest (car manifest-input))
            (metadata-path (plist-get capture :metadata))
            (data-path (plist-get capture :generated-data))
-           (metadata-input (nelisp-native-rooted-startup-evidence--json metadata-path 4194304))
+           (metadata-input
+            (nelisp-native-rooted-startup-evidence--json
+             metadata-path nelisp-native-rooted-build-evidence-metadata-limit))
            (data-input (nelisp-native-rooted-startup-evidence--json data-path 1048576))
            (closure-input (nelisp-native-rooted-startup-evidence--json closure-path 4194304))
            (metadata (car metadata-input)) (data (car data-input)) (closure (car closure-input))
@@ -219,7 +223,7 @@ Return startup source and its manifest; constructor/numeric/call remain refused.
                    (equal (alist-get 'generated-data-sha256 manifest)
                           (cdr data-input))
                    (equal (alist-get 'owner-source-sha256 data) builder-hash)
-                   (<= 1 (length (alist-get 'records closure)) 128)
+                   (<= 1 (length (alist-get 'records closure)) 256)
                    ;; 640 KiB: the F1 closure measures 530,615 B on Win64
                    ;; (296 functions, call-path merge 915e1a17a plus the
                    ;; Schannel arity fix), 538,922 B at the symbols-lane tip,
@@ -389,7 +393,8 @@ Return startup source and its manifest; constructor/numeric/call remain refused.
                    (equal template-hash (nelisp-native-rooted-build-evidence-source-hash template 4194304)))
         (error "Proof template changed during generation"))
       (dolist (input (list (list manifest-path 65536 (cdr manifest-input))
-                           (list metadata-path 4194304 (cdr metadata-input))
+                           (list metadata-path nelisp-native-rooted-build-evidence-metadata-limit
+                                 (cdr metadata-input))
                            (list data-path 1048576 (cdr data-input))
                            (list closure-path 4194304 (cdr closure-input))))
         (unless (equal (nth 2 input)

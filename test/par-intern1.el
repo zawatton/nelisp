@@ -1,0 +1,45 @@
+;;; par-intern1.el --- Public interning across a restored table -*- lexical-binding: t; -*-
+
+(defun par-intern1-call (function &rest arguments)
+  (condition-case err
+      (apply function arguments)
+    (error (car err))))
+
+(defun par-intern1-replacement (&rest _)
+  'replacement)
+
+(let* ((name "par-intern1-name")
+       (global (intern name))
+       (private (obarray-make))
+       (local (intern name private))
+       (old (symbol-function 'intern)))
+  (prin1
+   (list (eq global (intern (copy-sequence name)))
+         (eq local (intern-soft name private))
+         (eq global local)
+         (eq local (let ((obarray private)) (intern name)))
+         (equal (let (names)
+                  (mapatoms (lambda (sym) (push (symbol-name sym) names)) private)
+                  names)
+                (list name))
+         (unintern local private)
+         (intern-soft name private)
+         (eq global (intern-soft name))
+         (par-intern1-call 'intern 42)
+         (par-intern1-call 'intern-soft name 42)
+         (par-intern1-call 'unintern name 42)
+         (par-intern1-call 'mapatoms #'ignore 42)))
+  (terpri)
+  (unwind-protect
+      (progn
+        (fset 'intern #'par-intern1-replacement)
+        (prin1 (intern name))
+        (terpri)
+        (fset 'intern old)
+        (advice-add 'intern :override #'par-intern1-replacement)
+        (prin1 (intern name))
+        (terpri))
+    (advice-remove 'intern #'par-intern1-replacement)
+    (fset 'intern old))
+  (prin1 (eq global (intern name)))
+  (terpri))

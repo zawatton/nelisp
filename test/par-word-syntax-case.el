@@ -1,0 +1,28 @@
+;;; par-word-syntax-case.el --- Word casing parity -*- lexical-binding: t; -*-
+
+(defun par-word-syntax-case (label text)
+  (prin1 (list label (capitalize text) (upcase-initials text)))
+  (terpri))
+
+(with-temp-buffer
+  (par-word-syntax-case 'ascii "hELLO wORLD_fOO 9bAR")
+  (par-word-syntax-case 'cjk "漢字ひらがなカタカナ")
+  (par-word-syntax-case 'mixed "éCOLE abc漢字DEF οΣ ßa")
+  (par-word-syntax-case 'escaped "foo\\bar/baz")
+  (let ((case-symbols-as-words t))
+    (par-word-syntax-case 'symbols-as-words "foo_bar BAZ-QUX"))
+  (with-syntax-table (copy-syntax-table)
+    (modify-syntax-entry ?- "w")
+    (modify-syntax-entry ?a ".")
+    (par-word-syntax-case 'custom-syntax "aBC-dEF aGG"))
+  (let ((table (copy-case-table (current-case-table))))
+    (set-case-syntax-pair ?q ?Z table)
+    (set-case-table table)
+    (par-word-syntax-case 'custom-case "qUIZ zEbRa"))
+  (let* ((text (unibyte-string ?a 233 ?b ?\s ?d))
+         (cap (capitalize text))
+         (initials (upcase-initials text)))
+    (prin1 (list 'unibyte (string-to-list cap) (multibyte-string-p cap)
+                 (string-to-list initials) (multibyte-string-p initials)))
+    (terpri))
+  (par-word-syntax-case 'character ?b))

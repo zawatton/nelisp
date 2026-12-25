@@ -1,0 +1,5 @@
+(create "/usr/" t "/usr/" (list))
+(veto nil t (query))
+(kill t nil t (query kill list))
+(inhibited 1 t nil)
+(displayed t t t nil)

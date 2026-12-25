@@ -10,8 +10,7 @@
            (featurep 'nemacs-main)
            (featurep 'nemacs-gtk-frontend)
            (featurep 'nemacs-editor-transport)
-           (featurep 'nemacs-gtk-view-menu)
-           (featurep 'nemacs-gui-file-bridge-runtime)))
+           (featurep 'nemacs-gtk-view-menu)))
   "Non-nil when facade smoke tests started in a fresh process.")
 
 (require 'nelisp-emacs)
@@ -738,14 +737,7 @@
     emacs-minibuffer-gui-start-purpose-read
     emacs-minibuffer-read-from-minibuffer
     emacs-minibuffer-read-string
-    emacs-minibuffer-read-no-blanks-input
-    emacs-minibuffer-read-key
     emacs-minibuffer-read-buffer
-    emacs-minibuffer-read-file-name
-    emacs-minibuffer-read-directory-name
-    emacs-minibuffer-read-passwd
-    emacs-minibuffer-read-number
-    emacs-minibuffer-y-or-n-p
     emacs-minibuffer-yes-or-no-p
     emacs-minibuffer-completing-read
     emacs-minibuffer-try-completion
@@ -757,10 +749,7 @@
     emacs-minibuffer-minibuffer-prompt
     emacs-minibuffer-minibuffer-contents
     emacs-minibuffer-minibuffer-prompt-end
-    emacs-minibuffer-minibuffer-prompt-width
-    emacs-minibuffer-exit-minibuffer
     emacs-minibuffer-abort-recursive-edit
-    emacs-minibuffer-minibuffer-message
     emacs-minibuffer-feed-input
     emacs-minibuffer-reset
     emacs-command-loop-gui-backend
@@ -1045,7 +1034,6 @@
     nemacs-gtk-frontend
     nemacs-editor-transport
     nemacs-gtk-view-menu
-    nemacs-gui-file-bridge-runtime
     emacs-tui-backend
     emacs-tui-event
     emacs-project
@@ -1054,7 +1042,7 @@
     nemacs-loaddefs
     emacs-elisp-eval
     emacs-ielm
-    emacs-redisplay-core
+    emacs-redisplay
     files-standalone-buffer
     emacs-redisplay
     emacs-font-lock-builtins
@@ -1068,7 +1056,6 @@
     "nemacs-gtk-frontend.el"
     "nemacs-editor-transport.el"
     "nemacs-gtk-view-menu.el"
-    "nemacs-gui-file-bridge-runtime.el"
     "emacs-tui-backend.el"
     "emacs-tui-event.el"
     "emacs-project.el"
@@ -1078,7 +1065,7 @@
     "emacs-elisp-eval.el"
     "emacs-ielm.el"
     "lisp-mode.el"
-    "emacs-redisplay-core.el"
+    "emacs-redisplay.el"
     "files-standalone-buffer.el"
     "emacs-redisplay.el"
     "emacs-font-lock-builtins.el"

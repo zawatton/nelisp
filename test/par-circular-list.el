@@ -1,0 +1,17 @@
+;;; par-circular-list.el --- searches in a circular list  -*- lexical-binding: t; -*-
+(defun par-circ (n) (let ((l (make-list n 1))) (setcdr (last l) l) l))
+(defmacro par-c (form) `(princ (format "%S => %S\n" ',form (condition-case e (let ((r ,form)) (if (consp r) 'cons r)) (error (list (car e) (eq (cadr e) l)))))))
+(dolist (n '(1 2 3 5))
+  (let ((l (par-circ n)) (al nil))
+    (setq al (par-circ n))
+    (setcar al '(1 . 2))
+    (princ (format "n=%d\n" n))
+    (par-c (assoc 9 l)) (par-c (assoc 1 l)) (par-c (assq 9 l)) (par-c (rassq 9 l)) (par-c (rassoc 9 l))
+    (par-c (member 9 l)) (par-c (memq 9 l)) (par-c (memql 9 l))
+    (par-c (assoc 9 al)) (par-c (assq 9 al)) (par-c (rassq 9 al)) (par-c (assoc 9 al #'eq))
+    (par-c (delq 9 l)) (par-c (remq 9 l)) (par-c (delete 9 l)) (par-c (remove 9 l))
+    (par-c (length l)) (par-c (nth 7 l)) (par-c (last l)) (par-c (nreverse l)) (par-c (reverse l)) (par-c (copy-sequence l))
+    (par-c (alist-get 9 l)) (par-c (plist-get l 9))))
+(let ((l (list 1 2 3))) (setcdr (cddr l) l)
+  (princ (format "%S\n" (list (condition-case e (delq 9 l) (error (car e))) (condition-case e (memq 3 l) (error (car e))) (condition-case e (assq 3 '((1 . 2) (3 . 4))) (error (car e)))))))
+;;; par-circular-list.el ends here

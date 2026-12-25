@@ -1,0 +1,12 @@
+;;; par-wholenump.el --- wholenump is natnump -*- lexical-binding: t; -*-
+(defun pwn-p (&rest x) (prin1 x) (terpri))
+(defun pwn-c (x) (list (wholenump x) (pcase x ((pred wholenump) 'whole) (_ 'other))))
+(byte-compile 'pwn-c)
+(pwn-p (mapcar #'pwn-c (list 150 0 -1 1.0 nil 'a "1" (expt 2 70) (- (expt 2 70)))))
+(pwn-p (symbol-function 'wholenump) (mapcar 'wholenump '(1 -1 a)) (funcall 'wholenump 3))
+(pwn-p (condition-case e (wholenump) (error (car e))) (condition-case e (wholenump 1 2) (error (car e))))
+(require 'org) (require 'org-clock)
+(with-temp-buffer (let ((org-inhibit-startup t)) (org-mode))
+ (insert "* A\n:LOGBOOK:\nCLOCK: [2026-01-01 Thu 10:00]--[2026-01-01 Thu 11:00] =>  1:00\n:END:\n** B\n:LOGBOOK:\nCLOCK: [2026-01-01 Thu 12:00]--[2026-01-01 Thu 13:30] =>  1:30\n:END:\n#+BEGIN: clocktable :scope file :maxlevel 2\n#+END:\n")
+ (goto-char 1) (search-forward "#+BEGIN") (beginning-of-line) (org-update-dblock)
+ (pwn-p (replace-regexp-in-string "at \\[.*" "" (buffer-substring-no-properties (point-min) (point-max)))))

@@ -37,12 +37,23 @@
     ;; 48342b978 (Lisp-defined GNU primitives report as subrs) added the
     ;; nelisp--make-lisp-primitive, nelisp--lisp-primitive-p and
     ;; nelisp--lisp-primitive-name rows: 177 -> 180.  No other row changed.
-    ;; 1da36b77a added the nelisp--sha256-raw and nelisp--pbkdf2-sha256
-    ;; rows: 180 -> 182.  Removing those two rows reproduces the prior digest.
+    ;; The 59ef84778 pin was 180 rows (9f1cd283...).  Before 9ea672d10,
+    ;; six rows were added (nelisp--nconc-tail, forward-word, compare-strings,
+    ;; copy-sequence, nelisp--md5-bytes, nelisp--unicode-property-ref) and
+    ;; twelve rows changed (memq, member, assq, puthash, remhash, make-string,
+    ;; concat, nelisp--native-substring, nelisp--casify-fast,
+    ;; nelisp--string-width-fast, nelisp--rx-exec, nelisp--exit-process),
+    ;; giving 186 rows / 1560dacd... at 9ea672d10^.
+    ;; 9ea672d10 added nelisp--sha256-raw and nelisp--pbkdf2-sha256: 186 -> 188.
+    ;; No other row changed in that commit.
+    ;; Since then, ten rows were added, 188 -> 198: d8e17737c (+3), 83c0f6ea6,
+    ;; 81b6dfead, 38c24d2a4, edea29e97, 5f7a60ed8 (+1 each), d8bcf8848 (+2):
+    ;; looking-at, match-data, set-match-data and the nelisp--gb-* / --tp-*
+    ;; primitives.  Only the nelisp--rx-exec and number-to-string rows changed.
     (should (eq (cadar table) :word))
-    (should (= (length table) 182))
+    (should (= (length table) 198))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "b1db6abaa2bd14979c7a437a344a9249deff019cc2c5d46ae0b5c5d9669159fb"))))
+                   "0d1a3a14269db9b5a351ea963510b4a52af9e9b0dd552f26232bb9e1d3f04018"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)

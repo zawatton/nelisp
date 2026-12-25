@@ -7,10 +7,10 @@
 ;; Compiles the main unit and the argv-entry units exactly as
 ;; `nelisp-standalone-build-reader' does (same split, direct-only defuns and
 ;; inline imports) and prints, per unit, the bytes the rooted build-evidence
-;; writer bounds (lisp/nelisp-native-rooted-build-evidence.el, not modified):
+;; writer's 5 MiB aggregate metadata bound (lisp/nelisp-native-rooted-build-evidence.el):
 ;;   UNITSIZE NAME encoded=B meta=B text=B relocs=N symbols=N secs=S
 ;; encoded: the hex-encoded .unit file (<= 16 MiB per unit); meta: the unit's
-;; element of active-unit-metadata.json (the whole file <= 4 MiB).
+;; element of active-unit-metadata.json (the whole file <= 5 MiB).
 (setq load-prefer-newer t max-lisp-eval-depth 1600)
 (require 'cl-lib)
 (require 'json)

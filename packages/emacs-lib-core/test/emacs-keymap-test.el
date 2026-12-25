@@ -539,6 +539,18 @@ being nil for a top-level keymap, feeding straight into a further
 `lookup-key'-adjacent check without a nil guard."
   (should (null (emacs-keymap-lookup-key nil "a"))))
 
+(ert-deftest emacs-keymap-transient-composed-map-resolves-component-bindings ()
+  ;; GNU `set-transient-map' can prepend a component map by storing it as
+  ;; a direct element in the composed keymap tail.
+  (let* ((digits (emacs-keymap-make-sparse-keymap))
+         (transient (list 'keymap digits 'add-keymap-witness)))
+    (emacs-keymap-define-key digits "3" 'digit-argument)
+    (should (eq 'digit-argument
+                (emacs-keymap-lookup-key transient [?3])))
+    (let ((emacs-keymap-overriding-terminal-local-map transient))
+      (should (eq 'digit-argument
+                  (emacs-keymap-key-binding [?3]))))))
+
 (ert-deftest emacs-keymap-lookup-key-non-keymap-non-nil-still-signals ()
   "The nil leniency above is a narrow, specific carve-out — GNU still
 signals for any other non-keymap KEYMAP (a plain symbol, a string, an
@@ -688,44 +700,6 @@ integer), confirmed against host Emacs 31.1."
     (should (emacs-keymap-keymapp
              (emacs-keymap-keymap-lookup m "C-x")))))
 
-(ert-deftest emacs-keymap-define-keymap-prefix-source-shape ()
-  "define-keymap :prefix is implemented (no longer a not-implemented stub).
-The standalone `define-keymap' fallback is gated on the reader (`nl-write-file'),
-so host ERT pins the source shape; the live behaviour (the symbol's function and
-value cells become the keymap) is exercised by the standalone boot."
-  (let* ((lib (locate-library "emacs-keymap"))
-         (src (and lib (concat (file-name-sans-extension lib) ".el")))
-         (source (and src (file-readable-p src)
-                      (with-temp-buffer (insert-file-contents src)
-                                        (buffer-string)))))
-    (should source)
-    (should-not (string-match-p
-                 (regexp-quote "define-keymap :prefix is not implemented")
-                 source))
-    (dolist (needle '("(setq prefix value)"
-                      "(fset prefix m)"
-                      "(set prefix m)"))
-      (should (string-match-p (regexp-quote needle) source)))))
-
-(ert-deftest emacs-keymap-defvar-keymap-source-materializes-keymaps ()
-  "Pin the standalone `defvar-keymap' fallback used by vendored mode maps."
-  (let* ((lib (locate-library "emacs-keymap"))
-         (src (and lib (concat (file-name-sans-extension lib) ".el")))
-         (source (and src (file-readable-p src)
-                      (with-temp-buffer (insert-file-contents src)
-                                        (buffer-string)))))
-    (should source)
-    (dolist (needle '("(defun emacs-keymap--defvar-keymap-build"
-                      "(defmacro defvar-keymap"
-                      "((eq keyword :doc) (setq doc (pop defs)))"
-                      "((eq keyword :parent) (setq parent (pop defs)))"
-                      "((eq keyword :suppress) (setq suppress (pop defs)))"
-                      "(let ((map (or base (emacs-keymap-make-sparse-keymap))))"
-                      "(keymap-set map key def)"
-                      "(list 'emacs-keymap--defvar-keymap-build"
-                      "(cons 'list defs)"))
-      (should (string-match-p (regexp-quote needle) source)))))
-
 (ert-deftest emacs-keymap-keymap-set-invalid-syntax-signals ()
   (let ((m (emacs-keymap-make-sparse-keymap)))
     (should-error (emacs-keymap-keymap-set m "not a kbd" 'foo)
@@ -817,9 +791,13 @@ value cells become the keymap) is exercised by the standalone boot."
   (should (equal [32] (emacs-keymap--standalone-key-parse "SPC")))
   (should (equal [127] (emacs-keymap--standalone-key-parse "DEL")))
   (should (equal [left] (emacs-keymap--standalone-key-parse "<left>")))
-  (should (equal [f10] (emacs-keymap--standalone-key-parse "f10")))
-  (should (equal (emacs-keymap--standalone-key-parse "f10")
-                 (emacs-keymap--standalone-key-parse "<f10>")))
+  ;; Host Emacs 31.1: (key-parse "f10") is [102 49 48]; only "<f10>" is the
+  ;; function key.  A bare word is its characters.
+  (should (equal [?f ?1 ?0] (emacs-keymap--standalone-key-parse "f10")))
+  (should (equal [f10] (emacs-keymap--standalone-key-parse "<f10>")))
+  (should (equal [?b ?a ?r] (emacs-keymap--standalone-key-parse "bar")))
+  (should (equal [19 ?b ?a ?r 13]
+                 (emacs-keymap--standalone-key-parse "C-s bar RET")))
   (should (emacs-keymap--standalone-key-valid-p "S-SPC"))
   (should-not (emacs-keymap--standalone-key-valid-p "9bad-token")))
 
@@ -831,36 +809,6 @@ value cells become the keymap) is exercised by the standalone boot."
   (should-error (emacs-keymap--standalone-key-parse "C-]]")
                 :type 'emacs-keymap-bad-key)
   (should-not (emacs-keymap--standalone-key-valid-p "C-]]")))
-
-(ert-deftest emacs-keymap-read-kbd-macro-source-reclaimed-from-stub ()
-  "Regression pin for Doc 49 T49 (real-init audit round 6, form 206,
-symptom: `(require 'evil)' signalled `emacs-keymap-bad-key: (nil)').
-
-Root cause: `read-kbd-macro' is in `emacs-stub-bulk.el's bulk stub list,
-which installs a permanently nil-returning function for any symbol not
-already `fboundp' when the bulk stubs load.  `kbd' and `key-parse' are
-reclaimed from that same stub set a few lines below in this file, but
-`read-kbd-macro' previously was not, so callers going through the older
-`read-kbd-macro' name directly (e.g. evil-maps.el's three
-`(read-kbd-macro evil-toggle-key)' bindings) got nil back instead of a
-parsed key, and `(define-key MAP nil DEF)' signalled
-`emacs-keymap-bad-key' with data `(nil)' -- indistinguishable at the
-call site from a genuinely nil KEY argument.
-
-The live standalone behaviour (evil now loads past this point) is
-exercised by the require-evil boot smoke, not host ERT: the `defalias'
-below is gated behind `(fboundp 'nl-write-file)' and so never fires
-under host Emacs.  This test pins the source shape instead."
-  (let* ((lib (locate-library "emacs-keymap"))
-         (src (and lib (concat (file-name-sans-extension lib) ".el")))
-         (source (and src (file-readable-p src)
-                      (with-temp-buffer (insert-file-contents src)
-                                        (buffer-string)))))
-    (should source)
-    (should (string-match-p
-             (regexp-quote
-              "(defalias 'read-kbd-macro #'emacs-keymap--standalone-key-parse)")
-             source))))
 
 (ert-deftest emacs-keymap-standalone-key-parser-matches-host-key-parse ()
   "Parity sweep (Doc 49 T49): the standalone kbd-style fallback parser
@@ -1020,6 +968,46 @@ menu item that holds it."
           (should-error (emacs-keymap-set-keymap-parent map 'car)
                         :type 'emacs-keymap-not-keymap))
       (fmakunbound 'nemacs-s2-batch6-test-prefix))))
+
+(ert-deftest emacs-keymap-lookup-composes-parent-prefix-maps ()
+  "A prefix bound in both child and parent composes, as keymap.c does.
+GNU 31.1: with C-c a in the child and C-c b in the parent,
+(lookup-key child (kbd \"C-c b\")) returns the parent's command."
+  (let ((parent (emacs-keymap-make-sparse-keymap))
+        (child (emacs-keymap-make-sparse-keymap)))
+    (emacs-keymap-define-key parent [3 ?b] 'parent-command)
+    (emacs-keymap-define-key parent [24 ?=] 'what-cursor-position)
+    (emacs-keymap-define-key child [3 ?a] 'child-command)
+    (emacs-keymap-define-key child [24 ?f] 'child-find)
+    (emacs-keymap-set-keymap-parent child parent)
+    (should (eq 'child-command (emacs-keymap-lookup-key child [3 ?a])))
+    (should (eq 'parent-command (emacs-keymap-lookup-key child [3 ?b])))
+    (should (eq 'what-cursor-position (emacs-keymap-lookup-key child [24 ?=])))
+    (should (eq 'child-find (emacs-keymap-lookup-key child [24 ?f])))
+    ;; Defining through the child still writes into the child's own map.
+    (emacs-keymap-define-key child [3 ?c] 'child-c)
+    (should (eq 'child-c (emacs-keymap-lookup-key child [3 ?c])))
+    (should-not (emacs-keymap-lookup-key parent [3 ?c]))
+    ;; keymap.c store_in_keymap: defining into the composed prefix that
+    ;; a lookup returned stores into the child's own submap.
+    (let ((sub (emacs-keymap-lookup-key child [3])))
+      (emacs-keymap-define-key sub [?d] 'via-composed)
+      (should (eq 'via-composed (emacs-keymap-lookup-key child [3 ?d])))
+      (should-not (emacs-keymap-lookup-key parent [3 ?d]))
+      ;; map_keymap descends into the embedded maps: both sides visible.
+      (let (seen)
+        (emacs-keymap-map-keymap (lambda (k b) (push (cons k b) seen)) sub)
+        (should (equal (cdr (assq ?a seen)) 'child-command))
+        (should (equal (cdr (assq ?b seen)) 'parent-command))))))
+
+(ert-deftest emacs-keymap-lookup-follows-prefix-command-symbols ()
+  "A prefix bound to a symbol whose function is a keymap is descended."
+  (let ((map (emacs-keymap-make-sparse-keymap))
+        (help (emacs-keymap-make-sparse-keymap)))
+    (emacs-keymap-define-key help [?f] 'describe-function)
+    (cl-letf (((symbol-function 'emacs-keymap-test--help-prefix) help))
+      (emacs-keymap-define-key map [8] 'emacs-keymap-test--help-prefix)
+      (should (eq 'describe-function (emacs-keymap-lookup-key map [8 ?f]))))))
 
 (provide 'emacs-keymap-test)
 ;;; emacs-keymap-test.el ends here

@@ -47,7 +47,7 @@
 `(not (boundp \\='emacs-version))' alone is not a reliable standalone
 signal (the NeLisp reader binds `emacs-version' too), and `(get symbol
 \\='emacs-stub-bulk)' only catches names `emacs-stub-bulk.el''s own
-dolist tagged -- it misses names such as `eolp'/`line-number-at-pos'
+dolist tagged -- it misses names such as `eolp'
 that `emacs-stub.el' defines individually and untagged, which load
 first and would otherwise permanently win over this bridge.  Force
 install unconditionally on standalone via a NeLisp-only primitive,
@@ -56,6 +56,9 @@ matching the standalone predicate in `emacs-char-table.el'."
       (get symbol 'emacs-stub-bulk)
       (not (fboundp symbol))))
 
+(defconst emacs-line--bol-scan-chunk-size 256
+  "Maximum number of characters copied per backward BOL scan chunk.")
+
 (defun emacs-line--bol-pos (&optional pos)
   "Return position of beginning of line containing POS (default = point).
 Does not move point."
@@ -63,15 +66,18 @@ Does not move point."
          (bm (nelisp-ec-point-min)))
     (if (<= p bm)
         bm
-      (let* ((s (nelisp-ec-buffer-substring bm p))
-             (n (length s))
-             (i (- n 1))
-             (found nil))
-        (while (and (>= i 0) (null found))
-          (when (eq (aref s i) ?\n)
-            (setq found i))
-          (setq i (- i 1)))
-        (if found (+ bm found 1) bm)))))
+      (let ((end p)
+            (found nil))
+        (while (and (> end bm) (null found))
+          (let* ((start (max bm (- end emacs-line--bol-scan-chunk-size)))
+                 (text (nelisp-ec-buffer-substring start end))
+                 (i (1- (length text))))
+            (while (and (>= i 0) (null found))
+              (when (eq (aref text i) ?\n)
+                (setq found (+ start i 1)))
+              (setq i (1- i)))
+            (setq end start)))
+        (or found bm)))))
 
 (defun emacs-line--eol-pos (&optional pos)
   "Return position of end of line containing POS (= just before \\n or
@@ -80,15 +86,19 @@ point-max).  Does not move point."
          (em (nelisp-ec-point-max)))
     (if (>= p em)
         em
-      (let* ((s (nelisp-ec-buffer-substring p em))
-             (n (length s))
-             (i 0)
-             (found nil))
-        (while (and (< i n) (null found))
-          (when (eq (aref s i) ?\n)
-            (setq found i))
-          (setq i (+ i 1)))
-        (if found (+ p found) em)))))
+      (let ((start p)
+            (found nil))
+        (while (and (< start em) (null found))
+          (let* ((end (min em (+ start emacs-line--bol-scan-chunk-size)))
+                 (text (nelisp-ec-buffer-substring start end))
+                 (length (length text))
+                 (i 0))
+            (while (and (< i length) (null found))
+              (when (eq (aref text i) ?\n)
+                (setq found (+ start i)))
+              (setq i (1+ i)))
+            (setq start end)))
+        (or found em)))))
 
 ;;;###autoload
 (defun emacs-line-eol-pos (&optional pos)
@@ -217,48 +227,6 @@ Matches Emacs C semantics where moving past the last `\\n' onto the
 final line (or to point-max from a line with no trailing newline)
 counts as 1 line consumed."
     (emacs-line-forward-line-direct n)))
-
-;; The standalone's prebound motion closure counts an attempted forward move
-;; from an unterminated final line as successful.  GNU leaves point at EOB and
-;; returns the full number of lines still to move in this case.  Preserve the
-;; existing motion implementation for every other starting position.
-(when (and (fboundp 'nl-write-file)
-           (fboundp 'forward-line)
-           (not (get 'forward-line 'emacs-line-builtins-eob-corrected)))
-  (let ((original (symbol-function 'forward-line)))
-    (fset 'forward-line
-          (lambda (&optional n)
-            (let ((count (or n 1)))
-              (if (and (integerp count)
-                       (> count 0)
-                       (= (point) (point-max))
-                       (or (= (point-min) (point-max))
-                           (not (eq (char-before) ?\n))))
-                  count
-                (funcall original n)))))
-    (put 'forward-line 'emacs-line-builtins-eob-corrected t)))
-
-;;;; --- line-number-at-pos ---------------------------------------------
-
-(when (emacs-line-builtins--install-function-p 'line-number-at-pos)
-  (defun line-number-at-pos (&optional pos absolute)
-    "Phase J polyfill: 1-based line number of POS (default = point).
-ABSOLUTE is accepted for API parity but ignored — the substrate has
-no narrowing-aware absolute-vs-relative distinction."
-    (ignore absolute)
-    (let* ((p (or pos (nelisp-ec-point)))
-           (bm (nelisp-ec-point-min)))
-      (if (<= p bm)
-          1
-        (let* ((s (nelisp-ec-buffer-substring bm p))
-               (n (length s))
-               (i 0)
-               (count 1))
-          (while (< i n)
-            (when (eq (aref s i) ?\n)
-              (setq count (+ count 1)))
-            (setq i (+ i 1)))
-          count)))))
 
 ;;;; --- next-line / previous-line (Doc 51 Track B) ---------------------------
 

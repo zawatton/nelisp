@@ -1,0 +1,16 @@
+;;; par-regexp-folded-repeat.el --- Folded set repetition parity -*- lexical-binding: t; -*-
+
+(let ((case-fold-search t))
+  (dolist (test '(("[a-z]+" "Hello World")
+                  ("[a-z]+" "xKſY!")
+                  ("\\([a-z]+\\)Z" "helloZZ!")
+                  ("[a-z]+\\'" "9éABC")
+                  ("[a-z]\\{2,4\\}B" "aaaaB!")
+                  ("[^a-z]+Z" "あéZ")))
+    (let ((result (string-match (car test) (cadr test))))
+      (prin1 (list (car test) result (and result (match-data t))))
+      (terpri)))
+  (let* ((text (unibyte-string ?a ?b #xb8 ?Z))
+         (result (string-match "[a-z]+" text)))
+    (prin1 (list 'raw-stop result (and result (match-data t))))
+    (terpri)))

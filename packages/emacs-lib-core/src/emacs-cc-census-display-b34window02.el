@@ -2,8 +2,10 @@
 
 (defun emacs-cc-census-display-b34window02--get (window key default)
   "Read KEY from live WINDOW, returning DEFAULT when unset."
+  ;; gnu562: a nil WINDOW is the selected window, which is always live;
+  ;; only an explicit window is checked (window-live-p about 6 us).
   (let ((target (or window (selected-window))))
-    (unless (window-live-p target)
+    (unless (or (null window) (window-live-p target))
       (signal 'wrong-type-argument (list 'window-live-p target)))
     (let ((value (window-parameter target key)))
       (if (null value) default value))))
@@ -64,22 +66,32 @@
         (error "Combination limit is meaningful for internal windows only"))
       (window-parameter target 'ccore-combination-limit))))
 
+(defun emacs-cc-census-display-b34window02--scroll (columns direction set-minimum)
+  "Scroll the selected window by COLUMNS in DIRECTION, 1 for left or -1.
+With SET-MINIMUM, automatic scrolling does not go below the new offset."
+  (let* ((window (selected-window))
+         (amount (if columns (prefix-numeric-value columns)
+                   (max 0 (- (window-body-width window) 2))))
+         (result (set-window-hscroll
+                  window (+ (window-hscroll window) (* direction amount)))))
+    (when set-minimum
+      (emacs-cc-census-display-b34window02--set window 'ccore-min-hscroll result))
+    result))
+
 (unless (fboundp 'scroll-left)
-  (defun scroll-left (&optional columns _wholetail)
-    "Scroll the selected window left by COLUMNS and return its offset."
-    (let* ((window (selected-window))
-           (amount (if columns columns (max 0 (- (window-width window) 2)))) )
-      (unless (integerp amount)
-        (signal 'wrong-type-argument (list 'integerp amount)))
-      (set-window-hscroll window (+ (window-hscroll window) amount)))))
+  (defun scroll-left (&optional arg set-minimum)
+    "Scroll selected window display ARG columns left.
+Default for ARG is window width minus 2.  If SET-MINIMUM is non-nil, the new
+scroll amount becomes the lower bound for automatic scrolling."
+    (interactive "^P\np")
+    (emacs-cc-census-display-b34window02--scroll arg 1 set-minimum)))
 
 (unless (fboundp 'scroll-right)
-  (defun scroll-right (&optional columns _wholetail)
-    "Scroll the selected window right by COLUMNS and return its offset."
-    (let* ((window (selected-window))
-           (amount (if columns columns (max 0 (- (window-width window) 2)))))
-      (unless (integerp amount)
-        (signal 'wrong-type-argument (list 'integerp amount)))
-      (set-window-hscroll window (max 0 (- (window-hscroll window) amount))))))
+  (defun scroll-right (&optional arg set-minimum)
+    "Scroll selected window display ARG columns right.
+Default for ARG is window width minus 2.  If SET-MINIMUM is non-nil, the new
+scroll amount becomes the lower bound for automatic scrolling."
+    (interactive "^P\np")
+    (emacs-cc-census-display-b34window02--scroll arg -1 set-minimum)))
 
 (provide 'emacs-cc-census-display-b34window02)

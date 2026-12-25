@@ -12,9 +12,7 @@
 ;; under host Emacs by stubbing those few standalone-only primitives, so
 ;; the marker/consume logic itself gets fast host-CI coverage alongside
 ;; the real-binary smoke test
-;; (apps/nemacs-next/scripts/init-require-smoke.sh) and the GUI bridge's
-;; own `nemacs-gui-file-bridge-runtime-test/standalone-user-init-lane'
-;; (exercised against the real standalone reader).
+;; (apps/nemacs-next/scripts/init-require-smoke.sh).
 ;;
 ;; The "failed form" case below does not use an actual erroring call:
 ;; the real standalone reader aborts only the enclosing top-level unit

@@ -272,10 +272,23 @@ existing default.  Returns a summary plist."
         (path (emacs-os--env "PATH")))
     (when (and tmp (boundp 'temporary-file-directory))
       (setq temporary-file-directory (file-name-as-directory tmp)))
+    ;; startup.el `startup--xdg-or-homedot': ~/.emacs.d/ when it exists,
+    ;; else $XDG_CONFIG_HOME/emacs/ (default ~/.config/emacs/) when that
+    ;; exists, else ~/.emacs.d/, kept in GNU's unexpanded "~/" form.  An
+    ;; unconditional ~/.emacs.d/ here made `locate-user-emacs-file' create
+    ;; that directory before startup chose the XDG one.
     (when (and home (boundp 'user-emacs-directory))
       (setq user-emacs-directory
-            (file-name-as-directory
-             (concat (file-name-as-directory home) ".emacs.d"))))
+            (let* ((emacs-d-dir "~/.emacs.d/")
+                   (xdg-config-home (emacs-os--env "XDG_CONFIG_HOME"))
+                   (xdg-dir (if (and xdg-config-home
+                                     (not (equal xdg-config-home "")))
+                                (concat xdg-config-home "/emacs/")
+                              "~/.config/emacs/")))
+              (cond ((not (fboundp 'file-exists-p)) emacs-d-dir)
+                    ((file-exists-p emacs-d-dir) emacs-d-dir)
+                    ((file-exists-p xdg-dir) xdg-dir)
+                    (t emacs-d-dir)))))
     (when (and path (boundp 'exec-path))
       (let ((sep (if (boundp 'path-separator) path-separator ":")))
         (setq exec-path (split-string path (regexp-quote sep) t))))

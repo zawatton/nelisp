@@ -28,6 +28,9 @@
 (defun nra--fix (n) (+ (ash n 2) 1))
 
 (defvar nra--dirty 0)
+;; 304b38077: writes that cannot change a prepared FX input bump only the
+;; escape epoch, not the FX mutation epoch.
+(defvar nra--escape 0)
 (defvar nra--sets nil)
 
 (defmacro nra--with (m &rest body)
@@ -52,9 +55,10 @@
              ((symbol-function 'nl_word_canon) (lambda (w) w))
              ((symbol-function 'bf_nemacs_char_table_vector_p) (lambda (_) 0))
              ((symbol-function 'wf_dirty) (lambda () (cl-incf nra--dirty)))
+             ((symbol-function 'wf_dirty_escape) (lambda () (cl-incf nra--escape)))
              ((symbol-function 'vector-slot-set)
               (lambda (w i v) (puthash (+ (- w 6) 8 (* 8 i)) v ,m))))
-     (setq nra--dirty 0)
+     (setq nra--dirty 0 nra--escape 0)
      ,@body))
 
 (defun nra--bc-fn (&optional mutate)
@@ -73,7 +77,7 @@
 
 (defun nra--bc-aref (run m arr idx)
   (puthash nra--mem arr m) (puthash (+ nra--mem 8) idx m)
-  (let ((rc (funcall run nra--mem 2 72)))
+  (let ((rc (funcall run nra--mem 2 72 nil)))
     (list rc (gethash nra--mem m))))
 
 (ert-deftest nra-bc-aref-record-slots ()
@@ -123,10 +127,10 @@
         (nra--with m
           (puthash nra--mem nra--rec m) (puthash (+ nra--mem 8) (nra--fix k) m)
           (puthash (+ nra--mem 16) (nra--fix 9) m)
-          (should (= (funcall run nra--mem 3 73) 0))
+          (should (= (funcall run nra--mem 3 73 nil) 0))
           (should (= (gethash nra--mem m) (nra--fix 9)))
           (should (= (gethash (+ 40016 (* 8 (1- k))) m) (nra--fix 9)))
-          (should (= nra--dirty 1))
+          (should (= nra--escape 1)) (should (= nra--dirty 0))
           ;; the neighbours are untouched
           (dotimes (i 3)
             (unless (= i (1- k)) (should (= (gethash (+ 40016 (* 8 i)) m) (+ 2000 i))))))))
@@ -137,7 +141,7 @@
           (puthash nra--mem nra--rec m) (puthash (+ nra--mem 8) (nra--fix i) m)
           (puthash (+ nra--mem 16) (nra--fix 9) m)
           (let ((before (copy-hash-table m)))
-            (should (= (funcall run nra--mem 3 73) 2))
+            (should (= (funcall run nra--mem 3 73 nil) 2))
             (should (= nra--dirty 0))
             (maphash (lambda (k v) (should (equal (gethash k m) v))) before)))))))
 
@@ -172,12 +176,12 @@
       (nra--with m
         (should (equal (nra--fx run m -15 nra--rec (nra--fix 2) (nra--fix 9)) (list 0 (nra--fix 9))))
         (should (= (gethash 40024 m) (nra--fix 9)))
-        (should (= nra--dirty 1))))
+        (should (= nra--escape 1)) (should (= nra--dirty 0))))
     (dolist (i '(0 4 -1))
       (let ((m (nra--model)))
         (nra--with m
           (should (equal (nra--fx run m -15 nra--rec (nra--fix i) (nra--fix 9)) (list -3 0)))
-          (should (= nra--dirty 0))
+          (should (= nra--dirty 0)) (should (= nra--escape 0))
           (dotimes (j 3) (should (= (gethash (+ 40016 (* 8 j)) m) (+ 2000 j)))))))))
 
 (ert-deftest nra-fx-length-of-a-record-stays-with-the-builtin ()
@@ -213,13 +217,13 @@
     (should-not (equal got (list 2 nra--rec)))))
 
 (ert-deftest nra-negative-control-missing-dirty-is-caught ()
-  (let* ((mutate (lambda (form) (nra--subst-form '(wf_dirty) 0 form)))
+  (let* ((mutate (lambda (form) (nra--subst-form '(wf_dirty_escape) 0 form)))
          (run (nra--bc-fn mutate)) (m (nra--model)))
     (nra--with m
       (puthash nra--mem nra--rec m) (puthash (+ nra--mem 8) (nra--fix 1) m)
       (puthash (+ nra--mem 16) (nra--fix 9) m)
-      (funcall run nra--mem 3 73)
-      (should (= nra--dirty 0)))))
+      (funcall run nra--mem 3 73 nil)
+      (should (= nra--escape 0)))))
 
 ;; ---- the fast loop's arm: Blength / Baref / Baset answer the new SP or -1 ----
 
@@ -235,7 +239,7 @@
       (let ((m (nra--model)))
         (nra--with m
           (puthash nra--mem (car c) m)
-          (should (= (funcall run nra--mem 1 71) 1))
+          (should (= (funcall run nra--mem 1 71 nil) 1))
           (should (= (gethash nra--mem m) (cadr c))))))
     ;; a proper two-element list (direct cons words 98 and 202: low bits 010)
     (let ((m (nra--model)))
@@ -243,7 +247,7 @@
       (puthash 200 (nra--fix 2) m) (puthash 208 3 m)
       (nra--with m
         (puthash nra--mem 98 m)
-        (should (= (funcall run nra--mem 1 71) 1))
+        (should (= (funcall run nra--mem 1 71 nil) 1))
         (should (= (gethash nra--mem m) (nra--fix 2)))))
     ;; improper list, 7-slot vector, a record, a fixnum: left to the general loop, untouched
     (let ((m (nra--model)))
@@ -252,11 +256,11 @@
       (nra--with m
         (dolist (a (list 98 nra--vec nra--rec (nra--fix 3) 77))
           (puthash nra--mem a m)
-          (should (= (funcall run nra--mem 1 71) -1))
+          (should (= (funcall run nra--mem 1 71 nil) -1))
           (should (= (gethash nra--mem m) a)))))
     ;; no operand
     (let ((m (nra--model)))
-      (nra--with m (should (= (funcall run nra--mem 0 71) -1))))))
+      (nra--with m (should (= (funcall run nra--mem 0 71 nil) -1))))))
 
 (ert-deftest nra-fast-slot-aref-aset ()
   (cl-letf (((symbol-function 'wf_bytecode_vector_primitive) (nra--bc-fn)))
@@ -264,24 +268,24 @@
     (let ((m (nra--model)))
       (nra--with m
         (puthash nra--mem nra--rec m) (puthash (+ nra--mem 8) (nra--fix 2) m)
-        (should (= (funcall run nra--mem 2 72) 1))          ; two operands -> one result
+        (should (= (funcall run nra--mem 2 72 nil) 1))          ; two operands -> one result
         (should (= (gethash nra--mem m) 2001))
         (puthash nra--mem nra--vec m) (puthash (+ nra--mem 8) (nra--fix 3) m)
-        (should (= (funcall run nra--mem 2 72) 1))
+        (should (= (funcall run nra--mem 2 72 nil) 1))
         (should (= (gethash nra--mem m) 3003))
         (puthash nra--mem nra--rec m) (puthash (+ nra--mem 8) (nra--fix 1) m)
         (puthash (+ nra--mem 16) (nra--fix 8) m)
-        (should (= (funcall run nra--mem 3 73) 1))          ; three operands -> one result
+        (should (= (funcall run nra--mem 3 73 nil) 1))          ; three operands -> one result
         (should (= (gethash nra--mem m) (nra--fix 8)))
         (should (= (gethash 40016 m) (nra--fix 8)))))
     ;; declines answer -1 and write nothing (index past the end, too few operands)
     (let ((m (nra--model)))
       (nra--with m
         (puthash nra--mem nra--rec m) (puthash (+ nra--mem 8) (nra--fix 9) m)
-        (should (= (funcall run nra--mem 2 72) -1))
+        (should (= (funcall run nra--mem 2 72 nil) -1))
         (should (= (gethash nra--mem m) nra--rec))
-        (should (= (funcall run nra--mem 1 72) -1))
-        (should (= (funcall run nra--mem 2 73) -1)))))))
+        (should (= (funcall run nra--mem 1 72 nil) -1))
+        (should (= (funcall run nra--mem 2 73 nil) -1)))))))
 
 ;; ---- m5_fx_call_subr: the fx VM's direct call of a Subr held by the site's symbol ----
 
@@ -296,25 +300,37 @@
     (puthash 62000 (+ 20 (ash (+ (+ id 17) (ash mn 8) (ash mx 16) (ash 1 24)) 8)) m)
     m))
 
+;; 4bd8c139a replaced `m5_fx_call_subr' by `m5_fx_call_subr_any', which takes
+;; the argument base (the last ARGC of the 3 stack words) instead of STK and SP.
+(defun nra--src-fn (name)
+  (let ((f (ndc--find name (cdr nelisp-cc-fx-call-primitives--source))))
+    (should f)
+    (eval (ndc--host (cons 'lambda (cddr f))) t)))
+
 (defun nra--call-subr (m argc &optional cache)
   (let ((ran nil))
     (cl-letf (((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) m 0)))
               ((symbol-function 'm5_fx_primitive_run)
-               (lambda (&rest a) (push a ran) (puthash 4096 5555 m) 0)))
-      (let* ((f (ndc--find 'm5_fx_call_subr (cdr nelisp-cc-fx-call-primitives--source)))
-             (run (eval (ndc--host (cons 'lambda (cddr f))) t))
-             (rc (funcall run 1000 (or cache nra--cache) nra--stk 3 argc nra--resw)))
+               (lambda (&rest a) (push a ran) (puthash 4096 5555 m) 0))
+              ((symbol-function 'm5_fx_subr_direct) (nra--src-fn 'm5_fx_subr_direct))
+              ((symbol-function 'm5_fx_subr_prim2) (nra--src-fn 'm5_fx_subr_prim2))
+              ((symbol-function 'm5_fx_subr_argv) (nra--src-fn 'm5_fx_subr_argv))
+              ((symbol-function 'm5_fx_call_subr_resolved) (nra--src-fn 'm5_fx_call_subr_resolved)))
+      (let ((rc (funcall (nra--src-fn 'm5_fx_call_subr_any)
+                         1000 (or cache nra--cache) (nra--argv argc) argc nra--resw)))
         (list rc (car ran))))))
+
+(defun nra--argv (argc) (+ nra--stk (* 8 (- 3 argc))))
 
 (ert-deftest nra-fx-call-subr-runs-the-descriptor-id ()
   (dolist (c '((1 1 1 1) (10 2 2 2) (-14 2 2 2) (-15 3 3 3) (-16 1 1 1) (3 1 1 1) (4 1 1 1)
                (5 2 2 2) (6 2 2 2) (7 2 2 2) (11 2 2 2)))
     (pcase-let ((`(,id ,mn ,mx ,argc) c))
       (let ((m (nra--subr-model id mn mx)))
-        (should (equal (nra--call-subr m argc) (list 0 (list id nra--stk 3 argc nra--resw 1000 0)))))
+        (should (equal (nra--call-subr m argc) (list 0 (list id (nra--argv argc) argc argc nra--resw 1000 0)))))
       ;; the symbol itself as the operand works too
       (let ((m (nra--subr-model id mn mx)))
-        (should (equal (nra--call-subr m argc nra--sym) (list 0 (list id nra--stk 3 argc nra--resw 1000 0))))))))
+        (should (equal (nra--call-subr m argc nra--sym) (list 0 (list id (nra--argv argc) argc argc nra--resw 1000 0))))))))
 
 (ert-deftest nra-fx-call-subr-declines ()
   (let ((cases

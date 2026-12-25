@@ -48,10 +48,20 @@
 (when emacs-server-client-polyfills--standalone-p
 
   ;; --- macros the filter path expands at run time -----------------------
-  (defmacro with-local-quit (&rest body)
-    `(progn ,@body))
-  (defmacro with-temp-message (_message &rest body)
-    `(progn ,@body))
+  ;; Only when GNU subr.el's definitions are absent: replacing them drops
+  ;; `with-local-quit's quit handling and `with-temp-message's message.
+  (unless (fboundp 'with-local-quit)
+    (defmacro with-local-quit (&rest body)
+      `(condition-case nil
+         (let ((inhibit-quit nil))
+           ,@body)
+       ;; GNU subr.el: request another quit; it is taken at once unless
+       ;; quitting is inhibited (the `quit-flag' watcher signals it).
+       (quit (setq quit-flag t)
+             (eval '(ignore nil) t)))))
+  (unless (fboundp 'with-temp-message)
+    (defmacro with-temp-message (_message &rest body)
+      `(progn ,@body)))
   (unless (fboundp 'when-let)
     (defmacro when-let (spec &rest body)
       "Minimal single-binding `when-let' (enough for vendor server.el)."
@@ -59,39 +69,42 @@
 	`(let ((,(car binding) ,(cadr binding)))
            (when ,(car binding)
              ,@body)))))
-  (defmacro setopt (sym val)
-    `(setq ,sym ,val))
+  (defmacro setopt (&rest pairs)
+    "Set VARIABLE/VALUE pairs through `custom-set', return the final VALUE."
+    (declare (debug setq))
+    (unless (= 0 (% (length pairs) 2))
+      (signal 'wrong-number-of-arguments (list 'setopt (length pairs))))
+    (let ((expr nil))
+      (while pairs
+        (unless (symbolp (car pairs))
+          (error "Attempting to set a non-symbol: %s" (car pairs)))
+        (setq expr (cons (list 'setopt--set (list 'quote (car pairs))
+                               (car (cdr pairs)))
+                         expr))
+        (setq pairs (cdr (cdr pairs))))
+      (if (cdr expr) (cons 'progn (nreverse expr)) (car expr))))
+  (unless (fboundp 'setopt--set)
+    (defun setopt--set (variable value)
+      (when (fboundp 'custom-load-symbol)
+        (custom-load-symbol variable))
+      ;; The type check needs the widget library; skip it until loaded.
+      (let ((type (get variable 'custom-type)))
+        (when (and type (fboundp 'widget-convert) (fboundp 'widget-apply))
+          (unless (widget-apply (widget-convert type) :match value)
+            (warn "Value does not match %S's type `%S': %S"
+                  variable type value))))
+      (put variable 'custom-check-value (list value))
+      (funcall (or (get variable 'custom-set) #'set-default) variable value)))
   (unless (fboundp 'cl-assert)
     (defmacro cl-assert (form &rest _args)
       `(progn ,form nil)))
 
   ;; --- tiny pure functions ---------------------------------------------
-  (unless (fboundp 'length>)
-    (defun length> (sequence n)
-      (> (length sequence) n)))
   ;; These GNU variables must remain dynamic in the standalone closures.
   (defvar noninteractive)
   (defvar executing-kbd-macro)
-  (defun called-interactively-p (&optional kind)
-    "Return non-nil when the calling command was invoked interactively.
-When KIND is `interactive', exclude batch mode and keyboard macros.
-Other KIND values include all interactive calls.  The command loop's
-dynamic flag approximates call-stack inspection."
-    (and (boundp 'emacs-command-loop--called-interactively)
-         emacs-command-loop--called-interactively
-         (or (not (eq kind 'interactive))
-             (not (or noninteractive
-                      (and (boundp 'executing-kbd-macro)
-                           executing-kbd-macro))))))
   (defun minibuffer-depth () 0)
-  (defun pp (object &optional _stream)
-    (prin1-to-string object))
-  (defun pp-to-string (object)
-    (prin1-to-string object))
-  (provide 'pp)
   (defun command-line-normalize-file-name (file) file)
-  (unless (fboundp 'substitute-key-definition)
-    (defun substitute-key-definition (&rest _ignored) nil))
   (defun format-network-address (address &optional omit-port)
     "Convert an IPv4, IPv6, local, or unknown-family ADDRESS to text.
 Return nil for an invalid address.  OMIT-PORT suppresses port formatting."
@@ -124,28 +137,20 @@ Return nil for an invalid address.  OMIT-PORT suppresses port formatting."
     (defun set-buffer-multibyte (_flag) nil))
   (defun getenv-internal (variable &optional env)
     "Find VARIABLE in ENV, or in `process-environment'.
-An explicit environment list returns t for a negative entry."
+An explicit nonempty environment list returns t for a negative entry."
     (unless (stringp variable)
       (signal 'wrong-type-argument (list 'stringp variable)))
-    (let ((entries (if (listp env) env process-environment))
-          (negative (listp env))
-          (size (length variable))
-          (found nil)
-          (value nil))
-      ;; A nil ENV, like any non-list ENV, selects the process environment.
-      (unless env
-        (setq entries process-environment negative nil))
-      (while (and (consp entries) (not found))
-        (let ((entry (car entries)))
-          (when (and (stringp entry) (>= (length entry) size)
-                     (equal variable (substring entry 0 size)))
-            (cond
-             ((= (length entry) size)
-              (setq found t value (and negative t)))
-             ((= (aref entry size) ?=)
-              (setq found t value (substring entry (1+ size)))))))
-        (setq entries (cdr entries)))
-      value))
+    (let* ((explicit (consp env))
+           (entry (nelisp--getenv-entry variable (if explicit env process-environment))))
+      (cond
+       (entry (if (= (string-bytes variable) (string-bytes entry))
+                  explicit
+                (nelisp--getenv-value variable entry)))
+       ((and (not explicit) (string= variable "DISPLAY"))
+        (let ((display (frame-parameter env 'display)))
+          (if (stringp display)
+              (substring-no-properties display)
+            (nelisp--getenv-in variable initial-environment)))))))
 
   ;; --- file ops over the raw syscall surface ----------------------------
   (unless (fboundp 'delete-file)
@@ -218,18 +223,7 @@ An explicit environment list returns t for a negative entry."
   (defun get-window-with-predicate (&rest _ignored) nil)
   (defun frame-first-window (&optional frame-or-window)
     "Return the topmost leftmost live window of FRAME-OR-WINDOW's frame."
-    (let* ((frame (cond
-                   ((null frame-or-window) (selected-frame))
-                   ((window-valid-p frame-or-window)
-                    (window-frame frame-or-window))
-                   ((frame-live-p frame-or-window) frame-or-window)
-                   (t (signal 'wrong-type-argument
-                              (list 'frame-live-p frame-or-window)))))
-           (root (emacs-frame-root-window frame)))
-      (unless root
-        ;; The initial frame adopts the window module's implicit tree.
-        (selected-window)
-        (setq root emacs-window--root))
+    (let ((root (frame-root-window frame-or-window)))
       (while (and root (not (window-live-p root)))
         (setq root (car (emacs-window-children root))))
       root))
@@ -383,7 +377,13 @@ are useful for shell/process-file, but their unprefixed process
 aliases do not understand the network process vectors used by
 server.el."
     (dolist (entry emacs-server-client-polyfills--network-functions)
-      (fset (car entry) (cdr entry))))
+      ;; A captured primitive does not know network vectors either.  When the
+      ;; event provider owns the name, its current wrapper already routes
+      ;; network vectors to their owner; restoring the primitive would make
+      ;; e.g. `process-filter' answer nil for server connections.
+      (unless (and (subrp (cdr entry))
+                   (get (car entry) 'emacs-process-events--event-owner))
+        (fset (car entry) (cdr entry)))))
 
   (defun nemacs-server-start ()
     "M14 standalone server bring-up.

@@ -64,22 +64,19 @@ effect."
     (ignore fn file arglist fileonly)
     nil))
 
-(unless (and (fboundp 'format-message)
-             (not (get 'format-message 'emacs-stub-bulk)))
-  (defun format-message (string &rest objects)
-    "Standalone polyfill for `format-message'.
-Routes through `format' and intentionally omits Emacs's text-quoting
-substitution."
-    (apply #'format string objects))
-  (put 'format-message 'emacs-stub-bulk nil))
-
 (when (fboundp 'nl-ffi-call)
   (unless (and (fboundp 'with-local-quit)
                (not (get 'with-local-quit 'emacs-stub-bulk)))
     (defmacro with-local-quit (&rest body)
       "Standalone polyfill: evaluate BODY with quits locally enabled."
       (declare (indent 0) (debug (body)))
-      (cons 'let (cons '((inhibit-quit nil)) body)))
+      `(condition-case nil
+         (let ((inhibit-quit nil))
+           ,@body)
+       ;; GNU subr.el: request another quit; it is taken at once unless
+       ;; quitting is inhibited (the `quit-flag' watcher signals it).
+       (quit (setq quit-flag t)
+             (eval '(ignore nil) t))))
     (put 'with-local-quit 'emacs-stub-bulk nil)))
 
 (when (fboundp 'nl-ffi-call)
@@ -146,50 +143,6 @@ nil mirrors real Emacs, where `interactive' is a no-op outside
 body form (pre-expansion), so command-ness is preserved."
     nil))
 
-(unless (fboundp 'interactive-form)
-  (defun emacs-eval--lambda-interactive-form (function)
-    "Return FUNCTION's leading `(interactive ...)' form, or nil."
-    (let ((body (cond
-                 ((and (consp function) (eq (car function) 'lambda))
-                  (cdr (cdr function)))
-                 ((and (consp function) (eq (car function) 'closure))
-                  (cdr (cdr (cdr function))))
-                 (t nil))))
-      (when (and body
-                 (stringp (car body)))
-        (setq body (cdr body)))
-      (and (consp (car body))
-           (eq (car (car body)) 'interactive)
-           (car body))))
-
-  (defun interactive-form (function)
-    "Return FUNCTION's interactive spec, or nil.
-This standalone polyfill first checks symbol metadata installed by
-macro fallbacks such as `define-minor-mode', then falls back to
-inspecting a literal lambda / closure body."
-    (cond
-     ((symbolp function)
-      (or (get function 'interactive-form)
-          (and (fboundp function)
-               (interactive-form (symbol-function function)))))
-     ((and (consp function)
-           (eq (car function) 'autoload))
-      (and (car (cdr (cdr (cdr function))))
-           (list 'interactive)))
-     (t
-      (emacs-eval--lambda-interactive-form function)))))
-
-(unless (fboundp 'commandp)
-  (defun commandp (function &optional _for-call-interactively)
-    "Return non-nil when FUNCTION is interactively callable."
-    (cond
-     ((symbolp function)
-      (and (fboundp function)
-           (or (interactive-form function)
-               (commandp (symbol-function function)))))
-     (t
-      (and (interactive-form function) t)))))
-
 (defun emacs-eval--autoload-thunk-p (object)
   "Return non-nil when OBJECT is this file's autoload thunk."
   (and (consp object)
@@ -219,69 +172,18 @@ inspecting a literal lambda / closure body."
       (put function 'emacs-eval--autoload-thunk-object nil))
     definition))
 
-(unless (fboundp 'autoload)
-  (defun autoload (function file &optional docstring interactive type)
-    "Lazy-load FUNCTION from FILE on first call (standalone autoload).
-
-When FUNCTION is not yet defined, install a thunk that `load's FILE — which
-is expected to redefine FUNCTION — on the first call, then invokes the real
-definition with the original arguments.  Functions that are already defined
-(the common case under eager module loading) are left untouched, so this is
-a no-op for them.  DOCSTRING/INTERACTIVE/TYPE are accepted for
-call-compatibility and otherwise ignored.
-
-This keeps startup bounded: vendor libraries can be declared with `autoload'
-and only paid for when a workflow actually calls them."
-    (when (symbolp function)
-      (put function 'autoload-file-name file)
-      (put function 'autoload-documentation docstring)
-      (put function 'autoload-interactive interactive)
-      (put function 'autoload-type type))
-    (when (and (symbolp function) (not (fboundp function)))
-      (let ((emacs-eval--autoload-thunk t)
-            (emacs-eval--autoload-function function)
-            (emacs-eval--autoload-file file)
-            thunk)
-        (setq thunk
-              (lambda (&rest args)
-                (emacs-eval--autoload-load function file)
-                (apply function args)))
-        (put function 'emacs-eval--autoload-thunk-object thunk)
-        (fset function thunk)))
-    function))
-
 (unless (fboundp 'autoloadp)
   (defun autoloadp (object)
     "Return non-nil when OBJECT is an autoload object."
     (or (and (consp object) (eq (car object) 'autoload))
         (emacs-eval--autoload-thunk-p object))))
 
-(unless (fboundp 'autoload-do-load)
-  (defun autoload-do-load (autoload &optional name _macro-only)
-    "Load AUTOLOAD and return the loaded function definition."
-    (cond
-     ((and name (symbolp name) (get name 'autoload-file-name))
-      (emacs-eval--autoload-load name (get name 'autoload-file-name)))
-     ((and (consp autoload) (eq (car autoload) 'autoload))
-      (load (cadr autoload))
-      (and name (symbolp name) (symbol-function name)))
-     ((emacs-eval--autoload-thunk-p autoload)
-      (let ((fn (emacs-eval--autoload-thunk-prop
-                 autoload 'emacs-eval--autoload-function))
-            (file (emacs-eval--autoload-thunk-prop
-                   autoload 'emacs-eval--autoload-file)))
-        (when (and fn file)
-          (emacs-eval--autoload-load fn file))))
-     (t autoload))))
-
 (defun nelisp--defalias-late (symbol definition &optional docstring)
   "Install SYMBOL as a late-bound alias for DEFINITION."
   (ignore docstring)
-  (if (and (symbolp definition)
-           (not (fboundp definition)))
-      (eval (list 'defun symbol '(&rest args)
-                  (list 'apply (list 'quote definition) 'args)))
-    (fset symbol definition))
+  (fset symbol definition)
+  (when (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
+    (nelisp--lh-fun symbol))
   symbol)
 
 ;; Public entry point for the load-time rewriter in `emacs-load.el'.
@@ -332,17 +234,6 @@ Public name for `nelisp--defalias-late'.")
 ;; `internal-make-var-non-special' is an Emacs C-core helper used by a
 ;; few dump/bootstrap files to mark variables as lexically bindable.
 ;; The standalone declaration registry is shared with the evaluator.
-(unless (fboundp 'internal-make-var-non-special)
-  (defun internal-make-var-non-special (symbol)
-    "Make SYMBOL lexically bindable by clearing its special declaration.
-Return nil without changing SYMBOL's value or properties."
-    (unless (symbolp symbol)
-      (signal 'wrong-type-argument (list 'symbolp symbol)))
-    (when (boundp 'nelisp--special-variables)
-      (remhash symbol nelisp--special-variables))
-    (when (fboundp 'nelisp--env-globals-op)
-      (nelisp--env-globals-op 'variable-make-non-special symbol))
-    nil))
 
 ;; `defsubst' — Emacs special form for an inline-hinted function.  The
 ;; inlining is a byte compiler optimisation; semantically identical to
@@ -357,12 +248,19 @@ Return nil without changing SYMBOL's value or properties."
 ;; `macroexpand-all' forcing nested `eval-when-compile' forms while
 ;; compile-time variables are temporarily bound, so the standalone path
 ;; returns a quoted constant like host Emacs's macroexpansion does.
+(defvar emacs-eval--standalone-compile-time-only-features '(gnus-sum speedbar)
+  "Features skipped when required only through `eval-when-compile'.
+Org source loads `gnus-sum' this way; pulling the full Gnus summary stack
+into standalone NeLisp during interpreted source load is not required for
+Org runtime behavior and exceeds the raw loader budget.  GNU info.el loads
+`speedbar' this way only for a macro its speedbar support uses; GNU loads
+the compiled info.elc, which never loads speedbar.")
+
 (defun emacs-eval--skip-standalone-compile-time-require-p (body)
-  "Return non-nil when BODY is a compile-time-only require to skip.
-Org source loads `gnus-sum' only through `eval-when-compile'.  Pulling the
-full Gnus summary stack into standalone NeLisp during interpreted source load
-is not required for Org runtime behavior and currently exceeds the raw loader
-budget, so keep the macroexpansion result while avoiding the require."
+  "Return the feature when BODY is a compile-time-only require to skip.
+See `emacs-eval--standalone-compile-time-only-features'.  The
+macroexpansion result (the quoted feature, as `require' returns) is kept
+while the require itself is avoided."
   (and (consp body)
        (null (cdr body))
        (consp (car body))
@@ -370,21 +268,24 @@ budget, so keep the macroexpansion result while avoiding the require."
        (consp (cdr (car body)))
        (consp (car (cdr (car body))))
        (eq (car (car (cdr (car body)))) 'quote)
-       (eq (car (cdr (car (cdr (car body))))) 'gnus-sum)))
+       (car (memq (car (cdr (car (cdr (car body)))))
+                  emacs-eval--standalone-compile-time-only-features))))
 
 (when (or (fboundp 'nl-write-file)
           (not (boundp 'emacs-version))
           (not (stringp emacs-version)))
   (defmacro eval-when-compile (&rest body)
-    (if (emacs-eval--skip-standalone-compile-time-require-p body)
-        (list 'quote 'gnus-sum)
-      (list 'quote (eval (cons 'progn body) t)))))
+    (let ((skipped (emacs-eval--skip-standalone-compile-time-require-p body)))
+      (if skipped
+          (list 'quote skipped)
+        (list 'quote (eval (cons 'progn body) t))))))
 
 (unless (fboundp 'eval-when-compile)
   (defmacro eval-when-compile (&rest body)
-    (if (emacs-eval--skip-standalone-compile-time-require-p body)
-        (list 'quote 'gnus-sum)
-      (list 'quote (eval (cons 'progn body) t)))))
+    (let ((skipped (emacs-eval--skip-standalone-compile-time-require-p body)))
+      (if skipped
+          (list 'quote skipped)
+        (list 'quote (eval (cons 'progn body) t))))))
 
 (unless (fboundp 'eval-and-compile)
   (defmacro eval-and-compile (&rest body) (cons 'progn body)))

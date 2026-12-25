@@ -155,6 +155,9 @@ the one call that caused them."
   ;; "hiding a failure": a differential over these compares noise.
   '(;; time, environment, randomness
     current-time float-time current-time-string format-time-string random
+    ;; `(decode-time nil)' is the current second; the two processes can
+    ;; straddle a tick (CI job 159669841581).
+    decode-time
     getenv setenv emacs-version emacs-pid system-name user-login-name
     ;; Answers how the HOST Emacs was built (native compilation), not a
     ;; function of its arguments: a native-comp host and a CI host without
@@ -339,6 +342,8 @@ smaller host shows up as oracle gaps and not as divergences."
     (cond ((and hide (not (string-empty-p hide))
                 (string-match-p hide (symbol-name sym)))
            'gap)
+          ;; The table lists variables too; the host has those, there is only no call to compare.
+          ((and (not (fboundp sym)) (boundp sym)) 'not-callable)
           ((not (fboundp sym)) 'gap)
           ((or (macrop sym) (special-form-p sym)) 'not-callable)
           (t 'ok))))
@@ -756,7 +761,7 @@ ended up slower than the search that produced the case."
             "# new nor stale.\n")
     (dolist (n names) (insert (symbol-name n) "\n"))))
 
-(defconst nelisp-parity-fuzz--max-oracle-gaps 800
+(defconst nelisp-parity-fuzz--max-oracle-gaps 300
   "Ceiling on names the host Emacs lacks.
 Oracle gaps are a property of the host build (tree-sitter, sqlite, GUI
 toolkits), so listing them would reintroduce host dependence; they are

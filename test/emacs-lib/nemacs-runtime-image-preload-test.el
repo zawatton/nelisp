@@ -19,47 +19,10 @@
   nemacs-test-paths-repo-root)
 
 (defconst nemacs-runtime-image-preload-test--direct-install-functions
-  '(buffer-file-name
-    set-visited-file-name
-    find-file
-    find-file-noselect
-    find-file-read-only
-    find-alternate-file
-    find-file-other-window
-    find-file-other-frame
-    save-buffer
-    save-some-buffers
-    write-file
-    insert-file
-    list-directory
-    dired
-    dired-mode
-    dired-find-file
-    dired-next-line
-    dired-previous-line
-    dired-up-directory
-    help-mode
-    help-go-back
-    help-go-forward
-    describe-function
-    describe-variable
-    describe-symbol
-    describe-key
-    emacs-lisp-mode
-    lisp-mode
-    eval-defun
-    indent-sexp
-    ielm
-    ielm-send-input
-    isearch-forward
-    isearch-backward
-    isearch-forward-regexp
+  '(describe-key
     completing-read
     minibuffer-complete
     minibuffer-complete-and-exit
-    project-current
-    project-find-file
-    project-switch-project
     emacs-process--fallback-process-p
     emacs-process--native-process-p
     emacs-process--process-object-p
@@ -189,9 +152,6 @@
     tab-line-tabs-window-buffers
     tab-line-tabs-fixed-window-buffers
     tab-line-tab-name-buffer
-    open-line
-    quoted-insert
-    indent-for-tab-command
     thread-first
     thread-last
     hash-table-empty-p
@@ -230,36 +190,6 @@
     map-into
     map-put!
     map-insert
-    forward-sexp
-    backward-sexp
-    mark-sexp
-    forward-list
-    backward-list
-    down-list
-    up-list
-    backward-up-list
-    kill-sexp
-    backward-kill-sexp
-    buffer-end
-    forward-sexp-default-function
-    beginning-of-defun
-    beginning-of-defun-raw
-    beginning-of-defun-comments
-    end-of-defun
-    mark
-    set-mark
-    push-mark
-    mark-defun
-    narrow-to-defun
-    insert-pair
-    insert-parentheses
-    delete-pair
-    kill-backward-up-list
-    raise-sexp
-    move-past-close-and-reindent
-    check-parens
-    field-complete
-    lisp-complete-symbol
     describe-buffer-case-table
     case-table-get-table
     get-upcase-table
@@ -283,29 +213,6 @@
     set-standard-case-table
     standard-syntax-table
     modify-syntax-entry
-    cdl-get-file
-    cdl-put-region
-    range-normalize
-    range-denormalize
-    range-difference
-    range-intersection
-    range-compress-list
-    range-uncompress
-    range-add-list
-    range-remove
-    range-member-p
-    range-list-intersection
-    range-list-difference
-    range-length
-    range-concat
-    range-map
-    regi-pos
-    regi-mapcar
-    regi-interpret
-    decode-hex-string
-    encode-hex-string
-    map-y-or-n-p
-    read-answer
     iso-transl-define-keys
     iso-transl-set-language
     x-decompose-font-name
@@ -321,29 +228,7 @@
   "Public command surface installed directly into vendor-core images.")
 
 (defconst nemacs-runtime-image-preload-test--direct-install-variables
-  '(ctl-x-map
-    ctl-x-4-map
-    ctl-x-5-map
-    files--current-file-name
-    files--buffer-file-names
-    files--buffer-string
-    files--buffer-strings
-    files--point
-    files--buffer-points
-    files--buffer-modified-p
-    files--buffer-modified-flags
-    max-mini-window-lines
-    indent-line-function
-    defun-prompt-regexp
-    parens-require-spaces
-    forward-sexp-function
-    beginning-of-defun-function
-    end-of-defun-function
-    end-of-defun-moves-to-eol
-    narrow-to-defun-include-comments
-    insert-pair-alist
-    delete-pair-blink-delay
-    emacs-process--fallback-tag
+  '(emacs-process--fallback-tag
     emacs-process--fallback-processes
     emacs-process--fallback-next-pid
     emacs-process--native-process-metadata
@@ -353,18 +238,12 @@
     emacs-process-shell-command-switch
     emacs-process-call-process-region-input-file
     emacs-process-shell-command-on-region-output-file
-    lisp--mark
     mark-active
     nelisp-casetab--standard
     nelisp-casetab--current
     case-table--standard-syntax-table
-    read-answer-short
-    read-answer-map--memoize
     charprop--registry
     char-script-table
-    emoji--labels
-    emoji--names
-    emoji--derived
     key-translation-map
     iso-transl-ctl-x-8-map
     iso-transl-char-map
@@ -373,15 +252,11 @@
     script-representative-chars
     fontset-alias-alist
     standard-fontset-spec
-    idna-mapping-table
     skkdic-okurigana-table
     skkdic-okuri-ari
     skkdic-okuri-nasi
     skkdic-prefix
     skkdic-postfix
-    curline
-    curframe
-    curentry
     shell-file-name
     shell-command-switch
     emacs-process-shell-file-name
@@ -400,20 +275,17 @@
   "Global variables installed directly into vendor-core images.")
 
 (defconst nemacs-runtime-image-preload-test--direct-install-features
-  '(files simple dired help-mode help-fns lisp-mode ielm isearch
-          minibuffer project subr-x seq map lisp case-table cdl range regi
+  '(files simple dired help-fns ielm
+          minibuffer project subr-x seq map lisp case-table
           emacs-process emacs-process-builtins
           frame emacs-frame-builtins tab-bar tab-line
-          hex-util map-ynp charprop charscript emoji-labels iso-transl
-          cp51932 eucjp-ms fontset idna-mapping ja-dic-utl)
+          charprop charscript iso-transl
+          cp51932 eucjp-ms fontset ja-dic-utl)
   "Features installed directly into vendor-core images.")
 
 (defconst nemacs-runtime-image-preload-test--translation-symbols
   '(cp51932-decode cp51932-encode eucjp-ms-decode eucjp-ms-encode)
   "Translation-table symbols installed directly into vendor-core images.")
-
-(defvar nemacs-runtime-image-preload-test--seen nil
-  "Dynamic scratch list used by direct runtime-image facade tests.")
 
 (defmacro nemacs-runtime-image-preload-test--with-emacs-symbol (&rest body)
   "Run BODY with `emacs-symbol' provided, as in a baked base image.
@@ -489,40 +361,24 @@ The preload installers only `require' it when it is not yet a feature."
                  nemacs-runtime-image-preload-vendor-core-extension
                  nemacs-runtime-image-preload--install-file-command
                  nemacs-runtime-image-preload--function-cell-live-p
-                 nemacs-runtime-image-preload--install-files-core
-                 nemacs-runtime-image-preload--install-dired-command
-                 nemacs-runtime-image-preload--install-dired-core
                  nemacs-runtime-image-preload--install-help-command
                  nemacs-runtime-image-preload--install-help-core
                  nemacs-runtime-image-preload--install-module-command
-                 nemacs-runtime-image-preload--install-elisp-core
                  nemacs-runtime-image-preload--install-ielm-core
-                 nemacs-runtime-image-preload--install-isearch-core
                  nemacs-runtime-image-preload--install-minibuffer-core
-                 nemacs-runtime-image-preload--install-project-core
                  nemacs-runtime-image-preload--install-process-core
                  nemacs-runtime-image-preload--install-frame-core
                  nemacs-runtime-image-preload--install-tab-core
                  nemacs-runtime-image-preload--force-install-frame-tab-core
-                 nemacs-runtime-image-preload--install-simple-core
                  nemacs-runtime-image-preload--install-subr-x-core
                  nemacs-runtime-image-preload--install-seq-core
                  nemacs-runtime-image-preload--install-map-core
-                 nemacs-runtime-image-preload--install-lisp-core
                  nemacs-runtime-image-preload--install-case-table-core
-                 nemacs-runtime-image-preload--install-cdl-core
-                 nemacs-runtime-image-preload--install-range-core
-                 nemacs-runtime-image-preload--install-regi-core
                  nemacs-runtime-image-preload--install-support-core
-                 nemacs-runtime-image-preload--install-hex-util-core
-                 nemacs-runtime-image-preload--install-map-ynp-core
                  nemacs-runtime-image-preload--install-charprop-core
                  nemacs-runtime-image-preload--install-charscript-core
-                 nemacs-runtime-image-preload--install-emoji-labels-core
                  nemacs-runtime-image-preload--install-iso-transl-core
                  nemacs-runtime-image-preload--install-translation-table-core
-                 nemacs-runtime-image-preload--install-fontset-core
-                 nemacs-runtime-image-preload--install-idna-mapping-core
                  nemacs-runtime-image-preload--install-ja-dic-utl-core
                  nemacs-runtime-image-preload--install-utility-i18n-core))
     (should (fboundp sym))))
@@ -675,62 +531,46 @@ The preload installers only `require' it when it is not yet a feature."
 
 (ert-deftest nemacs-runtime-image-preload-test/direct-install-creates-daily-core-surface ()
   (nemacs-runtime-image-preload-test--with-clean-direct-install
-    (should-not (featurep 'files))
-    (should-not (featurep 'simple))
     (should-not (featurep 'dired))
-    (should-not (featurep 'help-mode))
     (should-not (featurep 'help-fns))
-    (should-not (featurep 'lisp-mode))
     (should-not (featurep 'ielm))
-    (should-not (featurep 'isearch))
     (should-not (featurep 'minibuffer))
-    (should-not (featurep 'project))
     (should-not (featurep 'emacs-process))
     (should-not (featurep 'emacs-process-builtins))
     (should-not (featurep 'frame))
     (should-not (featurep 'emacs-frame-builtins))
     (should-not (featurep 'tab-bar))
     (should-not (featurep 'tab-line))
-    (should (nemacs-runtime-image-preload--install-files-core))
-    (should (nemacs-runtime-image-preload--install-simple-core))
-    (should (nemacs-runtime-image-preload--install-dired-core))
     (should (nemacs-runtime-image-preload--install-help-core))
-    (should (nemacs-runtime-image-preload--install-elisp-core))
     (should (nemacs-runtime-image-preload--install-ielm-core))
-    (should (nemacs-runtime-image-preload--install-isearch-core))
     (should (nemacs-runtime-image-preload--install-minibuffer-core))
-    (should (nemacs-runtime-image-preload--install-project-core))
     (should (nemacs-runtime-image-preload--install-process-core))
     (should (nemacs-runtime-image-preload--install-frame-core))
     (should (nemacs-runtime-image-preload--install-tab-core))
     (should (nemacs-runtime-image-preload--install-support-core))
     (should (nemacs-runtime-image-preload--install-utility-i18n-core))
-    (should (featurep 'files))
-    (should (featurep 'simple))
-    (should (featurep 'dired))
-    (should (featurep 'help-mode))
-    (should (featurep 'help-fns))
-    (should (featurep 'lisp-mode))
-    (should (featurep 'ielm))
-    (should (featurep 'isearch))
+    ;; The dired installer is a no-op now: genuine GNU dired.el comes from
+    ;; the bootstrap bundle, not from a preload facade.
+    (should-not (featurep 'dired))
+    ;; help-fns is GNU help-fns.el, autoloaded; the installer no longer
+    ;; provides the feature.
+    (should-not (featurep 'help-fns))
+    (should (fboundp 'describe-key))
+    ;; GNU ielm.el is autoloaded; the installer no longer provides it.
+    (should-not (featurep 'ielm))
     (should (featurep 'minibuffer))
-    (should (featurep 'project))
     (should (featurep 'emacs-process))
     (should (featurep 'emacs-process-builtins))
     (should (featurep 'frame))
     (should (featurep 'emacs-frame-builtins))
     (should (featurep 'tab-bar))
     (should (featurep 'tab-line))
-    (dolist (feature '(subr-x seq map lisp case-table cdl range regi))
+    (dolist (feature '(subr-x seq map case-table))
       (should (featurep feature)))
-    (dolist (feature '(hex-util map-ynp charprop charscript emoji-labels
-                                iso-transl cp51932 eucjp-ms fontset
-                                idna-mapping ja-dic-utl))
+    (dolist (feature '(charprop charscript iso-transl cp51932 eucjp-ms
+                                fontset ja-dic-utl))
       (should (featurep feature)))
     (dolist (symbol nemacs-runtime-image-preload-test--direct-install-functions)
-      (should (fboundp symbol)))
-    (dolist (symbol '(dired dired-mode dired-find-file dired-next-line
-                            dired-previous-line dired-up-directory))
       (should (fboundp symbol)))
     (dolist (symbol nemacs-runtime-image-preload-test--direct-install-variables)
       (should (boundp symbol)))
@@ -742,17 +582,11 @@ The preload installers only `require' it when it is not yet a feature."
     (should (eq (lookup-key ctl-x-map "i") 'insert-file))
     (should (eq (lookup-key ctl-x-4-map "f") 'find-file-other-window))
     (should (eq (lookup-key ctl-x-5-map "f") 'find-file-other-frame))
-    (should (equal (encode-hex-string "AZ") "415a"))
-    (should (equal (decode-hex-string "415a") "AZ"))
-    (should (hash-table-p emoji--names))
-    (should (hash-table-p emoji--derived))
     (should (keymapp iso-transl-ctl-x-8-map))
     (should (get 'cp51932-decode 'translation-table))
     (should (get 'cp51932-encode 'translation-table))
     (should (get 'eucjp-ms-decode 'translation-table))
     (should (get 'eucjp-ms-encode 'translation-table))
-    (should (and (vectorp idna-mapping-table)
-                 (> (length idna-mapping-table) #x10ffff)))
     (let ((table (make-char-table 'case-table)))
       (should (char-table-p table))
       (should (= (char-table-range table ?A) ?A))
@@ -783,85 +617,26 @@ The preload installers only `require' it when it is not yet a feature."
     (with-temp-buffer
       (insert "alpha")
       (goto-char (point-min))
-      (insert-pair)
-      (should (equal (buffer-string) "()alpha"))
+      ;; GNU lisp.el: `parens-require-spaces' adds the space before "alpha".
+      (let ((last-command-event ?\()) (insert-pair))
+      (should (equal (buffer-string) "() alpha"))
       (should (= (point) 2))
       (goto-char (point-min))
       (delete-pair)
-      (should (equal (buffer-string) "alpha")))
+      (should (equal (buffer-string) " alpha")))
     (with-temp-buffer
       (insert "(ok) )")
-      (should-error (check-parens) :type 'scan-error))
+      (should-error (check-parens) :type 'user-error))
     (with-temp-buffer
       (insert "'foo bar")
       (goto-char (point-min))
       (mark-sexp)
       (should (= (mark t) 5))
       (should mark-active))
-    (should (equal (range-compress-list '(1 2 2 3 7 9 10))
-                   '((1 . 3) 7 (9 . 10))))
-    (should (equal (range-uncompress '((1 . 3) 7 (9 . 10)))
-                   '(1 2 3 7 9 10)))
-    (should (equal (range-difference '((1 . 6) 10) '((3 . 4) 10))
-                   '((1 . 2) (5 . 6))))
-    (should (equal (range-intersection '((1 . 5) 8) '((3 . 7)))
-                   '(3 . 5)))
-    (should (= (range-length '((1 . 3) 5 (7 . 9))) 7))
-    (should (equal (regi-mapcar '("^a" "^b")
-                                '(push curline
-                                       nemacs-runtime-image-preload-test--seen)
-                                t nil)
-                   '(("^a" (push curline
-                                  nemacs-runtime-image-preload-test--seen)
-                      t)
-                     ("^b" (push curline
-                                  nemacs-runtime-image-preload-test--seen)
-                      t))))
-    (let ((nemacs-runtime-image-preload-test--seen nil))
-      (with-temp-buffer
-        (insert "foo\nbar\nfood\n")
-        (regi-interpret
-         '(("^foo" (push curline
-                         nemacs-runtime-image-preload-test--seen)))
-         (point-min) (point-max))
-        (should (equal (nreverse nemacs-runtime-image-preload-test--seen)
-                       '("foo" "food")))))
-    (should (equal (symbol-function 'find-file)
-                   '(lambda (&rest args)
-                      (require 'files-standalone-buffer)
-                      (apply 'files-standalone-find-file args))))
-    (should (equal (symbol-function 'buffer-file-name)
-                   '(lambda (&rest args)
-                      (require 'files-standalone-buffer)
-                      (apply 'files--buffer-file-name args))))
-    (should (equal (symbol-function 'set-visited-file-name)
-                   '(lambda (&rest args)
-                      (require 'files-standalone-buffer)
-                      (apply 'files--set-visited-file-name args))))
-    (should (equal (symbol-function 'dired)
-                   '(lambda (&rest args)
-                      (require 'emacs-dired-min)
-                      (apply 'dired args))))
-    (should (equal (symbol-function 'describe-function)
+    (should (equal (symbol-function 'describe-key)
                    '(lambda (&rest args)
                       (require 'emacs-help)
-                      (apply 'describe-function args))))
-    (should (equal (symbol-function 'emacs-lisp-mode)
-                   '(lambda (&rest args)
-                      (require 'lisp-mode)
-                      (apply 'emacs-mode-emacs-lisp-mode args))))
-    (should (equal (symbol-function 'ielm-send-input)
-                   '(lambda (&rest args)
-                      (require 'emacs-ielm)
-                      (apply 'ielm-input-handler args))))
-    (should (equal (symbol-function 'isearch-forward-regexp)
-                   '(lambda (&optional no-recursive-edit)
-                      (require 'emacs-isearch)
-                      (isearch-forward t no-recursive-edit))))
-    (should (equal (symbol-function 'project-current)
-                   '(lambda (&rest args)
-                      (require 'emacs-project)
-                      (apply 'project-current args))))))
+                      (apply 'describe-key args))))))
 
 (ert-deftest nemacs-runtime-image-preload-test/frame-and-tab-core-surface ()
   "Runtime frame/tab core should provide usable daily-driver state."
@@ -1106,226 +881,22 @@ The preload installers only `require' it when it is not yet a feature."
         (when (and buffer (buffer-live-p buffer))
           (kill-buffer buffer))))))
 
-(ert-deftest nemacs-runtime-image-preload-test/vendor-core-extension-satisfies-all-smoke-candidates ()
-  "The runtime-image vendor-core extension must cover every smoke lane directly."
-
-  (nemacs-runtime-image-preload-test--with-emacs-symbol  (nemacs-runtime-image-preload-test--with-clean-direct-install
-    ;; The harness's own Layer 2 priming `require's app packages such as
-    ;; `emacs-init'; this test only checks what the extension itself provides.
-    (let ((vendor-core-smoke--layer2-ready t)
-          (vendor-core-smoke-modules nil)
-          (vendor-core-smoke-module-spec nil)
-          (vendor-core-smoke-default-limit 0)
-          (vendor-core-smoke-strict t))
-      (cl-letf (((symbol-function 'require)
-                 (lambda (feature &optional _filename _noerror)
-                   (unless (featurep feature)
-                     (error "runtime preload did not provide %S" feature))
-                   feature)))
-        (should (nemacs-runtime-image-preload-vendor-core-extension))
-        (should (equal (mapcar #'car (vendor-core-smoke-batch))
-                       (mapcar #'car vendor-core-smoke-candidates))))))))
-
-(ert-deftest nemacs-runtime-image-preload-test/vendor-core-extension-supports-real-file-edit-flow ()
-  "Exercise direct preload against an actual read/edit/write path."
-  (let* ((source-functions '(files--buffer-file-name
-                             files--buffer-key
-                             files--buffer-file-cell
-                             files--buffer-state-cell
-                             files--buffer-live-or-unknown-p
-                             files--live-buffer-cells
-                             files--prune-dead-buffer-state
-                             files--set-buffer-state-cell
-                             files--buffer-string-value
-                             files--set-buffer-string-value
-                             files--buffer-point-value
-                             files--set-buffer-point-value
-                             files--buffer-modified-value
-                             files--set-buffer-modified-value
-                             files--set-buffer-file-name
-                             files--set-visited-file-name
-                             files--file-name-equal-p
-                             files--visited-buffer-for-file
-                             files--file-buffer-name
-                             files--create-buffer-for-file
-                             files--expand-file-name
-                             files--buffer-for-file
-                             files--read-file-text
-                             files--region-text
-                             files--write-file-text
-                             files--concat-strings
-                             files--current-buffer-if-available
-                             files--set-buffer-if-available
-                             files--file-readable-or-unknown-p
-                             files--insert-file-if-readable
-                             files--load-file-into-buffer
-                             files-standalone-find-file
-                             files-standalone-find-file-noselect
-                             files-standalone-find-file-read-only
-                             files-standalone-find-alternate-file
-                             files-standalone-save-buffer
-                             files--save-current-buffer-if-needed
-                             files--buffer-modified-for-save-p
-                             files--save-buffer-entry-if-needed
-                             files--save-buffer-entries-if-needed
-                             files-standalone-write-file
-                             files-standalone-save-some-buffers
-                             files-standalone-insert-file
-                             files-standalone-list-directory))
-         (source-variables '(files--buffer-string
-                             files--buffer-strings
-                             files--point
-                             files--buffer-points
-                             files--buffer-modified-p
-                             files--buffer-modified-flags
-                             files--current-file-name
-                             files--buffer-file-names
-                             files--standalone-runtime-p
-                             files--native-write-region
-                             files--native-insert-file-contents
-                             files--native-buffer-string))
-         (function-cells
-          (mapcar (lambda (symbol)
-                    (cons symbol
-                          (and (fboundp symbol)
-                               (symbol-function symbol))))
-                  source-functions))
-         (value-cells
-          (mapcar (lambda (symbol)
-                    (cons symbol
-                          (and (boundp symbol)
-                               (list (symbol-value symbol)))))
-                  source-variables))
-         (original-features features)
-         (input-file (make-temp-file "nemacs-runtime-edit-in-" nil ".el"))
-         (second-file (make-temp-file "nemacs-runtime-edit-second-" nil ".el"))
-         (output-file (make-temp-file "nemacs-runtime-edit-out-" nil ".el"))
-         visited-buffer
-         second-buffer)
-    (unwind-protect
-        (progn
-          (with-temp-file input-file
-            (insert "(alpha beta)"))
-          (with-temp-file second-file
-            (insert "(gamma)"))
-          (delete-file output-file)
-          (nemacs-runtime-image-preload-test--with-clean-direct-install
-            (setq features (remove 'files-standalone-buffer features))
-            (should (nemacs-runtime-image-preload-vendor-core-extension))
-            (setq visited-buffer (find-file input-file))
-            (should (bufferp visited-buffer))
-            (should (eq (current-buffer) visited-buffer))
-            (should (equal (buffer-string) "(alpha beta)"))
-            (goto-char (point-min))
-            (forward-sexp)
-            (should (= (point) (point-max)))
-            (goto-char (point-min))
-            (open-line 1)
-            (insert-pair)
-            (should (equal (buffer-string) "()\n(alpha beta)"))
-            (should (equal (save-buffer) input-file))
-            (with-temp-buffer
-              (insert-file-contents input-file)
-              (should (equal (buffer-string) "()\n(alpha beta)")))
-            (should (equal (write-file output-file) output-file))
-            (with-temp-buffer
-              (insert-file-contents output-file)
-              (should (equal (buffer-string) "()\n(alpha beta)")))
-            (setq second-buffer (find-file second-file))
-            (should (eq (current-buffer) second-buffer))
-            (goto-char (point-max))
-            (insert " delta")
-            (should (save-some-buffers))
-            (should (eq (current-buffer) second-buffer))
-            (with-temp-buffer
-              (insert-file-contents second-file)
-              (should (equal (buffer-string) "(gamma) delta")))))
-      (when (and visited-buffer (buffer-live-p visited-buffer))
-        (kill-buffer visited-buffer))
-      (when (and second-buffer (buffer-live-p second-buffer))
-        (kill-buffer second-buffer))
-      (dolist (file (list input-file second-file output-file))
-        (when (file-exists-p file)
-          (delete-file file)))
-      (setq features original-features)
-      (dolist (cell function-cells)
-        (if (cdr cell)
-            (let ((native-comp-enable-subr-trampolines nil))
-              (fset (car cell) (cdr cell)))
-          (fmakunbound (car cell))))
-      (dolist (cell value-cells)
-        (if (cdr cell)
-            (set (car cell) (cadr cell))
-          (makunbound (car cell)))))))
-
-(ert-deftest nemacs-runtime-image-preload-test/vendor-core-extension-supports-daily-edit-flow ()
-  "Exercise a small edit/save/help/project flow after direct preload."
-  (let ((cleanup-targets '(files-standalone-find-file
-                           files-standalone-save-buffer)))
-    (unwind-protect
-        (nemacs-runtime-image-preload-test--with-clean-direct-install
-          (let (calls saved-text)
-            (cl-letf (((symbol-function 'require)
-                       (lambda (feature &optional _filename _noerror)
-                         (push (list 'require feature) calls)
-                         (pcase feature
-                           ('files-standalone-buffer
-                            (fset 'files-standalone-find-file
-                                  (lambda (filename)
-                                    (push (list 'find-file filename) calls)
-                                    'visited-buffer))
-                            (fset 'files-standalone-save-buffer
-                                  (lambda ()
-                                    (setq saved-text (buffer-string))
-                                    (push '(save-buffer) calls)
-                                    'saved-buffer))
-                            (provide feature))
-                           ('emacs-help
-                            (fset 'describe-function
-                                  (lambda (symbol &optional _buffer-name)
-                                    (push (list 'describe-function symbol)
-                                          calls)
-                                    (list 'help symbol)))
-                            (provide feature))
-                           ('emacs-project
-                            (fset 'project-current
-                                  (lambda (&rest _args)
-                                    (push '(project-current) calls)
-                                    '(project-vc "/tmp/runtime-project/")))
-                            (provide feature))
-                           (_
-                            (provide feature)))
-                         feature)))
-              (should (nemacs-runtime-image-preload-vendor-core-extension))
-              (with-temp-buffer
-                (insert "(alpha beta)")
-                (goto-char (point-min))
-                (should (eq (find-file "note.el") 'visited-buffer))
-                (forward-sexp)
-                (should (= (point) (point-max)))
-                (goto-char (point-min))
-                (open-line 1)
-                (insert-pair)
-                (should (equal (buffer-string) "()\n(alpha beta)"))
-                (should (eq (save-buffer) 'saved-buffer))
-                (should (equal saved-text "()\n(alpha beta)")))
-              (should (equal (describe-function 'find-file)
-                             '(help find-file)))
-              (should (equal (project-current)
-                             '(project-vc "/tmp/runtime-project/")))
-              (dolist (feature '(files-standalone-buffer
-                                  emacs-help
-                                  emacs-project))
-                (should (member (list 'require feature) calls)))
-              (should (member '(find-file "note.el") calls))
-              (should (member '(save-buffer) calls))
-              (should (member '(describe-function find-file) calls))
-              (should (member '(project-current) calls)))))
-      (dolist (symbol cleanup-targets)
-        (when (fboundp symbol)
-          (fmakunbound symbol)))
-      (dolist (feature '(files-standalone-buffer emacs-help emacs-project))
-        (setq features (remove feature features))))))
+(ert-deftest nemacs-runtime-image-preload-test/vendor-core-extension-satisfies-facade-smoke-candidates ()
+  (nemacs-runtime-image-preload-test--with-emacs-symbol
+    (nemacs-runtime-image-preload-test--with-clean-direct-install
+      (let* ((facades '(subr-x seq map case-table minibuffer frame tab-line
+                        charprop charscript iso-transl cp51932 eucjp-ms ja-dic-utl))
+             (vendor-core-smoke--layer2-ready t)
+             (vendor-core-smoke-modules
+              (mapcar #'vendor-core-smoke--candidate-entry facades))
+             (vendor-core-smoke-strict t))
+        (cl-letf (((symbol-function 'require)
+                   (lambda (feature &optional _filename _noerror)
+                     (unless (featurep feature)
+                       (error "runtime preload did not provide %S" feature))
+                     feature)))
+          (should (nemacs-runtime-image-preload-vendor-core-extension))
+          (should (equal (mapcar #'car (vendor-core-smoke-batch)) facades)))))))
 
 (ert-deftest nemacs-runtime-image-preload-test/preload-vendor-core-base-before-extension ()
   (let ((calls nil))
@@ -1462,6 +1033,70 @@ The preload installers only `require' it when it is not yet a feature."
     (should-not (search-forward
                  "standalone-reader does not provide eval FORM yet"
                  nil t))))
+
+(defvar nelisp--fx-table)
+(defvar nelisp--fx-pending)
+(defvar nelisp-nc--converted)
+
+(ert-deftest nemacs-runtime-image-preload-test/reconvert-advised-original ()
+  (let* ((name 'nemacs-runtime-image-preload-test--advised-row)
+         (original (lambda (x) x))
+         (source '(closure (t) (x) x))
+         (body (nthcdr 3 source))
+         (nelisp--fx-table (make-hash-table :test 'eq))
+         (nelisp--fx-pending (make-hash-table :test 'eq))
+         (nelisp-nc--converted (list name)))
+    (unwind-protect
+        (progn
+          (fset name original)
+          (advice-add name :around (lambda (fn x) (funcall fn x)))
+          (puthash body 26 nelisp--fx-table)
+          (puthash body name nelisp--fx-pending)
+          (let ((public (symbol-function name)))
+            (cl-letf (((symbol-function 'nelisp--closure-cons)
+                       (lambda (fn) (and (eq fn original) source)))
+                      ((symbol-function 'nelisp--fx-register-fn)
+                       (lambda (row fn)
+                         (should (eq row name))
+                         (should (eq fn source))
+                         (should-not (gethash body nelisp--fx-table))
+                         (puthash body (vector nil 13) nelisp--fx-table)))
+                      ((symbol-function 'nelisp-nc--convert)
+                       (lambda (row fn)
+                         (should (eq row name))
+                         (should (eq fn source))
+                         (aset (gethash body nelisp--fx-table) 1 -4863)
+                         (push row nelisp-nc--converted) t)))
+              (should (nemacs-runtime-image-preload--row-needs-convert-p name))
+              (should (nemacs-runtime-image-preload--reconvert-row name))
+              (should-not (nemacs-runtime-image-preload--row-needs-convert-p name))
+              (should (eq public (symbol-function name)))
+              (should (= 7 (funcall name 7))))))
+      (fmakunbound name))))
+
+(ert-deftest nemacs-runtime-image-preload-test/reconvert-decline-restores-countdown ()
+  (let* ((name 'nemacs-runtime-image-preload-test--declined-row)
+         (original (lambda () nil))
+         (source '(closure (t) nil nil))
+         (body (nthcdr 3 source))
+         (nelisp--fx-table (make-hash-table :test 'eq))
+         (nelisp--fx-pending (make-hash-table :test 'eq))
+         (nelisp-nc--converted (list name)))
+    (unwind-protect
+        (progn
+          (fset name original)
+          (puthash body 26 nelisp--fx-table)
+          (puthash body name nelisp--fx-pending)
+          (cl-letf (((symbol-function 'nelisp--closure-cons)
+                     (lambda (fn) (and (eq fn original) source)))
+                    ((symbol-function 'nelisp--fx-register-fn)
+                     (lambda (_name _fn) (puthash body 'none nelisp--fx-table)))
+                    ((symbol-function 'nelisp-nc--convert) (lambda (&rest _) nil)))
+            (should-not (nemacs-runtime-image-preload--reconvert-row name))
+            (should (= 26 (gethash body nelisp--fx-table)))
+            (should (eq name (gethash body nelisp--fx-pending)))
+            (should (memq name nelisp-nc--converted))))
+      (fmakunbound name))))
 
 (provide 'nemacs-runtime-image-preload-test)
 

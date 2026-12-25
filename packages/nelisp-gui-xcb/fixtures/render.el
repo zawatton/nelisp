@@ -9,6 +9,13 @@
          (root (emacs-window-selected-window))
          (mini (emacs-window-split-window root 1 'below))
          (frame (emacs-frame-selected-frame)))
+    ;; Keep the historical S3.2 renderer contract explicit as stock XCB
+    ;; defaults move to GNU's frame parameters.
+    (modify-frame-parameters
+     frame '((char-width . 12) (char-height . 28)
+             (foreground-color . "#e8e8e8")
+             (background-color . "#182028")
+             (cursor-color . "#80ff80") (background-mode . dark)))
     (nelisp-ec-set-buffer buffer)
     (setq buffer-read-only nil)
     (emacs-buffer-set-buffer-local-value 'buffer-read-only buffer nil)

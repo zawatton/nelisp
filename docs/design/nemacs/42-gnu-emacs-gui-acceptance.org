@@ -1,0 +1,316 @@
+#+TITLE: GNU Emacs 31.1 native GUI acceptance inventory
+#+SUBTITLE: Linux XCB and native Win64
+#+VERSION: 1.0
+#+DATE: 2026-11-27
+
+* Scope and reference
+
+This inventory covers user-visible behavior of a stock GNU Emacs 31.1
+graphical session. It includes startup and release packaging, rendering
+and public GUI queries, the editing command loop, and desktop and hardware
+behaviors. The runtime image contains the standard editor and upstream
+libraries. Configured sessions load their initialization after restoring
+the image. User packages use the [[file:39-emacs-replacement-verification-checklist.org][Emacs replacement checks]].
+
+The [[file:43-gnu-emacs-terminal-acceptance.org][terminal acceptance profile]] reuses these case IDs, input fixtures and
+editor-state assertions. A terminal result and a graphical result use
+separate receipts. The GUI snapshot below tracks the three GUI targets.
+
+Use the configurations in [[file:41-gnu-emacs-gui-parity.org][the source and design map]]. Linux compares
+production XCB with GNU PGTK on the matched GTK/X11 desktop. A separately
+identified GNU X11 build can supply the X-event or selection oracle.
+Win64 compares the official GNU native build with the NeLisp native
+PE/DLL. Record Wine and physical Windows under separate run IDs. The
+matching GNU build supplies the expectation for each platform interface.
+
+The corpus includes discoverable commands, parameters, position and
+selection interfaces, widget states and stock workflows. Cases I01–I06
+require a reviewed mapping of each upstream GUI entry of the reference
+builds to a case. Add newly catalogued entries in a versioned revision
+with the previous denominator and a change list. The older
+[[file:../../../tools/ai/xdisp-parity-progress.org][nine redisplay milestones]] retain their own metric.
+
+* Status, measurement, and receipts
+
+Each required platform cell has weight one. Report passing cells divided
+by required cells for Linux, Win64 under Wine, physical Windows, and the
+combined set. A feature passes when every required cell on its row passes.
+These rates measure acceptance evidence. Implementation effort, hosted
+test totals and runtime speed have separate measures.
+
+| Code | Meaning |
+|------+---------|
+| P | All assertions for the cell pass in a reproducible run on the named target. |
+| S | Scoped evidence exists. An assertion, required profile or release variant remains open. |
+| F | A concrete difference from the GNU expectation was observed. |
+| U | The complete case has no qualifying run. Missing hardware remains U. |
+| — | This row assigns no additional run to this column. The platform or condition named in the row supplies its scope. |
+
+L is native Linux XCB. Repeatable geometry can use Xvfb. Device, desktop,
+IME and window-manager cases require the named Linux desktop. W is native
+Win64 PE/DLL under Wine for automated integration. D is physical Windows
+and covers the cases assigned to a real desktop. A Wine result never
+closes a D cell. S, F and U stay in the denominator.
+
+A receipt records the case ID, target and profile, GNU and candidate
+builds, executable/image/library digests, fixtures and comparison command,
+and result with the first divergence. For input, keep ordered events,
+command, selection, point, viewport and resulting bytes where applicable.
+For visuals, keep lossless first/settled captures, client and outer
+rectangles, scale, DPI, font digests, theme and caret phase. Compare exact
+geometry, positions, order and bytes. Begin with exact repeatable pixels.
+If repeated GNU runs vary, declare the feature-local mask and tolerance
+before testing the candidate.
+
+Keep a control that rejects the defect when a comparator could otherwise
+pass falsely. Use the ordinary launcher and exact stock artifact for
+end-to-end receipts. Identify active providers at first launch. Hosted
+tests and source-overlay runs supply diagnostic evidence. Release approval
+requires all applicable cases and controls on the identified final
+artifacts. The status columns begin with the receipts indexed below.
+Rerun affected cells when a provider, fixture, package or system profile
+changes. Review every dash when publishing a new version.
+
+** Initial receipt snapshot, 2026-11-27
+
+The inventory has 133 case IDs in nine groups. Four cases currently have
+all their required cells passing. Counts below are calculated from the
+status columns, excluding the dashes.
+
+| Target | Required cells | P | S | F | U | Pass rate |
+|--------+----------------+---+---+---+---+-----------|
+| Linux XCB (L) | 128 | 12 | 63 | 6 | 47 | 9.4% |
+| Win64 under Wine (W) | 131 | 11 | 39 | 8 | 73 | 8.4% |
+| Physical Windows (D) | 71 | 0 | 0 | 0 | 71 | 0.0% |
+| Combined | 330 | 23 | 102 | 14 | 191 | 7.0% |
+
+* A. Startup, package, and profiles
+
+| ID | Acceptance condition and fixture | L | W | D | Evidence |
+|----+----------------------------------+---+---+---+----------|
+| A01 | Ordinary stock =-Q= graphical launch reaches the shared input loop and quits cleanly by keyboard. | P | P | U | L0 W0 |
+| A02 | A startup file argument selects the requested file, paints its text and accepts input. Exercise a path with spaces. | S | S | U | L0 W0 |
+| A03 | Launch without a file shows the reference scratch/startup buffer, initial echo and first settled frame for each applicable flag. | U | U | — | |
+| A04 | Stock heap manifest contains the standard editor and upstream libraries. Inspect active providers and verify that GUI resources are reacquired on cold launch. | S | S | — | L0 W0 |
+| A05 | Fresh profile, =-Q=, =-q=, normal init, =--init-directory=, alternate user and startup suppression follow the reference configuration and load order. | U | U | U | |
+| A06 | Early init, defaults, init, command-line load/eval, startup hooks and file locations leave the correct order, point, frame settings and messages. | S | U | — | L1 |
+| A07 | Configured defaults, explicit nil, face/theme, frame-local/global settings and keys survive the first paint and later frame creation. | S | U | — | L1 |
+| A08 | Bad or declined init, option, file argument or unavailable display has the reference failure state and usable recovery or exit. | S | U | — | L1 |
+| A09 | A relocated release starts via the shipped launcher with its old location absent. Test spaces, Unicode and a different working directory. | U | S | U | W4 |
+| A10 | Shipped native dependencies and sidecars resolve on clean install. Exercise another profile/volume, missing and damaged required artifacts. | U | S | U | W4 |
+| A11 | The desktop launcher and OS file-open route start the right editor, receive the file and arguments, and keep expected focus and location. | U | U | U | |
+| A12 | Start a GUI server, connect using the shipped client, create or reuse a visible frame, edit and disconnect while that server remains usable. | U | U | U | |
+| A13 | The terminal and batch entry points retain their established option and output contracts after shared startup changes. | U | U | — | R0 T0 |
+| A14 | The final cold package completes the normal open, edit, save, clipboard and exit workflow on the identified release artifacts. | S | S | U | L0 W0 W4 |
+
+* B. Frame and window geometry
+
+| ID | Acceptance condition and fixture | L | W | D | Evidence |
+|----+----------------------------------+---+---+---+----------|
+| B01 | Default first and settled client, viewport and outer rectangles agree at the same requested text rows and columns. Record screen and client origins. | F | F | U | L2 W1 |
+| B02 | Maximum and minimum body ink extent, baseline and spacing agree under the same client and default test font. | F | S | — | L2 W1 |
+| B03 | On Win64, the first ink origins for seven glyph groups on each of four reference body lines agree in a 673 by 436 client. | — | P | — | W1 |
+| B04 | Pixel and character geometry agree after shrink/enlarge, odd dimensions, min sizes, resize increments and a partial row. | S | S | U | L2 W1 |
+| B05 | Public frame/window sizes and pixel edges agree before and after parameter and layout changes. | U | U | — | |
+| B06 | After =C-x 3=, both bodies and mode lines retain ink when each pane is selected in turn and a file is visited. | S | P | — | W0 |
+| B07 | Side-by-side widths, divider, gutters, stripes and hit boundaries stay aligned after odd size allocations and resize. | S | F | — | L2 W2 |
+| B08 | Stacked and mixed splits retain correct realized heights, body origins, mode lines and hit rectangles, including odd heights. | U | F | — | W3 |
+| B09 | Window selection/history, delete-other-windows, dedicated windows, side/atomic windows and saved window configurations produce expected state and paint. | U | U | — | |
+| B10 | Two windows on the same buffer retain independent starts, points and scroll offsets through edits, selection, resize and split. | S | U | — | L3 |
+| B11 | Create, focus, move, close and reopen multiple native frames. Verify independent viewports and shared buffer changes, last-frame exit and title. | U | U | U | |
+| B12 | Window-manager positioning, min/max, fullscreen, iconify, raise/lower, visibility, restore and focus follow the reference desktop. | U | U | U | |
+| B13 | Multi-monitor origins, monitor removal, DPI/scale changes and moving between unequal-DPI screens retain aliasing, hit coordinates, geometry and focus. | U | U | U | |
+| B14 | Native Win64 long-file scrollbar control rectangles, range, page and top/bottom states match under the paired fixed single-frame fixture. | — | P | — | W2 |
+| B15 | Scrollbar gutters, placement, size and thumbs match hidden, left/right, split, mini, resized, narrowed and independently scrolled panes. | S | F | U | L2 W2 |
+
+* C. Display engine, viewport, and measurements
+
+| ID | Acceptance condition and fixture | L | W | D | Evidence |
+|----+----------------------------------+---+---+---+----------|
+| C01 | Source positions and visible text agree for ASCII, multibyte, unibyte, CJK, escaped/control characters and the final newline. | S | S | — | L0 L3 W0 W1 |
+| C02 | Automatic/explicit LTR and RTL, mixed numbers, neutrals, mirrored brackets and paragraph direction changes retain GNU visual order and source ranges. | S | U | — | L2 L3 |
+| C03 | All 36 named ordinary visual motion observations match for mixed rows, composition boundaries, real LF and end-of-buffer. | P | U | — | L3 |
+| C04 | Forced LTR/RTL and RTL-composed positions match in both directions, including iterator fallback beyond available matrix rows and boundary errors. | F | U | — | L3 |
+| C05 | Combining marks, CJK, Indic/Arabic shaping, ligatures, emoji modifiers and ZWJ preserve grapheme widths and caret stops. | S | U | — | L3 |
+| C06 | Ordinary/stretch tabs, alignment specs, display replacement/adornment and display vectors yield matching advances, point and source ranges. | S | U | — | L2 |
+| C07 | Word/character wrap, exact-fit and long rows, line/wrap prefixes and partial windows agree at equal client size and equal text columns. | S | U | — | L2 |
+| C08 | Visible end-truncation marks match in both paragraph directions on short, clipped and exact-fit rows. Disabling the mapping erases the old mark. | P | U | — | L1 |
+| C09 | Truncation and continuation with one or both fringes hidden, including in-band marks, agree on LTR, RTL and mixed paragraphs. | S | U | — | L2 |
+| C10 | Fixed-cell unadorned LTR ASCII horizontal scroll matches the viewport, start/end signs, fully clipped short line and source hit. | P | U | — | L4 |
+| C11 | Horizontal scroll with RTL, tabs, proportional fonts, display properties, composition, scroll margins and auto-scroll matches the GNU iterator. | F | U | — | L4 |
+| C12 | Vertical scroll, recenter, margins, partial top/bottom rows, jump to end, viewport limits and window-end agree through edits and layout. | S | S | — | L2 W2 |
+| C13 | Narrowing, widening, overlays, invisibility, selective display, folding and replacements preserve source and row boundaries after edits and scroll. | S | U | — | L3 |
+| C14 | Text-property and fontification spans update after changing text before, within and after the visible range. | S | S | — | L2 W0 |
+| C15 | Window-text pixel size, X/Y limits, line height and vertical/display motion report identical values for visible and offscreen ranges. | S | U | — | L2 |
+| C16 | Visibility and public posn-at-point/posn-at-x-y results agree over text, EOL, blank, chrome, displayed images, composed text and fringes. | S | U | — | L2 W5 |
+| C17 | Line numbers, display table, empty rows, margins, gutter, header and mini wraps respect live buffer settings and geometry. | S | U | — | L2 |
+| C18 | Incremental redisplay agrees with a forced full redraw after cursor moves, changes to properties/overlays and viewport or geometry reuse. | S | S | — | L2 W5 |
+
+* D. Appearance, faces, and chrome
+
+| ID | Acceptance condition and fixture | L | W | D | Evidence |
+|----+----------------------------------+---+---+---+----------|
+| D01 | Settled stock visuals including body and chrome match in default light at equal client size and equal text columns. | F | F | U | L2 W1 |
+| D02 | Default dark, themes, face inheritance/remapping, attributes and configured colors survive first paint and live changes. | S | U | U | L1 |
+| D03 | Font/fontset discovery, fallback, missing glyphs, variable pitches and native font settings match both queries and painting. | S | S | U | L2 W1 |
+| D04 | Actual glyph advances, ink, bearings, row baselines, spacing, graphics options and font/scale changes agree. | S | S | U | L2 W1 |
+| D05 | Region, highlighting, hover, cursor shape/color/blink, inactive and caret erase/restore match after selection and redisplay. | S | S | U | L2 W1 |
+| D06 | Stock light fringe background equals GNU in both margins and both paragraph directions in the paired captures. | P | U | — | L1 |
+| D07 | Explicit startup frame-local/global red and gray fringe backgrounds survive first paint. | P | U | — | L1 |
+| D08 | The visible left/right continuation masks and blank terminal source rows match GNU in the paired LTR and RTL wraps. | P | U | — | L1 |
+| D09 | Disabling the buffer-local right continuation mark erases the existing marker in the LTR fixture. | P | U | — | L1 |
+| D10 | User-defined fringe bitmaps, overlay arrows, empty and boundary markers, priorities, clipping and disabled side mappings match. | F | U | — | L2 |
+| D11 | Active/inactive mode and header lines, format expressions, face bands, clickable areas and no-line settings match stock and configured states. | S | F | U | L2 W1 W3 |
+| D12 | Mode-band start and active prompt ink agree with GNU at both unsplit Win64 client heights in the native footer fixture. | — | P | — | W3 |
+| D13 | Tab bar and tab line geometry, labels, selection, close/reorder behavior, toggles and refresh agree. | U | U | U | |
+| D14 | Menu bar, context menu and popups match labels, layout, checks, enable states, submenu and dismissal handling. | S | S | U | L2 W0 |
+| D15 | Toolbar font/icons/labels, colors, disabled images, spacing, visibility/top/bottom placement and tooltips match. | S | F | U | L2 W0 |
+| D16 | Images and format-specific fallback, sizing, slicing, animation, transparency and magnification match for the reference builds. | U | U | U | |
+| D17 | Detached mini, echo, multi-line and read-only prompts, active input faces, startup messages and status feedback match physically. | S | S | U | L2 W3 |
+| D18 | Expose and uncover restore pixels/images/caret without stale draw resources and with the same focus state. | S | S | U | L2 W3 |
+
+* E. Input, widgets, and event ordering
+
+| ID | Acceptance condition and fixture | L | W | D | Evidence |
+|----+----------------------------------+---+---+---+----------|
+| E01 | Ordinary typing and editing keys, Shift/Control/Meta/Super, lock states, navigation/function keys and keyboard repeats map to equal events and commands. | S | S | U | L0 L2 W0 |
+| E02 | Actual =Alt+x= opens the command prompt, runs =end-of-buffer=, and subsequent typing goes to the matching document point. | P | P | — | L0 W0 |
+| E03 | Prefixes and composed/local/transient maps match repeated =C-u=, digits, negative/zero args, cancellation and consume/reset across the listed command sequences. | S | U | — | L2 |
+| E04 | Non-US layouts, dead/compose keys, AltGr, modifier release and focus loss preserve characters and event ordering. | U | U | U | |
+| E05 | Normal keymaps, user keymaps, menu/toolbar overrides, remapping, command hooks, macros and quit-while-pending select the same command stream. | S | S | — | L2 W0 |
+| E06 | Open a menu with keyboard and pointer, traverse submenus, activate or dismiss it, and verify command, focus and subsequent key dispatch. | S | S | U | L2 W0 |
+| E07 | Toolbar Open and Save clicks activate the intended command, including after resize and a dynamic refresh. Verify visited path and saved bytes. | S | S | U | L2 W0 |
+| E08 | Menu/toolbar activation consumes the host event once, with popup dismissal/cancellation, no duplicate character and no stale menu or toolbar selection after rebuild. | S | S | — | L2 W0 |
+| E09 | Native Open/Save-As dialog accepts and cancels. Compare path, option state, focus and the next keyboard command. | U | U | U | |
+| E10 | Help echo, tooltip timeout, hover change, disappearance over chrome and cursor-motion feedback match native desktop behavior. | U | U | U | |
+| E11 | Actual body click and immediate =C-f= reach the same point on single, inactive pane and resized fixtures. Verify selected pane with distinct buffers. | S | P | U | L2 W5 |
+| E12 | Pointer positions at blank/EOL, margins, fringe, mode/header line, scrollbars and minibuffer prompt resolve the same area and character or command. | S | U | — | L2 W5 |
+| E13 | Press/release, click repetition, double/triple click, drag selection, crossing a window boundary, capture loss and mouse modifiers match the reference. | S | U | U | L2 W5 |
+| E14 | Context menu, mouse highlighting and pointer shape change at text, links, fringe and resize areas, including exit and re-entry. | U | U | U | |
+| E15 | Wheel vertical/horizontal, touchpad smooth scroll, hovered pane, modifiers, focus and rapid scroll plus key ordering match on appropriate devices. | S | U | U | L2 |
+| E16 | Native scrollbar arrows, track, thumb drag, mode toggle and a position beyond 65,535 retain correct viewport and next-key behavior. | S | S | U | L2 W2 |
+| E17 | The native thumb stays responsive with the button held through repaint/resize, page size changes and release. Compare scrollbar, viewport and following key. | U | F | U | W2 |
+| E18 | Native IME preedit and candidate positioning appear in the body and mini. Commit, cancel, reconnect and toggle through focus shifts with matching bytes and point. | U | U | U | |
+| E19 | Built-in input methods, direct Unicode insertion and separately configured input methods such as SKK retain expected prompt, composition and clear/reset semantics. | S | S | U | L0 W0 |
+| E20 | Key, click, motion and native command ordering survives a burst and modal dispatch, stays responsive during native interactions, and resumes cleanly after quit. | S | S | U | L2 W5 |
+
+* F. Editing, minibuffer, and stock workflows
+
+| ID | Acceptance condition and fixture | L | W | D | Evidence |
+|----+----------------------------------+---+---+---+----------|
+| F01 | Visit a normal file, move/edit, save and quit. Verify buffer, resulting file bytes and clean exit via the standard GUI launcher. | P | P | U | L0 W0 |
+| F02 | Save the Unicode fixture byte for byte and verify stability on reopen. Include combining marks, supplementary characters, different EOL encodings and coding prompts. | S | S | U | L0 W0 |
+| F03 | Open/Save-As from keyboard, menu, tool bar and file dialog follow the same canonical path, prompts, file contents, mode and cursor. | S | S | U | L2 W0 |
+| F04 | Drive, root-relative, UNC, spaces, Unicode, shell current directory and invalid Windows paths follow native file lookup/save behavior. | — | S | U | W0 |
+| F05 | Linux relative/absolute paths, tilde, symlinks, spaces, Unicode, permission refusal and directory visits produce reference state and prompts. | S | — | — | L0 |
+| F06 | Undo/redo, undo boundaries, mark/region, registers, bookmarks, kill ring, query-replace and user key commands leave identical state and visible feedback. | U | U | — | |
+| F07 | Buffer switch, next/previous, reverting changes, read-only buffers, narrowing, selecting text and multibuffer edits match prompts, state and paint. | S | S | — | L2 W0 |
+| F08 | Modified buffers, file conflicts, autosave/recovery, overwrite/cancel, save-some-buffers and close/quit confirmations preserve the expected data. | U | U | U | |
+| F09 | Minibuffer completion, candidate UI, history, input boundaries, choice, no match, recursive prompt, cancel and next ordinary command agree. | S | S | U | L2 W0 |
+| F10 | Incremental search, next/previous, bad regexp, completion, failed search, cancel/restore and replacement agree on point, window-start and highlights. | S | U | — | L2 |
+| F11 | Help and documentation lookup, links/buttons, help split, follow, back and close match focus, window history and resulting view. | S | U | — | L2 |
+| F12 | Info and Dired navigation, menus, marks, open, parent, display properties and standard operation dialogs use the matching GUI paths. | U | U | U | |
+| F13 | Ibuffer, buffer menu, Customize widgets and list/action buttons match layout, interactive state, apply/save/cancel and keyboard access. | U | U | U | |
+| F14 | Standard text, Emacs Lisp, Org and programming-mode views retain syntax faces, indentation, links, folding and file workflow in the GUI. | S | S | — | L2 W0 |
+| F15 | Compilation, grep, shell/comint, debugger and async messages update interactive result buffers, links, prompts and split/scroll behavior. | U | U | — | R0 |
+| F16 | Ediff, occur, calendar, registers, desktop and other reference stock GUI actions exercise each distinct window/widget mechanism defined in the inventory. | U | U | — | I04 |
+
+* G. Native services and accessibility
+
+| ID | Acceptance condition and fixture | L | W | D | Evidence |
+|----+----------------------------------+---+---+---+----------|
+| G01 | An independent clipboard peer offers multiline/non-ASCII text and standard yank inserts the exact text into the editor. | P | P | U | L0 W0 |
+| G02 | Standard copy from a GUI region offers exact UTF-8/Unicode text to an independent clipboard peer. | P | P | U | L0 W0 |
+| G03 | Selection ownership transfer, cleared selection, large/incremental transfers, MIME/encoding negotiation, persistence and closing the owner match on the desktop. | S | S | U | L0 W0 |
+| G04 | The Wine Win64 clipboard bridge rejects empty and locked Win32 clipboard reads with the same defined outcomes as the recorded negative fixtures. | — | P | U | W0 |
+| G05 | X11 PRIMARY and CLIPBOARD remain distinct. Select and middle-paste, owner changes, external target negotiation and selection persistence agree. | U | — | — | |
+| G06 | Drag and drop files, URLs and text from a desktop peer. Verify action/modifiers, target pane, open/insert result and cancel/unsupported formats. | U | U | U | |
+| G07 | Native drag-out and inter-application selection use GNU's applicable data formats and results. Ownership changes and move/copy produce the expected content. | U | U | U | |
+| G08 | Desktop and file-manager integration opens Unicode/spaced/multiple paths with correct focus, current directory, existing-frame behavior and no unwanted duplicate process. | U | U | U | |
+| G09 | Native system clipboard and file dialogs remain usable with multiple editor processes and other native apps, including owner exit and busy/locked conditions. | U | S | U | W0 |
+| G10 | Monitor, theme and system font changes, sleep/wake, display disconnect/reconnect and existing frame focus behave as the reference desktop. | U | U | U | |
+| G11 | Accessibility and keyboard-only operation expose the interfaces available in the reference build, with matching focus, selection and editable text behavior. | U | U | U | |
+| G12 | Print and print-to-file actions follow the reference GUI/OS route and formats, including dialog cancel and failure when the reference exposes them. | U | U | U | |
+| G13 | Window close, OS session close/logoff, suspended/resumed session and modified-buffer protection follow the host's reference lifecycle. | U | U | U | |
+| G14 | Remote displays and alternate connection/authorization conditions follow the supported GNU reference for the declared platform. Include an unavailable display and subsequent recovery. | S | U | U | L1 |
+
+* H. Reliability, regression, and timing evidence
+
+| ID | Acceptance condition and fixture | L | W | D | Evidence |
+|----+----------------------------------+---+---+---+----------|
+| H01 | Forced full repaint and incremental repaint agree after dynamic text/faces/images, theme and font changes, boundary edits, hide/expose and focus transitions. | S | S | — | L2 W3 |
+| H02 | Published pixels, layout generation, hit rectangles and source offsets remain consistent through rapid input, resize, reflow, split and failed presentation. Exercise stale hit/damage controls. | S | S | U | L2 W5 |
+| H03 | Repeated native Open/Save, toolbar/menu recreation, frame hide/delete, font/image replacement and close/reopen release native resources and recover after errors. | S | S | U | L2 W0 |
+| H04 | A large-file session with editing, scroll, redraw, multiple panes and selection avoids lost input and stale frames. Preserve checked edit results and memory/CPU samples through the existing soak gates. | U | U | U | R0 |
+| H05 | The existing eight-hour and active-workload soak gates complete for each accepted native product path, with processes, data and usable GUI preserved. | U | U | U | R0 |
+| H06 | Independently identify and measure first mapped window, first painted file/frame, ready-for-input, and warm/normal init; record GNU/candidate elapsed ratio and startup components on matched runs. | S | U | U | R0 |
+| H07 | Capture checked input-to-presentation distributions for typing, delete, scroll, click, held drag, large files, resizes and prompt input, tying the event to a presented frame. | S | S | U | L2 W5 R0 |
+| H08 | Use the accepted merge baseline and existing performance regression gates on affected workloads, and record paired GNU timing with output checks. Keep the benchmark environment and sample policy fixed. | U | U | — | R0 |
+| H09 | Rerun affected terminal and shared editor tests alongside each native build so GUI changes retain existing shared behavior. | S | S | — | R0 T0 |
+| H10 | Positive and deliberately broken controls produce distinguishable results for an affected geometry, input, state, bytes and presentation comparator. | S | S | — | L1 L4 W3 W5 |
+| H11 | Independent platform review validates native evidence, artifact identities, supported profiles and release package results on the frozen case inventory. | U | U | U | |
+
+* I. Feature inventory closure
+
+| ID | Acceptance condition and fixture | L | W | D | Evidence |
+|----+----------------------------------+---+---+---+----------|
+| I01 | Enumerate graphical public functions/commands and observable display queries from each reference build. Map every applicable entry to a test case, including native versus fallback ownership. | U | U | — | |
+| I02 | Enumerate referenced frame/window parameters, output/position APIs, event types and display properties. Map their observable states and boundaries to cases in the corpus. | U | U | — | |
+| I03 | Enumerate stock menu, toolbar, popups, tooltips, tab and dialog actions/states. Capture visibility, enablement, selection, focus and successful/cancelled effects. | U | U | — | |
+| I04 | Map stock interactive Lisp workflows and modes to their distinct GUI mechanisms and cases. Keep a concrete fixture for each mechanism, including prompts and process-driven UI. | U | U | — | |
+| I05 | Record supported desktop service capabilities, image/input backends and reference build flags. Match available optional interfaces and verify reference-equivalent fallback for unavailable ones. | U | U | U | |
+| I06 | Review upstream GUI ERT and fixed differential fixtures under applicable graphical/batch contexts. Resolve every unmatched entry or reference-build exclusion before closing the inventory. | U | U | — | |
+| I07 | Reconcile the final inventory, manifest, ledger and reproducible evidence. All required platform cells pass, all controls work as specified and no unexplained inventory row remains. | U | U | U | |
+
+** Upstream inventory crosswalk
+
+Use the named GNU 31.1 source families and the native reference's public
+interfaces to enumerate concrete entries. The case ranges identify their
+acceptance owners. A reference entry can map to several cases when it has
+different effects on state, pixels, and native input. The closure rows
+above require the mapping for the actual configured builds.
+
+| GNU capability and primary source families | Acceptance owners |
+|--------------------------------------------+-------------------|
+| Startup hooks, command line, release and frame initialization in =lisp/startup.el= and =lisp/frame.el=, plus the native launchers | A01–A11, D07, H06 |
+| GUI client/server and session lifetime in =lisp/server.el=, =lib-src/emacsclient.c= and the platform event backends | A12–A14, B10–B12, G13–G14, H03 |
+| Frame/window geometry, split trees, pixel and viewport queries in =src/frame.c=, =src/window.c= and =lisp/window.el= | B01–B15, C12, C15–C16 |
+| Iterator, source properties, composition, bidi, clipping, glyph rows and damage in =src/xdisp.c=, =src/dispnew.c=, =src/intervals.c=, =src/bidi.c= and =src/composite.c= | C01–C18, D05, H01–H02 |
+| Fontsets, shaping, face realization, icons/images and fringe in =src/font.c=, =src/fontset.c=, =src/xfaces.c=, =src/fringe.c= and =src/image.c= | C05–C06, D01–D10, D15–D16 |
+| Mode/header/tab lines, menus, toolbar, tooltip and mini in =lisp/bindings.el=, =lisp/tab-bar.el=, =lisp/menu-bar.el=, =lisp/tool-bar.el=, =lisp/tooltip.el= and =src/minibuf.c= | D11–D18, E06–E10, E12, F09 |
+| Keymaps, key names, ordered commands, pointer and wheel in =src/keyboard.c=, =src/keymap.c=, =lisp/mouse.el= and =lisp/mwheel.el= | E01–E05, E11–E17, E20 |
+| PGTK and Win32 frame, device, modal input and IME paths in =src/pgtkterm.c=, =src/pgtkfns.c=, =src/pgtkim.c=, =src/w32term.c= and =src/w32fns.c= | B11–B15, E09, E13–E20, G08–G11, G13–G14 |
+| Selection, clipboard and desktop drops in =lisp/select.el=, =lisp/dnd.el=, =src/pgtkselect.c= and =src/w32select.c= | G01–G09 |
+| File paths, encoding, edit and save semantics in =lisp/files.el=, =src/fileio.c= and =lisp/isearch.el= | A02, F01–F10 |
+| Help, Info, Dired, Customize, Org, compilation and other standard GUI consumers | F11–F16, I04 |
+| Desktop printing, accessibility, live app/OS events, timing and failure-mode behavior | G10–G14, H01–H11, I05 |
+
+* Evidence index and performance policy
+
+The external receipt paths are relative to the verification evidence root
+named =xdisp-parity-evidence=. Keep the result, exact artifact identity and
+source manifest together. Paths locate the existing runs and are portable
+across clones with the same evidence layout.
+
+| Key | Scope and receipts |
+|-----+--------------------|
+| L0 | =xcb-hscroll-cached-stock/alt-x/driver.out= and =clipboard/results=, stock launched through =bin/nemacs=. Actual Alt+x, file write/exit and two independent X11 UTF-8 clipboard directions. |
+| L1 | =xcb-hscroll-cached-stock/native-masks/{masks.out,palette.out}=, =palette-overrides/result=, =mask/mask-result.txt= and =left-mask/mask-result.txt=. Cold light LTR/RTL palette and masks, startup override scopes and folded-line indicators. =ert.out= records 288 hosted tests separately. |
+| L2 | Named XCB geometry, click, menus, toolbar, startup and rendering receipts in the observed-baseline section of [[file:41-gnu-emacs-gui-parity.org][the GUI design]]. These fixtures cover selected operations. |
+| L3 | =xcb-hscroll-cached-stock/stock-motion/receipt.txt= has 36 matching ordinary moves. =xcb-hscroll-cached-stock/forced-motion/{receipt.txt,gnu.diff}= records 7 of 13 matching observations in the separate forced-direction corpus on the same stock image. |
+| L4 | =xcb-hscroll-cached-stock/hscroll/results= verifies cold LTR ASCII offsets 8 and 16, both fringe masks on three rows and the GNU source hits. =hscroll-negative/results= rejects the previous stock image at offset eight, GNU point 22 versus 14. =xcb-hscroll-oracle/= has the original paired RTL mismatch. |
+| W0 | =win64-click-footer-guard-stock/native/{normal.out,clipboard.out,final-source.sha256,artifact.sha256}=, native Win64 PE/DLL under Wine. Normal file and key flow, split paint, actual clipboard peer and clipboard error controls. |
+| W1 | =win64-body-x-origin-v2/native/gnu-pair/{vertical-and-first-x.txt,diverse-body-origins.txt}= and =legacy/vertical-and-first-x.txt=. Reference text positions in the fixed native client, measured footer difference, and earlier image compatibility. |
+| W2 | =win32-scrollbar-range/native-preflight.TRZsZ2qr/{gnu-pair-exact.out,gnu-split.diff}=, =physical.gY8CQvts/physical.out= and =win32-scrollbar-range/active-resize-oracle-native/=. Native HWND structure, endpoint synchronization, real input, known split and held-resize differences. |
+| W3 | =win64-click-footer-guard-stock/footer-pair/results= and =win64-footer-stack-oracle/=. Matched footer starts and prompt at two unsplit heights and a bounded stacked case. Exact stacked placement and the final gray-band row remain open. |
+| W4 | =win64-click-footer-guard-stock/portable/{portable-result.txt,published.sha256}= verifies the new preview's ordinary launcher from a relocated path with spaces, with the host drive absent under Wine. Also preserves the file open, Unicode save and exit fixture of =win64-scrollbar-default-stock/portable/=. |
+| W5 | =win64-click-footer-guard-stock/native/click/result=. Native point/order, inactive pane and resize on the accepted renderer-cache build. |
+| R0 | [[file:39-emacs-replacement-verification-checklist.org][Replacement verification checklist]] and the configured NeLisp speed merge and gap benchmark gates. Reuse their existing release/baseline criteria where applicable. |
+| T0 | [[file:43-gnu-emacs-terminal-acceptance.org][Terminal acceptance profile]]. A13 and H09 also require the affected batch and shared regressions for the exact native release. |
+
+Use the existing merge gate with its accepted-build 5% tolerance where
+that gate applies. Record checked paired GNU elapsed time, idle-core check,
+startup stages, input-to-presentation distributions, allocation and soak
+measurements in their respective cases. The existing speed gate compares
+an accepted NeLisp baseline. Retain the GUI measurements as observations
+until a GUI latency or GNU-speed target is specified for the case.

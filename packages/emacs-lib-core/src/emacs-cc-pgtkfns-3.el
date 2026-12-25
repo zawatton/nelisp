@@ -5,16 +5,23 @@
 (defun emacs-cc-pgtkfns-3--no-display ()
   (error "Window system frame should be used"))
 
+(defun emacs-cc-pgtkfns-3--check-terminal (terminal)
+  "Signal as GNU does unless TERMINAL can designate a display."
+  (unless (or (null terminal) (stringp terminal)
+              (and (fboundp 'terminal-live-p) (not (integerp terminal))
+                   (terminal-live-p terminal)))
+    (signal 'wrong-type-argument (list 'frame-live-p terminal))))
+
 (unless (fboundp 'x-display-save-under)
   (defun x-display-save-under (&optional terminal)
     "Return t if the X display TERMINAL supports the save-under feature."
-    (ignore terminal)
+    (emacs-cc-pgtkfns-3--check-terminal terminal)
     (error "Frames are not in use or not initialized")))
 
 (unless (fboundp 'x-display-screens)
   (defun x-display-screens (&optional terminal)
     "Return the number of screens on the X server of display TERMINAL."
-    (ignore terminal)
+    (emacs-cc-pgtkfns-3--check-terminal terminal)
     (error "Frames are not in use or not initialized")))
 
 (unless (fboundp 'x-display-visual-class)
@@ -75,7 +82,7 @@
 (unless (fboundp 'x-server-max-request-size)
   (defun x-server-max-request-size (&optional terminal)
     "Return the maximum request size of the X server of display TERMINAL."
-    (ignore terminal)
+    (emacs-cc-pgtkfns-3--check-terminal terminal)
     (error "Frames are not in use or not initialized")))
 
 (unless (fboundp 'x-show-tip)

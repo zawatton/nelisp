@@ -51,14 +51,8 @@
 (require 'emacs-keymap)
 (require 'emacs-startup-screen)
 
-(declare-function emacs-buffer-ui-confirm-kill-buffer "emacs-buffer-ui"
-                  (buffer name read-confirmation-function))
-(declare-function emacs-buffer-ui-run-switch-buffer-command "emacs-buffer-ui"
-                  (&rest plist))
-(declare-function emacs-buffer-ui-run-list-buffers-command "emacs-buffer-ui"
-                  (&rest plist))
-(declare-function emacs-buffer-ui-run-kill-buffer-command "emacs-buffer-ui"
-                  (&rest plist))
+(defvar menu-bar-mode)
+
 (declare-function emacs-fileio-buffer-file-direct "emacs-fileio-builtins"
                   (&optional buffer))
 (declare-function emacs-fileio-run-find-file-command "emacs-fileio-builtins"
@@ -70,12 +64,17 @@
 
 ;;;; --- options surface ---------------------------------------------
 
+(defvar nemacs-main--read-line-max-rows 0
+  "Most terminal rows the current minibuffer prompt has covered.")
+
 (defvar nemacs-main-options nil
   "Plist of runtime options set by `bin/nemacs' before loading
 this file.  Recognised keys:
 
   :batch       t when running in batch mode (= no TUI, no event loop)
-  :images      a list of legacy `.nli' image paths to restore after bootstrap
+  :command-line ordered startup and action arguments for GNU startup.el
+  :daemon      daemon name, or t to let server.el choose its name
+  :images      a list of legacy `.nli' image paths to restore before startup
   :load-path   a list of directory paths to prepend to `load-path'
   :load        a list of file paths to `load' after bootstrap
   :eval-forms  a list of sexps or source strings to evaluate after `:load'
@@ -83,7 +82,43 @@ this file.  Recognised keys:
   :no-banner   t to suppress the ready banner
   :driver      symbol describing the driver (= host or nelisp);
                purely informational, used by `nemacs-status-banner'.
-  :frontend    xcb selects the shared-loop XCB/Cairo/Pango consumer.")
+  :frontend    xcb or win32 selects a graphical frontend consumer.
+  :home        the nemacs tree root; `load-path' entries inherited from
+               another tree are moved under it at startup.")
+
+(defvar nemacs-main--startup-trace-on nil
+  "Non-nil when NEMACS_FIRST_PAINT_TRACE=1 was set at startup.\nRead once by `nemacs-main--startup-timeline-reset', so hot paths avoid `getenv'.")
+(defvar nemacs-main--startup-timeline-origin nil)
+(defvar nemacs-main--startup-timeline-seen nil)
+(defun nemacs-main--startup-timeline-reset ()
+  "Initialize the opt-in first-paint timeline for this process."
+  (setq nemacs-main--startup-timeline-origin nil
+        nemacs-main--startup-timeline-seen nil
+        nemacs-main--startup-trace-on
+        (equal (getenv "NEMACS_FIRST_PAINT_TRACE") "1"))
+  (when nemacs-main--startup-trace-on
+    (let ((started-at (getenv "NEMACS_FIRST_PAINT_STARTED_AT")))
+      (setq nemacs-main--startup-timeline-origin
+            (if (and started-at (> (string-to-number started-at) 0))
+                (string-to-number started-at)
+              (float-time))
+            nemacs-main--startup-timeline-seen (make-hash-table :test 'eq))))
+  nil)
+
+(defun nemacs-main--startup-trace (code)
+  "Print the first occurrence of CODE and elapsed milliseconds to stderr."
+  (when (bound-and-true-p nemacs-main--startup-trace-on)
+    (unless (hash-table-p nemacs-main--startup-timeline-seen)
+      (setq nemacs-main--startup-timeline-origin (float-time)
+            nemacs-main--startup-timeline-seen (make-hash-table :test 'eq)))
+    (unless (gethash code nemacs-main--startup-timeline-seen)
+      (puthash code t nemacs-main--startup-timeline-seen)
+      (princ (format "NEMACS-STARTUP|%s|%d\n" code
+                     (max 0 (round (* 1000.0
+                                      (- (float-time)
+                                         nemacs-main--startup-timeline-origin)))))
+             'external-debugging-output)))
+  nil)
 
 (defun nemacs-main-option (key &optional default)
   "Return the value of KEY in `nemacs-main-options', or DEFAULT."
@@ -184,6 +219,17 @@ Image builders may call this without loading editor features or creating
 terminal state.  Retain the flag in the snapshot so each restored session
 does not repeat a full bootstrap collection before its first input."
   (when (and (fboundp 'nelisp--repr) (not nemacs-main--tui-heap-prepared-p))
+    (let ((startup-buffer (current-buffer)))
+      (when (and (buffer-live-p startup-buffer)
+                 (fboundp 'emacs-window-selected-window)
+                 (fboundp 'emacs-window-buffer)
+                 (fboundp 'emacs-window-set-window-buffer))
+        (let* ((window (emacs-window-selected-window))
+               (displayed-buffer (and window (emacs-window-buffer window))))
+          (when (and window
+                     (not (and (bufferp displayed-buffer)
+                               (buffer-live-p displayed-buffer))))
+            (emacs-window-set-window-buffer window startup-buffer)))))
     (garbage-collect)
     (setq nemacs-main--tui-heap-prepared-p t)))
 
@@ -202,6 +248,28 @@ process that owns the live terminal.  Pure keymaps can be retained."
   ;; already did this before dumping, without installing terminal handles.
   (nemacs-main--prepare-image-heap))
 
+(defun nemacs-main--terminal-char-size (&optional _frame)
+  "Return 1, the width and height of a character in a terminal."
+  1)
+
+;; `defvar' in emacs-frame-builtins.el; a saved heap may hold them already.
+(defvar emacs-frame-builtins--adopt-blank-frame-owner)
+(defvar emacs-frame-builtins--initial-geometry)
+
+(defun nemacs-main--adopt-blank-frame ()
+  "Give a standalone TTY session a real selected frame.
+A saved heap can restore the reader's headless frame accessors, where
+`selected-frame' is nil although the shared frame model is loaded; GNU's
+startup then fails on (select-frame nil).  Install the shared family again."
+  (when (and (featurep 'emacs-frame-builtins)
+             (fboundp 'selected-frame)
+             (not (selected-frame)))
+    (setq emacs-frame-builtins--adopt-blank-frame-owner t
+          emacs-frame-builtins--initial-geometry
+          (list (or (and (fboundp 'frame-width) (frame-width)) 80)
+                (or (and (fboundp 'frame-height) (frame-height)) 24)))
+    (load "emacs-frame-builtins" nil 'no-message)))
+
 (defun nemacs-main--prepare-tui-state ()
   "Ensure the pure-Elisp TUI state objects exist and return redisplay.
 This creates the current process's backend, frame, redisplay and event
@@ -212,6 +280,7 @@ restored process then creates its own live terminal handles."
       (nemacs-main--prepare-standalone-batch-tui-state)
     (nemacs-main--prepare-tui-features)
     (nemacs-main--ensure-keymap-after-feature-load)
+    (nemacs-main--adopt-blank-frame)
     (if (and nemacs-main--tui-state-prepared-p
              nemacs-main--backend
              nemacs-main--frame
@@ -229,6 +298,10 @@ restored process then creates its own live terminal handles."
           (setq nemacs-main--frame
                 (emacs-tui-backend-frame-create nemacs-main--backend "main"))
           (nemacs-main--mark-tui-frame-clean))
+        ;; A terminal's pixel is one character.
+        (unless (bound-and-true-p nelisp-gui-frontend--redisplay)
+          (defalias 'frame-char-width #'nemacs-main--terminal-char-size)
+          (defalias 'frame-char-height #'nemacs-main--terminal-char-size))
         (unless (nemacs-main--redisplay-live-p nemacs-main--redisplay)
           (setq nemacs-main--redisplay
                 (emacs-redisplay-init (list :backend nemacs-main--backend))))
@@ -245,8 +318,40 @@ restored process then creates its own live terminal handles."
         ;; Adapt shared minibuffer readers to this terminal's input/output.
         ;; Search/replace semantics remain in their reusable library owners.
         (setq emacs-minibuffer--read-fn
-              (lambda (prompt initial _default _hist _keymap _read)
-                (nemacs-main--read-line-blocking prompt initial))
+              (lambda (prompt initial default hist keymap read)
+                ;; GNU redisplays the windows before it waits for
+                ;; minibuffer input, so a command's edits (mode-line
+                ;; modified flag) show while the prompt is up.
+                (nemacs-main--repaint-tui)
+                ;; Read through the shared event reader: its line editor
+                ;; handles C-a/C-e/C-k/M-p..., and keys the caller's
+                ;; KEYMAP (`map-y-or-n-p', completion maps, or the
+                ;; global map under `minibuffer-local-map') binds run
+                ;; as commands, as in GNU's minibuffer command loop.
+                (let ((emacs-minibuffer-redisplay-function
+                       (or emacs-minibuffer-redisplay-function
+                           (lambda ()
+                             (nemacs-main--read-line-repaint
+                              prompt
+                              (let ((mini (car-safe
+                                           (bound-and-true-p
+                                            emacs-minibuffer--buffers))))
+                                (cond
+                                 ((not (fboundp 'minibuffer-contents-no-properties))
+                                  "")
+                                 ((buffer-live-p mini)
+                                  (with-current-buffer mini
+                                    (minibuffer-contents-no-properties)))
+                                 (t (minibuffer-contents-no-properties)))))))))
+                  (let ((nemacs-main--read-line-max-rows 0))
+                    (unwind-protect
+                        (emacs-minibuffer--read-line-events
+                         prompt initial default hist read keymap)
+                      ;; A wrapped prompt grew over window rows (GNU's
+                      ;; mini-window grows); give them back on exit.
+                      (when (> nemacs-main--read-line-max-rows 0)
+                        (nemacs-main--read-line-erase
+                         nemacs-main--read-line-max-rows))))))
               emacs-minibuffer--key-fn
               (lambda (prompt)
                 (nemacs-main--read-line-repaint (or prompt "") "")
@@ -269,6 +374,9 @@ restored process then creates its own live terminal handles."
         (aset nemacs-main--frame 7 rows)))))
   nil)
 
+(defvar nemacs-main--tui-error nil
+  "The error that kept `nemacs-main--realise-tui' from bringing up a TUI.")
+
 (defun nemacs-main--realise-tui ()
   "Bring up the TUI backend + redisplay engine for interactive use.
 
@@ -277,6 +385,7 @@ Sets the four state variables (`nemacs-main--backend', `--frame',
 bridge), and binds `*scratch*' into the selected window.  Returns
 the redisplay handle on success, nil if the TUI side failed (= the
 fallback path runs nemacs read-eval batch-style)."
+  (setq nemacs-main--tui-error nil)
   (condition-case err
       (progn
         (let ((h (nemacs-main--prepare-tui-state)))
@@ -290,15 +399,17 @@ fallback path runs nemacs read-eval batch-style)."
                 (setq emacs-redisplay-paint-mode-line-p t))
               ;; Bind scratch into the selected window so the first
               ;; redisplay pass has something to paint.
-              (let ((w (and (fboundp 'emacs-window-selected-window)
-                            (emacs-window-selected-window)))
-                    (b (and (boundp 'nelisp-ec--buffers)
-                            (cdr (assoc "*scratch*" nelisp-ec--buffers)))))
+              (let* ((w (and (fboundp 'emacs-window-selected-window)
+                             (emacs-window-selected-window)))
+                     (b (or (and w (emacs-window-buffer w))
+                            nemacs--initial-buffer)))
                 (when (and w b (fboundp 'emacs-window-set-window-buffer)
-                           (boundp 'nelisp-ec--buffers))
+                           (boundp 'nelisp-ec--buffers)
+                           (or (not (bufferp b)) (buffer-live-p b)))
                   (emacs-window-set-window-buffer w b))))
             h)))
     (error
+     (setq nemacs-main--tui-error err)
      (when (fboundp 'message)
        (message "nemacs: TUI realise failed: %S" err))
      nil)))
@@ -310,6 +421,7 @@ paint matches what the user sees, not the 80x24 default), then flips
 into the alternate screen buffer so the post-quit shell scrollback
 is preserved.  No-op when the backend / `terminal-current-winsize'
 isn't available (= test fixtures, host driver in batch mode)."
+  (nemacs-main--ensure-menu-bar-lines)
   (when (and nemacs-main--backend nemacs-main--frame
              (fboundp 'emacs-tui-backend-frame-resize))
     (condition-case _
@@ -324,20 +436,74 @@ isn't available (= test fixtures, host driver in batch mode)."
               (emacs-tui-backend-frame-resize nemacs-main--backend
                                               nemacs-main--frame
                                               (car sz) (cdr sz))
-              (emacs-window-layout-frame (car sz) (cdr sz) 0)
+              (nemacs-main--layout-tui-frame (car sz) (cdr sz))
+              (nemacs-main--sync-shared-frame-size (car sz) (cdr sz))
               (nemacs-main--mark-tui-frame-clean))))
       (error nil)))
   ;; Cached terminal bookkeeping can omit the native winsize query.  The
   ;; backend still has valid dimensions; always lay out the shared tree.
   (when (and nemacs-main--frame (fboundp 'emacs-window-layout-frame))
-    (emacs-window-layout-frame
+    (nemacs-main--layout-tui-frame
      (emacs-tui-backend-frame-width nemacs-main--frame)
-     (emacs-tui-backend-frame-height nemacs-main--frame) 0))
+     (emacs-tui-backend-frame-height nemacs-main--frame)))
   (when (and nemacs-main--backend
              (fboundp 'emacs-tui-backend-enter-alt-screen))
     (condition-case _
         (emacs-tui-backend-enter-alt-screen nemacs-main--backend)
-      (error nil))))
+      (error nil)))
+  ;; The terminal and the resized canvas are blank now.  Matrices cached by
+  ;; an earlier paint count as flushed, so their rows would never be written
+  ;; again.
+  (when (and nemacs-main--redisplay
+             (fboundp 'emacs-redisplay-mark-frame-dirty))
+    (emacs-redisplay-mark-frame-dirty nemacs-main--redisplay)))
+
+(defun nemacs-main--ensure-menu-bar-lines ()
+  "Initialize an absent menu-bar height from menu-bar-mode."
+  (when (and (fboundp 'selected-frame)
+             (fboundp 'frame-parameters)
+             (fboundp 'set-frame-parameter))
+    (let ((frame (selected-frame)))
+      (when (and frame
+                 (not (assq 'menu-bar-lines (frame-parameters frame))))
+        (set-frame-parameter
+         frame 'menu-bar-lines
+         (if (and (boundp 'menu-bar-mode) menu-bar-mode) 1 0))))))
+
+(defun nemacs-main--menu-bar-lines-changed (frame parameters)
+  "Lay out and repaint the TTY windows when PARAMETERS set `menu-bar-lines'.
+FRAME is the frame the parameters went to; only the selected (TTY) frame
+is laid out.  The runtime frame layer calls this from
+`emacs-frame--runtime-apply-parameters'."
+  (when (and nemacs-main--frame
+             (assq 'menu-bar-lines parameters)
+             (or (null frame)
+                 (not (fboundp 'selected-frame))
+                 (eq frame (selected-frame)))
+             (fboundp 'emacs-tui-backend-frame-width)
+             (fboundp 'emacs-tui-backend-frame-height))
+    (nemacs-main--layout-tui-frame
+     (emacs-tui-backend-frame-width nemacs-main--frame)
+     (emacs-tui-backend-frame-height nemacs-main--frame))
+    ;; The windows painted over the menu row while it was off; forget the
+    ;; menu bar painted before so it is drawn again.
+    (when (and (boundp 'emacs-cc-menu-1--menu-bar-paint-cache)
+               (hash-table-p (symbol-value 'emacs-cc-menu-1--menu-bar-paint-cache)))
+      (remhash nemacs-main--frame
+               (symbol-value 'emacs-cc-menu-1--menu-bar-paint-cache)))
+    (nemacs-main--repaint-tui)))
+
+(defun nemacs-main--layout-tui-frame (width height)
+  "Lay out the shared windows in a WIDTH by HEIGHT TTY frame."
+  (when (fboundp 'emacs-window-layout-frame)
+    (let* ((frame (and (fboundp 'selected-frame) (selected-frame)))
+           (raw (and frame (fboundp 'frame-parameter)
+                     (frame-parameter frame 'menu-bar-lines)))
+           (menu (max 0 (if (integerp raw) raw
+                          (if (and (boundp 'menu-bar-mode) menu-bar-mode)
+                              1 0))))
+           (body-height (max 4 (- height menu))))
+      (emacs-window-layout-frame width body-height menu))))
 
 (defun nemacs-main--leave-fullscreen ()
   "Doc 51 Track X (2026-05-04) — flip back to the user's normal screen.
@@ -446,8 +612,20 @@ abort the boot."
   "Quit nemacs gracefully.
 Under host Emacs this calls `kill-emacs'; under the nelisp driver it
 sets `nemacs-main--quit-flag' so the event loop unwinds normally.
-EXIT-CODE defaults to 0."
-  (interactive)
+EXIT-CODE defaults to 0.
+Typed as a key (C-x C-c) with GNU files.el loaded, this runs GNU's
+`save-buffers-kill-terminal', which offers to save modified file buffers
+and asks before killing live processes, exactly as GNU Emacs does."
+  (if (and (eq exit-code :interactive)
+           (nemacs-main--gnu-save-buffer-p)
+           (fboundp 'save-buffers-kill-terminal))
+      ;; Pass the prefix explicitly: C-u C-x C-c saves without asking.
+      (save-buffers-kill-terminal current-prefix-arg)
+    (when (eq exit-code :interactive) (setq exit-code nil))
+    (nemacs-main--kill-now exit-code)))
+
+(defun nemacs-main--kill-now (exit-code)
+  "Exit nemacs with EXIT-CODE (default 0) without asking."
   (setq nemacs-main--quit-flag t)
   (cond
    ((fboundp 'kill-emacs)
@@ -466,39 +644,59 @@ self-insert-command / newline so a freshly booted nemacs is
 typeable.  C-x C-c / C-c C-q / C-g remain the kill / quit
 keys."
     (unless nemacs-main--global-keymap
-      (let ((m
-             (emacs-command-loop-build-standard-keymap
+      (let* ((quit-callback
+              (lambda () (interactive) (nemacs-main-kill :interactive)))
+             (find-file-callback
+              (lambda () (interactive) (nemacs-main-find-file-interactive)))
+             (save-buffer-callback
+              (lambda () (interactive) (nemacs-main-save-buffer-interactive)))
+             (mx-callback
+              (lambda (&optional prefixarg)
+                (interactive "P")
+                (nemacs-main-execute-extended-command prefixarg)))
+             (shell-command-callback
+              (lambda () (interactive) (nemacs-main-shell-command-interactive)))
+             (callbacks (list find-file-callback save-buffer-callback
+                              shell-command-callback))
+             (m
+              (emacs-command-loop-build-standard-keymap
               :make-full-keymap #'nemacs-main--make-full-keymap
               :slot-vector #'nemacs-main--keymap-slot-vector
               :define-key #'nemacs-main--define-key
-              :quit-command 'nemacs-main-kill
+              :quit-command quit-callback
               :c-x-command-alist
-              '((find-file . nemacs-main-find-file-interactive)
-                (save-buffer . nemacs-main-save-buffer-interactive)
-                (switch-to-buffer . nemacs-main-switch-to-buffer-interactive)
-                (list-buffers . nemacs-main-list-buffers-interactive)
-                (kill-buffer . nemacs-main-kill-buffer-interactive)
-                (quit . nemacs-main-kill)
-                (split-window-below . split-window-below)
-                (split-window-right . split-window-right)
-                (delete-window . delete-window)
-                (delete-other-windows . delete-other-windows)
-                (other-window . other-window))
+              (list
+               (cons 'find-file find-file-callback)
+               (cons 'save-buffer save-buffer-callback)
+               (cons 'switch-to-buffer 'switch-to-buffer)
+               (cons 'list-buffers 'list-buffers)
+               (cons 'kill-buffer 'kill-buffer)
+               (cons 'quit quit-callback)
+               (cons 'split-window-below 'split-window-below)
+               (cons 'split-window-right 'split-window-right)
+               (cons 'delete-window 'delete-window)
+               (cons 'delete-other-windows 'delete-other-windows)
+               (cons 'other-window 'other-window))
               ;; ESC+x / Alt+x reaches the event loop as a single
               ;; Meta-modified printable event from `emacs-tui-event'.
               :extra-bindings
               (list
                (cons (vector (logior nemacs-main--meta-modifier-mask ?x))
-                     'nemacs-main-execute-extended-command)
+                     mx-callback)
                (cons (vector (logior nemacs-main--meta-modifier-mask ?!))
-                     'nemacs-main-shell-command-interactive))
-              :help-command-alist
-              '((describe-key . nemacs-main-describe-key-interactive)
-                (describe-bindings . emacs-help-gui-describe-bindings-current-context-command)
-                (describe-function . emacs-help-gui-describe-function-prompt-command)
-                (describe-variable . emacs-help-gui-describe-variable-prompt-command)
-                (apropos . emacs-help-gui-apropos-command-prompt-command))
-              :help-command-bound-p (lambda (_command) t))))
+                     shell-command-callback)
+               ;; GNU binds M-: to `eval-expression' in the global map.
+               (cons (vector (logior nemacs-main--meta-modifier-mask ?:))
+                     'eval-expression))
+              ;; C-h is GNU's `help-map' (inherited from `global-map'):
+              ;; help-fns.el and help.el render *Help* like GNU Emacs.
+              )))
+        (dolist (callback nemacs-main--keymap-tui-callbacks)
+          (setq nemacs-main--direct-tui-commands
+                (delq callback nemacs-main--direct-tui-commands)))
+        (setq nemacs-main--direct-tui-commands
+              (append nemacs-main--direct-tui-commands callbacks))
+        (setq nemacs-main--keymap-tui-callbacks callbacks)
         (setq nemacs-main--global-keymap m)
         (nemacs-main--rebuild-single-key-cache m)))
     nemacs-main--global-keymap))
@@ -609,9 +807,48 @@ Returns t on success, nil if the builtins are unavailable."
 (defvar nemacs-main--quit-flag nil
   "Set by the event loop's quit handler; checked each iteration.")
 
+(defvar nemacs-main-error-log nil
+  "Distinct errors caught on the terminal command loop path, newest first.
+Each element is (WHERE . MESSAGE); see `nemacs-main--report-error'.")
+
+(defvar nemacs-main--reporting-error nil
+  "Non-nil while `nemacs-main--report-error' is running.")
+
+(defun nemacs-main--report-error (where err)
+  "Record the error ERR caught at WHERE and show it once.
+The first occurrence of each distinct error goes to `nemacs-main-error-log',
+*Messages* and the echo area; repeats are dropped so a failing redisplay
+cannot loop.  At most 50 distinct errors are kept."
+  (unless nemacs-main--reporting-error
+    (let* ((nemacs-main--reporting-error t)
+           (entry (cons where (error-message-string err))))
+      (unless (or (member entry nemacs-main-error-log)
+                  (>= (length nemacs-main-error-log) 50))
+        (setq nemacs-main-error-log (cons entry nemacs-main-error-log))
+        (when (fboundp 'message)
+          (message "nemacs: %s error: %s" (car entry) (cdr entry)))))))
+
 (defun nemacs-main--quit ()
   "Mark the event loop for termination.  Returns t."
   (setq nemacs-main--quit-flag t))
+
+(defun nemacs-main--command-error (_binding err)
+  "Show a command's error ERR in the echo area as GNU's command loop does.
+GNU's `command-error-default-function' prints `error-message-string', e.g.
+\"End of buffer\" for `end-of-buffer'."
+  (when (fboundp 'message)
+    (message "%s" (if (fboundp 'error-message-string)
+                      (error-message-string err)
+                    (format "%S" err)))))
+
+(defun nemacs-main--keyboard-quit ()
+  "Respond to a `quit' from a command as GNU's command loop does.
+The command and any pending prefix are abandoned and \"Quit\" is shown;
+the session continues.  Returns t."
+  (setq quit-flag nil
+        nemacs-main--prefix-keys [])
+  (when (fboundp 'message) (message "Quit"))
+  t)
 
 (defvar nemacs-main--prefix-keys []
   "Accumulated key prefix for multi-key sequences (= e.g. C-x C-c).
@@ -733,42 +970,137 @@ accepted."
        (sym sym)
        (t ev)))))
 
+(defvar nemacs-main--chain-lookup nil
+  "Non-nil once this TTY session looks keys up in the active keymaps.")
+
+(defun nemacs-main--adopted-global-map-p ()
+  "Return non-nil when key lookup walks the whole active chain.
+After `nemacs-main--adopt-gnu-global-map', keys resolve as GNU's
+keyboard.c does: transient and overriding maps, minor-mode and local
+maps, then whatever map is global now, even after `use-global-map'."
+  (and nemacs-main--chain-lookup
+       (fboundp 'emacs-keymap-key-binding)))
+
+(defvar emacs-minibuffer-use-gnu-completion)
+
+(defun nemacs-main--defer-to-gnu-bindings (owned gnu)
+  "Remove OWNED's bindings that GNU's global map GNU binds differently.
+The owned map predates the GNU command layer (boot-time find-file,
+buffer switching, M-x and line-motion substitutes).  Once GNU's maps are
+inherited, its own commands run instead, so `where-is', help and menu
+key hints name the same keys as GNU Emacs.  Bindings GNU leaves
+unbound (terminal function keys such as <return>) stay."
+  (let ((doomed nil))
+    (cl-labels
+        ((walk (map prefix)
+           (map-keymap
+            (lambda (event binding)
+              (let ((key (vconcat prefix (vector event))))
+                (cond
+                 ((and (keymapp binding) (not (symbolp binding)))
+                  (when (< (length key) 3) (walk binding key)))
+                 ;; The TUI substitutes are closures, not symbols: left
+                 ;; in place they switch legacy buffers that redisplay
+                 ;; cannot paint.
+                 ((and binding (or (symbolp binding)
+                                   (memq binding nemacs-main--keymap-tui-callbacks)))
+                  (let ((theirs (lookup-key gnu key)))
+                    (when (and theirs (not (integerp theirs))
+                               (not (eq theirs binding))
+                               (commandp theirs))
+                      (push key doomed)))))))
+            map)))
+      (walk owned []))
+    (dolist (key doomed)
+      (ignore-errors (define-key owned key nil t)))
+    doomed))
+
+(defun nemacs-main--adopt-gnu-global-map ()
+  "Make the owned keymap the global map, inheriting GNU's `global-map'.
+The owned C-x and editing bindings stay first; GNU's global map answers
+everything else, and `global-set-key' writes where lookup reads.  The GUI
+frontend installs the same arrangement."
+  (let ((owned (nemacs-main--init-keymap))
+        (parent (and (fboundp 'emacs-keymap-current-global-map)
+                     (emacs-keymap-current-global-map))))
+    (when (and (fboundp 'emacs-keymap-keymapp)
+               (fboundp 'emacs-keymap-use-global-map)
+               (emacs-keymap-keymapp owned)
+               (emacs-keymap-keymapp parent)
+               (not (eq parent owned)))
+      ;; Before linking the parent, so the walk sees only owned bindings.
+      (nemacs-main--defer-to-gnu-bindings owned parent)
+      (emacs-keymap-set-keymap-parent owned parent)
+      ;; Set even before emacs-minibuffer loads: its defvar keeps it.
+      (setq emacs-minibuffer-use-gnu-completion t)
+      (setq nemacs-main--single-key-cache nil
+            nemacs-main--single-key-cache-map nil)
+      (emacs-keymap-use-global-map owned)
+      ;; In GNU `global-map' names the current global map; help
+      ;; (`help--binding-locus') and code that defines into it expect so.
+      (when (and (boundp 'global-map) (eq global-map parent))
+        (setq global-map owned))
+      (setq nemacs-main--chain-lookup t))
+    owned))
+
 (defun nemacs-main--lookup-key-vec (vec)
-  "Look up VEC in `nemacs-main--global-keymap'.
+  "Look up VEC in the active keymaps, or in `nemacs-main--global-keymap'.
 Returns the binding (= a command symbol / keymap / nil)."
-  (when (and nemacs-main--global-keymap
-             (fboundp 'lookup-key))
-    (lookup-key nemacs-main--global-keymap vec)))
+  (cond
+   ((nemacs-main--adopted-global-map-p)
+    ;; Public `key-binding' follows prefix commands named by symbols
+    ;; (`help-command', `Control-X-prefix'), as keyboard.c does.
+    (if (fboundp 'key-binding)
+        (key-binding vec t)
+      (emacs-keymap-key-binding vec t)))
+   ((and nemacs-main--global-keymap
+         (fboundp 'lookup-key))
+    (lookup-key nemacs-main--global-keymap vec))))
 
 (defun nemacs-main--lookup-single-key (key)
   "Look up unprefixed KEY in `nemacs-main--global-keymap'.
 This is the per-character event-loop fast path.  It avoids allocating a
 temporary vector and avoids the general `lookup-key' sequence walker when
 the local pure-Elisp keymap substrate is available."
-  (cond
-   ((and (integerp key)
-         (>= key 0)
-         (< key 256)
-         nemacs-main--single-key-cache
-         (eq nemacs-main--single-key-cache-map nemacs-main--global-keymap))
-    (aref nemacs-main--single-key-cache key))
-   ((and nemacs-main--global-keymap
-         (integerp key)
-         (>= key 0)
-         (< key 256)
-         (fboundp 'emacs-keymap-keymapp)
-         (emacs-keymap-keymapp nemacs-main--global-keymap)
-         (fboundp 'emacs-keymap-lookup-with-parent))
-    (emacs-keymap-lookup-with-parent nemacs-main--global-keymap key))
-   (t
-    (nemacs-main--lookup-key-vec (vector key)))))
+  (let ((binding nil))
+    (setq binding
+          (cond
+           ((nemacs-main--adopted-global-map-p)
+            (if (fboundp 'key-binding)
+                (key-binding (vector key) t)
+              (emacs-keymap-key-binding (vector key) t)))
+           ((and (integerp key)
+                 (>= key 0)
+                 (< key 256)
+                 nemacs-main--single-key-cache
+                 (eq nemacs-main--single-key-cache-map nemacs-main--global-keymap))
+            (aref nemacs-main--single-key-cache key))
+           ((and nemacs-main--global-keymap
+                 (integerp key)
+                 (>= key 0)
+                 (< key 256)
+                 (fboundp 'emacs-keymap-keymapp)
+                 (emacs-keymap-keymapp nemacs-main--global-keymap)
+                 (fboundp 'emacs-keymap-lookup-with-parent))
+            (emacs-keymap-lookup-with-parent nemacs-main--global-keymap key))
+           (t
+            (nemacs-main--lookup-key-vec (vector key)))))
+    ;; The standard keymap stores printable ASCII explicitly.  Unicode TTY
+    ;; events arrive as unmodified scalar integers and need the same default
+    ;; binding.  Consult the real keymap first so explicit commands and
+    ;; prefix maps always take precedence.
+    (or binding
+        (and (integerp key)
+             (> key 127)
+             (<= key 1114111)
+             (not (and (>= key 55296) (<= key 57343)))
+             (not (and (>= key 128) (<= key 159)))
+             (fboundp 'self-insert-command)
+             'self-insert-command))))
 
-(defconst nemacs-main--direct-tui-commands
+(defvar nemacs-main--direct-tui-commands
   '(nemacs-main-find-file-interactive
     nemacs-main-save-buffer-interactive
-    nemacs-main-list-buffers-interactive
-    nemacs-main-switch-to-buffer-interactive
-    nemacs-main-kill-buffer-interactive
     nemacs-main-dired-interactive
     nemacs-main-info-interactive
     nemacs-main-shell-command-interactive
@@ -780,6 +1112,9 @@ the local pure-Elisp keymap substrate is available."
     emacs-help-gui-apropos-command-prompt-command
     emacs-help-gui-apropos-documentation-prompt-command)
   "Commands that should run by direct `funcall' in the boot TUI.")
+
+(defvar nemacs-main--keymap-tui-callbacks nil
+  "Anonymous commands installed in the current TUI keymap.")
 
 (defalias 'nemacs-main--direct-tui-command-p
   (lambda (binding)
@@ -828,7 +1163,11 @@ back to `self-insert-command'."
      :set-last-command-event
      (lambda (event)
        (when (boundp 'last-command-event)
-         (setq last-command-event event)))
+         (setq last-command-event event))
+       ;; keyboard.c also records the key as the last input and last
+       ;; non-menu event; commands such as `map-y-or-n-p' choose between a
+       ;; dialog and the minibuffer from it.
+       (nemacs-main--note-input-event event))
      :run-self-insert
      (lambda (event _plan)
        (nemacs-main--execute-printable-self-insert event))
@@ -839,16 +1178,24 @@ back to `self-insert-command'."
      :after-command
      (lambda (point-after _plan)
        (nemacs-main--sync-selected-window-point point-after))
-     :on-quit #'nemacs-main--quit
-     :on-self-insert-error
-     (lambda (_binding _err)
-       (when (fboundp 'message)
-         (message "command error during self-insert"))))))
+     :on-quit #'nemacs-main--keyboard-quit
+     :on-self-insert-error #'nemacs-main--command-error)))
 
 (defvar nemacs-main-gui-frontend-feature 'nelisp-gui-frontend
   "Feature that provides the GUI frontend `nemacs-main' starts with --gui.
 The frontend is a pluggable backend that depends on this library, not the
 other way round, so it is named here instead of required at top level.")
+
+(defun nemacs-main--note-input-event (event)
+  "Publish command EVENT as `last-input-event' and, at command level,
+`last-nonmenu-event' (`emacs-command-loop-note-command-event')."
+  (when (boundp 'last-input-event) (setq last-input-event event))
+  (if (fboundp 'emacs-command-loop-note-command-event)
+      (emacs-command-loop-note-command-event event)
+    (when (boundp 'last-nonmenu-event) (setq last-nonmenu-event event))))
+
+(defvar nemacs-main-gui-xcb-feature 'nelisp-gui-xcb
+  "XCB transport feature loaded before user init to publish display properties.")
 
 (defvar nemacs-main-gui-frontend-function 'nelisp-gui-frontend-run
   "Function `nemacs-main' calls after loading the GUI frontend feature.")
@@ -897,7 +1244,11 @@ in `nemacs-main--global-keymap', and:
      :set-last-command-event
      (lambda (event)
        (when (boundp 'last-command-event)
-         (setq last-command-event event)))
+         (setq last-command-event event))
+       ;; keyboard.c also records the key as the last input and last
+       ;; non-menu event; commands such as `map-y-or-n-p' choose between a
+       ;; dialog and the minibuffer from it.
+       (nemacs-main--note-input-event event))
      :run-self-insert
      (lambda (event _plan)
        (nemacs-main--execute-printable-self-insert event))
@@ -916,24 +1267,34 @@ in `nemacs-main--global-keymap', and:
          ;; the next repaint to rebuild from the new window contents.
          (setq nemacs-main--repaint-hint nil))
        (nemacs-main--sync-selected-window-point point-after))
-     :on-quit #'nemacs-main--quit
-     :on-error
-     (lambda (binding err)
-       (when (fboundp 'message)
-         (message "command %S failed: %S" binding err)))
+     :on-quit #'nemacs-main--keyboard-quit
+     :on-error #'nemacs-main--command-error
      :on-direct-error
-     (lambda (binding dispatch)
+     (lambda (_binding dispatch)
        (when (fboundp 'message)
-         (message "command %S failed: %s"
-                  binding
-                  (plist-get dispatch :message)))))))
+         (message "%s" (plist-get dispatch :message)))))))
+
+(defconst nemacs-main--terminal-control-chars
+  '((tab . 9) (return . 13) (linefeed . 10) (backspace . 127))
+  "Named terminal keys and the characters a GNU terminal frame reads.
+GNU's tty input delivers ^I, ^M, ^J and DEL as characters, so
+TAB/RET/C-j/DEL bindings (minibuffer completion, `newline') apply.")
+
+(defun nemacs-main--terminal-event (key)
+  "Return KEY as GNU's terminal input would deliver it.
+Only in the adopted session, whose lookups follow GNU's keymaps."
+  (or (and (symbolp key)
+           (nemacs-main--adopted-global-map-p)
+           (cdr (assq key nemacs-main--terminal-control-chars)))
+      key))
 
 (defalias 'nemacs-main--dispatch-key-event
   (lambda (ev)
     "Process a single key EV through the keymap.
 EV may be the usual tui-event plist or a plain integer key code from the
 printable-byte fast path."
-    (nemacs-main--dispatch-key-code (nemacs-main--key-event->key ev) ev)))
+    (nemacs-main--dispatch-key-code
+     (nemacs-main--terminal-event (nemacs-main--key-event->key ev)) ev)))
 
 (defun nemacs-main--sync-selected-window-point (&optional known-point)
   "Copy the current buffer point into the selected TUI window cache."
@@ -949,6 +1310,32 @@ printable-byte fast path."
         (emacs-window-set-window-point
          w (or known-point (if (nelisp-ec-current-buffer)
                                (nelisp-ec-point) (point))))))))
+
+(defun nemacs-main--sync-shared-frame-size (cols lines)
+  "Record the terminal's COLS x LINES on the selected shared frame.
+`frame-width', `frame-height' and Lisp layout decisions read the shared
+frame; the TUI canvas was resized separately, so keep the two equal.
+Only the size fields change: the canvas already has the new size."
+  (when (and (fboundp 'emacs-frame-selected-frame)
+             (fboundp 'emacs-frame-p))
+    (let ((frame (ignore-errors (emacs-frame-selected-frame))))
+      (when (and (emacs-frame-p frame) (integerp cols) (integerp lines)
+                 (> cols 0) (> lines 0))
+        (setf (emacs-frame-width frame) cols
+              (emacs-frame-height frame) lines
+              (emacs-frame-pixel-width frame)
+              (* cols (emacs-frame-frame-char-width frame))
+              (emacs-frame-pixel-height frame)
+              (* lines (emacs-frame-frame-char-height frame))))))
+  ;; The TTY's public frame is the reader's native frame record, an alist
+  ;; (nemacs-frame . t) whose size entries `frame-width' and
+  ;; `frame-parameters' read; keep them equal to the terminal as well.
+  (let ((native (ignore-errors (selected-frame))))
+    (when (and (consp native) (assq 'nemacs-frame native)
+               (integerp cols) (integerp lines) (> cols 0) (> lines 0))
+      (dolist (entry (list (cons 'width cols) (cons 'height lines)))
+        (let ((cell (assq (car entry) native)))
+          (when cell (setcdr cell (cdr entry))))))))
 
 (defun nemacs-main--handle-winsize ()
   "Doc 51 Track P — react to a pending SIGWINCH.
@@ -975,6 +1362,12 @@ abstraction's resize, which expects an `emacs-frame')."
                   (emacs-tui-backend-frame-resize nemacs-main--backend
                                                   nemacs-main--frame
                                                   (car sz) (cdr sz))
+                  ;; Re-lay out the window tree for the new size, as the
+                  ;; startup path does, so every window and its mode line
+                  ;; get rows in the resized frame.
+                  (when (fboundp 'emacs-window-layout-frame)
+                    (nemacs-main--layout-tui-frame (car sz) (cdr sz)))
+                  (nemacs-main--sync-shared-frame-size (car sz) (cdr sz))
                   (setq changed t))
               (error
                (when (fboundp 'message)
@@ -1000,14 +1393,33 @@ Returns non-nil when a SIGCONT was consumed."
         (let ((sz (terminal-current-winsize)))
           (when (and sz (consp sz)
                      (integerp (car sz)) (integerp (cdr sz)))
-            (condition-case _
-                (emacs-tui-backend-frame-resize nemacs-main--backend
-                                                nemacs-main--frame
-                                                (car sz) (cdr sz))
-              (error nil))))))
+            (condition-case err
+                (progn
+                  (emacs-tui-backend-frame-resize nemacs-main--backend
+                                                  nemacs-main--frame
+                                                  (car sz) (cdr sz))
+                  (nemacs-main--layout-tui-frame (car sz) (cdr sz)))
+              (error (nemacs-main--report-error "resume resize" err)))))))
     changed))
 
 ;;;; --- minibuffer-style line read (Doc 51 Track C) ----------------------
+
+(defun nemacs-main--read-line-decoded-route-p ()
+  "Return non-nil when minibuffer input comes from decoded TUI events."
+  (and nemacs-main--event-handle
+       (fboundp 'emacs-tui-event-poll-printable-byte)
+       (fboundp 'emacs-tui-event-poll)))
+
+(defun nemacs-main--read-line-printable-p (char decoded-route-p)
+  "Return non-nil if CHAR is printable for the active input route.
+DECODED-ROUTE-P allows Unicode scalar values and excludes C1 controls."
+  (and (integerp char)
+       (if decoded-route-p
+           (and (>= char 32)
+                (<= char #x10ffff)
+                (not (and (>= char #x7f) (<= char #x9f)))
+                (not (and (>= char #xd800) (<= char #xdfff))))
+         (and (>= char 32) (<= char 126)))))
 
 (defun nemacs-main--read-line-next-byte (timeout-ms)
   "Return the next minibuffer input byte, or nil on timeout.
@@ -1016,9 +1428,7 @@ dispatching a prefix key remain visible to prompt readers.  Fall back to
 the NeLisp raw-stdin builtin for minimal prepared paths without an event
 handle."
   (cond
-   ((and nemacs-main--event-handle
-         (fboundp 'emacs-tui-event-poll-printable-byte)
-         (fboundp 'emacs-tui-event-poll))
+   ((nemacs-main--read-line-decoded-route-p)
     (let ((ev (or (emacs-tui-event-poll-printable-byte
                    nemacs-main--event-handle)
                   (emacs-tui-event-poll nemacs-main--event-handle
@@ -1029,7 +1439,7 @@ handle."
         (let ((name (plist-get ev :name))
               (mods (plist-get ev :modifiers)))
           (cond
-           ((eq name 'return) 13)
+           ((memq name '(return linefeed)) 13)
            ((eq name 'backspace) 127)
            ((and (integerp name) (null mods)) name)
            ((and (integerp name)
@@ -1049,21 +1459,86 @@ handle."
     (read-stdin-byte-available timeout-ms))
    (t nil)))
 
+(defun nemacs-main--tui-size ()
+  "Return (WIDTH . HEIGHT) of the live TUI frame, or 80x24 without one."
+  (let ((frame (and (boundp 'nemacs-main--frame) nemacs-main--frame)))
+    (cons (or (and frame (fboundp 'emacs-tui-backend-frame-width)
+                   (ignore-errors (emacs-tui-backend-frame-width frame)))
+              80)
+          (or (and frame (fboundp 'emacs-tui-backend-frame-height)
+                   (ignore-errors (emacs-tui-backend-frame-height frame)))
+              24))))
+
+(defun nemacs-main--read-line-rows (line width)
+  "Split LINE into terminal rows of WIDTH columns, as GNU wraps the minibuffer.
+Every row but the last ends with the `\\' continuation glyph in its last
+column."
+  (let ((rows nil) (row "") (used 0) (limit (max 1 (1- width))))
+    (dolist (ch (string-to-list line))
+      (let ((w (if (fboundp 'char-width) (char-width ch) 1)))
+        (when (> (+ used w) limit)
+          (push (concat row (make-string (- limit used) ?\s) "\\") rows)
+          (setq row "" used 0))
+        (setq row (concat row (string ch)) used (+ used w))))
+    (nreverse (cons row rows))))
+
+(defun nemacs-main--read-line-erase (rows)
+  "Blank the bottom ROWS rows a finished prompt covered.
+GNU empties the echo area when the minibuffer exits.  The prompt was
+written past the canvas, so mark those rows for the next flush too."
+  (let* ((size (nemacs-main--tui-size))
+         (width (car size))
+         (height (cdr size))
+         (out ""))
+    (dotimes (i (min rows height))
+      (setq out (concat out "\e[" (number-to-string (- height i)) ";1H"
+                        (make-string width ?\s)))
+      (when (and nemacs-main--frame
+                 (fboundp 'emacs-tui-backend--mark-row-dirty))
+        (emacs-tui-backend--mark-row-dirty nemacs-main--frame
+                                           (- height i 1))))
+    (if (fboundp 'emacs-tui-backend-emit)
+        (emacs-tui-backend-emit out)
+      (princ out))
+    (when (and nemacs-main--redisplay
+               (fboundp 'emacs-redisplay-mark-frame-dirty))
+      (emacs-redisplay-mark-frame-dirty nemacs-main--redisplay))))
+
 (defun nemacs-main--read-line-repaint (prompt input)
-  "Paint PROMPT and INPUT on the bottom row of the active TUI frame."
-  (let* ((width 80)
-         (row 23)
-         (line (concat prompt input))
-         (clipped (if (> (length line) width)
-                      (substring line 0 width)
-                    line))
-         ;; Pad with spaces to clear stale chars.
-         (pad-len (- width (length clipped)))
-         (full (concat clipped
-                       (if (> pad-len 0)
-                           (make-string pad-len ?\s)
-                         "")))
-         (out (concat "\e[" (number-to-string (1+ row)) ";1H" full)))
+  "Paint PROMPT and INPUT at the bottom of the active TUI frame.
+A line wider than the frame wraps upward over several rows like GNU's
+growing minibuffer window, at most `max-mini-window-height' of the frame;
+the cursor ends after INPUT."
+  ;; A blocking prompt does not return to the event loop, so consume a
+  ;; terminal resize here (GNU redisplays the frame at the new size
+  ;; while the minibuffer is active) and repaint the windows behind it.
+  (when (condition-case err (nemacs-main--handle-winsize)
+          (error (nemacs-main--report-error "resize" err) nil))
+    (nemacs-main--repaint-tui))
+  (let* ((size (nemacs-main--tui-size))
+         (width (max 2 (car size)))
+         (height (max 1 (cdr size)))
+         (rows (nemacs-main--read-line-rows (concat prompt input) width))
+         (max-rows (max 1 (let ((m (and (boundp 'max-mini-window-height)
+                                         max-mini-window-height)))
+                            (cond ((integerp m) m)
+                                  ((floatp m) (floor (* m height)))
+                                  (t 1)))))
+         (rows (if (> (length rows) max-rows) (last rows max-rows) rows))
+         (_ (setq nemacs-main--read-line-max-rows
+                  (max nemacs-main--read-line-max-rows (length rows))))
+         (first (1+ (- height (length rows))))
+         (out "")
+         (row first))
+    (dolist (text rows)
+      (let ((pad (- width (string-width text))))
+        (setq out (concat out "\e[" (number-to-string row) ";1H" text
+                          (if (> pad 0) (make-string pad ?\s) ""))
+              row (1+ row))))
+    (setq out (concat out "\e[" (number-to-string height) ";"
+                      (number-to-string
+                       (min width (1+ (string-width (car (last rows))))))
+                      "H"))
     (if (fboundp 'emacs-tui-backend-emit)
         (emacs-tui-backend-emit out)
       (princ out))))
@@ -1079,7 +1554,7 @@ Blocks the event loop while reading — no other commands fire.
 This is intentionally a minimal `read-from-minibuffer'-replacement
 (= the full minibuffer machinery is too heavy for the boot path).
 Used by `nemacs-main-find-file-interactive'."
-  (if (eq (nemacs-main-option :frontend) 'xcb)
+  (if (memq (nemacs-main-option :frontend) '(xcb win32))
       (emacs-minibuffer-read-string prompt initial)
     (if (and (eq (or (nemacs-main-option :driver) 'host) 'host)
            (boundp 'noninteractive)
@@ -1101,7 +1576,8 @@ Used by `nemacs-main-find-file-interactive'."
               (when (> (length input) 0)
                 (setq input (substring input 0 (1- (length input))))
                 (nemacs-main--read-line-repaint prompt input)))
-             ((and (>= b 32) (<= b 126))
+            ((nemacs-main--read-line-printable-p
+              b (nemacs-main--read-line-decoded-route-p))
               (setq input (concat input (string b)))
               ;; Drain immediately queued printable bytes in one paint pass.
               ;; PTY smokes often write an entire path/command at once; doing
@@ -1123,16 +1599,16 @@ Used by `nemacs-main-find-file-interactive'."
                      ((or (= next 127) (= next 8))
                       (when (> (length input) 0)
                         (setq input (substring input 0 (1- (length input))))))
-                     ((and (>= next 32) (<= next 126))
+                     ((nemacs-main--read-line-printable-p
+                       next (nemacs-main--read-line-decoded-route-p))
                       (setq input (concat input (string next))))
                      (t
                       (setq more nil))))))
               (nemacs-main--read-line-repaint prompt input))))))
       (if cancel nil input)))))
 
-(defun nemacs-main--run-file-visit ()
+(defun nemacs-main-find-file-interactive ()
   "Run the TUI find-file command through the shared IO helper."
-  (interactive)
   (emacs-fileio-run-find-file-command
    :read-string #'nemacs-main--read-line-blocking
    :sync-window (lambda (buffer)
@@ -1140,12 +1616,26 @@ Used by `nemacs-main-find-file-interactive'."
                     (setq nemacs-main--repaint-hint nil)))
    :message-function #'message))
 
-(defalias 'nemacs-main-find-file-interactive
-  #'nemacs-main--run-file-visit)
+(defun nemacs-main--gnu-save-buffer-p ()
+  "Return non-nil when GNU files.el provides `save-buffer' in this session."
+  (and (eq (nemacs-main-option :driver) 'nelisp)
+       (fboundp 'basic-save-buffer)
+       (let ((file (symbol-file 'save-buffer)))
+         (and (stringp file)
+              (string-match-p "/files\\.elc?\\'" file)))))
 
-(defun nemacs-main--run-file-save ()
-  "Run the TUI save-buffer command through the shared IO helper."
-  (interactive)
+(defun nemacs-main-save-buffer-interactive ()
+  "Run the TUI save-buffer command through the shared IO helper.
+When GNU's files.el is loaded, use its `save-buffer', so a save runs
+`before-save-hook', `require-final-newline', backups, `write-file-functions'
+and `after-save-hook' exactly as in GNU Emacs."
+  (if (nemacs-main--gnu-save-buffer-p)
+      ;; save-buffer's (interactive "p"): C-u makes a backup, as in GNU.
+      (save-buffer (prefix-numeric-value current-prefix-arg))
+    (nemacs-main--run-file-save-direct)))
+
+(defun nemacs-main--run-file-save-direct ()
+  "Save through the shared IO helper (no GNU files.el)."
   (emacs-fileio-run-save-buffer-command
    :read-string #'nemacs-main--read-line-blocking
    :current-buffer
@@ -1161,64 +1651,6 @@ Used by `nemacs-main-find-file-interactive'."
    :file-function #'emacs-fileio-buffer-file-direct
    :message-function #'message))
 
-(defalias 'nemacs-main-save-buffer-interactive
-  #'nemacs-main--run-file-save)
-
-(defun nemacs-main--require-buffer-ui ()
-  "Load and return non-nil when the buffer UI layer is available."
-  (or (featurep 'emacs-buffer-ui)
-      (condition-case err
-          (progn
-            (require 'emacs-buffer-ui)
-            t)
-        (error
-         (when (fboundp 'message)
-           (message "buffer UI unavailable: %S" err))
-         nil))))
-
-(defun nemacs-main--run-switch-buffer ()
-  "Run the TUI switch-buffer command through the shared BUF UI helper."
-  (interactive)
-  (when (nemacs-main--require-buffer-ui)
-    (emacs-buffer-ui-run-switch-buffer-command
-     :read-string #'nemacs-main--read-line-blocking
-     :sync-window #'nemacs-main--sync-selected-window-buffer
-     :after-success (lambda (_buffer)
-                      (setq nemacs-main--repaint-hint nil))
-     :message-function #'message)))
-
-(defalias 'nemacs-main-switch-to-buffer-interactive
-  #'nemacs-main--run-switch-buffer)
-
-(defun nemacs-main--run-buffer-menu ()
-  "Run the TUI list-buffers command through the shared BUF UI helper."
-  (interactive)
-  (when (nemacs-main--require-buffer-ui)
-    (emacs-buffer-ui-run-list-buffers-command
-     :sync-window #'nemacs-main--sync-selected-window-buffer
-     :emit-text #'nemacs-main--emit-screen-text
-     :after-success (lambda (_buffer)
-                      (setq nemacs-main--repaint-hint nil))
-     :message-function #'message)))
-
-(defalias 'nemacs-main-list-buffers-interactive
-  #'nemacs-main--run-buffer-menu)
-
-(defun nemacs-main--run-buffer-kill ()
-  "Run the TUI kill-buffer command through the shared BUF UI helper."
-  (interactive)
-  (when (nemacs-main--require-buffer-ui)
-    (emacs-buffer-ui-run-kill-buffer-command
-     :read-string #'nemacs-main--read-line-blocking
-     :sync-window (lambda (_buffer)
-                    (nemacs-main--sync-selected-window-buffer))
-     :after-success (lambda (_buffer)
-                      (setq nemacs-main--repaint-hint nil))
-     :message-function #'message)))
-
-(defalias 'nemacs-main-kill-buffer-interactive
-  #'nemacs-main--run-buffer-kill)
-
 (defvar nemacs-main--mx-command-feature-hints
   '((dired . dired)
     (shell-command . emacs-shell-command)
@@ -1226,10 +1658,10 @@ Used by `nemacs-main-find-file-interactive'."
     (ielm . ielm)
     (project-find-file . project)
     (project-switch-project . project)
-    (info . emacs-info)
-    (Info-next . emacs-info)
-    (Info-prev . emacs-info)
-    (Info-up . emacs-info)
+    (info . info)
+    (Info-next . info)
+    (Info-prev . info)
+    (Info-up . info)
     (describe-function . help-fns)
     (describe-variable . help-fns)
     (describe-key . help-fns)
@@ -1388,16 +1820,12 @@ Used by `nemacs-main-find-file-interactive'."
 (declare-function emacs-shell-command-run-lightweight-command
                   "emacs-shell-command" (&rest plist))
 
-(defun nemacs-main--run-shell ()
+(defun nemacs-main-shell-command-interactive ()
   "Run the TUI shell command through the shared shell helper."
-  (interactive)
   (emacs-shell-command-run-lightweight-command
    :read-string #'nemacs-main--mx-read-nonempty
    :emit-function #'nemacs-main--emit-screen-text
    :display-function #'nemacs-main--display-text-buffer))
-
-(defalias 'nemacs-main-shell-command-interactive
-  #'nemacs-main--run-shell)
 
 (defun nemacs-main--join-lines (lines)
   "Join LINES with newlines."
@@ -1416,93 +1844,64 @@ Used by `nemacs-main-find-file-interactive'."
 (declare-function emacs-dired-min-gui-run-directory-command
                   "emacs-dired-min-gui" (&rest plist))
 
-(defun nemacs-main--run-directory-browser ()
+(defun nemacs-main-dired-interactive ()
   "Run TUI Dired through the shared Dired helper."
-  (interactive)
   (emacs-dired-min-gui-run-directory-command
    :install-function #'nemacs-main--install-tui-gui-adapters
    :read-string #'nemacs-main--mx-read-nonempty
    :default-directory #'nemacs-main--default-directory
    :buffer-name nemacs-main--tui-dired-buffer-name))
 
-(defalias 'nemacs-main-dired-interactive
-  #'nemacs-main--run-directory-browser)
-
 (declare-function emacs-info-run-current-context-command
                   "emacs-info" (command &rest plist))
 
-(defun nemacs-main--run-info-directory ()
+(defun nemacs-main-info-interactive ()
   "Run the TUI Info directory command through the shared Info helper."
-  (interactive)
   (emacs-info-run-current-context-command
    'info
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
-(defalias 'nemacs-main-info-interactive
-  #'nemacs-main--run-info-directory)
-
-(defun nemacs-main--run-info-file ()
+(defun nemacs-main-info-file-interactive ()
   "Run the TUI Info file command through the shared Info helper."
-  (interactive)
   (emacs-info-run-current-context-command
    'info
    :install-function #'nemacs-main--install-tui-gui-adapters
    :read-string #'nemacs-main--mx-read-nonempty
    :prompt "Info file: "))
 
-(defalias 'nemacs-main-info-file-interactive
-  #'nemacs-main--run-info-file)
-
-(defun nemacs-main--run-info-next ()
+(defun nemacs-main-info-next-interactive ()
   "Run the TUI Info-next command through the shared Info helper."
-  (interactive)
   (emacs-info-run-current-context-command
    'Info-next
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
-(defalias 'nemacs-main-info-next-interactive
-  #'nemacs-main--run-info-next)
-
-(defun nemacs-main--run-info-prev ()
+(defun nemacs-main-info-prev-interactive ()
   "Run the TUI Info-prev command through the shared Info helper."
-  (interactive)
   (emacs-info-run-current-context-command
    'Info-prev
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
-(defalias 'nemacs-main-info-prev-interactive
-  #'nemacs-main--run-info-prev)
-
-(defun nemacs-main--run-info-up ()
+(defun nemacs-main-info-up-interactive ()
   "Run the TUI Info-up command through the shared Info helper."
-  (interactive)
   (emacs-info-run-current-context-command
    'Info-up
    :install-function #'nemacs-main--install-tui-gui-adapters))
 
-(defalias 'nemacs-main-info-up-interactive
-  #'nemacs-main--run-info-up)
-
 (declare-function emacs-help-gui-run-key-help-command
                   "emacs-help-gui" (&rest plist))
 
-(defun nemacs-main--run-key-help ()
+(defun nemacs-main-describe-key-interactive ()
   "Run TUI key help through the shared Help helper."
-  (interactive)
   (emacs-help-gui-run-key-help-command
    :install-function #'nemacs-main--install-tui-gui-adapters
    :read-key #'nemacs-main--read-line-next-byte
    :key-description #'nemacs-main--tui-key-description))
 
-(defalias 'nemacs-main-describe-key-interactive
-  #'nemacs-main--run-key-help)
-
 (declare-function emacs-query-replace-run-command
                   "emacs-replace" (&rest plist))
 
-(defun nemacs-main--run-replace ()
+(defun nemacs-main-query-replace-interactive ()
   "Run TUI query-replace through the shared replace helper."
-  (interactive)
   (emacs-query-replace-run-command
    :read-string #'nemacs-main--mx-read-nonempty
    :read-confirmation #'nemacs-main--read-line-next-byte
@@ -1510,9 +1909,6 @@ Used by `nemacs-main-find-file-interactive'."
    :start-function #'point
    :after-success (lambda (_session)
                     (setq nemacs-main--repaint-hint nil))))
-
-(defalias 'nemacs-main-query-replace-interactive
-  #'nemacs-main--run-replace)
 
 (defun nemacs-main--mx-help-describe-function ()
   "Run the TUI describe-function M-x handler."
@@ -1541,9 +1937,6 @@ Used by `nemacs-main-find-file-interactive'."
 
 (defvar nemacs-main--mx-handlers
   '((find-file . nemacs-main-find-file-interactive)
-    (switch-to-buffer . nemacs-main-switch-to-buffer-interactive)
-    (list-buffers . nemacs-main-list-buffers-interactive)
-    (kill-buffer . nemacs-main-kill-buffer-interactive)
     (dired . nemacs-main-dired-interactive)
     (shell-command . nemacs-main-shell-command-interactive)
     (async-shell-command . nemacs-main-shell-command-interactive)
@@ -1552,15 +1945,11 @@ Used by `nemacs-main-find-file-interactive'."
     (Info-next . nemacs-main-info-next-interactive)
     (Info-prev . nemacs-main-info-prev-interactive)
     (Info-up . nemacs-main-info-up-interactive)
-    (describe-key . nemacs-main-describe-key-interactive)
-    (describe-function . nemacs-main--mx-help-describe-function)
-    (describe-variable . nemacs-main--mx-help-describe-variable)
-    (describe-bindings . nemacs-main--mx-help-describe-bindings)
-    (apropos . nemacs-main--mx-help-apropos)
-    (apropos-command . nemacs-main--mx-help-apropos)
-    (apropos-documentation . nemacs-main--mx-help-apropos-documentation)
     (query-replace . nemacs-main-query-replace-interactive))
   "TUI-specific handlers for commands selected through M-x.")
+
+(defvar nemacs-main--mx-prefix-arg nil
+  "Prefix argument given to the running `M-x', passed to its command.")
 
 (defun nemacs-main--run-mx (command)
   "Run COMMAND selected by the TUI `M-x' prompt."
@@ -1574,6 +1963,10 @@ Used by `nemacs-main-find-file-interactive'."
       :message-function #'message))
    :call-command
    (lambda (cmd)
+     ;; simple.el `execute-extended-command': the chosen command sees
+     ;; the prefix argument typed before M-x.
+     (when nemacs-main--mx-prefix-arg
+       (emacs-command-loop--set-prefix-arg nemacs-main--mx-prefix-arg))
      (if (and (eq (or (nemacs-main-option :driver) 'host) 'host)
               (boundp 'noninteractive)
               (not noninteractive))
@@ -1586,16 +1979,14 @@ Used by `nemacs-main-find-file-interactive'."
        (setq nemacs-main--repaint-hint nil)))
    :message-function #'message))
 
-(defun nemacs-main--run-mx-entry ()
-  "Doc 51 Track C — read and run an extended command via the TUI prompt."
-  (interactive)
-  (emacs-command-loop-run-extended-command
-   :read-string #'nemacs-main--mx-read-nonempty
-   :dispatch-command #'nemacs-main--run-mx
-   :message-function #'message))
-
-(defalias 'nemacs-main-execute-extended-command
-  #'nemacs-main--run-mx-entry)
+(defun nemacs-main-execute-extended-command (&optional prefixarg)
+  "Doc 51 Track C — read and run an extended command via the TUI prompt.
+PREFIXARG is the raw prefix typed before M-x; the command runs with it."
+  (let ((nemacs-main--mx-prefix-arg prefixarg))
+    (emacs-command-loop-run-extended-command
+     :read-string #'nemacs-main--mx-read-nonempty
+     :dispatch-command #'nemacs-main--run-mx
+     :message-function #'message)))
 
 (defun nemacs-main--drain-once (timeout-ms)
   "Pull one event and dispatch it.  Returns t when an event ran, nil
@@ -1639,6 +2030,11 @@ up in the kernel buffer until program exit."
      ;; bound-symbol command runs through `command-execute'.
      ((and (or (vectorp ev) (consp ev))
            (fboundp 'command-execute))
+      ;; Each vector/list command is one command for command-scoped
+      ;; state such as echo-area printing.
+      (when (boundp 'emacs-command-loop-command-serial)
+        (set 'emacs-command-loop-command-serial
+             (1+ (symbol-value 'emacs-command-loop-command-serial))))
       (condition-case _
           (cond
            ((vectorp ev)
@@ -1648,7 +2044,7 @@ up in the kernel buffer until program exit."
            ((symbolp (car ev))
             (let ((cmd (car ev)))
               (when (commandp cmd) (command-execute cmd)))))
-        (quit (nemacs-main--quit)))
+        (quit (nemacs-main--keyboard-quit)))
       t)
      (t
       ;; Unknown event shape: log + continue.
@@ -1715,30 +2111,14 @@ Returns non-nil when a repaint was attempted.  The event loop calls
   does not continuously rebuild and flush the canvas."
   (when (and nemacs-main--redisplay nemacs-main--frame)
     (cond
-     ;; A core handle keeps the standalone painter even when the full
-     ;; formatter library is loaded.  Shared rendering visits every leaf
-     ;; without building the full engine's glyph matrix per input burst.
-     ((and (fboundp 'emacs-redisplay-core-repaint)
-           (consp nemacs-main--redisplay))
-	      (unwind-protect
-	          (condition-case _
-	              (if (and (or (eq nemacs-main--repaint-hint 'current-line)
-	                           (nemacs-main--insert-repaint-hint-p
-	                            nemacs-main--repaint-hint))
-	                       (fboundp 'emacs-redisplay-core-repaint-current-line))
-                  (emacs-redisplay-core-repaint-current-line
-                   nemacs-main--redisplay nemacs-main--frame
-                   nemacs-main--repaint-hint)
-                (emacs-redisplay-core-repaint nemacs-main--redisplay
-                                              nemacs-main--frame))
-            (error nil))
-        (setq nemacs-main--repaint-hint nil)))
      (t
+      (setq nemacs-main--repaint-hint nil)
       ;; Doc 51 Track S — re-fontify any dirty interval that the
       ;; just-dispatched edit recorded.  Cheap when nothing is dirty
       ;; (= early-exit on nil).
       (when (fboundp 'emacs-font-lock-flush-pending)
-        (condition-case _ (emacs-font-lock-flush-pending) (error nil)))
+        (condition-case err (emacs-font-lock-flush-pending)
+          (error (nemacs-main--report-error "font-lock" err))))
       ;; Doc 51 Track A — re-paint the canvas from buffer state AFTER
       ;; input dispatch, so `self-insert-command' / `delete-backward-char'
       ;; / etc. show up on the next flush.
@@ -1751,25 +2131,26 @@ Returns non-nil when a repaint was attempted.  The event loop calls
       ;; (= early bootstrap).
       (cond
        ((fboundp 'emacs-redisplay-redisplay)
-        (condition-case _
+        (condition-case err
             (emacs-redisplay-redisplay nemacs-main--redisplay)
-          (error nil)))
+          (error (nemacs-main--report-error "redisplay" err))))
        ((fboundp 'emacs-redisplay-redisplay-window)
         (let ((w (and (fboundp 'emacs-window-selected-window)
                       (emacs-window-selected-window))))
           (when w
-            (condition-case _
+            (condition-case err
                 (emacs-redisplay-redisplay-window
                  nemacs-main--redisplay w)
-              (error nil))))))
+              (error (nemacs-main--report-error "redisplay" err)))))))
       ;; Refresh the painted state after a successful activity tick.
       (when (fboundp 'emacs-redisplay-flush-frame)
-        (condition-case _
-            (emacs-redisplay-flush-frame nemacs-main--redisplay
-                                         nemacs-main--frame)
-            (emacs-redisplay-set-cursor nemacs-main--redisplay
-                                         nemacs-main--frame)
-          (error nil)))))
+        (condition-case err
+            (progn
+              (emacs-redisplay-flush-frame nemacs-main--redisplay
+                                           nemacs-main--frame)
+              (emacs-redisplay-set-cursor nemacs-main--redisplay
+                                          nemacs-main--frame))
+          (error (nemacs-main--report-error "display flush" err))))))
     t))
 
 (defvar nemacs-main--idle-since nil
@@ -1833,44 +2214,16 @@ pre-set it to t (= early-out before the first poll)."
       (setq emacs-tui-event-input-fn 'nemacs-main--stdin-byte-fn))
     (let ((budget-ms 50))
       (while (not nemacs-main--quit-flag)
-        (nemacs-main--event-loop-tick budget-ms))))))
+        ;; GNU's command loop turns a `quit' (C-g, `keyboard-quit') into a
+        ;; "Quit" message and keeps reading; it never ends the session.
+        (condition-case nil
+            (nemacs-main--event-loop-tick budget-ms)
+          (quit
+           (setq quit-flag nil)
+           (when (fboundp 'message) (message "Quit"))
+           (nemacs-main--repaint-tui))))))))
 
 ;;;; --- option-driven preload ----------------------------------------
-
-(defun nemacs-main--eval-option-form (form)
-  "Evaluate one `--eval' option FORM.
-FORM is usually a sexp under the host driver.  The standalone NeLisp
-launcher passes source strings so it does not need a boot-time `read'
-function before the NeLisp stdlib is fully established."
-  (cond
-   ((stringp form)
-    (cond
-     ((fboundp 'nelisp--eval-source-string)
-      (nelisp--eval-source-string form))
-     ((fboundp 'read)
-      (eval (read form) t))
-     (t
-      (error "cannot evaluate source string without nelisp--eval-source-string or read"))))
-   (t
-    (eval form t))))
-
-(defun nemacs-main--load-option-path (path)
-  "Load one CLI `-l' option PATH with Emacs command-line semantics.
-Library names such as \"ert\" are resolved through `load-path'.  Names
-containing a directory component, such as \"test/foo.el\" or an absolute
-path, are loaded as files relative to `default-directory'."
-  (let ((target
-         (cond
-          ((not (stringp path)) path)
-          ((and (fboundp 'string-match-p)
-                (string-match-p "/" path))
-           (expand-file-name path))
-          ((and (boundp 'load-path)
-                (fboundp 'locate-file))
-           (or (locate-file path load-path (list ".el" ""))
-               path))
-          (t path))))
-    (load target nil 'no-message)))
 
 (defun nemacs-main--load-path-file (filename)
   "Return the first readable FILENAME found under `load-path'."
@@ -1902,66 +2255,437 @@ options makes `-L src -l test/foo.el' behave like Emacs batch loading."
       (when path
         (load path nil 'no-message))))))
 
-(defun nemacs-main--apply-options ()
-  "Honour `nemacs-main-options' (= -L dirs + -l files + --eval/-f forms)."
-  (dolist (dir (reverse (nemacs-main-option :load-path)))
-    (when (and (stringp dir) (boundp 'load-path))
-      (add-to-list 'load-path dir)))
-  (nemacs-main--refresh-standalone-foundation)
-  (dolist (path (nemacs-main-option :images))
-    (condition-case err
-        (progn
-          (require 'image-loader)
-          (image-loader-load path t))
-      (error
-       (when (fboundp 'message)
-         (message "nemacs: image load %S failed: %S" path err)))))
-  (dolist (path (nemacs-main-option :load))
-    (when (fboundp 'load)
+(defun nemacs-main--startup-arguments ()
+  "Translate options from Lisp callers into GNU command-line arguments."
+  (let ((options nemacs-main-options)
+        (args (nemacs-main-option :command-line)))
+    (if (plist-member options :command-line)
+        args
+      (append (nemacs-main-option :startup-arguments)
+              (when (and (plist-member options :init-file-user)
+                         (null (nemacs-main-option :init-file-user)))
+                '("-q"))
+              (when (nemacs-main-option :inhibit-startup-screen)
+                '("--no-splash"))
+              (mapcan (lambda (dir) (list "-L" dir))
+                      (nemacs-main-option :load-path))
+              (mapcan (lambda (file) (list "-l" file))
+                      (nemacs-main-option :load))
+              (mapcan (lambda (form)
+                        (list "--eval" (if (stringp form) form
+                                         (prin1-to-string form))))
+                      (nemacs-main-option :eval-forms))
+              (mapcan (lambda (fn) (list "-f" (symbol-name fn)))
+                      (nemacs-main-option :funcall))
+              (nemacs-main-option :args)))))
+
+(defun nemacs-main--add-frontend-directory ()
+  "Put the launcher-selected GUI frontend directory first on `load-path'."
+  (let ((directory (nemacs-main-option :frontend-directory)))
+    (when (and directory (file-directory-p directory))
+      (setq load-path (cons directory (delete directory load-path))))))
+
+(defun nemacs-main--load-path-tree-roots ()
+  "Return the NeLisp tree roots named by `load-path', longest first.
+A root is a directory whose `packages/emacs-lib-core/src' is on `load-path';
+the reader and a saved heap always carry that entry for their own tree, and
+a user's unrelated `packages/NAME/src' checkout does not."
+  (let (roots)
+    (dolist (entry load-path)
+      (when (and (stringp entry)
+                 (string-match "\\`\\(.+\\)/packages/emacs-lib-core/src/?\\'"
+                               entry))
+        (let ((root (match-string 1 entry)))
+          (unless (member root roots)
+            (setq roots (cons root roots))))))
+    (sort roots (lambda (a b) (> (length a) (length b))))))
+
+(defun nemacs-main--relocate-load-path (home)
+  "Point `load-path' entries inherited from another NeLisp tree at HOME.
+The reader and a saved runtime heap record absolute directories of the tree
+they were built in.  An entry under the most specific such root is rewritten
+to the same relative directory under HOME when HOME has it, and dropped
+otherwise, so a moved or packaged nemacs never reads Lisp from its build
+tree.  A rewritten entry already on the path is not repeated; every other
+entry, including nil, is kept as it is.  Return the dropped entries."
+  (when (and (stringp home) (file-directory-p home))
+    (let* ((home (directory-file-name (expand-file-name home)))
+           (roots (delete home (nemacs-main--load-path-tree-roots)))
+           result dropped)
+      (dolist (entry load-path)
+        ;; Runs before anything is required, so no `seq' helpers here.
+        (let ((root nil))
+          ;; An entry inside HOME already belongs to this tree, even when
+          ;; HOME itself lies below an inherited root.
+          (when (and (stringp entry)
+                     (not (or (string= entry home)
+                              (string-prefix-p (concat home "/") entry))))
+            (dolist (candidate roots)
+              (when (and (null root)
+                         (string-prefix-p (concat candidate "/") entry))
+                (setq root candidate))))
+          (if (not root)
+              (setq result (cons entry result))
+            (let ((moved (concat home (substring entry (length root)))))
+              (cond ((not (file-directory-p moved))
+                     (setq dropped (cons entry dropped)))
+                    ((not (member moved result))
+                     (setq result (cons moved result))))))))
+      (setq load-path (nreverse result))
+      (nreverse dropped))))
+
+(defun nemacs-main--face-spec-has-display-condition-p (spec)
+  "Return non-nil when SPEC has a condition beyond `t' or `default'."
+  (let ((tail spec)
+        found)
+    (while (and tail (not found))
+      (unless (memq (caar tail) '(t default))
+        (setq found t))
+      (setq tail (cdr tail)))
+    found))
+
+(defun nemacs-main--face-has-display-condition-p (face)
+  "Return non-nil when FACE has any display-conditioned spec."
+  (let ((themes (get face 'theme-face))
+        found)
+    (while (and themes (not found))
+      (setq found (nemacs-main--face-spec-has-display-condition-p
+                   (cadr (car themes)))
+            themes (cdr themes)))
+    (or found
+        (nemacs-main--face-spec-has-display-condition-p
+         (face-default-spec face))
+        (nemacs-main--face-spec-has-display-condition-p
+         (get face 'face-override-spec)))))
+
+(defun nemacs-main--face-spec-selection (face frame)
+  "Return the display-selected specs for FACE on FRAME."
+  (condition-case nil
+      (let ((no-match 0))
+        (list
+         (mapcar (lambda (entry)
+                   (face-spec-choose (cadr entry) frame no-match))
+                 (get face 'theme-face))
+         (face-spec-choose (face-default-spec face) frame no-match)
+         (face-spec-choose (get face 'face-override-spec) frame no-match)))
+    (error nil)))
+
+(defun nemacs-main--frame-face-spec-snapshot (frame &optional faces)
+  "Capture selected specs for display-conditioned faces on FRAME.
+FACES limits the snapshot to an explicitly supplied list when non-nil."
+  (when (and (fboundp 'face-list) (fboundp 'face-spec-choose))
+    (let (snapshot)
+      (dolist (face (or faces (face-list)))
+        (when (nemacs-main--face-has-display-condition-p face)
+          (push (cons face (nemacs-main--face-spec-selection face frame))
+                snapshot)))
+      (nreverse snapshot))))
+
+(defun nemacs-main--collect-face-names (spec faces)
+  "Add named faces found in SPEC to FACES and return the result."
+  (cond
+   ((and (symbolp spec) (fboundp 'facep) (facep spec))
+    (unless (memq spec faces) (push spec faces)))
+   ((consp spec)
+    (setq faces (nemacs-main--collect-face-names (car spec) faces))
+    (setq faces (nemacs-main--collect-face-names (cdr spec) faces)))
+   ((and (vectorp spec) (not (stringp spec)))
+    (dotimes (index (length spec))
+      (setq faces (nemacs-main--collect-face-names (aref spec index) faces))))
+   )
+  faces)
+
+(defun nemacs-main--initial-xcb-visible-faces ()
+  "Return the named faces that can appear in the selected XCB viewport."
+  (let* ((window (and (fboundp 'emacs-window-selected-window)
+                      (emacs-window-selected-window)))
+         (buffer (and window (emacs-window-window-buffer window)))
+         (start (and window (fboundp 'emacs-window-window-start)
+                     (emacs-window-window-start window)))
+         (width (and window (max 1 (emacs-window-window-width window))))
+         (height (and window (max 1 (emacs-window-window-height window))))
+         (faces '(default mode-line mode-line-active mode-line-inactive
+                  cursor fringe vertical-border region highlight
+                  line-number line-number-current-line line-number-major-tick
+                  line-number-minor-tick header-line minibuffer-prompt
+                  ;; The tab line's height comes from its face, so the first
+                  ;; paint needs it: GNU's is a 0.9 variable-pitch font.
+                  tab-line tab-line-tab tab-line-tab-current
+                  tab-line-tab-inactive tab-line-tab-special
+                  tab-line-tab-modified tab-line-tab-group tab-line-highlight
+                  tab-line-close-highlight tab-bar tab-bar-tab
+                  tab-bar-tab-inactive)))
+    (setq faces (cl-remove-if-not (lambda (face) (and (fboundp 'facep) (facep face)))
+                                  faces))
+    (when (and buffer (buffer-live-p buffer) width height)
+      (with-current-buffer buffer
+        (save-excursion
+          (goto-char (max (point-min) (min (or start (point-min)) (point-max))))
+          (dotimes (_ height)
+            (let ((limit (min (point-max) (+ (point) width))))
+              (while (< (point) limit)
+                (setq faces
+                      (nemacs-main--collect-face-names
+                       (get-char-property (point) 'face buffer) faces)
+                      faces
+                      (nemacs-main--collect-face-names
+                       (get-char-property (point) 'font-lock-face buffer) faces))
+                (forward-char 1)))
+            (when (< (point) (point-max))
+              (forward-line 1))))))
+    (nreverse faces)))
+
+(defun nemacs-main--recalc-changed-frame-face-specs (frame snapshot)
+  "Recalculate faces whose selected spec changed since SNAPSHOT on FRAME."
+  (let (changed)
+    (dolist (entry snapshot)
+      (let ((face (car entry)))
+        (unless (equal (cdr entry)
+                       (nemacs-main--face-spec-selection face frame))
+          (condition-case nil
+              (progn
+                (face-spec-recalc face frame)
+                (when (fboundp 'internal-merge-in-global-face)
+                  (internal-merge-in-global-face face frame))
+                (push face changed))
+            (error nil)))))
+    (nreverse changed)))
+
+;; Startup binds `inhibit-frame-set-background-mode' while the GUI frontend
+;; is not attached, so a theme enabled during init leaves the frame's mode
+;; stale.  GNU settles it in `frame-notice-user-settings'.
+(defun nemacs-main--recalc-xcb-frame-face-specs (frame shared-frame &optional faces)
+  "Recalculate face specs that change from provisional mono to XCB color.
+FACES limits the pass when the first visible viewport is being prepared."
+  (when (and shared-frame (fboundp 'emacs-frame-modify-frame-parameters)
+             (fboundp 'face-spec-recalc))
+    (when (fboundp 'emacs-frame-builtins-install-public-frame-queries)
+      (emacs-frame-builtins-install-public-frame-queries))
+    (let* ((display-type (emacs-frame-frame-parameter
+                         shared-frame 'display-type))
+          (trace-start
+           (and (getenv "NEMACS_FACE_RECALC_TRACE") (float-time)))
+          match-cache
+          (match-cache-miss (make-symbol "face-match-cache-miss"))
+          (original-match (and (fboundp 'face-spec-set-match-display)
+                               (symbol-function 'face-spec-set-match-display)))
+          snapshot changed)
+      (setq match-cache (make-hash-table :test 'eq))
+      ;; The snapshot and `face-spec-recalc' repeatedly ask the same display
+      ;; clauses about one frame. Cache those answers while the frame's
+      ;; display class is stable; clear between the simulated mono and final
+      ;; display states so no answer crosses the transition.
+      (cl-letf (((symbol-function 'face-spec-set-match-display)
+                 (and original-match
+                      (lambda (display match-frame)
+                        (let* ((frame-cache
+                                (or (gethash match-frame match-cache)
+                                    (let ((cache (make-hash-table :test 'equal)))
+                                      (puthash match-frame cache match-cache)
+                                      cache)))
+                               (cached (gethash display frame-cache
+                                                match-cache-miss)))
+                          (if (not (eq cached match-cache-miss))
+                              cached
+                            (let ((matched (funcall original-match
+                                                    display match-frame)))
+                              (puthash display matched frame-cache)
+                              matched)))))))
+        (unwind-protect
+            (progn
+              ;; XCB may have published its final parameters before this point,
+              ;; but the frame-local face store can still contain mono results.
+              ;; Simulate the provisional class to find only specs that differ.
+              (emacs-frame-modify-frame-parameters
+               shared-frame '((display-type . mono)))
+              (setq snapshot
+                    (nemacs-main--frame-face-spec-snapshot frame faces))
+              ;; The transition itself may query face specs; do not let it
+              ;; observe mono answers from the scoped memo table.
+              (clrhash match-cache)
+              (emacs-frame-modify-frame-parameters
+               shared-frame (list (cons 'display-type display-type)))
+              (setq changed
+                    (nemacs-main--recalc-changed-frame-face-specs
+                     frame snapshot)))
+          (unless (equal display-type
+                         (emacs-frame-frame-parameter
+                          shared-frame 'display-type))
+            (clrhash match-cache)
+            (emacs-frame-modify-frame-parameters
+             shared-frame (list (cons 'display-type display-type)))))
+        ;; `face-spec-recalc' updates the frame face store, but redisplay can
+        ;; already have memoized the provisional mono realization and Pango
+        ;; can have row layouts keyed by the current face generation. Flush
+        ;; that cache once so both the realized attributes and dependent row
+        ;; layouts are rebuilt from the final display class.
+        (when changed
+          (if (fboundp 'emacs-redisplay-face-cache-clear)
+              (emacs-redisplay-face-cache-clear)
+            (when (fboundp 'emacs-redisplay-face-cache-invalidate-faces)
+              (emacs-redisplay-face-cache-invalidate-faces changed)))
+          ;; Tell the resolver these specs were recalculated for this frame.
+          ;; Its frame-matched clause must replace a grayscale clause that may
+          ;; have been used to populate the old realization cache.
+          (when (and (boundp 'emacs-redisplay--face-recalculated-specs)
+                     (hash-table-p emacs-redisplay--face-recalculated-specs))
+            (dolist (face changed)
+              (puthash face (copy-tree (get face 'face-defface-spec))
+                       emacs-redisplay--face-recalculated-specs))))
+        (when trace-start
+          (princ (format "%.3f\n"
+                         (* 1000.0 (- (float-time) trace-start)))
+                 'external-debugging-output))
+        changed))))
+
+(defun nemacs-main--set-xcb-frame-default-colors
+    (native-frame shared-frame foreground background)
+  "Set XCB frame color parameters and the DEFAULT face colors."
+  (let ((parameters (list (cons 'foreground-color foreground)
+                          (cons 'background-color background))))
+    (if (and shared-frame
+             (fboundp 'emacs-frame-modify-frame-parameters))
+        (emacs-frame-modify-frame-parameters shared-frame parameters)
+      (modify-frame-parameters native-frame parameters)))
+  (set-face-attribute 'default native-frame
+                      :foreground foreground :background background))
+
+(defun nemacs-main--prepare-xcb-fringe-face ()
+  "Publish XCB display properties and realize display-dependent faces."
+  (when (eq (nemacs-main-option :frontend) 'xcb)
+    ;; Load the launcher-selected frontend, not a same-named library found
+    ;; through a path recorded in the reader or runtime image.
+    (nemacs-main--add-frontend-directory)
+    ;; The XCB package depends on this one; name it through a variable, as
+    ;; `nemacs-main-gui-frontend-feature' does, so core keeps no static edge.
+    (require nemacs-main-gui-xcb-feature)
+    (let* ((properties
+            (condition-case nil
+                (nelisp-gui-xcb-display-properties)
+              ;; User init historically gets a chance to repair DISPLAY before
+              ;; the real frontend attaches.  Keep that behavior if this
+              ;; optional, windowless preflight cannot connect.
+              (nelisp-gui-xcb-error nil)))
+           (native-frame (and (fboundp 'selected-frame) (selected-frame)))
+           (shared-frame (and (fboundp 'emacs-frame-selected-frame)
+                              (emacs-frame-selected-frame)))
+           (background
+            (or (and shared-frame (emacs-frame-frame-parameter
+                                   shared-frame 'background-color))
+                (cdr (assq 'background-color initial-frame-alist))
+                (cdr (assq 'background-color default-frame-alist))
+                "white"))
+           (foreground
+            (or (and shared-frame (emacs-frame-frame-parameter
+                                   shared-frame 'foreground-color))
+                (cdr (assq 'foreground-color initial-frame-alist))
+                (cdr (assq 'foreground-color default-frame-alist))
+                "black"))
+           (rgb (and (fboundp 'color-values)
+                     (condition-case nil (color-values background native-frame)
+                       (error nil))))
+           (background-mode
+            (or (and (boundp 'frame-background-mode)
+                     (memq frame-background-mode '(light dark))
+                     frame-background-mode)
+                (and shared-frame
+                     (memq (emacs-frame-frame-parameter
+                            shared-frame 'background-mode)
+                           '(light dark))
+                     (emacs-frame-frame-parameter
+                      shared-frame 'background-mode))
+                (and rgb
+                     (if (> (+ (* 299 (nth 0 rgb))
+                               (* 587 (nth 1 rgb))
+                               (* 114 (nth 2 rgb)))
+                            (* 1000 32768))
+                         'light 'dark)))))
+      (when (and properties native-frame shared-frame
+                 (fboundp 'emacs-frame-p) (emacs-frame-p shared-frame))
+        ;; GNU loadup may have restored its public frame-query functions after
+        ;; the shared-frame provider was loaded.  Reinstall them before asking
+        ;; face-spec to select this frame's display conditions.
+        (when (fboundp 'emacs-frame-builtins-install-public-frame-queries)
+          (emacs-frame-builtins-install-public-frame-queries))
+        ;; The frame bridge uses this owner to answer GNU's native-frame
+        ;; face-spec queries before the XCB window itself is created.
+        (setf (emacs-frame-backend shared-frame) 'xcb)
+        ;; GNU creates the window-system frame (frame-initialize) before
+        ;; loading init files, so init sees one frame whose windows report it
+        ;; through `window-frame'.  Tie the public native frame to the shared
+        ;; record now; `nelisp-gui-frontend-run' registering it again after
+        ;; init is harmless.  Without this, `save-selected-window' (hl-line,
+        ;; walk-windows) signals window-live-p during init.
+        (unless (emacs-frame-p native-frame)
+          (emacs-frame-register-native-twin shared-frame native-frame))
+        (emacs-frame-modify-frame-parameters
+         shared-frame
+         (append (list (cons 'display-type (plist-get properties :display-type))
+                       (cons 'display-depth (plist-get properties :display-depth))
+                       (cons 'display-color-cells
+                             (plist-get properties :display-color-cells)))
+                 (and background-mode
+                      (list (cons 'background-mode background-mode)))))
+        ;; GNU's fresh GUI frame defaults to black on white without X
+        ;; resources. Publish those parameters and match the DEFAULT face
+        ;; before early-init, user init, or command-line --load can override it.
+        (nemacs-main--set-xcb-frame-default-colors
+         native-frame shared-frame foreground background)))))
+
+(defun nemacs-main--publish-nelisp-tui-providers ()
+  "Load the TTY provider and publish NeLisp's terminal bridge set."
+  (require 'emacs-tui-event)
+  (emacs-tui-event-publish-nelisp-terminal-bridges))
+
+(defun nemacs-main--startup (&optional batch-p)
+  "Prepare the runtime and enter GNU startup once."
+  (unless nemacs-initialized
+    (nemacs-main--refresh-standalone-foundation)
+    (when (and (not batch-p)
+               (eq (nemacs-main-option :frontend) 'tty))
+      (nemacs-main--publish-nelisp-tui-providers))
+    ;; GNU loadup clears this bootstrap-only inhibition after Unicode
+    ;; character properties are ready.  The cold NeLisp image keeps the C
+    ;; default, so perform the same one-time transition before user startup.
+    (when (and (boundp 'redisplay--inhibit-bidi)
+               redisplay--inhibit-bidi
+               (fboundp 'get-char-code-property)
+               (eq (get-char-code-property #x05d0 'bidi-class) 'R))
+      (setq redisplay--inhibit-bidi nil))
+    ;; GNU's GUI startup enables global font-lock before visiting command-line
+    ;; files.  Mirror that timing for XCB so its normal mode hooks run; later
+    ;; user init files can still disable the global or per-buffer mode.
+    (when (eq (nemacs-main-option :frontend) 'xcb)
+      (require 'font-lock)
+      (when (fboundp 'global-font-lock-mode)
+        (global-font-lock-mode 1)))
+    (dolist (path (nemacs-main-option :images))
       (condition-case err
-          (nemacs-main--load-option-path path)
-        (error
-         (if (nemacs-main--standalone-batch-p)
-             (progn
-               (when (fboundp 'message)
-                 (message "nemacs: --load failed: %s file=%s"
-                          (error-message-string err) path))
-               ;; Match GNU Emacs's uncaught batch-error status for `-l'/
-               ;; `--load'.  A successful user `(kill-emacs N)' inside the
-               ;; loaded file exits from there and never reaches this
-               ;; handler, so its requested status is preserved.
-               (kill-emacs 255))
-           (when (fboundp 'message)
-             (message "nemacs: load %S failed: %S" path err)))))))
-  (dolist (form (nemacs-main-option :eval-forms))
-    (condition-case err
-        (nemacs-main--eval-option-form form)
-      (error
-       (if (nemacs-main--standalone-batch-p)
-           (progn
-             (when (fboundp 'message)
-               (message "nemacs: --eval failed: %s form=%S"
-                        (error-message-string err) form))
-             ;; Match GNU Emacs's uncaught batch-error status.  A successful
-             ;; user `(kill-emacs N)' exits from the eval itself and never
-             ;; reaches this handler, so its requested status is preserved.
-             (kill-emacs 255))
-         (when (fboundp 'message)
-           (message "nemacs: --eval failed: %S form=%S" err form))))))
-  (dolist (fn (nemacs-main-option :funcall))
-    (condition-case err
-        (funcall fn)
-      (error
-       (when (fboundp 'message)
-         (message "nemacs: -f %S failed: %S" fn err)))))
-  (unless (nemacs-main-option :batch)
-    (dolist (path (nemacs-main-option :args))
-      (when (and (stringp path) (> (length path) 0))
-        (condition-case err
-            (emacs-fileio-visit-file-direct path)
-          (error
-           (when (fboundp 'message)
-             (message "nemacs: visit %S failed: %S" path err))))))))
+          (progn
+            (require 'image-loader)
+            (image-loader-load path t))
+        (error (message "nemacs: image load %S failed: %S" path err))))
+    (setq nemacs-daemon-name (nemacs-main-option :daemon))
+    (when (and (not batch-p)
+               (eq (nemacs-main-option :frontend) 'xcb))
+      (nemacs-main--prepare-xcb-fringe-face))
+    (nemacs-init batch-p (nemacs-main--startup-arguments)
+                 (nemacs-main-option :frontend))
+    (nemacs-main--startup-trace 'I)
+    ;; Face specs loaded by init or command-line loads were not present during
+    ;; the preflight. Re-select only faces visible in the first viewport before
+    ;; its paint; the full display-conditioned face pass can follow that paint.
+    (when (and (not batch-p)
+               (eq (nemacs-main-option :frontend) 'xcb)
+               (fboundp 'selected-frame)
+               (fboundp 'emacs-frame-selected-frame))
+      (nemacs-main--startup-trace 'VS)
+      (when (fboundp 'emacs-frame-builtins-settle-background-mode)
+        (emacs-frame-builtins-settle-background-mode (selected-frame)))
+      (nemacs-main--recalc-xcb-frame-face-specs
+       (selected-frame) (emacs-frame-selected-frame)
+       (nemacs-main--initial-xcb-visible-faces))
+      (nemacs-main--startup-trace 'VE))))
 
 (defun nemacs-main-status-banner ()
   "Return a one-line status string suitable for the bottom of the screen."
@@ -1973,69 +2697,26 @@ options makes `-L src -l test/foo.el' behave like Emacs batch loading."
 
 ;;;; --- entry points -------------------------------------------------
 
-(defun nemacs-main--startup-gate-option (key)
-  "Return (VALUE . t) when KEY is explicitly present in `nemacs-main-options'.
-Return nil when KEY is absent.  Distinguishing an explicit nil VALUE from an
-absent key is what lets `nemacs-main--apply-startup-gate' leave the global
-compat variable untouched for callers that never pass these keys, instead of
-clobbering it via `nemacs-main-option''s default-on-missing behaviour (that
-helper cannot tell \"key maps to nil\" apart from \"key is absent\")."
-  (let* ((plist (and (boundp 'nemacs-main-options)
-                     (symbol-value 'nemacs-main-options)))
-         (cell (plist-member plist key)))
-    (when cell (cons (cadr cell) t))))
-
-(defun nemacs-main--apply-startup-gate ()
-  "Reflect `nemacs-main-options' startup-gate keys onto their globals.
-Call before `nemacs-init' so the gate is in effect for the whole bootstrap.
-
-Recognised keys:
-  :init-file-user          Emacs `-q'/`-Q' semantics.  Nil makes
-                            `nemacs-load-user-init-files' skip early-init.el,
-                            package activation, and init.el
-                            (src/nemacs-loadup.el).
-  :inhibit-startup-screen  Consulted by the splash-screen owner
-                            (`emacs-startup-screen-use-p'); nil is the
-                            default (show splash), non-nil suppresses it.
-  :args                    CLI file arguments.  Reflected onto
-                            `emacs-startup-screen-file-arguments' so the
-                            splash gate can suppress the splash when the
-                            session starts on visited files.
-
-All keys are optional; a key absent from `nemacs-main-options' leaves the
-corresponding global untouched, so callers that never pass these options
-(most existing tests and direct `nemacs-init' callers) keep today's
-behaviour.  Centralising the reflection here — rather than injecting the
-globals from more than one call site across `bin/nemacs' and
-`nemacs-loadup' — is what avoids a double-injection ordering bug."
-  (let ((init-file-user-cell
-         (nemacs-main--startup-gate-option :init-file-user))
-        (inhibit-startup-screen-cell
-         (nemacs-main--startup-gate-option :inhibit-startup-screen))
-        (args-cell (nemacs-main--startup-gate-option :args)))
-    (when init-file-user-cell
-      (setq init-file-user (car init-file-user-cell)))
-    (when (and inhibit-startup-screen-cell (boundp 'inhibit-startup-screen))
-      (setq inhibit-startup-screen (car inhibit-startup-screen-cell)))
-    (when (and args-cell (boundp 'emacs-startup-screen-file-arguments))
-      (setq emacs-startup-screen-file-arguments (car args-cell)))))
-
 (defun nemacs-batch-main ()
-  "--batch entry: bootstrap, run -l / --eval, exit.
-Returns the exit-code symbol (= `ok' on success)."
-  ;; Doc 51 Track M (2026-05-04) — install SIGINT → quit-flag handler
-  ;; so a long batch eval can be interrupted with Ctrl+C without
-  ;; killing the process abruptly.  Idempotent + no-op on non-Unix.
+  "Enter GNU batch startup."
   (when (fboundp 'install-sigint-handler)
     (install-sigint-handler))
-  (unless nemacs-initialized
-    (nemacs-main--apply-startup-gate)
-    (nemacs-init t))
-  (nemacs-main--apply-options)
-  (unless (nemacs-main-option :no-banner)
-    (when (fboundp 'message)
-      (message "%s" (nemacs-main-status-banner))))
+  (nemacs-main--startup t)
   'ok)
+
+(defvar nemacs-gnu-startup-frame-open-function)
+
+(defun nemacs-main--open-gui-frontend ()
+  "Open the XCB frontend's frame during GNU startup (`frame-initialize')."
+  (emacs-init-load-command-features)
+  (nemacs-main--init-keymap)
+  (nemacs-main--add-frontend-directory)
+  ;; The build leaves byte code beside the frontend sources; never let a
+  ;; stale copy shadow an edited source.
+  (let ((load-prefer-newer t))
+    (require nemacs-main-gui-frontend-feature)
+    (when (fboundp 'nelisp-gui-frontend-open)
+      (nelisp-gui-frontend-open))))
 
 (defun nemacs-main ()
   "Interactive nemacs runner.
@@ -2050,6 +2731,14 @@ so `C-x C-c' / `C-c C-q' route to `nemacs-kill', and then defers
 the read loop to host Emacs's command loop (= no nested loop).
 Under nelisp driver the substrate's own `nemacs-main--event-loop'
 takes over and dispatches TUI events directly."
+  (nemacs-main--startup-timeline-reset)
+  ;; Before anything is required: the inherited `load-path' still names the
+  ;; reader's and the heap's build trees.
+  (nemacs-main--relocate-load-path (nemacs-main-option :home))
+  (when (and (eq (nemacs-main-option :driver) 'nelisp)
+             (not (and (boundp 'user-login-name) user-login-name))
+             (fboundp 'emacs-subr-extras-initialize-user-identity))
+    (emacs-subr-extras-initialize-user-identity))
   ;; Doc 51 Track M (2026-05-04) — install SIGINT → quit-flag handler
   ;; before we enter any long-running eval (= batch or interactive).
   ;; This is what makes Ctrl+C interrupt the evaluator instead of
@@ -2060,10 +2749,12 @@ takes over and dispatches TUI events directly."
   ;; Doc 51 Track P/Q (2026-05-04) — install SIGWINCH and
   ;; SIGTSTP/SIGCONT handlers.  All three are no-op on non-Unix
   ;; and idempotent.  The event loop polls the resulting flags.
-  (when (fboundp 'install-winsize-handler)
-    (install-winsize-handler))
-  (when (fboundp 'install-jobctrl-handlers)
-    (install-jobctrl-handlers))
+  (condition-case nil
+      (when (fboundp 'install-winsize-handler) (install-winsize-handler))
+    (nelisp-unsupported-primitive nil))
+  (condition-case nil
+      (when (fboundp 'install-jobctrl-handlers) (install-jobctrl-handlers))
+    (nelisp-unsupported-primitive nil))
   (when (and (eq (or (nemacs-main-option :driver) 'host) 'nelisp)
              (not (nemacs-main-option :batch)))
     (require 'emacs-mark-state)
@@ -2071,24 +2762,36 @@ takes over and dispatches TUI events directly."
   (cond
    ((nemacs-main-option :batch)
     (nemacs-batch-main))
-   ((eq (nemacs-main-option :frontend) 'xcb)
-    (unless nemacs-initialized
-      (nemacs-main--apply-startup-gate)
-      (nemacs-init))
+   ((nemacs-main-option :daemon)
+    (nemacs-main--startup)
+    (while t (accept-process-output nil 0 200)))
+   ((memq (nemacs-main-option :frontend) '(xcb win32))
+    ;; GNU creates the X frame in `frame-initialize', before the user init
+    ;; file, so init can prompt, query fonts and see the real frame.  Open
+    ;; the XCB frontend at that point; its event loop starts after startup.
+    (when (eq (nemacs-main-option :frontend) 'xcb)
+      (setq nemacs-gnu-startup-frame-open-function
+            #'nemacs-main--open-gui-frontend))
+    (nemacs-main--startup)
+    (setq nemacs-gnu-startup-frame-open-function nil)
     (emacs-init-load-command-features)
-    (nemacs-main--apply-options)
     (nemacs-main--init-keymap)
     ;; Startup functions may already have selected a native editing buffer.
     ;; Preserve that view; use the shared scratch only for an unbound window.
     (nemacs-main--sync-selected-window-buffer
      (emacs-window-buffer (emacs-window-selected-window)))
-    (require nemacs-main-gui-frontend-feature)
-    (funcall nemacs-main-gui-frontend-function))
+    (nemacs-main--add-frontend-directory)
+    (let ((feature (if (eq (nemacs-main-option :frontend) 'win32)
+                       'nelisp-gui-win32
+                     nemacs-main-gui-frontend-feature))
+          (runner (if (eq (nemacs-main-option :frontend) 'win32)
+                      'nelisp-gui-win32-run
+                    nemacs-main-gui-frontend-function))
+          (load-prefer-newer t))
+      (require feature)
+      (funcall runner)))
    (t
-    (unless nemacs-initialized
-      (nemacs-main--apply-startup-gate)
-      (nemacs-init))
-    (nemacs-main--apply-options)
+    (nemacs-main--startup)
     (nemacs-main--init-keymap)
     (let ((tui-ok (nemacs-main--realise-tui))
           (driver (or (nemacs-main-option :driver) 'host)))
@@ -2097,8 +2800,11 @@ takes over and dispatches TUI events directly."
            (tui-ok
             (nemacs-main--install-tui-gui-adapters)
             (nemacs-main--initial-paint)
-            ;; Banner before yielding control.
-            (unless (nemacs-main-option :no-banner)
+            ;; Banner before yielding control, unless GNU startup already
+            ;; left its own echo message ("For information about GNU
+            ;; Emacs..."), which the GUI keeps as well.
+            (unless (or (nemacs-main-option :no-banner)
+                        (and (fboundp 'current-message) (current-message)))
               (when (fboundp 'message)
                 (message "%s" (nemacs-main-status-banner))))
             (cond
@@ -2117,6 +2823,9 @@ takes over and dispatches TUI events directly."
               ;; loop running on whatever the backend's event-queue
               ;; injected (= test mode, no real TTY needed).
               (nemacs-main--enable-tty-raw-input)
+              ;; Own loop: user `global-set-key' bindings, minor/local
+              ;; maps and transient maps (C-u) must all be visible.
+              (nemacs-main--adopt-gnu-global-map)
               ;; Doc 51 Track X (2026-05-04) — alt-screen takeover +
               ;; resize-to-actual-TTY happens AFTER raw-mode-enter so
               ;; the size query lands on a valid termios state.  Re-do
@@ -2131,10 +2840,9 @@ takes over and dispatches TUI events directly."
               (nemacs-main--event-loop)
               'ok)))
            (t
-            ;; TUI unavailable → fall through to batch semantics.
-            (when (fboundp 'message)
-              (message "nemacs: TUI not available, running batch-style"))
-            (nemacs-batch-main)))
+            (if nemacs-main--tui-error
+                (error "nemacs: TUI not available: %S" nemacs-main--tui-error)
+              (error "nemacs: TUI not available"))))
         ;; Clean up only the per-process state that we installed.
         ;; Note: under interactive host driver we do NOT shutdown TUI
         ;; here, because shutdown happens when the user runs C-x C-c
@@ -2169,7 +2877,8 @@ Return a character / key symbol, or nil when no input is available."
           b
         (let ((ev (emacs-tui-event-poll nemacs-main--event-handle timeout-ms)))
           (and (consp ev) (eq (plist-get ev :type) 'key)
-               (nemacs-main--event->key ev)))))))
+               (nemacs-main--terminal-event
+                (nemacs-main--event->key ev))))))))
 
 (provide 'nemacs-main)
 

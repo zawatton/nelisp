@@ -358,11 +358,5 @@ if [ "$batch" = 1 ] || [ "$command_forms" = 1 ]; then
   run_nelisp_batch_direct --batch "${batch_args[@]}"
 fi
 
-if [ "${#files[@]}" -gt 0 ]; then
-  if [ "$goto_arg" ]; then
-    exec "$SCRIPT_DIR/nemacs" --goto "$goto_arg" "${files[0]}"
-  fi
-  exec "$SCRIPT_DIR/nemacs" "${files[0]}"
-fi
-
-exec "$SCRIPT_DIR/nemacs"
+printf 'emacs: the old GUI frontend was removed; use bin/nemacs-xcb, or pass -nw or --batch\n' >&2
+exit 2

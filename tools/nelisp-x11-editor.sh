@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # nelisp-x11-editor.sh -- run the gap-buffer editor inside a real X window,
 # drawn entirely by the pure-elisp X11 client (no Xlib, no C).
 #

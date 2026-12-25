@@ -414,9 +414,10 @@ Doc 06 C2 added wait4 for SIGCHLD-fallback child reaping.")
 ;; gated on the standalone syscall surface, which host Emacs lacks.
 (when (and (fboundp 'syscall-direct)
            (fboundp 'alloc-bytes))
-  (defun /= (a b)
-    "Reader polyfill: only = < > <= >= ship as numeric builtins."
-    (not (= a b)))
+  ;; gnu562: each polyfill below only where the runtime lacks the name or
+  ;; its builtin fails; current runtimes define them correctly, and these
+  ;; replaced them (the `truncate' here answered 2 for 2.5e-5, a float for
+  ;; 1e20 and 0 for a NaN, and cost 5.8 us against 0.1 us).
   (defmacro declare (&rest _specs)
     "Reader polyfill: in host Emacs `declare' inside a defun body is
 consumed by the defun machinery; the reader's plain defun executes
@@ -427,20 +428,8 @@ carries a declare form aborts at call time."
     "Reader polyfill: the macro is absent and vendor server.el
 relies on it (`condition-case' itself works)."
     `(condition-case nil (progn ,@body) (error nil)))
-  (defalias 'emacs-network-syscall-shim--raw-functionp
-    (symbol-function 'functionp))
-  (defun functionp (f)
-    "Reader polyfill: older readers returned nil for closures/lambdas,
-which silently skips every process filter/sentinel dispatch.  Ask the
-builtin first, so closure objects (heap kind 23) and subrs keep their
-answer, then accept symbols with function bindings and (closure ...) /
-(lambda ...) forms."
-    (cond
-     ((null f) nil)
-     ((emacs-network-syscall-shim--raw-functionp f) t)
-     ((symbolp f) (fboundp f))
-     ((consp f) (if (memq (car f) '(lambda closure builtin)) t nil))
-     (t nil)))
+  ;; `functionp' is the prelude's GNU 31 FUNCTIONP (71d92883f); the reader
+  ;; polyfill that used to wrap it here is gone.
   ;; NeLisp v1.1.0 (Doc 200) ships a real `string-bytes' that counts
   ;; encoded bytes, so the polyfill below would now under-count every
   ;; multibyte string it is asked about: a three-character Japanese
@@ -453,20 +442,7 @@ answer, then accept symbols with function bindings and (closure ...) /
       "Byte length of S (reader polyfill for readers whose `string-bytes'
 is a phantom builtin — fboundp t, calling errors).  Strings are raw
 byte arrays there, so `length' already counts bytes."
-      (length s)))
-  (defun truncate (x &optional divisor)
-    "Integer truncation toward zero (reader polyfill)."
-    (when divisor (setq x (/ x divisor)))
-    (if (integerp x)
-        x
-      (let* ((s (number-to-string x))
-             (i 0)
-             (n (length s))
-             (out ""))
-        (while (and (< i n) (/= (aref s i) ?.))
-          (setq out (concat out (char-to-string (aref s i))))
-          (setq i (1+ i)))
-        (string-to-number out)))))
+      (length s))))
 
 (provide 'emacs-network-syscall-shim)
 

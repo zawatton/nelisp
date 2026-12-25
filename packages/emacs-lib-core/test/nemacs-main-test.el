@@ -45,20 +45,15 @@
                  nemacs-main--initial-paint nemacs-main--event-loop
                  nemacs-main--event-loop-tick nemacs-main--repaint-tui
                  nemacs-main--drain-input-burst
-                 nemacs-main--eval-option-form
                  nemacs-main--rebuild-single-key-cache
                  nemacs-main--dispatch-key-code
                  nemacs-main--dispatch-printable-self-insert-direct
                  nemacs-main--sync-selected-window-buffer
                  nemacs-main--insert-repaint-hint-p
-                 nemacs-main-switch-to-buffer-interactive
-                 nemacs-main-list-buffers-interactive
-                 nemacs-main-kill-buffer-interactive
                  nemacs-main-execute-extended-command
                  nemacs-main--standalone-batch-p
-                 nemacs-main--apply-options nemacs-main--quit
-                 nemacs-main--startup-gate-option
-                 nemacs-main--apply-startup-gate))
+                 nemacs-main--startup nemacs-main--quit
+                 nemacs-main--startup-arguments))
     (should (fboundp sym))))
 
 ;;;; B. nemacs-main-option
@@ -75,8 +70,8 @@
     (unwind-protect
         (progn
           (nelisp-ec-set-buffer (nelisp-ec-generate-new-buffer "*scratch*"))
-          (cl-letf (((symbol-function 'nemacs-main--apply-options)
-                     (lambda ()
+          (cl-letf (((symbol-function 'nemacs-main--startup)
+                     (lambda (&optional _batch-p)
                        (emacs-window-set-window-buffer
                         (emacs-window-selected-window) native)))
                     ((symbol-function 'nemacs-main--init-keymap) #'ignore)
@@ -100,45 +95,411 @@
     (should (eq 'host (nemacs-main-option :driver)))
     (should (null (nemacs-main-option :load)))))
 
-;;;; B2. UX #18 Session A — startup gate (-q/-Q wiring)
+(ert-deftest nemacs-main-test/unbound-unicode-single-key-self-inserts ()
+  "Plain Unicode scalar keys use the default insert command only if unbound."
+  (let ((nemacs-main--global-keymap 'test-map)
+        (nemacs-main--single-key-cache nil)
+        (nemacs-main--single-key-cache-map nil))
+    (cl-letf (((symbol-function 'nemacs-main--lookup-key-vec)
+               (lambda (key)
+                 (pcase (aref key 0)
+                   (#x65e5 'explicit-command)
+                   (#x732B 'prefix-map)
+                   (_ nil)))))
+      (should (eq 'self-insert-command
+                  (nemacs-main--lookup-single-key #x3042)))
+      (should (eq 'explicit-command
+                  (nemacs-main--lookup-single-key #x65e5)))
+      (should (eq 'prefix-map
+                  (nemacs-main--lookup-single-key #x732B)))
+      (should-not (nemacs-main--lookup-single-key #x0085))
+      (should-not (nemacs-main--lookup-single-key #xd800)))))
 
-(ert-deftest nemacs-main-test/startup-gate-option-absent-key-returns-nil ()
-  "A key that was never passed in `nemacs-main-options' must be
-distinguishable from a key explicitly mapped to nil."
-  (nemacs-main-test--with-options '(:batch t)
-    (should-not (nemacs-main--startup-gate-option :init-file-user))
-    (should-not (nemacs-main--startup-gate-option :inhibit-startup-screen))))
+(ert-deftest nemacs-main-test/startup-preserves-cli-order ()
+  (let ((cli '("--eval" "(message \"before\")" "-l" "file" "-f" "command")))
+    (nemacs-main-test--with-options (list :command-line cli :init-file-user nil)
+      (should (equal cli (nemacs-main--startup-arguments))))))
 
-(ert-deftest nemacs-main-test/startup-gate-option-present-nil-value-is-detected ()
-  "An explicit nil VALUE for a present key must still read back as present."
-  (nemacs-main-test--with-options '(:init-file-user nil)
-    (let ((cell (nemacs-main--startup-gate-option :init-file-user)))
-      (should cell)
-      (should-not (car cell)))))
+(ert-deftest nemacs-main-test/startup-translates-lisp-options ()
+  (nemacs-main-test--with-options
+      '(:init-file-user nil :inhibit-startup-screen t :load-path ("local")
+        :load ("fixture.el") :eval-forms ((+ 1 2)) :funcall (demo) :args ("file"))
+    (should (equal (nemacs-main--startup-arguments)
+                   '("-q" "--no-splash" "-L" "local" "-l" "fixture.el"
+                     "--eval" "(+ 1 2)" "-f" "demo" "file")))))
 
-(ert-deftest nemacs-main-test/apply-startup-gate-absent-keys-leave-globals-untouched ()
-  "Callers that never pass the new keys (most existing tests and direct
-`nemacs-init' callers) must not have `init-file-user' /
-`inhibit-startup-screen' clobbered."
-  (let ((init-file-user "unchanged")
-        (inhibit-startup-screen 'unchanged))
-    (nemacs-main-test--with-options '(:batch t)
-      (nemacs-main--apply-startup-gate))
-    (should (equal "unchanged" init-file-user))
-    (should (eq 'unchanged inhibit-startup-screen))))
+(ert-deftest nemacs-main-test/xcb-preflight-loads-selected-frontend ()
+  "The preflight `require' must see the launcher's frontend directory first."
+  (let* ((frontend (make-temp-file "nemacs-frontend" t))
+         (nemacs-main-options (list :frontend 'xcb
+                                    :frontend-directory frontend))
+         (stale "/stale/reader/packages/nelisp-gui-xcb/src")
+         (seen nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'require)
+                   (lambda (feature &rest _)
+                     (when (eq feature 'nelisp-gui-xcb)
+                       (setq seen (copy-sequence load-path))
+                       (throw 'nemacs-main-test--stop nil))
+                     t)))
+          ;; Absent, and already present behind a stale same-named library.
+          (dolist (initial (list (list stale) (list stale frontend)))
+            (let ((load-path (copy-sequence initial)))
+              (setq seen nil)
+              (catch 'nemacs-main-test--stop
+                (nemacs-main--prepare-xcb-fringe-face))
+              (should (equal frontend (car seen)))
+              (should (= 1 (cl-count frontend seen :test #'equal))))))
+      (delete-directory frontend))))
 
-(ert-deftest nemacs-main-test/apply-startup-gate-nil-init-file-user-disables-init ()
-  "-Q equivalent: explicit :init-file-user nil must flip the global to nil."
-  (let ((init-file-user "not yet nil"))
-    (nemacs-main-test--with-options '(:init-file-user nil)
-      (nemacs-main--apply-startup-gate))
-    (should-not init-file-user)))
+(ert-deftest nemacs-main-test/relocate-load-path-onto-home ()
+  "Entries inherited from a NeLisp build tree move under the launcher's home."
+  (let* ((home (directory-file-name (make-temp-file "nemacs-home" t)))
+         (foreign "/stale/build/tree")
+         (nested "/stale/build/tree/nested/copy")
+         (user "/user/checkout/packages/custom/src")
+         (in-home (lambda (rel) (concat home "/" rel))))
+    (unwind-protect
+        (progn
+          (dolist (rel '("packages/emacs-lib-core/src" "packages/ffi/src"
+                         "vendor/lisp" "nested/extra"))
+            (make-directory (funcall in-home rel) t))
+          (let ((load-path (list (funcall in-home "packages/emacs-lib-core/src")
+                                 nil
+                                 (concat foreign "/packages/ffi/src")
+                                 (concat foreign "/vendor/lisp")
+                                 (concat foreign "/vendor/only-there")
+                                 user
+                                 (concat foreign "/packages/emacs-lib-core/src")
+                                 (concat foreign "/nested/extra")
+                                 (concat nested "/packages/emacs-lib-core/src")
+                                 (concat nested "/vendor/lisp")
+                                 (funcall in-home "vendor/lisp"))))
+            (should (equal (nemacs-main--relocate-load-path home)
+                           (list (concat foreign "/vendor/only-there"))))
+            ;; nil and the user's own checkout stay; the nested tree maps by
+            ;; its own root, not as a subdirectory of the containing one.
+            (should (equal load-path
+                           (list (funcall in-home "packages/emacs-lib-core/src")
+                                 nil
+                                 (funcall in-home "packages/ffi/src")
+                                 (funcall in-home "vendor/lisp")
+                                 user
+                                 (funcall in-home "nested/extra")
+                                 (funcall in-home "vendor/lisp")))))
+          ;; Without a home, or when everything is already under it, nothing
+          ;; changes.
+          (let ((load-path (list (concat foreign "/packages/emacs-lib-core/src"))))
+            (should-not (nemacs-main--relocate-load-path nil))
+            (should (equal load-path
+                           (list (concat foreign "/packages/emacs-lib-core/src")))))
+          (let ((load-path (list (funcall in-home "packages/emacs-lib-core/src")
+                                 nil user)))
+            (should-not (nemacs-main--relocate-load-path (concat home "/")))
+            (should (equal load-path
+                           (list (funcall in-home "packages/emacs-lib-core/src")
+                                 nil user)))))
+      (delete-directory home t))))
 
-(ert-deftest nemacs-main-test/apply-startup-gate-sets-inhibit-startup-screen ()
-  (let ((inhibit-startup-screen nil))
-    (nemacs-main-test--with-options '(:inhibit-startup-screen t)
-      (nemacs-main--apply-startup-gate))
-    (should (eq t inhibit-startup-screen))))
+(ert-deftest nemacs-main-test/relocate-load-path-home-below-old-root ()
+  "Entries already inside HOME stay when HOME lies below an inherited root."
+  (let* ((old (directory-file-name (make-temp-file "nemacs-old" t)))
+         (home (concat old "/stage/copy"))
+         (core "packages/emacs-lib-core/src"))
+    (unwind-protect
+        (progn
+          (make-directory (concat home "/" core) t)
+          (make-directory (concat home "/extra") t)
+          (let ((load-path (list (concat home "/" core) (concat home "/extra") nil
+                                 (concat old "/" core))))
+            (should-not (nemacs-main--relocate-load-path home))
+            (should (equal load-path
+                           (list (concat home "/" core) (concat home "/extra")
+                                 nil)))))
+      (delete-directory old t))))
+
+(ert-deftest nemacs-main-test/xcb-face-context-precedes-user-loads ()
+  (emacs-frame-reset)
+  (unwind-protect
+      (let* ((native-frame 'native-xcb-frame)
+             (shared-frame (emacs-frame-make-frame))
+             (nemacs-main-options '(:frontend xcb))
+             (face-realized nil)
+             (default-face-attrs nil)
+             (call-order nil))
+        (should (emacs-frame-p shared-frame))
+        (emacs-frame-set-frame-parameter shared-frame 'background-color "white")
+        ;; GUI creation may have published final display properties before
+        ;; this preflight runs, while the face store still holds earlier specs.
+        (emacs-frame-set-frame-parameter shared-frame 'display-type 'color)
+        (emacs-frame-set-frame-parameter shared-frame 'display-depth 24)
+        (emacs-frame-set-frame-parameter shared-frame 'display-color-cells 16777216)
+        (emacs-frame-set-frame-parameter shared-frame 'background-mode 'light)
+        (cl-letf (((symbol-function 'require) (lambda (&rest _) t))
+                  ((symbol-function 'selected-frame) (lambda () native-frame))
+                  ((symbol-function 'emacs-frame-selected-frame)
+                   (lambda () shared-frame))
+                  ((symbol-function 'nelisp-gui-xcb-display-properties)
+                   (lambda () '(:display-type color :display-depth 24
+                                :display-color-cells 16777216)))
+                  ((symbol-function 'color-values)
+                   (lambda (&rest _) '(65535 65535 65535)))
+                  ((symbol-function 'emacs-frame-builtins-install-public-frame-queries)
+                   (lambda () (push 'install-queries call-order) t))
+                  ((symbol-function 'set-face-attribute)
+                   (lambda (&rest attributes)
+                     (setq default-face-attrs attributes))))
+          (nemacs-main--prepare-xcb-fringe-face)
+          (should (eq 'xcb (emacs-frame-backend shared-frame)))
+          (should (eq 'xcb (emacs-frame-backend shared-frame)))
+          (should (eq 'color (emacs-frame-frame-parameter
+                              shared-frame 'display-type)))
+          (should (= 24 (emacs-frame-frame-parameter
+                         shared-frame 'display-depth)))
+          (should (= 16777216 (emacs-frame-frame-parameter
+                               shared-frame 'display-color-cells)))
+          (should (eq 'light (emacs-frame-frame-parameter
+                              shared-frame 'background-mode)))
+          (should (equal "black"
+                         (emacs-frame-frame-parameter
+                          shared-frame 'foreground-color)))
+          (should (equal "white"
+                         (emacs-frame-frame-parameter
+                          shared-frame 'background-color)))
+          (should-not face-realized)
+          (should (equal '(default native-xcb-frame
+                           :foreground "black" :background "white")
+                         default-face-attrs))
+          (should (equal '(install-queries)
+                         (nreverse call-order)))))
+    (emacs-frame-reset)))
+
+(ert-deftest nemacs-main-test/zz-color-frame-recalc-invalidates-realized-comment-face ()
+  "A color startup recalc must discard FONT-LOCK-COMMENT-FACE's mono realization."
+  (emacs-frame-reset)
+  (require 'font-lock)
+  ;; Load the GUI face realization layer only here. Loading it with this
+  ;; test file would replace the core TUI redisplay handle API used above.
+  (require 'emacs-redisplay)
+  (unwind-protect
+      (let* ((frame (selected-frame))
+             (shared-frame (emacs-frame-make-frame))
+             (face 'font-lock-comment-face)
+             (region-buffer (generate-new-buffer
+                             " *nemacs-main-region-face-test*"))
+             (parameters '(display-type display-depth display-color-cells
+                           background-mode))
+             (old-color-cells (display-color-cells frame))
+             (color-cells 2)
+             (saved (mapcar (lambda (parameter)
+                              (cons parameter (frame-parameter frame parameter)))
+                            parameters))
+             ;; Isolate the realization and its dependent caches so this test
+             ;; can deliberately seed the stale mono result.
+             (emacs-redisplay--face-frame frame)
+             (emacs-redisplay--face-cache (make-hash-table :test 'equal))
+             (emacs-redisplay--face-resolution-persistent-cache
+              (make-hash-table :test 'equal))
+             (emacs-redisplay--pixel-font-cache (make-hash-table :test 'equal))
+             (emacs-redisplay--face-native-changed (make-hash-table :test 'equal))
+             (emacs-redisplay--face-recalculated-specs (make-hash-table :test 'eq))
+             (emacs-redisplay--visible-text-face-windows (make-hash-table :test 'eq))
+             (emacs-redisplay--visible-line-face-windows (make-hash-table :test 'eq))
+             (face-generation emacs-redisplay--face-generation)
+             (real-shared-modify (symbol-function 'emacs-frame-modify-frame-parameters))
+             (real-face-resolve (symbol-function 'nelisp-face-resolve)))
+        (emacs-frame-register-native-twin shared-frame frame)
+        (emacs-frame-modify-frame-parameters
+         shared-frame '((display-type . mono) (display-depth . 1)
+                        (display-color-cells . 2) (background-mode . light)))
+        (modify-frame-parameters
+         frame '((display-type . mono) (display-depth . 1)
+                 (display-color-cells . 2) (background-mode . light)))
+        (cl-letf (((symbol-function 'display-color-cells)
+                   (lambda (&optional _frame) color-cells))
+                  ((symbol-function 'emacs-frame-modify-frame-parameters)
+                   (lambda (shared alist)
+                     (funcall real-shared-modify shared alist)
+                     (when (eq shared shared-frame)
+                       (modify-frame-parameters frame alist))))
+                  ((symbol-function 'nelisp-face-resolve)
+                   (lambda (spec)
+                     ;; Model the upstream startup registry, which still has
+                     ;; the mono comment attributes after frame recalc.  The
+                     ;; local GNU resolver must replace this stale entry for
+                     ;; the selected glyph cascade.
+                     (if (or (eq spec face)
+                             (and (listp spec) (memq face spec)))
+                         '(:foreground "dark red" :weight bold :slant italic)
+                       (funcall real-face-resolve spec))))
+                  ((symbol-function 'emacs-frame-builtins-install-public-frame-queries)
+                   (lambda () t)))
+          (unwind-protect
+              (progn
+                (face-spec-recalc face frame)
+                (should-not (face-spec-set-match-display
+                             '((class color) (min-colors 88) (background light))
+                             frame))
+                (should (eq 'unspecified
+                            (face-attribute face :foreground frame t)))
+                (should (eq 'italic (face-attribute face :slant frame t)))
+                (should (eq 'bold (face-attribute face :weight frame t)))
+                (let ((mono-realized (emacs-redisplay-realize-face face)))
+                  (should (eq t (cdr (assq :bold mono-realized))))
+                  (should (eq t (cdr (assq :italic mono-realized)))))
+                (with-current-buffer region-buffer
+                  (insert ";; comment text inside the active region")
+                  (put-text-property (point-min) (point-max)
+                                     'font-lock-face face)
+                  (goto-char (point-max))
+                  (set-mark (point-min))
+                  (setq-local mark-active t transient-mark-mode t)
+                  (let* ((position (+ (point-min) 3))
+                         (tokens
+                          (emacs-redisplay--display-tokens
+                           (buffer-substring-no-properties
+                            (point-min) (point-max))
+                           (point-min) region-buffer nil))
+                         (glyph (car tokens))
+                         (merged-face
+                          (emacs-redisplay--region-face
+                           region-buffer position face))
+                         (glyph-state
+                          (emacs-redisplay--glyph-run-face-state
+                           region-buffer position face nil))
+                         (mono-region-realized (aref glyph-state 1)))
+                    (should (equal (list 'region face) merged-face))
+                    (should (eq t (cdr (assq :bold
+                                             (emacs-redisplay-glyph-realized-face
+                                              glyph)))))
+                    (should (eq t (cdr (assq :bold mono-region-realized))))
+                    (should (eq t (cdr (assq :italic mono-region-realized))))))
+                (setq color-cells 256)
+                (modify-frame-parameters
+                 frame '((display-type . color) (display-depth . 24)
+                         (display-color-cells . 16777216)
+                         (background-mode . light)))
+                (emacs-frame-modify-frame-parameters
+                 shared-frame '((display-type . color) (display-depth . 24)
+                                (display-color-cells . 16777216)
+                                (background-mode . light)))
+                (should (face-spec-set-match-display
+                         '((class color) (min-colors 88) (background light))
+                         frame))
+                (should (emacs-redisplay--gnu-color-frame-p frame))
+                (should (memq face
+                              (nemacs-main--recalc-xcb-frame-face-specs
+                               frame shared-frame)))
+                (should (equal "Firebrick"
+                               (face-attribute face :foreground frame t)))
+                (should-not (memq (face-attribute face :slant frame t)
+                                  '(italic oblique)))
+                (should-not (memq (face-attribute face :weight frame t)
+                                  '(bold semi-bold extra-bold ultra-bold
+                                    heavy black)))
+                ;; Do not shim neutral styles here: the active frame clause
+                ;; must keep the mono clause out of the realized face.
+                ;; The region text path realizes a cascade, with `region'
+                ;; merged over the source comment face.  The source face's
+                ;; old mono clause must not reappear through that merge.
+                (with-current-buffer region-buffer
+                  (let* ((tokens
+                          (emacs-redisplay--display-tokens
+                           (buffer-substring-no-properties
+                            (point-min) (point-max))
+                           (point-min) region-buffer nil))
+                         (glyph (car tokens))
+                         (region-realized
+                          (emacs-redisplay-glyph-realized-face glyph)))
+                    (should-not (assq :bold region-realized))
+                    (should-not (assq :italic region-realized))))
+                (let ((color-realized (emacs-redisplay-realize-face face)))
+                  (should-not (assq :bold color-realized))
+                  (should-not (assq :italic color-realized)))
+                (should (> emacs-redisplay--face-generation face-generation)))
+            (setq color-cells old-color-cells)
+            (modify-frame-parameters frame saved)
+            (face-spec-recalc face frame)
+            (when (buffer-live-p region-buffer)
+              (kill-buffer region-buffer)))))
+    (emacs-frame-reset)))
+
+(ert-deftest nemacs-main-test/gui-default-colors-are-black-on-white ()
+  "The XCB startup helper sets frame color parameters and DEFAULT face colors."
+  (let* ((frame (selected-frame))
+         (old-foreground (face-attribute 'default :foreground frame t))
+         (old-background (face-attribute 'default :background frame t))
+         recorded)
+    (unwind-protect
+        (progn
+          (cl-letf (((symbol-function 'emacs-frame-modify-frame-parameters)
+                     (lambda (_shared-frame parameters)
+                       (setq recorded parameters))))
+            (when (fboundp 'nemacs-main--set-xcb-frame-default-colors)
+              (nemacs-main--set-xcb-frame-default-colors
+               frame 'test-shared-frame "black" "white")))
+          (should (equal '((foreground-color . "black")
+                           (background-color . "white"))
+                         recorded))
+          (should (equal "black"
+                         (face-attribute 'default :foreground frame t)))
+          (should (equal "white"
+                         (face-attribute 'default :background frame t))))
+      (set-face-attribute 'default frame
+                          :foreground old-foreground
+                          :background old-background))))
+
+(ert-deftest nemacs-main-test/xcb-face-preflight-allows-unavailable-display ()
+  (emacs-frame-reset)
+  (unwind-protect
+      (progn
+        (require 'nelisp-gui-xcb)
+        (let* ((native-frame 'native-xcb-frame)
+             (shared-frame (emacs-frame-make-frame))
+             (nemacs-main-options '(:frontend xcb))
+             (recalculated nil))
+        (cl-letf (((symbol-function 'require) (lambda (&rest _) t))
+                  ((symbol-function 'selected-frame) (lambda () native-frame))
+                  ((symbol-function 'emacs-frame-selected-frame)
+                   (lambda () shared-frame))
+                  ((symbol-function 'nelisp-gui-xcb-display-properties)
+                   (lambda ()
+                     (signal 'nelisp-gui-xcb-error '("display connection failed"))))
+                  ((symbol-function 'face-spec-recalc)
+                   (lambda (&rest _) (setq recalculated t)))
+                  ((symbol-function 'set-face-attribute)
+                   (lambda (&rest _) nil)))
+          (should-not (nemacs-main--prepare-xcb-fringe-face))
+          (should-not (emacs-frame-frame-parameter shared-frame 'display-type))
+          (should-not recalculated))))
+    (emacs-frame-reset)))
+
+(ert-deftest nemacs-main-test/xcb-face-preflight-does-not-infer-dark-without-rgb ()
+  (emacs-frame-reset)
+  (unwind-protect
+      (let* ((native-frame 'native-xcb-frame)
+             (shared-frame (emacs-frame-make-frame))
+             (nemacs-main-options '(:frontend xcb))
+             (frame-background-mode nil)
+             (recalculated nil))
+        (cl-letf (((symbol-function 'require) (lambda (&rest _) t))
+                  ((symbol-function 'selected-frame) (lambda () native-frame))
+                  ((symbol-function 'emacs-frame-selected-frame)
+                   (lambda () shared-frame))
+                  ((symbol-function 'nelisp-gui-xcb-display-properties)
+                   (lambda () '(:display-type color :display-depth 24
+                                :display-color-cells 16777216)))
+                  ((symbol-function 'color-values) (lambda (&rest _) nil))
+                  ((symbol-function 'emacs-frame-builtins-install-public-frame-queries)
+                   (lambda () t))
+                  ((symbol-function 'face-spec-recalc)
+                   (lambda (&rest _) (setq recalculated t)))
+                  ((symbol-function 'set-face-attribute)
+                   (lambda (&rest _) nil)))
+          (nemacs-main--prepare-xcb-fringe-face)
+          (should-not (emacs-frame-frame-parameter shared-frame 'background-mode))
+          (should-not recalculated)))
+    (emacs-frame-reset)))
 
 ;;;; C. Status banner shape
 
@@ -157,133 +518,6 @@ distinguishable from a key explicitly mapped to nil."
 
 ;;;; D. apply-options
 
-(ert-deftest nemacs-main-test/apply-eval-forms-runs-them ()
-  (let ((counter 0))
-    (defvar nemacs-main-test--counter 0)
-    (setq nemacs-main-test--counter 0)
-    (nemacs-main-test--with-options
-        (list :eval-forms '((setq nemacs-main-test--counter
-                                  (1+ nemacs-main-test--counter))
-                            (setq nemacs-main-test--counter
-                                  (1+ nemacs-main-test--counter))))
-      (nemacs-main--apply-options))
-    (should (= 2 nemacs-main-test--counter))))
-
-(ert-deftest nemacs-main-test/apply-eval-form-error-tolerated ()
-  (defvar nemacs-main-test--ran nil)
-  (setq nemacs-main-test--ran nil)
-  (nemacs-main-test--with-options
-      (list :eval-forms '((error "boom")
-                          (setq nemacs-main-test--ran t)))
-    (nemacs-main--apply-options))
-  ;; Both forms are tried; the error in the first does not block the
-  ;; second.
-  (should nemacs-main-test--ran))
-
-(ert-deftest nemacs-main-test/standalone-batch-eval-error-is-fatal ()
-  "A standalone batch eval error is reported and exits with status 255."
-  (let ((noninteractive t)
-        (reported nil)
-        (nemacs-main-test--ran nil)
-        (nemacs-main-options
-         '(:batch t
-           :eval-forms ((error "boom")
-                        (setq nemacs-main-test--ran t)))))
-    (cl-letf (((symbol-function 'nelisp--write-stdout-bytes) #'ignore)
-              ((symbol-function 'message)
-               (lambda (format-string &rest args)
-                 (setq reported (apply #'format format-string args))))
-              ((symbol-function 'kill-emacs)
-               (lambda (status) (throw 'nemacs-main-test--exit status))))
-      (should (= 255
-                 (catch 'nemacs-main-test--exit
-                   (nemacs-main--apply-options)
-                   nil))))
-    (should (equal "nemacs: --eval failed: boom form=(error \"boom\")"
-                   reported))
-    (should-not nemacs-main-test--ran)))
-
-(ert-deftest nemacs-main-test/apply-load-form-error-tolerated ()
-  (defvar nemacs-main-test--load-ran nil)
-  (setq nemacs-main-test--load-ran nil)
-  (nemacs-main-test--with-options
-      (list :load '("bad-path" "good-path"))
-    (cl-letf (((symbol-function 'nemacs-main--load-option-path)
-               (lambda (path)
-                 (if (equal path "bad-path")
-                     (error "boom")
-                   (setq nemacs-main-test--load-ran t)))))
-      (nemacs-main--apply-options)))
-  ;; Both paths are tried; the error loading the first does not block the
-  ;; second.
-  (should nemacs-main-test--load-ran))
-
-(ert-deftest nemacs-main-test/standalone-batch-load-error-is-fatal ()
-  "A standalone batch `-l'/`--load' error is reported and exits with
-status 255, mirroring `--eval'."
-  (let ((noninteractive t)
-        (reported nil)
-        (nemacs-main-test--load-ran nil)
-        (nemacs-main-options
-         '(:batch t
-           :load ("bad-path" "good-path"))))
-    (cl-letf (((symbol-function 'nelisp--write-stdout-bytes) #'ignore)
-              ((symbol-function 'nemacs-main--load-option-path)
-               (lambda (path)
-                 (if (equal path "bad-path")
-                     (error "boom")
-                   (setq nemacs-main-test--load-ran t))))
-              ((symbol-function 'message)
-               (lambda (format-string &rest args)
-                 (setq reported (apply #'format format-string args))))
-              ((symbol-function 'kill-emacs)
-               (lambda (status) (throw 'nemacs-main-test--exit status))))
-      (should (= 255
-                 (catch 'nemacs-main-test--exit
-                   (nemacs-main--apply-options)
-                   nil))))
-    (should (equal "nemacs: --load failed: boom file=bad-path"
-                   reported))
-    (should-not nemacs-main-test--load-ran)))
-
-(ert-deftest nemacs-main-test/standalone-batch-load-kill-emacs-passthrough ()
-  "A `kill-emacs' call inside a loaded file exits with its own status,
-not the fatal `-l' error handler's 255."
-  (let ((noninteractive t)
-        (reported nil)
-        (exit-status nil)
-        (nemacs-main-options
-         '(:batch t
-           :load ("kills-emacs"))))
-    (cl-letf (((symbol-function 'nelisp--write-stdout-bytes) #'ignore)
-              ((symbol-function 'nemacs-main--load-option-path)
-               (lambda (_path) (kill-emacs 7)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest args)
-                 (setq reported (apply #'format format-string args))))
-              ((symbol-function 'kill-emacs)
-               (lambda (status) (throw 'nemacs-main-test--exit status))))
-      (setq exit-status
-            (catch 'nemacs-main-test--exit
-              (nemacs-main--apply-options)
-              nil)))
-    (should (= 7 exit-status))
-    (should-not reported)))
-
-(ert-deftest nemacs-main-test/apply-eval-source-string-uses-nelisp-eval ()
-  "Standalone NeLisp can pass --eval source without requiring `read'."
-  (let ((seen nil)
-        (nemacs-main-options
-         '(:eval-forms ("(setq nemacs-main-test--from-source t)"))))
-    (cl-letf (((symbol-function 'nelisp--eval-source-string)
-               (lambda (source)
-                 (setq seen source)
-                 'ok)))
-      (nemacs-main--apply-options))
-    (should (equal seen "(setq nemacs-main-test--from-source t)"))))
-
-;;;; E. quit handler
-
 (ert-deftest nemacs-main-test/quit-sets-flag ()
   (nemacs-main-test--fresh-runner
     (should-not nemacs-main--quit-flag)
@@ -300,74 +534,33 @@ not the fatal `-l' error handler's 255."
         (should (eq 'ok (nemacs-batch-main)))
       (nemacs-uninit))))
 
-(ert-deftest nemacs-main-test/batch-runs-load-and-eval ()
-  (let* ((tmp (make-temp-file "nemacs-main-test-" nil ".el")))
-    (unwind-protect
-        (progn
-          (with-temp-buffer
-            (insert "(defvar nemacs-main-test--from-load nil)\n"
-                    "(setq nemacs-main-test--from-load t)\n")
-            (write-region (point-min) (point-max) tmp nil 'silent))
-          (defvar nemacs-main-test--from-load nil)
-          (defvar nemacs-main-test--from-eval nil)
-          (setq nemacs-main-test--from-load nil
-                nemacs-main-test--from-eval nil)
-          (let ((nemacs-initialized nil)
-                (nemacs--initial-buffer nil)
-                (nemacs-main-options
-                 (list :no-banner t
-                       :load (list tmp)
-                       :eval-forms '((setq nemacs-main-test--from-eval t)))))
-            (unwind-protect (nemacs-batch-main) (nemacs-uninit)))
-          (should nemacs-main-test--from-load)
-          (should nemacs-main-test--from-eval))
-      (when (file-exists-p tmp) (delete-file tmp)))))
-
-(ert-deftest nemacs-main-test/apply-options-prepends-load-path ()
-  (let ((load-path '("base"))
-        (dir-a "/tmp/nemacs-main-test-a")
-        (dir-b "/tmp/nemacs-main-test-b"))
-    (let ((nemacs-main-options (list :load-path (list dir-a dir-b))))
-      (nemacs-main--apply-options))
-    (should (equal (list (nth 0 load-path)
-                         (nth 1 load-path)
-                         (nth 2 load-path))
-                   (list dir-a dir-b "base")))))
-
-(ert-deftest nemacs-main-test/apply-options-funcalls-after-eval ()
-  (defvar nemacs-main-test--order nil)
-  (defun nemacs-main-test--funcall-target ()
-    (push 'funcall nemacs-main-test--order))
-  (let ((nemacs-main-test--order nil)
-        (nemacs-main-options
-         '(:eval-forms ((push 'eval nemacs-main-test--order))
-           :funcall (nemacs-main-test--funcall-target))))
-    (nemacs-main--apply-options)
-    (should (equal nemacs-main-test--order '(funcall eval)))))
-
 (ert-deftest nemacs-main-test/apply-options-skips-legacy-image-loader-without-images ()
   "The .nlri path should not pay the legacy .nli loader cost."
-  (let ((nemacs-main-options '(:images nil :load nil :eval-forms nil)))
-    (cl-letf (((symbol-function 'require)
+  (let ((nemacs-initialized nil)
+        (nemacs-main-options '(:images nil)))
+    (cl-letf (((symbol-function 'nemacs-init) #'ignore)
+              ((symbol-function 'require)
                (lambda (feature &optional _filename _noerror)
                  (when (eq feature 'image-loader)
                    (error "image-loader should stay lazy"))
                  feature)))
-      (nemacs-main--apply-options))))
+      (nemacs-main--startup))))
 
 (ert-deftest nemacs-main-test/apply-options-loads-legacy-images-lazily ()
   "Legacy --load-image still restores .nli files on demand."
-  (let ((nemacs-main-options '(:images ("legacy.nli")))
+  (let ((nemacs-initialized nil)
+        (nemacs-main-options '(:images ("legacy.nli")))
         (required nil)
         (loaded nil))
-    (cl-letf (((symbol-function 'require)
+    (cl-letf (((symbol-function 'nemacs-init) #'ignore)
+              ((symbol-function 'require)
                (lambda (feature &optional _filename _noerror)
                  (push feature required)
                  feature))
               ((symbol-function 'image-loader-load)
                (lambda (path restore-buffers)
                  (setq loaded (list path restore-buffers)))))
-      (nemacs-main--apply-options)
+      (nemacs-main--startup)
       (should (equal required '(image-loader)))
       (should (equal loaded '("legacy.nli" t))))))
 
@@ -555,9 +748,7 @@ not the fatal `-l' error handler's 255."
                         (list ?c 3 4)))
           (featurep-original (symbol-function 'featurep))
           (drains 0)
-          (current-line-repaints 0)
-          (full-repaints 0)
-          captured-hint)
+          (full-repaints 0))
       (cl-letf (((symbol-function 'featurep)
                  (lambda (feature &optional subfeature)
                    (if (eq feature 'emacs-redisplay)
@@ -576,18 +767,12 @@ not the fatal `-l' error handler's 255."
                        (nemacs-main--set-insert-repaint-hint
                         (nth 0 ev) (nth 1 ev) (nth 2 ev))
                        t))))
-                ((symbol-function 'emacs-redisplay-core-repaint-current-line)
-                 (lambda (_handle _frame hint)
-                   (setq current-line-repaints (1+ current-line-repaints)
-                         captured-hint (append hint nil))))
-                ((symbol-function 'emacs-redisplay-core-repaint)
+                ((symbol-function 'emacs-redisplay-redisplay)
                  (lambda (&rest _)
                    (setq full-repaints (1+ full-repaints)))))
         (should (nemacs-main--event-loop-tick 0))
         (should (= 3 drains))
-        (should (= 1 current-line-repaints))
-        (should (= 0 full-repaints))
-        (should (equal captured-hint (list 'insert-text "abc" 1 4)))
+        (should (= 1 full-repaints))
         (should-not nemacs-main--repaint-hint)))))
 
 (ert-deftest nemacs-main-test/drain-input-burst-obeys-limit ()
@@ -855,14 +1040,14 @@ Emacs's `-q'/`-Q' contract."
               (let ((boot (buffer-string)))
                 (should (string-match-p "test repl bootstrap" boot))
                 (should (string-match-p "(require 'nemacs-main)" boot))
-                (should (string-match-p "(nemacs-main--apply-options)" boot))
+                (should (string-match-p "(nemacs-main)" boot))
                 (should (string-match-p
                          (regexp-quote extra-load-path)
                          boot))
                 (should (string-match-p (regexp-quote load-file) boot))
                 (should (string-match-p
                          (regexp-quote
-                          ":eval-forms (list \"(setq nemacs-main-test--standalone 42)\")")
+                          ":command-line (list \"--eval\" \"(setq nemacs-main-test--standalone 42)\")")
                          boot))
                 (should (string-match-p
                          (regexp-quote ":funcall (list 'nemacs-main-test--after-batch)")
@@ -2005,6 +2190,20 @@ install + take builtins must be callable end-to-end."
   (terminal-take-sigcont)
   (should (eq nil (terminal-take-sigcont))))
 
+(ert-deftest nemacs-main-test/publish-nelisp-tui-sigcont-over-stock-subr ()
+  "The NeLisp startup bridge must replace GNU's unsupported native subr."
+  (let ((emacs-tui-event--terminal-sigcont-p t)
+        (original (symbol-function 'terminal-take-sigcont)))
+    (unwind-protect
+        (progn
+          (fset 'nelisp--arena-dump-image-stream (lambda (&rest _) nil))
+          (fset 'terminal-take-sigcont (lambda () 'unsupported-native))
+          (nemacs-main--publish-nelisp-tui-providers)
+          (should (eq t (terminal-take-sigcont)))
+          (should-not (terminal-take-sigcont)))
+      (fset 'terminal-take-sigcont original)
+      (fmakunbound 'nelisp--arena-dump-image-stream))))
+
 ;;;; L. Doc 51 Track A — self-insert + canvas render
 
 (ert-deftest nemacs-main-test/track-a-init-keymap-binds-printable ()
@@ -2090,34 +2289,11 @@ must dispatch to the canonical motion commands after init-keymap."
               (lookup-key nemacs-main--global-keymap (kbd "C-x o")))))
 
 (ert-deftest nemacs-main-test/help-prefix-bindings ()
-  "C-h prefix maps to the TUI help commands implemented in nemacs-main."
+  "The owned map leaves C-h to GNU's `help-map' (inherited global map)."
   (setq nemacs-main--global-keymap nil)
   (nemacs-main--init-keymap)
-  (should (eq 'nemacs-main-describe-key-interactive
-              (lookup-key nemacs-main--global-keymap (kbd "C-h k"))))
-  (should (eq 'emacs-help-gui-describe-bindings-current-context-command
-              (lookup-key nemacs-main--global-keymap (kbd "C-h b"))))
-  (should (eq 'emacs-help-gui-describe-function-prompt-command
-              (lookup-key nemacs-main--global-keymap (kbd "C-h f"))))
-  (should (eq 'emacs-help-gui-describe-variable-prompt-command
-              (lookup-key nemacs-main--global-keymap (kbd "C-h v"))))
-  (should (eq 'emacs-help-gui-apropos-command-prompt-command
-              (lookup-key nemacs-main--global-keymap (kbd "C-h a"))))
-  (should (eq 'nemacs-main-describe-key-interactive
-              (lookup-key nemacs-main--global-keymap
-                          (vector 'backspace ?k))))
-  (should (eq 'emacs-help-gui-describe-bindings-current-context-command
-              (lookup-key nemacs-main--global-keymap
-                          (vector 'backspace ?b))))
-  (should (eq 'emacs-help-gui-describe-function-prompt-command
-              (lookup-key nemacs-main--global-keymap
-                          (vector 'backspace ?f))))
-  (should (eq 'emacs-help-gui-describe-variable-prompt-command
-              (lookup-key nemacs-main--global-keymap
-                          (vector 'backspace ?v))))
-  (should (eq 'emacs-help-gui-apropos-command-prompt-command
-              (lookup-key nemacs-main--global-keymap
-                          (vector 'backspace ?a)))))
+  (should-not (lookup-key nemacs-main--global-keymap (kbd "C-h")))
+  (should-not (keymapp (lookup-key nemacs-main--global-keymap [backspace]))))
 
 (ert-deftest nemacs-main-test/track-b-key-event-name-int ()
   "When :name is the integer key code (= the real-event shape from
@@ -2169,11 +2345,11 @@ last defined."
               (lookup-key nemacs-main--global-keymap (kbd "C-x C-f"))))
   (should (eq 'nemacs-main-save-buffer-interactive
               (lookup-key nemacs-main--global-keymap (kbd "C-x C-s"))))
-  (should (eq 'nemacs-main-switch-to-buffer-interactive
+  (should (eq 'switch-to-buffer
               (lookup-key nemacs-main--global-keymap (kbd "C-x b"))))
-  (should (eq 'nemacs-main-kill-buffer-interactive
+  (should (eq 'kill-buffer
               (lookup-key nemacs-main--global-keymap (kbd "C-x k"))))
-  (should (eq 'nemacs-main-list-buffers-interactive
+  (should (eq 'list-buffers
               (lookup-key nemacs-main--global-keymap (kbd "C-x C-b"))))
   (should (eq 'nemacs-main-execute-extended-command
               (lookup-key nemacs-main--global-keymap
@@ -2183,9 +2359,6 @@ last defined."
 (ert-deftest nemacs-main-test/track-c-find-file-interactive-defined ()
   (should (fboundp 'nemacs-main-find-file-interactive))
   (should (fboundp 'nemacs-main-save-buffer-interactive))
-  (should (fboundp 'nemacs-main-switch-to-buffer-interactive))
-  (should (fboundp 'nemacs-main-list-buffers-interactive))
-  (should (fboundp 'nemacs-main-kill-buffer-interactive))
   (should (fboundp 'nemacs-main-execute-extended-command)))
 
 (ert-deftest nemacs-main-test/track-c-read-line-blocking-defined ()
@@ -2198,6 +2371,15 @@ last defined."
                (lambda (&optional _timeout-ms)
                  (pop bytes))))
       (should (equal "ac" (nemacs-main--read-line-blocking "Find file: ")))
+      (should-not bytes))))
+
+(ert-deftest nemacs-main-test/read-line-blocking-raw-stdin-utf8-octets-ignored ()
+  "Raw stdin without a decoded TUI route keeps treating input as bytes."
+  (let ((bytes (list ?a #xc3 #xa9 ?b 13))
+        (nemacs-main--event-handle nil))
+    (cl-letf (((symbol-function 'read-stdin-byte-available)
+               (lambda (&optional _timeout-ms) (pop bytes))))
+      (should (equal "ab" (nemacs-main--read-line-blocking "Find file: ")))
       (should-not bytes))))
 
 (ert-deftest nemacs-main-test/track-c-read-line-blocking-event-handle-fallback ()
@@ -2234,6 +2416,30 @@ last defined."
           (should-not bytes))
       (emacs-tui-event-shutdown h))))
 
+(ert-deftest nemacs-main-test/read-line-blocking-event-handle-unicode ()
+  "The decoded TUI stream preserves UTF-8 code points, including split reads."
+  (dolist (text '("café" "é" "日本語" "𐐷"))
+    (let* ((encoded (encode-coding-string text 'utf-8 t))
+           (bytes (append (string-to-list encoded) '(13)))
+           (emacs-tui-event-input-fn (lambda () (pop bytes)))
+           (h (emacs-tui-event-init))
+           (nemacs-main--event-handle h))
+      (unwind-protect
+          (should (equal text
+                         (nemacs-main--read-line-blocking "Find file: ")))
+        (emacs-tui-event-shutdown h)))))
+
+(ert-deftest nemacs-main-test/read-line-blocking-event-handle-modifiers-ignored ()
+  "Control and modifier events remain rejected as prompt text."
+  (let* ((h (emacs-tui-event-init))
+         (nemacs-main--event-handle h))
+    (unwind-protect
+        (progn
+          (emacs-tui-event-feed-bytes h (unibyte-string ?a 27 ?\[ ?1 ?\; ?3 ?C ?b 13))
+          (should (equal "ab"
+                         (nemacs-main--read-line-blocking "Find file: "))))
+      (emacs-tui-event-shutdown h))))
+
 (ert-deftest nemacs-main-test/track-c-find-file-selects-visited-window-buffer ()
   "C-x C-f's command path must make the TUI window display the visited buffer."
   (let ((nelisp-ec--buffers nil)
@@ -2253,73 +2459,6 @@ last defined."
                        visited)))
             (should (eq (nemacs-main-find-file-interactive) visited)))
           (should (eq (emacs-window-window-buffer w) visited))
-          (should-not nemacs-main--repaint-hint))
-      (when (fboundp 'emacs-window-reset)
-        (emacs-window-reset)))))
-
-(ert-deftest nemacs-main-test/track-c-switch-to-buffer-updates-window ()
-  "C-x b should switch both current-buffer and the selected TUI window."
-  (let ((nelisp-ec--buffers nil)
-        (nelisp-ec--current-buffer nil)
-        (nemacs-main--repaint-hint 'current-line))
-    (unwind-protect
-        (let* ((alpha (nelisp-ec-generate-new-buffer "alpha"))
-               (beta (nelisp-ec-generate-new-buffer "beta"))
-               (w (emacs-window-selected-window)))
-          (nelisp-ec-set-buffer alpha)
-          (emacs-window-set-window-buffer w alpha)
-          (cl-letf (((symbol-function 'nemacs-main--read-line-blocking)
-                     (lambda (_prompt) "beta")))
-            (should (eq (nemacs-main-switch-to-buffer-interactive) beta)))
-          (should (eq (nelisp-ec-current-buffer) beta))
-          (should (eq (emacs-window-window-buffer w) beta))
-          (should-not nemacs-main--repaint-hint))
-      (when (fboundp 'emacs-window-reset)
-        (emacs-window-reset)))))
-
-(ert-deftest nemacs-main-test/track-c-list-buffers-updates-window ()
-  "C-x C-b should display the generated *Buffer List* buffer."
-  (let ((nelisp-ec--buffers nil)
-        (nelisp-ec--current-buffer nil)
-        (nemacs-main--repaint-hint 'current-line))
-    (unwind-protect
-        (let* ((alpha (nelisp-ec-generate-new-buffer "alpha"))
-               (w (emacs-window-selected-window))
-               (emitted nil))
-          (nelisp-ec-set-buffer alpha)
-          (emacs-window-set-window-buffer w alpha)
-          (cl-letf (((symbol-function 'nemacs-main--emit-screen-text)
-                     (lambda (text) (setq emitted text))))
-            (let ((out (nemacs-main-list-buffers-interactive)))
-              (should (equal "*Buffer List*" (nelisp-ec-buffer-name out)))
-              (should (eq (nelisp-ec-current-buffer) out))
-              (should (eq (emacs-window-window-buffer w) out))
-              (should (= (emacs-window-window-start w)
-                         (nelisp-ec-with-current-buffer out
-                           (nelisp-ec-point-min))))
-              (should (string-match-p "^name[[:space:]]+size[[:space:]]+mode[[:space:]]+file$"
-                                      emitted))
-              (should-not nemacs-main--repaint-hint))))
-      (when (fboundp 'emacs-window-reset)
-        (emacs-window-reset)))))
-
-(ert-deftest nemacs-main-test/track-c-kill-buffer-retargets-window ()
-  "C-x k should kill the selected buffer and leave the window live."
-  (let ((nelisp-ec--buffers nil)
-        (nelisp-ec--current-buffer nil)
-        (nemacs-main--repaint-hint 'current-line))
-    (unwind-protect
-        (let* ((alpha (nelisp-ec-generate-new-buffer "alpha"))
-               (beta (nelisp-ec-generate-new-buffer "beta"))
-               (w (emacs-window-selected-window)))
-          (nelisp-ec-set-buffer alpha)
-          (emacs-window-set-window-buffer w alpha)
-          (cl-letf (((symbol-function 'nemacs-main--read-line-blocking)
-                     (lambda (_prompt) "")))
-            (should (eq t (nemacs-main-kill-buffer-interactive))))
-          (should-not (memq alpha (emacs-buffer-buffer-list)))
-          (should (eq (nelisp-ec-current-buffer) beta))
-          (should (eq (emacs-window-window-buffer w) beta))
           (should-not nemacs-main--repaint-hint))
       (when (fboundp 'emacs-window-reset)
         (emacs-window-reset)))))
@@ -2414,34 +2553,10 @@ last defined."
       (should (member "Describe variable: " prompts)))))
 
 (ert-deftest nemacs-main-test/track-c-mx-describe-help-uses-direct-tui-wrapper ()
-  "M-x help commands should use the shared Help adapter."
-  (let ((inputs '("forward-char" "buffer-file-name" "find" "cmd" "doc"))
-        (calls nil))
-    (cl-letf (((symbol-function 'nemacs-main--read-line-blocking)
-               (lambda (_prompt)
-                 (pop inputs)))
-              ((symbol-function 'emacs-help-gui-current-context-command)
-               (lambda (cmd &optional _static-command)
-                 (push (list cmd emacs-help-gui-arg) calls)
-                 "*Help*")))
-      (should (equal "*Help*"
-                     (nemacs-main--run-mx 'describe-function)))
-      (should (equal "*Help*"
-                     (nemacs-main--run-mx 'describe-variable)))
-      (should (equal "*Help*"
-                     (nemacs-main--run-mx 'describe-bindings)))
-      (should (equal "*Help*"
-                     (nemacs-main--run-mx 'apropos)))
-      (should (equal "*Help*"
-                     (nemacs-main--run-mx 'apropos-command)))
-      (should (equal "*Help*"
-                     (nemacs-main--run-mx 'apropos-documentation)))
-      (should (member '(describe-function "forward-char") calls))
-      (should (member '(describe-variable "buffer-file-name") calls))
-      (should (member '(describe-bindings "buffer-file-name") calls))
-      (should (member '(apropos-command "find") calls))
-      (should (member '(apropos-command "cmd") calls))
-      (should (member '(apropos-documentation "doc") calls)))))
+  "M-x help commands run GNU's own help-fns/apropos commands, unwrapped."
+  (dolist (command '(describe-function describe-variable describe-bindings
+                     describe-key apropos apropos-command apropos-documentation))
+    (should-not (assq command nemacs-main--mx-handlers))))
 
 (ert-deftest nemacs-main-test/track-c-shell-command-uses-shared-lightweight-output ()
   "M-x shell-command should render through the shared shell-command helper."
@@ -2463,11 +2578,10 @@ last defined."
       (should (equal '("*Shell Output*" "tui-ok") buffered))
       (should (member "Shell command: " prompts)))))
 
-(ert-deftest nemacs-main-test/track-m-dispatch-quit-sets-loop-flag ()
+(ert-deftest nemacs-main-test/track-m-dispatch-quit-keeps-session ()
   "When a key-bound command signals `quit', the dispatch handler
-catches it via its `(quit ...)' condition-case clause and routes
-the interrupt into the event-loop's quit flag — matching real
-Emacs's keyboard-quit-aborts-the-command-loop semantics."
+catches it, shows \"Quit\" and clears the prefix, as GNU's command
+loop does: C-g aborts the command, never the session."
   (let* ((nemacs-main--global-keymap (make-sparse-keymap))
          (nemacs-main--prefix-keys [])
          (nemacs-main--quit-flag nil))
@@ -2478,8 +2592,13 @@ Emacs's keyboard-quit-aborts-the-command-loop semantics."
                 'nemacs-main-test--quit-cmd)
     ;; Press C-g (= byte 7).  The command signals quit; the
     ;; dispatch handler's (quit ...) clause must convert it.
-    (nemacs-main--dispatch-key-event (list :type 'key :char 7 :mods nil))
-    (should nemacs-main--quit-flag)
+    (let ((messages nil))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (when fmt (push (apply #'format fmt args) messages)))))
+        (nemacs-main--dispatch-key-event (list :type 'key :char 7 :mods nil)))
+      (should-not nemacs-main--quit-flag)
+      (should (member "Quit" messages)))
     (should (equal [] nemacs-main--prefix-keys))))
 
 (ert-deftest nemacs-main-test/dispatch-key-syncs-window-point-after-command ()
@@ -2722,6 +2841,11 @@ realised, and tolerates the absence of `terminal-current-winsize'."
         (should-not nemacs-main--frame)
         (should-not nemacs-main--redisplay)
         (should-not nemacs-main--event-handle)))))
+
+(ert-deftest nemacs-main-test/mx-runs-gnu-buffer-commands ()
+  "M-x must not replace GNU's buffer commands with terminal versions."
+  (dolist (command '(switch-to-buffer list-buffers kill-buffer))
+    (should-not (assq command nemacs-main--mx-handlers))))
 
 (provide 'nemacs-main-test)
 

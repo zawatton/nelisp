@@ -17,16 +17,14 @@
 ;; host, keeping `Host Emacs should remain safe to load' -- CLAUDE.md).
 ;;
 ;; These are REAL implementations, never no-op stubs:
-;;   * `newline-and-indent', `set-file-name-coding-system',
-;;     `replace-buffer-contents' are verbatim/behavioral ports of the stock
+;;   * `newline-and-indent' and `set-file-name-coding-system' are ports of the stock
 ;;     Emacs 30.1 definitions.
 ;;   * `coding-system-list' and `defined-colors' honor the real algorithm when
 ;;     the underlying registry/backend is present, and otherwise return the
 ;;     genuine (if reduced) set the headless substrate actually knows -- a real
 ;;     answer, not a fabricated success.
 ;;   * `set-window-margins'/`window-margins' store and return the real margin
-;;     data via a side table (the substrate models no renderer, so there is no
-;;     display effect to fake -- the data contract is honored faithfully).
+;;     data in the window model, where it contributes to text geometry.
 ;;
 ;; DEFERRED here (implemented in NEITHER file -- see triage handoff): package
 ;; bodies (`comment-*' -> newcomment.el, `kill-compilation'/
@@ -82,37 +80,6 @@ It actually just sets the variable `file-name-coding-system'."
       (error "%s is not suitable for file names" coding-system))
     (setq file-name-coding-system coding-system)))
 
-;;;; --- mule.el: coding-system-list -----------------------------------
-;; Real algorithm when the coding-system registry variable is populated;
-;; otherwise fall back to the genuine set of coding systems this runtime
-;; knows (`nemacs-parity--known-coding-systems', from emacs-parity-shims.el).
-
-(unless (fboundp 'coding-system-list)
-  (defun coding-system-list (&optional base-only)
-    "Return a list of all existing non-subsidiary coding systems.
-If optional BASE-ONLY is non-nil, only base coding systems are listed."
-    (let ((registry (and (boundp 'coding-system-list)
-                         ;; the C registry var shadows this defun's name;
-                         ;; only trust it when it is a non-empty real list.
-                         (listp (symbol-value 'coding-system-list))
-                         (symbol-value 'coding-system-list))))
-      (if (and registry
-               (fboundp 'coding-system-base)
-               (fboundp 'coding-system-aliases))
-          (let ((codings nil))
-            (dolist (coding registry)
-              (when (eq (coding-system-base coding) coding)
-                (if base-only
-                    (setq codings (cons coding codings))
-                  (dolist (alias (coding-system-aliases coding))
-                    (setq codings (cons alias codings))))))
-            codings)
-        ;; headless fallback: the real coding-system symbols the runtime knows.
-        (if (boundp 'nemacs-parity--known-coding-systems)
-            (copy-sequence nemacs-parity--known-coding-systems)
-          '(no-conversion undecided prefer-utf-8 raw-text utf-8 utf-8-unix
-            utf-8-dos utf-8-mac ascii latin-1 iso-8859-1 binary emacs-mule))))))
-
 ;;;; --- mule.el: coding-system-get --------------------------------------
 ;; T52: moved here from `src/nelisp-emacs-magit-bridge.el' (originally
 ;; the magit bridge vendor-preload-globals helper, a
@@ -162,24 +129,6 @@ rather than a fabricated value."
                                   nemacs-parity--ascii-incompatible-coding-systems)))))
          t)))
 
-;;;; --- mule.el: define-translation-table (loader wiring) --------------
-;; T62: `define-translation-table' -- and its companions
-;; `make-translation-table' / `make-translation-table-from-alist' --
-;; already have a real, faithful implementation in
-;; `emacs-translation-table.el' (written for the `cp51932'/`eucjp-ms'
-;; lightweight coding-system facades), but nothing on the default boot
-;; path ever requires that file: `cp51932.el'/`eucjp-ms.el' are the only
-;; other requirers, and neither is part of the bundle either.  The load
-;; matrix hit `(void-function define-translation-table)' for `cp5022x'
-;; (a user ELPA package outside this repo, not vendored here, that calls
-;; `define-translation-table' at top level).  `emacs-parity-fns2.el' is
-;; already ahead of every vendor/user package in the bundle order (same
-;; reasoning as `coding-system-get' above), so requiring the real owner
-;; module from here -- rather than duplicating its logic -- makes the
-;; whole translation-table surface available before any coding-system
-;; package can reference it.
-(require 'emacs-translation-table)
-
 ;;;; --- vc-hooks.el: vc-directory-exclusion-list (loader wiring) -------
 ;; T62: `vc-directory-exclusion-list' -- a real, faithful defcustom in the
 ;; vendored `vendor/emacs-lisp/vc/vc-hooks.el' -- was void on the default
@@ -217,45 +166,12 @@ rather than a fabricated value."
   (load (expand-file-name "vendor/emacs-lisp/vc/vc-hooks.el" default-directory)
         nil 'no-message t t))
 
-;;;; --- editfns.c: replace-buffer-contents (behavioral port) ----------
-;; The C primitive minimizes the edit set; a headless substrate has no such
-;; optimizer, so this port produces the identical RESULT (SOURCE's contents
-;; become the current buffer's) via delete+insert.  Faithful in effect;
-;; returns t (the diff always "completes" here).
-
-(unless (fboundp 'replace-buffer-contents)
-  (defun replace-buffer-contents (source &optional _max-secs _max-costs)
-    "Replace current buffer's text with the text of SOURCE.
-SOURCE is a buffer or buffer name.  MAX-SECS and MAX-COSTS are accepted
-for API parity but ignored -- this substrate has no minimal-diff optimizer,
-so the whole buffer is replaced.  Returns t."
-    (let* ((src (get-buffer source))
-           (str (and src (with-current-buffer src
-                           (buffer-substring-no-properties
-                            (point-min) (point-max))))))
-      (unless src
-        (signal 'error (list "replace-buffer-contents: no such buffer" source)))
-      (let ((inhibit-read-only t))
-        (delete-region (point-min) (point-max))
-        (insert str))
-      t)))
-
-;;;; --- window.c: set-window-margins / window-margins (side table) ----
-;; The substrate's `emacs-window' struct has no margin slots and no renderer,
-;; so margins are stored in a side table keyed by the window object.  This is
-;; a real data contract -- `window-margins' returns exactly what
-;; `set-window-margins' stored -- with no display effect to fake.
-
-(defvar nemacs-parity--window-margins (make-hash-table :test 'eq :weakness 'key)
-  "Side table: WINDOW -> (LEFT-WIDTH . RIGHT-WIDTH) for the margin shims.")
+;;;; --- window.c: set-window-margins / window-margins -------------------
 
 (unless (fboundp 'set-window-margins)
   (defun set-window-margins (window left &optional right)
     "Set WINDOW's left and right margins to LEFT and RIGHT columns.
-nil or zero means no margin.  WINDOW must be live and defaults to the
-selected window.  Widths must be nonnegative integers.  Leave the margins
-unchanged if they would leave fewer than two columns for text.
-Return t if either margin changed, and nil otherwise."
+Nil or zero means no margin.  Return t if either margin changed."
     (let ((win (or window (selected-window))))
       (unless (window-live-p win)
         (signal 'wrong-type-argument (list 'window-live-p win)))
@@ -265,30 +181,16 @@ Return t if either margin changed, and nil otherwise."
             (signal 'wrong-type-argument (list 'integerp width)))
           (when (or (< width 0) (> width 2147483647))
             (signal 'args-out-of-range (list width 0 2147483647)))))
-      (let* ((margins (cons (and left (> left 0) left)
-                            (and right (> right 0) right)))
-             ;; The C-core window-total-width facade may use a fixed width;
-             ;; the window record carries the actual split/resize geometry.
-             (columns (if (and (fboundp 'emacs-window-p)
-                               (emacs-window-p win))
-                          (emacs-window-total-cols win)
-                        (window-total-width win))))
-        (when (and (<= (+ (or left 0) (or right 0)) (- columns 2))
-                   (not (equal margins
-                               (gethash win nemacs-parity--window-margins
-                                        '(nil . nil)))))
-          (puthash win margins nemacs-parity--window-margins)
-          t)))))
+      (emacs-window--set-margins win left right))))
 
 (unless (fboundp 'window-margins)
   (defun window-margins (&optional window)
-    "Return WINDOW's left and right margins as a cons (LEFT . RIGHT).
-A margin of nil means no margin.  WINDOW must be live and defaults to
-the selected window."
+    "Return WINDOW's margin widths as a cons (LEFT . RIGHT)."
     (let ((win (or window (selected-window))))
       (unless (window-live-p win)
         (signal 'wrong-type-argument (list 'window-live-p win)))
-      (gethash win nemacs-parity--window-margins '(nil . nil)))))
+      (let ((margins (emacs-window--margins win)))
+        (cons (car margins) (cdr margins))))))
 
 ;;;; --- custom.el: custom-current-group (verbatim, 1-liner) -----------
 ;; Real Emacs 30.1 definition:
@@ -307,6 +209,24 @@ the selected window."
 ;; Real backend when available; otherwise return the genuine standard
 ;; terminal color names (Emacs' `tty-standard-colors'), the real color set a
 ;; non-graphic display supports.
+
+(unless (fboundp 'tty-color-alist)
+  ;; GNU initializes these ANSI entries before loading Lisp clients.
+  (defvar tty-defined-color-alist
+    (mapcar #'copy-sequence
+            '(("black"   0     0     0     0)
+              ("red"     1 65535     0     0)
+              ("green"   2     0 65535     0)
+              ("yellow"  3 65535 65535     0)
+              ("blue"    4     0     0 65535)
+              ("magenta" 5 65535     0 65535)
+              ("cyan"    6     0 65535 65535)
+              ("white"   7 65535 65535 65535)))
+    "Colors currently defined for the standalone terminal.")
+
+  (defun tty-color-alist (&optional _frame)
+    "Return the color entries of the standalone terminal."
+    tty-defined-color-alist))
 
 (unless (fboundp 'defined-colors)
   (defun defined-colors (&optional frame)

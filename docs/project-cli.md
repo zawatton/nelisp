@@ -4,12 +4,17 @@ The project frontend supports `new`, `run`, `test`, `build`, `fmt`, `repl`,
 `check`, `clean`, `update`, `fetch`, `add`, `remove`, `search`, `doc`, `bench`, and
 `debug-info`. Application
 code and tests execute in the standalone NeLisp runtime. The frontend needs
-Python 3.11 or newer (standard library only); host Emacs is needed to build
-the runtime, executable builds, formatting, checking, documentation, package syntax validation,
-and REPL syntax validation,
-not for `new`, `run`, or `test`. This is not yet a self-hosted CLI
-or completion of Strategy Phase 1. A Linux bundle can also
-install these commands outside the source checkout, as described below.
+Python 3.11 or newer and uses its standard library. With a provisioned
+toolchain, `new`, `run`, `test`, `build`, and `check` work without GNU Emacs,
+including test discovery and sharding. GNU Emacs remains a toolchain build
+dependency and still drives `--legacy-link`, formatting, documentation, REPL
+syntax validation and other source tooling.
+
+To replace the Python driver, the NeLisp CLI needs equivalent argument parsing
+and exit handling, TOML and lockfile parsing, manifest and path validation,
+template and atomic file operations, package cache validation, process
+supervision and test result aggregation. It also needs the thin executable
+packaging and JSON report writers currently in Python.
 
 For editor source tooling, the checkout and Linux project bundle also provide
 [`nelisp-lsp --stdio`](language-server.md). Its initial capabilities cover
@@ -26,8 +31,9 @@ installation and ten-minute first-time onboarding exit criterion remain open.
 The existing standalone tarball builder accepts `--project-cli` for Linux
 x86_64. This packages the current frontend, runtime, compiler sources, and
 documentation together; it does not bundle Python or host Emacs. Build this
-artifact from a checkout, then install it using the existing local-artifact
-installer:
+artifact from a checkout with GNU Emacs, then install it using the existing
+local-artifact installer. To provision the same application runtimes in a
+checkout, run `make standalone-reader project-runtime`.
 
 ```sh
 bash tools/build-standalone-tarball.sh --project-cli
@@ -51,7 +57,7 @@ standalone installer as `install.sh`, replacing the obsolete host-Anvil installe
 that was previously copied there. Recipients need the archive and its adjacent
 SHA-256 file for `install.sh --from DIRECTORY --version VERSION --prefix PREFIX`.
 
-Installed project builds use `$XDG_CACHE_HOME/nelisp/build-v1/` (default
+Installed builds using `--legacy-link` use `$XDG_CACHE_HOME/nelisp/build-v1/` (default
 `~/.cache/nelisp/build-v1/`) for native units, so the installation can be
 read-only. `XDG_CACHE_HOME` must be absolute; relative values fall back to the
 default. Set `NELISP_BUILD_CACHE` to override the cache root, including for
@@ -63,9 +69,11 @@ Application outputs remain in the project's own `target/`.
 The installation can be moved as a directory; the
 frontend resolves `libexec/nelisp-runtime` and support sources relative to its
 own location. `NELISP_BIN` still takes precedence when explicitly set.
-`run` and `test` use the bundled runtime without host Emacs. `build`, `fmt`,
-`check`, `doc`, and source validation still need host Emacs. This is an installed
-development toolchain, not self-hosted distribution or cross-platform qualification.
+The bundle includes the reader's matching cold image for fast CLI startup.
+It stores the application templates as byte deltas from its reader.
+The CLI reconstructs the selected template in memory and checks its SHA-256.
+The reader and templates support the same Emacs-free commands as a provisioned
+checkout. `fmt` and `doc` still use GNU Emacs.
 
 `python3 test/nelisp-project-distribution-test.py` builds an actual archive,
 including a check that a live development runtime remains untouched. Release
@@ -81,11 +89,11 @@ installation of system prerequisites or prove first-time user onboarding.
 The bundled `tools/ai` development tools retain their own working-directory
 requirements; the read-only contract here covers project commands.
 
-From the repository root, build the runtime once and put the checkout's
+From the repository root, provision the runtimes once and put the checkout's
 frontend on PATH:
 
 ```sh
-make standalone-reader
+make standalone-reader project-runtime
 export PATH="$PWD/bin:$PATH"
 nelisp new hello
 cd hello
@@ -210,7 +218,7 @@ and selected tests share setup/state just as they do in the full project run.
 
 `nelisp test --list --json` returns saved top-level `ert-deftest` declarations
 with names, project-relative paths, and one-based declaration lines. It uses
-the host Emacs reader without loading project code or expanding macros; it does
+the NeLisp reader without loading project code or expanding macros; it does
 not require the standalone runtime. This distinct source-only report has
 `scope: "source-test-declarations"`, `status: "ok"`, and a `tests` array. Duplicate
 names retain their last declaration location. Quoted, nested, generated tests
@@ -422,7 +430,7 @@ embed dependency docs, or implement the full self-hosted documentation system.
 `python3 test/nelisp-project-doc-test.py` exercises the generation contract;
 the generated search UI was also checked in a real browser.
 
-### Executable build contract (Linux x86_64)
+### Executable build contract
 
 `nelisp build` produces `target/<package-name>`, a standalone ELF containing
 the native reader/runtime and the application's source. The source is evaluated
@@ -431,26 +439,22 @@ The executable needs neither Python, Emacs, a separate NeLisp binary, nor the
 source checkout to start. Files or libraries explicitly opened by the application
 remain application dependencies; the builder embeds the manifest's source file
 and every locked package source, in dependency order. Executable arguments are
-forwarded to `command-line-args-left` in every build mode; cross-compilation remains open.
+forwarded to `command-line-args-left` in every build mode.
 
 The default `dev` build retains native symbols. `nelisp build --release` writes
-`target/release/<package-name>` and adjacent metadata/logs, preserving the dev
-artifact. Release linking resolves all references before emitting only the entry
-symbol in the ELF symbol table. This reduces distribution metadata while keeping
-the same runtime code, Lisp semantics, and interpreted application source. It
-does not remove runtime Lisp names/docstrings, generate additional optimized
-application machine code, or provide secrecy for the embedded source.
-The ELF entry and null symbol remain; this is not a completely stripped ELF.
-Application AOT optimization remains open.
+`target/release/<package-name>` and adjacent metadata and logs, preserving the dev
+artifact. It uses the smaller, prebuilt release runtime, which keeps the ELF
+entry symbol. Both variants use the same runtime code, Lisp semantics, and
+interpreted application source.
 
 `nelisp build --debug` writes `target/debug/<package-name>` with native symbols
 and an adjacent `<package-name>.debug.json`. This file stores the exact source
 snapshots used by the build, including locked dependencies, with their hashes
 and top-level declaration spans from the existing development-protocol reader.
 Paths are project-relative or logical package identities, not build-machine
-paths. The executable embeds the source map's SHA-256 in read-only data; the map
-envelope records the executable's SHA-256 too. These identify a matching pair,
-not publisher authenticity. Keep source-bearing debug artifacts accordingly.
+paths. The executable embeds the source map's SHA-256, and the map envelope records
+the executable's SHA-256. The digests identify a matching pair. Keep
+source-bearing debug artifacts with the build outputs.
 
 ```sh
 nelisp build --debug
@@ -507,12 +511,62 @@ Unicode function names, recursive counts, unchanged stdout, and partial reports
 on an error. The host suite `test/nelisp-project-profile-test.el` also checks
 backwards clock readings, return values, restoration, and live redefinition.
 
-The builder uses host Emacs (`EMACS`, default `emacs`) and the existing Lisp
-compiler/linker. It reads a source snapshot without evaluating application forms
-on the host. Runtime units use the existing content-addressed cache; the adapter
-and source data are linked into the application, without overwriting
-`target/nelisp` in the checkout or generating its artifact-command cache.
-First builds can take longer while runtime cache entries are prepared.
+The build prepares a source snapshot with the regular NeLisp runtime, verifies
+the prebuilt application runtime against its adjacent `.sha256`, and appends the
+payload. The runtime starts from its own executable and verifies the payload
+before evaluating project forms. Application builds require no linker, compiler
+cache, or GNU Emacs. To use a trusted runtime from another installation, set
+`NELISP_APP_RUNTIME` to its path and keep its checksum beside it. For release
+builds the frontend adds `-release` to that path.
+
+`nelisp build --legacy-link` invokes the existing GNU Emacs-backed compiler and
+linker, preserving the runtime-unit cache and build modes. Its compiler is
+selected with `EMACS`.
+
+#### Windows x86-64 packages from Linux
+
+Provision `make project-runtime-windows` once, or set
+`NELISP_WINDOWS_RUNTIME` to a trusted, payload-capable Win64 template with
+its adjacent `.sha256`. The GNU Emacs-backed NeLisp PE writer builds the
+template. The Linux frontend prepares application source on NeLisp and
+packages PE bytes without a cross-linker.
+
+```sh
+nelisp build --target windows-x86_64
+nelisp build --target windows-x86_64 --subsystem gui --icon app.ico
+```
+
+The default console build writes `target/<package-name>.exe`. The GUI build
+sets the Windows GUI subsystem. Both include a version resource from the
+package manifest. `--icon` adds an ICO file as Windows icon and group-icon
+resources. Use an unsigned Win64 template with room for a section header
+and an empty resource directory. Its launcher obtains the executable path
+from the wide Windows module path and passes arguments through the
+runtime's UTF-16 to UTF-8 conversion. Use `debug-info --binary FILE.exe`
+to inspect a Windows debug artifact.
+
+#### Application payload v1
+
+The layout is runtime bytes, source bytes, then a fixed 160-byte footer. Sizes
+are in bytes, without padding between source and footer. The overlay stays
+outside the executable's mapped segments. Linux reads the running file through
+`/proc/self/exe`. A provisioned application runtime expects a valid overlay.
+
+| Footer offset | Bytes | Field |
+| --- | ---: | --- |
+| 0 | 8 | ASCII `NLAPP01` followed by LF |
+| 8 | 8 | Payload kind as lowercase hex, currently `00000001` for UTF-8 source |
+| 16 | 16 | Source size as zero-padded lowercase hex, 1 byte through 16 MiB |
+| 32 | 64 | Debug-map SHA-256 as lowercase hex or 64 ASCII zeroes |
+| 96 | 64 | Lowercase SHA-256 of footer bytes 0 through 95 followed by source bytes |
+
+Payload kind `00000002` is reserved for native units. A native payload can
+carry a directory with unit offsets, sizes, a runtime ABI identifier, and
+entry metadata after the native entry and calling convention settle.
+Version 1 readers accept only kind `00000001`. They reject a missing or
+truncated footer, unsupported kind, invalid bounds, and checksum mismatch.
+The checksum detects corruption. Obtain executable templates and checksums
+from the same trusted distribution.
 
 `target/<name>.build.json` records application source, combined bundle, and binary
 SHA-256 digests, exact dependency records, entry function,
@@ -520,8 +574,8 @@ target, profile, native-symbol policy, and `embedded-reader` execution mode.
 `target/<name>.build.log` holds
 compiler diagnostics and the count of runtime units recompiled. Syntax and
 compiler failures preserve the last executable and its metadata. New executables
-are published by an atomic file replacement after successful linking and ELF
-validation; the executable and JSON are separate file replacements, so consumers
+are published by an atomic file replacement after successful preparation and
+executable format validation; the executable and JSON are separate file replacements, so consumers
 must compare the recorded binary hash when reading across a concurrent build.
 
 Move just the generated executable to another directory and run it there to
@@ -529,10 +583,10 @@ check deployment. The process working directory remains the caller's directory.
 Successful entry return exits zero without printing a Lisp return value.
 Explicit use of the runtime's legacy `exit` form inside application code retains
 the `--eval` runtime behavior; use `nelisp--exit-process` for immediate process
-termination. Runtime errors are not build-time errors: this first builder checks
-source syntax and linking, and does not execute user code as part of a build.
+termination. A build checks source syntax and validates the executable template
+before packaging. Application code runs when the packaged executable starts.
 
-Run the integration suite against an already built runtime:
+Run the integration suite after provisioning the runtime and application template:
 
 ```sh
 python3 test/nelisp-project-cli-test.py
@@ -651,3 +705,67 @@ Package resolution and lock files are implemented under the contract linked
 above. The Linux project bundle has local installation coverage; publishing it
 and porting the frontend to NeLisp remain separate acceptance milestones.
 See the implementation map for the full strategy scope.
+
+## Executable build census on r178
+
+The untouched reference was `82acc15d1`, tested on Linux x86-64 with a four-CPU
+quota, GNU Emacs 31.1, and an 8 GiB virtual-memory limit. The first standalone
+reader build produced the executable and its cold image in 900.246 s. Generated
+vendor bytecode appeared during the build, so the build-stamp tool reported a
+changed input set and declined to publish an up-to-date stamp.
+
+| Step | Owner on r178 | Work shared across projects |
+| --- | --- | --- |
+| Find and validate the TOML manifest, read the lock, verify locked sources and stage the source snapshot | Python frontend | The workflow is shared. Source bytes and dependency identities vary. |
+| Start `emacs -Q --batch`, load the compiler and read the snapshot without evaluating it | GNU Emacs | Compiler initialization is shared. Source validation and entry construction vary. |
+| Construct the application data unit, including any profile code or debug digest | GNU Emacs | The layout is shared. The data bytes vary. |
+| Compile the entry adapter, prepare the reader and resolve runtime-unit cache entries | GNU Emacs | The entry adapter and runtime units are shared. A warm cache avoids recompiling matching units. |
+| Assemble stack maps and link the final ELF, with optional symbol reduction | GNU Emacs | Stack maps and most linked bytes are shared. The link runs for each build. |
+| Validate the ELF, hash the executable, and publish the executable and metadata | Python frontend | The workflow is shared. The output path and digests vary. |
+
+The legacy executable acceptance test timed out at 300 s on its first
+application build. An empty `PATH` made the old build fail immediately with its
+host Emacs requirement. This came from the application-build subprocess, even
+though the checkout already had a runnable NeLisp.
+
+The base project CLI, test runner and manifest suites passed. The GNU-hosted
+ELF, PE, Mach-O, static-linker and COM suites passed all 276 ERT cases.
+Wine 10 ran the PE DLL loader and the COM activation, wide-buffer, registry
+and thread-frame suites. The missing-export controls failed for both PE and
+COM. The COM suites also exercised a bad IID, registration rollback and the
+shared-stack-slot negative control.
+
+### Linux overlay measurement
+
+With the toolchain provisioned, the first hello packaging run took 1.030 s.
+The next three took 0.537, 0.551 and 0.481 s, with identical output bytes.
+The seven-run median startup was 8.342 s for the isolated application and
+7.895 s for the untouched plain executable copied without sidecars (+5.7%).
+The same plain binary in the candidate checkout was byte-identical.
+The stock reader with its cold sidecar took 0.020 s and GNU Emacs took
+0.024 s for the same greeting. These timings were recorded during other
+build activity. Runtime provisioning was a separate 567.578 s operation
+against an existing unit cache. Application builds recompiled zero units.
+
+### GNU-backed hello timing
+
+The direct legacy-build census used an initially empty unit cache and then
+repeated the identical build with that cache. Times are wall-clock seconds.
+The reader preparation row is inclusive of unit compilation.
+
+| Phase | Cold | Warm |
+| --- | ---: | ---: |
+| Read source and construct the entry form | 0.000207 | 0.000273 |
+| Construct application data | 0.000012 | 0.000012 |
+| Compile the application entry adapter | not timed separately | 0.014 |
+| Prepare reader units (including cache validation and compilation) | 1664.244 | 464.358 |
+| Assemble stack maps | 3.594 | 7.277 |
+| Link ELF | 1.145 | 1.941 |
+| Frontend, compiler startup and publication (remaining wall time) | about 3.8 | about 14.7 |
+| Total `nelisp build` | 1672.798 | 488.276 |
+
+The cold run recompiled 120 runtime units. The warm run recompiled zero,
+but still prepared the reader units, generated stack maps and linked the
+ELF. The median warm overlay build of 0.537 s is about 909 times faster than
+this warm GNU-backed run. The machine was also running verification work
+during these measurements.

@@ -269,42 +269,7 @@ has no lazy `define-coding-system' registry to trigger."
     "New keymap composed of MAPS (list or single keymap), inheriting PARENT."
     (append (cons 'keymap (if (keymapp maps) (list maps) maps)) parent)))
 
-(unless (fboundp 'bindings--define-key)
-  (defun bindings--define-key (map key item)
-    "Define KEY in MAP from menu ITEM."
-    (define-key map key
-      (cond
-       ((not (consp item)) item)
-       ((keymapp item) item)
-       ((stringp (car item))
-        (if (keymapp (cdr item)) (cons (purecopy (car item)) (cdr item))
-          (purecopy item)))
-       ((eq 'menu-item (car item)) (purecopy item))
-       (t item)))))
-
 ;;;; --- derived modes / completion / navigation -----------------------
-
-(unless (fboundp 'derived-mode--flush)
-  (defun derived-mode--flush (mode)
-    "Flush the cached parent list of MODE and its followers."
-    (put mode 'derived-mode--all-parents nil)
-    (let ((followers (get mode 'derived-mode--followers)))
-      (when followers
-        (put mode 'derived-mode--followers nil)
-        (mapc #'derived-mode--flush followers)))))
-
-(unless (fboundp 'derived-mode-add-parents)
-  (defun derived-mode-add-parents (mode extra-parents)
-    "Add EXTRA-PARENTS (list of symbols) to the parents of MODE."
-    (put mode 'derived-mode-extra-parents extra-parents)
-    (derived-mode--flush mode)))
-
-(unless (fboundp 'completion-table-case-fold)
-  (defun completion-table-case-fold (table &optional dont-fold)
-    "Return TABLE made case-insensitive (case-sensitive if DONT-FOLD)."
-    (lambda (string pred action)
-      (let ((completion-ignore-case (not dont-fold)))
-        (complete-with-action action table string pred)))))
 
 (unless (fboundp 'easy-mmode-define-navigation)
   (defmacro easy-mmode-define-navigation (base re &optional name endfun _narrowfun
@@ -350,7 +315,21 @@ has no lazy `define-coding-system' registry to trigger."
       (list 'let (list (list wsym '(selected-window)))
             (list 'save-current-buffer
                   (list 'unwind-protect
-                        (append (list 'progn (list 'select-window window ''norecord)) body)
+                        (append
+                         (list 'progn
+                               (list 'select-window
+                                     (list 'let (list (list wsym window))
+                                           (list 'if (list 'window-live-p wsym)
+                                                 wsym
+                                               (list 'signal ''wrong-type-argument
+                                                     (list 'list
+                                                           (list 'if (list 'or (list 'null wsym)
+                                                                           (list 'windowp wsym))
+                                                                 ''window-live-p
+                                                               ''window-valid-p)
+                                                           wsym))))
+                                     ''norecord))
+                         body)
                         (list 'when (list 'window-live-p wsym)
                               (list 'select-window wsym ''norecord))))))))
 
@@ -416,16 +395,6 @@ BODY."
                (funcall ,vquit-function ,window ,value)
              ,value))))))
 
-(unless (fboundp 'define-mail-user-agent)
-  (defun define-mail-user-agent (symbol composefunc sendfunc
-                                        &optional abortfunc hookvar)
-    "Register SYMBOL as a mail-sending package for `mail-user-agent'."
-    (put symbol 'composefunc composefunc)
-    (put symbol 'sendfunc sendfunc)
-    (put symbol 'abortfunc (or abortfunc #'kill-buffer))
-    (put symbol 'hookvar (or hookvar 'mail-send-hook))))
-
-(defvar skeleton-debug nil "Non-nil enables `define-skeleton' debug storage.")
 (unless (fboundp 'define-skeleton)
   (defmacro define-skeleton (command documentation &rest skeleton)
     "Define user-configurable COMMAND that enters a statement skeleton."
@@ -439,56 +408,6 @@ BODY."
            (list (list 'when (list 'fboundp ''skeleton-proxy-new)
                        (list 'skeleton-proxy-new (list 'quote skeleton) 'str 'arg)))))))
 
-;;;; --- make-char (ascii/unicode/8-bit/latin-1/JIS Roman subset) -----
-
-(unless (fboundp 'make-char)
-  (defun make-char (charset &optional c1 c2 c3 _c4)
-    "Return a character of CHARSET at position codes C1 through C4.
-Omitted codes use the minimum position.  This shim supports ASCII,
-Unicode, raw bytes, Latin-1 and the JIS Roman subset."
-    (unless (memq charset '(ascii unicode ucs eight-bit eight-bit-graphic
-                           eight-bit-control latin-jisx0201
-                           latin-iso8859-1 iso-8859-1))
-      (signal 'wrong-type-argument (list 'charsetp charset)))
-    ;; GNU ignores every trailing coordinate when C1 is nil, and ignores
-    ;; coordinates beyond the charset's dimension even when non-nil.
-    ;; Kept inline: the parity test extracts this defun on its own.
-    (when c1
-      (dolist (code (if (memq charset '(unicode ucs)) (list c1 c2 c3) (list c1)))
-        (when code
-          (unless (and (integerp code) (>= code 0))
-            (signal 'wrong-type-argument (list 'wholenump code)))
-          (when (> code #xff)
-            (signal 'args-out-of-range (list #xff code))))))
-    (cond
-     ((memq charset '(unicode ucs))
-      (if (null c1) 0
-        (when (> c1 #x10) (error "Invalid code(s)"))
-        (+ (lsh c1 16) (lsh (or c2 0) 8) (or c3 0))))
-     ((eq charset 'ascii) (logand (or c1 0) #x7f))
-     ((eq charset 'iso-8859-1) (or c1 0))
-     ((memq charset '(eight-bit eight-bit-graphic eight-bit-control))
-      (let ((minimum (if (eq charset 'eight-bit-graphic) #xa0 #x80))
-            (maximum (if (eq charset 'eight-bit-control) #x9f #xff)))
-        (setq c1 (or c1 minimum))
-        (when (or (< c1 minimum) (> c1 maximum))
-          (error "Invalid code(s)"))
-        (+ #x3fff00 c1)))
-     ;; Seven-bit charsets accept either half of the position byte.
-     ;; The JIS Roman yen sign and overline differ from ASCII.
-     (t
-      (let* ((roman (eq charset 'latin-jisx0201))
-             (minimum (if roman #x21 #x20))
-             (maximum (if roman #x7e #x7f))
-             (code (logand (or c1 minimum) #x7f)))
-        (when (or (< code minimum) (> code maximum))
-          (error "Invalid code(s)"))
-        (cond
-         ((not roman) (+ #x80 code))
-         ((= code #x5c) #xa5)
-         ((= code #x7e) #x203e)
-         (t code)))))))
-
 ;;;; --- org-release ---------------------------------------------------
 
 (unless (fboundp 'org-release)
@@ -499,7 +418,6 @@ Unicode, raw bytes, Latin-1 and the JIS Roman subset."
 ;; keymaps (empty sparse maps = safe shape for unloaded third-party pkgs)
 (unless (boundp 'json-mode-map) (defvar json-mode-map (make-sparse-keymap)))
 (unless (boundp 'evil-list-view-mode-map) (defvar evil-list-view-mode-map (make-sparse-keymap)))
-(unless (boundp 'widget-field-keymap) (defvar widget-field-keymap (make-sparse-keymap)))
 (unless (boundp 'widget-text-keymap) (defvar widget-text-keymap (make-sparse-keymap)))
 (unless (boundp 'widget-link-keymap) (defvar widget-link-keymap (make-sparse-keymap)))
 (unless (boundp 'vc-menu-map) (defvar vc-menu-map (make-sparse-keymap)))
@@ -514,21 +432,6 @@ Unicode, raw bytes, Latin-1 and the JIS Roman subset."
 (unless (boundp 'read-extended-command-predicate) (defvar read-extended-command-predicate nil))
 (unless (boundp 'mm-auto-save-coding-system) (defvar mm-auto-save-coding-system 'utf-8-emacs))
 
-;; org timestamp regexps (rx pre-expanded; no rx/org dependency)
-(defconst nemacs-parity--org-ts-internal
-  "[[:digit:]]\\{4\\}-[[:digit:]]\\{2\\}-[[:digit:]]\\{2\\}\\(?: .*?\\)?")
-(unless (boundp 'org-ts-regexp-inactive)
-  (defvar org-ts-regexp-inactive
-    (concat "\\[\\(" nemacs-parity--org-ts-internal "\\)\\]")))
-(unless (boundp 'org-ts-regexp-both)
-  (defvar org-ts-regexp-both
-    (concat "[[<]\\(" nemacs-parity--org-ts-internal "\\)[]>]")))
-
-;; faces
-(unless (boundp 'grep-hit-face)
-  (defvar grep-hit-face
-    (if (boundp 'compilation-info-face) compilation-info-face 'match)))
-
 ;;;; --- parity round 2 additions --------------------------------------
 
 ;; display var (buffer-local; nil default is correct)
@@ -539,6 +442,94 @@ Unicode, raw bytes, Latin-1 and the JIS Roman subset."
   (defvar locate-dominating-stop-dir-regexp
     "\\`\\(?:[\\/][\\/][^\\/]+\\|/\\(?:net\\|afs\\|\\.\\.\\.\\)/\\)\\'"
     "Regexp of directory names at which `locate-dominating-file' stops."))
+
+;; `locate-dominating-file': verbatim from GNU Emacs 31.1 files.el (the full
+;; library is not loaded in the standalone runtime).
+;; `buffer-match-p' and `match-buffers': verbatim from GNU Emacs 31.1 subr.el
+;; `coding-system-change-eol-conversion' and `coding-system-change-text-conversion':
+;; verbatim from GNU Emacs 31.1 mule-cmds.el (the library is not loaded here).
+(unless (fboundp 'coding-system-change-eol-conversion)
+  (defun coding-system-change-eol-conversion (coding-system eol-type)
+    "Return a coding system which differs from CODING-SYSTEM in EOL conversion.
+  The returned coding system converts end-of-line by EOL-TYPE
+  but text as the same way as CODING-SYSTEM.
+  EOL-TYPE should be `unix', `dos', `mac', or nil.
+  If EOL-TYPE is nil, the returned coding system detects
+  how end-of-line is formatted automatically while decoding.
+
+  EOL-TYPE can be specified by an integer 0, 1, or 2.
+  They means `unix', `dos', and `mac' respectively."
+    (if (symbolp eol-type)
+        (setq eol-type (cond ((eq eol-type 'unix) 0)
+  			   ((eq eol-type 'dos) 1)
+  			   ((eq eol-type 'mac) 2)
+  			   (t eol-type))))
+    ;; We call `coding-system-base' before `coding-system-eol-type',
+    ;; because the coding-system may not be initialized until then.
+    (let* ((base (coding-system-base coding-system))
+  	 (orig-eol-type (coding-system-eol-type coding-system)))
+      (cond ((vectorp orig-eol-type)
+  	   (if (not eol-type)
+  	       coding-system
+  	     (aref orig-eol-type eol-type)))
+  	  ((not eol-type)
+  	   base)
+  	  ((= eol-type orig-eol-type)
+  	   coding-system)
+  	  ((progn (setq orig-eol-type (coding-system-eol-type base))
+  		  (vectorp orig-eol-type))
+  	   (aref orig-eol-type eol-type)))))
+
+  (defun coding-system-change-text-conversion (coding-system coding)
+    "Return a coding system which differs from CODING-SYSTEM in text conversion.
+  The returned coding system converts text by CODING
+  but end-of-line as the same way as CODING-SYSTEM.
+  If CODING is nil, the returned coding system detects
+  how text is formatted automatically while decoding."
+    (let ((eol-type (coding-system-eol-type coding-system)))
+      (coding-system-change-eol-conversion
+       (if coding coding 'undecided)
+       (if (numberp eol-type) (aref [unix dos mac] eol-type))))))
+
+;; Fallback (not GNU): GNU files.el applies directory-local variables to
+;; non-file buffers here.  Directory-local variables are not implemented in
+;; this runtime yet, so do nothing; a genuine files.el implementation
+;; defined later replaces this.
+(unless (fboundp 'hack-dir-local-variables-non-file-buffer)
+  (defun hack-dir-local-variables-non-file-buffer ()
+    "Fallback no-op; directory-local variables are unsupported here."
+    nil))
+
+(unless (fboundp 'locate-dominating-file)
+  (defun locate-dominating-file (file name)
+    "Starting at FILE, look up directory hierarchy for directory containing NAME.
+  FILE can be a file or a directory.  If it's a file, its directory will
+  serve as the starting point for searching the hierarchy of directories.
+  Stop at the first parent directory containing a file NAME,
+  and return the directory.  Return nil if not found.
+  Instead of a string, NAME can also be a predicate taking one argument
+  \(a directory) and returning a non-nil value if that directory is the one for
+  which we're looking.  The predicate will be called with every file/directory
+  the function needs to examine, starting with FILE."
+    ;; Represent /home/luser/foo as ~/foo so that we don't try to look for
+    ;; `name' in /home or in /.
+    (setq file (abbreviate-file-name (expand-file-name file)))
+    (let ((root nil)
+          try)
+      (while (not (or root
+                      (null file)
+                      (string-match locate-dominating-stop-dir-regexp file)))
+        (setq file (if (file-directory-p file)
+                       file
+                     (file-name-directory file))
+              try (if (stringp name)
+                      (file-exists-p (expand-file-name name file))
+                    (funcall name file)))
+        (cond (try (setq root file))
+              ((equal file (setq file (file-name-directory
+                                       (directory-file-name file))))
+               (setq file nil))))
+      (if root (file-name-as-directory root)))))
 
 ;; f.el path-equality predicate (real semantics)
 (unless (fboundp 'f-same-p)
@@ -565,14 +556,6 @@ Unicode, raw bytes, Latin-1 and the JIS Roman subset."
              (with-current-buffer standard-output
                (buffer-string)))
          (kill-buffer standard-output)))))
-
-;; `derived-mode-set-parent' (subr.el, Emacs 31): vc-dispatcher.el calls it at load
-;; time.  Same definition as GNU subr.el; `derived-mode--flush' is already bound.
-(unless (fboundp 'derived-mode-set-parent)
-  (defun derived-mode-set-parent (mode parent)
-    "Declare PARENT to be the parent of MODE."
-    (put mode 'derived-mode-parent parent)
-    (derived-mode--flush mode)))
 
 (provide 'emacs-parity-shims)
 

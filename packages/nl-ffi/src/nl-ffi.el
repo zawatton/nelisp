@@ -150,7 +150,11 @@
 
 ;;;; --- error conditions ---------------------------------------------------
 
-(define-error 'nl-ffi-error "NeLisp FFI error")
+(unless (featurep 'nl-ffi-memory)
+  (load (expand-file-name
+         "nl-ffi-memory.el"
+         (or (and load-file-name (file-name-directory load-file-name))
+             default-directory))))
 
 (define-error 'nl-ffi-unavailable
   "nl-ffi-call is not available in this build/host"
@@ -816,7 +820,16 @@ as-is, with no second open attempt.  Returns SONAME."
       (let ((handle
              (condition-case _err
                  (nl-ffi--dlopen soname)
-               (nl-ffi-unavailable (nl-ffi-loader-open soname)))))
+               (nl-ffi-unavailable
+                ;; Without dlopen (static reader) the loader needs a real
+                ;; path: resolve a bare SONAME through the loader's own
+                ;; search order (LD_LIBRARY_PATH, standard dirs) as dlopen
+                ;; would.
+                (nl-ffi-loader-open
+                 (or (and (not (string-search "/" soname))
+                          (fboundp 'nl-ffi-loader--resolve-soname)
+                          (nl-ffi-loader--resolve-soname soname nil))
+                     soname))))))
         (puthash soname (list :soname soname :handle handle) nl-ffi--libraries)
         (push soname nl-ffi--library-order))))
   soname)

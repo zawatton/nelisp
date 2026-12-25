@@ -27,15 +27,9 @@
 ;; the roots below.  Each is filled with its faithful Emacs 30.1 definition
 ;; or default; nothing here fakes a skk-owned symbol.
 ;;
-;; ROOT 1 -- `documentation-stringp' (62 of the errors, the largest class).
-;;   `custom-declare-face' (cus-face.el:35, reached by every ddskk `defface')
-;;   does `(when (and doc (not (documentation-stringp doc))) (error ...))'.
-;;   `documentation-stringp' is a C subr in Emacs 30.1 and is absent from the
-;;   runtime, so every ddskk `defface' (35 in skk-vars.el alone, ~62 across
-;;   the loaded custom/skk files) raised `void-function'.  FIX: the faithful
-;;   C predicate -- a docstring object is a string, a fixnum (offset into the
-;;   DOC file), or a cons of a string with a fixnum/string reference.
-;;
+;; GNU Custom checks face docstrings with the core `documentation-stringp'
+;; provider from the standalone prelude.
+
 ;; ROOT 2 -- `window-system' / `frame-background-mode' (the skk-* var cascade).
 ;;   These two standard variables are void in the runtime.  ddskk reads them
 ;;   inside `defcustom' :STANDARD default forms: `skk-background-mode'
@@ -92,31 +86,6 @@
 Guards activation so host Emacs is left untouched (it already provides
 `documentation-stringp', `charsetp', `window-system', and the rest as C
 subrs / real defvars).")
-
-;; --- ROOT 3 helper: faithful `charsetp' predicate ------------------------
-;; Defined unconditionally (inert on host, where the real subr shadows it via
-;; the `unless' guard below) so the symbol is always resolvable in the image.
-(defun emacs-parity-skk--charsetp (object)
-  "Return non-nil if OBJECT names a charset the runtime can represent.
-Faithful to the runtime's actual capability: consults `charset-list'
-\(the representable set), so charsets with no runtime backing -- e.g. the
-JIS X 0213 charsets ddskk probes optionally -- correctly report absent."
-  (and (symbolp object)
-       (boundp 'charset-list)
-       (memq object charset-list)
-       t))
-
-;; --- ROOT 1 helper: faithful `documentation-stringp' ---------------------
-(defun emacs-parity-skk--documentation-stringp (object)
-  "Return non-nil if OBJECT is a well-formed docstring object.
-Faithful port of the Emacs 30.1 C subr: a docstring is a string, a fixnum
-\(a byte offset into the DOC file), or a cons of a string (a .elc/DOC
-reference) with a fixnum or string tail."
-  (or (stringp object)
-      (integerp object)
-      (and (consp object)
-           (stringp (car object))
-           (or (integerp (cdr object)) (stringp (cdr object))))))
 
 ;; --- ROOT 4 helper: faithful `internal-lisp-face-attribute-values' -------
 (defun emacs-parity-skk--face-attribute-values (attribute)
@@ -241,37 +210,12 @@ Verbatim behaviour of the Emacs `custom.el' Lisp handler."
         (setq keywords (cdr keywords))
         (custom-handle-keyword symbol keyword value type)))))
 
-;; --- ROOT 5 helpers: faithful cus-edit command delegation ----------------
-(defun emacs-parity-skk--customize-option (symbol)
-  "Customize the user option SYMBOL.
-`customize-option' is the primary name of `customize-variable' in
-cus-edit.el; delegate to whichever canonical entry point exists."
-  (interactive
-   (list (if (fboundp 'custom-variable-prompt)
-             (car (custom-variable-prompt))
-           (intern (read-string "Customize option: ")))))
-  (cond ((fboundp 'customize-variable) (customize-variable symbol))
-        (t (signal 'void-function '(customize-variable)))))
-
-(defun emacs-parity-skk--customize-option-other-window (symbol)
-  "Customize the user option SYMBOL in another window."
-  (interactive
-   (list (if (fboundp 'custom-variable-prompt)
-             (car (custom-variable-prompt))
-           (intern (read-string "Customize option: ")))))
-  (cond ((fboundp 'customize-variable-other-window)
-         (customize-variable-other-window symbol))
-        ((fboundp 'customize-variable) (customize-variable symbol))
-        (t (signal 'void-function '(customize-variable)))))
-
-(defun emacs-parity-skk--customize-unsaved ()
-  "Customize all options and faces set outside Customize but not saved.
-Delegates to `customize-unsaved-options' when available (the modern
-alias target), otherwise to `customize-customized'."
-  (interactive)
-  (cond ((fboundp 'customize-unsaved-options) (customize-unsaved-options))
-        ((fboundp 'customize-customized) (customize-customized))
-        (t nil)))
+;; --- ROOT 5 helper: faithful cus-edit command delegation -----------------
+(defun emacs-parity-skk--read-custom-option ()
+  "Read a user option for Customize."
+  (if (fboundp 'custom-variable-prompt)
+      (car (custom-variable-prompt))
+    (intern (read-string "Customize option: "))))
 
 ;; --- ROOT 2 + ROOT 5 variables ------------------------------------------
 ;; These must be installed as GLOBALLY-SPECIAL variables.  ddskk loads under
@@ -293,9 +237,6 @@ alias target), otherwise to `customize-customized'."
 (defconst emacs-parity-skk--special-vars
   '(;; ROOT 2 -- the two roots of the skk-* variable cascade.
     ("window-system" . "nil")
-    ("frame-background-mode" . "nil")
-    ;; ROOT 3 -- representable charset set consulted by `charsetp'.
-    ("charset-list" . "'(ascii eight-bit unicode)")
     ;; ROOT 6 -- vendor `make-face-x-resource-internal' skips X-resource
     ;; application when this is non-nil.  Faithful batch default is t (no X
     ;; display), which turns the per-`defface' X-resource pass into a no-op.
@@ -303,14 +244,12 @@ alias target), otherwise to `customize-customized'."
     ;; ROOT 5 -- custom/minibuffer/startup vars pulled in via cus-edit /
     ;; wid-edit / cus-start.
     ("custom-file" . "nil")
-    ("custom-raised-buttons" . "nil")
     ("minibuffer-prompt-properties" . "'(read-only t face minibuffer-prompt)")
     ("read-file-name-completion-ignore-case" . "nil")
     ("after-init-time" . "nil")
-    ("dump-mode" . "nil")
-    ("custom-dirlocals-field-map" . "(make-sparse-keymap)")
-    ("custom-field-keymap"
-     . "(if (and (boundp 'widget-field-keymap) (keymapp widget-field-keymap)) (copy-keymap widget-field-keymap) (make-sparse-keymap))"))
+    ;; Org (org-persist.el) reads this C startup variable.
+    ("before-init-time" . "(current-time)")
+    ("dump-mode" . "nil"))
   "Alist of (VAR-NAME . INIT-STRING) provided as globally-special defvars.
 See the commentary above for why these go through the full evaluator.
 Installed only in the standalone runtime; host Emacs already binds every
@@ -326,13 +265,8 @@ one of these, so this file leaves the host untouched.")
       (nelisp--eval-source-string
        (format "(defvar %s %s)" (car cell) (cdr cell)))))
 
-  ;; ROOT 1
-  (unless (fboundp 'documentation-stringp)
-    (defalias 'documentation-stringp #'emacs-parity-skk--documentation-stringp))
-
-  ;; ROOT 3 -- faithful charsetp (charset-list is the top-level defvar above).
-  (unless (fboundp 'charsetp)
-    (defalias 'charsetp #'emacs-parity-skk--charsetp))
+  ;; ROOT 3 -- `charsetp'/`charset-list' now come from the GNU charset.c
+  ;; port in emacs-cc-charset-*.el (no stand-in here).
 
   ;; ROOT 4
   (unless (fboundp 'internal-lisp-face-attribute-values)
@@ -382,12 +316,26 @@ one of these, so this file leaves the host untouched.")
 
   ;; ROOT 5 commands
   (unless (fboundp 'customize-option)
-    (defalias 'customize-option #'emacs-parity-skk--customize-option))
+    (defalias 'customize-option
+      (lambda (symbol)
+        "Customize the user option SYMBOL."
+        (interactive (list (emacs-parity-skk--read-custom-option)))
+        (customize-variable symbol))))
   (unless (fboundp 'customize-option-other-window)
     (defalias 'customize-option-other-window
-      #'emacs-parity-skk--customize-option-other-window))
+      (lambda (symbol)
+        "Customize the user option SYMBOL in another window."
+        (interactive (list (emacs-parity-skk--read-custom-option)))
+        (if (fboundp 'customize-variable-other-window)
+            (customize-variable-other-window symbol)
+          (customize-variable symbol)))))
   (unless (fboundp 'customize-unsaved)
-    (defalias 'customize-unsaved #'emacs-parity-skk--customize-unsaved)))
+    (defalias 'customize-unsaved
+      (lambda ()
+        "Customize all options and faces set outside Customize but not saved."
+        (interactive)
+        (cond ((fboundp 'customize-unsaved-options) (customize-unsaved-options))
+              ((fboundp 'customize-customized) (customize-customized)))))))
 
 (provide 'emacs-parity-skk)
 

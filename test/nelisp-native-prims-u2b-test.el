@@ -6,6 +6,7 @@
 (require 'nelisp-bytecode-native-rooted-cfg-safe-contract)
 (require 'nelisp-native-load)
 (load "support/native-prims-u2b-fixtures.el" nil t t)
+(defvar nelisp--bytecode-lisp-providers)
 (ert-deftest u2b/exact-family-ordered-roots-and-shared-contract ()
   (skip-unless (equal emacs-version "31.1"))
   (dolist (row native-prims-u2b-family)
@@ -25,7 +26,13 @@
         (should (nelisp-bytecode-native-rooted-cfg-contract-f1-p contract))))))
 (ert-deftest u2b/frozen-values-and-defensive-family-copy ()
   (dolist (row native-prims-u2b-family)
-    (let* ((name (nth 1 row)) (original (nelisp-native-funcall-v2-initializer name))
+    ;; 895ef21c8 moved the buffer/string family (e.g. `insert') onto a provider
+    ;; table the prelude freezes at load; simulate that freeze on the host,
+    ;; before the public cell is poisoned.
+    (let* ((name (nth 1 row))
+           (nelisp--bytecode-lisp-providers
+            (list (cons name (symbol-function name))))
+           (original (nelisp-native-funcall-v2-initializer name))
            (cell (symbol-function name)) (restore (symbol-function 'fset)) actual)
       (unwind-protect
           (progn (funcall restore name (lambda (&rest _) 'poison))

@@ -72,32 +72,19 @@ with-suppressed-warnings|lisp/nelisp-stdlib-eval-special.el|Core compiler declar
 # NAME.  Unlike the rows above they are NOT individually verified against
 # GNU Emacs: each is a known-unverified import-era overlap, to be measured
 # or deleted in separate work.  A NEW overlap still fails the gate.
-Info-directory|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-Info-find-node|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 Info-goto-emacs-command-node|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 Info-goto-emacs-key-command-node|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-Info-goto-node|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 Info-next|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 Info-prev|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 Info-up|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-`|packages/emacs-lib-core/src/emacs-parity-macros2.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-abbrev-prefix-mark|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-abbrev-table-p|packages/emacs-lib-core/src/emacs-parity-abbrev.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-add-change-log-entry-other-window|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 add-function|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-add-global-abbrev|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-add-mode-abbrev|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 advice--cd*r|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 advice--strip-macro|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 advice-add|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 advice-member-p|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 advice-remove|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 ansi-color--update-face-vec|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-append-next-kill|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-apropos-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-apropos-documentation|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 async-shell-command|packages/emacs-lib-core/src/emacs-shell-command.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-back-to-indentation|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 backquote|packages/emacs-lib-core/src/emacs-parity-macros2.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 backquote-delay-process|packages/emacs-lib-core/src/emacs-backquote.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 backquote-list*|packages/emacs-lib-core/src/emacs-backquote.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
@@ -109,25 +96,14 @@ backward-kill-word|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era
 backward-to-indentation|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 backward-word|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 beginning-of-buffer|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-bookmark-bmenu-list|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-bookmark-jump|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-bookmark-set|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-bookmark-set-no-overwrite|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 buffer-disable-undo|packages/emacs-lib-core/src/emacs-undo-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 buffer-substring--filter|packages/emacs-lib-core/src/emacs-textmodes-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 buttonize|packages/emacs-lib-core/src/emacs-button-builtins.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 buttonize-region|packages/emacs-lib-core/src/emacs-button-builtins.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 byte-compile|packages/emacs-lib-core/src/emacs-parity-cc.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-calendar-absolute-from-gregorian|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-calendar-extract-day|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-calendar-extract-month|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-calendar-extract-year|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-calendar-gregorian-from-absolute|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-calendar-sum|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cancel-function-timers|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cancel-timer|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 char-uppercase-p|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-choose-completion|packages/emacs-lib-core/src/emacs-completion-ui.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 cl--arglist-args|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl--block-throw|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl--block-wrapper|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
@@ -171,7 +147,6 @@ cl-dolist|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 
 cl-dotimes|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl-eval-when|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl-evenp|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-cl-every|lisp/nelisp-cl-macros.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 cl-find|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl-flet|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl-floor|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
@@ -188,7 +163,6 @@ cl-list*|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (
 cl-loop|lisp/nelisp-cl-macros.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 cl-macrolet|lisp/nelisp-cl-macros.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 cl-mapc|lisp/nelisp-cl-macros.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-cl-mapcan|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl-mapcar|lisp/nelisp-cl-macros.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 cl-minusp|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl-mod|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
@@ -207,7 +181,6 @@ cl-return|lisp/nelisp-cl-macros.el|import-era overlap pinned 2026-11-10 (unguard
 cl-return-from|lisp/nelisp-cl-macros.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 cl-round|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl-signum|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-cl-some|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 cl-sort|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl-struct-define|packages/emacs-lib-core/src/emacs-parity-eieio.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 cl-subseq|lisp/nelisp-cl-macros.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
@@ -215,32 +188,13 @@ cl-subst|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (
 cl-symbol-macrolet|lisp/nelisp-cl-macros.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 cl-truncate|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 cl-union|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-clear-rectangle|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-clone-buffer|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-clone-indirect-buffer-other-window|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-comint-add-to-input-history|packages/emacs-lib-core/src/emacs-comint.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-comint-next-input|packages/emacs-lib-core/src/emacs-comint.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-comint-output-filter|packages/emacs-lib-core/src/emacs-comint.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-comint-previous-input|packages/emacs-lib-core/src/emacs-comint.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-comint-send-input|packages/emacs-lib-core/src/emacs-comint.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-comint-send-string|packages/emacs-lib-core/src/emacs-comint.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 command-execute|packages/emacs-lib-core/src/emacs-command-loop-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-comment-dwim|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-comment-line|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-comment-set-column|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-compile|packages/emacs-lib-core/src/emacs-compile.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-compose-mail|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-compose-mail-other-frame|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-compose-mail-other-window|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 connection-local-normalize-criteria|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 connection-local-set-profile-variables|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 connection-local-set-profiles|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-copy-rectangle-as-kill|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 copy-region-as-kill|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 count-lines|packages/emacs-lib-core/src/files-standalone-buffer.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 count-matches|packages/emacs-lib-core/src/emacs-textmodes-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-count-words|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-count-words-region|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 current-kill|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 custom--add-custom-loads|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 custom-add-choice|packages/emacs-lib-core/src/emacs-parity-shims.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
@@ -269,25 +223,14 @@ custom-theme-name-valid-p|packages/emacs-lib-core/src/emacs-faces.el|import-era 
 custom-theme-p|packages/emacs-lib-core/src/emacs-faces.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 custom-theme-set-variables|packages/emacs-lib-core/src/emacs-faces.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 custom-variable-p|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-customize-variable|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-cycle-spacing|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-days-to-time|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-deactivate-mark|packages/emacs-lib-core/src/lisp.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 decf|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 declare-function|lisp/nelisp-stdlib-eval-special.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-default-indent-new-line|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 defcustom|lisp/nelisp-stdlib-eval-special.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 defface|packages/emacs-lib-core/src/emacs-faces-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 defgroup|lisp/nelisp-stdlib-eval-special.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-define-abbrev|packages/emacs-lib-core/src/emacs-parity-abbrev.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-define-abbrev-table|packages/emacs-lib-core/src/emacs-parity-abbrev.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 define-advice|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 define-derived-mode|packages/emacs-lib-core/src/emacs-mode-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 define-fringe-bitmap|packages/emacs-lib-core/src/emacs-frame.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-define-global-minor-mode|packages/emacs-lib-core/src/emacs-easy-mmode.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-define-globalized-minor-mode|packages/emacs-lib-core/src/emacs-easy-mmode.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-define-inline|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-define-minor-mode|packages/emacs-lib-core/src/emacs-easy-mmode.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 define-obsolete-face-alias|packages/emacs-lib-core/src/emacs-parity-shims.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 define-widget|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 define-widget-keywords|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
@@ -297,40 +240,20 @@ delete-backward-char|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-e
 delete-blank-lines|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 delete-horizontal-space|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 delete-indentation|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-delete-rectangle|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 delete-trailing-whitespace|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-describe-bindings|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-describe-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-describe-copying|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-describe-distribution|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 describe-function|packages/emacs-lib-core/src/emacs-help.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-describe-gnu-project|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 describe-key|packages/emacs-lib-core/src/emacs-help.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-describe-key-briefly|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-describe-mode|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-describe-no-warranty|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 describe-prefix-bindings|packages/emacs-lib-core/src/emacs-help.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 describe-symbol|packages/emacs-lib-core/src/emacs-help.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-describe-syntax|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 describe-variable|packages/emacs-lib-core/src/emacs-help.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 digit-argument|packages/emacs-lib-core/src/emacs-command-loop-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 dired|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 dired-do-copy|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 dired-do-flagged-delete|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 dired-do-rename|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-dired-find-file|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 dired-flag-file-deletion|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-dired-jump|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-dired-jump-other-window|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 dired-mark|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-dired-mode|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-dired-next-line|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-dired-other-frame|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-dired-other-tab|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-dired-other-window|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-dired-previous-line|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 dired-unmark|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-dired-up-directory|packages/emacs-lib-core/src/emacs-dired-min.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 disable-theme|packages/emacs-lib-core/src/emacs-faces.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 display-warning|packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 easy-menu-add|packages/emacs-lib-core/src/emacs-keymap-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
@@ -356,25 +279,17 @@ eieio--object-class-tag|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge
 eieio-oref|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 eieio-oset|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 eieio-oset-default|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-electric-newline-and-maybe-indent|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 enable-theme|packages/emacs-lib-core/src/emacs-faces.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 end-of-buffer|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-eval-expression|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 exchange-point-and-mark|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 execute-extended-command|packages/emacs-lib-core/src/emacs-command-loop-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-execute-extended-command-for-buffer|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-expand-abbrev|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 face-remap-add-relative|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-file-attribute-modification-time|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-file-attribute-size|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 filter-buffer-substring|packages/emacs-lib-core/src/emacs-textmodes-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-flush-lines|packages/emacs-lib-core/src/emacs-replace.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 forward-to-indentation|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 fringe-bitmap-p|packages/emacs-lib-core/src/emacs-frame.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 fundamental-mode|packages/emacs-lib-core/src/emacs-mode-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 get-advertised-calling-convention|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 get-scratch-buffer-create|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-global-text-scale-adjust|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 goto-line|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 goto-line-relative|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 gv-define-expander|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
@@ -389,63 +304,35 @@ hash-table-keys|packages/emacs-lib-core/src/emacs-hash.el|import-era overlap pin
 hash-table-values|scripts/nemacs-runtime-image-preload.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 help--help-screen|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 help-add-fundoc-usage|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-help-find-source|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 help-function-arglist|packages/emacs-lib-core/src/emacs-help.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-help-go-back|packages/emacs-lib-core/src/emacs-help.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-help-go-forward|packages/emacs-lib-core/src/emacs-help.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-help-quick-toggle|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-help-quit|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 help-split-fundoc|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 help-uni-confusable-suggestions|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-highlight-lines-matching-regexp|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-highlight-phrase|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-highlight-regexp|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-highlight-symbol-at-point|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 how-many|packages/emacs-lib-core/src/emacs-replace.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-ielm|packages/emacs-lib-core/src/emacs-ielm.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-ielm-send-input|packages/emacs-lib-core/src/ielm.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 imenu|packages/emacs-lib-core/src/emacs-imenu.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-imenu--make-index-alist|packages/emacs-lib-core/src/emacs-imenu.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 incf|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-indent-sexp|scripts/nemacs-runtime-image-preload.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 info|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 info-display-manual|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 info-emacs-manual|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 info-other-window|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 inline|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-insert-buffer|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 internal--thread-argument|scripts/nemacs-runtime-image-preload.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-inverse-add-global-abbrev|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-inverse-add-mode-abbrev|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 isearch-backward|packages/emacs-lib-core/src/emacs-isearch.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-isearch-backward-regexp|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 isearch-cancel|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 isearch-forward|packages/emacs-lib-core/src/emacs-isearch.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-isearch-forward-regexp|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-isearch-forward-symbol|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-isearch-forward-symbol-at-point|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-isearch-forward-thing-at-point|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-isearch-forward-word|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 iter-close|packages/emacs-lib-core/src/emacs-parity-macros2.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-iter-defun|packages/emacs-lib-core/src/emacs-parity-macros2.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-iter-lambda|packages/emacs-lib-core/src/emacs-parity-macros2.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 iter-next|packages/emacs-lib-core/src/emacs-parity-macros2.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 jit-lock-register|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 jit-lock-unregister|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 just-one-space|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-keep-lines|packages/emacs-lib-core/src/emacs-replace.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 keep-lines-read-args|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-keyboard-escape-quit|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 keyboard-quit|packages/emacs-lib-core/src/emacs-command-loop-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 kill-append|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 kill-backward-chars|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 kill-forward-chars|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 kill-line|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 kill-new|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-kill-rectangle|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 kill-region|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 kill-ring-save|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-kill-whole-line|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 kill-word|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 let-when-compile|packages/emacs-lib-core/src/emacs-stub-bulk.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 load-theme|packages/emacs-lib-core/src/emacs-faces.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
@@ -453,21 +340,12 @@ lwarn|packages/emacs-lib-core/src/emacs-special-buffers.el|import-era overlap pi
 macroexp-const-p|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 macroexp-progn|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 macroexp-quote|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-make-abbrev-table|packages/emacs-lib-core/src/emacs-parity-abbrev.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-make-comint-in-buffer|packages/emacs-lib-core/src/emacs-comint.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 make-help-screen|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-man|packages/emacs-lib-core/src/emacs-man.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 mark|packages/emacs-lib-core/src/lisp.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-mark-whole-buffer|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-mark-word|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 messages-buffer|packages/emacs-lib-core/src/emacs-special-buffers.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-minibuffer-prompt-width|packages/emacs-lib-core/src/emacs-minibuffer-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-move-beginning-of-line|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-move-end-of-line|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 negative-argument|packages/emacs-lib-core/src/emacs-command-loop-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 newline|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 newline-and-indent|packages/emacs-lib-core/src/emacs-parity-fns2.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-next-completion|packages/emacs-lib-core/src/emacs-completion-ui.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 next-error|packages/emacs-lib-core/src/emacs-compile.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 next-line|packages/emacs-lib-core/src/emacs-line-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 occur|packages/emacs-lib-core/src/emacs-replace.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
@@ -477,10 +355,7 @@ oclosure--get|packages/emacs-lib-core/src/oclosure-shim.el|import-era overlap pi
 oclosure--set|packages/emacs-lib-core/src/oclosure-shim.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 oclosure-lambda|packages/emacs-lib-core/src/oclosure-shim.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 oclosure-type|packages/emacs-lib-core/src/oclosure-shim.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-open-line|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-open-rectangle|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-agenda|packages/emacs-lib-core/src/emacs-org-agenda.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-org-agenda-get-progress|packages/emacs-lib-core/src/emacs-parity-org.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 org-agenda-goto|packages/emacs-lib-core/src/emacs-org-agenda.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-agenda-list|packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-agenda-mode|packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
@@ -488,7 +363,6 @@ org-agenda-redo|packages/emacs-lib-core/src/emacs-org-agenda.el|import-era overl
 org-archive-subtree|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-at-comment-p|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-at-heading-p|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-org-babel-do-load-languages|packages/emacs-lib-core/src/emacs-parity-org.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 org-back-to-heading|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-backward-heading-same-level|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-capture|packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
@@ -537,8 +411,6 @@ org-entity-get|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overl
 org-entry-delete|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-entry-get|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-entry-put|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-org-fold-core-save-visibility|packages/emacs-lib-core/src/emacs-parity-org.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-org-fold-save-outline-visibility|packages/emacs-lib-core/src/emacs-parity-org.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 org-footnote-action|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 org-footnote-new|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 org-forward-heading-same-level|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
@@ -564,16 +436,12 @@ org-macro-extract-arguments|packages/emacs-lib-core/src/emacs-org-outline.el|imp
 org-macro-initialize-templates|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 org-macro-replace-all|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 org-map-entries|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-org-meta-return|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-metadown|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-org-metaleft|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-org-metaright|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-metaup|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-move-subtree-down|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-move-subtree-up|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-narrow-to-subtree|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-next-visible-heading|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-org-occur|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-open-at-point|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-persist--read-elisp-file|packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-persist--write-elisp-file|packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
@@ -589,11 +457,9 @@ org-schedule|packages/emacs-lib-core/src/emacs-org-todo.el|import-era overlap pi
 org-set-effort|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-set-property|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-set-tag-faces|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-org-set-tags|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-set-tags-command|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-shifttab|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-sort|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-org-sparse-tree|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-store-link|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-table-align|packages/emacs-lib-core/src/emacs-org-table.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-table-delete-column|packages/emacs-lib-core/src/emacs-org-table.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
@@ -603,81 +469,35 @@ org-table-next-field|packages/emacs-lib-core/src/emacs-org-table.el|import-era o
 org-table-previous-field|packages/emacs-lib-core/src/emacs-org-table.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-todo|packages/emacs-lib-core/src/emacs-org-todo.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 org-toggle-archive-tag|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-org-toggle-checkbox|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-org-toggle-tag|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 path-separator|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 pcomplete-uniquify-list|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-pop-global-mark|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-pp|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-pp-to-string|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-previous-completion|packages/emacs-lib-core/src/emacs-completion-ui.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 previous-error|packages/emacs-lib-core/src/emacs-compile.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 previous-line|packages/emacs-lib-core/src/emacs-line-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 primitive-undo|packages/emacs-lib-core/src/emacs-undo-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 process-file|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-any-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-async-shell-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-compile|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-current|packages/emacs-lib-core/src/emacs-project.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-dired|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-eshell|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-execute-extended-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-find-dir|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 project-find-file|packages/emacs-lib-core/src/emacs-project.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-find-regexp|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-kill-buffers|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-list-buffers|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-or-external-find-file|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-or-external-find-regexp|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-other-frame-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-other-tab-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-other-window-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-query-replace-regexp|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-shell|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-shell-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 project-switch-project|packages/emacs-lib-core/src/emacs-project.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-switch-to-buffer|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-project-vc-dir|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 proper-list-p|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 provide-theme|packages/emacs-lib-core/src/emacs-faces.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-push-mark|packages/emacs-lib-core/src/lisp.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 query-replace|packages/emacs-lib-core/src/emacs-replace.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 query-replace-regexp|packages/emacs-lib-core/src/emacs-replace.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-quoted-insert|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-read-passwd|packages/emacs-lib-core/src/emacs-minibuffer-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-recompile|packages/emacs-lib-core/src/emacs-compile.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-rectangle-number-lines|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-region-active-p|packages/emacs-lib-core/src/lisp.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 remove-function|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-repeat-complex-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 replace-regexp|packages/emacs-lib-core/src/emacs-replace.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 replace-string|packages/emacs-lib-core/src/emacs-replace.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 run-at-time|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 run-with-idle-timer|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 run-with-timer|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-rx|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 rx--translate-not|packages/emacs-lib-core/src/emacs-parity-rx.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-rx-define|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-rx-let|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-rx-let-eval|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 rx-to-string|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 scratch-buffer|packages/emacs-lib-core/src/emacs-special-buffers.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-search-forward-help-for-help|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-seconds-to-time|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 server-eval-and-print|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 server-process-filter|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 set-advertised-calling-convention|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-set-fill-column|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-set-goal-column|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 set-mark|packages/emacs-lib-core/src/lisp.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-set-mark-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-set-selective-display|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-shell|packages/emacs-lib-core/src/emacs-shell.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 shell-command|packages/emacs-lib-core/src/emacs-process-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 shell-command-on-region|packages/emacs-lib-core/src/emacs-shell-command.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 shell-command-to-string|packages/emacs-lib-core/src/emacs-process-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 slot-boundp|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-split-line|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 start-file-process|packages/emacs-lib-core/src/emacs-process-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 store-substring|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 string-blank-p|packages/emacs-lib-core/src/emacs-string.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
@@ -687,105 +507,47 @@ string-glyph-split|packages/emacs-lib-core/src/emacs-string.el|import-era overla
 string-join|packages/emacs-lib-core/src/emacs-subr-extras.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 string-limit|scripts/nemacs-runtime-image-preload.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 string-pad|scripts/nemacs-runtime-image-preload.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-string-rectangle|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 string-remove-prefix|packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 string-remove-suffix|packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 substitute-command-keys|packages/emacs-lib-core/src/emacs-mode-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-switch-to-completions|packages/emacs-lib-core/src/emacs-completion-ui.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 symbol|packages/emacs-lib-core/src/emacs-faces-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-text-scale-adjust|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-thing-at-point|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 thread-first|scripts/nemacs-runtime-image-preload.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 thread-last|scripts/nemacs-runtime-image-preload.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 time-since|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-time-to-days|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 timer-activate|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 timer-create|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 timer-set-function|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 timer-set-time|packages/emacs-lib-core/src/emacs-stub.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 timerp|packages/emacs-lib-core/src/emacs-time.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-toggle-truncate-lines|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 tool-bar-local-item-from-menu|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 transpose-chars|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 transpose-lines|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-transpose-sexps|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 transpose-subr|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 transpose-subr-1|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 transpose-words|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 truncate-string-to-width|packages/emacs-lib-core/src/emacs-string.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-turn-on-visual-line-mode|packages/emacs-lib-core/src/simple.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 undo|packages/emacs-lib-core/src/emacs-undo-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 undo-redo|packages/emacs-lib-core/src/emacs-undo-ui.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-unhighlight-regexp|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 universal-argument|packages/emacs-lib-core/src/emacs-command-loop-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-url-default-expander|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-url-expander-remove-relative-links|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-url-file-directory|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 url-generic-parse-url|packages/emacs-lib-core/src/emacs-tier3-facades.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 url-hexify-string|packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 url-port|packages/emacs-lib-core/src/emacs-tier3-facades.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-url-retrieve|packages/emacs-lib-core/src/emacs-tier3-facades.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-url-retrieve-synchronously|packages/emacs-lib-core/src/emacs-tier3-facades.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 use-region-p|packages/emacs-lib-core/src/lisp.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-backend|packages/emacs-lib-core/src/emacs-tier3-facades.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-vc-create-branch|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-create-tag|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-delete-file|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 vc-diff|packages/emacs-lib-core/src/emacs-vc.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-diff-mergebase|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 vc-dir|packages/emacs-lib-core/src/emacs-vc.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-edit-next-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 vc-find-root|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-vc-git-root|packages/emacs-lib-core/src/emacs-parity-misc.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-vc-ignore|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-log-mergebase|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-merge|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-next-action|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 vc-print-log|packages/emacs-lib-core/src/emacs-vc.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-print-root-log|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-push|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-region-history|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-register|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-responsible-backend|packages/emacs-lib-core/src/emacs-tier3-facades.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-vc-retrieve-tag|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-revert|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-revision-other-window|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-root-diff|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-switch-branch|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-update|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-vc-update-change-log|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 view-echo-area-messages|packages/emacs-lib-core/src/emacs-special-buffers.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-view-emacs-FAQ|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-view-emacs-debugging|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-view-emacs-news|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-view-emacs-problems|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-view-emacs-todo|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-view-external-packages|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-view-lossage|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 view-order-manuals|packages/emacs-lib-core/src/emacs-info.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 warn|packages/emacs-lib-core/src/emacs-special-buffers.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 warning--display-buffer|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 warning-numeric-level|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
 warning-suppress-p|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-what-cursor-position|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 what-line|packages/emacs-lib-core/src/nemacs-gtk-frontend.el|import-era overlap pinned 2026-11-10 (guarded); not yet verified against GNU Emacs, predates this gate run
-where-is|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-woman|packages/emacs-lib-core/src/emacs-man.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-word-at-point|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-xref-find-apropos|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 xref-find-definitions|packages/emacs-lib-core/src/emacs-xref.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-xref-find-definitions-other-frame|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-xref-find-definitions-other-window|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-xref-find-references|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-xref-go-back|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-xref-go-forward|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 yank|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 yank-pop|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-yank-rectangle|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
 zap-to-char|packages/emacs-lib-core/src/emacs-edit-builtins.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
-indent-for-tab-command|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (unguarded), stub to be dropped in favour of the vendored file
-indent-region|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (unguarded), stub to be dropped in favour of the vendored file
-indent-rigidly|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (unguarded), stub to be dropped in favour of the vendored file
 org-babel--get-shell-file-name|packages/emacs-lib-core/src/emacs-org-outline.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (guarded), stub to be dropped in favour of the vendored file
 org-babel--shell-command-on-region|packages/emacs-lib-core/src/emacs-org-outline.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (guarded), stub to be dropped in favour of the vendored file
 org-babel--write-temp-buffer-input-file|packages/emacs-lib-core/src/emacs-org-outline.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (guarded), stub to be dropped in favour of the vendored file
@@ -795,6 +557,682 @@ org-babel-eval-read-file|packages/emacs-lib-core/src/emacs-org-outline.el|vendor
 org-babel-eval-wipe-error-buffer|packages/emacs-lib-core/src/emacs-org-outline.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (guarded), stub to be dropped in favour of the vendored file
 org-babel-execute-src-block|packages/emacs-lib-core/src/emacs-org-outline.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (unguarded), stub to be dropped in favour of the vendored file
 tab-to-tab-stop|packages/emacs-lib-core/src/emacs-edit-builtins.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (unguarded), stub to be dropped in favour of the vendored file
-untabify|packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (unguarded), stub to be dropped in favour of the vendored file
 url-copy-file|packages/emacs-lib-core/src/emacs-tier3-facades.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (guarded), stub to be dropped in favour of the vendored file
 url-insert-file-contents|packages/emacs-lib-core/src/emacs-tier3-facades.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (guarded), stub to be dropped in favour of the vendored file
+
+# 2026-12-24, merge of the r181 line into main.  247 rows whose definition was
+# compared form by form with the vendored GNU one and is identical.
+abort-if-file-too-large|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+after-find-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+ange-ftp-completion-hook-function|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+any|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+append-to-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+auto-save-file-name-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+backtrace-frames|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+backup-buffer|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+backup-buffer-copy|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+backup-extract-version|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+backup-file-name-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+basic-save-buffer|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+basic-save-buffer-1|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+basic-save-buffer-2|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+booleanp|packages/emacs-lib-core/src/emacs-fileio-builtins.el|same form as GNU 31.1 subr.el, docstring and declare aside
+bound-and-true-p|packages/emacs-lib-core/src/emacs-bindings-gnu.el|same form as GNU 31.1 bindings.el, docstring and declare aside
+buffer-end|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 lisp.el, docstring and declare aside
+buffer-stale--default-function|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+caaaar|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+caaadr|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+caadar|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+caaddr|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+cadaar|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+cadadr|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+caddar|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+called-interactively-p|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+cd|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+cd-absolute|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+cdaaar|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+cdaadr|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+cdadar|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+cdaddr|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+cddaar|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+cddadr|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+cdddar|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+cddddr|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+clear-visited-file-modtime|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+coding-system-change-text-conversion|packages/emacs-lib-core/src/emacs-parity-shims.el|same form as GNU 31.1 mule-cmds.el, docstring and declare aside
+complete-symbol|packages/emacs-lib-core/src/emacs-bindings-gnu.el|same form as GNU 31.1 bindings.el, docstring and declare aside
+conf-mode-maybe|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+confirm-nonexistent-file-or-buffer|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+copy-directory|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+create-file-buffer|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+custom-set-faces|packages/emacs-lib-core/src/emacs-faces.el|same form as GNU 31.1 cus-face.el, docstring and declare aside
+def-edebug-elem-spec|packages/emacs-lib-core/src/emacs-edebug-stubs.el|same form as GNU 31.1 subr.el, docstring and declare aside
+def-edebug-spec|packages/emacs-lib-core/src/emacs-edebug-stubs.el|same form as GNU 31.1 subr.el, docstring and declare aside
+delete-auto-save-file-if-necessary|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+describe-buffer-case-table|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 case-table.el, docstring and declare aside
+dir-locals--all-files|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals--base-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals--get-sort-score|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals--load-mode-if-needed|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals--sort-variables|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals-collect-mode-variables|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals-collect-variables|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals-find-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals-get-class-variables|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals-read-from-dir|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals-set-class-variables|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+dir-locals-set-directory-class|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+directory-abbrev-apply|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 files.el, docstring and declare aside
+directory-abbrev-make-regexp|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 files.el, docstring and declare aside
+directory-empty-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+directory-files-recursively|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+display-multi-font-p|packages/emacs-lib-core/src/emacs-stub.el|same form as GNU 31.1 frame.el, docstring and declare aside
+drop|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+drop-while|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+error|lisp/nelisp-stdlib-misc.el|same form as GNU 31.1 subr.el, docstring and declare aside
+error--p|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+error-has-type-p|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+error-slot-value|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+error-type|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+error-type-p|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+face-differs-from-default-p|packages/emacs-lib-core/src/emacs-parity-misc.el|same form as GNU 31.1 faces.el, docstring and declare aside
+file-attribute-collect|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-backup-file-names|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-chase-links|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-extended-attributes|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-has-changed-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-local-copy|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-modes-char-to-right|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-modes-char-to-who|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-modes-number-to-symbolic|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-modes-rights-to-number|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-modes-symbolic-to-number|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-name-non-special|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-name-parent-directory|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-name-split|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-name-with-extension|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-newest-backup|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-nlinks|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-ownership-preserved-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-size-human-readable|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+file-size-human-readable-iec|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--ask-user-about-large-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--ask-user-about-large-file-help-text|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--buffers-needing-to-be-saved|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--ensure-directory|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--force|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--make-magic-temp-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--message|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--name-absolute-system-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--splice-dirname-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--transform-file-name|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+files--use-insert-directory-program-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-alternate-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-alternate-file-other-window|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-backup-file-name|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-buffer-visiting|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-file--read-only|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-file-existing|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-file-literally|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-file-noselect-1|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-file-other-frame|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-file-other-window|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-file-read-args|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-file-read-only|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-file-read-only-other-frame|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-file-read-only-other-window|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-sibling-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+find-sibling-file-search|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+get-free-disk-space|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+get-upcase-table|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 case-table.el, docstring and declare aside
+hack-dir-local--get-variables|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-dir-local-variables|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-dir-local-variables-non-file-buffer|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-local-variables--find-variables|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-local-variables-apply|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-local-variables-confirm|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-local-variables-filter|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-local-variables-prop-line|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-one-local-variable|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-one-local-variable--obsolete|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-one-local-variable-eval-safep|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+hack-one-local-variable-quotep|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+handler-bind|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+if-let|packages/emacs-lib-core/src/emacs-parity-shims.el|same form as GNU 31.1 subr.el, docstring and declare aside
+ignore-errors|packages/emacs-lib-core/src/emacs-network-syscall-shim.el|same form as GNU 31.1 subr.el, docstring and declare aside
+ignore-preserving-kill-region|packages/emacs-lib-core/src/emacs-bindings-gnu.el|same form as GNU 31.1 bindings.el, docstring and declare aside
+inhibit-local-variables-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+insert-directory-safely|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+insert-directory-wildcard-in-dir-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+insert-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+insert-file-1|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+insert-file-literally|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+internal--build-bindings|packages/emacs-lib-core/src/emacs-parity-shims.el|same form as GNU 31.1 subr.el, docstring and declare aside
+internal--compiler-macro-cXXr|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+internal--effect-free-fun-arg-p|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+internal--get-default-lexical-binding|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+kill-buffer-ask|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+kill-matching-buffers|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+kill-matching-buffers-no-ask|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+kill-some-buffers|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+lambda|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+left-char|packages/emacs-lib-core/src/emacs-bindings-gnu.el|same form as GNU 31.1 bindings.el, docstring and declare aside
+left-word|packages/emacs-lib-core/src/emacs-bindings-gnu.el|same form as GNU 31.1 bindings.el, docstring and declare aside
+list-directory|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+locate-file-completion-table|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+major-mode-remap|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+make-auto-save-file-name|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+make-backup-file-name|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+make-backup-file-name--default-function|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+make-backup-file-name-1|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+make-display-table|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 disp-table.el, docstring and declare aside
+make-empty-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+make-lock-file-name|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+make-mode-line-mouse-map|packages/emacs-lib-core/src/emacs-bindings-gnu.el|same form as GNU 31.1 bindings.el, docstring and declare aside
+make-nearby-temp-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+match-string-no-properties|packages/emacs-lib-core/src/emacs-search-builtins.el|same form as GNU 31.1 subr.el, docstring and declare aside
+member-if|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+minibuffer-with-setup-hook|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+mode--line-format-right-align|packages/emacs-lib-core/src/emacs-bindings-gnu.el|same form as GNU 31.1 bindings.el, docstring and declare aside
+mode-specific-command-prefix|packages/emacs-lib-core/src/emacs-bindings-gnu.el|same form as GNU 31.1 bindings.el, docstring and declare aside
+move-file-to-trash|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+move-to-window-group-line|packages/emacs-lib-core/src/emacs-window-gnu.el|same form as GNU 31.1 window.el, docstring and declare aside
+normal-backup-enable-predicate|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+not-modified|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+parse-colon-path|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+pos-visible-in-window-group-p|packages/emacs-lib-core/src/emacs-window-gnu.el|same form as GNU 31.1 window.el, docstring and declare aside
+primitive-function-p|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+prune-directory-list|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+pwd|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+read-directory-name|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+read-file-modes|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+recenter-window-group|packages/emacs-lib-core/src/emacs-window-gnu.el|same form as GNU 31.1 window.el, docstring and declare aside
+recode-file-name|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+recover-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+recover-session|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+recover-session-finish|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+recover-this-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+remove-overlays|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+rename-auto-save-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+rename-uniquely|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+rename-visited-file|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+require-with-check|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+restart-emacs|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+revert-buffer--default|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+revert-buffer-insert-file-contents--default-function|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+revert-buffer-insert-file-contents-delicately|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+revert-buffer-quick|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+revert-buffer-restore-read-only|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+revert-buffer-with-fine-grain|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+right-char|packages/emacs-lib-core/src/emacs-bindings-gnu.el|same form as GNU 31.1 bindings.el, docstring and declare aside
+right-word|packages/emacs-lib-core/src/emacs-bindings-gnu.el|same form as GNU 31.1 bindings.el, docstring and declare aside
+risky-local-variable-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+safe-local-variable-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+save-buffers-kill-terminal|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+save-some-buffers|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+save-some-buffers-root|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+selected-window-group|packages/emacs-lib-core/src/emacs-window-gnu.el|same form as GNU 31.1 window.el, docstring and declare aside
+set-auto-mode|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+set-auto-mode--apply-alist|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+set-auto-mode--dir-local-valid-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+set-auto-mode--find-matching-alist-entry|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+set-auto-mode-0|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+set-auto-mode-1|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+set-file-extended-attributes|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+set-window-group-start|packages/emacs-lib-core/src/emacs-window-gnu.el|same form as GNU 31.1 window.el, docstring and declare aside
+shell-quote-wildcard-pattern|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+store-match-data|packages/emacs-lib-core/src/emacs-stub.el|same form as GNU 31.1 subr.el, docstring and declare aside
+string-split|packages/emacs-lib-core/src/emacs-string.el|same form as GNU 31.1 subr.el, docstring and declare aside
+subr--with-wrapper-hook-no-warnings|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+subr-primitive-p|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+substitute-env-vars|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 env.el, docstring and declare aside
+symbol-file|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+syntax-class|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 subr.el, docstring and declare aside
+tab-select|packages/emacs-lib-core/src/tab-bar.el|same form as GNU 31.1 tab-bar.el, docstring and declare aside
+truncated-partial-width-window-p|packages/emacs-lib-core/src/emacs-cc-window-6.el|same form as GNU 31.1 window.el, docstring and declare aside
+trusted-content-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+tty-color-alist|packages/emacs-lib-core/src/emacs-parity-fns2.el|same form as GNU 31.1 tty-colors.el, docstring and declare aside
+version|packages/emacs-lib-core/src/emacs-stub.el|same form as GNU 31.1 version.el, docstring and declare aside
+version-control-safe-local-p|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+warn-maybe-out-of-memory|packages/emacs-lib-core/src/emacs-files-gnu.el|same form as GNU 31.1 files.el, docstring and declare aside
+window-body-edges|packages/emacs-lib-core/src/emacs-cc-window-6.el|same form as GNU 31.1 window.el, docstring and declare aside
+window-body-pixel-edges|packages/emacs-lib-core/src/emacs-cc-window-6.el|same form as GNU 31.1 window.el, docstring and declare aside
+window-edges|packages/emacs-lib-core/src/emacs-cc-window-6.el|same form as GNU 31.1 window.el, docstring and declare aside
+window-group-end|packages/emacs-lib-core/src/emacs-window-gnu.el|same form as GNU 31.1 window.el, docstring and declare aside
+window-group-start|packages/emacs-lib-core/src/emacs-window-gnu.el|same form as GNU 31.1 window.el, docstring and declare aside
+window-inside-edges|packages/emacs-lib-core/src/emacs-cc-window-6.el|same form as GNU 31.1 window.el, docstring and declare aside
+window-inside-pixel-edges|packages/emacs-lib-core/src/emacs-cc-window-6.el|same form as GNU 31.1 window.el, docstring and declare aside
+window-normalize-window|packages/emacs-lib-core/src/emacs-cc-window-6.el|same form as GNU 31.1 window.el, docstring and declare aside
+with-category-table|scripts/nelisp-stdlib-prelude.el|same form as GNU 31.1 mule.el, docstring and declare aside
+with-current-buffer-window|packages/emacs-lib-core/src/emacs-parity-shims.el|same form as GNU 31.1 window.el, docstring and declare aside
+with-local-quit|packages/emacs-lib-core/src/emacs-eval.el|same form as GNU 31.1 subr.el, docstring and declare aside
+with-output-to-string|packages/emacs-lib-core/src/emacs-parity-shims.el|same form as GNU 31.1 subr.el, docstring and declare aside
+with-selected-frame|packages/emacs-lib-core/src/emacs-frame-builtins.el|same form as GNU 31.1 subr.el, docstring and declare aside
+with-wrapper-hook|packages/emacs-lib-core/src/emacs-subr-extras.el|same form as GNU 31.1 subr.el, docstring and declare aside
+
+# Same day, 249 rows whose text differs from GNU's, but where `symbol-file' in the
+# r181 editor (bin/nemacs --batch) names the GNU library as the owner in force.
+# Measured for the editor only: a plain nelisp without the editor image still
+# answers with our copy, which was NOT compared with GNU.
+abbreviate-file-name|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+activate-input-method|packages/emacs-lib-core/src/emacs-parity-core-vars.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule-cmds.el
+android-read-build-system|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/version.el
+android-read-build-time|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/version.el
+backward-kill-sentence|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/textmodes/paragraphs.elc
+backward-paragraph|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/textmodes/paragraphs.elc
+backward-sentence|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/textmodes/paragraphs.elc
+backward-sexp|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/lisp.elc
+balance-windows|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+bury-buffer|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+c--macroexpand-all|packages/emacs-lib-core/src/emacs-parity-cc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/progmodes/cc-engine.elc
+c-define-lang-constant|packages/emacs-lib-core/src/emacs-parity-cc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/progmodes/cc-engine.elc
+c-get-lang-constant|packages/emacs-lib-core/src/emacs-parity-cc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/progmodes/cc-engine.elc
+calc|packages/emacs-lib-core/src/emacs-calc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/calc/calc.el
+calc-divide|packages/emacs-lib-core/src/emacs-calc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/calc/calc.el
+calc-do-quick-calc|packages/emacs-lib-core/src/emacs-tier3-facades.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/calc/calc-aent.elc
+calc-eval|packages/emacs-lib-core/src/emacs-calc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/calc/calc.el
+calc-minus|packages/emacs-lib-core/src/emacs-calc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/calc/calc.el
+calc-mode|packages/emacs-lib-core/src/emacs-calc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/calc/calc.el
+calc-plus|packages/emacs-lib-core/src/emacs-calc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/calc/calc.el
+calc-times|packages/emacs-lib-core/src/emacs-calc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/calc/calc.el
+case-table-get-table|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/case-table.el
+cc-bytecomp-compiling-or-loading|packages/emacs-lib-core/src/emacs-parity-cc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/progmodes/cc-engine.elc
+char-displayable-p|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule.elc
+char-from-name|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule-cmds.el
+check-parens|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/lisp.elc
+cl-call-next-method|lisp/nelisp-cl-macros.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/cl-generic.el
+cl-defgeneric|lisp/nelisp-cl-macros.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/cl-generic.el
+cl-defmethod|lisp/nelisp-cl-macros.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/cl-generic.el
+cl-generic-define-context-rewriter|packages/emacs-lib-core/src/emacs-parity-eieio.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/cl-generic.el
+cl-generic-define-generalizer|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/cl-generic.el
+cl-next-method-p|lisp/nelisp-cl-macros.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/cl-generic.el
+coding-system-change-eol-conversion|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule-cmds.el
+coding-system-get|packages/emacs-lib-core/src/emacs-parity-fns2.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule.elc
+command-line-normalize-file-name|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/startup.elc
+convert-standard-filename|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+copy-case-table|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/case-table.el
+create-default-fontset|packages/emacs-lib-core/src/fontset.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/fontset.el
+custom-declare-face|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/cus-face.el
+custom-theme-set-faces|packages/emacs-lib-core/src/emacs-faces.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/cus-face.el
+customize-option|packages/emacs-lib-core/src/emacs-parity-skk.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/cus-edit.elc
+customize-option-other-window|packages/emacs-lib-core/src/emacs-parity-skk.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/cus-edit.elc
+customize-unsaved|packages/emacs-lib-core/src/emacs-parity-skk.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/cus-edit.elc
+deactivate-input-method|packages/emacs-lib-core/src/emacs-parity-core-vars.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule-cmds.el
+debug|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/debug.elc
+decompose-region|packages/emacs-lib-core/src/emacs-cc-composite-1.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/composite.el
+default-line-height|packages/emacs-lib-core/src/emacs-frame-pixels.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/simple.elc
+define-skeleton|packages/emacs-lib-core/src/emacs-parity-shims.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/skeleton.el
+defined-colors|packages/emacs-lib-core/src/emacs-parity-fns2.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+defvar-keymap|packages/emacs-lib-core/src/emacs-server-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/keymap.el
+delete-directory|packages/emacs-lib-core/src/files-standalone-buffer.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+delete-file|packages/emacs-lib-core/src/files-standalone-buffer.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+delete-other-frames|packages/emacs-lib-core/src/emacs-frame-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+delete-other-windows|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+delete-window|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+delete-windows-on|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+display-buffer|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+display-buffer-in-direction|packages/emacs-lib-core/src/emacs-fileio.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+display-buffer-pop-up-window|packages/emacs-lib-core/src/emacs-fileio.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+display-buffer-same-window|packages/emacs-lib-core/src/emacs-fileio.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+display-color-cells|packages/emacs-lib-core/src/emacs-frame-pixels.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+display-color-p|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+display-graphic-p|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+display-images-p|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+display-mouse-p|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+display-multi-frame-p|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+display-pixel-height|packages/emacs-lib-core/src/emacs-frame-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+display-pixel-width|packages/emacs-lib-core/src/emacs-frame-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+display-startup-screen|packages/emacs-lib-core/src/nemacs-gnu-startup.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/startup.elc
+dotimes|lisp/nelisp-stdlib-eval-special.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+emacs-lisp-native-compile-and-load|packages/emacs-lib-core/src/emacs-load.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/progmodes/elisp-mode.elc
+emacs-repository-branch-android|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/version.el
+emacs-repository-branch-git|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/version.el
+emacs-repository-get-branch|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/version.el
+emacs-repository-get-version|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/version.el
+emacs-repository-version-android|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/version.el
+emacs-repository-version-git|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/version.el
+emacs-version|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/version.el
+eshell|packages/emacs-lib-core/src/emacs-eshell.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/eshell/eshell.el
+eshell/echo|packages/emacs-lib-core/src/emacs-eshell.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/eshell/em-basic.el
+eval-defun|packages/emacs-lib-core/src/emacs-elisp-eval.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/progmodes/elisp-mode.elc
+eval-last-sexp|packages/emacs-lib-core/src/emacs-elisp-eval.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/progmodes/elisp-mode.elc
+executable-find|packages/emacs-lib-core/src/emacs-process-windows.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+face-attribute|packages/emacs-lib-core/src/emacs-faces-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+face-background|packages/emacs-lib-core/src/emacs-faces-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+face-foreground|packages/emacs-lib-core/src/emacs-faces-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+face-list|packages/emacs-lib-core/src/emacs-faces-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+facep|packages/emacs-lib-core/src/emacs-faces-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+file-equal-p|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-expand-wildcards|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-in-directory-p|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-local-name|packages/emacs-lib-core/src/emacs-file-name-handler.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-name-base|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-name-extension|lisp/nelisp-stdlib-plist-str.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-name-history--add|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-name-quote|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-name-quoted-p|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-name-sans-extension|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-name-sans-versions|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-name-unquote|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-relative-name|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-remote-p|packages/emacs-lib-core/src/emacs-file-name-handler.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+file-truename|lisp/nelisp-stdlib-misc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+fill-paragraph|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/textmodes/fill.elc
+fill-region|packages/emacs-lib-core/src/emacs-textmodes-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/textmodes/fill.elc
+find-file|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+find-file-noselect|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+fit-frame-to-buffer|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+fit-window-to-buffer|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+font-lock-add-keywords|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/font-lock.elc
+font-lock-default-fontify-region|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/font-lock.elc
+font-lock-fontify-buffer|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/font-lock.elc
+font-lock-fontify-region|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/font-lock.elc
+font-lock-remove-keywords|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/font-lock.elc
+font-lock-set-defaults|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/font-lock.elc
+font-lock-specified-p|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/font-lock.elc
+font-lock-unfontify-buffer|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/font-lock.elc
+font-lock-unfontify-region|packages/emacs-lib-core/src/emacs-font-lock-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/font-lock.elc
+fontset-name-p|packages/emacs-lib-core/src/fontset.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/fontset.el
+fontset-plain-name|packages/emacs-lib-core/src/fontset.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/fontset.el
+forward-paragraph|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/textmodes/paragraphs.elc
+forward-sentence|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/textmodes/paragraphs.elc
+forward-sexp|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/lisp.elc
+frame-focus-state|packages/emacs-lib-core/src/emacs-frame-focus-state-compat.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+frame-height|packages/emacs-lib-core/src/emacs-frame-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+frame-initialize|packages/emacs-lib-core/src/nemacs-gnu-startup.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+frame-notice-user-settings|packages/emacs-lib-core/src/nemacs-gnu-startup.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+frame-pixel-height|packages/emacs-lib-core/src/emacs-frame-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+frame-pixel-width|packages/emacs-lib-core/src/emacs-frame-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+frame-width|packages/emacs-lib-core/src/emacs-frame-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+full-calc|packages/emacs-lib-core/src/emacs-tier3-facades.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/calc/calc.el
+generate-fontset-menu|packages/emacs-lib-core/src/fontset.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/fontset.el
+get-buffer-window-list|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+get-window-with-predicate|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+getenv|lisp/nelisp-build-host.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/env.el
+gui-get-selection|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/select.el
+gui-set-selection|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/select.el
+if-let*|packages/emacs-lib-core/src/emacs-parity-shims.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+insert-directory|packages/emacs-lib-core/src/emacs-files-gnu.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+insert-directory-clean|packages/emacs-lib-core/src/emacs-files-gnu.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+insert-file-contents-literally|lisp/nelisp-stdlib-literal-file.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+kill-buffer-and-window|packages/emacs-lib-core/src/emacs-fileio.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+kill-sentence|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/textmodes/paragraphs.elc
+kill-sexp|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/lisp.elc
+load-file|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+locate-dominating-file|packages/emacs-lib-core/src/emacs-parity-shims.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+locate-file|packages/emacs-lib-core/src/emacs-fns.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+locate-user-emacs-file|packages/emacs-lib-core/src/emacs-fileio.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+looking-back|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+macrop|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+make-directory|lisp/nelisp-build-host.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+make-face|packages/emacs-lib-core/src/emacs-faces-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+make-frame|packages/emacs-lib-core/src/emacs-frame-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+make-frame-on-display|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+make-temp-file|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+minibuffer-complete|scripts/nemacs-runtime-image-preload.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/minibuffer.elc
+minibuffer-complete-and-exit|scripts/nemacs-runtime-image-preload.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/minibuffer.elc
+next-buffer|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+one-window-p|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+other-window|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+pcase-defmacro|lisp/nelisp-stdlib-misc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/pcase.elc
+pop|lisp/nelisp-stdlib-eval-special.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+pop-to-buffer|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+pop-to-buffer-same-window|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+prefer-coding-system|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule-cmds.el
+process-lines-ignore-status|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+push|lisp/nelisp-stdlib-eval-special.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+quick-calc|packages/emacs-lib-core/src/emacs-tier3-facades.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/calc/calc.el
+quit-window|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+revert-buffer|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+save-buffer|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+save-buffers-kill-emacs|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+save-selected-window|packages/emacs-lib-core/src/emacs-parity-shims.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+scroll-down-command|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+scroll-up-command|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+select-frame-set-input-focus|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+seq-let|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/seq.elc
+server-start|packages/emacs-lib-core/src/nemacs-gnu-startup.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/server.elc
+set-case-syntax|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/case-table.el
+set-case-syntax-delims|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/case-table.el
+set-case-syntax-pair|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/case-table.el
+set-downcase-syntax|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/case-table.el
+set-face-attribute|packages/emacs-lib-core/src/emacs-faces-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+set-face-background|packages/emacs-lib-core/src/emacs-faces-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+set-face-foreground|packages/emacs-lib-core/src/emacs-faces-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+set-face-inverse-video|packages/emacs-lib-core/src/emacs-parity-shims.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+set-font-encoding|packages/emacs-lib-core/src/fontset.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/fontset.el
+set-frame-parameter|packages/emacs-lib-core/src/emacs-frame-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+set-language-environment|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule-cmds.el
+set-locale-environment|packages/emacs-lib-core/src/nemacs-gnu-startup.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule-cmds.el
+set-terminal-coding-system|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule.elc
+set-upcase-syntax|scripts/nelisp-stdlib-prelude.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/case-table.el
+set-visited-file-name|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+setenv|lisp/nelisp-build-host.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/env.el
+setup-default-fontset|packages/emacs-lib-core/src/fontset.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/fontset.el
+shrink-window-if-larger-than-buffer|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+skkdic-lookup-key|packages/emacs-lib-core/src/ja-dic-utl.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/ja-dic-utl.el
+skkdic-merge-head-and-tail|packages/emacs-lib-core/src/ja-dic-utl.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/ja-dic-utl.el
+sort-coding-systems|packages/emacs-lib-core/src/emacs-parity-misc.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/mule-cmds.el
+sort-lines|packages/emacs-lib-core/src/emacs-edit-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/sort.elc
+split-window|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+split-window-below|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+split-window-horizontally|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+split-window-right|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+split-window-vertically|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+startup--load-user-init-file|packages/emacs-lib-core/src/nemacs-gnu-startup.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/startup.elc
+startup--rescale-elt-match-p|packages/emacs-lib-core/src/nemacs-gnu-startup.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/startup.elc
+startup--setup-quote-display|packages/emacs-lib-core/src/nemacs-gnu-startup.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/startup.elc
+suppress-keymap|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+switch-to-buffer|packages/emacs-lib-core/src/emacs-fileio.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+switch-to-buffer-other-window|packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+syntax-propertize-rules|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/emacs-lisp/syntax.elc
+tab-bar-close-tab|packages/emacs-lib-core/src/tab-bar.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/tab-bar.el
+tab-bar-new-tab|packages/emacs-lib-core/src/tab-bar.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/tab-bar.el
+tab-bar-rename-tab|packages/emacs-lib-core/src/tab-bar.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/tab-bar.el
+tab-bar-select-tab|packages/emacs-lib-core/src/tab-bar.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/tab-bar.el
+tab-bar-switch-to-next-tab|packages/emacs-lib-core/src/tab-bar.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/tab-bar.el
+tab-bar-switch-to-prev-tab|packages/emacs-lib-core/src/tab-bar.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/tab-bar.el
+tab-bar-tabs|packages/emacs-lib-core/src/tab-bar.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/tab-bar.el
+temp-buffer-window-setup|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+temp-buffer-window-show|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+tooltip-hide|packages/emacs-lib-core/src/emacs-command-loop-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/tooltip.el
+tty-register-default-colors|packages/emacs-lib-core/src/nemacs-gnu-startup.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/term/tty-colors.el
+tty-run-terminal-initialization|packages/emacs-lib-core/src/nemacs-gnu-startup.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/faces.el
+uniquify-rationalize-file-buffer-names|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/uniquify.elc
+unless|lisp/nelisp-jit-substrate.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+when|lisp/nelisp-jit-substrate.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+when-let*|packages/emacs-lib-core/src/emacs-parity-shims.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+widget-apply|packages/emacs-lib-core/src/emacs-tier3-facades.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/wid-edit.elc
+widget-convert|packages/emacs-lib-core/src/emacs-tier3-facades.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/wid-edit.elc
+widget-create|packages/emacs-lib-core/src/emacs-tier3-facades.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/wid-edit.elc
+widget-get|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/wid-edit.elc
+widget-insert|packages/emacs-lib-core/src/emacs-tier3-facades.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/wid-edit.elc
+widget-put|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/wid-edit.elc
+widget-setup|packages/emacs-lib-core/src/emacs-tier3-facades.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/wid-edit.elc
+widget-value|packages/emacs-lib-core/src/emacs-tier3-facades.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/wid-edit.elc
+widgetp|packages/emacs-lib-core/src/emacs-tier3-facades.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/wid-edit.elc
+wildcard-to-regexp|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+window-current-scroll-bars|packages/emacs-lib-core/src/emacs-cc-window-6.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+window-full-width-p|packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+window-height|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+window-max-chars-per-line|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+window-resize|packages/emacs-lib-core/src/emacs-window-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+window-system-for-display|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/frame.el
+window-width|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/window.elc
+write-file|packages/emacs-lib-core/src/emacs-fileio-builtins.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/files.elc
+x-compose-font-name|packages/emacs-lib-core/src/fontset.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/fontset.el
+x-decompose-font-name|packages/emacs-lib-core/src/fontset.el|bootstrap copy; the editor runs GNU's, from vendor/emacs-lisp/international/fontset.el
+y-or-n-p|packages/emacs-lib-core/src/emacs-stub.el|bootstrap copy; the editor runs GNU's, from vendor/staged-emacs-lisp/subr.elc
+back-to-indentation|scripts/nelisp-stdlib-prelude.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
+org-metaright|packages/emacs-lib-core/src/emacs-org-outline.el|import-era overlap pinned 2026-11-10 (unguarded); not yet verified against GNU Emacs, predates this gate run
+untabify|packages/emacs-lib-core/src/emacs-stub.el|vendored GNU feature added by the Doc 211 merge (88b16f523) after this stub existed; pinned 2026-11-11 (unguarded), stub to be dropped in favour of the vendored file
+# Measured one by one 2026-12-24 with GNU Emacs 31.1 as the reference (155 names).
+# "read, not probed" rows need a window system, a dialog or a magit session.
+add-hook|lisp/nelisp-stdlib-misc.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (8 call(s)); was: return value: GNU returns the hook value, ours nil when added
+add-to-invisibility-spec|packages/emacs-lib-core/src/emacs-buffer-builtins.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+add-to-list|lisp/nelisp-cli.el|probed against GNU Emacs 31.1 in the editor image: 7 call(s), all equal
+alist-get|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+all|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 10 call(s), all equal
+always|packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el|probed against GNU Emacs 31.1 in the editor image: 1 call(s), all equal
+and-let*|packages/emacs-lib-core/src/emacs-parity-shims.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+apply-partially|packages/emacs-lib-core/src/emacs-subr-extras.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+assoc-default|packages/emacs-lib-core/src/emacs-subr-extras.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+assoc-delete-all|packages/emacs-lib-core/src/emacs-list.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+assq-delete-all|packages/emacs-lib-core/src/emacs-list.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+autoloadp|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+backtrace|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+backtrace-frame|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+beep|packages/emacs-lib-core/src/emacs-stub.el|read, not probed as equal: BEL output; arity only seen; audible effect not comparable
+buffer-chars-modified-tick|packages/emacs-lib-core/src/emacs-buffer-builtins.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+buffer-local-boundp|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+butlast|packages/emacs-lib-core/src/emacs-list.el|probed against GNU Emacs 31.1 in the editor image: 8 call(s), all equal
+caddr|packages/emacs-lib-core/src/emacs-list.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+cadr|packages/emacs-lib-core/src/emacs-list.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+cddr|packages/emacs-lib-core/src/emacs-list.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+char-before|packages/emacs-lib-core/src/emacs-buffer-builtins.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+cmd|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|not in force in the editor: not a function: variable argument of (defalias cmd ...) in the bridge
+combine-change-calls|packages/emacs-lib-core/src/emacs-stub.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (3 call(s)); was: hooks: GNU one (b 1 4)/(a 1 6 3); ours per edit ((b 1 1)(a 1 2 0)(b 2 2)(a 2 3 0))
+comp--all-classes|lisp/nelisp-comp.el|read, not probed as equal: same scan logic; result depends on loaded class set (ours 166, GNU 153 entries)
+comp-subr-trampoline-install|packages/emacs-lib-core/src/emacs-parity-core-vars.el|subrp check fixed 2026-12-24; in the standalone editor subr trampolines are off by default (calls follow advice through the symbol), so it returns nil where GNU returns t
+compiled-function-p|packages/emacs-lib-core/src/emacs-stub.el|special forms fixed 2026-12-24; one probe still differs (a byte-compile result shows as interpreted-function)
+copy-overlay|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+copy-tree|packages/emacs-lib-core/src/emacs-list.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+declare|packages/emacs-lib-core/src/emacs-network-syscall-shim.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+define-error|lisp/nelisp-stdlib-error.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (6 call(s)); was: parent list '(ze2 arith-error): error-conditions has duplicate trailing `error' (GNU none)
+define-key-after|packages/emacs-lib-core/src/emacs-keymap-builtins.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (4 call(s)); was: return value: GNU nil, ours DEFINITION; non-keymap signals emacs-keymap-not-keymap instead of wrong-type-argument keymapp
+define-package|scripts/nemacs-library-package-install-smoke.el|not in force in the editor: only the package-install smoke script defines it; void at startup
+defvar-local|lisp/nelisp-stdlib-eval-special.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+delete-dups|packages/emacs-lib-core/src/emacs-fns.el|probed against GNU Emacs 31.1 in the editor image: 8 call(s), all equal
+derived-mode-p|packages/emacs-lib-core/src/emacs-stub.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (3 call(s)); was: (derived-mode-p '(zpar-mode text-mode)) list form: GNU zpar-mode, ours nil; derived-mode-add-parents ignored
+dlet|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+dolist|lisp/nelisp-stdlib-eval-special.el|spec check added 2026-12-24 (GNU errors for a malformed spec)
+ensure-empty-lines|packages/emacs-lib-core/src/emacs-edit-builtins.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+eshell-send-input|packages/emacs-lib-core/src/emacs-eshell.el|not in force in the editor: only its test requires emacs-eshell; if loaded returns nil where GNU signals
+eshell/cd|packages/emacs-lib-core/src/emacs-eshell.el|not in force in the editor: only its test requires emacs-eshell; if loaded returns "" and swallows errors
+eshell/pwd|packages/emacs-lib-core/src/emacs-eshell.el|not in force in the editor: only its ERT test requires emacs-eshell; if loaded it differs ((eshell/pwd 1) accepted)
+eval-after-load|packages/emacs-lib-core/src/emacs-eval.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+event-basic-type|packages/emacs-lib-core/src/emacs-keymap-builtins.el|fixed 2026-12-24; one known difference: an unparsed symbol such as double-mouse-2 is parsed on demand, GNU answers nil
+event-modifiers|packages/emacs-lib-core/src/emacs-keymap-builtins.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (3 call(s)); was: 'mouse-1: GNU (click), ours nil; down-/double-/drag- modifiers missing; C-M order (meta control) vs (control meta)
+function-alias-p|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+function-get|packages/emacs-lib-core/src/emacs-stub.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (4 call(s)); was: unloadable autoload: GNU file-missing, ours file-error (error from autoload itself)
+generate-new-buffer|packages/emacs-lib-core/src/emacs-cc-buffer-constructor-1.el|probed against GNU Emacs 31.1 in the editor image: 7 call(s), all equal
+gensym|packages/emacs-lib-core/src/emacs-parity-shims.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+ignore-error|packages/emacs-lib-core/src/emacs-stub.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+insert-buffer-substring-no-properties|scripts/nelisp-stdlib-prelude.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (4 call(s)); was: return value: GNU t, ours nil
+interactive-p|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+internal--build-binding|packages/emacs-lib-core/src/emacs-parity-shims.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+internal--fill-string-single-line|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+internal--format-docstring-line|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+last|packages/emacs-lib-core/src/emacs-list.el|probed against GNU Emacs 31.1 in the editor image: 6 call(s), all equal
+letrec|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+looking-at-p|packages/emacs-lib-core/src/emacs-search-builtins.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (3 call(s)); was: (looking-at-p nil): GNU (wrong-type-argument stringp nil); ours t
+lsh|lisp/nelisp-stdlib-misc.el|probed against GNU Emacs 31.1 in the editor image: 6 call(s), all equal
+make-composed-keymap|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+make-syntax-table|packages/emacs-lib-core/src/emacs-syntax-table.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+match-string|packages/emacs-lib-core/src/emacs-search-builtins.el|probed against GNU Emacs 31.1 in the editor image: 9 call(s), all equal
+menu-bar-bookmark-map|scripts/nemacs-runtime-image-preload.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+merge-ordered-lists|lisp/nelisp-cl-macros.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (6 call(s)); was: (merge-ordered-lists '((1 2) (2 1))): GNU (1 2); ours (1 2 1)
+message|lisp/nelisp-stdlib-misc.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+minibuffer--double-dollars|packages/emacs-lib-core/src/emacs-completion-quote.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+minusp|packages/emacs-lib-core/src/emacs-numeric.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+name|lisp/nelisp-cl-macros.el|not in force in the editor: not a function: parameter of a generating form in nelisp-cl-macros
+native--compile-async|packages/emacs-lib-core/src/comp-run.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+nbutlast|packages/emacs-lib-core/src/emacs-list.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+not|lisp/nelisp-jit-substrate.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+number-sequence|packages/emacs-lib-core/src/emacs-subr-extras.el|probed against GNU Emacs 31.1 in the editor image: 9 call(s), all equal
+nxml-balanced-close-start-tag-block|packages/emacs-lib-core/src/emacs-tier3-facades.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (2 call(s)); was: facade: arity (0 . many), GNU (0 . 0); signals facade-unsupported
+open-network-stream|packages/nelisp-process-adapter/src/nelisp-process-adapter.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+org-columns|packages/emacs-lib-core/src/emacs-org-outline.el|argument list fixed 2026-12-24; OPEN: the body differs, column view needs org-element-deferred-create
+org-export-dispatch|packages/emacs-lib-core/src/emacs-org-outline.el|read, not probed as equal: interactive menu; arity equal; active only via emacs-org-outline
+plusp|packages/emacs-lib-core/src/emacs-numeric.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+process-get|packages/emacs-lib-core/src/emacs-process-events.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (5 call(s)); was: real pipe process: after (process-put p 'a 1), GNU process-put returns plist (a 1) and process-plist (a 1 b 2); ours returns value, plist nil
+process-put|packages/emacs-lib-core/src/emacs-process-events.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (3 call(s)); was: (process-put p 'a 1): GNU returns the plist, ours 1; (process-plist p) stays nil
+prog2|lisp/nelisp-stdlib-eval-special.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+query-fontset|packages/emacs-lib-core/src/emacs-cc-fontset-1.el|read, not probed as equal: needs window system; stub always errors; GNU loadup aliases it to fontset--query
+remove-from-invisibility-spec|packages/emacs-lib-core/src/emacs-buffer-builtins.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+remove-hook|lisp/nelisp-stdlib-misc.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (6 call(s)); was: return value: GNU returns hook value, ours nil when removed/absent
+replace-regexp-in-string|packages/emacs-lib-core/src/emacs-search-builtins.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (10 call(s)); was: (replace-regexp-in-string "a" "\\q" "a"): GNU error Invalid use of \ in replacement text; ours "q"
+revert-buffer-with-fine-grain-success-p|packages/emacs-lib-core/src/emacs-files-gnu.el|not in force in the editor: defined then fmakunbound inside the same form (emacs-files-gnu.el:6000-6028)
+run-mode-hooks|packages/emacs-lib-core/src/emacs-mode-builtins.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+save-match-data|packages/emacs-lib-core/src/emacs-stub.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+save-window-excursion|packages/emacs-lib-core/src/emacs-stub.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+search-backward-regexp|packages/emacs-lib-core/src/emacs-cc-census-buffer-w301.el|probed against GNU Emacs 31.1 in the editor image: 6 call(s), all equal
+search-forward-regexp|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+setopt|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (6 call(s)); was: (setopt zc2 5) with custom :set: GNU (6 6), ours (5 5) ignores :set; (setopt a 1 b 2) and (setopt) signal wrong-number-of-arguments
+setq-default|lisp/nelisp-stdlib-eval-special.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+setq-local|lisp/nelisp-stdlib-eval-special.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+sit-for|packages/emacs-lib-core/src/emacs-command-loop-builtins.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (6 call(s)); was: pending unread-command-events: (sit-for 0.01) GNU t in batch, ours nil (interactive GNU returns nil too; batch-only)
+special-form-p|packages/emacs-lib-core/src/emacs-stub.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+split-string|lisp/nelisp-stdlib-plist-str.el|probed against GNU Emacs 31.1 in the editor image: 6 call(s), all equal
+start-process|packages/emacs-lib-core/src/emacs-process-builtins.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (3 call(s)); was: (start-process 5 nil "true"): GNU error ":name value not a string", ours starts a process; (start-process "a" 5 nil) excessive-lisp-nesting
+static-if|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+static-unless|packages/emacs-lib-core/src/emacs-parity-shims.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+static-when|packages/emacs-lib-core/src/emacs-parity-shims.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+string-equal-ignore-case|packages/emacs-lib-core/src/emacs-string.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+string-greaterp|packages/emacs-lib-core/src/emacs-string.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+string-lines|packages/emacs-lib-core/src/emacs-string.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+string-match-p|lisp/nelisp-stdlib-regex.el|probed against GNU Emacs 31.1 in the editor image: 7 call(s), all equal
+string-prefix-p|packages/emacs-lib-core/src/emacs-string.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+string-replace|scripts/nemacs-runtime-image-preload.el|probed against GNU Emacs 31.1 in the editor image: 8 call(s), all equal
+string-suffix-p|packages/emacs-lib-core/src/emacs-string.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+string-trim|packages/emacs-lib-core/src/emacs-string.el|probed against GNU Emacs 31.1 in the editor image: 6 call(s), all equal
+string-trim-left|packages/emacs-lib-core/src/emacs-string.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+string-trim-right|packages/emacs-lib-core/src/emacs-string.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+string<|packages/emacs-lib-core/src/emacs-string.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+string=|lisp/nelisp-stdlib-misc.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+string>|packages/emacs-lib-core/src/emacs-string.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+sxhash|lisp/nelisp-stdlib.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+syntax-after|scripts/nelisp-stdlib-prelude.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+terminal-init-xterm|packages/emacs-lib-core/src/emacs-stub.el|read, not probed as equal: needs a real xterm; ours is an empty stub, GNU's is defined only after loading term/xterm
+transient--active-suffixes|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|read, not probed as equal: transient UI; simplified rewrite installed by magit bridge only (magit session); not equivalent by inspection (errors swallowed, edit/keymap ignored); unprobed
+transient--command-key|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|read, not probed as equal: transient UI; simplified rewrite installed by magit bridge only (magit session); not equivalent by inspection (errors swallowed, edit/keymap ignored); unprobed
+transient--flatten-suffixes|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|read, not probed as equal: transient UI; simplified rewrite installed by magit bridge only (magit session); not equivalent by inspection (errors swallowed, edit/keymap ignored); unprobed
+transient--init-group|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|read, not probed as equal: transient UI; simplified rewrite installed by magit bridge only (magit session); not equivalent by inspection (errors swallowed, edit/keymap ignored); unprobed
+transient--init-prefix|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|read, not probed as equal: transient UI; simplified rewrite installed by magit bridge only (magit session); not equivalent by inspection (errors swallowed, edit/keymap ignored); unprobed
+transient--init-suffix|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|read, not probed as equal: transient UI; simplified rewrite installed by magit bridge only (magit session); not equivalent by inspection (errors swallowed, edit/keymap ignored); unprobed
+transient--init-suffixes|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|read, not probed as equal: transient UI; simplified rewrite installed by magit bridge only (magit session); not equivalent by inspection (errors swallowed, edit/keymap ignored); unprobed
+transient-init-return|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|read, not probed as equal: transient UI; simplified rewrite installed by magit bridge only (magit session); not equivalent by inspection (errors swallowed, edit/keymap ignored); unprobed
+transient-setup|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|read, not probed as equal: transient UI; simplified rewrite installed by magit bridge only (magit session); not equivalent by inspection (errors swallowed, edit/keymap ignored); unprobed
+user-error|packages/emacs-lib-core/src/emacs-error.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+when-let|packages/emacs-lib-core/src/emacs-parity-shims.el|probed against GNU Emacs 31.1 in the editor image: 5 call(s), all equal
+while-let|packages/emacs-lib-core/src/emacs-parity-shims.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+with-current-buffer|lisp/nelisp-stdlib-eval-special.el|probed against GNU Emacs 31.1 in the editor image: 6 call(s), all equal
+with-demoted-errors|packages/emacs-lib-core/src/emacs-eval.el|probed against GNU Emacs 31.1 in the editor image: 6 call(s), all equal
+with-eval-after-load|packages/emacs-lib-core/src/emacs-parity-macros2.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+with-file-modes|packages/emacs-lib-core/src/emacs-server-polyfills.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+with-memoization|packages/emacs-lib-core/src/emacs-stub.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (3 call(s)); was: (with-memoization 5 1): GNU gv-invalid-place; ours 5
+with-selected-window|packages/emacs-lib-bridges/src/nelisp-emacs-magit-bridge.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (4 call(s)); was: (with-selected-window nil 1): GNU wrong-type-argument window-live-p nil; ours 1
+with-silent-modifications|packages/emacs-lib-core/src/emacs-stub.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+with-syntax-table|lisp/nelisp-stdlib-eval-special.el|probed against GNU Emacs 31.1 in the editor image: 2 call(s), all equal
+with-temp-buffer|lisp/nelisp-stdlib-eval-special.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+with-temp-file|packages/emacs-lib-core/src/emacs-buffer-builtins.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (7 call(s)); was: (with-temp-file f (insert "x") 'ret): GNU ret (value of BODY); ours nil
+with-temp-message|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+x-display-backing-store|packages/emacs-lib-core/src/emacs-cc-pgtkfns-2.el|read, not probed as equal: needs a real frame; stub; batch no-arg error equals GNU
+x-display-color-cells|packages/emacs-lib-core/src/emacs-cc-pgtkfns-2.el|read, not probed as equal: needs a real frame; batch cases equal GNU
+x-display-mm-height|packages/emacs-lib-core/src/emacs-cc-pgtkfns-2.el|read, not probed as equal: needs a real frame; batch cases equal GNU
+x-display-mm-width|packages/emacs-lib-core/src/emacs-cc-pgtkfns-2.el|read, not probed as equal: needs a real frame; batch cases equal GNU
+x-display-pixel-height|packages/emacs-lib-core/src/emacs-cc-pgtkfns-2.el|read, not probed as equal: needs a real frame; batch cases equal GNU
+x-display-pixel-width|packages/emacs-lib-core/src/emacs-cc-pgtkfns-2.el|read, not probed as equal: needs a real frame; batch cases equal GNU
+x-display-planes|packages/emacs-lib-core/src/emacs-cc-pgtkfns-2.el|read, not probed as equal: needs a real frame; batch cases equal GNU
+x-display-save-under|packages/emacs-lib-core/src/emacs-cc-pgtkfns-3.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (2 call(s)); was: (x-display-save-under 5): GNU wrong-type-argument frame-live-p 5; ours error Frames are not in use
+x-display-screens|packages/emacs-lib-core/src/emacs-cc-pgtkfns-3.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (3 call(s)); was: (x-display-screens 5): GNU wrong-type-argument frame-live-p 5; ours error Frames are not in use
+x-display-visual-class|packages/emacs-lib-core/src/emacs-cc-pgtkfns-3.el|read, not probed as equal: needs a real frame; stub always true-color (GNU batch same)
+x-file-dialog|packages/nelisp-gui-xcb/src/nelisp-gui-dialog.el|read, not probed as equal: needs a real dialog; stub signals no-display (nelisp-gui-dialog overrides only with xcb GUI)
+x-get-resource|packages/emacs-lib-core/src/emacs-cc-x-resource-1.el|read, not probed as equal: needs window system; stub signals same error as GNU batch
+x-list-fonts|packages/emacs-lib-core/src/emacs-cc-xfaces-2.el|read, not probed as equal: needs window system; stub signals same error as GNU batch
+x-server-max-request-size|packages/emacs-lib-core/src/emacs-cc-pgtkfns-3.el|fixed 2026-12-24 and probed equal to GNU Emacs 31.1 (2 call(s)); was: (x-server-max-request-size 5): GNU wrong-type-argument frame-live-p 5; ours error Frames are not in use
+zerop|packages/emacs-lib-core/src/emacs-numeric.el|probed against GNU Emacs 31.1 in the editor image: 4 call(s), all equal
+# Names that a removed file (the old GUI) or a fix of the same day left with another definer.
+calc-dispatch|packages/emacs-lib-core/src/emacs-tier3-facades.el|not in force: the editor runs GNU's calc.el (symbol-file, 2026-12-24)
+ignore|packages/emacs-lib-core/src/emacs-fns.el|probed against GNU Emacs 31.1 in the editor image: 3 call(s), all equal
+set-buffer-file-coding-system|lisp/nelisp-stdlib-misc.el|not in force: the editor runs GNU's mule.el (symbol-file, 2026-12-24)
+set-file-name-coding-system|packages/emacs-lib-core/src/emacs-parity-fns2.el|not in force: the editor runs GNU's mule.el (symbol-file, 2026-12-24)
+set-input-method|packages/emacs-lib-core/src/emacs-parity-core-vars.el|not in force: the editor runs GNU's mule-cmds.el (symbol-file, 2026-12-24)
+set-keyboard-coding-system|packages/emacs-lib-core/src/emacs-stub.el|not in force: the editor runs GNU's mule.el (symbol-file, 2026-12-24)
+set-selection-coding-system|packages/emacs-lib-core/src/emacs-parity-misc.el|not in force: the editor runs GNU's mule.el (symbol-file, 2026-12-24)
+setopt--set|packages/emacs-lib-core/src/emacs-server-client-polyfills.el|setopt helper, added with the GNU form of setopt 2026-12-24; probed with setopt against GNU Emacs 31.1
+tab-close|packages/emacs-lib-core/src/tab-bar.el|not in force: the editor runs GNU's tab-bar.el (symbol-file, 2026-12-24)
+tab-new|packages/emacs-lib-core/src/tab-bar.el|not in force: the editor runs GNU's tab-bar.el (symbol-file, 2026-12-24)
+tab-next|packages/emacs-lib-core/src/tab-bar.el|not in force: the editor runs GNU's tab-bar.el (symbol-file, 2026-12-24)
+tab-previous|packages/emacs-lib-core/src/tab-bar.el|not in force: the editor runs GNU's tab-bar.el (symbol-file, 2026-12-24)
+tab-rename|packages/emacs-lib-core/src/tab-bar.el|not in force: the editor runs GNU's tab-bar.el (symbol-file, 2026-12-24)

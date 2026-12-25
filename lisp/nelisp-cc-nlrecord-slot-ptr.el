@@ -57,7 +57,14 @@
     ;; WORD materialises into a FRESH box (one per call -> no
     ;; shared-scratch clobber).
     (defun nl_record_slot_ptr (sexp-ptr idx)
-      (let ((word (nl_record_slot_word sexp-ptr idx)))
+      (let* ((class (logand sexp-ptr 7))
+             (word (cond
+                    ;; Direct vectorlike words already identify the backing object.
+                    ((= class 6)
+                     (heap-read-u64 (+ (- sexp-ptr 6) (* idx 8)) 16))
+                    ((= class 0)
+                     (heap-read-u64 (+ (heap-read-u64 sexp-ptr 8) (* idx 8)) 16))
+                    (t (nl_record_slot_word sexp-ptr idx)))))
         (if (= (logand word 1) 0)
             ;; Consumers read through semantic accessors; a tagged object
             ;; already denotes the live backing and needs no fresh view.

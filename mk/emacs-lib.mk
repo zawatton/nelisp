@@ -1,10 +1,13 @@
 ## nelisp-emacs Makefile
 
+# Build/test recipes own their bootstrap image; never inherit a stale runtime.
+export NELISP_NO_RUNTIME_DUMP = 1
+
 EMACS = emacs --batch
 # NeLisp is driven through the pure-Elisp standalone reader.
 DEFAULT_NELISP_ROOT := .
 NELISP_ROOT  ?= $(DEFAULT_NELISP_ROOT)
-DEFAULT_NELISP_BIN := $(firstword $(wildcard $(NELISP_ROOT)/target/nelisp $(NELISP_ROOT)/target/nelisp-standalone-reader build/nelisp-experiment))
+DEFAULT_NELISP_BIN := $(firstword $(wildcard $(NELISP_ROOT)/target/nelisp $(NELISP_ROOT)/target/nelisp-dynamic $(NELISP_ROOT)/target/nelisp-standalone-reader build/nelisp-experiment))
 NELISP_BIN   ?= $(if $(DEFAULT_NELISP_BIN),$(DEFAULT_NELISP_BIN),$(NELISP_ROOT)/target/nelisp)
 NELISP_BOOT_TIMEOUT ?= 420s
 NEMACS_NELISP_ERT_TIMEOUT ?= 420s
@@ -31,12 +34,30 @@ NEMACS_BOOTSTRAP_ARTIFACT ?= $(BUILD_DIR)/nemacs-bootstrap.neln
 NEMACS_BOOTSTRAP_COLD_IMAGE ?= $(BUILD_DIR)/nemacs-bootstrap.flat.nlri
 NEMACS_IMAGE ?= $(BUILD_DIR)/nemacs-loadup.nli
 NEMACS_RUNTIME_IMAGE ?= $(BUILD_DIR)/nemacs-runtime.nlri
+# Saved application image (heap dump) of the replayed bootstrap; see bake-runtime-dump.
+NEMACS_RUNTIME_DUMP ?= $(BUILD_DIR)/nemacs-runtime.dump
+NEMACS_TERMINAL_RUNTIME_DUMP ?= $(BUILD_DIR)/nemacs-terminal-runtime.dump
+NEMACS_RUNTIME_DUMP_CACHE ?= $(BUILD_DIR)/runtime-dump-cache
+NEMACS_RUNTIME_DUMP_CACHE_BYTES ?= 2147483648
+NEMACS_RUNTIME_DUMP_FORCE_FULL ?= 0
+NEMACS_RUNTIME_DUMP_INPUTS ?=
+# 1 = base-image smokes start from the dump (bake-runtime-dump) instead of replaying the .nlri.
+NEMACS_RUNTIME_USE_DUMP ?= 0
+NEMACS_RUNTIME_DUMP_DEP = $(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(NEMACS_RUNTIME_DUMP))
+NEMACS_RUNTIME_EXEC = ./scripts/nemacs-runtime-exec.sh "$(NELISP_BIN)" "$(abspath $(NEMACS_RUNTIME_IMAGE))" "$(abspath $(NEMACS_RUNTIME_DUMP))" "$(NEMACS_RUNTIME_USE_DUMP)"
+NEMACS_RUNTIME_DUMP_REINIT ?= scripts/nemacs-runtime-dump-reinit.el
 NEMACS_INTERACTIVE_RUNTIME_IMAGE ?= $(BUILD_DIR)/nemacs-interactive-runtime.nlri
 NEMACS_VENDOR_CORE_RUNTIME_IMAGE ?= $(BUILD_DIR)/nemacs-vendor-core-runtime.nlri
 NEMACS_MAGIT_BRIDGE_BUNDLE ?= $(BUILD_DIR)/nelisp-emacs-magit-bridge-bundle.el
 NEMACS_MAGIT_RUNTIME_IMAGE ?= $(BUILD_DIR)/nemacs-magit-runtime.nlri
 NEMACS_MAGIT_FIXTURE_DIR ?= $(BUILD_DIR)/nemacs-magit-fixture
 NEMACS_ORG_BRIDGE_BUNDLE ?= $(BUILD_DIR)/nelisp-emacs-org-bridge-bundle.el
+NEMACS_ORG_RUNTIME_IMAGE ?= $(BUILD_DIR)/nemacs-org-runtime.nlri
+NEMACS_ORG_RUNTIME_DUMP ?= $(BUILD_DIR)/nemacs-org-runtime.dump
+NEMACS_ORG_RUNTIME_BAKE_TIMEOUT ?= 1800s
+NEMACS_ORG_PRELOAD ?= scripts/nemacs-org-image-preload.el
+NEMACS_ORG_SMOKE_PROBE ?= scripts/nemacs-org-image-smoke-probe.el
+NEMACS_ORG_SMOKE_FIXTURE ?= test/emacs-lib/fixtures/org-image-smoke.org
 NEMACS_MAGIT_FIXTURE_COMMITS ?= 15
 NEMACS_MAGIT_DIAG_LOG ?= $(BUILD_DIR)/nemacs-magit-status-diagnose.log
 NEMACS_MAGIT_LIVE_DIAG_LOG ?= $(BUILD_DIR)/nemacs-magit-status-live-diagnose.log
@@ -46,15 +67,6 @@ NEMACS_RUNTIME_PROCESS_PRELOAD ?= scripts/nemacs-runtime-process-preload.el
 NEMACS_RUNTIME_FRAME_TAB_PRELOAD ?= scripts/nemacs-runtime-frame-tab-preload.el
 NEMACS_RUNTIME_IMAGE_INPUT_INVENTORY ?= $(BUILD_DIR)/nemacs-runtime-image-input-inventory.tsv
 NEMACS_RUNTIME_IMAGE_INPUT_SUMMARY ?= $(BUILD_DIR)/nemacs-runtime-image-input-inventory.org
-NEMACS_GUI_KEYMAP_COVERAGE_TSV ?= $(BUILD_DIR)/nemacs-gui-keymap-coverage.tsv
-NEMACS_GUI_KEYMAP_COVERAGE_SUMMARY ?= $(BUILD_DIR)/nemacs-gui-keymap-coverage-summary.org
-NEMACS_GUI_KEYMAP_COVERAGE_MISSING_TSV ?= $(BUILD_DIR)/nemacs-gui-keymap-coverage-missing.tsv
-NEMACS_GUI_KEYMAP_COVERAGE_COMMAND_MISSING_TSV ?= $(BUILD_DIR)/nemacs-gui-keymap-coverage-command-missing.tsv
-NEMACS_GUI_KEYMAP_COVERAGE_DIFFERENT_TSV ?= $(BUILD_DIR)/nemacs-gui-keymap-coverage-different.tsv
-NEMACS_GUI_BRIDGE_PROFILE_LOG ?= $(BUILD_DIR)/nemacs-gui-bridge-profile.log
-NEMACS_GUI_BRIDGE_PROFILE_SUMMARY ?= $(BUILD_DIR)/nemacs-gui-bridge-profile-summary.org
-NEMACS_GUI_BRIDGE_RUN_SHAPE ?= $(BUILD_DIR)/nemacs-gui-bridge-run-shape.org
-NEMACS_GUI_BRIDGE_RUNTIME_INVENTORY ?= $(BUILD_DIR)/gui-bridge-runtime-inventory.tsv
 NEMACS_STUB_FALLBACK_SKIP_INVENTORY ?= $(BUILD_DIR)/nemacs-stub-fallback-skip-inventory.tsv
 NEMACS_STUB_FALLBACK_SKIP_SUMMARY ?= $(BUILD_DIR)/nemacs-stub-fallback-skip-summary.org
 NEMACS_DIRTY_REVIEW_UNITS ?= $(BUILD_DIR)/nemacs-dirty-review-units.tsv
@@ -234,7 +246,7 @@ VENDOR_FORM_WALK_PRELOAD_FILES ?=
 VENDOR_LOAD_PRELUDE ?= $(abspath $(NELISP_ROOT)/scripts/nelisp-stdlib-prelude.el)
 VENDOR_FORM_WALK_PRELUDE ?= $(VENDOR_LOAD_PRELUDE)
 VENDOR_REPL_PRELUDE ?= $(VENDOR_LOAD_PRELUDE)
-VENDOR_LOAD_FILES ?= $(abspath vendor/emacs-lisp/emacs-lisp/lisp-mode.el) $(abspath vendor/emacs-lisp/isearch.el) $(abspath vendor/emacs-lisp/minibuffer.el) $(abspath vendor/emacs-lisp/progmodes/project.el) $(abspath vendor/emacs-lisp/simple.el) $(abspath vendor/emacs-lisp/files.el) $(abspath vendor/emacs-lisp/dired.el) $(abspath vendor/emacs-lisp/help-mode.el) $(abspath vendor/emacs-lisp/help-fns.el) $(abspath vendor/emacs-lisp/emacs-lisp/subr-x.el) $(abspath vendor/emacs-lisp/emacs-lisp/seq.el) $(abspath vendor/emacs-lisp/emacs-lisp/map.el) $(abspath vendor/emacs-lisp/case-table.el) $(abspath vendor/emacs-lisp/cdl.el) $(abspath vendor/emacs-lisp/emacs-lisp/range.el) $(abspath vendor/emacs-lisp/emacs-lisp/regi.el) $(abspath vendor/emacs-lisp/emacs-lisp/ring.el) $(abspath vendor/emacs-lisp/emacs-lisp/generator.el) $(abspath vendor/emacs-lisp/emacs-lisp/avl-tree.el) $(abspath vendor/emacs-lisp/ielm.el) $(abspath vendor/emacs-lisp/hex-util.el) $(abspath vendor/emacs-lisp/international/charprop.el) $(abspath vendor/emacs-lisp/international/charscript.el) $(abspath vendor/emacs-lisp/international/emoji-labels.el) $(abspath vendor/emacs-lisp/international/idna-mapping.el) $(abspath vendor/emacs-lisp/emacs-lisp/lisp.el) $(abspath vendor/emacs-lisp/emacs-lisp/map-ynp.el) $(abspath vendor/emacs-lisp/international/iso-transl.el) $(abspath packages/emacs-lib-core/src/emacs-translation-table.el) $(abspath vendor/emacs-lisp/international/cp51932.el) $(abspath vendor/emacs-lisp/international/eucjp-ms.el) $(abspath vendor/emacs-lisp/international/fontset.el) $(abspath vendor/emacs-lisp/international/ja-dic-utl.el) $(abspath vendor/emacs-lisp/format-spec.el) $(abspath vendor/emacs-lisp/org/org-version.el) $(abspath vendor/emacs-lisp/org/org-macs.el) $(abspath vendor/emacs-lisp/org/org-compat.el) $(abspath vendor/emacs-lisp/org/org-fold-core.el) $(abspath vendor/emacs-lisp/org/org-fold.el) $(abspath vendor/emacs-lisp/org/org-duration.el) $(abspath vendor/emacs-lisp/org/oc.el) $(abspath vendor/emacs-lisp/org/org-keys.el) $(abspath vendor/emacs-lisp/org/org-cycle.el) $(abspath vendor/emacs-lisp/org/org.el) $(abspath vendor/emacs-lisp/org/ol.el) $(abspath vendor/emacs-lisp/org/org-refile.el) $(abspath vendor/emacs-lisp/org/org-clock.el) $(abspath vendor/emacs-lisp/org/org-capture.el) $(abspath vendor/emacs-lisp/org/org-datetree.el) $(abspath vendor/emacs-lisp/org/org-archive.el) $(abspath vendor/emacs-lisp/org/org-agenda.el) $(abspath vendor/emacs-lisp/org/org-element-ast.el) $(abspath vendor/emacs-lisp/org/org-footnote.el) $(abspath vendor/emacs-lisp/org/org-list.el) $(abspath vendor/emacs-lisp/org/org-entities.el)
+VENDOR_LOAD_FILES ?= $(abspath vendor/emacs-lisp/emacs-lisp/lisp-mode.el) $(abspath vendor/emacs-lisp/isearch.el) $(abspath vendor/emacs-lisp/minibuffer.el) $(abspath vendor/emacs-lisp/progmodes/project.el) $(abspath vendor/emacs-lisp/simple.el) $(abspath vendor/emacs-lisp/files.el) $(abspath vendor/emacs-lisp/dired.el) $(abspath vendor/emacs-lisp/help-mode.el) $(abspath vendor/emacs-lisp/help-fns.el) $(abspath vendor/emacs-lisp/emacs-lisp/subr-x.el) $(abspath vendor/emacs-lisp/emacs-lisp/seq.el) $(abspath vendor/emacs-lisp/emacs-lisp/map.el) $(abspath vendor/emacs-lisp/case-table.el) $(abspath vendor/emacs-lisp/obsolete/cdl.el) $(abspath vendor/emacs-lisp/emacs-lisp/range.el) $(abspath vendor/emacs-lisp/emacs-lisp/regi.el) $(abspath vendor/emacs-lisp/emacs-lisp/ring.el) $(abspath vendor/emacs-lisp/emacs-lisp/generator.el) $(abspath vendor/emacs-lisp/emacs-lisp/avl-tree.el) $(abspath vendor/emacs-lisp/ielm.el) $(abspath vendor/emacs-lisp/hex-util.el) $(abspath vendor/emacs-lisp/international/charprop.el) $(abspath vendor/emacs-lisp/international/charscript.el) $(abspath vendor/emacs-lisp/international/emoji-labels.el) $(abspath vendor/emacs-lisp/international/idna-mapping.el) $(abspath vendor/emacs-lisp/emacs-lisp/lisp.el) $(abspath vendor/emacs-lisp/emacs-lisp/map-ynp.el) $(abspath vendor/emacs-lisp/international/iso-transl.el) $(abspath packages/emacs-lib-core/src/emacs-translation-table.el) $(abspath vendor/emacs-lisp/international/cp51932.el) $(abspath vendor/emacs-lisp/international/eucjp-ms.el) $(abspath vendor/emacs-lisp/international/fontset.el) $(abspath vendor/emacs-lisp/international/ja-dic-utl.el) $(abspath vendor/emacs-lisp/format-spec.el) $(abspath vendor/emacs-lisp/org/org-version.el) $(abspath vendor/emacs-lisp/org/org-macs.el) $(abspath vendor/emacs-lisp/org/org-compat.el) $(abspath vendor/emacs-lisp/org/org-fold-core.el) $(abspath vendor/emacs-lisp/org/org-fold.el) $(abspath vendor/emacs-lisp/org/org-duration.el) $(abspath vendor/emacs-lisp/org/oc.el) $(abspath vendor/emacs-lisp/org/org-keys.el) $(abspath vendor/emacs-lisp/org/org-cycle.el) $(abspath vendor/emacs-lisp/org/org.el) $(abspath vendor/emacs-lisp/org/ol.el) $(abspath vendor/emacs-lisp/org/org-refile.el) $(abspath vendor/emacs-lisp/org/org-clock.el) $(abspath vendor/emacs-lisp/org/org-capture.el) $(abspath vendor/emacs-lisp/org/org-datetree.el) $(abspath vendor/emacs-lisp/org/org-archive.el) $(abspath vendor/emacs-lisp/org/org-agenda.el) $(abspath vendor/emacs-lisp/org/org-element-ast.el) $(abspath vendor/emacs-lisp/org/org-footnote.el) $(abspath vendor/emacs-lisp/org/org-list.el) $(abspath vendor/emacs-lisp/org/org-entities.el)
 VENDOR_LOAD_FILES += $(abspath vendor/emacs-lisp/version.el)
 VENDOR_LOAD_FILES += $(abspath vendor/emacs-lisp/help-macro.el)
 VENDOR_LOAD_FILES += $(abspath vendor/emacs-lisp/org/org-macro.el)
@@ -693,19 +705,15 @@ NEMACS_LIBRARY_PACKAGE_LAZY_SMOKE_FEATURES = \
 	emacs-dump \
 	image-loader \
 	nemacs-loaddefs \
-	emacs-dired-min \
 	files-standalone-buffer \
-	emacs-isearch \
 	emacs-replace \
 	emacs-shell-command \
 	emacs-vc \
-	emacs-project \
 	emacs-elisp-eval \
 	emacs-elisp-mode \
 	emacs-font-lock \
 	emacs-ielm \
 	lisp-mode \
-	emacs-redisplay-core \
 	emacs-syntax-table \
 	emacs-tui-backend \
 	emacs-tui-event \
@@ -717,23 +725,6 @@ NEMACS_LIBRARY_PACKAGE_LAZY_SMOKE_FEATURES = \
 NEMACS_LIBRARY_PACKAGE_FRONTEND_SMOKE_TESTS = \
 	$(NEMACS_TEST_DIR)/nemacs-gtk-view-menu-test.el \
 	$(NEMACS_TEST_DIR)/nemacs-gtk-frontend-menu-test.el
-NEMACS_LIBRARY_PACKAGE_GUI_BRIDGE_SMOKE_SELECTOR ?= (or \
-	nemacs-gui-file-bridge-runtime-test/source-shape \
-	nemacs-gui-file-bridge-runtime-test/package-scaffold-source-resolution \
-	nemacs-gui-file-bridge-runtime-test/app-scaffold-source-resolution \
-	nemacs-gui-file-bridge-runtime-test/scaffold-source-resolution-has-no-src-fallback \
-	nemacs-gui-file-bridge-runtime-test/generated-image-includes-family-runtimes \
-	nemacs-gui-file-bridge-runtime-test/source-shape-tier-1-ui-smoke-contract \
-	nemacs-gui-file-bridge-runtime-test/source-shape-fileio-writeback-delegation \
-	nemacs-gui-file-bridge-runtime-test/source-shape-bookmark-writeback-helper \
-	nemacs-gui-file-bridge-runtime-test/source-shape-face-spans-contract \
-	nemacs-gui-file-bridge-runtime-test/host-face-span-decision-path)
-NEMACS_LIBRARY_PACKAGE_GUI_BRIDGE_STANDALONE_SMOKE_SELECTOR ?= (or \
-	nemacs-gui-file-bridge-runtime-test/standalone-transport-dir-override \
-	nemacs-gui-file-bridge-runtime-test/standalone-fileio-writeback-spec \
-	nemacs-gui-file-bridge-runtime-test/standalone-bridge-find-file-writeback-helper \
-	nemacs-gui-file-bridge-runtime-test/standalone-bridge-buffer-switch-writeback-helper \
-	nemacs-gui-file-bridge-runtime-test/standalone-bridge-bookmark-writeback-helper)
 # Only *-test.el are ERT files.  test/ also holds driver scripts
 # (nemacs-process-bidi-smoke.el, elprop-forms-auto.el) that define no
 # tests and are meant to be run on their own; loading them here aborted
@@ -800,13 +791,13 @@ TEST_FAST_FILES = \
 	$(NEMACS_TEST_DIR)/emacs-keymap-builtins-test.el \
 	$(NEMACS_TEST_DIR)/emacs-keymap-test.el \
 	$(NEMACS_TEST_DIR)/emacs-parity-core-vars-test.el \
+	$(NEMACS_TEST_DIR)/emacs-gnu-isearch-test.el \
 	$(NEMACS_TEST_DIR)/emacs-parity-shims-test.el \
 	$(NEMACS_TEST_DIR)/emacs-parity-macroexpand-test.el \
 	$(NEMACS_TEST_DIR)/emacs-minibuffer-builtins-test.el \
 	$(NEMACS_TEST_DIR)/emacs-minibuffer-test.el \
 	$(NEMACS_TEST_DIR)/emacs-command-loop-builtins-test.el \
 	$(NEMACS_TEST_DIR)/emacs-faces-builtins-test.el \
-	$(NEMACS_TEST_DIR)/emacs-dired-min-test.el \
 	$(NEMACS_TEST_DIR)/vendor-first-core-modes-test.el \
 	$(NEMACS_TEST_DIR)/emacs-help-test.el \
 	$(NEMACS_TEST_DIR)/emacs-info-test.el \
@@ -825,7 +816,7 @@ TEST_FAST_FILES = \
 	$(NEMACS_TEST_DIR)/emacs-compile-test.el \
 	$(NEMACS_TEST_DIR)/nemacs-wrap-init-test.el
 
-.PHONY: proc-parity-smoke compile test test-single-process test-fast soak gate-nemacs-complete gate5 gate6 elprop vendor-nelc-cache vendor-nelc-cache-set test-redisplay-core-smoke proc-smoke test-nemacs-gui-bridge test-nemacs-gui-bridge-gate test-nemacs-gui-bridge-slow test-nemacs-gui-bridge-slow-profile nemacs-gui-bridge-profile-summary nemacs-gui-bridge-run-shape test-nemacs-gui-bridge-select test-nemacs-server-client nemacs-library-gate nemacs-library-contract nemacs-library-consumer-smoke nemacs-library-package-smoke nemacs-library-package-path-smoke nemacs-library-package-consumer-smoke nemacs-library-package-lazy-smoke nemacs-library-package-load-path nemacs-library-package-frontend-smoke nemacs-library-package-gui-bridge-smoke nemacs-library-package-gui-bridge-standalone-smoke nemacs-library-package-manifest nemacs-library-package-deps nemacs-library-package-descriptors nemacs-library-package-guide nemacs-library-package-api nemacs-library-package-catalog nemacs-library-compat-api-policy nemacs-library-api-promotion-queue nemacs-library-package-layout nemacs-library-package-scaffold nemacs-library-app-scaffold nemacs-library-app-boundary nemacs-library-package-app-require-guard nemacs-library-package-metadata nemacs-library-package-install-smoke nemacs-library-package-archive nemacs-library-package-archive-smoke nemacs-library-package-archive-checksum nemacs-library-package-archive-index nemacs-library-package-index-smoke nemacs-library-package-publication-policy nemacs-library-package-release-key-policy nemacs-library-package-signature-policy nemacs-library-package-signature-release-sign nemacs-library-package-signature-release-verify nemacs-library-package-signature-release nemacs-library-package-release-bundle-manifest nemacs-library-package-release-bundle-smoke nemacs-library-package-release-publication-policy nemacs-library-package-release-publication-policy-run nemacs-library-package-release-bundle nemacs-library-package-release-rehearsal-key nemacs-library-package-release-rehearsal nemacs-library-package-release-config-check nemacs-library-package-release-ready nemacs-library-package-release-from-config nemacs-library-package-dependency-publication-policy nemacs-library-package-lazy-metadata nemacs-library-package-vendor-lock nemacs-library-package-vendor-release-verify nemacs-library-package-verify nemacs-runtime-image-input-inventory nemacs-gui-keymap-coverage gui-bridge-runtime-inventory nemacs-stub-fallback-skip-inventory nemacs-dirty-review-units nemacs-library-boundary-report nemacs-public-api-inventory nemacs-ownership-coverage verify-production-runtime-path doctor build-nelisp-bootstrap bake-image bake-runtime-image bake-interactive-runtime-image bake-vendor-core-runtime-image bake-magit-runtime-image magit-load-smoke magit-bundle-diagnose magit-status-smoke magit-stage-workflow-smoke magit-transient-workflow-smoke magit-status-diagnose magit-status-live-diagnose org-mode-smoke org-workflow-smoke org-bundle-diagnose test-nelisp test-nelisp-runtime-image test-nelisp-interactive-runtime-image test-nelisp-vendor-core-runtime-image test-nelisp-ert test-nelisp-project-smoke test-nelisp-xref-imenu-smoke test-nelisp-help-smoke test-nelisp-dired-workflow-smoke test-nelisp-minibuffer-smoke test-nelisp-vc-workflow-smoke test-nelisp-shell-smoke test-nelisp-eshell-smoke test-nelisp-compile-smoke profile-nelisp-bootstrap diagnose-vendor-form-walk diagnose-vendor-load-replay diagnose-vendor-repl-replay diagnose-vendor-form-walk-fast diagnose-vendor-load-replay-fast diagnose-vendor-class-a diagnose-vendor-class-b diagnose-vendor-class-c diagnose-vendor-class-d diagnose-vendor-class-e verify-nemacs-daily-driver verify-nelisp-standalone verify-vendor verify-vendor-inventory verify-vendor-class-a verify-vendor-class-a-load verify-vendor-core bench demo demo-phase2 clean nelisp help
+.PHONY: proc-parity-smoke compile test test-single-process test-fast soak gate-nemacs-complete gate5 gate6 elprop vendor-nelc-cache vendor-nelc-cache-set proc-smoke test-nemacs-server-client nemacs-library-gate nemacs-library-contract nemacs-library-consumer-smoke nemacs-library-package-smoke nemacs-library-package-path-smoke nemacs-library-package-consumer-smoke nemacs-library-package-lazy-smoke nemacs-library-package-load-path nemacs-library-package-frontend-smoke nemacs-library-package-manifest nemacs-library-package-deps nemacs-library-package-descriptors nemacs-library-package-guide nemacs-library-package-api nemacs-library-package-catalog nemacs-library-compat-api-policy nemacs-library-api-promotion-queue nemacs-library-package-layout nemacs-library-package-scaffold nemacs-library-app-scaffold nemacs-library-app-boundary nemacs-library-package-app-require-guard nemacs-library-package-metadata nemacs-library-package-install-smoke nemacs-library-package-archive nemacs-library-package-archive-smoke nemacs-library-package-archive-checksum nemacs-library-package-archive-index nemacs-library-package-index-smoke nemacs-library-package-publication-policy nemacs-library-package-release-key-policy nemacs-library-package-signature-policy nemacs-library-package-signature-release-sign nemacs-library-package-signature-release-verify nemacs-library-package-signature-release nemacs-library-package-release-bundle-manifest nemacs-library-package-release-bundle-smoke nemacs-library-package-release-publication-policy nemacs-library-package-release-publication-policy-run nemacs-library-package-release-bundle nemacs-library-package-release-rehearsal-key nemacs-library-package-release-rehearsal nemacs-library-package-release-config-check nemacs-library-package-release-ready nemacs-library-package-release-from-config nemacs-library-package-dependency-publication-policy nemacs-library-package-lazy-metadata nemacs-library-package-vendor-lock nemacs-library-package-vendor-release-verify nemacs-library-package-verify nemacs-runtime-image-input-inventory nemacs-stub-fallback-skip-inventory nemacs-dirty-review-units nemacs-library-boundary-report nemacs-public-api-inventory nemacs-ownership-coverage verify-production-runtime-path doctor build-nelisp-bootstrap bake-image bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP) bake-interactive-runtime-image bake-vendor-core-runtime-image bake-magit-runtime-image magit-load-smoke magit-bundle-diagnose magit-status-smoke magit-stage-workflow-smoke magit-transient-workflow-smoke magit-status-diagnose magit-status-live-diagnose org-mode-smoke org-workflow-smoke org-bundle-diagnose test-nelisp test-nelisp-runtime-image test-nelisp-interactive-runtime-image test-nelisp-vendor-core-runtime-image test-nelisp-ert test-nelisp-project-smoke test-nelisp-xref-imenu-smoke test-nelisp-help-smoke test-nelisp-dired-workflow-smoke test-nelisp-cvs-dired-smoke test-nelisp-minibuffer-smoke test-nelisp-vc-workflow-smoke test-nelisp-shell-smoke test-nelisp-eshell-smoke test-nelisp-compile-smoke profile-nelisp-bootstrap diagnose-vendor-form-walk diagnose-vendor-load-replay diagnose-vendor-repl-replay diagnose-vendor-form-walk-fast diagnose-vendor-load-replay-fast diagnose-vendor-class-a diagnose-vendor-class-b diagnose-vendor-class-c diagnose-vendor-class-d diagnose-vendor-class-e verify-nemacs-daily-driver verify-nelisp-standalone verify-vendor verify-vendor-inventory verify-vendor-class-a verify-vendor-class-a-load verify-vendor-core bench demo demo-phase2 clean nelisp help
 
 help:
 	@echo "Targets:"
@@ -878,23 +869,11 @@ help:
 	@echo "  make nemacs-library-package-consumer-smoke  prove nelisp-emacs facade from packages/ scaffold"
 	@echo "  make nemacs-library-package-lazy-smoke  prove lazy package features from packages/ scaffold"
 	@echo "  make nemacs-library-package-frontend-smoke  prove selected frontend smoke with package-backed libraries"
-	@echo "  make nemacs-library-package-gui-bridge-smoke  prove selected GUI bridge host smoke with package-backed libraries"
-	@echo "  make nemacs-library-package-gui-bridge-standalone-smoke  prove selected GUI bridge standalone smoke with package paths"
 	@echo "  make nemacs-library-package-verify  verify descriptor/guide/API/catalog/promotion/layout extraction artifacts"
 	@echo "  make gate-nemacs-complete  run completion gate for daily runtime readiness"
 	@echo "  make gate5           prove vendor source replay == .nelc artifact load"
 	@echo "  make vendor-nelc-cache-set prove vendor cache set cold/warm/invalidation"
-	@echo "  make test-redisplay-core-smoke  run isolated lightweight redisplay core smoke"
-	@echo "  make test-nemacs-gui-bridge  run standalone GUI file bridge ERT"
-	@echo "  make test-nemacs-gui-bridge-gate  run GUI bridge gate without slow tail"
-	@echo "  make test-nemacs-gui-bridge-slow  run only the GUI bridge slow tail"
-	@echo "  make test-nemacs-gui-bridge-slow-profile  run slow tail with per-runtime timing"
-	@echo "  make nemacs-gui-bridge-profile-summary  summarize NEMACS_GUI_BRIDGE_PROFILE log"
-	@echo "  make nemacs-gui-bridge-run-shape  summarize nemacs-gui-file-bridge-run structure"
-	@echo "  make test-nemacs-gui-bridge-select NEMACS_GUI_BRIDGE_TEST_SELECTOR=TEST  run selected GUI bridge ERT"
 	@echo "  make test-nemacs-server-client  run standalone server/emacsclient round-trip ERT"
-	@echo "  make nemacs-gui-keymap-coverage  write GUI keymap coverage TSV and summary artifacts"
-	@echo "  make gui-bridge-runtime-inventory  write GUI bridge runtime symbol inventory"
 	@echo "  make nemacs-stub-fallback-skip-inventory  write stub/fallback/skip inventory"
 	@echo "  make nemacs-dirty-review-units  classify dirty worktree paths into review units"
 	@echo "  make nemacs-library-boundary-report  write advisory library boundary report"
@@ -941,8 +920,6 @@ help:
 	@echo "  make nemacs-library-package-consumer-smoke  prove nelisp-emacs facade from packages/ scaffold"
 	@echo "  make nemacs-library-package-lazy-smoke  prove lazy package features from packages/ scaffold"
 	@echo "  make nemacs-library-package-frontend-smoke  prove selected frontend smoke with package-backed libraries"
-	@echo "  make nemacs-library-package-gui-bridge-smoke  prove selected GUI bridge host smoke with package-backed libraries"
-	@echo "  make nemacs-library-package-gui-bridge-standalone-smoke  prove selected GUI bridge standalone smoke with package paths"
 	@echo "  make nemacs-library-package-verify  verify descriptor/guide/API/catalog/promotion/layout extraction artifacts"
 	@echo "  make nemacs-runtime-image-input-inventory  write runtime-image input inventory"
 	@echo "  make nemacs-public-api-inventory  write package-group public API inventory"
@@ -965,6 +942,7 @@ help:
 	@echo "  make test-nelisp-xref-imenu-smoke run standalone reader xref/imenu smoke"
 	@echo "  make test-nelisp-help-smoke run standalone reader Help buffer/history smoke"
 	@echo "  make test-nelisp-dired-workflow-smoke run standalone reader Dired workflow smoke"
+	@echo "  make test-nelisp-cvs-dired-smoke    run standalone directory visit / PCL-CVS dispatch smoke"
 	@echo "  make test-nelisp-minibuffer-smoke run standalone reader minibuffer/completion/history smoke"
 	@echo "  make test-nelisp-vc-workflow-smoke run standalone reader VC status/diff/log/annotate workflow"
 	@echo "  make test-nelisp-shell-smoke run standalone reader shell/comint smoke"
@@ -1106,25 +1084,6 @@ nemacs-library-package-frontend-smoke: nemacs-library-package-scaffold nemacs-li
 			-f ert-run-tests-batch-and-exit; \
 	done
 
-nemacs-library-package-gui-bridge-smoke: nemacs-library-package-scaffold nemacs-library-app-scaffold
-	NEMACS_GUI_BRIDGE_PACKAGE_SCAFFOLD_ROOT="$(abspath packages)" \
-		NEMACS_GUI_BRIDGE_APP_SCAFFOLD_ROOT="$(abspath packages/emacs-lib-core)" \
-		$(EMACS) -Q $(NEMACS_LIBRARY_PACKAGE_HOST_ERT_PRELUDE) \
-		$(NEMACS_LIBRARY_PACKAGE_APP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_LIBRARY_PACKAGE_GUI_BRIDGE_SMOKE_SELECTOR)))'
-
-nemacs-library-package-gui-bridge-standalone-smoke: nemacs-library-package-scaffold nemacs-library-app-scaffold
-	test -x "$(NELISP_BIN)"
-	NEMACS_RUN_GUI_BRIDGE=1 \
-		NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		NEMACS_GUI_BRIDGE_PACKAGE_SCAFFOLD_ROOT="$(abspath packages)" \
-		NEMACS_GUI_BRIDGE_APP_SCAFFOLD_ROOT="$(abspath packages/emacs-lib-core)" \
-		$(EMACS) -Q $(NEMACS_LIBRARY_PACKAGE_HOST_ERT_PRELUDE) \
-		$(NEMACS_LIBRARY_PACKAGE_APP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_LIBRARY_PACKAGE_GUI_BRIDGE_STANDALONE_SMOKE_SELECTOR)))'
-
 nemacs-library-package-manifest:
 	mkdir -p "$(BUILD_DIR)"
 	$(EMACS) -Q $(NELISP_LOAD_PATH) -L scripts \
@@ -1213,7 +1172,7 @@ nemacs-library-package-layout:
 # - the publishing pipeline for the retired nelisp-emacs-* packages
 #   (metadata, archive, index, install, signature, release bundle,
 #   publication and vendor-lock policies, app boundary/require guard, and
-#   the package path/load/lazy/consumer/frontend/gui-bridge smokes);
+#   the package path/load/lazy/consumer/frontend smokes);
 # - verify-production-runtime-path and nemacs-runtime-image-input-inventory,
 #   which tracked the src/ -> package migration that Doc 211 completed.
 # nemacs-library-compat-api-policy is retired too (see its comment).
@@ -1736,69 +1695,9 @@ test-fast:
 		$(foreach t,$(TEST_FAST_FILES),-l $(t)) \
 		-f ert-run-tests-batch-and-exit
 
-gate-nemacs-complete: test-fast nemacs-gui-keymap-coverage gui-bridge-runtime-inventory nemacs-stub-fallback-skip-inventory nemacs-dirty-review-units verify-nemacs-daily-driver test-nemacs-gui-bridge-gate
+gate-nemacs-complete: test-fast nemacs-stub-fallback-skip-inventory nemacs-dirty-review-units verify-nemacs-daily-driver
 	@echo "gate-nemacs-complete: ok"
 
-test-nemacs-gui-bridge:
-	test -x "$(NELISP_BIN)"
-	NEMACS_RUN_GUI_BRIDGE=1 NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts $(NELISP_LOAD_PATH) \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		-f ert-run-tests-batch-and-exit
-
-NEMACS_GUI_BRIDGE_TEST_SELECTOR ?= t
-NEMACS_GUI_BRIDGE_SLOW_TESTS := \
-	nemacs-gui-file-bridge-runtime-test/standalone-save-and-transform \
-	nemacs-gui-file-bridge-runtime-test/standalone-goto-line \
-	nemacs-gui-file-bridge-runtime-test/standalone-large-org-file \
-	nemacs-gui-file-bridge-runtime-test/standalone-minibuffer-owned-help \
-	nemacs-gui-file-bridge-runtime-test/standalone-tab-transport
-NEMACS_GUI_BRIDGE_GATE_SELECTOR ?= (not (or $(NEMACS_GUI_BRIDGE_SLOW_TESTS)))
-NEMACS_GUI_BRIDGE_SLOW_SELECTOR ?= (or $(NEMACS_GUI_BRIDGE_SLOW_TESTS))
-
-test-nemacs-gui-bridge-gate:
-	test -x "$(NELISP_BIN)"
-	NEMACS_RUN_GUI_BRIDGE=1 NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts $(NELISP_LOAD_PATH) \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_GUI_BRIDGE_GATE_SELECTOR)))'
-
-test-nemacs-gui-bridge-slow:
-	test -x "$(NELISP_BIN)"
-	NEMACS_RUN_GUI_BRIDGE=1 NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts $(NELISP_LOAD_PATH) \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_GUI_BRIDGE_SLOW_SELECTOR)))'
-
-test-nemacs-gui-bridge-slow-profile:
-	test -x "$(NELISP_BIN)"
-	NEMACS_GUI_BRIDGE_PROFILE=1 NEMACS_RUN_GUI_BRIDGE=1 NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts $(NELISP_LOAD_PATH) \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_GUI_BRIDGE_SLOW_SELECTOR)))'
-
-nemacs-gui-bridge-profile-summary:
-	mkdir -p "$(BUILD_DIR)"
-	test -f "$(NEMACS_GUI_BRIDGE_PROFILE_LOG)"
-	$(EMACS) -Q -L scripts \
-		--eval '(setq nemacs-gui-bridge-profile-summary-input "$(abspath $(NEMACS_GUI_BRIDGE_PROFILE_LOG))")' \
-		--eval '(setq nemacs-gui-bridge-profile-summary-output "$(abspath $(NEMACS_GUI_BRIDGE_PROFILE_SUMMARY))")' \
-		-l scripts/nemacs-gui-bridge-profile-summary.el \
-		-f nemacs-gui-bridge-profile-summary-batch
-
-nemacs-gui-bridge-run-shape:
-	mkdir -p "$(BUILD_DIR)"
-	$(EMACS) -Q -L scripts \
-		--eval '(setq nemacs-gui-bridge-run-shape-output "$(abspath $(NEMACS_GUI_BRIDGE_RUN_SHAPE))")' \
-		-l scripts/nemacs-gui-bridge-run-shape.el \
-		-f nemacs-gui-bridge-run-shape-batch
-
-test-nemacs-gui-bridge-select:
-	test -x "$(NELISP_BIN)"
-	NEMACS_RUN_GUI_BRIDGE=1 NEMACS_GUI_BRIDGE_NELISP="$(abspath $(NELISP_BIN))" \
-		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L scripts $(NELISP_LOAD_PATH) \
-		-l $(NEMACS_TEST_DIR)/nemacs-gui-file-bridge-runtime-test.el \
-		--eval '(ert-run-tests-batch-and-exit (quote $(NEMACS_GUI_BRIDGE_TEST_SELECTOR)))'
 
 test-nemacs-server-client:
 	test -x "$(NELISP_BIN)"
@@ -1824,27 +1723,6 @@ verify-nemacs-daily-driver:
 SOAK_ITER ?= 20
 soak:
 	@$(EMACS) $(NELISP_LOAD_PATH) $(NELISP_LOAD_PATH) --eval "(require 'standalone-soak)" --eval '(let ((r (standalone-soak-run $(SOAK_ITER))) (p (standalone-soak-process)) (s (standalone-soak-project-scan "src"))) (princ (standalone-soak-report-string r)) (terpri) (princ (format "process: ran=%s ok=%s\n" (plist-get p :ran) (plist-get p :ok))) (princ (format "project-scan src: files=%s dirs=%s\n" (plist-get s :files) (plist-get s :dirs))) (kill-emacs (if (and (= 0 (plist-get r :errors)) (or (not (plist-get p :ran)) (plist-get p :ok))) 0 1)))'
-
-nemacs-gui-keymap-coverage:
-	mkdir -p "$(BUILD_DIR)"
-	@$(EMACS) -Q -L scripts \
-		-l scripts/nemacs-gui-keymap-coverage.el \
-		> "$(NEMACS_GUI_KEYMAP_COVERAGE_TSV)"
-	$(EMACS) -Q -L scripts \
-		--eval '(setq nemacs-gui-keymap-coverage-summary-input "$(abspath $(NEMACS_GUI_KEYMAP_COVERAGE_TSV))")' \
-		--eval '(setq nemacs-gui-keymap-coverage-summary-output "$(abspath $(NEMACS_GUI_KEYMAP_COVERAGE_SUMMARY))")' \
-		--eval '(setq nemacs-gui-keymap-coverage-missing-output "$(abspath $(NEMACS_GUI_KEYMAP_COVERAGE_MISSING_TSV))")' \
-		--eval '(setq nemacs-gui-keymap-coverage-command-missing-output "$(abspath $(NEMACS_GUI_KEYMAP_COVERAGE_COMMAND_MISSING_TSV))")' \
-		--eval '(setq nemacs-gui-keymap-coverage-different-output "$(abspath $(NEMACS_GUI_KEYMAP_COVERAGE_DIFFERENT_TSV))")' \
-		-l scripts/nemacs-gui-keymap-coverage-summary.el \
-		-f nemacs-gui-keymap-coverage-summary-batch
-
-gui-bridge-runtime-inventory:
-	mkdir -p "$(BUILD_DIR)"
-	$(EMACS) -Q -L scripts \
-		--eval '(setq nemacs-gui-bridge-runtime-inventory-output "$(abspath $(NEMACS_GUI_BRIDGE_RUNTIME_INVENTORY))")' \
-		-l scripts/nemacs-gui-bridge-runtime-inventory.el \
-		-f nemacs-gui-bridge-runtime-inventory-batch
 
 nemacs-stub-fallback-skip-inventory:
 	mkdir -p "$(BUILD_DIR)"
@@ -1919,11 +1797,6 @@ vendor-nelc-cache-set:
 		-L $(NELISP_ROOT)/src \
 		-l scripts/nemacs-vendor-cache-set.el \
 		-l $(NEMACS_TEST_DIR)/nemacs-vendor-cache-set-test.el \
-		-f ert-run-tests-batch-and-exit
-
-test-redisplay-core-smoke:
-	$(EMACS) $(NELISP_LOAD_PATH) -L scripts \
-		-l scripts/emacs-redisplay-core-smoke.el \
 		-f ert-run-tests-batch-and-exit
 
 # Standalone sync process gateway smoke for Magit/Tramp prerequisites:
@@ -2057,8 +1930,8 @@ real-init-audit: build-nelisp-bootstrap
 		./scripts/real-init-audit.sh
 
 NELISP_BOOTSTRAP_VENDOR_ROOT = $(if $(NELISP_BOOTSTRAP_VENDOR_DIR),$(NELISP_BOOTSTRAP_VENDOR_DIR),vendor)
-NELISP_BOOTSTRAP_VENDOR_INPUTS = $(shell for d in emacs-lisp emacs-lisp-31.1; do test ! -d "$(NELISP_BOOTSTRAP_VENDOR_ROOT)/$$d" || find -L "$(NELISP_BOOTSTRAP_VENDOR_ROOT)/$$d" -type f -name '*.el' -print; done)
-NELISP_EMACS_API_SRC_FILES = $(shell find packages/emacs-lib-*/src -type f -name '*.el' -print 2>/dev/null) packages/nl-ffi/src/nl-ffi-memory.el
+NELISP_BOOTSTRAP_VENDOR_INPUTS = $(shell for d in emacs-lisp emacs-lisp-31.1 staged-emacs-lisp; do test ! -d "$(NELISP_BOOTSTRAP_VENDOR_ROOT)/$$d" || find -L "$(NELISP_BOOTSTRAP_VENDOR_ROOT)/$$d" -type f -name '*.el' -print; done)
+NELISP_EMACS_API_SRC_FILES = $(shell find packages/emacs-lib-*/src -type f -name '*.el' -print 2>/dev/null) packages/nelisp-process-adapter/src/nelisp-process-adapter.el lisp/nelisp-process-buffer.el packages/nl-ffi/src/nl-ffi-memory.el
 # The bundle builder resolves features through the package table it builds from
 # packages/emacs-lib-*/src (Doc 211 section 4.5); no staged flat source root.
 NELISP_BOOTSTRAP_SOURCE_ROOT = .
@@ -2066,13 +1939,61 @@ NELISP_CONSUMER_VENDOR_INPUTS = $(shell find vendor/compat vendor/cond-let vendo
 
 build-nelisp-bootstrap: $(NEMACS_BOOTSTRAP_BUNDLE)
 
-$(NEMACS_BOOTSTRAP_BUNDLE): scripts/build-nelisp-bootstrap.el $(NELISP_EMACS_API_SRC_FILES) $(NELISP_BOOTSTRAP_VENDOR_INPUTS)
-	NELISP_BOOTSTRAP_VENDOR_DIR="$(abspath $(NELISP_BOOTSTRAP_VENDOR_ROOT))" $(EMACS) -Q -L scripts $(NELISP_LOAD_PATH) $(NELISP_LOAD_PATH) \
+# Load these GNU libraries on demand using bytecode.  Keeping the HTML
+# stack's compiled bodies avoids retaining its expanded source forms.
+NELISP_LAZY_GNU_BYTECODE := $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
+  emacs-lisp/ewoc.elc vc/vc-dir.elc \
+  cus-edit.elc language/japan-util.elc emacs-lisp/vtable.elc gnus/mm-url.elc net/eww.elc net/shr.elc \
+  textmodes/css-mode.elc textmodes/sgml-mode.elc url/url-queue.elc sort.elc)
+
+# Retain the r147 eager GNU bytecode cohort when rebuilding after clean.
+NELISP_LAZY_GNU_BYTECODE += $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/, \
+  ansi-color.elc ansi-osc.elc dnd.elc \
+  electric.elc emacs-lisp/byte-opt.elc emacs-lisp/bytecomp.elc \
+  emacs-lisp/cond-star.elc emacs-lisp/icons.elc emacs-lisp/map.elc \
+  emacs-lisp/pp.elc emacs-lisp/subr-x.elc emacs-lisp/text-property-search.elc \
+  emacs-lisp/timer.elc filenotify.elc progmodes/cc-defs.elc \
+  progmodes/cc-vars.elc rect.elc textmodes/text-mode.elc \
+  tool-bar.elc widget.elc \
+  calc/calc-macs.elc emacs-lisp/track-changes.elc \
+  eshell/esh-arg.elc eshell/esh-cmd.elc eshell/esh-ext.elc \
+  eshell/esh-io.elc eshell/esh-module.elc eshell/esh-opt.elc eshell/esh-proc.elc \
+  vc/add-log.elc vc/log-edit.elc vc/log-view.elc vc/pcvs-util.elc)
+
+$(NELISP_LAZY_GNU_BYTECODE): %.elc: %.el
+	$(EMACS) -Q -f batch-byte-compile "$<"
+
+# The generator chooses source or bytecode before emitting each member.
+# Track additions and removals even when a restored companion has an old mtime.
+.PHONY: nemacs-bootstrap-elc-force
+NELISP_BOOTSTRAP_RECORD_ELC = tmp="$(1).$$$$"; \
+	for d in "$(abspath $(NELISP_BOOTSTRAP_VENDOR_ROOT))/emacs-lisp" "$(abspath $(NEMACS_BOOTSTRAP_BUNDLE)).bytecode"; do \
+	  if test -d "$$d"; then find -L "$$d" -type f -name '*.elc' -print; fi; \
+	done | LC_ALL=C sort > "$$tmp"; \
+	if cmp -s "$$tmp" "$(1)"; then rm -f "$$tmp"; else mv -f "$$tmp" "$(1)"; fi
+
+$(NEMACS_BOOTSTRAP_BUNDLE).elc-inputs: nemacs-bootstrap-elc-force $(NELISP_LAZY_GNU_BYTECODE)
+	@mkdir -p "$(@D)"
+	@$(call NELISP_BOOTSTRAP_RECORD_ELC,$@)
+
+$(NEMACS_BOOTSTRAP_BUNDLE): $(NELISP_BIN) scripts/build-nelisp-bootstrap.el scripts/standalone-source-normalize.el src/nelisp-vendor-source.el \
+		scripts/nelisp-prelude-bytecode.el scripts/nelisp-stdlib-prelude.el scripts/nemacs-runtime-dump-reinit.el \
+		tools/ai/bootstrap-fx-providers.el tools/ai/bootstrap-fx-admission.el \
+		lisp/nelisp-stdlib-regexp.el lisp/nelisp-cc-fxir-rows.el \
+		$(wildcard lisp/nelisp-fxir-native*-data.el) lisp/nelisp-fxir-native-data.el \
+		tools/ai/compall2-pin.txt tools/ai/compall-baked-pin.txt \
+		packages/nelisp-eventloop/src/nelisp-async-core.el \
+		test/nelisp-prelude-bytecode-parity-fixtures.tsv \
+		$(NELISP_BOOTSTRAP_VENDOR_ROOT)/staged-emacs-lisp/subr.el $(NELISP_EMACS_API_SRC_FILES) $(NELISP_BOOTSTRAP_VENDOR_INPUTS) \
+		$(NEMACS_BOOTSTRAP_BUNDLE).elc-inputs
+	NELISP_BOOTSTRAP_PROVIDER_BIN="$(abspath $(NELISP_BIN))" NELISP_BOOTSTRAP_VENDOR_DIR="$(abspath $(NELISP_BOOTSTRAP_VENDOR_ROOT))" $(EMACS) -Q -L scripts $(NELISP_LOAD_PATH) $(NELISP_LOAD_PATH) \
 		--eval '(setq nelisp-bootstrap-output-file "$(abspath $(NEMACS_BOOTSTRAP_BUNDLE))")' \
 		--eval '(setq nelisp-bootstrap-repl-output-file "$(abspath $(NEMACS_BOOTSTRAP_REPL))")' \
 		--eval '(setq nelisp-bootstrap-repo-root "$(abspath $(NELISP_BOOTSTRAP_SOURCE_ROOT))")' \
 		-l scripts/build-nelisp-bootstrap.el \
 		-f nelisp-bootstrap-build-batch
+	@$(call NELISP_BOOTSTRAP_RECORD_ELC,$@.elc-inputs)
+	@touch -r "$@" "$@.elc-inputs"
 
 .PHONY: compile-nelisp-bootstrap-artifact prepare-nelisp-bootstrap-cold-cache
 
@@ -2125,9 +2046,31 @@ bake-image:
 		-l image-baker \
 		-f image-baker-bake-batch
 
+# Early cutoff for the baked images (design2 C).  `IMAGE.key' holds
+# sha256(NELISP_BIN bytes, bake-input trees and files, flags) and is rewritten
+# only when that changes, so an image is re-baked exactly when a bake input
+# changed: a touched input or a re-linked identical binary costs nothing, and a
+# missing key re-bakes (never skips on doubt).
+NEMACS_BAKE_KEY_DIRS ?= src packages vendor lisp $(NELISP_ROOT)/lisp $(NELISP_ROOT)/src
+NEMACS_BAKE_KEY_FILES ?= $(NELISP_BIN).cold mk/emacs-lib.mk $(NEMACS_BOOTSTRAP_BUNDLE).bytecode
+NEMACS_BAKE_KEY_ENV ?= NELISP_HOME NELISP_STACK_LIMIT NELISP_STANDALONE_NATIVE_COMPILER_COLD
+# Also keyed: the checkout path (-x), the BIN.cold sidecar and this makefile (the bake
+# recipe text lives here).  Passed as PATHs, so a missing .cold counts as absent.
+NEMACS_BAKE_KEY = tools/dev/nl-sidecar-key.sh $@ "$(NELISP_BIN)" $(foreach e,$(NEMACS_BAKE_KEY_ENV),-e $(e)) -x "root=$(abspath .)" --
+.PHONY: nemacs-bake-key-force
+nemacs-bake-key-force:
+
+$(NEMACS_RUNTIME_IMAGE).key: nemacs-bake-key-force | $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD)
+	@mkdir -p "$(dir $@)"
+	@$(NEMACS_BAKE_KEY) $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD) $(NEMACS_BAKE_KEY_FILES) $(NEMACS_BAKE_KEY_DIRS) >/dev/null
+
+$(NEMACS_INTERACTIVE_RUNTIME_IMAGE).key: nemacs-bake-key-force | $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD)
+	@mkdir -p "$(dir $@)"
+	@$(NEMACS_BAKE_KEY) $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD) $(NEMACS_BAKE_KEY_FILES) $(NEMACS_BAKE_KEY_DIRS) >/dev/null
+
 bake-runtime-image: $(NEMACS_RUNTIME_IMAGE)
 
-$(NEMACS_RUNTIME_IMAGE): $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD)
+$(NEMACS_RUNTIME_IMAGE): $(NEMACS_RUNTIME_IMAGE).key
 	test -x "$(NELISP_BIN)"
 	mkdir -p "$(dir $(NEMACS_RUNTIME_IMAGE))"
 	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
@@ -2136,9 +2079,102 @@ $(NEMACS_RUNTIME_IMAGE): $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(
 		'(progn (load "$(abspath $(NEMACS_RUNTIME_PROCESS_PRELOAD))" nil (quote no-message) t t) (load "$(abspath $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD))" nil (quote no-message) t t) (load "$(abspath $(NEMACS_RUNTIME_PRELOAD))" nil (quote no-message) t t) (nemacs-runtime-image-preload-batch "$(abspath .)" "$(abspath $(NEMACS_BOOTSTRAP_BUNDLE))"))'
 	mv "$(NEMACS_RUNTIME_IMAGE).tmp" "$(NEMACS_RUNTIME_IMAGE)"
 
+# Define sidecars before expanding the bake prerequisites below.  The XCB
+# frontend stays outside the shared runtime dump.
+# emacs-frame-pixels.el is required by every GUI start and is not in the dump
+# either; from source it cost 30% of the cold sidecar load (row gelc).
+NEMACS_GUI_ELC_SRC = $(wildcard packages/nelisp-gui-xcb/src/*.el) \
+  packages/emacs-lib-core/src/emacs-frame-pixels.el
+NEMACS_GUI_ELC_FILES = $(NEMACS_GUI_ELC_SRC:.el=.elc)
+NEMACS_GUI_ELC_SPECIALS = $(BUILD_DIR)/nemacs-gui-specials.eld
+NEMACS_GUI_ELC_STAMP = $(BUILD_DIR)/nemacs-gui-elc.stamp
+
+# The driver checks content keys on each invocation and resumes from the
+# newest usable checkpoint. Force the continuous bake for a reference image.
+.PHONY: bake-runtime-dump
+bake-runtime-dump: $(NEMACS_RUNTIME_DUMP) $(NEMACS_GUI_ELC_STAMP)
+
+# GUI startup prefers newer source to stale bytecode.  Track each installed
+# output so a stamp cannot hide a missing sidecar or a failed compilation.
+# Recompile together when any source changes: files share macros and special
+# variables (see scripts/nemacs-gui-compile.el).
+.PHONY: nemacs-gui-elc
+nemacs-gui-elc: $(NEMACS_GUI_ELC_STAMP)
+$(NEMACS_GUI_ELC_SPECIALS): scripts/nemacs-gui-compile.el $(NEMACS_GUI_ELC_SRC) $(NELISP_EMACS_API_SRC_FILES)
+	@mkdir -p "$(@D)"
+	$(EMACS) -Q -l scripts/nemacs-gui-compile.el -f nemacs-gui-compile-write-specials \
+	  "$(abspath .)" "$(abspath $@)"
+$(NEMACS_GUI_ELC_FILES): %.elc: %.el $(NEMACS_GUI_ELC_SRC) $(NEMACS_GUI_ELC_SPECIALS) scripts/nemacs-gui-compile.el
+	@lp="-L $(abspath src) -L $(abspath lisp)"; \
+	for d in packages/*/src; do lp="$$lp -L $(abspath .)/$$d"; done; \
+	rm -f "$@"; \
+	$(EMACS) -Q $$lp -l scripts/nemacs-gui-compile.el -f nemacs-gui-compile-file \
+	  "$(abspath $(NEMACS_GUI_ELC_SPECIALS))" "$(abspath $<)" \
+	  || { rm -f "$@"; exit 1; }; \
+	test -s "$@"
+$(NEMACS_GUI_ELC_STAMP): $(NEMACS_GUI_ELC_FILES)
+	@touch "$@"
+
+# Use a fresh prefix so a previous stage cannot retain stale Lisp or bytecode.
+# The on-disk runtime tree layout matches NELISP_HOME and dump relocation.
+NEMACS_STAGE_DIR ?=
+.PHONY: stage-runtime
+stage-runtime:
+	sh tools/dev/nemacs-stage-runtime.sh "$(NEMACS_STAGE_DIR)" "$(NELISP_BIN)" $(EMACS)
+	$(MAKE) -C "$(NEMACS_STAGE_DIR)" -f mk/emacs-lib.mk bake-runtime-dump \
+		NELISP_ROOT=. NELISP_BIN=target/nelisp EMACS="$(EMACS)" \
+		BUILD_DIR=build NEMACS_BOOTSTRAP_BUNDLE=build/nemacs-bootstrap.el \
+		NEMACS_RUNTIME_DUMP=build/nemacs-runtime.dump NELISP_BOOTSTRAP_VENDOR_DIR=
+	NEMACS_HOME="$(abspath $(NEMACS_STAGE_DIR))" NELISP_HOME="$(abspath $(NEMACS_STAGE_DIR))" \
+		NEMACS_NELISP="$(abspath $(NEMACS_STAGE_DIR))/target/nelisp" \
+		NEMACS_RUNTIME_DUMP="$(abspath $(NEMACS_STAGE_DIR))/build/nemacs-runtime.dump" \
+		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
+		"$(abspath $(NEMACS_STAGE_DIR))/bin/nemacs" --batch -Q --no-banner \
+		-l "$(abspath $(NEMACS_STAGE_DIR))/test/emacs-lib/nemacs-stage-runtime-smoke.el"
+
+
+.PHONY: bake-terminal-runtime-dump
+bake-terminal-runtime-dump: $(NEMACS_TERMINAL_RUNTIME_DUMP)
+
+$(NEMACS_TERMINAL_RUNTIME_DUMP): nemacs-bake-key-force | $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD) $(NEMACS_RUNTIME_DUMP_REINIT) packages/emacs-lib-core/src/emacs-redisplay.el packages/emacs-lib-core/src/emacs-tui-event.el packages/emacs-lib-core/src/nemacs-main.el
+	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
+	python3 tools/dev/nemacs-runtime-dump.py --home "$(abspath $(NELISP_ROOT))" \
+		--binary "$(NELISP_BIN)" --bundle "$(NEMACS_BOOTSTRAP_BUNDLE)" --output "$@" \
+		--preload "$(NEMACS_RUNTIME_PROCESS_PRELOAD)" "$(NEMACS_RUNTIME_FRAME_TAB_PRELOAD)" "$(NEMACS_RUNTIME_PRELOAD)" \
+		--reinit "$(NEMACS_RUNTIME_DUMP_REINIT)" --cache "$(NEMACS_RUNTIME_DUMP_CACHE)-terminal" \
+		--cache-bytes "$(NEMACS_RUNTIME_DUMP_CACHE_BYTES)" --timeout "$(NEMACS_RUNTIME_BAKE_TIMEOUT)" \
+		--terminal
+
+$(NEMACS_RUNTIME_DUMP): nemacs-bake-key-force | $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD) $(NEMACS_RUNTIME_DUMP_REINIT)
+	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
+	python3 tools/dev/nemacs-runtime-dump.py --home "$(abspath $(NELISP_ROOT))" \
+		--binary "$(NELISP_BIN)" --bundle "$(NEMACS_BOOTSTRAP_BUNDLE)" --output "$@" \
+		--preload "$(NEMACS_RUNTIME_PROCESS_PRELOAD)" "$(NEMACS_RUNTIME_FRAME_TAB_PRELOAD)" "$(NEMACS_RUNTIME_PRELOAD)" \
+		--reinit "$(NEMACS_RUNTIME_DUMP_REINIT)" --cache "$(NEMACS_RUNTIME_DUMP_CACHE)" \
+		--cache-bytes "$(NEMACS_RUNTIME_DUMP_CACHE_BYTES)" --timeout "$(NEMACS_RUNTIME_BAKE_TIMEOUT)" \
+		$(if $(NELISP_BOOTSTRAP_VENDOR_DIR),--input "$(abspath $(NELISP_BOOTSTRAP_VENDOR_DIR))") \
+		$(foreach file,$(NEMACS_RUNTIME_DUMP_INPUTS),--input "$(file)") \
+		$(if $(filter 1,$(NEMACS_RUNTIME_DUMP_FORCE_FULL)),--force-full)
+
+.PHONY: test-runtime-dump-smoke
+test-runtime-dump-smoke: bake-runtime-dump
+	NELISP_HOME="$(abspath $(NELISP_ROOT))" NELISP_BIN="$(abspath $(NELISP_BIN))" \
+		NEMACS_RUNTIME_DUMP="$(abspath $(NEMACS_RUNTIME_DUMP))" \
+		sh test/emacs-lib/nemacs-runtime-dump-smoke.sh
+
+
+.PHONY: test-trampver-layout1-par
+test-trampver-layout1-par: bake-runtime-dump
+	@set -eu; out=$$(mktemp); trap 'rm -f "$$out"' EXIT; \
+	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
+	NELISP_HOME="$(abspath $(NELISP_ROOT))" sh scripts/nemacs-runtime-exec.sh \
+		"$(abspath $(NELISP_BIN))" "" "$(abspath $(NEMACS_RUNTIME_DUMP))" 1 \
+		'(progn (load "$(abspath test/par-trampver-layout1.el)" nil t t) (kill-emacs 0))' > "$$out"; \
+	diff -u test/par-trampver-layout1.gnu "$$out"
+
 bake-interactive-runtime-image: $(NEMACS_INTERACTIVE_RUNTIME_IMAGE)
 
-$(NEMACS_INTERACTIVE_RUNTIME_IMAGE): $(NEMACS_BOOTSTRAP_BUNDLE) $(NEMACS_RUNTIME_PRELOAD) $(NEMACS_RUNTIME_PROCESS_PRELOAD) $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD)
+$(NEMACS_INTERACTIVE_RUNTIME_IMAGE): $(NEMACS_INTERACTIVE_RUNTIME_IMAGE).key
 	test -x "$(NELISP_BIN)"
 	mkdir -p "$(dir $(NEMACS_INTERACTIVE_RUNTIME_IMAGE))"
 	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
@@ -2206,6 +2242,54 @@ magit-load-smoke: bake-magit-runtime-image
 	printf '%s\n' "$$out"; \
 	printf '%s\n' "$$out" | grep -q '^MAGIT-LOAD PASS$$'
 
+# Baked real GNU Org (vendor/emacs-lisp/org, unpatched source).  Distinct from the
+# org-mode-smoke bridge bundle above: this loads the full vendor tree with plain
+# `require' at bake time.  The .nlri extends the base source-v1 image (so it
+# still replays the Org load at start); the .dump is a saved heap started with
+# `--cold-load-from', which is the fast path (see bake-runtime-dump).  Neither
+# changes the base image or any default target.
+.PHONY: bake-org-runtime-image bake-org-runtime-dump org-image-smoke org-image-smoke-gnu
+bake-org-runtime-image:
+	test -r "$(NEMACS_RUNTIME_IMAGE)" || $(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) "$(NEMACS_RUNTIME_IMAGE)"
+	test -x "$(NELISP_BIN)"
+	mkdir -p "$(dir $(NEMACS_ORG_RUNTIME_IMAGE))"
+	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
+	timeout $(NEMACS_ORG_RUNTIME_BAKE_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
+		"$(NELISP_BIN)" extend-runtime-image "$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		"$(abspath $(NEMACS_ORG_RUNTIME_IMAGE)).tmp" \
+		'(progn (load "$(abspath $(NEMACS_ORG_PRELOAD))" nil (quote no-message) t t) (nemacs-runtime-image-preload-org-extension "$(abspath .)"))'
+	mv "$(NEMACS_ORG_RUNTIME_IMAGE).tmp" "$(NEMACS_ORG_RUNTIME_IMAGE)"
+
+bake-org-runtime-dump:
+	test -r "$(NEMACS_RUNTIME_IMAGE)" || $(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) "$(NEMACS_RUNTIME_IMAGE)"
+	test -x "$(NELISP_BIN)"
+	mkdir -p "$(dir $(NEMACS_ORG_RUNTIME_DUMP))"
+	rm -f "$(abspath $(NEMACS_ORG_RUNTIME_DUMP)).tmp"
+	ulimit -s "$(NELISP_STACK_LIMIT)" 2>/dev/null || true; \
+	timeout $(NEMACS_ORG_RUNTIME_BAKE_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
+		"$(NELISP_BIN)" --eval '(progn (load "$(abspath $(NEMACS_RUNTIME_PROCESS_PRELOAD))" nil (quote no-message) t t) (load "$(abspath $(NEMACS_RUNTIME_FRAME_TAB_PRELOAD))" nil (quote no-message) t t) (load "$(abspath $(NEMACS_RUNTIME_PRELOAD))" nil (quote no-message) t t) (nemacs-runtime-image-preload-batch "$(abspath .)" "$(abspath $(NEMACS_BOOTSTRAP_BUNDLE))") (load "$(abspath $(NEMACS_ORG_PRELOAD))" nil (quote no-message) t t) (nemacs-runtime-image-preload-org-extension "$(abspath .)") (load "$(abspath $(NEMACS_RUNTIME_DUMP_REINIT))" nil (quote no-message) t t) (when (fboundp (quote nemacs-runtime-dump-reinit-prepare)) (nemacs-runtime-dump-reinit-prepare "$(abspath .)")) (nelisp--arena-dump-image-stream "$(abspath $(NEMACS_ORG_RUNTIME_DUMP)).tmp") (kill-emacs 0))'
+	test -s "$(abspath $(NEMACS_ORG_RUNTIME_DUMP)).tmp"
+	mv "$(NEMACS_ORG_RUNTIME_DUMP).tmp" "$(NEMACS_ORG_RUNTIME_DUMP)"
+
+# Org image smoke: runs the same probe on the baked flat dump (the fast path)
+# and, as a control, on GNU Emacs.  Each prints ORG-LOAD / ORG-OUTLINE /
+# ORG-EXPORT / ORG-AGENDA PASS lines.
+# Bakes the dump only when it is missing (bake-org-runtime-dump itself always rebakes).
+$(NEMACS_ORG_RUNTIME_DUMP):
+	$(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) bake-org-runtime-dump
+
+org-image-smoke: $(NEMACS_ORG_RUNTIME_DUMP)
+	test -x "$(NELISP_BIN)"
+	@out="$$(./tools/run-with-deadline.sh $(NEMACS_ORG_RUNTIME_BAKE_TIMEOUT) --label org-image -- env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
+		"$(NELISP_BIN)" --cold-load-from "$(abspath $(NEMACS_ORG_RUNTIME_DUMP))" --eval \
+		"(progn (nemacs-runtime-dump-reinit) (setq nemacs-org-smoke-fixture \"$(abspath $(NEMACS_ORG_SMOKE_FIXTURE))\") (load \"$(abspath $(NEMACS_ORG_SMOKE_PROBE))\" nil t t))" 2>&1)"; \
+	printf '%s\n' "$$out"; \
+	for k in ORG-LOAD ORG-OUTLINE ORG-EXPORT ORG-AGENDA; do printf '%s\n' "$$out" | grep -q "^$$k PASS" || exit 1; done
+
+org-image-smoke-gnu:
+	$(EMACS) -Q --batch --eval '(setq nemacs-org-smoke-fixture "$(abspath $(NEMACS_ORG_SMOKE_FIXTURE))")' -l "$(abspath $(NEMACS_ORG_SMOKE_PROBE))" 2>&1 | tee "$(BUILD_DIR)/org-image-smoke-gnu.log"
+	@for k in ORG-LOAD ORG-OUTLINE ORG-EXPORT ORG-AGENDA; do grep -q "^$$k PASS" "$(BUILD_DIR)/org-image-smoke-gnu.log" || exit 1; done
+
 # Task #17 (M2).  Scratch git repo fixture shared by magit-status-smoke and
 # magit-tui-smoke: NUM_COMMITS commits on `main', one unstaged edit, two
 # untracked files (scripts/nemacs-magit-fixture.sh has the full recipe).
@@ -2243,32 +2327,32 @@ nemacs-magit-fixture: scripts/nemacs-magit-fixture.sh
 # base runtime image plus the live Magit bridge so baked magit-runtime
 # replay failures stay separate.  Proof form:
 # scripts/nemacs-magit-status-live-smoke-probe.el.
-magit-status-smoke: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image nemacs-magit-fixture
+magit-status-smoke: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP) nemacs-magit-fixture
 	test -x "$(NELISP_BIN)"
 	@out="$$(./tools/run-with-deadline.sh $(NEMACS_MAGIT_RUNTIME_BAKE_TIMEOUT) --label magit -- env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
-		"$(NELISP_BIN)" exec-runtime-image "$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		$(NEMACS_RUNTIME_EXEC) \
 		"$$(printf '%s\n%s\n%s' '(setq nemacs-magit-probe-repo-root "$(abspath .)")' '(setq nemacs-magit-probe-fixture-dir "$(abspath $(NEMACS_MAGIT_FIXTURE_DIR))")' "$$(cat scripts/nemacs-magit-status-live-smoke-probe.el)")" 2>&1)"; \
 	printf '%s\n' "$$out"; \
 	printf '%s\n' "$$out" | grep -q '^MAGIT-STATUS-BUFFER PASS$$'; \
 	printf '%s\n' "$$out" | grep -q '^MAGIT-GIT-EXEC PASS$$'
 
-magit-stage-workflow-smoke: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image nemacs-magit-fixture
+magit-stage-workflow-smoke: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP) nemacs-magit-fixture
 	test -x "$(NELISP_BIN)"
 	@out="$$(./tools/run-with-deadline.sh $(NEMACS_MAGIT_RUNTIME_BAKE_TIMEOUT) --label magit -- env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
-		"$(NELISP_BIN)" exec-runtime-image "$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		$(NEMACS_RUNTIME_EXEC) \
 		"$$(printf '%s\n%s\n%s' '(setq nemacs-magit-probe-repo-root "$(abspath .)")' '(setq nemacs-magit-probe-fixture-dir "$(abspath $(NEMACS_MAGIT_FIXTURE_DIR))")' "$$(cat scripts/nemacs-magit-stage-workflow-probe.el)")" 2>&1)"; \
 	printf '%s\n' "$$out"; \
 	printf '%s\n' "$$out" | grep -q '^MAGIT-STAGE-WORKFLOW PASS$$'
 
-magit-transient-workflow-smoke: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image nemacs-magit-fixture
+magit-transient-workflow-smoke: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP) nemacs-magit-fixture
 	test -x "$(NELISP_BIN)"
 	@out="$$(./tools/run-with-deadline.sh $(NEMACS_MAGIT_RUNTIME_BAKE_TIMEOUT) --label magit -- env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
-		"$(NELISP_BIN)" exec-runtime-image "$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		$(NEMACS_RUNTIME_EXEC) \
 		"$$(printf '%s\n%s\n%s' '(setq nemacs-magit-probe-repo-root "$(abspath .)")' '(setq nemacs-magit-probe-fixture-dir "$(abspath $(NEMACS_MAGIT_FIXTURE_DIR))")' "$$(cat scripts/nemacs-magit-transient-workflow-probe.el)")" 2>&1)"; \
 	printf '%s\n' "$$out"; \
 	printf '%s\n' "$$out" | grep -q '^MAGIT-TRANSIENT-WORKFLOW PASS$$'
 
-magit-bundle-diagnose: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image
+magit-bundle-diagnose: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	@set +e; \
 	log="$(BUILD_DIR)/nemacs-magit-bundle-diagnose.log"; \
@@ -2279,7 +2363,7 @@ magit-bundle-diagnose: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image
 		NEMACS_MAGIT_REPO_ROOT="$(abspath .)" \
 		NEMACS_MAGIT_BUNDLE_TRACE_FILES=1 \
 		NEMACS_MAGIT_BUNDLE_TRACE_FORMS="$${NEMACS_MAGIT_BUNDLE_TRACE_FORMS:-magit-diff}" \
-		"$(NELISP_BIN)" exec-runtime-image "$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		$(NEMACS_RUNTIME_EXEC) \
 		"$$(printf '%s\n%s\n%s' '(setq nemacs-magit-probe-repo-root "$(abspath .)")' "(setq nemacs-magit-bundle-part-count $$part_count)" "$$(cat scripts/nemacs-magit-bundle-diagnose-probe.el)")" 2>&1; \
 	  printf '%s\n' "$$?" > "$$rcfile" ) | tee "$$log"; \
 	rc="$$(cat "$$rcfile" 2>/dev/null || printf 1)"; \
@@ -2311,7 +2395,7 @@ magit-status-diagnose: bake-magit-runtime-image nemacs-magit-fixture
 	printf 'MAGIT-DIAG-RC %s\n' "$$rc"; \
 	grep -q '^MAGIT-DIAG-SUMMARY PASS$$' "$(NEMACS_MAGIT_DIAG_LOG)"
 
-magit-status-live-diagnose: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image nemacs-magit-fixture
+magit-status-live-diagnose: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP) nemacs-magit-fixture
 	test -x "$(NELISP_BIN)"
 	@set +e; \
 	rcfile="$(NEMACS_MAGIT_LIVE_DIAG_LOG).rc"; \
@@ -2321,7 +2405,7 @@ magit-status-live-diagnose: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image nem
 		NEMACS_MAGIT_FIXTURE_DIR="$(abspath $(NEMACS_MAGIT_FIXTURE_DIR))" \
 		NEMACS_MAGIT_BRIDGE_TRACE=1 \
 		NEMACS_MAGIT_BUNDLE_TRACE_FILES=1 \
-		"$(NELISP_BIN)" exec-runtime-image "$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		$(NEMACS_RUNTIME_EXEC) \
 		"$$(cat scripts/nemacs-magit-status-live-diagnose-probe.el)" 2>&1; \
 	  printf '%s\n' "$$?" > "$$rcfile" ) \
 		| tee "$(NEMACS_MAGIT_LIVE_DIAG_LOG)"; \
@@ -2331,39 +2415,42 @@ magit-status-live-diagnose: $(NEMACS_MAGIT_BRIDGE_BUNDLE) bake-runtime-image nem
 	printf 'MAGIT-LIVE-RC %s\n' "$$rc"; \
 	grep -q '^MAGIT-DIAG-SUMMARY PASS$$' "$(NEMACS_MAGIT_LIVE_DIAG_LOG)"
 
-org-mode-smoke: $(NEMACS_ORG_BRIDGE_BUNDLE) bake-runtime-image
+org-mode-smoke: $(NEMACS_ORG_BRIDGE_BUNDLE) bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	@out="$$(./tools/run-with-deadline.sh $(NEMACS_MAGIT_RUNTIME_BAKE_TIMEOUT) --label magit -- env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
-		"$(NELISP_BIN)" exec-runtime-image "$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
+		$(NEMACS_RUNTIME_EXEC) \
 		"(progn (load \"$(abspath packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el)\" nil t t) (setq nemacs-org-mode-smoke--repo-root \"$(abspath .)\") (load \"$(abspath scripts/nemacs-org-mode-smoke-probe.el)\" nil t t))" 2>&1)"; \
 	printf '%s\n' "$$out"; \
 	printf '%s\n' "$$out" | grep -q '^ORG-MODE-SMOKE PASS$$'
 
-org-workflow-smoke: $(NEMACS_ORG_BRIDGE_BUNDLE) bake-runtime-image
+org-workflow-smoke: $(NEMACS_ORG_BRIDGE_BUNDLE) bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	@set +e; \
 	out="$$(timeout $(NEMACS_MAGIT_RUNTIME_BAKE_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
-		"$(NELISP_BIN)" exec-runtime-image "$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
+		$(NEMACS_RUNTIME_EXEC) \
 		"(progn (load \"$(abspath packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el)\" nil t t) (setq nemacs-org-workflow-probe--repo-root \"$(abspath .)\") (load \"$(abspath scripts/nemacs-org-workflow-probe.el)\" nil t t))" 2>&1)"; \
 	rc="$$?"; \
 	printf '%s\n' "$$out"; \
 	printf 'ORG-WORKFLOW-RC %s\n' "$$rc"; \
 	printf '%s\n' "$$out" | grep -q '^ORG-WORKFLOW PASS$$'
 
-org-bundle-diagnose: $(NEMACS_ORG_BRIDGE_BUNDLE) bake-runtime-image
+org-bundle-diagnose: $(NEMACS_ORG_BRIDGE_BUNDLE) bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	@out="$$(./tools/run-with-deadline.sh $(NEMACS_MAGIT_RUNTIME_BAKE_TIMEOUT) --label magit -- env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_ORG_BUNDLE_TRACE_FILES=1 \
-		"$(NELISP_BIN)" exec-runtime-image "$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		$(NEMACS_RUNTIME_EXEC) \
 		"(progn (load \"$(abspath packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el)\" nil t t) (setq nemacs-org-mode-smoke--repo-root \"$(abspath .)\") (load \"$(abspath scripts/nemacs-org-mode-smoke-probe.el)\" nil t t))" 2>&1)"; \
 	printf '%s\n' "$$out"; \
 	printf '%s\n' "$$out" | grep -q '^ORG-MODE-SMOKE PASS$$'
@@ -2394,10 +2481,10 @@ test-nelisp: build-nelisp-bootstrap
 	      --eval '(if (fboundp (quote nelisp--write-stdout-bytes)) (nelisp--write-stdout-bytes "BOOT=t\n") (princ "BOOT=t\n"))' ;; \
 	esac
 
-test-nelisp-runtime-image: bake-runtime-image
+test-nelisp-runtime-image: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	out=$$(timeout $(NEMACS_RUNTIME_REPLAY_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
-		"$(NELISP_BIN)" exec-runtime-image "$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		$(NEMACS_RUNTIME_EXEC) \
 		'(nelisp--write-stdout-bytes "BOOT=t\n")'); \
 	printf '%s\n' "$$out"; \
 	printf '%s\n' "$$out" | grep -q '^BOOT=t$$'
@@ -2418,111 +2505,133 @@ test-nelisp-vendor-core-runtime-image: bake-vendor-core-runtime-image
 	printf '%s\n' "$$out"; \
 	printf '%s\n' "$$out" | grep -q '^VENDOR-CORE=t$$'
 
-test-nelisp-ert: bake-runtime-image
+test-nelisp-ert: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
 		$(EMACS) $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
 		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \
 		-f ert-run-tests-batch-and-exit
 
-test-nelisp-project-smoke: bake-runtime-image
+test-nelisp-project-smoke: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
 		$(EMACS) --batch -Q $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
 		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \
 		--eval '(ert-run-tests-batch-and-exit "nemacs-bootstrap-nelisp-test/project-callable$$")'
 
-test-nelisp-xref-imenu-smoke: bake-runtime-image
+test-nelisp-xref-imenu-smoke: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
 		$(EMACS) --batch -Q $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
 		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \
 		--eval '(ert-run-tests-batch-and-exit "nemacs-bootstrap-nelisp-test/imenu-xref-callable$$")'
 
-test-nelisp-help-smoke: bake-runtime-image
+test-nelisp-help-smoke: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
 		$(EMACS) --batch -Q $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
 		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \
 		--eval '(ert-run-tests-batch-and-exit "nemacs-bootstrap-nelisp-test/help-callable$$")'
 
-test-nelisp-dired-workflow-smoke: bake-runtime-image
+test-nelisp-dired-workflow-smoke: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
 		$(EMACS) --batch -Q $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
 		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \
 		--eval '(ert-run-tests-batch-and-exit "nemacs-bootstrap-nelisp-test/dired-workflow-callable$$")'
 
-test-nelisp-minibuffer-smoke: bake-runtime-image
+test-nelisp-cvs-dired-smoke: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
+		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
+		$(EMACS) --batch -Q $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
+		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \
+		--eval '(ert-run-tests-batch-and-exit "nemacs-bootstrap-nelisp-test/cvs-directory-dispatch-callable$$")'
+
+test-nelisp-minibuffer-smoke: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
+	test -x "$(NELISP_BIN)"
+	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
+		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
+		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
+		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
 		$(EMACS) --batch -Q $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
 		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \
 		--eval '(ert-run-tests-batch-and-exit "nemacs-bootstrap-nelisp-test/minibuffer-callable$$")'
 
-test-nelisp-vc-workflow-smoke: bake-runtime-image
+test-nelisp-vc-workflow-smoke: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
 		$(EMACS) --batch -Q $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
 		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \
 		--eval '(ert-run-tests-batch-and-exit "nemacs-bootstrap-nelisp-test/vc-workflow-callable$$")'
 
-test-nelisp-shell-smoke: bake-runtime-image
+test-nelisp-shell-smoke: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
 		$(EMACS) --batch -Q $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
 		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \
 		--eval '(ert-run-tests-batch-and-exit "nemacs-bootstrap-nelisp-test/shell-callable$$")'
 
-test-nelisp-eshell-smoke: bake-runtime-image
+test-nelisp-eshell-smoke: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
 		$(EMACS) --batch -Q $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
 		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \
 		--eval '(ert-run-tests-batch-and-exit "nemacs-bootstrap-nelisp-test/eshell-callable$$")'
 
-test-nelisp-compile-smoke: bake-runtime-image
+test-nelisp-compile-smoke: bake-runtime-image $(NEMACS_RUNTIME_DUMP_DEP)
 	test -x "$(NELISP_BIN)"
 	timeout $(NEMACS_NELISP_ERT_TIMEOUT) env NELISP_HOME="$(abspath $(NELISP_ROOT))" \
 		NEMACS_NELISP="$(abspath $(NELISP_BIN))" \
 		NEMACS_NELISP_STACK="$(NELISP_STACK_LIMIT)" \
 		NEMACS_RUNTIME_IMAGE="$(abspath $(NEMACS_RUNTIME_IMAGE))" \
+		NEMACS_RUNTIME_DUMP="$(if $(filter 1,$(NEMACS_RUNTIME_USE_DUMP)),$(abspath $(NEMACS_RUNTIME_DUMP)))" \
 		NEMACS_RUN_NELISP_BOOTSTRAP=1 \
 		$(EMACS) --batch -Q $(NELISP_LOAD_PATH) -L $(NELISP_ROOT)/$(NEMACS_TEST_DIR) -L $(NELISP_ROOT)/docs/nemacs/legacy-root/demo $(NELISP_LOAD_PATH) \
 		-l $(NEMACS_TEST_DIR)/nemacs-bootstrap-nelisp-test.el \

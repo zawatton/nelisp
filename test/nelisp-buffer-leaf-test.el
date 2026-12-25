@@ -33,6 +33,9 @@
     m))
 
 (defvar nbl--dirty 0)
+;; 304b38077: writes that cannot change a prepared FX input bump only the
+;; escape epoch.
+(defvar nbl--escape 0)
 (defvar nbl--current 'ok)
 (defvar nbl--refetch 0)
 (defvar nbl--alloc 0)
@@ -58,13 +61,14 @@
              ((symbol-function 'ptr-write-u64) (lambda (p i v) (puthash (+ p i) v ,m)))
              ((symbol-function 'nl_record_length) (lambda (w) (ash (gethash (- w 6) ,m 0) -8)))
              ((symbol-function 'wf_dirty) (lambda () (cl-incf nbl--dirty)))
+             ((symbol-function 'wf_dirty_escape) (lambda () (cl-incf nbl--escape)))
              ((symbol-function 'alloc-bytes) (lambda (n _a) (cl-incf nbl--alloc 64) (+ 9000 nbl--alloc)))
              ((symbol-function 'nl_alloc_symbol) (lambda (&rest _) 0))
              ((symbol-function 'nl_symview_object)
               (lambda (_) (cl-incf nbl--refetch) nbl--symobj))
              ((symbol-function 'nl_buf_symobj)
               (lambda (_) (cl-incf nbl--refetch) nbl--symobj)))
-     (setq nbl--dirty 0 nbl--refetch 0 nbl--current 'ok)
+     (setq nbl--dirty 0 nbl--escape 0 nbl--refetch 0 nbl--current 'ok)
      (nbl--arm ,m nbl--rec)
      ,@body))
 
@@ -129,7 +133,7 @@
         (let ((r (nbl--run 43 m (list (nbl--fix (car c))))))
           (should (equal r (list 0 (nbl--fix (nth 2 c)))))
           (should (= (gethash (+ 40016 (* 8 11)) m) (if (nth 1 c) (nbl--fix (nth 1 c)) 3)))
-          (should (= nbl--dirty 1))))))
+          (should (= nbl--escape 1)) (should (= nbl--dirty 0))))))
   ;; narrowing 2..7
   (dolist (c '((1 2) (2 2) (6 6) (7 7) (8 7)))
     (let ((m (nbl--model 'narrow-start 2 'narrow-end 7)))
@@ -142,7 +146,7 @@
       (nbl--with m
         (should (equal (nbl--run 43 m (list arg)) (list -3 12345)))
         (should (= (gethash (+ 40016 (* 8 11)) m) (nbl--fix 2)))
-        (should (= nbl--dirty 0)))))
+        (should (= nbl--dirty 0)) (should (= nbl--escape 0)))))
   (let ((m (nbl--model 'pend 2)))
     (nbl--with m
       (should (equal (nbl--run 43 m nil) (list -3 12345))))))
@@ -157,7 +161,7 @@
         (should (= (gethash (+ 40016 (* 8 6)) m) (nbl--fix (nth 2 c))))
         (should (= (gethash (+ 40016 (* 8 7)) m) (nbl--fix (nth 3 c))))
         (should (= (gethash (+ 40016 (* 8 11)) m) (if (nth 5 c) (nbl--fix (nth 5 c)) 3)))
-        (should (= nbl--dirty 1)))))
+        (should (= nbl--escape 1)) (should (= nbl--dirty 0)))))
   ;; a pending point inside stays, one outside is clamped
   (let ((m (nbl--model 'pend 2)))
     (nbl--with m
@@ -177,7 +181,7 @@
     (let ((m (nbl--model 'pend 2)))
       (nbl--with m
         (should (equal (nbl--run 48 m args) (list -3 12345)))
-        (should (= nbl--dirty 0))
+        (should (= nbl--dirty 0)) (should (= nbl--escape 0))
         (should (= (gethash (+ 40016 (* 8 6)) m) 3))
         (should (= (gethash (+ 40016 (* 8 11)) m) (nbl--fix 2))))))
   (let ((m (nbl--model)))

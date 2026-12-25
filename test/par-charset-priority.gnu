@@ -1,0 +1,5 @@
+(arity (1 . many) (wrong-number-of-arguments 0))
+(alias-and-duplicate (iso-8859-1 japanese-jisx0208 ascii unicode) iso-8859-1 iso-8859-1 japanese-jisx0208)
+(promote-again (japanese-jisx0208 iso-8859-1 ascii unicode) japanese-jisx0208 iso-8859-1 japanese-jisx0208)
+(new-charset (par-charset-priority-new iso-8859-1 japanese-jisx0208 ascii) par-charset-priority-new par-charset-priority-new unicode)
+(stable-tail (iso-8859-1 par-charset-priority-new japanese-jisx0208 ascii) iso-8859-1 iso-8859-1 unicode)

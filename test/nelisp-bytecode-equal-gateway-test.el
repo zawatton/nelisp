@@ -27,9 +27,13 @@
   t)
 
 (ert-deftest bce-production-opcode-and-static-name ()
-  (should (equal (cl-remove-if-not (lambda (f) (eq (car-safe f) 'data-blob))
-                                  nelisp-standalone--applyfn-bytecode-helpers)
-                 '((data-blob wf_bytecode_name_equal_bytes "equal" rodata))))
+  ;; 1f433437a added the checker table `wf_bcv_info'; "equal" stays the only
+  ;; static name blob.
+  (let ((blobs (cl-remove-if-not (lambda (f) (eq (car-safe f) 'data-blob))
+                                 nelisp-standalone--applyfn-bytecode-helpers)))
+    (should (equal (mapcar #'cadr blobs) '(wf_bytecode_name_equal_bytes wf_bcv_info)))
+    (should (equal (car blobs)
+                   '(data-blob wf_bytecode_name_equal_bytes "equal" rodata))))
   (should (bce-test-arm-valid
            (bce-test-find (bce-test-function 'wf_bytecode_execute_frame)
                           (lambda (x) (equal (car-safe x) '(= base 154)))))))
@@ -57,18 +61,26 @@
                                (setq sp (- sp 1)) (setq done 4)))))
     (should-error (bce-test-arm-valid arm))))
 
+;; a338f3905 gave `wf_bytecode_call_named' its own (builtin NAME) apply path
+;; instead of delegating to `wf_bytecode_call_named_value'.
 (ert-deftest bce-existing-gateway-mode-result-store-and-roots ()
-  (should (equal (cdddr (bce-test-function 'wf_bytecode_call_named))
-                 '((wf_bytecode_call_named_value env mem sp argc name name_len 0))))
-  (let ((gateway (bce-test-function 'wf_bytecode_call_named_value)))
-    (should (bce-test-find gateway
-              (lambda (x) (equal x '(heap-read-u64 (+ mem (* (+ first (- k 1)) 8)) 0)))))
-    (should (bce-test-find gateway
-              (lambda (x) (equal x '(setq rw (nl_apply_function_w func arglist env 0))))))
-    (should (bce-test-find gateway
-              (lambda (x) (equal x '(if (/= rw 0)
-                                        (seq (ptr-write-u64 (+ mem (* first 8)) 0 rw) 0)
-                                      1))))))
+  (let ((named (bce-test-function 'wf_bytecode_call_named))
+        (gateway (bce-test-function 'wf_bytecode_call_named_value))
+        (store '(if (= rw 0) 1 (seq (ptr-write-u64 mem (* first 8) rw) 0)))
+        (read '(ptr-read-u64 mem (* (+ first (- k 1)) 8))))
+    (dolist (form (list read store
+                        '(setq func (wf_bytecode_w_cons2
+                                     builtin-sym (wf_bytecode_w_cons2 sym 3)))
+                        '(setq rw (nl_apply_function_w func arglist env 0))))
+      (should (bce-test-find named (lambda (x) (equal x form)))))
+    (should-not (bce-test-find named
+                  (lambda (x) (memq (car-safe x)
+                                    '(wf_bytecode_call_named_value
+                                      wf_bytecode_opcode_argv)))))
+    (dolist (form (list read store
+                        '(setq rw (nl_apply_function_w sym arglist env 0))
+                        '(setq rw (nl_apply_function_w func arglist env 0))))
+      (should (bce-test-find gateway (lambda (x) (equal x form))))))
   (should (bce-test-find (bce-test-function 'wf_bytecode_execute_frame)
             (lambda (x) (and (consp x) (eq (car x) 'nl_root_frame))))))
 

@@ -1,0 +1,6 @@
+(([x] (x . [x]) t) ((x . [x]) nil t) (x . [x]))
+(([x] (x . [x]) t) ((x . [x]) nil t) (x . [x]))
+(([x] (x . [x]) t) ((x . [x]) nil t) (x . [x]))
+(([alias] (alias . [alias])) ((alias . [alias])) (alias . [alias]))
+(wrong-number-of-arguments 1)
+(error [signal])

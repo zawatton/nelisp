@@ -293,10 +293,11 @@
     (setq host-results (nreverse host-results)
           vm-results (nreverse vm-results))
     ;; Keep all four calls in one process so the measured 3 native calls and
-    ;; 1 interpreter fallback are real.
+    ;; 1 interpreter fallback are real.  Count from just before them: loading the
+    ;; JIT runs other byte code, which the counter includes.
     (let ((jit-form
            (format
-            "(progn (load %S nil nil t) (fset 'triparity-zerop (make-byte-code %s %s %s %s)) (setq nelisp-bytecode-jit-threshold 2) (let ((fn (symbol-function 'triparity-zerop)) (values (list (triparity-zerop 0) (triparity-zerop 2) (triparity-zerop -1) (triparity-zerop 1)))) (prin1 (list :status \"ok\" :values values :native nelisp-bytecode-jit--native-call-count :fallback nelisp-bytecode-jit--interpreter-fallback-count :bytecode (list (aref fn 0) (append (aref fn 1) nil) (aref fn 2) (aref fn 3))))) )"
+            "(progn (load %S nil nil t) (fset 'triparity-zerop (make-byte-code %s %s %s %s)) (setq nelisp-bytecode-jit-threshold 2) (let* ((fn (symbol-function 'triparity-zerop)) (native nelisp-bytecode-jit--native-call-count) (fallback nelisp-bytecode-jit--interpreter-fallback-count) (values (list (triparity-zerop 0) (triparity-zerop 2) (triparity-zerop -1) (triparity-zerop 1)))) (prin1 (list :status \"ok\" :values values :native (- nelisp-bytecode-jit--native-call-count native) :fallback (- nelisp-bytecode-jit--interpreter-fallback-count fallback) :bytecode (list (aref fn 0) (append (aref fn 1) nil) (aref fn 2) (aref fn 3))))) )"
             (expand-file-name "lisp/nelisp-bytecode-jit.el" root)
             (nelisp-bytecode-corpus--print (aref object 0))
             (nelisp-vendor-bytecode-triparity--code-expression

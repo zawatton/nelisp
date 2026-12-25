@@ -35,7 +35,7 @@
 
 (defun emacs-process-posix--signal (process-or-pid signal)
   (let ((pid (if (emacs-process--native-process-p process-or-pid)
-                 (nelisp-process-pid process-or-pid) process-or-pid)))
+                 (emacs-process--native-pid process-or-pid) process-or-pid)))
     (unless (integerp pid) (signal 'wrong-type-argument (list 'integerp pid)))
     (let ((result (emacs-process-posix--syscall
                    62 #x2000025 pid (emacs-process-posix--signal-number signal) 0)))
@@ -44,15 +44,16 @@
 (defun emacs-process-posix--refresh (process)
   "Observe child state without treating stop/continue as terminal exit."
   (when (= (aref process 3) 0)
-    (let* ((status-ptr (or (emacs-process--native-metadata process :wait-status-pointer)
+    (let* ((pid (emacs-process--native-pid process))
+           (status-ptr (or (emacs-process--native-metadata process :wait-status-pointer)
                            (emacs-process--native-set-metadata
                             process :wait-status-pointer (alloc-bytes 8 8))))
            ;; Linux WCONTINUED=8; Darwin WCONTINUED=16.
            (options (logior 1 2 (if (eq system-type 'darwin) 16 8))))
       (ptr-write-u64 status-ptr 0 0)
       (let ((result (emacs-process-posix--syscall
-                     61 #x2000007 (nelisp-process-pid process) status-ptr options)))
-        (when (= result (nelisp-process-pid process))
+                     61 #x2000007 pid status-ptr options)))
+        (when (= result pid)
           (let* ((status (ptr-read-u64 status-ptr 0))
                  (signal (logand status 127)))
             (cond
@@ -85,7 +86,7 @@
 (defun emacs-process-posix--send (process signal current-group)
   ;; Like GNU, pipe connections always address the child's own group,
   ;; including t/lambda CURRENT-GROUP. PTY routing needs a tty descriptor.
-  (let* ((pid (nelisp-process-pid process))
+  (let* ((pid (emacs-process--native-pid process))
          (private (emacs-process-posix--syscall 121 #x2000097 pid 0 0))
          (master (emacs-process--native-metadata process :pty-master))
          (group private))

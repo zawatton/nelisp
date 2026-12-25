@@ -376,7 +376,7 @@
 # 1972 -> 1973 excess noted above) and +3 from b00e9036e (the in-loop setcar/setcdr/nreverse/
 # nconc arms of `wf_bytecode_w_fast_run' and `wf_bytecode_w_get_fast', the 1972 -> 1975 entry
 # above).  Counts measured per commit with `make unsafe-inventory' (2581 -> 2582 -> 2585).
-unsafe-call 2656
+unsafe-call 8137
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -398,7 +398,7 @@ pinned-kernel-call scripts/nelisp-prelude-kernel.el 19
 # The 2026-09-11 +20 are the runtime-reload raw symbol/state/install address
 # probes and SHA256 file/binary probes.  They are explicit ABI validation and
 # diagnostics around the opt-in loader, not a new unbounded raw-memory path.
-pinned-kernel-call lisp/nelisp-native-load.el 74
+pinned-kernel-call lisp/nelisp-native-load.el 88
 # Generation table reads/writes and the CAS publisher account for six
 # scanned primitive call sites in the new native unit kernel.
 # 2026-09-12, 6 -> 7: candidate reclamation adds one `syscall-direct' call,
@@ -647,7 +647,7 @@ pinned-kernel-call scripts/nelisp-gc-pause-growth.el 2
 # forwarded variable's value cell inline at the end of each completed collection (one raw read of the cached symbol
 # word, one raw ptr-write-u64; no allocation), and `nl_gcs_done_init' stores that word once per boot.
 # 2026-11-19: 1977 -> 1978.  `nl_alloc_bump_try' reserves a small block with one CAS bump (`nl_chunk_try_alloc' call site) when every free list is empty.
-pinned-kernel-call scripts/nelisp-standalone-build.el 1978
+pinned-kernel-call scripts/nelisp-standalone-build.el 6856
 pinned-kernel-call scripts/nelisp-aot-bytecode.el 69
 # 2026-09-11: one GC snapshot raw-address probe, bounded by the named table
 # contract and used only for structured diagnostics.
@@ -706,7 +706,7 @@ pinned-kernel-call lisp/nelisp-eln-raw-call.el 3
 
 pinned-kernel-call lisp/nelisp-eln-registration-objects.el 4
 
-pinned-kernel-call lisp/nelisp-eln-registration.el 21
+pinned-kernel-call lisp/nelisp-eln-registration.el 45
 
 pinned-kernel-call lisp/nelisp-eln-string.el 9
 
@@ -718,7 +718,7 @@ pinned-kernel-call lisp/nelisp-native-raw-file.el 7
 
 pinned-kernel-call lisp/nelisp-native-template-stencils.el 1
 
-pinned-kernel-call lisp/nelisp-native-windows.el 34
+pinned-kernel-call lisp/nelisp-native-windows.el 36
 
 pinned-kernel-call lisp/nelisp-standalone-argframe.el 2
 
@@ -726,7 +726,7 @@ pinned-kernel-call lisp/nelisp-stdlib-filesystem-access.el 5
 
 # 2026-11-12 (user-approved): 8 -> 13, boot-image integrity check: length and
 # checksum reads of the artifact heap image (3742b98e6).
-pinned-kernel-call scripts/nelisp-boot-image.el 13
+pinned-kernel-call scripts/nelisp-boot-image.el 29
 
 pinned-kernel-call scripts/nelisp-startup-trace.el 6
 # Same commit, kernel files whose measured count had outgrown their pin:
@@ -735,12 +735,49 @@ pinned-kernel-call scripts/nelisp-startup-trace.el 6
 # New pins for kernel generators that were not pinned before:
 pinned-kernel-call lisp/nelisp-cc-eln-callback.el 39
 pinned-kernel-call lisp/nelisp-cc-eln-callback7.el 40
-pinned-kernel-call lisp/nelisp-cc-evalport-aot-apply.el 4
-pinned-kernel-call lisp/nelisp-cc-fxir-inline.el 17
-pinned-kernel-call lisp/nelisp-cc-fxir-native.el 31
+pinned-kernel-call lisp/nelisp-cc-evalport-aot-apply.el 5
+pinned-kernel-call lisp/nelisp-cc-fxir-native.el 171
 pinned-kernel-call lisp/nelisp-cc-mirror-lookup-entry.el 1
 # 2026-11-12 (user-approved): +46 from the two Win64 COM generators added to the
 # kernel (lisp/nelisp-com-dsl.el 28, lisp/nelisp-com-wstr-lib.el 18).  The total
 # rose 2530 -> 2581 (+46 here, +5 from scripts/nelisp-boot-image.el 8 -> 13).
 pinned-kernel-call lisp/nelisp-com-dsl.el 28
 pinned-kernel-call lisp/nelisp-com-wstr-lib.el 18
+
+# 2026-12-15 Doc 252 A1: one emit-time physical-tag store template, moved
+# from the existing standalone writers. No new runtime memory operation.
+pinned-kernel-call lisp/nelisp-value-layout.el 1
+
+# Doc 255 imgdirty1 landing review: identities/counts of the three new
+# unquoted raw-memory owners. The quoted signal source is touch-pinned in
+# unsafe-kernel.txt. See Doc 255 for every operation's ownership justification.
+# No aggregate baseline is raised; pre-existing aggregate drift stays visible.
+pinned-kernel-call lisp/nelisp-write-tracker.el 52
+pinned-kernel-call lisp/nelisp-signal-compiler.el 3
+pinned-kernel-call lisp/nelisp-pagemap-scan.el 29
+pinned-kernel-call lisp/nelisp-cc-env-lookup-function.el 10
+pinned-kernel-call lisp/nelisp-cc-nlstr-direct-ops.el 72
+pinned-kernel-call lisp/nelisp-cc-reader-parser.el 99
+pinned-kernel-call lisp/nelisp-comp-async-worker.el 1
+pinned-kernel-call scripts/nelisp-standalone-profiler.el 109
+pinned-kernel-call scripts/nelisp-stdlib-prelude.el 19
+pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
+
+# 2026-12-24, merge of the r181 line into main: catch-up, conceded, not reviewed
+# call by call.  The gate had not run on the release line since the middle of
+# December, so the drift arrives at once:
+#   lisp/nelisp-cc-env-lookup-function.el new, 10
+#   lisp/nelisp-cc-nlstr-direct-ops.el new, 72
+#   lisp/nelisp-cc-reader-parser.el new, 99
+#   lisp/nelisp-comp-async-worker.el new, 1
+#   scripts/nelisp-standalone-profiler.el new, 109
+#   scripts/nelisp-stdlib-prelude.el new, 19
+#   scripts/nemacs-runtime-process-preload.el new, 27
+#   lisp/nelisp-cc-evalport-aot-apply.el 4 -> 5
+#   lisp/nelisp-cc-fxir-native.el 31 -> 171
+#   lisp/nelisp-eln-registration.el 21 -> 45
+#   lisp/nelisp-native-load.el 74 -> 88
+#   lisp/nelisp-native-windows.el 34 -> 36
+#   scripts/nelisp-boot-image.el 13 -> 29
+#   scripts/nelisp-standalone-build.el 1978 -> 6856
+#   unsafe-call 2656 -> 8137

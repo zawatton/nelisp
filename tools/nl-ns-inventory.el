@@ -134,6 +134,32 @@ Read from `pinned-collision KEY' lines, KEY in `nl-ns-finding-key' shape."
           (file-expand-wildcards "scripts/*.el")
           (file-expand-wildcards "packages/*/src/*.el")))
 
+(defun nl-ns-inventory--repin (new pins current-keys)
+  "Re-key stale PINS that name the same kind and subject as a finding in NEW.
+CURRENT-KEYS holds the keys the tree has now.  Return the findings left."
+  (let ((stem (lambda (key) (mapconcat #'identity (take 2 (split-string key "\t")) "\t")))
+        (left nil) (moved nil))
+    (dolist (finding new)
+      (let* ((key (nl-ns-finding-key finding)) (old nil))
+        (maphash (lambda (k _v)
+                   (when (and (not (gethash k current-keys))
+                              (equal (funcall stem k) (funcall stem key)))
+                     (setq old k)))
+                 pins)
+        (if (not old) (push finding left)
+          (remhash old pins) (puthash key t pins)
+          (push (cons old key) moved))))
+    (when moved
+      (with-temp-buffer
+        (insert-file-contents nl-ns-inventory--baseline-file)
+        (dolist (pair moved)
+          (goto-char (point-min))
+          (search-forward (concat "pinned-collision " (car pair) "\n"))
+          (replace-match (concat "pinned-collision " (cdr pair) "\n") t t))
+        (write-region (point-min) (point-max) nl-ns-inventory--baseline-file nil 'quiet)))
+    (princ (format "ns-inventory: re-keyed %d pin(s)\n" (length moved)))
+    (nreverse left)))
+
 (defun nl-ns-inventory-run ()
   "Scan the tree, print the inventory, enforce the baseline."
   (nl-ns-inventory--declare-overrides)
@@ -162,6 +188,11 @@ Read from `pinned-collision KEY' lines, KEY in `nl-ns-finding-key' shape."
           (puthash key t current-keys)
           (unless (gethash key pins) (push finding new-collisions)))))
     (setq new-collisions (nreverse new-collisions))
+    ;; NL_NS_INVENTORY_REPIN=1 replaces the pin lines whose body hash moved.  It only re-keys:
+    ;; a collision on a name with no pin stays a finding, and no count is changed.
+    (when (getenv "NL_NS_INVENTORY_REPIN")
+      (setq new-collisions
+            (nl-ns-inventory--repin new-collisions pins current-keys)))
     ;; Machine-readable tail, printed before the verdict so it survives
     ;; every exit path (contract: tools/ai/README.md).
     (princ (format "GATE-COUNT checked=%d findings=%d\n"

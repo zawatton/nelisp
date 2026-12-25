@@ -3,11 +3,13 @@
 (require 'nelisp-asm-x86_64)
 (require 'nelisp-native-template-stencils)
 (require 'nelisp-bytecode-compiler-input)
-(defun nelisp-native-template-generate (&optional target check)
+(defun nelisp-native-template-generate (&optional target check accept-abi)
   "Generate TARGET fragments; CHECK proves receipts without writing artifacts.
 Regenerate Win64: emacs -Q --batch -L lisp -L src -l this-file
 --target windows-x86_64. Add --check for a bounded host-only development loop.
-Linux generation preserves the historical library and pin byte for byte."
+Linux generation preserves the historical library and pin byte for byte.
+ACCEPT-ABI (--accept-abi) lets it rewrite both after an ABI description
+change, and only when every fragment is still byte-identical."
   (let* ((nelisp-native-load--build-target target)
          (win64 (eq target 'windows-x86_64))
          ;; The generator constructs the ABI without requiring an existing pin.
@@ -213,9 +215,22 @@ Linux generation preserves the historical library and pin byte for byte."
                       (insert-file-contents-literally path) (buffer-string)))
                (library-old (nelisp-native-template--read-library old)))
           (unless (and (equal (secure-hash 'sha256 old) nelisp-native-template-library-sha256)
-                       (equal (plist-get library-old :abi) (plist-get library :abi))
+                       (or accept-abi
+                           (equal (plist-get library-old :abi) (plist-get library :abi)))
                        (equal (plist-get library-old :fragments) (plist-get library :fragments)))
-            (error "SysV stencil non-regression refused"))))
+            (error "SysV stencil non-regression refused"))
+          (when (and accept-abi (not check))
+            (let ((coding-system-for-write 'no-conversion))
+              (write-region snapshot nil path nil 'silent))
+            (with-temp-file (expand-file-name "lisp/nelisp-native-template-pin.el" root)
+              (insert ";;; nelisp-native-template-pin.el --- Generated stencil receipt -*- lexical-binding: t; -*-\n;; SPDX-License-Identifier: GPL-3.0-or-later\n")
+              (dolist (pin `((library-sha256 . ,(secure-hash 'sha256 snapshot))
+                             (library-source-key . ,source-key)
+                             (library-inventory . ,inventory)
+                             (compiler-source-key . ,compiler-key)))
+                (insert (format "(defconst nelisp-native-template-%s %S)\n"
+                                (car pin) (cdr pin))))
+              (insert "(provide 'nelisp-native-template-pin)\n")))))
       (if check
           (progn
             (require 'nelisp-native-template-source-pin)
@@ -251,6 +266,7 @@ Linux generation preserves the historical library and pin byte for byte."
                 (intern (or (pop command-line-args-left) "missing")))))
   (unless (memq target '(nil linux-x86_64 windows-x86_64))
     (error "Unsupported stencil generation target %S" target))
-  (let ((check (equal (car command-line-args-left) "--check")))
-    (when check (pop command-line-args-left))
-    (nelisp-native-template-generate target check)))
+  (let ((check (equal (car command-line-args-left) "--check"))
+        (accept-abi (equal (car command-line-args-left) "--accept-abi")))
+    (when (or check accept-abi) (pop command-line-args-left))
+    (nelisp-native-template-generate target check accept-abi)))

@@ -1,0 +1,6 @@
+(existing 0)
+(redirection 7 "child input" "error")
+(call-process (file-missing "Setting current directory" "No such file or directory" t))
+(process-file (file-missing "Setting current directory" "No such file or directory" t))
+(shell-command-to-string (file-missing "Setting current directory" "No such file or directory" t))
+(not-a-directory (file-error "Setting current directory" "Not a directory" t))

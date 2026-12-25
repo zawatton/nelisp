@@ -530,7 +530,7 @@ recv / accept calls from blocking the whole interpreter."
 
 (defun emacs-network-ffi-server-unix (path &optional backlog)
   "Open + bind + listen on a UNIX domain socket at PATH.
-Removes a stale socket file at PATH first (= unlink, ignore ENOENT).
+Does not remove an existing file at PATH; bind fails as in GNU process.c.
 Returns the server fd on success, or `(:error STRING)' on failure.
 
 BACKLOG defaults to 16.
@@ -547,7 +547,8 @@ hang the interpreter)."
       `(:error ,(format "socket() failed: errno=%d"
                         (emacs-network-ffi--errno))))
      (t
-      (emacs-network-ffi--unlink path) ; ignore errors
+      ;; No unlink here: GNU binds as is (process.c), so a live endpoint is
+      ;; never removed; callers clear a verified stale socket first.
       (let ((rc-bind (emacs-network-ffi--bind-unix fd path)))
         (cond
          ((not (zerop (or rc-bind -1)))

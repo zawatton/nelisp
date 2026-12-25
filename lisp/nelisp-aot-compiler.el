@@ -113,6 +113,7 @@
 (require 'nelisp-elf-write)
 (require 'nelisp-sexp-layout)
 (require 'nelisp-heap-accessors)
+(eval-when-compile (require 'nelisp-value-width))
 ;; `nelisp-cc-runtime' is required where it is used, in
 ;; `nelisp-aot-compiler--module-init-plan', which is the one function in this
 ;; file that calls into it.  As a top-level require it pulled `nelisp-cc',
@@ -335,6 +336,12 @@ ignores this var (= AAPCS64 only).")
   "Nil, or a cons cell whose car collects one record per emitted defun.")
 (defvar nelisp-aot-compiler--stackmap-live-table nil
   "Nil, or an `eq' hash node -> live-slot bitmask for the defun being emitted.")
+(defvar nelisp-aot-compiler--stackmap-word-nodes nil)
+(defvar nelisp-aot-compiler--stackmap-word-slots nil)
+(defvar nelisp-aot-compiler--stackmap-word-values nil)
+(defvar nelisp-aot-compiler--stackmap-private-mask 0
+  "Conservative roots for every word of proven private frame blocks.
+Only named locals use liveness; opaque borrowed scratch contents stay roots.")
 (defvar nelisp-aot-compiler--stackmap-ranges nil
   "Completed
 `(START END LIVE)' byte ranges of the defun being emitted, newest first.")
@@ -740,6 +747,9 @@ file).")
           ;; Four names keep rbx for the function's call-free regions.
           '((wf_bytecode_w_fast_run pc sp raw data mem length go depth)
             (wf_bytecode_execute_frame pc sp done depth)
+            ;; The FX interpreter's indices and frame addresses are live
+            ;; across each instruction. Leave rbx to the ordinary emitter.
+            (m5_fx_run_body pc sp base stk)
             ;; S10 prototype: macroexp AOT rows (scripts/nelisp-aot-bytecode.el), hottest locals first.
             (wf_aot_5 blk fail x1 x2 env)
             (wf_aot_4 blk x5 x4 x3 env)
@@ -1923,16 +1933,19 @@ The defun then runs in the evaluator, which signals it."
 
 (defun nelisp-aot-compiler--lisp-fixnum-range-form (value)
   "Return a raw truth form testing the target's signed 62-bit fixnum range."
-  `(and (nelisp-aot--raw-op >= ,value -2305843009213693952)
-        (nelisp-aot--raw-op <= ,value 2305843009213693951)))
+  `(and (nelisp-aot--raw-op >= ,value ,(nelisp-value-width-constant lp64 :fixnum-min))
+        (nelisp-aot--raw-op <= ,value ,(nelisp-value-width-constant lp64 :fixnum-max))))
 
-(defun nelisp-aot-compiler--lisp-fixnum-result-form (op a b fallback)
+(defun nelisp-aot-compiler--lisp-fixnum-result-form (op a b fallback &optional word)
   "Return a guarded raw OP form, delegating an overflowing result to FALLBACK.
 GNU bytecode.c Bplus/Bdiff check FIXNUM_OVERFLOW_P; Bmult also uses
 ckd_mul.  This IR has no overflow-bit result, so multiplication adapts
 the runtime wf_prod_w's division round trip after its range check.
 That check excludes INT64_MIN before division, and a zero multiplier
-short circuits the division.  A and B are already evaluated fixnums."
+short circuits the division.  A and B are already evaluated fixnums.
+With WORD the in-range result is returned as the immediate word 4N+1
+\(FALLBACK is then a word too), so the consumer need not range check it
+again."
   (let ((result (nelisp-aot-compiler--gensym "lisp-result")))
     `(let ((,result (nelisp-aot--raw-op ,op ,a ,b)))
        (if (and ,(nelisp-aot-compiler--lisp-fixnum-range-form result)
@@ -1941,8 +1954,139 @@ short circuits the division.  A and B are already evaluated fixnums."
                           (nelisp-aot--raw-op =
                            (nelisp-aot--raw-op / ,result ,a) ,b))
                    t))
-           ,result
+           ,(if word
+                `(nelisp-aot--raw-as-word (logior (shl ,result 2) 1))
+              result)
          ,fallback))))
+
+(defvar nelisp-aot-compiler-lisp-word-fixnum-test t
+  "Non-nil: a value word operand of + - < > <= >= = is tested with the mask test.
+Bind to nil to get the three-way tag decode of every operand.")
+
+(defvar nelisp-aot-compiler-lisp-inline-incdec t
+  "Non-nil: lower (1+ X) and (1- X) as (+ X 1) and (- X 1) in Lisp mode.
+Bind to nil to get the per-call function-cell delegation back.")
+
+;; Step D (pending batch build): buffer leaves called through the bridged
+;; `nl_native_buf_leaf' instead of the per-call function-cell dispatch.
+(defvar nelisp-aot-compiler--buffer-leaf-new nil)
+(defvar nelisp-aot-compiler-buffer-leaves nil
+  "Non-nil: lower point, point-min, point-max, bobp, eobp, following-char,
+preceding-char, char-after and goto-char in Lisp mode to the bridged
+`nl_native_buf_leaf'.  Default OFF until the batch build verifies it: the
+extern exists only in a binary built with it, so an artifact compiled with
+this flag is refused (\"unbridgeable\") by an older runtime.")
+
+(defconst nelisp-aot-compiler--buffer-leaves
+  '((point 40 0 0) (point-min 41 0 0) (point-max 42 0 0)
+    (bobp 46 0 0) (eobp 47 0 0)
+    (following-char 52 0 0) (preceding-char 53 0 0)
+    (char-after 50 0 1) (char-before 51 0 1) (goto-char 43 1 1)
+    (bolp 56 0 0) (eolp 57 0 0) (buffer-size 45 0 0))
+  "Buffer leaves lowered by `nelisp-aot-compiler-buffer-leaves'.
+Entries are (NAME LEAF-ID MIN-ARGS MAX-ARGS), the ids of `nl_buf_leaf_run'.
+These are the names GNU's byte compiler inlines: bytecode.c has opcodes for
+point, point-min, point-max, bobp, eobp, bolp, eolp, buffer-size,
+following-char, preceding-char, char-after and goto-char, and byte-opt.el
+rewrites char-before to char-after of 1- point (verified on emacs 31.1), so
+a user redefinition of any of them is ignored by GNU bytecode and by this
+lowering alike.  Not lowered: forward-char and forward-line (opcodes exist,
+no leaf; they move point through the full builtin).
+KNOWN LIMIT: when the leaf declines (marker, float, multibyte text, odd
+record) the fallback is a call of the function cell, as the VM's builtin
+route is (`nl_buf_slow_w' delegates to the prelude defun by name); a
+redefined function is then called, so behaviour depends on the buffer state.
+There is no pristine implementation to call at run time until the prelude
+keeps the original under another name (batch-build item).")
+
+;; Step D, call-free inline read (pending batch build, default off).
+(defvar nelisp-aot-compiler-buffer-leaves-inline nil
+  "Non-nil: lower point, point-min and point-max to a record read.
+The buffer record is fetched per use by the bridged `nl_native_buf_rec'
+(a record pointer is stale after any call, compaction moves objects, so it
+is never held across one) and pend / narrow-start / narrow-end are read in
+place with the leaf's own guards (fixnum or nil, else the generic call).
+Default OFF until the batch build verifies it.  goto-char and char-after
+stay on the bridged leaf: goto-char stores (and bumps the mutation epoch
+through `wf_dirty'), char-after needs the gap-buffer validation.")
+
+(defun nelisp-aot-compiler--buffer-leaf-inline-rewrite (sexp)
+  "Return SEXP, a no-argument point/point-min/point-max, as an inline read, or nil."
+  (when (and (memq (car sexp) '(point point-min point-max)) (null (cdr sexp)))
+    (let* ((name (car sexp))
+           (r (nelisp-aot-compiler--gensym "buf-rec"))
+           (w (nelisp-aot-compiler--gensym "buf-word"))
+           (x (nelisp-aot-compiler--gensym "buf-x"))
+           (y (nelisp-aot-compiler--gensym "buf-y"))
+           (generic `(nelisp-aot--generic-call ,name))
+           (rd (lambda (off) `(nelisp-aot--word-bits (ptr-read-u64 ,r ,off))))
+           (fix (lambda (v) `(nelisp-aot--raw-op = (nelisp-aot--raw-op logand ,v 3) 1)))
+           ;; X is the slot (pend / narrow-start / narrow-end); Y the word
+           ;; added to when X is nil: (offset-of-Y . delta) as in the leaf.
+           (spec (pcase name
+                   ('point '(104 112 4 nil))
+                   ('point-min '(64 nil 0 5))
+                   (_ '(72 120 4 nil))))
+           (off (nth 0 spec)) (yoff (nth 1 spec)) (delta (nth 2 spec)) (nilval (nth 3 spec))
+           (nil-arm (if yoff
+                        `(let ((,y ,(funcall rd yoff)))
+                           (if ,(funcall fix y)
+                               (nelisp-aot--raw-op + ,y ,delta)
+                             0))
+                      nilval)))
+      `(let ((,r (nelisp-aot--rec-extern)))
+         (let ((,w (if (nelisp-aot--raw-op /= ,r 0)
+                       (let ((,x ,(funcall rd off)))
+                         (if (nelisp-aot--raw-op = ,x 3)
+                             ,nil-arm
+                           (if ,(funcall fix x) ,x 0)))
+                     0)))
+           (if (nelisp-aot--raw-op /= ,w 0)
+               (nelisp-aot--raw-as-word ,w)
+             ,generic))))))
+
+(defun nelisp-aot-compiler--buffer-leaf-rewrite (sexp)
+  "Return SEXP, a buffer leaf call, as guarded source, or nil.
+Every guard runs before the extern (which itself declines without effect
+on a marker, float, out-of-range goto-char, multibyte text or an odd
+record, answering 0, never a value word), and the fallback is the
+generic call on the already evaluated argument, so the argument is
+evaluated once and the effect happens once."
+  (let* ((entry (assq (car sexp) nelisp-aot-compiler--buffer-leaves))
+         (args (cdr sexp))
+         (argc (length args)))
+    (when (and entry (<= (nth 2 entry) argc) (<= argc (nth 3 entry)))
+      (let* ((name (car entry)) (id (nth 1 entry))
+             (w (nelisp-aot-compiler--gensym "buf-leaf"))
+             (ta (nelisp-aot-compiler--gensym "buf-leaf-arg"))
+             (generic `(nelisp-aot--generic-call ,name ,@(and args (list ta))))
+             (run (lambda (argword)
+                    `(let ((,w (nelisp-aot--leaf-extern ,id ,argc ,argword)))
+                       (if (nelisp-aot--raw-op /= ,w 0)
+                           (nelisp-aot--raw-as-word ,w)
+                         ,generic)))))
+        (if (null args)
+            (funcall run 3)
+          `(let ((,ta (nelisp-aot--as-word ,(car args))))
+             (if ,(nelisp-aot-compiler--lisp-word-fixnum-form ta)
+                 ,(funcall run `(nelisp-aot--word-bits ,ta))
+               ,generic)))))))
+
+(defun nelisp-aot-compiler--lisp-imm-fixnum-p (node)
+  "Non-nil when NODE is a constant raw integer inside the 62-bit fixnum range."
+  (and (eq (nelisp-aot-compiler--ir-kind node) 'imm)
+       (integerp (nelisp-aot-compiler--ir-get node :value))
+       (<= (nelisp-value-width-constant lp64 :fixnum-min)
+           (nelisp-aot-compiler--ir-get node :value)
+           (nelisp-value-width-constant lp64 :fixnum-max))))
+
+(defun nelisp-aot-compiler--lisp-word-fixnum-form (var)
+  "Return a raw truth form: the word in VAR is an immediate fixnum (4N+1).
+GNU's FIXNUMP on a tagged word is one mask and compare (lisp.h
+`FIXNUMP'; the fxir-native templates use the same test).  A word that
+is a slot, nil or t fails it and takes the generic function, which
+answers a boxed fixnum, a float, a marker and a wrong type as GNU does."
+  `(= (logand (nelisp-aot--word-bits ,var) 3) 1))
 
 (defun nelisp-aot-compiler--lisp-numeric-op (op a b env fenv defuns)
   "Return Lisp OP on parsed A and B with type and fixnum overflow guards.
@@ -1950,46 +2094,87 @@ GNU's structure (bytecode.c:1331 Bplus, 1278 Blss): when both operands
 are fixnums the machine operation runs, otherwise the runtime's own
 function does -- for a float, a marker, or a wrong type, which it
 signals.  A division takes the fast path only for a nonzero divisor, so
-the generic function answers the zero divisor as GNU does."
+the generic function answers the zero divisor as GNU does.
+An operand the compiler knows is a value word is first tested with the
+immediate-fixnum mask test and read with one arithmetic shift; a word
+that passes is in range already, so it needs no range guard.  A word
+that fails (a boxed fixnum slot, a float, nil...) goes on to the full
+tag decode, so a fixnum held in a slot keeps its fast path."
   (let* ((ta (nelisp-aot-compiler--gensym "lisp-num"))
          (tb (nelisp-aot-compiler--gensym "lisp-num"))
+         ;; The raw value of a word operand: one arithmetic shift.
+         (ra `(sar (nelisp-aot--word-bits ,ta) 2))
+         (rb `(sar (nelisp-aot--word-bits ,tb) 2))
+         ;; The mask test covers + - and the comparisons.
+         (cheap (and nelisp-aot-compiler-lisp-word-fixnum-test
+                     (memq op '(+ - < > <= >= =))))
+         (word-a (and cheap (eq (nelisp-aot-compiler--lisp-repr a) 'word)))
+         (word-b (and cheap (eq (nelisp-aot-compiler--lisp-repr b) 'word)))
+         (arith (memq op '(+ - * / mod)))
          ;; A's value may be the dispatcher's OUT slot, which evaluating B
          ;; can overwrite before the operation reads A.
          (a-form (if (memq (nelisp-aot-compiler--ir-kind b) '(imm ref))
                      `(nelisp-aot--parsed-ir ,a)
                    `(nelisp-aot--user-init (nelisp-aot--parsed-ir ,a))))
-         (guards (delq nil
-                       (list
-                        (unless (eq (nelisp-aot-compiler--lisp-repr a) 'raw-i64)
-                          `(nelisp-aot--fixnump ,ta))
-                        (unless (eq (nelisp-aot-compiler--lisp-repr b) 'raw-i64)
-                          `(nelisp-aot--fixnump ,tb))
-                        (when (memq op '(+ - * / mod))
-                          (nelisp-aot-compiler--lisp-fixnum-range-form ta))
-                        (when (memq op '(+ - * / mod))
-                          (nelisp-aot-compiler--lisp-fixnum-range-form tb))
-                        (when (memq op '(/ mod))
-                          `(nelisp-aot--raw-op /= ,tb 0))))))
+         (generic `(nelisp-aot--generic-call ,op ,ta ,tb))
+         (build
+          (lambda (wa wb)
+            ;; Return (GUARD . FAST) for operands read as words (WA, WB)
+            ;; or by the full tag decode.
+            (let* ((guards
+                    (delq nil
+                          (list
+                           (cond (wa (nelisp-aot-compiler--lisp-word-fixnum-form ta))
+                                 ((not (eq (nelisp-aot-compiler--lisp-repr a) 'raw-i64))
+                                  `(nelisp-aot--fixnump ,ta)))
+                           (cond (wb (nelisp-aot-compiler--lisp-word-fixnum-form tb))
+                                 ((not (eq (nelisp-aot-compiler--lisp-repr b) 'raw-i64))
+                                  `(nelisp-aot--fixnump ,tb)))
+                           (when (and arith (not wa)
+                                      (not (nelisp-aot-compiler--lisp-imm-fixnum-p a)))
+                             (nelisp-aot-compiler--lisp-fixnum-range-form ta))
+                           (when (and arith (not wb)
+                                      (not (nelisp-aot-compiler--lisp-imm-fixnum-p b)))
+                             (nelisp-aot-compiler--lisp-fixnum-range-form tb))
+                           (when (memq op '(/ mod))
+                             `(nelisp-aot--raw-op /= ,(if wb rb tb) 0)))))
+                   (fast-a (if wa ra ta))
+                   (fast-b (if wb rb tb))
+                   (fast
+                    (cond
+                     ((memq op '(+ - * /))
+                      (if (or wa wb)
+                          (nelisp-aot-compiler--lisp-fixnum-result-form
+                           op fast-a fast-b `(nelisp-aot--as-word ,generic) t)
+                        (nelisp-aot-compiler--lisp-fixnum-result-form
+                         op fast-a fast-b generic)))
+                     ((eq op 'mod)
+                      ;; GNU `mod' is floored (data.c Fmod): the machine
+                      ;; remainder takes the divisor's sign when it differs.
+                      (let ((r (nelisp-aot-compiler--gensym "lisp-mod")))
+                        `(let ((,r (nelisp-aot--raw-op mod ,fast-a ,fast-b)))
+                           (if (and (nelisp-aot--raw-op /= ,r 0)
+                                    (nelisp-aot--raw-op
+                                     < (nelisp-aot--raw-op logxor ,r ,fast-b) 0))
+                               (nelisp-aot--raw-op + ,r ,fast-b)
+                             ,r))))
+                     ((and wa wb (memq op nelisp-aot-compiler--cmp-ops))
+                      ;; 4N+1 words order as N does: compare the tagged words.
+                      `(nelisp-aot--raw-op ,op (nelisp-aot--word-bits ,ta)
+                                           (nelisp-aot--word-bits ,tb)))
+                     (t `(nelisp-aot--raw-op ,op ,fast-a ,fast-b)))))
+              (cons (if (cdr guards) `(and ,@guards) (car guards)) fast))))
+         (full (funcall build nil nil))
+         (cheap-arm (and (or word-a word-b) (funcall build word-a word-b)))
+         (body (if cheap-arm
+                   `(if ,(car cheap-arm)
+                        ,(cdr cheap-arm)
+                      (if ,(car full) ,(cdr full) ,generic))
+                 `(if ,(car full) ,(cdr full) ,generic))))
     (nelisp-aot-compiler--parse-value
      `(let ((,ta ,a-form))
         (let ((,tb (nelisp-aot--parsed-ir ,b)))
-          (if ,(if (cdr guards) `(and ,@guards) (car guards))
-              ,(cond
-                ((memq op '(+ - * /))
-                 (nelisp-aot-compiler--lisp-fixnum-result-form
-                  op ta tb `(nelisp-aot--generic-call ,op ,ta ,tb)))
-                ((eq op 'mod)
-                   ;; GNU `mod' is floored (data.c Fmod): the machine
-                   ;; remainder takes the divisor's sign when it differs.
-                   (let ((r (nelisp-aot-compiler--gensym "lisp-mod")))
-                     `(let ((,r (nelisp-aot--raw-op mod ,ta ,tb)))
-                        (if (and (nelisp-aot--raw-op /= ,r 0)
-                                 (nelisp-aot--raw-op
-                                  < (nelisp-aot--raw-op logxor ,r ,tb) 0))
-                            (nelisp-aot--raw-op + ,r ,tb)
-                          ,r))))
-                (t `(nelisp-aot--raw-op ,op ,ta ,tb)))
-            (nelisp-aot--generic-call ,op ,ta ,tb))))
+          ,body))
      env fenv defuns)))
 
 (defun nelisp-aot-compiler--lisp-raw-op (op a b)
@@ -2166,8 +2351,13 @@ user `let' binding keeps its value as a GNU Lisp_Object does."
        :repr 'word)))))
 
 ;; Doc 229 S4.5: use the evaluator's existing rooted non-local-exit stash.
-;; standalone-build's arena header is KIND@16, TAG@24, VALUE@56.  KIND is
-;; 1 for signals and 2 for throws.  No new provider or scratch ABI is needed.
+;; standalone-build's arena header holds KIND@16 (1 for signals, 2 for
+;; throws).  The pending exit's TAG and VALUE are two WORDs in the BSS link
+;; symbol `nl_exit_values' (+0, +8), which the collector marks; since the
+;; signal-stash flip (6fa5b5116) they are no longer 32-byte views at
+;; arena+24/+56.  No runtime export is added: the symbol's address is the
+;; driver BSS base (the address of `nl_arena_base') plus the link table's
+;; offset, as `nelisp-native-load--exit-values-addr' computes it.
 (defun nelisp-aot-compiler--lisp-exit-arena ()
   (nelisp-aot-compiler--make-ir 'ptr-read-u64
         ;; Use the loader's existing shared-data getter convention, as
@@ -2175,6 +2365,18 @@ user `let' binding keeps its value as a GNU Lisp_Object does."
         :ptr (nelisp-aot-compiler--make-ir 'extern-call :name 'nl_arena_base
               :ret-class 'gp :args nil :varargs-p nil :f64-count 0)
         :offset (nelisp-aot-compiler--make-ir 'imm :value 0)))
+
+(defconst nelisp-aot-compiler--exit-values-offset 4783184
+  "Offset of `nl_exit_values' from the address of `nl_arena_base'.
+Must equal `nelisp-native-load--exit-values-offset' (a test asserts it).")
+
+(defun nelisp-aot-compiler--lisp-exit-values-addr ()
+  "IR for the address of the runtime's `nl_exit_values' WORD pair."
+  (nelisp-aot-compiler--make-ir 'arith :op '+
+        :a (nelisp-aot-compiler--make-ir 'extern-call :name 'nl_arena_base
+            :ret-class 'gp :args nil :varargs-p nil :f64-count 0)
+        :b (nelisp-aot-compiler--make-ir
+            'imm :value nelisp-aot-compiler--exit-values-offset)))
 
 (defun nelisp-aot-compiler--lisp-exit-field (offset)
   (nelisp-aot-compiler--make-ir 'ptr-read-u64
@@ -2307,21 +2509,30 @@ still runs.  Calls in handlers target the outer pad, never their own pad."
                    (let* ((pad-sp (nelisp-aot-compiler--lisp-exit-ref "lisp-handler-sp" 'raw-i64))
                           (pad-label (nelisp-aot-compiler--ir-get node :label))
                           (error-ref (nelisp-aot-compiler--ir-get node :error-ref))
-                          (capture-raw (nelisp-aot-compiler--make-ir
-                                    'extern-call :name 'nelisp_cons_construct :ret-class 'gp
-                                    :args (list
-                                           (nelisp-aot-compiler--make-ir
-                                            'arith :op '+ :a (nelisp-aot-compiler--lisp-exit-arena)
-                                            :b (nelisp-aot-compiler--make-ir 'imm :value 24))
-                                           (nelisp-aot-compiler--make-ir
-                                            'arith :op '+ :a (nelisp-aot-compiler--lisp-exit-arena)
-                                            :b (nelisp-aot-compiler--make-ir 'imm :value 56))
-                                           error-ref)))
-                          (capture (nelisp-aot-compiler--parse-value
-                                    `(extern-call nelisp_cons_construct
-                                                  ,@(mapcar (lambda (arg) `(nelisp-aot--parsed-ir ,arg))
-                                                            (nelisp-aot-compiler--ir-get capture-raw :args)))
-                                    env fenv defuns))
+                          (capture
+                           (let ((tg (nelisp-aot-compiler--gensym "lisp-exit-tag"))
+                                 (vl (nelisp-aot-compiler--gensym "lisp-exit-val"))
+                                 (tw (nelisp-aot-compiler--gensym "lisp-exit-tw"))
+                                 (vw (nelisp-aot-compiler--gensym "lisp-exit-vw")))
+                             (nelisp-aot-compiler--parse-value
+                              `(let ((,tg (alloc-bytes 32 8))
+                                     (,vl (alloc-bytes 32 8))
+                                     (,tw (ptr-read-u64
+                                           (nelisp-aot--parsed-ir
+                                            ,(nelisp-aot-compiler--lisp-exit-values-addr))
+                                           0))
+                                     (,vw (ptr-read-u64
+                                           (nelisp-aot--parsed-ir
+                                            ,(nelisp-aot-compiler--lisp-exit-values-addr))
+                                           8)))
+                                 (seq (extern-call nl_sexp_clone_into
+                                                   (if (= ,tw 0) 3 ,tw) ,tg)
+                                      (extern-call nl_sexp_clone_into
+                                                   (if (= ,vw 0) 3 ,vw) ,vl)
+                                      (extern-call nelisp_cons_construct
+                                                   ,tg ,vl
+                                                   (nelisp-aot--parsed-ir ,error-ref))))
+                              env fenv defuns)))
                           (cases (jump saved target)))
                      (dolist (clause (reverse (nelisp-aot-compiler--ir-get node :clauses)))
                        (setq cases (nelisp-aot-compiler--make-ir
@@ -2390,41 +2601,16 @@ still runs.  Calls in handlers target the outer pad, never their own pad."
                      :body (nelisp-aot-compiler--make-ir 'imm :value 0 :repr repr))
               :repr repr))))))))
 
-(defun nelisp-aot-compiler--lisp-exit-restore-signal (error-ref env fenv defuns)
-  "Restore M6's borrowed signal descriptor from rooted ERROR-REF.
-Condition matching runs after clearing KIND, and can allocate.  Re-read
-both words from the owned descriptor before making the stash live again;
-no allocation occurs between this snapshot and reinstating KIND."
-  (let ((nelisp-aot-compiler--runtime-entry-params nil)
-        (word (nelisp-aot-compiler--gensym "lisp-exit-word"))
-        (dst (nelisp-aot-compiler--gensym "lisp-exit-dst")))
-    (cl-labels
-        ((snapshot (field offset)
-           `(let ((,word (ptr-read-u64
-                         (ptr-read-u64 (nelisp-aot--parsed-ir ,error-ref) 8)
-                         ,field))
-                  (,dst (+ (nelisp-aot--parsed-ir
-                            ,(nelisp-aot-compiler--lisp-exit-arena)) ,offset)))
-              (seq (ptr-write-u64 ,dst 0 0)
-                   (ptr-write-u64 ,dst 8 0)
-                   (ptr-write-u64 ,dst 16 0)
-                   (ptr-write-u64 ,dst 24 0)
-                   (if (= (logand ,word 3) 1)
-                       (seq (ptr-write-u64 ,dst 0 ,nelisp-sexp--tag-int)
-                            (ptr-write-u64 ,dst 8 (sar ,word 2)))
-                     (if (= ,word 3) 0
-                       (if (= ,word 7)
-                           (ptr-write-u64 ,dst 0 ,nelisp-sexp--tag-t)
-                         (seq
-                          (ptr-write-u64 ,dst 0 (ptr-read-u64 ,word 0))
-                          (ptr-write-u64 ,dst 8 (ptr-read-u64 ,word 8))
-                          (ptr-write-u64 ,dst 16 (ptr-read-u64 ,word 16))
-                          (ptr-write-u64 ,dst 24 (ptr-read-u64 ,word 24))))))))))
-      (nelisp-aot-compiler--parse-value
-       `(seq ,(snapshot 0 24) ,(snapshot 8 56)
-             (ptr-write-u64 (nelisp-aot--parsed-ir
-                            ,(nelisp-aot-compiler--lisp-exit-arena)) 16 1))
-       env fenv defuns))))
+(defun nelisp-aot-compiler--lisp-exit-restore-signal (_error-ref env fenv defuns)
+  "Make a declined signal live again for an outer pad.
+Condition matching runs after clearing KIND and can allocate, but the
+pending exit's WORDs stay in `nl_exit_values' (marked by the collector, and
+only a new exit overwrites them), so reinstating KIND is all that is left."
+  (let ((nelisp-aot-compiler--runtime-entry-params nil))
+    (nelisp-aot-compiler--parse-value
+     `(ptr-write-u64 (nelisp-aot--parsed-ir
+                      ,(nelisp-aot-compiler--lisp-exit-arena)) 16 1)
+     env fenv defuns)))
 
 (defun nelisp-aot-compiler--lisp-exit-declined (node saved target error-ref env fenv defuns)
   "Restore a declined signal before NODE's outer-pad jump."
@@ -4516,6 +4702,9 @@ macros do not leak into the host Emacs session."
 
 (defvar nelisp-aot-compiler--current-defun-name nil
   "Source function whose body is being parsed, for variable diagnostics.")
+
+(defvar nelisp-aot-compiler--current-defun-body nil
+  "Whole body of the function being parsed (for whole-function scans).")
 
 (defun nelisp-aot-compiler--top-level-defun-names (sexp)
   "Return top-level defun names in SEXP."
@@ -11532,6 +11721,300 @@ for direct calls."
         (plist-get signature :fixed-count)
         (plist-get signature :arity))))
 
+;;; Fixnum loops (aot-regs, step C) -------------------------------------
+;;
+;; A `while' whose test and body are pure fixnum code over plain frame
+;; variables is rewritten, in Lisp mode, into
+;;
+;;   (let ((go 1))
+;;     (while (= go 1)
+;;       (if GUARD                        ; every variable is a fixnum
+;;           (let ((RV (untag V)) ... (b BUDGET))
+;;             (nelisp-aot--fxwhile ...)  ; raw loop, call free (CG3 registers)
+;;             (setq V (as-word RV)) ...  ; carried variables back to words
+;;             (if (= b 0) POLL))
+;;         nil)
+;;       (if TEST (seq BODY... nil) (setq go 0))))   ; ONE generic iteration
+;;
+;; The fast loop commits an iteration only when every result is in fixnum
+;; range, so on overflow or an exhausted budget the registers hold the
+;; state at the start of the iteration and the generic copy re-runs it with
+;; the exact GNU semantics (bignums, errors).  The region has no call, no
+;; allocation and no safepoint: raw words are never seen by the collector.
+
+(defvar nelisp-aot-compiler-fixnum-loops nil
+  "Non-nil enables the fixnum-loop rewrite of Lisp-mode `while' (aot-regs).")
+
+(defvar nelisp-aot-compiler-fixnum-loop-quit-poll t
+  "Non-nil makes the fast-loop poll service `quit-flag' (else a plain call).")
+
+(defvar nelisp-aot-compiler-fixnum-loop-budget 65536
+  "Iterations a fast fixnum loop runs before the interrupt poll.")
+
+(defvar nelisp-aot-compiler--fxloop-off nil
+  "Non-nil while parsing the rewrite's own output (recursion guard).")
+(defvar nelisp-aot-compiler--fxloop-new nil)
+(defvar nelisp-aot-compiler--fxloop-mutation nil
+  "Test hook: one of old-temps per-setq-commit drop-guard drop-check no-poll,
+else nil.
+Each deliberately breaks the rewrite so a test can prove it detects the defect.")
+(defvar nelisp-aot-compiler--while-id-stem nil)
+(defvar nelisp-aot-compiler--fxloop-log nil
+  "List of (DEFUN-NAME KIND DETAIL), KIND applied, declined or allocator.")
+(defconst nelisp-aot-compiler--fxloop-leaf-cap 4
+  "Leaves per expression: 4 values of 62 bits cannot wrap a 64-bit word.")
+
+(defun nelisp-aot-compiler--fxloop-fixnum-literal-p (x)
+  (and (integerp x)
+       (<= (nelisp-value-width-constant lp64 :fixnum-min) x
+           (nelisp-value-width-constant lp64 :fixnum-max))))
+
+(defun nelisp-aot-compiler--fxloop-var-ok (var fenv)
+  "Non-nil when VAR is a plain GP frame variable of the enclosing function."
+  (let ((cell (assq var fenv)))
+    (and cell (symbolp var) var (not (eq var t))
+         (not (nelisp-aot-compiler--special-var-p var))
+         (not (string-prefix-p "nelisp-aot--" (symbol-name var)))
+         (integerp (plist-get (cdr cell) :slot))
+         (eq (or (plist-get (cdr cell) :class) 'gp) 'gp)
+         (memq (plist-get (cdr cell) :repr) '(word raw-i64 sexp-ptr)))))
+
+(defun nelisp-aot-compiler--fxloop-expr (e fenv vars map)
+  "Return (SEXP . LEAVES) for fixnum expression E or signal `fxloop-decline'.
+VARS is a cons cell whose car collects the variables read; MAP renames
+a variable to its latest raw temporary.  Positive whitelist only."
+  (cl-flet ((bad (why) (throw 'fxloop-decline why))
+            (leaf (v) (cons v 1)))
+    (cond
+     ((integerp e)
+      (unless (nelisp-aot-compiler--fxloop-fixnum-literal-p e) (bad 'literal-range))
+      (leaf e))
+     ((and e (symbolp e))
+      (unless (nelisp-aot-compiler--fxloop-var-ok e fenv) (bad (list 'variable e)))
+      (cl-pushnew e (car vars))
+      (leaf (or (cdr (assq e map)) (bad 'internal-map))))
+     ((and (consp e) (memq (car e) '(+ -)) (= (length e) 3))
+      (let ((a (nelisp-aot-compiler--fxloop-expr (nth 1 e) fenv vars map))
+            (b (nelisp-aot-compiler--fxloop-expr (nth 2 e) fenv vars map)))
+        (cons `(nelisp-aot--raw-op ,(car e) ,(car a) ,(car b)) (+ (cdr a) (cdr b)))))
+     ((and (consp e) (eq (car e) '-) (= (length e) 2))
+      (let ((a (nelisp-aot-compiler--fxloop-expr (nth 1 e) fenv vars map)))
+        (cons `(nelisp-aot--raw-op - 0 ,(car a)) (cdr a))))
+     ((and (consp e) (memq (car e) '(1+ 1-)) (= (length e) 2))
+      (let ((a (nelisp-aot-compiler--fxloop-expr (nth 1 e) fenv vars map)))
+        (cons `(nelisp-aot--raw-op ,(if (eq (car e) '1+) '+ '-) ,(car a) 1)
+              (1+ (cdr a)))))
+     (t (bad (list 'form (if (consp e) (car e) e)))))))
+
+(defun nelisp-aot-compiler--fxloop-capped (e fenv vars map)
+  (let ((r (nelisp-aot-compiler--fxloop-expr e fenv vars map)))
+    (when (> (cdr r) nelisp-aot-compiler--fxloop-leaf-cap)
+      (throw 'fxloop-decline 'leaf-cap))
+    r))
+
+(defun nelisp-aot-compiler--fxloop-test (e fenv vars map)
+  "Return the raw boolean sexp for test E over the raw cells in MAP."
+  (cond
+   ((eq e t) '(nelisp-aot--raw-op = 0 0))
+   ((and (consp e) (memq (car e) nelisp-aot-compiler--cmp-ops) (= (length e) 3))
+    `(nelisp-aot--raw-op ,(car e)
+                         ,(car (nelisp-aot-compiler--fxloop-capped (nth 1 e) fenv vars map))
+                         ,(car (nelisp-aot-compiler--fxloop-capped (nth 2 e) fenv vars map))))
+   ((and (consp e) (memq (car e) '(and or)) (cdr e))
+    (let ((parts (mapcar (lambda (x) (nelisp-aot-compiler--fxloop-test x fenv vars map))
+                         (cdr e))))
+      (if (cdr parts) (cons (car e) parts) (car parts))))
+   ((and (consp e) (memq (car e) '(not null)) (= (length e) 2))
+    (let ((x (nth 1 e)))
+      (cond
+       ((and (consp x) (assq (car x) '((< . >=) (> . <=) (<= . >) (>= . <) (= . /=) (/= . =)))
+             (= (length x) 3))
+        (nelisp-aot-compiler--fxloop-test
+         (list (cdr (assq (car x) '((< . >=) (> . <=) (<= . >) (>= . <) (= . /=) (/= . =))))
+               (nth 1 x) (nth 2 x))
+         fenv vars map))
+       (t (throw 'fxloop-decline 'not-form)))))
+   (t (throw 'fxloop-decline (list 'test (if (consp e) (car e) e))))))
+
+(defun nelisp-aot-compiler--fxloop-closure-mentions (body names)
+  "Return the first of NAMES that occurs inside a closure form of BODY, or nil.
+A closure form is a `lambda', `function' of a lambda, or any head whose name
+contains \"closure\"."
+  (let ((found nil))
+    (cl-labels
+        ((mentions (x)
+           (cond ((and x (symbolp x) (memq x names)) (setq found x))
+                 ((consp x)
+                  (let ((p x))
+                    (while (and (consp p) (not found))
+                      (mentions (car p))
+                      (setq p (cdr p)))
+                    (when (and p (not found)) (mentions p))))))
+         (walk (x)
+           (when (and (consp x) (not found))
+             (if (or (eq (car x) 'lambda)
+                     (and (symbolp (car x))
+                          (string-match-p "closure" (symbol-name (car x)))))
+                 (mentions x)
+               (let ((p x))
+                 (while (and (consp p) (not found))
+                   (walk (car p))
+                   (setq p (cdr p))))))))
+      (walk body))
+    found))
+
+(defun nelisp-aot-compiler--fxloop-rewrite (sexp fenv)
+  "Return the fast-loop rewrite of while SEXP, or nil (reason logged)."
+  (let* ((test (nth 1 sexp))
+         (forms (cddr sexp))
+         (why
+          (catch 'fxloop-decline
+            (let* ((vars (list nil))
+                   (pairs nil))
+              ;; Positive whitelist: every body form is a setq of variable/expr pairs.
+              (dolist (f forms)
+                (unless (and (consp f) (eq (car f) 'setq) (cdr f)
+                             (cl-evenp (length (cdr f))))
+                  (throw 'fxloop-decline (list 'body-form (if (consp f) (car f) f))))
+                (let ((p (cdr f)))
+                  (while p
+                    (unless (nelisp-aot-compiler--fxloop-var-ok (car p) fenv)
+                      (throw 'fxloop-decline (list 'setq-target (car p))))
+                    (push (cons (car p) (cadr p)) pairs)
+                    (setq p (cddr p)))))
+              (setq pairs (nreverse pairs))
+              ;; First pass over names only: collect variables to allocate raw cells.
+              (let* ((names nil))
+                (cl-labels ((scan (x)
+                              (cond ((integerp x) nil)
+                                    ((and x (symbolp x)) (cl-pushnew x names))
+                                    ((consp x) (mapc #'scan (cdr x))))))
+                  (scan test)
+                  (dolist (p pairs) (cl-pushnew (car p) names) (scan (cdr p))))
+                (setq names (nreverse names))
+                (dolist (n names)
+                  (unless (or (eq n t) (nelisp-aot-compiler--fxloop-var-ok n fenv))
+                    (throw 'fxloop-decline (list 'variable n))))
+                (setq names (delq t names))
+                ;; A variable a closure can see may be read or written by it
+                ;; at any time; the raw copy would hide that.  Conservative:
+                ;; decline when any lambda in the function mentions it.
+                (let ((hit (nelisp-aot-compiler--fxloop-closure-mentions
+                            nelisp-aot-compiler--current-defun-body names)))
+                  (when (and hit (not (eq nelisp-aot-compiler--fxloop-mutation
+                                          'ignore-closures)))
+                    (throw 'fxloop-decline (list 'captured-by-lambda hit))))
+                (let* ((cells (mapcar (lambda (n) (cons n (nelisp-aot-compiler--gensym "fxr")))
+                                      names))
+                       (budget (nelisp-aot-compiler--gensym "fxb"))
+                       (go (nelisp-aot-compiler--gensym "fxgo"))
+                       (map0 (copy-sequence cells))
+                       (map map0)
+                       (checks nil) (carried nil) (lets nil))
+                  (dolist (p pairs)
+                    (let* ((r (nelisp-aot-compiler--fxloop-capped
+                               (cdr p) fenv vars
+                               (if (eq nelisp-aot-compiler--fxloop-mutation 'old-temps) map0 map)))
+                           (tmp (nelisp-aot-compiler--gensym "fxt")))
+                      (push (cons tmp (car r)) lets)
+                      (push `(nelisp-aot--raw-op = (sar (shl ,tmp 2) 2) ,tmp) checks)
+                      (setq map (cons (cons (car p) tmp)
+                                      (cl-remove (car p) map :key #'car)))
+                      (cl-pushnew (car p) carried)))
+                  (setq lets (nreverse lets) checks (nreverse checks))
+                  (when (and (eq nelisp-aot-compiler--fxloop-mutation 'drop-check) checks)
+                    (setq checks (cdr checks)))
+                  (let* ((fast-test
+                          `(and (nelisp-aot--raw-op > ,budget 0)
+                                ,(nelisp-aot-compiler--fxloop-test test fenv vars map0)))
+                         (commit
+                          (append
+                           (mapcar (lambda (v)
+                                     `(setq ,(cdr (assq v map0)) ,(cdr (assq v map))))
+                                   (reverse carried))
+                           `((setq ,budget (nelisp-aot--raw-op - ,budget 1)))))
+                         (inner
+                          (if (eq nelisp-aot-compiler--fxloop-mutation 'per-setq-commit)
+                              ;; Test mutant: check and commit each setq as it is
+                              ;; computed.  A later failing check then leaves the
+                              ;; earlier variables already advanced, and the
+                              ;; generic loop replays the iteration on top of them.
+                              (let ((body `(seq (setq ,budget (nelisp-aot--raw-op - ,budget 1)) nil)))
+                                (cl-mapc
+                                 (lambda (l p chk)
+                                   (setq body
+                                         `(let ((,(car l) ,(cdr l)))
+                                            (if ,chk
+                                                (seq (setq ,(cdr (assq (car p) map0)) ,(car l))
+                                                     ,body nil)
+                                              (seq (setq ,budget 0) nil)))))
+                                 (reverse lets) (reverse pairs) (reverse checks))
+                                body)
+                            (let ((body (if checks
+                                            `(if ,(if (cdr checks) (cons 'and checks) (car checks))
+                                                 (seq ,@commit nil)
+                                               (seq (setq ,budget 0) nil))
+                                          `(seq ,@commit nil))))
+                              (dolist (l (reverse lets))
+                                (setq body `(let ((,(car l) ,(cdr l))) (seq ,body nil))))
+                              body)))
+                         (guard
+                          (let ((g (mapcan (lambda (n)
+                                             (list `(nelisp-aot--fixnump ,n)
+                                                   `(nelisp-aot--raw-op
+                                                     = (sar (shl (nelisp-aot--raw-op + ,n 0) 2) 2)
+                                                     (nelisp-aot--raw-op + ,n 0))))
+                                           names)))
+                            (if (eq nelisp-aot-compiler--fxloop-mutation 'drop-guard)
+                                '(nelisp-aot--raw-op = 0 0)
+                              (if (cdr g) (cons 'and g) (car g)))))
+                         (raw-binds (mapcar (lambda (n) `(,(cdr (assq n map0))
+                                                          (nelisp-aot--raw-op + ,n 0)))
+                                            names)))
+                    (unless guard (throw 'fxloop-decline 'no-variables))
+                    (cons :ok
+                           `(let ((,go 1))
+                              (seq
+                              (while (nelisp-aot--raw-op = ,go 1)
+                                (if ,guard
+                                    (let (,@raw-binds
+                                          (,budget ,nelisp-aot-compiler-fixnum-loop-budget))
+                                      (seq
+                                      (nelisp-aot--fxwhile ,fast-test ,inner)
+                                      ,@(mapcar (lambda (v)
+                                                  `(setq ,v (nelisp-aot--as-word ,(cdr (assq v map0)))))
+                                                (reverse carried))
+                                      ,(if (eq nelisp-aot-compiler--fxloop-mutation 'no-poll)
+                                           nil
+                                         `(if (nelisp-aot--raw-op = ,budget 0)
+                                              ;; GNU maybe_quit: a pending `quit-flag' (and no
+                                              ;; `inhibit-quit') clears itself and signals `quit'.
+                                              ;; The builtins go through `funcall' of a computed
+                                              ;; name: a literal one would name an extern the
+                                              ;; loader cannot bridge.  The form holds quoted
+                                              ;; constants, which the host-only exec harness
+                                              ;; cannot run: it binds the switch to nil.
+                                              ,(if nelisp-aot-compiler-fixnum-loop-quit-poll
+                                                   '(if (and (funcall (car '(boundp)) 'quit-flag)
+                                                             (funcall (car '(symbol-value)) 'quit-flag)
+                                                             (not (and (funcall (car '(boundp)) 'inhibit-quit)
+                                                                       (funcall (car '(symbol-value)) 'inhibit-quit))))
+                                                        (seq (funcall (car '(set)) 'quit-flag nil)
+                                                             (signal 'quit nil) nil)
+                                                      nil)
+                                                 '(seq (nelisp-aot--generic-call 1+ 0) nil))
+                                            nil))
+                                      nil))
+                                  nil)
+                                (if ,test (seq ,@forms nil) (seq (setq ,go 0) nil)))
+                              nil))))))))))
+    (let ((name nelisp-aot-compiler--current-defun-name))
+      (if (eq (car-safe why) :ok)
+          (progn (push (list name 'applied nil) nelisp-aot-compiler--fxloop-log)
+                 (cdr why))
+        (push (list name 'declined why) nelisp-aot-compiler--fxloop-log)
+        nil))))
+
 ;; Special before `nelisp-aot-compiler--parse-value' binds it (see the
 ;; documented `defvar' further down): byte-compiled, the binding would
 ;; otherwise be lexical and never inhibit the cache-slot rewrite.
@@ -11566,6 +12049,21 @@ functions `((NAME . ARITY) ...)'."
   (cond
    ((and (consp sexp) (eq (car sexp) 'defalias))
     (signal 'nelisp-aot-compiler-error (list :nested-native-defalias sexp)))
+   ;; aot-regs: the fast loop of a rewritten fixnum `while'.
+   ((and (consp sexp) (eq (car sexp) 'nelisp-aot--fxwhile))
+    (let ((nelisp-aot-compiler--fxloop-off t)
+          (nelisp-aot-compiler--while-id-stem "fxwhile"))
+      (nelisp-aot-compiler--parse-value (cons 'while (cdr sexp)) env fenv defuns)))
+   ;; aot-regs: a pure fixnum `while' becomes a guarded raw loop.
+   ((and (consp sexp) (eq (car sexp) 'while)
+         nelisp-aot-compiler-fixnum-loops
+         (not nelisp-aot-compiler--fxloop-off)
+         (nelisp-aot-compiler--lisp-values-p)
+         fenv
+         (setq nelisp-aot-compiler--fxloop-new
+               (nelisp-aot-compiler--fxloop-rewrite sexp fenv)))
+    (let ((nelisp-aot-compiler--fxloop-off t))
+      (nelisp-aot-compiler--parse-value nelisp-aot-compiler--fxloop-new env fenv defuns)))
    ;; Doc 229: an already parsed IR node spliced into a source form.
    ((and (consp sexp) (eq (car sexp) 'nelisp-aot--parsed-ir))
     (cadr sexp))
@@ -11596,6 +12094,11 @@ functions `((NAME . ARITY) ...)'."
     (nelisp-aot-compiler--lisp-as-word
      (nelisp-aot-compiler--parse-value (cadr sexp) env fenv defuns)
      env fenv defuns))
+   ;; A raw fixnum word 4N+1 already built by the caller: label it a word.
+   ((and (consp sexp) (eq (car sexp) 'nelisp-aot--raw-as-word))
+    (nelisp-aot-compiler--ir-with
+     (nelisp-aot-compiler--parse-value (cadr sexp) env fenv defuns)
+     :repr 'word))
    ;; Doc 229: a user `let' binding's value, in a slot of its own.
    ((and (consp sexp) (eq (car sexp) 'nelisp-aot--user-init))
     (nelisp-aot-compiler--lisp-stabilize
@@ -11660,9 +12163,9 @@ functions `((NAME . ARITY) ...)'."
                  ;; runtime's bignum function, never a truncated imm64.
                  (or (not (nelisp-aot-compiler--lisp-values-p))
                      (not (consp sexp))
-                     (<= -2305843009213693952
+                     (<= (nelisp-value-width-constant lp64 :fixnum-min)
                          (nelisp-aot-compiler--fold-int sexp env)
-                         2305843009213693951)))
+                         (nelisp-value-width-constant lp64 :fixnum-max))))
 	    (nelisp-aot-compiler--make-ir 'imm
 	          :value (nelisp-aot-compiler--fold-int sexp env)))
 	   ;; Object compatibility: common timeout math uses float literals
@@ -11940,6 +12443,60 @@ functions `((NAME . ARITY) ...)'."
                     `(if (< ,tree ,arg) ,tree ,arg)
                   `(if (> ,tree ,arg) ,tree ,arg))))
         (nelisp-aot-compiler--parse-value tree env fenv defuns))))
+   ;; Step D: the bridged call of `nl_native_buf_leaf' (flag, default off).
+   ((and (consp sexp) (eq (car sexp) 'nelisp-aot--leaf-extern))
+    (nelisp-aot-compiler--ir-with
+     (nelisp-aot-compiler--parse-value
+      `(extern-call nl_native_buf_leaf mirror ,(nth 1 sexp) ,(nth 2 sexp)
+                    ,(nth 3 sexp))
+      env fenv defuns)
+     :repr 'raw-i64))
+   ((and (consp sexp) (eq (car sexp) 'nelisp-aot--rec-extern))
+    (nelisp-aot-compiler--ir-with
+     (nelisp-aot-compiler--parse-value
+      '(extern-call nl_native_buf_rec mirror) env fenv defuns)
+     :repr 'raw-i64))
+   ;; GNU's byte compiler (a compiler macro, verified on emacs 31.1) turns
+   ;; (char-before X) into (char-after (1- (or X (point)))), so compiled
+   ;; code signals number-or-marker-p, and (integer-or-marker-p 0.5) for
+   ;; 1.5, where the interpreted function signals integer-or-marker-p on
+   ;; the argument itself.  Always on: the same source answers as GNU's
+   ;; compiled code with the leaves off, on or inline.
+   ((and (consp sexp) (eq (car sexp) 'char-before)
+         (= (length sexp) 2)
+         (not (assq 'char-before defuns))
+         (nelisp-aot-compiler--lisp-values-p)
+         fenv
+         (nelisp-aot-compiler--aot-builtin-boundary-available-p fenv))
+    (let ((v (nelisp-aot-compiler--gensym "cb-pos")))
+      (nelisp-aot-compiler--parse-value
+       `(let ((,v ,(nth 1 sexp)))
+          (char-after (1- (or ,v (point)))))
+       env fenv defuns)))
+   ((and (consp sexp) (or nelisp-aot-compiler-buffer-leaves
+                          nelisp-aot-compiler-buffer-leaves-inline)
+         (assq (car sexp) nelisp-aot-compiler--buffer-leaves)
+         (not (assq (car sexp) defuns))
+         (nelisp-aot-compiler--lisp-values-p)
+         fenv
+         (nelisp-aot-compiler--aot-builtin-boundary-available-p fenv)
+         (setq nelisp-aot-compiler--buffer-leaf-new
+               (or (and nelisp-aot-compiler-buffer-leaves-inline
+                        (nelisp-aot-compiler--buffer-leaf-inline-rewrite sexp))
+                   (and nelisp-aot-compiler-buffer-leaves
+                        (nelisp-aot-compiler--buffer-leaf-rewrite sexp)))))
+    (nelisp-aot-compiler--parse-value
+     nelisp-aot-compiler--buffer-leaf-new env fenv defuns))
+   ;; GNU Badd1/Bsub1 are Bplus/Bdiff with the constant 1 (bytecode.c):
+   ;; lower (1+ X) and (1- X) as (+ X 1) and (- X 1) so a native artifact
+   ;; inlines them instead of calling the function cell per iteration.
+   ((and (consp sexp) (memq (car sexp) '(1+ 1-))
+         (= (length sexp) 2)
+         nelisp-aot-compiler-lisp-inline-incdec
+         (nelisp-aot-compiler--lisp-values-p))
+    (nelisp-aot-compiler--parse-value
+     (list (if (eq (car sexp) '1+) '+ '-) (nth 1 sexp) 1)
+     env fenv defuns))
    ;; Arithmetic with at least one non-constant operand.  Doc 100
    ;; §100.D extends the op set with 3 bitwise binops (logior /
    ;; logand / logxor) for the `nl_jit_arith_log*' swap; they share
@@ -12164,7 +12721,7 @@ functions `((NAME . ARITY) ...)'."
       (if (null raw)
           (nelisp-aot-compiler--lisp-with-repr
            (nelisp-aot-compiler--make-ir 'while
-                 :id (nelisp-aot-compiler--gensym "while")
+                 :id (nelisp-aot-compiler--gensym (or nelisp-aot-compiler--while-id-stem "while"))
                  :test (car parsed)
                  :body (funcall tail-box (cdr parsed)))
            ;; A loop's value is nil.
@@ -12181,7 +12738,7 @@ functions `((NAME . ARITY) ...)'."
                (again (funcall parse))
                (node (nelisp-aot-compiler--lisp-with-repr
                       (nelisp-aot-compiler--make-ir 'while
-                            :id (nelisp-aot-compiler--gensym "while")
+                            :id (nelisp-aot-compiler--gensym (or nelisp-aot-compiler--while-id-stem "while"))
                             :test (car again)
                             :body (funcall tail-box (cdr again)))
                       '(raw-bool))))
@@ -12855,6 +13412,33 @@ functions `((NAME . ARITY) ...)'."
    ;; block is stable across re-evaluations (slots fixed at parse time),
    ;; so it models a C local array / struct-by-value / address-taken
    ;; scalar — NOT a dynamic C99 `alloca'.  Result class: gp.
+   ;; A private, non-escaping scratch block can keep its existing arena
+   ;; implementation on targets that do not support native frame allocation.
+   ;; Optional :word describes one managed WORD, not a raw pointer buffer.
+   ;; Its address may be copied through GP locals and borrowed during calls;
+   ;; callees must not retain it. Contents must not encode frame addresses.
+   ;; Explicit address stores keep conservative roots. This declaration
+   ;; changes only GC metadata; it neither clears nor reallocates the block.
+   ((and (consp sexp) (eq (car sexp) 'frame-alloc-or-heap))
+    (unless (and (memq (length sexp) '(2 3))
+                 (integerp (cadr sexp)) (> (cadr sexp) 0)
+                 (or (= (length sexp) 2)
+                     (and (= (cadr sexp) 8) (eq (nth 2 sexp) :word))))
+      (signal 'nelisp-aot-compiler-error (list :frame-alloc-bad-size sexp)))
+    (let ((node
+           (nelisp-aot-compiler--parse-value
+            (if (eq nelisp-aot-compiler--arch 'x86_64)
+                (list 'frame-alloc (cadr sexp))
+              (list 'alloc-bytes (cadr sexp) 8))
+            env fenv defuns)))
+      ;; Preserve the source marker's private bounded-block contract. Plain
+      ;; FRAME-ALLOC, including address-observing ABI buffers, stays opaque.
+      (if (and (eq (nelisp-aot-compiler--ir-kind node) 'frame-alloc)
+               (<= (cadr sexp) 64))
+          (vconcat node (if (eq (nth 2 sexp) :word)
+                            [:private-scratch t :word-scratch t]
+                          [:private-scratch t]))
+        node)))
    ((and (consp sexp) (eq (car sexp) 'frame-alloc))
     (unless (= (length sexp) 2)
       (signal 'nelisp-aot-compiler-error
@@ -14715,7 +15299,8 @@ Returns one of:
                             body))
              (body-ir (let ((nelisp-aot-compiler--next-rt-let-slot
                              rt-slot-cell)
-                           (nelisp-aot-compiler--current-defun-name name))
+                           (nelisp-aot-compiler--current-defun-name name)
+                           (nelisp-aot-compiler--current-defun-body return-body))
                         ;; Doc 229: one representation on every return
                         ;; path, recorded below for the loader.
                         (let ((settled (nelisp-aot-compiler--lisp-settle
@@ -14728,7 +15313,8 @@ Returns one of:
                             settled))))
              (body-ir (if (nelisp-aot-compiler--lisp-values-p)
                           (let ((nelisp-aot-compiler--next-rt-let-slot rt-slot-cell)
-                                (nelisp-aot-compiler--current-defun-name name))
+                                (nelisp-aot-compiler--current-defun-name name)
+                                (nelisp-aot-compiler--current-defun-body return-body))
                             (nelisp-aot-compiler--lisp-exit-control-flow
                              body-ir env parse-fenv defuns))
                         body-ir))
@@ -15254,7 +15840,7 @@ global names permit static linking without changing its local-symbol rules."
         (names nil) (offset 0) sections symbols references)
     (when blobs
       (unless (and (stringp unit-name) (> (length unit-name) 0)
-                   (memq target '(linux-x86_64 macos-aarch64 linux-aarch64)))
+                   (memq target '(linux-x86_64 macos-aarch64 linux-aarch64 windows-x86_64)))
         (signal 'nelisp-aot-compiler-error (list :standalone-unit-data-target target)))
       (dolist (blob blobs)
         (let ((name (plist-get blob :name)))
@@ -18145,10 +18731,13 @@ conditional jump around the update, with no join jump."
    (unless (or (and
                 ;; A deferred-loop latch owns its existing nonlocal then edge.
                 (not (eq node (car-safe nelisp-aot-compiler--x86-hot-latch-edge)))
-                (let ((plan (nelisp-aot-compiler--x86-ordered-if-plan node)))
+                (let* ((equality
+                        (and (eq nelisp-aot-compiler--emitting-defun-name 'm5_fx_run_body)
+                             (nelisp-aot-compiler--x86-dense-if-plan node)))
+                       (plan (or equality (nelisp-aot-compiler--x86-ordered-if-plan node))))
                   (when plan
                     (nelisp-aot-compiler--emit-if-table-x86
-                     node buf plan t #'nelisp-aot-compiler--emit-effect))))
+                     node buf plan (not equality) #'nelisp-aot-compiler--emit-effect))))
                (nelisp-aot-compiler--emit-ifcvt-x86 node buf))
     (let ((cold (and nelisp-aot-compiler--cold-guards
                      (nelisp-aot-compiler--cold-site-ok-p)
@@ -19717,12 +20306,12 @@ An arithmetic tree additionally requires `--x86-pure-call-args-p'."
 (defun nelisp-aot-compiler--emit-addr-of (node buf)
   "Emit a code-pointer load for function NAME (Doc 133 Phase 0 `addr-of').
 Produces an i64 value (a code pointer) that `call-ptr' can invoke.
-x86_64: `LEA rax, [rip + NAME]'.  aarch64: `ADR x0, NAME' — a single
-PC-relative byte-offset load (±1 MiB), sufficient for the intra-text
-self-host section (no GOT, no ADRP+ADD page split needed)."
+x86_64: `LEA rax, [rip + NAME]'.  aarch64: ADR and two page additions
+\(`nelisp-asm-arm64-adr-far'), about 32 MiB either way: one unit of the
+self-host section can hold more than ADR's own 1 MiB."
   (let ((name (nelisp-aot-compiler--ir-get node :name)))
     (if (eq nelisp-aot-compiler--arch 'aarch64)
-        (nelisp-asm-arm64-adr buf 'x0 name)
+        (nelisp-asm-arm64-adr-far buf 'x0 name)
       (nelisp-asm-x86_64-lea-reg-rip-label buf 'rax name))))
 
 (defun nelisp-aot-compiler--emit-data-addr (node buf)
@@ -20939,7 +21528,7 @@ run time of the generated code."
         (and v (not (member v '("" "0")))))))
 
 (defconst nelisp-aot-compiler--win64-dynamic-align-names
-  '(CreateFileW ReadFile WriteFile CloseHandle MoveFileExW
+  '(CreateFileW ReadFile WriteFile CloseHandle MoveFileExW SetFileAttributesW SetFileTime
     CreateProcessW WaitForSingleObject GetExitCodeProcess
     VirtualAlloc VirtualFree CreatePipe SetHandleInformation PeekNamedPipe
     GetLastError GetEnvironmentStringsW FreeEnvironmentStringsW
@@ -28309,6 +28898,14 @@ body callback has returned and its lexical aliases have unwound."
       (setq saved (delete-dups saved)))
     (if (null pairs)
         (funcall emit-loop)
+      ;; The promoted map must outlive the body.  An ended local-prefix cache
+      ;; (a dead state vector, left by an earlier let* cache) would make every
+      ;; `--emit-value-1'/`--emit-effect' inside the loop `setq' the map to nil:
+      ;; the body then runs on frame slots while the entry loads and the exit
+      ;; flush still use the registers, so the exit stored the stale entry
+      ;; values back over the loop's results.  The region path already binds
+      ;; nil here (`--emit-call-free-region'); a direct `--emit-while' did not.
+      (let ((nelisp-aot-compiler--x86-local-prefix-state nil))
       (dolist (r saved)
         (nelisp-aot-compiler--emit-temp-push buf r))
       (when state
@@ -28332,7 +28929,7 @@ body callback has returned and its lexical aliases have unwound."
       (let ((cleanup (lambda ()
                        (nelisp-aot-compiler--emit-promotion-cleanup-x86
                         pairs written saved buf private-slots state))))
-        (if finish (funcall finish cleanup) (funcall cleanup))))))
+        (if finish (funcall finish cleanup) (funcall cleanup)))))))
 
 (defun nelisp-aot-compiler--emit-while (node buf)
   "Emit `while' loop; result = 0 (in rax) after loop exits.
@@ -28385,6 +28982,21 @@ Layout:
         (nelisp-aot-compiler--emit-promoted-loop-x86
          node buf
          (lambda ()
+           ;; aot-regs diagnostic: a rewritten fixnum loop whose cells did
+           ;; not all get a register runs partly from frame slots.
+           (when (string-prefix-p "fxwhile" (symbol-name id))
+             (let ((total (length (nelisp-aot-compiler--x86-path-slot-counts node)))
+                   (got (length nelisp-aot-compiler--promoted-slots)))
+               (push (list (or (and nelisp-aot-compiler--vm-reg-owner
+                                    (nelisp-aot-compiler--ir-get
+                                     nelisp-aot-compiler--vm-reg-owner :name))
+                               nelisp-aot-compiler--current-defun-name)
+                           (if (< got total) 'allocator 'promoted)
+                           (list got total))
+                     nelisp-aot-compiler--fxloop-log)
+               (when (< got total)
+                 (message "nelisp-fxloop: %s: allocator promoted %d of %d loop slots"
+                          (car (car nelisp-aot-compiler--fxloop-log)) got total))))
            (nelisp-asm-x86_64-jmp-rel32 buf test-lbl)
            ;; Adapt GCC -O2 loop-head alignment to our fixed-width jumps.
            (nelisp-aot-compiler--hot-align buf :loop 16)
@@ -28958,6 +29570,139 @@ flags, preserving every incoming GP/XMM argument and the frame layout."
                    m)
                  nelisp-aot-compiler--stackmap-memo))))
 
+(defun nelisp-aot-compiler--stackmap-word-last (forms)
+  (nelisp-aot-compiler--stackmap-word-value
+   (car (last (nelisp-aot-compiler--stackmap-nodes-in forms)))))
+
+(defun nelisp-aot-compiler--stackmap-word-value (node)
+  "Private WORD block addresses that NODE can return.
+A WORD read is data, not a frame address. Its address is only borrowed by
+callees. Explicit stores of addresses are retained for the whole function
+by `--stackmap-word-prepare', so retrieving one from memory remains safe."
+  (if (not (nelisp-aot-compiler--ir-node-p node)) 0
+    (or (gethash node nelisp-aot-compiler--stackmap-word-values)
+        (puthash
+         node
+         (let ((kind (nelisp-aot-compiler--ir-kind node)))
+           (cond
+            ((eq kind 'frame-alloc)
+             (gethash node nelisp-aot-compiler--stackmap-word-nodes 0))
+            ((eq kind 'ref)
+             (gethash (nelisp-aot-compiler--ir-get node :slot)
+                      nelisp-aot-compiler--stackmap-word-slots 0))
+            ((memq kind '(seq value-seq))
+             (nelisp-aot-compiler--stackmap-word-last
+              (nelisp-aot-compiler--ir-get node :forms)))
+            ((memq kind '(let-rt let-rt-n))
+             (nelisp-aot-compiler--stackmap-word-last
+              (nelisp-aot-compiler--ir-get node :body)))
+            ((eq kind 'setq-local)
+             (nelisp-aot-compiler--stackmap-word-value
+              (nelisp-aot-compiler--ir-get node :value-ir)))
+            ((eq kind 'if)
+             (logior (nelisp-aot-compiler--stackmap-word-last
+                      (nelisp-aot-compiler--ir-get node :then))
+                     (nelisp-aot-compiler--stackmap-word-last
+                      (nelisp-aot-compiler--ir-get node :else))))
+            ((eq kind 'cond)
+             (let ((mask 0))
+               (dolist (clause (nelisp-aot-compiler--ir-get node :clauses))
+                 (setq mask (logior mask (nelisp-aot-compiler--stackmap-word-last
+                                         (cdr-safe clause)))))
+               mask))
+            ((or (memq kind '(imm f64-imm while cmp))
+                 (string-prefix-p "ptr-read-" (symbol-name kind))
+                 (string-prefix-p "heap-read-" (symbol-name kind))) 0)
+            (t
+             ;; Arithmetic and opaque call results may preserve any borrowed
+             ;; address passed in. Unioning children is conservative here.
+             (let ((mask 0))
+               (dolist (child (nelisp-aot-compiler--stackmap-kids node))
+                 (setq mask (logior mask (nelisp-aot-compiler--stackmap-word-value child))))
+               mask))))
+         nelisp-aot-compiler--stackmap-word-values))))
+
+(defun nelisp-aot-compiler--stackmap-word-prepare (defun-ir)
+  "Follow local aliases of borrowed managed WORD storage.
+Raw private blocks keep the original conservative scan. Address stores
+retain the affected WORD blocks for the whole activation. Callees must not
+retain a borrowed WORD address, as declared by :word. No emitted code or
+normal local liveness is changed. Failure to converge keeps all blocks."
+  (let ((body (nelisp-aot-compiler--ir-get defun-ir :body))
+        (all nelisp-aot-compiler--stackmap-private-mask)
+        (words 0) assignments)
+    (setq nelisp-aot-compiler--stackmap-word-nodes (make-hash-table :test 'eq)
+          nelisp-aot-compiler--stackmap-word-slots (make-hash-table :test 'eql)
+          nelisp-aot-compiler--stackmap-word-values (make-hash-table :test 'eq))
+    (nelisp-aot-compiler--walk-ir
+     body
+     (lambda (node)
+       (pcase (nelisp-aot-compiler--ir-kind node)
+         ('frame-alloc
+          (when (eq (nelisp-aot-compiler--ir-get node :word-scratch) t)
+            (let ((mask (ash 1 (nelisp-aot-compiler--ir-get node :base))))
+              (puthash node mask nelisp-aot-compiler--stackmap-word-nodes)
+              (setq words (logior words mask)))))
+         ((or 'let-rt 'setq-local)
+          (push (cons (nelisp-aot-compiler--ir-get node :slot)
+                      (nelisp-aot-compiler--ir-get node :value-ir)) assignments))
+         ('let-rt-n
+          (dolist (binding (nelisp-aot-compiler--ir-get node :bindings))
+            (push (cons (nth 1 binding) (nth 2 binding)) assignments))))))
+    (when (> words 0)
+      (let ((changed t) (iterations 0))
+        (while (and changed (< iterations 32))
+          (setq changed nil iterations (1+ iterations)
+                nelisp-aot-compiler--stackmap-word-values (make-hash-table :test 'eq))
+          (dolist (binding assignments)
+            (let* ((slot (car binding))
+                   (old (gethash slot nelisp-aot-compiler--stackmap-word-slots 0))
+                   (new (logior old (nelisp-aot-compiler--stackmap-word-value (cdr binding)))))
+              (unless (= old new)
+                (puthash slot new nelisp-aot-compiler--stackmap-word-slots)
+                (setq changed t)))))
+        (setq nelisp-aot-compiler--stackmap-word-values (make-hash-table :test 'eq))
+        (unless changed
+          (setq nelisp-aot-compiler--stackmap-private-mask (logand all (lognot words)))
+          (nelisp-aot-compiler--walk-ir
+           body
+           (lambda (node)
+             (let* ((kind (nelisp-aot-compiler--ir-kind node)) (name (symbol-name kind))
+                    (write (or (string-match-p "write\\|store\\|set" name)
+                               (string-prefix-p "atomic-" name)
+                               ;; Non-GP encodings cannot participate in the
+                               ;; local GP alias graph. Retain their source.
+                               (string-match-p "f64\\|v128" name))))
+               (when (and write (not (eq kind 'setq-local)))
+                 (let ((value (nelisp-aot-compiler--ir-get node :val)))
+                   (setq nelisp-aot-compiler--stackmap-private-mask
+                         (logior nelisp-aot-compiler--stackmap-private-mask
+                                 (nelisp-aot-compiler--stackmap-word-value
+                                  (if (and (or (string-prefix-p "ptr-write-" name)
+                                               (string-prefix-p "heap-write-" name))
+                                           (nelisp-aot-compiler--ir-node-p value))
+                                      value node))))))))))
+        (when changed
+          (setq nelisp-aot-compiler--stackmap-word-nodes nil
+                nelisp-aot-compiler--stackmap-word-slots nil
+                nelisp-aot-compiler--stackmap-word-values nil))))
+    (when (zerop words)
+      (setq nelisp-aot-compiler--stackmap-word-nodes nil
+            nelisp-aot-compiler--stackmap-word-slots nil
+            nelisp-aot-compiler--stackmap-word-values nil))))
+
+(defun nelisp-aot-compiler--stackmap-word-roots (node live)
+  (let ((mask nelisp-aot-compiler--stackmap-private-mask))
+    (when nelisp-aot-compiler--stackmap-word-nodes
+      (maphash (lambda (slot aliases)
+                 (when (and (integerp slot) (/= (logand live (ash 1 slot)) 0))
+                   (setq mask (logior mask aliases))))
+               nelisp-aot-compiler--stackmap-word-slots)
+      ;; Also cover direct scratch expressions without a named local,
+      ;; including indirect calls and allocating primitive argument forms.
+      (setq mask (logior mask (nelisp-aot-compiler--stackmap-word-value node))))
+    mask))
+
 (defun nelisp-aot-compiler--stackmap-note (node after)
   (let ((set (logior after
                      (if (memq (aref node 0) '(call extern-call f64-call))
@@ -28970,6 +29715,7 @@ flags, preserving every incoming GP/XMM argument and the frame layout."
                          (nelisp-aot-compiler--stackmap-inputs node)
                        (nelisp-aot-compiler--stackmap-uses node))))
         (old (gethash node nelisp-aot-compiler--stackmap-live-table)))
+    (setq set (logior set (nelisp-aot-compiler--stackmap-word-roots node set)))
     (puthash node (if old (logior old set) set)
              nelisp-aot-compiler--stackmap-live-table)))
 
@@ -29120,14 +29866,16 @@ Records NODE's set in the live table as a side effect."
 
 (defun nelisp-aot-compiler--stackmap-full-reason (defun-ir body param-class variadic)
   "Return a symbol naming why this defun must keep the whole-frame scan, or nil."
-  (let ((found nil))
+  (let ((found nil)
+        (private-blocks (nelisp-aot-compiler--vm-reg-private-blocks-p defun-ir)))
     (nelisp-aot-compiler--walk-ir
      body (lambda (n)
             (let ((k (nelisp-aot-compiler--ir-kind n)))
               (when (and (not found)
                          (or (string-prefix-p "aot-" (symbol-name k))
                              (string-prefix-p "va-" (symbol-name k))
-                             (memq k nelisp-aot-compiler--stackmap-observer-kinds)))
+                             (and (memq k nelisp-aot-compiler--stackmap-observer-kinds)
+                                  (not (and (eq k 'frame-alloc) private-blocks)))))
                 (setq found (if (memq k '(aot-landing-label aot-machine-landing-jump))
                                 'landing 'observer))))))
     (cond
@@ -29162,12 +29910,31 @@ Records NODE's set in the live table as a side effect."
                   (when (integerp (nth 1 b)) (setq m (max m (nth 1 b))))))))))
     m))
 
+(defun nelisp-aot-compiler--stackmap-private-roots (defun-ir)
+  "Keep every word of bounded private scratch, including borrowed OUT slots.
+Disjointness from named locals lets their original liveness map survive.
+Unknown, unmarked or overlapping blocks still require a FULL frame scan."
+  (when (nelisp-aot-compiler--vm-reg-private-blocks-p defun-ir)
+    (let ((mask 0))
+      (nelisp-aot-compiler--walk-ir
+       (nelisp-aot-compiler--ir-get defun-ir :body)
+       (lambda (n)
+         (when (eq (nelisp-aot-compiler--ir-kind n) 'frame-alloc)
+           (let ((base (nelisp-aot-compiler--ir-get n :base))
+                 (size (nelisp-aot-compiler--ir-get n :nslots)))
+             (setq mask (logior mask (ash (1- (ash 1 size)) base)))))))
+      mask)))
+
 (defun nelisp-aot-compiler--stackmap-begin (defun-ir body param-class variadic words)
   "Prepare the liveness table for the defun being emitted (WORDS = P+R fixed
 words).
 Sets `--stackmap-live-table' (nil when the defun stays FULL) and
 `--stackmap-reason'."
   (setq nelisp-aot-compiler--stackmap-live-table nil
+        nelisp-aot-compiler--stackmap-private-mask 0
+        nelisp-aot-compiler--stackmap-word-nodes nil
+        nelisp-aot-compiler--stackmap-word-slots nil
+        nelisp-aot-compiler--stackmap-word-values nil
         nelisp-aot-compiler--stackmap-ranges nil
         nelisp-aot-compiler--stackmap-converged t
         nelisp-aot-compiler--stackmap-plet
@@ -29178,6 +29945,9 @@ Sets `--stackmap-live-table' (nil when the defun stays FULL) and
             (and (> (+ words 2) 65535) 'too-large)
             (and (not (condition-case nil (> (ash 1 80) 0) (error nil))) 'no-bignum)))
   (unless nelisp-aot-compiler--stackmap-reason
+    (setq nelisp-aot-compiler--stackmap-private-mask
+          (or (nelisp-aot-compiler--stackmap-private-roots defun-ir) 0))
+    (nelisp-aot-compiler--stackmap-word-prepare defun-ir)
     (let ((nelisp-aot-compiler--stackmap-memo (make-hash-table :test #'eq))
           (nelisp-aot-compiler--stackmap-input-memo (make-hash-table :test #'eq))
           (table (make-hash-table :test #'eq)))
@@ -29397,7 +30167,7 @@ variable in rbx."
 (defun nelisp-aot-compiler--vm-reg-slot-offset ()
   "Frame slot index offset (from the rounded param+let area) of the first r12
 save word."
-  (if (eq nelisp-aot-compiler--abi 'win64) 25 3))
+  (if (eq nelisp-aot-compiler--abi 'win64) 5 3))
 
 (defun nelisp-aot-compiler--vm-reg-var-slot (var defun-ir)
   "Return the frame slot of VAR in DEFUN-IR when every use is a plain
@@ -29631,9 +30401,47 @@ slots are `let' variables that must be raw or unwrapped at every definition."
     (append (cl-remove-if-not (lambda (s) (memq s live)) declared)
             (cl-remove-if-not (lambda (s) (memq s live)) proven))))
 
+(defun nelisp-aot-compiler--vm-reg-private-blocks-p (defun-ir)
+  "Prove bounded private frame blocks disjoint from every named slot.
+This only admits the source-owned scratch marker. Stack maps retain every
+block word conservatively; no other observer or raw-value proof is relaxed."
+  (let* ((arity (length (nelisp-aot-compiler--ir-get defun-ir :params)))
+         (rt (nelisp-aot-compiler--ir-get defun-ir :rt-slot-count))
+         (named (make-hash-table :test 'eql))
+         (occupied (make-hash-table :test 'eql)) (blocks nil) (ok t))
+    (dotimes (i arity) (puthash i t named))
+    (nelisp-aot-compiler--walk-ir
+     (nelisp-aot-compiler--ir-get defun-ir :body)
+     (lambda (n)
+       (let ((slot (nelisp-aot-compiler--ir-get n :slot)))
+         (when (integerp slot) (puthash slot t named)))
+       (when (eq (nelisp-aot-compiler--ir-kind n) 'let-rt-n)
+         (dolist (b (nelisp-aot-compiler--ir-get n :bindings))
+           (puthash (nth 1 b) t named)))
+       (when (eq (nelisp-aot-compiler--ir-kind n) 'frame-alloc)
+         (push n blocks))))
+    (dolist (n blocks)
+      (let ((base (nelisp-aot-compiler--ir-get n :base))
+            (size (nelisp-aot-compiler--ir-get n :nslots)))
+        (if (not (and (eq (nelisp-aot-compiler--ir-get n :private-scratch) t)
+                      (integerp base) (integerp size) (<= arity base)
+                      (<= 1 size 8)
+                      (or (not (eq (nelisp-aot-compiler--ir-get n :word-scratch) t))
+                          (= size 1))
+                      (integerp rt) (<= 0 rt)
+                      (<= (+ base size) (+ arity rt))))
+            (setq ok nil)
+          (dotimes (i size)
+            (let ((slot (+ base i)))
+              (when (or (gethash slot named) (gethash slot occupied))
+                (setq ok nil))
+              (puthash slot t occupied))))))
+    ok))
+
 (defun nelisp-aot-compiler--vm-reg-decline-reason (defun-ir)
   "Return a symbol naming why DEFUN-IR cannot take the vm-register plan, or nil."
-  (let ((found nil))
+  (let ((found nil)
+        (private-blocks (nelisp-aot-compiler--vm-reg-private-blocks-p defun-ir)))
     (nelisp-aot-compiler--walk-ir
      (nelisp-aot-compiler--ir-get defun-ir :body)
      (lambda (n)
@@ -29641,7 +30449,8 @@ slots are `let' variables that must be raw or unwrapped at every definition."
          (when (and (not found)
                     (or (string-prefix-p "aot-" (symbol-name k))
                         (string-prefix-p "va-" (symbol-name k))
-                        (memq k nelisp-aot-compiler--stackmap-observer-kinds)))
+                        (and (memq k nelisp-aot-compiler--stackmap-observer-kinds)
+                             (not (and (eq k 'frame-alloc) private-blocks)))))
            (setq found 'observer)))))
     (cond
      ((not (nelisp-aot-compiler--vm-reg-pool)) 'target)
@@ -29756,6 +30565,13 @@ is ready."
          buf (cdr p) 'rbp (nelisp-aot-compiler--vm-reg-save-disp i))
         (setq i (1+ i))))))
 
+(defvar nelisp-aot-compiler-win64-unwind-function nil
+  "Optional sink for Win64 function prologue information.
+Called with the function symbol, fixed frame size, end offset of the stack
+allocation, a reverse-ordered list of (register-number stack-offset
+instruction-end-offset) saves, and the end offset of frame setup.
+Instruction offsets are relative to the function entry.")
+
 (defun nelisp-aot-compiler--emit-defun-1 (defun-ir buf)
   "Emit a single function definition into BUF.
 The function's label is defined at the entry point; the prologue
@@ -29827,10 +30643,11 @@ return reg, untouched by epilogue)."
                             (1+ rt-slot-count)))
          (win64-callee-save-slot-base
           (+ param-slot-rounded rt-slot-rounded))
-         (win64-xmm-callee-save-regs
-          nelisp-asm-x86_64--abi-win64-xmm-callee-saved)
-         (win64-xmm-callee-save-slot-base
-          (+ win64-callee-save-slot-base 4))
+         (unwind-frame-size
+          (and nelisp-aot-compiler-win64-unwind-function
+               (eq nelisp-aot-compiler--abi 'win64)
+               (+ (* 8 win64-callee-save-slot-base) 48)))
+         unwind-start unwind-alloc-end
          ;; Track this defun's arity for `--emit-extern-call' (Doc 111
          ;; §111.E #19-#26 stack alignment fix).  Inner emit helpers
          ;; bound under this `let*' see the param count via the dynvar
@@ -29881,13 +30698,15 @@ return reg, untouched by epilogue)."
           (or (nelisp-aot-compiler--x86-leaf-entry-plan defun-ir)
               (nelisp-aot-compiler--x86-terminal-entry-plan defun-ir)))
          (nelisp-aot-compiler--x86-shrink-wrap-state
-          (and (not nelisp-aot-compiler--x86-leaf-entry-state)
+          (and (not unwind-frame-size)
+               (not nelisp-aot-compiler--x86-leaf-entry-state)
                (nelisp-aot-compiler--x86-shrink-wrap-plan defun-ir)))
          (nelisp-aot-compiler--zero-init-done nil)
          (nelisp-aot-compiler--vm-reg-owner defun-ir)
          (nelisp-aot-compiler--vm-reg-base-slots (+ param-slot-rounded rt-slot-rounded))
          (nelisp-aot-compiler--vm-reg-pairs
-          (nelisp-aot-compiler--vm-reg-plan defun-ir))
+          (unless unwind-frame-size
+            (nelisp-aot-compiler--vm-reg-plan defun-ir)))
          ;; regraw: call-free regions inside a vm-register function use what the map left over.
          (nelisp-aot-compiler--x86-loop-regs
           (if (and nelisp-aot-compiler-regraw nelisp-aot-compiler--vm-reg-pairs)
@@ -29913,7 +30732,8 @@ return reg, untouched by epilogue)."
       (nelisp-aot-compiler--stackmap-begin
        defun-ir body param-class variadic
        (+ param-slot-rounded rt-slot-rounded)))
-    (if (plist-get nelisp-aot-compiler--x86-leaf-entry-state :frameless)
+    (if (and (not unwind-frame-size)
+             (plist-get nelisp-aot-compiler--x86-leaf-entry-state :frameless))
         (progn
           ;; GCC -fomit-frame-pointer removes an unnecessary leaf frame.
           ;; Every accessed slot is in the existing CG3 plan; RBX joins
@@ -29991,8 +30811,17 @@ return reg, untouched by epilogue)."
         (nelisp-aot-compiler--emit-shrink-wrap-prefix-x86
          nelisp-aot-compiler--x86-shrink-wrap-state buf))
       ;; Prologue: push rbp; mov rbp, rsp; spill each param reg.
+      (when unwind-frame-size
+        (setq unwind-start (nelisp-asm-x86_64-buffer-pos buf)))
       (nelisp-asm-x86_64--push-inline buf 'rbp)
       (nelisp-asm-x86_64--mov-reg-reg-inline buf 'rbp 'rsp)
+      (when unwind-frame-size
+        ;; Allocate the full frame before any spills. R15 will describe
+        ;; its fixed base to the unwinder even during outgoing calls.
+        (unless (< unwind-frame-size 4096)
+          (error "Win64 unwind frame requires stack probing: %S" name))
+        (nelisp-asm-x86_64--sub-imm32-inline buf 'rsp unwind-frame-size)
+        (setq unwind-alloc-end (- (nelisp-asm-x86_64-buffer-pos buf) unwind-start)))
       (if (eq nelisp-aot-compiler--abi 'win64)
           (progn
             ;; ---- Win64 ABI prologue ----
@@ -30033,7 +30862,7 @@ return reg, untouched by epilogue)."
                      (frame-bytes (* 8 param-slot-rounded))
                      (win64-arg-regs nelisp-asm-x86_64--abi-win64-arg-regs))
                 ;; Probe large spill frames in both deterministic passes.
-                (when (> arity 0)
+                (when (and (> arity 0) (not unwind-frame-size))
                   (nelisp-aot-compiler--win64-reserve-stack-frame buf frame-bytes))
                 (let ((i 0))
                   (dolist (preg param-regs)
@@ -30055,7 +30884,7 @@ return reg, untouched by epilogue)."
               (let* ((arity (length param-regs))
                      (frame-bytes (* 8 param-slot-rounded))
                      (slot-idx -1))
-                (when (> arity 0)
+                (when (and (> arity 0) (not unwind-frame-size))
                   (nelisp-aot-compiler--win64-reserve-stack-frame buf frame-bytes))
                 (dolist (xreg param-regs)
                   (setq slot-idx (1+ slot-idx))
@@ -30075,7 +30904,7 @@ return reg, untouched by epilogue)."
               (let* ((arity (length param-regs))
                      (frame-bytes (* 8 param-slot-rounded))
                      (slot-idx -1))
-                (when (> arity 0)
+                (when (and (> arity 0) (not unwind-frame-size))
                   (nelisp-aot-compiler--win64-reserve-stack-frame buf frame-bytes))
                 (cl-mapc
                  (lambda (preg cls)
@@ -30105,27 +30934,32 @@ return reg, untouched by epilogue)."
             ;; Reserve runtime let-rt slots, then four private Win64
             ;; callee-save slots for RBX/RDI/RSI plus one alignment pad
             ;; below every public frame slot.
-            (when (> rt-slot-rounded 0)
-              (nelisp-aot-compiler--win64-reserve-stack-frame buf (* 8 rt-slot-rounded)))
-            (nelisp-asm-x86_64--sub-imm32-inline buf 'rsp 32)
-            (nelisp-asm-x86_64-mov-mem-reg-disp8
-             buf 'rbp (- (* 8 (1+ win64-callee-save-slot-base))) 'rbx)
-            (nelisp-asm-x86_64-mov-mem-reg-disp8
-             buf 'rbp (- (* 8 (+ 2 win64-callee-save-slot-base))) 'rdi)
-            (nelisp-asm-x86_64-mov-mem-reg-disp8
-             buf 'rbp (- (* 8 (+ 3 win64-callee-save-slot-base))) 'rsi)
-            (nelisp-asm-x86_64--sub-imm32-inline
-             buf 'rsp (+ (* 16 (length win64-xmm-callee-save-regs))
-                         (if nelisp-aot-compiler--vm-reg-pairs 32 0)))
-            (cl-loop for xreg in win64-xmm-callee-save-regs
-                     for idx from 0
-                     do
-                     (nelisp-asm-x86_64-movdqu-mem-disp8-xmm
-                      buf 'rbp
-                      (- (* 8 (+ win64-xmm-callee-save-slot-base
-                                  2
-                                  (* 2 idx))))
-                      xreg)))
+            (if unwind-frame-size
+                (let (saves)
+                  (cl-loop for (reg . number) in '((rbx . 3) (rdi . 7) (rsi . 6) (r15 . 15))
+                           for distance in (list 40 32 24 0)
+                           do (nelisp-asm-x86_64-mov-mem-reg-disp8
+                               buf 'rbp (- distance unwind-frame-size) reg)
+                           do (push (list number distance
+                                          (- (nelisp-asm-x86_64-buffer-pos buf) unwind-start))
+                                    saves))
+                  (nelisp-asm-x86_64--mov-reg-reg-inline buf 'r15 'rsp)
+                  (funcall nelisp-aot-compiler-win64-unwind-function
+                           name unwind-frame-size unwind-alloc-end saves
+                           (- (nelisp-asm-x86_64-buffer-pos buf) unwind-start)))
+              (when (> rt-slot-rounded 0)
+                (nelisp-aot-compiler--win64-reserve-stack-frame buf (* 8 rt-slot-rounded)))
+              (nelisp-asm-x86_64--sub-imm32-inline buf 'rsp 32)
+              (nelisp-asm-x86_64-mov-mem-reg-disp8
+               buf 'rbp (- (* 8 (1+ win64-callee-save-slot-base))) 'rbx)
+              (nelisp-asm-x86_64-mov-mem-reg-disp8
+               buf 'rbp (- (* 8 (+ 2 win64-callee-save-slot-base))) 'rdi)
+              (nelisp-asm-x86_64-mov-mem-reg-disp8
+               buf 'rbp (- (* 8 (+ 3 win64-callee-save-slot-base))) 'rsi))
+            ;; XMM6-15 are callee-saved too, but this compiler never writes
+            ;; them, so no function saves them.
+            (when nelisp-aot-compiler--vm-reg-pairs
+              (nelisp-asm-x86_64--sub-imm32-inline buf 'rsp 32)))
         ;; ---- SysV ABI prologue (unchanged) ----
         (cond
          ;; GP class — for the original six-register surface, keep the
@@ -30261,7 +31095,7 @@ return reg, untouched by epilogue)."
       ;; a GTK `draw' func that paints via cairo `extern-call's — would
       ;; otherwise return to its caller with rbx destroyed.  rdi/rsi/xmm are
       ;; caller-saved in SysV, so rbx is the only register that needs saving
-      ;; (Win64 additionally saves rdi/rsi/xmm6-15 because those are callee-
+      ;; (Win64 additionally saves rdi/rsi because those are callee-
       ;; saved there, handled in the Win64 prologue branch above).  One rbx
       ;; slot + one pad = 16 bytes, placed below all public param/let-rt slots
       ;; (= the same slot base as Win64), keeps rsp 16-aligned for the body's
@@ -30295,14 +31129,6 @@ return reg, untouched by epilogue)."
       (when nelisp-aot-compiler--vm-reg-pairs
         (nelisp-aot-compiler--emit-vm-reg-restores buf))
       (when (eq nelisp-aot-compiler--abi 'win64)
-        (cl-loop for xreg in win64-xmm-callee-save-regs
-                 for idx from 0
-                 do
-                 (nelisp-heap-accessors-x86_64-movdqu-xmm-mem-disp8
-                  buf xreg 'rbp
-                  (- (* 8 (+ win64-xmm-callee-save-slot-base
-                              2
-                              (* 2 idx))))))
         (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8
          buf 'rbx 'rbp (- (* 8 (1+ win64-callee-save-slot-base))))
         (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8
@@ -30315,7 +31141,12 @@ return reg, untouched by epilogue)."
                  (not (eq nelisp-aot-compiler--abi 'win64)))
         (nelisp-heap-accessors-x86_64-mov-reg-mem-disp8
          buf 'rbx 'rbp (- (* 8 (1+ (+ param-slot-rounded rt-slot-rounded))))))
-      (nelisp-asm-x86_64--mov-reg-reg-inline buf 'rsp 'rbp)
+      (if unwind-frame-size
+          (progn
+            (nelisp-asm-x86_64-mov-reg-mem-rsp-disp buf 'r15 0)
+            ;; An ADD/POP/RET sequence is a recognized Win64 epilogue.
+            (nelisp-asm-x86_64-add-imm32 buf 'rsp unwind-frame-size))
+        (nelisp-asm-x86_64--mov-reg-reg-inline buf 'rsp 'rbp))
       (nelisp-asm-x86_64--pop-inline buf 'rbp)
       (nelisp-asm-x86_64--ret-inline buf)
       (when (nelisp-aot-compiler--ir-get defun-ir :internal-entry)

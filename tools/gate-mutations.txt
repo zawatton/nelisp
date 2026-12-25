@@ -81,7 +81,7 @@ prelude-toplevel-check|scripts/nelisp-stdlib-prelude.el|/^  (defun seq-length (s
 unsafe-inventory|lisp/nelisp-cc-alloc-dealloc.el|/^(provide 'nelisp-cc-alloc-dealloc)$/i\(defun nl-check-inventory--gm-injected () (ptr-read-u64 nil 0))|a kernel file with no `pinned-kernel-call' line starts calling an unsafe primitive
 ns-inventory|lisp/nelisp-stdlib.el|s/^  (if (nelisp--num-lt2 x 0) (nelisp--sub2 0 x) x))$/  (progn (setq x x) (if (nelisp--num-lt2 x 0) (nelisp--sub2 0 x) x)))/|a pinned ns-collision-divergent pair's definition drifts to a new shape, subject and file list unchanged
 fallback-inventory|lisp/nelisp-artifact.el|s/^               (error nil)))$/               (error (progn nil))))/|a pinned bare-handler site's exact shape drifts while its file and toplevel stay the same
-pkg-graph|src/nelisp-file-notify.el|s/(require 'filenotify)/(require 'ert-x)/|a hard host require is swapped for a different unresolved one, count unchanged
+pkg-graph|src/nelisp-file-notify.el|s/(require 'filenotify)/(require 'inotify)/|a hard host require is swapped for a different unresolved one, count unchanged
 generated-source-parse|scripts/nelisp-standalone-build.el|s/"(defvar features nil)\\n"/"(defvar features nil\\n"/|drops a closing paren inside a generated string literal, invisible to parens-check
 # doc200-census proof (2026-08-26): changing the sole direct tag-5 test in
 # `nl_jit_length' to 50 made the live key vanish.  RED printed
@@ -160,6 +160,9 @@ ert-full|scripts/nelisp-standalone-build.el|/^                    (if (or (= ta 
 # Doc 160 (docs/design/160-stdlib-breadth.org) is chosen for the single,
 # short #+VERIFIED-BY: line the sed can match unambiguously.
 doc-claims|docs/design/160-stdlib-breadth.org|s/^#+VERIFIED-BY: reader-surface-audit$/#+VERIFIED-BY-REMOVED: reader-surface-audit/|a compliant SHIPPED doc loses its #+VERIFIED-BY: line and is not in the baseline
+# GNU ledger controls: each injection is checked independently.
+divergence-ledger|docs/divergences/0004-mcu-integer-range.org|/^#+TITLE:/d|an entry loses a mandatory title
+divergence-ledger|tools/ai/selfgate/par-known-failures.txt|/^par-startup$/a\par-regfix|a real par row is tolerated without a ledger or issue reference
 #
 # 2026-08-23 (this session): gate-selfcheck itself had no row -- fixed while
 # making it skip-aware (fix/gate-selfcheck-skip-aware), which changed how it
@@ -308,7 +311,7 @@ nl-actor-standalone-smoke|packages/nelisp-actor/src/nelisp-actor.el|s/^(require 
 # instead of the real digits, and comparisons read garbage.  Caught by
 # this smoke's own fencepost/printing/GC-stress checks, not by any
 # pre-existing gate (no prior gate constructs a tag-13 Sexp at all).
-standalone-reader-bignum-smoke|scripts/nelisp-standalone-build.el|s/(seq (ptr-write-u64 box 0 (+ 13 (+ (\* sign 64)/(seq (ptr-write-u64 box 0 (+ 2 (+ (\* sign 64)/|a constructed bignum is mis-tagged as a plain Int (the Bignum object header written by nl_bignum_write_w carries the Int tag instead of 13), so its limb words are read back as the "value", corrupting bignump/prin1/comparison for every bignum the reader produces
+standalone-reader-bignum-smoke|scripts/nelisp-standalone-build.el|s/(ptr-write-u64 box 0 (+ 13 (+ (\* sign 64)/(ptr-write-u64 box 0 (+ 2 (+ (* sign 64)/|a constructed bignum is mis-tagged as a plain Int (the Bignum object header written by nl_bignum_write_w carries the Int tag instead of 13), so its limb words are read back as the "value", corrupting bignump/prin1/comparison for every bignum the reader produces
 
 # standalone-reader-bignum-smoke: added 2026-08-23 (Doc 190 Phase B,
 # feat/bignum-p2-arith).  New correctness property this phase introduces:
@@ -654,18 +657,17 @@ standalone-reader-splitstring-perf-smoke|scripts/nelisp-standalone-build.el|s/(i
 # windows-native path defects Doc 201 §1/§2 and its §4 follow-up fixed:
 # `path-separator' vs `system-type', `file-exists-p' answering yes/no at all,
 # and `expand-file-name' keeping a drive designator instead of anchoring it
-# onto "/".  The injection puts a bogus component into every expanded name,
-# which is structural (the constant is wrong; nothing depends on timing or
-# on which platform runs it) and lethal on Linux and Windows alike -- the
-# gate's `exp-ok' and `find-ok' assertions both fail.
+# onto "/".  The injection corrupts the separator that the native clean-name
+# join (`nl_file_name_join_bytes') writes on the POSIX fast path, which is
+# structural (the constant is wrong; nothing depends on timing or
+# on which platform runs it); the gate's `exp-ok' assertion fails.  The
+# prelude `nelisp--expand-clean-file-name' defun is not a usable target: the
+# native builtin of the same name shadows it.
 #
-# Evidence, windows-x86_64, 2026-08-30.  RED with the injection:
-#   [winpath-smoke] FAIL: sep=";" abs-ok=t exp-ok=nil yes-ok=t no-ok=t
-#     found=nil pass=nil
-# GREEN restored:
-#   [winpath-smoke] PASS: sep=";" abs-ok=t exp-ok=t yes-ok=t no-ok=t
-#     found=".../target/tmp/winpath-smoke/nelisp-doc201-marker" pass=t
-standalone-reader-winpath-smoke|scripts/nelisp-stdlib-prelude.el|s#(concat b "/" path)#(concat b "/zz/" path)#|expand-file-name injects a bogus component into every relative name it expands against a plain absolute base (the POSIX fast path the smoke walks)
+# Evidence, linux-x86_64, 2026-12-25.  RED with the injection:
+#   [winpath-smoke] FAIL: sep=":" abs-ok=t exp-ok=nil yes-ok=t no-ok=t
+#     found=".../target/tmp/winpath-smoke.nelisp-doc201-marker" pass=nil
+standalone-reader-winpath-smoke|scripts/nelisp-standalone-build.el|s#(ptr-write-u8 dest base-length 47) 0)#(ptr-write-u8 dest base-length 46) 0)#|the native clean-name join writes "." instead of "/" between an absolute base and a relative name (the POSIX fast path of expand-file-name the smoke walks)
 # Doc 201 §5.3.  `standalone-reader-defvar-alloc-smoke' polices §5.1's
 # replacement of `nl_sf_defvar'/`nl_sf_defconst''s per-call AST synthesis
 # with direct primitives.  The row targets the half of that fix with a
@@ -731,7 +733,7 @@ standalone-reader-winpath-smoke|scripts/nelisp-stdlib-prelude.el|s#(concat b "/"
 # GREEN restored:
 #   [defvar-alloc-smoke] PASS: per-form=108 budget=200 keep-ok=t
 #     const-ok=t pass=t
-standalone-reader-defvar-alloc-smoke|scripts/nelisp-standalone-build.el|s/(bf_defconst_install env name_ptr val_slot out)/(if (= (nelisp_mirror_is_bound (+ env 0) name_ptr (+ env 64)) 1) (seq (nl_sexp_clone_into name_ptr out) 0) (bf_defconst_install env name_ptr val_slot out))/|defconst adopts defvar's boundp gate and stops overwriting an already-bound value
+standalone-reader-defvar-alloc-smoke|scripts/nelisp-standalone-build.el|s/(bf_set_defvar_value_w env sym val 0 2)/(if (= (nelisp_mirror_is_bound (+ env 0) sym (+ env 64)) 1) sym (bf_set_defvar_value_w env sym val 0 2))/|defconst adopts defvar's boundp gate and stops overwriting an already-bound value
 # 2026-11-02: `standalone-reader-alloc-bytes-int-root-smoke' polices
 # `nl_gc_pin_int_addr'.  The injection makes the helper's first guard true
 # for every address, so no integer pins its block -- the defect as it was
@@ -766,7 +768,7 @@ standalone-reader-native-load-slot-pin-smoke|lisp/nelisp-native-load.el|s/^    (
 # GREEN restored:
 #   [fileattrs-smoke] PASS: size-ok=t mtime=1788084019 reg-ok=t dir-ok=t
 #     names=("sub" "ten-bytes.txt") absent-ok=t pass=t
-standalone-reader-fileattrs-smoke|scripts/nelisp-stdlib-prelude.el|s/(= (logand mode 61440) 16384)/(= (logand mode 61440) 16385)/|nelisp--syscall-stat compares st_mode's file-type bits against a wrong S_IFDIR, so no directory is recognised
+standalone-reader-fileattrs-smoke|scripts/nelisp-stdlib-prelude.el|s/(if (= (logand mode #o170000) #o40000) .directory .file))/(if (= (logand mode #o170000) #o40001) (quote directory) (quote file)))/|nelisp--syscall-stat compares st_mode's file-type bits against a wrong S_IFDIR, so no directory is recognised
 # Doc 201 §5.4, row 1 of 2 (the CORRECTNESS half).  A leading-character
 # filter that fires where it must not skips real matches, and no timing
 # assertion can see that -- so this row breaks the filter's own case
@@ -782,7 +784,10 @@ standalone-reader-fileattrs-smoke|scripts/nelisp-stdlib-prelude.el|s/(= (logand 
 # GREEN restored:
 #   [regexp-lead-filter-smoke] PASS: got=(2 nil 2 nil 2 0 nil 0 nil) ...
 #     ratio=0.047 pass=t
-standalone-reader-regexp-lead-filter-smoke|lisp/nelisp-stdlib-regexp.el|s/^\( *\)lead nlre--pattern-multibyte$/\1(1+ lead) nlre--pattern-multibyte/|the leading-character scan compares the wrong character instead of the required one, so leading-literal patterns skip their real matches
+# The literal-prefix scan serves every leading-literal pattern today; the
+# one-character `lead' branch is unreachable (prefix is non-nil whenever
+# `lead' would be), so the injection targets the prefix scan.
+standalone-reader-regexp-lead-filter-smoke|lisp/nelisp-stdlib-regexp.el|s/^\([[:space:]]*\)(setq i candidate)$/\1(setq i (1+ candidate))/|the leading-character scan compares the wrong character instead of the required one, so leading-literal patterns skip their real matches
 # Doc 201 §5.4, row 2 of 2 (the PATH-SELECTION half).  Makes
 # `nlre--leading-lit-char' answer nil for every pattern, so the filter never
 # fires and the scan is exactly what it was before the fix.  Correctness is
@@ -1013,7 +1018,7 @@ package-registry|tools/nelisp_registry.py|s/if query\.lower() in name and availa
 # point; every other profile keeps them all. The build metadata's
 # native_symbols field is what a debugger or profiler downstream trusts to
 # tell which case it is looking at.
-project-build|tools/nelisp-project.py|s/"native_symbols": "entry-only" if release else "all",/"native_symbols": "all",/|the build metadata always reports native_symbols as "all", so a release build's own record no longer reflects that it stripped symbols down to the entry point
+project-build|tools/nelisp-project.py|s/"native_symbols": "none" if windows else "entry-only" if release else "all",/"native_symbols": "none" if windows else "all",/|the build metadata always reports native_symbols as "all", so a release build's own record no longer reflects that it stripped symbols down to the entry point
 #
 # project-cli-integration: the full nelisp-project-cli-test.py suite,
 # including ProjectCLI's real run/build/clean coverage that needs
@@ -1306,7 +1311,7 @@ binary-size-ratchet|Makefile|s#payload_ceiling=\$\$(( payload_base + payload_bas
 # paired with a small fixnum divisor.  Seven rows, one per new code path,
 # each proven RED-then-GREEN with `make gate-mutation-verify
 # GATE=standalone-reader-bignum-smoke` before being committed here.
-standalone-reader-bignum-smoke|scripts/nelisp-standalone-build.el|s/(if (= n0 2) 1 (if (= n0 13) 1 0))/(if (= n0 2) 1 0)/|`ash`'s dispatch entry stops accepting a Bignum N, so every Bignum-operand `ash` case reports `wrong-type-argument integerp` again instead of shifting
+standalone-reader-bignum-smoke|scripts/nelisp-standalone-build.el|s/(if (if (= tag 2) 1 (= tag 13))$/(if (= tag 2)/|`ash`'s dispatch entry stops accepting a Bignum N, so every Bignum-operand `ash` case reports `wrong-type-argument integerp` again instead of shifting
 standalone-reader-bignum-smoke|scripts/nelisp-standalone-build.el|s/(nextcarry (if (= bitshift 0) 0 (shr v (- 32 bitshift))))/(nextcarry 0)/|`nl_bignum_shl_bits_loop` stops propagating the intra-limb carry on a left shift, so any `ash` left shift whose result crosses a 32-bit limb boundary silently drops the carried-out bits instead of promoting an exact wider value
 standalone-reader-bignum-smoke|scripts/nelisp-standalone-build.el|s/(if (= tg 2) 1 (if (= tg 13) 1 0))/(if (= tg 2) 1 0)/|`bf_first_non_integer_or_bignum` stops treating a Bignum as an integer, so `logand`/`logior`/`logxor` with a Bignum operand report `wrong-type-argument integer-or-marker-p` again instead of computing the bitwise result
 standalone-reader-bignum-smoke|scripts/nelisp-standalone-build.el|s/(bf_lognot_general_w (wf_arg_ptr args 0) 0)/(bf_wrong_type_integerp (wf_arg_ptr args 0))/|`lognot`'s Bignum-operand arm is replaced with the fixnum-only type error, so `(lognot BIGNUM)` signals `wrong-type-argument integerp` again instead of computing -X-1
@@ -1407,7 +1412,7 @@ standalone-chunk-growth-test|scripts/nelisp-standalone-build.el|s/(let\* ((new_c
 # the native closure-kind builtin the prelude uses, so requiring nelisp-eval
 # made every interpreted closure report type-of cons with closurep nil.  RED
 # prints `nelisp-eval-closure-standalone-smoke: FAIL closurep fresh lambda'.
-nelisp-eval-closure-standalone-smoke|src/nelisp-eval.el|s/(defsubst nelisp-eval-closure-p (x)/(defsubst nelisp--closure-p (x)/|requiring nelisp-eval overwrites the native closure predicate again
+nelisp-eval-closure-standalone-smoke|src/nelisp-eval.el|s/(defsubst nelisp-eval--closure-p (x)/(defsubst nelisp--closure-p (x)/|requiring nelisp-eval overwrites the native closure predicate again
 
 # standalone-string-block-leak-smoke (2026-11-14): put back the old early
 # return of `nl_compact_small_strings', which skipped the whole pass -- the
@@ -1423,4 +1428,17 @@ standalone-string-block-leak-smoke|lisp/nelisp-cc-string-blocks.el|s#(or (= tb 0
 # bump) from running, so every line's wrapped form and its literal strings stay
 # cached and live.  RED: live arena bytes grow ~1 KiB per eval (about 40 KiB
 # over 40 batches against a 16 KiB bound) and RSS grows one string block per batch.
-standalone-string-block-leak-smoke|scripts/nelisp-standalone-build.el|/The REPL keeps a conservative stack pin on every GC/,/epoch) 1)))$/s/(atomic-fetch-add (data-addr nl_mxcache_epoch) 1)))$/(atomic-fetch-add (data-addr nl_mxcache_epoch) 0)))/|the REPL no longer invalidates the macro-expansion cache per line, so each line's literals stay live
+# Retired 2026-12-25: "the REPL no longer advances the macro-expansion cache epoch
+# per line".  A REPL line is macro-expanded before it is evaluated, so its forms
+# hardly reach that cache any more (one nl_mxcache_store hit in six lines that
+# each define and call a macro), and without the epoch step the live bytes grow
+# by the same 648 B over 40 lines.  The row above still covers the leak itself.
+
+# tier-check-contract (2026-12-16): inject a subr -> tree demotion in the
+# candidate TSV. This exercises the production comparator without replacing
+# the copied speed-line binary/dump. Live observer classification and exact
+# repeatability are covered by test/nelisp-tier-check-test.py.
+# Proven with make gate-mutation-verify GATE=tier-check-contract: clean PASS,
+# injected checked=3 findings=1 (subr-fixture subr -> tree), restored PASS;
+# harness checked=1 findings=0 passed=1 failed=0 skipped=0.
+tier-check-contract|test/fixtures/tier-contract-candidate.tsv|s/subr-fixture[[:space:]]subr/subr-fixture\ttree/|a native subr provider is demoted to tree

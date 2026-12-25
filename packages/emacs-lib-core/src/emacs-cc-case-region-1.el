@@ -28,11 +28,10 @@
                        (> (nelisp-buffer-narrow-end buffer) position))
               (setf (nelisp-buffer-narrow-end buffer)
                     (+ (nelisp-buffer-narrow-end buffer) delta)))
-            (let ((ext (gethash buffer emacs-buffer--state)))
-              (when ext
-                (setf (emacs-buffer--ext-text-props ext)
-                      (emacs-buffer--tp-after-insert
-                       (emacs-buffer--ext-text-props ext) position delta)))))
+            ;; Native buffer intervals move with the gap-buffer splice.  Keep
+            ;; the compatibility sidecar untouched on this path.
+            (when (nelisp-buffer-text-properties buffer)
+              (setq emacs-buffer--char-props-seen t)))
           (setf (nelisp-buffer-modified buffer) t)
           (nelisp-buffer--bump-tick buffer))
       (let ((saved (point)))
@@ -70,11 +69,16 @@
           (unless (and (>= low (point-min)) (<= high (point-max)))
             (signal 'args-out-of-range (list (current-buffer) first last)))
           ;; Check the whole writable range before changing any character.
+          ;; casefiddle.c casify_region: modify_text (START, END) runs
+          ;; prepare_to_modify_buffer, which checks the buffer and the
+          ;; read-only text (textprop.c verify_interval_modification).
           (when (< low high)
-            (barf-if-buffer-read-only)
-            (when (and (not inhibit-read-only)
-                       (text-property-not-all low high 'read-only nil))
-              (signal 'text-read-only nil)))
+            (if (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only)
+                (emacs-buffer-builtins--barf-if-buffer-read-only low high)
+              (barf-if-buffer-read-only)
+              (when (and (not inhibit-read-only)
+                         (text-property-not-all low high 'read-only nil))
+                (signal 'text-read-only nil))))
           (let ((position low) (in-word nil))
             (while (< position high)
               (let* ((character (char-after position))

@@ -8,6 +8,26 @@
 
 ;;; Code:
 
+;; The preload entry point binds this before the late-loaded GNU Custom
+;; declarations can affect the standalone evaluator's lexical decisions.
+;; Byte-compiling during the bake before the GNU libraries are loaded
+;; autoloads bytecomp, which drags cl-generic in early and breaks its
+;; later preload (void-variable method-cache).  Compile at once when
+;; bytecomp is already loaded; otherwise queue the names, and the image
+;; preload compiles them once bytecomp loads.
+(defvar nemacs-runtime--deferred-byte-compile nil
+  "Function names whose byte-compilation waits for bytecomp.")
+(unless (fboundp 'nemacs-runtime-defer-byte-compile)
+  (defun nemacs-runtime-defer-byte-compile (symbols)
+    "Byte-compile SYMBOLS now if bytecomp is loaded, else queue them."
+    (if (featurep 'bytecomp)
+        (dolist (symbol symbols)
+          (byte-compile symbol))
+      (setq nemacs-runtime--deferred-byte-compile
+            (append nemacs-runtime--deferred-byte-compile symbols)))))
+
+(internal--define-uninitialized-variable 'custom-delayed-init-variables)
+
 ;; Source-v1 runtime image replay preserves top-level `setq' more reliably
 ;; than `defconst', while functions below need these variables after boot.
 (setq nemacs-runtime-image-preload--script-directory
@@ -18,25 +38,95 @@
 
 (setq nemacs-runtime-image-package-load-paths
       '("packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
         "packages/emacs-lib-facade/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-text-core/src"
-        "packages/emacs-lib-text-core/src"
-        "packages/emacs-lib-core/src"
-        "packages/emacs-lib-core/src"))
+        "packages/emacs-lib-text-core/src"))
+
+(defun nemacs-runtime-image--deduplicate-load-path (paths)
+  "Return PATHS in order, with only the first occurrence of each entry."
+  (let ((seen (make-hash-table :test 'equal))
+        (unique nil))
+    (dolist (path paths)
+      (unless (gethash path seen)
+        (puthash path t seen)
+        (push path unique)))
+    (nreverse unique)))
+
+(defvar lisp-directory)
+(defvar nemacs-runtime-image-preload--relative-root nil)
+(defvar nemacs-runtime-image-preload--relative-loaded-files nil)
+
+(defun nemacs-runtime-image-preload--relative-elc (original source resolved &rest arguments)
+  "Create image documentation references relative to the bake root.
+The file has already been read; its active filename and after-load event
+must use the same spelling, including for deferred Custom initializers."
+  (let ((file (if (and nemacs-runtime-image-preload--relative-root
+                       (string-prefix-p nemacs-runtime-image-preload--relative-root resolved))
+                  (file-relative-name resolved nemacs-runtime-image-preload--relative-root)
+                resolved)))
+    (when (and nemacs-runtime-image-preload--relative-loaded-files
+               (not (equal file resolved)))
+      (puthash resolved file nemacs-runtime-image-preload--relative-loaded-files))
+    (apply original source file arguments)))
+
+(defun nemacs-runtime-image-preload--relative-after-load (original file &rest arguments)
+  "Keep FILE consistent with the active filename of a baked ELC load."
+  (apply original
+         (or (and nemacs-runtime-image-preload--relative-loaded-files
+                  (gethash file nemacs-runtime-image-preload--relative-loaded-files))
+             file)
+         arguments))
+
+(defun nemacs-runtime-image-preload--doc-base (reference)
+  "Return the bake directory for an image-local relative DOC REFERENCE."
+  (when (and nemacs-runtime-image-preload--relative-root
+             (consp reference) (stringp (car reference))
+             (string-match-p "\\`\\(?:vendor\\|build\\|packages\\|lisp\\|src\\|scripts\\)/" (car reference)))
+    nemacs-runtime-image-preload--relative-root))
+
+(defun nemacs-runtime-image-preload--relative-doc (original reference &rest arguments)
+  "Read an image-local relative reference without changing its identity."
+  (let ((lisp-directory (or (nemacs-runtime-image-preload--doc-base reference)
+                            (and (boundp 'lisp-directory) lisp-directory))))
+    (apply original reference arguments)))
+
+(defun nemacs-runtime-image-preload--finish-relative-docs ()
+  "Restore the ordinary loader and documentation providers before saving."
+  (advice-remove 'emacs-load--eval-elc #'nemacs-runtime-image-preload--relative-elc)
+  (advice-remove 'get-doc-string #'nemacs-runtime-image-preload--relative-doc)
+  (advice-remove 'do-after-load-evaluation #'nemacs-runtime-image-preload--relative-after-load)
+  (setq nemacs-runtime-image-preload--relative-root nil
+        nemacs-runtime-image-preload--relative-loaded-files nil))
 
 (defun nemacs-runtime-image-setup-paths (repo-root)
   "Install REPO-ROOT's package/app scaffold and vendor paths for a bake."
+  (setq nemacs-runtime-image-preload--relative-root
+        (file-name-as-directory (expand-file-name repo-root))
+        nemacs-runtime-image-preload--relative-loaded-files (make-hash-table :test 'equal))
+  (advice-add 'emacs-load--eval-elc :around #'nemacs-runtime-image-preload--relative-elc)
+  (advice-add 'get-doc-string :around #'nemacs-runtime-image-preload--relative-doc)
+  (advice-add 'do-after-load-evaluation :around #'nemacs-runtime-image-preload--relative-after-load)
+  ;; The Win64 PE is compiled for Windows, but the bootstrap's early OS probe
+  ;; can publish Linux before this preloader runs.  Preserve the compiled
+  ;; configuration as the explicit identity so path operations below and the
+  ;; later bundle use Windows drive semantics.
+  (let ((compiled-configuration
+         (and (boundp 'system-configuration) system-configuration)))
+    (when (or (eq (and (boundp 'system-type) system-type) 'windows-nt)
+              (and (stringp compiled-configuration)
+                   (string-match-p
+                    "\\`x86_64-.*-windows-\\(msvc\\|gnu\\)\\'"
+                    compiled-configuration)))
+      (setq emacs-os-explicit-system-type 'windows-nt
+            emacs-os-explicit-system-configuration compiled-configuration
+            system-type 'windows-nt
+            default-directory (file-name-as-directory repo-root))))
   (unless (boundp 'load-path)
     (defvar load-path nil))
   (setq nelisp-emacs-vendor-root (concat repo-root "/vendor"))
+  ;; The staging target installs the Lisp and omits the GNU C source tree.
+  ;; Keep an absolute, absent source path so repo probes do not run git at /.
+  (when (file-directory-p (concat repo-root "/share/emacs/31.1/lisp"))
+    (setq source-directory (concat repo-root "/share/emacs/31.1/source/")))
   (setq load-path
         (append (mapcar (lambda (path) (concat repo-root "/" path))
                         nemacs-runtime-image-package-load-paths)
@@ -47,6 +137,8 @@
                 (list (concat repo-root "/vendor/emacs-lisp")
                       (concat repo-root "/vendor/emacs-lisp/emacs-lisp")
                       (concat repo-root "/vendor/emacs-lisp/vc")
+                      (concat repo-root "/vendor/emacs-lisp/international")
+                      (concat repo-root "/vendor/emacs-lisp/obsolete")
                       ;; Doc 37 (task #16): vendor Tramp's own
                       ;; directory plus `parse-time''s home under
                       ;; calendar/.  Path-only -- nothing here `require's
@@ -54,7 +146,8 @@
                       ;; `nemacs-tramp-setup' calls `require' dynamically
                       ;; after session start.
                       (concat repo-root "/vendor/emacs-lisp/net")
-                      (concat repo-root "/vendor/emacs-lisp/calendar"))
+                      (concat repo-root "/vendor/emacs-lisp/calendar")
+                      (concat repo-root "/lisp"))
                 load-path))
   t)
 
@@ -64,7 +157,92 @@
 
 (defun nemacs-runtime-image-preload--load-source-file (file)
   "Load FILE robustly on both host Emacs and standalone runtime images."
-  (load file nil 'no-message t t))
+  (if (and (string-suffix-p ".elc" file)
+           (fboundp 'nelisp--load-vendor-bytecode))
+      (nelisp--load-vendor-bytecode file)
+    (load file nil 'no-message t t)))
+
+(defun nemacs-runtime-image-preload--embed-file-doc (value)
+  "Embed the bytes of a readable compiled Lisp documentation reference."
+  (when (and (consp value)
+             (stringp (car value)) (integerp (cdr value))
+             (not (gethash value emacs-load--baked-docstrings))
+             (file-readable-p
+              (expand-file-name (car value)
+                                (or (nemacs-runtime-image-preload--doc-base value)
+                                    (and (boundp 'lisp-directory) lisp-directory)))))
+    (let ((doc (get-doc-string value t)))
+      (when (stringp doc)
+        (puthash value doc emacs-load--baked-docstrings)))))
+
+(defun nemacs-runtime-image-materialize-documentation ()
+  "Embed documentation files' referenced strings before serializing the image.
+Preserve the original reference objects and callable identities."
+  (unless emacs-load--baked-docstrings
+    (setq emacs-load--baked-docstrings (make-hash-table :test 'eq)))
+  (mapatoms
+   (lambda (name)
+     (let* ((cell (symbol-function name))
+            (fn (if (eq (car-safe cell) 'macro) (cdr cell) cell))
+            (doc (cond ((and (closurep fn) (> (length fn) 4)) (aref fn 4))
+                       ((or (autoloadp fn) (eq (car-safe fn) 'lambda)) (nth 2 fn)))))
+       ;; Early bundle loads can read #$ before load-file-name is available.
+       ;; Recover the filename from provenance before freezing the reference;
+       ;; otherwise commandp mistakes (nil . OFFSET) for an OClosure slot on
+       ;; every lookup. Keep the reference identity used by the doc cache.
+       (when (and (consp doc) (null (car doc)) (integerp (cdr doc)))
+         (let ((file (symbol-file name 'defun)))
+           (when (and (stringp file) (string-suffix-p ".elc" file))
+             (setcar doc file))))
+       (nemacs-runtime-image-preload--embed-file-doc doc))
+     (dolist (property '(function-documentation variable-documentation
+                         group-documentation face-documentation))
+       (nemacs-runtime-image-preload--embed-file-doc (get name property))))))
+
+(defvar nemacs-runtime-image-preload--bytecode-libraries
+  '("emacs-lisp/register.el" "staged-emacs-lisp/window.el"
+    "emacs-lisp/emacs-lisp/cconv.el" "emacs-lisp/progmodes/cc-fonts.el"
+    "emacs-lisp/emacs-lisp/cl-macs.el" "emacs-lisp/term.el"
+    "emacs-lisp/eshell/esh-util.el")
+  "GNU libraries compiled for the post-bootstrap preload.
+Their exact compiled file is resolved by `nemacs-runtime-image-preload--gnu-file'.")
+
+(defvar nelisp-bootstrap-bytecode-directory nil
+  "Generated bytecode directory belonging to the loaded bootstrap bundle.")
+
+(defvar nelisp-bootstrap-late-bytecode-libraries nil
+  "GNU libraries with generated bytecode for the post-bootstrap preload.")
+
+(defun nemacs-runtime-image-preload--gnu-file (repo-root library)
+  "Resolve LIBRARY in REPO-ROOT: its GNU source, or its GNU byte code for
+the staged files and `nemacs-runtime-image-preload--bytecode-libraries'."
+  (let* ((source (concat repo-root "/vendor/" library))
+         (compiled
+          (cond
+           ((member library '("staged-emacs-lisp/window.el"))
+            (concat repo-root "/vendor/emacs-lisp/"
+                    (file-name-nondirectory library) "c"))
+           ;; Run hot GNU libraries from source: NeLisp executes GNU byte
+           ;; code several times slower than its own closures (key-parse
+           ;; 863 us as byte code vs 280 us from source, GNU 5.5 us), and
+           ;; init.el calls these thousands of times (keymap-set,
+           ;; key-parse, key-valid-p, define-keymap).  Same GNU source,
+           ;; same behaviour; measured 2026-11-29 (owner init replay,
+           ;; two bakes): 15.7 -> 14.9 s harness, 16.7 -> 15.8-15.9 s
+           ;; with the journal directory present.
+           ((not (member library
+                         nemacs-runtime-image-preload--bytecode-libraries))
+            nil)
+           ((string-suffix-p ".el" library) (concat source "c"))))
+         (generated
+          (and nelisp-bootstrap-bytecode-directory
+               (or compiled (member library nelisp-bootstrap-late-bytecode-libraries))
+               (expand-file-name
+                (concat "vendor/" library "c")
+                nelisp-bootstrap-bytecode-directory))))
+    (cond ((and generated (file-readable-p generated)) generated)
+          ((and compiled (file-readable-p compiled)) compiled)
+          (t source))))
 
 (defun nemacs-runtime-image--ensure-core-after-bootstrap (repo-root)
   "Make the batch entry visible after a bootstrap load.
@@ -87,23 +265,773 @@ batch entry is still unavailable."
 
 (defun nemacs-runtime-image-load-bootstrap (repo-root bootstrap-file)
   "Load BOOTSTRAP-FILE for REPO-ROOT when it is non-empty."
+  ;; The bootstrap loader macro-expands the complete bundle before evaluating
+  ;; its forms.  This C-level hook is declared later in that bundle, but is
+  ;; referenced by an earlier editing helper during eager expansion.
+  (defvar first-change-hook nil)
   (when (and bootstrap-file
              (not (string= bootstrap-file "")))
     (load bootstrap-file nil 'no-message t t))
   (nemacs-runtime-image--ensure-core-after-bootstrap repo-root)
   t)
 
+(defconst nemacs-runtime-image-preload--compiled-prerequisites
+  '(("emacs-lisp/emacs-lisp/cl-generic.el" byte-opt)
+    ("emacs-lisp/mouse.el" rect)
+    ("emacs-lisp/tab-bar.el" icons))
+  "Features the previous source preload brought in while expanding these files.")
+
+(defun nemacs-runtime-image-preload--load-gnu-libraries (repo-root)
+  "Load GNU 31.1 libraries after the NeLisp image substrate is ready.
+The list follows loadup.el order.  Obarray and abbrev are already in the
+bootstrap, ahead of the bundled mode definitions that create abbrev tables."
+  (dolist (library '("emacs-lisp/emacs-lisp/debug-early.el"
+                     "emacs-lisp/version.el"
+                     "emacs-lisp/env.el"
+                     "emacs-lisp/format.el"
+                     "staged-emacs-lisp/window.el"
+                     "staged-emacs-lisp/faces.el"
+                     ;; The class registry precedes the dispatcher.
+                     ;; Publish advice after the dispatcher and bundled seq.
+                     "emacs-lisp/emacs-lisp/cl-preloaded.el"
+                     "emacs-lisp/emacs-lisp/cl-generic.el"
+                     "emacs-lisp/emacs-lisp/nadvice.el"
+                     "emacs-lisp/frame.el"
+                     "emacs-lisp/term/tty-colors.el"
+                     "emacs-lisp/send-to.el"
+                     "emacs-lisp/mouse.el"
+                     "emacs-lisp/scroll-bar.el"
+                     "emacs-lisp/select.el"
+                     "emacs-lisp/emacs-lisp/easymenu.el"
+                     "emacs-lisp/rfn-eshadow.el"
+                     "emacs-lisp/frameset.el"
+                     "emacs-lisp/tab-bar.el"
+                     "emacs-lisp/textmodes/page.el"
+                     "emacs-lisp/register.el"
+                     ;; The GNU mode calls header-line-indent-mode, normally
+                     ;; an autoload from display-line-numbers.el.
+                     "emacs-lisp/display-line-numbers.el"
+                     "emacs-lisp/emacs-lisp/tabulated-list.el"
+                     "emacs-lisp/buff-menu.el"
+                     "emacs-lisp/fringe.el"
+                     "emacs-lisp/image.el"
+                     "emacs-lisp/international/fontset.el"
+                     "emacs-lisp/dynamic-setting.el"
+                     "emacs-lisp/touch-screen.el"
+                     "emacs-lisp/term/common-win.el"
+                     "emacs-lisp/disp-table.el"
+                     "emacs-lisp/mwheel.el"
+                     "emacs-lisp/emacs-lisp/float-sup.el"
+                     "emacs-lisp/paren.el"
+                     "emacs-lisp/emacs-lisp/shorthands.el"
+                     "emacs-lisp/emacs-lisp/eldoc.el"
+                     "emacs-lisp/tooltip.el"
+                     "emacs-lisp/emacs-lisp/rmc.el"
+                     "emacs-lisp/international/mule-util.el"
+                     "emacs-lisp/obsolete/cdl.el"
+                     "emacs-lisp/hex-util.el"
+                     ;; GNU loaddefs autoloads these functions.  The source
+                     ;; deliberately has no `provide' form.
+                     "emacs-lisp/emacs-lisp/map-ynp.el"
+                     "emacs-lisp/international/idna-mapping.el"
+                     "emacs-lisp/international/emoji-labels.el"
+                     ;; The bootstrap has already loaded GNU button.el.
+                     "emacs-lisp/help-mode.el"
+                     ;; cl-extra's help integration needs help-mode.  Load
+                     ;; both CL autoload providers before consumers run.
+                     "emacs-lisp/emacs-lisp/cl-seq.el"
+                     "emacs-lisp/emacs-lisp/cl-extra.el"
+                     "emacs-lisp/international/iso-transl.el"
+                     "emacs-lisp/case-table.el"
+                     "emacs-lisp/emacs-lisp/easy-mmode.el"
+                     "emacs-lisp/help.el"
+                     "emacs-lisp/hl-line.el"
+                     "emacs-lisp/skeleton.el"
+                     "emacs-lisp/so-long.el"
+                     "emacs-lisp/keymap.el"
+                     "emacs-lisp/wid-edit.el"
+                     "emacs-lisp/cus-face.el"
+                     "emacs-lisp/term.el"
+                     "emacs-lisp/epa-hook.el"
+                     "emacs-lisp/bindings.el"
+                     "emacs-lisp/files.el"
+                     "emacs-lisp/menu-bar.el"
+                     ;; VC consults every handled backend on the first
+                     ;; visit and save; loading them there cost 0.4 s per
+                     ;; session.  GNU loads them lazily from fast bytecode.
+                     "emacs-lisp/vc/diff-mode.el"
+                     "emacs-lisp/vc/vc-rcs.el"
+                     "emacs-lisp/vc/vc-cvs.el"
+                     "emacs-lisp/vc/vc-svn.el"
+                     "emacs-lisp/vc/vc-sccs.el"
+                     "emacs-lisp/vc/vc-src.el"
+                     "emacs-lisp/vc/vc-bzr.el"
+                     "emacs-lisp/vc/vc-git.el"
+                     "emacs-lisp/vc/vc-hg.el"
+                     "emacs-lisp/international/ja-dic-utl.el"
+                     ;; The generated esh-util bytecode skips its compile-time
+                     ;; FTP require; source fallback preserves GNU behavior.
+                     "emacs-lisp/eshell/esh-util.el"
+                     "emacs-lisp/eshell/eshell.el"
+                     "emacs-lisp/eshell/em-basic.el"
+                     "emacs-lisp/progmodes/cc-engine.el"
+                     "emacs-lisp/progmodes/cc-fonts.el"
+                     "emacs-lisp/emacs-lisp/cconv.el"
+                     ;; Org can reach treesit through built-in major modes.
+                     ;; Bake the GNU Lisp library once; parser availability
+                     ;; remains a decision of the optional primitive backend.
+                     "emacs-lisp/treesit.el"
+                     "emacs-lisp/calc/calc.el"))
+    (when (and (equal library "emacs-lisp/menu-bar.el")
+               (not (featurep 'menu-bar)))
+      ;; Earlier bootstrap consumers use provisional maps.  GNU initializes
+      ;; the complete menus with defvar, which requires unbound variables.
+      (makunbound 'menu-bar-edit-menu)
+      (makunbound 'menu-bar-options-menu))
+    (when (and (equal library "emacs-lisp/bindings.el")
+               (boundp 'emacs-redisplay--mode-line-placeholders))
+      ;; Redisplay's standalone placeholders are terminal-shaped constants.
+      ;; GNU's mode-line constructs are `defvar's, so unbind the placeholders
+      ;; that are still in place and let bindings.el install the real ones.
+      (dolist (symbol emacs-redisplay--mode-line-placeholders)
+        (makunbound symbol))
+      (setq emacs-redisplay--mode-line-placeholders nil))
+    ;; Keep the byte-compiled GNU file accessors.  Interpreting them
+    ;; changes the error datum when an attribute list has an improper tail.
+    ;; env.el supplies the public environment API over getenv-internal.
+    (let ((pins (when (equal library "emacs-lisp/files.el")
+                  (append
+                   ;; Keep the generated Dired implementation when the
+                   ;; bootstrap has installed its guarded decode helpers.
+                   (and (fboundp 'emacs-dired-listing--decode-plan)
+                        '(insert-directory insert-directory-clean))
+                   '(file-attribute-type file-attribute-link-number
+                     file-attribute-user-id file-attribute-group-id
+                     file-attribute-access-time file-attribute-modification-time
+                     file-attribute-status-change-time file-attribute-size
+                     file-attribute-modes file-attribute-inode-number
+                     file-attribute-device-number file-attribute-identifier))))
+          saved)
+      (dolist (name pins)
+        (when (fboundp name)
+          (push (cons name (symbol-function name)) saved)))
+      (unwind-protect
+          (condition-case err
+              (let ((file (nemacs-runtime-image-preload--gnu-file
+                           repo-root library)))
+                (when (string-suffix-p ".elc" file)
+                  (dolist (feature (cdr (assoc library
+                                              nemacs-runtime-image-preload--compiled-prerequisites)))
+                    (require feature)))
+                (let ((earlier-minor-modes
+                       (and (equal library "emacs-lisp/bindings.el")
+                            (boundp 'minor-mode-alist)
+                            (copy-sequence minor-mode-alist))))
+                  (nemacs-runtime-image-preload--load-source-file file)
+                  ;; bindings.el `setq's minor-mode-alist; GNU loads it
+                  ;; before the minor modes registered here (eldoc), so
+                  ;; keep their lighters.
+                  (dolist (entry (reverse earlier-minor-modes))
+                    (unless (assq (car-safe entry) minor-mode-alist)
+                      (push entry minor-mode-alist)))))
+            (error
+             (message "Error preloading GNU library %s" library)
+             (signal (car err) (cdr err))))
+        (dolist (entry saved)
+          (fset (car entry) (cdr entry))))))
+  ;; GNU's Snarf-documentation indexes etc/DOC at dump time.  Build the
+  ;; primitive docstring table here so the first `documentation' call
+  ;; (C-h f, eldoc) does not scan the 1 MB file (3 s in a session).
+  (when (fboundp 'emacs-cc-doc-1--subr-docs)
+    (emacs-cc-doc-1--subr-docs))
+  ;; Snarf-documentation also records C variables' DOC offsets.
+  (when (fboundp 'emacs-cc-doc-1-install-variable-offsets)
+    (emacs-cc-doc-1-install-variable-offsets)))
+
+(defun tab-bar-current-tab (&optional frame)
+  "Return the selected tab's parameters on FRAME."
+  (cdr (tab-bar--current-tab-find nil frame)))
+
+(defun tab-bar-current-tab-index (&optional frame)
+  "Return the zero-based index of the selected tab on FRAME."
+  (tab-bar--current-tab-index nil frame))
+
 (defun nemacs-runtime-image-preload-batch (repo-root bootstrap-file)
   "Preload the batch nemacs entry into the current NeLisp image."
   (nemacs-runtime-image-setup-paths repo-root)
   (nemacs-runtime-image-load-bootstrap repo-root bootstrap-file)
+  (nemacs-runtime-image-finish-batch-preload repo-root))
+
+(defun nemacs-runtime-image-finish-batch-preload (repo-root)
+  "Install the batch libraries and bridges after the bootstrap has loaded."
+  ;; The early bundle slot is before Custom. GNU cl-lib.elc calls
+  ;; custom-declare-variable directly, so defer it until Custom is live.
+  (let ((provider (nemacs-runtime-image-preload--gnu-file
+                   repo-root "emacs-lisp/emacs-lisp/cl-lib.el"))
+        (owner (symbol-file 'cl-pushnew 'defun)))
+    (unless (equal owner provider)
+      (nemacs-runtime-image-preload--load-source-file provider)))
+  ;; regexp-opt is otherwise autoloaded from its .elc; its functions run
+  ;; on every `regexp-opt' call during startup, faster from source.
+  (load (concat repo-root "/vendor/emacs-lisp/emacs-lisp/regexp-opt.el")
+        nil 'no-message t t)
+  ;; GNU's dumped loaddefs.el also makes the Edit > Bookmarks keymap a
+  ;; function, so the menu item is a submenu.  Only the variable reaches
+  ;; this image through the bootstrap's selective loaddefs read.
+  (when (and (boundp 'menu-bar-bookmark-map) (not (fboundp 'menu-bar-bookmark-map)))
+    (defalias 'menu-bar-bookmark-map menu-bar-bookmark-map))
+  ;; These .elc files use the full loader installed by the bundle.
+  (let ((cl-macs (nemacs-runtime-image-preload--gnu-file
+                  repo-root "emacs-lisp/emacs-lisp/cl-macs.el"))
+        (subr-x (concat repo-root "/vendor/emacs-lisp/emacs-lisp/subr-x.elc")))
+    (when (string-suffix-p ".elc" cl-macs)
+      ;; Keep the verified native selectors when the compiled CL library
+      ;; publishes the same GNU definitions.
+      (let (saved)
+        (when (fboundp 'nelisp-nc--convert)
+          (dolist (name '(cl--loop-handle-accum cl-struct-slot-value))
+            (let ((source (symbol-function name)))
+              (when (and (interpreted-function-p source)
+                         (or (not (nemacs-runtime-image-preload--row-needs-convert-p name))
+                             (nemacs-runtime-image-preload--reconvert-row name)))
+                (push (cons name source) saved)))))
+        (nemacs-runtime-image-preload--load-source-file cl-macs)
+        (dolist (entry saved)
+          (fset (car entry) (cdr entry)))))
+    (when (file-readable-p subr-x)
+      (nemacs-runtime-image-preload--load-source-file subr-x)))
   (nemacs-runtime-image-preload--install-process-core)
   (require 'nemacs-main)
   (load (concat repo-root "/scripts/nemacs-runtime-frame-tab-preload.el")
         nil 'no-message t t)
   (nemacs-runtime-image-preload--install-daily-driver-core)
+  ;; The bootstrap can replay rx's definitions and feature as data,
+  ;; bypassing the normal after-load callback used by a bare reader.
+  (when (featurep 'rx)
+    (nlre--install-rx-cache))
+  ;; The GUI image later loads GNU's Windows-specific standard filename
+  ;; converter while expanding `files.el'. Load the genuine stock libraries
+  ;; now, after the NeLisp base exists and before GNU consumers are loaded.
+  (when (eq system-type 'windows-nt)
+    (unless (featurep 'nelisp-native-windows)
+      (nemacs-runtime-image-preload--load-source-file
+       (concat repo-root "/lisp/nelisp-native-windows.el")))
+    (unless (featurep 'w32-vars)
+      (nemacs-runtime-image-preload--load-source-file
+       (concat repo-root "/vendor/emacs-lisp/w32-vars.el")))
+    ;; w32-fns.el does not provide its own feature; its standard filename
+    ;; converter is the reliable marker that the source has already loaded.
+    (unless (fboundp 'w32-convert-standard-filename)
+      (nemacs-runtime-image-preload--load-source-file
+       (concat repo-root "/vendor/emacs-lisp/w32-fns.el"))))
+  ;; GNU's loadup queues Custom declarations whose setters may call modes
+  ;; defined later in the same file. Finish that queue once all libraries
+  ;; are defined, before this batch image starts accepting user calls.
+  (let ((custom-delayed-init-variables nil))
+    (nemacs-runtime-image-preload--load-gnu-libraries repo-root)
+    (let ((settings (nreverse custom-delayed-init-variables))
+          (custom-delayed-init-variables t))
+      (mapc #'custom-reevaluate-setting settings)))
+  ;; The bootstrap selectively loads GNU loaddefs, and may miss this legacy
+  ;; alias even though the canonical command autoload is present.  Preserve
+  ;; the exact vendor alias and its obsolete metadata without loading FTP.
+  (unless (fboundp 'ange-ftp-re-read-dir)
+    (define-obsolete-function-alias 'ange-ftp-re-read-dir
+      #'ange-ftp-reread-dir "29.1"))
+  ;; The baked GNU `emacs-lisp-mode' uses `lisp-indent-function'.  In the
+  ;; standalone image the generated `dolist' macro can lack GNU's standard
+  ;; indentation property; seed it after GNU libraries load, preserving any
+  ;; explicit property installed by another package or the user.
+  (when (and (fboundp 'put)
+             (not (get 'dolist 'lisp-indent-function)))
+    (put 'dolist 'lisp-indent-function 1))
+  (with-eval-after-load 'bytecomp
+    (dolist (symbol nemacs-runtime--deferred-byte-compile)
+      (byte-compile symbol))
+    (setq nemacs-runtime--deferred-byte-compile nil)
+    ;; Keep the GNU provider in bytecode so package loading does not trigger
+    ;; lazy FX compilation of this frequently called deferred-load function.
+    (when (interpreted-function-p (symbol-function 'eval-after-load))
+      (byte-compile 'eval-after-load))
+    ;; GNU's default command-completion predicate queries these definitions
+    ;; for every command. Prefer a matching harvested row; the seed image
+    ;; still uses bytecode when the final row is not available yet.
+    (when (interpreted-function-p (symbol-function 'command-modes))
+      (let ((log (generate-new-buffer " *command-modes compiler log*")))
+        (unwind-protect
+            (let ((byte-compile-log-buffer (buffer-name log)))
+              (byte-compile 'emacs-cc-command-modes-1--literal)
+              (unless (and (fboundp 'nelisp-nc-select)
+                           (let* ((fn (nelisp--closure-cons
+                                       (symbol-function 'command-modes)))
+                                  (body (and (consp fn) (nthcdr 3 fn)))
+                                  (state (and body (gethash body nelisp--fx-table))))
+                             ;; A few early calls may leave a countdown.
+                             ;; Registration needs a vacant slot, as in the
+                             ;; batch FX warmup below.
+                             (when (integerp state) (remhash body nelisp--fx-table))
+                             (nelisp--fx-register 'command-modes)
+                             (nelisp-nc-select 'command-modes 'native)))
+                (byte-compile 'command-modes)))
+          (kill-buffer log)))))
+  ;; GNU files.el supplies the full truename walk.  On Linux the local
+  ;; fast path can verify an existing spelling with a path descriptor.
+  (when (and (eq system-type 'gnu/linux)
+             (fboundp 'nelisp--target-arch-code)
+             (= (nelisp--target-arch-code) 0))
+    (with-eval-after-load 'tramp
+      (setq files--truename-tramp-completion
+            (symbol-function 'tramp-completion-file-name-handler)))
+    (with-eval-after-load 'bytecomp
+      ;; Keep the first tilde expansion off the interpreter as well as the
+      ;; verified local operations that follow it.
+      (dolist (function '(nelisp--file-name-trim-directory
+                          nelisp--file-name-environment-home
+                          nelisp--file-name-user-home
+                          nelisp--expand-file-name-tilde
+                          nelisp--expand-file-name-posix
+                          nelisp--file-name-tilde-p
+                          nelisp--expand-local-tilde
+                          nelisp--expand-local-home-file-name))
+        (let ((source (symbol-function function)))
+          (unless (byte-code-function-p source)
+            (let ((code (byte-compile source)))
+              (when (byte-code-function-p code)
+                (fset function code))))))
+      (files--install-truename-dispatcher)))
+  (nelisp--initialize-eln-abi)
+  (nelisp--initialize-native-cache-path)
+  (autoload 'comp-el-to-eln-filename "emacs-cc-comp-1")
+  ;; GNU loadup publishes this option even when no trampolines have run.
+  (setq native-comp-enable-subr-trampolines t)
+  ;; Source loading uses the GNU bytecode for file-name-sans-extension.
+  ;; Only install the literal scan for the extension query.
+  (defalias 'file-name-extension #'files--file-name-extension)
+  ;; Keep the r147 eager cohort; deferral is a separate performance change.
+  (nemacs-runtime-image-preload--load-source-file
+   (nemacs-runtime-image-preload--gnu-file repo-root "emacs-lisp/tab-line.el"))
+  (emacs-init--synchronize-command-surface)
+  ;; Publish the default from GNU newcomment.el after the reader's early
+  ;; buffer-local variable initialization has supplied a provisional value.
+  (custom-reevaluate-setting 'comment-column)
+  (advice-add 'substitute-command-keys :around
+              #'emacs-keymap-builtins--substitute-command-keys)
+  (when (fboundp 'nelisp--char-table-epoch)
+    (setq emacs-font-lock-builtins--default-syntactic-fontifier
+          (symbol-function 'font-lock-default-fontify-syntactically))
+    (add-hook 'text-mode-hook
+              #'emacs-font-lock-builtins--enable-text-syntax-shortcut))
+  (add-hook 'org-mode-hook #'emacs-font-lock-builtins--enable-org-syntax-cache)
+  (nemacs-runtime-image-preload--install-bytecomp-rows repo-root)
   (nemacs-runtime-image-preload--reassert-process-bridge)
+  (emacs-command-loop-builtins--register-command-specs)
+  ;; Reinit preparation requires bytecomp too. Load it before reconverting
+  ;; rows: its compiler macros otherwise arrive after this pass and leave
+  ;; the scanners on early FX records that do not match the native rows.
+  (require 'bytecomp)
+  ;; Finish pending shared providers while baking, preserving installed code.
+  (when (nelisp--fx-active-p)
+    (dolist (function '(face-attribute set-syntax-table
+                        ;; GNU's terminal path of frame-set-background-mode
+                        ;; does not reach these while baking (the batch frame
+                        ;; answers framep t), but graphic frames use them.
+                        face-background face-foreground
+                        face-attribute-specified-or
+                        cl--generic-dispatches--inliner
+                        file-name-case-insensitive-p locate-file-internal
+                        turn-on-eldoc-mode emacs-cc-print-1--echo-stream-p
+                        emacs-cc-print-1--native-princ
+                        emacs-cc-search-1--original-end-of-line
+                        cl--builtin-type-p cl--struct-name-p cl-every
+                        custom--sort-vars custom--sort-vars-1 custom-set-default
+                        custom-theme-p custom-theme-set-variables defvar-local
+                        emacs-syntax-table--comment-ending-at
+                        image-search-load-path nelisp--event-make-ctrl-char
+                        nelisp--secure-hash-helper nemacs-main-kill
+                        ;; Buffer disposal reaches this shared window helper.
+                        ;; Do not let a residual countdown compile its constructor
+                        ;; during the first edit instead of while baking the image.
+                        emacs-cc-census-display-b34window01--minibuffer-window
+                        ;; Decode dispatch is a shared primitive provider, not
+                        ;; an optional frontend. Finish its pending FX compile
+                        ;; before the first coding operation as well.
+                        emacs-cc-coding-4--decode-coding-string
+                        ;; GNU language providers remain installed even while
+                        ;; their optional frontends are lazy. Prepare their
+                        ;; existing code without switching language or input method.
+                        prefer-coding-system reset-language-environment
+                        set-language-environment-coding-systems
+                        set-language-environment-input-method
+                        set-language-environment-nonascii-translation
+                        emacs-cc-search-1--original-forward-line
+                        emacs-cc-search-1--original-beginning-of-line
+                        beginning-of-line end-of-line
+                        ;; The eager cohort used these providers while baking.
+                        help--make-usage help--make-usage-docstring
+                        help-add-fundoc-usage rx--translate-rep rx--translate-symbol
+                        ;; Prepare shared key dispatch before the first
+                        ;; input-method activation.
+                        emacs-keymap-builtins--key-binding
+                        ;; Preserve the FFI allocator providers' installed FX
+                        ;; tier independently of incidental preload allocations.
+                        nl-ffi-memory--map nl-ffi-memory--supported-p
+                        nl-ffi-memory--unmap nl-ffi-memory-allocate
+                        nl-ffi-memory-release))
+      (when (fboundp function)
+        (let* ((fn (indirect-function function))
+               (fn (if (eq (car-safe fn) 'macro) (cdr fn) fn))
+               (closure (and (not (byte-code-function-p fn)) (not (subrp fn))
+                             (if (consp fn) fn (nelisp--closure-cons fn))))
+               (body (and (eq (car-safe closure) 'closure) (nthcdr 3 closure)))
+               (entry (and body (gethash body nelisp--fx-table))))
+          (when (and body (not (vectorp entry)))
+            ;; FORCE accepts `none', not a warm-up count. The temporary
+            ;; interpreter entry also prevents a recursive first-call compile.
+            (when (integerp entry) (puthash body 'none nelisp--fx-table))
+            (nelisp--fx-register-fn
+             (and (nelisp--fx-env-ok-p (nth 1 closure)) function) closure t)
+            (unless (vectorp (gethash body nelisp--fx-table))
+              (error "Cannot prepare shared FX provider: %S" function))))))
+    ;; GNU generic dispatch and non-initial obarray misses use anonymous
+    ;; provider templates. Exercise their normal compiler path in disposable
+    ;; state, without publishing optional frontends or extra global symbols.
+    (when (fboundp 'cl-generic-generalizers)
+      (dotimes (_ (1+ nelisp--fx-anon-calls)) (cl-generic-generalizers t)))
+    (let ((table (obarray-make)))
+      (dotimes (i (1+ nelisp--fx-anon-calls))
+        (intern (format "nemacs-preload-%d" i) table))))
+  ;; Prepare the shared advice OClosure template and its accessors while
+  ;; baking. Otherwise the second fresh file visit compiles it in user work.
+  (when (nelisp--fx-active-p)
+    (let ((probe (make-symbol "image-advice"))
+          (wrapper (lambda (old &rest args) (apply old args))))
+      (fset probe (lambda (&rest args) args))
+      (unwind-protect
+          (progn
+            (advice-add probe :around wrapper)
+            (dotimes (_ (1+ nelisp--fx-anon-calls))
+              (funcall probe 1)
+              (advice--car (symbol-function probe))
+              (advice--cdr (symbol-function probe)))
+            ;; Finish removal's normal compiler path too. A partial warmup
+            ;; otherwise crosses its threshold in the first fontification.
+            (dotimes (_ (1+ nelisp--fx-anon-calls))
+              (advice-remove probe wrapper)))
+        (advice-remove probe wrapper)
+        (fmakunbound probe))))
+  ;; Prepare the common Lisp scanner's shared compiler templates before the
+  ;; first user motion, using the existing grammar and general compiler.
+  (let ((redirects
+         (mapcar (lambda (variable)
+                   (cons variable (nelisp--env-globals-op
+                                   'variable-entry-slot variable 5)))
+                 '(parse-sexp-lookup-properties before-change-functions))))
+    (unwind-protect
+        (with-temp-buffer
+          ;; Prepare grammar code without activating a major mode's hooks.
+          (set-syntax-table emacs-lisp-mode-syntax-table)
+          (let ((parse-sexp-lookup-properties t)
+                (parse-sexp-ignore-comments t)
+                (syntax-propertize-function #'elisp-mode-syntax-propertize))
+            (insert "(progn ; comment\n (list 1 \"text\"))\n")
+            (dotimes (_ (1+ nelisp--fx-anon-calls))
+              (goto-char (point-min))
+              (forward-sexp)
+              (backward-sexp))))
+      ;; The private buffer is gone. Do not leave a newly localized global
+      ;; on the slower lookup path when it has no surviving local bindings.
+      ;; Existing redirects and any live bindings remain untouched.
+      (dolist (entry redirects)
+        (unless (cdr entry)
+          (let ((current (nelisp--env-globals-op
+                          'variable-entry-slot (car entry) 5)))
+            (when (and (vectorp current) (null (aref current 1)))
+              (nelisp--env-globals-op
+               'variable-entry-slot-set (car entry) (cons 5 nil))))))))
+  ;; The shared search dispatcher also owns anonymous templates. Prepare
+  ;; those in a disposable buffer while baking, as the eager frontends did.
+  (with-temp-buffer
+    (insert "a b\nc\n")
+    (dotimes (_ (1+ nelisp--fx-anon-calls))
+      (goto-char (point-max))
+      (search-backward "b" nil t)))
+  ;; Deferring the optional frontend must not leave the GNU sequence
+  ;; dispatcher interpreted merely because it was no longer exercised.
+  (when (interpreted-function-p (symbol-function 'seq-take-while))
+    (byte-compile 'seq-take-while))
+  ;; GNU inline expansion may byte-compile this shared predicate while
+  ;; preparing other providers. Restore only its authenticated native row.
+  (nemacs-runtime-image-preload--install-bytecomp-rows repo-root '(autoloadp))
+  (require 'emacs-completion-quote)
+  (nemacs-runtime-image-preload--retry-stale-fx)
+  ;; The reconvert compiles can record a fresh `none' behind them; one more
+  ;; bounded pass (itself at most 4 rounds) repairs those.
+  (when (nemacs-runtime-image-preload--reconvert-native-rows)
+    (nemacs-runtime-image-preload--retry-stale-fx))
+  ;; The text-properties-at facade captures the prelude reader under a
+  ;; private name. Its native row is keyed by the original GNU name.
+  (when (boundp 'nelisp-nc--table)
+    (dolist (pair '((text-properties-at . emacs-buffer-builtins--native-text-properties-at)))
+      (let ((name (car pair)) (provider (cdr pair)))
+        (when (and (assq name nelisp-nc--table)
+                   (fboundp provider)
+                   (nemacs-runtime-image-preload--row-needs-convert-p provider))
+          (let ((facade (symbol-function name)))
+            (unwind-protect
+                (progn
+                  (fset name (symbol-function provider))
+                  (nemacs-runtime-image-preload--reconvert-row name))
+              (fset name facade)))))))
+  (when (fboundp 'nelisp--aot-refresh-expander-rows)
+    (nelisp--aot-refresh-expander-rows))
+  ;; The incremental image bake reaches this exact completion boundary after
+  ;; GNU mule-cmds loads and before the dump or any user init is written/run.
+  (when (fboundp 'nelisp--ucs-record-gnu-functions)
+    (nelisp--ucs-record-gnu-functions (symbol-file 'ucs-names 'defun)))
+  ;; Documentation lookups during the first library load can exhaust the
+  ;; generic dispatcher's FX countdown. Finish it while baking the image.
+  (let* ((fn (symbol-function 'function-documentation))
+         (remaining (and (boundp 'nelisp--fx-table)
+                         (nelisp--closure-p fn)
+                         (gethash (nthcdr 3 (nelisp--closure-cons fn))
+                                  nelisp--fx-table))))
+    (when (integerp remaining)
+      (dotimes (_ remaining)
+        (function-documentation #'ignore))))
+  ;; Complete shared UTF-8 decoder preparation while baking.
+  (dotimes (_ 32)
+    (decode-coding-string (unibyte-string 65 230 151 165) 'utf-8))
+  (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
   t)
+
+(defun nemacs-runtime-image-preload--retry-stale-fx-pass ()
+  "One pass over every closure function; answer how many it repaired.
+A `none' entry is compiled again; an entry absent from the table and not
+queued for compilation is queued."
+  (let ((recovered 0))
+    (dolist (sym (nelisp--intern-table-symbols))
+      (condition-case nil
+          (when (fboundp sym)
+            (let* ((fn (symbol-function sym))
+                   (cell (and (nelisp--closure-p fn) (not (subrp fn))
+                              (nelisp--closure-cons fn))))
+              (when (and (consp cell) (eq (car cell) 'closure))
+                (let* ((body (nthcdr 3 cell))
+                       (state (gethash body nelisp--fx-table 'nemacs--fxr-absent)))
+                  (cond
+                   ((eq state 'none)
+                    (nelisp--fx-register-fn sym fn t)
+                    (when (vectorp (gethash body nelisp--fx-table))
+                      (setq recovered (1+ recovered))))
+                   ;; Never compiled and not queued either: its first call
+                   ;; would record `none'.  Queue it so that call compiles.
+                   ((and (eq state 'nemacs--fxr-absent)
+                         (fboundp 'nelisp--fx-defer)
+                         (not (gethash body nelisp--fx-pending)))
+                    (nelisp--fx-defer sym)
+                    (when (gethash body nelisp--fx-pending)
+                      (setq recovered (1+ recovered)))))))))
+        (error nil)))
+    recovered))
+
+(defun nemacs-runtime-image-preload--retry-stale-fx ()
+  "Repair stale word-VM entries of named functions.
+`nelisp--fx-first-call' ends by recording `none' for a body it neither
+queued nor compiled (a function first called before the compile machinery
+was ready, or defined after the registration hooks and first called while a
+precondition failed), and nothing retries it: the function then runs in the
+interpreter for the whole life of the image, while an anonymous clone of the
+same body compiles and runs 1.4x faster (closure gap, state-perf F210).  A
+runtime-image replay never runs `nelisp--fx-warm-for-dump', so it kept ~200
+such entries (forward-word 1.6x slower than the flat dump, F212).  A body
+never compiled and not queued (`nelisp--fx-pending') gets the same `none' at
+its first call, so it is queued instead.  Force one registration per `none'
+function; bodies the VM still declines stay `none'.  The compiler applies helper functions while it runs, which can
+record a fresh `none' behind the pass, so repeat (at most 4 passes) until a
+pass recovers nothing.  Answer the total recovered, or nil off the NeLisp
+runtime."
+  (when (and (fboundp 'nelisp--intern-table-symbols)
+             (fboundp 'nelisp--fx-register-fn)
+             (fboundp 'nelisp--closure-cons)
+             (boundp 'nelisp--fx-table)
+             (hash-table-p nelisp--fx-table))
+    (let ((total 0) (pass 0) (n 1))
+      (while (and (> n 0) (< pass 4))
+        (setq n (nemacs-runtime-image-preload--retry-stale-fx-pass)
+              total (+ total n)
+              pass (1+ pass)))
+      total)))
+
+(defun nemacs-runtime-image-preload--tree-mentions-p (tree names)
+  "Non-nil when the cons TREE contains a symbol of NAMES.  Iterative walk."
+  (let ((todo (list tree)) (found nil))
+    (while (and todo (not found))
+      (let ((x (pop todo)))
+        (cond
+         ((consp x)
+          (while (consp x)
+            (if (consp (car x)) (push (car x) todo)
+              (when (memq (car x) names) (setq found t)))
+            (setq x (cdr x)))
+          (when (and x (symbolp x) (memq x names)) (setq found t)))
+         ((and x (symbolp x) (memq x names)) (setq found t)))))
+    found))
+
+;; F420: a row is wanted when its CURRENT closure has no native record, whatever
+;; `nelisp-nc--converted' says (the bootstrap re-emits stdlib functions, so a name
+;; can stay listed as converted while its new closure runs on the word VM).
+(defun nemacs-runtime-image-preload--row-closure (name)
+  "Return NAME's source closure, including a macro or advised original.
+Advice retains the original callable outside the public function cell.  Its
+FX countdown must be settled before dumping, just like an unwrapped row."
+  (let ((fn (symbol-function name)))
+    (when (eq (car-safe fn) 'macro) (setq fn (cdr fn)))
+    (when (fboundp 'advice--cd*r) (setq fn (advice--cd*r fn)))
+    (nelisp--closure-cons fn)))
+
+(defun nemacs-runtime-image-preload--row-needs-convert-p (name)
+  "Non-nil when NAME's current closure lacks a native record.
+Record slot 1 <= -16 is native; any other slot 1 or a missing or non-vector
+record is not.  A function that is not a closure is left alone (nil)."
+  (let ((cell (ignore-errors (nemacs-runtime-image-preload--row-closure name))))
+    (when (eq (car-safe cell) 'closure)
+      (let ((rec (gethash (nthcdr 3 cell) nelisp--fx-table)))
+        (not (and (vectorp rec) (integerp (aref rec 1)) (<= (aref rec 1) -16)))))))
+
+(defun nemacs-runtime-image-preload--install-bytecomp-rows (repo-root &optional only)
+  "Select matching native rows from GNU source in the baked image.
+With ONLY, select just those names, leaving other compiler providers intact."
+  (when (bound-and-true-p nelisp-nc--table)
+    (dolist (entry '((nil "subr.el" autoloadp)
+                     (nil "emacs-lisp/lisp.el" forward-sexp-default-function)
+                     (bytecomp "emacs-lisp/bytecomp.el"
+                               byte-compile-fdefinition byte-compile-variable-ref
+                               byte-compile-out)
+                     (byte-opt "emacs-lisp/byte-opt.el" byte-optimize-let-form)))
+      (let ((names (seq-filter (lambda (name)
+                                 (and (assq name nelisp-nc--table)
+                                      (or (memq name only)
+                                          (and (null only) (not (eq name 'autoloadp))))))
+                               (cddr entry))))
+        (when names
+          (when (car entry) (require (car entry)))
+          (let ((source
+                 (with-temp-buffer
+                   (insert-file-contents
+                    (expand-file-name (concat "vendor/emacs-lisp/" (cadr entry)) repo-root))
+                   (buffer-string)))
+                (case-fold-search nil))
+            ;; Read only the selected definitions so unrelated names are not
+            ;; interned. String input also leaves the buffer reader's lazy FX
+            ;; countdown at its normal startup value.
+            (dolist (name names)
+              (let* ((pattern (concat "^(def\\(?:un\\|subst\\) " (regexp-quote (symbol-name name))
+                                      "[ \t\n]+("))
+                     (start (string-match pattern source))
+                     (form (and start (car (read-from-string source start)))))
+                (when (and (memq (car-safe form) '(defun defsubst)) (eq (cadr form) name))
+                  (let ((original (symbol-function name))
+                        (probe (make-symbol "bytecomp-source"))
+                        (installed nil))
+                    (eval (cons 'defun (cons probe (cddr form))) t)
+                    (unwind-protect
+                        (progn
+                          (fset name (symbol-function probe))
+                          (setq installed
+                                (nemacs-runtime-image-preload--reconvert-row name)))
+                      (unless installed (fset name original)))))))))))))
+
+(defun nemacs-runtime-image-preload--reconvert-row (name)
+  "Compile NAME again from its closure and convert it; non-nil when converted.
+The record NAME had (fx table, pending entry, converted membership) is
+restored when the new registration fails or leaves a non-vector record, so a
+failed attempt never demotes a row that was fine before."
+  (let* ((cell (nemacs-runtime-image-preload--row-closure name)))
+    (when (eq (car-safe cell) 'closure)
+      (let* ((body (nthcdr 3 cell))
+             (absent (make-symbol "absent"))
+             (old (gethash body nelisp--fx-table absent))
+             (old-pending (if (hash-table-p nelisp--fx-pending)
+                              (gethash body nelisp--fx-pending absent)
+                            absent))
+             (was-converted (and (memq name nelisp-nc--converted) t))
+             (ok nil))
+        (remhash body nelisp--fx-table)
+        (when (hash-table-p nelisp--fx-pending)
+          (remhash body nelisp--fx-pending))
+        ;; A stale membership must not hide the retry; restored below on failure.
+        (when was-converted
+          (setq nelisp-nc--converted (delq name nelisp-nc--converted)))
+        (condition-case nil
+            (progn
+              ;; Register the actual original: NAME's public cell may be
+              ;; advice, while its retained source body owns this FX row.
+              (nelisp--fx-register-fn name cell)
+              (nelisp-nc--convert name cell)
+              (let ((record (gethash body nelisp--fx-table)))
+                (setq ok (and (memq name nelisp-nc--converted)
+                              (vectorp record) (integerp (aref record 1))
+                              (<= (aref record 1) -16)
+                              t))))
+          (error nil))
+        (unless ok
+          (if (eq old absent)
+              (remhash body nelisp--fx-table)
+            (puthash body old nelisp--fx-table))
+          (when (and (hash-table-p nelisp--fx-pending)
+                     (not (eq old-pending absent)))
+            (puthash body old-pending nelisp--fx-pending))
+          (when (and was-converted (not (memq name nelisp-nc--converted)))
+            (push name nelisp-nc--converted)))
+        ok))))
+
+(defun nemacs-runtime-image-preload--reconvert-native-rows ()
+  "Re-register every native-row function whose current record is not native; answer how many.
+A row function is compiled for the word VM when it is first called, which
+for `nconc' happens during the prelude load, before `cddr' is defined: its
+code then holds `cddr' as a closure call, `nelisp-nc--code-same-p' rejects
+the native row, and nothing converts it again once `cddr' exists, so it
+stays on the word VM for the whole life of the image (F284: nconc 0.8 us
+native vs 2.0 us VM, string-clean-whitespace 1.9x slower).  Drop the stale
+table and pending entries, compile the function again now that its callees
+exist, and convert it.  A converted row whose body mentions a function just
+converted (`mapcan' applies `nconc') is compiled and converted once more so
+that it links to the new record (mapcan stayed at 4.5 us, 2.3 us after).
+One pass over `nelisp-nc--table' plus one over the dependents, no loop at
+call time; a row the compiler or the fxir match still declines stays as it
+was.  Answer the number of rows converted, or nil off the NeLisp runtime."
+  (when (and (boundp 'nelisp-nc--table) nelisp-nc--table
+             (boundp 'nelisp-nc--converted)
+             (fboundp 'nelisp-nc--convert)
+             (fboundp 'nelisp--fx-register-fn)
+             (fboundp 'nelisp--closure-cons)
+             (boundp 'nelisp--fx-table)
+             (hash-table-p nelisp--fx-table))
+    (let ((fixed nil) (n 0))
+      (dolist (row nelisp-nc--table)
+        (let ((name (car row)))
+          (when (and (symbolp name) (not (memq :mutant row))
+                     (fboundp name)
+                     (nemacs-runtime-image-preload--row-needs-convert-p name))
+            (condition-case nil
+                (when (nemacs-runtime-image-preload--reconvert-row name)
+                  (push name fixed)
+                  (setq n (1+ n)))
+              (error nil)))))
+      (when fixed
+        (dolist (row nelisp-nc--table)
+          (let ((name (car row)))
+            (when (and (symbolp name) (not (memq :mutant row))
+                       (fboundp name) (memq name nelisp-nc--converted)
+                       (not (memq name fixed)))
+              (condition-case nil
+                  (let ((cell (nemacs-runtime-image-preload--row-closure name)))
+                    (when (and (eq (car-safe cell) 'closure)
+                               (nemacs-runtime-image-preload--tree-mentions-p
+                                (nthcdr 3 cell) fixed))
+                      (nemacs-runtime-image-preload--reconvert-row name)))
+                (error nil))))))
+      n)))
 
 (defun nemacs-runtime-image-preload--reassert-process-bridge ()
   "Re-point the public process entry points at the `emacs-process' facade.
@@ -124,7 +1052,7 @@ output into ec-buffers correctly."
   (nemacs-runtime-image-preload-batch repo-root bootstrap-file)
   (require 'emacs-tui-backend)
   (require 'emacs-tui-event)
-  (require 'emacs-redisplay-core)
+  (require 'emacs-redisplay)
   (nemacs-main--init-keymap)
   (nemacs-main--prepare-tui-state)
   t)
@@ -145,84 +1073,16 @@ the default batch image while the vendor surface is still expanding."
 
 (defun nemacs-runtime-image-preload--install-daily-driver-core ()
   "Install daily-driver feature facades into the current runtime image."
-  (nemacs-runtime-image-preload--install-files-core)
-  (nemacs-runtime-image-preload--install-simple-core)
-  (nemacs-runtime-image-preload--install-dired-core)
   (nemacs-runtime-image-preload--install-help-core)
-  (nemacs-runtime-image-preload--install-elisp-core)
   (nemacs-runtime-image-preload--install-ielm-core)
-  (nemacs-runtime-image-preload--install-isearch-core)
   (nemacs-runtime-image-preload--install-minibuffer-core)
-  (nemacs-runtime-image-preload--install-project-core)
   (nemacs-runtime-image-preload--install-dev-nav-core)
   (nemacs-runtime-image-preload--install-shell-core)
   (nemacs-runtime-image-preload--install-process-core)
   (nemacs-runtime-image-preload--install-frame-core)
   (nemacs-runtime-image-preload--install-tab-core)
   (nemacs-runtime-image-preload--install-support-core)
-  (nemacs-runtime-image-preload--install-utility-i18n-core)
-  t)
-
-(defun nemacs-runtime-image-preload--install-files-core ()
-  "Install the minimal `files' daily-driver surface without source `load'."
-  (unless (featurep 'files)
-    (unless (fboundp 'make-sparse-keymap)
-      (fset 'make-sparse-keymap (lambda (&optional _prompt) (list 'keymap))))
-    (unless (fboundp 'define-key)
-      (fset 'define-key
-            (lambda (keymap key def &optional _remove)
-              (setcdr keymap (cons (cons key def) (cdr keymap)))
-              def)))
-    (unless (fboundp 'lookup-key)
-      (fset 'lookup-key
-            (lambda (keymap key &optional _accept-default)
-              (cdr (assoc key (cdr keymap))))))
-    (unless (boundp 'ctl-x-map)
-      (defvar ctl-x-map (make-sparse-keymap)))
-    (unless (boundp 'ctl-x-4-map)
-      (defvar ctl-x-4-map (make-sparse-keymap)))
-    (unless (boundp 'ctl-x-5-map)
-      (defvar ctl-x-5-map (make-sparse-keymap)))
-    (unless (boundp 'files--current-file-name)
-      (defvar files--current-file-name nil))
-    (unless (boundp 'files--buffer-file-names)
-      (defvar files--buffer-file-names nil))
-    (unless (boundp 'files--buffer-string)
-      (defvar files--buffer-string ""))
-    (unless (boundp 'files--buffer-strings)
-      (defvar files--buffer-strings nil))
-    (unless (boundp 'files--point)
-      (defvar files--point 1))
-    (unless (boundp 'files--buffer-points)
-      (defvar files--buffer-points nil))
-    (unless (boundp 'files--buffer-modified-p)
-      (defvar files--buffer-modified-p nil))
-    (unless (boundp 'files--buffer-modified-flags)
-      (defvar files--buffer-modified-flags nil))
-    (dolist (pair '((buffer-file-name . files--buffer-file-name)
-                    (set-visited-file-name . files--set-visited-file-name)
-                    (find-file . files-standalone-find-file)
-                    (find-file-noselect . files-standalone-find-file-noselect)
-                    (find-file-read-only . files-standalone-find-file-read-only)
-                    (find-alternate-file . files-standalone-find-alternate-file)
-                    (find-file-other-window . files-standalone-find-file)
-                    (find-file-other-frame . files-standalone-find-file)
-                    (save-buffer . files-standalone-save-buffer)
-                    (save-some-buffers . files-standalone-save-some-buffers)
-                    (write-file . files-standalone-write-file)
-                    (insert-file . files-standalone-insert-file)
-                    (list-directory . files-standalone-list-directory)))
-      (nemacs-runtime-image-preload--install-file-command
-       (car pair) (cdr pair)))
-    (define-key ctl-x-map "\C-f" 'find-file)
-    (define-key ctl-x-map "\C-r" 'find-file-read-only)
-    (define-key ctl-x-map "\C-v" 'find-alternate-file)
-    (define-key ctl-x-map "\C-s" 'save-buffer)
-    (define-key ctl-x-map "\C-w" 'write-file)
-    (define-key ctl-x-map "i" 'insert-file)
-    (define-key ctl-x-4-map "f" 'find-file-other-window)
-    (define-key ctl-x-5-map "f" 'find-file-other-frame)
-    (provide 'files))
+  (require 'charprop)
   t)
 
 (defun nemacs-runtime-image-preload--install-file-command (public target)
@@ -242,27 +1102,6 @@ replay it in runtimes with minimal closure support."
            (symbol-function symbol)
          (error nil))))
 
-(defun nemacs-runtime-image-preload--install-dired-command (public)
-  "Install PUBLIC as a lazy wrapper around `emacs-dired-min'."
-  (unless (nemacs-runtime-image-preload--function-cell-live-p public)
-    (fset public
-          (list 'lambda '(&rest args)
-                '(require 'emacs-dired-min)
-                (list 'apply (list 'quote public) 'args)))))
-
-(defun nemacs-runtime-image-preload--install-dired-core ()
-  "Install the minimal `dired' daily-driver surface without source `load'."
-  (unless (featurep 'dired)
-    (dolist (symbol '(dired
-                      dired-mode
-                      dired-find-file
-                      dired-next-line
-                      dired-previous-line
-                      dired-up-directory))
-      (nemacs-runtime-image-preload--install-dired-command symbol))
-    (provide 'dired))
-  t)
-
 (defun nemacs-runtime-image-preload--install-help-command (public)
   "Install PUBLIC as a lazy wrapper around `emacs-help'."
   (unless (nemacs-runtime-image-preload--function-cell-live-p public)
@@ -272,20 +1111,11 @@ replay it in runtimes with minimal closure support."
                 (list 'apply (list 'quote public) 'args)))))
 
 (defun nemacs-runtime-image-preload--install-help-core ()
-  "Install the minimal help daily-driver surface without source `load'."
-  (unless (featurep 'help-mode)
-    (dolist (symbol '(help-mode
-                      help-go-back
-                      help-go-forward))
-      (nemacs-runtime-image-preload--install-help-command symbol))
-    (provide 'help-mode))
-  (unless (featurep 'help-fns)
-    (dolist (symbol '(describe-function
-                      describe-variable
-                      describe-symbol
-                      describe-key))
-      (nemacs-runtime-image-preload--install-help-command symbol))
-    (provide 'help-fns))
+  "Install the remaining help command facade."
+  ;; `describe-function', `describe-variable' and `describe-symbol' are GNU
+  ;; help-fns.el's (autoloaded from loaddefs); only `describe-key' is still
+  ;; rendered by `emacs-help'.
+  (nemacs-runtime-image-preload--install-help-command 'describe-key)
   t)
 
 (defun nemacs-runtime-image-preload--install-module-command
@@ -297,43 +1127,10 @@ replay it in runtimes with minimal closure support."
                 (list 'require (list 'quote feature))
                 (list 'apply (list 'quote target) 'args)))))
 
-(defun nemacs-runtime-image-preload--install-elisp-core ()
-  "Install the minimal `lisp-mode' daily-driver surface."
-  (unless (featurep 'lisp-mode)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-lisp-mode 'lisp-mode 'emacs-mode-emacs-lisp-mode)
-    (nemacs-runtime-image-preload--install-module-command
-     'lisp-mode 'lisp-mode 'emacs-mode-emacs-lisp-mode)
-    (nemacs-runtime-image-preload--install-module-command
-     'eval-defun 'emacs-elisp-eval 'eval-defun)
-    (unless (fboundp 'indent-sexp)
-      (fset 'indent-sexp '(lambda (&optional _endpos) nil)))
-    (provide 'lisp-mode))
-  t)
-
 (defun nemacs-runtime-image-preload--install-ielm-core ()
-  "Install the minimal `ielm' daily-driver surface."
-  (unless (featurep 'ielm)
-    (nemacs-runtime-image-preload--install-module-command
-     'ielm 'emacs-ielm 'ielm)
-    (nemacs-runtime-image-preload--install-module-command
-     'ielm-send-input 'emacs-ielm 'ielm-input-handler)
-    (provide 'ielm))
-  t)
-
-(defun nemacs-runtime-image-preload--install-isearch-core ()
-  "Install the minimal `isearch' daily-driver surface."
-  (unless (featurep 'isearch)
-    (nemacs-runtime-image-preload--install-module-command
-     'isearch-forward 'emacs-isearch 'isearch-forward)
-    (nemacs-runtime-image-preload--install-module-command
-     'isearch-backward 'emacs-isearch 'isearch-backward)
-    (unless (fboundp 'isearch-forward-regexp)
-      (fset 'isearch-forward-regexp
-            '(lambda (&optional no-recursive-edit)
-               (require 'emacs-isearch)
-               (isearch-forward t no-recursive-edit))))
-    (provide 'isearch))
+  "Leave `ielm' to GNU ielm.el, autoloaded from loaddefs.
+The former wrappers pointed `ielm' and `ielm-send-input' at the
+`emacs-ielm' module and provided a fake `ielm' feature."
   t)
 
 (defun nemacs-runtime-image-preload--install-minibuffer-core ()
@@ -345,33 +1142,20 @@ replay it in runtimes with minimal closure support."
       (fset 'minibuffer-complete '(lambda () nil)))
     (unless (fboundp 'minibuffer-complete-and-exit)
       (fset 'minibuffer-complete-and-exit
-            '(lambda ()
+            #'(lambda ()
                (require 'emacs-minibuffer-builtins)
                (exit-minibuffer))))
     (provide 'minibuffer))
   t)
 
-(defun nemacs-runtime-image-preload--install-project-core ()
-  "Install the minimal `project' daily-driver surface."
-  (unless (featurep 'project)
-    (dolist (symbol '(project-current
-                      project-find-file
-                      project-switch-project))
-      (nemacs-runtime-image-preload--install-module-command
-       symbol 'emacs-project symbol))
-    (provide 'project))
-  t)
-
 (defun nemacs-runtime-image-preload--install-dev-nav-core ()
-  "Install minimal imenu/xref/compile/VC daily-driver navigation facades."
-  (unless (featurep 'imenu)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-imenu-create-index 'emacs-imenu 'emacs-imenu-create-index)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-imenu 'emacs-imenu 'emacs-imenu)
-    (nemacs-runtime-image-preload--install-module-command
-     'imenu 'emacs-imenu 'emacs-imenu)
-    (provide 'imenu))
+  "Install lazy entry points for the NeLisp navigation modules."
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-imenu-create-index 'emacs-imenu 'emacs-imenu-create-index)
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-imenu 'emacs-imenu 'emacs-imenu)
+  ;; `xref-find-definitions' and friends are GNU xref.el's (autoloaded
+  ;; from loaddefs); only the emacs-xref names are wrapped here.
   (unless (featurep 'xref)
     (nemacs-runtime-image-preload--install-module-command
      'emacs-xref-find-definitions
@@ -380,60 +1164,33 @@ replay it in runtimes with minimal closure support."
     (nemacs-runtime-image-preload--install-module-command
      'emacs-xref-pop-marker-stack
      'emacs-xref
-     'emacs-xref-pop-marker-stack)
-    (nemacs-runtime-image-preload--install-module-command
-     'xref-find-definitions
-     'emacs-xref
-     'emacs-xref-find-definitions)
-    (nemacs-runtime-image-preload--install-module-command
-     'xref-pop-marker-stack
-     'emacs-xref
-     'emacs-xref-pop-marker-stack)
-    (provide 'xref))
-  (unless (featurep 'compile)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-compile-run 'emacs-compile 'emacs-compile-run)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-compile-errors 'emacs-compile 'emacs-compile-errors)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-compile-next-error 'emacs-compile 'emacs-compile-next-error)
-    (nemacs-runtime-image-preload--install-module-command
-     'compile 'emacs-compile 'emacs-compile-run)
-    (nemacs-runtime-image-preload--install-module-command
-     'grep 'emacs-compile 'emacs-compile-run)
-    (nemacs-runtime-image-preload--install-module-command
-     'next-error 'emacs-compile 'emacs-compile-next-error)
-    (nemacs-runtime-image-preload--install-module-command
-     'previous-error 'emacs-compile 'emacs-compile-previous-error)
-    (provide 'compile))
-  (unless (featurep 'vc)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-vc-status 'emacs-vc 'emacs-vc-status)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-vc-diff 'emacs-vc 'emacs-vc-diff)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-vc-print-log 'emacs-vc 'emacs-vc-print-log)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-vc-dir 'emacs-vc 'emacs-vc-dir)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-vc-annotate 'emacs-vc 'emacs-vc-annotate)
-    (nemacs-runtime-image-preload--install-module-command
-     'emacs-vc-revision-diff 'emacs-vc 'emacs-vc-revision-diff)
-    (nemacs-runtime-image-preload--install-module-command
-     'vc-diff 'emacs-vc 'emacs-vc-diff)
-    (nemacs-runtime-image-preload--install-module-command
-     'vc-print-log 'emacs-vc 'emacs-vc-print-log)
-    (nemacs-runtime-image-preload--install-module-command
-     'vc-dir 'emacs-vc 'emacs-vc-dir)
-    (nemacs-runtime-image-preload--install-module-command
-     'vc-annotate 'emacs-vc 'emacs-vc-annotate)
-    (provide 'vc))
+     'emacs-xref-pop-marker-stack))
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-compile-run 'emacs-compile 'emacs-compile-run)
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-compile-errors 'emacs-compile 'emacs-compile-errors)
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-compile-next-error 'emacs-compile 'emacs-compile-next-error)
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-vc-status 'emacs-vc 'emacs-vc-status)
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-vc-diff 'emacs-vc 'emacs-vc-diff)
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-vc-print-log 'emacs-vc 'emacs-vc-print-log)
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-vc-dir 'emacs-vc 'emacs-vc-dir)
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-vc-annotate 'emacs-vc 'emacs-vc-annotate)
+  (nemacs-runtime-image-preload--install-module-command
+   'emacs-vc-revision-diff 'emacs-vc 'emacs-vc-revision-diff)
   t)
 
 (defun nemacs-runtime-image-preload--install-shell-core ()
-  "Install minimal shell/eshell daily-driver facades."
+  "Install the prefixed shell entry points."
   (unless (featurep 'emacs-symbol)
     (require 'emacs-symbol))
+  ;; `shell' and `shell-mode' are GNU shell.el's (autoloaded from
+  ;; loaddefs); only the emacs-shell names are wrapped here.
   (unless (featurep 'shell)
     (unless (boundp 'emacs-shell-buffer-name)
       (defvar emacs-shell-buffer-name "*shell*"))
@@ -442,22 +1199,7 @@ replay it in runtimes with minimal closure support."
     (nemacs-runtime-image-preload--install-module-command
      'emacs-shell-mode 'emacs-shell 'emacs-shell-mode)
     (nemacs-runtime-image-preload--install-module-command
-     'emacs-shell-send-input 'emacs-shell 'emacs-shell-send-input)
-    (nemacs-runtime-image-preload--install-module-command
-     'shell 'emacs-shell 'emacs-shell)
-    (nemacs-runtime-image-preload--install-module-command
-     'shell-mode 'emacs-shell 'emacs-shell-mode)
-    (provide 'shell))
-  (unless (featurep 'eshell)
-    (unless (boundp 'eshell-buffer-name)
-      (defvar eshell-buffer-name "*eshell*"))
-    (nemacs-runtime-image-preload--install-module-command
-     'eshell 'emacs-eshell 'eshell)
-    (nemacs-runtime-image-preload--install-module-command
-     'eshell-mode 'emacs-eshell 'eshell-mode)
-    (nemacs-runtime-image-preload--install-module-command
-     'eshell-send-input 'emacs-eshell 'eshell-send-input)
-    (provide 'eshell))
+     'emacs-shell-send-input 'emacs-shell 'emacs-shell-send-input))
   t)
 
 (defun nemacs-runtime-image-preload--install-process-core ()
@@ -516,7 +1258,7 @@ image startup."
     (defvar emacs-process--fallback-next-pid 10000))
   (unless (fboundp 'emacs-process--fallback-process-p)
     (fset 'emacs-process--fallback-process-p
-          '(lambda (object)
+          #'(lambda (object)
              (if (vectorp object)
                  (if (<= 10 (length object))
                      (eq (aref object 0) emacs-process--fallback-tag)
@@ -524,7 +1266,7 @@ image startup."
                nil))))
   (unless (fboundp 'emacs-process--fallback-plist-get)
     (fset 'emacs-process--fallback-plist-get
-          '(lambda (plist prop)
+          #'(lambda (plist prop)
              (let ((value nil)
                    (found nil))
                (while (if plist (not found) nil)
@@ -536,13 +1278,13 @@ image startup."
                value))))
   (unless (fboundp 'emacs-process--fallback-buffer)
     (fset 'emacs-process--fallback-buffer
-          '(lambda (buffer)
+          #'(lambda (buffer)
              (if (if (stringp buffer) (fboundp 'get-buffer-create) nil)
                  (get-buffer-create buffer)
                buffer))))
   (unless (fboundp 'emacs-process--fallback-sentinel-event)
     (fset 'emacs-process--fallback-sentinel-event
-          '(lambda (status)
+          #'(lambda (status)
              (if (if (integerp status) (= status 0) nil)
                  "finished\n"
                (concat "exited abnormally with code "
@@ -550,7 +1292,7 @@ image startup."
                        "\n")))))
   (unless (fboundp 'emacs-process--fallback-make-process)
     (fset 'emacs-process--fallback-make-process
-          '(lambda (&rest plist)
+          #'(lambda (&rest plist)
              (let ((name (or (emacs-process--fallback-plist-get plist :name)
                              "process"))
                    (buffer (emacs-process--fallback-buffer
@@ -587,7 +1329,7 @@ image startup."
   ;; directories (exit 127 = shell cannot-execute convention).
   (unless (fboundp 'emacs-process--call-process-cwd)
     (fset 'emacs-process--call-process-cwd
-          '(lambda ()
+          #'(lambda ()
              (if (boundp 'default-directory)
                  (if (stringp default-directory)
                      (if (> (length default-directory) 0)
@@ -599,7 +1341,7 @@ image startup."
                nil))))
   (unless (fboundp 'emacs-process-call-process)
     (fset 'emacs-process-call-process
-          '(lambda (program &optional infile destination display &rest args)
+          #'(lambda (program &optional infile destination display &rest args)
              (let ((cwd (emacs-process--call-process-cwd)))
                (if cwd
                    (progn
@@ -620,11 +1362,11 @@ image startup."
                 (t 1))))))
   (unless (fboundp 'call-process)
     (fset 'call-process
-          '(lambda (&rest args)
+          #'(lambda (&rest args)
              (apply 'emacs-process-call-process args))))
   (unless (fboundp 'emacs-process-call-process-region)
     (fset 'emacs-process-call-process-region
-          '(lambda (start end program &optional delete destination display
+          #'(lambda (start end program &optional delete destination display
                           &rest args)
              (cond
               ((fboundp 'nelisp-process-call-process-region)
@@ -649,38 +1391,38 @@ image startup."
               (t 1)))))
   (unless (fboundp 'call-process-region)
     (fset 'call-process-region
-          '(lambda (&rest args)
+          #'(lambda (&rest args)
              (apply 'emacs-process-call-process-region args))))
   (unless (fboundp 'emacs-process-start-process)
     (fset 'emacs-process-start-process
-          '(lambda (name buffer program &rest program-args)
+          #'(lambda (name buffer program &rest program-args)
              (emacs-process--fallback-make-process
               :name name
               :buffer buffer
               :command (cons program program-args)))))
   (unless (fboundp 'start-process)
     (fset 'start-process
-          '(lambda (&rest args)
+          #'(lambda (&rest args)
              (apply 'emacs-process-start-process args))))
   (unless (fboundp 'emacs-process-make-process)
     (fset 'emacs-process-make-process
-          '(lambda (&rest plist)
+          #'(lambda (&rest plist)
              (apply 'emacs-process--fallback-make-process plist))))
   (unless (fboundp 'make-process)
     (fset 'make-process
-          '(lambda (&rest plist)
+          #'(lambda (&rest plist)
              (apply 'emacs-process-make-process plist))))
   (unless (fboundp 'emacs-process-processp)
     (fset 'emacs-process-processp
-          '(lambda (object)
+          #'(lambda (object)
              (emacs-process--fallback-process-p object))))
   (unless (fboundp 'processp)
     (fset 'processp
-          '(lambda (object)
+          #'(lambda (object)
              (emacs-process-processp object))))
   (unless (fboundp 'emacs-process-process-list)
     (fset 'emacs-process-process-list
-          '(lambda ()
+          #'(lambda ()
              (let ((items emacs-process--fallback-processes)
                    (result nil))
                (while items
@@ -691,88 +1433,79 @@ image startup."
                result))))
   (unless (fboundp 'process-list)
     (fset 'process-list
-          '(lambda ()
+          #'(lambda ()
              (emacs-process-process-list))))
   (unless (fboundp 'emacs-process-process-status)
     (fset 'emacs-process-process-status
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (aref process 4)
                nil))))
   (unless (fboundp 'process-status)
     (fset 'process-status
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-status process))))
   (unless (fboundp 'emacs-process-process-exit-status)
     (fset 'emacs-process-process-exit-status
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (or (aref process 5) 0)
                0))))
   (unless (fboundp 'process-exit-status)
     (fset 'process-exit-status
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-exit-status process))))
   (unless (fboundp 'emacs-process-process-buffer)
     (fset 'emacs-process-process-buffer
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (aref process 2)
                nil))))
   (unless (fboundp 'process-buffer)
     (fset 'process-buffer
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-buffer process))))
   (unless (fboundp 'emacs-process-process-name)
     (fset 'emacs-process-process-name
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (aref process 1)
                ""))))
   (unless (fboundp 'process-name)
     (fset 'process-name
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-name process))))
   (unless (fboundp 'emacs-process-process-command)
     (fset 'emacs-process-process-command
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (aref process 3)
                nil))))
   (unless (fboundp 'process-command)
     (fset 'process-command
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-command process))))
-  (unless (fboundp 'emacs-process-process-live-p)
-    (fset 'emacs-process-process-live-p
-          '(lambda (process)
-             (memq (process-status process)
-                   '(run open listen connect stop)))))
-  (unless (fboundp 'process-live-p)
-    (fset 'process-live-p
-          '(lambda (process)
-             (emacs-process-process-live-p process))))
   (unless (fboundp 'emacs-process-process-id)
     (fset 'emacs-process-process-id
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (aref process 9)
                nil))))
   (unless (fboundp 'process-id)
     (fset 'process-id
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-id process))))
   (unless (fboundp 'emacs-process-process-mark)
     (fset 'emacs-process-process-mark
-          '(lambda (process)
+          #'(lambda (process)
              nil)))
   (unless (fboundp 'process-mark)
     (fset 'process-mark
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-process-mark process))))
   (unless (fboundp 'emacs-process-set-process-filter)
     (fset 'emacs-process-set-process-filter
-          '(lambda (process filter)
+          #'(lambda (process filter)
              (if (emacs-process--fallback-process-p process)
                  (progn
                    (aset process 6 filter)
@@ -780,11 +1513,11 @@ image startup."
                nil))))
   (unless (fboundp 'set-process-filter)
     (fset 'set-process-filter
-          '(lambda (process filter)
+          #'(lambda (process filter)
              (emacs-process-set-process-filter process filter))))
   (unless (fboundp 'emacs-process-set-process-sentinel)
     (fset 'emacs-process-set-process-sentinel
-          '(lambda (process sentinel)
+          #'(lambda (process sentinel)
              (if (emacs-process--fallback-process-p process)
                  (progn
                    (aset process 7 sentinel)
@@ -792,20 +1525,20 @@ image startup."
                nil))))
   (unless (fboundp 'set-process-sentinel)
     (fset 'set-process-sentinel
-          '(lambda (process sentinel)
+          #'(lambda (process sentinel)
              (emacs-process-set-process-sentinel process sentinel))))
   (unless (fboundp 'emacs-process-accept-process-output)
     (fset 'emacs-process-accept-process-output
-          '(lambda (&optional process seconds millisec just-this-one)
+          #'(lambda (&optional process seconds millisec just-this-one)
              nil)))
   (unless (fboundp 'accept-process-output)
     (fset 'accept-process-output
-          '(lambda (&optional process seconds millisec just-this-one)
+          #'(lambda (&optional process seconds millisec just-this-one)
              (emacs-process-accept-process-output
               process seconds millisec just-this-one))))
   (unless (fboundp 'emacs-process-signal-process)
     (fset 'emacs-process-signal-process
-          '(lambda (process-or-pid signum)
+          #'(lambda (process-or-pid signum)
              (if (emacs-process--fallback-process-p process-or-pid)
                  (progn
                    (aset process-or-pid 4 'signal)
@@ -814,35 +1547,35 @@ image startup."
                nil))))
   (unless (fboundp 'signal-process)
     (fset 'signal-process
-          '(lambda (process-or-pid signum)
+          #'(lambda (process-or-pid signum)
              (emacs-process-signal-process process-or-pid signum))))
   (unless (fboundp 'emacs-process-kill-process)
     (fset 'emacs-process-kill-process
-          '(lambda (process)
+          #'(lambda (process)
              (signal-process process 'KILL))))
   (unless (fboundp 'kill-process)
     (fset 'kill-process
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-kill-process process))))
   (unless (fboundp 'emacs-process-process-send-string)
     (fset 'emacs-process-process-send-string
-          '(lambda (process string)
+          #'(lambda (process string)
              nil)))
   (unless (fboundp 'process-send-string)
     (fset 'process-send-string
-          '(lambda (process string)
+          #'(lambda (process string)
              (emacs-process-process-send-string process string))))
   (unless (fboundp 'emacs-process-process-send-eof)
     (fset 'emacs-process-process-send-eof
-          '(lambda (&optional process)
+          #'(lambda (&optional process)
              nil)))
   (unless (fboundp 'process-send-eof)
     (fset 'process-send-eof
-          '(lambda (&optional process)
+          #'(lambda (&optional process)
              (emacs-process-process-send-eof process))))
   (unless (fboundp 'emacs-process-delete-process)
     (fset 'emacs-process-delete-process
-          '(lambda (process)
+          #'(lambda (process)
              (if (emacs-process--fallback-process-p process)
                  (progn
                    (aset process 8 t)
@@ -850,11 +1583,11 @@ image startup."
                nil))))
   (unless (fboundp 'delete-process)
     (fset 'delete-process
-          '(lambda (process)
+          #'(lambda (process)
              (emacs-process-delete-process process))))
   (unless (fboundp 'emacs-process-shell-command)
     (fset 'emacs-process-shell-command
-          '(lambda (command &optional output-buffer error-buffer)
+          #'(lambda (command &optional output-buffer error-buffer)
              (call-process emacs-process-shell-file-name
                            nil
                            (if output-buffer output-buffer t)
@@ -863,12 +1596,12 @@ image startup."
                            command))))
   (unless (fboundp 'shell-command)
     (fset 'shell-command
-          '(lambda (command &optional output-buffer error-buffer)
+          #'(lambda (command &optional output-buffer error-buffer)
              (emacs-process-shell-command
               command output-buffer error-buffer))))
   (unless (fboundp 'emacs-process-shell-command-on-region)
     (fset 'emacs-process-shell-command-on-region
-          '(lambda (start end command &optional output-buffer replace-flag
+          #'(lambda (start end command &optional output-buffer replace-flag
                           error-buffer display-error-buffer
                           region-noncontiguous-p)
              (let ((destination
@@ -894,7 +1627,7 @@ image startup."
                status))))
   (unless (fboundp 'shell-command-on-region)
     (fset 'shell-command-on-region
-          '(lambda (start end command &optional output-buffer replace-flag
+          #'(lambda (start end command &optional output-buffer replace-flag
                           error-buffer display-error-buffer
                           region-noncontiguous-p)
              (emacs-process-shell-command-on-region
@@ -902,7 +1635,7 @@ image startup."
               display-error-buffer region-noncontiguous-p))))
   (unless (fboundp 'emacs-process-async-shell-command)
     (fset 'emacs-process-async-shell-command
-          '(lambda (command &optional output-buffer error-buffer)
+          #'(lambda (command &optional output-buffer error-buffer)
              (make-process
               :name (concat "async-shell-command<" command ">")
               :buffer (or output-buffer "*Async Shell Command*")
@@ -911,12 +1644,12 @@ image startup."
                              command)))))
   (unless (fboundp 'async-shell-command)
     (fset 'async-shell-command
-          '(lambda (command &optional output-buffer error-buffer)
+          #'(lambda (command &optional output-buffer error-buffer)
              (emacs-process-async-shell-command
               command output-buffer error-buffer))))
   (unless (fboundp 'emacs-process-shell-command-to-string)
     (fset 'emacs-process-shell-command-to-string
-          '(lambda (command)
+          #'(lambda (command)
              (if (fboundp 'with-temp-buffer)
                  (with-temp-buffer
                    (call-process emacs-process-shell-file-name
@@ -927,11 +1660,14 @@ image startup."
                ""))))
   (unless (fboundp 'shell-command-to-string)
     (fset 'shell-command-to-string
-          '(lambda (command)
+          #'(lambda (command)
              (emacs-process-shell-command-to-string command))))
   (provide 'emacs-process)
   (provide 'emacs-process-builtins)
   t)
+
+(defvar nemacs-runtime-image-preload--force-install nil
+  "Non-nil while a standalone bake force-installs the frame/tab cells (treats them as unbound).")
 
 (defun nemacs-runtime-image-preload--install-frame-core ()
   "Install the minimal frame daily-driver surface without source `load'."
@@ -941,35 +1677,36 @@ image startup."
     (defvar emacs-frame--runtime-registry nil))
   (unless (boundp 'emacs-frame--runtime-selected-frame)
     (defvar emacs-frame--runtime-selected-frame nil))
-  (unless (fboundp 'emacs-frame--runtime-cell)
-    (fset 'emacs-frame--runtime-cell
-          '(lambda (frame key)
-             (assq key frame))))
-  (unless (fboundp 'emacs-frame--runtime-ref)
-    (fset 'emacs-frame--runtime-ref
-          '(lambda (frame key)
-             (cdr (emacs-frame--runtime-cell frame key)))))
-  (unless (fboundp 'emacs-frame--runtime-set)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-cell))
+    (defun emacs-frame--runtime-cell (frame key)
+      "Return FRAME's cell for KEY."
+      (assq key frame)))
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-ref))
+    (defun emacs-frame--runtime-ref (frame key)
+      "Return FRAME's value for KEY."
+      (cdr (assq key frame))))
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-set))
     (fset 'emacs-frame--runtime-set
-          '(lambda (frame key value)
+          #'(lambda (frame key value)
              (let ((cell (emacs-frame--runtime-cell frame key)))
                (if cell
                    (setcdr cell value)
                  (setq frame (cons (cons key value) frame)))
                value))))
-  (unless (fboundp 'emacs-frame--runtime-frame-object-p)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-frame-object-p))
     (fset 'emacs-frame--runtime-frame-object-p
-          '(lambda (object)
+          #'(lambda (object)
              (and (consp object)
                   (assq 'nemacs-frame object)))))
-  (unless (fboundp 'emacs-frame--runtime-live-p)
-    (fset 'emacs-frame--runtime-live-p
-          '(lambda (object)
-             (and (emacs-frame--runtime-frame-object-p object)
-                  (not (emacs-frame--runtime-ref object 'dead))))))
-  (unless (fboundp 'emacs-frame--runtime-make-frame-object)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-live-p))
+    (defun emacs-frame--runtime-live-p (object)
+      "Return non-nil when OBJECT is a registered frame not marked dead."
+      (and (memq object emacs-frame--runtime-registry)
+           (not (cdr (assq 'dead object)))))
+    (nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-live-p)))
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-make-frame-object))
     (fset 'emacs-frame--runtime-make-frame-object
-          '(lambda (&optional parameters)
+          #'(lambda (&optional parameters)
              (setq emacs-frame--runtime-id-counter
                    (+ emacs-frame--runtime-id-counter 1))
              (let* ((id emacs-frame--runtime-id-counter)
@@ -978,38 +1715,38 @@ image startup."
                                  (cons 'backend 'stub)
                                  (cons 'name (concat "F" (number-to-string id)))
                                  (cons 'width 80)
-                                 (cons 'height 24)
+                                 (cons 'height (if noninteractive 25 24))
                                  (cons 'pixel-width 640)
                                  (cons 'pixel-height 384)
                                  (cons 'left 0)
                                  (cons 'top 0)
                                  (cons 'visible t)
-                                 (cons 'parameters nil)
+                                 (cons 'parameters (list (cons 'tab-bar-lines 0)))
                                  (cons 'dead nil))))
                (when parameters
                  (emacs-frame--runtime-apply-parameters frame parameters))
                frame))))
-  (unless (fboundp 'emacs-frame--runtime-ensure-initial)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-ensure-initial))
     (fset 'emacs-frame--runtime-ensure-initial
-          '(lambda ()
+          #'(lambda ()
              (unless (emacs-frame--runtime-live-p
                       emacs-frame--runtime-selected-frame)
                (let ((frame (emacs-frame--runtime-make-frame-object nil)))
                  (setq emacs-frame--runtime-registry (list frame))
                  (setq emacs-frame--runtime-selected-frame frame)))
              emacs-frame--runtime-selected-frame)))
-  (unless (fboundp 'emacs-frame--runtime-get)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-get))
     (fset 'emacs-frame--runtime-get
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (let ((target (if frame
                                frame
                              (emacs-frame--runtime-ensure-initial))))
                (if (emacs-frame--runtime-live-p target)
                    target
                  (emacs-frame--runtime-ensure-initial))))))
-  (unless (fboundp 'emacs-frame--runtime-put-parameter)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-put-parameter))
     (fset 'emacs-frame--runtime-put-parameter
-          '(lambda (frame key value)
+          #'(lambda (frame key value)
              (let* ((pcell (emacs-frame--runtime-cell frame 'parameters))
                     (plist (cdr pcell))
                     (existing (assq key plist)))
@@ -1017,9 +1754,9 @@ image startup."
                    (setcdr existing value)
                  (setcdr pcell (cons (cons key value) plist)))
                value))))
-  (unless (fboundp 'emacs-frame--runtime-apply-parameters)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame--runtime-apply-parameters))
     (fset 'emacs-frame--runtime-apply-parameters
-          '(lambda (frame parameters)
+          #'(lambda (frame parameters)
              (dolist (pair parameters)
                (let ((key (car pair))
                      (value (cdr pair)))
@@ -1040,48 +1777,48 @@ image startup."
                    (emacs-frame--runtime-set frame 'visible value)))
                  (emacs-frame--runtime-put-parameter frame key value)))
              frame)))
-  (unless (fboundp 'emacs-frame-reset)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'emacs-frame-reset))
     (fset 'emacs-frame-reset
-          '(lambda ()
+          #'(lambda ()
              (setq emacs-frame--runtime-id-counter 0)
              (setq emacs-frame--runtime-registry nil)
              (setq emacs-frame--runtime-selected-frame nil)
              nil)))
-  (unless (fboundp 'framep)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'framep))
     (fset 'framep
-          '(lambda (object)
+          #'(lambda (object)
              (and (emacs-frame--runtime-frame-object-p object)
                   (emacs-frame--runtime-ref object 'backend)))))
-  (unless (fboundp 'frame-live-p)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-live-p))
     (fset 'frame-live-p
-          '(lambda (object)
+          #'(lambda (object)
              (and (emacs-frame--runtime-live-p object)
                   (emacs-frame--runtime-ref object 'backend)))))
-  (unless (fboundp 'selected-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'selected-frame))
     (fset 'selected-frame
-          '(lambda ()
+          #'(lambda ()
              (emacs-frame--runtime-ensure-initial))))
-  (unless (fboundp 'frame-list)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-list))
     (fset 'frame-list
-          '(lambda ()
+          #'(lambda ()
              (emacs-frame--runtime-ensure-initial)
              (let ((live nil))
                (dolist (frame emacs-frame--runtime-registry)
                  (when (emacs-frame--runtime-live-p frame)
                    (setq live (append live (list frame)))))
                live))))
-  (unless (fboundp 'make-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'make-frame))
     (fset 'make-frame
-          '(lambda (&optional parameters)
+          #'(lambda (&optional parameters)
              (emacs-frame--runtime-ensure-initial)
              (let ((frame
                     (emacs-frame--runtime-make-frame-object parameters)))
                (setq emacs-frame--runtime-registry
                      (append emacs-frame--runtime-registry (list frame)))
                frame))))
-  (unless (fboundp 'delete-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'delete-frame))
     (fset 'delete-frame
-          '(lambda (&optional frame force)
+          #'(lambda (&optional frame force)
              (let ((target (emacs-frame--runtime-get frame)))
                (if (<= (length (frame-list)) 1)
                    nil
@@ -1090,363 +1827,163 @@ image startup."
                    (setq emacs-frame--runtime-selected-frame
                          (car (frame-list))))
                  nil)))))
-  (unless (fboundp 'delete-other-frames)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'delete-other-frames))
     (fset 'delete-other-frames
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (let ((keep (emacs-frame--runtime-get frame)))
                (dolist (candidate (frame-list))
                  (unless (eq candidate keep)
                    (delete-frame candidate)))
                nil))))
-  (unless (fboundp 'window-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'window-frame))
     (fset 'window-frame
-          '(lambda (&optional window)
+          #'(lambda (&optional window)
              (if (framep window)
                  window
                (selected-frame)))))
-  (unless (fboundp 'frame-width)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-width))
     (fset 'frame-width
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'width))))
-  (unless (fboundp 'frame-height)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-height))
     (fset 'frame-height
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'height))))
-  (unless (fboundp 'frame-char-width)
-    (fset 'frame-char-width '(lambda (&optional frame) 8)))
-  (unless (fboundp 'frame-char-height)
-    (fset 'frame-char-height '(lambda (&optional frame) 16)))
-  (unless (fboundp 'frame-pixel-width)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-char-width))
+    (fset 'frame-char-width
+          #'(lambda (&optional frame)
+             (ignore frame)
+             (if window-system 8 1))))
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-char-height))
+    (fset 'frame-char-height
+          #'(lambda (&optional frame)
+             (ignore frame)
+             (if window-system 16 1))))
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-pixel-width))
     (fset 'frame-pixel-width
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'pixel-width))))
-  (unless (fboundp 'frame-pixel-height)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-pixel-height))
     (fset 'frame-pixel-height
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (emacs-frame--runtime-ref
               (emacs-frame--runtime-get frame) 'pixel-height))))
-  (unless (fboundp 'set-frame-size)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'set-frame-size))
     (fset 'set-frame-size
-          '(lambda (frame cols lines &optional pixelwise)
+          #'(lambda (frame cols lines &optional pixelwise)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'width cols)
                (emacs-frame--runtime-set target 'height lines)
                (emacs-frame--runtime-set target 'pixel-width (* cols 8))
                (emacs-frame--runtime-set target 'pixel-height (* lines 16))
                nil))))
-  (unless (fboundp 'set-frame-position)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'set-frame-position))
     (fset 'set-frame-position
-          '(lambda (frame x y)
+          #'(lambda (frame x y)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'left x)
                (emacs-frame--runtime-set target 'top y)
                nil))))
-  (unless (fboundp 'frame-parameters)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-parameters))
     (fset 'frame-parameters
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (let ((target (emacs-frame--runtime-get frame)))
                (append
                 (list (cons 'width (emacs-frame--runtime-ref target 'width))
                       (cons 'height (emacs-frame--runtime-ref target 'height))
-                      (cons 'pixel-width
-                            (emacs-frame--runtime-ref target 'pixel-width))
-                      (cons 'pixel-height
-                            (emacs-frame--runtime-ref target 'pixel-height))
                       (cons 'left (emacs-frame--runtime-ref target 'left))
                       (cons 'top (emacs-frame--runtime-ref target 'top))
                       (cons 'name (emacs-frame--runtime-ref target 'name))
                       (cons 'visibility
                             (emacs-frame--runtime-ref target 'visible)))
                 (emacs-frame--runtime-ref target 'parameters))))))
-  (unless (fboundp 'frame-parameter)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-parameter))
     (fset 'frame-parameter
-          '(lambda (frame parameter)
-             (cdr (assq parameter (frame-parameters frame))))))
-  (unless (fboundp 'set-frame-parameter)
+          (if (fboundp 'emacs-frame--runtime-frame-parameter)
+              #'emacs-frame--runtime-frame-parameter
+            #'(lambda (frame parameter)
+               (cdr (assq parameter (frame-parameters frame)))))))
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'set-frame-parameter))
     (fset 'set-frame-parameter
-          '(lambda (frame parameter value)
+          #'(lambda (frame parameter value)
              (emacs-frame--runtime-apply-parameters
               (emacs-frame--runtime-get frame)
               (list (cons parameter value)))
              value)))
-  (unless (fboundp 'modify-frame-parameters)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'modify-frame-parameters))
     (fset 'modify-frame-parameters
-          '(lambda (frame alist)
+          #'(lambda (frame alist)
              (emacs-frame--runtime-apply-parameters
               (emacs-frame--runtime-get frame) alist)
              nil)))
-  (unless (fboundp 'frame-visible-p)
-    (fset 'frame-visible-p
-          '(lambda (&optional frame)
-             (emacs-frame--runtime-ref
-              (emacs-frame--runtime-get frame) 'visible))))
-  (unless (fboundp 'make-frame-visible)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-visible-p))
+    (if (fboundp 'emacs-frame--runtime-frame-visible-p)
+        (fset 'frame-visible-p #'emacs-frame--runtime-frame-visible-p)
+      (fset 'frame-visible-p
+            #'(lambda (&optional frame)
+               (emacs-frame--runtime-ref
+                (emacs-frame--runtime-get frame) 'visible)))))
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'make-frame-visible))
     (fset 'make-frame-visible
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'visible t)
                target))))
-  (unless (fboundp 'make-frame-invisible)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'make-frame-invisible))
     (fset 'make-frame-invisible
-          '(lambda (&optional frame force)
+          #'(lambda (&optional frame force)
              (let ((target (emacs-frame--runtime-get frame)))
                (emacs-frame--runtime-set target 'visible nil)
                target))))
-  (unless (fboundp 'raise-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'raise-frame))
     (fset 'raise-frame
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
+             (interactive "")
              (emacs-frame--runtime-get frame))))
-  (unless (fboundp 'lower-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'lower-frame))
     (fset 'lower-frame
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
+             (interactive "")
              (emacs-frame--runtime-get frame))))
-  (unless (fboundp 'select-frame)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'select-frame))
     (fset 'select-frame
-          '(lambda (frame &optional norecord)
+          #'(lambda (frame &optional norecord)
              (when (emacs-frame--runtime-live-p frame)
                (setq emacs-frame--runtime-selected-frame frame))
              emacs-frame--runtime-selected-frame)))
-  (unless (fboundp 'frame-focus)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-focus))
     (fset 'frame-focus
-          '(lambda (&optional frame)
+          #'(lambda (&optional frame)
              (if frame
                  (and (eq frame emacs-frame--runtime-selected-frame) frame)
                emacs-frame--runtime-selected-frame))))
-  (unless (fboundp 'frame-windows)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-windows))
     (fset 'frame-windows '(lambda (&optional frame) nil)))
-  (unless (fboundp 'display-pixel-width)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'display-pixel-width))
     (fset 'display-pixel-width '(lambda (&optional display) 1024)))
-  (unless (fboundp 'display-pixel-height)
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'display-pixel-height))
     (fset 'display-pixel-height '(lambda (&optional display) 768)))
   (provide 'frame)
   (provide 'emacs-frame-builtins)
   t)
 
 (defun nemacs-runtime-image-preload--install-tab-core ()
-  "Install the minimal tab-bar/tab-line daily-driver surface."
-  (unless (boundp 'tab-bar-mode)
-    (defvar tab-bar-mode nil))
-  (unless (boundp 'tab-bar--tabs)
-    (defvar tab-bar--tabs nil))
-  (unless (boundp 'tab-bar--selected-index)
-    (defvar tab-bar--selected-index 0))
-  (unless (boundp 'tab-line-mode)
-    (defvar tab-line-mode nil))
-  (unless (boundp 'global-tab-line-mode)
-    (defvar global-tab-line-mode nil))
-  (unless (boundp 'tab-line-format)
-    (defvar tab-line-format nil))
-  (unless (fboundp 'tab-bar--ensure-tabs)
-    (fset 'tab-bar--ensure-tabs
-          '(lambda ()
-             (unless tab-bar--tabs
-               (setq tab-bar--tabs
-                     (list (list (cons 'name "1")
-                                 (cons 'explicit-name nil))))
-               (setq tab-bar--selected-index 0))
-             tab-bar--tabs)))
-  (unless (fboundp 'tab-bar-tabs)
-    (fset 'tab-bar-tabs
-          '(lambda (&optional frame)
-             (tab-bar--ensure-tabs))))
-  (unless (fboundp 'tab-bar-current-tab)
-    (fset 'tab-bar-current-tab
-          '(lambda (&optional frame)
-             (nth tab-bar--selected-index (tab-bar--ensure-tabs)))))
-  (unless (fboundp 'tab-bar-current-tab-index)
-    (fset 'tab-bar-current-tab-index
-          '(lambda (&optional frame)
-             (tab-bar--ensure-tabs)
-             tab-bar--selected-index)))
-  (unless (fboundp 'tab-bar-new-tab)
-    (fset 'tab-bar-new-tab
-          '(lambda (&optional arg)
-             (tab-bar--ensure-tabs)
-             (let ((tab (list (cons 'name
-                                    (number-to-string
-                                     (+ (length tab-bar--tabs) 1)))
-                              (cons 'explicit-name nil))))
-               (setq tab-bar--tabs (append tab-bar--tabs (list tab)))
-               (setq tab-bar--selected-index
-                     (- (length tab-bar--tabs) 1))
-               tab))))
-  (unless (fboundp 'tab-bar-select-tab)
-    (fset 'tab-bar-select-tab
-          '(lambda (tab-number)
-             (tab-bar--ensure-tabs)
-             (let ((index (- tab-number 1)))
-               (when (and (>= index 0) (< index (length tab-bar--tabs)))
-                 (setq tab-bar--selected-index index))
-               (tab-bar-current-tab)))))
-  (unless (fboundp 'tab-bar-switch-to-next-tab)
-    (fset 'tab-bar-switch-to-next-tab
-          '(lambda (&optional arg)
-             (tab-bar--ensure-tabs)
-             (let ((count (length tab-bar--tabs))
-                   (index (+ tab-bar--selected-index (or arg 1))))
-               (while (< index 0)
-                 (setq index (+ index count)))
-               (while (>= index count)
-                 (setq index (- index count)))
-               (setq tab-bar--selected-index index)
-               (tab-bar-current-tab)))))
-  (unless (fboundp 'tab-bar-switch-to-prev-tab)
-    (fset 'tab-bar-switch-to-prev-tab
-          '(lambda (&optional arg)
-             (tab-bar-switch-to-next-tab (- 0 (or arg 1))))))
-  (unless (fboundp 'tab-bar-close-tab)
-    (fset 'tab-bar-close-tab
-          '(lambda (&optional tab-number)
-             (tab-bar--ensure-tabs)
-             (if (<= (length tab-bar--tabs) 1)
-                 (tab-bar-current-tab)
-               (let ((index (if tab-number
-                                (- tab-number 1)
-                              tab-bar--selected-index))
-                     (i 0)
-                     (new-tabs nil))
-                 (dolist (tab tab-bar--tabs)
-                   (unless (= i index)
-                     (setq new-tabs (append new-tabs (list tab))))
-                   (setq i (+ i 1)))
-                 (setq tab-bar--tabs new-tabs)
-                 (when (>= tab-bar--selected-index
-                           (length tab-bar--tabs))
-                   (setq tab-bar--selected-index
-                         (- (length tab-bar--tabs) 1)))
-                 (tab-bar-current-tab))))))
-  (unless (fboundp 'tab-bar-rename-tab)
-    (fset 'tab-bar-rename-tab
-          '(lambda (name &optional tab-number)
-             (tab-bar--ensure-tabs)
-             (let* ((index (if tab-number
-                               (- tab-number 1)
-                             tab-bar--selected-index))
-                    (tab (nth index tab-bar--tabs))
-                    (name-cell (assq 'name tab))
-                    (explicit-cell (assq 'explicit-name tab)))
-               (when name-cell
-                 (setcdr name-cell name))
-               (when explicit-cell
-                 (setcdr explicit-cell t))
-               tab))))
-  (unless (fboundp 'tab-bar-mode)
-    (fset 'tab-bar-mode
-          '(lambda (&optional arg)
-             (setq tab-bar-mode
-                   (if arg
-                       (> arg 0)
-                     (not tab-bar-mode)))
-             (tab-bar--ensure-tabs)
-             tab-bar-mode)))
-  (unless (fboundp 'tab-bar-height)
+  "Install the tab-bar height primitive."
+  (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'tab-bar-height))
     (fset 'tab-bar-height
-          '(lambda (&optional frame)
-             (if tab-bar-mode 1 0))))
-  (unless (fboundp 'tab-new)
-    (fset 'tab-new '(lambda (&optional arg) (tab-bar-new-tab arg))))
-  (unless (fboundp 'tab-close)
-    (fset 'tab-close '(lambda (&optional tab-number)
-                        (tab-bar-close-tab tab-number))))
-  (unless (fboundp 'tab-next)
-    (fset 'tab-next '(lambda (&optional arg)
-                       (tab-bar-switch-to-next-tab arg))))
-  (unless (fboundp 'tab-previous)
-    (fset 'tab-previous '(lambda (&optional arg)
-                           (tab-bar-switch-to-prev-tab arg))))
-  (unless (fboundp 'tab-select)
-    (fset 'tab-select '(lambda (tab-number)
-                         (tab-bar-select-tab tab-number))))
-  (unless (fboundp 'tab-rename)
-    (fset 'tab-rename '(lambda (name &optional tab-number)
-                         (tab-bar-rename-tab name tab-number))))
-  (unless (fboundp 'tab-line-mode)
-    (fset 'tab-line-mode
-          '(lambda (&optional arg)
-             (setq tab-line-mode
-                   (if arg
-                       (> arg 0)
-                     (not tab-line-mode)))
-             (setq tab-line-format
-                   (and tab-line-mode '(:eval (buffer-name))))
-             tab-line-mode)))
-  (unless (fboundp 'global-tab-line-mode)
-    (fset 'global-tab-line-mode
-          '(lambda (&optional arg)
-             (setq global-tab-line-mode
-                   (if arg
-                       (> arg 0)
-                     (not global-tab-line-mode)))
-             global-tab-line-mode)))
-  (unless (fboundp 'window-tab-line-height)
-    (fset 'window-tab-line-height
-          '(lambda (&optional window)
-             (if (or tab-line-mode global-tab-line-mode) 1 0))))
-  (unless (fboundp 'tab-line-tabs-buffer-list)
-    (fset 'tab-line-tabs-buffer-list
-          '(lambda ()
-             (if (fboundp 'buffer-list)
-                 (buffer-list)
-               nil))))
-  (unless (fboundp 'tab-line-tabs-window-buffers)
-    (fset 'tab-line-tabs-window-buffers
-          '(lambda ()
-             (tab-line-tabs-buffer-list))))
-  (unless (fboundp 'tab-line-tabs-fixed-window-buffers)
-    (fset 'tab-line-tabs-fixed-window-buffers
-          '(lambda ()
-             (tab-line-tabs-buffer-list))))
-  (unless (fboundp 'tab-line-tab-name-buffer)
-    (fset 'tab-line-tab-name-buffer
-          '(lambda (buffer &optional buffers)
-             (if (fboundp 'buffer-name)
-                 (buffer-name buffer)
-               ""))))
-  (provide 'tab-bar)
-  (provide 'tab-line)
-  t)
-
-(defun nemacs-runtime-image-preload--install-simple-core ()
-  "Install the minimal `simple' daily-driver surface without source `load'."
-  (unless (featurep 'simple)
-    (unless (boundp 'max-mini-window-lines)
-      (defvar max-mini-window-lines 1))
-    (unless (boundp 'indent-line-function)
-      (defvar indent-line-function nil))
-    (unless (fboundp 'open-line)
-      (fset 'open-line
-            (lambda (&optional n)
-              (let ((count (or n 1))
-                    (pos (point)))
-                (while (> count 0)
-                  (newline)
-                  (setq count (1- count)))
-                (goto-char pos)))))
-    (unless (fboundp 'quoted-insert)
-      (fset 'quoted-insert
-            (lambda (&optional arg)
-              (let ((count (or arg 1))
-                    (char (read-char)))
-                (while (> count 0)
-                  (self-insert-command 1 char)
-                  (setq count (1- count)))))))
-    (unless (fboundp 'indent-for-tab-command)
-      (fset 'indent-for-tab-command
-            (lambda (&optional _arg)
-              (if (and (boundp 'indent-line-function)
-                       (functionp indent-line-function))
-                  (funcall indent-line-function)
-                (self-insert-command 1 9)))))
-    (provide 'simple))
+          #'(lambda (&optional frame pixelwise)
+             (if (bound-and-true-p tab-bar-mode)
+                 (if pixelwise (frame-char-height frame) 1)
+               0))))
   t)
 
 (defun nemacs-runtime-image-preload--install-subr-x-core ()
   "Install common `subr-x' support helpers without source `load'."
   (unless (featurep 'subr-x)
-    (unless (fboundp 'internal--thread-argument)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'internal--thread-argument))
       (defmacro internal--thread-argument (first &rest forms)
         (let ((value (car forms))
               (tail (cdr forms)))
@@ -1462,42 +1999,42 @@ image startup."
                      (t (list form value)))))
             (setq tail (cdr tail)))
           value)))
-    (unless (fboundp 'thread-first)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'thread-first))
       (defmacro thread-first (&rest forms)
         (declare (indent 0))
         (cons 'internal--thread-argument (cons t forms))))
-    (unless (fboundp 'thread-last)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'thread-last))
       (defmacro thread-last (&rest forms)
         (declare (indent 0))
         (cons 'internal--thread-argument (cons nil forms))))
-    (unless (fboundp 'hash-table-empty-p)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'hash-table-empty-p))
       (fset 'hash-table-empty-p (lambda (hash-table)
                                   (= (hash-table-count hash-table) 0))))
-    (unless (fboundp 'hash-table-keys)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'hash-table-keys))
       (fset 'hash-table-keys
             (lambda (hash-table)
               (let (keys)
                 (maphash (lambda (key _value) (push key keys)) hash-table)
                 keys))))
-    (unless (fboundp 'hash-table-values)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'hash-table-values))
       (fset 'hash-table-values
             (lambda (hash-table)
               (let (values)
                 (maphash (lambda (_key value) (push value values)) hash-table)
                 values))))
-    (unless (fboundp 'string-remove-prefix)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'string-remove-prefix))
       (fset 'string-remove-prefix
             (lambda (prefix string)
               (if (string-prefix-p prefix string)
                   (substring string (length prefix))
                 string))))
-    (unless (fboundp 'string-remove-suffix)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'string-remove-suffix))
       (fset 'string-remove-suffix
             (lambda (suffix string)
               (if (string-suffix-p suffix string)
                   (substring string 0 (- (length string) (length suffix)))
                 string))))
-    (unless (fboundp 'string-replace)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'string-replace))
       (fset 'string-replace
             (lambda (from-string to-string in-string)
               (if (= (length from-string) 0)
@@ -1511,14 +2048,14 @@ image startup."
                     (setq start (+ pos (length from-string))))
                   (push (substring in-string start) pieces)
                   (apply #'concat (nreverse pieces)))))))
-    (unless (fboundp 'string-limit)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'string-limit))
       (fset 'string-limit
             (lambda (string length &optional end _coding-system)
               (cond
                ((<= (length string) length) string)
                (end (substring string (- (length string) length)))
                (t (substring string 0 length))))))
-    (unless (fboundp 'string-pad)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'string-pad))
       (fset 'string-pad
             (lambda (string length &optional padding start)
               (let ((pad-length (- length (length string))))
@@ -1526,7 +2063,7 @@ image startup."
                     string
                   (let ((pad (make-string pad-length (or padding ?\s))))
                     (if start (concat pad string) (concat string pad))))))))
-    (unless (fboundp 'proper-list-p)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'proper-list-p))
       (fset 'proper-list-p
             (lambda (object)
               (let ((tail object)
@@ -1535,1871 +2072,21 @@ image startup."
                   (setq len (1+ len)
                         tail (cdr tail)))
                 (and (null tail) len)))))
-    (unless (fboundp 'mapcan)
+    (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'mapcan))
       (fset 'mapcan
             (lambda (function sequence &rest more-sequences)
               (apply #'nconc (apply #'mapcar function sequence more-sequences)))))
     (provide 'subr-x))
   t)
 
-(defun nemacs-runtime-image-preload--seq-list (sequence)
-  "Return SEQUENCE as a list."
-  (cond
-   ((listp sequence) sequence)
-   ((vectorp sequence) (append sequence nil))
-   ((stringp sequence)
-    (let ((i 0)
-          (n (length sequence))
-          out)
-      (while (< i n)
-        (push (aref sequence i) out)
-        (setq i (1+ i)))
-      (nreverse out)))
-   (t (signal 'wrong-type-argument (list 'sequencep sequence)))))
-
-(defun nemacs-runtime-image-preload--install-seq-core ()
-  "Install common `seq' support helpers without source `load'."
-  (unless (featurep 'seq)
-    (unless (fboundp 'seqp)
-      (fset 'seqp (lambda (object)
-                    (or (listp object) (stringp object) (vectorp object)))))
-    (unless (fboundp 'seq-length)
-      (fset 'seq-length #'length))
-    (unless (fboundp 'seq-elt)
-      (fset 'seq-elt #'elt))
-    (unless (fboundp 'seq-map)
-      (fset 'seq-map #'mapcar))
-    (unless (fboundp 'seq-filter)
-      (fset 'seq-filter
-            (lambda (predicate sequence)
-              (let (out)
-                (dolist (elt (nemacs-runtime-image-preload--seq-list sequence)
-                             (nreverse out))
-                  (when (funcall predicate elt)
-                    (push elt out)))))))
-    (unless (fboundp 'seq-remove)
-      (fset 'seq-remove
-            (lambda (predicate sequence)
-              (seq-filter (lambda (elt) (not (funcall predicate elt)))
-                          sequence))))
-    (unless (fboundp 'seq-find)
-      (fset 'seq-find
-            (lambda (predicate sequence &optional default)
-              (catch 'found
-                (dolist (elt (nemacs-runtime-image-preload--seq-list sequence))
-                  (when (funcall predicate elt)
-                    (throw 'found elt)))
-                default))))
-    (unless (fboundp 'seq-some)
-      (fset 'seq-some
-            (lambda (predicate sequence)
-              (catch 'found
-                (dolist (elt (nemacs-runtime-image-preload--seq-list sequence))
-                  (let ((value (funcall predicate elt)))
-                    (when value (throw 'found value))))
-                nil))))
-    (unless (fboundp 'seq-every-p)
-      (fset 'seq-every-p
-            (lambda (predicate sequence)
-              (not (seq-some (lambda (elt) (not (funcall predicate elt)))
-                             sequence)))))
-    (unless (fboundp 'seq-reduce)
-      (fset 'seq-reduce
-            (lambda (function sequence initial-value)
-              (let ((acc initial-value))
-                (dolist (elt (nemacs-runtime-image-preload--seq-list sequence)
-                             acc)
-                  (setq acc (funcall function acc elt)))))))
-    (unless (fboundp 'seq-uniq)
-      (fset 'seq-uniq
-            (lambda (sequence &optional testfn)
-              (let ((test (or testfn #'equal))
-                    out)
-                (dolist (elt (nemacs-runtime-image-preload--seq-list sequence)
-                             (nreverse out))
-                  (unless (seq-some (lambda (seen) (funcall test elt seen))
-                                    out)
-                    (push elt out)))))))
-    (unless (fboundp 'seq-concatenate)
-      (fset 'seq-concatenate
-            (lambda (type &rest sequences)
-              (let ((list (apply #'append
-                                 (mapcar #'nemacs-runtime-image-preload--seq-list
-                                         sequences))))
-                (cond
-                 ((eq type 'list) list)
-                 ((eq type 'vector) (apply #'vector list))
-                 ((eq type 'string) (apply #'string list))
-                 (t list))))))
-    (provide 'seq))
-  t)
-
-(defun nemacs-runtime-image-preload--map-pairs (map)
-  "Return MAP as key/value cons pairs."
-  (cond
-   ((hash-table-p map)
-    (let (pairs)
-      (maphash (lambda (key value) (push (cons key value) pairs)) map)
-      pairs))
-   ((listp map) map)
-   ((vectorp map)
-    (let ((i 0)
-          pairs)
-      (while (< i (length map))
-        (push (cons i (aref map i)) pairs)
-        (setq i (1+ i)))
-      (nreverse pairs)))
-   (t nil)))
-
-(defun nemacs-runtime-image-preload--install-map-core ()
-  "Install common `map' support helpers without source `load'."
-  (unless (featurep 'map)
-    (unless (fboundp 'mapp)
-      (fset 'mapp (lambda (object)
-                    (or (listp object) (hash-table-p object) (vectorp object)))))
-    (unless (fboundp 'map-elt)
-      (fset 'map-elt
-            (lambda (map key &optional default)
-              (cond
-               ((hash-table-p map) (gethash key map default))
-               ((vectorp map) (if (and (integerp key) (< key (length map)))
-                                  (aref map key)
-                                default))
-               ((listp map) (let ((cell (assoc key map)))
-                              (if cell (cdr cell) default)))
-               (t default)))))
-    (unless (fboundp 'map-keys)
-      (fset 'map-keys
-            (lambda (map)
-              (mapcar #'car (nemacs-runtime-image-preload--map-pairs map)))))
-    (unless (fboundp 'map-values)
-      (fset 'map-values
-            (lambda (map)
-              (mapcar #'cdr (nemacs-runtime-image-preload--map-pairs map)))))
-    (unless (fboundp 'map-pairs)
-      (fset 'map-pairs #'nemacs-runtime-image-preload--map-pairs))
-    (unless (fboundp 'map-apply)
-      (fset 'map-apply
-            (lambda (function map)
-              (mapcar (lambda (pair) (funcall function (car pair) (cdr pair)))
-                      (nemacs-runtime-image-preload--map-pairs map)))))
-    (unless (fboundp 'map-do)
-      (fset 'map-do
-            (lambda (function map)
-              (dolist (pair (nemacs-runtime-image-preload--map-pairs map))
-                (funcall function (car pair) (cdr pair)))
-              nil)))
-    (unless (fboundp 'map-empty-p)
-      (fset 'map-empty-p
-            (lambda (map)
-              (cond
-               ((hash-table-p map) (= (hash-table-count map) 0))
-               (t (= (length map) 0))))))
-    (unless (fboundp 'map-contains-key)
-      (fset 'map-contains-key
-            (lambda (map key)
-              (not (eq (map-elt map key :nemacs-missing) :nemacs-missing)))))
-    (unless (fboundp 'map-merge)
-      (fset 'map-merge
-            (lambda (&rest maps)
-              (let (out)
-                (dolist (map maps out)
-                  (dolist (pair (nemacs-runtime-image-preload--map-pairs map))
-                    (let ((cell (assoc (car pair) out)))
-                      (if cell
-                          (setcdr cell (cdr pair))
-                        (push (cons (car pair) (cdr pair)) out)))))))))
-    (unless (fboundp 'map-merge-with)
-      (fset 'map-merge-with
-            (lambda (function &rest maps)
-              (let (out)
-                (dolist (map maps out)
-                  (dolist (pair (nemacs-runtime-image-preload--map-pairs map))
-                    (let ((cell (assoc (car pair) out)))
-                      (if cell
-                          (setcdr cell (funcall function (cdr cell) (cdr pair)))
-                        (push (cons (car pair) (cdr pair)) out)))))))))
-    (unless (fboundp 'map-into)
-      (fset 'map-into (lambda (map _type) map)))
-    (unless (fboundp 'map-put!)
-      (fset 'map-put!
-            (lambda (map key value)
-              (cond
-               ((hash-table-p map) (puthash key value map))
-               ((vectorp map) (aset map key value))
-               ((listp map) (let ((cell (assoc key map)))
-                              (if cell (setcdr cell value)
-                                (push (cons key value) map)))))
-              map)))
-    (unless (fboundp 'map-insert)
-      (fset 'map-insert
-            (lambda (map key value)
-              (cons (cons key value) map))))
-    (provide 'map))
-  t)
-
-(defun nemacs-runtime-image-preload--lisp-char-at (pos)
-  "Return character at POS, or nil when POS is outside the buffer."
-  (when (and (>= pos (point-min)) (< pos (point-max)))
-    (let ((string (buffer-substring-no-properties pos (1+ pos))))
-      (and (> (length string) 0) (aref string 0)))))
-
-(defun nemacs-runtime-image-preload--lisp-space-char-p (char)
-  "Return non-nil when CHAR is simple whitespace."
-  (memq char '(?\s ?\t ?\n ?\r)))
-
-(defun nemacs-runtime-image-preload--lisp-open-char-p (char)
-  "Return non-nil when CHAR opens a list."
-  (memq char '(?\( ?\[ ?\{)))
-
-(defun nemacs-runtime-image-preload--lisp-close-char-p (char)
-  "Return non-nil when CHAR closes a list."
-  (memq char '(?\) ?\] ?\})))
-
-(defun nemacs-runtime-image-preload--lisp-matching-close (open)
-  "Return the close delimiter matching OPEN."
-  (cdr (assq open '((?\( . ?\)) (?\[ . ?\]) (?\{ . ?\})))))
-
-(defun nemacs-runtime-image-preload--lisp-matching-open (close)
-  "Return the open delimiter matching CLOSE."
-  (cdr (assq close '((?\) . ?\() (?\] . ?\[) (?\} . ?\{)))))
-
-(defun nemacs-runtime-image-preload--lisp-symbol-char-p (char)
-  "Return non-nil when CHAR can be part of a lightweight Lisp atom."
-  (and char
-       (not (nemacs-runtime-image-preload--lisp-space-char-p char))
-       (not (memq char '(?\( ?\) ?\[ ?\] ?\{ ?\} ?\" ?\;)))))
-
-(defun nemacs-runtime-image-preload--lisp-prefix-char-p (char)
-  "Return non-nil when CHAR prefixes the next sexp."
-  (memq char '(?\' ?` ?,)))
-
-(defun nemacs-runtime-image-preload--lisp-skip-forward-trivia (&optional limit)
-  "Move point over whitespace and line comments up to LIMIT."
-  (let ((pos (point))
-        (end (or limit (point-max))))
-    (catch 'done
-      (while (< pos end)
-        (let ((char (nemacs-runtime-image-preload--lisp-char-at pos)))
-          (cond
-           ((nemacs-runtime-image-preload--lisp-space-char-p char)
-            (setq pos (1+ pos)))
-           ((eq char ?\;)
-            (while (and (< pos end)
-                        (not (eq (nemacs-runtime-image-preload--lisp-char-at
-                                  pos)
-                                 ?\n)))
-              (setq pos (1+ pos))))
-           (t
-            (throw 'done nil))))))
-    (goto-char (min pos end))))
-
-(defun nemacs-runtime-image-preload--lisp-skip-backward-trivia (&optional limit)
-  "Move point backward over whitespace down to LIMIT."
-  (let ((pos (point))
-        (start (or limit (point-min))))
-    (while (and (> pos start)
-                (nemacs-runtime-image-preload--lisp-space-char-p
-                 (nemacs-runtime-image-preload--lisp-char-at (1- pos))))
-      (setq pos (1- pos)))
-    (goto-char (max pos start))))
-
-(defun nemacs-runtime-image-preload--lisp-scan-string-forward (pos limit)
-  "Return position after string at POS, or nil before LIMIT."
-  (let ((p (1+ pos))
-        found)
-    (catch 'done
-      (while (< p limit)
-        (let ((char (nemacs-runtime-image-preload--lisp-char-at p)))
-          (cond
-           ((eq char ?\\)
-            (setq p (+ p 2)))
-           ((eq char ?\")
-            (setq found (1+ p))
-            (throw 'done nil))
-           (t
-            (setq p (1+ p)))))))
-    found))
-
-(defun nemacs-runtime-image-preload--lisp-scan-atom-forward (pos limit)
-  "Return position after atom at POS before LIMIT."
-  (let ((p pos))
-    (while (and (< p limit)
-                (nemacs-runtime-image-preload--lisp-symbol-char-p
-                 (nemacs-runtime-image-preload--lisp-char-at p)))
-      (setq p (1+ p)))
-    p))
-
-(defun nemacs-runtime-image-preload--lisp-scan-one-forward-at (pos limit)
-  "Return end position of one sexp starting at POS, or nil."
-  (let ((char (nemacs-runtime-image-preload--lisp-char-at pos)))
-    (cond
-     ((null char) nil)
-     ((nemacs-runtime-image-preload--lisp-space-char-p char)
-      (save-excursion
-        (goto-char pos)
-        (nemacs-runtime-image-preload--lisp-skip-forward-trivia limit)
-        (nemacs-runtime-image-preload--lisp-scan-one-forward-at
-         (point) limit)))
-     ((eq char ?\;)
-      (save-excursion
-        (goto-char pos)
-        (nemacs-runtime-image-preload--lisp-skip-forward-trivia limit)
-        (nemacs-runtime-image-preload--lisp-scan-one-forward-at
-         (point) limit)))
-     ((nemacs-runtime-image-preload--lisp-prefix-char-p char)
-      (nemacs-runtime-image-preload--lisp-scan-one-forward-at
-       (1+ pos) limit))
-     ((and (eq char ?#)
-           (< (1+ pos) limit)
-           (nemacs-runtime-image-preload--lisp-prefix-char-p
-            (nemacs-runtime-image-preload--lisp-char-at (1+ pos))))
-      (nemacs-runtime-image-preload--lisp-scan-one-forward-at
-       (+ pos 2) limit))
-     ((eq char ?\")
-      (nemacs-runtime-image-preload--lisp-scan-string-forward pos limit))
-     ((nemacs-runtime-image-preload--lisp-open-char-p char)
-      (let ((close (nemacs-runtime-image-preload--lisp-matching-close char))
-            (p (1+ pos))
-            done)
-        (catch 'done
-          (while (< p limit)
-            (let ((current
-                   (nemacs-runtime-image-preload--lisp-char-at p)))
-              (cond
-               ((eq current close)
-                (setq done (1+ p))
-                (throw 'done nil))
-               ((nemacs-runtime-image-preload--lisp-close-char-p current)
-                (throw 'done nil))
-               ((or (nemacs-runtime-image-preload--lisp-open-char-p current)
-                    (eq current ?\")
-                    (nemacs-runtime-image-preload--lisp-prefix-char-p current)
-                    (and (eq current ?#)
-                         (< (1+ p) limit)
-                         (nemacs-runtime-image-preload--lisp-prefix-char-p
-                          (nemacs-runtime-image-preload--lisp-char-at
-                           (1+ p)))))
-                (let ((next
-                       (nemacs-runtime-image-preload--lisp-scan-one-forward-at
-                        p limit)))
-                  (unless next
-                    (throw 'done nil))
-                  (setq p next)))
-               ((eq current ?\;)
-                (while (and (< p limit)
-                            (not
-                             (eq (nemacs-runtime-image-preload--lisp-char-at
-                                  p)
-                                 ?\n)))
-                  (setq p (1+ p))))
-               (t
-                (setq p (1+ p)))))))
-        done))
-     ((nemacs-runtime-image-preload--lisp-close-char-p char)
-      nil)
-     (t
-      (nemacs-runtime-image-preload--lisp-scan-atom-forward pos limit)))))
-
-(defun nemacs-runtime-image-preload--lisp-scan-sexp-forward (&optional limit)
-  "Move over one sexp and return point, or nil on failure."
-  (let ((start (point))
-        (end (or limit (point-max))))
-    (nemacs-runtime-image-preload--lisp-skip-forward-trivia end)
-    (let ((next
-           (nemacs-runtime-image-preload--lisp-scan-one-forward-at
-            (point) end)))
-      (if next
-          (progn (goto-char next) next)
-        (goto-char start)
-        nil))))
-
-(defun nemacs-runtime-image-preload--lisp-scan-string-backward (pos limit)
-  "Return start of string ending before POS, or nil."
-  (let ((p (- pos 2))
-        found)
-    (catch 'done
-      (while (>= p limit)
-        (let ((char (nemacs-runtime-image-preload--lisp-char-at p)))
-          (when (eq char ?\")
-            (setq found p)
-            (throw 'done nil)))
-        (setq p (1- p))))
-    found))
-
-(defun nemacs-runtime-image-preload--lisp-scan-list-backward (pos limit)
-  "Return start of list ending before POS, or nil."
-  (let* ((close (nemacs-runtime-image-preload--lisp-char-at (1- pos)))
-         (open (nemacs-runtime-image-preload--lisp-matching-open close))
-         (depth 1)
-         (p (1- pos))
-         found)
-    (catch 'done
-      (while (> p limit)
-        (setq p (1- p))
-        (let ((char (nemacs-runtime-image-preload--lisp-char-at p)))
-          (cond
-           ((eq char close)
-            (setq depth (1+ depth)))
-           ((eq char open)
-            (setq depth (1- depth))
-            (when (= depth 0)
-              (setq found p)
-              (throw 'done nil)))))))
-    found))
-
-(defun nemacs-runtime-image-preload--lisp-scan-atom-backward (pos limit)
-  "Return start of atom ending at POS."
-  (let ((p (1- pos)))
-    (while (and (> p limit)
-                (nemacs-runtime-image-preload--lisp-symbol-char-p
-                 (nemacs-runtime-image-preload--lisp-char-at (1- p))))
-      (setq p (1- p)))
-    (while (and (> p limit)
-                (nemacs-runtime-image-preload--lisp-prefix-char-p
-                 (nemacs-runtime-image-preload--lisp-char-at (1- p))))
-      (setq p (1- p)))
-    (when (and (> p limit)
-               (eq (nemacs-runtime-image-preload--lisp-char-at (1- p)) ?#))
-      (setq p (1- p)))
-    p))
-
-(defun nemacs-runtime-image-preload--lisp-scan-sexp-backward (&optional limit)
-  "Move backward over one sexp and return point, or nil on failure."
-  (let ((start (point))
-        (minpos (or limit (point-min))))
-    (nemacs-runtime-image-preload--lisp-skip-backward-trivia minpos)
-    (let* ((end (point))
-           (char (and (> end minpos)
-                      (nemacs-runtime-image-preload--lisp-char-at (1- end))))
-           (prev
-            (cond
-             ((null char) nil)
-             ((nemacs-runtime-image-preload--lisp-close-char-p char)
-              (nemacs-runtime-image-preload--lisp-scan-list-backward
-               end minpos))
-             ((eq char ?\")
-              (nemacs-runtime-image-preload--lisp-scan-string-backward
-               end minpos))
-             ((nemacs-runtime-image-preload--lisp-symbol-char-p char)
-              (nemacs-runtime-image-preload--lisp-scan-atom-backward
-               end minpos))
-             (t (1- end)))))
-      (if prev
-          (progn (goto-char prev) prev)
-        (goto-char start)
-        nil))))
-
-(defun nemacs-runtime-image-preload--lisp-forward-sexp
-    (&optional arg interactive)
-  "Move forward across ARG balanced expressions."
-  (let ((count (or arg 1)))
-    (cond
-     ((and forward-sexp-function (not interactive))
-      (funcall forward-sexp-function count))
-     ((= count 0) nil)
-     ((> count 0)
-      (while (> count 0)
-        (unless (nemacs-runtime-image-preload--lisp-scan-sexp-forward)
-          (signal 'scan-error (list "No next sexp" (point) (point-max))))
-        (setq count (1- count))))
-     (t
-      (while (< count 0)
-        (unless (nemacs-runtime-image-preload--lisp-scan-sexp-backward)
-          (signal 'scan-error
-                  (list "No previous sexp" (point-min) (point))))
-        (setq count (1+ count)))))))
-
-(defun nemacs-runtime-image-preload--lisp-backward-sexp
-    (&optional arg interactive)
-  "Move backward across ARG balanced expressions."
-  (nemacs-runtime-image-preload--lisp-forward-sexp
-   (- (or arg 1)) interactive))
-
-(defun nemacs-runtime-image-preload--lisp-forward-list
-    (&optional arg _interactive)
-  "Move forward across ARG parenthesized groups."
-  (nemacs-runtime-image-preload--lisp-forward-sexp (or arg 1)))
-
-(defun nemacs-runtime-image-preload--lisp-backward-list
-    (&optional arg _interactive)
-  "Move backward across ARG parenthesized groups."
-  (nemacs-runtime-image-preload--lisp-forward-sexp (- (or arg 1))))
-
-(defun nemacs-runtime-image-preload--lisp-down-list (&optional arg _interactive)
-  "Move forward into ARG nested lists."
-  (let ((count (or arg 1)))
-    (while (> count 0)
-      (let ((pos (point))
-            (end (point-max))
-            found)
-        (catch 'done
-          (while (< pos end)
-            (when (nemacs-runtime-image-preload--lisp-open-char-p
-                   (nemacs-runtime-image-preload--lisp-char-at pos))
-              (setq found (1+ pos))
-              (throw 'done nil))
-            (setq pos (1+ pos))))
-        (unless found
-          (signal 'scan-error (list "No containing list" (point) end)))
-        (goto-char found))
-      (setq count (1- count)))))
-
-(defun nemacs-runtime-image-preload--lisp-up-list
-    (&optional arg _escape-strings _no-syntax-crossing)
-  "Move forward out of ARG containing lists."
-  (let ((count (or arg 1)))
-    (while (> count 0)
-      (let ((pos (point))
-            (end (point-max))
-            found)
-        (catch 'done
-          (while (< pos end)
-            (let ((char (nemacs-runtime-image-preload--lisp-char-at pos)))
-              (cond
-               ((eq char ?\")
-                (setq pos
-                      (or (nemacs-runtime-image-preload--lisp-scan-string-forward
-                           pos end)
-                          end)))
-               ((nemacs-runtime-image-preload--lisp-close-char-p char)
-                (setq found (1+ pos))
-                (throw 'done nil))
-               (t
-                (setq pos (1+ pos)))))))
-        (unless found
-          (signal 'scan-error (list "No containing list" (point) end)))
-        (goto-char found))
-      (setq count (1- count)))))
-
-(defun nemacs-runtime-image-preload--lisp-backward-up-list
-    (&optional arg _escape-strings _no-syntax-crossing)
-  "Move backward out of ARG containing lists."
-  (let ((count (or arg 1)))
-    (while (> count 0)
-      (let ((pos (point))
-            (minpos (point-min))
-            found)
-        (catch 'done
-          (while (> pos minpos)
-            (setq pos (1- pos))
-            (when (nemacs-runtime-image-preload--lisp-open-char-p
-                   (nemacs-runtime-image-preload--lisp-char-at pos))
-              (setq found pos)
-              (throw 'done nil))))
-        (unless found
-          (signal 'scan-error (list "No containing list" minpos (point))))
-        (goto-char found))
-      (setq count (1- count)))))
-
-(defun nemacs-runtime-image-preload--lisp-kill-sexp
-    (&optional arg _interactive)
-  "Kill ARG sexps after point."
-  (let ((start (point)))
-    (nemacs-runtime-image-preload--lisp-forward-sexp (or arg 1))
-    (kill-region start (point))))
-
-(defun nemacs-runtime-image-preload--lisp-beginning-of-defun-once ()
-  "Move to the previous top-level form opener."
-  (let ((pos (point))
-        found)
-    (catch 'done
-      (while (> pos (point-min))
-        (setq pos (1- pos))
-        (when (and (eq (nemacs-runtime-image-preload--lisp-char-at pos)
-                       ?\()
-                   (or (= pos (point-min))
-                       (eq (nemacs-runtime-image-preload--lisp-char-at
-                            (1- pos))
-                           ?\n)))
-          (setq found pos)
-          (throw 'done nil))))
-    (goto-char (or found (point-min)))))
-
-(defun nemacs-runtime-image-preload--lisp-beginning-of-defun (&optional arg)
-  "Move to the beginning of ARG top-level forms."
-  (let ((count (or arg 1)))
-    (cond
-     (beginning-of-defun-function
-      (funcall beginning-of-defun-function count))
-     ((>= count 0)
-      (while (> count 0)
-        (nemacs-runtime-image-preload--lisp-beginning-of-defun-once)
-        (setq count (1- count))))
-     (t
-      (nemacs-runtime-image-preload--lisp-end-of-defun (- count))))))
-
-(defun nemacs-runtime-image-preload--lisp-end-of-defun
-    (&optional arg _interactive)
-  "Move to the end of ARG top-level forms."
-  (let ((count (or arg 1)))
-    (cond
-     (end-of-defun-function
-      (funcall end-of-defun-function count))
-     ((>= count 0)
-      (while (> count 0)
-        (nemacs-runtime-image-preload--lisp-beginning-of-defun 1)
-        (nemacs-runtime-image-preload--lisp-forward-sexp 1)
-        (when end-of-defun-moves-to-eol
-          (end-of-line))
-        (setq count (1- count))))
-     (t
-      (nemacs-runtime-image-preload--lisp-beginning-of-defun (- count))))))
-
-(defun nemacs-runtime-image-preload--lisp-mark (&optional force)
-  "Return fallback mark position."
-  (if (or lisp--mark force)
-      lisp--mark
-    (signal 'mark-inactive nil)))
-
-(defun nemacs-runtime-image-preload--lisp-set-mark (pos)
-  "Set fallback mark to POS."
-  (setq lisp--mark pos
-        mark-active t)
-  nil)
-
-(defun nemacs-runtime-image-preload--lisp-push-mark
-    (&optional location _nomsg activate)
-  "Set fallback mark to LOCATION or point."
-  (nemacs-runtime-image-preload--lisp-set-mark (or location (point)))
-  (setq mark-active (or activate mark-active))
-  nil)
-
-(defun nemacs-runtime-image-preload--lisp-mark-sexp
-    (&optional arg _allow-extend)
-  "Set mark ARG sexps from point."
-  (nemacs-runtime-image-preload--lisp-push-mark
-   (save-excursion
-     (nemacs-runtime-image-preload--lisp-forward-sexp (or arg 1))
-     (point))
-   nil t))
-
-(defun nemacs-runtime-image-preload--lisp-mark-defun
-    (&optional arg _interactive)
-  "Set mark around ARG defuns."
-  (let ((start (save-excursion
-                 (nemacs-runtime-image-preload--lisp-beginning-of-defun 1)
-                 (point)))
-        (end (save-excursion
-               (nemacs-runtime-image-preload--lisp-end-of-defun (or arg 1))
-               (point))))
-    (goto-char start)
-    (nemacs-runtime-image-preload--lisp-push-mark end nil t)))
-
-(defun nemacs-runtime-image-preload--lisp-insert-pair
-    (&optional arg open close)
-  "Insert OPEN and CLOSE around point or ARG following sexps."
-  (let* ((open-char (or open ?\())
-         (pair (or close (cdr (assq open-char insert-pair-alist))))
-         (close-char (cond
-                      ((consp pair) (cdr pair))
-                      ((integerp pair) pair)
-                      (t ?\)))))
-    (insert (string open-char))
-    (let ((mid (point)))
-      (when arg
-        (nemacs-runtime-image-preload--lisp-forward-sexp
-         (prefix-numeric-value arg)))
-      (insert (string close-char))
-      (unless arg
-        (goto-char mid)))))
-
-(defun nemacs-runtime-image-preload--lisp-delete-pair (&optional arg)
-  "Delete ARG pairs around point."
-  (let ((count (or arg 1)))
-    (while (> count 0)
-      (let* ((open-pos (point))
-             (open (nemacs-runtime-image-preload--lisp-char-at open-pos))
-             (end (and (nemacs-runtime-image-preload--lisp-open-char-p open)
-                       (nemacs-runtime-image-preload--lisp-scan-one-forward-at
-                        open-pos (point-max)))))
-        (unless end
-          (signal 'scan-error (list "No pair at point" open-pos (point-max))))
-        (delete-region (1- end) end)
-        (delete-region open-pos (1+ open-pos)))
-      (setq count (1- count)))))
-
-(defun nemacs-runtime-image-preload--lisp-check-parens-range (start end)
-  "Return nil when START..END has balanced delimiters, else error."
-  (let ((pos start)
-        stack)
-    (while (< pos end)
-      (let ((char (nemacs-runtime-image-preload--lisp-char-at pos)))
-        (cond
-         ((eq char ?\")
-          (let ((next
-                 (nemacs-runtime-image-preload--lisp-scan-string-forward
-                  pos end)))
-            (unless next
-              (signal 'scan-error
-                      (list "Unmatched string quote" pos end)))
-            (setq pos (1- next))))
-         ((eq char ?\;)
-          (while (and (< pos end)
-                      (not (eq (nemacs-runtime-image-preload--lisp-char-at
-                                pos)
-                               ?\n)))
-            (setq pos (1+ pos))))
-         ((nemacs-runtime-image-preload--lisp-open-char-p char)
-          (setq stack (cons char stack)))
-         ((nemacs-runtime-image-preload--lisp-close-char-p char)
-          (let ((open
-                 (nemacs-runtime-image-preload--lisp-matching-open char)))
-            (unless (and stack (eq (car stack) open))
-              (signal 'scan-error
-                      (list "Unmatched closing delimiter" pos end)))
-            (setq stack (cdr stack))))))
-      (setq pos (1+ pos)))
-    (when stack
-      (signal 'scan-error (list "Unmatched opening delimiter" start end))))
-  nil)
-
-(defun nemacs-runtime-image-preload--lisp-check-parens ()
-  "Signal `scan-error' when the current buffer has unmatched delimiters."
-  (nemacs-runtime-image-preload--lisp-check-parens-range
-   (point-min) (point-max)))
-
-(defun nemacs-runtime-image-preload--install-lisp-core ()
-  "Install lightweight Lisp editing helpers without source `load'."
-  (unless (featurep 'lisp)
-    (unless (boundp 'defun-prompt-regexp)
-      (set 'defun-prompt-regexp nil))
-    (unless (boundp 'parens-require-spaces)
-      (set 'parens-require-spaces t))
-    (unless (boundp 'forward-sexp-function)
-      (set 'forward-sexp-function nil))
-    (unless (boundp 'beginning-of-defun-function)
-      (set 'beginning-of-defun-function nil))
-    (unless (boundp 'end-of-defun-function)
-      (set 'end-of-defun-function nil))
-    (unless (boundp 'end-of-defun-moves-to-eol)
-      (set 'end-of-defun-moves-to-eol t))
-    (unless (boundp 'narrow-to-defun-include-comments)
-      (set 'narrow-to-defun-include-comments nil))
-    (unless (boundp 'insert-pair-alist)
-      (set 'insert-pair-alist
-           '((?\( ?\( . ?\)) (?\[ ?\[ . ?\]) (?\{ ?\{ . ?\})
-             (?\" ?\" . ?\") (?\' ?\' . ?\'))))
-    (unless (boundp 'delete-pair-blink-delay)
-      (set 'delete-pair-blink-delay nil))
-    (unless (boundp 'lisp--mark) (set 'lisp--mark nil))
-    (unless (boundp 'mark-active) (set 'mark-active nil))
-    (unless (fboundp 'buffer-end)
-      (fset 'buffer-end
-            (lambda (arg)
-              (if (> (or arg 1) 0) (point-max) (point-min)))))
-    (unless (fboundp 'forward-sexp-default-function)
-      (fset 'forward-sexp-default-function
-            (lambda (&optional arg) (forward-sexp arg))))
-    (unless (fboundp 'forward-sexp)
-      (fset 'forward-sexp
-            #'nemacs-runtime-image-preload--lisp-forward-sexp))
-    (unless (fboundp 'backward-sexp)
-      (fset 'backward-sexp
-            #'nemacs-runtime-image-preload--lisp-backward-sexp))
-    (unless (fboundp 'forward-list)
-      (fset 'forward-list
-            #'nemacs-runtime-image-preload--lisp-forward-list))
-    (unless (fboundp 'backward-list)
-      (fset 'backward-list
-            #'nemacs-runtime-image-preload--lisp-backward-list))
-    (unless (fboundp 'down-list)
-      (fset 'down-list #'nemacs-runtime-image-preload--lisp-down-list))
-    (unless (fboundp 'up-list)
-      (fset 'up-list #'nemacs-runtime-image-preload--lisp-up-list))
-    (unless (fboundp 'backward-up-list)
-      (fset 'backward-up-list
-            #'nemacs-runtime-image-preload--lisp-backward-up-list))
-    (unless (fboundp 'kill-sexp)
-      (fset 'kill-sexp #'nemacs-runtime-image-preload--lisp-kill-sexp))
-    (unless (fboundp 'backward-kill-sexp)
-      (fset 'backward-kill-sexp
-            (lambda (&optional arg interactive)
-              (nemacs-runtime-image-preload--lisp-kill-sexp
-               (- (or arg 1)) interactive))))
-    (unless (fboundp 'kill-backward-up-list)
-      (fset 'kill-backward-up-list
-            (lambda (&optional arg)
-              (let ((end (point)))
-                (nemacs-runtime-image-preload--lisp-backward-up-list
-                 (or arg 1))
-                (kill-region (point) end)))))
-    (unless (fboundp 'beginning-of-defun)
-      (fset 'beginning-of-defun
-            #'nemacs-runtime-image-preload--lisp-beginning-of-defun))
-    (unless (fboundp 'beginning-of-defun-raw)
-      (fset 'beginning-of-defun-raw
-            #'nemacs-runtime-image-preload--lisp-beginning-of-defun))
-    (unless (fboundp 'beginning-of-defun-comments)
-      (fset 'beginning-of-defun-comments
-            #'nemacs-runtime-image-preload--lisp-beginning-of-defun))
-    (unless (fboundp 'end-of-defun)
-      (fset 'end-of-defun
-            #'nemacs-runtime-image-preload--lisp-end-of-defun))
-    (unless (fboundp 'mark)
-      (fset 'mark #'nemacs-runtime-image-preload--lisp-mark))
-    (unless (fboundp 'set-mark)
-      (fset 'set-mark #'nemacs-runtime-image-preload--lisp-set-mark))
-    (unless (fboundp 'push-mark)
-      (fset 'push-mark #'nemacs-runtime-image-preload--lisp-push-mark))
-    (unless (fboundp 'mark-sexp)
-      (fset 'mark-sexp #'nemacs-runtime-image-preload--lisp-mark-sexp))
-    (unless (fboundp 'mark-defun)
-      (fset 'mark-defun #'nemacs-runtime-image-preload--lisp-mark-defun))
-    (unless (fboundp 'narrow-to-defun)
-      (fset 'narrow-to-defun
-            (lambda (&optional include-comments)
-              (ignore include-comments narrow-to-defun-include-comments)
-              (let ((start (save-excursion
-                             (beginning-of-defun 1)
-                             (point)))
-                    (end (save-excursion
-                           (end-of-defun 1)
-                           (point))))
-                (narrow-to-region start end)))))
-    (unless (fboundp 'insert-pair)
-      (fset 'insert-pair
-            #'nemacs-runtime-image-preload--lisp-insert-pair))
-    (unless (fboundp 'insert-parentheses)
-      (fset 'insert-parentheses
-            (lambda (&optional arg)
-              (nemacs-runtime-image-preload--lisp-insert-pair
-               arg ?\( ?\)))))
-    (unless (fboundp 'delete-pair)
-      (fset 'delete-pair
-            #'nemacs-runtime-image-preload--lisp-delete-pair))
-    (unless (fboundp 'raise-sexp)
-      (fset 'raise-sexp
-            (lambda (&optional n)
-              (let ((start (save-excursion
-                             (backward-up-list 1)
-                             (point)))
-                    (end (save-excursion
-                           (up-list 1)
-                           (point)))
-                    (sexp-start (point))
-                    sexp-end text)
-                (forward-sexp (or n 1))
-                (setq sexp-end (point)
-                      text (buffer-substring-no-properties
-                            sexp-start sexp-end))
-                (delete-region start end)
-                (insert text)))))
-    (unless (fboundp 'move-past-close-and-reindent)
-      (fset 'move-past-close-and-reindent
-            (lambda ()
-              (when (nemacs-runtime-image-preload--lisp-close-char-p
-                     (nemacs-runtime-image-preload--lisp-char-at (point)))
-                (forward-char 1))
-              nil)))
-    (unless (fboundp 'check-parens)
-      (fset 'check-parens
-            #'nemacs-runtime-image-preload--lisp-check-parens))
-    (unless (fboundp 'field-complete)
-      (fset 'field-complete
-            (lambda (_table &optional _predicate)
-              (when (fboundp 'completion-at-point)
-                (completion-at-point)))))
-    (unless (fboundp 'lisp-complete-symbol)
-      (fset 'lisp-complete-symbol
-            (lambda (&optional _predicate)
-              (when (fboundp 'completion-at-point)
-                (completion-at-point)))))
-    (provide 'lisp))
-  t)
-
-(defconst nemacs-runtime-image-preload--case-table-size 256
-  "Number of character slots in the runtime-image case-table facade.")
-
-(defconst nemacs-runtime-image-preload--case-table-extra-slots 3
-  "Number of extra slots in the runtime-image case-table facade.")
-
-(defun nemacs-runtime-image-preload--case-table-extra-index (slot)
-  "Return vector index for extra SLOT."
-  (+ nemacs-runtime-image-preload--case-table-size slot))
-
-(defun nemacs-runtime-image-preload--case-table-identity-table ()
-  "Return a fresh lightweight char-table with identity entries."
-  (let ((table (make-vector
-                (+ nemacs-runtime-image-preload--case-table-size
-                   nemacs-runtime-image-preload--case-table-extra-slots)
-                nil))
-        (i 0))
-    (while (< i nemacs-runtime-image-preload--case-table-size)
-      (aset table i i)
-      (setq i (1+ i)))
-    table))
-
-(defun nemacs-runtime-image-preload--case-table-copy-vector (vector)
-  "Return a shallow copy of VECTOR."
-  (let* ((len (length vector))
-         (copy (make-vector len nil))
-         (i 0))
-    (while (< i len)
-      (aset copy i (aref vector i))
-      (setq i (1+ i)))
-    copy))
-
-(defun nemacs-runtime-image-preload--case-table-make-char-table
-    (&optional _subtype init)
-  "Make a lightweight char-table filled with INIT or identity mappings."
-  (if init
-      (make-vector
-       (+ nemacs-runtime-image-preload--case-table-size
-          nemacs-runtime-image-preload--case-table-extra-slots)
-       init)
-    (nemacs-runtime-image-preload--case-table-identity-table)))
-
-(defun nemacs-runtime-image-preload--case-table-char-table-p (object)
-  "Return non-nil when OBJECT is a lightweight char-table."
-  (and (vectorp object)
-       (= (length object)
-          (+ nemacs-runtime-image-preload--case-table-size
-             nemacs-runtime-image-preload--case-table-extra-slots))))
-
-(defun nemacs-runtime-image-preload--case-table-char-table-range
-    (table range)
-  "Return TABLE entry at RANGE."
-  (cond
-   ((integerp range) (aref table range))
-   ((eq range t) nil)
-   ((consp range) (aref table (car range)))
-   (t nil)))
-
-(defun nemacs-runtime-image-preload--case-table-set-char-table-range
-    (table range value)
-  "Set TABLE RANGE to VALUE."
-  (cond
-   ((integerp range)
-    (aset table range value))
-   ((consp range)
-    (let ((i (car range))
-          (end (cdr range)))
-      (while (<= i end)
-        (aset table i value)
-        (setq i (1+ i)))))
-   ((eq range t)
-    nil))
-  value)
-
-(defun nemacs-runtime-image-preload--case-table-extra-slot
-    (table slot)
-  "Return extra SLOT from lightweight TABLE."
-  (aref table (nemacs-runtime-image-preload--case-table-extra-index slot)))
-
-(defun nemacs-runtime-image-preload--case-table-set-extra-slot
-    (table slot value)
-  "Set extra SLOT in lightweight TABLE to VALUE."
-  (aset table
-        (nemacs-runtime-image-preload--case-table-extra-index slot)
-        value))
-
-(defun nemacs-runtime-image-preload--case-table-map
-    (function table)
-  "Call FUNCTION for every non-nil character entry in TABLE."
-  (let ((i 0))
-    (while (< i nemacs-runtime-image-preload--case-table-size)
-      (let ((value (aref table i)))
-        (when value
-          (funcall function i value)))
-      (setq i (1+ i)))))
-
-(defun nemacs-runtime-image-preload--case-table-ensure-extra-slots
-    (case-table)
-  "Ensure CASE-TABLE has up/canon/eqv extra slots."
-  (unless (char-table-extra-slot case-table 0)
-    (let ((up (nemacs-runtime-image-preload--case-table-identity-table))
-          (i 0))
-      (while (< i nemacs-runtime-image-preload--case-table-size)
-        (let ((down (aref case-table i)))
-          (when (and (integerp down)
-                     (>= down 0)
-                     (< down nemacs-runtime-image-preload--case-table-size))
-            (aset up down i)))
-        (setq i (1+ i)))
-      (set-char-table-extra-slot case-table 0 up)))
-  (unless (char-table-extra-slot case-table 1)
-    (set-char-table-extra-slot
-     case-table 1
-     (nemacs-runtime-image-preload--case-table-identity-table)))
-  (unless (char-table-extra-slot case-table 2)
-    (set-char-table-extra-slot
-     case-table 2
-     (nemacs-runtime-image-preload--case-table-identity-table)))
-  case-table)
-
-(defun nemacs-runtime-image-preload--case-table-get-table
-    (case-table table)
-  "Return TABLE from CASE-TABLE."
-  (let ((slot (cdr (assq table '((up . 0) (canon . 1) (eqv . 2))))))
-    (cond
-     ((eq table 'down) case-table)
-     (slot
-      (nemacs-runtime-image-preload--case-table-ensure-extra-slots
-       case-table)
-      (char-table-extra-slot case-table slot))
-     (t nil))))
-
-(defun nemacs-runtime-image-preload--case-table-copy (case-table)
-  "Return a shallow copy of CASE-TABLE with derived slots invalidated."
-  (let ((copy
-         (nemacs-runtime-image-preload--case-table-copy-vector case-table))
-        (up (char-table-extra-slot case-table 0)))
-    (when up
-      (set-char-table-extra-slot
-       copy 0
-       (nemacs-runtime-image-preload--case-table-copy-vector up)))
-    (set-char-table-extra-slot copy 1 nil)
-    (set-char-table-extra-slot copy 2 nil)
-    copy))
-
-(defun nemacs-runtime-image-preload--case-table-set-standard (table)
-  "Set the standard lightweight case table to TABLE."
-  (setq nelisp-casetab--standard table
-        nelisp-casetab--current table)
-  (nemacs-runtime-image-preload--case-table-ensure-extra-slots table)
-  table)
-
-(defun nemacs-runtime-image-preload--case-table-set-current (table)
-  "Set the current lightweight case table to TABLE."
-  (setq nelisp-casetab--current table)
-  (nemacs-runtime-image-preload--case-table-ensure-extra-slots table)
-  table)
-
-(defun nemacs-runtime-image-preload--case-table-set-delims (l r table)
-  "Make L and R non-case-converting delimiters in TABLE."
-  (aset table l l)
-  (aset table r r)
-  (let ((up (case-table-get-table table 'up)))
-    (aset up l l)
-    (aset up r r))
-  (set-char-table-extra-slot table 1 nil)
-  (set-char-table-extra-slot table 2 nil)
-  nil)
-
-(defun nemacs-runtime-image-preload--case-table-set-pair (uc lc table)
-  "Make UC and LC an inter-case-converting pair in TABLE."
-  (aset table uc lc)
-  (aset table lc lc)
-  (let ((up (case-table-get-table table 'up)))
-    (aset up uc uc)
-    (aset up lc uc))
-  (set-char-table-extra-slot table 1 nil)
-  (set-char-table-extra-slot table 2 nil)
-  nil)
-
-(defun nemacs-runtime-image-preload--case-table-set-upcase (uc lc table)
-  "Make UC an upcase character for LC in TABLE."
-  (aset table lc lc)
-  (let ((up (case-table-get-table table 'up)))
-    (aset up uc uc)
-    (aset up lc uc))
-  (set-char-table-extra-slot table 1 nil)
-  (set-char-table-extra-slot table 2 nil)
-  nil)
-
-(defun nemacs-runtime-image-preload--case-table-set-downcase (uc lc table)
-  "Make LC a downcase character for UC in TABLE."
-  (aset table uc lc)
-  (aset table lc lc)
-  (let ((up (case-table-get-table table 'up)))
-    (aset up uc uc))
-  (set-char-table-extra-slot table 1 nil)
-  (set-char-table-extra-slot table 2 nil)
-  nil)
-
-(defun nemacs-runtime-image-preload--case-table-set-syntax
-    (char _syntax table)
-  "Make CHAR case-invariant in TABLE."
-  (aset table char char)
-  (let ((up (case-table-get-table table 'up)))
-    (aset up char char))
-  (set-char-table-extra-slot table 1 nil)
-  (set-char-table-extra-slot table 2 nil)
-  nil)
-
-(defun nemacs-runtime-image-preload--install-case-table-core ()
-  "Install lightweight case-table helpers without source `load'."
-  (unless (featurep 'case-table)
-    (unless (fboundp 'make-char-table)
-      (fset 'make-char-table
-            #'nemacs-runtime-image-preload--case-table-make-char-table))
-    (unless (fboundp 'char-table-p)
-      (fset 'char-table-p
-            #'nemacs-runtime-image-preload--case-table-char-table-p))
-    (unless (fboundp 'char-table-range)
-      (fset 'char-table-range
-            #'nemacs-runtime-image-preload--case-table-char-table-range))
-    (unless (fboundp 'set-char-table-range)
-      (fset 'set-char-table-range
-            #'nemacs-runtime-image-preload--case-table-set-char-table-range))
-    (unless (fboundp 'char-table-extra-slot)
-      (fset 'char-table-extra-slot
-            #'nemacs-runtime-image-preload--case-table-extra-slot))
-    (unless (fboundp 'set-char-table-extra-slot)
-      (fset 'set-char-table-extra-slot
-            #'nemacs-runtime-image-preload--case-table-set-extra-slot))
-    (unless (fboundp 'map-char-table)
-      (fset 'map-char-table #'nemacs-runtime-image-preload--case-table-map))
-    (unless (fboundp 'set-char-table-parent)
-      (fset 'set-char-table-parent (lambda (&rest _args) nil)))
-    (unless (boundp 'nelisp-casetab--standard)
-      (defvar nelisp-casetab--standard (make-char-table 'case-table)))
-    (unless (boundp 'nelisp-casetab--current)
-      (defvar nelisp-casetab--current nelisp-casetab--standard))
-    (unless (boundp 'case-table--standard-syntax-table)
-      (defvar case-table--standard-syntax-table
-        (make-char-table 'syntax-table)))
-    (nemacs-runtime-image-preload--case-table-ensure-extra-slots
-     nelisp-casetab--standard)
-    (unless (fboundp 'standard-case-table)
-      (fset 'standard-case-table (lambda () nelisp-casetab--standard)))
-    (unless (fboundp 'current-case-table)
-      (fset 'current-case-table (lambda () nelisp-casetab--current)))
-    (unless (fboundp 'set-standard-case-table)
-      (fset 'set-standard-case-table
-            #'nemacs-runtime-image-preload--case-table-set-standard))
-    (unless (fboundp 'set-case-table)
-      (fset 'set-case-table
-            #'nemacs-runtime-image-preload--case-table-set-current))
-    (unless (fboundp 'standard-syntax-table)
-      (fset 'standard-syntax-table
-            (lambda () case-table--standard-syntax-table)))
-    (unless (fboundp 'modify-syntax-entry)
-      (fset 'modify-syntax-entry (lambda (&rest _args) nil)))
-    (unless (fboundp 'describe-buffer-case-table)
-      (fset 'describe-buffer-case-table
-            (lambda ()
-              (interactive)
-              (message "case-table: lightweight ASCII table"))))
-    (unless (fboundp 'case-table-get-table)
-      (fset 'case-table-get-table
-            #'nemacs-runtime-image-preload--case-table-get-table))
-    (unless (fboundp 'get-upcase-table)
-      (fset 'get-upcase-table
-            (lambda (case-table)
-              (case-table-get-table case-table 'up))))
-    (unless (fboundp 'copy-case-table)
-      (fset 'copy-case-table
-            #'nemacs-runtime-image-preload--case-table-copy))
-    (unless (fboundp 'set-case-syntax-delims)
-      (fset 'set-case-syntax-delims
-            #'nemacs-runtime-image-preload--case-table-set-delims))
-    (unless (fboundp 'set-case-syntax-pair)
-      (fset 'set-case-syntax-pair
-            #'nemacs-runtime-image-preload--case-table-set-pair))
-    (unless (fboundp 'set-upcase-syntax)
-      (fset 'set-upcase-syntax
-            #'nemacs-runtime-image-preload--case-table-set-upcase))
-    (unless (fboundp 'set-downcase-syntax)
-      (fset 'set-downcase-syntax
-            #'nemacs-runtime-image-preload--case-table-set-downcase))
-    (unless (fboundp 'set-case-syntax)
-      (fset 'set-case-syntax
-            #'nemacs-runtime-image-preload--case-table-set-syntax))
-    (provide 'case-table))
-  t)
-
-(defun nemacs-runtime-image-preload--install-cdl-core ()
-  "Install lightweight `cdl' command names without source `load'."
-  (unless (featurep 'cdl)
-    (unless (fboundp 'cdl-get-file)
-      (fset 'cdl-get-file
-            (lambda (&rest args)
-              (apply #'call-process "ncdump" nil t nil args))))
-    (unless (fboundp 'cdl-put-region)
-      (fset 'cdl-put-region
-            (lambda (start end file)
-              (call-process-region start end "ncgen" nil nil nil "-o" file))))
-    (provide 'cdl))
-  t)
-
-(defun nemacs-runtime-image-preload--range-normalize (range)
-  "Normalize RANGE for the direct runtime-image `range' facade."
-  (if (listp (cdr-safe range))
-      range
-    (list range)))
-
-(defun nemacs-runtime-image-preload--range-denormalize (range)
-  "Return a single span when RANGE contains exactly one cons span."
-  (if (and (consp (car range))
-           (null (cdr range)))
-      (car range)
-    range))
-
-(defun nemacs-runtime-image-preload--range-span-start (span)
-  "Return first number in SPAN."
-  (if (consp span) (car span) span))
-
-(defun nemacs-runtime-image-preload--range-span-end (span)
-  "Return last number in SPAN."
-  (if (consp span) (cdr span) span))
-
-(defun nemacs-runtime-image-preload--range-insert-sorted-unique
-    (number numbers)
-  "Insert NUMBER into sorted NUMBERS unless it is already present."
-  (cond
-   ((null numbers) (list number))
-   ((= number (car numbers)) numbers)
-   ((< number (car numbers)) (cons number numbers))
-   (t (cons (car numbers)
-            (nemacs-runtime-image-preload--range-insert-sorted-unique
-             number (cdr numbers))))))
-
-(defun nemacs-runtime-image-preload--range-numbers (range)
-  "Expand RANGE into a sorted list of unique numbers."
-  (let (numbers)
-    (dolist (span (nemacs-runtime-image-preload--range-normalize range))
-      (cond
-       ((numberp span)
-        (setq numbers
-              (nemacs-runtime-image-preload--range-insert-sorted-unique
-               span numbers)))
-       ((consp span)
-        (let ((number (car span))
-              (end (cdr span)))
-          (while (<= number end)
-            (setq numbers
-                  (nemacs-runtime-image-preload--range-insert-sorted-unique
-                   number numbers))
-            (setq number (1+ number)))))))
-    numbers))
-
-(defun nemacs-runtime-image-preload--range-number-member-p
-    (number numbers)
-  "Return non-nil when NUMBER appears in sorted NUMBERS."
-  (catch 'done
-    (while numbers
-      (cond
-       ((= number (car numbers))
-        (throw 'done t))
-       ((< number (car numbers))
-        (throw 'done nil)))
-      (setq numbers (cdr numbers)))
-    nil))
-
-(defun nemacs-runtime-image-preload--range-compress-list (numbers)
-  "Convert sorted NUMBERS to a compact range list."
-  (let ((numbers (copy-sequence numbers))
-        result first last)
-    (while numbers
-      (let ((number (car numbers)))
-        (cond
-         ((null first)
-          (setq first number
-                last number))
-         ((= number last)
-          nil)
-         ((= number (1+ last))
-          (setq last number))
-         (t
-          (push (if (= first last) first (cons first last)) result)
-          (setq first number
-                last number))))
-      (setq numbers (cdr numbers)))
-    (when first
-      (push (if (= first last) first (cons first last)) result))
-    (nreverse result)))
-
-(defun nemacs-runtime-image-preload--install-range-core ()
-  "Install lightweight `range' helpers without source `load'."
-  (unless (featurep 'range)
-    (unless (fboundp 'range-normalize)
-      (fset 'range-normalize
-            '(lambda (range)
-               (nemacs-runtime-image-preload--range-normalize range))))
-    (unless (fboundp 'range-denormalize)
-      (fset 'range-denormalize
-            '(lambda (range)
-               (nemacs-runtime-image-preload--range-denormalize range))))
-    (unless (fboundp 'range-compress-list)
-      (fset 'range-compress-list
-            '(lambda (numbers)
-               (nemacs-runtime-image-preload--range-compress-list numbers))))
-    (unless (fboundp 'range-uncompress)
-      (fset 'range-uncompress
-            '(lambda (ranges)
-               (nemacs-runtime-image-preload--range-numbers ranges))))
-    (unless (fboundp 'range-concat)
-      (fset 'range-concat
-            '(lambda (range1 range2)
-               (range-compress-list
-                (let ((numbers
-                       (nemacs-runtime-image-preload--range-numbers range1)))
-                  (dolist (number
-                           (nemacs-runtime-image-preload--range-numbers range2)
-                           numbers)
-                    (setq numbers
-                          (nemacs-runtime-image-preload--range-insert-sorted-unique
-                           number numbers))))))))
-    (unless (fboundp 'range-add-list)
-      (fset 'range-add-list
-            '(lambda (ranges list)
-               (range-concat ranges (range-compress-list list)))))
-    (unless (fboundp 'range-difference)
-      (fset 'range-difference
-            '(lambda (range1 range2)
-               (let ((remove
-                      (nemacs-runtime-image-preload--range-numbers range2))
-                     result)
-                 (dolist (number
-                          (nemacs-runtime-image-preload--range-numbers range1))
-                   (unless
-                       (nemacs-runtime-image-preload--range-number-member-p
-                        number remove)
-                     (push number result)))
-                 (range-compress-list (nreverse result))))))
-    (unless (fboundp 'range-remove)
-      (fset 'range-remove
-            '(lambda (range1 range2)
-               (range-difference range1 range2))))
-    (unless (fboundp 'range-intersection)
-      (fset 'range-intersection
-            '(lambda (range1 range2)
-               (let ((right
-                      (nemacs-runtime-image-preload--range-numbers range2))
-                     result)
-                 (dolist (number
-                          (nemacs-runtime-image-preload--range-numbers range1))
-                   (when
-                       (nemacs-runtime-image-preload--range-number-member-p
-                        number right)
-                     (push number result)))
-                 (range-denormalize
-                  (range-compress-list (nreverse result)))))))
-    (unless (fboundp 'range-member-p)
-      (fset 'range-member-p
-            '(lambda (number ranges)
-               (catch 'done
-                 (dolist
-                     (span
-                      (nemacs-runtime-image-preload--range-normalize ranges))
-                   (let ((start
-                          (nemacs-runtime-image-preload--range-span-start
-                           span))
-                         (end
-                          (nemacs-runtime-image-preload--range-span-end
-                           span)))
-                     (cond
-                      ((and (<= start number) (<= number end))
-                       (throw 'done t))
-                      ((> start number)
-                       (throw 'done nil)))))
-                 nil))))
-    (unless (fboundp 'range-list-intersection)
-      (fset 'range-list-intersection
-            '(lambda (list ranges)
-               (let (result)
-                 (dolist (number list)
-                   (when (range-member-p number ranges)
-                     (push number result)))
-                 (nreverse result)))))
-    (unless (fboundp 'range-list-difference)
-      (fset 'range-list-difference
-            '(lambda (list ranges)
-               (let (result)
-                 (dolist (number list)
-                   (unless (range-member-p number ranges)
-                     (push number result)))
-                 (nreverse result)))))
-    (unless (fboundp 'range-length)
-      (fset 'range-length
-            '(lambda (range)
-               (length
-                (nemacs-runtime-image-preload--range-numbers range)))))
-    (unless (fboundp 'range-map)
-      (fset 'range-map
-            '(lambda (func range)
-               (dolist
-                   (number
-                    (nemacs-runtime-image-preload--range-numbers range))
-                 (funcall func number)))))
-    (provide 'range))
-  t)
-
-(defun nemacs-runtime-image-preload--regi-line-string ()
-  "Return the current line without the trailing newline."
-  (buffer-substring-no-properties (line-beginning-position)
-                                  (line-end-position)))
-
-(defun nemacs-runtime-image-preload--regi-predicate-match-p
-    (pred negate-p case-fold-search-value)
-  "Return non-nil when PRED matches the current line."
-  (let* ((case-fold-search case-fold-search-value)
-         (value (eval pred))
-         (matched
-          (cond
-           ((stringp value) (looking-at value))
-           (t value))))
-    (if negate-p (not matched) matched)))
-
-(defun nemacs-runtime-image-preload--regi-handle-result
-    (result working-frame current-frame)
-  "Return (DONE-P WORKING-FRAME CURRENT-FRAME STEP) for RESULT."
-  (let ((done-p nil)
-        (step 1))
-    (when (consp result)
-      (let ((frame-cell (assq 'frame result))
-            (step-cell (assq 'step result)))
-        (when frame-cell
-          (setq working-frame (cdr frame-cell)))
-        (when step-cell
-          (setq step (cdr step-cell)))
-        (when (memq 'continue result)
-          (setq current-frame (cdr current-frame)))
-        (when (memq 'abort result)
-          (setq done-p t))))
-    (unless (and (consp result) (memq 'continue result))
-      (setq current-frame working-frame))
-    (list done-p working-frame current-frame step)))
-
-(defun nemacs-runtime-image-preload--regi-frame-specials (frame)
-  "Return (BEGIN END EVERY WORKING-FRAME) for FRAME."
-  (let (begin-tag end-tag every-tag working-frame)
-    (dolist (entry frame)
-      (let ((pred (car entry))
-            (func (cadr entry)))
-        (cond
-         ((eq pred 'begin) (setq begin-tag func))
-         ((eq pred 'end)   (setq end-tag func))
-         ((eq pred 'every) (setq every-tag func))
-         (t                (push entry working-frame)))))
-    (list begin-tag end-tag every-tag (nreverse working-frame))))
-
-(defun nemacs-runtime-image-preload--regi-pos (&optional position col-p)
-  "Return point or column at a line-relative POSITION."
-  (save-excursion
-    (cond
-     ((eq position 'bol)  (beginning-of-line))
-     ((eq position 'boi)
-      (beginning-of-line)
-      (let ((end (line-end-position)))
-        (while (and (< (point) end)
-                    (let ((char
-                           (aref (buffer-substring-no-properties
-                                  (point) (1+ (point)))
-                                 0)))
-                      (or (= char ?\s) (= char ?\t))))
-          (forward-char 1))))
-     ((eq position 'bonl) (forward-line 1))
-     ((eq position 'bopl) (forward-line -1))
-     (t (end-of-line)))
-    (if col-p
-        (- (point) (line-beginning-position))
-      (point))))
-
-(defun nemacs-runtime-image-preload--regi-mapcar
-    (predlist func &optional negate-p case-fold-search-p)
-  "Build a regi frame from PREDLIST and FUNC."
-  (let (frame)
-    (dolist (pred predlist (nreverse frame))
-      (let ((entry (list pred func)))
-        (when (or negate-p case-fold-search-p)
-          (setq entry (append entry (list negate-p))))
-        (when case-fold-search-p
-          (setq entry (append entry (list case-fold-search-p))))
-        (push entry frame)))))
-
-(defun nemacs-runtime-image-preload--regi-interpret
-    (frame &optional start end)
-  "Interpret regi FRAME over the current buffer."
-  (save-excursion
-    (save-restriction
-      (when (and start end)
-        (let ((lo (min start end))
-              (hi (max start end)))
-          (narrow-to-region
-           (save-excursion
-             (goto-char lo)
-             (line-beginning-position))
-           (save-excursion
-             (goto-char hi)
-             (forward-line 1)
-             (point)))))
-      (goto-char (point-min))
-      (let* ((specials
-              (nemacs-runtime-image-preload--regi-frame-specials frame))
-             (begin-tag (nth 0 specials))
-             (end-tag (nth 1 specials))
-             (every-tag (nth 2 specials))
-             (working-frame (nth 3 specials))
-             (current-frame working-frame)
-             done-p)
-        (when begin-tag
-          (eval begin-tag))
-        (while (and (not done-p) (not (eobp)))
-          (cond
-           ((null current-frame)
-            (setq current-frame working-frame)
-            (forward-line 1))
-           (t
-            (let* ((entry (car current-frame))
-                   (pred (nth 0 entry))
-                   (func (nth 1 entry))
-                   (negate-p (nth 2 entry))
-                   (case-fold-search-value (nth 3 entry)))
-              (cond
-               ((nemacs-runtime-image-preload--regi-predicate-match-p
-                 pred negate-p case-fold-search-value)
-                (let* ((curline
-                        (nemacs-runtime-image-preload--regi-line-string))
-                       (curframe current-frame)
-                       (curentry entry)
-                       (result (eval func))
-                       (state
-                        (nemacs-runtime-image-preload--regi-handle-result
-                         result working-frame current-frame)))
-                  (setq done-p (nth 0 state)
-                        working-frame (nth 1 state)
-                        current-frame (nth 2 state))
-                  (unless (and (consp result) (memq 'continue result))
-                    (forward-line (nth 3 state)))))
-               (t
-                (setq current-frame (cdr current-frame)))))))
-          (when every-tag
-            (eval every-tag)))
-        (when end-tag
-          (eval end-tag))))))
-
-(defun nemacs-runtime-image-preload--install-regi-core ()
-  "Install lightweight `regi' interpreter without source `load'."
-  (unless (featurep 'regi)
-    (unless (boundp 'curline) (defvar curline nil))
-    (unless (boundp 'curframe) (defvar curframe nil))
-    (unless (boundp 'curentry) (defvar curentry nil))
-    (unless (fboundp 'regi-pos)
-      (fset 'regi-pos #'nemacs-runtime-image-preload--regi-pos))
-    (unless (fboundp 'regi-mapcar)
-      (fset 'regi-mapcar #'nemacs-runtime-image-preload--regi-mapcar))
-    (unless (fboundp 'regi-interpret)
-      (fset 'regi-interpret #'nemacs-runtime-image-preload--regi-interpret))
-    (provide 'regi))
-  t)
-
 (defun nemacs-runtime-image-preload--install-support-core ()
   "Install lightweight support facades without source load."
   (nemacs-runtime-image-preload--install-subr-x-core)
-  (nemacs-runtime-image-preload--install-seq-core)
-  (nemacs-runtime-image-preload--install-map-core)
-  (nemacs-runtime-image-preload--install-lisp-core)
+  (require 'seq)
+  (require 'map)
   (unless (featurep 'emacs-symbol)
     (require 'emacs-symbol))
-  (nemacs-runtime-image-preload--install-case-table-core)
-  (nemacs-runtime-image-preload--install-cdl-core)
-  (nemacs-runtime-image-preload--install-range-core)
-  (nemacs-runtime-image-preload--install-regi-core)
-  t)
-
-(defun nemacs-runtime-image-preload--hex-digit-value (char)
-  "Return hexadecimal value for CHAR."
-  (cond
-   ((and (<= ?0 char) (<= char ?9)) (- char ?0))
-   ((and (<= ?a char) (<= char ?f)) (+ 10 (- char ?a)))
-   ((and (<= ?A char) (<= char ?F)) (+ 10 (- char ?A)))
-   (t (error "Invalid hexadecimal digit `%c'" char))))
-
-(defun nemacs-runtime-image-preload--install-hex-util-core ()
-  "Install the lightweight `hex-util' surface without source `load'."
-  (unless (featurep 'hex-util)
-    (unless (fboundp 'decode-hex-string)
-      (fset 'decode-hex-string
-            (lambda (string)
-              (let* ((len (length string))
-                     (dst (make-string (/ len 2) 0))
-                     (idx 0)
-                     (pos 0))
-                (while (< pos len)
-                  (aset dst idx
-                        (+ (* (nemacs-runtime-image-preload--hex-digit-value
-                               (aref string pos))
-                              16)
-                           (nemacs-runtime-image-preload--hex-digit-value
-                            (aref string (1+ pos)))))
-                  (setq idx (1+ idx)
-                        pos (+ pos 2)))
-                dst))))
-    (unless (fboundp 'encode-hex-string)
-      (fset 'encode-hex-string
-            (lambda (string)
-              (let* ((digits "0123456789abcdef")
-                     (len (length string))
-                     (dst (make-string (* len 2) 0))
-                     (idx 0)
-                     (pos 0))
-                (while (< pos len)
-                  (let ((char (aref string pos)))
-                    (aset dst idx (aref digits (/ char 16)))
-                    (setq idx (1+ idx))
-                    (aset dst idx (aref digits (% char 16)))
-                    (setq idx (1+ idx)
-                          pos (1+ pos))))
-                dst))))
-    (provide 'hex-util))
-  t)
-
-(defun nemacs-runtime-image-preload--install-map-ynp-core ()
-  "Install the lightweight `map-ynp' prompt surface without source `load'."
-  (unless (featurep 'map-ynp)
-    (unless (boundp 'read-answer-short)
-      (defvar read-answer-short 'auto))
-    (unless (boundp 'read-answer-map--memoize)
-      (defvar read-answer-map--memoize nil))
-    (unless (fboundp 'map-y-or-n-p)
-      (fset 'map-y-or-n-p
-            (lambda (prompter actor list &optional _help _action-alist
-                              _no-cursor-in-echo-area)
-              (let ((actions 0))
-                (dolist (object list actions)
-                  (let ((prompt (if (stringp prompter)
-                                    (format prompter object)
-                                  (funcall prompter object))))
-                    (when (and prompt
-                               (or (not (stringp prompt))
-                                   (y-or-n-p prompt)))
-                      (funcall actor object)
-                      (setq actions (1+ actions)))))))))
-    (unless (fboundp 'read-answer)
-      (fset 'read-answer
-            (lambda (question answers)
-              (let ((input (read-from-minibuffer
-                            (format "%s(%s) "
-                                    question
-                                    (mapconcat #'car answers ", ")))))
-                (or (car (assoc input answers))
-                    (car (car answers)))))))
-    (provide 'map-ynp))
-  t)
-
-(defun nemacs-runtime-image-preload--install-charprop-core ()
-  "Install the lightweight `charprop' property surface without source `load'."
-  (unless (featurep 'charprop)
-    (unless (boundp 'charprop--registry)
-      (defvar charprop--registry nil))
-    (unless (fboundp 'define-char-code-property)
-      (fset 'define-char-code-property
-            (lambda (property table &optional docstring)
-              (let ((entry (assq property charprop--registry)))
-                (if entry
-                    (setcdr entry (list table docstring nil))
-                  (push (list property table docstring nil)
-                        charprop--registry)))
-              property)))
-    (unless (fboundp 'get-char-code-property)
-      (fset 'get-char-code-property
-            (lambda (char property)
-              (let ((entry (assq property charprop--registry)))
-                (when entry
-                  (let ((table (cadr entry)))
-                    (cond
-                     ((hash-table-p table) (gethash char table))
-                     ((and (vectorp table) (< char (length table)))
-                      (aref table char))
-                     ((consp table) (cdr (assq char table)))
-                     (t nil))))))))
-    (unless (fboundp 'put-char-code-property)
-      (fset 'put-char-code-property
-            (lambda (char property value)
-              (let ((entry (assq property charprop--registry)))
-                (unless entry
-                  (define-char-code-property property nil nil)
-                  (setq entry (assq property charprop--registry)))
-                (let ((cell (assq char (nth 3 entry))))
-                  (if cell
-                      (setcdr cell value)
-                    (setcar (nthcdr 3 entry)
-                            (cons (cons char value) (nth 3 entry))))))
-              value)))
-    (unless (fboundp 'unicode-property-table-internal)
-      (fset 'unicode-property-table-internal
-            (lambda (property)
-              (let ((entry (assq property charprop--registry)))
-                (and entry (not (stringp (cadr entry))) (cadr entry))))))
-    (unless (fboundp 'char-code-property-description)
-      (fset 'char-code-property-description
-            (lambda (_property value)
-              (cond
-               ((null value) nil)
-               ((symbolp value) (symbol-name value))
-               ((stringp value) value)
-               (t (format "%S" value))))))
-    (provide 'charprop))
-  t)
-
-(defun nemacs-runtime-image-preload--install-charscript-core ()
-  "Install the lightweight `charscript' table surface without source `load'."
-  (unless (featurep 'charscript)
-    ;; Keep an existing table only when the active `char-table-p' accepts
-    ;; it: a bound value from another char-table implementation (or nil) is
-    ;; unusable here, as in `charscript--ensure-table'.
-    (unless (and (boundp 'char-script-table)
-                 (char-table-p char-script-table))
-      (defvar char-script-table nil)
-      (setq char-script-table
-            (if (fboundp 'make-char-table)
-                (make-char-table 'char-script-table nil)
-              [])))
-    (provide 'charscript))
-  t)
-
-(defun nemacs-runtime-image-preload--install-emoji-labels-core ()
-  "Install representative `emoji-labels' data without source `load'."
-  (unless (featurep 'emoji-labels)
-    (unless (boundp 'emoji--labels)
-      (defvar emoji--labels '(("Smileys" ("smiling" "😀" "🙂")))))
-    (unless (boundp 'emoji--names)
-      (defvar emoji--names
-        (let ((table (make-hash-table :test 'equal)))
-          (puthash "😀" "grinning face" table)
-          (puthash "🙂" "slightly smiling face" table)
-          table)))
-    (unless (boundp 'emoji--derived)
-      (defvar emoji--derived (make-hash-table :test 'equal)))
-    (provide 'emoji-labels))
-  t)
-
-(defun nemacs-runtime-image-preload--install-iso-transl-core ()
-  "Install representative `iso-transl' keymaps without source `load'."
-  (unless (featurep 'iso-transl)
-    (unless (boundp 'key-translation-map)
-      (defvar key-translation-map (make-sparse-keymap)))
-    (unless (boundp 'iso-transl-ctl-x-8-map)
-      (defvar iso-transl-ctl-x-8-map (make-sparse-keymap)))
-    (unless (boundp 'iso-transl-char-map)
-      (defvar iso-transl-char-map
-        '(("E" . [#x20ac])
-          ("Y" . [#x00a5])
-          ("C" . [#x00a9])
-          ("R" . [#x00ae])
-          ("a" . [#x00e1])
-          ("e" . [#x00e9]))))
-    (unless (boundp 'iso-transl-language-alist)
-      (defvar iso-transl-language-alist
-        '(("French" ("C" . [#x00c7]) ("c" . [#x00e7]))
-          ("German" ("A" . [#x00c4]) ("O" . [#x00d6])
-           ("U" . [#x00dc]) ("s" . [#x00df])))))
-    (unless (fboundp 'iso-transl-define-keys)
-      (fset 'iso-transl-define-keys
-            (lambda (alist)
-              (dolist (entry alist)
-                (define-key iso-transl-ctl-x-8-map (car entry) (cdr entry))))))
-    (unless (fboundp 'iso-transl-set-language)
-      (fset 'iso-transl-set-language
-            (lambda (lang)
-              (let ((entry (assoc lang iso-transl-language-alist)))
-                (unless entry
-                  (error "Unknown iso-transl language: %s" lang))
-                (iso-transl-define-keys (cdr entry))))))
-    (define-key key-translation-map "\C-x8" iso-transl-ctl-x-8-map)
-    (iso-transl-define-keys iso-transl-char-map)
-    (provide 'iso-transl))
-  t)
-
-(defun nemacs-runtime-image-preload--install-translation-table-core
-    (feature decode encode)
-  "Provide FEATURE and register DECODE/ENCODE translation-table symbols."
-  (unless (featurep feature)
-    (put decode 'translation-table (make-hash-table :test 'equal))
-    (put encode 'translation-table (make-hash-table :test 'equal))
-    (provide feature))
-  t)
-
-(defun nemacs-runtime-image-preload--install-fontset-core ()
-  "Install the lightweight `fontset' helper surface without source `load'."
-  (unless (featurep 'fontset)
-    (unless (boundp 'font-encoding-alist)
-      (defvar font-encoding-alist '(("ascii-0$" . ascii))))
-    (unless (boundp 'script-representative-chars)
-      (defvar script-representative-chars
-        '((latin ?A ?Z ?a ?z) (emoji #x1f600))))
-    (unless (boundp 'fontset-alias-alist)
-      (defvar fontset-alias-alist nil))
-    (unless (boundp 'standard-fontset-spec)
-      (defvar standard-fontset-spec
-        "-*-*-*-*-*-*-*-*-*-*-*-*-fontset-standard"))
-    (unless (fboundp 'x-decompose-font-name)
-      (fset 'x-decompose-font-name
-            (lambda (_pattern) (make-vector 12 nil))))
-    (unless (fboundp 'x-compose-font-name)
-      (fset 'x-compose-font-name
-            (lambda (fields &optional _reduce)
-              (concat "-" (mapconcat (lambda (field) (or field "*"))
-                                     (append fields nil) "-")))))
-    (unless (fboundp 'set-font-encoding)
-      (fset 'set-font-encoding
-            (lambda (pattern charset)
-              (push (cons pattern charset) font-encoding-alist)
-              charset)))
-    (unless (fboundp 'fontset-name-p)
-      (fset 'fontset-name-p
-            (lambda (fontset)
-              (and (stringp fontset)
-                   (string-match-p "fontset-" fontset)))))
-    (unless (fboundp 'fontset-plain-name)
-      (fset 'fontset-plain-name (lambda (fontset) fontset)))
-    (unless (fboundp 'generate-fontset-menu)
-      (fset 'generate-fontset-menu (lambda () (list "Fontset"))))
-    (unless (fboundp 'setup-default-fontset)
-      (fset 'setup-default-fontset (lambda () standard-fontset-spec)))
-    (unless (fboundp 'create-default-fontset)
-      (fset 'create-default-fontset (lambda () standard-fontset-spec)))
-    (provide 'fontset))
-  t)
-
-(defun nemacs-runtime-image-preload--install-idna-mapping-core ()
-  "Install the lightweight `idna-mapping' vector without source `load'."
-  (unless (featurep 'idna-mapping)
-    (unless (boundp 'idna-mapping-table)
-      (defvar idna-mapping-table
-        (let ((table (make-vector #x110000 nil))
-              (i ?A))
-          (while (<= i ?Z)
-            (aset table i (char-to-string (+ ?a (- i ?A))))
-            (setq i (1+ i)))
-          (aset table #x7f t)
-          (aset table #x00ad 'ignored)
-          (aset table #x212a "k")
-          table)))
-    (provide 'idna-mapping))
-  t)
-
-(defun nemacs-runtime-image-preload--install-ja-dic-utl-core ()
-  "Install the lightweight `ja-dic-utl' helper surface without source `load'."
-  (unless (featurep 'ja-dic-utl)
-    (unless (boundp 'skkdic-okuri-ari) (defvar skkdic-okuri-ari nil))
-    (unless (boundp 'skkdic-okuri-nasi) (defvar skkdic-okuri-nasi nil))
-    (unless (boundp 'skkdic-prefix) (defvar skkdic-prefix nil))
-    (unless (boundp 'skkdic-postfix) (defvar skkdic-postfix nil))
-    (unless (boundp 'skkdic-okurigana-table)
-      (defvar skkdic-okurigana-table '((#x3042 . ?a) (#x304b . ?k))))
-    (unless (fboundp 'skkdic-merge-head-and-tail)
-      (fset 'skkdic-merge-head-and-tail
-            (lambda (heads tails _postfix)
-              (let (out)
-                (dolist (head heads)
-                  (dolist (tail tails)
-                    (push (concat head tail) out)))
-                (nreverse out)))))
-    (unless (fboundp 'skkdic-lookup-key)
-      (fset 'skkdic-lookup-key
-            (lambda (_seq _len &optional _postfix _prefer-noun) nil)))
-    (provide 'ja-dic-utl))
-  t)
-
-(defun nemacs-runtime-image-preload--install-utility-i18n-core ()
-  "Install lightweight utility/i18n vendor-core surfaces without source load."
-  (nemacs-runtime-image-preload--install-hex-util-core)
-  (nemacs-runtime-image-preload--install-map-ynp-core)
-  (nemacs-runtime-image-preload--install-charprop-core)
-  (nemacs-runtime-image-preload--install-charscript-core)
-  (nemacs-runtime-image-preload--install-emoji-labels-core)
-  (nemacs-runtime-image-preload--install-iso-transl-core)
-  (nemacs-runtime-image-preload--install-translation-table-core
-   'cp51932 'cp51932-decode 'cp51932-encode)
-  (nemacs-runtime-image-preload--install-translation-table-core
-   'eucjp-ms 'eucjp-ms-decode 'eucjp-ms-encode)
-  (nemacs-runtime-image-preload--install-fontset-core)
-  (nemacs-runtime-image-preload--install-idna-mapping-core)
-  (nemacs-runtime-image-preload--install-ja-dic-utl-core)
+  (require 'case-table)
   t)
 
 ;; Source-v1 runtime images replay top-level `setq' / `fset' reliably, while
@@ -3410,11 +2097,13 @@ image startup."
 ;; present there.
 (defun nemacs-runtime-image-preload--force-install-frame-tab-core ()
   "Force-install frame/tab API cells for standalone runtime-image bakes."
-  (setq nemacs-runtime-image-preload--saved-fboundp (symbol-function 'fboundp))
-  (fset 'fboundp '(lambda (_symbol) nil))
+  ;; Do not fset `fboundp' here: restoring it from `symbol-function' stores the legacy
+  ;; (builtin fboundp) list in the cell, which replaces the Subr object and sends every
+  ;; compiled `fboundp' call through the slow generic call path.
+  (setq nemacs-runtime-image-preload--force-install t)
   (nemacs-runtime-image-preload--install-frame-core)
   (nemacs-runtime-image-preload--install-tab-core)
-  (fset 'fboundp nemacs-runtime-image-preload--saved-fboundp)
+  (setq nemacs-runtime-image-preload--force-install nil)
   t)
 
 (when (fboundp 'nelisp--write-stdout-bytes)

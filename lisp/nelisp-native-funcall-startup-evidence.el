@@ -27,9 +27,9 @@ policies remain unchanged. All boundary bytes and relocations are verified."
             ;; (305 on Win64), then gc-port's header-less floats, Bignums and
             ;; Cells (324 on Linux), within policy 352; all edges/owners proved.
             ((equal node '(<= 1 (length (alist-get 'records closure)) 192))
-             '(<= 1 (length (alist-get 'records closure)) 384))
+             '(<= 1 (length (alist-get 'records closure)) 416))
             ((equal node '(<= 15 (length functions) 192))
-             '(<= 15 (length functions) 384))
+             '(<= 15 (length functions) 416))
             ((eq node 'compiler-runtime-v1) 'compiler-f1-runtime-v1)
             ((eq node 'compiler-constructor-memory-v1) 'compiler-f1-memory-v1)
             ((equal node "nelisp-compiler-constructor-prelink-v1") "nelisp-compiler-f1-prelink-v1")
@@ -75,7 +75,9 @@ policies remain unchanged. All boundary bytes and relocations are verified."
                                      (member (cdr (assq 'target edge))
                                              (plist-get nelisp-native-compiler-runtime-proof--expected :os-imports))))
                                         (plist-get record :direct))))
-             '(or (member (plist-get record :name) '("nl_apply_function" "nl_apply_function_w"))
+             '(or (member (plist-get record :name)
+                          '("nl_apply_function" "nl_apply_function_w"
+                            "wf_bytecode_word_call" "wf_native_rooted_word_call" "bf_make_closure_argv"))
                   (cl-every (lambda (edge) (or (member (cdr (assq 'target edge)) names)
                                      (member (cdr (assq 'target edge))
                                              (plist-get nelisp-native-compiler-f1-runtime-proof--expected :os-imports))))

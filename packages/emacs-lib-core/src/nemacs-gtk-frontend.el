@@ -36,7 +36,6 @@
 (require 'emacs-dired-min-gui)
 (require 'emacs-edit-builtins)
 (require 'emacs-help)
-(require 'emacs-isearch)
 (require 'emacs-minibuffer)
 (require 'emacs-replace)
 (require 'emacs-shell-command)
@@ -1375,7 +1374,7 @@ without crashing."
       (t
        (condition-case err
            (let* ((form (read input))
-                  (result (eval form lexical-binding)))
+                  (result (eval form t)))
              (setq nemacs-gtk--last-key-text
                    (format "%S" result)))
          (error
@@ -2915,49 +2914,14 @@ Iterates from the end so positions stay valid mid-walk."
                     (plist-get edit :line-count)))))))
 
 
-;;;; --- init file loading compatibility wrapper ---------------------------
-
-(defvar nemacs-gtk--init-file-loaded nil
-  "Non-nil after the session-owned init loader has run.")
-
-(defvar nemacs-gtk--init-file-error nil
-  "Session-owned init loader error mirrored for GTK status display.")
-
-(defun nemacs-gtk--candidate-init-files ()
-  "Compatibility wrapper for the session-owned init candidate list."
-  (nemacs-candidate-init-files))
-
-(defun nemacs-gtk--load-user-init-file ()
-  "Compatibility wrapper around session-owned init loading.
-Init-file discovery/loading now belongs to `nemacs-loadup'.  This wrapper is
-kept only for existing GTK menu/key bindings."
-  (cond
-   (nemacs-gtk--init-file-loaded
-    (setq nemacs-gtk--last-key-text "init: already loaded"))
-   (t
-    (nemacs-load-user-init-files)
-    (setq nemacs-gtk--init-file-loaded t)
-    (setq nemacs-gtk--init-file-error nemacs-init-file-error)
-    (setq nemacs-gtk--last-key-text
-          (cond
-           (nemacs-init-file-error
-            (format "init error: %s - %s"
-                    (car nemacs-init-file-error)
-                    (cdr nemacs-init-file-error)))
-           (user-init-file
-            (format "Loaded %s" user-init-file))
-           (t "init: no user init file found")))
-    nemacs-gtk--init-file-loaded)))
+;;;; --- init file reload command ------------------------------------
 
 (defun nemacs-gtk-load-user-init-file ()
-  "M-x load-user-init-file — re-run init file loading.  Useful for
-testing init.el changes without restarting; the variable
-`--init-file-loaded' is reset first so the search re-runs."
+  "Reload the initialization file selected by GNU startup."
   (interactive)
-  (setq nemacs-gtk--init-file-loaded nil)
-  (setq nemacs-gtk--init-file-error nil)
-  (nemacs-gtk--load-user-init-file))
-
+  (if user-init-file
+      (load user-init-file)
+    (user-error "No user initialization file")))
 
 ;;;; --- major-mode plumbing (Phase 3.A — per-buffer mode tracking) -------
 
@@ -3140,112 +3104,17 @@ change so the echo-area painter doesn't re-run the completion fn.")
 ;;;; --- isearch (Phase 2.N — C-s incremental forward search) ----------------
 
 (defun nemacs-gtk-isearch-forward ()
-  "Bound to `C-s' — start an incremental forward search.  Saves
-the current point on `--isearch-start-pos' so C-g can restore it.
-While active, every printable key extends the query and re-searches
-from the saved start; another C-s jumps to the next match starting
-after the current point; C-r toggles to backward search; backspace
-shrinks the query; Return / Escape exit at the current match; C-g
-cancels and restores point."
+  "Bound to `C-s' — run GNU `isearch-forward' as a plain command.
+GNU isearch.el owns the search semantics; this frontend no longer keeps
+its own incremental-search state machine (FOLLOW-UP: drive `isearch-mode'
+from the GTK input loop, see state-isearch.md)."
   (interactive)
-  (with-current-buffer (nemacs-gtk--active-buffer)
-    (setq nemacs-gtk--isearch-start-pos (nelisp-ec-point)))
-  (setq nemacs-gtk--isearch-active    t)
-  (setq nemacs-gtk--isearch-query     "")
-  (setq nemacs-gtk--isearch-failing   nil)
-  (setq nemacs-gtk--isearch-direction 'forward))
+  (isearch-forward))
 
 (defun nemacs-gtk-isearch-backward ()
-  "Bound to `C-r' — start an incremental backward search.  Symmetric
-counterpart to `nemacs-gtk-isearch-forward' (Phase 2.W).  Inside an
-already-active forward isearch, C-r toggles direction instead of
-starting fresh."
+  "Bound to `C-r' — run GNU `isearch-backward' as a plain command."
   (interactive)
-  (with-current-buffer (nemacs-gtk--active-buffer)
-    (setq nemacs-gtk--isearch-start-pos (nelisp-ec-point)))
-  (setq nemacs-gtk--isearch-active    t)
-  (setq nemacs-gtk--isearch-query     "")
-  (setq nemacs-gtk--isearch-failing   nil)
-  (setq nemacs-gtk--isearch-direction 'backward))
-
-(defun nemacs-gtk--isearch-search-from-start ()
-  "Reset point to start-pos + search for the current query in the
-direction `--isearch-direction'.  Updates `--isearch-failing' on
-success / failure."
-  (with-current-buffer (nemacs-gtk--active-buffer)
-    (let ((result (emacs-isearch-search-from-start-direct
-                   nemacs-gtk--isearch-query
-                   nemacs-gtk--isearch-direction
-                   nemacs-gtk--isearch-start-pos)))
-      (setq nemacs-gtk--isearch-failing
-            (plist-get result :failing))
-      result)))
-
-(defun nemacs-gtk--isearch-handle-key (event)
-  "Consume one event during isearch.  Returns t when handled."
-  (cond
-   ((eq event 'return)
-    (setq nemacs-gtk--isearch-active nil)
-    (setq nemacs-gtk--last-key-text
-          (format "isearch: %s" nemacs-gtk--isearch-query))
-    t)
-   ;; C-g (= byte 7) — cancel + restore point.
-   ((eq event 7)
-    (with-current-buffer (nemacs-gtk--active-buffer)
-      (emacs-isearch-restore-start-direct
-       nemacs-gtk--isearch-start-pos))
-    (setq nemacs-gtk--isearch-active nil)
-    (setq nemacs-gtk--last-key-text "isearch cancelled")
-    t)
-   ((eq event 27) ; Escape — accept at current match.
-    (setq nemacs-gtk--isearch-active nil)
-    (setq nemacs-gtk--last-key-text "isearch ended")
-    t)
-   ;; C-s (= byte 19) during isearch:
-   ;;   - if currently forward → jump to NEXT forward match
-   ;;   - if currently backward → flip to forward + search-from-start
-   ;;     (= "switch direction" gesture)
-   ((eq event 19)
-    (cond
-     ((eq nemacs-gtk--isearch-direction 'backward)
-      (setq nemacs-gtk--isearch-direction 'forward)
-      (nemacs-gtk--isearch-search-from-start))
-     (t
-      (when (> (length nemacs-gtk--isearch-query) 0)
-        (with-current-buffer (nemacs-gtk--active-buffer)
-          (let ((result (emacs-isearch-repeat-direct
-                         nemacs-gtk--isearch-query 'forward)))
-            (setq nemacs-gtk--isearch-failing
-                  (plist-get result :failing)))))))
-    t)
-   ;; C-r (= byte 18) during isearch — symmetric to C-s.
-   ((eq event 18)
-    (cond
-     ((eq nemacs-gtk--isearch-direction 'forward)
-      (setq nemacs-gtk--isearch-direction 'backward)
-      (nemacs-gtk--isearch-search-from-start))
-     (t
-      (when (> (length nemacs-gtk--isearch-query) 0)
-        (with-current-buffer (nemacs-gtk--active-buffer)
-          (let ((result (emacs-isearch-repeat-direct
-                         nemacs-gtk--isearch-query 'backward)))
-            (setq nemacs-gtk--isearch-failing
-                  (plist-get result :failing)))))))
-    t)
-   ((eq event 'backspace)
-    (when (> (length nemacs-gtk--isearch-query) 0)
-      (setq nemacs-gtk--isearch-query
-            (substring nemacs-gtk--isearch-query 0
-                       (1- (length nemacs-gtk--isearch-query))))
-      (nemacs-gtk--isearch-search-from-start))
-    t)
-   ((and (integerp event) (>= event 32) (< event 127))
-    (setq nemacs-gtk--isearch-query
-          (concat nemacs-gtk--isearch-query (char-to-string event)))
-    (nemacs-gtk--isearch-search-from-start)
-    t)
-   ;; Anything else (= arrows, mouse, function keys) ignored.
-   (t t)))
+  (isearch-backward))
 
 
 (defconst nemacs-gtk--m-x-commands
@@ -4834,13 +4703,6 @@ viewport."
               (when (plist-member plan :message)
                 (setq nemacs-gtk--last-key-text
                       (plist-get plan :message)))))))
-         ((eq lane 'isearch)
-          ;; Same: isearch eats one event at a time, Alt-prefix
-          ;; dropped (= a literal letter is what the user wants
-          ;; mid-search).  Auto-scroll to whatever match-row point
-          ;; landed on so the cursor stays visible.
-          (nemacs-gtk--isearch-handle-key event)
-          (nemacs-gtk--ensure-cursor-visible))
          ((eq lane 'query-replace)
           ;; Phase 2.AK: y/n/!/q answer for the active query-replace.
           (setq nemacs-gtk--query-replace-state
@@ -5512,10 +5374,7 @@ is closed."
   ;; Layer 2 buffer registry has no auto-`*scratch*' so the first
   ;; buffer-touching call from init.el saw a nil current-buffer.
   (nemacs-gtk--prepare-welcome-buffer)
-  ;; Phase 3.C — load user init file (~/.emacs.d/init.el or ~/.emacs)
-  ;; before painting so any `setq` of GUI defvars / `electric-pair-mode'
-  ;; calls / etc. take effect on the first frame.
-  (nemacs-gtk--load-user-init-file)
+  (unless nemacs-initialized (nemacs-init))
   (nemacs-gtk--sync-window-title)
   ;; 4. First paint.
   (nemacs-gtk--repaint)

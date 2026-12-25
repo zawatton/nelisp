@@ -101,7 +101,7 @@
 
 ;;; Window struct
 
-(cl-defstruct (emacs-window
+(nelisp-ec--defstruct (emacs-window
                (:constructor emacs-window--make)
                (:copier      emacs-window--copy-shallow)
                (:predicate   emacs-window-p))
@@ -122,7 +122,12 @@ Slots:
 - CHILDREN      : for split nodes, an ordered list of child windows.  nil
                   for leaves.
 - PARAMETERS    : alist of (KEY . VALUE) for `window-parameter'.
-- DELETED-P     : t once window has been removed from its tree."
+- DELETED-P     : t once window has been removed from its tree.
+- DECORATION-COLS : columns of TOTAL-COLS taken by fringes and scroll bar;
+                  a graphic layout sets them, elsewhere they are 0.
+- PIXEL-BAND    : (TICK . BAND) cache of `window-pixel-left' and
+                  `window-pixel-width', current while TICK is
+                  `emacs-window--layout-tick'."
   (id           0)
   (leaf-p       t)
   (buffer       nil)
@@ -136,9 +141,24 @@ Slots:
   (parameters   nil)
   (deleted-p    nil)
   (top-line     0)
-  (use-time     0))
+  (use-time     0)
+  (decoration-cols 0)
+  (pixel-band      nil))
 
 ;;; Module state
+
+;; Not reset: a cached value keeps its tick, and a tick is never reused.
+(defvar emacs-redisplay--pixel-cell-width)
+
+(defvar emacs-window--layout-tick 0
+  "Count of changes to window or frame layout.
+Every split, deletion, resize, configuration restore, frame layout and frame
+parameter change adds one, so a value cached with the tick is current while
+the tick is unchanged.")
+
+(defsubst emacs-window--layout-changed ()
+  "Record a change of window or frame layout."
+  (setq emacs-window--layout-tick (1+ emacs-window--layout-tick)))
 
 (defvar emacs-window--id-counter 0
   "Monotonically increasing window-id counter.")
@@ -217,39 +237,247 @@ Test-only convenience; not part of the public Emacs API surface."
     (emacs-window--leaves-of emacs-window--root)))
 
 (defun emacs-window--resize-tree (node cols lines)
-  "Resize NODE and its descendants, preserving their size proportions."
+  "Resize NODE and descendants, allocating changes by stable normal sizes."
   (let* ((vertical (eq (emacs-window-direction node) 'vertical))
-         (old-total (if vertical (emacs-window-total-lines node)
-                      (emacs-window-total-cols node)))
          (total (if vertical lines cols))
          (children (emacs-window-children node))
-         (remaining total))
+         (sizes (mapcar (lambda (child)
+                          (if vertical (emacs-window-total-lines child)
+                            (emacs-window-total-cols child))) children))
+         (state (cdr (assq 'emacs-window--normal-sizes
+                           (emacs-window-parameters node))))
+         (normals (and state (nth 1 state))))
+    ;; A changed child sequence or externally edited geometry establishes a
+    ;; fresh baseline.  EQ identity checks avoid traversing cyclic window structs.
+    (unless (and state (= (length (car state)) (length children))
+                 (cl-every #'identity (cl-mapcar #'eq (car state) children))
+                 (equal (nth 2 state) sizes))
+      (let ((sum (max 1 (apply #'+ sizes))))
+        (setq normals (mapcar (lambda (size) (/ (float size) sum)) sizes))))
     (setf (emacs-window-total-cols node) cols
           (emacs-window-total-lines node) lines)
-    (while children
-      (let* ((child (car children))
-             (old-size (if vertical (emacs-window-total-lines child)
-                         (emacs-window-total-cols child)))
-             (size (if (cdr children)
-                       (max 1 (/ (* total old-size) (max 1 old-total)))
-                     remaining)))
-        (emacs-window--resize-tree child (if vertical cols size)
-                                   (if vertical size lines))
-        (setq remaining (- remaining size)
-              children (cdr children))))))
+    (when children
+      (let ((delta (- total (apply #'+ sizes)))
+            (new-sizes (copy-sequence sizes))
+            blocked)
+        ;; Repeatedly assign one unit to the greatest deficit/surplus.
+        ;; Scanning in tree order and replacing on ties gives the rightmost
+        ;; child the same tie break as GNU's normal-size resize allocator.
+        (while (and (/= delta 0) (not blocked))
+          (let ((best -1) (best-score nil))
+            (dotimes (i (length new-sizes))
+              (let* ((size (nth i new-sizes))
+                     (score (- (* (nth i normals) total) size)))
+                (when (and (or (> delta 0)
+                               (> size (if vertical emacs-window--min-lines
+                                           emacs-window--min-cols)))
+                           (or (null best-score)
+                               (if (> delta 0) (>= score best-score) (>= (- score) best-score))))
+                  (setq best i best-score (if (> delta 0) score (- score))))))
+            (if (< best 0)
+                (setq blocked t)
+              (setcar (nthcdr best new-sizes)
+                      (+ (nth best new-sizes) (if (> delta 0) 1 -1)))
+              (setq delta (- delta (if (> delta 0) 1 -1))))))
+        ;; If the requested size is below combined window minima, use
+        ;; positive one-unit panes to conserve the actual parent geometry.
+        (when (< delta 0)
+          (while (and (< delta 0)
+                      (let ((i (1- (length new-sizes))) found)
+                        (while (and (>= i 0) (not found))
+                          (if (> (nth i new-sizes) 1)
+                              (setq found i)
+                            (setq i (1- i))))
+                        (when found
+                          (setcar (nthcdr found new-sizes)
+                                  (1- (nth found new-sizes)))
+                          (setq delta (1+ delta))
+                          t)))))
+        (cl-mapc (lambda (child size)
+                   (emacs-window--resize-tree child (if vertical cols size)
+                                              (if vertical size lines)))
+                 children new-sizes)
+        (let ((entry (assq 'emacs-window--normal-sizes
+                           (emacs-window-parameters node)))
+              (value (list (copy-sequence children) normals new-sizes)))
+          (if entry (setcdr entry value)
+            (push (cons 'emacs-window--normal-sizes value)
+                  (emacs-window-parameters node))))))))
 
-(defun emacs-window-layout-frame (cols lines top &optional minibuffer-lines)
+(defun emacs-window--same-child-sequence-p (left right)
+  (and (= (length left) (length right))
+       (cl-every #'identity (cl-mapcar #'eq left right))))
+
+(defun emacs-window--prepare-realized-widths (node char-width)
+  "Prepare NODE's physical-width state before logical frame resizing."
+  (let* ((children (emacs-window-children node))
+         (state (emacs-window-window-parameter
+                 node 'emacs-window--realized-width-state)))
+    (when (and children (eq (emacs-window-direction node) 'horizontal))
+      (let* ((sizes (mapcar #'emacs-window-total-cols children))
+             (same-tree (and state
+                             (eq (nth 5 state) 'horizontal)
+                             (emacs-window--same-child-sequence-p
+                              (car state) children)))
+             (changed (or (not same-tree)
+                          (not (equal (nth 3 state) sizes))))
+             (weights (if (and same-tree (not changed))
+                          (nth 1 state) sizes))
+             (old-widths (if (and same-tree (not changed)
+                                  (= (nth 4 state) char-width))
+                             (nth 2 state)
+                           (mapcar (lambda (size) (* size char-width)) sizes))))
+        (emacs-window-set-window-parameter
+         node 'emacs-window--realized-width-state
+         (list (copy-sequence children) weights old-widths sizes
+               char-width 'horizontal))))
+    (dolist (child children)
+      (emacs-window--prepare-realized-widths child char-width))))
+
+(defun emacs-window--allocate-realized-widths (weights sizes total char-width)
+  "Return SIZES adjusted to TOTAL physical pixels by persistent WEIGHTS."
+  (let* ((weights (or weights sizes))
+         (denominator (max 1 (apply #'+ weights)))
+         (sizes (copy-sequence sizes))
+         (delta (- total (apply #'+ sizes)))
+         (minimum (* char-width emacs-window--min-cols))
+         blocked)
+    (while (and (/= delta 0) (not blocked))
+      (let ((best -1) (best-score nil))
+        (dotimes (i (length sizes))
+          (let* ((size (nth i sizes))
+                 (score (- (* (nth i weights) total)
+                           (* denominator size))))
+            (when (and (or (> delta 0) (> size minimum))
+                       (or (null best-score)
+                           (if (> delta 0) (>= score best-score)
+                             (>= (- score) best-score))))
+              (setq best i best-score (if (> delta 0) score (- score))))))
+        (if (< best 0)
+            (setq blocked t)
+          (let* ((size (nth best sizes))
+                 (step (if (> delta 0)
+                           (min delta char-width)
+                         (min (- delta) char-width (- size minimum)))))
+            (setcar (nthcdr best sizes)
+                    (+ size (if (> delta 0) step (- step))))
+            (setq delta (- delta (if (> delta 0) step (- step))))))))
+    ;; Below the combined minimum, keep all rectangles non-negative and
+    ;; conserve the actual parent width, including fractional final pixels.
+    (when (< delta 0)
+      (let ((minimum (if (>= total (length sizes)) 1 0)))
+        (while (< delta 0)
+          (let ((i (1- (length sizes))) best)
+            (while (and (>= i 0) (not best))
+              (when (> (nth i sizes) minimum) (setq best i))
+              (setq i (1- i)))
+            (if (null best)
+                (setq delta 0)
+              (let ((step (min (- delta) (- (nth best sizes) minimum))))
+                (setcar (nthcdr best sizes) (- (nth best sizes) step))
+                (setq delta (+ delta step))))))))
+    sizes))
+
+(defun emacs-window--realize-pixel-widths (node width char-width)
+  "Store NODE's realized pixel WIDTH and recursively allocate descendants."
+  (setq width (max 0 width))
+  (emacs-window-set-window-parameter
+   node 'emacs-window--realized-pixel-width width)
+  (let ((children (emacs-window-children node)))
+    (when children
+      (if (eq (emacs-window-direction node) 'horizontal)
+          (let* ((state (emacs-window-window-parameter
+                         node 'emacs-window--realized-width-state))
+                 (weights (nth 1 state))
+                 (sizes (emacs-window--allocate-realized-widths
+                         weights (nth 2 state) width char-width))
+                 (logical-sizes (mapcar #'emacs-window-total-cols children)))
+            (emacs-window-set-window-parameter
+             node 'emacs-window--realized-width-state
+             (list (copy-sequence children) weights sizes logical-sizes
+                   char-width 'horizontal))
+            (cl-mapc (lambda (child child-width)
+                       (emacs-window--realize-pixel-widths
+                        child child-width char-width))
+                     children sizes))
+        (dolist (child children)
+          (emacs-window--realize-pixel-widths child width char-width))))))
+
+(defun emacs-window--realized-pixel-layout-valid-p (node)
+  "Return non-nil if NODE's realized widths still match its logical tree."
+  (let ((children (emacs-window-children node)))
+    (and (numberp (emacs-window-window-parameter
+                   node 'emacs-window--realized-pixel-width))
+         (or (not (and children
+                       (eq (emacs-window-direction node) 'horizontal)))
+             (let ((state (emacs-window-window-parameter
+                           node 'emacs-window--realized-width-state)))
+               (and state (eq (nth 5 state) 'horizontal)
+                    (emacs-window--same-child-sequence-p (car state) children)
+                    (equal (nth 3 state)
+                           (mapcar #'emacs-window-total-cols children)))))
+         (cl-every #'emacs-window--realized-pixel-layout-valid-p children))))
+
+(defun emacs-window-layout-frame
+    (cols lines top &optional minibuffer-lines realized-width char-width)
   "Lay out the ordinary tree and detached minibuffer below TOP lines.
-MINIBUFFER-LINES reserves its requested height, defaulting to one line."
+MINIBUFFER-LINES reserves its requested height, defaulting to one line.
+REALIZED-WIDTH and CHAR-WIDTH optionally record physical split widths."
+  (emacs-window--layout-changed)
   (emacs-window--ensure-root)
   (let ((mini-height (max 1 (min (1- lines) (or minibuffer-lines 1)))))
+    (when (numberp realized-width)
+      (emacs-window--prepare-realized-widths
+       emacs-window--root (max 1 (or char-width 1))))
     (setf (emacs-window-top-line emacs-window--root) top)
     (emacs-window--resize-tree emacs-window--root cols (max 1 (- lines mini-height)))
+    (if (numberp realized-width)
+        (let ((char-width (max 1 (or char-width 1))))
+          (emacs-window--realize-pixel-widths
+           emacs-window--root realized-width char-width)
+          (emacs-window-set-window-parameter
+           emacs-window--root 'emacs-window--realized-layout
+           (list realized-width char-width)))
+      (emacs-window-set-window-parameter
+       emacs-window--root 'emacs-window--realized-layout nil))
     (when (and (boundp 'emacs-minibuffer--window)
                (emacs-window-p emacs-minibuffer--window))
       (setf (emacs-window-total-cols emacs-minibuffer--window) cols
             (emacs-window-total-lines emacs-minibuffer--window) mini-height
             (emacs-window-top-line emacs-minibuffer--window) (+ top (- lines mini-height))))))
+
+(defun emacs-window-resize-mini-window (requested-lines &optional exact)
+  "Resize the detached minibuffer to REQUESTED-LINES when policy allows.
+EXACT sets that height whatever the policy is.  The ordinary window tree
+is relaid out only when the minibuffer height actually changes."
+  (let ((mini (and (boundp 'emacs-minibuffer--window)
+                   emacs-minibuffer--window)))
+    (when (and (emacs-window-p mini) (emacs-window-leaf-p mini))
+      (let* ((root (or emacs-window--root
+                       (emacs-window--ensure-root)))
+             (layout (and root (emacs-window-window-parameter
+                                root 'emacs-window--realized-layout)))
+             (lines (+ (emacs-window-total-lines root)
+                       (emacs-window-total-lines mini)))
+             (old (emacs-window-total-lines mini))
+             (policy (and (boundp 'resize-mini-windows) resize-mini-windows))
+             (wanted (cond (exact requested-lines)
+                           ((not policy) old)
+                           ((eq policy 'grow-only) (max old requested-lines))
+                           (t requested-lines)))
+             (wanted (max 1 (min (max 1 (1- lines)) wanted))))
+        (when (/= wanted old)
+          (emacs-window-layout-frame
+           (emacs-window-total-cols root) lines
+           (emacs-window-top-line root) wanted
+           (car-safe layout) (cadr layout))
+          t)))))
+
+(defun emacs-window--root-window (window)
+  "Return the topmost ancestor of WINDOW."
+  (while (emacs-window-parent window)
+    (setq window (emacs-window-parent window)))
+  window)
 
 (defun emacs-window-windowp (object)
   "Return t if OBJECT is a (live) window, nil otherwise.
@@ -358,7 +586,7 @@ Wraps around at the beginning."
 (defun emacs-window-get-buffer-window (buffer-or-name &optional _all-frames)
   "Return the first window currently displaying BUFFER-OR-NAME, or nil."
   (let ((bufs (cond
-               ((nelisp-ec-buffer-p buffer-or-name)
+               ((bufferp buffer-or-name)
                 (list buffer-or-name))
                ((stringp buffer-or-name)
                 (let ((b (cdr (assoc buffer-or-name nelisp-ec--buffers))))
@@ -427,7 +655,7 @@ configured minimum."
               (list :total total :new new-sz :old old-sz)))
     (cons new-sz old-sz)))
 
-(defun emacs-window-split-window (&optional window size side)
+(defun emacs-window-split-window (&optional window size side new-parent reference)
   "Split WINDOW into two and return the new window.
 
 SIDE is one of `below' (default), `above', `right', `left'.  For the
@@ -435,10 +663,18 @@ top/bottom pair the split is *vertical* (stacked); for left/right it is
 *horizontal* (side-by-side).  This matches Emacs.
 
 WINDOW defaults to the selected window.  SIZE, if non-nil, specifies the
-size of the *new* window."
+size of the *new* window.  NEW-PARENT forces a new split node.
+REFERENCE supplies the new window's buffer, point and start and allows
+splitting an internal window."
+  (emacs-window--layout-changed)
   (let* ((win  (or window (emacs-window-selected-window)))
-         (side (or side 'below)))
-    (emacs-window--check-leaf win)
+         (side (or side 'below))
+         (source (or reference win)))
+    (if reference
+        (progn
+          (emacs-window--check-live win)
+          (emacs-window--check-leaf reference))
+      (emacs-window--check-leaf win))
     (let* ((vertical (memq side '(below above)))
            (total    (if vertical
                          (emacs-window-total-lines win)
@@ -448,23 +684,36 @@ size of the *new* window."
            (new-sz   (car sizes))
            (old-sz   (cdr sizes))
            (new-leaf (emacs-window--make-leaf
-                      (emacs-window-buffer win)
+                      (if reference (emacs-window-window-buffer source)
+                        (emacs-window-buffer source))
                       (if vertical (emacs-window-total-cols win) new-sz)
                       (if vertical new-sz (emacs-window-total-lines win)))))
       ;; Both leaves initially show the same buffer position.  Redisplay can
       ;; then recenter each at its own body height, including inactive leaves.
-      (setf (emacs-window-point new-leaf) (emacs-window-point win)
-            (emacs-window-start new-leaf) (emacs-window-start win))
+      ;; The selected window's point is its buffer's point; the stored
+      ;; one is only brought up to date when the selection changes.
+      (setf (emacs-window-point new-leaf)
+            (let ((buffer (emacs-window-buffer source)))
+              (if (and (eq source emacs-window--selected)
+                       (bufferp buffer) (buffer-live-p buffer))
+                  (with-current-buffer buffer (point))
+                (emacs-window-point source)))
+            (emacs-window-start new-leaf) (emacs-window-start source))
+      (setf (emacs-window-decoration-cols new-leaf)
+            (emacs-window-decoration-cols source))
+      (let ((margins (emacs-window--margins source)))
+        (when margins
+          (emacs-window--set-margins new-leaf (car margins) (cdr margins))))
       ;; resize the original
-      (if vertical
-          (setf (emacs-window-total-lines win) old-sz)
-        (setf (emacs-window-total-cols win) old-sz))
+      (emacs-window--resize-tree win
+                                 (if vertical (emacs-window-total-cols win) old-sz)
+                                 (if vertical old-sz (emacs-window-total-lines win)))
       ;; If WIN already lives in a split with the same direction, just
       ;; insert NEW-LEAF as a sibling.  Otherwise wrap WIN inside a new
       ;; split node.
       (let ((parent (emacs-window-parent win))
             (dir    (if vertical 'vertical 'horizontal)))
-        (if (and parent (eq (emacs-window-direction parent) dir))
+        (if (and (not new-parent) parent (eq (emacs-window-direction parent) dir))
             (emacs-window--insert-sibling parent win new-leaf side)
           (emacs-window--wrap-in-split win new-leaf dir side)))
       ;; Selected window stays on WIN unless caller selects new-leaf.
@@ -532,6 +781,7 @@ size of the *new* window."
   "Delete WINDOW (default = selected window).
 
 Errors with `emacs-window-only' if WINDOW is the sole window."
+  (emacs-window--layout-changed)
   (let ((win (or window (emacs-window-selected-window))))
     (emacs-window--check-leaf win)
     (when (emacs-window-one-window-p)
@@ -556,7 +806,7 @@ Errors with `emacs-window-only' if WINDOW is the sole window."
         (emacs-window--splice-singleton parent))
       ;; If the deleted window was the selected one, pick a new selection.
       (when (eq win emacs-window--selected)
-        (setq emacs-window--selected (car (emacs-window--all-leaves))))
+        (emacs-window-select-window (car (emacs-window--all-leaves)) t))
       nil)))
 
 (defun emacs-window--splice-singleton (split)
@@ -579,6 +829,7 @@ Errors with `emacs-window-only' if WINDOW is the sole window."
   "Delete every window in the tree except WINDOW (default = selected).
 
 The surviving window inherits the full root dimensions."
+  (emacs-window--layout-changed)
   (let* ((keep (or window (emacs-window-selected-window))))
     (emacs-window--check-leaf keep)
     (let* ((root-cols (emacs-window-total-cols emacs-window--root))
@@ -626,6 +877,7 @@ cleared from that window instead (= matches Emacs semantics)."
 Walks the tree top-down from the root (or, if WINDOW is non-nil, from
 the smallest enclosing split node containing WINDOW), redistributing
 each split's total dimension equally among its children."
+  (emacs-window--layout-changed)
   (emacs-window--ensure-root)
   (let ((root (cond
                ((null window) emacs-window--root)
@@ -654,15 +906,46 @@ each split's total dimension equally among its children."
 
 ;;; C. size / position
 
+(defun emacs-window--margins (window)
+  "Return the stored margin pair of WINDOW, or nil."
+  (cdr (assq 'emacs-window--margins (emacs-window-parameters window))))
+
+(defun emacs-window--set-margins (window left right)
+  "Set validated margin widths LEFT and RIGHT in WINDOW if they fit."
+  (let* ((parameters (emacs-window-parameters window))
+         (entry (assq 'emacs-window--margins parameters))
+         (old (cdr entry))
+         (left (and left (> left 0) left))
+         (right (and right (> right 0) right)))
+    (when (and (or (not (eql left (car old))) (not (eql right (cdr old))))
+               (<= (+ (or left 0) (or right 0))
+                   (- (emacs-window-total-cols window) emacs-window--min-cols)))
+      ;; Window configurations can share the old parameter list.
+      (let ((rest (if entry (remq entry parameters) parameters)))
+        (setf (emacs-window-parameters window)
+              (if (or left right)
+                  (cons (cons 'emacs-window--margins (cons left right)) rest)
+                rest)))
+      t)))
+
+(defun emacs-window--text-cols (window)
+  "Return WINDOW's text width in columns, including the continuation cell."
+  (let ((columns (emacs-window-total-cols window))
+        (decoration (emacs-window-decoration-cols window))
+        (margins (emacs-window--margins window)))
+    (if margins
+        (max 1 (- columns decoration (or (car margins) 0) (or (cdr margins) 0)))
+      (max 1 (- columns decoration)))))
+
 (defun emacs-window-window-width (&optional window pixelwise)
-  "Return the width of WINDOW, in columns or pseudo-pixels.
+  "Return the text width of WINDOW, in columns or pseudo-pixels.
 WINDOW defaults to the selected window.  A `remap' PIXELWISE request is
 accepted for compatibility and uses the same column width because this
 substrate has no face-remapping metrics; other non-nil values use the
 runtime's fixed pseudo-pixel column width."
   (let ((w (emacs-window-get-window window)))
     (emacs-window--check-live w)
-    (let ((cols (emacs-window-total-cols w)))
+    (let ((cols (emacs-window--text-cols w)))
       (if (and pixelwise (not (eq pixelwise 'remap)))
           (* cols emacs-window--pixel-col-px)
         cols))))
@@ -674,8 +957,10 @@ runtime's fixed pseudo-pixel column width."
     (emacs-window-total-lines w)))
 
 (defun emacs-window-window-pixel-width (&optional window)
-  "Return a pseudo pixel width derived from `window-width'."
-  (* (emacs-window-window-width window) emacs-window--pixel-col-px))
+  "Return WINDOW's total width in pseudo pixels."
+  (let ((w (emacs-window-get-window window)))
+    (emacs-window--check-live w)
+    (* (emacs-window-total-cols w) emacs-window--pixel-col-px)))
 
 (defun emacs-window-window-pixel-height (&optional window)
   "Return a pseudo pixel height derived from `window-height'."
@@ -687,15 +972,68 @@ runtime's fixed pseudo-pixel column width."
     (emacs-window--check-leaf w)
     (emacs-window-start w)))
 
+(defun emacs-window--matrix-text-current-p (fingerprint)
+  "Return non-nil when the current buffer's text matches FINGERPRINT."
+  (and (= (buffer-size) (aref fingerprint 1))
+       (= (point-min) (aref fingerprint 3))
+       (= (point-max) (aref fingerprint 4))
+       (equal (buffer-modified-tick) (aref fingerprint 5))))
+
+(defun emacs-window--redisplay-matrix-current-p (handle window)
+  "Return non-nil when WINDOW's cached matrix reflects its current buffer."
+  (let* ((matrix (and (fboundp 'emacs-redisplay-glyph-matrix)
+                      (emacs-redisplay-glyph-matrix handle window)))
+         (fingerprint (and matrix
+                           (emacs-redisplay-glyph-matrix-fingerprint matrix)))
+         (buffer (emacs-window-window-buffer window)))
+    (and (vectorp fingerprint) (> (length fingerprint) 24)
+         (eq buffer (aref fingerprint 0))
+         (= (emacs-window-window-start window) (aref fingerprint 6))
+         (= (emacs-window-window-width window) (aref fingerprint 8))
+         (= (emacs-window-window-height window) (aref fingerprint 9))
+         (equal emacs-redisplay--face-generation (aref fingerprint 24))
+         (if (and (fboundp 'emacs-redisplay--standard-buffer-p)
+                  (emacs-redisplay--standard-buffer-p buffer))
+             ;; `window-line-height' asks this twice a cursor key, nearly
+             ;; always for the current buffer; switching buffers costs more
+             ;; than the comparisons.
+             (if (eq buffer (current-buffer))
+                 (emacs-window--matrix-text-current-p fingerprint)
+               (with-current-buffer buffer
+                 (emacs-window--matrix-text-current-p fingerprint)))
+           (and (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p buffer)
+                (= (nelisp-ec-buffer-size buffer) (aref fingerprint 1))
+                (equal (list (nelisp-ec-buffer-text-tick buffer)
+                             (or (emacs-buffer-buffer-chars-modified-tick buffer) 0))
+                       (aref fingerprint 5)))))))
+
 (defun emacs-window-window-end (&optional window update)
   "Return WINDOW's exclusive displayed end, as recorded by redisplay.
 Before its first layout, retain the initial bounded capacity estimate.
 UPDATE asks the active renderer to refresh the cached end when available."
   (let* ((w (emacs-window-get-window window))
-         (handle (and update (fboundp 'emacs-redisplay-current-handle)
-                      (emacs-redisplay-current-handle))))
+         (handle (and update
+                      (or (and (fboundp 'emacs-redisplay-current-handle)
+                               (emacs-redisplay-current-handle))
+                          ;; The XCB event loop keeps its GUI handle outside
+                          ;; the dynamic redisplay call, including timers.
+                          (and (boundp 'nelisp-gui-frontend--redisplay)
+                               nelisp-gui-frontend--redisplay))))
+         (pixel-width (and (boundp 'nelisp-gui-pango-cell-width)
+                           nelisp-gui-pango-cell-width)))
     (emacs-window--check-leaf w)
-    (when handle (emacs-redisplay-redisplay-window handle w))
+    (when (and handle
+               (not (emacs-window--redisplay-matrix-current-p handle w)))
+      (let ((refreshed
+             (and (fboundp 'emacs-frame-pixels-query)
+                  (condition-case nil
+                      (emacs-frame-pixels-query :refresh-window-matrix w)
+                    (error nil)))))
+        (unless refreshed
+          (if pixel-width
+              (let ((emacs-redisplay--pixel-cell-width pixel-width))
+                (emacs-redisplay-redisplay-window handle w))
+            (emacs-redisplay-redisplay-window handle w)))))
     (or (emacs-window-window-parameter w 'emacs-redisplay-window-end)
         (let* ((end (+ (emacs-window-window-start w)
                        (* (emacs-window-window-width w) (emacs-window-window-height w))))
@@ -796,11 +1134,12 @@ WINDOW (or its first sibling-donor) below its configured minimum."
     (concat open name close)))
 
 (defun emacs-window-set-window-buffer (window buffer-or-name &optional
-                                              _keep-margins)
+                                              keep-margins)
   "Set WINDOW to display BUFFER-OR-NAME.
 
 WINDOW may be nil = selected window.  BUFFER-OR-NAME may be a live
-compatibility buffer, a native buffer, or the name of either."
+compatibility buffer, a native buffer, or the name of either.
+Non-nil KEEP-MARGINS preserves WINDOW's current margins."
   (let ((w (emacs-window-get-window window))
         (b (cond
             ((nelisp-ec-buffer-p buffer-or-name) buffer-or-name)
@@ -837,7 +1176,13 @@ compatibility buffer, a native buffer, or the name of either."
          w
          (cons (cons old
                      (list (emacs-window-start w)
-                           (emacs-window-point w)))
+                           ;; The selected window's point is the point of
+                           ;; its buffer (GNU `record-window-buffer').
+                           (if (and (eq w (emacs-window-selected-window))
+                                    (nelisp-ec-buffer-name old))
+                               (nelisp-ec-with-current-buffer old
+                                 (nelisp-ec-point))
+                             (emacs-window-point w))))
                (assq-delete-all old (emacs-window-window-prev-buffers w))))
         (emacs-window-set-window-next-buffers w nil)))
     (setf (emacs-window-buffer w) b
@@ -845,6 +1190,7 @@ compatibility buffer, a native buffer, or the name of either."
                                      (nelisp-ec-buffer-point b)
                                    (with-current-buffer b (point)))
           (emacs-window-start  w) 1)
+    (unless keep-margins (emacs-window--apply-buffer-margins w b))
     nil))
 
 (defun emacs-window-set-window-point (window pos)
@@ -951,33 +1297,92 @@ negative N counts rows up from the bottom."
       (setf (emacs-window-start w) (emacs-window--line-offset buf pt (- row)))
       nil)))
 
+(defun emacs-window--scroll-page-lines (height)
+  "Return the page step for a scroll area HEIGHT lines tall."
+  (let ((context (if (boundp 'next-screen-context-lines) next-screen-context-lines 2)))
+    (max 1 (- height (max 0 (min context 1000000))))))
+
+(defun emacs-window--check-scroll-edge (start target amount maximum)
+  "Signal when AMOUNT cannot scroll from START to TARGET."
+  (cond
+   ((and (> amount 0) (>= target maximum))
+    (signal 'end-of-buffer nil))
+   ((and (< amount 0) (= target start))
+    (signal 'beginning-of-buffer nil))))
+
 (defun emacs-window--scroll (window n sign)
   "Shared engine for `emacs-window-scroll-up'/`emacs-window-scroll-down'.
 SIGN is 1 to move window-start forward (scroll-up) or -1 to move it
-backward (scroll-down).  N nil means \"almost a full window\"; N `-'
-means \"almost a full window\" in the opposite direction."
+backward (scroll-down).  N nil means almost a full window."
   (let ((w (emacs-window-get-window window)))
     (emacs-window--check-leaf w)
-    (let* ((buf    (emacs-window-buffer w))
-           (h      (max 1 (emacs-window-window-height w)))
-           (page   (max 1 (1- h)))
-           (amount (* sign (cond ((null n) page)
-                                 ((eq n '-) (- page))
-                                 (t n))))
-           (start     (emacs-window-start w))
-           (new-start (emacs-window--line-offset buf start amount))
-           (pt        (nelisp-ec-with-current-buffer buf (nelisp-ec-point)))
-           (last-row  (emacs-window--line-offset buf new-start (1- h))))
-      (setf (emacs-window-start w) new-start)
-      (cond
-       ((< pt new-start)
-        (nelisp-ec-with-current-buffer buf (nelisp-ec-goto-char new-start))
-        (setf (emacs-window-point w) new-start))
-       ((> pt last-row)
-        (nelisp-ec-with-current-buffer buf (nelisp-ec-goto-char last-row))
-        (setf (emacs-window-point w) last-row))
-       (t (setf (emacs-window-point w) pt)))
-      nil)))
+    (let* ((buf (emacs-window-buffer w))
+           (handle (and (fboundp 'emacs-redisplay-current-handle)
+                        (emacs-redisplay-current-handle)))
+           (matrix (and handle (fboundp 'emacs-redisplay-glyph-matrix)
+                        (emacs-redisplay-glyph-matrix handle w)))
+           (variable-layout
+            (and matrix
+                 (fboundp 'emacs-redisplay-glyph-matrix-pixel-row-offsets)
+                 (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix)))
+           (h (max 1 (emacs-window-window-height w))))
+      (if variable-layout
+          (let* ((default-height (emacs-frame-frame-char-height))
+                 (default-count (max 1 (condition-case nil
+                                           (window-text-height w)
+                                         (error h))))
+                 (visible-count (max 1 (emacs-redisplay--matrix-visible-pixel-row-count
+                                        matrix default-count default-height)))
+                 (page (emacs-window--scroll-page-lines visible-count))
+                 (amount (* sign (cond ((null n) page)
+                                       ((eq n '-) (- page))
+                                       (t (prefix-numeric-value n)))))
+                 (start (emacs-window-start w))
+                 (new-start (emacs-redisplay--matrix-scroll-start matrix start amount))
+                 (last-row (emacs-redisplay--matrix-scroll-start
+                            matrix start (+ amount (1- visible-count))))
+                 (pt (if (and (fboundp 'bufferp) (bufferp buf))
+                         (with-current-buffer buf (point))
+                       (emacs-window-window-point w))))
+            (unless (integerp new-start)
+              ;; The current matrix ends before the requested scroll target.
+              ;; Move by source lines and let the next redisplay calculate the
+              ;; new row heights for the newly visible range.
+              (setq new-start (emacs-window--line-offset buf start amount)
+                    last-row (emacs-window--line-offset buf new-start
+                                                        (1- visible-count))))
+            (with-current-buffer buf
+              (emacs-window--check-scroll-edge start new-start amount (point-max))
+              (setf (emacs-window-start w) new-start)
+              (cond ((< pt new-start)
+                     (goto-char new-start)
+                     (setf (emacs-window-point w) new-start))
+                    ((and (integerp last-row) (> pt last-row))
+                     (goto-char last-row)
+                     (setf (emacs-window-point w) last-row))
+                    (t (setf (emacs-window-point w) pt)))
+              nil))
+        (let* ((page (emacs-window--scroll-page-lines (max 1 (1- h))))
+               (amount (* sign (cond ((null n) page)
+                                     ((eq n '-) (- page))
+                                     (t (prefix-numeric-value n)))))
+               (start (emacs-window-start w))
+               (new-start (emacs-window--line-offset buf start amount))
+               (pt (nelisp-ec-with-current-buffer buf (nelisp-ec-point)))
+               (last-row (emacs-window--line-offset buf new-start (1- h))))
+          (emacs-window--check-scroll-edge start new-start amount
+                                           (nelisp-ec-with-current-buffer buf
+                                             (nelisp-ec-point-max)))
+          (setf (emacs-window-start w) new-start)
+          (cond
+           ((< pt new-start)
+            (nelisp-ec-with-current-buffer buf (nelisp-ec-goto-char new-start))
+            (setf (emacs-window-point w) new-start))
+           ((> pt last-row)
+            (nelisp-ec-with-current-buffer buf (nelisp-ec-goto-char last-row))
+            (setf (emacs-window-point w) last-row))
+           (t (setf (emacs-window-point w) pt)))
+          nil)))))
 
 (defun emacs-window-scroll-up (window n)
   "Real line-based `scroll-up' over WINDOW (selected window if nil)."
@@ -987,13 +1392,148 @@ means \"almost a full window\" in the opposite direction."
   "Real line-based `scroll-down' over WINDOW (selected window if nil)."
   (emacs-window--scroll window n -1))
 
+(defun emacs-window--pixel-position-visible (position window partially)
+  "Return a tagged visibility result when WINDOW has variable-height rows."
+  (let* ((handle (and (fboundp 'emacs-redisplay-current-handle)
+                      (emacs-redisplay-current-handle)))
+         (matrix (and handle (fboundp 'emacs-redisplay-glyph-matrix)
+                      (emacs-redisplay-glyph-matrix handle window)))
+         (offsets (and matrix
+                       (fboundp 'emacs-redisplay-glyph-matrix-pixel-row-offsets)
+                       (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))))
+    (when offsets
+      (let* ((buffer (emacs-window-window-buffer window))
+             (point (cond ((eq position t)
+                           (if (and (fboundp 'bufferp) (bufferp buffer))
+                               (with-current-buffer buffer (point-max))
+                             (emacs-window-window-start window)))
+                          (position position)
+                          ((eq window (emacs-window-selected-window)) (point))
+                          (t (emacs-window-window-point window))))
+             (posn (condition-case nil
+                       (emacs-frame-pixels-posn-at-point point window)
+                     (error nil))))
+        ;; Text scrolled out sideways has no position on the screen, but its
+        ;; line may be visible: the caller then counts the rows.
+        (unless (and (null posn) (fboundp 'emacs-window-builtins--scrolled-out-p)
+                     (emacs-window-builtins--scrolled-out-p point window))
+          (cons 'pixel-visible
+                (if posn
+                    (if partially
+                        (let ((xy (nth 2 posn))) (and (consp xy) (list (car xy) (cdr xy))))
+                      t)
+                  nil)))))))
+
+(declare-function emacs-redisplay--cursor-for-point "emacs-redisplay")
+(declare-function emacs-window-builtins--scrolled-out-p "emacs-window-builtins")
+(declare-function emacs-redisplay-glyph-matrix-line-cache "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-matrix-pixel-row-offsets "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-matrix-rows "emacs-redisplay")
+(declare-function emacs-redisplay-glyph-row-pixel-height "emacs-redisplay")
+
+(defun emacs-window-line-height (line window)
+  "Return (HEIGHT VPOS YPOS OFFBOT) of text LINE in WINDOW's last paint.
+LINE nil is the line the cursor was painted on; a negative one counts from
+the end.  As in GNU Emacs the answer is nil when the window has changed since.
+It is also nil with a header or tab line or a vertical scroll offset; the
+caller then measures the text itself."
+  (let* ((handle (or (and (fboundp 'emacs-redisplay-current-handle)
+                          (emacs-redisplay-current-handle))
+                     (bound-and-true-p nelisp-gui-frontend--redisplay)))
+         (matrix (and handle (fboundp 'emacs-redisplay-glyph-matrix)
+                      (emacs-redisplay-glyph-matrix handle window))))
+    (when (and matrix (or (null line) (integerp line))
+               (emacs-window--redisplay-matrix-current-p handle window)
+               (eql 0 (window-vscroll window t)))
+      (let* ((rows (emacs-redisplay-glyph-matrix-rows matrix))
+             (inputs (emacs-redisplay-glyph-matrix-line-cache matrix))
+             (offsets (emacs-redisplay-glyph-matrix-pixel-row-offsets matrix))
+             (default-height (frame-char-height))
+             (bottom (window-body-height window t))
+             (first (and inputs (> (length inputs) 0) (aref inputs 0)))
+             (index 0) (y 0) (height default-height) target)
+        (unless (memq (car-safe first) '(:tab :header))
+          (setq target
+                (or line
+                    (car-safe (emacs-redisplay--cursor-for-point
+                               matrix
+                               (aref (emacs-redisplay-glyph-matrix-fingerprint
+                                      matrix)
+                                     7)))
+                    :unknown))
+          (cond
+           ((eq target :unknown) nil)
+           ((null offsets)
+            ;; All rows have the default height.  The last line is the first
+            ;; one that reaches the bottom.
+            (let ((last (1- (/ (+ bottom default-height -1) default-height))))
+              (setq index (cond ((null line) target)
+                                ((< line 0) (+ last line 1))
+                                (t (min line last)))
+                    y (* index default-height))))
+           (t
+            (let ((tops nil) (size (length rows)) (done nil))
+              (while (not done)
+                (let ((input (and inputs (< index (length inputs))
+                                  (aref inputs index))))
+                  (setq height
+                        (or (and (< index size) (not (eq (car-safe input) :mode))
+                                 (emacs-redisplay-glyph-row-pixel-height
+                                  (aref rows index)))
+                            default-height)))
+                (push (cons y height) tops)
+                (if (or (>= (+ y height) bottom)
+                        (and (>= target 0) (= index target)))
+                    (setq done t)
+                  (setq y (+ y height) index (1+ index))))
+              (when (and line (< line -1))
+                (setq index (+ index line 1))
+                (when (>= index 0)
+                  (let ((top (nth (- -1 line) tops)))
+                    (setq y (car top) height (cdr top))))))))
+          (when (and (integerp target) (>= index 0) (< y bottom))
+            (let ((hidden (max 0 (- (+ y height) bottom))))
+              (list (- height hidden) index y hidden))))))))
+
+;; The editor loads emacs-window-builtins.el after this file.
+(declare-function emacs-window-builtins--gui-rows-p "emacs-window-builtins")
+(declare-function emacs-redisplay--full-row-count "emacs-redisplay")
+(declare-function emacs-window-builtins--gui-screen-row "emacs-window-builtins")
+
+(defun emacs-window--gui-row-visible (position window)
+  "Return a tagged visibility result for POSITION from WINDOW's screen rows.
+Hidden lines take no row, which a count of the buffer's lines would miss after
+a fold that is not painted yet.  Return nil where there are no such rows."
+  (when (and (not (eq position t))
+             (fboundp 'emacs-window-builtins--gui-rows-p)
+             (emacs-window-builtins--gui-rows-p window))
+    (with-current-buffer (emacs-window-window-buffer window)
+      (let* ((start (max (point-min) (min (point-max) (emacs-window-start window))))
+             (position (or position
+                           (if (eq window (emacs-window-selected-window)) (point)
+                             (emacs-window-point window))))
+             (height (emacs-redisplay--full-row-count
+                      window start
+                      (max 1 (- (emacs-window-total-lines window)
+                                (emacs-window--decoration-lines window t))))))
+        (cons 'row-visible
+              (and (<= start position (point-max))
+                   (< (emacs-window-builtins--gui-screen-row
+                       start position window height)
+                      height)))))))
+
 (defun emacs-window-pos-visible-in-window-p (&optional pos window partially)
   "Return whether POS is visible in live WINDOW's canonical cell viewport.
 Support both buffer families. Native buffer rows include wrapping and tabs,
 and exclude enabled decorations. PARTIALLY returns realized coordinates."
-  (let ((w (emacs-window-get-window window)))
+  (let* ((w (emacs-window-get-window window))
+         (pixel-result (or (emacs-window--pixel-position-visible pos w partially)
+                           (and (not partially)
+                                (emacs-window--gui-row-visible pos w)))))
     (emacs-window--check-leaf w)
-    (if (nelisp-ec-buffer-p (emacs-window-window-buffer w))
+    (if pixel-result
+        (cdr pixel-result)
+      (if (nelisp-ec-buffer-p (emacs-window-window-buffer w))
     (let* ((buf   (emacs-window-window-buffer w))
            (start (emacs-window-start w))
            (p     (if (eq pos t) (emacs-window-start w)
@@ -1015,26 +1555,52 @@ and exclude enabled decorations. PARTIALLY returns realized coordinates."
                (p (if (eq pos t) high
                     (or pos (if (eq w (emacs-window-selected-window)) (point)
                               (emacs-window-point w)))))
-               (text (buffer-substring-no-properties start high))
-               (width (max 1 (emacs-window-total-cols w)))
+               (width (max 1 (emacs-window--text-cols w)))
                (height (max 1 (- (emacs-window-total-lines w)
                                  (emacs-window--decoration-lines w t))))
+               ;; Text after P, or after HEIGHT lines, cannot change the answer.
+               (text (buffer-substring-no-properties
+                      start (max start
+                                 (min p high (save-excursion
+                                               (goto-char start)
+                                               (forward-line height) (point))))))
+               (size (length text))
+               (table (if (fboundp 'nelisp--active-display-table)
+                          (nelisp--active-display-table)
+                        (or buffer-display-table standard-display-table)))
+               ;; Printable ASCII takes one column unless a table remaps it.
+               (ascii (or (null table)
+                          (and (fboundp 'nelisp--display-table-empty-p)
+                               (nelisp--display-table-empty-p table))))
                (row 0) (column 0) (index 0)
+               (cut (or truncate-lines (> (window-hscroll w) 0)))
                (tabs (max 1 tab-width)))
           (when (and (>= p start) (<= p high))
-            (while (and (< index (- p start)) (< row height)
+            (while (and (< index size) (< row height)
                         (not (and (eq pos t) (= row (1- height)))))
-              (let ((char (aref text index)))
+              (let ((char (aref text index)) (next (1+ index)))
                 (if (= char ?\n) (setq row (1+ row) column 0)
-                  (setq column (+ column (if (= char ?\t) (- tabs (% column tabs))
-                                            (max 0 (char-width char)))))
-                  (when (and (not truncate-lines) (>= column width))
-                    (setq row (+ row (/ column width)) column (% column width)))))
-              (setq index (1+ index)))
+                  (if (and ascii (<= 32 char 126))
+                      (progn
+                        (setq next (or (string-match-p "[^ -~]" text index) size))
+                        ;; The walk for t ends where the last row begins.
+                        (when (and (eq pos t) (not cut))
+                          (setq next (min next (+ index (- (* width (- height 1 row))
+                                                           column)))))
+                        (setq column (+ column (- next index))))
+                    (setq column (+ column (if (= char ?\t) (- tabs (% column tabs))
+                                             (max 0 (char-width char))))))
+                  (when (and (not cut) (>= column width))
+                    (setq row (+ row (/ column width)) column (% column width))))
+                (setq index next)))
             (when (< row height)
-              (if partially (list (* column (emacs-window--cell-size w t))
+              (if partially (list (* (if cut
+                                         ;; Text scrolled out is at a negative x.
+                                         (- column (window-hscroll w))
+                                       column)
+                                     (emacs-window--cell-size w t))
                                   (* row (emacs-window--cell-size w nil)))
-                t))))))))
+                t)))))))))
 
 (defun emacs-window-window-parameter (window parameter)
   "Return the value of PARAMETER for WINDOW, or nil."
@@ -1073,7 +1639,7 @@ The list format is compatible with Emacs: each entry is
 
 ;;; D'. window-configuration
 
-(cl-defstruct (emacs-window-configuration
+(nelisp-ec--defstruct (emacs-window-configuration
                (:constructor emacs-window-configuration--make)
                (:copier      nil)
                (:predicate   emacs-window-configuration-p))
@@ -1119,6 +1685,7 @@ Slots:
   "Restore the window tree from CONFIG.
 CONFIG must be a value returned by
 `emacs-window-current-window-configuration'."
+  (emacs-window--layout-changed)
   (unless (emacs-window-configuration-p config)
     (signal 'wrong-type-argument
             (list 'emacs-window-configuration-p config)))
@@ -1262,7 +1829,12 @@ for API compatibility and ignored in Phase 1."
       (goto-char (emacs-window-point window)))))
   (unless norecord
     (setf (emacs-window-use-time window)
-          (cl-incf emacs-window--use-time-counter)))
+          (cl-incf emacs-window--use-time-counter))
+    (when (fboundp 'nelisp-buffer-record-buffer)
+      (nelisp-buffer-record-buffer (emacs-window-window-buffer window)))
+    (when (fboundp 'nelisp-buffer--run-list-update-hook)
+      (nelisp-buffer--run-list-update-hook
+       (emacs-window-window-buffer window))))
   window)
 
 (defmacro emacs-window-save-selected-window (&rest body)
@@ -1310,14 +1882,22 @@ Emacs 24+ alias of `emacs-window-split-window-vertically'."
 Emacs 24+ alias of `emacs-window-split-window-horizontally'."
   (emacs-window-split-window nil size 'right))
 
+(defmacro emacs-window--record-slot (window slot)
+  "Access WINDOW's SLOT after its exact record type has been checked."
+  `(aref ,window ,(cl-struct-slot-offset 'emacs-window slot)))
+
 ;;;###autoload
 (defun emacs-window-window-live-p (window)
   "Return non-nil iff WINDOW is a live leaf window.
 Internal split nodes return nil — only leaf windows that display a
 buffer are \"live\" in the Emacs sense."
-  (and (emacs-window-p window)
-       (emacs-window-leaf-p window)
-       (not (emacs-window-deleted-p window))))
+  (and (recordp window)
+       (if (eq (aref window 0) 'emacs-window)
+           (and (emacs-window--record-slot window leaf-p)
+                (not (emacs-window--record-slot window deleted-p)))
+         (and (emacs-window-p window)
+              (emacs-window-leaf-p window)
+              (not (emacs-window-deleted-p window))))))
 
 ;;;###autoload
 (defun emacs-window-window-valid-p (window)
@@ -1393,6 +1973,7 @@ Borrows the space from the immediate next sibling in the same-direction
 split parent.  Signals `emacs-window-too-small' when the resize would
 push either window below the minimum size, or when the parent split
 direction doesn't match the requested axis."
+  (emacs-window--layout-changed)
   (let ((win (emacs-window-selected-window)))
     (emacs-window--check-leaf win)
     (emacs-window--resize-sibling-pair win size horizontal)
@@ -1481,17 +2062,25 @@ help/completion/popup workflow."
   (emacs-window--ensure-root)
   (let* ((w (or window (emacs-window-selected-window)))
          (buf (emacs-window-buffer w)))
-    (if (> (length (emacs-window-window-list)) 1)
+    ;; The minibuffer window is not part of the ordinary tree, so it does
+    ;; not count as a second window to fall back on.
+    (if (> (length (cl-remove-if
+                    (lambda (win) (emacs-window-window-parameter win 'minibuffer))
+                    (emacs-window-window-list)))
+           1)
         (emacs-window-delete-window w)
-      (let ((other (cl-loop for (_name . b) in nelisp-ec--buffers
-                            when (not (eq b buf)) return b)))
+      (let ((other (cl-loop for b in (buffer-list)
+                            when (and (not (eq b buf))
+                                      (not (string-prefix-p " " (buffer-name b))))
+                            return b)))
         (when other
           (emacs-window-set-window-buffer w other)
-          (nelisp-ec-set-buffer other))))
-    (when (and kill (nelisp-ec-buffer-p buf)
+          (when (eq w (emacs-window-selected-window))
+            (set-buffer other)))))
+    (when (and kill (buffer-live-p buf)
                ;; only kill once it is no longer displayed anywhere
-               (not (emacs-window-get-buffer-window buf)))
-      (nelisp-ec-kill-buffer buf))
+               (not (get-buffer-window buf)))
+      (kill-buffer buf))
     nil))
 
 ;;; Buffer fitting and tree-preserving resizing.
@@ -1512,6 +2101,26 @@ help/completion/popup workflow."
   (if (nelisp-ec-buffer-p buffer)
       (nelisp-ec-with-current-buffer buffer (symbol-value variable))
     (with-current-buffer buffer (symbol-value variable))))
+
+(defun emacs-window--apply-buffer-margins (window buffer)
+  "Install BUFFER's margin widths in WINDOW."
+  (let ((left (emacs-window--buffer-value buffer 'left-margin-width))
+        (right (emacs-window--buffer-value buffer 'right-margin-width)))
+    (when (or (and left (> left 0)) (and right (> right 0))
+              (emacs-window--margins window))
+      (emacs-window--set-margins window left right))))
+
+(defun emacs-window--tab-line-rows (window)
+  "Return the number of tab-line rows in live WINDOW."
+  (let ((format (cdr (assq 'tab-line-format (emacs-window-parameters window)))))
+    (if (and (> (emacs-window-total-lines window) 2)
+             (not (eq format 'none))
+             (or format
+                 (emacs-window--buffer-value (emacs-window-buffer window)
+                                             'tab-line-format))
+             (not (eq window (minibuffer-window))))
+        1
+      0)))
 
 (defun emacs-window--axis-size (window horizontal)
   (if horizontal (emacs-window-total-cols window)
@@ -1656,6 +2265,7 @@ Respect minimum/fixed sizes unless IGNORE requests otherwise. Resize the
 neighbor when possible, otherwise distribute the change across siblings.
 PIXELWISE uses the owning frame's cell metrics; fractional cells are rounded
 by the grid renderer. Return t after applying an atomic geometry plan."
+  (emacs-window--layout-changed)
   (let* ((window (emacs-window-get-window window))
          (branch (emacs-window--resize-branch window horizontal))
          (parent (emacs-window-parent branch)))
@@ -1764,7 +2374,7 @@ explicitly requested. Return nil, as the ordinary GNU fitting path does."
                (<= (emacs-window-start window) minimum))
       (emacs-window-fit-window-to-buffer window (emacs-window-total-lines window)))))
 
-(defun emacs-window-text-pixel-size (&optional window from to x-limit y-limit mode-lines ignore-line-at-end)
+(defun emacs-window-text-pixel-size (&optional window from to x-limit y-limit mode-lines ignore-line-at-end measurement-buffer)
   "Measure accessible text in WINDOW using its frame's canonical grid.
 FROM/TO accept positions or t, X-LIMIT defaults to the body width, t means
 unbounded; Y-LIMIT caps text height. Include requested MODE-LINES only when
@@ -1772,7 +2382,7 @@ present. A terminating newline has no additional text row. This uses the
 same fixed cell layout as shared redisplay; variable-height faces and image
 replacement glyphs are outside that renderer's current contract."
   (let* ((window (emacs-window-get-window window))
-         (buffer (emacs-window-window-buffer window))
+         (buffer (or measurement-buffer (emacs-window-window-buffer window)))
          (frame (emacs-window-window-frame window))
          (cw (emacs-window--cell-size window t))
          (ch (emacs-window--cell-size window nil))
@@ -1789,7 +2399,7 @@ replacement glyphs are outside that renderer's current contract."
          (tabs (if (boundp 'tab-width) (emacs-window--buffer-value buffer 'tab-width) 8))
          (limit (cond ((eq x-limit t) 1000000000)
                       ((numberp x-limit) (max 1 x-limit))
-                      (t (* (max 1 (1- (emacs-window-total-cols window))) cw)))))
+                      (t (* (max 1 (1- (emacs-window--text-cols window))) cw)))))
     (emacs-window--check-leaf window)
     (setq start (cond ((or (null start) (eq start t)) low)
                       ((markerp start) (marker-position start))
@@ -1848,9 +2458,14 @@ replacement glyphs are outside that renderer's current contract."
                                            (- (max 1 tabs) (% columns (max 1 tabs)))
                                          (max 0 (char-width char))))))
             (setq index (1+ index)))
-          (let* ((pixels (* columns cw))
+          (let* ((measured
+                  (and (= initial-columns 0)
+                       (not (string-match-p "\t" line))
+                       (fboundp 'emacs-frame-pixels--measure-line)
+                       (emacs-frame-pixels--measure-line line)))
+                 (pixels (if measured (car measured) (* columns cw)))
                  (rows (if truncate 1 (max 1 (ceiling (/ (float pixels) limit)))))
-                 (shown (if y-limit (max 0 (min rows (ceiling (/ (float (- y-limit height)) ch)))) rows)))
+                 (shown (if (numberp y-limit) (max 0 (min rows (ceiling (/ (float (- y-limit height)) ch)))) rows)))
             (setq text-rows (+ text-rows rows))
             (when (> shown 0)
               (setq width (max width (min limit pixels))
@@ -1873,7 +2488,7 @@ replacement glyphs are outside that renderer's current contract."
       (setq width (- width (* initial-columns cw)))
       (when (and (= start end) (= initial-columns 0)) (setq height 0)))
     (when ignore-line-at-end (setq height (max 0 (- height ch))))
-    (setq height (+ (if y-limit (min y-limit height) height)
+    (setq height (+ (if (numberp y-limit) (min y-limit height) height)
                     (* ch (emacs-window--decoration-lines window mode-lines))))
     (if (and (consp from) offset (/= offset 0))
         (list width height start) (cons width height))))

@@ -16,6 +16,22 @@
 (defvar eft--walks 0)
 (defvar eft--polls 0)
 (defvar eft--evaluations nil)
+(defvar eft--scratch-next 90000)
+
+(defun eft--scratch (bytes &optional _word-annotation)
+  (let ((address eft--scratch-next))
+    (setq eft--scratch-next (+ address (* 8 (ceiling bytes 8))))
+    address))
+
+(defmacro eft--with-read-walk (walker &rest body)
+  "Use the same successful read stub for WORD and status callers."
+  (declare (indent 1))
+  `(cl-letf (((symbol-function 'nl_lex_walk) ,walker)
+             ((symbol-function 'nl_lex_walk_s)
+              (lambda (frames name mode outw)
+                (eft--write outw 0 (nl_lex_walk frames name mode)) 0)))
+     ,@body))
+
 
 (defun eft--truth (v) (and v (not (eql v 0))))
 (defun eft--shift (v n) (ash v (- n)))
@@ -35,7 +51,8 @@
    (t (cons (pcase (car x)
               ('seq 'progn) ((or 'sar 'shr) 'eft--shift)
               ((or 'ptr-read-u64 'heap-read-u64) 'eft--read)
-              ('ptr-write-u64 'eft--write) (_ (eft--adapt (car x))))
+              ('ptr-write-u64 'eft--write) ('frame-alloc-or-heap 'eft--scratch)
+              (_ (eft--adapt (car x))))
             (mapcar #'eft--adapt (cdr x))))))
 
 (defun eft--definition (source name)
@@ -48,7 +65,7 @@
 
 (defun eft--setup ()
   "One frame, two binding pairs; all reads require initialized memory."
-  (setq eft--memory (make-hash-table :test #'eql) eft--walks 0)
+  (setq eft--memory (make-hash-table :test #'eql) eft--walks 0 eft--scratch-next 90000)
   (dolist (kv '((32 . 12) (40 . 4096) (4112 . 8198) (4120 . 5)
                (8192 . 8) (8200 . 12294) (12288 . 780) (12312 . 1)
                (12320 . 3) (12304 . 16386)
@@ -59,8 +76,13 @@
                (28672 . 11) (28680 . 29) (28704 . 11) (28712 . 37)))
     (puthash (car kv) (cdr kv) eft--memory)))
 
-(eft--install nelisp-cc-frame-stack-find--source '(nl_lex_walk))
-(eft--install nelisp-cc-evalport-env-leaves-simple--source '(nl_env_lookup_val_w))
+(eft--install nelisp-cc-frame-stack-find--source
+              (if (cl-find 'nl_lex_walk_s (cdr nelisp-cc-frame-stack-find--source) :key #'cadr)
+                  '(nl_lex_walk nl_lex_walk_s) '(nl_lex_walk)))
+(eft--install nelisp-cc-evalport-env-leaves-simple--source
+              (if (cl-find 'nl_env_lookup_val_s (cdr nelisp-cc-evalport-env-leaves-simple--source) :key #'cadr)
+                  '(nl_env_lookup_val_w nl_env_lookup_val_s nl_env_lookup_val_done_s)
+                '(nl_env_lookup_val_w)))
 (eft--install nelisp-cc-env-set-value--source '(nelisp_env_set_value_lazy))
 
 (ert-deftest eft-adapter-zero-control ()
@@ -104,8 +126,7 @@
 
 (ert-deftest eft-first-frame-read-avoids-walker ()
   (eft--setup)
-  (cl-letf (((symbol-function 'nl_lex_walk)
-             (lambda (&rest _) (cl-incf eft--walks) 29)))
+  (eft--with-read-walk (lambda (&rest _) (cl-incf eft--walks) 29)
     (should (= (nl_env_lookup_val_w 24582 0 0) 29))
     (should (= (nl_env_lookup_val_w 24614 0 0) 37))
     (should (= eft--walks 0))
@@ -126,8 +147,7 @@
 (ert-deftest eft-first-frame-declarations-and-cells-fall-back ()
   (eft--setup)
   (let ((walks nil))
-    (cl-letf (((symbol-function 'nl_lex_walk)
-               (lambda (_frames _name mode) (push mode walks) 29)))
+    (eft--with-read-walk (lambda (_frames _name mode) (push mode walks) 29)
       ;; A non-fixnum declarations slot must never be skipped, even on a hit.
       (eft--write 12312 0 16386)
       (should (= (nl_env_lookup_val_w 24582 0 0) 29))
@@ -196,8 +216,7 @@
 (ert-deftest eft-first-frame-clean-miss-skips-the-newest-frame ()
   (eft--setup)
   (let ((skips nil))
-    (cl-letf (((symbol-function 'nl_lex_walk)
-               (lambda (_frames _name mode) (push mode skips) 29)))
+    (eft--with-read-walk (lambda (_frames _name mode) (push mode skips) 29)
       ;; 25030 is bound in no frame of the fixture: a clean miss of the newest frame.
       (should (= (nl_env_lookup_val_w 25030 0 0) 29))
       (should (equal skips '(6)))

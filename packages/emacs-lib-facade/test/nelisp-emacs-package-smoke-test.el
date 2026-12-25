@@ -12,7 +12,6 @@
     nemacs-gtk-frontend
     nemacs-editor-transport
     nemacs-gtk-view-menu
-    nemacs-gui-file-bridge-runtime
     emacs-tui-backend
     emacs-tui-event
     emacs-project
@@ -21,7 +20,7 @@
     nemacs-loaddefs
     emacs-elisp-eval
     emacs-ielm
-    emacs-redisplay-core
+    emacs-redisplay
     files-standalone-buffer
     emacs-redisplay
     emacs-font-lock-builtins
@@ -36,7 +35,6 @@
     "nemacs-gtk-frontend.el"
     "nemacs-editor-transport.el"
     "nemacs-gtk-view-menu.el"
-    "nemacs-gui-file-bridge-runtime.el"
     "emacs-tui-backend.el"
     "emacs-tui-event.el"
     "emacs-project.el"
@@ -46,7 +44,7 @@
     "emacs-elisp-eval.el"
     "emacs-ielm.el"
     "lisp-mode.el"
-    "emacs-redisplay-core.el"
+    "emacs-redisplay.el"
     "files-standalone-buffer.el"
     "emacs-redisplay.el"
     "emacs-font-lock-builtins.el"

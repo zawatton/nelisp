@@ -1,0 +1,23 @@
+undo property change     (set #("abcd" 1 3 (r14-prop nil)) nil nil)
+change hook arguments    ((before 2 4 nil) (after 2 4 2 v))
+read-only and inhibit    (text-read-only allowed nil)
+indirect property sharing (indirect indirect nil)
+inheritance and stickiness ((nil right) #("abXcYd" 0 2 (rear-nonsticky (r14-prop) r14-prop left) 3 6 (front-sticky (r14-prop) r14-prop right)) right right)
+substring property copy  ((r14-prop copied) (r14-prop copied) nil nil)
+overlay priority lookup  (high (high . #<overlay in no buffer>) 2 2)
+single property change bounds ((2 3 4 2) 3 6 4 4 args-out-of-range)
+crossing overlay precedence (first third first)
+native object intervals  ((0 1 nil) (1 3 (r14-prop interval)) (3 4 nil))
+native field constrains word (5 nil)
+backward scan limit shortcut (1 100 1 args-out-of-range)
+single string validates before limits (args-out-of-range args-out-of-range)
+add remove set hooks undo ((((before 2 4 old) (after 2 4 2 new) (before 2 4 new) (after 2 4 2 old)) new old) (((before 2 4 old) (after 2 4 2 nil) (before 2 4 nil) (after 2 4 2 old)) nil old) (((before 2 4 old) (after 2 4 2 new) (before 2 4 new) (after 2 4 2 old)) new old))
+undo multi-property interval boundaries (((nil q c 3 . 5) (nil p a 3 . 5) (nil q b 1 . 3) (nil p a 1 . 3)) a b c a)
+undo distinct old property values (((nil p b 3 . 5) (nil p a 1 . 3)) a a b b)
+no-op property tick      t
+delete after properties  (#("abef" 1 3 (r14-prop deleted)) nil (r14-prop deleted) deleted nil)
+marker insert then copy  (4 4 nil marked #("aXYbcd" 1 3 (r14-new marked) 3 5 (r14-prop left)) #("aXYbcd" 1 3 (r14-new marked) 3 5 (r14-prop left)))
+indirect insert undo restriction ((#("abXcdef" 2 3 (r14-prop inserted)) inserted) "abcdef" (2 6 "bcde"))
+first native field with flag clear 5
+first native syntax property motion 3
+case expansion keeps properties (#("SSABC" 1 2 (r14-prop case)) nil case)

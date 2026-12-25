@@ -80,16 +80,13 @@ libffi primitive is available).")
 
 ;; Init-time bookkeeping — server.el sometimes references these in
 ;; debug / startup-time messages.
-(defvar before-init-time '(0 0 0 0))
+(defvar before-init-time nil)
 (when (fboundp 'nl-ffi-call)
   (defvar after-init-time '(0 0 0 0)))
 (when (fboundp 'nl-ffi-call)
   (defvar emacs-pid 0))
 (defvar load-in-progress t)
 
-;; Minor mode book-keeping — `push'ed by `server-start' when it flips
-;; `server-mode' on.
-(defvar global-minor-modes nil)
 ;; server-start builds the listener :coding from this C-level scalar;
 ;; on the standalone reader an unbound variable reference hard-aborts
 ;; the whole form (it does not signal through `condition-case'), so
@@ -238,18 +235,7 @@ ACCESS times are zero since standalone has no real stat."
       (when (and (stringp path) (file-exists-p path))
 	(let ((uid (user-uid)))
           (list (if (file-directory-p path) t nil)
-		1 uid uid '(0 0) '(0 0) '(0 0) 0 "drwx------" nil 0 0)))))
-
-  (unless (fboundp 'file-attribute-type)
-    (defun file-attribute-type (attrs) (nth 0 attrs)))
-  (unless (fboundp 'file-attribute-link-number)
-    (defun file-attribute-link-number (attrs) (nth 1 attrs)))
-  (unless (fboundp 'file-attribute-user-id)
-    (defun file-attribute-user-id (attrs) (nth 2 attrs)))
-  (unless (fboundp 'file-attribute-group-id)
-    (defun file-attribute-group-id (attrs) (nth 3 attrs)))
-  (unless (fboundp 'file-attribute-modes)
-    (defun file-attribute-modes (attrs) (nth 8 attrs))))
+		1 uid uid '(0 0) '(0 0) '(0 0) 0 "drwx------" nil 0 0))))))
 
 ;; with-file-modes — the umask side effect is moot under standalone.
 (unless (fboundp 'with-file-modes)
@@ -284,15 +270,32 @@ ACCESS times are zero since standalone has no real stat."
 
 (when emacs-server-polyfills--standalone-p
 
-  (defun process-put (process key value)
-    "Polyfill: stash KEY=VALUE on PROCESS's plist (slot 8)."
+  (defun emacs-server-polyfills--process-put (process key value)
+    "Stash KEY=VALUE on an event PROCESS's plist (slot 8)."
     (let ((pl (emacs-process-events--get process 8)))
       (emacs-process-events--set process 8 (plist-put pl key value))
       value))
 
-  (defun process-get (process key)
-    "Polyfill: retrieve KEY from PROCESS's plist (slot 8)."
-    (plist-get (emacs-process-events--get process 8) key)))
+  (defun emacs-server-polyfills--process-get (process key)
+    "Retrieve KEY from an event PROCESS's plist (slot 8)."
+    (plist-get (emacs-process-events--get process 8) key))
+
+  ;; Handlers for the single dispatcher in emacs-process-events.el: they
+  ;; apply to event vectors only; every other process falls through to the
+  ;; next handler and finally to the previous (core) definition.
+  (defun emacs-server-polyfills--process-put-handler (_next process key value)
+    (emacs-server-polyfills--process-put process key value))
+
+  (defun emacs-server-polyfills--process-get-handler (_next process key)
+    (emacs-server-polyfills--process-get process key))
+
+  (when (fboundp 'emacs-process-events-register-handler)
+    (emacs-process-events-register-handler
+     'process-put #'emacs-process-events--processp
+     #'emacs-server-polyfills--process-put-handler)
+    (emacs-process-events-register-handler
+     'process-get #'emacs-process-events--processp
+     #'emacs-server-polyfills--process-get-handler)))
 
 
 ;;;; --- defvar-keymap stub ------------------------------------------

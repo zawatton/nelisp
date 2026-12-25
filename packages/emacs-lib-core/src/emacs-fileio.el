@@ -190,7 +190,9 @@ GNU file commands bind this option while entering and reverting Dired.")
                       (assoc-delete-all old-name nelisp-ec--buffers)))
           (nelisp-ec-buffer-name--setter buffer new-name))
         (force-mode-line-update)
-        (run-hooks 'buffer-list-update-hook)
+        (unless (and (boundp 'nelisp-buffer--inhibited-hooks)
+                     (gethash buffer nelisp-buffer--inhibited-hooks))
+          (run-hooks 'buffer-list-update-hook))
         new-name))))
 
 (defun emacs-fileio--buffer-default-directory (&optional buffer)
@@ -299,16 +301,6 @@ Thin helper so callers do not need to know the builtins' state table."
         name
       " *find-file*")))
 
-(defun emacs-fileio--ensure-global-bindings ()
-  "Install the M1 file I/O bindings into the global map."
-  (let ((map (or (and (fboundp 'current-global-map) (current-global-map))
-                 (and (fboundp 'make-sparse-keymap) (make-sparse-keymap)))))
-    (when (and map (fboundp 'use-global-map))
-      (use-global-map map)
-      (define-key map (kbd "C-x C-f") #'find-file)
-      (define-key map (kbd "C-x C-s") #'save-buffer)
-      (define-key map (kbd "C-x C-w") #'write-file))))
-
 ;;;###autoload
 (defun switch-to-buffer (buffer-or-name &optional norecord force-same-window)
   "Make BUFFER-OR-NAME current and return the selected buffer."
@@ -323,8 +315,30 @@ Thin helper so callers do not need to know the builtins' state table."
                  (or buffer-or-name "*scratch*"))))
     (unless buffer
       (signal 'error (list "No buffer selected")))
+    (when (fboundp 'emacs-window-set-window-buffer)
+      (emacs-window-set-window-buffer nil buffer))
     (emacs-fileio--apply-buffer-state buffer)
     buffer))
+
+;; GNU window.el's internal `display-buffer' actions, verbatim (window.el
+;; is preloaded in GNU and not vendored here yet).  shell.el, ielm.el and
+;; other GNU commands append them to their `pop-to-buffer' ACTION.
+(defvar display-buffer--same-window-action
+  '(display-buffer-same-window
+    (inhibit-same-window . nil))
+  "A `display-buffer' action for displaying in the same window.
+Specifies to call `display-buffer-same-window'.")
+(put 'display-buffer--same-window-action 'risky-local-variable t)
+
+(defvar display-buffer--other-frame-action
+  '((display-buffer-reuse-window
+     display-buffer-pop-up-frame)
+    (reusable-frames . 0)
+    (inhibit-same-window . t))
+  "A `display-buffer' action for displaying in another frame.
+Specifies to call `display-buffer-reuse-window', and if that
+fails, call `display-buffer-pop-up-frame'.")
+(put 'display-buffer--other-frame-action 'risky-local-variable t)
 
 ;; The legacy window shim aliases this entry point to `pop-to-buffer',
 ;; which both splits windows and accepts only compatibility buffers.  The
@@ -383,7 +397,12 @@ policy through public window operations.  Buffer objects stay native."
            (selected (selected-window))
            window)
       (while (and functions (not window))
-        (setq window (funcall (pop functions) buffer alist)))
+        ;; GNU window.el action functions that this library does not
+        ;; provide (for example `display-buffer--maybe-same-window') are
+        ;; skipped, so the fallback policy below applies.
+        (let ((fn (pop functions)))
+          (when (and fn (fboundp fn))
+            (setq window (funcall fn buffer alist)))))
       (unless window
         (dolist (candidate (window-list))
           (when (and (not window) (eq buffer (window-buffer candidate))
@@ -397,6 +416,11 @@ policy through public window operations.  Buffer objects stay native."
               (setq window candidate)))
           (setq window (or window (split-window selected nil 'below)))
           (set-window-buffer window buffer)))
+      ;; window.el `window--display-buffer' runs the action alist's
+      ;; `body-function' once the buffer is shown (used for *Completions*).
+      (let ((body-function (cdr (assq 'body-function alist))))
+        (when (and window (functionp body-function))
+          (funcall body-function window)))
       window))
 
   (defun display-buffer (buffer-or-name &optional action frame)
@@ -451,25 +475,124 @@ NEWNAME must be a nonempty string."
 ;;;###autoload
 (defun kill-buffer (&optional buffer-or-name)
   "Kill BUFFER-OR-NAME, defaulting to the current buffer."
-  (interactive)
-  (let* ((target (or (emacs-fileio--buffer-object buffer-or-name)
-                     (current-buffer))))
-    (unless target
-      (signal 'error '("No buffer to kill")))
-    (emacs-fileio--forget-buffer-state target)
-    (cond
-     ((and (fboundp 'nelisp-ec-buffer-p)
-           (nelisp-ec-buffer-p target)
-           (fboundp 'nelisp-ec-kill-buffer))
-      (nelisp-ec-kill-buffer target)
-      (when (and (null (current-buffer))
-                 (buffer-list))
-        (set-buffer (car (buffer-list))))
-      t)
-     (emacs-fileio--primitive-kill-buffer
-      (funcall emacs-fileio--primitive-kill-buffer target))
-     (t
-      (signal 'error '("kill-buffer is unavailable"))))))
+  ;; buffer.c: Fkill_buffer's spec reads an existing buffer.
+  (interactive "bKill buffer: ")
+  (let ((target (if (null buffer-or-name)
+                    (current-buffer)
+                  (emacs-fileio--buffer-object buffer-or-name))))
+    (if (null target)
+        (if emacs-fileio--primitive-kill-buffer
+            (funcall emacs-fileio--primitive-kill-buffer buffer-or-name)
+          (signal 'error '("kill-buffer is unavailable")))
+      (cond
+       ((or (and (fboundp 'nelisp-ec-buffer-p)
+                 (nelisp-ec-buffer-p target)
+                 (fboundp 'nelisp-ec-kill-buffer))
+            (and (fboundp 'nelisp--repr)
+                 (fboundp 'buffer-live-p)
+                 (buffer-live-p target)
+                 (fboundp 'nelisp-kill-buffer)))
+        (let* ((caller (current-buffer))
+               (raw-kill (if (and (fboundp 'nelisp-ec-buffer-p)
+                                  (nelisp-ec-buffer-p target))
+                             #'nelisp-ec-kill-buffer
+                           #'nelisp-kill-buffer))
+               (inhibit-hooks (and (boundp 'nelisp-buffer--inhibited-hooks)
+                                   (gethash target nelisp-buffer--inhibited-hooks)))
+               (result nil)
+               (killed nil))
+          (unwind-protect
+              (progn
+                (unless inhibit-hooks (set-buffer target))
+                (setq result
+                      (if (and (not inhibit-hooks)
+                               (not (run-hook-with-args-until-failure
+                                     'kill-buffer-query-functions)))
+                          nil
+                        (if (not (emacs-fileio--buffer-live-p target))
+                            t
+                          (unless inhibit-hooks
+                            (run-hooks 'kill-buffer-hook)
+                            ;; GNU runs the hook in the current buffer left by
+                            ;; query functions, then restores the caller.
+                            (when (emacs-fileio--buffer-live-p caller)
+                              (set-buffer caller)))
+                          (if (not (emacs-fileio--buffer-live-p target))
+                              t
+                            (let ((alternate
+                                   (and (eq (current-buffer) target)
+                                        (other-buffer target))))
+                              (if (eq alternate target)
+                                  nil
+                                (when alternate
+                                  (set-buffer alternate))
+                                (let ((children
+                                       (delq nil
+                                             (mapcar
+                                              (lambda (process)
+                                                (let ((type
+                                                       (process-type process)))
+                                                  (when
+                                                      (and
+                                                       (eq (process-buffer process)
+                                                           target)
+                                                       (or
+                                                        (and
+                                                         (eq type 'real)
+                                                         (memq (process-status process)
+                                                               '(run stop))
+                                                         (integerp
+                                                          (process-id process))
+                                                         (> (process-id process)
+                                                            0))
+                                                        (memq type
+                                                              '(network serial
+                                                                        pipe))))
+                                                    process)))
+                                              (process-list)))))
+                                  (dolist (process children)
+                                    (when (and
+                                           (emacs-fileio--buffer-live-p target)
+                                           (eq (process-buffer process) target))
+                                      (let ((type (process-type process)))
+                                        (cond
+                                         ((eq type 'real)
+                                          (when (and
+                                                 (memq (process-status process)
+                                                       '(run stop))
+                                                 (integerp
+                                                  (process-id process))
+                                                 (> (process-id process) 0))
+                                            (signal-process process 'HUP)))
+                                         ((memq type '(network serial pipe))
+                                          (delete-process process))))))
+                                  (if (not (emacs-fileio--buffer-live-p target))
+                                      t
+                                    (emacs-fileio--forget-buffer-state target)
+                                    (setq killed (funcall raw-kill target)))))))))))
+            ;; Do not let cleanup replace a query or hook error.
+            (condition-case nil
+                (if (emacs-fileio--buffer-live-p caller)
+                    (set-buffer caller)
+                  (unless (emacs-fileio--buffer-live-p (current-buffer))
+                    (let ((alternate (other-buffer target)))
+                      (when (emacs-fileio--buffer-live-p alternate)
+                        (set-buffer alternate)))))
+              (error nil))
+            (condition-case nil
+                (unless (emacs-fileio--buffer-live-p (current-buffer))
+                  (let ((alternate (other-buffer target)))
+                    (when (emacs-fileio--buffer-live-p alternate)
+                      (set-buffer alternate))))
+              (error nil)))
+          (when (and killed (not inhibit-hooks))
+            (run-hooks 'buffer-list-update-hook))
+          result))
+       (emacs-fileio--primitive-kill-buffer
+        (emacs-fileio--forget-buffer-state target)
+        (funcall emacs-fileio--primitive-kill-buffer target))
+       (t
+        (signal 'error '("kill-buffer is unavailable")))))))
 
 ;;;###autoload
 (defun kill-buffer-and-window ()
@@ -483,120 +606,11 @@ NEWNAME must be a nonempty string."
       (delete-window))
     result))
 
-;;;###autoload
-(defun list-buffers (&optional files-only)
-  "Create and select a `*Buffer List*' buffer.
-FILES-ONLY limits rows to buffers visiting files."
-  (interactive "P")
-  (let ((current (current-buffer))
-        (out "Buffer\tFile\n"))
-    (dolist (buffer (buffer-list))
-      (when (emacs-fileio--buffer-live-p buffer)
-        (let ((file (or (emacs-fileio-buffer-file-name buffer) ""))
-              (name (or (emacs-fileio--buffer-name buffer) "")))
-          (when (or (not files-only) (not (equal file "")))
-            (setq out
-                  (concat out
-                          (if (eq buffer current) "* " "  ")
-                          name
-                          "\t"
-                          file
-                          "\n"))))))
-    (let ((buffer (emacs-fileio--get-buffer-create "*Buffer List*")))
-      (with-current-buffer buffer
-        (erase-buffer)
-        (insert out)
-        (set-buffer-modified-p nil))
-      (switch-to-buffer buffer)
-      buffer)))
+;; `find-file', `save-buffer' and `write-file' and their C-x bindings come
+;; from GNU files.el (emacs-files-gnu.el).
 
-;;;###autoload
-(defun find-file-noselect (filename &optional nowarn rawfile wildcards)
-  "Return a buffer visiting FILENAME, without selecting it."
-  (ignore nowarn rawfile wildcards)
-  (let* ((abs (expand-file-name filename))
-         (existing (emacs-fileio--find-existing-buffer abs)))
-    (if existing
-        existing
-      (let ((buf (generate-new-buffer
-                  (emacs-fileio--prepare-buffer-name abs))))
-        (with-current-buffer buf
-          (when (file-exists-p abs)
-            (insert-file-contents abs))
-          (if (emacs-fileio-native-public-buffer-p (current-buffer))
-              (emacs-fileio-set-visited-file-name-direct abs)
-            (set-visited-file-name abs))
-          (emacs-fileio--remember-default-directory buf abs)
-          (emacs-fileio--remember-major-mode
-           buf
-           (emacs-fileio--resolve-major-mode abs))
-          (set-buffer-modified-p nil))
-        buf))))
-
-;;;###autoload
-(defun find-file (filename &optional wildcards)
-  "Visit FILENAME in the current window and return its buffer."
-  (interactive
-   (list (read-file-name "Find file: " default-directory nil nil)
-         nil))
-  (ignore wildcards)
-  (let ((buf (find-file-noselect filename)))
-    (emacs-fileio--apply-buffer-state buf)
-    buf))
-
-;;;###autoload
-(defun save-buffer (&optional arg)
-  "Write the current buffer to its visited file.
-When the buffer is unmodified, emit a message and do nothing."
-  (interactive "P")
-  (ignore arg)
-  (let* ((buffer (current-buffer))
-         (native-p (emacs-fileio-native-public-buffer-p buffer))
-         (filename (if native-p
-                       (emacs-fileio--direct-buffer-file-name buffer)
-                     (buffer-file-name))))
-    (cond
-     ((null filename)
-      (signal 'error '("save-buffer: buffer is not visiting a file")))
-     ((not (buffer-modified-p))
-      (message "(No changes need to be saved)")
-      nil)
-     (t
-      (if native-p
-          (progn
-            (emacs-fileio-save-buffer-direct :buffer (current-buffer))
-            nil)
-        (write-region (point-min) (point-max) filename nil nil)
-        (set-buffer-modified-p nil)
-        filename)))))
-
-;;;###autoload
-(defun write-file (filename &optional confirm)
-  "Write the current buffer to FILENAME and visit it."
-  (interactive
-   (list (read-file-name "Write file: "
-                         (or default-directory "/")
-                         nil nil
-                         (buffer-name))))
-  (ignore confirm)
-  (let ((abs (expand-file-name filename))
-        (buf (current-buffer)))
-    (set-visited-file-name abs)
-    (emacs-fileio--remember-default-directory buf abs)
-    (setq default-directory
-          (emacs-fileio--buffer-default-directory buf))
-    (emacs-fileio--activate-major-mode buf abs)
-    (set-buffer-modified-p t)
-    (save-buffer)
-    abs))
-
-(emacs-fileio--ensure-global-bindings)
-
-;; Stock `files.el' surface.  The only other copy in this tree lives in
-;; `src/package.el', which the bootstrap bundle does not carry, so the
-;; standalone image had no `locate-user-emacs-file' at all -- magit-git.el
-;; and transient.el both call it during load.  `user-emacs-directory' is
-;; already provided elsewhere in the bundle, so only the function is added.
+;; Bootstrap callers need `locate-user-emacs-file' before GNU files.el
+;; owns it.  The bootstrap has already bound `user-emacs-directory'.
 (unless (fboundp 'locate-user-emacs-file)
   (defun locate-user-emacs-file (new-name &optional old-name)
     "Return an absolute per-user Emacs-specific file name for NEW-NAME.

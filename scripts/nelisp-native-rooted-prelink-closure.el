@@ -30,6 +30,7 @@
           (require 'nelisp-x86-64-decode))))))
 
 (defconst nelisp-native-rooted-prelink-closure--missing (make-symbol "missing"))
+(defconst nelisp-native-rooted-prelink-closure--metadata-limit (* 8 1024 1024))
 
 (defconst nelisp-native-rooted-prelink-closure--hex-values
   (let ((v (make-vector 256 0)))
@@ -166,7 +167,7 @@ cost ~0.2 s per proof over the unit files)."
                        (funcall ref document "builder-sha256"))
           (error "Missing or changed builder source"))))
     (let* ((metadata-bytes (nelisp-native-rooted-prelink-closure--bounded-read
-                            metadata (* 4 1024 1024)))
+                            metadata nelisp-native-rooted-prelink-closure--metadata-limit))
            (data-bytes (nelisp-native-rooted-prelink-closure--bounded-read
                         data-owner (* 1024 1024))))
       (unless (and (equal (nelisp-native-rooted-prelink-closure--sha metadata-bytes)
@@ -180,7 +181,7 @@ cost ~0.2 s per proof over the unit files)."
             (total 0)
             (directory-real (nelisp-native-rooted-prelink-closure--resolve directory))
             (case-fold-search nil))
-        (unless (and (listp records) (<= 1 (length records) 128))
+        (unless (and (listp records) (<= 1 (length records) 256))
           (error "Active build unit count bound"))
         (dolist (record records)
           (let ((name (funcall ref record "name"))
@@ -197,9 +198,9 @@ cost ~0.2 s per proof over the unit files)."
                              directory-real)
                 (error "Active unit file escapes owner directory"))
               (let ((unit-bytes (nelisp-native-rooted-prelink-closure--bounded-read
-                                 path (* 32 1024 1024))))
+                                 path (* 64 1024 1024))))
                 (setq total (+ total (length unit-bytes)))
-                (when (> total (* 64 1024 1024))
+                (when (> total (* 128 1024 1024))
                   (error "Active unit aggregate input bound"))
                 (unless (equal (nelisp-native-rooted-prelink-closure--sha unit-bytes)
                                (funcall ref record "unit-sha256"))
@@ -245,11 +246,11 @@ UNIT-STATE is [RELOCATIONS VALUES BUCKETS] shared by the unit's owners."
          (owners (make-hash-table :test 'equal))
          (units (nelisp-native-rooted-prelink-closure--parse
                  (nelisp-native-rooted-prelink-closure--bounded-read
-                  metadata (* 4 1024 1024))))
+                  metadata nelisp-native-rooted-prelink-closure--metadata-limit)))
          (directory-real (nelisp-native-rooted-prelink-closure--resolve directory))
          (total-unit-bytes 0)
          (case-fold-search nil))
-    (unless (and (listp units) (<= (length units) 128))
+    (unless (and (listp units) (<= (length units) 256))
       (error "Unit metadata bound"))
     (dolist (unit units)
       (let ((relocations (funcall ref unit "relocations")))
@@ -281,10 +282,10 @@ UNIT-STATE is [RELOCATIONS VALUES BUCKETS] shared by the unit's owners."
             (error "Unit source escapes its owner directory"))
           (setq total-unit-bytes
                 (+ total-unit-bytes (nelisp-native-rooted-prelink-closure--size path)))
-          (when (> total-unit-bytes (* 64 1024 1024))
+          (when (> total-unit-bytes (* 128 1024 1024))
             (error "Aggregate unit source input bound"))
           (let ((raw (nelisp-native-rooted-prelink-closure--bounded-read
-                      path (* 32 1024 1024))))
+                      path (* 64 1024 1024))))
             (unless (equal (nelisp-native-rooted-prelink-closure--sha raw)
                            (funcall ref unit "unit-sha256"))
               (error "Unit source hash differs"))
@@ -372,22 +373,26 @@ EVALUATOR-BOUNDARY is nil or a list of boundary function names."
   (let* ((ref #'nelisp-native-rooted-prelink-closure--ref)
          (max-functions (or max-functions 128))
          (boundaries evaluator-boundary))
-    (unless (cl-every (lambda (b) (member b '("nl_apply_function" "nl_apply_function_w")))
+    (unless (cl-every (lambda (b)
+                        (or (member b '("nl_apply_function" "nl_apply_function_w"))
+                            (and (member b '("wf_bytecode_word_call" "wf_native_rooted_word_call" "bf_make_closure_argv"))
+                                 (= max-functions 416)
+                                 (member "nl_native_funcall_v2" roots))))
                       boundaries)
       (error "Unknown evaluator boundary"))
-    (unless (memql max-functions '(128 192 200 272 280 288 296 304 320 352 384))
+    (unless (memql max-functions '(128 192 200 272 280 288 296 304 320 352 384 416))
       (error "Unknown direct helper count policy"))
-    (when (and (memql max-functions '(200 272 280 288 296 304 320 352 384))
+    (when (and (memql max-functions '(200 272 280 288 296 304 320 352 384 416))
                (not (member "nl_native_frame_v2" roots)))
       (error "Frame closure bound requires the authenticated frame root"))
     (let ((owners (nelisp-native-rooted-prelink-closure--unit-owners metadata directory)))
-      (when (and (memql max-functions '(288 296 304 320 352 384))
+      (when (and (memql max-functions '(288 296 304 320 352 384 416))
                  (not (cl-every (lambda (n) (gethash n owners))
                                 '("nl_n4_mark_env" "nl_n4_record" "nl_n3_notify"))))
         (error "C-core F1 closure requires activation and watcher owners"))
       (let* ((units (nelisp-native-rooted-prelink-closure--parse
                      (nelisp-native-rooted-prelink-closure--bounded-read
-                      metadata (* 4 1024 1024))))
+                      metadata nelisp-native-rooted-prelink-closure--metadata-limit)))
              (data-bytes (nelisp-native-rooted-prelink-closure--bounded-read
                           data-owner (* 1024 1024)))
              (data (nelisp-native-rooted-prelink-closure--parse data-bytes))
@@ -428,7 +433,8 @@ EVALUATOR-BOUNDARY is nil or a list of boundary function names."
                 (let ((owner (gethash name owners)))
                   (unless owner (error "Missing direct function owner: %s" name))
                   (when (>= (hash-table-count seen) max-functions)
-                    (error "Direct helper count bound"))
+                    (error "Direct helper count bound: limit=%d seen=%d next=%s roots=%S"
+                           max-functions (hash-table-count seen) name roots))
                   (let* ((start (aref owner 1))
                          (end (aref owner 2))
                          (size (- end start)))
@@ -528,7 +534,7 @@ EVALUATOR-BOUNDARY is nil or a list of boundary function names."
                        (cons "metadata_sha256"
                              (nelisp-native-rooted-prelink-closure--sha
                               (nelisp-native-rooted-prelink-closure--bounded-read
-                               metadata (* 4 1024 1024))))
+                               metadata nelisp-native-rooted-prelink-closure--metadata-limit)))
                        (cons "generated_data_sha256"
                              (nelisp-native-rooted-prelink-closure--sha data-bytes))
                        (cons "runtime_memory" "pending")

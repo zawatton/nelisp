@@ -1,0 +1,1834 @@
+{
+  "base_commit": "dde45ee1922189936b45e4bb71f51e38a3ade95a",
+  "source_committed": false,
+  "source_files_sha256": {
+    "packages/emacs-lib-core/src/emacs-keymap.el": "68606df3ca17c88b74225b5a7b98fc6e3e1ed39f3b673462e53af31f717e273e",
+    "scripts/nelisp-standalone-profiler.el": "0bf07f7f995a51a1d9509e1544ea5addd2bccb286193a836dd779d8e1f70601e",
+    "scripts/nelisp-stdlib-prelude.el": "bead8b80a8b3d279c0c9e72149628fcee9587d2690deb705cac7787f71e27b60",
+    "test/nelisp-minor-map-cache-test.el": "831c6cf3058bf45d1fd372d957fa68b95c3d0e3941ce90cab18858ef44a1ca98",
+    "test/nelisp-profiler-context-test.py": "4402b9b8b911bbfc8afacd7f821ec7398dbbf48ff16df8b806e28d9a0cbadac9",
+    "test/nelisp-profiler-native-tier-test.py": "8b374c691e37e8fc44aecd07a7efc1ab10f6ef54c79345dc8d7c7f658168f370",
+    "test/nelisp-profiler-reference.el": "b01c4c20683510156bc06266714a64b887c35f5c76f81b202daa541a95e8ee9e",
+    "test/par-fx-special-defvar.el": "e8ea48bda75924ee16c50a02dcf7143657c50945cf56edbe5384cccbdd97ad90",
+    "test/par-fx-special-defvar.gnu": "3fd3338a09204e1436428eb5128ac3132c0c57a0e26ee1ccdeec1b95b3954e5f",
+    "test/par-minor-map-cache.el": "addb074e6c179bbc351d461761293f30a8abedc06d9c4df3e272f6408345d491",
+    "test/par-minor-map-cache.gnu": "2adaee0877229c9f15490de85314d7c8496ca1fae5293455888484ab3682dc7a",
+    "tools/ai/selfgate/ir-baseline.tsv": "b9535eeb0d81d72e837eabd823318cf92ae764510cae573321c59fa9136009af",
+    "tools/ai/selfgate/ir-rows.el": "49e110b944817b39305d5255c79412778fabd288682b8382153c7ba9b57dd15d",
+    "tools/dev/nelisp-profiler.py": "af432a1f7ba02b2d5e71c10534a9b44b3dabdda5c976cd0416241ea2e7437eea"
+  },
+  "artifacts_sha256": {
+    "target/nelisp": "9e2545cc549e747ea5f3f982b7ff6264f5d26812a06cccf81cf041995254d834",
+    "build/nemacs-runtime.dump": "9716e967a8f6f40bbf1f8f21bd10332854a40b1dbbd2e5ace9dd56db16c54073",
+    "build/nemacs-terminal-runtime.dump": "44f5ef8ea63e3476cba397ee52f72ef482adcf8c5bcdbd9ee2891b8f9e89fbd8"
+  },
+  "formal_build": {
+    "native_rows": 926,
+    "metadata_bytes": 1816503,
+    "metadata_ceiling": 2456797,
+    "metadata_fit": true,
+    "log": ".lane-tmp/formal-profiler-r5.log",
+    "ordinary_lisp_followup_bake": ".lane-tmp/bake-amortized-final.log",
+    "note": "The final keymap follow-up uses ordinary Lisp and existing FX registration; the native executable is unchanged. Runtime and terminal dumps were both rebaked."
+  },
+  "measurement": {
+    "cpu_initial_idle_selection": [
+      17,
+      26
+    ],
+    "cpu_final_wall_idle_pct": {
+      "17": 98.0,
+      "26": 98.0
+    },
+    "process_address_space_limit_gib": 8,
+    "gnu": "GNU Emacs 31.1, --batch -Q, private HOME and TMPDIR",
+    "control": "r150-control.json",
+    "fixtures": "Original slowcensus1 fixture sources and package copies, read only. Ir cohorts use the same exclusive fixture path outside both checkouts.",
+    "control_correction": "The executable must be an actual file inside the clean control checkout: a symlink to the binary-only r150pin causes the driver to select that source-less root and skip path relocation. The final control uses the original binary bytes copied into the clean r150 source tree. An external shared fixture root also avoids source-root-prefix/filename-length bias in load-history association scans. No cap was changed."
+  },
+  "wall_time": {
+    "method": "Per row: GNU, r150, candidate, r150, GNU; three samples each. Base column pools six bracketing samples. CPU17, original read-only census harness and fixtures.",
+    "rows": [
+      {
+        "row": "kbd",
+        "runs": {
+          "gnu-before": {
+            "ms": [
+              9.663820266723633,
+              9.5367431640625,
+              9.499549865722656
+            ],
+            "median_ms": 9.5367431640625
+          },
+          "base-before": {
+            "ms": [
+              191.1489963531494,
+              189.35203552246094,
+              190.19603729248047
+            ],
+            "median_ms": 190.19603729248047
+          },
+          "candidate": {
+            "ms": [
+              190.3691291809082,
+              181.98204040527344,
+              182.80720710754395
+            ],
+            "median_ms": 182.80720710754395
+          },
+          "base-after": {
+            "ms": [
+              190.71602821350098,
+              190.1419162750244,
+              189.8958683013916
+            ],
+            "median_ms": 190.1419162750244
+          },
+          "gnu-after": {
+            "ms": [
+              9.068965911865234,
+              9.150266647338867,
+              8.84103775024414
+            ],
+            "median_ms": 9.068965911865234
+          }
+        },
+        "base_ms": 190.16897678375244,
+        "candidate_ms": 182.80720710754395,
+        "gnu_before_ms": 9.5367431640625,
+        "gnu_after_ms": 9.068965911865234,
+        "nelisp_change_pct": -3.8711727857587475,
+        "nelisp_gnu_ratio_before": 19.9406625,
+        "nelisp_gnu_ratio_after": 20.157447815342554
+      },
+      {
+        "row": "obarray-empty",
+        "runs": {
+          "gnu-before": {
+            "ms": [
+              0.9982585906982422,
+              0.8816719055175781,
+              0.8714199066162109
+            ],
+            "median_ms": 0.8816719055175781
+          },
+          "base-before": {
+            "ms": [
+              18.96500587463379,
+              21.353960037231445,
+              18.625974655151367
+            ],
+            "median_ms": 18.96500587463379
+          },
+          "candidate": {
+            "ms": [
+              21.169185638427734,
+              20.650148391723633,
+              17.87090301513672
+            ],
+            "median_ms": 20.650148391723633
+          },
+          "base-after": {
+            "ms": [
+              20.004987716674805,
+              19.88506317138672,
+              17.177104949951172
+            ],
+            "median_ms": 19.88506317138672
+          },
+          "gnu-after": {
+            "ms": [
+              0.8833408355712891,
+              0.8530616760253906,
+              0.8540153503417969
+            ],
+            "median_ms": 0.8540153503417969
+          }
+        },
+        "base_ms": 19.425034523010254,
+        "candidate_ms": 20.650148391723633,
+        "gnu_before_ms": 0.8816719055175781,
+        "gnu_after_ms": 0.8540153503417969,
+        "nelisp_change_pct": 6.3068812941472485,
+        "nelisp_gnu_ratio_before": 22.032044348296377,
+        "nelisp_gnu_ratio_after": 24.18006700167504
+      },
+      {
+        "row": "orderless-empty",
+        "runs": {
+          "gnu-before": {
+            "ms": [
+              3.5469532012939453,
+              3.1766891479492188,
+              2.9761791229248047
+            ],
+            "median_ms": 3.1766891479492188
+          },
+          "base-before": {
+            "ms": [
+              73.72713088989258,
+              61.02490425109863,
+              58.51101875305176
+            ],
+            "median_ms": 61.02490425109863
+          },
+          "candidate": {
+            "ms": [
+              79.24699783325195,
+              57.093143463134766,
+              53.84111404418945
+            ],
+            "median_ms": 57.093143463134766
+          },
+          "base-after": {
+            "ms": [
+              71.91896438598633,
+              58.595895767211914,
+              56.314945220947266
+            ],
+            "median_ms": 58.595895767211914
+          },
+          "gnu-after": {
+            "ms": [
+              3.4275054931640625,
+              3.0171871185302734,
+              2.9511451721191406
+            ],
+            "median_ms": 3.0171871185302734
+          }
+        },
+        "base_ms": 59.81040000915527,
+        "candidate_ms": 57.093143463134766,
+        "gnu_before_ms": 3.1766891479492188,
+        "gnu_after_ms": 3.0171871185302734,
+        "nelisp_change_pct": -4.543117159565179,
+        "nelisp_gnu_ratio_before": 18.82790453317322,
+        "nelisp_gnu_ratio_after": 18.922639273014617
+      },
+      {
+        "row": "vertico-empty",
+        "runs": {
+          "gnu-before": {
+            "ms": [
+              3.633260726928711,
+              3.3006668090820312,
+              3.275632858276367
+            ],
+            "median_ms": 3.3006668090820312
+          },
+          "base-before": {
+            "ms": [
+              84.12694931030273,
+              69.71096992492676,
+              67.02303886413574
+            ],
+            "median_ms": 69.71096992492676
+          },
+          "candidate": {
+            "ms": [
+              85.22200584411621,
+              70.19805908203125,
+              67.49892234802246
+            ],
+            "median_ms": 70.19805908203125
+          },
+          "base-after": {
+            "ms": [
+              83.47892761230469,
+              69.68402862548828,
+              66.98393821716309
+            ],
+            "median_ms": 69.68402862548828
+          },
+          "gnu-after": {
+            "ms": [
+              3.7081241607666016,
+              3.2911300659179688,
+              3.2896995544433594
+            ],
+            "median_ms": 3.2911300659179688
+          }
+        },
+        "base_ms": 69.69749927520752,
+        "candidate_ms": 70.19805908203125,
+        "gnu_before_ms": 3.3006668090820312,
+        "gnu_after_ms": 3.2911300659179688,
+        "nelisp_change_pct": 0.7181890484294406,
+        "nelisp_gnu_ratio_before": 21.116187518058364,
+        "nelisp_gnu_ratio_after": 21.329469718922052
+      },
+      {
+        "row": "skk",
+        "runs": {
+          "gnu-before": {
+            "ms": [
+              0.36644935607910156,
+              0.038623809814453125,
+              0.0362396240234375
+            ],
+            "median_ms": 0.038623809814453125
+          },
+          "base-before": {
+            "ms": [
+              9.778022766113281,
+              0.9241104125976562,
+              0.9098052978515625
+            ],
+            "median_ms": 0.9241104125976562
+          },
+          "candidate": {
+            "ms": [
+              9.704828262329102,
+              0.8978843688964844,
+              0.9331703186035156
+            ],
+            "median_ms": 0.9331703186035156
+          },
+          "base-after": {
+            "ms": [
+              9.7808837890625,
+              0.9071826934814453,
+              0.9000301361083984
+            ],
+            "median_ms": 0.9071826934814453
+          },
+          "gnu-after": {
+            "ms": [
+              0.37026405334472656,
+              0.039577484130859375,
+              0.03647804260253906
+            ],
+            "median_ms": 0.039577484130859375
+          }
+        },
+        "base_ms": 0.9169578552246094,
+        "candidate_ms": 0.9331703186035156,
+        "gnu_before_ms": 0.038623809814453125,
+        "gnu_after_ms": 0.039577484130859375,
+        "nelisp_change_pct": 1.7680707228289183,
+        "nelisp_gnu_ratio_before": 23.74074074074074,
+        "nelisp_gnu_ratio_after": 23.57831325301205
+      },
+      {
+        "row": "boundp-fboundp",
+        "runs": {
+          "gnu-before": {
+            "ms": [
+              47.559499740600586,
+              46.13208770751953,
+              45.957326889038086
+            ],
+            "median_ms": 46.13208770751953
+          },
+          "base-before": {
+            "ms": [
+              50.637006759643555,
+              48.409223556518555,
+              48.692941665649414
+            ],
+            "median_ms": 48.692941665649414
+          },
+          "candidate": {
+            "ms": [
+              50.35901069641113,
+              47.94812202453613,
+              48.16412925720215
+            ],
+            "median_ms": 48.16412925720215
+          },
+          "base-after": {
+            "ms": [
+              50.804853439331055,
+              48.77805709838867,
+              48.72703552246094
+            ],
+            "median_ms": 48.77805709838867
+          },
+          "gnu-after": {
+            "ms": [
+              47.55902290344238,
+              46.01144790649414,
+              45.18628120422363
+            ],
+            "median_ms": 46.01144790649414
+          }
+        },
+        "base_ms": 48.752546310424805,
+        "candidate_ms": 48.16412925720215,
+        "gnu_before_ms": 46.13208770751953,
+        "gnu_after_ms": 46.01144790649414,
+        "nelisp_change_pct": -1.2069462987143176,
+        "nelisp_gnu_ratio_before": 1.056803382051971,
+        "nelisp_gnu_ratio_after": 1.0467857772066367
+      }
+    ]
+  },
+  "wall_time_limits": [
+    "Three candidate samples and six bracketing r150 samples per row; these are wall-clock observations, not the instruction gate.",
+    "The obarray wall median increased in this cohort while its Ir change was +0.01%; the wall increase was not independently isolated.",
+    "boundp-fboundp is 100000 bundles of four queries plus list allocation, not time per individual boundp."
+  ],
+  "ir_rows": [
+    {
+      "row": "mapc",
+      "r150_ir": 78183,
+      "candidate_ir": 78182,
+      "change_pct": -0.0
+    },
+    {
+      "row": "la",
+      "r150_ir": 49016,
+      "candidate_ir": 49021,
+      "change_pct": 0.01
+    },
+    {
+      "row": "vp",
+      "r150_ir": 1275,
+      "candidate_ir": 1275,
+      "change_pct": 0.0
+    },
+    {
+      "row": "hp",
+      "r150_ir": 1303,
+      "candidate_ir": 1303,
+      "change_pct": 0.0
+    },
+    {
+      "row": "sm",
+      "r150_ir": 10857,
+      "candidate_ir": 10858,
+      "change_pct": 0.01
+    },
+    {
+      "row": "dv",
+      "r150_ir": 7106,
+      "candidate_ir": 7106,
+      "change_pct": 0.0
+    },
+    {
+      "row": "fa",
+      "r150_ir": 124749,
+      "candidate_ir": 124751,
+      "change_pct": 0.0
+    },
+    {
+      "row": "sl",
+      "r150_ir": 1894,
+      "candidate_ir": 1894,
+      "change_pct": 0.0
+    },
+    {
+      "row": "pe",
+      "r150_ir": 332956,
+      "candidate_ir": 332996,
+      "change_pct": 0.01
+    },
+    {
+      "row": "native-fx",
+      "r150_ir": 3342,
+      "candidate_ir": 3342,
+      "change_pct": 0.0
+    },
+    {
+      "row": "df",
+      "r150_ir": 560309,
+      "candidate_ir": 560340,
+      "change_pct": 0.01
+    },
+    {
+      "row": "rd",
+      "r150_ir": 28123882863,
+      "candidate_ir": 28123879515,
+      "change_pct": -0.0
+    },
+    {
+      "row": "ri",
+      "r150_ir": 1509565731,
+      "candidate_ir": 1509570142,
+      "change_pct": 0.0
+    },
+    {
+      "row": "sf",
+      "r150_ir": 596795119,
+      "candidate_ir": 596799519,
+      "change_pct": 0.0
+    },
+    {
+      "row": "mc",
+      "r150_ir": 362151056,
+      "candidate_ir": 362151116,
+      "change_pct": 0.0
+    },
+    {
+      "row": "bs",
+      "r150_ir": 4664374,
+      "candidate_ir": 4656781,
+      "change_pct": -0.16
+    },
+    {
+      "row": "pp",
+      "r150_ir": 6656209,
+      "candidate_ir": 6656386,
+      "change_pct": 0.0
+    },
+    {
+      "row": "fs",
+      "r150_ir": 138134358,
+      "candidate_ir": 138132834,
+      "change_pct": -0.0
+    },
+    {
+      "row": "fl",
+      "r150_ir": 396458922,
+      "candidate_ir": 396348015,
+      "change_pct": -0.03
+    },
+    {
+      "row": "jp",
+      "r150_ir": 147583024,
+      "candidate_ir": 147580791,
+      "change_pct": -0.0
+    },
+    {
+      "row": "js",
+      "r150_ir": 81843308,
+      "candidate_ir": 81844082,
+      "change_pct": 0.0
+    },
+    {
+      "row": "sk",
+      "r150_ir": 656847600,
+      "candidate_ir": 656874372,
+      "change_pct": 0.0
+    },
+    {
+      "row": "cs",
+      "r150_ir": 13959,
+      "candidate_ir": 13959,
+      "change_pct": 0.0
+    },
+    {
+      "row": "fw",
+      "r150_ir": 26073,
+      "candidate_ir": 26069,
+      "change_pct": -0.02
+    },
+    {
+      "row": "bw",
+      "r150_ir": 26406,
+      "candidate_ir": 26407,
+      "change_pct": 0.0
+    },
+    {
+      "row": "cap",
+      "r150_ir": 486145,
+      "candidate_ir": 486134,
+      "change_pct": -0.0
+    },
+    {
+      "row": "wtb",
+      "r150_ir": 1174037,
+      "candidate_ir": 1174033,
+      "change_pct": -0.0
+    },
+    {
+      "row": "blv",
+      "r150_ir": 14208,
+      "candidate_ir": 14207,
+      "change_pct": -0.01
+    },
+    {
+      "row": "dfv",
+      "r150_ir": 12253,
+      "candidate_ir": 12253,
+      "change_pct": 0.0
+    },
+    {
+      "row": "wlp",
+      "r150_ir": 12017,
+      "candidate_ir": 12017,
+      "change_pct": 0.0
+    },
+    {
+      "row": "to",
+      "r150_ir": 7285,
+      "candidate_ir": 7285,
+      "change_pct": 0.0
+    },
+    {
+      "row": "spp",
+      "r150_ir": 11092,
+      "candidate_ir": 11092,
+      "change_pct": 0.0
+    },
+    {
+      "row": "cmps",
+      "r150_ir": 26528,
+      "candidate_ir": 26593,
+      "change_pct": 0.25
+    },
+    {
+      "row": "csv",
+      "r150_ir": 89760,
+      "candidate_ir": 89733,
+      "change_pct": -0.03
+    },
+    {
+      "row": "gcp",
+      "r150_ir": 29952,
+      "candidate_ir": 29952,
+      "change_pct": 0.0
+    },
+    {
+      "row": "cup",
+      "r150_ir": 32689,
+      "candidate_ir": 32689,
+      "change_pct": 0.0
+    },
+    {
+      "row": "ucj",
+      "r150_ir": 7639,
+      "candidate_ir": 7639,
+      "change_pct": 0.0
+    },
+    {
+      "row": "pbs",
+      "r150_ir": 391965,
+      "candidate_ir": 391962,
+      "change_pct": -0.0
+    },
+    {
+      "row": "pbb",
+      "r150_ir": 6333526,
+      "candidate_ir": 6332786,
+      "change_pct": -0.01
+    },
+    {
+      "row": "ac",
+      "r150_ir": 4360,
+      "candidate_ir": 4361,
+      "change_pct": 0.02
+    },
+    {
+      "row": "ap",
+      "r150_ir": 2052,
+      "candidate_ir": 2053,
+      "change_pct": 0.05
+    },
+    {
+      "row": "cb",
+      "r150_ir": 682,
+      "candidate_ir": 682,
+      "change_pct": 0.0
+    },
+    {
+      "row": "fx",
+      "r150_ir": 3795,
+      "candidate_ir": 3795,
+      "change_pct": 0.0
+    },
+    {
+      "row": "sps",
+      "r150_ir": 40243,
+      "candidate_ir": 40239,
+      "change_pct": -0.01
+    },
+    {
+      "row": "aca",
+      "r150_ir": 361605415,
+      "candidate_ir": 361457368,
+      "change_pct": -0.04
+    },
+    {
+      "row": "apr",
+      "r150_ir": 10054986,
+      "candidate_ir": 10055013,
+      "change_pct": 0.0
+    },
+    {
+      "row": "fne",
+      "r150_ir": 70920,
+      "candidate_ir": 70919,
+      "change_pct": -0.0
+    },
+    {
+      "row": "smf",
+      "r150_ir": 12248,
+      "candidate_ir": 12247,
+      "change_pct": -0.01
+    },
+    {
+      "row": "smg",
+      "r150_ir": 20061,
+      "candidate_ir": 20061,
+      "change_pct": 0.0
+    },
+    {
+      "row": "dcl",
+      "r150_ir": 1717131,
+      "candidate_ir": 1716935,
+      "change_pct": -0.01
+    },
+    {
+      "row": "dcl-eval",
+      "r150_ir": 2271501,
+      "candidate_ir": 2271428,
+      "change_pct": -0.0
+    },
+    {
+      "row": "dcl-elc",
+      "r150_ir": 87487286,
+      "candidate_ir": 87491672,
+      "change_pct": 0.01
+    },
+    {
+      "row": "tadd",
+      "r150_ir": 69444,
+      "candidate_ir": 69445,
+      "change_pct": 0.0
+    },
+    {
+      "row": "tsub",
+      "r150_ir": 67670,
+      "candidate_ir": 67674,
+      "change_pct": 0.01
+    },
+    {
+      "row": "cpt",
+      "r150_ir": 26065472,
+      "candidate_ir": 26065411,
+      "change_pct": -0.0
+    },
+    {
+      "row": "cpl",
+      "r150_ir": 18826359,
+      "candidate_ir": 18827037,
+      "change_pct": 0.0
+    },
+    {
+      "row": "cic",
+      "r150_ir": 8624951,
+      "candidate_ir": 8625320,
+      "change_pct": 0.0
+    },
+    {
+      "row": "cob",
+      "r150_ir": 46242382,
+      "candidate_ir": 46244765,
+      "change_pct": 0.01
+    },
+    {
+      "row": "rmj",
+      "r150_ir": 23730371,
+      "candidate_ir": 23741660,
+      "change_pct": 0.05
+    },
+    {
+      "row": "rmj4",
+      "r150_ir": 94859667,
+      "candidate_ir": 94855644,
+      "change_pct": -0.0
+    },
+    {
+      "row": "rcj",
+      "r150_ir": 1251332,
+      "candidate_ir": 1250146,
+      "change_pct": -0.09
+    },
+    {
+      "row": "pps",
+      "r150_ir": 16792486,
+      "candidate_ir": 16795786,
+      "change_pct": 0.02
+    },
+    {
+      "row": "ppc",
+      "r150_ir": 35565449,
+      "candidate_ir": 35565038,
+      "change_pct": -0.0
+    },
+    {
+      "row": "dvr",
+      "r150_ir": 18329,
+      "candidate_ir": 18330,
+      "change_pct": 0.01
+    },
+    {
+      "row": "dcn",
+      "r150_ir": 18424,
+      "candidate_ir": 18423,
+      "change_pct": -0.01
+    },
+    {
+      "row": "sfa",
+      "r150_ir": 146158,
+      "candidate_ir": 146152,
+      "change_pct": -0.0
+    },
+    {
+      "row": "fss",
+      "r150_ir": 401418,
+      "candidate_ir": 401420,
+      "change_pct": 0.0
+    },
+    {
+      "row": "fxw",
+      "r150_ir": 10401909,
+      "candidate_ir": 10402473,
+      "change_pct": 0.01
+    },
+    {
+      "row": "tbi",
+      "r150_ir": 14986938,
+      "candidate_ir": 14986798,
+      "change_pct": -0.0
+    },
+    {
+      "row": "fxi",
+      "r150_ir": 122756832,
+      "candidate_ir": 117775411,
+      "change_pct": -4.06
+    },
+    {
+      "row": "ad",
+      "r150_ir": 34049,
+      "candidate_ir": 34049,
+      "change_pct": 0.0
+    },
+    {
+      "row": "cdv",
+      "r150_ir": 117021,
+      "candidate_ir": 116997,
+      "change_pct": -0.02
+    },
+    {
+      "row": "cdf",
+      "r150_ir": 505395,
+      "candidate_ir": 505361,
+      "change_pct": -0.01
+    },
+    {
+      "row": "cdl",
+      "r150_ir": 98991355,
+      "candidate_ir": 98999166,
+      "change_pct": 0.01
+    },
+    {
+      "row": "trl",
+      "r150_ir": 240356636,
+      "candidate_ir": 240281099,
+      "change_pct": -0.03
+    },
+    {
+      "row": "rhk",
+      "r150_ir": 186720,
+      "candidate_ir": 186723,
+      "change_pct": 0.0
+    },
+    {
+      "row": "efd",
+      "r150_ir": 24894,
+      "candidate_ir": 24894,
+      "change_pct": 0.0
+    },
+    {
+      "row": "efh",
+      "r150_ir": 28974,
+      "candidate_ir": 28970,
+      "change_pct": -0.01
+    },
+    {
+      "row": "ftr",
+      "r150_ir": 111508,
+      "candidate_ir": 111425,
+      "change_pct": -0.07
+    },
+    {
+      "row": "dfr",
+      "r150_ir": 1002526,
+      "candidate_ir": 1002366,
+      "change_pct": -0.02
+    },
+    {
+      "row": "sle",
+      "r150_ir": 1120634,
+      "candidate_ir": 1120491,
+      "change_pct": -0.01
+    },
+    {
+      "row": "eld",
+      "r150_ir": 14451571,
+      "candidate_ir": 14450001,
+      "change_pct": -0.01
+    },
+    {
+      "row": "cdr",
+      "r150_ir": 109035,
+      "candidate_ir": 109039,
+      "change_pct": 0.0
+    },
+    {
+      "row": "md5l",
+      "r150_ir": 42580387,
+      "candidate_ir": 42582739,
+      "change_pct": 0.01
+    },
+    {
+      "row": "maw",
+      "r150_ir": 45558359,
+      "candidate_ir": 45571602,
+      "change_pct": 0.03
+    },
+    {
+      "row": "cmdp",
+      "r150_ir": 10531187,
+      "candidate_ir": 10530934,
+      "change_pct": -0.0
+    },
+    {
+      "row": "fsx",
+      "r150_ir": 394401199,
+      "candidate_ir": 394397812,
+      "change_pct": -0.0
+    },
+    {
+      "row": "mle",
+      "r150_ir": 7412057,
+      "candidate_ir": 7412510,
+      "change_pct": 0.01
+    },
+    {
+      "row": "ld400",
+      "r150_ir": 23283711,
+      "candidate_ir": 23286355,
+      "change_pct": 0.01
+    },
+    {
+      "row": "ld1",
+      "r150_ir": 779011,
+      "candidate_ir": 777283,
+      "change_pct": -0.22
+    },
+    {
+      "row": "rqtr",
+      "r150_ir": 1423500785,
+      "candidate_ir": 1423169300,
+      "change_pct": -0.02
+    },
+    {
+      "row": "ldsw",
+      "r150_ir": 915564,
+      "candidate_ir": 914005,
+      "change_pct": -0.17
+    },
+    {
+      "row": "ldn1",
+      "r150_ir": 3308370843,
+      "candidate_ir": 3299414679,
+      "change_pct": -0.27
+    },
+    {
+      "row": "ncfib",
+      "r150_ir": 165822263,
+      "candidate_ir": 165834503,
+      "change_pct": 0.01
+    },
+    {
+      "row": "nclst",
+      "r150_ir": 2711884,
+      "candidate_ir": 2711863,
+      "change_pct": -0.0
+    },
+    {
+      "row": "gcf",
+      "r150_ir": 396372162,
+      "candidate_ir": 396448213,
+      "change_pct": 0.02
+    },
+    {
+      "row": "gct",
+      "r150_ir": 105596687,
+      "candidate_ir": 105613797,
+      "change_pct": 0.02
+    },
+    {
+      "row": "sbr",
+      "r150_ir": 3565128,
+      "candidate_ir": 3565136,
+      "change_pct": 0.0
+    },
+    {
+      "row": "nas",
+      "r150_ir": 148497,
+      "candidate_ir": 148496,
+      "change_pct": -0.0
+    },
+    {
+      "row": "prl",
+      "r150_ir": 132829575,
+      "candidate_ir": 132823420,
+      "change_pct": -0.0
+    },
+    {
+      "row": "maw2",
+      "r150_ir": 45559450,
+      "candidate_ir": 45572735,
+      "change_pct": 0.03
+    },
+    {
+      "row": "cmw",
+      "r150_ir": 209315182,
+      "candidate_ir": 209364909,
+      "change_pct": 0.02
+    },
+    {
+      "row": "acw",
+      "r150_ir": 48825506,
+      "candidate_ir": 48830040,
+      "change_pct": 0.01
+    },
+    {
+      "row": "acf",
+      "r150_ir": 8505921,
+      "candidate_ir": 8508102,
+      "change_pct": 0.03
+    },
+    {
+      "row": "rxb",
+      "r150_ir": 8529,
+      "candidate_ir": 8529,
+      "change_pct": 0.0
+    },
+    {
+      "row": "rxc",
+      "r150_ir": 136273,
+      "candidate_ir": 136212,
+      "change_pct": -0.04
+    },
+    {
+      "row": "rxf",
+      "r150_ir": 38648,
+      "candidate_ir": 38648,
+      "change_pct": 0.0
+    },
+    {
+      "row": "rxk",
+      "r150_ir": 10752,
+      "candidate_ir": 10752,
+      "change_pct": 0.0
+    },
+    {
+      "row": "rxe",
+      "r150_ir": 9464,
+      "candidate_ir": 9464,
+      "change_pct": 0.0
+    },
+    {
+      "row": "rxl",
+      "r150_ir": 22644,
+      "candidate_ir": 22645,
+      "change_pct": 0.0
+    },
+    {
+      "row": "rxm",
+      "r150_ir": 1059825,
+      "candidate_ir": 1059710,
+      "change_pct": -0.01
+    },
+    {
+      "row": "rxd",
+      "r150_ir": 10520483,
+      "candidate_ir": 10520331,
+      "change_pct": -0.0
+    },
+    {
+      "row": "rsr",
+      "r150_ir": 104235334,
+      "candidate_ir": 104230903,
+      "change_pct": -0.0
+    },
+    {
+      "row": "rcjs",
+      "r150_ir": 57253,
+      "candidate_ir": 57251,
+      "change_pct": -0.0
+    },
+    {
+      "row": "smd",
+      "r150_ir": 17089,
+      "candidate_ir": 17093,
+      "change_pct": 0.02
+    },
+    {
+      "row": "gmd",
+      "r150_ir": 20584,
+      "candidate_ir": 20587,
+      "change_pct": 0.01
+    },
+    {
+      "row": "rfc",
+      "r150_ir": 1451668,
+      "candidate_ir": 1451609,
+      "change_pct": -0.0
+    },
+    {
+      "row": "rcjb",
+      "r150_ir": 6108366,
+      "candidate_ir": 6108047,
+      "change_pct": -0.01
+    },
+    {
+      "row": "eth",
+      "r150_ir": 43234,
+      "candidate_ir": 43234,
+      "change_pct": 0.0
+    },
+    {
+      "row": "etn",
+      "r150_ir": 203553,
+      "candidate_ir": 203551,
+      "change_pct": -0.0
+    },
+    {
+      "row": "fth",
+      "r150_ir": 212840,
+      "candidate_ir": 212853,
+      "change_pct": 0.01
+    },
+    {
+      "row": "fta",
+      "r150_ir": 124836,
+      "candidate_ir": 124831,
+      "change_pct": -0.0
+    },
+    {
+      "row": "lfj",
+      "r150_ir": 155410150,
+      "candidate_ir": 155407147,
+      "change_pct": -0.0
+    },
+    {
+      "row": "lfs",
+      "r150_ir": 1209082,
+      "candidate_ir": 1209026,
+      "change_pct": -0.0
+    },
+    {
+      "row": "nccc",
+      "r150_ir": 315873,
+      "candidate_ir": 315885,
+      "change_pct": 0.0
+    },
+    {
+      "row": "ram",
+      "r150_ir": 515057247,
+      "candidate_ir": 515030969,
+      "change_pct": -0.01
+    },
+    {
+      "row": "rjp",
+      "r150_ir": 26626072,
+      "candidate_ir": 26617414,
+      "change_pct": -0.03
+    },
+    {
+      "row": "acp",
+      "r150_ir": 132381740,
+      "candidate_ir": 132394104,
+      "change_pct": 0.01
+    },
+    {
+      "row": "gcl",
+      "r150_ir": 363991915,
+      "candidate_ir": 363832130,
+      "change_pct": -0.04
+    },
+    {
+      "row": "acpr",
+      "r150_ir": 17244252,
+      "candidate_ir": 17248338,
+      "change_pct": 0.02
+    },
+    {
+      "row": "rcjl",
+      "r150_ir": 176450674,
+      "candidate_ir": 176446971,
+      "change_pct": -0.0
+    },
+    {
+      "row": "tpf",
+      "r150_ir": 165361107,
+      "candidate_ir": 165241760,
+      "change_pct": -0.07
+    },
+    {
+      "row": "drd",
+      "r150_ir": 325415351,
+      "candidate_ir": 325357582,
+      "change_pct": -0.02
+    },
+    {
+      "row": "tpo",
+      "r150_ir": 404971670,
+      "candidate_ir": 405033473,
+      "change_pct": 0.02
+    },
+    {
+      "row": "cts",
+      "r150_ir": 38916,
+      "candidate_ir": 38917,
+      "change_pct": 0.0
+    },
+    {
+      "row": "kbm",
+      "r150_ir": 292554105,
+      "candidate_ir": 266089584,
+      "change_pct": -9.05
+    },
+    {
+      "row": "oxh",
+      "r150_ir": 3794106962,
+      "candidate_ir": 3788860685,
+      "change_pct": -0.14
+    },
+    {
+      "row": "oag",
+      "r150_ir": 327864589,
+      "candidate_ir": 327728245,
+      "change_pct": -0.04
+    },
+    {
+      "row": "bcm",
+      "r150_ir": 3192758,
+      "candidate_ir": 3192427,
+      "change_pct": -0.01
+    },
+    {
+      "row": "blr",
+      "r150_ir": 496,
+      "candidate_ir": 496,
+      "change_pct": 0.0
+    },
+    {
+      "row": "blr150",
+      "r150_ir": 496,
+      "candidate_ir": 496,
+      "change_pct": 0.0
+    },
+    {
+      "row": "blw",
+      "r150_ir": 629,
+      "candidate_ir": 630,
+      "change_pct": 0.16
+    },
+    {
+      "row": "ncml",
+      "r150_ir": 15800295,
+      "candidate_ir": 15800303,
+      "change_pct": 0.0
+    },
+    {
+      "row": "stpr",
+      "r150_ir": 9328,
+      "candidate_ir": 9329,
+      "change_pct": 0.01
+    },
+    {
+      "row": "stpa",
+      "r150_ir": 53406,
+      "candidate_ir": 53405,
+      "change_pct": -0.0
+    },
+    {
+      "row": "md",
+      "r150_ir": 6346,
+      "candidate_ir": 6343,
+      "change_pct": -0.05
+    },
+    {
+      "row": "ctw",
+      "r150_ir": 2732,
+      "candidate_ir": 2732,
+      "change_pct": 0.0
+    },
+    {
+      "row": "oep",
+      "r150_ir": 526202539,
+      "candidate_ir": 526113075,
+      "change_pct": -0.02
+    },
+    {
+      "row": "mle-enc",
+      "r150_ir": 7086,
+      "candidate_ir": 7086,
+      "change_pct": 0.0
+    },
+    {
+      "row": "prw",
+      "r150_ir": 17066953,
+      "candidate_ir": 17060842,
+      "change_pct": -0.04
+    },
+    {
+      "row": "bcom",
+      "r150_ir": 323435,
+      "candidate_ir": 323339,
+      "change_pct": -0.03
+    },
+    {
+      "row": "ogc",
+      "r150_ir": 904886311,
+      "candidate_ir": 904885752,
+      "change_pct": -0.0
+    },
+    {
+      "row": "ofv",
+      "r150_ir": 426836792,
+      "candidate_ir": 426840936,
+      "change_pct": 0.0
+    },
+    {
+      "row": "crgn",
+      "r150_ir": 109533811,
+      "candidate_ir": 109522672,
+      "change_pct": -0.01
+    },
+    {
+      "row": "kbmi",
+      "r150_ir": 686777053,
+      "candidate_ir": 640665316,
+      "change_pct": -6.71
+    },
+    {
+      "row": "mle-dec",
+      "r150_ir": 32264,
+      "candidate_ir": 32254,
+      "change_pct": -0.03
+    },
+    {
+      "row": "fps",
+      "r150_ir": 82273142,
+      "candidate_ir": 82274200,
+      "change_pct": 0.0
+    },
+    {
+      "row": "pp20",
+      "r150_ir": 1066934483,
+      "candidate_ir": 1066927918,
+      "change_pct": -0.0
+    },
+    {
+      "row": "jpl",
+      "r150_ir": 634630751,
+      "candidate_ir": 634504535,
+      "change_pct": -0.02
+    },
+    {
+      "row": "jpt",
+      "r150_ir": 4714468,
+      "candidate_ir": 4716313,
+      "change_pct": 0.04
+    },
+    {
+      "row": "ucl",
+      "r150_ir": 1702918987,
+      "candidate_ir": 1702783396,
+      "change_pct": -0.01
+    },
+    {
+      "row": "skn",
+      "r150_ir": 163600069,
+      "candidate_ir": 163128585,
+      "change_pct": -0.29
+    },
+    {
+      "row": "vcd",
+      "r150_ir": 264459328,
+      "candidate_ir": 264444446,
+      "change_pct": -0.01
+    },
+    {
+      "row": "fcp",
+      "r150_ir": 217552702,
+      "candidate_ir": 217553998,
+      "change_pct": 0.0
+    },
+    {
+      "row": "dired-500",
+      "r150_ir": 131425533,
+      "candidate_ir": 131374273,
+      "change_pct": -0.04
+    },
+    {
+      "row": "describe-variable",
+      "r150_ir": 85480212,
+      "candidate_ir": 85498494,
+      "change_pct": 0.02
+    },
+    {
+      "row": "skjs",
+      "r150_ir": 187928118,
+      "candidate_ir": 187933085,
+      "change_pct": 0.0
+    },
+    {
+      "row": "r4r",
+      "r150_ir": 13231773,
+      "candidate_ir": 13234675,
+      "change_pct": 0.02
+    },
+    {
+      "row": "orgjp",
+      "r150_ir": 41639667,
+      "candidate_ir": 41637350,
+      "change_pct": -0.01
+    },
+    {
+      "row": "orgen",
+      "r150_ir": 24390079,
+      "candidate_ir": 24387420,
+      "change_pct": -0.01
+    },
+    {
+      "row": "org-ascii-300",
+      "r150_ir": 4891274781,
+      "candidate_ir": 4890367659,
+      "change_pct": -0.02
+    },
+    {
+      "row": "buffer-substring-ascii",
+      "r150_ir": 3029,
+      "candidate_ir": 3029,
+      "change_pct": 0.0
+    },
+    {
+      "row": "plist-member",
+      "r150_ir": 6677,
+      "candidate_ir": 6677,
+      "change_pct": 0.0
+    },
+    {
+      "row": "property-read",
+      "r150_ir": 27372,
+      "candidate_ir": 27372,
+      "change_pct": 0.0
+    },
+    {
+      "row": "syntax-class",
+      "r150_ir": 30068,
+      "candidate_ir": 30068,
+      "change_pct": 0.0
+    },
+    {
+      "row": "line-motion",
+      "r150_ir": 36173,
+      "candidate_ir": 36173,
+      "change_pct": 0.0
+    },
+    {
+      "row": "jlt",
+      "r150_ir": 4996632,
+      "candidate_ir": 4996120,
+      "change_pct": -0.01
+    },
+    {
+      "row": "jlo",
+      "r150_ir": 625034863,
+      "candidate_ir": 625048562,
+      "change_pct": 0.0
+    },
+    {
+      "row": "indreg",
+      "r150_ir": 2063967088,
+      "candidate_ir": 2063998890,
+      "change_pct": 0.0
+    },
+    {
+      "row": "indreg2x",
+      "r150_ir": 3494828428,
+      "candidate_ir": 3494878083,
+      "change_pct": 0.0
+    },
+    {
+      "row": "dired-first-change-500",
+      "r150_ir": 129571947,
+      "candidate_ir": 129515456,
+      "change_pct": -0.04
+    },
+    {
+      "row": "evalx-small",
+      "r150_ir": 13913,
+      "candidate_ir": 13913,
+      "change_pct": 0.0
+    },
+    {
+      "row": "evalx-macro",
+      "r150_ir": 378782,
+      "candidate_ir": 378824,
+      "change_pct": 0.01
+    },
+    {
+      "row": "evalx-expand",
+      "r150_ir": 907300,
+      "candidate_ir": 907328,
+      "change_pct": 0.0
+    },
+    {
+      "row": "bcf",
+      "r150_ir": 2335769067,
+      "candidate_ir": 2334994768,
+      "change_pct": -0.03
+    },
+    {
+      "row": "mark1-ins",
+      "r150_ir": 37970,
+      "candidate_ir": 37967,
+      "change_pct": -0.01
+    },
+    {
+      "row": "mark1-del",
+      "r150_ir": 35500,
+      "candidate_ir": 35499,
+      "change_pct": -0.0
+    },
+    {
+      "row": "mark1-gc",
+      "r150_ir": 9071,
+      "candidate_ir": 9051,
+      "change_pct": -0.22
+    },
+    {
+      "row": "eh",
+      "r150_ir": 8660,
+      "candidate_ir": 8660,
+      "change_pct": 0.0
+    },
+    {
+      "row": "gelc",
+      "r150_ir": 140535062,
+      "candidate_ir": 140193969,
+      "change_pct": -0.24
+    },
+    {
+      "row": "org300",
+      "r150_ir": 2745299859,
+      "candidate_ir": 2745086010,
+      "change_pct": -0.01
+    },
+    {
+      "row": "prim1-column",
+      "r150_ir": 43115,
+      "candidate_ir": 43115,
+      "change_pct": 0.0
+    },
+    {
+      "row": "prim1-decode",
+      "r150_ir": 79533,
+      "candidate_ir": 79535,
+      "change_pct": 0.0
+    },
+    {
+      "row": "prim1-eol",
+      "r150_ir": 22003,
+      "candidate_ir": 22005,
+      "change_pct": 0.01
+    },
+    {
+      "row": "prim1-gp",
+      "r150_ir": 22474,
+      "candidate_ir": 22474,
+      "change_pct": 0.0
+    },
+    {
+      "row": "prim1-marker",
+      "r150_ir": 23649,
+      "candidate_ir": 23649,
+      "change_pct": 0.0
+    },
+    {
+      "row": "prim1-regexp-miss",
+      "r150_ir": 454111,
+      "candidate_ir": 454064,
+      "change_pct": -0.01
+    },
+    {
+      "row": "prim1-regexp-quote",
+      "r150_ir": 33777,
+      "candidate_ir": 33773,
+      "change_pct": -0.01
+    },
+    {
+      "row": "prim1-silent",
+      "r150_ir": 161854,
+      "candidate_ir": 161855,
+      "change_pct": 0.0
+    },
+    {
+      "row": "prim1-skip",
+      "r150_ir": 51683,
+      "candidate_ir": 51681,
+      "change_pct": -0.0
+    },
+    {
+      "row": "prim1-substring",
+      "r150_ir": 18805,
+      "candidate_ir": 18804,
+      "change_pct": -0.01
+    },
+    {
+      "row": "prim1-syntax",
+      "r150_ir": 21532,
+      "candidate_ir": 21530,
+      "change_pct": -0.01
+    },
+    {
+      "row": "prim1-word",
+      "r150_ir": 102122,
+      "candidate_ir": 102121,
+      "change_pct": -0.0
+    },
+    {
+      "row": "rxcj",
+      "r150_ir": 43094,
+      "candidate_ir": 43094,
+      "change_pct": 0.0
+    },
+    {
+      "row": "rxla",
+      "r150_ir": 17794,
+      "candidate_ir": 17795,
+      "change_pct": 0.01
+    },
+    {
+      "row": "rxsb",
+      "r150_ir": 19303263,
+      "candidate_ir": 19302929,
+      "change_pct": -0.0
+    },
+    {
+      "row": "rxpy",
+      "r150_ir": 269636908,
+      "candidate_ir": 269639717,
+      "change_pct": 0.0
+    },
+    {
+      "row": "bci",
+      "r150_ir": 9035,
+      "candidate_ir": 9033,
+      "change_pct": -0.02
+    },
+    {
+      "row": "bclep",
+      "r150_ir": 4978,
+      "candidate_ir": 4982,
+      "change_pct": 0.08
+    },
+    {
+      "row": "bcgtp",
+      "r150_ir": 3250,
+      "candidate_ir": 3251,
+      "change_pct": 0.03
+    },
+    {
+      "row": "orgcy",
+      "r150_ir": 892774571,
+      "candidate_ir": 892784217,
+      "change_pct": 0.0
+    },
+    {
+      "row": "orgel",
+      "r150_ir": 1939702576,
+      "candidate_ir": 1939854708,
+      "change_pct": 0.01
+    },
+    {
+      "row": "orgag",
+      "r150_ir": 16264715806,
+      "candidate_ir": 16263736296,
+      "change_pct": -0.01
+    },
+    {
+      "row": "lookup-status",
+      "r150_ir": 3887,
+      "candidate_ir": 3892,
+      "change_pct": 0.13
+    },
+    {
+      "row": "pf-insert",
+      "r150_ir": 8919,
+      "candidate_ir": 8928,
+      "change_pct": 0.1
+    },
+    {
+      "row": "pf-delete",
+      "r150_ir": 20799,
+      "candidate_ir": 20838,
+      "change_pct": 0.19
+    },
+    {
+      "row": "pf-eol",
+      "r150_ir": 4964,
+      "candidate_ir": 4965,
+      "change_pct": 0.02
+    },
+    {
+      "row": "pf-markers",
+      "r150_ir": 37976,
+      "candidate_ir": 37978,
+      "change_pct": 0.01
+    },
+    {
+      "row": "unc3k",
+      "r150_ir": 10769129057,
+      "candidate_ir": 10768952732,
+      "change_pct": -0.0
+    },
+    {
+      "row": "ind3k",
+      "r150_ir": 21684910543,
+      "candidate_ir": 21685172101,
+      "change_pct": 0.0
+    },
+    {
+      "row": "rxfe",
+      "r150_ir": 773135813,
+      "candidate_ir": 772997154,
+      "change_pct": -0.02
+    },
+    {
+      "row": "rxfo",
+      "r150_ir": 4494025729,
+      "candidate_ir": 4482291648,
+      "change_pct": -0.26
+    },
+    {
+      "row": "bls",
+      "r150_ir": 262621078,
+      "candidate_ir": 262679837,
+      "change_pct": 0.02
+    },
+    {
+      "row": "ekbd",
+      "r150_ir": 686567866,
+      "candidate_ir": 640462521,
+      "change_pct": -6.72
+    },
+    {
+      "row": "eob",
+      "r150_ir": 48215493,
+      "candidate_ir": 48219638,
+      "change_pct": 0.01
+    },
+    {
+      "row": "ebp",
+      "r150_ir": 5145,
+      "candidate_ir": 5144,
+      "change_pct": -0.02
+    },
+    {
+      "row": "edcl",
+      "r150_ir": 20168,
+      "candidate_ir": 3364,
+      "change_pct": -83.32
+    }
+  ],
+  "checks": {
+    "selfgate_status": "FAIL",
+    "selfgate_failures": [
+      "Uncommitted source; shared Git index.lock is read only."
+    ],
+    "all_227_ir_rows_within_0_3_pct": true,
+    "target_rows_improved": [
+      "ekbd",
+      "edcl"
+    ],
+    "tier_summary": "GATE-COUNT checked=21148 findings=0 promotions=2 allowed=0",
+    "tier_promotions": [
+      "rx--normalize-char-pattern: tree -> fx",
+      "emacs-keymap--collect-minor-mode-maps: missing -> fx"
+    ],
+    "tier_authoritative_comparator": ".lane-tmp/tier-authoritative-final.log; read-only shared comparator, using complete live maps collected on CPU17 (no new live collection).",
+    "parity": {
+      "rows": 505,
+      "matched": 502,
+      "known_failures": [
+        "par-nested-env",
+        "par-nested-env2",
+        "par-startup"
+      ],
+      "new_or_changed_parity_cases": [
+        "par-fx-special-defvar: matched",
+        "par-minor-map-cache: 24 observations matched; native hot path exercised with reuse budget 2"
+      ]
+    },
+    "cache_ert_tests": {
+      "passed": 8,
+      "evidence": [
+        ".lane-tmp/cache-amortized-test.log",
+        ".lane-tmp/cache-budget-test.log"
+      ]
+    },
+    "profiler_reference_differential": "Passed on final binary/dump; original r150 has 4 failing assertions. Includes native direct/symbol/object/alias calls, named Lisp primitives, special forms and preservation of preselected engine metadata.",
+    "gnu_new_goldens": "Both new parity goldens reproduced with private HOME/TMPDIR; keymap golden was rechecked after the reuse-policy test binding.",
+    "live_lisp_reload": "Compiler before/after in the same bare REPL retained a sentinel special value of 73; keymap final source reload retained FX admission and matched the 24-observation GNU golden. The standard artifact REPL API failed with existing void-variable old; the bare REPL fallback was used.",
+    "bare_boot": "bare-cl-subseq, bare-compile-nelc, bare-compile-neln passed",
+    "size_ratchet": "passed, payload 11666683 vs historical ratchet 12142181",
+    "unsafe_inventory": "passed, 4 <= 4",
+    "mutation_static": {
+      "rows_checked": 10,
+      "live_rows": [],
+      "preexisting_zero_match_rows": [
+        671,
+        772
+      ],
+      "note": "Prelude mutation targets are unchanged since static validation. Row 198 changes three sites on both r150 and this source; row 903 has two edit clauses. No matched site is within 20 lines of the final diff, so no live mutation run."
+    },
+    "context_renderer_test": "Passed; previously omitted small anonymous caller edge becomes visible; measured self totals and TSV accounting stay intact.",
+    "largest_non_target_ir_increase": {
+      "row": "cmps",
+      "r150_ir": 26528,
+      "candidate_ir": 26593,
+      "change_pct": 0.25
+    }
+  },
+  "changes": {
+    "compiler": "A bare defvar of an already globally special symbol emits the existing :const opcode inside the existing special-form branch. Unknown local declarations and initialized defvar forms retain the interpreter. This enables FX registration of source Vertico filter closures after dlet expansion.",
+    "boundp_fboundp": "No active Lisp wrapper was found on seeded r150 after loading the census SKK/Vertico sources. Both fallback definition candidates are guarded off; native alias/makunbound semantics are retained.",
+    "keymap": "Small FX dispatcher uses the reference lookup for cold per-alist/per-buffer calls; at 128 uses it admits the cached resolver. Canonical-variable watchers plus function and alias/declaration epochs invalidate results; local variables and unwatchable inputs conservatively use the reference. Returned map lists are copied, while keymap contents remain live. Source reload clears private cache layouts.",
+    "profiler": "Only enabled profiling resolves callable metadata, names reader/native and named Lisp-primitive activations and corrects native Subr tier attribution. Offline output lists every anonymous caller context; inclusive edges remain overlapping and are never reassigned as self time."
+  },
+  "native_words": {
+    "new": [],
+    "changed": [
+      {
+        "word": "nl_prof_enter",
+        "justification": "Existing evaluator/profiler bookkeeping (minimal native clause 2), no new Lisp builtin or reader dispatch arm.",
+        "shared_helpers": [
+          "bf_commandp_resolve_w",
+          "nl_cl_unwrap",
+          "nl_k23_name",
+          "nl_eic_builtin_name",
+          "nelisp-cc-env-lookup-function--legacy-form"
+        ],
+        "reference": "test/nelisp-profiler-reference.el",
+        "differential_test": "test/nelisp-profiler-native-tier-test.py",
+        "reuse_note": "The profiler shares the existing bounded callable resolver and public function-cell/Subr representation conversion, with no private layout copy or new scratch offsets."
+      }
+    ]
+  },
+  "coordination": {
+    "compl1": "The generic known-special defvar fold also covers the Vertico filter dlet refusal. Completion paths and commandp implementations were not edited.",
+    "skk1": "The census source-loaded SKK search closures capture nil and remain outside lexical FX admission. Package-bytecode staging remains the SKK lane responsibility."
+  },
+  "limits": [
+    "The complete 31-row census was not rerun. Ranked tree-charge data use the supplied census with live r150 provider/admission probes; unresolved non-target call-site guards are marked explicitly.",
+    "Fully frameless inlined leaves retain their parent activation self time. Genuine anonymous closures use caller context; no fictitious exact self split is reported.",
+    "The receipt is genuine FAIL for source provenance. The seven-commit plan is the user-authorized fallback; regenerate the receipt after committing the source before intake."
+  ],
+  "data_artifacts_sha256": {
+    "bench/evalcost1/r150-control.json": "f4237ad35c3c523108524936c632a95442fd68eef7f9662c5fe1d8f3258ba8da",
+    "bench/evalcost1/tree-before.json": "3ebc9a62bbb41173e2a6071b8c1dad62fab1217135112110d9b737cb79f248bc",
+    "bench/evalcost1/tree-before.tsv": "a6e81e56fe12825ee2277965454fb87d7eff497d20ad28b1275a01fe10d27914",
+    "bench/evalcost1/commit-plan.json": "3da990f0058a8d282213b91ef3ec2ac170c2febf2484e9ab17bfa746a47701b7"
+  }
+}

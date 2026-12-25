@@ -27,7 +27,7 @@
     (fxc-lam-quoted 1018 1 (nelisp--fx-lambda cons) (:fn (:call 14 3 (:const 3) (:const 5) (:call 11 2 (:const 7) (:slot 0)))) (1 1 -1))
     (fxc-lam-map 1019 2 (mapcar nelisp--fx-lambda cons) (:fn (:call 19 2 (:call 14 3 (:const 3) (:const 5) (:call 11 2 (:const 7) (:slot 1))) (:slot 0))) (2 2 -1))
     (fxc-lam-loop 1020 4 (* cons nelisp--fx-lambda cons mapcar) (:fn (:let ((:store 1 (:const 3)) (:store 2 (:const 7))) (:seq (:seq (:while (:inline 6 15 (:slot 2) (:slot 0)) (:seq (:let ((:store 3 (:call 23 2 (:slot 2) (:slot 2)))) (:setslot 1 (:call 44 2 (:call 39 3 (:const 28) (:const 30) (:call 36 2 (:const 32) (:slot 3))) (:slot 1))) 0) (:setslot 2 (:inline 7 53 (:slot 2))))) (:const 61)) (:call 68 2 (:const 64) (:slot 1))) 0)) (1 1 -1))
-    (fxc-lam-dolist 1021 4 (car cons nelisp--fx-lambda cons cdr mapcar) (:fn (:let ((:store 1 (:const 3))) (:seq (:let ((:store 2 (:slot 0))) (:seq (:seq (:while (:slot 2) (:let ((:store 3 (:call 17 1 (:slot 2)))) (:seq (:setslot 1 (:call 38 2 (:call 33 3 (:const 22) (:const 24) (:call 30 2 (:const 26) (:slot 3))) (:slot 1))) (:setslot 2 (:call 47 1 (:slot 2)))) 0)) (:const 56)) (:const 59)) 0) (:call 66 2 (:const 62) (:slot 1))) 0)) (1 1 -1))
+    (fxc-lam-dolist 1021 4 (car cons nelisp--fx-lambda cons cdr mapcar) (:fn (:let ((:store 1 (:const 3))) (:seq (:let ((:store 2 (:slot 0))) (:seq (:while (:slot 2) (:let ((:late-bind 3 (:call 15 1 (:slot 2)) 19)) (:seq (:setslot 1 (:call 46 2 (:call 41 3 (:const 22) (:const 24) (:if (:late-special-p 3) (:const 30) (:call 38 2 (:const 34) (:slot 3)))) (:slot 1))) (:setslot 2 (:call 53 1 (:slot 2)))) 0)) (:const 64)) 0) (:call 71 2 (:const 67) (:slot 1))) 0)) (1 1 -1))
     (fxc-lam-nested 1022 1 (nelisp--fx-lambda cons) (:fn (:call 14 3 (:const 3) (:const 5) (:call 11 2 (:const 7) (:slot 0)))) (1 1 -1))
     (fxc-lam-doc 1023 0 (nelisp--fx-lambda) (:fn (:call 7 2 (:const 3) (:const 5))) (0 0 -1))
     (fxc-lam-special 1024 1 (funcall nelisp--fx-lambda) (:fn (:let ((:varbind 5 (:slot 0))) (:call 14 1 (:call 11 2 (:const 7) (:const 9))) 1)) (1 1 -1))
@@ -145,6 +145,9 @@
     (nc4-save-match-data 2133 11 (string-match list string-match match-beginning set set match-beginning match-end) (:fn (:seq (:call 7 2 (:const 3) (:slot 0)) (:call 64 3 (:let ((:store 1 (:varref 11)) (:store 2 (:varref 15))) (:unwind-protect (:seq (:call 26 2 (:const 22) (:const 24)) (:call 32 1 (:const 30))) (:seq (:call 40 2 (:const 36) (:slot 1)) (:call 48 2 (:const 44) (:slot 2)))) 0) (:call 56 1 (:const 54)) (:call 61 1 (:const 59))))) (1 1 -1))
     (nc4-catch-value-types 2134 23 (list) (:fn (:call 40 3 (:catch (:const 3) (:throw (:const 8) (:const 10))) (:catch (:slot 0) (:throw (:slot 0) (:const 21))) (:let ((:store 15 (:const 25))) (:catch (:slot 15) (:throw (:slot 15) (:const 36))) 0))) (1 1 -1))
     (nc4-handler-args 2135 13 (list /) (:fn (:call 41 4 (:slot 0) (:condition-case nil (:call 13 2 (:slot 0) (:slot 1)) nil (7 (:const 20))) (:catch (:const 24) (:throw (:const 29) (:inline 4 35 (:slot 0) (:slot 1)))) (:slot 1))) (2 2 -1))
+    ;; Native closure fixtures in test/par-closure-native.el.
+    (closure-native-test-shared 2136 1 (cons list nelisp--fx-lambda nelisp--fx-lambda) (:fn (:seq (:setslot 0 (:call 7 2 (:const 3) (:slot 0))) (:call 32 2 (:call 20 3 (:const 14) (:const 16) (:slot 0)) (:call 29 3 (:const 23) (:const 25) (:slot 0))))) (1 1 -1))
+    (closure-native-test-typed 2137 3 (oclosure--fix-type ignore nelisp--fx-lambda cons) (:fn (:let ((:store 1 (:slot 0))) (:let ((:store 2 (:slot 1))) (:call 30 2 (:call 13 1 (:slot 2)) (:call 27 3 (:const 16) (:const 18) (:call 24 2 (:const 20) (:slot 2)))) 0) 0)) (1 1 -1))
     ))
 
 (provide 'nelisp-fxir-native-corpus-data)

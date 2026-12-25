@@ -66,6 +66,42 @@
       (should (equal "black"
                      (emacs-frame-frame-parameter f 'background-color))))))
 
+(ert-deftest emacs-frame-builtins-test/native-xcb-face-display-parameters-use-owner ()
+  (emacs-frame-builtins-test--with-fresh-world
+    (let* ((native-frame (selected-frame))
+           (owner (emacs-frame-make-frame))
+           (emacs-frame-builtins--native-frame-parameters
+            (lambda (&optional _) '((display-type . mono)
+                                    (background-mode)
+                                    (background-color . "native-white"))))
+           (emacs-frame-builtins--native-frame-parameter
+            (lambda (_frame parameter)
+              (cdr (assq parameter '((display-type . mono)
+                                     (background-color . "native-white")))))))
+      (setf (emacs-frame-backend owner) 'xcb)
+      (emacs-frame-set-frame-parameter owner 'background-color "shared-white")
+      (dolist (entry '((display-type . color) (display-depth . 24)
+                       (display-color-cells . 16777216)
+                       (background-mode . light)))
+        (emacs-frame-set-frame-parameter owner (car entry) (cdr entry)))
+      (cl-letf (((symbol-function 'selected-window) (lambda () 'native-window))
+                ((symbol-function 'window-valid-p) (lambda (_) t))
+                ((symbol-function 'emacs-window-p) (lambda (_) t))
+                ((symbol-function 'emacs-frame-builtins--window-frame)
+                 (lambda (&optional _) owner)))
+        (should (eq 'color (emacs-frame-builtins--public-frame-parameter
+                            native-frame 'display-type)))
+        (should (= 24 (emacs-frame-builtins--public-frame-parameter
+                       native-frame 'display-depth)))
+        (should (= 16777216 (emacs-frame-builtins--public-frame-parameter
+                             native-frame 'display-color-cells)))
+        (should (eq 'light (emacs-frame-builtins--public-frame-parameter
+                            native-frame 'background-mode)))
+        ;; Ordinary native frame parameters remain delegated to GNU.
+        (should (equal "native-white"
+                       (emacs-frame-builtins--public-frame-parameter
+                        native-frame 'background-color)))))))
+
 ;;;; E. Substrate-direct: modify-frame-parameters bulk update
 
 (ert-deftest emacs-frame-builtins-test/modify-frame-parameters-bulk-via-prefixed ()

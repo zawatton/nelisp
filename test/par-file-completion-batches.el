@@ -1,0 +1,20 @@
+;;; par-file-completion-batches.el --- Directory stream boundaries -*- lexical-binding: t; -*-
+(let* ((directory (make-temp-file "par-file-completion-batches" t))
+       (default-directory (file-name-as-directory directory))
+       (completion-ignore-case t))
+  (unwind-protect
+      (progn
+        (dotimes (i 1100)
+          (write-region "" nil (format "Entry-%04d-abcdefghijklmnopqrstuvwxyz0123456789.el" i) nil 'silent))
+        (write-region "" nil "日本.el" nil 'silent)
+        (make-directory "child")
+        (let ((names (file-name-all-completions "entry-" directory)))
+          (prin1 (list (length names)
+                       (and (member "Entry-0000-abcdefghijklmnopqrstuvwxyz0123456789.el" names) t)
+                       (and (member "Entry-1099-abcdefghijklmnopqrstuvwxyz0123456789.el" names) t)))
+          (terpri))
+        (prin1 (list (file-name-completion "日本" directory)
+                     (file-name-completion "chi" directory)
+                     (file-name-all-completions "absent" directory)))
+        (terpri))
+    (delete-directory directory t)))

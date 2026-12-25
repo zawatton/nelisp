@@ -415,7 +415,8 @@ non-local-exit behaviour are covered by the standalone reader smoke."
     ;; The `intern' entry now lives in the fast-list helper set and names its
     ;; argument STRING (Doc 215 WORD bodies).
     (should (tree-member-p
-             '(extern-call nl_thread_mirror_mutation_guard (+ env 0) string)
+             '(if (= (extern-call nl_thread_mirror_mutation_guard (+ env 0) view) 1)
+                  0 (bf_intern_w view 0))
              nelisp-standalone--applyfn-fast-list-helpers))
 
     ;; The read entry point is source-identical in shape: no guard symbol at
@@ -534,8 +535,13 @@ non-local-exit behaviour are covered by the standalone reader smoke."
            (driver (cl-find-if (lambda (form)
                                  (and (consp form)
                                       (eq (car form) 'defun)
-                                      (eq (cadr form) 'driver)))
+                                      (eq (cadr form) 'nl_prof_driver)))
                                forms))
+           (entry (cl-find-if (lambda (form)
+                                (and (consp form)
+                                     (eq (car form) 'defun)
+                                     (eq (cadr form) 'driver)))
+                              forms))
            (driver-let (nth 3 driver))
            (driver-seq (nth 2 driver-let))
            (body (cdr driver-seq))
@@ -544,6 +550,8 @@ non-local-exit behaviour are covered by the standalone reader smoke."
                             (+ 268435456 (heap-read-u64 268435456 0))))
            (watermark-pos (cl-position watermark body :test #'equal)))
       (should driver)
+      ;; The entry point only times the body that does the boot.
+      (should (equal (nth 3 entry) '(nl_prof_driver_done (nl_prof_driver sp))))
       (should (eq (car driver-let) 'let*))
       (should (eq (car driver-seq) 'seq))
       (should watermark-pos)
@@ -554,8 +562,10 @@ non-local-exit behaviour are covered by the standalone reader smoke."
       ;; a zero trigger would collect on every backedge.  b51fe66f4 moved the
       ;; heap reads to `heap-read-u64'; deb703a17 added the nl_gc_until budget
       ;; reset and the reserved-bytes base at loop-ctx slot 56.
-      (should (equal (cl-subseq body (1+ watermark-pos) (+ watermark-pos 10))
-                     '((ptr-write-u64 268435624 0 0)
+      (should (equal (cl-subseq body (1+ watermark-pos) (+ watermark-pos 11))
+                     ;; The boot start/hole metadata is built first.
+                     '((nl_boot_build)
+                       (ptr-write-u64 268435624 0 0)
                        (ptr-write-u64 (data-addr nl_gc_stats) 0 0)
                        (ptr-write-u64 (data-addr nl_gc_stats) 8 0)
                        (ptr-write-u64 (data-addr nl_gc_until_base) 0 0)
@@ -1426,8 +1436,9 @@ report its size as a Unix timestamp.  Pin the reads at the Darwin offsets
          (arms (nelisp-standalone--process-dispatch-arms))
          (arm (lambda (name) (assoc (list :lit name) arms))))
     ;; Doc 215: converted arms are word arms (:word . WORD-FORM).
-    (should (equal (cdr (funcall arm "nelisp-process-call-process"))
-                   '(:word nl_bi_process_call_process_w args 0)))
+    ;; The synchronous arm forks, which Windows cannot; it must stay out.
+    (should-not (equal (cdr (funcall arm "nelisp-process-call-process"))
+                       '(:word nl_bi_process_call_process_w args 0)))
     (should (equal (cdr (funcall arm "nelisp-process-start"))
                    '(:word nl_bi_process_windows_start_w args 0)))
     (should (equal (cdr (funcall arm "nelisp-process-poll"))
@@ -1628,62 +1639,23 @@ report its size as a Unix timestamp.  Pin the reads at the Darwin offsets
                      forms))))))
 
 (ert-deftest nelisp-standalone-target-unwind-cleanup-errors-propagate ()
-  "Cleanup uses stashing eval; body nonlocal exits preserve the M6 kind flag."
-  (cl-labels ((tree-member-p
-               (needle tree)
-               (cond
-                ((equal needle tree) t)
-                ((consp tree)
-                 (or (tree-member-p needle (car tree))
-                     (tree-member-p needle (cdr tree)))))))
-    (let ((forms nelisp-cc-sf-unwind-protect--source))
-      (should (tree-member-p
-               '(defun nl_sf_uw_do_cleanup (car cdr body-rc env vslot _pad6)
-                 (if (= body-rc 0)
-                     (let* ((scratch (alloc-bytes 32 8)))
-                       (nl_sf_uw_do_cleanup_preserve scratch car cdr body-rc env vslot))
-                   (let* ((flag-save (heap-read-u64 268435472 0))
-                          (mark (extern-call nl_root_mark env))
-                          (frame (extern-call nl_exit_save env)))
-                     (if (= frame 0)
-                         (seq (extern-call nl_root_release env mark)
-                              (extern-call wf_bytecode_root_exhausted))
-                       (nl_sf_uw_do_cleanup_body_exit
-                        flag-save frame mark car cdr body-rc env vslot)))))
-               forms))
-      (should (tree-member-p
-               '(defun nl_sf_uw_do_cleanup_preserve (scratch car cdr body-rc env vslot)
-                 (nl_sf_uw_cleanup_evaled
-                  (extern-call nelisp_eval_call car env scratch)
-                  cdr body-rc env vslot 0))
-               forms))
-      (should (tree-member-p
-               '(defun nl_sf_uw_cleanup_evaled (cleanup-rc cdr body-rc env vslot _pad6)
-                 (if (= cleanup-rc 0)
-                     (nl_sf_uw_cleanup cdr body-rc env vslot 0 0)
-                   cleanup-rc))
-               forms))
-      (should (tree-member-p
-               '(defun nl_sf_uw_cleanup_after_body_exit
-                 (cleanup-rc flag-save frame mark cdr body-rc env vslot)
-                 (if (= cleanup-rc 0)
-                   (seq
-                    (extern-call nl_exit_restore frame)
-                    (ptr-write-u64 268435472 0 flag-save)
-                    (extern-call nl_root_release env mark)
-                    (nl_sf_uw_cleanup cdr body-rc env vslot 0 0))
-                 (seq
-                  (extern-call nl_root_release env mark)
-                  cleanup-rc)))
-               forms))
-      (should (tree-member-p
-               '(defun nl_sf_uw_do_cleanup_body_exit
-                 (flag-save frame mark car cdr body-rc env vslot)
-                 (let* ((scratch (alloc-bytes 32 8)))
-                 (nl_sf_uw_cleanup_after_body_exit
-                  (extern-call nelisp_eval_call car env scratch)
-                  flag-save frame mark cdr body-rc env vslot)))
-               forms)))))
+  "The generated cleanup uses words and restores only a surviving exit."
+  (let* ((source (cdr nelisp-cc-sf-unwind-protect--source))
+         (cleanup (assq 'nl_sf_uw_cleanup_w (mapcar #'cdr source)))
+         (pending (assq 'nl_sf_uw_cleanup_pending_w (mapcar #'cdr source))))
+    (cl-labels ((has-form (needle tree)
+                  (or (equal needle tree)
+                      (and (consp tree)
+                           (or (has-form needle (car tree))
+                               (has-form needle (cdr tree)))))))
+      (should (has-form '(setq w (nelisp_eval_call_w form env 0)) cleanup))
+      (should (has-form '(ptr-write-u64 cursor 0 cleanup) cleanup))
+      (should-not (has-form 'alloc-bytes cleanup))
+      (should (has-form '(saved (nl_exit_save env)) pending))
+      (should (has-form '(if (= (nl_sf_uw_cleanup_w cleanup env cursor 1) 0) 0
+                             (seq (nl_exit_restore saved)
+                                  (ptr-write-u64 268435472 0 flag)))
+                        pending)))))
 
 (ert-deftest nelisp-standalone-target-reader-boundary-reclaim-is-conservative ()
   "Doc 140 Stage 5 reclaims only safe immediate non-mutating boundaries."
@@ -2008,7 +1980,19 @@ Windows uses the target-correct `.obj' unit name; linux/macOS keep `.o'."
         ;; 20b1ee832 appends the 256-byte `nl_strings_state' symbol after the
         ;; legacy driver BSS (`nelisp-standalone--strings-extend-bss').
         (let ((strings (cdr (assoc "nl_strings_state" by-name)))
-              (legacy (logand (+ (nelisp-standalone--driver-bss-size) 7) -8)))
+              ;; The 16-byte `nl_gc_extent_state' was appended at the end of
+              ;; the older storage, before the strings symbol.
+              (extent (cdr (assoc "nl_gc_extent_state" by-name)))
+              (legacy (logand (+ (nelisp-standalone--driver-bss-size) 16 7) -8)))
+          (should extent)
+          (should (equal (nelisp-standalone--driver-bss-size)
+                         (plist-get extent :value)))
+          (should (eq 'bss (plist-get extent :section)))
+          (dolist (sym syms)
+            (when (and (eq (plist-get sym :section) 'bss)
+                       (not (member (plist-get sym :name)
+                                    '("nl_strings_state" "nl_gc_extent_state"))))
+              (should (< (plist-get sym :value) (plist-get extent :value)))))
           (should strings)
           (should (equal legacy (plist-get strings :value)))
           (should (eq 'bss (plist-get strings :section)))
@@ -2482,9 +2466,23 @@ standalone MCP fast handshake completed before this change, 20/20 after."
           (should limit-for)
           (should (tree-member-p 'nl_gc_debt_floor limit-for))
           (should (tree-member-p 'nl_gc_debt_pct limit-for))
-          (should (tree-member-p '(nl_gc_debt_limit_for
-                                   (heap-read-u64 (data-addr nl_gc_stats) 16))
-                                 debt-refresh)))
+          ;; The refresh applies the Lisp policy when that is active and
+          ;; the legacy debt limit otherwise, and publishes the result.
+          (should (tree-member-p '(st (data-addr nl_gc_stats)) debt-refresh))
+          (should (tree-member-p
+                   '(limit (if (= (nl_gc_policy_active) 1)
+                               (nl_gc_policy_limit (nl_gc_policy_debt))
+                             (nl_gc_debt_limit_for (heap-read-u64 st 16))))
+                   debt-refresh))
+          (should (tree-member-p '(ptr-write-u64 st 8 limit) debt-refresh)))
+        ;; A diagnostic override of either field turns the policy off, so the
+        ;; override reaches the legacy limit.
+        (let ((active (defun-form 'nl_gc_policy_active
+                                  nelisp-standalone--gc-source)))
+          (should active)
+          (should (tree-member-p '(st (data-addr nl_gc_stats)) active))
+          (should (tree-member-p '(= (heap-read-u64 st 40) 0) active))
+          (should (tree-member-p '(= (heap-read-u64 st 48) 0) active)))
         (should (tree-member-p
                  '(ptr-write-u64 (data-addr nl_gc_stats) 40
                                  (if (< value 0) 0 value))
@@ -2599,32 +2597,51 @@ deterministic against-the-bug gate for both emitted cache implementations."
                 ((equal needle tree) t)
                 ((consp tree)
                  (or (tree-member-p needle (car tree))
-                     (tree-member-p needle (cdr tree)))))))
+                     (tree-member-p needle (cdr tree))))))
+              (region-size
+               (tree)
+               ;; The length `nl_intern_region_init' asks mmap (9) for.
+               (cond
+                ((atom tree) nil)
+                ((and (eq (car tree) 'syscall-direct) (eq (cadr tree) 9)
+                      (equal (nthcdr 4 tree) '(3 34 -1 0)))
+                 (nth 3 tree))
+                (t (or (region-size (car tree)) (region-size (cdr tree)))))))
+    (let* ((init (cl-find-if
+                  (lambda (form)
+                    (eq (car-safe (cdr-safe form)) 'nl_intern_region_init))
+                  (let ((nelisp-standalone--target 'linux-x86_64))
+                    (cdr (nelisp-standalone--target-arena-source)))))
+           (size (region-size init)))
+      (should (integerp size))
+      ;; The region must hold its documented layout, whose last part is one
+      ;; u64 command cache word per table slot after +69 MiB + 4 KiB.
+      (should (>= size (+ (* 69 1048576) 4096 (* 8 (ash 1 20)))))
     (let ((nelisp-standalone--target 'linux-x86_64))
       (let ((arena (nelisp-standalone--target-arena-source)))
         (should (tree-member-p '(nl_intern_region_init) arena))
         (should (tree-member-p
-                 '(syscall-direct 9 0 67108864 3 34 -1 0)
+                 `(syscall-direct 9 0 ,size 3 34 -1 0)
                  arena))))
     (let ((nelisp-standalone--target 'windows-x86_64)
           (nelisp-standalone--windows-arena-base #x70000000))
       (let ((arena (nelisp-standalone--target-arena-source)))
         (should (tree-member-p '(nl_intern_region_init) arena))
         (should (tree-member-p
-                 '(extern-call VirtualAlloc 0 67108864 12288 4)
+                 `(extern-call VirtualAlloc 0 ,size 12288 4)
                  arena))
         (should-not (tree-member-p
-                     '(syscall-direct 9 0 67108864 3 34 -1 0)
+                     `(syscall-direct 9 0 ,size 3 34 -1 0)
                      arena))))
     (let ((nelisp-standalone--target 'macos-aarch64))
       (let ((arena (nelisp-standalone--target-arena-source)))
         (should (tree-member-p '(nl_intern_region_init) arena))
         (should (tree-member-p
-                 '(syscall-direct 197 0 67108864 3 4098 -1 0)
+                 `(syscall-direct 197 0 ,size 3 4098 -1 0)
                  arena))
         (should-not (tree-member-p
-                     '(syscall-direct 9 0 67108864 3 34 -1 0)
-                     arena))))))
+                     `(syscall-direct 9 0 ,size 3 34 -1 0)
+                     arena)))))))
 
 (ert-deftest nelisp-standalone-target-arena-allocation-is-chunk-aware ()
   "Doc 140 Stage 4 routes allocation through current chunk descriptors."
@@ -2892,7 +2909,7 @@ real) native call\"."
                      (tree-member-p needle (cdr tree)))))))
     (let* ((nelisp-standalone--target 'linux-x86_64)
            (forms (nelisp-standalone--thread-forms)))
-      (should (tree-member-p '(nelisp_eval_call form env out) forms))
+      (should (tree-member-p '(nelisp_eval_call_s form env out) forms))
       (should (tree-member-p
                '(syscall-direct 9 0 1052672 3 34 (- 0 1) 0) forms))
       (should (tree-member-p '(record-make type_slot 3 (+ env 32)) forms))
@@ -3070,6 +3087,26 @@ lines earlier in the very source this strips."
          (src (format "(foo)\n#@%d%s\n(bar)\n" (length payload) payload)))
     (should (equal (nelisp-standalone--elisp-strip-comments src) src))))
 
+(defun nelisp-standalone-target-test--comment-bytes (text)
+  "Return the bytes of TEXT that the host scanner reads as comments."
+  (with-temp-buffer
+    (set-syntax-table emacs-lisp-mode-syntax-table)
+    (insert text)
+    (goto-char (point-min))
+    (let ((total 0))
+      (while (search-forward ";" nil t)
+        (let ((start (1- (point))))
+          (cond
+           ;; `?;' is a character, not a comment.
+           ((and (eq (char-before start) ??)
+                 (memq (char-before (1- start)) '(nil ?\s ?\t ?\n ?\( ?\[ ?\')))
+            nil)
+           ((nth 4 (save-excursion (syntax-ppss (point))))
+            (end-of-line)
+            (setq total (+ total (string-bytes
+                                  (buffer-substring start (point)))))))))
+      total)))
+
 (ert-deftest nelisp-standalone-target-reader-repl-prelude-strip-preserves-forms ()
   "The embedded prelude's stripped source reads identically to the original.
 This is Doc-T60 recovery item #1: strip `;' comments and blank-line
@@ -3082,17 +3119,18 @@ event-loop/process-adapter upgrade, exactly as shipped) and its
 stripped form, both form by form, and require the two lists of forms
 to be `equal'.  Also requires every newline to survive (so a
 `nl_eval_source_all' line number stays meaningful across the strip)
-and a real byte reduction.  Measured 2026-11-06 at 101bfa4bd: raw
-5,998,167 bytes -> stripped 5,419,872 (ratio 0.9036), because the staged
-GNU Lisp files (da0f4fc8e et al.) carry far fewer full-line comments than
-the original hand-written prelude (~26%); guard at 8% so unrelated prelude
-growth cannot make this test flaky."
+and a real byte reduction: at least every byte the host scanner finds in a
+comment of the raw text is gone, and no comment is left.  The bound comes
+from the text itself, so prelude growth cannot move it."
   (nelisp-test-fresh-emacs-unless (not (nelisp-test-fresh-emacs-core-records-defined-p))
     (skip-unless (equal emacs-version "31.1"))
     (let* ((raw (nelisp-standalone--reader-repl-prelude-source))
            (stripped (nelisp-standalone--elisp-strip-comments raw)))
       (should (= (cl-count ?\n raw) (cl-count ?\n stripped)))
-      (should (< (string-bytes stripped) (* 0.92 (string-bytes raw))))
+      (let ((comments (nelisp-standalone-target-test--comment-bytes raw)))
+        (should (> comments 0))
+        (should (<= (string-bytes stripped) (- (string-bytes raw) comments)))
+        (should (= (nelisp-standalone-target-test--comment-bytes stripped) 0)))
       (should (equal (nelisp-standalone-target-test--read-all-forms raw)
                      (nelisp-standalone-target-test--read-all-forms stripped))))))
 
@@ -3233,8 +3271,8 @@ without the async core and process adapter that define the standard names."
            ("nelisp--native-pin-copy-v2" . 4)
            ("nelisp--native-pin-eq-slots" . 2)
            ("nelisp--native-unbox-reference" . 3)
-           ("nelisp--sha256-raw" . 1)
            ("nelisp--pow" . 2)
+           ("nelisp--sha256-raw" . 1)
            ("nelisp--pbkdf2-sha256" . 4)
            ("ptr-call" . 7)
            ("nelisp--gb-char" . 2) ("nelisp--gb-move" . 2)
@@ -3242,14 +3280,25 @@ without the async core and process adapter that define the standard names."
            ("nelisp--gb-column" . 2) ("nelisp--gb-delete" . 3)
            ("nelisp--gb-substring" . 3) ("nelisp--gb-count-nl" . 3)
            ("nelisp--gb-overwrite" . 3) ("nelisp--gb-count-lines" . 3)
-           ("nelisp--gb-find-char" . 5) ("nelisp--gb-insert-file" . 5))))
+           ("nelisp--gb-find-nonascii" . 3)
+           ("nelisp--gb-find-char" . 5) ("nelisp--gb-insert-file" . 5)
+           ("nelisp--tp-find" . 3) ("nelisp--tp-attach" . 3) ("nelisp--tp-span" . 4) ("nelisp--tp-seek" . 7))))
     (dolist (contract (nelisp-standalone--builtin-fixed-arities))
       (if (assoc (car contract) bridge-arities)
           (should (= (cdr contract)
                      (cdr (assoc (car contract) bridge-arities))))
         ;; Unknown names still fail instead of silently dropping host coverage.
         (should (equal (func-arity (intern (car contract)))
-                       (cons (cdr contract) (cdr contract))))))))
+                       (cons (cdr contract) (cdr contract))))))
+    ;; Native-only entries have no GNU subr counterpart.  Compare their
+    ;; expected arities with the effective standalone reader contracts so
+    ;; bridge entries cannot silently remain unexercised when absent from the
+    ;; shared prelude table.
+    (let ((effective-arities (nelisp-standalone--builtin-arities)))
+      (dolist (bridge bridge-arities)
+        (let ((contract (assoc (car bridge) effective-arities)))
+          (should (equal contract
+                         (list (car bridge) (cdr bridge) (cdr bridge)))))))))
 
 (ert-deftest nelisp-standalone-fixed-arity-registers-ptr-call-contract ()
   "The reader's indirect call validates address plus six native arguments."
@@ -3717,7 +3766,12 @@ calls between renamed contract bodies stay within the original generation."
     (should (string-match-p "(nl_bignum_div2_w args 2)" text))
     (should (string-match-p "(nl_bignum_div2_w args 3)" text))
     (should (string-match-p "(nl_bignum_div2_w args 4)" text))
-    (should (string-match-p "(nl_bignum_div_ints_w left right 1)" text))
+    ;; Bytecode `%' (opcode 166) and the `%' builtin share `wf_rem_w'.
+    (should (string-match-p "((= opcode 166) (wf_rem_w list 0))" text))
+    (should (string-match-p "((:u8 \"%\") :word \\. (wf_rem_w args 0))" text))
+    (should (string-match-p
+             "(nl_bignum_div_ints_w (wf_word_view a) (wf_word_view b) 1)"
+             (nelisp-standalone-target-test--defun-text text "wf_rem_w")))
     ;; The condition stays defined, but no dispatch arm signals it any more.
     (should (string-match-p "(defun bf_signal_bignum_division_unsupported " text))
     (should-not (string-match-p "(nl_abi_fail (bf_signal_bignum_division_unsupported)" text))
@@ -3774,9 +3828,14 @@ Two-argument `round' is defined in the prelude and is not yet dispatched to it."
          (b (nelisp-standalone-target-test--defun-text text "bf_make_vector_w"))
          (chk (string-match "536870907 536870909" b))
          (sig (string-match "(bf_signal_alloc_exhausted)" b))
-         (alloc (string-match (regexp-quote "(alloc-bytes (+ 8 (* n 8)) 8)") b)))
-    (should (and chk sig alloc))
-    (should (< chk sig alloc))
+         ;; Every allocation sized by N: the uninitialised block and the
+         ;; generic vector.
+         (allocs (mapcar (lambda (form) (string-match (regexp-quote form) b))
+                         '("(nl_alloc_vector_uninit n)" "(vector-make n out)"))))
+    (should (and chk sig (cl-every #'identity allocs)))
+    (should (< chk sig))
+    (dolist (alloc allocs)
+      (should (< sig alloc)))
     (should-not (string-match-p "nl_os_alloc_fail" b))))
 
 (ert-deftest nelisp-standalone-target-alloc-size-make-string-checked-before-reserve ()

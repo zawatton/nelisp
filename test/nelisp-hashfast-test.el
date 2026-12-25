@@ -11,11 +11,19 @@
                              (expand-file-name "scripts/nelisp-standalone-build.el" hf--root)))
     (let ((pattern (concat "(defun " (symbol-name name) " ")) form)
       (goto-char (point-min))
+      ;; d72b0b373 moved the raw byte hashing defuns into nk-hash.
+      (unless (or source (search-forward pattern nil t))
+        (erase-buffer)
+        (insert-file-contents (expand-file-name "scripts/native/nk-hash.el" hf--root)))
+      (goto-char (point-min))
       (unless (search-forward pattern nil t) (error "Missing %s" name))
       (goto-char (match-beginning 0))
       (setq form (read (current-buffer)))
       (when (search-forward pattern nil t) (error "Ambiguous %s" name))
-      form)))
+      ;; The definitions sit in backquoted lists; fill their unquoted build
+      ;; constants the way the builder does.
+      (require 'nelisp-standalone-build)
+      (eval (list '\` form) t))))
 (defun hf--host (form)
   "Adapt IR syntax and boolean convention, retaining production logic."
   (cond ((atom form) form)
@@ -244,7 +252,10 @@
   (hf--install '(nl_ht_test_mode))
   (let ((meta (make-vector 15 0)) (reads 0) (reindexes 0))
     (aset meta 2 'eq)
-    (cl-letf (((symbol-function 'nl_cons_car_word) (lambda (_) meta))
+    ;; This fixture exercises generic metadata migration, not raw object
+    ;; layout; explicitly take the generic accessors in the current DSL.
+    (cl-letf (((symbol-function 'nl_ht_obj) (lambda (_) 0))
+              ((symbol-function 'nl_ht_meta_slot) (lambda (_) meta))
               ((symbol-function 'heap-sexp-tag-word) (lambda (_) 8))
               ((symbol-function 'vector-len) #'length)
               ((symbol-function 'vector-ref-ptr) #'aref)
@@ -325,12 +336,16 @@ with META-SLOTS slots whose slot 5 holds fixnum CACHE.  Returns (MEM . WORD)."
                  (cond ((= p 268436288) base)
                        ((= p 268436296) (+ base #x2000000))
                        ((= p 4096) (+ base offset))
-                       ((= p 8192) 11)
-                       ((= p base) (should (= off (+ (* 11 16) 8))) (+ base offset))
+                       ;; 98a6e47d8: the identifier is now stored with the symbol, in the
+                       ;; object's meta word (high half, +40) and in the arena
+                       ;; word 16 bytes before the interned name.
+                       ((= p 8192) (should (= off 40)) (ash 7777 32))
+                       ((= p (- (+ base offset) 16)) (should (= off 0)) 7777)
                        (t (error "Unexpected read %S %S" p off))))))
       (let ((view (bf_identity_hash 4096))
             (object (bf_identity_hash 8198)))
         (should (= view object))
+        (should (= view 7777))
         (should (= view (nl_ht_key_hash 4096 8)))
         ;; Relocate the entire intern arena without changing the identifier.
         (setq base #x20000000)
@@ -407,6 +422,7 @@ since 7d7ba0c02).
 Returns (MEMORY . TABLE-WORD).  Slot 3 of the meta is CAP, 11 the pairs, 12
 the index vector, all vectorlike WORDS (low bits 6)."
   (let ((mem (make-hash-table :test 'eql)) (fix (lambda (n) (+ (* n 4) 1))))
+    (puthash 4096 (logior 256 22) mem)
     (puthash 4104 8198 mem)
     (puthash (+ 8192 8 (* 3 8)) (funcall fix cap) mem)
     (puthash (+ 8192 8 (* 11 8)) 12294 mem)

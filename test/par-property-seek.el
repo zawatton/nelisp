@@ -1,0 +1,318 @@
+;;; par-property-seek.el --- text-property-any / text-property-not-all parity -*- lexical-binding: t; -*-
+
+;; Cases where the Lisp walk on r164 already differs from GNU (a float `eq' to a separate
+;; literal; `default-text-properties' bound with `let') are left out: this test pins the
+;; native walk to the Lisp walk and to GNU where they agree.
+;; Run with GNU Emacs 31.1 -Q --batch -l to regenerate par-property-seek.gnu.
+;; Each line is (LABEL RESULT), RESULT being a value or (:error SYMBOL).
+
+(defmacro par-ps (label &rest body)
+  `(progn
+     (prin1 (list ,label (condition-case err (progn ,@body) (error (list :error (car err))))))
+     (terpri)))
+
+(put 'par-ps-cat 'foo 'from-cat)
+(put 'par-ps-cat 'zip nil)
+
+;; A string of N two-character intervals; interval I has FACE alternating between two
+;; faces, FOO = I for I below FOOS and nothing after.
+(defun par-ps-string (n &optional foos)
+  (let ((s (make-string (* 2 n) ?a)))
+    (dotimes (i n)
+      (put-text-property (* 2 i) (+ (* 2 i) 2) (if (= 0 (% i 2)) 'face 'bold) i s)
+      (when (and foos (< i foos)) (put-text-property (* 2 i) (+ (* 2 i) 2) 'foo i s)))
+    s))
+
+(defmacro par-ps-both (label obj-form &rest calls)
+  "Print one line per element of CALLS, a lambda of the object, bound to OBJ-FORM."
+  `(let ((obj ,obj-form) (k 0))
+     (dolist (call (list ,@calls))
+       (setq k (1+ k))
+       (par-ps (list ,label k) (funcall call obj)))))
+
+;; ---- strings: any and not-all, nil and non-nil values ----
+(par-ps-both 'str-simple (concat "ab" (propertize "cd" 'face 'bold) "ef")
+  (lambda (o) (text-property-any 0 6 'face 'bold o))
+  (lambda (o) (text-property-any 0 6 'face nil o))
+  (lambda (o) (text-property-any 2 6 'face nil o))
+  (lambda (o) (text-property-not-all 0 6 'face nil o))
+  (lambda (o) (text-property-not-all 2 4 'face 'bold o))
+  (lambda (o) (text-property-not-all 0 6 'face 'bold o))
+  (lambda (o) (text-property-not-all 4 6 'face nil o))
+  (lambda (o) (text-property-any 0 6 'missing nil o))
+  (lambda (o) (text-property-any 0 6 'missing t o))
+  (lambda (o) (text-property-not-all 0 6 'missing nil o))
+  (lambda (o) (text-property-not-all 0 6 'missing t o)))
+
+;; ranges that start or end inside an interval, empty and reversed ranges
+(par-ps-both 'str-range (concat "ab" (propertize "cdef" 'face 'bold) "gh")
+  (lambda (o) (text-property-any 3 8 'face 'bold o))
+  (lambda (o) (text-property-any 0 3 'face 'bold o))
+  (lambda (o) (text-property-any 0 2 'face 'bold o))
+  (lambda (o) (text-property-any 5 8 'face nil o))
+  (lambda (o) (text-property-not-all 3 5 'face 'bold o))
+  (lambda (o) (text-property-not-all 3 7 'face 'bold o))
+  (lambda (o) (text-property-not-all 3 3 'face nil o))
+  (lambda (o) (text-property-any 4 4 'face 'bold o))
+  (lambda (o) (text-property-any 8 0 'face 'bold o))
+  (lambda (o) (text-property-not-all 5 1 'face 'bold o))
+  (lambda (o) (text-property-not-all 8 0 'face nil o))
+  (lambda (o) (text-property-any 0 9 'face 'bold o))
+  (lambda (o) (text-property-any -1 3 'face 'bold o))
+  (lambda (o) (text-property-any 0 8 'face 'bold o))
+  (lambda (o) (text-property-any 8 8 'face nil o))
+  (lambda (o) (text-property-not-all 8 8 'face nil o)))
+
+;; a string with no properties at all, and the empty string
+(par-ps-both 'str-none "abcdef"
+  (lambda (o) (text-property-any 0 6 'face nil o))
+  (lambda (o) (text-property-any 1 4 'face 'bold o))
+  (lambda (o) (text-property-not-all 0 6 'face nil o))
+  (lambda (o) (text-property-not-all 2 5 'face 'bold o)))
+(par-ps-both 'str-empty ""
+  (lambda (o) (text-property-any 0 0 'face nil o))
+  (lambda (o) (text-property-not-all 0 0 'face nil o)))
+
+;; eq on values: fixnums, symbols, strings, floats
+(par-ps-both 'str-eq (concat (propertize "a" 'v 5) (propertize "b" 'v 'sym)
+                             (propertize "c" 'v "str") (propertize "d" 'v 1.5)
+                             (propertize "e" 'v (list 1)) (propertize "f" 'v nil))
+  (lambda (o) (text-property-any 0 6 'v 5 o))
+  (lambda (o) (text-property-any 0 6 'v 'sym o))
+  (lambda (o) (text-property-any 0 6 'v "str" o))
+  (lambda (o) (text-property-any 0 6 'v (list 1) o))
+  (lambda (o) (text-property-any 0 6 'v nil o))
+  (lambda (o) (text-property-not-all 0 1 'v 5 o))
+  (lambda (o) (text-property-not-all 0 2 'v 5 o))
+  (lambda (o) (text-property-not-all 1 2 'v 'sym o))
+  (lambda (o) (text-property-any 0 6 'v most-positive-fixnum o))
+  (lambda (o) (text-property-any 0 6 'v t o)))
+
+;; a property present with value nil is the same as absent
+(par-ps-both 'str-nilval (concat "a" (propertize "b" 'p nil) "c" (propertize "d" 'p t))
+  (lambda (o) (text-property-any 0 4 'p nil o))
+  (lambda (o) (text-property-any 1 4 'p nil o))
+  (lambda (o) (text-property-not-all 0 4 'p nil o))
+  (lambda (o) (text-property-not-all 0 3 'p nil o))
+  (lambda (o) (text-property-any 0 4 'p t o)))
+
+;; property is not the first key of the plist
+(par-ps-both 'str-plist (propertize "abcdef" 'a 1 'b 2 'c 3)
+  (lambda (o) (text-property-any 0 6 'c 3 o))
+  (lambda (o) (text-property-any 0 6 'c 4 o))
+  (lambda (o) (text-property-not-all 0 6 'c 3 o))
+  (lambda (o) (text-property-not-all 0 6 'b 3 o))
+  (lambda (o) (text-property-any 2 4 'a 1 o)))
+
+;; ---- many intervals ----
+(par-ps-both 'str-1000 (par-ps-string 1200)
+  (lambda (o) (text-property-not-all 0 2400 'syntax-table nil o))
+  (lambda (o) (text-property-any 0 2400 'syntax-table nil o))
+  (lambda (o) (text-property-any 0 2400 'face 'bold o))
+  (lambda (o) (text-property-any 0 2400 'bold 1199 o))
+  (lambda (o) (text-property-any 0 2400 'bold 1198 o))
+  (lambda (o) (text-property-any 0 2400 'face 1198 o))
+  (lambda (o) (text-property-any 1 2400 'face 1198 o))
+  (lambda (o) (text-property-any 2399 2400 'bold 1199 o))
+  (lambda (o) (text-property-any 2398 2400 'bold 1199 o))
+  (lambda (o) (text-property-any 1001 2400 'face 500 o))
+  (lambda (o) (text-property-any 1001 2400 'face 501 o))
+  (lambda (o) (text-property-any 1001 2400 'bold 501 o))
+  (lambda (o) (text-property-any 1001 2400 'bold 500 o))
+  (lambda (o) (text-property-not-all 0 2400 'face 0 o))
+  (lambda (o) (text-property-not-all 1 2400 'face 0 o))
+  (lambda (o) (text-property-not-all 2 2400 'face 0 o))
+  (lambda (o) (text-property-not-all 2000 2400 'face 1000 o))
+  (lambda (o) (text-property-not-all 2401 2400 'face 1000 o)))
+;; foo on the first 700 of 1,200 intervals
+(par-ps-both 'str-foo (par-ps-string 1200 700)
+  (lambda (o) (text-property-not-all 0 2400 'foo 0 o))
+  (lambda (o) (text-property-any 0 2400 'foo nil o))
+  (lambda (o) (text-property-any 1000 2400 'foo nil o))
+  (lambda (o) (text-property-any 1399 2400 'foo nil o))
+  (lambda (o) (text-property-any 1400 2400 'foo nil o))
+  (lambda (o) (text-property-any 1401 2400 'foo nil o))
+  (lambda (o) (text-property-not-all 1400 2400 'foo nil o))
+  (lambda (o) (text-property-not-all 1399 2400 'foo nil o))
+  (lambda (o) (text-property-not-all 0 1399 'foo 0 o))
+  (lambda (o) (text-property-any 0 2400 'foo 699 o))
+  (lambda (o) (text-property-any 1000 2400 'foo 699 o)))
+
+;; multibyte text: offsets are characters
+(par-ps-both 'str-multibyte (concat "あい" (propertize "うえお" 'face 'bold) "かき" (propertize "x" 'q 1))
+  (lambda (o) (text-property-any 0 8 'face 'bold o))
+  (lambda (o) (text-property-not-all 2 5 'face 'bold o))
+  (lambda (o) (text-property-not-all 2 6 'face 'bold o))
+  (lambda (o) (text-property-any 0 8 'q 1 o))
+  (lambda (o) (text-property-any 3 8 'face nil o))
+  (lambda (o) (text-property-not-all 0 8 'q nil o)))
+
+;; ---- category ----
+(par-ps-both 'cat (concat (propertize "ab" 'category 'par-ps-cat)
+                          (propertize "cd" 'category 'par-ps-cat 'foo 'own)
+                          (propertize "ef" 'foo 'own 'category 'par-ps-cat)
+                          (propertize "gh" 'category 'par-ps-cat 'foo nil)
+                          (propertize "ij" 'category 'no-such-symbol)
+                          (propertize "kl" 'category "not-a-symbol")
+                          "mn")
+  (lambda (o) (text-property-any 0 14 'foo 'from-cat o))
+  (lambda (o) (text-property-any 2 14 'foo 'from-cat o))
+  (lambda (o) (text-property-any 0 14 'foo 'own o))
+  (lambda (o) (text-property-any 0 14 'foo nil o))
+  (lambda (o) (text-property-any 6 14 'foo nil o))
+  (lambda (o) (text-property-not-all 0 14 'foo 'from-cat o))
+  (lambda (o) (text-property-not-all 0 2 'foo 'from-cat o))
+  (lambda (o) (text-property-not-all 0 4 'foo 'from-cat o))
+  (lambda (o) (text-property-not-all 4 6 'foo 'own o))
+  (lambda (o) (text-property-not-all 6 8 'foo 'from-cat o))
+  (lambda (o) (text-property-any 0 14 'zip nil o))
+  (lambda (o) (text-property-not-all 0 14 'zip nil o))
+  (lambda (o) (text-property-any 0 14 'category 'par-ps-cat o))
+  (lambda (o) (text-property-any 0 14 'category 'no-such-symbol o))
+  (lambda (o) (text-property-not-all 0 8 'category 'par-ps-cat o))
+  (lambda (o) (text-property-not-all 0 14 'category 'par-ps-cat o)))
+
+;; ---- default-text-properties and char-property-alias-alist ----
+(par-ps-both 'defprops (concat "ab" (propertize "cd" 'foo 3) "ef")
+  (lambda (o) (let ((default-text-properties '(foo 9))) (text-property-any 0 6 'foo 3 o)))
+  (lambda (o) (text-property-any 0 6 'foo 9 o)))
+(par-ps-both 'alias (concat "ab" (propertize "cd" 'bar 4) (propertize "ef" 'foo 5) "gh")
+  (lambda (o) (let ((char-property-alias-alist '((foo bar)))) (text-property-any 0 8 'foo 4 o)))
+  (lambda (o) (let ((char-property-alias-alist '((foo bar)))) (text-property-any 0 8 'foo 5 o)))
+  (lambda (o) (let ((char-property-alias-alist '((foo bar)))) (text-property-any 0 8 'foo nil o)))
+  (lambda (o) (let ((char-property-alias-alist '((foo bar)))) (text-property-not-all 0 8 'foo nil o)))
+  (lambda (o) (let ((char-property-alias-alist '((foo bar)))) (text-property-not-all 2 4 'foo 4 o)))
+  (lambda (o) (let ((char-property-alias-alist '((other bar)))) (text-property-any 0 8 'foo 4 o)))
+  (lambda (o) (text-property-any 0 8 'foo 4 o)))
+(par-ps-both 'alias-cat (concat (propertize "ab" 'category 'par-ps-cat) (propertize "cd" 'bar 4) "ef")
+  (lambda (o) (let ((char-property-alias-alist '((foo bar)))) (text-property-any 0 6 'foo 4 o)))
+  (lambda (o) (let ((char-property-alias-alist '((foo bar)))) (text-property-any 0 6 'foo 'from-cat o)))
+  (lambda (o) (let ((default-text-properties '(foo 9))) (text-property-any 0 6 'foo 'from-cat o))))
+
+;; ---- a plist changed in place between two calls ----
+(let ((s (concat "ab" (propertize "cd" 'face 'bold 'foo 1) "ef")))
+  (par-ps 'inplace-1 (text-property-any 0 6 'foo 1 s))
+  (let ((pl (text-properties-at 2 s)))
+    (par-ps 'inplace-set (progn (plist-put pl 'foo 2) (list (plist-get (text-properties-at 2 s) 'foo)))))
+  (par-ps 'inplace-2 (text-property-any 0 6 'foo 1 s))
+  (par-ps 'inplace-3 (text-property-any 0 6 'foo 2 s))
+  (par-ps 'inplace-4 (text-property-not-all 2 4 'foo 2 s))
+  (par-ps 'inplace-5 (text-property-not-all 2 4 'foo 1 s)))
+
+;; a string whose intervals change through put-text-property between two calls
+(let ((s (par-ps-string 5)))
+  (par-ps 'edit-1 (text-property-any 0 10 'foo 1 s))
+  (put-text-property 3 5 'foo 1 s)
+  (par-ps 'edit-2 (text-property-any 0 10 'foo 1 s))
+  (par-ps 'edit-3 (text-property-any 4 10 'foo 1 s))
+  (par-ps 'edit-4 (text-property-any 5 10 'foo 1 s))
+  (remove-text-properties 0 10 '(foo nil) s)
+  (par-ps 'edit-5 (text-property-any 0 10 'foo 1 s))
+  (par-ps 'edit-6 (text-property-not-all 0 10 'foo nil s)))
+
+;; ---- buffers ----
+(defun par-ps-buffer (n)
+  (insert (make-string (* 2 n) ?a))
+  (dotimes (i n)
+    (put-text-property (+ 1 (* 2 i)) (+ 3 (* 2 i)) (if (= 0 (% i 2)) 'face 'bold) i)
+    (when (< i (/ n 2)) (put-text-property (+ 1 (* 2 i)) (+ 3 (* 2 i)) 'foo i))))
+
+(with-temp-buffer
+  (insert "ab" (propertize "cd" 'face 'bold) "ef")
+  (par-ps 'buf-1 (text-property-any 1 7 'face 'bold))
+  (par-ps 'buf-2 (text-property-any 1 7 'face nil))
+  (par-ps 'buf-3 (text-property-any 3 7 'face nil))
+  (par-ps 'buf-4 (text-property-not-all 1 7 'face nil))
+  (par-ps 'buf-5 (text-property-not-all 3 5 'face 'bold))
+  (par-ps 'buf-6 (text-property-not-all 3 6 'face 'bold))
+  (par-ps 'buf-7 (text-property-not-all 4 4 'face nil))
+  (par-ps 'buf-8 (text-property-any 7 1 'face 'bold))
+  (par-ps 'buf-9 (text-property-any 0 7 'face 'bold))
+  (par-ps 'buf-10 (text-property-any 1 8 'face 'bold))
+  (par-ps 'buf-11 (text-property-any 1 7 'face 'bold (current-buffer)))
+  (par-ps 'buf-12 (text-property-not-all 6 7 'face 'bold (current-buffer)))
+  ;; narrowed
+  (narrow-to-region 3 5)
+  (par-ps 'nar-1 (text-property-any 3 5 'face 'bold))
+  (par-ps 'nar-2 (text-property-any 3 5 'face nil))
+  (par-ps 'nar-3 (text-property-not-all 3 5 'face 'bold))
+  (par-ps 'nar-4 (text-property-any 1 5 'face 'bold))
+  (par-ps 'nar-5 (text-property-any 3 7 'face 'bold))
+  (par-ps 'nar-6 (text-property-any 4 4 'face 'bold))
+  (widen)
+  (narrow-to-region 1 3)
+  (par-ps 'nar-7 (text-property-any 1 3 'face 'bold))
+  (par-ps 'nar-8 (text-property-not-all 1 3 'face nil))
+  (widen)
+  (narrow-to-region 4 7)
+  (par-ps 'nar-9 (text-property-any 4 7 'face 'bold))
+  (par-ps 'nar-10 (text-property-not-all 4 7 'face 'bold))
+  (par-ps 'nar-11 (text-property-any 5 7 'face 'bold))
+  (widen)
+  ;; text added after the first call
+  (goto-char (point-max))
+  (insert (propertize "zz" 'face 'italic))
+  (par-ps 'buf-ins-1 (text-property-any 1 9 'face 'italic))
+  (par-ps 'buf-ins-2 (text-property-not-all 7 9 'face nil))
+  (par-ps 'buf-ins-3 (text-property-any 7 9 'face nil))
+  (delete-region 3 5)
+  (par-ps 'buf-del-1 (text-property-any 1 7 'face 'bold))
+  (par-ps 'buf-del-2 (text-property-any 1 7 'face 'italic))
+  (par-ps 'buf-del-3 (text-property-not-all 1 5 'face nil)))
+
+(with-temp-buffer
+  (par-ps-buffer 1200)
+  (par-ps 'bufmany-1 (text-property-not-all 1 2401 'syntax-table nil))
+  (par-ps 'bufmany-2 (text-property-any 1 2401 'syntax-table nil))
+  (par-ps 'bufmany-3 (text-property-any 1 2401 'foo 599))
+  (par-ps 'bufmany-4 (text-property-any 1 2401 'foo nil))
+  (par-ps 'bufmany-5 (text-property-any 1202 2401 'foo nil))
+  (par-ps 'bufmany-6 (text-property-any 1203 2401 'foo nil))
+  (par-ps 'bufmany-7 (text-property-not-all 1203 2401 'foo nil))
+  (par-ps 'bufmany-8 (text-property-not-all 1 2401 'face 0))
+  (par-ps 'bufmany-9 (text-property-not-all 2 2401 'face 0))
+  (par-ps 'bufmany-10 (text-property-any 500 2401 'bold 1199))
+  (narrow-to-region 1001 1301)
+  (par-ps 'bufmany-11 (text-property-any 1001 1301 'foo 599))
+  (par-ps 'bufmany-12 (text-property-any 1001 1301 'foo nil))
+  (par-ps 'bufmany-13 (text-property-any 1100 1301 'foo nil))
+  (par-ps 'bufmany-14 (text-property-not-all 1001 1301 'foo nil))
+  (par-ps 'bufmany-15 (text-property-any 1 1301 'foo nil))
+  (widen))
+
+(with-temp-buffer
+  (insert "plain text")
+  (par-ps 'bufplain-1 (text-property-any 1 11 'face nil))
+  (par-ps 'bufplain-2 (text-property-any 1 11 'face 'bold))
+  (par-ps 'bufplain-3 (text-property-not-all 1 11 'face nil))
+  (par-ps 'bufplain-4 (text-property-not-all 3 3 'face 'bold)))
+(with-temp-buffer
+  (par-ps 'bufempty-1 (text-property-any 1 1 'face nil))
+  (par-ps 'bufempty-2 (text-property-not-all 1 1 'face nil)))
+
+;; category, default properties and aliases in a buffer
+(with-temp-buffer
+  (insert (propertize "ab" 'category 'par-ps-cat) (propertize "cd" 'foo 'own) "ef")
+  (par-ps 'bufcat-1 (text-property-any 1 7 'foo 'from-cat))
+  (par-ps 'bufcat-2 (text-property-any 1 7 'foo 'own))
+  (par-ps 'bufcat-3 (text-property-not-all 1 3 'foo 'from-cat))
+  (par-ps 'bufcat-4 (text-property-not-all 1 7 'foo 'from-cat))
+  (par-ps 'bufcat-6 (let ((char-property-alias-alist '((foo bar)))) (text-property-any 1 7 'foo nil))))
+
+;; a plist changed in place in a buffer
+(with-temp-buffer
+  (insert "ab" (propertize "cd" 'foo 1) "ef")
+  (par-ps 'bufinplace-1 (text-property-any 1 7 'foo 1))
+  (plist-put (text-properties-at 3) 'foo 7)
+  (par-ps 'bufinplace-2 (text-property-any 1 7 'foo 1))
+  (par-ps 'bufinplace-3 (text-property-any 1 7 'foo 7)))
+
+;; other objects and arguments
+(par-ps 'bad-object (text-property-any 0 1 'face nil 42))
+(par-ps 'bad-start (text-property-any 'a 1 'face nil "x"))
+(par-ps 'dead-buffer (let ((b (generate-new-buffer " par-ps"))) (kill-buffer b) (text-property-any 1 1 'face nil b)))
+(par-ps 'other-buffer
+        (let ((b (generate-new-buffer " par-ps")))
+          (with-current-buffer b (insert "x" (propertize "yz" 'face 'bold)))
+          (prog1 (list (text-property-any 1 4 'face 'bold b) (text-property-not-all 1 4 'face 'bold b))
+            (kill-buffer b))))

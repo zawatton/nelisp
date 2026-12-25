@@ -85,6 +85,7 @@ buffer was unwound into that buffer's local value."
 
 (cl-defstruct (emacs-buffer--ext
                (:constructor emacs-buffer--ext-make)
+               (:constructor emacs-buffer--string-ext (text-props))
                (:copier nil)
                (:predicate emacs-buffer--ext-p))
   "Extended per-buffer state held outside the `nelisp-ec-buffer' struct.
@@ -121,7 +122,9 @@ Slots:
   (modified-tick 0)
   (text-tick     0)
   (base-buffer   nil)
-  (overlays      nil))
+  (overlays      nil)
+  (property-delta 0)
+  (interval-root-present nil))
 
 (defun emacs-buffer--set-ext-locals (ext value)
   "Set EXT's locals without expanding a generalized place on each switch."
@@ -141,12 +144,20 @@ Slots:
       (nelisp--record-set ext 3 value)
     (setf (emacs-buffer--ext-text-props ext) value)))
 
-(defun emacs-buffer--increment-ext-modified-tick (ext)
+(defun emacs-buffer--increment-ext-modified-tick (ext &optional count)
   "Increment EXT's property modification tick without generalized-place work."
-  (let ((value (1+ (emacs-buffer--ext-modified-tick ext))))
+  (let ((value (+ (emacs-buffer--ext-modified-tick ext) (or count 1))))
     (if (fboundp 'nelisp--record-set)
         (nelisp--record-set ext 4 value)
       (setf (emacs-buffer--ext-modified-tick ext) value))))
+
+(defvar emacs-buffer--char-props-seen nil
+  "Non-nil once any text-property interval or overlay was ever created.
+Monotone and global (never reset): the native `forward-word' (syntax.c
+scan_words, constrain_to_field) declines to the Lisp scan once this is set,
+because it cannot see the property sidecar.  A superset of `a buffer has a
+field property'; set in `emacs-buffer--tp-cell' (every interval is built by
+it) and `emacs-buffer--overlay-insert-sorted'.")
 
 (defvar emacs-buffer--state (make-hash-table :test 'eq :weakness nil)
   "Hash table buffer-object -> `emacs-buffer--ext'.
@@ -189,6 +200,71 @@ explicit `kill-buffer' callers should remove the entry via
   "Weak identity table from strings to `emacs-buffer--ext' property state.
 The interval representation is shared with buffers; string intervals use
 zero-based half-open ranges.")
+
+(defvar emacs-buffer--string-run-indices
+  (make-hash-table :test 'eq :weakness 'key)
+  "Map string property states to counts and vectors of ordered run cursors.")
+
+(defun emacs-buffer--set-string-runs (ext intervals)
+  "Replace EXT's string intervals and discard cursors into the old list."
+  (remhash ext emacs-buffer--string-run-indices)
+  (emacs-buffer--set-ext-text-props ext intervals))
+
+(defun emacs-buffer--string-index-push (index cursor)
+  "Append CURSOR to the growable cursor vector in INDEX."
+  (let ((count (car index)) (cursors (cdr index)))
+    (when (= count (length cursors))
+      (setq cursors (vconcat cursors (make-vector count nil)))
+      (setcdr index cursors))
+    (aset cursors count cursor)
+    (setcar index (1+ count))))
+
+(defun emacs-buffer--string-run-index (ext intervals)
+  "Return EXT's index over the sorted INTERVALS, rebuilding it if needed."
+  (or (gethash ext emacs-buffer--string-run-indices)
+      (let ((index (cons 0 (make-vector 8 nil))))
+        (while intervals
+          (emacs-buffer--string-index-push index intervals)
+          (setq intervals (cdr intervals)))
+        (puthash ext index emacs-buffer--string-run-indices))))
+
+(defun emacs-buffer--string-runs-from (ext intervals start)
+  "Seek the first interval of EXT whose end is greater than START."
+  (if (< start (cadar intervals))
+      intervals
+    (let* ((index (emacs-buffer--string-run-index ext intervals))
+           (cursors (cdr index))
+           (last (aref cursors (1- (car index)))))
+      (cond
+       ((>= start (cadar last)) nil)
+       ((>= start (caar last)) last)
+       (t
+        (let ((lo 0) (hi (1- (car index))))
+          (while (< lo hi)
+            (let ((middle (/ (+ lo hi) 2)))
+              (if (< start (cadar (aref cursors middle)))
+                  (setq hi middle)
+                (setq lo (1+ middle)))))
+          (aref cursors lo)))))))
+
+(defun emacs-buffer--string-run-at (ext intervals pos)
+  "Find the compatibility run containing POS."
+  (when intervals
+    (let ((cell (car (emacs-buffer--string-runs-from ext intervals pos))))
+      (and cell (<= (car cell) pos) cell))))
+
+(defun emacs-buffer--add-string-run (ext intervals start end plist)
+  "Update EXT, appending directly when the new run follows INTERVALS."
+  (if (null intervals)
+      (emacs-buffer--set-ext-text-props ext (list (emacs-buffer--tp-cell start end plist)))
+    (let* ((index (emacs-buffer--string-run-index ext intervals))
+           (last (aref (cdr index) (1- (car index)))))
+      (if (>= start (cadar last))
+          (let ((cursor (list (emacs-buffer--tp-cell start end plist))))
+            (emacs-buffer--string-index-push index cursor)
+            (setcdr last cursor))
+        (emacs-buffer--set-string-runs
+         ext (emacs-buffer--tp-add intervals start end plist))))))
 
 (defvar emacs-buffer--indirect-base-by-name (make-hash-table :test 'equal)
   "Hash indirect buffer name -> base buffer.
@@ -256,6 +332,187 @@ killed buffers' state.")
             (puthash buf (emacs-buffer--ext-make) emacs-buffer--state)
           (signal 'wrong-type-argument (list 'buffer-live-p buf))))))
 
+(defun emacs-buffer--native-property-mapping-changed-p
+    (plist request remove-p)
+  "Return non-nil if REQUEST changes PLIST under native property rules."
+  (let ((rest request)
+        changed)
+    (while (and rest (not changed))
+      (let* ((key (car rest))
+             (entry (plist-member plist key)))
+        (if remove-p
+            (when entry
+              (setq changed t))
+          (unless (and entry (eq (cadr entry) (cadr rest)))
+            (setq changed t))))
+      (setq rest (if remove-p (cdr rest) (cddr rest))))
+    changed))
+
+(defun emacs-buffer--native-property-range-mapping-changed-p
+    (intervals start end request remove-p)
+  "Return whether REQUEST changes mappings across [START, END)."
+  (when (< start end)
+    (let ((cursor start)
+          changed)
+      (while (and intervals (< cursor end) (not changed))
+        (let* ((cell (car intervals))
+               (cell-start (emacs-buffer--tp-start cell))
+               (cell-end (emacs-buffer--tp-end cell)))
+          (cond
+           ((<= cell-end cursor) nil)
+           ((>= cell-start end) (setq intervals nil))
+           (t
+            (when (< cursor cell-start)
+              (setq changed
+                    (emacs-buffer--native-property-mapping-changed-p
+                     nil request remove-p)))
+            (unless changed
+              (setq changed
+                    (emacs-buffer--native-property-mapping-changed-p
+                     (emacs-buffer--tp-plist cell) request remove-p)))
+            (setq cursor (min end cell-end)))))
+        (setq intervals (cdr intervals)))
+      (when (and (not changed) (< cursor end))
+        (setq changed
+              (emacs-buffer--native-property-mapping-changed-p
+               nil request remove-p)))
+      changed)))
+
+(defun emacs-buffer--native-property-range-changed-p
+    (operation intervals start end payload interval-root-present)
+  "Return whether OPERATION changes native properties in [START, END)."
+  (when (< start end)
+    (pcase operation
+      ('set (and (or (car payload) interval-root-present) t))
+      ('put
+       (emacs-buffer--native-property-range-mapping-changed-p
+        intervals start end (list (car payload) (cadr payload)) nil))
+      ('add
+       (emacs-buffer--native-property-range-mapping-changed-p
+        intervals start end (car payload) nil))
+      ('remove
+       (emacs-buffer--native-property-range-mapping-changed-p
+        intervals start end
+        (emacs-buffer--keys-from-arg (car payload)) t))
+      (_ nil))))
+
+(defun emacs-buffer--native-property-owner (buf)
+  "Return BUF's native text-property owner without creating sidecar state."
+  (let* ((ext (gethash buf emacs-buffer--state))
+         (base (or (and ext (emacs-buffer--ext-base-buffer ext)) buf)))
+    base))
+
+(defun emacs-buffer--native-property-state (buf &optional create)
+  "Return BUF's native property state, creating it only when CREATE is non-nil."
+  (let ((owner (emacs-buffer--native-property-owner buf)))
+    (if create
+        (emacs-buffer--ensure-text-property-ext owner)
+      (gethash owner emacs-buffer--state))))
+
+(defun emacs-buffer--native-buffer-p (buffer)
+  "Return non-nil when BUFFER uses NeLisp's native buffer representation."
+  (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p buffer)))
+
+(defun emacs-buffer--native-property-change
+    (position buffer limit backward single property)
+  "Return a native property boundary for BUFFER.
+BACKWARD and SINGLE select the corresponding `next/previous-property-change'
+variant.  Prefer the interval walker directly to avoid routing back through
+this bridge when a public wrapper is installed."
+  (if (fboundp 'nelisp--w202-property-change)
+      (nelisp--w202-property-change position buffer limit backward single property)
+    (cond
+     (single
+      (funcall (if backward #'previous-single-property-change
+                 #'next-single-property-change)
+               position property buffer limit))
+     (backward (previous-property-change position buffer limit))
+     (t (next-property-change position buffer limit)))))
+
+(defvar emacs-buffer--native-char-tick-snapshots
+  (make-hash-table :test 'eq :weakness 'key)
+  "Native buffer owner to (TEXT-TICK . PROPERTY-DELTA) before a property edit.")
+
+(defun emacs-buffer--bump-valid-ext-tick (ext count)
+  "Add COUNT to the property modification tick of EXT, already known to be an ext.
+The callers have run one checked accessor on EXT, so the slot is read and
+written directly instead of through a second type check."
+  (if (fboundp 'nelisp--record-set)
+      (nelisp--record-set ext 4 (+ (nelisp--record-ref ext 4) (or count 1)))
+    (setf (emacs-buffer--ext-modified-tick ext)
+          (+ (emacs-buffer--ext-modified-tick ext) (or count 1)))))
+
+(defun emacs-buffer--native-property-mutation-committed (buffer changed &optional count)
+  "Record a successful native property mutation on BUFFER.
+CHANGED says whether the property mapping changed, as GNU's modified tick
+does.  COUNT is the number of committed changes, defaulting to one.
+Native intervals are authoritative, so this does not mirror them.
+The first accessor call on each ext is the type check; later slot reads of
+the same ext go straight to the record."
+  (let* ((ext (emacs-buffer--ensure-text-property-ext buffer))
+         (base (emacs-buffer--ext-base-buffer ext))
+         (fast (fboundp 'nelisp--record-ref))
+         (owner-ext (if base (emacs-buffer--ensure-text-property-ext base) ext)))
+    (when (if fast (nelisp--record-ref ext 3) (emacs-buffer--ext-text-props ext))
+      (emacs-buffer--set-ext-text-props ext nil))
+    (when (and (not (eq owner-ext ext))
+               (emacs-buffer--ext-text-props owner-ext))
+      (emacs-buffer--set-ext-text-props owner-ext nil))
+    (emacs-buffer--bump-valid-ext-tick ext count)
+    (when changed
+      (let* ((owner (or base buffer))
+             (tick (nelisp-buffer-tick owner))
+             (snapshot (gethash owner emacs-buffer--native-char-tick-snapshots))
+             (delta (if fast (nelisp--record-ref owner-ext 8)
+                      (emacs-buffer--ext-property-delta owner-ext))))
+        (unless (and snapshot (= (car snapshot) tick))
+          (puthash owner (cons tick delta) emacs-buffer--native-char-tick-snapshots))
+        (if fast
+            (nelisp--record-set owner-ext 8 (+ delta (or count 1)))
+          (setf (emacs-buffer--ext-property-delta owner-ext) (+ delta (or count 1)))))
+      (setq emacs-buffer--char-props-seen t))
+    nil))
+
+(defun emacs-buffer--native-property-text-commit (buf full-size mapping)
+  "Publish MAPPING after a successful text operation on native BUF."
+  (if (emacs-buffer--native-buffer-p buf)
+      (let* ((ext (emacs-buffer--ensure-text-property-ext buf))
+             (owner-ext (emacs-buffer--native-property-state buf t)))
+        ;; Native intervals are authoritative; retain only compatibility tick
+        ;; state and never mirror the native root into the flat sidecar.
+        (when (emacs-buffer--ext-text-props ext)
+          (emacs-buffer--set-ext-text-props ext nil))
+        (when (and (not (eq owner-ext ext))
+                   (emacs-buffer--ext-text-props owner-ext))
+          (emacs-buffer--set-ext-text-props owner-ext nil))
+        (emacs-buffer--increment-ext-modified-tick ext)
+        (cl-incf (emacs-buffer--ext-text-tick ext))
+        (when (nelisp-buffer-text-properties buf)
+          (setq emacs-buffer--char-props-seen t)))
+  ;; gnu562: a non-empty buffer whose own sidecar (it has no base buffer,
+  ;; so it is also the owner's) holds no intervals and gets none: the
+  ;; general path below would store nil over nil in that one sidecar and
+  ;; leave the root flag alone.  Skip it (about 20 us per insert).
+  (unless (and (null mapping)
+               (not (zerop full-size))
+               (let ((ext (gethash buf emacs-buffer--state)))
+                 (and ext
+                      (null (emacs-buffer--ext-text-props ext))
+                      (null (emacs-buffer--ext-base-buffer ext)))))
+  (when (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p buf)
+             (fboundp 'buffer-live-p) (buffer-live-p buf))
+    (let* ((target-ext (emacs-buffer--ensure-text-property-ext buf))
+           (owner-ext (emacs-buffer--native-property-state buf t))
+           (mapping (if (zerop full-size) nil mapping)))
+      (emacs-buffer--set-ext-text-props target-ext mapping)
+      (emacs-buffer--set-ext-text-props owner-ext mapping)
+      (cond
+       ((zerop full-size)
+        (setf (emacs-buffer--ext-interval-root-present owner-ext) nil))
+       (mapping
+        (setf (emacs-buffer--ext-interval-root-present owner-ext) t))))))
+  nil))
+
 (defun emacs-buffer--native-buffer-text-property-mutation
     (operation buf start end &rest payload)
   "Mirror native-buffer text-property OPERATION into BUF's sidecar."
@@ -264,7 +521,15 @@ killed buffers' state.")
   (unless (and (integerp start) (integerp end) (<= start end))
     (signal 'wrong-type-argument (list 'integerp start end)))
   (let* ((ext (emacs-buffer--ensure-text-property-ext buf))
-         (intervals (emacs-buffer--ext-text-props ext))
+         (owner-ext (emacs-buffer--native-property-state buf t))
+         (intervals (emacs-buffer--ext-text-props owner-ext))
+         (prior-root
+          (and (or (emacs-buffer--ext-interval-root-present owner-ext)
+                   intervals)
+               t))
+         (changed
+          (emacs-buffer--native-property-range-changed-p
+           operation intervals start end payload prior-root))
          (updated
           (pcase operation
             ('put (emacs-buffer--tp-add intervals start end
@@ -277,8 +542,13 @@ killed buffers' state.")
                       (emacs-buffer--tp-clip intervals start end)
                     (emacs-buffer--tp-merge intervals start end (car payload))))
             (_ intervals))))
-    (setf (emacs-buffer--ext-text-props ext) updated)
+    (emacs-buffer--set-ext-text-props owner-ext updated)
+    (emacs-buffer--set-ext-text-props ext updated)
     (cl-incf (emacs-buffer--ext-modified-tick ext))
+    (when changed
+      (cl-incf (emacs-buffer--ext-property-delta owner-ext)))
+    (setf (emacs-buffer--ext-interval-root-present owner-ext)
+          (and (or prior-root (and (< start end) updated)) t))
     nil))
 
 ;; Global-cell access: use the NeLisp primitives when present and fall back to
@@ -457,6 +727,31 @@ fallback is a no-op."
   (when (fboundp 'nelisp--env-globals-set-value)
     (nelisp--env-globals-set-value sym value)))
 
+(defun emacs-buffer--native-local-cell (symbol buffer)
+  "Return SYMBOL's native private local cell in BUFFER, or nil.
+The evaluator keeps buffer-local values in private cell symbols.  Resolve
+that cell in Lisp after selecting BUFFER; the native top-level operations
+accept only the resolved cell and never select a buffer themselves."
+  (when (and (fboundp 'nelisp--env-globals-op)
+             (fboundp 'nelisp-buffer-local--redirect-vector))
+    (let* ((redirect (nelisp-buffer-local--redirect-vector symbol))
+           (pair (and redirect (assq buffer (aref redirect 1)))))
+      (cdr pair))))
+
+(defun emacs-buffer-buffer-local-toplevel-value (symbol buffer)
+  "Return SYMBOL's native top-level value in BUFFER, or nil if unavailable.
+When a native local cell exists, return (t . VALUE).  A nil VALUE is
+therefore distinct from the absence of a native local cell.  Signal
+`void-variable' when that local cell is unbound."
+  (let ((native-cell (emacs-buffer--native-local-cell symbol buffer)))
+    (when native-cell
+      (let ((boxed (with-current-buffer buffer
+                     (nelisp--env-globals-op
+                      'variable-toplevel-value native-cell))))
+        (if boxed
+            (cons t (car boxed))
+          (signal 'void-variable (list symbol)))))))
+
 ;;;###autoload
 (defun emacs-buffer-set-buffer-local-value (sym buf value)
   "Set the buffer-local binding of SYM in BUF to VALUE.
@@ -481,15 +776,25 @@ this helper (or `make-local-variable' + global `setq')."
       (puthash sym cell index)
       (setcar (gethash ext emacs-buffer--local-indexes)
               (emacs-buffer--ext-locals ext)))
-    ;; When BUF is current its live global cell is the swap source of truth;
-    ;; keep it in step so the next swap-out does not overwrite the new cell
-    ;; with the stale live value.
-    (when (and (boundp sym)
-               (eq buf (if (fboundp 'nelisp--repr)
-                           (current-buffer)
-                         (nelisp-ec-current-buffer))))
-      (set sym value)
-      (puthash sym value emacs-buffer--swapped-in))
+    ;; Keep the evaluator's private cell in step without writing through an
+    ;; active dynamic binding.  The native operation updates the oldest saved
+    ;; cell (or its mirror base cell); selecting BUF remains a Lisp concern.
+    (let ((native-cell (emacs-buffer--native-local-cell sym buf)))
+      (when native-cell
+        (with-current-buffer buf
+          (nelisp--env-globals-op 'variable-set-toplevel native-cell value)))
+      ;; Without a native private cell, preserve the legacy current-buffer
+      ;; synchronization path.
+      (when (and (not native-cell) (boundp sym)
+                 (eq buf (if (fboundp 'nelisp--repr)
+                             (current-buffer)
+                           (nelisp-ec-current-buffer))))
+        (set sym value))
+      (when (and (boundp sym)
+                 (eq buf (if (fboundp 'nelisp--repr)
+                             (current-buffer)
+                           (nelisp-ec-current-buffer))))
+        (puthash sym (symbol-value sym) emacs-buffer--swapped-in)))
     value))
 
 (defun emacs-buffer-set-buffer-local-toplevel-value (symbol value &optional buffer)
@@ -510,10 +815,10 @@ this helper (or `make-local-variable' + global `setq')."
                         (cons t (emacs-buffer--global-value symbol))
                       (cons nil nil))
              emacs-buffer--default-values))
+  ;; Materialize the binding in both the native runtime and the sidecar.
+  (with-current-buffer buffer
+    (make-local-variable symbol))
   (emacs-buffer-set-buffer-local-value symbol buffer value)
-  (when (eq buffer (current-buffer))
-    (emacs-buffer--global-set symbol value)
-    (puthash symbol value emacs-buffer--swapped-in))
   nil)
 
 ;;;###autoload
@@ -1015,6 +1320,7 @@ exists to fix.  Skips silently when there is no current
 
 (defun emacs-buffer--tp-cell (start end plist)
   "Construct a text-prop interval cell."
+  (setq emacs-buffer--char-props-seen t)
   (cons start (cons end plist)))
 
 (defun emacs-buffer--tp-start (cell) (car cell))
@@ -1184,6 +1490,8 @@ when neither carries PROP."
 
 (defun emacs-buffer--tp-after-insert (intervals pos length)
   "Return INTERVALS adjusted after inserting LENGTH chars at POS."
+  (if (null intervals)
+      nil
   (let (out)
     (dolist (cell intervals)
       (let ((s (emacs-buffer--tp-start cell))
@@ -1198,7 +1506,17 @@ when neither carries PROP."
           (push cell out)))))
     (sort (nreverse out) (lambda (a b)
                            (< (emacs-buffer--tp-start a)
-                              (emacs-buffer--tp-start b))))))
+                              (emacs-buffer--tp-start b)))))))
+
+(defun emacs-buffer--tp-after-plain-insert (intervals pos length)
+  "Return INTERVALS adjusted after a plain insertion of LENGTH chars at POS.
+insdel.c graft_intervals_into_buffer: text inserted without inheritance
+gets no properties of the surrounding interval, which is split around it;
+`emacs-buffer--insert-string-properties' adds the string's own."
+  (if (null intervals)
+      nil
+    (emacs-buffer--tp-clip (emacs-buffer--tp-after-insert intervals pos length)
+                           pos (+ pos length))))
 
 (defun emacs-buffer--tp-after-delete (intervals start end)
   "Return INTERVALS adjusted after deleting [START, END)."
@@ -1241,17 +1559,31 @@ when neither carries PROP."
        (emacs-buffer-get-text-property pos 'read-only buf)))
 
 (defun emacs-buffer--text-read-only-in-range-p (start end &optional buf)
-  "Return non-nil when [START, END) intersects read-only text."
+  "Return non-nil when [START, END) intersects read-only text.
+Text that also has a non-nil `inhibit-read-only' property is writable,
+as textprop.c INTERVAL_EXPRESSLY_WRITABLE_P says."
   (and (< start end)
-       (emacs-buffer-text-property-view start end '(read-only) buf)))
+       (let ((found nil))
+         (dolist (span (emacs-buffer-text-property-view
+                        start end '(read-only inhibit-read-only) buf))
+           (let ((plist (nth 2 span)))
+             (when (and (plist-get plist 'read-only)
+                        (not (plist-get plist 'inhibit-read-only)))
+               (setq found t))))
+         found)))
 
 (defun emacs-buffer--barf-if-read-only (start end &optional buf)
   "Signal when mutating [START, END) would touch read-only text."
   (unless (emacs-buffer--read-only-ignored-p)
-    (when (or (emacs-buffer--buffer-read-only-p)
-              (if (= start end)
-                  (emacs-buffer--text-read-only-at-p start buf)
-                (emacs-buffer--text-read-only-in-range-p start end buf)))
+    ;; GNU: a read-only buffer signals `buffer-read-only' with the buffer
+    ;; (Fbarf_if_buffer_read_only); `read-only' text signals text-read-only.
+    (when (and (emacs-buffer--buffer-read-only-p)
+               (not (and (integerp start)
+                         (emacs-buffer-get-text-property start 'inhibit-read-only buf))))
+      (signal 'buffer-read-only (list (or buf (current-buffer)))))
+    (when (if (= start end)
+              (emacs-buffer--text-read-only-at-p start buf)
+            (emacs-buffer--text-read-only-in-range-p start end buf))
       (signal 'text-read-only nil))))
 
 (defun emacs-buffer--pos-number (pos)
@@ -1287,11 +1619,14 @@ PROP are overwritten on this range; other properties are preserved."
     (signal 'nelisp-ec-args-out-of-range (list start end)))
   (unless (= start end)
     (let* ((b (or buf (emacs-buffer--current)))
-           (ext (emacs-buffer--ensure-ext b)))
-      (setf (emacs-buffer--ext-text-props ext)
-            (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
-                                  start end (list prop value)))
-      (cl-incf (emacs-buffer--ext-modified-tick ext))
+           (native (emacs-buffer--native-buffer-p b)))
+      (if native
+          (put-text-property start end prop value b)
+        (let ((ext (emacs-buffer--ensure-ext b)))
+          (setf (emacs-buffer--ext-text-props ext)
+                (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
+                                      start end (list prop value)))
+          (cl-incf (emacs-buffer--ext-modified-tick ext))))
       nil)))
 
 ;;;###autoload
@@ -1303,13 +1638,15 @@ a symbol) is consulted via `(get CATEGORY PROP)'."
   (setq pos (emacs-buffer--pos-number pos))
   (unless (integerp pos)
     (signal 'wrong-type-argument (list 'integerp pos)))
-  (let* ((b (or buf (emacs-buffer--current)))
-         (ext (gethash b emacs-buffer--state)))
-    (when ext
-      (let ((cell (emacs-buffer--tp-cell-at
-                   (emacs-buffer--ext-text-props ext) pos)))
-        (and cell (emacs-buffer--tp-resolve-prop
-                   (emacs-buffer--tp-plist cell) prop))))))
+  (let ((b (or buf (emacs-buffer--current))))
+    (if (emacs-buffer--native-buffer-p b)
+        (get-text-property pos prop b)
+      (let ((ext (gethash b emacs-buffer--state)))
+        (when ext
+          (let ((cell (emacs-buffer--tp-cell-at
+                       (emacs-buffer--ext-text-props ext) pos)))
+            (and cell (emacs-buffer--tp-resolve-prop
+                       (emacs-buffer--tp-plist cell) prop))))))))
 
 ;;;###autoload
 (defun emacs-buffer-add-text-properties (start end plist &optional buf)
@@ -1328,11 +1665,14 @@ the affected range."
     (signal 'wrong-type-argument (list 'plist plist)))
   (unless (= start end)
     (let* ((b (or buf (emacs-buffer--current)))
-           (ext (emacs-buffer--ensure-ext b)))
-      (setf (emacs-buffer--ext-text-props ext)
-            (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
-                                  start end plist))
-      (cl-incf (emacs-buffer--ext-modified-tick ext))
+           (native (emacs-buffer--native-buffer-p b)))
+      (if native
+          (add-text-properties start end plist b)
+        (let ((ext (emacs-buffer--ensure-ext b)))
+          (setf (emacs-buffer--ext-text-props ext)
+                (emacs-buffer--tp-add (emacs-buffer--ext-text-props ext)
+                                      start end plist))
+          (cl-incf (emacs-buffer--ext-modified-tick ext))))
       nil)))
 
 ;;;###autoload
@@ -1351,13 +1691,16 @@ a (PROP nil ...) list).  START/END may be markers."
     (signal 'nelisp-ec-args-out-of-range (list start end)))
   (unless (= start end)
     (let* ((b (or buf (emacs-buffer--current)))
-           (ext (gethash b emacs-buffer--state)))
-      (when ext
-        (let ((kk (emacs-buffer--keys-from-arg keys)))
-          (setf (emacs-buffer--ext-text-props ext)
-                (emacs-buffer--tp-remove (emacs-buffer--ext-text-props ext)
-                                         start end kk)))
-        (cl-incf (emacs-buffer--ext-modified-tick ext)))
+           (native (emacs-buffer--native-buffer-p b)))
+      (if native
+          (remove-text-properties start end keys b)
+        (let ((ext (gethash b emacs-buffer--state)))
+          (when ext
+            (let ((kk (emacs-buffer--keys-from-arg keys)))
+              (setf (emacs-buffer--ext-text-props ext)
+                    (emacs-buffer--tp-remove (emacs-buffer--ext-text-props ext)
+                                             start end kk)))
+            (cl-incf (emacs-buffer--ext-modified-tick ext)))))
       nil)))
 
 (defun emacs-buffer--keys-from-arg (arg)
@@ -1391,14 +1734,17 @@ START/END may be markers."
     (signal 'wrong-type-argument (list 'plist plist)))
   (unless (= start end)
     (let* ((b (or buf (emacs-buffer--current)))
-           (ext (emacs-buffer--ensure-ext b)))
-      (setf (emacs-buffer--ext-text-props ext)
-            (if (null plist)
-                (emacs-buffer--tp-clip (emacs-buffer--ext-text-props ext)
-                                       start end)
-              (emacs-buffer--tp-merge (emacs-buffer--ext-text-props ext)
-                                      start end plist)))
-      (cl-incf (emacs-buffer--ext-modified-tick ext))
+           (native (emacs-buffer--native-buffer-p b)))
+      (if native
+          (set-text-properties start end plist b)
+        (let ((ext (emacs-buffer--ensure-ext b)))
+          (setf (emacs-buffer--ext-text-props ext)
+                (if (null plist)
+                    (emacs-buffer--tp-clip (emacs-buffer--ext-text-props ext)
+                                           start end)
+                  (emacs-buffer--tp-merge (emacs-buffer--ext-text-props ext)
+                                          start end plist)))
+          (cl-incf (emacs-buffer--ext-modified-tick ext))))
       nil)))
 
 (defun emacs-buffer-string-text-property (operation string &rest args)
@@ -1418,7 +1764,7 @@ keeping string property state weakly keyed by string identity."
            (signal 'wrong-type-argument (list 'integerp pos)))
          (unless (and (<= 0 pos) (<= pos length))
            (signal 'args-out-of-range string pos))
-         (let ((cell (emacs-buffer--tp-cell-at intervals pos)))
+         (let ((cell (emacs-buffer--string-run-at ext intervals pos)))
            (and cell (emacs-buffer--tp-resolve-prop
                       (emacs-buffer--tp-plist cell) prop)))))
       ('at
@@ -1427,7 +1773,7 @@ keeping string property state weakly keyed by string identity."
            (signal 'wrong-type-argument (list 'integerp pos)))
          (unless (and (<= 0 pos) (<= pos length))
            (signal 'args-out-of-range string pos))
-         (let ((cell (emacs-buffer--tp-cell-at intervals pos)))
+         (let ((cell (emacs-buffer--string-run-at ext intervals pos)))
            (and cell (copy-sequence (emacs-buffer--tp-plist cell))))))
       ('runs
        (mapcar (lambda (cell)
@@ -1459,13 +1805,16 @@ keeping string property state weakly keyed by string identity."
            (let ((copy-ext (or (gethash destination emacs-buffer--string-state)
                                (puthash destination (emacs-buffer--ext-make)
                                         emacs-buffer--string-state))))
-             (setf (emacs-buffer--ext-text-props copy-ext)
-                   (mapcar (lambda (cell)
-                             (emacs-buffer--tp-cell
-                              (emacs-buffer--tp-start cell)
-                              (emacs-buffer--tp-end cell)
-                              (copy-sequence (emacs-buffer--tp-plist cell))))
-                           intervals))))
+             (emacs-buffer--set-string-runs
+              copy-ext
+              (mapcar (lambda (cell)
+                        (emacs-buffer--tp-cell
+                         (emacs-buffer--tp-start cell)
+                         (emacs-buffer--tp-end cell)
+                         (copy-sequence (emacs-buffer--tp-plist cell))))
+                      intervals))
+             (when (fboundp 'nelisp--string-mark-intervals)
+               (nelisp--string-mark-intervals destination 'sidecar))))
          destination))
       ((or 'put 'add 'remove 'set)
        (let ((start (nth 0 args)) (end (nth 1 args))
@@ -1483,17 +1832,21 @@ keeping string property state weakly keyed by string identity."
            (unless ext
              (setq ext (emacs-buffer--ext-make))
              (puthash string ext emacs-buffer--string-state))
-           (setf (emacs-buffer--ext-text-props ext)
-                 (pcase operation
-                   ('put (emacs-buffer--tp-add intervals start end payload))
-                   ('add (emacs-buffer--tp-add intervals start end payload))
-                   ('remove (emacs-buffer--tp-remove
-                             intervals start end
-                             (emacs-buffer--keys-from-arg payload)))
-                   ('set (if (null payload)
-                             (emacs-buffer--tp-clip intervals start end)
-                           (emacs-buffer--tp-merge intervals start end payload)))))
-         nil)))
+           (pcase operation
+             ((or 'put 'add)
+              (emacs-buffer--add-string-run ext intervals start end payload))
+             ('remove
+              (emacs-buffer--set-string-runs
+               ext (emacs-buffer--tp-remove intervals start end
+                                            (emacs-buffer--keys-from-arg payload))))
+             ('set
+              (emacs-buffer--set-string-runs
+               ext (if (null payload)
+                       (emacs-buffer--tp-clip intervals start end)
+                     (emacs-buffer--tp-merge intervals start end payload)))))
+           (when (fboundp 'nelisp--string-mark-intervals)
+             (nelisp--string-mark-intervals string 'sidecar)))
+         nil))
       (_ (signal 'wrong-type-argument (list 'text-property-operation operation))))))
 
 ;;;###autoload
@@ -1507,16 +1860,18 @@ POS may be a marker."
   (let* ((b (or buf (emacs-buffer--current)))
          (ext (gethash b emacs-buffer--state))
          (intervals (and ext (emacs-buffer--ext-text-props ext))))
-    (catch 'done
-      (dolist (cell intervals)
-        (let ((s (emacs-buffer--tp-start cell))
-              (e (emacs-buffer--tp-end cell)))
-          (cond
-           ((and (<= s pos) (< pos e))
-            (throw 'done (emacs-buffer--tp-clamp-limit e limit)))
-           ((> s pos)
-            (throw 'done (emacs-buffer--tp-clamp-limit s limit))))))
-      limit)))
+    (if (emacs-buffer--native-buffer-p b)
+        (emacs-buffer--native-property-change pos b limit nil nil nil)
+      (catch 'done
+        (dolist (cell intervals)
+          (let ((s (emacs-buffer--tp-start cell))
+                (e (emacs-buffer--tp-end cell)))
+            (cond
+             ((and (<= s pos) (< pos e))
+              (throw 'done (emacs-buffer--tp-clamp-limit e limit)))
+             ((> s pos)
+              (throw 'done (emacs-buffer--tp-clamp-limit s limit))))))
+        limit))))
 
 ;;;###autoload
 (defun emacs-buffer-previous-property-change (pos &optional buf limit)
@@ -1530,20 +1885,22 @@ POS may be a marker."
          (ext (gethash b emacs-buffer--state))
          (intervals (and ext (emacs-buffer--ext-text-props ext)))
          (best nil))
-    (dolist (cell intervals)
-      (let ((s (emacs-buffer--tp-start cell))
-            (e (emacs-buffer--tp-end cell)))
-        (cond
-         ;; Interval entirely before POS — its END is a change point.
-         ((<= e pos) (setq best e))
-         ;; Interval straddles POS — its START is a change point if it
-         ;; is strictly before POS.
-         ((and (<= s pos) (< pos e) (< s pos))
-          (setq best s)))))
-    (cond
-     ((null best) limit)
-     ((and limit (< best limit)) limit)
-     (t best))))
+    (if (emacs-buffer--native-buffer-p b)
+        (emacs-buffer--native-property-change pos b limit t nil nil)
+      (dolist (cell intervals)
+        (let ((s (emacs-buffer--tp-start cell))
+              (e (emacs-buffer--tp-end cell)))
+          (cond
+           ;; Interval entirely before POS — its END is a change point.
+           ((<= e pos) (setq best e))
+           ;; Interval straddles POS — its START is a change point if it
+           ;; is strictly before POS.
+           ((and (<= s pos) (< pos e) (< s pos))
+            (setq best s)))))
+      (cond
+       ((null best) limit)
+       ((and limit (< best limit)) limit)
+       (t best)))))
 
 (defun emacs-buffer--tp-prop-eq (a b)
   "Property-equality predicate matching Emacs `eq' on text-prop values."
@@ -1562,17 +1919,19 @@ POS may be a marker."
          (cur (emacs-buffer-get-text-property pos prop b))
          (scan pos)
          (next nil))
-    (catch 'done
-      (while t
-        (setq next (emacs-buffer-next-property-change scan b limit))
-        (cond
-         ((null next) (throw 'done limit))
-         ((and limit (>= next limit)) (throw 'done limit))
-         (t
-          (let ((val (emacs-buffer-get-text-property next prop b)))
-            (unless (emacs-buffer--tp-prop-eq val cur)
-              (throw 'done next))
-            (setq scan next))))))))
+    (if (emacs-buffer--native-buffer-p b)
+        (emacs-buffer--native-property-change pos b limit nil t prop)
+      (catch 'done
+        (while t
+          (setq next (emacs-buffer-next-property-change scan b limit))
+          (cond
+           ((null next) (throw 'done limit))
+           ((and limit (>= next limit)) (throw 'done limit))
+           (t
+            (let ((val (emacs-buffer-get-text-property next prop b)))
+              (unless (emacs-buffer--tp-prop-eq val cur)
+                (throw 'done next))
+              (setq scan next)))))))))
 
 ;;;###autoload
 (defun emacs-buffer-previous-single-property-change (pos prop &optional buf limit)
@@ -1587,17 +1946,19 @@ POS may be a marker."
          (cur (emacs-buffer-get-text-property pos prop b))
          (scan pos)
          (prev nil))
-    (catch 'done
-      (while t
-        (setq prev (emacs-buffer-previous-property-change scan b limit))
-        (cond
-         ((null prev) (throw 'done limit))
-         ((and limit (<= prev limit)) (throw 'done limit))
-         (t
-          (let ((val (emacs-buffer-get-text-property (1- prev) prop b)))
-            (unless (emacs-buffer--tp-prop-eq val cur)
-              (throw 'done prev))
-            (setq scan prev))))))))
+    (if (emacs-buffer--native-buffer-p b)
+        (emacs-buffer--native-property-change pos b limit t t prop)
+      (catch 'done
+        (while t
+          (setq prev (emacs-buffer-previous-property-change scan b limit))
+          (cond
+           ((null prev) (throw 'done limit))
+           ((and limit (<= prev limit)) (throw 'done limit))
+           (t
+            (let ((val (emacs-buffer-get-text-property (1- prev) prop b)))
+              (unless (emacs-buffer--tp-prop-eq val cur)
+                (throw 'done prev))
+              (setq scan prev)))))))))
 
 ;; Doc 33 item 244 (M2 completion blocker): `text-property-not-all' is a
 ;; read-only scanning primitive, missing from this file alongside its
@@ -1624,17 +1985,20 @@ START/END may be markers."
         end (emacs-buffer--pos-number end))
   (unless (and (integerp start) (integerp end))
     (signal 'wrong-type-argument (list 'integerp start end)))
-  (if (>= start end)
-      nil
-    (let ((scan start))
-      (catch 'done
-        (while (< scan end)
-          (unless (emacs-buffer--tp-prop-eq
-                   (emacs-buffer-get-text-property scan prop buf) value)
-            (throw 'done scan))
-          (setq scan (emacs-buffer-next-single-property-change
-                      scan prop buf end)))
-        nil))))
+  (let ((b (or buf (emacs-buffer--current))))
+    (if (emacs-buffer--native-buffer-p b)
+        (nelisp--w202-property-find start end prop value b t)
+      (if (>= start end)
+          nil
+        (let ((scan start))
+          (catch 'done
+            (while (< scan end)
+              (unless (emacs-buffer--tp-prop-eq
+                       (emacs-buffer-get-text-property scan prop b) value)
+                (throw 'done scan))
+              (setq scan (emacs-buffer-next-single-property-change
+                          scan prop b end)))
+            nil))))))
 
 ;;;###autoload
 (defun emacs-buffer-text-property-any (start end prop value &optional buf)
@@ -1648,17 +2012,20 @@ START/END may be markers."
         end (emacs-buffer--pos-number end))
   (unless (and (integerp start) (integerp end))
     (signal 'wrong-type-argument (list 'integerp start end)))
-  (if (>= start end)
-      nil
-    (let ((scan start))
-      (catch 'done
-        (while (< scan end)
-          (when (emacs-buffer--tp-prop-eq
-                 (emacs-buffer-get-text-property scan prop buf) value)
-            (throw 'done scan))
-          (setq scan (emacs-buffer-next-single-property-change
-                      scan prop buf end)))
-        nil))))
+  (let ((b (or buf (emacs-buffer--current))))
+    (if (emacs-buffer--native-buffer-p b)
+        (nelisp--w202-property-find start end prop value b nil)
+      (if (>= start end)
+          nil
+        (let ((scan start))
+          (catch 'done
+            (while (< scan end)
+              (when (emacs-buffer--tp-prop-eq
+                     (emacs-buffer-get-text-property scan prop b) value)
+                (throw 'done scan))
+              (setq scan (emacs-buffer-next-single-property-change
+                          scan prop b end)))
+            nil))))))
 
 (defun emacs-buffer--overlay-property-priority (ov)
   "Return OV's numeric overlay priority for property precedence."
@@ -1687,15 +2054,17 @@ Falls back to
 when no overlay carries PROP."
   (unless (integerp pos)
     (signal 'wrong-type-argument (list 'integerp pos)))
-  (let* ((b (or buf (emacs-buffer--current)))
-         (overlays (emacs-buffer--sort-overlays-for-property
-                    (emacs-buffer-overlays-at pos b))))
-    (or (catch 'hit
-          (dolist (ov overlays)
-            (let ((plist (emacs-buffer--overlay-rec-properties ov)))
-              (when (plist-member plist prop)
-                (throw 'hit (plist-get plist prop))))))
-        (emacs-buffer-get-text-property pos prop b))))
+  (let ((b (or buf (emacs-buffer--current))))
+    (if (emacs-buffer--native-buffer-p b)
+        (get-char-property pos prop b)
+      (let ((overlays (emacs-buffer--sort-overlays-for-property
+                       (emacs-buffer-overlays-at pos b))))
+        (or (catch 'hit
+              (dolist (ov overlays)
+                (let ((plist (emacs-buffer--overlay-rec-properties ov)))
+                  (when (plist-member plist prop)
+                    (throw 'hit (plist-get plist prop))))))
+            (emacs-buffer-get-text-property pos prop b))))))
 
 ;;;###autoload
 (defun emacs-buffer-text-property-at (pos &optional buf)
@@ -1704,13 +2073,17 @@ when no overlay carries PROP."
     (signal 'wrong-type-argument (list 'integerp pos)))
   (let* ((b (or buf (emacs-buffer--current)))
          (ext (gethash b emacs-buffer--state)))
-    (when ext
-      (catch 'found
-        (dolist (cell (emacs-buffer--ext-text-props ext))
-          (let ((s (emacs-buffer--tp-start cell))
-                (e (emacs-buffer--tp-end cell)))
-            (when (and (<= s pos) (< pos e))
-              (throw 'found (copy-sequence (emacs-buffer--tp-plist cell))))))))))
+    (if (emacs-buffer--native-buffer-p b)
+        (text-properties-at pos b)
+      (when ext
+        (catch 'found
+          (dolist (cell (emacs-buffer--ext-text-props ext))
+            (let ((s (emacs-buffer--tp-start cell))
+                  (e (emacs-buffer--tp-end cell)))
+              (when (and (<= s pos) (< pos e))
+                ;; A plist is a list: `append' copies it as `copy-sequence'
+                ;; would, without the string-property advice on that.
+                (throw 'found (append (emacs-buffer--tp-plist cell) nil))))))))))
 
 ;;;###autoload
 (defun emacs-buffer-text-property-view (start end &optional properties buf)
@@ -1733,22 +2106,41 @@ freely mutate returned plists."
                          properties
                        (list properties))))
          out)
-    (when ext
-      (dolist (cell (emacs-buffer--ext-text-props ext))
-        (let ((s (emacs-buffer--tp-start cell))
-              (e (emacs-buffer--tp-end cell))
-              (p (emacs-buffer--tp-plist cell)))
-          (when (and (< s end) (> e start))
-            (let ((view nil))
-              (if props
-                  (dolist (prop props)
-                    (let ((value (emacs-buffer--tp-resolve-prop p prop)))
-                      (when value
-                        (setq view (plist-put view prop value)))))
-                (setq view (copy-sequence p)))
-              (when view
-                (push (list (max s start) (min e end) view) out)))))))
-    (nreverse out)))
+    (if (emacs-buffer--native-buffer-p b)
+        (with-current-buffer b
+          (save-restriction
+            (widen)
+            (let ((scan (max start (point-min)))
+                  (limit (min end (point-max))))
+              (while (< scan limit)
+                (let* ((raw (text-properties-at scan b))
+                       (next (emacs-buffer--native-property-change
+                              scan b limit nil nil nil))
+                       (stop (if (and next (> next scan)) next (1+ scan)))
+                       (view nil))
+                  (if props
+                      (dolist (prop props)
+                        (let ((value (emacs-buffer-get-text-property scan prop b)))
+                          (when value (setq view (plist-put view prop value)))))
+                    (setq view (and raw (copy-sequence raw))))
+                  (when view (push (list scan (min stop limit) view) out))
+                  (setq scan (min stop limit)))))))
+      (when ext
+        (dolist (cell (emacs-buffer--ext-text-props ext))
+          (let ((s (emacs-buffer--tp-start cell))
+                (e (emacs-buffer--tp-end cell))
+                (p (emacs-buffer--tp-plist cell)))
+            (when (and (< s end) (> e start))
+              (let ((view nil))
+                (if props
+                    (dolist (prop props)
+                      (let ((value (emacs-buffer--tp-resolve-prop p prop)))
+                        (when value
+                          (setq view (plist-put view prop value)))))
+                  (setq view (copy-sequence p)))
+                (when view
+                  (push (list (max s start) (min e end) view) out)))))))
+    (nreverse out))))
 
 ;;; C. undo system  (5 APIs)
 ;;
@@ -1934,7 +2326,8 @@ reflects every text-content mutation)."
       (cond
        ((stringp s) (setq n (+ n (length s))))
        ((characterp s) (setq n (1+ n)))
-       (t (signal 'wrong-type-argument (list 'string-or-char-p s)))))
+       ;; GNU's insdel.c names the predicate char-or-string-p.
+       (t (signal 'wrong-type-argument (list 'char-or-string-p s)))))
     n))
 
 (defun emacs-buffer--insert-read-only-end (pos length)
@@ -1949,7 +2342,15 @@ reflects every text-content mutation)."
     (dolist (string strings)
       (when string
         (let ((text (if (integerp string) (string string) string)))
-          (when (stringp string)
+          (when (and (stringp string)
+                     ;; The standalone keeps a string's own properties in
+                     ;; `nelisp--tp-string-properties' and managed ones in
+                     ;; `emacs-buffer--string-state'; a string in neither
+                     ;; has no runs to copy.
+                     (not (and (boundp 'nelisp--tp-string-properties)
+                               (null (gethash string emacs-buffer--string-state))
+                               (null (gethash string
+                                              nelisp--tp-string-properties)))))
             (let ((runs (and (fboundp 'emacs-buffer-string-text-property)
                              (emacs-buffer-string-text-property
                               'runs string))))
@@ -2001,40 +2402,55 @@ Checks read-only text and shifts/expands text-property intervals."
     (prog1 (apply orig strings)
       (when (> length 0)
         (emacs-buffer--set-ext-text-props
-         ext (emacs-buffer--tp-after-insert
+         ext (emacs-buffer--tp-after-plain-insert
                (emacs-buffer--ext-text-props ext) pos length))
         (emacs-buffer--insert-string-properties ext pos strings)
         (emacs-buffer--increment-ext-modified-tick ext)))))
 
-(defun emacs-buffer--propertize-around-advice (orig string &rest properties)
-  "Mirror successful `propertize' calls into the string-property sidecar."
-  (when (= (% (length properties) 2) 1)
-    (signal 'wrong-number-of-arguments
-            (list 'propertize (1+ (length properties)))))
-  (unless (stringp string)
-    (signal 'wrong-type-argument (list 'stringp string)))
-  (let ((result (apply orig string properties)))
-    (when (and (stringp string) (stringp result)
-               (fboundp 'emacs-buffer-string-text-property))
-      (emacs-buffer-string-text-property 'copy string result)
-      (when properties
-        (emacs-buffer-string-text-property
-         'add result 0 (length result) properties)))
-    result))
+(defvar emacs-buffer-builtins--modification-hooks-seen)
 
 (defun emacs-buffer--native-insert-around-advice (orig &rest strings)
-  "Track sidecar properties for native INSERT in its current buffer."
-  (let ((buffer (current-buffer))
-        (start (point))
-        (length (emacs-buffer--insert-text-length strings)))
-    (prog1 (apply orig strings)
-      (when (> length 0)
-        (let ((ext (emacs-buffer--ensure-text-property-ext buffer)))
-          (emacs-buffer--set-ext-text-props ext
-                (emacs-buffer--tp-after-insert
-                 (emacs-buffer--ext-text-props ext) start length))
-          (emacs-buffer--insert-string-properties ext start strings)
-          (emacs-buffer--increment-ext-modified-tick ext))))))
+  "Track sidecar properties for compatibility buffers after INSERT."
+  (let ((buffer (current-buffer)))
+    (if (emacs-buffer--native-buffer-p buffer)
+        (prog1 (apply orig strings)
+          ;; A graft can import hooks without a buffer property mutation.
+          ;; Include categories whose symbol plist may supply a hook later.
+          (when (and (boundp 'emacs-buffer-builtins--modification-hooks-seen)
+                     (not emacs-buffer-builtins--modification-hooks-seen))
+            (let ((tail strings))
+              (while (and tail (not emacs-buffer-builtins--modification-hooks-seen))
+                (let ((str (car tail)))
+                  (when (and (stringp str) (nelisp--tp-get-intervals str)
+                             (or (text-property-not-all 0 (length str) 'modification-hooks nil str)
+                                 (text-property-not-all 0 (length str) 'category nil str)))
+                    (setq emacs-buffer-builtins--modification-hooks-seen t)))
+                (setq tail (cdr tail))))))
+      (let* ((start (point))
+             (length (emacs-buffer--insert-text-length strings))
+             (plain (and (emacs-buffer--plain-insert-strings-p strings)
+                         (emacs-buffer--plain-sidecar buffer))))
+        (prog1 (apply orig strings)
+          (if (and plain (null (emacs-buffer--ext-text-props plain)))
+              ;; Plain text into a buffer without intervals: only the tick
+              ;; moves, as in the general path below.
+              (progn
+                (when (> length 0)
+                  (emacs-buffer--increment-ext-modified-tick plain))
+                (when (and (buffer-live-p buffer) (zerop (buffer-size buffer)))
+                  (setf (emacs-buffer--ext-interval-root-present plain) nil)))
+            (when (> length 0)
+              (let ((ext (emacs-buffer--ensure-text-property-ext buffer)))
+                (emacs-buffer--set-ext-text-props ext
+                      (emacs-buffer--tp-after-plain-insert
+                       (emacs-buffer--ext-text-props ext) start length))
+                (emacs-buffer--insert-string-properties ext start strings)
+                (emacs-buffer--increment-ext-modified-tick ext)))
+            (when (and (fboundp 'buffer-live-p) (buffer-live-p buffer))
+              (let ((ext (gethash buffer emacs-buffer--state)))
+                (emacs-buffer--native-property-text-commit
+                 buffer (buffer-size buffer)
+                 (and ext (emacs-buffer--ext-text-props ext)))))))))))
 
 (defun emacs-buffer--property-current-buffer ()
   "Return the active native buffer owner, falling back to the compat owner."
@@ -2044,26 +2460,35 @@ Checks read-only text and shifts/expands text-property intervals."
         native
       (emacs-buffer--current))))
 
-(defun emacs-buffer--copy-runs-to-string (string runs start end)
-  "Copy RUNS overlapping source interval [START, END) into STRING."
-  (dolist (run runs)
-    (let ((lo (max start (nth 0 run)))
-          (hi (min end (nth 1 run))))
-      (when (< lo hi)
-        (emacs-buffer-string-text-property
-         'add string (- lo start) (- hi start) (nth 2 run)))))
-  string)
-
 (defun emacs-buffer--copy-buffer-properties-to-string (buffer start end string)
   "Copy BUF's sidecar properties over [START, END) into STRING."
-  (let* ((ext (gethash buffer emacs-buffer--state))
-         (intervals (and ext (emacs-buffer--ext-text-props ext)))
-         (runs (mapcar (lambda (cell)
-                         (list (emacs-buffer--tp-start cell)
-                               (emacs-buffer--tp-end cell)
-                               (emacs-buffer--tp-plist cell)))
-                       intervals)))
-    (emacs-buffer--copy-runs-to-string string runs start end)))
+  ;; gnu562: walk the intervals directly, in order, adding each one that
+  ;; overlaps [START, END),
+  ;; without first rebuilding every interval as a run list (a substring
+  ;; with no property in range paid ~30 us for that).
+  (if (emacs-buffer--native-buffer-p buffer)
+      (let ((intervals
+             (and (fboundp 'nelisp--tp-list)
+                  (nelisp--tp-list (nelisp-buffer-text-properties buffer) 1 nil))))
+        (dolist (run intervals)
+          (let ((lo (max start (nth 0 run)))
+                (hi (min end (nth 1 run)))
+                (properties (nth 2 run)))
+            (when (and (< lo hi) properties
+                       (not (equal properties
+                                   (text-properties-at (- lo start) string))))
+              (emacs-buffer-string-text-property
+               'add string (- lo start) (- hi start) properties))))
+        string)
+    (let* ((ext (gethash buffer emacs-buffer--state))
+           (intervals (and ext (emacs-buffer--ext-text-props ext))))
+    (dolist (cell intervals)
+      (let ((lo (max start (emacs-buffer--tp-start cell)))
+            (hi (min end (emacs-buffer--tp-end cell))))
+        (when (< lo hi)
+          (emacs-buffer-string-text-property
+           'add string (- lo start) (- hi start) (emacs-buffer--tp-plist cell)))))
+      string)))
 
 (defun emacs-buffer--native-buffer-string-around (orig &rest args)
   "Preserve sidecar text properties returned by native `buffer-string'."
@@ -2075,8 +2500,28 @@ Checks read-only text and shifts/expands text-property intervals."
       (emacs-buffer--copy-buffer-properties-to-string buffer start end result))
     result))
 
+(defun emacs-buffer--buffer-substring (start end &rest more)
+  "Native `buffer-substring' that copies sidecar properties to the result.
+Installed in place of the native function, not as advice (see
+`emacs-buffer--propertize')."
+  (if more
+      (signal 'wrong-number-of-arguments
+              (list 'buffer-substring (+ 2 (length more))))
+    (emacs-buffer--native-buffer-substring-around
+     #'emacs-buffer--native-buffer-substring start end)))
+
 (defun emacs-buffer--native-buffer-substring-around (orig start end &rest args)
   "Preserve sidecar text properties returned by native `buffer-substring'."
+  ;; Fast path: integer bounds in a buffer whose sidecar holds no properties
+  ;; have nothing to copy, and the native subr validates the range itself.
+  (if (and (integerp start) (integerp end) (null args)
+           (let ((ext (gethash (current-buffer) emacs-buffer--state)))
+             (or (null ext) (null (emacs-buffer--ext-text-props ext)))))
+      (funcall orig start end)
+    (emacs-buffer--native-buffer-substring-slow orig start end args)))
+
+(defun emacs-buffer--native-buffer-substring-slow (orig start end args)
+  "Copy sidecar properties onto native `buffer-substring' output."
   ;; Validate each endpoint before examining the next one.
   ;; Detached markers signal even when the other endpoint has a bad type.
   (dolist (position (list start end))
@@ -2097,68 +2542,138 @@ Checks read-only text and shifts/expands text-property intervals."
 (defun emacs-buffer--copy-char-table (table)
   "Copy TABLE's sparse storage, sharing its values and parent.
 Preserve the stored extra-slot count independently of subtype properties."
-  (let ((copy (make-vector 7 nil))
-        (i 0))
-    ;; Ordinary array access to a tagged table addresses characters, not slots.
-    (while (< i 7)
-      (emacs-char-table--raw-set copy i (emacs-char-table--raw-ref table i))
-      (setq i (1+ i)))
-    (dolist (slot (list emacs-char-table--i-ascii emacs-char-table--i-extra))
+  (if (and (fboundp 'emacs-char-table--owned-p)
+           (emacs-char-table--owned-p table)
+           (fboundp 'emacs-char-table--copy-storage))
+      (emacs-char-table--copy-storage table)
+    (let ((copy (make-vector 7 nil))
+          (i 0))
+      ;; Ordinary array access to a tagged table addresses characters, not slots.
+      (while (< i 7)
+        (emacs-char-table--raw-set copy i (emacs-char-table--raw-ref table i))
+        (setq i (1+ i)))
+      (dolist (slot (list emacs-char-table--i-ascii emacs-char-table--i-extra))
+        (emacs-char-table--raw-set
+         copy slot (copy-sequence (emacs-char-table--raw-ref table slot))))
       (emacs-char-table--raw-set
-       copy slot (copy-sequence (emacs-char-table--raw-ref table slot))))
-    (emacs-char-table--raw-set
-     copy emacs-char-table--i-ranges
-     (mapcar (lambda (entry) (cons (car entry) (cdr entry)))
-             (emacs-char-table--raw-ref table emacs-char-table--i-ranges)))
-    copy))
+       copy emacs-char-table--i-ranges
+       (mapcar (lambda (entry) (cons (car entry) (cdr entry)))
+               (emacs-char-table--raw-ref table emacs-char-table--i-ranges)))
+      copy)))
 
-(defun emacs-buffer--copy-sequence-around (orig sequence &rest args)
-  "Copy sparse char-tables and preserve copied strings' sidecar runs."
-  (let ((result (if (and (null args)
-                         (fboundp 'emacs-char-table-p)
-                         (emacs-char-table-p sequence))
-                    (emacs-buffer--copy-char-table sequence)
-                  (apply orig sequence args))))
-    (when (and (stringp sequence) (stringp result)
-               (gethash sequence emacs-buffer--string-state))
-      (emacs-buffer-string-text-property 'copy sequence result))
-    result))
+;; `copy-sequence' and `substring' are wrapped by named functions installed
+;; in place of the native ones, not by :around advice: both are called from
+;; everywhere, and the generic advice dispatch cost about 6 us a call where
+;; the wrapper costs about 1 us.  `emacs-buffer--native-copy-sequence' and
+;; `emacs-buffer--native-substring' hold the functions found at install time.
+;; Arguments past the native arity signal the error GNU gives a direct call.
 
-(defun emacs-buffer--substring-around (orig sequence start &optional end)
-  "Preserve clipped sidecar runs when native `substring' copies a string."
-  (setq start (or start 0))
-  (let ((result (funcall orig sequence start end)))
-    (when (and (stringp sequence) (stringp result)
-               (gethash sequence emacs-buffer--string-state))
-      (let* ((length (length sequence))
-             (lo (if (< start 0) (+ length start) start))
-             (raw-end (or end length))
-             (hi (if (< raw-end 0) (+ length raw-end) raw-end)))
-        (emacs-buffer--copy-runs-to-string
-         result (emacs-buffer-string-text-property 'runs sequence) lo hi)))
-    result))
+(defun emacs-buffer--copy-sequence (sequence &rest more)
+  "Native `copy-sequence' that copies sparse char-tables and sidecar runs.
+A sparse char-table is copied by `emacs-buffer--copy-char-table'; a string
+with sidecar text properties gets them copied to the result."
+  (if more
+      (signal 'wrong-number-of-arguments
+              (list 'copy-sequence (1+ (length more))))
+    (let ((result (if (and (not (stringp sequence))
+                           (fboundp 'emacs-char-table-p)
+                           (emacs-char-table-p sequence)
+                           (not (emacs-char-table--native-p sequence)))
+                      (emacs-buffer--copy-char-table sequence)
+                    (emacs-buffer--native-copy-sequence sequence))))
+      (when (and (stringp sequence) (stringp result)
+                 (gethash sequence emacs-buffer--string-state))
+        (emacs-buffer-string-text-property 'copy sequence result))
+      result)))
+
+(defun emacs-buffer--substring-copy-sidecar (result string from to)
+  (let* ((source (and (stringp string) (stringp result)
+                      (gethash string emacs-buffer--string-state)))
+         (intervals (and source (emacs-buffer--ext-text-props source))))
+    (when intervals
+      (let* ((start (or from 0))
+             (lo (if (< start 0) (+ (length string) start) start))
+             (hi (cond ((null to) (length string))
+                       ((< to 0) (+ (length string) to))
+                       (t to)))
+             (clipped nil))
+        (when (< lo hi)
+          (setq intervals (emacs-buffer--string-runs-from source intervals lo))
+          (while (and intervals (< (caar intervals) hi))
+            (let ((cell (car intervals)))
+              (push (emacs-buffer--tp-cell (- (max lo (car cell)) lo)
+                                           (- (min hi (cadr cell)) lo)
+                                           (copy-sequence (cddr cell)))
+                    clipped))
+            (setq intervals (cdr intervals)))
+          (when clipped
+            (puthash result (emacs-buffer--string-ext (nreverse clipped))
+                     emacs-buffer--string-state)
+            (when (fboundp 'nelisp--string-mark-intervals)
+              (nelisp--string-mark-intervals result 'sidecar))))))))
+
+(defun emacs-buffer--substring (string &optional from to &rest more)
+  "Native `substring' that keeps STRING's clipped sidecar runs."
+  (if more
+      (signal 'wrong-number-of-arguments
+              (list 'substring (+ 3 (length more))))
+    (let ((result (emacs-buffer--native-substring string from to)))
+      (emacs-buffer--substring-copy-sidecar result string from to)
+      result)))
+
+(defun emacs-buffer--delete-region (start end)
+  "Native `delete-region' that checks read-only text and moves intervals."
+  (emacs-buffer--delete-region-around-advice
+   #'emacs-buffer--native-delete-region start end))
+
+(defun emacs-buffer--erase-buffer ()
+  "Native `erase-buffer' that clears the buffer's property sidecar."
+  (emacs-buffer--native-erase-around-advice
+   #'emacs-buffer--native-erase-buffer))
+
+(defun emacs-buffer--insert (&rest strings)
+  "Native `insert' that tracks sidecar properties of STRINGS."
+  (apply #'emacs-buffer--native-insert-around-advice
+         #'emacs-buffer--native-insert strings))
+
+(defun emacs-buffer--delete-position (position)
+  "Resolve a deletion marker or signal its public argument error."
+  (unless (markerp position)
+    (signal 'wrong-type-argument (list 'integer-or-marker-p position)))
+  (or (emacs-buffer--pos-number position)
+      (error "Marker does not point anywhere")))
 
 (defun emacs-buffer--delete-region-around-advice (orig start end)
   "Around-advice for compatibility and native region deletion.
 Checks read-only text and shifts/shrinks text-property intervals."
-  (dolist (position (list start end))
-    (unless (or (integerp position) (markerp position))
-      (signal 'wrong-type-argument (list 'integer-or-marker-p position)))
-    (when (and (markerp position) (null (marker-position position)))
-      (error "Marker does not point anywhere")))
-  (setq start (emacs-buffer--pos-number start)
-        end (emacs-buffer--pos-number end))
-  (let* ((b (emacs-buffer--current))
+  (unless (integerp start)
+    (setq start (emacs-buffer--delete-position start)))
+  (unless (integerp end)
+    (setq end (emacs-buffer--delete-position end)))
+  (let* ((target (current-buffer))
          (s (min start end))
-         (e (max start end))
-         (ext (emacs-buffer--ensure-ext b)))
-    (emacs-buffer--barf-if-read-only s e b)
-    (prog1 (funcall orig start end)
-      (when (< s e)
-        (emacs-buffer--set-ext-text-props
-         ext (emacs-buffer--tp-after-delete
-               (emacs-buffer--ext-text-props ext) s e))
-        (emacs-buffer--increment-ext-modified-tick ext)))))
+         (e (max start end)))
+    (if (emacs-buffer--native-buffer-p target)
+        (progn
+          (emacs-buffer--barf-if-read-only s e target)
+          (funcall orig start end))
+
+      (let* ((b (emacs-buffer--current))
+             (ext (emacs-buffer--ensure-ext b)))
+        (emacs-buffer--barf-if-read-only s e b)
+        (prog1 (funcall orig start end)
+          (when (< s e)
+            (emacs-buffer--set-ext-text-props
+             ext (emacs-buffer--tp-after-delete
+                   (emacs-buffer--ext-text-props ext) s e))
+            (emacs-buffer--increment-ext-modified-tick ext))
+          (when (and (fboundp 'buffer-live-p) (buffer-live-p target))
+            (with-current-buffer target
+              (let ((target-ext (gethash target emacs-buffer--state)))
+                (emacs-buffer--native-property-text-commit
+                 target (buffer-size)
+                 (and target-ext
+                      (emacs-buffer--ext-text-props target-ext)))))))))))
 
 (advice-add 'nelisp-ec-insert        :after #'emacs-buffer--bump-text-tick-advice)
 (advice-add 'nelisp-ec-delete-region :after #'emacs-buffer--bump-text-tick-advice)
@@ -2173,24 +2688,72 @@ Checks read-only text and shifts/shrinks text-property intervals."
            (fboundp 'nelisp-ec-delete-region)
            (not (eq (indirect-function 'delete-region)
                     (indirect-function 'nelisp-ec-delete-region))))
-  (advice-add 'delete-region :around #'emacs-buffer--delete-region-around-advice))
+  ;; A named wrapper in place of the native rather than :around advice, whose
+  ;; dispatch cost about 5 us per edit; the native is captured once.
+  (unless (fboundp 'emacs-buffer--native-delete-region)
+    (defalias 'emacs-buffer--native-delete-region
+      (symbol-function 'delete-region)))
+  (defalias 'delete-region (symbol-function 'emacs-buffer--delete-region)))
+
+(defun emacs-buffer--plain-sidecar (buffer)
+  "BUFFER's sidecar when it holds no intervals and BUFFER is no indirect child.
+For such a sidecar `emacs-buffer--native-property-text-commit' with no
+mapping only clears the interval-root flag of an empty buffer, so the edit
+advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
+  (let ((ext (gethash buffer emacs-buffer--state)))
+    (and ext
+         (null (emacs-buffer--ext-text-props ext))
+         (null (emacs-buffer--ext-base-buffer ext))
+         (fboundp 'nelisp-buffer-p)
+         (nelisp-buffer-p buffer)
+         ext)))
+
+(defun emacs-buffer--plain-insert-strings-p (strings)
+  "Non-nil when no string in STRINGS carries text properties on the standalone."
+  (and (boundp 'nelisp--tp-string-properties)
+       (let ((plain t))
+         (while (and plain strings)
+           (let ((s (car strings)))
+             (when (and (stringp s)
+                        (or (gethash s emacs-buffer--string-state)
+                            (gethash s nelisp--tp-string-properties)))
+               (setq plain nil)))
+           (setq strings (cdr strings)))
+         plain)))
 
 (defun emacs-buffer--native-erase-around-advice (orig &rest args)
-  "Clear the native buffer's property sidecar after successful erasure.
-Erasure removes all text, including hidden narrowed text.  Keeping the empty
-sidecar authoritative also prevents obsolete native properties from being
-read back after a subsequent insertion.  Failed erasures retain their state."
+  "Clear compatibility-sidecar property state after successful erasure."
   (let ((buffer (current-buffer)))
-    (prog1 (apply orig args)
-      (let ((ext (gethash buffer emacs-buffer--state)))
-        (when ext
-          (emacs-buffer--set-ext-text-props ext nil)
-          (emacs-buffer--increment-ext-modified-tick ext)
-          (cl-incf (emacs-buffer--ext-text-tick ext)))))))
+    (if (emacs-buffer--native-buffer-p buffer)
+        (apply orig args)
+      (let ((plain (emacs-buffer--plain-sidecar buffer)))
+        (prog1 (apply orig args)
+          (if (and plain (null (emacs-buffer--ext-text-props plain))
+                   (buffer-live-p buffer))
+          ;; What the general path below does for a sidecar without intervals.
+          (progn
+            (emacs-buffer--increment-ext-modified-tick plain)
+            (cl-incf (emacs-buffer--ext-text-tick plain))
+            (when (zerop (buffer-size buffer))
+              (setf (emacs-buffer--ext-interval-root-present plain) nil)))
+      (when (and (fboundp 'buffer-live-p) (buffer-live-p buffer))
+        (let* ((ext (gethash buffer emacs-buffer--state))
+               (full-size (buffer-size buffer))
+               (mapping (and ext (emacs-buffer--ext-text-props ext))))
+          (when ext
+            (when (zerop full-size)
+              (emacs-buffer--set-ext-text-props ext nil))
+            (emacs-buffer--increment-ext-modified-tick ext)
+            (cl-incf (emacs-buffer--ext-text-tick ext)))
+          (emacs-buffer--native-property-text-commit
+           buffer full-size (if (zerop full-size) nil mapping))))))))))
 
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'erase-buffer))
-  (advice-add 'erase-buffer :around #'emacs-buffer--native-erase-around-advice))
+  (unless (fboundp 'emacs-buffer--native-erase-buffer)
+    (defalias 'emacs-buffer--native-erase-buffer
+      (symbol-function 'erase-buffer)))
+  (defalias 'erase-buffer (symbol-function 'emacs-buffer--erase-buffer)))
 
 ;; The standalone runtime may retain its native `insert' primitive while the
 ;; compatibility implementation lives under `nelisp-ec-insert'.  In that
@@ -2204,14 +2767,27 @@ read back after a subsequent insertion.  Failed erasures retain their state."
            (fboundp 'nelisp-ec-insert)
            (not (eq (indirect-function 'insert)
                     (indirect-function 'nelisp-ec-insert))))
-  (advice-add 'insert :around #'emacs-buffer--native-insert-around-advice))
+  (unless (fboundp 'emacs-buffer--native-insert)
+    (defalias 'emacs-buffer--native-insert (symbol-function 'insert)))
+  (defalias 'insert (symbol-function 'emacs-buffer--insert)))
 
-;; A native `propertize' can attach properties that the standalone sidecar
-;; cannot enumerate.  Mirror its explicit property arguments without replacing
-;; the native function cell, so later insertion can preserve the ranges.
+;; The prelude copies and updates ordinary string intervals. A string with
+;; compatibility runs also needs those runs copied and updated.
+(defun emacs-buffer--propertize (string &rest properties)
+  "Copy STRING with PROPERTIES and maintain the compatibility string runs."
+  (let ((result (apply #'emacs-buffer--native-propertize string properties)))
+    (when (gethash string emacs-buffer--string-state)
+      (emacs-buffer-string-text-property 'copy string result)
+      (when properties
+        (emacs-buffer-string-text-property
+         'add result 0 (length result) properties)))
+    result))
+
 (when (and (fboundp 'nelisp--buffer-multibyte-p)
            (fboundp 'propertize))
-  (advice-add 'propertize :around #'emacs-buffer--propertize-around-advice))
+  (unless (fboundp 'emacs-buffer--native-propertize)
+    (defalias 'emacs-buffer--native-propertize (symbol-function 'propertize)))
+  (defalias 'propertize (symbol-function 'emacs-buffer--propertize)))
 
 (when (fboundp 'nelisp--buffer-multibyte-p)
   (when (fboundp 'buffer-string)
@@ -2220,12 +2796,25 @@ read back after a subsequent insertion.  Failed erasures retain their state."
   (when (and (fboundp 'buffer-substring)
              (not (eq (indirect-function 'buffer-substring)
                       (indirect-function 'nelisp-ec-buffer-substring))))
-    (advice-add 'buffer-substring :around
-                #'emacs-buffer--native-buffer-substring-around))
+    (unless (fboundp 'emacs-buffer--native-buffer-substring)
+      (defalias 'emacs-buffer--native-buffer-substring
+        (symbol-function 'buffer-substring)))
+    (defalias 'buffer-substring
+      (symbol-function 'emacs-buffer--buffer-substring)))
+  ;; Capture each native function once, so loading this file again does
+  ;; not wrap the wrapper.
   (when (fboundp 'copy-sequence)
-    (advice-add 'copy-sequence :around #'emacs-buffer--copy-sequence-around))
-  (when (fboundp 'substring)
-    (advice-add 'substring :around #'emacs-buffer--substring-around)))
+    (if (and (fboundp 'nelisp--copy-sequence-reference)
+             (subrp (symbol-function 'copy-sequence)))
+        (defalias 'emacs-buffer--native-copy-sequence #'nelisp--copy-sequence-reference)
+      (unless (fboundp 'emacs-buffer--native-copy-sequence)
+        (defalias 'emacs-buffer--native-copy-sequence
+          (symbol-function 'copy-sequence)))
+      (defalias 'copy-sequence (symbol-function 'emacs-buffer--copy-sequence))))
+  (when (and (fboundp 'substring) (boundp 'nelisp--tp-sub-props-hook))
+    (unless (fboundp 'emacs-buffer--native-substring)
+      (defalias 'emacs-buffer--native-substring (symbol-function 'substring)))
+    (add-hook 'nelisp--tp-sub-props-hook #'emacs-buffer--substring-copy-sidecar)))
 
 ;;;###autoload
 (defun emacs-buffer-bump-modified-tick (&optional buf)
@@ -2389,6 +2978,7 @@ Slots:
   "Insert REC into BUF's overlay list, keeping ascending START order.
 Ties on START preserve insertion order (= REC goes after any existing
 record with equal START)."
+  (setq emacs-buffer--char-props-seen t)
   (let* ((ext (emacs-buffer--ensure-text-property-ext buf))
          (lst (emacs-buffer--ext-overlays ext))
          (start (emacs-buffer--overlay-rec-start rec)))

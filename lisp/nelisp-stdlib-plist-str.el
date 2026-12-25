@@ -617,8 +617,18 @@ Result keeps the trailing slash."
 ;; is nothing but slashes keeps one, matching Emacs on "/" and "///".
 (defun directory-file-name (path)
   (nelisp--check-string path)
-  (let ((n (length path)))
-    (while (if (> n 1) (eq (aref path (1- n)) ?/) nil)
+  (let* ((n (length path))
+         ;; A Win32 drive root is still a root after its redundant trailing
+         ;; separators are removed.  Keep exactly the slash after the colon.
+         (root-length
+          (and (eq system-type 'windows-nt)
+               (>= n 3)
+               (or (<= ?A (aref path 0) ?Z)
+                   (<= ?a (aref path 0) ?z))
+               (eq (aref path 1) ?:)
+               (eq (aref path 2) ?/)
+               3)))
+    (while (if (> n (or root-length 1)) (eq (aref path (1- n)) ?/) nil)
       (setq n (1- n)))
     (if (= n (length path)) path (substring path 0 n))))
 ;; Rust-min batch 7d (2026-05-07, Doc 50 stage 2): `expand-file-name'

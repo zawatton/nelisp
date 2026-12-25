@@ -411,7 +411,7 @@ lisp/nelisp-runtime-prims-decl.el
 # helpers moved out of the prelude).
 # 2026-11-12: +2, lisp/nelisp-com-dsl.el and lisp/nelisp-com-wstr-lib.el.
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
-kernel-files 135
+kernel-files 147
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -463,7 +463,6 @@ pinned-kernel-touch lisp/nelisp-cc-evalport-env-leaves-bind-trace.el
 pinned-kernel-touch lisp/nelisp-cc-fx-call-primitives.el
 # fxir-inline / fxir-native: lower fxir to native source; u64/u8 reads and
 # writes of wrapper, activation and tagged-slot memory.
-pinned-kernel-touch lisp/nelisp-cc-fxir-inline.el
 pinned-kernel-touch lisp/nelisp-cc-fxir-native.el
 # mirror-alloc-entry: ptr-write-u64 stores publishing mirror allocation entries.
 pinned-kernel-touch lisp/nelisp-cc-mirror-alloc-entry.el
@@ -477,3 +476,53 @@ pinned-kernel-touch lisp/nelisp-cc-string-blocks.el
 # Native Win64 COM generators (approved 2026-11-12); see the kernel entries above.
 pinned-kernel-touch lisp/nelisp-com-dsl.el
 pinned-kernel-touch lisp/nelisp-com-wstr-lib.el
+
+# 2026-12-15 Doc 252 A1: emit-time WORD/slot layout generators. The one
+# unquoted ptr-write-u64 template emits the physical tag store moved from
+# standalone writer bodies; the quoted load selector emits a direct cons
+# load. These templates do not execute memory operations on the host.
+# Kernel file count +1 (135 -> 136); the four pre-existing escapes stay.
+lisp/nelisp-value-layout.el
+pinned-kernel-touch lisp/nelisp-value-layout.el
+
+# Doc 255 imgdirty1: explicit raw OS/memory owners, submitted for owner
+# approval with this landing. These are kernel classifications; all calls
+# remain counted by unsafe-inventory, with no total/count baseline increase.
+# Tracker: caller-owned mappings, signal actions/altstack, protection, raw
+# state and dirty bitmaps, owner/fork identity, and kernel-write preparation.
+lisp/nelisp-write-tracker.el
+pinned-kernel-touch lisp/nelisp-write-tracker.el
+# Quoted signal-worker input: siginfo/ucontext/state, atomic bitmap updates,
+# protection release, signal chaining and fatal syscalls; no managed allocation.
+lisp/nelisp-write-tracker-source.el
+pinned-kernel-touch lisp/nelisp-write-tracker-source.el
+# General-compiler lowering of raw bitmap CAS and unprotect loops.
+lisp/nelisp-signal-compiler.el
+pinned-kernel-touch lisp/nelisp-signal-compiler.el
+# UFFD/pagemap fd ownership and raw ioctl request/result buffers; checked
+# owner/fork identity. Lazily required only by the selected provider entry.
+lisp/nelisp-pagemap-scan.el
+pinned-kernel-touch lisp/nelisp-pagemap-scan.el
+# Main merge of the r181 line, 2026-12-24.  One setpriority(2) call with
+# constant arguments lowers the async compiler child; no memory access.
+lisp/nelisp-comp-async-worker.el
+pinned-kernel-touch lisp/nelisp-comp-async-worker.el
+# Generated FXIR rows: primitive names occur only as quoted callee names.
+lisp/nelisp-fxir-native-data.el
+pinned-kernel-touch lisp/nelisp-fxir-native-data.el
+# Profiler records in its own mapping; copies symbol names while the
+# activation roots them and keeps no managed pointer.
+scripts/nelisp-standalone-profiler.el
+pinned-kernel-touch scripts/nelisp-standalone-profiler.el
+# Prelude: decodes the stat buffer it allocated, reads errno, and builds the
+# argument page of utimensat(2) in its own mmap, unmapped on exit.  The call
+# count is pinned, so a new raw access here still fails the gate.
+scripts/nelisp-stdlib-prelude.el
+pinned-kernel-touch scripts/nelisp-stdlib-prelude.el
+# Code generators (already covered by the pattern above) that now emit direct
+# reads of symbol cells, source bytes and string bytes.
+pinned-kernel-touch lisp/nelisp-cc-env-lookup-function.el
+pinned-kernel-touch lisp/nelisp-cc-reader-lexer.el
+pinned-kernel-touch lisp/nelisp-cc-string-compare.el
+# Kernel file count 136 -> 147 (2026-12-24, merge of the r181 line into main):
+# seven files listed above, the rest generators whose calls were already pinned.

@@ -108,7 +108,9 @@ form follows it, so the finalizer runs once after the loop exits."
          (instruction-loop (car (last loops)))
          (after (cdr (memq instruction-loop forms))))
     (should (eq (car-safe guard) 'if))
-    (should (= (length loops) 2))
+    ;; Commit 715b8e92a moved the argument-copy loop under the exact-arity
+    ;; test, leaving the instruction loop as the only top-level loop.
+    (should (= (length loops) 1))
     (should (= (length instruction-loop) 3))
     (should (equal (nth 1 instruction-loop) '(= again 1)))
     (should (eq (car-safe (nth 2 instruction-loop)) 'seq))

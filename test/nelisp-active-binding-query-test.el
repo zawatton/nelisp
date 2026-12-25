@@ -131,8 +131,13 @@
   (let (kinds)
     (cl-labels ((walk (x)
                  (when (consp x)
-                   (when (eq (car x) 'wf_bytecode_unwind_push) (push (nth 3 x) kinds))
+                   (when (eq (car x) 'wf_bytecode_unwind_push)
+                     ;; The dynamic `kind' argument is resolved below from
+                     ;; its binding (commit 935af1943 added kinds 4, 5, 6).
+                     (unless (eq (nth 3 x) 'kind) (push (nth 3 x) kinds)))
+                   (when (equal x '(kind (if (= opcode 140) 6 4)))
+                     (push 4 kinds) (push 6 kinds))
                    (mapc #'walk x))))
       (mapc #'walk nelisp-standalone--applyfn-bytecode-helpers))
-    (should (equal (sort (delete-dups kinds) #'<) '(0 1 2)))))
+    (should (equal (sort (delete-dups kinds) #'<) '(0 1 2 4 5 6)))))
 (provide 'nelisp-active-binding-query-test)

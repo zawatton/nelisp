@@ -12,7 +12,7 @@
 
 (defconst nelisp-cc-sf-lambda--source
   '(seq
-    ;; Closure objects (heap kind 23): one slot holding the
+    ;; Closure objects (heap kind 23): the first slot holds the
     ;; (closure ENV ARGS . BODY) cons WORD.
     (defun nl_cl_unwrap (w)
       (if (= (logand w 7) 6)
@@ -23,17 +23,24 @@
               (if (= (ptr-read-u8 w 0) 23) (ptr-read-u64 (ptr-read-u64 w 8) 8) w))
           w)))
     (defun nl_cl_wrap (c)
-      (let* ((obj (nl_alloc_vector 1)))
-        (seq (ptr-write-u64 obj 0 23)
+      (let* ((obj (nl_alloc_vector 4)))
+        (seq (ptr-write-u64 obj 0 (+ 1024 23))
              (ptr-write-u64 obj 8 c)
+             ;; The prepared FX record, its entry kind, and its epoch.
+             (ptr-write-u64 obj 16 3)
+             (ptr-write-u64 obj 24 3)
+             (ptr-write-u64 obj 32 3)
              (+ obj 6))))
-    ;; A Lisp primitive: a closure that reports as a subr.  Kind 23 with the
-    ;; length field 2; slot 0 is the closure cons WORD, slot 1 the name symbol.
+    ;; A Lisp primitive reports as a subr. It has the ordinary closure's
+    ;; prepared-entry slots followed by its name.
     (defun nl_cl_prim_wrap (c name)
-      (let* ((obj (nl_alloc_vector 2)))
-        (seq (ptr-write-u64 obj 0 (+ 512 23))
+      (let* ((obj (nl_alloc_vector 5)))
+        (seq (ptr-write-u64 obj 0 (+ 1280 23))
              (ptr-write-u64 obj 8 c)
-             (ptr-write-u64 obj 16 name)
+             (ptr-write-u64 obj 16 3)
+             (ptr-write-u64 obj 24 3)
+             (ptr-write-u64 obj 32 3)
+             (ptr-write-u64 obj 40 name)
              (+ obj 6))))
     ;; The name WORD of a Lisp primitive (a WORD or a view), else 0.
     (defun nl_k23_name (w)
@@ -45,7 +52,9 @@
                       0))))
         (if (= box 0) 0
           (if (= (logand (ptr-read-u8 box 0) 63) 23)
-              (if (= (sar (ptr-read-u64 box 0) 8) 2) (ptr-read-u64 box 16) 0)
+              (let* ((size (sar (ptr-read-u64 box 0) 8)))
+                ;; A primitive's name is the last slot in either layout.
+                (if (or (= size 2) (= size 5)) (ptr-read-u64 box (* size 8)) 0))
             0))))
     (defun nl_sf_lambda_fill (buf s1)
       (and (ptr-write-u8 buf 0 99)
@@ -79,6 +88,57 @@
            (ptr-write-u64 roots 8 capture)
            (nl_sf_lambda_with_tail_w (nelisp_cons_construct_w capture args 0) roots)))))
 
+    ;; Literal annotations already have the closure's metadata shape.
+    (defun nl_sf_lambda_literal_doc_p (expr)
+      (let* ((tag (nl_val_tag expr)))
+        (if (= tag 7)
+            (let* ((head (nl_cons_car_word expr))
+                   (tail (nl_cons_cdr_word expr)))
+              (and (= (nl_val_tag head) 4) (= (sexp-name-eq head "quote") 1)
+                   (= (nl_val_tag tail) 7) (= (nl_cons_cdr_word tail) 3)))
+          (and (/= tag 4) (/= tag 16)))))
+
+    (defun nl_sf_lambda_doc_slot_w (marker value)
+      (let* ((tag (nl_val_tag value)))
+        (if (or (= tag 5) (= tag 6) (= tag 14) (= tag 15)) value
+          (let* ((quote-view (alloc-bytes 32 8)))
+            (seq
+             (sexp-write-symbol-lit quote-view "quote")
+             (nelisp_cons_construct_w marker
+               (nelisp_cons_construct_w
+                 (nelisp_cons_construct_w quote-view
+                   (nelisp_cons_construct_w value 3 0) 0)
+                 3 0) 0))))))
+
+    ;; Recognize commands whose interactive form follows computed documentation.
+    ;; Evaluate the documentation in the defining environment and store its
+    ;; value in the metadata already used for interactive closures.
+    (defun nl_sf_lambda_documented_args_w (args env roots)
+      (let* ((body (nl_cons_cdr_word args))
+             (form (nl_cons_car_word body)))
+        (if (and (/= form 0) (= (nl_val_tag form) 7)
+                 (let* ((name (nl_cons_car_word form)))
+                   (and (= (nl_val_tag name) 4) (= (sexp-name-eq name ":documentation") 1)))
+                 (= (nl_closure_iform_p (nl_cons_cdr_word body)) 1))
+            (let* ((operands (nl_cons_cdr_word form))
+                   (expr (if (= operands 3) 3 (nl_cons_car_word operands))))
+              (cond
+               ((= expr 0) (nl_abi_fail (bf_wrong_type_listp operands) 0))
+               ((and (= (nl_val_tag operands) 7) (= (nl_cons_cdr_word operands) 3)
+                     (= (nl_sf_lambda_literal_doc_p expr) 1)) args)
+               (t
+                (let* ((marker (nl_cons_car_word form))
+                       (value (extern-call nelisp_eval_call_w expr env 0)))
+                  (if (= value 0) 0
+                    (let* ((args (ptr-read-u64 roots 0))
+                           (rest (nl_cons_cdr_word (nl_cons_cdr_word args)))
+                           (doc (nl_sf_lambda_doc_slot_w marker value))
+                           (tail (if (= rest 3) (nelisp_cons_construct_w 3 3 0) rest))
+                           (normalized (nelisp_cons_construct_w (nl_cons_car_word args)
+                                         (nelisp_cons_construct_w doc tail 0) 0)))
+                      (seq (ptr-write-u64 roots 0 normalized) normalized)))))))
+          args)))
+
     (defun nl_sf_lambda_w (args env _pad s1)
       (if (= (nl_val_tag args) 7)
           ;; Doc 216 S6.2: three precise WORD roots (args, capture/tail,
@@ -87,8 +147,10 @@
             (if (= roots 0) (nl_abi_fail 1 0)
               (seq
                (ptr-write-u64 roots 0 args)
-               (let* ((word (nl_sf_lambda_captured_w
-                             (nl_env_capture_lexical_filtered_w env args 0 0) args roots)))
+               (let* ((args (nl_sf_lambda_documented_args_w args env roots))
+                      (word (if (= args 0) 0
+                              (nl_sf_lambda_captured_w
+                               (nl_env_capture_lexical_filtered_w env args 0 0) args roots))))
                  (nl_root_release env mark)
                  ;; The closure is a heap-kind-23 object around the cons.
                  (if (= word 0) 0 (nl_cl_wrap word))))))

@@ -20,7 +20,7 @@
 ;;    object's arity, code string and constants are `equal' to the build-time
 ;;    values; a mismatch leaves the function on the VM.
 ;;  - `nl_aot_state' (464 BSS bytes) caches the table: +0 mirror entry, +8
-;;    its `nl_mxcache_epoch', +16 callee miss filter, +24 filter epoch+1,
+;;    its `nl_mxcache_epoch', +24 installed-table epoch+1,
 ;;    +208+8i installed object words (16 rows), +96 table data address, +336+8i
 ;;    constants data addresses, +176 lean counter region address, +184 the captured
 ;;    `autoload-do-load' object and +192 the symbol `autoload' (0 when not
@@ -37,6 +37,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'nelisp-value-layout)
 
 (declare-function nelisp-boot-image-provider "nelisp-boot-image" (feature))
 
@@ -46,7 +47,8 @@
         (mapcar #'intern (split-string env "," t))
       '(macroexp--cons macroexp--all-forms macroexpand-1 macroexp--all-clauses
         macroexp-macroexpand macroexp--expand-all function-get
-        backquote-process backquote-listify byte-run--parse-body defun)))
+        backquote-process backquote-listify byte-run--parse-body defun
+        macroexp--compiler-macro pcase--expand pcase--u gv-get)))
   "Functions the build tries to translate, in id order.
 Names in `nelisp-aot-bytecode-subr-names' come from the staged GNU subr.el, the
 others from vendor macroexp.el.
@@ -59,6 +61,13 @@ or the baked backquote provider (see
 `nelisp-aot-bytecode-subr-source-function').
 They are defined after the macroexp provider, so their install forms are emitted
 late (`nelisp-aot-bytecode-late-install-source').")
+
+(defconst nelisp-aot-bytecode-expander-names '(pcase--expand pcase--u gv-get)
+  "Rows whose byte-code objects come from pcase and gv.")
+
+(defconst nelisp-aot-bytecode-replay-only-names
+  (cons 'macroexp--compiler-macro nelisp-aot-bytecode-expander-names)
+  "Extra expander rows installed after the runtime language providers load.")
 
 (defvar nelisp-aot-bytecode-subr-source-function nil
   "Function of one argument NAME returning the boot text that defines NAME in
@@ -76,7 +85,9 @@ The text is the one the standalone build compiles."
         (push (cons name text) nelisp-aot-bytecode--subr-texts)
         text))))
 
-(defun nelisp-aot-bytecode--late-name-p (name) (and (memq name nelisp-aot-bytecode-subr-names) t))
+(defun nelisp-aot-bytecode--late-name-p (name)
+  (or (memq name nelisp-aot-bytecode-subr-names)
+      (memq name nelisp-aot-bytecode-expander-names)))
 
 (define-error 'nelisp-aot-refused "AOT translation refused")
 
@@ -437,22 +448,22 @@ autoload-do-load in the second.  Set once by `nelisp-aot-bytecode--objects'
              ((= op 178) (add `(setq ,(x (- sp 1 arg)) ,(x top))))
              ((memq op '(64 65))
               (add `(let* ((w ,(x top)))
-                      (if (= (logand w 7) 2)
-                          (setq ,(x top) (ptr-read-u64 (- w 2) ,(if (= op 64) 0 8)))
+                      (if ,(nelisp-value-layout-word-test :cons 'w)
+                          (setq ,(x top) ,(nelisp-value-layout-cons-load 'w (= op 65)))
                         (if (= (wf_bytecode_w_consp w) 1)
                             (setq ,(x top) (,(if (= op 64) 'nl_cons_car_word 'nl_cons_cdr_word) w))
                           (if (= (wf_bytecode_w_nilp w) 1)
-                              (setq ,(x top) 3)
+                              (setq ,(x top) ,(nelisp-value-layout-constant :nil))
                             (seq (bf_wrong_type_listp (wf_bytecode_w_view w (alloc-bytes 32 8)))
                                  ,failf)))))
                    t))
              ((memq op '(162 163))
               (add `(let* ((w ,(x top)))
                       (setq ,(x top)
-                            (if (= (logand w 7) 2) (ptr-read-u64 (- w 2) ,(if (= op 162) 0 8))
+                            (if ,(nelisp-value-layout-word-test :cons 'w) ,(nelisp-value-layout-cons-load 'w (= op 163))
                               (if (= (wf_bytecode_w_consp w) 1)
                                   (,(if (= op 162) 'nl_cons_car_word 'nl_cons_cdr_word) w)
-                                3))))))
+                                ,(nelisp-value-layout-constant :nil)))))))
              ((= op 58)
               (add `(let* ((w ,(x top)))
                       (setq ,(x top) (if (= (logand w 7) 2) 7
@@ -885,29 +896,59 @@ renumbered densely.  Block 0 and condition-case handler blocks are kept."
   "The translated rows as a list (nil when nothing was translated)."
   (let ((r (nelisp-aot-bytecode-rows))) (if (eq r 'none) nil r)))
 
-(defun nelisp-aot-bytecode--install-rows (rows)
+(defun nelisp-aot-bytecode--install-rows (rows &optional table)
+  "Emit registration for ROWS, optionally into Lisp variable TABLE."
   (mapconcat
    (lambda (row)
      (let ((mf (nth 2 row)))
-       (format "(nelisp--aot-install '%s %d %S %S %S)\n"
-               (nth 1 row) (nth 0 row) (nth 1 mf) (nth 2 mf) (nth 3 mf))))
+       (format "(nelisp--aot-install '%s %d %S %S %S%s)\n"
+               (nth 1 row) (nth 0 row) (nth 1 mf) (nth 2 mf) (nth 3 mf)
+               (if table (format " %s" table) ""))))
    rows ""))
+
+(defun nelisp-aot-bytecode--replay-source (rows)
+  "Emit the identity refresh for byte-code definitions reloaded by the bundle."
+  (concat
+   "(defun nelisp--aot-refresh-expander-rows ()\n  (when (vectorp nelisp--aot-table)\n    (let ((table (copy-sequence nelisp--aot-table)))\n"
+   (mapconcat
+    (lambda (row)
+      (let ((name (nth 1 row)) (id (nth 0 row)))
+        (cond
+         ((memq name '(backquote-process
+                       macroexp--all-forms macroexp--all-clauses macroexp--expand-all
+                       macroexp-macroexpand macroexpand-1))
+          ;; The replay image's recursive expander calls are cheaper in the
+          ;; threaded VM than through AOT's generic callouts. Keep the Lisp
+          ;; function cells and the initial bootstrap AOT table intact.
+          (format "    (aset table %d nil)\n" id))
+         ((memq name nelisp-aot-bytecode-replay-only-names)
+          (nelisp-aot-bytecode--install-rows (list row) 'table))
+         (t
+          (format "    (let ((ref (aref table %d)))\n      (when (byte-code-function-p ref)\n        (nelisp--aot-install '%s %d (aref ref 0) (aref ref 1) (aref ref 2) table)))\n"
+                  id name id)))))
+    rows "")
+   ;; The native cache holds raw addresses into the current table.
+   "      (setq nelisp--aot-table table)\n"
+   "      (nelisp--aot-cache-invalidate)\n"
+   "      t)))\n"))
 
 (defun nelisp-aot-bytecode--seal-source (k)
   "Boot text capturing `autoload-do-load' and `autoload', then sealing the table.
 Lean words 6 and 7 (spare) hold the autoload-do-load object captured when it is
-the prelude's byte-code function, and the symbol `autoload'; `wf_aot_mask_sync'
+the prelude's byte-code function, and the symbol `autoload'; `wf_aot_sync'
 mirrors them for the inline call-site fast path (`wf_aot_adl')."
   (concat
    (format "(let ((f (and (fboundp 'autoload-do-load) (symbol-function 'autoload-do-load))))\n  (when (byte-code-function-p f)\n    (aset nelisp--aot-table %d f)\n    (aset nelisp--aot-table %d 'autoload)))\n"
            (+ 6 (* 2 k)) (+ 7 (* 2 k)))
-   (format "(aset nelisp--aot-table %d t)\n" (+ nelisp-aot--lw (* 2 k)))))
+   (format "(aset nelisp--aot-table %d t)\n" (+ nelisp-aot--lw (* 2 k)))
+   "(nelisp--aot-cache-invalidate)\n"))
 
 (defun nelisp-aot-bytecode-late-install-source ()
   "Boot text installing the late rows (subr.el functions) and sealing the table.
 Empty when there is no late row (the seal is then part of the install source)."
   (let* ((rows (nelisp-aot-bytecode--live-rows)) (k (length rows))
-         (late (cl-remove-if-not (lambda (r) (nelisp-aot-bytecode--late-name-p (nth 1 r))) rows)))
+         (late (cl-remove-if-not (lambda (r) (memq (nth 1 r) nelisp-aot-bytecode-subr-names))
+                                 rows)))
     (if (null late) ""
       (concat "\n;; --- nelisp AOT of GNU bytecode: late rows and seal ---\n"
               (nelisp-aot-bytecode--install-rows late)
@@ -942,23 +983,27 @@ Empty when there is no late row (the seal is then part of the install source)."
      "                  (setq i (1+ i)))\n"
      "                ok)))\n"
      "        (t (equal a b))))\n"
-     "(defun nelisp--aot-install (name id arity code consts)\n"
+     "(defun nelisp--aot-install (name id arity code consts &optional table)\n"
      "  (let ((f (and (fboundp name) (symbol-function name))))\n"
      ;; A macro row: the expander is the function inside (macro . FN).
      "    (when (eq (car-safe f) 'macro) (setq f (cdr f)))\n"
      "    (if (and (byte-code-function-p f) (eq (aref f 0) arity) (equal (aref f 1) code)\n"
      "             (nelisp--aot-equal (aref f 2) consts))\n"
-     "        (progn (aset nelisp--aot-table id f) t)\n"
+     "        (progn (aset (or table nelisp--aot-table) id f) t)\n"
      "      nil)))\n"
      ;; The counters start as fixnum 0 and the object slots as nil.
      (if rows
          (format "(let ((i 0)) (while (< i %d) (aset nelisp--aot-table i nil) (setq i (1+ i))))\n" k)
        "")
      (nelisp-aot-bytecode--install-rows
-      (cl-remove-if (lambda (r) (nelisp-aot-bytecode--late-name-p (nth 1 r))) rows))
-     ;; Seal: until it is t the call-arm filter stays all-maybe (see wf_aot_mask_sync).
+      (cl-remove-if (lambda (r)
+                      (or (nelisp-aot-bytecode--late-name-p (nth 1 r))
+                          (memq (nth 1 r) nelisp-aot-bytecode-replay-only-names)))
+                    rows))
+     (nelisp-aot-bytecode--replay-source rows)
+     ;; Seal and tag the installed bytecode words before using AOT entry.
      ;; With late rows the seal moves to `nelisp-aot-bytecode-late-install-source'.
-     (if (cl-some (lambda (r) (nelisp-aot-bytecode--late-name-p (nth 1 r))) rows) ""
+     (if (cl-some (lambda (r) (memq (nth 1 r) nelisp-aot-bytecode-subr-names)) rows) ""
        (nelisp-aot-bytecode--seal-source k))
      ;; Debug aid: NELISP_AOT_DEFER=1 builds an image whose AOT table is detached
      ;; (everything runs on the VM); scripts re-enable it from `nelisp--aot-table-saved'.
@@ -1185,7 +1230,15 @@ See `wf_aot_swp' and `wf_aot_fb'."
   "Return the DSL defuns: fixed helpers, call chain and generated functions."
   (let* ((rows (nelisp-aot-bytecode--live-rows)) (k (length rows)))
     (append
-     (nelisp-aot--subst-l '((defun wf_aot_eq (a b)
+     (nelisp-aot--subst-l '((defun wf_aot_cache_invalidate (env)
+         ;; Refresh after publishing or sealing the install table.
+         (seq (ptr-write-u64 (data-addr nl_aot_state) 24 0)
+              (ptr-write-u64 (data-addr nl_aot_state) 96 0)
+              (ptr-write-u64 (data-addr nl_aot_state) 176 0)
+              (let* ((table (wf_aot_vec env)))
+                (if (= table 0) 0 (wf_aot_sync table 1)))
+              7))
+       (defun wf_aot_eq (a b)
          ;; Mirrors the VM fast loop's `eq' arm (raw 61): `eq' on two words through
          ;; the allocation-free word compare (no 32-byte view is allocated for a
          ;; mixed fixnum/box pair).
@@ -1261,45 +1314,33 @@ See `wf_aot_swp' and `wf_aot_fb'."
        (defun wf_aot_find_in (v func)
          ;; No VM arm.  1 + the installed id of FUNC in table vector V, else 0
          ;; (linear scan of the at most 16 installed object slots).
-         (let* ((n (- (/ (vector-len v) 2) %HL2%)) (i 0) (r 0) (p (nl_word_payload func)))
-           (seq (while (if (= r 0) (< i n) 0)
-                  (let* ((w (nl_vector_slot_word v i)))
-                    (seq (if (= (logand w 7) 6)
-                             (if (= (nl_word_payload w) p) (setq r (+ i 1)) 0)
-                           0)
-                         (setq i (+ i 1)))))
-                r)))
-       (defun wf_aot_maybe (p)
-         ;; No VM arm.  Inline miss filter on the callee's payload address P: 0 =
-         ;; certainly not installed (a 64-bit bloom word, state +16).  Valid only
-         ;; for the compaction epoch it was built in (state +24 holds epoch+1, so
-         ;; a zero-fresh state is never valid).
-         (if (= (ptr-read-u64 (data-addr nl_aot_state) 24)
-                (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
-             (logand (shr (ptr-read-u64 (data-addr nl_aot_state) 16)
-                          (logand (+ (shr p 3) (shr p 9)) 63))
-                     1)
-           1))
-       (defun wf_aot_mask_sync (v)
-         ;; No VM arm.  Once the table is sealed, rebuild the call-arm filter and the per-id
-         ;; caches in nl_aot_state: +16 filter, +24 epoch+1 (valid flag), +32+8i the
-         ;; installed object WORD, +96 the table data address (entry counters),
-         ;; +104+8i the constants data address.  Lisp objects do not move (the
+         (let* ((p (nl_word_payload v))
+                (n (- (/ (vector-len v) 2) %HL2%))
+                (key (+ (nl_word_payload func) 6))
+                (i 0) (r 0))
+           (seq
+            (while (if (= r 0) (< i n) 0)
+              (seq
+               ;; All admitted table entries are canonical vectorlike words.
+               ;; Compare the whole word against a canonicalized callee.
+               (if (= (ptr-read-u64 (+ p 8) (* i 8)) key)
+                   (setq r (+ i 1)) 0)
+               (setq i (+ i 1))))
+            r)))
+       (defun wf_aot_tagged (p)
+         ;; Bit 6 of a bytecode header marks an installed AOT object.
+         (/= (logand (ptr-read-u8 p 0) 64) 0))
+       (defun wf_aot_sync (v publish)
+         ;; Tag the installed bytecode words and rebuild the per-id caches.
+         ;; +24 is epoch+1, +96 is table data (entry counters),
+         ;; +208+8i the object word, +336+8i the constants data address.  Lisp objects do not move (the
          ;; production collector is mark+sweep).
          (if (= (ptr-read-u64 (data-addr nl_aot_state) 24)
                 (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
              0
-           (let* ((n (- (/ (vector-len v) 2) %HL2%)) (i 0) (m 0))
+           (let* ((n (- (/ (vector-len v) 2) %HL2%)) (i 0))
              (if (if (/= (nl_vector_slot_word v (+ %L% (* 2 n))) 7) 1 (> n 16)) 0
-               (seq (while (< i n)
-                      (let* ((w (nl_vector_slot_word v i)))
-                        (seq (if (= (logand w 7) 6)
-                                 (setq m (logior m (shl 1 (logand (+ (shr (nl_word_payload w) 3)
-                                                                     (shr (nl_word_payload w) 9))
-                                                                  63))))
-                               0)
-                             (setq i (+ i 1)))))
-                    (ptr-write-u64 (data-addr nl_aot_state) 16 m)
+               (seq
                     (ptr-write-u64 (data-addr nl_aot_state) 96 (+ (nl_word_payload v) 8))
                     (ptr-write-u64 (data-addr nl_aot_state) 176 (+ (nl_word_payload v) (+ 8 (* 16 n))))
                     ;; Lean words 6/7: the captured autoload-do-load object and `autoload',
@@ -1313,7 +1354,12 @@ See `wf_aot_swp' and `wf_aot_fb'."
                     (setq i 0)
                     (while (< i n)
                       (let* ((w (nl_vector_slot_word v i)))
-                        (seq (ptr-write-u64 (data-addr nl_aot_state) (+ %OB% (* i 8))
+                        (seq
+                         (if (and (= publish 1) (>= w 4096) (= (logand w 7) 6)
+                                  (= (logand (ptr-read-u8 w -6) 63) 17))
+                             (ptr-write-u8 w -6 (logior (ptr-read-u8 w -6) 64))
+                           0)
+                         (ptr-write-u64 (data-addr nl_aot_state) (+ %OB% (* i 8))
                                             (if (= (logand w 7) 6) w 0))
                              (ptr-write-u64 (data-addr nl_aot_state) (+ %CB% (* i 8))
                                             (if (= (logand w 7) 6)
@@ -1395,38 +1441,16 @@ See `wf_aot_swp' and `wf_aot_fb'."
                0)
            0))
        (defun wf_aot_try (func mem first argc env)
-         ;; Hook at the entry of `wf_bytecode_w_function' (the VM function-call
-         ;; path).  2 = FUNC is not installed (run the VM); else the result WORD,
-         ;; 0 = signalled.  Worker threads always run the VM (their stacks are not
-         ;; scanned).
+         ;; FUNC has the AOT header bit. Worker stacks run the VM.
          (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 2
-           (let* ((v (if (= (wf_aot_maybe (nl_word_payload func)) 0) 0 (wf_aot_vec env))))
+           (let* ((v (wf_aot_vec env)))
              (if (= v 0) 2
-               (let* ((aid (seq (wf_aot_mask_sync v) (wf_aot_find_in v func))))
-                 (if (= aid 0) 2
-                   (if (= (ptr-read-u64 (data-addr nl_aot_state) 24)
-                          (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1))
-                       (wf_aot_call (- aid 1) func mem first argc env)
-                     2)))))))
-       (defun wf_aot_vm_call (env mem sp argc cell)
-         ;; Hook in the VM fast loop's call arm, before `wf_bytecode_call_subr', for
-         ;; a call of an installed callee: 2 = not handled, 0 = value stored at the
-         ;; function word, 1 = signalled.
-         (let* ((fi (- sp (+ argc 1))))
-           (if (< fi 0) 2
-             (let* ((fw (ptr-read-u64 mem (* fi 8))))
-               (if (if (< fw 4096) 1 (/= (logand fw 7) 6)) 2
-                 (let* ((k (logand (ptr-read-u8 fw -6) 63))
-                        (func (if (= k 17) fw (if (= k 4) (ptr-read-u64 fw 18) 0))))
-                   (if (if (< func 4096) 1 (/= (logand func 7) 6)) 2
-                     (if (/= (logand (ptr-read-u8 func -6) 63) 17) 2
-                       (if (= (wf_aot_maybe (- func 6)) 0) 2
-                         (let* ((tpl (sar (ptr-read-u64 (- func 6) 16) 2)))
-                           (if (if (< argc (logand tpl 127)) 1 (if (= (logand tpl 128) 0) (> argc (/ tpl 256)) 0)) 2
-                             (let* ((r (wf_aot_try func mem (+ fi 1) argc env)))
-                               (if (= r 2) 2
-                                 (if (= r 0) 1
-                                   (seq (ptr-write-u64 mem (* fi 8) r) 0)))))))))))))))
+               (let* ((aid (seq (wf_aot_sync v 0) (wf_aot_find_in v func))))
+                 (if (and (/= aid 0)
+                          (= (ptr-read-u64 (data-addr nl_aot_state) 24)
+                             (+ (ptr-read-u64 (data-addr nl_mxcache_epoch) 0) 1)))
+                     (wf_aot_call (- aid 1) func mem first argc env)
+                   2))))))
        (defun wf_aot_lean_call (env xb argc)
          ;; Stage 4d: cheap native->VM entry for the generic call arm.  XB is the
          ;; caller's rooted operand block: XB[0] the function word, XB[1..ARGC] the
@@ -1473,7 +1497,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                  (if (< depth 0) 1
                                    (if (> depth 131063) 1 0)))))
                         (inst (if (= bad 1) 0
-                                (if (= (wf_aot_maybe (nl_word_payload target)) 0) 0
+                                (if (= (wf_aot_tagged (nl_word_payload target)) 0) 0
                                   (if (/= (wf_aot_find target env) 0) 1 0)))))
                    (if (= inst 1)
                        (seq (ptr-write-u64 lc 16 (+ (ptr-read-u64 lc 16) 4)) 2)
@@ -1640,7 +1664,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
          ;; by the VM call arms to decline the lean entry for AOT-installed targets.
          (let* ((v (wf_aot_vec env)))
            (if (= v 0) 0
-             (seq (wf_aot_mask_sync v)
+             (seq (wf_aot_sync v 0)
                   (wf_aot_find_in v func)))))
        ))
      (nelisp-aot--leaf-helpers)

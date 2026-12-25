@@ -55,7 +55,6 @@ This GNU C-core option is also read by genuine files.el before auto-save.")
 (defconst emacs-fileio-builtins--standalone-overrides
   '(insert-file-contents
     load-file
-    normal-top-level-add-subdirs-to-load-path
     add-to-load-path
     write-region
     file-name-quoted-p
@@ -65,7 +64,6 @@ This GNU C-core option is also read by genuine files.el before auto-save.")
     buffer-file-name
     set-visited-file-name
     get-file-buffer
-    locate-library
     executable-find
     substitute-in-file-name
     find-file-noselect
@@ -79,9 +77,8 @@ This GNU C-core option is also read by genuine files.el before auto-save.")
   "Functions this bridge may overwrite under standalone NeLisp.
 Path parsing, predicates, and directory/syscall primitives are left to
 the runtime when they already exist because `load' / `require' depend on
-those semantics during bootstrap. `expand-file-name' is explicitly on this
-override list so standalone readers always get the pure helper (including
-`~' expansion) even when bootstrap stubs are present.")
+those semantics during bootstrap.  The `expand-file-name' override covers
+readers without the POSIX prelude expander and the Windows file name port.")
 
 (defvar emacs-fileio-builtins--host-write-region
   (and (not (files-standalone-runtime-p))
@@ -111,11 +108,22 @@ host Emacs.  Use `files-standalone-runtime-p' so
 leaving stub function cells in place."
   (files-standalone-runtime-p))
 
+(defconst emacs-fileio-builtins--ec-buffer-polyfills
+  '(find-file-noselect find-file save-buffer write-file revert-buffer)
+  "Polyfills that are written against the nelisp-ec buffer type.
+They must not replace the public definitions when the runtime owns buffers
+natively, because file-visiting buffers would then be ec buffers that
+`with-current-buffer' and friends reject.")
+
 (defun emacs-fileio-builtins--install-function-p (symbol)
   "Return non-nil when SYMBOL should be installed by this bridge."
-  (or (not (emacs-fileio-builtins--function-cell-live-p symbol))
-      (and (emacs-fileio-builtins--standalone-p)
-           (memq symbol emacs-fileio-builtins--standalone-overrides))))
+  (and (or (not (memq symbol emacs-fileio-builtins--ec-buffer-polyfills))
+           ;; Gate on the ec buffer family, as `emacs-buffer-builtins' does.
+           (and (boundp 'emacs-buffer-builtins--ec-owns-buffers)
+                emacs-buffer-builtins--ec-owns-buffers))
+       (or (not (emacs-fileio-builtins--function-cell-live-p symbol))
+           (and (emacs-fileio-builtins--standalone-p)
+                (memq symbol emacs-fileio-builtins--standalone-overrides)))))
 
 (defun emacs-fileio-builtins--function-cell-live-p (symbol)
   "Return non-nil when SYMBOL has a usable function cell."
@@ -341,18 +349,70 @@ standalone reader; handler dispatch remains in `emacs-fnh-wrap'."
 		  (set-buffer-modified-p nil))
 		(list path inserted)))))))))
 
-(defun emacs-fileio--substitution-shadow (name)
-  "Discard prefixes shadowed by `//' or a bare tilde component in NAME."
-  (let ((i 0) (len (length name)) (start 0))
-    (while (< (1+ i) len)
-      (when (and (eq (aref name i) ?/)
-                 (or (eq (aref name (1+ i)) ?/)
-                     (and (eq (aref name (1+ i)) ?~)
-                          (or (= (+ i 2) len)
-                              (memq (aref name (+ i 2)) '(?/ 0))))))
-        (setq start (1+ i)))
-      (setq i (1+ i)))
-    (if (= start 0) name (substring-no-properties name start))))
+(defun emacs-fileio--windows-known-home-user-p (name start end)
+  "Return non-nil when NAME's tilde user START..END is a Win32 home alias."
+  (let ((user (substring name (1+ start) end))
+        (candidates (list (and (boundp 'user-real-login-name)
+                               user-real-login-name)
+                          (or (getenv "LOGNAME") (getenv "USERNAME"))))
+        found)
+    (while (and candidates (not found))
+      (let ((candidate (pop candidates)))
+        (when (and (stringp candidate)
+                   (> (length candidate) 0)
+                   (string-equal (downcase user) (downcase candidate)))
+          (setq found t))))
+    found))
+
+(defun emacs-fileio--embedded-absolute-p (name start windows-p)
+  "Return non-nil when NAME at START begins an absolute path on this host."
+  (let ((length (length name))
+        (first (aref name start)))
+    (or (eq first ?/)
+        (and windows-p
+             (>= (- length start) 3)
+             (let ((drive (aref name start)))
+               (and (nelisp-ec--ascii-alpha-p drive)
+                    (eq (aref name (1+ start)) ?:)
+                    (eq (aref name (+ start 2)) ?/))))
+        (and (eq first ?~)
+             (or (= (1+ start) length)
+                 (eq (aref name (1+ start)) ?/)
+                 (and windows-p
+                      (let ((end (1+ start)))
+                        (while (and (< end length)
+                                    (not (eq (aref name end) ?/)))
+                          (setq end (1+ end)))
+                        (and (> end (1+ start))
+                             (emacs-fileio--windows-known-home-user-p
+                             name start end)))))))))
+
+(defun emacs-fileio--first-embedded-absolute (name windows-p)
+  "Return the index of the first embedded absolute path in NAME."
+  (let* ((length (length name))
+         (index (if (and windows-p
+                         (string-prefix-p "//" name)
+                         (> length 2)
+                         (not (eq (aref name 2) ?/)))
+                    2 1))
+         found)
+    (while (and (< index length) (not found))
+      (setq index (1+ (or (string-search "/" name (1- index)) length)))
+      (when (and (< index length)
+                 (emacs-fileio--embedded-absolute-p name index windows-p))
+        (setq found index))
+      (setq index (1+ index)))
+    found))
+
+(defun emacs-fileio--substitution-shadow-after-env (name)
+  "Apply GNU's post-environment shadow scan without handler redispatch."
+  (let* ((windows-p (eq system-type 'windows-nt))
+         (name (if windows-p (subst-char-in-string ?\\ ?/ name) name))
+         shadow)
+    (while (setq shadow
+                 (emacs-fileio--first-embedded-absolute name windows-p))
+      (setq name (substring-no-properties name shadow)))
+    name))
 
 (defun emacs-fileio--environment-name-char-p (char)
   "Return non-nil if CHAR can occur in an unbraced environment name."
@@ -372,51 +432,63 @@ literal dollar sign; substituted values are never expanded recursively."
   (if (and (>= (length filename) 2)
            (eq (aref filename 0) ?/) (eq (aref filename 1) ?:))
       filename
-    (let* ((name (emacs-fileio--substitution-shadow filename))
-           (len (length name)) (i 0) (start 0) pieces)
-      (while (< i len)
-        (if (not (eq (aref name i) ?$))
-            (setq i (1+ i))
-          (let ((end (1+ i)) variable value)
-            (cond
-             ((and (< end len) (eq (aref name end) ?$))
-              (setq end (1+ end) value "$"))
-             ((and (< end len) (eq (aref name end) ?{))
-              (let ((beg (1+ end)))
-                (setq end beg)
+    (let* ((windows-p (eq system-type 'windows-nt))
+           (name (if windows-p (subst-char-in-string ?\\ ?/ filename)
+                   filename))
+           (shadow (emacs-fileio--first-embedded-absolute name windows-p)))
+      (if shadow
+          (let* ((trimmed (substring-no-properties name shadow))
+                 (handler (and (fboundp 'find-file-name-handler)
+                               (find-file-name-handler
+                                trimmed 'substitute-in-file-name))))
+            (if handler
+                (let ((handled
+                       (funcall handler 'substitute-in-file-name trimmed)))
+                  (unless (stringp handled)
+                    (error "Invalid handler in `file-name-handler-alist'"))
+                  handled)
+              (emacs-fileio-substitute-in-file-name-direct trimmed)))
+        (let ((len (length name)) (i 0) (start 0) pieces)
+          (while (setq i (string-search "$" name i))
+            (let ((end (1+ i)) variable value)
+              (cond
+               ((and (< end len) (eq (aref name end) ?$))
+                (setq end (1+ end) value "$"))
+               ((and (< end len) (eq (aref name end) ?{))
+                (let ((beg (1+ end)))
+                  (setq end beg)
+                  (while (and (< end len)
+                              (not (memq (aref name end) '(?{ ?}))))
+                    (setq end (1+ end)))
+                  (if (and (< end len) (eq (aref name end) ?}))
+                      (setq variable (substring name beg end)
+                            end (1+ end))
+                    (setq end (1+ i)))))
+               (t
                 (while (and (< end len)
-                            (not (memq (aref name end) '(?{ ?}))))
+                            (emacs-fileio--environment-name-char-p
+                             (aref name end)))
                   (setq end (1+ end)))
-                (if (and (< end len) (eq (aref name end) ?}))
-                    (setq variable (substring name beg end)
-                          end (1+ end))
-                  (setq end (1+ i)))))
-             (t
-              (while (and (< end len)
-                          (emacs-fileio--environment-name-char-p
-                           (aref name end)))
-                (setq end (1+ end)))
-              (when (> end (1+ i))
-                (setq variable (substring name (1+ i) end)))))
-            (when (and variable (> (length variable) 0))
-              (setq value (getenv variable)))
-            (when value
-              (push (substring name start i) pieces)
-              (push value pieces)
-              (setq start end))
-            (setq i end))))
-      (let* ((expanded
-              (if pieces
-                  (apply #'concat
-                         (nreverse (cons (substring name start) pieces)))
-                name))
-             (shadowed (emacs-fileio--substitution-shadow expanded)))
-        ;; Shadow removal retains the original filename's byte encoding,
-        ;; even when the discarded prefix included a multibyte value.
-        (if (and (not (eq expanded shadowed))
-                 (not (multibyte-string-p name)))
-            (string-as-unibyte shadowed)
-          shadowed)))))
+                (when (> end (1+ i))
+                  (setq variable (substring name (1+ i) end)))))
+              (when (and variable (> (length variable) 0))
+                (setq value (getenv variable)))
+              (when value
+                (push (substring name start i) pieces)
+                (push value pieces)
+                (setq start end))
+              (setq i end)))
+          (if (null pieces)
+              name
+            (let* ((expanded (apply #'concat
+                                    (nreverse (cons (substring name start) pieces))))
+                   (shadowed (emacs-fileio--substitution-shadow-after-env expanded)))
+              ;; Shadow removal retains the original filename's byte encoding,
+              ;; even when the discarded prefix included a multibyte value.
+              (if (and (not (eq expanded shadowed))
+                       (not (multibyte-string-p name)))
+                  (string-as-unibyte shadowed)
+                shadowed))))))))
 
 (dolist (--name-- emacs-fileio-builtins--handler-passthrough-ops)
   (when (and (emacs-fileio-builtins--install-function-p --name--)
@@ -425,7 +497,11 @@ literal dollar sign; substituted values are never expanded recursively."
       (intern (concat "nelisp-ec-" (symbol-name --name--))))))
 
 (dolist (--name-- emacs-fileio-builtins--handler-dispatch-ops)
-  (when (emacs-fileio-builtins--install-function-p --name--)
+  (when (and (emacs-fileio-builtins--install-function-p --name--)
+             ;; The prelude POSIX expander owns all three handler stages.
+             (not (and (eq --name-- 'expand-file-name)
+                       (not (eq system-type 'windows-nt))
+                       (fboundp 'nelisp--expand-file-name-posix))))
     (fset --name--
           (emacs-fnh-wrap --name--
                           (cond
@@ -647,27 +723,6 @@ INTERACTIVE-CALL is accepted for Emacs API parity and ignored."
                 (setq found candidate)
                 (throw 'done nil)))))))
     found))
-
-(defun emacs-fileio--runtime-locate-library-works-p ()
-  "Return non-nil when the runtime's own `locate-library' resolves a file.
-NeLisp v1.2.0 ships a `locate-file'-backed `locate-library' that is
-correct on every standalone target.  Replacing it with the
-directory-listing port above is only right on readers whose own
-implementation is missing or broken: on v1.2.0 the port's
-`emacs-fileio--safe-directory-probe-p' guard (keyed on the legacy
-`nl-syscall-opendir' name) answers nil, so the port returns nil for
-every library and the first `require' after this file loads dies with
-file-missing (measured 2026-09-04, windows-x86_64, `emacs-standalone').
-A functional probe on a file this bridge knows exists decides instead
-of a primitive's name."
-  (and (fboundp 'locate-library)
-       (condition-case nil
-           (stringp (locate-library "emacs-fileio-builtins"))
-         (error nil))))
-
-(when (and (emacs-fileio-builtins--install-function-p 'locate-library)
-           (not (emacs-fileio--runtime-locate-library-works-p)))
-  (defalias 'locate-library #'emacs-fileio-locate-library))
 
 (when (emacs-fileio-builtins--install-function-p 'file-name-quoted-p)
   (defun file-name-quoted-p (name &optional top)
@@ -1016,11 +1071,6 @@ default directory.  However, if FULL is non-nil, they are absolute."
     (emacs-fileio-builtins-add-load-path-tree directory))
   load-path)
 
-(when (emacs-fileio-builtins--install-function-p
-       'normal-top-level-add-subdirs-to-load-path)
-  (defalias 'normal-top-level-add-subdirs-to-load-path
-    #'emacs-fileio-builtins-normal-top-level-add-subdirs-to-load-path))
-
 (when (emacs-fileio-builtins--install-function-p 'add-to-load-path)
   (defalias 'add-to-load-path #'emacs-fileio-builtins-add-to-load-path))
 
@@ -1070,12 +1120,15 @@ generic `emacs-fnh-dispatch' convention) is checked against
 `file-name-handler-alist' first, so a magic file name (e.g. a Tramp
 `/ssh:' path) reaches its handler; a local FILENAME falls through
 unchanged to `emacs-fileio-builtins--local-write-region'."
-  (let ((handler (emacs-fnh-find-file-name-handler filename 'write-region)))
-    (if handler
-        (funcall handler 'write-region
-                 start end filename append visit lockname mustbenew)
-      (emacs-fileio-builtins--local-write-region
-       start end filename append visit lockname mustbenew))))
+  (if (and append (not (numberp append)) (null mustbenew)
+           (fboundp 'files--append-write-region) (fboundp 'wrf))
+      (files--append-write-region start end filename append visit lockname)
+    (let ((handler (emacs-fnh-find-file-name-handler filename 'write-region)))
+      (if handler
+          (funcall handler 'write-region
+                   start end filename append visit lockname mustbenew)
+        (emacs-fileio-builtins--local-write-region
+         start end filename append visit lockname mustbenew)))))
 
 ;;;; --- temp files -----------------------------------------------------
 ;; `make-temp-file' is absent on the standalone reader (nemacs), and a
@@ -1144,23 +1197,25 @@ Emacs' `make-temp-name'; it does NOT create the file."
 
 (defun emacs-fileio--create-temp-file (prefix dir-flag suffix text)
   "Create a unique file from PREFIX without calling `make-temp-file'."
-  (let ((name (emacs-fileio-make-temp-name prefix)))
-    ;; A suffix can re-introduce a collision; bump until the full name is free.
-    (when (stringp suffix)
-      (setq name (concat name suffix))
-      (while (nelisp-ec-file-exists-p (expand-file-name name))
-        (setq name (concat (emacs-fileio-make-temp-name prefix)
-                           suffix))))
-    (let ((path (expand-file-name name)))
-      (cond
-       (dir-flag
-        (if (fboundp 'make-directory)
-            (make-directory path)
-          (signal 'file-error
-                  (list "make-temp-file: directory creation unsupported" path))))
-       (t
-        (write-region (if (stringp text) text "") nil path)))
-      (set-file-modes path (if dir-flag #o700 #o600)))
+  (let ((tries 0) name path)
+    (while (not path)
+      (setq name (concat (emacs-fileio-make-temp-name prefix) suffix)
+            path (expand-file-name name)
+            tries (1+ tries))
+      ;; Another process may take the name first; creation must fail then.
+      (condition-case err
+          (if dir-flag
+              (if (fboundp 'make-directory)
+                  (make-directory path)
+                (signal 'file-error
+                        (list "make-temp-file: directory creation unsupported"
+                              path)))
+            (write-region (if (stringp text) text "") nil path nil nil nil
+                          'excl))
+        (file-already-exists
+         (when (>= tries 1000) (signal (car err) (cdr err)))
+         (setq path nil))))
+    (set-file-modes path (if dir-flag #o700 #o600))
     name))
 
 (defun emacs-fileio-make-temp-file (prefix &optional dir-flag suffix text)
@@ -1259,18 +1314,6 @@ exist yet (approximating Emacs' creatable-path semantics)."
     (when (fboundp 'message) (apply #'message message args))
     nil))
 
-(unless (fboundp 'format-time-string)
-  (defun format-time-string (format-string &optional time zone)
-    "Minimal stand-in: ignores FORMAT-STRING directives and returns the
-time as an integer-seconds string.  Adequate for non-display uses (e.g.
-cache timestamps); NOT a faithful strftime."
-    (ignore format-string zone)
-    (format "%d" (cond ((numberp time) (truncate time))
-                       ((fboundp 'float-time)
-                        (condition-case nil (truncate (float-time time))
-                          (error 0)))
-                       (t 0)))))
-
 (unless (fboundp 'delete-directory)
   (defun delete-directory (directory &optional recursive trash)
     "Minimal stand-in: no-op when the runtime lacks a directory-remove
@@ -1294,6 +1337,91 @@ are cleaned up by `find-file-noselect' on next visit.")
                  (not (nelisp-ec-buffer-killed-p (car cell))))
         (setq live (cons cell live))))
     (setq emacs-fileio--buffer-files (nreverse live))))
+
+;; GNU Emacs keeps `buffer-file-name' (and `buffer-file-truename') per buffer.
+;; Native public buffers record the visited file with a plain `setq' in the
+;; buffer, so the variable must be automatically buffer-local; otherwise
+;; every buffer shares one global value and `find-buffer-visiting' matches
+;; unrelated buffers.
+(when (and (emacs-fileio-builtins--standalone-p)
+           (fboundp 'nelisp--repr)
+           (fboundp 'make-variable-buffer-local))
+  (unless (boundp 'buffer-file-truename)
+    (set-default 'buffer-file-truename nil))
+  (defvar buffer-file-number nil
+    "The inode number and device of the file visited in this buffer.
+The value is a list of the form (INODENUM DEVICE), or nil for a new file.")
+  (defvar buffer-save-without-query nil
+    "Non-nil means `save-some-buffers' should save this buffer without asking.")
+  (dolist (--var-- '(buffer-file-name buffer-file-truename))
+    (unless (local-variable-if-set-p --var--)
+      (make-variable-buffer-local --var--))
+    (put --var-- 'permanent-local t))
+  (dolist (--var-- '(buffer-file-number buffer-save-without-query))
+    (unless (local-variable-if-set-p --var--)
+      (make-variable-buffer-local --var--)))
+  (put 'buffer-file-number 'permanent-local t))
+
+;; Unlike an ordinary automatically-local variable, `buffer-file-name' is
+;; intrinsically local in every GNU buffer and starts nil there, regardless
+;; of its mutable default.  The standalone substrate's auto-local redirect
+;; creates a local slot only after assignment, so initialize each genuinely
+;; new native buffer before user code can observe its inherited default.
+(when (and (emacs-fileio-builtins--standalone-p)
+           (fboundp 'nelisp--repr)
+           (fboundp 'nelisp-generate-new-buffer)
+           (fboundp 'nelisp-get-buffer-create)
+           (fboundp 'nelisp-get-buffer)
+           (fboundp 'local-variable-p))
+  (defun emacs-fileio-builtins--initialize-new-buffer-file-name (buffer)
+    "Give fresh native BUFFER its intrinsic nil `buffer-file-name' local."
+    (when (and (buffer-live-p buffer)
+               (not (local-variable-p 'buffer-file-name buffer)))
+      (let ((old (current-buffer)))
+        (unwind-protect
+            (progn
+              (set-buffer buffer)
+              ;; Assignment to this auto-local variable creates its real
+              ;; per-buffer slot; this is not merely a getter-side default.
+              (setq buffer-file-name nil))
+          (when (and old (buffer-live-p old))
+            (set-buffer old)))))
+    buffer)
+
+  (unless (get 'nelisp-generate-new-buffer
+               'emacs-fileio-builtins--buffer-file-name-initialized)
+    (let ((original (symbol-function 'nelisp-generate-new-buffer)))
+      (fset 'nelisp-generate-new-buffer
+            (lambda (&rest arguments)
+              (let ((buffer (apply original arguments)))
+                (condition-case failure
+                    (emacs-fileio-builtins--initialize-new-buffer-file-name
+                     buffer)
+                  (error
+                   (when (buffer-live-p buffer)
+                     (condition-case nil (kill-buffer buffer) (error nil)))
+                   (signal (car failure) (cdr failure))))
+                buffer)))
+      (put 'nelisp-generate-new-buffer
+           'emacs-fileio-builtins--buffer-file-name-initialized t)))
+
+  (unless (get 'nelisp-get-buffer-create
+               'emacs-fileio-builtins--buffer-file-name-initialized)
+    (let ((original (symbol-function 'nelisp-get-buffer-create)))
+      (fset 'nelisp-get-buffer-create
+            (lambda (&rest arguments)
+              (let* ((existing (nelisp-get-buffer (car arguments)))
+                     (buffer (apply original arguments)))
+                (condition-case failure
+                    (emacs-fileio-builtins--initialize-new-buffer-file-name
+                     buffer)
+                  (error
+                   (when (and (not existing) (buffer-live-p buffer))
+                     (condition-case nil (kill-buffer buffer) (error nil)))
+                   (signal (car failure) (cdr failure))))
+                buffer)))
+      (put 'nelisp-get-buffer-create
+           'emacs-fileio-builtins--buffer-file-name-initialized t))))
 
 (when (emacs-fileio-builtins--install-function-p 'buffer-file-name)
   (defun buffer-file-name (&optional buffer)
@@ -1948,18 +2076,32 @@ mode rerun yet)."
 
 (when (emacs-fileio-builtins--install-function-p 'copy-file)
   (defun copy-file (file newname &optional ok-if-already-exists
-                         _keep-time _preserve-uid-gid _preserve-permissions)
-    "Copy FILE to NEWNAME (standalone MVP: byte-content copy).
+                         keep-time _preserve-uid-gid preserve-permissions)
+    "Copy FILE to NEWNAME (standalone: byte-content copy).
 Signal an error when NEWNAME already exists unless OK-IF-ALREADY-EXISTS is
-non-nil.  Modification time, uid/gid, and permission preservation are not
-modeled."
-    (when (and (not ok-if-already-exists)
-               (fboundp 'file-exists-p)
-               (file-exists-p newname))
-      (error "File already exists: %s" newname))
-    (with-temp-buffer
-      (insert-file-contents-literally file)
-      (write-region (point-min) (point-max) newname))
+non-nil.  As GNU fileio.c does, PRESERVE-PERMISSIONS gives the output
+file FILE's permission bits; otherwise a newly created NEWNAME gets them
+masked by `default-file-modes' and an existing one keeps its own.
+KEEP-TIME gives the output file FILE's modification time.
+uid/gid preservation is not modeled."
+    (let ((existed (and (fboundp 'file-exists-p) (file-exists-p newname))))
+      (when (and existed (not ok-if-already-exists))
+        (error "File already exists: %s" newname))
+      (with-temp-buffer
+        (insert-file-contents-literally file)
+        (write-region (point-min) (point-max) newname nil 0))
+      (let ((modes (and (fboundp 'file-modes) (file-modes file))))
+        (when (and modes (fboundp 'set-file-modes)
+                   (or preserve-permissions (not existed)))
+          (set-file-modes newname
+                          (if (or preserve-permissions
+                                  (not (fboundp 'default-file-modes)))
+                              modes
+                            (logand modes (default-file-modes))))))
+      (when (and keep-time (fboundp 'set-file-times))
+        (set-file-times newname
+                        (file-attribute-modification-time
+                         (file-attributes file)))))
     nil))
 
 (provide 'emacs-fileio-builtins)

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # macOS standalone reader smoke.
 #
 # Builds a pure-elisp Mach-O executable.  On native macOS it

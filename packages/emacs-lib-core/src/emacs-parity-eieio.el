@@ -298,17 +298,19 @@ port must too, or `(get VECTOR 'cl--class)' aborts with
     "Substrate structs are always `record'-typed (GNU stores nil)."
     nil))
 
-;; cl-macs.el declares its arglist-destructuring state with BARE `(defvar V)'
-;; forms, which the standalone bootstrap drops; `cl--transform-lambda' then
-;; `let*'-binds them lexically and `cl--do-arglist' (a separate function)
-;; hits "void-variable cl--bind-lets".  Make them genuinely special.
-(when emacs-parity-eieio--standalone-p
+;; cl-macs.el declares its arglist-destructuring state with bare `(defvar V)'
+;; forms.  REPL replay evaluates each form in a separate lexical scope, so
+;; bindings in `cl--transform-lambda' are invisible to `cl--do-arglist'.
+;; Give those variables a shared special declaration.
+;; The REPL bootstrap can use GNU cl-macs without the legacy cl-defstruct
+;; accessor table that guards the EIEIO registration above.
+(when (fboundp 'nelisp--eval-source-string)
   (defvar cl--bind-block nil)
   (defvar cl--bind-defs nil)
   (defvar cl--bind-enquote nil)
   (defvar cl--bind-lets nil)
   (defvar cl--bind-forms nil)
-  ;; Same bare-`defvar' loss for cl-seq.el's keyword-parsing state
+  ;; The same applies to cl-seq.el's keyword-parsing state
   ;; ("void-variable cl-test" in the magit bundle) and cl-macs.el's loop
   ;; and optimize state.
   (defvar cl--alist nil)
@@ -466,17 +468,33 @@ port must too, or `(get VECTOR 'cl--class)' aborts with
         (list :kind 'derived-mode :type-name (cadr specializer))
       (funcall original argument))))
 
+(unless (fboundp 'cl-generic-define-context-rewriter)
+  (defmacro cl-generic-define-context-rewriter (name args &rest body)
+    "Register BODY as the context rewriter for NAME."
+    `(put ',name 'cl-generic--context-rewriter (lambda ,args ,@body))))
+
+;; frame.el normally registers this before startup.el.  The standalone
+;; bootstrap installs the frame substrate first and loads GNU frame.el later.
+;; The context rewriter is needed even when the legacy accessor registry
+;; has not been initialized.
+(when (fboundp 'nelisp--repr)
+  (cl-generic-define-context-rewriter window-system (value)
+    `(window-system ,(if (consp value) value `(eql ',value)))))
+
 (defun emacs-parity-eieio--parse-mode-context (original arguments name)
-  "Rewrite GNU major-mode context entries before ORIGINAL parses them."
+  "Apply registered context rewriters before ORIGINAL parses ARGUMENTS."
   (let (context rewritten)
     (dolist (argument arguments)
       (when (eq argument '&context) (setq context t))
-      (push (if (and context (consp argument)
-                     (eq (car argument) 'major-mode)
+      (let ((rewriter (and context (symbolp (car-safe argument))
+                           (get (car-safe argument) 'cl-generic--context-rewriter))))
+        (push (cond
+               ((and (consp argument) rewriter) (apply rewriter (cdr argument)))
+               ((and context (eq (car-safe argument) 'major-mode)
                      (symbolp (cadr argument)) (null (cddr argument)))
-                (list 'major-mode (list 'derived-mode (cadr argument)))
-              argument)
-            rewritten))
+                (list 'major-mode (list 'derived-mode (cadr argument))))
+               (t argument))
+              rewritten)))
     (funcall original (nreverse rewritten) name)))
 
 (defvar emacs-parity-eieio--mode-dispatch-values nil

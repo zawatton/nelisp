@@ -125,12 +125,12 @@ the form validates its balance without evaluating it."
   "Return LINE-START's last code position, before whitespace or a comment."
   (save-excursion
     (goto-char line-start)
-    (let ((line-end (line-end-position)) (comment-start nil))
-      (while (and (not comment-start) (search-forward ";" line-end t))
+    (let ((line-end (line-end-position)) (comment-pos nil))
+      (while (and (not comment-pos) (search-forward ";" line-end t))
         (let ((semicolon (1- (point))))
           (when (nth 4 (parse-partial-sexp (point-min) (1+ semicolon)))
-            (setq comment-start semicolon))))
-      (goto-char (or comment-start line-end))
+            (setq comment-pos semicolon))))
+      (goto-char (or comment-pos line-end))
       (skip-chars-backward " \t\r" line-start)
       (point))))
 

@@ -66,9 +66,68 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
       (not (fboundp symbol))))
 
 (when (emacs-keymap-builtins--install-function-p 'event-modifiers)
-  (defalias 'event-modifiers #'emacs-keymap-event-modifiers))
+  (unless (fboundp 'internal-event-symbol-parse-modifiers)
+    (require 'emacs-cc-census-buffer-w202))
+  (defun event-modifiers (event)
+    "Return a list of symbols representing the modifier keys in event EVENT.
+  The elements of the list may include `meta', `control',
+  `shift', `hyper', `super', `alt', `click', `double', `triple', `drag',
+  and `down'.
+  EVENT may be an event or an event type.  If EVENT is a symbol
+  that has never been used in an event that has been read as input
+  in the current Emacs session, then this function may fail to include
+  the `click' modifier."
+    (declare (side-effect-free t))
+    (unless (stringp event)
+      (let ((type event))
+        (if (listp type)
+  	  (setq type (car type)))
+        (if (symbolp type)
+            ;; Don't read event-symbol-elements directly since we're not
+            ;; sure the symbol has already been parsed.
+  	  (cdr (internal-event-symbol-parse-modifiers type))
+          (let ((list nil)
+  	      (char (logand type (lognot (logior ?\M-\0 ?\C-\0 ?\S-\0
+  					         ?\H-\0 ?\s-\0 ?\A-\0)))))
+  	  (if (not (zerop (logand type ?\M-\0)))
+  	      (push 'meta list))
+  	  (if (or (not (zerop (logand type ?\C-\0)))
+  		  (< char 32))
+  	      (push 'control list))
+  	  (if (or (not (zerop (logand type ?\S-\0)))
+  		  (/= char (downcase char)))
+  	      (push 'shift list))
+  	  (or (zerop (logand type ?\H-\0))
+  	      (push 'hyper list))
+  	  (or (zerop (logand type ?\s-\0))
+  	      (push 'super list))
+  	  (or (zerop (logand type ?\A-\0))
+  	      (push 'alt list))
+  	  list))))))
 (when (emacs-keymap-builtins--install-function-p 'event-basic-type)
-  (defalias 'event-basic-type #'emacs-keymap-event-basic-type))
+  (unless (fboundp 'internal-event-symbol-parse-modifiers)
+    (require 'emacs-cc-census-buffer-w202))
+  (defun event-basic-type (event)
+    "Return the basic type of the given event (all modifiers removed).
+  The value is a printing character (not upper case) or a symbol.
+  EVENT may be an event or an event type.  If EVENT is a symbol
+  that has never been used in an event that has been read as input
+  in the current Emacs session, then this function may return nil."
+    (declare (side-effect-free t))
+    (unless (stringp event)
+      (if (consp event)
+          (setq event (car event)))
+      (if (symbolp event)
+          ;; Nothing here parses symbols as they are defined, so
+          ;; parse on demand instead of reading the property.
+          (car (internal-event-symbol-parse-modifiers event))
+        (let* ((base (logand event (1- ?\A-\0)))
+  	     (uncontrolled (if (< base 32) (logior base 64) base)))
+          ;; There are some numbers that are invalid characters and
+          ;; cause `downcase' to get an error.
+          (condition-case ()
+  	    (downcase uncontrolled)
+  	  (error uncontrolled)))))))
 
 (unless (boundp 'overriding-local-map)
   (defvar overriding-local-map emacs-keymap-overriding-local-map))
@@ -92,165 +151,556 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
   (defvar prefix-help-command 'describe-prefix-bindings
     "Command used to describe the bindings following a prefix key."))
 
-(defun emacs-keymap-builtins--require-keymap (object)
+(defun emacs-keymap-builtins--require-keymap (object &optional strict)
   "Resolve OBJECT as a keymap, signaling GNU's argument error otherwise."
-  (or (emacs-keymap--get-keymap object)
-      (signal 'wrong-type-argument (list 'keymapp object))))
+  (if (and (consp object) (eq (car object) 'keymap))
+      object
+    (or (emacs-keymap--get-keymap object (and strict 'strict))
+        (signal 'wrong-type-argument (list 'keymapp object)))))
 
-(defun emacs-keymap-builtins--key-events (key)
+(defun emacs-keymap-builtins--key-events (key &optional allow-range)
   "Validate KEY and expand meta characters into ESC prefix events."
   (unless (or (stringp key) (vectorp key))
     (signal 'wrong-type-argument (list 'arrayp key)))
-  (let (events)
-    (dolist (event (emacs-keymap-builtins--description-events key))
-      (when (consp event) (setq event (car event)))
-      (unless (or (integerp event) (symbolp event) (stringp event))
-        (signal 'wrong-type-argument (list 'stringp event)))
-      (push event events))
-    (emacs-keymap-expand-meta-events (nreverse events))))
+  (let ((size (length key))
+        (unibyte (and (stringp key) (not (multibyte-string-p key))))
+        (meta (if (and (integerp meta-prefix-char)
+                       (/= 0 (logand meta-prefix-char #x8000000)))
+                  27
+                meta-prefix-char))
+        events)
+    (when (and (= size 1) (vectorp key) (stringp (aref key 0)))
+      (let ((description (aref key 0)))
+        (unless (fboundp 'key-valid-p)
+          (error "`key-valid-p' is not defined, so this syntax can't be used: %s"
+                 key))
+        (when (key-valid-p description)
+          (setq key (key-parse description) size (length key)
+                unibyte (and (stringp key) (not (multibyte-string-p key))))
+          (when (= size 0)
+            (error "Invalid `key-parse' syntax: %S" description)))))
+    (dotimes (i size)
+      (let ((event (aref key i)))
+        (cond
+         ((and unibyte (>= event 128))
+          (setq event (logior (- event 128) #x8000000)))
+         ((consp event)
+          (cond
+           ((and allow-range (characterp (car event)))
+            (unless (characterp (cdr event))
+              (signal 'wrong-type-argument (list 'characterp (cdr event)))))
+           ((and (fboundp 'nelisp--event-lucid-list-p)
+                 (nelisp--event-lucid-list-p event))
+            (setq event (event-convert-list event)))
+           (t (setq event (car event))))))
+        (unless (or (integerp event) (symbolp event) (stringp event)
+                    (and allow-range (consp event)))
+          (signal 'wrong-type-argument (list 'stringp event)))
+        (when (and (integerp event) (/= 0 (logand event #x8000000)))
+          (push meta events)
+          (setq event (logand event (lognot #x8000000))))
+        (push event events)))
+    (nreverse events)))
+
+(defun emacs-keymap-builtins--single-event (key)
+  "Return KEY's event if it is a one-element vector needing no decoding."
+  (when (and (vectorp key) (= (length key) 1))
+    (let ((event (aref key 0)))
+      (when (or (symbolp event)
+                (and (integerp event) (= 0 (logand event 134217728))))
+        event))))
 
 (defun emacs-keymap-builtins--own-binding (keymap event)
   "Return KEYMAP's own binding cell for EVENT, preserving explicit nil."
-  (let* ((state (emacs-keymap--tail-state keymap event))
-         (slot (car state))
-         (cell (cdr state)))
-    (or cell
-        (and slot (emacs-keymap--slot-char-p event)
-             (let ((value (emacs-keymap--slot-ref slot event)))
-               (and value (cons event value)))))))
+  (let* ((tail (cdr keymap))
+         (first (and (consp tail) (car tail))))
+    (or (and (consp first) (eq (car first) event)
+             (not (memq event '(keymap :emacs-keymap-parent t)))
+             first)
+        (let ((value (and (characterp event) (not (consp first))
+                          (emacs-char-table-p first)
+                          (emacs-char-table-ref first event))))
+          (and value (cons event value)))
+        (let* ((state (emacs-keymap--tail-state keymap event t))
+               (slot (car state))
+               (cell (cdr state)))
+          (or cell
+              (and slot (emacs-keymap--slot-char-p event slot)
+                   (let ((value (emacs-keymap--slot-ref slot event)))
+                     (and (or value (and (vectorp slot)
+                                         (not (emacs-char-table-p slot))))
+                          (cons event value))))
+              ;; `make-composed-keymap' component maps are direct tail
+              ;; elements.  GNU's transient maps use this shape when they
+              ;; layer a temporary keymap over an existing override.
+              (let ((tail (cdr keymap)) composed)
+                (while (and (consp tail) (not composed))
+                  (let ((entry (car tail)))
+                    (when (and (emacs-keymap-keymapp entry)
+                               (not (eq entry keymap)))
+                      (setq composed
+                            (emacs-keymap-builtins--binding entry event))))
+                  (setq tail (cdr tail)))
+                composed))))))
+
+(defun emacs-keymap-builtins--compose-with-parent (cell keymap event)
+  "Compose CELL's prefix map with PARENT's binding for EVENT, if both are maps.
+keymap.c access_keymap_1: a prefix bound in a keymap and in its parent
+reads as (keymap SUBMAP . PARENT-SUBMAP), so the parent's longer
+sequences stay reachable."
+  (let* ((own (and cell (emacs-keymap-builtins--key-definition (cdr cell) t)))
+         (submap (and own (emacs-keymap--get-keymap own)))
+         (parent (and submap (emacs-keymap-keymap-parent keymap)))
+         (parent-cell (and parent (emacs-keymap-builtins--binding parent event)))
+         (parent-def (and parent-cell
+                          (emacs-keymap-builtins--key-definition
+                           (cdr parent-cell) t)))
+         (parent-submap (and parent-def (emacs-keymap--get-keymap parent-def))))
+    (if (and parent-submap (not (eq parent-submap submap)))
+        (cons (car cell) (cons 'keymap (cons submap parent-submap)))
+      cell)))
+
+(defun emacs-keymap-builtins--embedded-maps (keymap)
+  "Return the keymaps embedded as elements in KEYMAP's own part.
+A composition (keymap SUBMAP ... . PARENT) keeps bindings in them."
+  (let ((tail (cdr-safe keymap)) maps)
+    (while (and (consp tail) (not (eq (car tail) 'keymap)))
+      (let ((entry (car tail)))
+        (when (and (consp entry) (eq (car entry) 'keymap))
+          (push entry maps)))
+      (setq tail (cdr tail)))
+    (nreverse maps)))
 
 (defun emacs-keymap-builtins--binding (keymap event)
   "Return a binding cell for EVENT, including an explicitly nil binding."
-  (or (emacs-keymap-builtins--own-binding keymap event)
+  (let ((cell (emacs-keymap-builtins--own-binding keymap event)))
+    (unless cell
+      ;; keymap.c access_keymap_1 searches embedded keymaps in order.
+      (let ((maps (emacs-keymap-builtins--embedded-maps keymap)))
+        (while (and maps (not cell))
+          (setq cell (emacs-keymap-builtins--binding (car maps) event)
+                maps (cdr maps)))))
+    (if cell
+        (emacs-keymap-builtins--compose-with-parent cell keymap event)
       (let ((parent (emacs-keymap-keymap-parent keymap)))
-        (and parent (emacs-keymap-builtins--binding parent event)))))
+        (and parent (emacs-keymap-builtins--binding parent event))))))
 
-(defun emacs-keymap-builtins--key-definition (binding)
-  "Extract the definition from old and extended menu item BINDING."
-  (cond
-   ((and (consp binding) (eq (car binding) 'menu-item)) (nth 2 binding))
-   ((and (consp binding) (stringp (car binding)))
-    (setq binding (cdr binding))
-    (if (and (consp binding) (stringp (car binding)))
-        (cdr binding)
-      binding))
-   (t binding)))
+(defun emacs-keymap-builtins--key-definition (binding &optional resolve-filters)
+  "Extract BINDING's menu definition, evaluating filters for actual lookups.
+Reverse enumeration leaves RESOLVE-FILTERS nil, as GNU get_keyelt does."
+  (while (and (consp binding)
+              (or (stringp (car binding))
+                  (and (eq (car binding) 'menu-item) (consp (cdr binding)))))
+    (if (stringp (car binding))
+        (setq binding (cdr binding))
+      (let* ((item (cddr binding))
+             (filter (and resolve-filters (consp item)
+                          (plist-member (cdr item) :filter))))
+        (setq binding (if (consp item) (car item) item))
+        (when filter
+          (setq binding
+                (condition-case nil
+                    (funcall (cadr filter) binding)
+                  (error nil)))))))
+  (unless (eq binding t) binding))
 
 (defun emacs-keymap-builtins--store-binding (keymap event def remove)
   "Store DEF for EVENT in KEYMAP, or delete its own binding for REMOVE."
-  (let* ((state (emacs-keymap--tail-state keymap event))
-         (slot (car state))
-         (cell (cdr state)))
+  ;; Keep the mutation bookkeeping in the pinned scalar store.
+  (when emacs-keymap--where-is-cache
+    (setq emacs-keymap--where-is-cache nil))
+  (setq emacs-keymap-mutation-epoch (1+ emacs-keymap-mutation-epoch))
+  ;; GNU copies the leading cons of a menu definition before storing it.
+  (when (and (consp def)
+             (or (eq (car def) 'menu-item) (stringp (car def))))
+    (setq def (cons (car def) (cdr def))))
+  (let* ((tail (cdr keymap))
+         (first (and (consp tail) (car tail))))
     (cond
-     (remove
-      (when cell (setcdr keymap (delq cell (cdr keymap))))
-      (when (and slot (emacs-keymap--slot-char-p event))
-        (emacs-keymap--slot-set slot event nil)))
-     ;; Keep a sparse nil cell: nil in a dense slot means inherit instead.
-     ((null def)
-      (when (and slot (emacs-keymap--slot-char-p event))
-        (emacs-keymap--slot-set slot event nil))
-      (if cell (setcdr cell nil)
-        (setcdr keymap (cons (cons event nil) (cdr keymap)))))
-     (cell (setcdr cell def))
+     ((eq event 'keymap)
+      (error "`keymap' is reserved for embedded parent maps"))
+     ((and (consp first) (eq (car first) event)
+           (not (eq event :emacs-keymap-parent))
+           (not (and (eq event t) (vectorp (cdr first)))))
+      (if remove
+          (setcdr keymap (cdr tail))
+        (unless (eq (cdr first) def)
+          (setcdr first def))))
+     ((and (null tail) (fixnump event))
+      (unless remove
+        (setcdr keymap (list (cons event def)))))
+     ((consp event)
+      (emacs-keymap-builtins--store-range keymap event def remove))
+     ((and first (not (consp first)) (characterp event)
+           (emacs-char-table-p first))
+      (emacs-keymap--slot-set first event (unless remove (or def t))))
      (t
-      (emacs-keymap--set-binding keymap event def)))))
+      (emacs-keymap-builtins--store-alist keymap tail event def remove))))
+  def)
+
+(defun emacs-keymap-builtins--store-alist (keymap tail event def remove)
+  "Scan KEYMAP's TAIL and update or remove its first binding for EVENT."
+  (let ((previous keymap)
+        (anchor keymap)
+        (character (characterp event))
+        (string-event (stringp event))
+        stored)
+    ;; Fresh sparse maps typically have a long run of ordinary bindings.
+    ;; Stop at any entry that can affect the insertion point or inheritance.
+    (unless string-event
+      (let (head)
+        (while (and (consp tail)
+                    (setq head (car-safe (car tail)))
+                    (not (eq head event))
+                    (or (integerp head)
+                        (and (not (eq head 'keymap))
+                             (not (eq head :emacs-keymap-parent))
+                             (not (eq head t)))))
+          (setq previous tail tail (cdr tail)))))
+    ;; Like store_in_keymap, stop at the first applicable binding and
+    ;; keep the last table in front of any newly inserted alist entry.
+    (while (and (consp tail) (not stored))
+      (let ((entry (car tail)))
+        (cond
+         ((consp entry)
+          (let ((head (car entry)))
+            (cond
+             ((eq head 'keymap)
+              ;; A lookup can return a temporary composition. Mutate
+              ;; its first component, which owns the actual binding.
+              (setq tail entry anchor entry))
+             ((eq head :emacs-keymap-parent)
+              (setq tail nil))
+             ((and (eq head t) (vectorp (cdr entry)))
+              (when (and character (< event (length (cdr entry))))
+                (aset (cdr entry) event (unless remove def))
+                (setq stored t))
+              (setq anchor tail))
+             ((or (eq head event) (and string-event (equal head event)))
+              (if remove
+                  (setcdr previous (cdr tail))
+                (setcdr entry def))
+              (setq stored t)))))
+         ((eq entry 'keymap)
+          (setq tail nil))
+         ((vectorp entry)
+          (when (and character (< event (length entry)))
+            (aset entry event def)
+            (setq stored t))
+          (setq anchor tail))
+         ((emacs-char-table-p entry)
+          (when character
+            ;; Nil permits inheritance. An explicit nil definition
+            ;; is stored as t in a char table.
+            (emacs-keymap--slot-set entry event (unless remove (or def t)))
+            (setq stored t))
+          (setq anchor tail))))
+      (when tail
+        (setq previous tail tail (cdr tail))))
+    (unless (or stored remove)
+      (setcdr anchor (cons (cons event def) (cdr anchor))))))
+
+(defun emacs-keymap-builtins--store-range (keymap range def remove)
+  "Set or remove RANGE in KEYMAP."
+  (let ((tail (cdr keymap))
+        (previous keymap)
+        (anchor keymap)
+        (from (car range))
+        (to (cdr range)))
+    (catch 'stored
+      (while (consp tail)
+        (let ((entry (car tail)))
+          (cond
+           ((or (eq entry 'keymap) (eq (car-safe entry) :emacs-keymap-parent))
+            (setq tail nil))
+           ((and (consp entry) (eq (car entry) 'keymap))
+            (setq tail (cdr entry) anchor entry previous entry))
+           ((emacs-char-table-p entry)
+            (set-char-table-range entry range (unless remove (or def t)))
+            (throw 'stored def))
+           ((or (vectorp entry) (and (eq (car-safe entry) t) (vectorp (cdr entry))))
+            (let* ((vector (if (vectorp entry) entry (cdr entry)))
+                   (last (min to (1- (length vector))))
+                   (character from))
+              (while (<= character last)
+                (aset vector character (if remove nil def))
+                (setq character (1+ character)))
+              (when (= last to) (throw 'stored def)))
+            (setq anchor tail previous tail tail (cdr tail)))
+           ((consp entry)
+            (cond
+             ((and (characterp (car entry)) (<= from (car entry) to))
+              (if remove
+                  (setcdr previous (cdr tail))
+                (setcdr entry def)
+                (setq previous tail))
+              (when (= from to) (throw 'stored def)))
+             (t (setq previous tail)))
+            (setq tail (cdr tail)))
+           (t (setq previous tail tail (cdr tail))))))
+      (unless remove
+        (let ((table (emacs-char-table-make 'keymap)))
+          (set-char-table-range table range (or def t))
+          (setcdr anchor (cons table (cdr anchor))))))))
 
 (defun emacs-keymap-builtins--define-key (keymap key def &optional remove)
   "Define KEY as DEF in KEYMAP, or remove its own binding for REMOVE."
-  (setq keymap (emacs-keymap-builtins--require-keymap keymap))
-  (let ((keys (emacs-keymap-builtins--key-events key))
-        prefix)
+  (unless (and (consp keymap) (eq (car keymap) 'keymap))
+    (setq keymap (emacs-keymap-builtins--require-keymap keymap)))
+  (let* ((vector-key (vectorp key))
+         (size (and (or vector-key (stringp key)) (length key)))
+         (event (and (eq size 1) (aref key 0))))
+    (cond
+     ((and event
+           (if vector-key
+               (or (symbolp event)
+                   (and (integerp event) (= 0 (logand event #x8000000))))
+             (< event 128)))
+      (emacs-keymap-builtins--store-binding keymap event def remove))
+     ((eq size 2)
+      (let ((first (aref key 0))
+            (second (aref key 1)))
+        ;; ASCII characters have the same event representation in vectors
+        ;; and strings.  Other string characters still need the decoder,
+        ;; which distinguishes unibyte Meta bytes from multibyte characters.
+        (if (if vector-key
+                (and (characterp first) (characterp second))
+              (and (< first 128) (< second 128)))
+            (let* ((tail (cdr keymap))
+                   (cell (and (consp tail) (car tail)))
+                   (prefix (and (consp cell) (eq (car cell) first) (cdr cell))))
+              ;; The first sparse entry already names the prefix map.
+              ;; The general walk handles inherited and menu prefixes.
+              (if (and (consp prefix) (eq (car prefix) 'keymap))
+                  (emacs-keymap-builtins--store-binding prefix second def remove)
+                (emacs-keymap-builtins--define-events
+                 keymap key (list first second) def remove)))
+          (emacs-keymap-builtins--define-events
+           keymap key
+           (if (and (eq first 'remap) (symbolp second))
+               (list first second)
+             (emacs-keymap-builtins--key-events key t))
+           def remove))))
+     (t (emacs-keymap-builtins--define-events
+         keymap key (emacs-keymap-builtins--key-events key t) def remove)))))
+
+(defun emacs-keymap-builtins--define-events (keymap key keys def remove)
+  "Install decoded KEYS from KEY in KEYMAP."
+  (let ((events keys))
     (when keys
       (while (cdr keys)
         (let* ((event (car keys))
                (own (emacs-keymap-builtins--own-binding keymap event))
-               (cell (or own (emacs-keymap-builtins--binding keymap event)))
-               (binding (emacs-keymap-builtins--key-definition (cdr cell)))
-               (submap (emacs-keymap--get-keymap binding)))
-          (push event prefix)
+               (binding (and own
+                             (emacs-keymap-builtins--key-definition (cdr own))))
+               (submap (cond
+                        ((and (consp binding) (eq (car binding) 'keymap)) binding)
+                        (binding (emacs-keymap--get-keymap binding)))))
           ;; A child may shadow an inherited command with a new prefix.
           ;; Only its own non-prefix binding makes the sequence invalid.
           (when (and own binding (not submap))
-            (error "Key sequence %s starts with non-prefix key %s"
-                   (key-description key)
-                   (key-description (vconcat (reverse prefix)))))
+            (let* ((size (1+ (- (length events) (length keys))))
+                   (prefix (make-vector size nil))
+                   (index 0))
+              (while (< index size)
+                (aset prefix index (car events))
+                (setq index (1+ index) events (cdr events)))
+              (error "Key sequence %s starts with non-prefix key %s"
+                     (key-description key) (key-description prefix))))
+          ;; Fdefine_key uses access_keymap with NOINHERIT and creates a
+          ;; plain sparse prefix. Lookup composes it with the current
+          ;; inherited prefix, even if the parent binding later changes.
           (unless submap
             (setq submap (emacs-keymap-make-sparse-keymap))
             (emacs-keymap-builtins--store-binding keymap event submap nil))
-          ;; An inherited prefix must not be mutated in the parent map.
-          (when (and cell submap
-                     (not (emacs-keymap-builtins--own-binding keymap event)))
-            (let ((child (emacs-keymap-make-sparse-keymap)))
-              (emacs-keymap-set-keymap-parent child submap)
-              (emacs-keymap-builtins--store-binding keymap event child nil)
-              (setq submap child)))
           (setq keymap submap keys (cdr keys))))
-      (emacs-keymap-builtins--store-binding keymap (car keys) def remove)
-      def)))
+      (emacs-keymap-builtins--store-binding keymap (car keys) def remove))))
+
+(defvar emacs-keymap-builtins--unbound (make-symbol "unbound-key")
+  "Sentinel for a missing entry in a keymap lookup.")
+
+(defun emacs-keymap-builtins--symbol-lookup-tail (tail event)
+  "Skip entries that cannot bind EVENT in a lookup without defaults."
+  (let (entry head)
+    (while (and (consp tail)
+                (progn
+                  (setq entry (car tail))
+                  (if (consp entry)
+                      (progn
+                        (setq head (car entry))
+                        (and (not (eq head event))
+                             (not (eq head 'keymap))
+                             (not (eq head :emacs-keymap-parent))))
+                    (or (not (symbolp entry)) (null entry)))))
+      (setq tail (cdr tail))))
+  tail)
+
+(defun emacs-keymap-builtins--access-keymap (map event accept-default)
+  "Find EVENT in MAP's live spine, composing matching prefixes.
+EVENT is already decoded.  ACCEPT-DEFAULT enables the t binding."
+  (let ((tail (if (eq (car-safe map) 'keymap) (cdr map) map))
+        (character (characterp event))
+        (absent emacs-keymap-builtins--unbound)
+        (result emacs-keymap-builtins--unbound)
+        (default emacs-keymap-builtins--unbound)
+        prefix prefix-tail done entry head parent value resolved submap)
+    (when (and (symbolp event) (not accept-default))
+      (setq tail (emacs-keymap-builtins--symbol-lookup-tail tail event)))
+    (while (and tail (not done))
+      (setq entry (car-safe tail)
+            head (car-safe entry)
+            parent (cond ((eq entry 'keymap) tail)
+                         ((eq head :emacs-keymap-parent) (cdr entry))
+                         ((symbolp tail) (emacs-keymap--get-keymap tail)))
+            value absent resolved nil)
+      (cond
+       (parent
+        (unless (null result)
+          (setq value (emacs-keymap-builtins--access-keymap
+                       parent event accept-default)
+                resolved t))
+        (setq done t))
+       ((not (consp tail)) (setq done t))
+       ((eq head 'keymap)
+        (setq value (emacs-keymap-builtins--access-keymap
+                     entry event accept-default)
+              resolved t))
+       ((and (symbolp entry) entry)
+        (setq submap (emacs-keymap--get-keymap entry))
+        (when submap
+          (setq value (emacs-keymap-builtins--access-keymap
+                       submap event accept-default)
+                resolved t)))
+       ((consp entry)
+        (cond
+         ((and (eq head t) (vectorp (cdr entry)))
+          (when (and character (< event (length (cdr entry))))
+            (setq value (aref (cdr entry) event))))
+         ((eq head event) (setq value (cdr entry)))
+         ((and accept-default (eq head t))
+          (setq default (cdr entry) accept-default nil))))
+       ((and character (emacs-char-table-p entry))
+        (setq value (or (emacs-char-table-ref entry event) absent)))
+       ((and character (vectorp entry) (< event (length entry)))
+        (setq value (aref entry event))))
+      (unless (eq value absent)
+        (unless resolved
+          (setq value (emacs-keymap-builtins--key-definition value t)))
+        (setq submap (if (consp value)
+                         (and (eq (car value) 'keymap) value)
+                       (and (symbolp value) value
+                            (emacs-keymap--get-keymap value))))
+        (cond
+         (submap
+          (if prefix
+              (if parent
+                  (progn
+                    (unless prefix-tail
+                      (setq prefix-tail (cons prefix nil)
+                            result (cons 'keymap prefix-tail)))
+                    (setcdr prefix-tail submap))
+                (let ((cell (list submap)))
+                  (if prefix-tail
+                      (setcdr prefix-tail cell)
+                    (setq result (cons 'keymap (cons prefix cell))))
+                  (setq prefix-tail cell)))
+            (setq result value prefix submap)))
+         (t
+          (unless prefix (setq result value))
+          (when value (setq done t)))))
+      (setq tail (cdr-safe tail)))
+    (if (and (eq result absent) (not (eq default absent)))
+        (emacs-keymap-builtins--key-definition default t)
+      result)))
 
 (defun emacs-keymap-builtins--lookup-key (keymap key &optional accept-default)
   "Look up KEY in KEYMAP, returning the consumed length for non-prefixes."
-  (let* ((maps (if (and (listp keymap)
-                        (not (emacs-keymap-keymapp keymap)))
-                   keymap
-                 (list (emacs-keymap-builtins--require-keymap keymap))))
-         (events (emacs-keymap-builtins--key-events key)))
-    (catch 'found
-      (dolist (object maps)
-        (let ((map (emacs-keymap--get-keymap object))
-              (keys events)
-              (consumed 0)
-              binding)
-          (when map
-            (setq binding map)
-            (while keys
-              (let ((cell (emacs-keymap-builtins--binding map (car keys))))
-                (when (and (not cell) accept-default)
-                  (setq cell (emacs-keymap-builtins--binding map t)))
-                (setq binding (emacs-keymap-builtins--key-definition (cdr cell))))
-              (setq consumed (1+ consumed) keys (cdr keys))
-              (when keys
-                (setq map (emacs-keymap--get-keymap binding))
-                (unless map
-                  (setq binding consumed keys nil))))
-            (when binding (throw 'found binding))))))))
+  (let ((event (emacs-keymap-builtins--single-event key)))
+    (if (and event (consp keymap) (eq (car keymap) 'keymap))
+        (let ((binding (emacs-keymap-builtins--access-keymap
+                        keymap event accept-default)))
+          (unless (eq binding emacs-keymap-builtins--unbound) binding))
+      (emacs-keymap-builtins--lookup-sequence keymap key accept-default))))
+
+(defun emacs-keymap-builtins--lookup-sequence (keymap key accept-default)
+  "Look up KEY in KEYMAP, reading vector events as they are reached.
+Menu filters can edit the remaining vector while a prefix is resolved."
+  (let* ((map (if (listp keymap)
+                  keymap
+                (emacs-keymap-builtins--require-keymap keymap)))
+         (size (and (vectorp key) (length key)))
+         ;; A singleton string is a key description. A string in a
+         ;; longer vector is a literal menu event.
+         (stream (and size (not (and (= size 1) (stringp (aref key 0))))))
+         (events (unless stream (emacs-keymap-builtins--key-events key)))
+         (index 0)
+         (consumed 0)
+         (binding map)
+         event)
+    (while (or events (and stream (< index size)))
+      (unless events
+        (setq event (aref key index)
+              index (1+ index))
+        (unless (or (symbolp event) (stringp event)
+                    (and (integerp event) (= 0 (logand event #x8000000))))
+          (setq events (emacs-keymap-builtins--key-events (vector event)))))
+      (when events (setq event (pop events)))
+      (setq consumed (1+ consumed)
+            binding (emacs-keymap-builtins--access-keymap map event accept-default))
+      (when (or events (and stream (< index size)))
+        (setq map (unless (eq binding emacs-keymap-builtins--unbound)
+                    (emacs-keymap--get-keymap binding)))
+        (unless map
+          (setq binding consumed events nil stream nil))))
+    (unless (eq binding emacs-keymap-builtins--unbound)
+      binding)))
 
 (defun emacs-keymap-builtins--describe-event (event)
   "Describe an integer, symbolic, string or composite key EVENT."
-  (when (consp event) (setq event (car event)))
   (cond
+   ((consp event)
+    (cond
+     ((and (integerp (car event)) (integerp (cdr event)))
+      (concat (emacs-keymap-builtins--describe-event (car event)) ".."
+              (emacs-keymap-builtins--describe-event (cdr event))))
+     ((and (fboundp 'nelisp--event-lucid-list-p)
+           (nelisp--event-lucid-list-p event))
+      (emacs-keymap-builtins--describe-event (event-convert-list event)))
+     (t (emacs-keymap-builtins--describe-event (car event)))))
    ((symbolp event)
     (let* ((name (symbol-name event))
            (index 0)
            (size (length name)))
-      (while (and (< (+ index 1) size)
+      (while (and (< (+ index 3) size)
                   (= (aref name (1+ index)) ?-)
                   (memq (aref name index) '(?A ?C ?H ?M ?S ?s)))
         (setq index (+ index 2)))
-      (concat (substring name 0 index) "<" (substring name index) ">")))
+      (if (= index 0)
+          (concat "<" name ">")
+        (concat (substring name 0 index) "<" (substring name index) ">"))))
    ((stringp event) event)
    ((integerp event)
-    (let ((base (logand event 4194303))
-          (prefix ""))
+    (let ((base (logand event #x3fffff))
+          (modifiers (logand event #xfc00000)))
       ;; Control characters imply the control modifier, except named keys.
-      (when (and (< base 32) (not (memq base '(9 13 27))))
-        (setq event (logior event 67108864)
-              base (if (= base 0) ?@ (+ base 64)))
-        (when (and (>= base ?A) (<= base ?Z))
-          (setq base (+ base 32))))
-      (dolist (modifier '((4194304 . "A-") (67108864 . "C-")
-                          (16777216 . "H-") (134217728 . "M-")
-                          (33554432 . "S-") (8388608 . "s-")))
-        (when (/= 0 (logand event (car modifier)))
-          (setq prefix (concat prefix (cdr modifier)))))
-      (concat prefix
-              (cond ((= base 32) "SPC")
-                    ((= base 9) "TAB")
-                    ((= base 13) "RET")
-                    ((= base 27) "ESC")
-                    ((= base 127) "DEL")
-                    (t (char-to-string base))))))
+      (when (and (< base 32) (not (memq base '(13 27)))
+                 (or (/= base 9) (/= 0 (logand modifiers #x8000000))))
+        (setq modifiers (logior modifiers #x4000000)
+              base (+ base (if (<= 1 base 26) 96 64))))
+      (let ((name (cond ((= base 32) "SPC")
+                        ((= base 9) "TAB")
+                        ((= base 13) "RET")
+                        ((= base 27) "ESC")
+                        ((= base 127) "DEL")
+                        (t (char-to-string base)))))
+        (if (= modifiers 0) name
+          (concat (unless (= 0 (logand modifiers #x0400000)) "A-")
+                  (unless (= 0 (logand modifiers #x4000000)) "C-")
+                  (unless (= 0 (logand modifiers #x1000000)) "H-")
+                  (unless (= 0 (logand modifiers #x8000000)) "M-")
+                  (unless (= 0 (logand modifiers #x2000000)) "S-")
+                  (unless (= 0 (logand modifiers #x0800000)) "s-")
+                  name)))))
    (t (error "KEY must be an integer, cons, symbol, or string"))))
 
 (defun emacs-keymap-builtins--description-events (keys)
@@ -274,8 +724,7 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
 (when (emacs-keymap-builtins--install-function-p 'make-sparse-keymap)
   (defalias 'make-sparse-keymap #'emacs-keymap-make-sparse-keymap))
 
-(when (emacs-keymap-builtins--install-function-p 'keymapp)
-  (defalias 'keymapp #'emacs-keymap-keymapp))
+;; `keymapp' is the prelude's GNU keymap.c port (prefix symbols count).
 
 (when (emacs-keymap-builtins--install-function-p 'copy-keymap)
   (defun copy-keymap (keymap)
@@ -286,12 +735,17 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
 ;;;; --- mutation --------------------------------------------------------
 
 (when (emacs-keymap-builtins--install-function-p 'define-key)
-  (defun define-key (keymap key def &optional remove)
-    "Define KEY as DEF in KEYMAP; REMOVE non-nil removes the binding."
-    (emacs-keymap-builtins--define-key keymap key def remove)))
+  (defalias 'define-key #'emacs-keymap-builtins--define-key))
+
+(defun emacs-keymap-builtins--define-key-after (keymap key def &optional after)
+  "In KEYMAP, define KEY as DEF after event AFTER, and return nil."
+  (unless (keymapp keymap)
+    (signal 'wrong-type-argument (list 'keymapp keymap)))
+  (emacs-keymap-define-key-after keymap key def after)
+  nil)
 
 (when (emacs-keymap-builtins--install-function-p 'define-key-after)
-  (defalias 'define-key-after #'emacs-keymap-define-key-after))
+  (defalias 'define-key-after #'emacs-keymap-builtins--define-key-after))
 
 ;; GNU 31.1's `woman-dired-define-keys' passes the result of
 ;; `(lookup-key dired-mode-map [menu-bar immediate])' here.  Keep the
@@ -299,32 +753,7 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
 ;; applies even when a host or earlier bootstrap stub already defined it.
 (when (or (fboundp 'nl-write-file)
           (fboundp 'nelisp--write-stdout-bytes))
-  (defalias 'define-key-after #'emacs-keymap-define-key-after))
-
-(when (emacs-keymap-builtins--install-function-p 'define-prefix-command)
-  (defun define-prefix-command (command &optional mapvar name)
-    "Define COMMAND as a prefix command backed by a sparse keymap.
-When MAPVAR is non-nil, also store the keymap there.  NAME becomes the
-prompt carried by the created keymap."
-    (let ((map (emacs-keymap-make-sparse-keymap name)))
-      (fset command map)
-      (set command map)
-      (when mapvar
-        (set mapvar map))
-      command)))
-
-(when (emacs-keymap-builtins--install-function-p 'suppress-keymap)
-  (defun suppress-keymap (keymap &optional nodigits)
-    "Suppress insertion by remapping, keeping unbound keys available as prefixes."
-    (emacs-keymap-builtins--define-key
-     keymap [remap self-insert-command] #'undefined)
-    (or nodigits
-        (let ((digit ?0))
-          (emacs-keymap-builtins--define-key keymap "-" #'negative-argument)
-          (while (<= digit ?9)
-            (emacs-keymap-builtins--define-key
-             keymap (char-to-string digit) #'digit-argument)
-            (setq digit (1+ digit)))))))
+  (defalias 'define-key-after #'emacs-keymap-builtins--define-key-after))
 
 (when (emacs-keymap-builtins--install-function-p 'set-keymap-parent)
   (defun set-keymap-parent (keymap parent)
@@ -351,70 +780,56 @@ Resolve keymap-valued function symbols and reject cyclic inheritance."
 (when (emacs-keymap-builtins--install-function-p 'lookup-key)
   (defalias 'lookup-key #'emacs-keymap-builtins--lookup-key))
 
+(defun emacs-keymap-builtins--key-binding
+    (key &optional accept-default _no-remap position)
+  "Return KEY's binding in the active keymaps (GNU keymap.c Fkey_binding).
+Each active map is searched with the same lookup as `lookup-key', so a
+prefix bound to a symbol (`Control-X-prefix') and char-table slots are
+followed as in GNU.  POSITION may be a mouse position, whose clicked
+string and window buffer supply the maps as in `current-active-maps'."
+  (let ((result nil))
+    (catch 'found
+      (dolist (km (emacs-keymap-active-maps-at position))
+        (let ((b (emacs-keymap-builtins--lookup-key km key accept-default)))
+          (when (and b (not (numberp b)))
+            (setq result b)
+            (throw 'found t)))))
+    result))
+
 (when (emacs-keymap-builtins--install-function-p 'key-binding)
-  (defalias 'key-binding #'emacs-keymap-key-binding))
+  (defalias 'key-binding #'emacs-keymap-builtins--key-binding))
 
 (when (emacs-keymap-builtins--install-function-p 'key-description)
   (defun key-description (keys &optional prefix)
     "Return a pretty description of KEYS, preceded by PREFIX."
-    (let ((events (append (emacs-keymap-builtins--description-events prefix)
-                          (emacs-keymap-builtins--description-events keys)))
-          parts)
-      (while events
-        (let ((event (car events)))
-          ;; ESC followed by an integer event is the meta form of that event.
-          (when (and (eq event 27) (integerp (cadr events))
-                     (not (eq (cadr events) 27))
-                     (= 0 (logand (cadr events) 134217728)))
-            (setq events (cdr events)
-                  event (logior (car events) 134217728)))
-          (push (emacs-keymap-builtins--describe-event event) parts))
-        (setq events (cdr events)))
-      (mapconcat #'identity (nreverse parts) " "))))
+    (if (and (not prefix) (vectorp keys) (= (length keys) 1))
+        (copy-sequence (emacs-keymap-builtins--describe-event (aref keys 0)))
+      (let ((events (append (emacs-keymap-builtins--description-events prefix)
+                            (emacs-keymap-builtins--description-events keys)))
+            pending parts)
+        (dolist (event events)
+          (cond
+           ((eq event meta-prefix-char)
+            (when pending
+              (push (emacs-keymap-builtins--describe-event event) parts))
+            (setq pending t))
+           (t
+            (when pending
+              (if (and (integerp event) (= 0 (logand event #x8000000)))
+                  (setq event (logior event #x8000000))
+                (push (emacs-keymap-builtins--describe-event meta-prefix-char)
+                      parts))
+              (setq pending nil))
+            (push (emacs-keymap-builtins--describe-event event) parts))))
+        (when pending
+          (push (emacs-keymap-builtins--describe-event meta-prefix-char) parts))
+        (mapconcat #'identity (nreverse parts) " ")))))
 
-(when (emacs-keymap-builtins--install-function-p 'kbd)
-  (defalias 'kbd #'emacs-keymap-key-parse))
-
-(when (emacs-keymap-builtins--install-function-p 'key-parse)
-  (defalias 'key-parse #'emacs-keymap-key-parse))
-
-(when (emacs-keymap-builtins--install-function-p 'key-valid-p)
-  (defalias 'key-valid-p #'emacs-keymap-key-valid-p))
-
-(when (emacs-keymap-builtins--install-function-p 'keymap-set)
-  (defun keymap-set (keymap key definition)
-    "Bind KEY's description to DEFINITION using GNU prefix validation."
-    (unless (key-valid-p key)
-      (signal 'emacs-keymap-bad-key (list key)))
-    (when (stringp definition)
-      (unless (key-valid-p definition)
-        (signal 'emacs-keymap-bad-key (list definition)))
-      (setq definition (key-parse definition)))
-    (emacs-keymap-builtins--define-key keymap (key-parse key) definition)))
-
-(when (emacs-keymap-builtins--install-function-p 'keymap-lookup)
-  (defalias 'keymap-lookup #'emacs-keymap-keymap-lookup))
-
-(when (emacs-keymap-builtins--install-function-p 'keymap-unset)
-  (defalias 'keymap-unset #'emacs-keymap-keymap-unset))
-
-(when (emacs-keymap-builtins--install-function-p 'keymap-global-set)
-  (defalias 'keymap-global-set #'emacs-keymap-keymap-global-set))
-
-(when (emacs-keymap-builtins--install-function-p 'keymap-local-set)
-  (defalias 'keymap-local-set #'emacs-keymap-keymap-local-set))
-
-(when (emacs-keymap-builtins--install-function-p 'keymap-global-unset)
-  (defalias 'keymap-global-unset #'emacs-keymap-keymap-global-unset))
-
-(when (emacs-keymap-builtins--install-function-p 'keymap-local-unset)
-  (defalias 'keymap-local-unset #'emacs-keymap-keymap-local-unset))
+;; GNU keymap.el's `kbd', `key-parse', `key-valid-p', `keymap-set',
+;; `keymap-lookup', `keymap-unset' and the global/local set/unset commands
+;; are staged verbatim in the native image; they are not replaced here.
 
 ;;;; --- global / local map ----------------------------------------------
-
-(unless (boundp 'global-map)
-  (defvar global-map emacs-keymap-global-map
-    "Default global keymap for standalone NeLisp."))
 
 (unless (boundp 'menu-bar-separator)
   (defvar menu-bar-separator '(menu-item "--")
@@ -427,27 +842,6 @@ Resolve keymap-valued function symbols and reject cyclic inheritance."
                                (emacs-keymap-make-sparse-keymap "Line Wrapping"))
       map)
     "Standalone `Options' menu keymap used by batch menu mutators."))
-
-(unless (boundp 'ctl-x-map)
-  (defvar ctl-x-map (emacs-keymap-make-sparse-keymap)
-    "Standard C-x prefix keymap for standalone NeLisp."))
-
-;; GNU bindings.el: `Control-X-prefix' is the command whose function cell is
-;; the C-x keymap; keymap parents may name it (term.el does).
-(unless (fboundp 'Control-X-prefix)
-  (fset 'Control-X-prefix ctl-x-map))
-
-(unless (boundp 'ctl-x-4-map)
-  (defvar ctl-x-4-map (emacs-keymap-make-sparse-keymap)
-    "Standard C-x 4 prefix keymap for standalone NeLisp."))
-
-(unless (boundp 'ctl-x-5-map)
-  (defvar ctl-x-5-map (emacs-keymap-make-sparse-keymap)
-    "Standard C-x 5 prefix keymap for standalone NeLisp."))
-
-(unless (boundp 'esc-map)
-  (defvar esc-map (emacs-keymap-make-sparse-keymap)
-    "Standard ESC prefix keymap for standalone NeLisp."))
 
 (unless (boundp 'help-map)
   (defvar help-map (emacs-keymap-make-sparse-keymap)
@@ -482,16 +876,6 @@ Resolve keymap-valued function symbols and reject cyclic inheritance."
 (unless (emacs-keymap-keymapp minibuffer-local-map)
   (setq minibuffer-local-map (emacs-keymap-make-sparse-keymap)))
 
-;; `minibuffer-local-completion-map' is owned by GNU minibuffer.el, which the
-;; standalone runtime does not load.  Libraries such as mm-decode (pulled in
-;; by url.el) take it as a keymap parent, so bind an empty child of
-;; `minibuffer-local-map' unless a real keymap is already present.
-(defvar minibuffer-local-completion-map nil
-  "Keymap for completing input in the minibuffer.")
-(unless (emacs-keymap-keymapp minibuffer-local-completion-map)
-  (setq minibuffer-local-completion-map (emacs-keymap-make-sparse-keymap))
-  (set-keymap-parent minibuffer-local-completion-map minibuffer-local-map))
-
 (defun emacs-keymap-builtins--migrate-bootstrap-events (keymap)
   "Canonicalize legacy one-event vector cells in bootstrap KEYMAP.
 Keep an existing event binding, including an explicit nil, in preference
@@ -511,18 +895,6 @@ to its legacy spelling.  This handoff is idempotent."
            keymap event binding nil)))))
   keymap)
 
-(when (and (or (fboundp 'nl-write-file)
-               (fboundp 'nelisp--write-stdout-bytes)
-               (not (boundp 'emacs-version)))
-           (emacs-keymap-keymapp global-map))
-  (setq emacs-keymap-global-map global-map)
-  (emacs-keymap-builtins--migrate-bootstrap-events global-map)
-  (emacs-keymap-define-key global-map "\C-x" ctl-x-map)
-  (emacs-keymap-define-key global-map "\e" esc-map)
-  (emacs-keymap-define-key global-map "\C-h" help-map)
-  (emacs-keymap-define-key ctl-x-map "4" ctl-x-4-map)
-  (emacs-keymap-define-key ctl-x-map "5" ctl-x-5-map)
-  (emacs-keymap-define-key esc-map "s" search-map))
 
 (when (emacs-keymap-builtins--install-function-p 'current-global-map)
   (defalias 'current-global-map #'emacs-keymap-current-global-map))
@@ -553,66 +925,299 @@ to its legacy spelling.  This handoff is idempotent."
       (setq keymap (emacs-keymap-builtins--require-keymap keymap)))
     (emacs-keymap-use-local-map keymap)))
 
-(when (emacs-keymap-builtins--install-function-p 'global-set-key)
-  (defun global-set-key (key command)
-    "Bind KEY to COMMAND in the current global map."
-    (emacs-keymap-define-key (emacs-keymap-current-global-map) key command)))
-
-(when (emacs-keymap-builtins--install-function-p 'global-key-binding)
-  (defun global-key-binding (keys &optional accept-default)
-    "Return the binding for KEYS in the current global map."
-    (emacs-keymap-lookup-key (emacs-keymap-current-global-map)
-                             keys accept-default)))
-
-(when (emacs-keymap-builtins--install-function-p 'local-set-key)
-  (defun local-set-key (key command)
-    "Bind KEY to COMMAND in the current local map."
-    (let ((map (or (emacs-keymap-current-local-map)
-                   (emacs-keymap-make-sparse-keymap))))
-      (emacs-keymap-use-local-map map)
-      (emacs-keymap-define-key map key command))))
-
-(when (emacs-keymap-builtins--install-function-p 'global-unset-key)
-  (defun global-unset-key (key)
-    "Remove KEY from the current global map."
-    (emacs-keymap-define-key (emacs-keymap-current-global-map) key nil)))
-
-(when (emacs-keymap-builtins--install-function-p 'local-unset-key)
-  (defun local-unset-key (key)
-    "Remove KEY from the current local map."
-    (let ((map (emacs-keymap-current-local-map)))
-      (when map
-        (emacs-keymap-define-key map key nil)))))
-
 ;;;; --- reverse lookup --------------------------------------------------
 
+(defvar where-is-preferred-modifier nil)
+
+(defun emacs-keymap-builtins--where-is-menu-event-p (event)
+  "Return non-nil for menu and mouse prefixes excluded from shortcuts."
+  (when (symbolp event)
+    (let ((base (event-basic-type event)))
+      (memq base '(menu-bar tab-bar tool-bar tab-line header-line mode-line
+                   mouse-1 mouse-2 mouse-3 mouse-4 mouse-5)))))
+
+(defun emacs-keymap-builtins--where-is-append (prefix event)
+  "Append EVENT to PREFIX, folding an ESC prefix into an integer Meta event."
+  (let ((size (length prefix)))
+    (cond
+     ((= size 0)
+      (vector (if (consp event) (cons (car event) (cdr event)) event)))
+     ((and (integerp event) (eq (aref prefix (1- size)) meta-prefix-char))
+      (let ((keys (copy-sequence prefix)))
+        (aset keys (1- size) (logior event 134217728))
+        keys))
+     (t
+      (let ((keys (make-vector (1+ size) nil)))
+        (dotimes (i size)
+          (aset keys i (aref prefix i)))
+        (aset keys size (if (consp event) (cons (car event) (cdr event)) event))
+        keys)))))
+
+(defun emacs-keymap-builtins--where-is-visit (event raw state)
+  "Record a reverse lookup match and queue any unseen prefix map."
+  (let* ((binding (if (consp raw)
+                      (emacs-keymap-builtins--key-definition raw)
+                    raw))
+         (candidate (if (aref state 4) raw binding))
+         (index (aref state 6))
+         (prefix (aref state 0)))
+    (if index
+        (puthash candidate
+                 (cons (emacs-keymap-builtins--where-is-append prefix event)
+                       (gethash candidate index))
+                 index)
+      (let ((definition (aref state 3)))
+        (when (or (eq candidate definition)
+                  (and (consp definition) (equal candidate definition)))
+          (aset state 7 (cons (emacs-keymap-builtins--where-is-append prefix event)
+                             (aref state 7))))))
+    ;; Most symbol bindings name commands. Only chase aliases and keymap
+    ;; autoloads when the first function cell could lead to a prefix.
+    (let* ((cell (if (and binding (symbolp binding))
+                     (symbol-function binding)
+                   binding))
+           (head (and (consp cell) (car cell)))
+           (map (cond ((eq head 'keymap) cell)
+                      ((and cell (or (and (eq head 'autoload)
+                                          (eq (nth 4 cell) 'keymap))
+                                     (symbolp cell)))
+                       (emacs-keymap--get-keymap binding 'classify)))))
+      (when (consp map)
+        (let* ((seen (aref state 2))
+               (queued (and seen (gethash event seen)))
+               (ancestors (aref state 1)))
+          (unless (or (memq map queued) (memq map ancestors)
+                      (and (aref state 5) (= (length prefix) 0)
+                           (emacs-keymap-builtins--where-is-menu-event-p event)))
+            (unless seen
+              (setq seen (make-hash-table :test 'equal))
+              (aset state 2 seen))
+            (puthash event (cons map queued) seen)
+            (aset state 8
+                  (cons (list (emacs-keymap-builtins--where-is-append prefix event)
+                              map (cons map ancestors))
+                        (aref state 8)))))))))
+
+(defun emacs-keymap-builtins--where-is-scan (definition maps noindirect nomenus &optional index)
+  "Gather keys for DEFINITION in MAPS, in prefix breadth-first order.
+NOINDIRECT keeps raw menu definitions.  NOMENUS skips menu and mouse prefixes.
+When INDEX is given, collect all candidates in that reverse binding index."
+  ;; Prefix, ancestors, seen, lookup arguments, results, next level.
+  (let ((state (vector nil nil nil definition noindirect nomenus index nil nil)))
+    (dolist (root maps)
+      (let ((level (list (list [] root (list root)))))
+        (while level
+          (aset state 8 nil)
+          (dolist (node level)
+            (aset state 0 (car node))
+            (aset state 1 (nth 2 node))
+            (aset state 2 nil)
+            (emacs-keymap-builtins--where-is-map state (cadr node)))
+          (setq level (nreverse (aref state 8))))))
+    (nreverse (aref state 7))))
+
+(defun emacs-keymap-builtins--where-is-candidates (definition maps noindirect nomenus)
+  "Return DEFINITION's candidate sequences before checking shadowing."
+  (if (and nomenus (not noindirect))
+      (let* ((cache emacs-keymap--where-is-cache)
+             (index (and cache (equal maps (aref cache 0)) (aref cache 1))))
+        (unless index
+          (setq cache (vector t (make-hash-table))
+                index (aref cache 1)
+                emacs-keymap--where-is-cache cache)
+          ;; A mutation or recursive lookup can invalidate a pending fill.
+          (unwind-protect
+              (progn
+                (emacs-keymap-builtins--where-is-scan nil maps nil t index)
+                (aset cache 0 maps))
+            (when (and (eq cache emacs-keymap--where-is-cache)
+                       (eq (aref cache 0) t))
+              (setq emacs-keymap--where-is-cache nil))))
+        (reverse (gethash definition index)))
+    (setq emacs-keymap--where-is-cache nil)
+    (emacs-keymap-builtins--where-is-scan definition maps noindirect nomenus)))
+
+(defun emacs-keymap-builtins--where-is-map (state keymap)
+  "Visit the bindings in KEYMAP, including inherited entries."
+  (emacs-keymap-builtins--map-walk nil keymap state))
+
+(defun emacs-keymap-builtins--where-is-preference (keys preferred)
+  "Return 2 for KEYS with PREFERRED, 1 for plain keys, or 0 otherwise."
+  (let ((rank 1) (i 0))
+    (while (and (> rank 0) (< i (length keys)))
+      (let ((event (aref keys i)))
+        (if (integerp event)
+            (let ((modifiers (logand event 130023424)))
+              (cond ((= modifiers preferred) (setq rank 2))
+                    ((/= modifiers 0) (setq rank 0))))
+          (setq rank 0)))
+      (setq i (1+ i)))
+    rank))
+
+(defun emacs-keymap-builtins--where-is-shadow-lookup (maps keys remapped)
+  "Resolve KEYS in MAPS, with command remapping when REMAPPED is non-nil."
+  (let ((binding (lookup-key (if (cdr maps) maps (car maps)) keys)))
+    (unless (natnump binding)
+      (or (and remapped (command-remapping binding nil maps)) binding))))
+
+(defun emacs-keymap-builtins--where-is-internal (definition &optional keymap firstonly noindirect no-remap)
+  "Return the active key sequences for DEFINITION.
+KEYMAP may be a list of maps, a keymap to search before the global map,
+or nil to search the active maps.  FIRSTONLY requests one result.
+The value `non-ascii' accepts any first result.  Other non-nil values
+prefer ordinary bindings and exclude menu prefixes.  NOINDIRECT keeps
+menu definitions intact.  NO-REMAP disables command remapping."
+  (let* ((first (car-safe keymap))
+         (maps (if (and (consp first) (eq (car first) 'keymap) (null (cdr keymap)))
+                   (list first)
+                 (mapcar #'emacs-keymap-builtins--require-keymap
+                       (cond ((and (consp keymap) (keymapp first)) keymap)
+                             ;; An explicit global map already includes the fallback.
+                             ;; Scanning it twice only produces duplicate candidates.
+                             (keymap (let ((global (current-global-map)))
+                                       (if (eq keymap global) (list global)
+                                         (list keymap global))))
+                             (t (let ((overriding-local-map nil)
+                                      (overriding-terminal-local-map nil)
+                                      (emacs-keymap-overriding-local-map nil)
+                                      (emacs-keymap-overriding-terminal-local-map nil))
+                                  (current-active-maps)))))))
+         (nomenus (and firstonly (not (eq firstonly 'non-ascii))))
+         (preferred (or (cdr (assq where-is-preferred-modifier
+                                   '((A . 4194304) (alt . 4194304)
+                                     (s . 8388608) (super . 8388608)
+                                     (H . 16777216) (hyper . 16777216)
+                                     (S . 33554432) (shift . 33554432)
+                                     (C . 67108864) (control . 67108864))))
+                        0))
+         (target (or (and (not no-remap)
+                          (command-remapping definition nil maps))
+                     definition))
+         (advertised (and firstonly (symbolp target)
+                          (get target :advertised-binding)))
+         found ascii remappings)
+    (catch 'binding
+      (when advertised
+        (while (consp advertised)
+          (when (eq target (emacs-keymap-builtins--where-is-shadow-lookup
+                           maps (car advertised) nil))
+            (throw 'binding (car advertised)))
+          (setq advertised (cdr advertised)))
+        (when (and advertised
+                   (eq target (emacs-keymap-builtins--where-is-shadow-lookup
+                               maps advertised nil)))
+          (throw 'binding advertised)))
+      (let ((keys-list (emacs-keymap-builtins--where-is-candidates
+                        target maps noindirect nomenus))
+            remapped)
+        (while (or keys-list (and (not remapped) remappings))
+          (unless keys-list
+            (setq keys-list remappings remapped t))
+          (let ((keys (pop keys-list)))
+            (when (equal target (emacs-keymap-builtins--where-is-shadow-lookup
+                                 maps keys remapped))
+              (let* ((size (length keys))
+                     (first (aref keys 0)))
+                (cond
+                 ((and (not no-remap) (not remapped) (= size 2)
+                       (eq first 'remap) (symbolp (aref keys 1)))
+                  (setq remappings
+                        (append (emacs-keymap-builtins--where-is-candidates
+                                 (aref keys 1) maps noindirect nomenus)
+                                remappings)))
+                 (t
+                  (when (stringp (aref keys (1- size)))
+                    (setq keys (copy-sequence keys))
+                    (aset keys (1- size) "(any string)"))
+                  (when (eq firstonly 'non-ascii) (throw 'binding keys))
+                  (when nomenus
+                    (let ((rank (emacs-keymap-builtins--where-is-preference keys preferred)))
+                      (when (= rank 2) (throw 'binding keys))
+                      (when (and (> rank 0) (not ascii)) (setq ascii keys))))
+                  (unless (or (and (= size 1) (symbolp first) (get first 'non-key-event))
+                              (member keys found))
+                    (push keys found)))))))))
+      (setq found (nreverse found))
+      (if firstonly (or ascii (car found)) found))))
+
 (when (emacs-keymap-builtins--install-function-p 'where-is-internal)
-  (defun where-is-internal (definition &optional keymap firstonly noindirect no-remap)
-    "Return key sequences invoking DEFINITION, or one vector for FIRSTONLY."
-    (when keymap
-      (setq keymap
-            (if (and (consp keymap)
-                     (emacs-keymap--get-keymap (car keymap)))
-                (mapcar #'emacs-keymap-builtins--require-keymap keymap)
-              (list (emacs-keymap-builtins--require-keymap keymap)
-                    (emacs-keymap-current-global-map)))))
-    (let ((matches (emacs-keymap-where-is-internal
-                    definition keymap nil noindirect no-remap)))
-      (if (or (null firstonly) (eq firstonly 'non-ascii))
-          (if firstonly (car matches) matches)
-        (let (fallback)
-          (catch 'found
-            (dolist (keys matches)
-              (unless (or (memq 'menu-bar (append keys nil))
-                          (memq 'tool-bar (append keys nil)))
-                (unless fallback (setq fallback keys))
-                (let ((ascii t))
-                  (dolist (event (append keys nil))
-                    (unless (and (integerp event)
-                                 (>= event 0) (< event 128))
-                      (setq ascii nil)))
-                  (when ascii (throw 'found keys)))))
-            fallback))))))
+  (defalias 'where-is-internal #'emacs-keymap-builtins--where-is-internal))
+
+(defun emacs-keymap-builtins--substitute-command-keys (original string &optional no-face include-menus)
+  "Substitute ordinary command references without visiting every character in a buffer.
+Use GNU Help's formatter and key lookup.  Full map summaries and
+documentation links use ORIGINAL."
+  (if (or (not (stringp string))
+          (= (length string) 0)
+          (text-properties-at 0 string)
+          (next-property-change 0 string)
+          (and (boundp 'help-buffer-under-preparation) help-buffer-under-preparation)
+          (string-search "\\{" string))
+      (funcall original string no-face include-menus)
+    (save-match-data
+      (let ((style (text-quoting-style))
+            (map overriding-local-map)
+            (length (length string))
+            (start 0) (position 0)
+            chunks)
+        (while (setq position (string-match "[\\`']" string position))
+          (let* ((character (aref string position))
+                 (next (1+ position))
+                 (escape (and (= character ?\\) (< next length) (aref string next)))
+                 (close (cond ((eq escape ?\[) "]")
+                              ((eq escape ?<) ">")
+                              ((eq escape ?\`) "'")))
+                 (end (and close (string-search close string (+ position 2))))
+                 (replacement
+                  (cond
+                   ((and end (eq escape ?\`))
+                   (let ((keys (substring string (+ position 2) end)))
+                     (when (or (key-valid-p keys)
+                               (string-match-p "\\`mouse-[1-9]" keys)
+                               (string-match-p "\\`M-x " keys))
+                       (setq next (1+ end))
+                       (if no-face keys
+                         (propertize keys 'face 'help-key-binding
+                                     'font-lock-face 'help-key-binding)))))
+                  ((and end (eq escape ?<))
+                    (let ((name (intern (substring string (+ position 2) end))))
+                      (setq next (1+ end)
+                            map (and (boundp name) (keymapp (symbol-value name))
+                                     (symbol-value name)))
+                      (if map ""
+                        (concat "\nUses keymap " (substitute-quotes "`")
+                                (symbol-name name) (substitute-quotes "'")
+                                ", which is not currently defined.\n"))))
+                   (end
+                    (let* ((command (intern (substring string (+ position 2) end)))
+                           (keys (or (where-is-internal command (and map (list map)) t)
+                                     (and map (where-is-internal command map t)))))
+                      (setq next (1+ end))
+                      (if keys
+                          (if no-face (key-description keys)
+                            (propertize (key-description keys)
+                                        'face 'help-key-binding
+                                        'font-lock-face 'help-key-binding))
+                        (let ((name (symbol-name command)))
+                          (if no-face (concat "M-x " name)
+                            (concat (propertize "M-x " 'font-lock-face 'help-key-binding
+                                                'face 'help-key-binding)
+                                    (propertize name 'font-lock-face 'help-key-binding
+                                                'face 'help-key-binding)))))))
+                   ((and (eq escape ?=) (< (1+ next) length))
+                    (setq next (+ next 2))
+                    (substring string (- next 1) next))
+                   ((eq character ?\`)
+                    (cond ((eq style 'curve) "‘") ((eq style 'straight) "'")))
+                   ((and (eq character ?') (eq style 'curve)) "’"))))
+            (when replacement
+              (push (substring string start position) chunks)
+              (push replacement chunks)
+              (setq start next))
+            (setq position next)))
+        (if chunks
+            (apply #'concat (nreverse (cons (substring string start) chunks)))
+          string)))))
 
 ;;;; --- easymenu batch/keymap substrate --------------------------------
 
@@ -628,18 +1233,109 @@ old load-only stubs because Org mutates menu keymaps during mode setup."
 (when (emacs-keymap-builtins--install-function-p 'keymap-prompt)
   (defalias 'keymap-prompt #'emacs-keymap-keymap-prompt))
 
+(defun emacs-keymap-builtins--map-table-item (event value data)
+  "Dispatch a character-table binding.  DATA holds the callback and scan state."
+  (let ((key (if (consp event) (cons (car event) (cdr event)) event))
+        (binding (unless (eq value t) value))
+        (state (cdr data)))
+    (if state
+        (emacs-keymap-builtins--where-is-visit key binding state)
+      (funcall (car data) key binding))))
+
+(defun emacs-keymap-builtins--map-direct (function tail &optional state)
+  "Visit direct bindings in TAIL and return the remaining parent spine.
+With STATE, visit bindings for reverse lookup instead of calling FUNCTION."
+  (let ((direct t))
+    (while (and direct (consp tail))
+      (let ((entry (car tail)))
+        (cond
+         ((consp entry)
+          (let ((event (car entry)) (binding (cdr entry)))
+            (if (or (eq event 'keymap) (eq event :emacs-keymap-parent))
+                (setq direct nil)
+              (when (eq binding t) (setq binding nil))
+              (if state
+                  (emacs-keymap-builtins--where-is-visit event binding state)
+                (funcall function event binding)))))
+         ((symbolp entry)
+          (when (or (eq entry 'keymap) (emacs-keymap--get-keymap entry 'classify))
+            (setq direct nil)))
+         ;; Owned char-tables use tagged vectors in the standalone image.
+         ((emacs-char-table-p entry)
+          (emacs-char-table--map-keymap #'emacs-keymap-builtins--map-table-item
+                                       entry (cons function state)))
+         ((vectorp entry)
+          (let ((index 0) (size (length entry)))
+            (while (< index size)
+              (let ((binding (aref entry index)))
+                (when (eq binding t) (setq binding nil))
+                (if state
+                    (emacs-keymap-builtins--where-is-visit index binding state)
+                  (funcall function index binding)))
+              (setq index (1+ index)))))))
+      ;; Read the next link after calling out, as map_keymap_internal does.
+      (when direct (setq tail (cdr tail))))
+    tail))
+
+(defun emacs-keymap-builtins--map-keymap-internal (function keymap)
+  "Visit KEYMAP's direct bindings and return its unprocessed parent."
+  (let ((tail (emacs-keymap-builtins--map-direct
+               function (cdr (emacs-keymap-builtins--require-keymap keymap t)))))
+    (if (eq (car-safe (car-safe tail)) :emacs-keymap-parent)
+        (cdar tail)
+      tail)))
+
+(defun emacs-keymap-builtins--map-walk (function map state)
+  "Walk MAP and its parents.  STATE is non-nil for reverse lookup."
+  (let ((tail (cdr map)))
+    (while tail
+      (setq tail (emacs-keymap-builtins--map-direct function tail state))
+      (cond
+       ((null tail) nil)
+       ((eq (car-safe tail) 'keymap)
+        (setq tail (cdr tail)))
+       ((eq (car-safe (car-safe tail)) :emacs-keymap-parent)
+        (let ((parent (emacs-keymap--get-keymap
+                       (cdar tail) (if state 'classify 'strict))))
+          (setq tail (and (consp parent) (cdr parent)))))
+       ((consp tail)
+        (let ((parent (emacs-keymap--get-keymap
+                       (car tail) (if state 'classify 'strict))))
+          (when (consp parent)
+            (emacs-keymap-builtins--map-walk function parent state)))
+        (setq tail (cdr tail)))
+       (t
+        (let ((parent (emacs-keymap--get-keymap
+                       tail (if state 'classify 'strict))))
+          (setq tail (and (consp parent) (cdr parent)))))))
+    nil))
+
+(defun emacs-keymap-builtins--map-keymap (function keymap &optional sort-first)
+  "Call FUNCTION on the event bindings in KEYMAP, including its parents.
+SORT-FIRST delegates event ordering to `map-keymap-sorted'."
+  (if sort-first
+      (map-keymap-sorted function keymap)
+    (emacs-keymap-builtins--map-walk
+     function
+     (if (and (consp keymap) (eq (car keymap) 'keymap))
+         keymap
+       (emacs-keymap-builtins--require-keymap keymap t))
+     nil)))
+
 (when (emacs-keymap-builtins--install-function-p 'map-keymap)
-  (defun map-keymap (function keymap)
-    "Call FUNCTION with each event and binding in KEYMAP and its parents."
-    (emacs-keymap-map-keymap
-     function (emacs-keymap-builtins--require-keymap keymap))))
+  (defalias 'map-keymap #'emacs-keymap-builtins--map-keymap))
+
+(when (emacs-keymap-builtins--install-function-p 'map-keymap-internal)
+  (defalias 'map-keymap-internal #'emacs-keymap-builtins--map-keymap-internal))
+
+(defun emacs-keymap-builtins--current-active-maps (&optional _olp position)
+  "Return active keymaps at POSITION through the shared lookup path."
+  (emacs-keymap-active-maps-at position))
 
 (when (emacs-keymap-builtins--install-function-p 'current-active-maps)
-  (defun current-active-maps (&optional _olp position)
-    "Return active keymaps for batch-compatible menu/key lookup.
-_OLP and POSITION are accepted for API compatibility; overlay and
-text-property keymaps are already handled by `emacs-keymap-chain-at'."
-    (emacs-keymap-chain-at position)))
+  (defun current-active-maps (&optional olp position)
+    "Return active keymaps for POSITION, including clicked string maps."
+    (emacs-keymap-builtins--current-active-maps olp position)))
 
 (unless (boundp 'easy-menu-button-prefix)
   (defvar easy-menu-button-prefix '((radio . :radio) (toggle . :toggle))
@@ -798,6 +1494,7 @@ adapter responsibility."
 (when (emacs-keymap-builtins--easy-menu-install-p 'easy-menu-define-key)
   (defun easy-menu-define-key (menu key item &optional before)
     "Add KEY => ITEM in MENU, with upstream easymenu replacement rules."
+    (emacs-keymap--note-mutation)
     (if (symbolp menu) (setq menu (symbol-value menu)))
     (let ((inserted (null item))
           tail done)
@@ -942,7 +1639,10 @@ interactive command because no GUI menu adapter is active here."
           (lambda (&optional _event)
             (:documentation doc)
             (interactive)
-            nil)))
+            nil))
+        ;; GNU keeps menu commands out of M-x completion while preserving
+        ;; their command identity for key bindings and direct invocation.
+        (function-put symbol 'completion-predicate #'ignore))
       (dolist (map (if (keymapp maps) (list maps) maps))
         (define-key map
           (vector 'menu-bar (if (symbolp (car menu))
@@ -987,6 +1687,10 @@ interactive command because no GUI menu adapter is active here."
 ;; on host Emacs, where all three are always real).
 (when (fboundp 'emacs-command-loop--ensure-translation-maps)
   (emacs-command-loop--ensure-translation-maps))
+
+;; GNU Emacs 31.1's global keymap tree (subr.el) is in the native image;
+;; GNU bindings.el's key bindings are the generated emacs-bindings-gnu.el,
+;; which the bootstrap loads after this file.
 
 (provide 'emacs-keymap-builtins)
 

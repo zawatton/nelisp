@@ -19,14 +19,19 @@
 (require 'cl-lib)
 
 (defconst nemacs-bootstrap-nelisp-test--repo-root
+  ;; This file lives in test/emacs-lib/ since the import into NeLisp;
+  ;; "../" resolved to test/, so bin/nemacs was never found and every
+  ;; test here skipped while its make target reported success.
   (expand-file-name
-   "../"
+   "../../"
    (file-name-directory (or load-file-name buffer-file-name)))
-  "Absolute path to the nelisp-emacs repo root.")
+  "Absolute path to the repository root (holds bin/nemacs).")
 
 (defconst nemacs-bootstrap-nelisp-test--bin
-  (expand-file-name "bin/nemacs" nemacs-bootstrap-nelisp-test--repo-root)
-  "Path to bin/nemacs from the test file.")
+  ;; bin/nemacs is the GUI launcher in NeLisp; the CLI driver moved here.
+  (expand-file-name "bin/emacs-lib/nemacs"
+                    nemacs-bootstrap-nelisp-test--repo-root)
+  "Path to the nemacs CLI launcher from the test file.")
 
 (defun nemacs-bootstrap-nelisp-test--nelisp-candidate ()
   "Resolve a NeLisp standalone reader candidate.
@@ -909,13 +914,17 @@ index/worktree state."
                         "       (concat \"VCW-DIR=\""
                         "               (if (string-match-p \"tracked.txt\" (buffer-string)) \"t\" \"nil\")"
                         "               \"\\n\"))))"
-                        "  (let ((buf (vc-diff)))"
+                        "  (let ((buf (progn (vc-diff) (get-buffer \"*vc-diff*\"))))"
                         "    (with-current-buffer buf"
                         "      (nelisp--write-stdout-bytes"
                         "       (concat \"VCW-DIFF=\""
                         "               (if (string-match-p (regexp-quote \"+v2\") (buffer-string)) \"t\" \"nil\")"
                         "               \"\\n\"))))"
-                        "  (let ((buf (vc-print-log)))"
+                        "  (let ((buf (progn (vc-print-log) (get-buffer \"*vc-change-log*\"))))"
+                        ;; GNU fills the log asynchronously: wait for its process.
+                        "    (let ((p (get-buffer-process buf)) (n 0))"
+                        "      (while (and p (process-live-p p) (< n 100))"
+                        "        (accept-process-output p 0.1) (setq n (1+ n))))"
                         "    (with-current-buffer buf"
                         "      (nelisp--write-stdout-bytes"
                         "       (concat \"VCW-LOG=\""
@@ -1193,36 +1202,35 @@ minibuffer input queue -- the same path the host ERT exercises."
      (should (string-match-p "IS-CYCLE=12" out)))))
 
 (ert-deftest nemacs-bootstrap-nelisp-test/ielm-callable ()
-  "The in-process ielm REPL evaluates and prints results on the reader.
-Creates the `*ielm*' buffer, evaluates two forms through
-`ielm-input-handler', and confirms the printed results and input ring."
+  "GNU ielm evaluates and prints results on the reader.
+Creates the `*ielm*' buffer, evaluates two forms through `ielm-return',
+and confirms the printed results and the comint input ring."
   (nemacs-bootstrap-nelisp-test--skip-unless-binary
    (let ((out (nemacs-bootstrap-nelisp-test--run
                "--batch" "--no-banner"
                "--eval"
                (concat
                 "(progn"
-                "  (when (get-buffer ielm-buffer-name)"
-                "    (kill-buffer (get-buffer ielm-buffer-name)))"
-                "  (let ((buf (ielm)))"
+                "  (when (get-buffer \"*ielm*\")"
+                "    (kill-buffer (get-buffer \"*ielm*\")))"
+                "  (ielm)"
+                "  (let ((buf (get-buffer \"*ielm*\")))"
                 "    (nelisp--write-stdout-bytes"
                 "     (concat \"IELM-LIVE=\" (if (buffer-live-p buf) \"t\" \"nil\") \"\\n\"))"
                 "    (with-current-buffer buf"
-                "      (goto-char (point-max)) (insert \"(+ 1 2)\\n\") (ielm-input-handler)"
+                "      (goto-char (point-max)) (insert \"(+ 1 2)\") (ielm-return)"
                 "      (nelisp--write-stdout-bytes"
                 "       (concat \"IELM-EVAL=\""
-                "               (if (string-suffix-p (concat \"(+ 1 2)\\n3\\n\" ielm-prompt)"
-                "                                    (buffer-string)) \"t\" \"nil\")"
+                "               (if (string-match-p \"(\\\\+ 1 2)\\n3\\n (#o3, #x3\" (buffer-string)) \"t\" \"nil\")"
                 "               \"\\n\"))"
-                "      (goto-char (point-max)) (insert \"(* 6 7)\\n\") (ielm-input-handler)"
+                "      (goto-char (point-max)) (insert \"(* 6 7)\") (ielm-return)"
                 "      (nelisp--write-stdout-bytes"
                 "       (concat \"IELM-EVAL2=\""
-                "               (if (string-suffix-p (concat \"(* 6 7)\\n42\\n\" ielm-prompt)"
-                "                                    (buffer-string)) \"t\" \"nil\")"
+                "               (if (string-match-p \"(\\\\* 6 7)\\n42\\n (#o52, #x2a\" (buffer-string)) \"t\" \"nil\")"
                 "               \"\\n\"))"
                 "      (nelisp--write-stdout-bytes"
                 "       (concat \"IELM-HIST-N=\""
-                "               (number-to-string (length (emacs-ielm--history)))"
+                "               (number-to-string (ring-length comint-input-ring))"
                 "               \"\\n\"))))"
                 "  (nelisp--write-stdout-bytes"
                 "   (concat \"FB-IELM=\" (if (fboundp (quote ielm)) \"t\" \"nil\") \"\\n\")))"))))
@@ -1338,11 +1346,73 @@ prove the navigation history stays live inside one reader process."
      (should (string-match-p "HELP-BACK=t" out))
      (should (string-match-p "HELP-FWD=t" out)))))
 
+(ert-deftest nemacs-bootstrap-nelisp-test/cvs-directory-dispatch-callable ()
+  "Visiting a directory goes through GNU `find-directory-functions'.
+GNU's default list starts with `cvs-dired-noselect' (preloaded from GNU
+loaddefs.el).  A plain directory and a CVS directory visited without a
+prefix give Dired; a CVS directory visited with prefix (4) loads the
+vendored pcvs.el and returns *cvs* in `cvs-mode'.  Every expectation was
+checked against the same form under GNU Emacs 31.1 `--batch -Q'."
+  (nemacs-bootstrap-nelisp-test--skip-unless-binary
+   (let ((root (make-temp-file "nemacs-cvs-dispatch-" t)))
+     (unwind-protect
+         (let* ((cvs (expand-file-name "CVS" root))
+                (form
+                 `(let ((root ,root)
+                        (cvs ,cvs))
+                    (nelisp--write-stdout-bytes
+                     (concat "CVS-FDF="
+                             (if (equal find-directory-functions
+                                        '(cvs-dired-noselect dired-noselect))
+                                 "t" "nil")
+                             "\n"))
+                    (let ((b (find-file-noselect root)))
+                      (nelisp--write-stdout-bytes
+                       (concat "CVS-PLAIN-DIRED="
+                               (if (eq (buffer-local-value 'major-mode b)
+                                       'dired-mode)
+                                   "t" "nil")
+                               "\n")))
+                    (let ((b (find-file-noselect cvs)))
+                      (nelisp--write-stdout-bytes
+                       (concat "CVS-NOPREFIX-DIRED="
+                               (if (and (eq (buffer-local-value 'major-mode b)
+                                            'dired-mode)
+                                        (not (featurep 'pcvs)))
+                                   "t" "nil")
+                               "\n")))
+                    (let* ((current-prefix-arg '(4))
+                           (b (condition-case nil
+                                  (find-file-noselect (concat cvs "/"))
+                                (error nil))))
+                      (nelisp--write-stdout-bytes
+                       (concat "CVS-PREFIX-PCVS="
+                               (if (and (bufferp b)
+                                        (equal (buffer-name b) "*cvs*")
+                                        (eq (buffer-local-value 'major-mode b)
+                                            'cvs-mode)
+                                        (featurep 'pcvs))
+                                   "t" "nil")
+                               "\n"))))))
+           (make-directory cvs)
+           (with-temp-file (expand-file-name "Entries" cvs)
+             (insert "D\n"))
+           (let ((out (nemacs-bootstrap-nelisp-test--run
+                       "--batch" "--no-banner"
+                       "--eval" (prin1-to-string form))))
+             (dolist (key '("CVS-FDF" "CVS-PLAIN-DIRED" "CVS-NOPREFIX-DIRED"
+                            "CVS-PREFIX-PCVS"))
+               (should (string-match-p (concat key "=t") out)))))
+       (delete-directory root t)))))
+
 (ert-deftest nemacs-bootstrap-nelisp-test/dired-workflow-callable ()
-  "Standalone Dired workflow runs through the shared directory facade.
+  "Standalone Dired workflow runs through the genuine GNU dired.el.
 Proves the reader can render a listing, enter a subdirectory, return to
 the parent, refresh after on-disk mutation, and run mark/copy/delete
-operations through the real Dired commands."
+operations through the real Dired commands.  Every expectation was
+checked against the same form under GNU Emacs 31.1 `--batch -Q'.  GNU
+`dired-do-flagged-delete' returns nil (not a count), so deletion is
+verified by file state: only the flagged file disappears."
   (nemacs-bootstrap-nelisp-test--skip-unless-binary
    (let ((root (make-temp-file "nemacs-dired-workflow-" t)))
      (unwind-protect
@@ -1350,7 +1420,100 @@ operations through the real Dired commands."
                 (alpha (expand-file-name "alpha.txt" root))
                 (nested (expand-file-name "nested.txt" subdir))
                 (gamma (expand-file-name "gamma.txt" root))
-                (alpha-copy (expand-file-name "alpha-copy.txt" root)))
+                (alpha-copy (expand-file-name "alpha-copy.txt" root))
+                (form
+                 `(let* ((root ,(file-name-as-directory root))
+                         (gamma ,gamma)
+                         (alpha-copy ,alpha-copy)
+                         (alpha ,alpha)
+                         (buf (dired root)))
+                    (set-buffer buf)
+                    (nelisp--write-stdout-bytes
+                     (concat "DW-LIST="
+                             (if (and (string-match-p "alpha\\.txt" (buffer-string))
+                                      (string-match-p "subdir" (buffer-string)))
+                                 "t" "nil")
+                             "\n"))
+                    (goto-char (point-min))
+                    (re-search-forward " subdir$")
+                    (beginning-of-line)
+                    (setq buf (dired-find-file))
+                    (set-buffer buf)
+                    (nelisp--write-stdout-bytes
+                     (concat "DW-ENTER="
+                             (if (and (string-match-p "nested\\.txt" (buffer-string))
+                                      (not (string-match-p "alpha\\.txt" (buffer-string))))
+                                 "t" "nil")
+                             "\n"))
+                    (dired-up-directory)
+                    (nelisp--write-stdout-bytes
+                     (concat "DW-UP="
+                             (if (string-match-p "alpha\\.txt" (buffer-string)) "t" "nil")
+                             "\n"))
+                    (with-temp-file gamma (insert "gamma!"))
+                    (revert-buffer)
+                    (nelisp--write-stdout-bytes
+                     (concat "DW-REFRESH="
+                             (if (string-match-p "gamma\\.txt" (buffer-string)) "t" "nil")
+                             "\n"))
+                    (goto-char (point-min))
+                    (re-search-forward " alpha\\.txt$")
+                    (beginning-of-line)
+                    (dired-mark 1)
+                    (nelisp--write-stdout-bytes
+                     (concat "DW-MARK="
+                             (if (progn (beginning-of-line 0) (looking-at "^\\*")) "t" "nil")
+                             "\n"))
+                    (goto-char (point-min))
+                    (re-search-forward " alpha\\.txt$")
+                    (beginning-of-line)
+                    (dired-unmark 1)
+                    (nelisp--write-stdout-bytes
+                     (concat "DW-UNMARK="
+                             (if (progn (beginning-of-line 0) (looking-at "^  ")) "t" "nil")
+                             "\n"))
+                    (goto-char (point-min))
+                    (re-search-forward " alpha\\.txt$")
+                    (beginning-of-line)
+                    (cl-letf (((symbol-function 'read-file-name)
+                               (lambda (&rest _) alpha-copy)))
+                      (dired-do-copy))
+                    (nelisp--write-stdout-bytes
+                     (concat "DW-COPY="
+                             (if (and (file-exists-p alpha-copy)
+                                      (string-match-p "alpha-copy\\.txt" (buffer-string)))
+                                 "t" "nil")
+                             "\n"))
+                    (goto-char (point-min))
+                    (re-search-forward " gamma\\.txt$")
+                    (beginning-of-line)
+                    (dired-flag-file-deletion 1)
+                    (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+                              ((symbol-function 'yes-or-no-p) (lambda (&rest _) t)))
+                      (dired-do-flagged-delete))
+                    (nelisp--write-stdout-bytes
+                     (concat "DW-DELETE="
+                             (if (and (not (file-exists-p gamma))
+                                      (not (string-match-p "gamma\\.txt" (buffer-string))))
+                                 "t" "nil")
+                             "\n"))
+                    (nelisp--write-stdout-bytes
+                     (concat "DW-DELETE-ONLY="
+                             (if (and (file-exists-p alpha) (file-exists-p alpha-copy))
+                                 "t" "nil")
+                             "\n"))
+                    (nelisp--write-stdout-bytes
+                     (concat "FB-DIRED-WORKFLOW="
+                             (if (and (fboundp 'dired)
+                                      (fboundp 'dired-find-file)
+                                      (fboundp 'dired-up-directory)
+                                      (fboundp 'dired-mark)
+                                      (fboundp 'dired-unmark)
+                                      (fboundp 'dired-do-copy)
+                                      (fboundp 'dired-flag-file-deletion)
+                                      (fboundp 'dired-do-flagged-delete))
+                                 "t" "nil")
+                             "\n")))))
            (make-directory subdir)
            (with-temp-file alpha
              (insert "alpha"))
@@ -1358,105 +1521,11 @@ operations through the real Dired commands."
              (insert "nested"))
            (let ((out (nemacs-bootstrap-nelisp-test--run
                        "--batch" "--no-banner"
-                       "--eval"
-                       (concat
-                        "(let ((root " (prin1-to-string (file-name-as-directory root)) ")"
-                        "      (gamma " (prin1-to-string gamma) ")"
-                        "      (alpha-copy " (prin1-to-string alpha-copy) "))"
-                        "  (let ((buf (dired root)))"
-                        "    (with-current-buffer buf"
-                        "      (nelisp--write-stdout-bytes"
-                        "       (concat \"DW-LIST=\""
-                        "               (if (and (string-match-p \"alpha.txt\" (buffer-string))"
-                        "                        (string-match-p \"subdir\" (buffer-string)))"
-                        "                   \"t\" \"nil\")"
-                        "               \"\\n\"))"
-                        "      (goto-char (point-min))"
-                        "      (search-forward \"subdir\\t\")"
-                        "      (beginning-of-line)"
-                        "      (setq buf (dired-find-file))"
-                        "      (nelisp--write-stdout-bytes"
-                        "       (concat \"DW-ENTER=\""
-                        "               (if (and (string-match-p \"nested.txt\" (buffer-string))"
-                        "                        (not (string-match-p \"alpha.txt\" (buffer-string))))"
-                        "                   \"t\" \"nil\")"
-                        "               \"\\n\"))"
-                        "      (setq buf (dired-up-directory))"
-                        "      (nelisp--write-stdout-bytes"
-                        "       (concat \"DW-UP=\""
-                        "               (if (string-match-p \"alpha.txt\" (buffer-string)) \"t\" \"nil\")"
-                        "               \"\\n\"))"
-                        "      (with-temp-file gamma (insert \"gamma!\"))"
-                        "      (emacs-dired-min-revert-buffer)"
-                        "      (nelisp--write-stdout-bytes"
-                        "       (concat \"DW-REFRESH=\""
-                        "               (if (string-match-p \"gamma.txt\" (buffer-string)) \"t\" \"nil\")"
-                        "               \"\\n\"))"
-                        "      (goto-char (point-min))"
-                        "      (search-forward \"alpha.txt\\t\")"
-                        "      (beginning-of-line)"
-                        "      (dired-mark)"
-                        "      (nelisp--write-stdout-bytes"
-                        "       (concat \"DW-MARK=\""
-                        "               (if (eq (cdr (assoc \"alpha.txt\""
-                        "                                  (plist-get (emacs-dired-min--current-state) :marks)))"
-                        "                       ?*)"
-                        "                   \"t\" \"nil\")"
-                        "               \"\\n\"))"
-                        "      (goto-char (point-min))"
-                        "      (search-forward \"alpha.txt\\t\")"
-                        "      (beginning-of-line)"
-                        "      (dired-unmark)"
-                        "      (nelisp--write-stdout-bytes"
-                        "       (concat \"DW-UNMARK=\""
-                        "               (if (not (assoc \"alpha.txt\""
-                        "                              (plist-get (emacs-dired-min--current-state) :marks)))"
-                        "                   \"t\" \"nil\")"
-                        "               \"\\n\"))"
-                        "      (cl-letf (((symbol-function (quote read-file-name))"
-                        "                 (lambda (&rest _) alpha-copy)))"
-                        "        (dired-do-copy))"
-                        "      (nelisp--write-stdout-bytes"
-                        "       (concat \"DW-COPY=\""
-                        "               (if (and (file-exists-p alpha-copy)"
-                        "                        (string-match-p \"alpha-copy.txt\" (buffer-string)))"
-                        "                   \"t\" \"nil\")"
-                        "               \"\\n\"))"
-                        "      (goto-char (point-min))"
-                        "      (search-forward \"gamma.txt\\t\")"
-                        "      (beginning-of-line)"
-                        "      (dired-flag-file-deletion)"
-                        "      (let ((deleted (dired-do-flagged-delete)))"
-                        "        (nelisp--write-stdout-bytes"
-                        "         (concat \"DW-DELETE-COUNT=\" (number-to-string deleted) \"\\n\")))"
-                        "      (nelisp--write-stdout-bytes"
-                        "       (concat \"DW-DELETE=\""
-                        "               (if (and (not (file-exists-p gamma))"
-                        "                        (not (string-match-p \"gamma.txt\" (buffer-string))))"
-                        "                   \"t\" \"nil\")"
-                        "               \"\\n\"))"
-                        "      (nelisp--write-stdout-bytes"
-                        "       (concat \"FB-DIRED-WORKFLOW=\""
-                        "               (if (and (fboundp (quote dired))"
-                        "                        (fboundp (quote dired-find-file))"
-                        "                        (fboundp (quote dired-up-directory))"
-                        "                        (fboundp (quote dired-mark))"
-                        "                        (fboundp (quote dired-unmark))"
-                        "                        (fboundp (quote dired-do-copy))"
-                        "                        (fboundp (quote dired-flag-file-deletion))"
-                        "                        (fboundp (quote dired-do-flagged-delete)))"
-                        "                   \"t\" \"nil\")"
-                        "               \"\\n\")))))"))))
-             (should (string-match-p "FB-DIRED-WORKFLOW=t" out))
-             (should (string-match-p "DW-LIST=t" out))
-             (should (string-match-p "DW-ENTER=t" out))
-             (should (string-match-p "DW-UP=t" out))
-             (should (string-match-p "DW-REFRESH=t" out))
-             (should (string-match-p "DW-MARK=t" out))
-             (should (string-match-p "DW-UNMARK=t" out))
-             (should (string-match-p "DW-COPY=t" out))
-             (should (string-match-p "DW-DELETE-COUNT=1" out))
-             (should (string-match-p "DW-DELETE=t" out))))
+                       "--eval" (prin1-to-string form))))
+             (dolist (key '("FB-DIRED-WORKFLOW" "DW-LIST" "DW-ENTER" "DW-UP"
+                            "DW-REFRESH" "DW-MARK" "DW-UNMARK" "DW-COPY"
+                            "DW-DELETE" "DW-DELETE-ONLY"))
+               (should (string-match-p (concat key "=t") out)))))
        (delete-directory root t)))))
 
 (ert-deftest nemacs-bootstrap-nelisp-test/minibuffer-callable ()
@@ -1471,7 +1540,6 @@ selection path inside one standalone reader process."
                (concat
                 "(progn"
                 "  (require 'emacs-minibuffer-builtins)"
-                "  (require 'emacs-completion-ui)"
                 "  (setq nemacs-bootstrap-minibuffer-history nil)"
                 "  (setq emacs-bootstrap-minibuffer-seen-prompt nil)"
                 "  (setq emacs-bootstrap-minibuffer-seen-contents nil)"
@@ -1522,25 +1590,23 @@ selection path inside one standalone reader process."
                 "      (emacs-minibuffer-error (setq caught t)))"
                 "    (nelisp--write-stdout-bytes"
                 "     (concat \"MB-REQ=\" (if caught \"t\" \"nil\") \"\\n\")))"
-                "  (let ((before (and (fboundp 'emacs-minibuffer-exit-minibuffer)"
-                "                     (symbol-function 'emacs-minibuffer-exit-minibuffer)))"
-                "        (done nil)"
+                "  (let ((done nil)"
                 "        (shown nil)"
                 "        (selected nil))"
-                "    (fset 'emacs-minibuffer-exit-minibuffer"
-                "          (lambda () (setq done t) nil))"
                 "    (emacs-minibuffer--with-frame"
                 "     \"Pick: \" \"fo\""
                 "     (lambda ()"
                 "       (setq minibuffer-completion-table '(\"foobar\" \"food\"))"
                 "       (minibuffer-complete)"
-                "       (setq shown (not (null (plist-get emacs-completion-ui--completion-state :buffer))))"
+                "       (minibuffer-complete)"
+                "       (setq shown (not (null (get-buffer \"*Completions*\"))))"
                 "       (switch-to-completions)"
-                "       (next-completion)"
-                "       (setq selected (choose-completion))))"
-                "    (if before"
-                "        (fset 'emacs-minibuffer-exit-minibuffer before)"
-                "      nil)"
+                "       (next-completion 1)"
+                "       (let ((v (catch 'exit (choose-completion) 'no-exit)))"
+                "         (setq done (not (eq v 'no-exit))))"
+                "       (setq selected"
+                "             (with-current-buffer (window-buffer (active-minibuffer-window))"
+                "               (minibuffer-contents)))))"
                 "    (nelisp--write-stdout-bytes"
                 "     (concat \"MB-COMP-BUF=\" (if shown \"t\" \"nil\") \"\\n\"))"
                 "    (nelisp--write-stdout-bytes"

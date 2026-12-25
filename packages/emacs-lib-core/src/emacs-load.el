@@ -10,8 +10,7 @@
 ;; /home/madblack-21/Cowork/Notes/dev/nelisp/lisp/nelisp-stdlib-misc.el
 ;; lines 495-580.  Keep this file in sync with that donor block.
 ;;
-;; Local delta: keep the override standalone-only in this repository, and
-;; preserve absolute-path `load' when `locate-library' does not resolve it.
+;; Local delta: keep the override standalone-only in this repository.
 
 ;; Shim audit 2026-09-29: intentionally shadows native NeLisp definitions -- load/load-file implement the library artifact-cache load layer.
 ;;; Code:
@@ -22,18 +21,47 @@
   (require 'emacs-eval nil t))
 
 (declare-function nelisp--syscall-stat-field "nelisp-runtime" (path offset))
+(declare-function nelisp--syscall-stat-buf "nelisp-runtime" (path))
+(defvar user-init-file nil)
 (declare-function nelisp--syscall-path-int "nelisp-runtime"
                   (number path integer))
+
+(declare-function nelisp--eval-source-string "nelisp-standalone"
+                  (source &optional compiled-start))
+(defvar nelisp--lh-file)
+(defvar nelisp--lh-parked)
+(defvar nelisp--lh-seg)
+(declare-function nelisp--lh-record "nelisp-standalone" (file entries))
+(declare-function nelisp--lh-select "nelisp-standalone" (file))
+(defvar nelisp-bootstrap-bytecode-directory)
+(defvar native-comp-eln-load-path)
+(defvar comp-native-version-dir)
+(defvar comp-no-native-file-h)
+(defvar load-no-native)
+(declare-function comp-el-to-eln-rel-filename "emacs-cc-census-files-w101" (filename))
+(declare-function native-elisp-load "emacs-cc-comp-2" (filename &optional late-load))
+
+(declare-function nelisp--rd-read-one "nelisp-stdlib-prelude" (string start end))
+(declare-function nelisp--rd-skip-ws "nelisp-stdlib-prelude" (string start end))
+(declare-function nelisp--read-all-from-string-native "nelisp-standalone"
+                  (source &optional start end encoding))
+(declare-function nelisp--load-external-utf8-p "nelisp-standalone" (source))
+(declare-function emacs-load--elc-decode "emacs-load" (bytes))
+(declare-function emacs-load--elc-read-slice "emacs-load" (source start end))
+(declare-function emacs-load--elc-read-fallback "emacs-load"
+                  (source start end native-end))
+(declare-function emacs-load--elc-skip-blocks "emacs-load" (source position limit))
+(declare-function emacs-load--elc-doc-start-p "emacs-load" (source pos))
+(declare-function emacs-load--elc-unquote-doc "emacs-load" (source start end))
 
 (when (or (fboundp 'rdf)
           (fboundp 'nelisp--eval-source-string)
           (not (boundp 'emacs-version))
           (not (stringp emacs-version)))
   (defvar load-garbage-collect-interval 64
-    "Number of forms between opportunistic `garbage-collect' calls in `load'.
-Nil or 0 disables the periodic collection.  The standalone reader uses a
-flat arena, so large source files must not keep every already-read
-top-level form reachable until the end of the load.")
+    "Number of forms between opportunistic GC checks in `load'.
+Nil or 0 disables the periodic check.  When the standalone collector
+reports pressure, collection also requires its current budget to be due.")
 
   (defvar emacs-load-large-source-threshold 32768
     "Byte threshold above which source loads use the incremental evaluator.
@@ -53,8 +81,9 @@ aliases and names subsequently redefined as functions remain unchanged.")
 
   (defun emacs-load--symbolic-macro-alias-p (name)
     "Return non-nil when NAME currently aliases a macro by symbol."
-    (and (symbolp name) (fboundp name) (macrop name)
-         (symbolp (symbol-function name))))
+    (when (symbolp name)
+      (let ((target (symbol-function name)))
+        (and target (symbolp target) (macrop target)))))
 
   (defun emacs-load--macro-alias-source-p (source)
     "Return non-nil when SOURCE may call a loaded symbolic macro alias."
@@ -768,36 +797,8 @@ this invariant once, up front: `nelisp--load-map-source-forms' and
 ever calls this function, and `emacs-load--read-file-string' does the
 same to whatever `load' reads from disk.
 
-T94 investigated a real, reproducible superlinear cost in this loop
-(bisected on an isolated, unconverted copy of ange-ftp.el's ~30KB GNU
-comment header: 1000 bytes 0.04s, 25000 bytes 11.4s) caused by `aref'
-recomputing a multibyte string's character-to-byte offset from scratch
-on every call.  Two fixes were measured and both rejected:
-
-- Replacing the loop with one `string-match' call over the whole run:
-  on this runtime `string-match' is not a fast native primitive for
-  this pattern -- it measured 20-50x SLOWER than this loop at every
-  size tried, on both multibyte and already-unibyte SOURCE (75.9s vs
-  13.2s at 25000 multibyte bytes; 43.5s vs 0.78s at 25000 unibyte
-  bytes).
-- Converting SOURCE to unibyte inside this function on every call:
-  this removes the quadratic cost when POS is 0, but corrupts POS for
-  any later call in the same scan once SOURCE contains a non-ASCII
-  byte before POS, exactly the class of character-index-vs-byte-offset
-  bug documented on `emacs-load--native-read-one' above -- caught by
-  this task's own equivalence test before it shipped.
-
-The loop is unchanged from before T94.  What T94 confirmed instead is
-that the quadratic case, while real in isolation, is not reachable
-through `load' or any other real caller today, because SOURCE always
-already arrives byte-indexed (measured flat/linear on unibyte SOURCE:
-1000 bytes 0.05s, 25000 bytes 0.78-1.34s, 100000 bytes 4.0s -- the
-remaining ~40us/byte here is ordinary interpreted-loop overhead, not
-the quadratic defect, and neither rejected fix above improves on it).
-See the T94 report for the full measurement, including why
-`emacs-load--artifact-source-skip-ws-comments' below -- a pre-existing
-duplicate of this exact scan -- now delegates here instead of keeping
-its own separate (but equally already-safe) copy."
+Search for a newline in each comment run so the Lisp scanner only visits
+whitespace and comment starts."
     (let ((len (length source))
           (done nil))
       (while (and (< pos len) (not done))
@@ -806,8 +807,7 @@ its own separate (but equally already-safe) copy."
            ((or (= c ?\s) (= c ?\t) (= c ?\n) (= c ?\r) (= c ?\f))
             (setq pos (+ pos 1)))
            ((= c ?\;)
-            (while (and (< pos len) (not (= (aref source pos) ?\n)))
-              (setq pos (+ pos 1))))
+            (setq pos (or (string-search "\n" source pos) len)))
            (t
             (setq done t)))))
       pos))
@@ -828,26 +828,41 @@ large image is resident a fixed every-N-forms GC dominates ordinary loads
   (defvar emacs-load--gc-pid nil
     "Process id that recorded `emacs-load--gc-last-end'.")
 
+  (defvar emacs-load--gc-last-count nil
+    "Most recent collection count observed by the periodic load check.")
+
+  (defun emacs-load--collection-due-p ()
+    "Return non-nil if an opportunistic load collection may run."
+    (and (fboundp 'garbage-collect)
+         (or (not (fboundp 'nelisp--gc-pressure))
+             (>= (nelisp--gc-pressure) 100))))
+
   (defun emacs-load--periodic-gc (count)
     "Run the periodic `load' GC when COUNT hits the interval and it is cheap enough."
     (when (and load-garbage-collect-interval
                (> load-garbage-collect-interval 0)
                (= (% count load-garbage-collect-interval) 0)
-               (fboundp 'garbage-collect))
-      (let ((now (float-time))
-            (pid (and (fboundp 'emacs-pid) (emacs-pid))))
+               (emacs-load--collection-due-p))
+      (let* ((now (float-time))
+             (pid (and (fboundp 'emacs-pid) (emacs-pid)))
+             (observed (and (boundp 'gcs-done) gcs-done))
+             (reset (or (null emacs-load--gc-last-end)
+                        (not (eql pid emacs-load--gc-pid))
+                        (not (eql observed emacs-load--gc-last-count)))))
         ;; A heap image carries the build process's last-GC time, so every
         ;; restored session collected on its first `load' (4-8 s on a large
-        ;; heap) right after the image builder had collected.  Start this
-        ;; process's clock at its first check instead.
-        (unless (and pid (eql pid emacs-load--gc-pid))
-          (setq emacs-load--gc-pid pid
-                emacs-load--gc-last-end now))
-        (when (>= (- now emacs-load--gc-last-end)
-                  (* emacs-load--gc-cost-ratio emacs-load--gc-last-cost))
-          (garbage-collect)
-          (setq emacs-load--gc-last-end (float-time))
-          (setq emacs-load--gc-last-cost (- emacs-load--gc-last-end now))))))
+        ;; heap).  Reset the clock when the process changes or an automatic
+        ;; or explicit collection has already run since the last check.
+        (if reset
+            (setq emacs-load--gc-pid pid
+                  emacs-load--gc-last-count observed
+                  emacs-load--gc-last-end now)
+          (when (>= (- now emacs-load--gc-last-end)
+                    (* emacs-load--gc-cost-ratio emacs-load--gc-last-cost))
+            (garbage-collect)
+            (setq emacs-load--gc-last-count (and (boundp 'gcs-done) gcs-done)
+                  emacs-load--gc-last-end (float-time)
+                  emacs-load--gc-last-cost (- emacs-load--gc-last-end now)))))))
 
   (defun nelisp--load-map-source-forms (source callback)
     "Read SOURCE one top-level form at a time and call CALLBACK on each.
@@ -891,20 +906,23 @@ Return the last CALLBACK result."
   (defun emacs-load--macro-alias-form-p (form)
     "Return non-nil when executable FORM contains a symbolic macro alias.
 Quoted data and bare function references are not executable subforms."
-    (and (consp form)
-         (not (eq (car form) 'quote))
-         (or (and (symbolp (car form))
-                  (emacs-load--symbolic-macro-alias-p (car form)))
-             ;; `car-safe'/`cdr-safe': backquote data such as GNU pp.el's
-             ;; (function . "#'") is walked too and is not a proper list.
-             (and (not (and (eq (car form) 'function)
-                            (not (eq (car-safe (car-safe (cdr-safe form)))
-                                     'lambda))))
-                  (let ((tail form) found)
-                    (while (and (consp tail) (not found))
-                      (setq found (emacs-load--macro-alias-form-p (car tail))
-                            tail (cdr tail)))
-                    found)))))
+    (when (consp form)
+      (let ((head (car form)))
+        (cond
+         ((eq head 'quote) nil)
+         ((emacs-load--symbolic-macro-alias-p head) t)
+         ;; Backquote data such as (function . "#'") need not be a list.
+         ((and (eq head 'function)
+               (not (eq (car-safe (car-safe (cdr form))) 'lambda)))
+          nil)
+         (t
+          (let ((tail (if (consp head) form (cdr form))) found)
+            (while (and (consp tail) (not found))
+              (let ((subform (car tail)))
+                (when (consp subform)
+                  (setq found (emacs-load--macro-alias-form-p subform))))
+              (setq tail (cdr tail)))
+            found))))))
 
   (defvar nelisp--load-file-local-specials nil
     "Symbols declared by initializer-free top-level `defvar' in this file.
@@ -971,67 +989,46 @@ consulted; a file without one is loaded with dynamic binding (nil)."
              t))))
 
   (defconst emacs-load--native-read-probe-window-sizes '(512 2048 8192 32768)
-    "Progressively larger byte windows `emacs-load--native-read-one' tries
-before giving up on the native per-form reader for one form.  Starting
-small keeps the common case (an ordinary small-to-medium form) to one
-cheap multibyte conversion of a few hundred bytes; the geometric growth
-bounds the total conversion work for a form that needs a bigger window
-to roughly twice its final window size, never to the size of the file
-already read so far.")
+    "Byte windows to try before falling back to the source boundary scanner.")
 
-  (defun emacs-load--native-read-one (source pos len)
-    "Try to read exactly one form from SOURCE at POS using the runtime's
-native reader.  Return (FORM . END-POS) on success, or nil when the
-form starting at POS cannot be read this way (see
-`nelisp--load-eval-source-incremental' for why that happens and what
-callers should do about it).
-
-SOURCE is `emacs-load--byte-indexed-source'-normalized (unibyte on the
-standalone runtime).  `nelisp--read-all-from-string-native' does not
-reliably terminate when given that representation directly -- T78
-measured every call hang regardless of the requested window size, even
-a 64-byte one, when handed a real file's unibyte content straight from
-`emacs-load--read-file-string' -- it needs the same multibyte conversion
-`emacs-load--reader-slice' has always applied before handing a slice to
-`read-from-string'.  Converting only a small, geometrically-growing
-WINDOW under POS instead of the whole remainder of SOURCE keeps that
-conversion a bounded per-form cost instead of one that grows with how
-much of the file is already behind POS.
-
-The native reader reports END-POS as a character offset into the
-(possibly multibyte-converted) slice, not a byte offset into SOURCE.
-For any content with a non-ASCII byte before the form's own end within
-the window, those disagree -- multibyte conversion can collapse a
-multi-byte UTF-8 sequence into one character -- and returning the raw
-character offset as though it were POS's byte-space position corrupts
-every later position in SOURCE (T78: this broke standalone boot on
-`macroexp.el', which has one somewhere in its 2000+ lines).  Convert
-back to a byte count by round-tripping the consumed prefix through
-`string-as-unibyte', which recovers SOURCE's original bytes exactly
-since it was produced by `string-as-multibyte' in the first place."
-    (catch 'emacs-load--native-read-one
-      (dolist (window emacs-load--native-read-probe-window-sizes)
-        (let* ((window-end (min len (+ pos window)))
-               (slice (emacs-load--reader-slice source pos window-end))
-               (slice-len (length slice))
-               (probe (and (> slice-len 0)
-                           (nelisp--read-all-from-string-native slice 0 slice-len))))
-          (when (and (consp probe) (integerp (cdr probe)) (> (cdr probe) 0))
-            (let ((end (cdr probe)))
-              ;; A read that consumes the entire (possibly truncated)
-              ;; window is ambiguous unless the window already covered the
-              ;; rest of SOURCE: it may have been cut short mid-form.  Only
-              ;; trust it when the reader stopped short of the window edge,
-              ;; or there was no more SOURCE left to possibly continue
-              ;; into.
-              (when (or (< end slice-len) (>= window-end len))
-                (let ((byte-end
-                       (if (= end slice-len)
-                           (- window-end pos)
-                         (length (string-as-unibyte (substring slice 0 end))))))
-                  (throw 'emacs-load--native-read-one
-                         (cons (car probe) (+ pos byte-end)))))))))
-      nil))
+  (defun emacs-load--native-read-one (source pos len &optional byte-source validated)
+    "Read one form from SOURCE at POS, returning (FORM . BYTE-END) or nil.
+With BYTE-SOURCE, SOURCE is unibyte and the reader validates each byte
+window in place.  It returns t for bytes that require conversion.  Read
+such a window as multibyte and recover its byte end from the consumed
+prefix.  VALIDATED says that the whole byte source is valid external
+UTF-8 and contains no literal `#$' reader syntax."
+    (let ((windows (if (and validated (> (- len pos) 32768))
+                       (append emacs-load--native-read-probe-window-sizes
+                               (list (- len pos)))
+                     emacs-load--native-read-probe-window-sizes))
+          result)
+      (while (and windows (not result))
+        (let* ((window-end (min len (+ pos (car windows))))
+               (raw (and byte-source
+                         (nelisp--read-all-from-string-native
+                          source pos window-end (if validated 2 t))))
+               (slice (when (or (not byte-source) (eq raw t))
+                        (emacs-load--reader-slice source pos window-end)))
+               (end (if slice (length slice) window-end))
+               (probe (if slice
+                          (and (> end 0)
+                               (nelisp--read-all-from-string-native slice 0 end))
+                        raw))
+               (next (cdr-safe probe)))
+          ;; A token at a truncated window's end may continue in SOURCE.
+          (when (and (integerp next) (> next (if slice 0 pos))
+                     (or (< next end) (= window-end len)))
+            (setq result
+                  (if (not slice)
+                      probe
+                    (cons (car probe)
+                          (if (= next end)
+                              window-end
+                            (+ pos (length (string-as-unibyte
+                                            (substring slice 0 next)))))))))
+          (setq windows (and (< window-end len) (cdr windows)))))
+      result))
 
   (defvar emacs-load--source-single-form-p nil
     "Non-nil when the next source tail is already bounded to one form.")
@@ -1193,7 +1190,13 @@ scan unchanged."
           (last nil)
           (count 0)
           (nelisp--load-file-local-specials nil)
-          (native-probe-available (fboundp 'nelisp--read-all-from-string-native)))
+          (native-probe-available (fboundp 'nelisp--read-all-from-string-native))
+          (byte-source (not (multibyte-string-p source)))
+          ;; The source is private to this load. Check the byte encoding and
+          ;; whether the reader needs load-file-name once for the whole file.
+          (validated (and (fboundp 'nelisp--load-external-utf8-p)
+                          (not (string-search "#$" source))
+                          (nelisp--load-external-utf8-p source))))
       (while (let ((before pos))
                (setq pos (nelisp--load-skip-space-and-comments source pos))
                ;; A generated bundle concatenates many files; GNU would load
@@ -1204,7 +1207,8 @@ scan unchanged."
                  (setq nelisp--load-file-local-specials nil))
                (< pos len))
         (let ((probe (and native-probe-available
-                           (emacs-load--native-read-one source pos len))))
+                           (emacs-load--native-read-one
+                            source pos len byte-source validated))))
           (cond
            (probe
             (setq last
@@ -1255,6 +1259,29 @@ scan unchanged."
           (setq count (+ count 1))
           (emacs-load--periodic-gc count)))
       last))
+
+  (defun emacs-load--source-shorthands (source start)
+    "Read SOURCE's file-local shorthand alist without applying other locals."
+    (let ((read-symbol-shorthands nil))
+      (save-match-data
+        (with-temp-buffer
+          (insert (emacs-load--reader-slice source start (length source)))
+          (alist-get 'read-symbol-shorthands
+                     (hack-local-variables--find-variables))))))
+
+  (defun emacs-load--eval-source-with-shorthands (source)
+    "Read and evaluate SOURCE using its active file-local shorthand alist."
+    (let* ((source (emacs-load--reader-slice source 0 (length source)))
+           (len (length source))
+           (pos 0)
+           (count 0)
+           (nelisp--load-file-local-specials nil))
+      (while (< (setq pos (nelisp--rd-skip-ws source pos len)) len)
+        (let ((result (read-from-string source pos)))
+          (setq pos (cdr result))
+          (nelisp--load-eval-one-form
+           (nelisp--load-rewrite-defalias-form (car result))))
+        (emacs-load--periodic-gc (setq count (1+ count))))))
 
   (defun nelisp--load-normalize-source-rewriting (source)
     "Return SOURCE normalized for native one-shot evaluation.
@@ -1325,7 +1352,13 @@ otherwise redundant per-form read, tree walk, and serialization pass."
     (concat "(progn\n"
             (if (nelisp--load-rewrite-target-present-p source)
                 (nelisp--load-normalize-source-rewriting source)
-              source)
+              ;; Convert malformed external bytes before concat can treat a
+              ;; raw C0/C1 and continuation as one internal byte8 character.
+              (if (or (multibyte-string-p source)
+                      (and (fboundp 'nelisp--load-external-utf8-p)
+                           (nelisp--load-external-utf8-p source)))
+                  source
+                (string-as-multibyte source)))
             "\n)"))
 
   (defun emacs-load--artifact-write-normalized-source (source path)
@@ -1390,13 +1423,13 @@ per-form evaluator; names containing `load' are not dependency tokens."
     ;; regexp-opt.el take 1.5s instead of 0.09s.
     (if (or (not (fboundp 'nelisp--eval-source-string))
             (nelisp--load-source-large-p source)
-            (emacs-load--macro-alias-source-p source)
             ;; Dependencies may install symbolic macro aliases after this
             ;; decision.  Native whole-source eval does not recognize those
             ;; aliases; per-form evaluation expands them at their call site.
             ;; Match conservatively, including quoted/comment occurrences:
             ;; those merely select the same evaluator used for large files.
             (emacs-load--dependency-source-p source)
+            (emacs-load--macro-alias-source-p source)
             (nelisp--load-rewrite-target-present-p source))
         #'nelisp--load-eval-source-incremental
       #'nelisp--load-eval-source-hybrid))
@@ -1437,8 +1470,8 @@ Nil or a non-positive value disables the size-based streaming path and
 forces the historical whole-payload reader for all artifacts.")
 
   (defvar emacs-load-artifact-replay-preflight-gc t
-    "When non-nil, run one preflight `garbage-collect' before top-level
-artifact replay in `emacs-load--artifact-replay-file'.")
+    "When non-nil, check GC pressure before top-level artifact replay.
+An eligible collection runs in `emacs-load--artifact-replay-file'.")
 
   (defvar emacs-load-artifact-replay-pressure-threshold 536870912
     "When positive, reclaim memory on nested artifact replay once growth
@@ -1557,7 +1590,6 @@ requests including free-list reuse.  Fall back to used bytes from
     "Run pressure-driven GC when artifact replay usage growth exceeds threshold."
     (let ((threshold emacs-load-artifact-replay-pressure-threshold))
       (when (and emacs-load--artifact-replay-pressure-enabled
-                 (fboundp 'garbage-collect)
                  (integerp threshold)
                  (> threshold 0)
                  (integerp emacs-load--artifact-replay-pressure-baseline)
@@ -1565,8 +1597,9 @@ requests including free-list reuse.  Fall back to used bytes from
         (let ((used (emacs-load--artifact-replay-pressure-bytes)))
           (if (not (integerp used))
               (setq emacs-load--artifact-replay-pressure-enabled nil)
-            (when (>= (- used emacs-load--artifact-replay-pressure-baseline)
-                      threshold)
+            (when (and (>= (- used emacs-load--artifact-replay-pressure-baseline)
+                           threshold)
+                       (emacs-load--collection-due-p))
               (garbage-collect)
               (setq emacs-load--artifact-replay-pressure-baseline
                     (emacs-load--artifact-replay-pressure-bytes))
@@ -1646,26 +1679,32 @@ that threshold is disabled."
 reader's source of truth, lread.c `character_name_to_code'); runs of
 whitespace in NAME count as one space, and an unknown name or a surrogate is
 a reader error.  Only a runtime without `char-from-name' falls back to the
-host Python Unicode database, which knows different names."
-    (or (gethash name emacs-load--unicode-name-cache)
-        (let ((code
-               (if (fboundp 'char-from-name)
-                   (let ((c (char-from-name
-                             (replace-regexp-in-string "[ \t\n\v\f\r]+" " " name) t)))
-                     (unless (and (integerp c) (not (and (>= c #xD800) (<= c #xDFFF))))
-                       (signal 'invalid-read-syntax (list (format "\\N{%s}" name))))
-                     c)
-               (with-temp-buffer
-                 (unless (equal
-                          (call-process
-                           "python3" nil t nil "-c"
-                           "import sys,unicodedata; c=unicodedata.lookup(sys.argv[1]); assert len(c)==1; print(ord(c))"
-                           name)
-                          0)
-                   (signal 'invalid-read-syntax '("Unknown character name")))
-                 (string-to-number (buffer-string))))))
-          (puthash name code emacs-load--unicode-name-cache)
-          code)))
+host Python Unicode database, which knows different names.  Do not cache
+answers from GNU's callable function: its `ucs-names' table can be dynamically
+bound or its function cell replaced between loads."
+    (if (fboundp 'char-from-name)
+        (progn
+          (when (fboundp 'nelisp--ucs-prime-gnu-names)
+            (nelisp--ucs-prime-gnu-names))
+          (let ((c (char-from-name
+                    (replace-regexp-in-string "[ \t\n\v\f\r]+" " " name) t)))
+            (unless (and (integerp c)
+                         (not (and (>= c #xD800) (<= c #xDFFF))))
+              (signal 'invalid-read-syntax (list (format "\\N{%s}" name))))
+            c))
+      (or (gethash name emacs-load--unicode-name-cache)
+          (let ((code
+                 (with-temp-buffer
+                   (unless (equal
+                            (call-process
+                             "python3" nil t nil "-c"
+                             "import sys,unicodedata; c=unicodedata.lookup(sys.argv[1]); assert len(c)==1; print(ord(c))"
+                             name)
+                            0)
+                     (signal 'invalid-read-syntax '("Unknown character name")))
+                   (string-to-number (buffer-string)))))
+            (puthash name code emacs-load--unicode-name-cache)
+            code))))
 
   (defun emacs-load--rewrite-named-unicode-escapes (source)
     "Lower named Unicode escapes in character and string literals.
@@ -1714,24 +1753,33 @@ Comments, escaped backslashes and symbol names remain literal source text."
         (push (substring source start len) out)
         (apply #'concat (nreverse out)))))
 
-  (defun emacs-load--read-file-string (path)
+  (defun emacs-load--read-file-string (path &optional literal)
     "Return PATH source as a string, decoding gzip load representations.
 Return nil when unreadable.  The direct file reader bypasses GNU file
-handlers, so a selected .gz representation must be decoded explicitly."
+handlers, so a selected .gz representation must be decoded explicitly.
+With LITERAL, preserve the original bytes used by .elc file offsets."
     (let ((source
            (cond
             ((and (string-suffix-p ".gz" path) (file-readable-p path))
              (with-temp-buffer
-               (unless (equal (call-process "gzip" nil t nil "-cd" "--" path) 0)
-                 (unless (get 'compression-error 'error-conditions)
-                   (define-error 'compression-error nil 'file-error))
-                 (signal 'compression-error (list "Cannot decompress load file" path)))
+               (when literal
+                 (set-buffer-multibyte nil))
+               (let ((coding-system-for-read
+                      (if literal 'no-conversion coding-system-for-read)))
+                 (unless (equal (call-process "gzip" nil t nil "-cd" "--" path) 0)
+                   (unless (get 'compression-error 'error-conditions)
+                     (define-error 'compression-error nil 'file-error))
+                   (signal 'compression-error (list "Cannot decompress load file" path))))
                (buffer-string)))
             ((fboundp 'nelisp--syscall-read-file)
-             (nelisp--syscall-read-file path))
+             (if literal
+                 (nelisp--syscall-read-file path t)
+               (nelisp--syscall-read-file path)))
             ((file-readable-p path)
              (with-temp-buffer
-               (insert-file-contents path)
+               (if literal
+                   (insert-file-contents-literally path)
+                 (insert-file-contents path))
                (buffer-string)))
             (t nil))))
       (and source (emacs-load--byte-indexed-source source))))
@@ -2107,7 +2155,7 @@ Use ordinary `read-from-string' on the slice and reject trailing input."
                       (when (and load-garbage-collect-interval
                                  (> load-garbage-collect-interval 0)
                                  (= (% count load-garbage-collect-interval) 0)
-                                 (fboundp 'garbage-collect))
+                                 (emacs-load--collection-due-p))
                         (garbage-collect))))
                   (nreverse items))))))))))
 
@@ -2161,7 +2209,7 @@ processed."
               (when (and load-garbage-collect-interval
                          (> load-garbage-collect-interval 0)
                          (= (% count load-garbage-collect-interval) 0)
-                         (fboundp 'garbage-collect))
+                         (emacs-load--collection-due-p))
                 (garbage-collect))))
           (setq pos (emacs-load--artifact-source-skip-ws-comments source pos))
           (unless (and (< pos end)
@@ -2422,7 +2470,7 @@ processed."
                     (when (and load-garbage-collect-interval
                                (> load-garbage-collect-interval 0)
                                (= (% count load-garbage-collect-interval) 0)
-                               (fboundp 'garbage-collect))
+                               (emacs-load--collection-due-p))
                       (garbage-collect)))))
             (while items
               (let ((item (car items)))
@@ -2433,7 +2481,7 @@ processed."
                 (when (and load-garbage-collect-interval
                            (> load-garbage-collect-interval 0)
                            (= (% count load-garbage-collect-interval) 0)
-                           (fboundp 'garbage-collect))
+                           (emacs-load--collection-due-p))
                   (garbage-collect)))))
           (if vector-response-p
               (progn
@@ -3858,7 +3906,7 @@ converted for `read-from-string'.  Reject any non-comment trailing input."
             load-garbage-collect-interval)))
     (when (and emacs-load-artifact-replay-preflight-gc
                top-level-p
-               (fboundp 'garbage-collect))
+               (emacs-load--collection-due-p))
       (garbage-collect))
     (if top-level-p
         (let* ((initial-baseline (and (integerp threshold)
@@ -4015,12 +4063,105 @@ comment is the safety check; GNU does not impose a numeric version cap."
             (if (> newline 4) (aref header 4) 1)
           0))))
 
-  (defun emacs-load--eval-elc (source resolved)
+  (defun emacs-load--elc-decode (bytes)
+    "Decode utf-8-emacs BYTES.
+Return (TEXT . BYTE8-OFFSETS), where each offset marks an encoded raw
+byte that will occupy one byte after `string-as-unibyte'."
+    (let* ((lead-c0 (unibyte-string #xc0))
+           (lead-c1 (unibyte-string #xc1))
+           (next-c0 (string-search lead-c0 bytes))
+           (next-c1 (string-search lead-c1 bytes))
+           (limit (length bytes))
+           (start 0)
+           (shrink 0)
+           chunks offsets next)
+      ;; Unlike the external UTF-8 decoder, Emacs's .elc encoding also
+      ;; accepts C0/C1 followed by a continuation as a single raw byte.
+      ;; Give each lead byte its own cursor. Searching again for an absent
+      ;; lead after every hit of the other one would rescan the suffix.
+      (while (setq next (if (and next-c0 next-c1)
+                            (min next-c0 next-c1)
+                          (or next-c0 next-c1)))
+        (let ((cursor (1+ next)))
+          (when (and (< cursor limit) (<= #x80 (aref bytes cursor) #xbf))
+            (push (emacs-load--reader-slice bytes start next) chunks)
+            (push (char-to-string (+ #x3fff80
+                                     (* 64 (- (aref bytes next) #xc0))
+                                     (- (aref bytes cursor) #x80)))
+                  chunks)
+            (push (- next shrink) offsets)
+            (setq cursor (1+ cursor)
+                  start cursor
+                  shrink (1+ shrink)))
+          (when (and next-c0 (< next-c0 cursor))
+            (setq next-c0 (string-search lead-c0 bytes cursor)))
+          (when (and next-c1 (< next-c1 cursor))
+            (setq next-c1 (string-search lead-c1 bytes cursor)))))
+      (cons (if chunks
+                (apply #'concat
+                       (nreverse (cons (emacs-load--reader-slice bytes start limit)
+                                       chunks)))
+              (emacs-load--reader-slice bytes 0 limit))
+            offsets)))
+
+  (defun emacs-load--elc-read-slice (source start end)
+    "Read one .elc form and return its value and byte position."
+    (let* ((decoded (emacs-load--elc-decode
+                     (substring source start end)))
+           (text (car decoded))
+           (parsed (nelisp--rd-read-one text 0 (length text))))
+      (if (= (cdr parsed) (length text))
+          (cons (car parsed) end)
+        (let* ((prefix (substring text 0 (cdr parsed)))
+               (bytes (length (emacs-load--byte-indexed-source prefix)))
+               (extra 0))
+          (dolist (offset (cdr decoded))
+            (when (< offset bytes) (setq extra (1+ extra))))
+          (cons (car parsed) (+ start bytes extra))))))
+
+  (defun emacs-load--elc-read-fallback (source start end native-end)
+    "Read the .elc form in SOURCE starting at byte START using the Lisp reader."
+    (let ((scan-end (and (not native-end)
+                         (memq (aref source start) '(40 91))
+                         (ignore-errors
+                           (emacs-load--artifact-source-form-end source start)))))
+      ;; Bound the decoding work when the native reader declines a container.
+      ;; The source scanner is a hint, so retry if it cut the form short.
+      (if (and scan-end (< scan-end end))
+          (condition-case nil
+              (emacs-load--elc-read-slice source start scan-end)
+            ((end-of-file invalid-read-syntax)
+             (emacs-load--elc-read-slice source start end)))
+        (emacs-load--elc-read-slice source start (or native-end end)))))
+
+  (defun emacs-load--elc-skip-blocks (source position limit)
+    "Return the first form start in SOURCE at or after POSITION.
+Skip whitespace, comments and top-level `#@NNN' lazy-docstring blocks.  As in
+lread.c, NNN counts bytes after the digits, including the marker's space, so
+SOURCE must be byte-indexed.  `#@00' discards the remainder."
+    (let ((p (nelisp--load-skip-space-and-comments source position))
+          (done nil))
+      (while (not done)
+        (if (and (< (1+ p) limit) (= (aref source p) 35)
+                 (= (aref source (1+ p)) 64))
+            (let ((q (+ p 2)) (n 0))
+              (if (and (<= (+ p 4) limit)
+                       (= (aref source q) 48) (= (aref source (1+ q)) 48))
+                  (setq p limit done t)
+                (while (and (< q limit) (<= 48 (aref source q) 57))
+                  (setq n (+ (* n 10) (- (aref source q) 48))
+                        q (1+ q)))
+                (setq p (nelisp--load-skip-space-and-comments
+                         source (min limit (+ q n))))))
+          (setq done t)))
+      p))
+
+  (defun emacs-load--eval-elc (source resolved &optional version jit-recording)
     "Read GNU compiled SOURCE incrementally and execute its top-level forms.
 Keep the original byte offsets and byte-code objects, without the source
 loader's defalias rewrites or native artifact compilation.  Top-level
 `byte-code' uses the same executor as compiled function calls."
-    (when (= (emacs-load--elc-version source) 0)
+    (when (= (or version (emacs-load--elc-version source)) 0)
       ;; Foundation bootstrap formatters may omit GNU message quoting.
       ;; Quote the template before interpolation, preserving filename bytes.
       (let* ((style (or (and (fboundp 'text-quoting-style)
@@ -4039,155 +4180,394 @@ loader's defalias rewrites or native artifact compilation.  Top-level
           (inhibit-file-name-operation nil)
           (load-in-progress t)
           (lexical-binding nil)
+          (read-symbol-shorthands nil)
+          (current-load-list (list resolved))
+          (nelisp--lh-file resolved)
+          (nelisp--lh-parked nil)
+          (nelisp--lh-seg nil)
           (position 0)
           (limit (length source))
-          (count 0))
+          (next-hash -1)
+          (count 0)
+          ;; The compiled native stream has a direct fset fast path for a
+          ;; first definition.  That bypasses `nl-afset', so a deferred JIT
+          ;; load would miss its bytecode definition journal.  Use the
+          ;; bounded reader/eval path while the JIT caller is recording;
+          ;; ordinary loads retain the native stream.
+          (stream (and (not jit-recording)
+                       (fboundp 'nelisp--eval-source-string)
+                       (subrp (symbol-function 'nelisp--eval-source-string))
+                       (equal (subr-arity (symbol-function 'nelisp--eval-source-string))
+                              '(1 . 2)))))
       (while (< (setq position
-                      (nelisp--load-skip-space-and-comments source position))
+                      (if stream
+                          (nelisp--eval-source-string source position)
+                        (emacs-load--elc-skip-blocks source position limit)))
                 limit)
-        (let ((parsed
-               (condition-case err
-                   ;; GNU Fload feeds its native reader at the current
-                   ;; stream cursor.  Reuse the existing bounded one-form
-                   ;; entry; the Lisp reference handles declined syntax.
-                   (or (and (fboundp 'nelisp--read-all-from-string-native)
-                            (condition-case nil
-                                (nelisp--read-all-from-string-native
-                                 source position limit)
-                              (error nil)))
-                       (read-from-string source position limit))
-                 (end-of-file
-                  ;; GNU's #@00 explicitly discards the remaining input.
-                  (if (and (<= (+ position 4) limit)
-                           (string= (substring source position (+ position 4))
-                                    "#@00"))
-                      (cons nil limit)
-                    ;; GNU's file reader includes load-true-file-name.
-                    (signal 'end-of-file (list resolved)))))))
+        (let* ((native
+                (and (fboundp 'nelisp--read-all-from-string-native)
+                     (condition-case nil
+                         (nelisp--read-all-from-string-native source position limit 1)
+                       (error nil))))
+               (parsed
+                (progn
+                  (when (< next-hash position)
+                    (setq next-hash (or (string-search "#^" source position) limit)))
+                  ;; This recovery probe uses the generic reader, which
+                  ;; leaves char-table syntax as vectors.
+                  (if (and native (>= next-hash (cdr native)))
+                      native
+                    (condition-case nil
+                        (emacs-load--elc-read-fallback source position limit (cdr native))
+                      (end-of-file (signal 'end-of-file (list resolved))))))))
           (unless (and (consp parsed) (integerp (cdr parsed))
                        (> (cdr parsed) position))
             (signal 'end-of-file (list "compiled load reader made no progress")))
-          (eval (car parsed) nil)
+          (let ((form (car parsed)))
+            ;; The byte compiler emits three self-evaluating operands.
+            ;; Other shapes and rebound functions go through ordinary eval.
+            (if (and (eq (car-safe form) 'byte-code)
+                     (let* ((operands (cdr form))
+                            (constants (cdr-safe operands))
+                            (depth (cdr-safe constants)))
+                       (and (stringp (car-safe operands))
+                            (vectorp (car-safe constants))
+                            (integerp (car-safe depth))
+                            (null (cdr depth))))
+                     (subrp (symbol-function 'byte-code))
+                     (not (special-form-p 'byte-code)))
+                (byte-code (cadr form) (caddr form) (cadddr form))
+              (eval form nil)))
           (setq position (cdr parsed)
                 count (1+ count))
-          (emacs-load--periodic-gc count)))
-      t))
+          (unless stream (emacs-load--periodic-gc count))))
+      (when (fboundp 'nelisp--lh-record)
+        (nelisp--lh-record resolved (cdr (nreverse current-load-list))))
+      :compiled))
 
-  (defun nelisp--load-resolved-file (resolved noerror)
+  (defvar nelisp--jit-definitions nil)
+  (defvar emacs-load--jit-backend-capability :unknown)
+
+  (defun emacs-load--jit-backend-available-p ()
+    "Return whether this process has the native backend needed by JIT loads."
+    (if (not (and (eq system-type 'gnu/linux)
+                  (string-prefix-p "x86_64" system-configuration)
+                  (fboundp 'nelisp--native-subr-create)))
+        nil
+      (if (not (eq emacs-load--jit-backend-capability :unknown))
+          emacs-load--jit-backend-capability
+        ;; During bootstrap the native loader may not yet be callable.  Do
+        ;; not cache that transient state; a later load can retry.
+        (unless (fboundp 'nelisp--native-loader-p)
+          (let ((native-comp-jit-compilation nil))
+            (condition-case nil (require 'emacs-parity-core-vars)
+              (error nil))))
+        (when (fboundp 'nelisp--native-loader-p)
+          (setq emacs-load--jit-backend-capability
+                (condition-case nil (nelisp--native-loader-p)
+                  (error nil)))))))
+
+  (defun emacs-load--remember-deferred (symbol definition)
+    ;; Record the defalias input. Advice or another top-level form can
+    ;; change the function cell before the native result is ready.
+    (when (and nelisp--jit-definitions
+               (eq load-file-name (car nelisp--jit-definitions))
+               (byte-code-function-p definition))
+      (push (cons symbol definition) (cdr nelisp--jit-definitions))))
+
+  (defun emacs-load--eval-jit-elc (bytes resolved version)
+    (let* ((source (concat (file-name-sans-extension resolved) ".el"))
+           (source (cond ((file-exists-p source) source)
+                         ((file-exists-p (concat source ".gz")) (concat source ".gz"))))
+           (_queue-setup
+            (when source
+              (let ((native-comp-jit-compilation nil))
+                (condition-case err
+                    (progn (require 'emacs-cc-comp-1)
+                           (require 'comp-run)
+                           t)
+                  (error
+                   (when (fboundp 'nelisp-comp-async--fallback)
+                     (nelisp-comp-async--fallback
+                      source (error-message-string err)))
+                   nil)))))
+           (recording
+            (and _queue-setup source
+                 (let ((native-comp-jit-compilation nil))
+                   (nelisp-comp-async--will-queue-late-p source))))
+           (added-advice nil)
+           (nelisp--jit-definitions
+            (when recording (list resolved))))
+      (when (and recording (not (advice-member-p #'emacs-load--remember-deferred 'nl-afset)))
+        (advice-add 'nl-afset :after #'emacs-load--remember-deferred)
+        (setq added-advice t))
+      (unwind-protect
+          (prog1 (emacs-load--eval-elc bytes resolved version nelisp--jit-definitions)
+            (when (cdr nelisp--jit-definitions)
+              (let ((native-comp-jit-compilation nil))
+                (nelisp-comp-async--defer source (cdr nelisp--jit-definitions)))))
+        (when (and added-advice
+                   (advice-member-p #'emacs-load--remember-deferred 'nl-afset))
+          (advice-remove 'nl-afset #'emacs-load--remember-deferred)))))
+
+  (defun emacs-load--elc-doc-start-p (source pos)
+    "Return non-nil if byte POS follows a lazy docstring header or delimiter."
+    (and (< 0 pos (length source))
+         (let ((previous (aref source (1- pos))))
+           (or (= previous 31)
+               (and (= previous 32)
+                    (let ((i (- pos 2)))
+                      (while (and (>= i 0) (<= 48 (aref source i) 57))
+                        (setq i (1- i)))
+                      (and (> i 0)
+                           (= (aref source i) 64)
+                           (= (aref source (1- i)) 35))))))))
+
+  (defun emacs-load--elc-unquote-doc (source start end)
+    "Return the bytes of SOURCE from START to END after undoing ^A quoting."
+    (let ((cursor start) chunks next)
+      (while (and (setq next (string-search "\001" source cursor)) (< next end))
+        (push (substring source cursor next) chunks)
+        (let ((quoted (if (< (1+ next) end) (aref source (1+ next)) 0)))
+          (push (unibyte-string
+                 (cond ((= quoted 1) 1)
+                       ((= quoted 48) 0)
+                       ((= quoted 95) 31)
+                       (t (error "Invalid data in documentation file -- %c followed by code %03o"
+                                 1 quoted))))
+                chunks))
+        (setq cursor (+ next 2)))
+      (if chunks
+          (apply #'concat (nreverse (cons (substring source cursor end) chunks)))
+        (substring source start end))))
+
+  (defvar emacs-load--baked-docstrings nil
+    "Byte strings embedded for live documentation references at image bake time.")
+
+  (defun get-doc-string (location &optional unibyte)
+    "Return the external documentation for LOCATION.
+A cons (FILE . POS) points to a byte offset in a compiled Lisp file.
+Return nil for a stale location or a reference to the undumped DOC file.
+When UNIBYTE is non-nil, return the unquoted bytes."
+    ;; An integer is an offset into the DOC file (doc.c), as stored in a
+    ;; C variable's `variable-documentation'.
+    (if (integerp location)
+        (and (fboundp 'emacs-cc-doc-1-doc-at)
+             (emacs-cc-doc-1-doc-at location))
+    (when (and (consp location) (stringp (car location))
+               (integerp (cdr location)))
+      (let* ((file (car location))
+             (pos (abs (cdr location)))
+             (path (if (file-name-absolute-p file) file
+                     (expand-file-name
+                      file (and (boundp 'lisp-directory)
+                                (symbol-value 'lisp-directory)))))
+             (embedded (and emacs-load--baked-docstrings
+                            (gethash location emacs-load--baked-docstrings)))
+             (source (unless embedded (emacs-load--read-file-string path t))))
+        (cond
+         (embedded
+          (if unibyte embedded (car (emacs-load--elc-decode embedded))))
+         ((null source)
+          (format "Cannot open doc string file \"%s\"\n" file))
+         ((emacs-load--elc-doc-start-p source pos)
+          (let* ((end (or (string-search "\037" source pos) (length source)))
+                 (bytes (emacs-load--elc-unquote-doc source pos end)))
+            (if unibyte bytes (car (emacs-load--elc-decode bytes))))))))))
+
+  (defun nelisp--load-resolved-file (resolved noerror &optional requested)
+    "Load exact absolute RESOLVED path, honoring NOERROR for open failures.
+A successful load files RESOLVED in `load-history' and runs its
+after-load forms, as GNU `load' does (lread.c build_load_history)."
+    (let ((result (nelisp--load-resolved-file-1 resolved noerror requested)))
+      (when (and result (fboundp 'nelisp--after-load-feature))
+        (if (memq result '(:compiled :source))
+            (do-after-load-evaluation resolved)
+          (nelisp--after-load-feature resolved))
+        ;; Resume the enclosing file before its next form can locally
+        ;; bind current-load-list, as cl-generic does after cl-loaddefs.
+        (when (and load-file-name (boundp 'nelisp--lh-parked)
+                   (assoc load-file-name nelisp--lh-parked))
+          (nelisp--lh-select load-file-name)))
+      (and result t)))
+  (defun nelisp--load-resolved-file-1 (resolved noerror requested)
     "Load exact absolute RESOLVED path, honoring NOERROR for open failures."
     (cond
      ((not (emacs-load--regular-file-p resolved))
       (if noerror nil
         (signal 'file-error (list "Cannot open load file" resolved))))
      (t
-      (let* ((base (file-name-nondirectory resolved))
-             (source (emacs-load--read-file-string resolved))
-             (compiled (and (stringp source)
-                            (or (string-suffix-p ".elc" resolved)
-                                (string-suffix-p ".elc.gz" resolved)
-                                (> (emacs-load--elc-version source) 1))))
-             (lexical-binding (and (stringp source)
-                                   (emacs-load--source-lexical-binding-p source)))
-             (source (if (and (stringp source) (not compiled))
-                         (emacs-load--rewrite-named-unicode-escapes source)
-                       source))
-             (source (if (and (stringp source) (not compiled)
-                               (not emacs-load--propertized-string-reader-native-p))
-                         (emacs-load--rewrite-propertized-string-literals
-                          source)
-                       source))
-             (source (if (and (stringp source) (not compiled)
-                               (not emacs-load--labeled-object-reader-native-p))
-                         (emacs-load--rewrite-labeled-object-references
-                          source)
-                       source))
-             (source (if (and (stringp source) (not compiled)
-                               (not emacs-load--escaped-modifier-char-literal-reader-native-p))
-                         (emacs-load--rewrite-escaped-modifier-char-literals
-                          source)
-                       source))
-             (source (if (and (stringp source) (not compiled)
-                              (not emacs-load--escaped-unicode-source-reader-native-p))
-                         (emacs-load--rewrite-escaped-unicode-character-literals source)
-                       source))
-             (artifact (and (not compiled) emacs-load-auto-native-compile
-                            (not (string-prefix-p "cc-" base))
-                            (stringp source)
-                            (emacs-load--artifact-load-or-compile
-                             resolved source))))
-        (if artifact
-            t
-          (cond
-           ((null source)
-            (if noerror nil
-              (signal 'file-error (list "read error" resolved))))
-           (compiled (emacs-load--eval-elc source resolved))
-           (t
-            ;; `cc-provide' is a compile-time wrapper around `provide', but
-            ;; NeLisp's fast source evaluator bare-aborts on that form head.
-            ;; Normalize the sole runtime form before handing off the source.
-            (when (and (>= (length resolved) 10)
-                       (string= (substring resolved (- (length resolved) 10))
-                                "cc-defs.el"))
-              (let ((tail-start (max 0 (- (length source) 256))))
-                (setq source
+      (let ((elc-path (string-suffix-p ".elc" resolved)))
+        (if (and (not elc-path)
+                 (eq (aref resolved (1- (length resolved))) ?n)
+                 (string-suffix-p ".eln" resolved))
+            (emacs-load--load-eln resolved nil)
+          (let* (;; GNU can recognize a compiled header in a file of any name.
+                 ;; Read the bytes once before deciding how to decode them.
+                 (source (if (and elc-path (fboundp 'nelisp--syscall-read-file))
+                             ;; The raw reader already returns the unibyte form
+                             ;; used for compiled source and its doc offsets.
+                             (nelisp--syscall-read-file resolved t)
+                           (emacs-load--read-file-string resolved t)))
+                 ;; As in GNU Fload, publish the resolved init file before
+                 ;; executing it, including when evaluation subsequently fails.
+                 (_init-file (when (and source (eq user-init-file t))
+                               (setq user-init-file resolved)))
+                 (version (and (stringp source) (emacs-load--elc-version source)))
+                 (compiled (and version (or elc-path (> version 1)
+                                            (string-suffix-p ".elc.gz" resolved)))))
+            (cond
+             ((null source)
+              (if noerror nil
+                (signal 'file-error (list "read error" resolved))))
+             (compiled
+              (if (and (not noninteractive)
+                       (bound-and-true-p after-init-time)
+                       (bound-and-true-p native-comp-jit-compilation)
+                       (not (bound-and-true-p purify-flag))
+                       (not (bound-and-true-p load-no-native))
+                       (emacs-load--jit-backend-available-p)
+                       (string-suffix-p ".elc" resolved)
+                       ;; An explicit .elc request asks for bytecode only.
+                       (not (and requested (string-suffix-p ".elc" requested))))
+                  (emacs-load--eval-jit-elc source resolved version)
+                (emacs-load--eval-elc source resolved version)))
+             (t (nelisp--load-resolved-source source resolved)))))))))
+
+  (defun nelisp--load-resolved-source (source resolved)
+    "Prepare and evaluate Lisp source read from RESOLVED."
+    (let* ((newline (string-search "\n" source))
+           ;; A bare first LF already means LF line ends, so ordinary
+           ;; sources are not scanned for CR.
+           (source (if (and (if newline
+                                (and (> newline 0)
+                                     (eq (aref source (1- newline)) ?\r))
+                              (string-search "\r" source))
+                            (fboundp 'files--read-eol))
+                       (files--eol-decode
+                        source (files--read-eol source nil resolved))
+                     source))
+           (read-symbol-shorthands
+            ;; GNU looks for its Local Variables line within the final
+            ;; 3000 characters. Allow up to six bytes per character here,
+            ;; since SOURCE can still be in the loader's byte representation.
+            (let ((start (max 0 (- (length source) 18000))))
+              (and (emacs-load--artifact-string-search "read-symbol-shorthands" source start)
+                   (fboundp 'hack-local-variables--find-variables)
+                   (emacs-load--source-shorthands source start))))
+           (base (file-name-nondirectory resolved))
+           (splice
+            (and (member base '("eieio-core.el" "cl-seq.el"))
+                 (bound-and-true-p nelisp-bootstrap-bytecode-directory)
+                 (let ((data (emacs-load--read-file-string
+                              (expand-file-name (concat (file-name-sans-extension base)
+                                                        "-splice")
+                                                nelisp-bootstrap-bytecode-directory))))
+                   (and data (car (read-from-string data))))))
+           (source (if (and splice
+                            (equal (secure-hash 'sha256 source) (car splice)))
+                       (concat (substring source 0 (nth 1 splice))
+                               (nth 3 splice)
+                               (substring source (nth 2 splice)))
+                     source))
+           (lexical-binding (emacs-load--source-lexical-binding-p source))
+           (source
+            (emacs-load--rewrite-named-unicode-escapes
+             ;; The cookie above can follow a script header.  The
+             ;; reader starts after that header, as in GNU load.
+             (if (string-prefix-p "#!" source)
+                 (let ((newline (string-search "\n" source)))
+                   (substring source (if newline
+                                         (1+ newline)
+                                       (length source))))
+               source)))
+           (source (if (not emacs-load--propertized-string-reader-native-p)
+                       (emacs-load--rewrite-propertized-string-literals
+                        source)
+                     source))
+           (source (if (not emacs-load--labeled-object-reader-native-p)
+                       (emacs-load--rewrite-labeled-object-references
+                        source)
+                     source))
+           (source (if (not emacs-load--escaped-modifier-char-literal-reader-native-p)
+                       (emacs-load--rewrite-escaped-modifier-char-literals
+                        source)
+                     source))
+           (source (if (not emacs-load--escaped-unicode-source-reader-native-p)
+                       (emacs-load--rewrite-escaped-unicode-character-literals source)
+                     source))
+           (artifact (and (not read-symbol-shorthands)
+                          emacs-load-auto-native-compile
+                          (not (string-prefix-p "cc-" base))
+                          (emacs-load--artifact-load-or-compile
+                           resolved source))))
+      (if artifact
+          t
+        ;; `cc-provide' is a compile-time wrapper around `provide', but
+        ;; NeLisp's fast source evaluator bare-aborts on that form head.
+        ;; Normalize the sole runtime form before handing off the source.
+        (when (and (>= (length resolved) 10)
+                   (string= (substring resolved (- (length resolved) 10))
+                            "cc-defs.el"))
+          (let ((tail-start (max 0 (- (length source) 256))))
+            (setq source
+                  (concat
+                   (substring source 0 tail-start)
+                   (emacs-load--replace-source-literal "(cc-provide 'cc-defs)"
+                                                       "(provide 'cc-defs)"
+                                                       (substring source tail-start))))))
+        ;; Preserve a distinct source key for the CC Mode language
+        ;; constants when the bootstrap evaluator uses one shared key.
+        ;; For cc-defs.el, install c-get-current-file before returning
+        ;; so subsequent calls consult this marker.
+        (when (string-prefix-p "cc-" (file-name-sans-extension base))
+          (let* ((base (file-name-sans-extension base))
+                 (cc-redef
+                  (if (string= base "cc-defs")
                       (concat
-                       (substring source 0 tail-start)
-                       (emacs-load--replace-source-literal "(cc-provide 'cc-defs)"
-                                       "(provide 'cc-defs)"
-                                       (substring source tail-start))))))
-            ;; Per-file replay marker for the CC Mode language-constant
-            ;; machinery.  `(setq load-file-name resolved)' below is invisible
-            ;; to the interpreted elisp inside the native source evaluator, so
-            ;; `c-get-current-file' (cc-defs.el) would otherwise collapse every
-            ;; cc-*.el onto one synthetic key.  The per-file `source' anchor
-            ;; alist that `c-define-lang-constant' relies on then overwrites
-            ;; prior files' bindings, producing spurious cyclic-reference
-            ;; errors.  Splice a marker `setq' at the head of the source (same
-            ;; eval-source-string, hence visible to the following top-level
-            ;; forms -- decisively unlike the outer `setq') plus a restoring
-            ;; `pop' at the tail.  For cc-defs.el itself, also append a
-            ;; `c-get-current-file' redefinition (defun, so the new function
-            ;; cell reaches every caller) that consults the marker.
-            (when (string-prefix-p "cc-" (file-name-sans-extension base))
-              (let* ((base (file-name-sans-extension base))
-                     (cc-redef
-                      (if (string= base "cc-defs")
-                          (concat
-                           "\n(defun c-get-current-file ()"
-                           " (let* ((c-or-l (cc-bytecomp-compiling-or-loading))"
-                           "        (file (cond ((eq c-or-l 'loading) load-file-name)"
-                           "                    ((eq c-or-l 'compiling) byte-compile-dest-file)"
-                           "                    ((null c-or-l) (buffer-file-name)))))"
-                           "   (setq file (or file load-file-name nelisp--cc-replay-file \"cc-lang-replay\"))"
-                           "   (and file (file-name-sans-extension (file-name-nondirectory file)))))")
-                        "")))
-                (setq source
-                      (concat
-                       "(push nelisp--cc-replay-file nelisp--cc-replay-file-stack)"
-                       "(setq nelisp--cc-replay-file "
-                       (prin1-to-string base) ")\n"
-                       source
-                       cc-redef
-                       "\n(setq nelisp--cc-replay-file"
-                       " (pop nelisp--cc-replay-file-stack))"))))
-            (let* ((prior-lfn (and (boundp 'load-file-name) load-file-name))
-                   (loader (nelisp--load-source-loader source)))
-              (setq load-file-name resolved)
-              (unwind-protect
-                  (progn
-                    (funcall loader source)
-                    t)
-                (setq load-file-name prior-lfn))))))))))
+                       "\n(defun c-get-current-file ()"
+                       " (let* ((c-or-l (cc-bytecomp-compiling-or-loading))"
+                       "        (file (cond ((eq c-or-l 'loading) load-file-name)"
+                       "                    ((eq c-or-l 'compiling) byte-compile-dest-file)"
+                       "                    ((null c-or-l) (buffer-file-name)))))"
+                       "   (setq file (or file load-file-name nelisp--cc-replay-file \"cc-lang-replay\"))"
+                       "   (and file (file-name-sans-extension (file-name-nondirectory file)))))")
+                    "")))
+            (setq source
+                  (concat
+                   "(push nelisp--cc-replay-file nelisp--cc-replay-file-stack)"
+                   "(setq nelisp--cc-replay-file "
+                   (prin1-to-string base) ")\n"
+                   source
+                   cc-redef
+                   "\n(setq nelisp--cc-replay-file"
+                   " (pop nelisp--cc-replay-file-stack))"))))
+        ;; Start with this file's history selected so GNU Lisp can push
+        ;; directly onto current-load-list from the first form.
+        (let ((loader (if read-symbol-shorthands
+                          #'emacs-load--eval-source-with-shorthands
+                        (nelisp--load-source-loader source)))
+              (load-file-name resolved)
+              (load-true-file-name resolved)
+              (load-in-progress t)
+              (current-load-list (list resolved))
+              (nelisp--lh-file resolved)
+              (nelisp--lh-parked nil)
+              (nelisp--lh-seg nil))
+          (funcall loader source)
+          ;; Publish only after a successful read/eval loop. Dynamic
+          ;; bindings restore the caller's history on errors and throws.
+          (when (fboundp 'nelisp--lh-record)
+            (nelisp--lh-record resolved (cdr (nreverse current-load-list))))
+          :source))))
 
   (defun emacs-load--candidate-suffixes (file nosuffix must-suffix)
     "Return GNU load suffixes for FILE, NOSUFFIX and MUST-SUFFIX."
     (if nosuffix
         '("")
       (let ((suffixes nil)
-            (qualified (file-name-directory file))
             ;; GNU's value always contains ""; a bound-but-nil value
-            ;; (the standalone runtime) would otherwise yield no suffix.
+            ;; (early bootstrap) would otherwise yield no suffix.
             (representations (or (and (boundp 'load-file-rep-suffixes)
                                       load-file-rep-suffixes)
                                  '(""))))
@@ -4197,10 +4577,11 @@ loader's defalias rewrites or native artifact compilation.  Top-level
           ;; configured load-suffixes do not contain that extension.
           (dolist (representation representations)
             (push (concat suffix representation) suffixes)))
-        (setq qualified (or qualified (string-suffix-p ".el" file)
-                            (string-suffix-p ".elc" file)))
         (setq suffixes (nreverse suffixes))
-        (if (and must-suffix (not qualified))
+        (if (and must-suffix
+                 (not (or (file-name-directory file)
+                          (string-suffix-p ".el" file)
+                          (string-suffix-p ".elc" file))))
             suffixes
           (append suffixes representations)))))
 
@@ -4223,82 +4604,678 @@ necessarily provide `file-newer-than-file-p'."
                  (time-less-p (nth 5 previous-attributes)
                               (nth 5 candidate-attributes)))))))
 
-  (defun emacs-load--find-file (file suffixes path newer)
-    "Find FILE using ordered SUFFIXES in PATH.
-NEWER chooses the newest suffix within the first matching directory;
-equal timestamps preserve suffix order, as GNU openp does."
-    (unless (stringp file)
-      (signal 'wrong-type-argument (list 'stringp file)))
-    (let ((directories (if (file-name-absolute-p file) '(nil)
-                         (or path '(nil))))
-          (plain-name (and (fboundp 'emacs-fns--plain-relative-name-p)
-                           (emacs-fns--plain-relative-name-p file)))
-          found)
-      (while (and directories (not found))
-        (let ((remaining (or suffixes '("")))
-              (prefix (and plain-name
-                           (emacs-fns--canonical-directory (car directories)))))
-          (while (and remaining (or newer (not found)))
-            (let ((candidate
-                   (if prefix
-                       (concat prefix file (car remaining))
-                     (expand-file-name (concat file (car remaining))
-                                       (car directories)))))
-              (when (if (and prefix (fboundp 'nelisp--syscall-stat))
-                        (eq (nelisp--syscall-stat candidate) 'file)
-                      (emacs-load--regular-file-p candidate))
-                (when (or (not found)
-                          (and newer (emacs-load--newer-file-p candidate found)))
-                  (setq found candidate))))
-            (setq remaining (cdr remaining))))
-        (setq directories (cdr directories)))
+  (defvar comp-eln-to-el-h (make-hash-table :test 'equal)
+    "Map native artifact basenames found by `load' to their source files.")
+  (defvar nelisp-load-eln-swap nil
+    "When non-nil, prefer eligible NeLisp native files in `load' and `require'.
+Explicit .eln loads work with either setting.")
+  (defvar emacs-load--eln-cache-path t)
+  (defvar emacs-load--eln-cache-directories nil)
+  (defvar emacs-load--eln-source-name nil
+    "The last native source identity and its relative ELN name.")
+
+  (defun emacs-load--eln-cache-dirs (path)
+    "Cache the native search directories if an ABI directory exists in PATH."
+    (let (directories present)
+      (when (or (null path) (bound-and-true-p comp-native-version-dir))
+        (dolist (root path)
+          (let ((directory (expand-file-name comp-native-version-dir
+                                             (expand-file-name root invocation-directory))))
+            (push directory directories)
+            (unless present (setq present (file-directory-p directory)))))
+        (setq emacs-load--eln-cache-path (mapcar #'copy-sequence path)
+              emacs-load--eln-cache-directories
+              (when present
+                (mapcar (lambda (directory) (vector directory t nil))
+                        (nreverse (cons (expand-file-name "preloaded" (car directories))
+                                        directories))))))))
+
+  (defun emacs-load--invalidate-eln-cache (&optional _file)
+    "Recheck for ABI directories after native compilation may have made one."
+    (setq emacs-load--eln-cache-path t))
+
+  (defun emacs-load--eln-source-identity (source)
+    "Fingerprint SOURCE and its physical name for repeated native lookups."
+    (when (and (eq system-type 'gnu/linux)
+               (fboundp 'nelisp--target-arch-code)
+               (= (nelisp--target-arch-code) 0)
+               (fboundp 'nelisp--syscall-readlink))
+      (let ((fd (nelisp--syscall-path-int 2 source #o2000000)))
+        (when (>= fd 0)
+          (unwind-protect
+              (let ((stat (alloc-bytes 144 8))
+                    (path (nelisp--syscall-readlink (format "/proc/self/fd/%d" fd))))
+                (when (and path (> stat 0) (= 0 (syscall-direct 5 fd stat 0 0 0 0)))
+                  (list path (ptr-read-u64 stat 0) (ptr-read-u64 stat 8)
+                        (ptr-read-u64 stat 104) (ptr-read-u64 stat 112))))
+            (syscall-direct 3 fd 0 0 0 0 0))))))
+
+  (defun emacs-load--eln-name (source)
+    (let ((identity (emacs-load--eln-source-identity source)))
+      (if (and identity (equal identity (car emacs-load--eln-source-name)))
+          (cdr emacs-load--eln-source-name)
+        (let ((name (comp-el-to-eln-rel-filename source)))
+          (when (and identity (equal identity (emacs-load--eln-source-identity source)))
+            (setq emacs-load--eln-source-name (cons identity name)))
+          name))))
+
+  (defun emacs-load--eln-directory-stamp (directory)
+    "Identify a cache DIRECTORY and detect changes to its entries."
+    (if (and (eq system-type 'gnu/linux) (fboundp 'nelisp--syscall-stat-buf)
+             (= (nelisp--target-arch-code) 0))
+        (let ((stat (nelisp--syscall-stat-buf directory)))
+          (when (and (> stat 0) (= (logand (ptr-read-u32 stat 24) #o170000) #o40000))
+            (list (ptr-read-u64 stat 0) (ptr-read-u64 stat 8)
+                  (ptr-read-u64 stat 104) (ptr-read-u64 stat 112))))
+      (when (file-directory-p directory)
+        (nthcdr 5 (file-attributes (file-truename directory) 'integer)))))
+
+  (defun emacs-load--eln-stems (entry)
+    "Return native filename stems in directory ENTRY, indexed by change time."
+    (let* ((directory (aref entry 0))
+           (stamp (emacs-load--eln-directory-stamp directory)))
+      (unless (equal stamp (aref entry 1))
+        (let (stems)
+          (when stamp
+            (setq stems
+                  (condition-case nil
+                      (let (index)
+                        (dolist (name (directory-files directory nil "\\.eln\\'" t))
+                          ;; Remove two eight-digit hashes, their separators and .eln.
+                          (when (>= (length name) 22)
+                            (unless index (setq index (make-hash-table :test 'equal)))
+                            (puthash (substring name 0 -22) t index)))
+                        index)
+                    ;; A searchable directory may have no read permission.
+                    (file-error t))))
+          (aset entry 1 stamp)
+          (aset entry 2 stems)))
+      (aref entry 2)))
+
+  (defun emacs-load--eln-source (elc dirs)
+    "Return the source for ELC if an artifact in DIRS might match it."
+    (let ((tail dirs) (stem (file-name-nondirectory (substring elc 0 -4)))
+          present matching)
+      (while (and tail (not matching))
+        (let ((stems (emacs-load--eln-stems (pop tail))))
+          (when stems
+            (setq present t matching (or (eq stems t) (gethash stem stems))))))
+      (when present
+        (let* ((plain (substring elc 0 -1))
+               (gzip (concat plain ".gz"))
+               (source (cond ((file-exists-p plain) plain)
+                             ((file-exists-p gzip) gzip))))
+          ;; A source symlink can lead to a different basename.
+          (when (and source (or matching (file-symlink-p source))) source)))))
+
+  (defun emacs-load--find-eln (file elc nosuffix)
+    "Find the native replacement for ELC requested as FILE, if eligible.
+Return the artifact path, its cache name, and its source."
+    (let ((disabled (or (bound-and-true-p load-no-native)
+                        (and (eq (aref file (1- (length file))) ?c)
+                             (string-suffix-p ".elc" file)))))
+      (cond
+       (disabled
+        (unless (boundp 'comp-no-native-file-h)
+          (setq comp-no-native-file-h (make-hash-table :test 'equal)))
+        (puthash elc t comp-no-native-file-h)
+        nil)
+       (t
+        (when (and (boundp 'comp-no-native-file-h)
+                   (> (hash-table-count comp-no-native-file-h) 0))
+          (remhash elc comp-no-native-file-h))
+        (when (and (not nosuffix) (eq (aref elc (1- (length elc))) ?c))
+          (let* ((path (bound-and-true-p native-comp-eln-load-path))
+                 (dirs (if (equal path emacs-load--eln-cache-path)
+                           emacs-load--eln-cache-directories
+                         (emacs-load--eln-cache-dirs path))))
+            (when (and dirs (string-suffix-p ".elc" elc))
+              (condition-case nil
+                  (let ((source (emacs-load--eln-source elc dirs)))
+                    (when source
+                      (let ((name (emacs-load--eln-name source)) elc-probe eln)
+                        (while (and dirs (not eln))
+                          (let* ((candidate (expand-file-name name (aref (pop dirs) 0)))
+                                 (probe (emacs-load--local-file-p candidate nil nil t)))
+                            (when probe
+                              (unless elc-probe
+                                (setq elc-probe (emacs-load--local-file-p elc nil nil t)))
+                              (when (and elc-probe
+                                         (not (emacs-load--prefer-file-p
+                                               elc elc-probe candidate probe)))
+                                (setq eln candidate)))))
+                        (and eln (list eln name source)))))
+                (file-error nil)))))))))
+
+  (defun emacs-load--load-eln (eln elc)
+    "Load ELN under ELC's history key, or under its own key for a direct load."
+    (unless (fboundp 'native-elisp-load) (require 'emacs-cc-comp-2))
+    (let ((history-file (or elc eln)))
+      (when (eq user-init-file t) (setq user-init-file history-file))
+      (let ((load-file-name history-file)
+            (load-true-file-name eln)
+            (inhibit-file-name-operation nil)
+            (load-in-progress t)
+            (current-load-list (list history-file))
+            (nelisp--lh-file history-file)
+            (nelisp--lh-parked nil)
+            (nelisp--lh-seg nil))
+        (when (if elc
+                  (condition-case nil
+                      (native-elisp-load eln)
+                    ((nelisp-eln-registration-error nelisp-eln-metadata-error
+                      native-lisp-file-inconsistent native-lisp-load-failed)
+                     nil))
+                (native-elisp-load eln)
+                t)
+          (nelisp--lh-record history-file (cdr (nreverse current-load-list)))
+          :compiled))))
+
+  (defun emacs-load--try-eln (file elc nosuffix)
+    "Try the native replacement for ELC and run its after-load forms."
+    (let ((candidate (emacs-load--find-eln file elc nosuffix)))
+      (when (and candidate (emacs-load--load-eln (car candidate) elc))
+        (puthash (cadr candidate) (caddr candidate) comp-eln-to-el-h)
+        (when (fboundp 'nelisp--after-load-feature)
+          (do-after-load-evaluation elc))
+        t)))
+
+  (defvar emacs-load--directory-prefixes (make-hash-table :test 'equal)
+    "Canonical directory spellings and remote-prefix flags for load search.
+Every lookup checks the live filesystem.")
+  ;; A source reload can encounter entries created by the previous loader.
+  (clrhash emacs-load--directory-prefixes)
+
+  (defun emacs-load--possible-remote-prefix-p (name)
+    "Return non-nil if an anchored Tramp regexp might match NAME."
+    (when (and (> (length name) 0) (eq (aref name 0) ?/))
+      (let ((slash (nelisp--string-search "/" name 1))
+            (colon (nelisp--string-search ":" name 1)))
+        (or (not slash) (and colon (< colon slash))))))
+
+  (defun emacs-load--directory-prefix (directory)
+    "Return (PREFIX REMOTE-P . ASCII-P) for canonical DIRECTORY.
+Leave spellings that require expansion to the general search."
+    (when (and (stringp directory) (> (length directory) 0)
+               (eq (aref directory 0) ?/)
+               (not (and (> (length directory) 1) (eq (aref directory 1) ?:)))
+               (not (nelisp--string-search "//" directory 0))
+               (not (nelisp--string-search "\0" directory 0))
+               (not (nelisp--file-name-needs-normalization-p directory)))
+      (let* ((key (substring-no-properties directory))
+             (prefix (if (eq (aref key (1- (length key))) ?/)
+                         key
+                       (concat key "/")))
+             (entry (cons prefix (cons (emacs-load--possible-remote-prefix-p directory)
+                                       (nelisp--file-name-ascii-p prefix)))))
+        (when (>= (hash-table-count emacs-load--directory-prefixes) 8192)
+          (clrhash emacs-load--directory-prefixes))
+        (puthash key entry emacs-load--directory-prefixes)
+        entry)))
+
+  (defvar emacs-load--handler-regexp-classes (make-hash-table :test 'equal)
+    "Classification of filename handler regexps by their spelling.")
+
+  (defun emacs-load--slash-free-regexp-p (regexp start end)
+    "Prove that the REGEXP fragment from START to END cannot consume slash.
+Accept the context-free subset used in standard filename handlers.
+Reject top-level alternatives, which could bypass an adjacent anchor."
+    (let ((depth 0) (valid t))
+      (while (and valid (< start end))
+        (let ((char (aref regexp start)))
+          (setq start (1+ start))
+          (cond
+           ((eq char ?\[)
+            (let ((begin (1- start))
+                  (close nil))
+              (when (and (< start end) (eq (aref regexp start) ?^))
+                (setq start (1+ start)))
+              (when (and (< start end) (eq (aref regexp start) ?\]))
+                (setq start (1+ start)))
+              (while (and valid (not close) (< start end))
+                (cond
+                 ((eq (aref regexp start) ?\\)
+                  (setq valid nil))
+                 ((eq (aref regexp start) ?\])
+                  (setq close (1+ start)))
+                 ((and (< (1+ start) end) (eq (aref regexp start) ?\[))
+                  (cond
+                   ((eq (aref regexp (1+ start)) ?:)
+                    (let ((stop (string-search ":]" regexp (+ start 2))))
+                      (if (and stop (< (1+ stop) end)
+                               (member (substring regexp (+ start 2) stop)
+                                       '("alnum" "blank" "digit")))
+                          (setq start (1+ stop))
+                        (setq valid nil))))
+                   ((memq (aref regexp (1+ start)) '(?. ?=))
+                    (setq valid nil)))))
+                (setq start (1+ start)))
+              (setq valid (and valid close
+                               (not (string-match-p
+                                     (substring regexp begin close) "/"))))))
+           ((eq char ?\\)
+            (if (>= start end)
+                (setq valid nil)
+              (let ((escape (aref regexp start)))
+                (setq start (1+ start))
+                (cond
+                 ((eq escape ?\() (setq depth (1+ depth)))
+                 ((eq escape ?\)) (setq depth (1- depth) valid (>= depth 0)))
+                 ((eq escape ?|) (setq valid (> depth 0)))
+                 ((not (memq escape '(?\[ ?\] ?. ?$ ?^ ?{ ?})))
+                  (setq valid nil))))))
+           ((memq char '(?/ ?. ?^ ?$)) (setq valid nil)))))
+      (and valid (= depth 0))))
+
+  (defun emacs-load--classify-handler-regexp (regexp)
+    "Classify REGEXP by a necessary prefix or suffix condition."
+    (or (gethash regexp emacs-load--handler-regexp-classes)
+        (let* ((length (length regexp))
+               (case-fold-search nil)
+               (search-spaces-regexp nil)
+               (remote-start "\\(?:\\`/\\)")
+               (remote-end "\\(?::\\)\\([^\n\r]*\\'\\)")
+               (class
+                (condition-case nil
+                    (cond
+                     ((equal regexp "\\`/:") 'quoted)
+                     ((equal regexp "\\`/[^/:]+:[^/:]*:") 'remote)
+                     ;; Tramp's default syntax needs a colon before the
+                     ;; second slash.  Completion cannot consume it at all.
+                     ((and (string-prefix-p (concat remote-start "\\(") regexp)
+                           (or (and (string-suffix-p remote-end regexp)
+                                    (emacs-load--slash-free-regexp-p
+                                     regexp (length remote-start)
+                                     (- length (length remote-end))))
+                               (and (string-suffix-p "\\'" regexp)
+                                    (emacs-load--slash-free-regexp-p
+                                     regexp (length remote-start) (- length 2)))))
+                      (string-match-p regexp "") ; reject malformed regexps
+                      'remote)
+                     ((and (string-suffix-p "\\'" regexp)
+                           (emacs-load--slash-free-regexp-p regexp 0 (- length 2)))
+                      (string-match-p regexp "")
+                      'suffix)
+                     (t 'general))
+                  (invalid-regexp 'general))))
+          (when (>= (hash-table-count emacs-load--handler-regexp-classes) 64)
+            (clrhash emacs-load--handler-regexp-classes))
+          (puthash (copy-sequence regexp) class emacs-load--handler-regexp-classes)
+          class)))
+
+  (defun emacs-load--lookup-handlers-p (file names mode)
+    "Return constraints for fast lookup of FILE and its suffixed NAMES.
+Return t for full dispatch, or a vector of remote-prefix, directory-suffix
+and candidate-suffix checks.  Read operations and inhibition live."
+    (let ((tail file-name-handler-alist)
+          (case-fold-search nil) (search-spaces-regexp nil)
+          remote directory-regexps candidate-names general)
+      (while (and (consp tail) (not general))
+        (let ((entry (car tail)))
+          (when (and (consp entry) (stringp (car entry)))
+            (let* ((regexp (car entry))
+                   (handler (cdr entry))
+                   (class (emacs-load--classify-handler-regexp regexp))
+                   (ops (and (symbolp handler) (get handler 'operations)))
+                   (expand (and (or (null ops) (memq 'expand-file-name ops))
+                                (not (and (eq inhibit-file-name-operation 'expand-file-name)
+                                          (memq handler inhibit-file-name-handlers)))))
+                   (exists (and (not mode)
+                                (or (null ops) (memq 'file-exists-p ops))
+                                (not (and (eq inhibit-file-name-operation 'file-exists-p)
+                                          (memq handler inhibit-file-name-handlers))))))
+              (cond
+               ((eq class 'general) (setq general t))
+               ((eq class 'remote) (setq remote (or remote expand exists)))
+               ((eq class 'suffix)
+                ;; Slash-free suffixes see the same end of FILE or NAME
+                ;; before and after a slash-terminated directory is added.
+                (when expand
+                  (if (string-match-p regexp file)
+                      (setq general t)
+                    (push regexp directory-regexps)))
+                (when exists
+                  (dolist (name names)
+                    (when (string-match-p regexp name)
+                      (push name candidate-names)))))))))
+        (setq tail (cdr tail)))
+      (if general t (vector remote directory-regexps candidate-names))))
+
+  (defun emacs-load--directory-handler-p (directory regexps)
+    "Return non-nil if one of REGEXPS matches DIRECTORY for expansion."
+    (let ((case-fold-search nil) (search-spaces-regexp nil))
+      (while (and regexps (not (string-match-p (car regexps) directory)))
+        (setq regexps (cdr regexps)))
+      regexps))
+
+  (defun emacs-load--ascii-candidate-tails (names)
+    "Return NUL-terminated candidate tails, or nil for encoded file names."
+    (let (tails)
+      (while (and names (nelisp--file-name-ascii-p (car names)))
+        (push (concat (car names) "\0") tails)
+        (setq names (cdr names)))
+      (unless names (nreverse tails))))
+
+  (defun emacs-load--scan-local (prefix names tails scratch newer mode)
+    "Probe one directory, reusing SCRATCH for the path and descriptor stat."
+    (let ((tail-address (+ scratch (ptr-write-bytes scratch prefix)))
+          (stat (+ scratch 4096))
+          found found-mtime)
+      (while (and tails (or (and newer (not mode)) (not found)))
+        (ptr-write-bytes tail-address (car tails))
+        (if mode
+            (let ((access (syscall-direct 439 -100 scratch mode 512 0 0)))
+              ;; faccessat2 with AT_EACCESS, or access on older kernels.
+              (when (= access -38)
+                (setq access (syscall-direct 21 scratch mode 0 0 0 0)))
+              (when (= access 0)
+                (let ((candidate (concat prefix (car names))))
+                  (when (emacs-load--local-file-p candidate mode access)
+                    (setq found candidate)))))
+          (let ((fd (syscall-direct 257 -100 scratch #o2000000 0 0 0)))
+            ;; openat(AT_FDCWD, ..., O_RDONLY | O_CLOEXEC).
+            (while (= fd -4) ; EINTR
+              (setq fd (syscall-direct 257 -100 scratch #o2000000 0 0 0)))
+            (when (>= fd 0)
+              (let ((probe (emacs-load--open-fd-probe fd stat newer)))
+                (when probe
+                  (let ((candidate (concat prefix (car names))))
+                    (when (emacs-load--prefer-file-p candidate probe found found-mtime)
+                      (setq found candidate found-mtime probe))))))))
+        (setq names (cdr names)
+              tails (cdr tails)))
       found))
 
-  (defun emacs-load--resolve-file (file nosuffix must-suffix)
+  (defun emacs-load--find-local (file local-name suffixes directories newer mode)
+    "Search DIRECTORIES for LOCAL-NAME and SUFFIXES with access MODE.
+Use the original FILE for handler discovery and general expansion."
+    (let* ((names (mapcar (lambda (suffix) (concat local-name suffix)) suffixes))
+           (prefixes emacs-load--directory-prefixes)
+           (checks (emacs-load--lookup-handlers-p file names mode))
+           ;; Linux x86-64: 4096 bytes for the path and 144 for fstat.
+           ;; Fall back to the encoded syscall path for other targets or
+           ;; non-ASCII names, and to full dispatch for handler candidates.
+           (tails (and (not (eq checks t))
+                       (fboundp 'ptr-write-bytes)
+                       (fboundp 'nelisp--target-arch-code)
+                       (= (nelisp--target-arch-code) 0)
+                       (emacs-load--ascii-candidate-tails names)))
+           (max-tail (and tails (apply #'max (mapcar #'length tails))))
+           (scratch (and tails (alloc-bytes (+ 4096 144) 8)))
+           found)
+      (while (and (consp directories) (not found))
+        (if (eq checks t)
+            (setq found (emacs-load--search-file file suffixes directories newer mode)
+                  directories nil)
+          (let* ((directory (car directories))
+                 (entry (or (gethash directory prefixes)
+                            (emacs-load--directory-prefix directory)))
+                 (prefix (car entry)))
+            (cond
+             ((or (not prefix)
+                  (and (aref checks 0) (cadr entry))
+                  (and (aref checks 1)
+                       (emacs-load--directory-handler-p directory (aref checks 1))))
+              (setq found (emacs-load--search-file
+                           file suffixes (list directory) newer mode))
+              (unless found
+                (setq checks (emacs-load--lookup-handlers-p file names mode))))
+             ((aref checks 2)
+              (setq found (emacs-load--search-candidates prefix names newer mode nil))
+              (unless found
+                (setq checks (emacs-load--lookup-handlers-p file names mode))))
+             ((and scratch (> scratch 0) (cddr entry)
+                   (<= (+ (length prefix) max-tail) 4096))
+              (setq found (emacs-load--scan-local prefix names tails scratch newer mode)))
+             (t
+              (setq found (emacs-load--search-candidates prefix names newer mode nil))))
+            (setq directories (cdr directories)))))
+      found))
+
+  (defun emacs-load--prefer-file-p (candidate probe previous previous-probe)
+    (or (not previous)
+        (if (and (consp probe) (consp previous-probe))
+            (or (> (car probe) (car previous-probe))
+                (and (= (car probe) (car previous-probe))
+                     (> (cdr probe) (cdr previous-probe))))
+          (emacs-load--newer-file-p candidate previous))))
+
+  (defun emacs-load--local-file-p (file access-mode &optional access-result mtime)
+    "Test local FILE, optionally using an ACCESS-RESULT already obtained.
+ACCESS-MODE, when non-nil, is the caller's explicit access mask.
+With MTIME, return the observed modification timespec when available."
+    (cond
+     (access-mode
+      (and (if (fboundp 'nelisp--syscall-path-int)
+               (= 0 (or access-result
+                        (nelisp--syscall-path-int 21 file access-mode)))
+             (and (file-exists-p file)
+                  (or (= 0 (logand access-mode 1)) (file-executable-p file))
+                  (or (= 0 (logand access-mode 2)) (file-writable-p file))
+                  (or (= 0 (logand access-mode 4)) (file-readable-p file))))
+           (if (fboundp 'nelisp--syscall-stat)
+               (eq (nelisp--syscall-stat file) 'file)
+             (not (file-directory-p file)))))
+     ((and (eq system-type 'gnu/linux)
+           (fboundp 'nelisp--target-arch-code)
+           (= (nelisp--target-arch-code) 0)
+           (fboundp 'nelisp--syscall-path-int))
+      (let ((fd (nelisp--syscall-path-int 2 file #o2000000))) ; O_RDONLY | O_CLOEXEC
+        (when (>= fd 0)
+          (emacs-load--open-fd-probe fd (alloc-bytes 144 8) mtime))))
+     (t (and (file-readable-p file) (not (file-directory-p file))))))
+
+  (defun emacs-load--open-fd-probe (fd stat mtime)
+    "Close FD and return whether it names a non-directory, or its mtime."
+    (unwind-protect
+        (and (> stat 0)
+             (= 0 (syscall-direct 5 fd stat 0 0 0 0)) ; fstat
+             (/= (logand (ptr-read-u32 stat 24) #o170000) #o40000)
+             (if mtime
+                 (cons (ptr-read-u64 stat 88) (ptr-read-u64 stat 96))
+               t))
+      (syscall-direct 3 fd 0 0 0 0 0))) ; close
+
+  (defun emacs-load--absolute-local-p (file directory mode)
+    "Check if absolute FILE can bypass expansion and handler dispatch.
+DIRECTORY is the expansion base, or nil for a literal search."
+    (and (not (or (string-prefix-p "/:" file) (string-suffix-p "/" file)
+                  (nelisp--string-search "//" file 0)
+                  (nelisp--string-search "\0" file 0)
+                  (nelisp--file-name-needs-normalization-p file)))
+         (or (null directory)
+             (and (stringp directory) (> (length directory) 0)
+                  (eq (aref directory 0) ?/)
+                  (not (string-prefix-p "/:" directory))
+                  (not (nelisp--string-search "\0" directory 0))
+                  (eq (multibyte-string-p directory) (multibyte-string-p file))))
+         (let ((checks (emacs-load--lookup-handlers-p file (list file) mode)))
+           (and (not (eq checks t))
+                (not (aref checks 2))
+                (not (and (aref checks 0)
+                          (or (emacs-load--possible-remote-prefix-p file)
+                              (and directory
+                                   (emacs-load--possible-remote-prefix-p directory)))))
+                (not (and directory
+                          (emacs-load--directory-handler-p directory (aref checks 1))))))))
+
+  (defvar emacs-load--lookup-magic nil
+    "Result slot for a lookup that needs to distinguish handler hits.")
+
+  (defun emacs-load--find-file (file suffixes path newer &optional predicate magic)
+    "Find FILE using ordered SUFFIXES in PATH, as GNU openp does.
+NEWER selects by mtime within the first matching directory.  PREDICATE
+can be an access mask or a function that may return `dir-ok'.
+If MAGIC is a vector, mark its first slot for a handler hit."
+    (unless (stringp file)
+      (signal 'wrong-type-argument (list 'stringp file)))
+    (let ((tail suffixes))
+      (while (consp tail)
+        (unless (stringp (car tail))
+          (signal 'wrong-type-argument (list 'stringp (car tail))))
+        (setq tail (cdr tail))))
+    (let* ((absolute (and (file-name-absolute-p file)
+                          (not (string-prefix-p "~" file))
+                          (if path t 'literal)))
+           (directories (or path '(nil)))
+           (mask (and (integerp predicate) (>= predicate 0) predicate))
+           (filter (and predicate (not (eq predicate t)) (not mask) predicate))
+           ;; A leading ./ has the same local candidates as its tail.
+           ;; A handler can still inspect FILE's original spelling.
+           (local-name (if (string-prefix-p "./" file) (substring file 2) file))
+           (suffixes (or suffixes '("")))
+           (emacs-load--lookup-magic magic))
+      (cond
+       ((> (or mask 0) 7) nil)
+       ;; With no suffix to append, a canonical absolute name can go
+       ;; directly to the filesystem if neither it nor its base is handled.
+       ((and absolute (consp directories) (not filter)
+             (eq system-type 'gnu/linux)
+             (fboundp 'nelisp--string-search)
+             (fboundp 'nelisp--file-name-needs-normalization-p)
+             (equal suffixes '(""))
+             (emacs-load--absolute-local-p
+              file
+              (unless (eq absolute 'literal)
+                (let ((directory (car directories)))
+                  (if (and (stringp directory) (not (equal directory "")))
+                      directory default-directory)))
+              mask))
+        (and (emacs-load--local-file-p file mask)
+             (substring-no-properties file)))
+       ((and (not filter)
+             (eq system-type 'gnu/linux)
+             (fboundp 'nelisp--syscall-path-int)
+             (fboundp 'nelisp--string-search)
+             (listp suffixes)
+             (fboundp 'emacs-fns--plain-relative-name-p)
+             (not (nelisp--string-search "\0" file 0))
+             (emacs-fns--plain-relative-name-p local-name))
+        (emacs-load--find-local file local-name suffixes directories newer mask))
+       (t (emacs-load--search-file
+           file suffixes directories newer mask filter absolute)))))
+
+  (defun emacs-load--search-file
+      (file suffixes directories newer mode &optional filter absolute)
+    "Search DIRECTORIES with full expansion and predicate handling."
+    (let (found)
+      (while (and (consp directories) (not found))
+        (let* ((directory (car directories))
+               (base (cond
+                      ((eq absolute 'literal) file)
+                      ((or (null directory) (stringp directory))
+                       (nelisp--expand-file-name-internal file directory))
+                      ((file-name-absolute-p file)
+                       (nelisp--expand-file-name-internal file nil)))))
+          (when (and base (> (length base) 2) (string-prefix-p "/:" base))
+            (setq base (substring base 2)))
+          (when base
+            (setq found (emacs-load--search-candidates base suffixes newer mode filter))))
+        (setq directories (and (not absolute) (cdr directories))))
+      found))
+
+  (defun emacs-load--search-candidates
+      (base remaining newer mode filter &optional found found-mtime)
+    "Check each suffix in REMAINING appended to the already expanded BASE."
+    (while (and (consp remaining) (or newer (not found)))
+      (let* ((candidate (concat base (car remaining)))
+             (handler (find-file-name-handler candidate 'file-exists-p)))
+        (cond
+         (filter
+          (let ((answer (funcall filter candidate)))
+            (when (and answer
+                       (or (eq answer 'dir-ok)
+                           (not
+                            (let ((dir-handler
+                                   (find-file-name-handler candidate 'file-directory-p)))
+                              (if dir-handler
+                                  (funcall dir-handler 'file-directory-p candidate)
+                                (file-directory-p candidate))))))
+              (setq found candidate remaining nil))))
+         ((and handler (not mode))
+          ;; GNU's file-readable-p expands the candidate before selecting
+          ;; its handler.  openp still returns the original candidate.
+          (let* ((expanded (nelisp--expand-file-name-internal candidate nil))
+                 (read-handler (find-file-name-handler expanded 'file-readable-p)))
+            (when (if read-handler
+                      (funcall read-handler 'file-readable-p expanded)
+                    (file-readable-p expanded))
+              ;; GNU returns a handler result immediately even with NEWER.
+              (when emacs-load--lookup-magic
+                (aset emacs-load--lookup-magic 0 t))
+              (setq found candidate remaining nil))))
+         (t
+          (let ((probe (emacs-load--local-file-p candidate mode nil newer)))
+            (when (and probe
+                       (emacs-load--prefer-file-p candidate probe found found-mtime))
+              (setq found candidate found-mtime probe))))))
+      (setq remaining (cdr remaining)))
+    found)
+
+  (defun emacs-load--resolve-file (file nosuffix must-suffix magic)
     "Resolve FILE using GNU load suffix and search-path semantics."
     (unless (string= file "")
-      (emacs-load--find-file
-       file (emacs-load--candidate-suffixes file nosuffix must-suffix)
-       (and (boundp 'load-path) load-path) load-prefer-newer)))
+      (let* ((suffixes (emacs-load--candidate-suffixes file nosuffix must-suffix))
+             (path (and (boundp 'load-path) load-path)))
+        (when (and (boundp 'load-path-filter-function)
+                   (functionp load-path-filter-function))
+          (setq path (funcall load-path-filter-function path file
+                              (unless nosuffix suffixes))))
+        (emacs-load--find-file file suffixes path load-prefer-newer nil magic))))
 
-  (defun emacs-load--locate-library
-      (library &optional nosuffix path interactive-call)
-    "Locate LIBRARY with GNU `locate-library' suffix and PATH semantics.
-Like GNU subr.el, this preserves suffix order even if `load-prefer-newer'
-is non-nil; that option controls `load' and `require'."
-    (let ((file (emacs-load--find-file
-                 library (if nosuffix
-                             (or (and (boundp 'load-file-rep-suffixes)
-                                      load-file-rep-suffixes)
-                                 '(""))
-                           (emacs-load--candidate-suffixes library nil nil))
-                 (or path (and (boundp 'load-path) load-path)) nil)))
-      (when interactive-call
-        (if file (message "Library is file %s" file)
-          (message "No library %s in search path" library)))
-      file))
+  (defun locate-file-internal (filename path &optional suffixes predicate)
+    "Search PATH for FILENAME with ordered SUFFIXES and optional PREDICATE."
+    (emacs-load--find-file filename suffixes path nil predicate))
 
-  (defalias 'locate-library #'emacs-load--locate-library)
+  (defun locate-file (filename path &optional suffixes predicate)
+    "Search PATH for a readable FILENAME with optional SUFFIXES.
+A function PREDICATE replaces the readability check and may return
+`dir-ok' to accept a directory.  An integer is an access mask; the
+symbols `exists', `executable', `writable' and `readable' also specify
+access modes."
+    (when (and predicate (symbolp predicate) (not (functionp predicate)))
+      (setq predicate (list predicate)))
+    (when (and (consp predicate) (not (functionp predicate)))
+      (setq predicate (logior (if (memq 'executable predicate) 1 0)
+                              (if (memq 'writable predicate) 2 0)
+                              (if (memq 'readable predicate) 4 0))))
+    (locate-file-internal filename path suffixes predicate))
 
-  (defun load (file &optional noerror _nomessage nosuffix must-suffix)
+  (defun load (file &optional noerror nomessage nosuffix must-suffix)
     "Resolve FILE through `load-path' and execute it."
     (unless (stringp file)
       (signal 'wrong-type-argument (list 'stringp file)))
-    (let* ((absolute-p
-            (and (stringp file)
-                 (> (length file) 0)
-                 (or (and (fboundp 'file-name-absolute-p)
-                          (file-name-absolute-p file))
-                     (= (aref file 0) ?/))))
-           (resolved (emacs-load--resolve-file file nosuffix must-suffix)))
-      (cond
-       (resolved
-        (nelisp--load-resolved-file resolved noerror))
-       (absolute-p
-        (nelisp--load-resolved-file (expand-file-name file) noerror))
-       (noerror nil)
-       (t
-        (signal 'file-error (list "Cannot open load file" file))))))
+    (let ((handler (find-file-name-handler file 'load)))
+      (if handler
+          (funcall handler 'load file noerror nomessage nosuffix must-suffix)
+        (let* ((file (if noerror
+                         (condition-case nil (substitute-in-file-name file)
+                           (error nil))
+                       (substitute-in-file-name file)))
+               (magic (vector nil))
+               (resolved (and file
+                              (or (emacs-load--resolve-file file nosuffix must-suffix magic)
+                                  (and (string-suffix-p ".eln" file)
+                                       (or (and must-suffix (not nosuffix)
+                                                (emacs-load--resolve-file file t nil magic))
+                                           (and (not (file-name-absolute-p file))
+                                                (bound-and-true-p comp-native-version-dir)
+                                                (locate-eln-file file))))))))
+          (cond
+           (resolved
+            (let* ((magic (aref magic 0))
+                   (handler (and magic
+                                 (find-file-name-handler resolved
+                                                         (if (equal file resolved) 'load t)))))
+              (if handler
+                  (funcall handler 'load resolved noerror nomessage t)
+                (or (and nelisp-load-eln-swap (not magic)
+                         (emacs-load--try-eln file resolved nosuffix))
+                    (nelisp--load-resolved-file resolved noerror file)))))
+           (noerror nil)
+           (t (signal 'file-missing
+                      (list "Cannot open load file"
+                            "No such file or directory" file))))))))
 
 (defun load-file (file)
   "Execute exactly FILE after absolute-name expansion.
@@ -4316,8 +5293,22 @@ Unlike `load', this never searches `load-path' or adds a suffix."
 ;; GNU loaddefs installs this macro autoload before packages such as
 ;; treesit.el use it.  Keep the implementation lazy and require the genuine
 ;; vendored shortdoc library when expansion is first requested.
+;; Byte-compiled expansions of the macro access this registry directly.
+(defvar shortdoc--groups nil
+  "Short documentation groups registered by loaded libraries.")
+
 (unless (fboundp 'define-short-documentation-group)
   (autoload 'define-short-documentation-group "shortdoc" nil nil 'macro))
+
+(when (fboundp 'nelisp--native-subr-create)
+  (autoload 'nelisp-emacs-lisp-native-compile-and-load "nelisp-comp")
+  (with-eval-after-load 'elisp-mode
+    (defalias 'emacs-lisp-native-compile-and-load
+      (byte-compile
+       (lambda ()
+         "Compile the current buffer's file and load its native artifact."
+         (interactive nil emacs-lisp-mode)
+         (nelisp-emacs-lisp-native-compile-and-load))))))
 
 (provide 'emacs-load)
 

@@ -136,6 +136,53 @@
 Status 0 writes the result and clears the exit triple; 1 captures an exit;
 2 refuses the request. Post-execution failure must never cause a retry.")
 
+(defun nelisp-native-call-word-v3-preparation-source ()
+  "Return opt-in WORD provider source for the still-active WORD encoding.
+The caller supplies rooted WORD cells for the function, arguments, result,
+and three exit fields.  The provider uses checked legacy scratch cells only
+at the shared bytecode gateway.  This source does not publish an entry."
+  (copy-tree
+   '(seq
+    (defun nl_native_call_word_v3_gateway (env function arguments argc result exit)
+      (let* ((first (wf_bytecode_call_root_frame env argc))
+             (i 0))
+        (if (= first 0) 2
+          (let* ((out (+ first (* (+ argc 2) 32))))
+            (seq
+             (nl_sexp_clone_into (ptr-read-u64 function 0) first)
+             (while (< i argc)
+               (seq
+                (nl_sexp_clone_into (ptr-read-u64 arguments (* i 8))
+                                    (+ first (* (+ i 1) 32)))
+                (setq i (+ i 1))))
+             (let* ((status (wf_bytecode_call_gateway env first first 1 argc out)))
+               (cond
+                ((= status 0)
+                 (seq (nl_val_clone_into out result)
+                      (ptr-write-u64 exit 0 3)
+                      (ptr-write-u64 exit 8 3)
+                      (ptr-write-u64 exit 16 3) 0))
+                ((= status 1)
+                 (let* ((base (heap-read-u64 (data-addr nl_arena_base) 0))
+                        (kind (heap-read-u64 base 16)))
+                   (if (or (= kind 1) (= kind 2))
+                       (seq
+                        (nl_val_clone_into (+ base 24) (+ exit 8))
+                        (nl_val_clone_into (+ base 56) (+ exit 16))
+                        (ptr-write-u64 exit 0 (+ (* kind 4) 1))
+                        (ptr-write-u64 base 16 0) 1)
+                     2)))
+                (t 2))))))))
+    (defun nl_native_call_word_v3 (env function arguments argc result exit)
+      (if (or (< argc 0) (> argc 5)
+              (= function 0) (= result 0) (= exit 0)
+              (and (> argc 0) (= arguments 0)))
+          2
+        (let* ((mark (nl_root_mark env))
+               (status (nl_native_call_word_v3_gateway
+                        env function arguments argc result exit)))
+          (seq (nl_root_release env mark) status)))))))
+
 ;; Keep canonical data and original owners inaccessible to public rebinding.
 (let ((canonical nil) (owners nil) (owner-checker nil)
       (lookup (symbol-function 'symbol-function)) (same (symbol-function 'eq))

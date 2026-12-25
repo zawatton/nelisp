@@ -58,30 +58,33 @@
     (defalias 'display-line-numbers-mode #'emacs-redisplay-display-line-numbers-mode)
     (put 'display-line-numbers-mode 'emacs-stub-bulk nil)))
 
-;;;; --- current-handle slot -------------------------------------------
-
-(defvar emacs-redisplay--current-handle nil
-  "Active redisplay handle for unprefixed trigger functions.
-Set via `emacs-redisplay-set-current-handle'; nil means no
-trigger fires (= early bootstrap or after shutdown).")
-
-(defun emacs-redisplay-set-current-handle (handle)
-  "Bind the substrate's current redisplay handle to HANDLE.
-
-HANDLE must satisfy `emacs-redisplay-handlep' or be nil.  Returns
-HANDLE.  After this call, the unprefixed trigger functions
-(`force-mode-line-update' etc.) will operate on HANDLE."
-  (cond
-   ((null handle)
-    (setq emacs-redisplay--current-handle nil))
-   ((emacs-redisplay-handlep handle)
-    (setq emacs-redisplay--current-handle handle))
-   (t (signal 'emacs-redisplay-bad-handle (list handle))))
-  handle)
-
-(defun emacs-redisplay-current-handle ()
-  "Return the currently-bound redisplay handle, or nil."
-  emacs-redisplay--current-handle)
+(defun emacs-redisplay-mark-current-buffer-windows-dirty ()
+  "Invalidate cached matrices for windows showing the current buffer.
+Return nil, like GNU's `set-buffer-redisplay'.  Do not select windows or
+run redisplay; the next ordinary paint rebuilds each affected matrix."
+  (let* ((handle (or (emacs-redisplay-current-handle)
+                     ;; The XCB frontend owns a distinct live handle from
+                     ;; the standalone TUI current-handle slot.
+                     (and (boundp 'nelisp-gui-frontend--redisplay)
+                          nelisp-gui-frontend--redisplay)))
+         (buffer (cond
+                  ((and (fboundp 'nelisp-ec-current-buffer)
+                        (nelisp-ec-current-buffer)))
+                  ((fboundp 'current-buffer) (current-buffer)))))
+    (when (and handle buffer
+               (fboundp 'emacs-redisplay-handlep)
+               (emacs-redisplay-handlep handle)
+               (fboundp 'emacs-redisplay-handle-alive-p)
+               (emacs-redisplay-handle-alive-p handle)
+               (fboundp 'emacs-window-window-list)
+               (fboundp 'emacs-window-buffer)
+               (fboundp 'emacs-window-p)
+               (fboundp 'emacs-redisplay-mark-window-dirty))
+      (dolist (window (emacs-window-window-list))
+        (when (and (emacs-window-p window)
+                   (eq buffer (emacs-window-buffer window)))
+          (emacs-redisplay-mark-window-dirty handle window))))
+    nil))
 
 ;;;; --- trigger handlers ----------------------------------------------
 
@@ -206,13 +209,15 @@ standalone detection alone must not authorize replacing its public API."
   (put 'force-mode-line-update 'emacs-stub-bulk nil))
 
 (when (emacs-redisplay-builtins--install-function-p 'redraw-display)
-  (defun redraw-display (&rest args)
+  (defun redraw-display ()
     "Clear and redisplay all visible frames."
-    ;; Validate here so the condition names the public primitive.
-    (when args
-      (signal 'wrong-number-of-arguments
-              (list 'redraw-display (length args))))
-    (emacs-redisplay-redraw-display)
+    (interactive)
+    ;; Drop the cached matrices directly.  The redisplay files define
+    ;; `emacs-redisplay-redraw-display' with a required HANDLE, and the GUI
+    ;; loads one of them after this file.
+    (let ((handle (emacs-redisplay-current-handle)))
+      (when handle
+        (emacs-redisplay-mark-frame-dirty handle)))
     nil)
   (put 'redraw-display 'emacs-stub-bulk nil))
 

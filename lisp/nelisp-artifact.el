@@ -12,6 +12,8 @@
 
 ;;; Code:
 
+(declare-function nelisp-native-load-codegen-settings "nelisp-native-load" ())
+
 (require 'nelisp-load)
 ;; Doc 142 §6.1: eligible top-level `defun' bodies are precompiled to
 ;; NeLisp bytecode closures (`nelisp-bcl', from `nelisp-bytecode') and
@@ -1963,6 +1965,8 @@ by hand.  Recorded here and reported in the manifest instead.")
           ;; Doc 229 S4.2: the quoted constants, printed, read once at load.
           :constants (plist-get unit :constants)
           :compile-report compile-report
+          :codegen-settings (progn (require 'nelisp-native-load)
+                                   (nelisp-native-load-codegen-settings))
           :defuns (mapcar #'nelisp-artifact--native-defun-entry
                           (plist-get unit :defuns)))))
 
@@ -2111,7 +2115,9 @@ module."
                   (let ((probe (nelisp-artifact--make-temp-path "neln-probe" "o")))
                     (condition-case err
                         (progn
-                          (nelisp-aot-compile-to-object d probe :arch arch :format 'elf)
+                          ;; Probe with the same ABI used to link the native section.
+                          (let ((nelisp-aot-compiler--runtime-entry-params t))
+                            (nelisp-aot-compile-to-object d probe :arch arch :format 'elf))
                           (push d eligible)
                           (push (symbol-name (nth 1 d)) symbols)
                           (push (list :name (symbol-name (nth 1 d))
@@ -3390,6 +3396,27 @@ unknown spans are represented by nil."
    :error (nelisp-artifact--reload-error-string condition)
    :reason reason))
 
+(defun nelisp-artifact--reload-lexical-p (source)
+  "Return the binding mode `load' would use for SOURCE.
+That is the `lexical-binding' cookie on its first line, or the global default."
+  (let ((line (substring source 0 (string-match "\n\\|\\'" source))))
+    (if (string-match "-\\*-.*lexical-binding:[ \t]*\\([^ \t;]+\\).*-\\*-" line)
+        (not (equal (match-string 1 line) "nil"))
+      (and (if (fboundp 'default-toplevel-value)
+               (default-toplevel-value 'lexical-binding)
+             (default-value 'lexical-binding))
+           t))))
+
+(defun nelisp-artifact--reload-publish (item form lexical)
+  "Replay module ITEM, then define FORM in the running NeLisp session.
+The replay installs ITEM for the hosted evaluator, which keeps variables of its
+own.  In a standalone session a call through that evaluator would neither see
+the session's special variables nor change them, so the session's function cell
+must hold the ordinary definition of FORM, evaluated with LEXICAL binding."
+  (nelisp-artifact--replay-module-item item)
+  (when (fboundp 'nelisp--native-env)
+    (eval form lexical)))
+
 ;;;###autoload
 (defun nelisp-artifact-reload-source-file (source-path &optional build-id)
   "Strictly rebuild and publish top-level `defun' forms from SOURCE-PATH.
@@ -3566,12 +3593,14 @@ modified definition in `:attempted', together with the candidate's provenance."
                 (setq attempt-generation (1+ generation)
                       nelisp-artifact--reload-generation attempt-generation)
                 (condition-case err
-                    (progn
+                    (let ((pending forms)
+                          (lexical (nelisp-artifact--reload-lexical-p source)))
                       (dolist (item module)
                         (let ((name (nelisp-artifact--reload-module-item-name
                                      item)))
                           (setq attempted name)
-                          (nelisp-artifact--replay-module-item item)
+                          (nelisp-artifact--reload-publish
+                           item (pop pending) lexical)
                           (setq published (cons name published)
                                 attempted nil)))
                       (setq published (nreverse published))
@@ -5034,6 +5063,24 @@ harness builds the string ones in the scratch elements the code reads."
      "      neln_fail(\"logand expects argc=2\");\n"
      "    }\n"
      "    neln_write_int(out, (int64_t)((uint64_t)a0 & (uint64_t)a1));\n"
+     "    return out;\n"
+     "  }\n"
+     "  if (argc == 2 && (strcmp(builtin, \"+\") == 0 || strcmp(builtin, \"-\") == 0)) {\n"
+     "    /* Doc 229: (1+ X) and (1- X) are (+ X 1) and (- X 1); this is the\n"
+     "     * generic fallback of their guarded fast path.  Fixnum operands only. */\n"
+     "    int64_t x = neln_raw_to_int(a0);\n"
+     "    int64_t y = neln_raw_to_int(a1);\n"
+     "    neln_write_int(out, builtin[0] == '+' ? x + y : x - y);\n"
+     "    return out;\n"
+     "  }\n"
+     "  if (argc == 2 && (strcmp(builtin, \"<\") == 0 || strcmp(builtin, \">\") == 0\n"
+     "                    || strcmp(builtin, \"<=\") == 0 || strcmp(builtin, \">=\") == 0\n"
+     "                    || strcmp(builtin, \"=\") == 0)) {\n"
+     "    int64_t x = neln_raw_to_int(a0);\n"
+     "    int64_t y = neln_raw_to_int(a1);\n"
+     "    int r = strcmp(builtin, \"<\") == 0 ? x < y : strcmp(builtin, \">\") == 0 ? x > y\n"
+     "          : strcmp(builtin, \"<=\") == 0 ? x <= y : strcmp(builtin, \">=\") == 0 ? x >= y : x == y;\n"
+     "    if (r) neln_write_t(out); else neln_write_nil(out);\n"
      "    return out;\n"
      "  }\n"
      "  neln_fail(\"unsupported builtinn in host proof\");\n"

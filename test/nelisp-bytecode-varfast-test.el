@@ -26,8 +26,8 @@
 (defun w1v--run (code stack &optional opts)
   "Run the fast loop on CODE (a vector) with STACK words.
 OPTS: :hdr :value :env168 :env112 :reg :pin48 :consts :keywords :env.
-Return (:state :sp :pc :mem :words :dirty :entry)."
-  (let* ((words (make-hash-table :test #'eql)) (dirty 0) (entry 0) (writes nil) (kwcalls 0)
+Return (:state :sp :pc :mem :words :dirty :escape :entry)."
+  (let* ((words (make-hash-table :test #'eql)) (dirty 0) (escape 0) (entry 0) (writes nil) (kwcalls 0)
          (depth 16) (sp (length stack))
          (hdr (or (plist-get opts :hdr) 4))
          (value (if (plist-member opts :value) (plist-get opts :value) 21))
@@ -77,6 +77,8 @@ Return (:state :sp :pc :mem :words :dirty :entry)."
                  (cons 'macro (lambda (name)
                                 (if (eq name 'nl_thread_registry) w1v--reg w1v--pin))))
                 ((symbol-function 'wf_dirty) (lambda () (cl-incf dirty) 1))
+                ;; 304b38077: ordinary symbol writes bump only the escape epoch.
+                ((symbol-function 'wf_dirty_escape) (lambda () (cl-incf escape) 1))
                 ((symbol-function 'wf_bytecode_w_unbound_p)
                  (lambda (_e w) (if (= w w1v--unbound) 1 0)))
                 ((symbol-function 'bf_keyword_raw)
@@ -98,7 +100,7 @@ Return (:state :sp :pc :mem :words :dirty :entry)."
                (state (funcall fn w1v--data (length code) w1v--mem depth w1v--cdata
                                (length consts) 0 sp env w1v--cell)))
           (list :state state :pc (ash state -17) :sp (logand state 131071)
-                :words words :dirty dirty :entry entry :kwcalls kwcalls
+                :words words :dirty dirty :escape escape :entry entry :kwcalls kwcalls
                 :writes (cl-remove-if (lambda (x) (<= w1v--cell (car x) (+ w1v--cell 31))) writes)
                 :top (gethash (+ w1v--mem (* (1- (logand state 131071)) 8)) words)
                 :value (gethash (+ w1v--sym 16) words)))))))
@@ -170,7 +172,8 @@ Return (:state :sp :pc :mem :words :dirty :entry)."
   (dolist (w '(4098 24582 12))                    ; direct cons, vectorlike, string word
     (let ((r (w1v--run [16] (list (if (= w 12) 20004 w)))))
       (should (= (plist-get r :sp) 0))
-      (should (= (plist-get r :dirty) 1))
+      (should (= (plist-get r :escape) 1))
+      (should (= (plist-get r :dirty) 0))
       (should (= (plist-get r :value) (if (= w 12) 20004 w))))))
 
 (ert-deftest w1v-varset-nil-and-t-are-immediates ()
@@ -199,18 +202,25 @@ Return (:state :sp :pc :mem :words :dirty :entry)."
                   ("trapped nowrite" (:hdr #x404))
                   ("trapped watched" (:hdr #x804))
                   ("uninterned" (:hdr 16))
-                  ("watcher mode" (:env112 1048576))
                   ("worker" (:env168 1))
                   ("thread registry" (:reg 1))
                   ("root pin capture" (:pin48 2))
                   ("keyword" (:keywords (,w1v--word)))
                   ("env 0" (:env 0))))
     (let ((r (w1v--run [16] '(9) (cadr case))))
-      (should (= (plist-get r :pc) 0))
+      (should (equal (list (car case) (plist-get r :pc)) (list (car case) 0)))
       (should (= (plist-get r :sp) 1))
       (should (= (plist-get r :value) 21))
       (should (null (plist-get r :writes)))
-      (should (= (plist-get r :dirty) 0)))))
+      (should (= (plist-get r :dirty) 0))
+      (should (= (plist-get r :escape) 0)))))
+
+(ert-deftest w1v-varset-env-watcher-mode-no-longer-declines ()
+  ;; 4428253ec replaced the env-wide watcher mode by each symbol's trapped_write
+  ;; bits (the "trapped" cases above), so a plain symbol stores in line.
+  (let ((r (w1v--run [16] '(9) (list :env112 1048576))))
+    (should (= (plist-get r :pc) 1))
+    (should (= (plist-get r :value) 9))))
 
 (ert-deftest w1v-varset-declines-legacy-view-value-and-bad-stack ()
   ;; A value word with low bits 000 is a legacy view: the clone keystone owns it.
@@ -231,7 +241,10 @@ Return (:state :sp :pc :mem :words :dirty :entry)."
 (ert-deftest w1v-starter-mask-admits-varref-varset ()
   (dolist (raw '(8 9 13 14 15 16 17 22 23))
     (should (fcl--admitted raw)))
-  (dolist (raw '(24 31 38 39 48 55))
+  ;; 81e01bf26 added the condition-case opcodes to the starter set.
+  (dolist (raw '(48 49 50))
+    (should (fcl--admitted raw)))
+  (dolist (raw '(24 31 38 39 51 55))
     (should-not (fcl--admitted raw))))
 
 (ert-deftest w1v-fast-loop-no-longer-uses-fast-entry ()

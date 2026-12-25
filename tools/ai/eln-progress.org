@@ -394,3 +394,152 @@ cmd: ${EMACS_BIN:-emacs} --batch -Q -L lisp -L src -L test $(for d in packages/*
 #+REQUIRES: ELN_PROGRESS_BIN
 cmd: ${EMACS_BIN:-emacs} --batch -Q -l tools/nelisp-eln-s610-evidence.el -f nelisp-eln-s610-batch-validate
 #+NOTE: Converted from pending on 2026-09-29 (S10 lane). test/nelisp-eln-s610-e2e.sh reads the S6.10 and S6.22 commands from this ledger (never duplicated) and runs, in order: (1) the S6.10 measurement (PASS, raw and dispatched native calls > 0); (2) `test/nelisp-eln-s610-smoke.sh scenarios' -- the genuine artifact goes through the ordinary registration path (the loader binds the S8 substrate), 11 shared scenarios (constant, bound/constant symbol heads, error/throw/quit leaving the native frame, a spread of ordinary forms, ...) print byte-identical transcripts on stock Emacs 31.1 (same .eln, GNU loader) and on NeLisp; after each one the shadow handler chain is at the sentinel, no handler block and no specpdl entry is left, and the native handler activity is the expected one (none: see the S6.10 FINDING); (3) `forced' -- the same scenarios with the live d_reloc nil constant (slot 2) made non-nil by the test (no code byte touched) so the genuine guarded regions run: push_handler, the private `_setjmp', the guarded Fsymbol_value/Fset, `setting-constant' caught by the native handler, the landing pad, the pops; transcripts identical, push/landing counts (5/4) as expected, `caught-then-error-restores' proves specbind restoration after a caught error (both of the body's specbinds undone when a later callee error leaves the frame), and a pre-change control with native handlers disabled must DIFFER; (4) `tamper' -- a link-table entry, the freloc cell, the `_setjmp' GOT word and `current_thread_reloc' tampered one at a time fail closed (expired-import-table / setjmp-slot-readback / chain-current-thread-mismatch) and work again when restored; (5) `mutation' -- single-byte mutants of the handler bytes are refused before dlopen (digest not declared), the same mutants with their digest declared are refused by the template/frame rule after dlopen and before any native code, top_level_run bytes, the arity immediates ((max 1), (max 3), (min 0), (min 2)) and printed-constant bytes are refused, and the genuine artifact still loads; (6) the S6.22 corpus validator (`nelisp-eln-s6-corpus-batch-validate', needs `make eln-s6-corpus-evidence ELN_PROGRESS_BIN=<bin>' first) with the S6.10 row present. The stages take ~3-4 minutes, far over the meter'"'"'s 55 s cap and no timeout override is used, so (like S6.22) this cmd only VALIDATES an evidence file (target/progress/s610-e2e-evidence.json, override ELN_S10_EVIDENCE) produced by the stages: it must have binary sha256 = $ELN_PROGRESS_BIN'"'"'s, the pinned .eln sha256, the digest of the harness and of lisp/nelisp-eln-*.el + packages/nl-ffi/src, per-stage command digests (S6.10 cmd read from this ledger), and five real PASS stages (s610-measure with raw+dispatch native calls > 0, scenarios, forced, tamper, mutation) whose recorded result lines carry the required markers; then it runs the S6.22 validator live. Stale, missing, FAIL or tampered evidence fails. REGENERATE (sequential, ~4 min, no other heavy jobs): `make eln-s610-evidence ELN_PROGRESS_BIN=$PWD/target/nelisp-<build>` after `make eln-s6-corpus-evidence ELN_PROGRESS_BIN=...`; `make eln-s610-check ELN_PROGRESS_BIN=...` re-validates. Regenerate after any binary rebuild or any change to the harness, the pinned artifact, lisp/nelisp-eln-*.el or the S6.10 cmd. Validator tests: test/nelisp-eln-s610-evidence-test.el (stale binary, missing evidence, missing stage, FAIL stage, tampered result lines/sources/cmd/eln sha, S6.22 failure propagation). test/nelisp-eln-s610-e2e.sh runs the same stages directly (one go, no evidence). S10.1 speed: test/nelisp-eln-s610-admission-test.el byte-compiles the functions under test in memory (same definitions, ~55 s -> ~4 s; every mutation still checked).
+
+* S11 GNU comp.el on the NeLisp machine-code backend
+
+** S11.1 The unchanged GNU front end reaches finalized LIMPLE on NeLisp
+pending
+#+NOTE: Load the vendor dependency chain on the reinitialized runtime and capture the finalized context for a one-defun file through the public native-compile entry point. Compare block instructions, arity and relocation metadata against native-enabled GNU 31.1, normalizing generated names and paths. Check that disabling the runtime bridge reproduces the pre-fix failure.
+
+#+NOTE: First slice: =test/par-comp-limple.el= reaches finalized LIMPLE for =(lambda (x) (1+ x))= through =native-compile=. GNU 31.1 and NeLisp agree on fixed arity, the call and return instructions, top-level registration instructions, and the sampled finalized relocations. The reference build has no native compiler, so the test supplies its C-side arity table and context hooks for this comparison. Unbinding the NeLisp bridge table yields =(void-variable comp-subr-arities-h)=. The pre-fix symbol-macro walker yields =(void-variable instruction)= on the isolated macro row. The reinitialized Nemacs dump also needs its generalized-place expander to see local macros. Its pre-fix expansion calls an undefined =(setf operand)= function. Reloading the changed Lisp makes the local-place row and full front-end row agree with GNU.
+
+
+*** Stage 3 slice 1 census on r100
+
+The corpus is GNU Emacs 31.1 tag commit =a360712c9d27=. Start the
+r100 Linux x86-64 dynamic reader with the reinitialized runtime dump, use
+fresh HOME, user-emacs-directory and native-comp-eln-load-path, load
+=tools/ai/comp-limple-census.el= and call =nelisp-comp-census= with a
+source pathname. It captures the context at the back-end hook inside
+=comp--final1=, after relocation finalization.
+
+On r100, =subr-x.el= fails in =comp--finalize-relocs= with
+=(cl-assertion-failed ((null (gethash idx reverse-h)) ...))=. The same
+assertion fails when the compiler runs the bytecode companions of its
+unchanged GNU Lisp files. This happens before the backend hook. =ring.el=
+and =seq.el= reach it and have one and six handler sites, respectively.
+The =rx.el= run with GNU bytecode compiler companions also reaches the
+hook. The lowering census depends on resolving the =subr-x.el= collision.
+
+The NeLisp comparison falls through at
+=scripts/nelisp-standalone-build.el:21242= in =wf_key_eq_depth=.
+=nl_ht_key_match= sends built-in =equal= tables through =wf_key_eq=
+and that comparator has no structural byte-code-function case.
+
+#+begin_src emacs-lisp
+(let ((a (make-byte-code 0 (unibyte-string 192 135) [x] 1))
+      (b (make-byte-code 0 (unibyte-string 192 135) [x] 1))
+      (table (make-hash-table :test 'equal)))
+  (puthash a 1 table)
+  (puthash b 2 table)
+  (list (eq a b) (equal a b)
+        (equal-including-properties a b) (hash-table-count table)))
+#+end_src
+
+This returns =(nil t t 2)= on the r100 reader. GNU 31.1 returns
+=(nil t t 1)=. The compiler bridge uses the existing custom hash
+table path to give its lambda maps GNU's equality without changing
+the general hash-table path.
+
+The parity row =test/par-comp-subr-x-census.el= initializes the compiler
+and invokes =native-compile= on a fresh copy of the verbatim source.
+The untouched r100 reader prints
+=(subr-x-finalized cl-assertion-failed (null (gethash idx reverse-h)))=.
+The fixed bridge and native-enabled GNU 31.1 print =(subr-x-finalized t)=.
+
+The built-in =equal= hash table held two entries for distinct byte-code
+functions for which =equal= and =equal-including-properties= both
+returned t. The custom relocation comparator coalesced them. The
+compiler-local structural lambda tables repaired the assertion, and
+=subr-x.el= now reaches the hook. The counts below use that repair for
+=subr-x.el=, the r100 reader for all files, and GNU 31.1 bytecode
+companions of the same compiler sources for =subr-x.el=, =cl-seq.el=
+and =rx.el=.
+
+| Outer operator or call form | subr-x | ring | seq | cl-seq | rx |
+|----------------------------+--------+------+-----+--------+----|
+| assume                     |    251 |  129 | 192 |   1736 | 1140 |
+| call                       |    134 |   38 | 120 |    346 | 148 |
+| callref                    |     11 |    0 |  14 |      1 |   4 |
+| comment                    |    325 |  138 | 371 |   1527 | 1109 |
+| cond-jump                  |     77 |   28 |  69 |    525 | 400 |
+| fetch-handler              |      0 |    1 |   6 |      0 |   0 |
+| inc-args                   |      3 |    0 |   6 |    129 |   3 |
+| jump                       |    157 |   69 | 210 |   1041 | 553 |
+| phi                        |    251 |  114 | 208 |   1761 | 645 |
+| pop-handler                |      0 |    1 |   6 |      0 |   0 |
+| push-handler               |      0 |    1 |   6 |      0 |   0 |
+| return                     |     59 |   30 | 118 |    107 | 240 |
+| set                        |    713 |  366 | 703 |   3415 | 2140 |
+| set-args-to-local          |      3 |    0 |   6 |    129 |   3 |
+| set-par-to-local           |     58 |   41 | 159 |     26 | 121 |
+| set-rest-args-to-local     |      6 |    0 |   5 |     59 |   5 |
+| setimm                     |    236 |   66 | 305 |    550 | 596 |
+| unreachable                |      2 |    0 |   5 |      1 |   0 |
+| call incl. nested          |    374 |  143 | 300 |   1911 | 971 |
+| callref incl. nested       |    118 |   63 | 178 |    326 | 291 |
+| direct-call incl. nested   |      1 |    0 |   0 |      0 |  20 |
+
+No =direct-callref= or =cond-jump-narg-leq= occurs in these five files.
+Operand occurrences include 22,950 unconstrained frame mvars, 1,099
+unconstrained mvars without a physical slot, and 7,997 known mvars.
+The known values comprise 5,069 symbols, 932 conses, 1,269 integers,
+627 strings, 98 byte-code functions and two hash tables. There are no
+=scratch= mvars. Other operands include 10,880 conses, 6,256 symbols,
+3,626 strings, 679 integers, 53 byte-code functions and two hash
+tables. The raw counts include labels and analysis operands.
+
+| Function shape or top-level call | subr-x | ring | seq | cl-seq | rx |
+|----------------------------------+--------+------+-----+--------+----|
+| Fixed arity                      |     26 |   20 |  78 |     13 | 80 |
+| Fixed with optional arguments    |      8 |    3 |  13 |      1 |  1 |
+| Nargs with rest                  |      6 |    0 |   5 |     59 |  5 |
+| Nargs with optional only         |      0 |    0 |   0 |      0 |  0 |
+| Dynamic binding                  |      0 |    0 |   0 |      0 |  0 |
+| top_level_run register-subr      |     16 |   22 |  15 |     64 | 63 |
+| top_level_run register-lambda    |     23 |    1 |  81 |      9 | 23 |
+| top_level_run eval               |     40 |    2 |  14 |     68 | 24 |
+
+The =eval= calls carry byte-code forms, =defalias=, =defvar=,
+=defconst=, =provide=, =require=, =put=, =cl--define-derived-type= and
+=make-obsolete-variable=. The counts include top-level entries for
+operators and operands, and exclude them for function shapes and
+coverage. The synchronous run requests only =top_level_run=.
+
+| Cumulative operators for a body           | subr-x/40 | ring/23 | seq/96 | cl-seq/73 | rx/86 | Total/318 |
+|-------------------------------------------+-----------+---------+--------+-----------+-------+-----------|
+| Moves, fixed arguments, branches, returns |         0 |       1 |      0 |         0 |     0 |         1 |
+| Plus nargs operators                      |         0 |       1 |      0 |         0 |     0 |         1 |
+| Plus call and callref                     |        39 |      22 |     90 |        73 |    83 |       307 |
+| Plus direct calls                         |        40 |      22 |     90 |        73 |    86 |       311 |
+| Plus handlers                             |        40 |      23 |     96 |        73 |    86 |       318 |
+
+Operator coverage treats =phi=, =comment= and =assume= as no-ops and
+counts nested calls as well as outer operators. It is a body census.
+Whole-unit compilation and callable imports still need verification.
+
+** S11.2 A one-defun file emits a genuine NeLisp .eln and loads via the public API
+pending
+#+NOTE: Compile a fixed-arity identity or constant through vendor comp.el with an explicit output path. Load each runtime's own artifact, assert native function identity, check the result, and verify malformed or unsupported IR leaves the previous output intact. Record the behavioral par row and its differing pre-fix transcript.
+
+#+NOTE: First slice: the dynamic reader emits and loads a named nullary fixnum constant via =native-compile= with an explicit output path. =test/nelisp-comp-backend-smoke.el= checks native subr identity, result after collection, and preservation of the output when the backend rejects =1+=. Before isolated admission, publication rejected the existing source definition. Before the signed descriptor sentinel fix, registration rejected the unibyte name descriptor. The source-file driver remains unverified. Sharing GNU artifacts belongs to S11.7.
+
+** S11.3 Primitive calls and anonymous native compilation work end to end
+pending
+#+NOTE: Compile and invoke (lambda (x) (1+ x)) through the public entry point. Verify native identity, fixnum overflow, float and invalid argument behavior. Exercise anonymous registration and repeated calls after GC. Compile and load each runtime's own artifact and compare results.
+
+** S11.4 General CFG, calling conventions and relocation lifetimes match GNU
+pending
+#+NOTE: Exercise joins, looping/recursive flow, fixed and MANY entries, optional/rest arguments, imported and direct calls, shared/circular data, docs and deferred definitions. Force GC through calls and load-time registration and verify owner retention and cleanup. Compare parity rows with GNU and retain a differential negative control for each fix.
+
+** S11.5 Nonlocal exits and GC roots survive generated handler frames
+pending
+#+NOTE: Emit catch and condition-case fixtures and verify normal exit, matching and nonmatching exits, nested handlers and unwind cleanup, GC across suspension, and restoration of handler chain and roots. Run equivalent source fixtures on both runtimes with their respective ABI artifacts.
+
+** S11.6 GNU workers, cache handling and primitive trampolines run unchanged
+pending
+#+NOTE: Exercise synchronous subprocess finalization and concurrent async workers using target/nelisp. Verify exit status, diagnostics, cleanup, deferred load, cache hits and misses, and failed writes preserving valid output. Compare logical cache names with GNU and verify compiled primitive calls see newly installed trampolines. Run representative vendor files through the normal driver.
+
+** S11.7 Shared GNU artifacts — WITHDRAWN (owner 2026-12-08)
+WITHDRAWN (owner 2026-12-08)
+#+NOTE: GNU ELNs inline GNU object layouts and depend on a build-specific GNU ABI hash. NeLisp permanently uses its own ABI hash and cache subdirectory while retaining GNU's filename and directory layout. Stages 1–5 are unchanged.

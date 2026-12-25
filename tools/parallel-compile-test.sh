@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # Stage 4 PRODUCTION PARALLEL BUILD test: the standalone NeLisp interpreter
 # (pure-elisp AOT-AOT binary, ZERO Rust, ZERO emacs) compiles MULTIPLE
 # units CONCURRENTLY — N worker tasks each running the FULL AOT compiler

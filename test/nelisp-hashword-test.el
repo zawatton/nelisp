@@ -16,6 +16,8 @@
   "Adapt the production DSL, including extern calls, to host Elisp."
   (cond ((atom form) form)
         ((eq (car form) 'extern-call) (hw--host (cdr form)))
+        ;; Only the watched-table word is addressed this way here.
+        ((eq (car form) 'data-addr) 268500000)
         ((consp (car form)) (mapcar #'hw--host form))
         ((memq (car form) '(if while))
          (cons (car form) (cons `(hf--truth ,(hw--host (cadr form)))
@@ -34,7 +36,9 @@
                  nl_ht_custom_function_w nl_ht_identity_sync nl_ht_find_index
                  nl_ht_find_in nl_ht_entry_value nl_ht_get_default_w
                  nl_ht_get_synced_w nl_ht_get_w nl_ht_put_values_synced_w
-                 nl_ht_put_values_w nl_ht_put_w nl_ht_remove_index nl_ht_remove_index_slow
+                 nl_ht_put_values_w nl_ht_put_w
+                 ;; 2e48e6639: public writes invalidate prepared FX entries.
+                 nl_ht_put_public_w wf_dirty_hash_table nl_ht_rem_key_synced nl_word_canon nl_ht_remove_index nl_ht_remove_index_slow
                  nl_ht_rem_synced_w nl_ht_rem_w))
     (eval (hw--host (hf--definition name)) t))
   (dolist (pair '((nl_cl_unwrap . "lisp/nelisp-cc-sf-lambda.el")
@@ -93,7 +97,10 @@
          (hw--next 4096) (hw--allocations 0))
      (hw--install)
      (hw--write 268436376 0 7)
+     (hw--write 268500000 0 0)          ; no FX-watched table
      (cl-letf (((symbol-function 'heap-read-u64) #'hw--read)
+               ((symbol-function 'wf_dirty) (lambda () 0))
+               ((symbol-function 'wf_dirty_escape) (lambda () 0))
                ((symbol-function 'ptr-read-u64) #'hw--read)
                ((symbol-function 'heap-read-u8) #'hw--read)
                ((symbol-function 'ptr-read-u8) #'hw--read)

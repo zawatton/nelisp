@@ -82,14 +82,11 @@ features remain behind `emacs-init' and its explicit loader functions."))
      :feature emacs-core
      :features ,emacs-core-features
      :lazy-features (emacs-buffer-ui
-                     emacs-isearch
-                     emacs-dired-min
-                     emacs-project
                      emacs-elisp-eval
                      emacs-elisp-mode
                      emacs-font-lock
                      emacs-ielm
-                     emacs-redisplay-core
+                     emacs-redisplay
                      emacs-syntax-table
                      emacs-tui-backend
                      emacs-tui-event
@@ -711,14 +708,7 @@ package-owned companion features that stay out of facade eager loads.")
                (function emacs-minibuffer-gui-start-purpose-read)
                (function emacs-minibuffer-read-from-minibuffer)
                (function emacs-minibuffer-read-string)
-               (function emacs-minibuffer-read-no-blanks-input)
-               (function emacs-minibuffer-read-key)
                (function emacs-minibuffer-read-buffer)
-               (function emacs-minibuffer-read-file-name)
-               (function emacs-minibuffer-read-directory-name)
-               (function emacs-minibuffer-read-passwd)
-               (function emacs-minibuffer-read-number)
-               (function emacs-minibuffer-y-or-n-p)
                (function emacs-minibuffer-yes-or-no-p)
                (function emacs-minibuffer-completing-read)
                (function emacs-minibuffer-try-completion)
@@ -730,10 +720,7 @@ package-owned companion features that stay out of facade eager loads.")
                (function emacs-minibuffer-minibuffer-prompt)
                (function emacs-minibuffer-minibuffer-contents)
                (function emacs-minibuffer-minibuffer-prompt-end)
-               (function emacs-minibuffer-minibuffer-prompt-width)
-               (function emacs-minibuffer-exit-minibuffer)
                (function emacs-minibuffer-abort-recursive-edit)
-               (function emacs-minibuffer-minibuffer-message)
                (function emacs-minibuffer-feed-input)
                (function emacs-minibuffer-reset)
                (variable emacs-command-loop-gui-backend)

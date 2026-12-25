@@ -229,6 +229,27 @@ yields the FORM directly without an extra list-level unwrap."
 
 ;;;; --- defaults / add-keywords ---------------------------------------
 
+(defun emacs-font-lock--defaults-for-buffer (buf)
+  "Return `font-lock-defaults' as seen by BUF."
+  (cond
+   ((and buf (fboundp 'nelisp-ec-buffer-p) (nelisp-ec-buffer-p buf)
+         (hash-table-p emacs-buffer--state))
+    (let* ((ext (gethash buf emacs-buffer--state))
+           (local (and ext (assq 'font-lock-defaults
+                                 (emacs-buffer--ext-locals ext)))))
+      (if local (cdr local)
+        (and (boundp 'font-lock-defaults) font-lock-defaults))))
+   ((and buf (fboundp 'emacs-buffer-buffer-local-value))
+    (condition-case nil
+        (emacs-buffer-buffer-local-value 'font-lock-defaults buf)
+      (error nil)))
+   (t (and (boundp 'font-lock-defaults) font-lock-defaults))))
+
+(defun emacs-font-lock-buffer-has-defaults-p (&optional buf)
+  "Return non-nil when BUF has `font-lock-defaults'."
+  (let ((b (or buf (emacs-font-lock--current-buffer))))
+    (and b (emacs-font-lock--defaults-for-buffer b))))
+
 (defun emacs-font-lock-set-defaults (&optional buf)
   "Initialise font-lock state from `font-lock-defaults' for BUF.
 Defaults to the current buffer.  If `font-lock-defaults' is nil
@@ -244,7 +265,7 @@ Slots honoured (Doc 51 Track D hardening):
                         `--fontify-one-keyword'.
 Slots 4 (SYNTAX-ALIST) and 5+ (OTHER) are still deferred."
   (let* ((b (or buf (emacs-font-lock--current-buffer)))
-         (defaults (and (boundp 'font-lock-defaults) font-lock-defaults))
+         (defaults (emacs-font-lock--defaults-for-buffer b))
          (slot0 (and (listp defaults) (car defaults)))
          (kw (cond
               ((null defaults) nil)
@@ -531,6 +552,7 @@ With ARG > 0 enables; ARG ≤ 0 disables; nil toggles."
                    (arg t)
                    (t nil))))
         (emacs-font-lock--state-set b :enabled new)
+        (emacs-font-lock--state-set b :explicit t)
         (emacs-buffer-set-buffer-local-value 'font-lock-mode b new)
         ;; The legacy buffer bridge mirrors current locals in variable cells.
         ;; Keep that cell aligned before fontification temporarily switches.
@@ -544,6 +566,34 @@ With ARG > 0 enables; ARG ≤ 0 disables; nil toggles."
          (t
           (emacs-font-lock-unfontify-buffer b)))
         new))))
+
+(defun emacs-font-lock-mode-enable-lazy (&optional buf)
+  "Enable font-lock in BUF without scanning it immediately.
+The redisplay viewport driver will fontify only the visible region."
+  (let ((b (or buf (emacs-font-lock--current-buffer))))
+    (when (and b
+               (or (emacs-font-lock-mode-enabled-p b)
+                   (not (and (emacs-font-lock--state-get b :explicit)
+                             (not (emacs-font-lock-mode-enabled-p b))))))
+      (unless (emacs-font-lock-mode-enabled-p b)
+        (emacs-font-lock--state-set b :enabled t)
+        (emacs-buffer-set-buffer-local-value 'font-lock-mode b t)
+        (setq font-lock-mode t))
+      (unless (emacs-font-lock--state-get b :keywords)
+        (emacs-font-lock-set-defaults b))
+      t)))
+
+(defun emacs-font-lock-fontify-visible-region (start end &optional buf)
+  "Fontify [START, END) in BUF when font-lock-mode is enabled.
+Used by redisplay to cover first paint and newly exposed viewport rows;
+registered jit-lock functions receive the same visible interval."
+  (let ((b (or buf (emacs-font-lock--current-buffer))))
+    (when (and b (< start end))
+      (let ((result
+             (when (emacs-font-lock-mode-enabled-p b)
+               (emacs-font-lock-default-fontify-region start end nil b))))
+        (emacs-font-lock--run-jit-functions start end b)
+        result))))
 
 (defun emacs-font-lock-mode-enabled-p (&optional buf)
   "Return non-nil when font-lock-mode is on in BUF (default: current)."
@@ -651,9 +701,8 @@ edit primitive (= the existing pattern for
 (defun emacs-font-lock-jit-lock-register (function &optional _contextual)
   "Register FUNCTION in the lightweight jit-lock function list.
 
-Standalone NeLisp does not implement lazy redisplay fontification yet,
-but packages such as visual-wrap expect `jit-lock-register' to exist and
-to remember registered functions."
+Registered functions are run for dirty intervals and the visible
+redisplay viewport."
   (unless (boundp 'jit-lock-functions)
     (defvar jit-lock-functions nil))
   (unless (memq function jit-lock-functions)

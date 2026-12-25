@@ -34,7 +34,10 @@
   "Execute production IR with checked memory; OUTER selects its real arm."
   (let* ((data 1024) (mem 4096) (cdata 2048) (cell 8192)
          (depth (or depth 16)) (sp (length stack))
-         (words (make-hash-table :test #'eql)) (writes nil) (fuel 100000)
+         (words (make-hash-table :test #'eql)) (writes nil)
+         ;; cacbc1978: the assq leaf walks up to 65536 cells before it
+         ;; declines a circular list, so the budget must cover that bound.
+         (fuel 1000000)
          (raw (aref code 0))
          (width (cond ((memq raw '(7 129 131 132 133 134)) 2)
                       ((memq raw '(6 182)) 1) (t 0)))
@@ -77,6 +80,24 @@
                   ((symbol-function 'heap-read-u64) #'rd)
                   ((symbol-function 'ptr-read-u64) #'rd)
                   ((symbol-function 'ptr-write-u64) #'wr)
+                  ;; Production reads opcode operands and header bytes through
+                  ;; raw 8/16-bit loads of the same checked storage.
+                  ((symbol-function 'ptr-read-u8) #'byte)
+                  ((symbol-function 'ptr-read-u16)
+                   (lambda (p o) (+ (byte p o) (* 256 (byte p (1+ o))))))
+                  ((symbol-function 'nl_val_tag) #'tag)
+                  ;; The outer `memq' arm calls the shared production walk; the
+                  ;; lists compared here are proper, so no signal leaf is modeled.
+                  ((symbol-function 'wf_memq_walk_w)
+                   (eval (cons 'lambda
+                               (cddr (sst--host-form
+                                      (cl-find 'wf_memq_walk_w
+                                               nelisp-standalone--applyfn-search-helpers
+                                               :key #'cadr))))
+                         t))
+                  ((symbol-function 'bf_eq2) (lambda (a b) (if (= a b) 1 0)))
+                  ((symbol-function 'wf_bytecode_w_assq_fast)
+                   (eval (cons 'lambda (cddr (sst--host-form (sst--function 'wf_bytecode_w_assq_fast)))) t))
                   ((symbol-function 'wf_bytecode_w_tag) #'tag)
                   ((symbol-function 'wf_bytecode_w_nilp) #'nilp)
                   ((symbol-function 'wf_bytecode_w_consp) #'consp)

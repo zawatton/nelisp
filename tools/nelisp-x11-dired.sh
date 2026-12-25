@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # nelisp-x11-dired.sh -- browse a directory in an X window (pure-elisp X11).
 #
 # Directory entries are read with getdents64 + stat (no host fs API) and shown

@@ -538,6 +538,39 @@ points, since the unprefixed names are host-guarded since T100."
         ;; in {8} since 24 is divisible.
         (should (cl-every (lambda (h) (= h 8)) heights))))))
 
+(ert-deftest emacs-window-frame-resize-preserves-normal-allocation ()
+  "Repeated frame changes recover normal sizes and preserve explicit splits."
+  (emacs-window-test--with-fresh-world
+    (let* ((left (emacs-window-selected-window))
+           (right (emacs-window-split-window nil 27 'right))
+           (initial-left (emacs-window-total-cols left))
+           (initial-right (emacs-window-total-cols right)))
+      (dolist (cols '(80 85 88 91 96 91 88 85 80))
+        (emacs-window-layout-frame cols 24 0))
+      (should (= initial-left (emacs-window-total-cols left)))
+      (should (= initial-right (emacs-window-total-cols right)))
+      ;; A nested split on the orthogonal axis remains independently stable.
+      (let* ((bottom (emacs-window-split-window left 9 'below))
+             (top-lines (emacs-window-total-lines left))
+             (bottom-lines (emacs-window-total-lines bottom)))
+        (dolist (cols '(80 85 88 91 96 91 88 85 80))
+          (emacs-window-layout-frame cols 24 0))
+        (should (= initial-left (emacs-window-total-cols left)))
+        (should (= initial-right (emacs-window-total-cols right)))
+        (should (= top-lines (emacs-window-total-lines left)))
+        (should (= bottom-lines (emacs-window-total-lines bottom)))))))
+
+(ert-deftest emacs-window-frame-resize-conserves-minimum-pane-sizes ()
+  (emacs-window-test--with-fresh-world
+    (let* ((left (emacs-window-selected-window))
+           (right (emacs-window-split-window nil nil 'right)))
+      (emacs-window-layout-frame 3 24 0)
+      (should (= 3 (emacs-window-total-cols emacs-window--root)))
+      (should (= 3 (+ (emacs-window-total-cols left)
+                      (emacs-window-total-cols right))))
+      (should (>= (emacs-window-total-cols left) 1))
+      (should (>= (emacs-window-total-cols right) 1)))))
+
 (ert-deftest emacs-window-delete-collapses-singleton-parent ()
   ;; After:  vsplit -> hsplit on lower half -> delete one of the hsplit
   ;; children.  The parent hsplit has only one child and must be spliced
@@ -913,6 +946,50 @@ character."
         (setf (emacs-window-total-lines w) 12)
         (emacs-window-set-window-start w 1)
         (should (emacs-window-pos-visible-in-window-p pmax w))))))
+
+(defun emacs-window-test--walked-position (p start width height)
+  "Return (X Y) of P in a window at START, counting every character, or nil.
+P can be t for the start of the last row, or the end of the buffer before it."
+  (let ((row 0) (column 0) (at start) (last (eq p t)))
+    (when last (setq p (point-max)))
+    (when (<= start p (point-max))
+      (while (and (< at p) (< row height) (not (and last (= row (1- height)))))
+        (let ((char (char-after at)))
+          (if (= char ?\n) (setq row (1+ row) column 0)
+            (setq column (+ column (if (= char ?\t) (- tab-width (% column tab-width))
+                                     (max 0 (char-width char)))))
+            (when (and (not truncate-lines) (>= column width))
+              (setq row (+ row (/ column width)) column (% column width)))))
+        (setq at (1+ at)))
+      (and (< row height) (list column row)))))
+
+(ert-deftest emacs-window-pos-visible-in-window-p-matches-a-character-walk ()
+  "Runs of plain text and the shortened copy give what each character gives."
+  (emacs-window-test--with-fresh-world
+    (with-temp-buffer
+      (dotimes (i 80)
+        (insert (make-string (% (* i 37) 45) ?a)
+                (nth (% i 5) '("" "\t" "\u6f22\u5b57" "\e" "\tx\u3042 "))
+                (make-string (% (* i 53) 31) ?b) "\n"))
+      (let ((w (emacs-window-selected-window)) (buffer (current-buffer)) (seen 0))
+        (cl-letf (((symbol-function 'emacs-window-window-buffer) (lambda (&rest _) buffer))
+                  ((symbol-function 'emacs-window--pixel-position-visible) #'ignore)
+                  ((symbol-function 'emacs-window--text-cols) (lambda (&rest _) 20))
+                  ((symbol-function 'emacs-window--decoration-lines) (lambda (&rest _) 0))
+                  ((symbol-function 'emacs-window--cell-size) (lambda (&rest _) 1)))
+          (setf (emacs-window-total-lines w) 12)
+          (dolist (truncate-lines '(nil t))
+            (dolist (start (append (number-sequence 1 900 13)
+                                   (list (- (point-max) 100) (point-max))))
+              (setf (emacs-window-start w) start)
+              (dolist (p (append (number-sequence (max 1 (- start 3))
+                                                  (min (point-max) (+ start 600)) 7)
+                                 (list (point-max) t)))
+                (let ((expected (emacs-window-test--walked-position p start 20 12)))
+                  (when expected (setq seen (1+ seen)))
+                  (should (equal expected (emacs-window-pos-visible-in-window-p
+                                           p w t)))))))
+          (should (> seen 500)))))))
 
 ;;;; G. host-guard regression (T100 out-of-scope-from-T96 fix)
 ;;

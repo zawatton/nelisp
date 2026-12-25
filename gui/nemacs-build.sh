@@ -39,20 +39,3 @@ chmod +x "$NEMACS_NATIVE_BIN"
 printf '%s\n' "$NEMACS_TRANSPORT_DIR" >"$NEMACS_NATIVE_TRANSPORT_FILE"
 printf '%s\n' "$NEMACS_X_DISPLAY_NUM" >"$NEMACS_NATIVE_XDISPLAY_FILE"
 printf '%s\n' "$NEMACS_CONFIG_PATH" >"$NEMACS_NATIVE_CONFIG_FILE"
-if [ "${NEMACS_BUILD_SMOKE:-1}" = 1 ]; then
-  smoke_log="${TMPDIR:-/tmp}/nemacs-build-smoke.$$"
-  NEMACS_SYNC_NELISP=0 \
-    NEMACS_TRANSPORT_DIR="$NEMACS_TRANSPORT_DIR" \
-    NEMACS_CONFIG_PATH="$NEMACS_CONFIG_PATH" \
-    NEMACS_NATIVE_BIN="$NEMACS_NATIVE_BIN" \
-    NEMACS_NATIVE_TRANSPORT_FILE="$NEMACS_NATIVE_TRANSPORT_FILE" \
-    NEMACS_NATIVE_XDISPLAY_FILE="$NEMACS_NATIVE_XDISPLAY_FILE" \
-    NEMACS_NATIVE_CONFIG_FILE="$NEMACS_NATIVE_CONFIG_FILE" \
-    setsid bash bin/nemacs >"$smoke_log" 2>&1 </dev/null &
-  sleep 4
-  alive=0
-  for p in $(pgrep -f "$NEMACS_NATIVE_BIN" 2>/dev/null || true); do
-    [ -n "$p" ] && alive=1
-  done
-  if [ "$alive" = 1 ]; then echo "OK alive"; else echo "CRASHED:"; head -3 "$smoke_log"; exit 1; fi
-fi

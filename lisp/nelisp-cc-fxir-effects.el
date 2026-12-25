@@ -39,6 +39,12 @@
             :nonlocal-exit nil :diagnostic nil)
     (:varref :may-allocate t :may-gc t :may-signal t :may-call-lisp t
              :nonlocal-exit nil :diagnostic (:mutable-cell-read :signal-or-reentry))
+    (:late-ref :may-allocate t :may-gc t :may-signal t :may-call-lisp t
+               :nonlocal-exit nil :diagnostic (:mutable-cell-read :signal-or-reentry))
+    (:late-set :may-allocate t :may-gc t :may-signal t :may-call-lisp t
+               :nonlocal-exit nil :diagnostic (:mutable-cell-write :signal-or-reentry))
+    (:late-special-p :may-allocate nil :may-gc nil :may-signal nil :may-call-lisp nil
+                     :nonlocal-exit nil :diagnostic nil)
     (:alias :may-allocate t :may-gc t :may-signal t :may-call-lisp t
             :nonlocal-exit nil :diagnostic (:mutable-cell-read :signal-or-reentry))
     (:setslot :may-allocate nil :may-gc nil :may-signal nil :may-call-lisp nil
@@ -68,6 +74,8 @@
             :nonlocal-exit nil :diagnostic nil)
     (:varbind :may-allocate t :may-gc t :may-signal t :may-call-lisp t
               :nonlocal-exit nil :diagnostic (:dynamic-binding :signal-or-reentry))
+    (:late-bind :may-allocate t :may-gc t :may-signal t :may-call-lisp t
+                :nonlocal-exit nil :diagnostic (:dynamic-binding :signal-or-reentry))
     (:catch :may-allocate t :may-gc t :may-signal t :may-call-lisp t
             :nonlocal-exit t :diagnostic (:nonlocal-exit :signal-or-reentry))
     (:throw :may-allocate t :may-gc t :may-signal t :may-call-lisp t
@@ -144,7 +152,19 @@ inline arm in `nelisp-cc-fxir-native--inline-fast'.")
     (vector :id 112 :min 0 :max 8 :may-allocate t :may-gc t :may-signal t :may-call-lisp nil)
     (list :id 114 :min 0 :max 8 :may-allocate t :may-gc t :may-signal t :may-call-lisp nil)
     (concat :id 115 :min 0 :max 8 :may-allocate t :may-gc t :may-signal t :may-call-lisp nil)
-    (substring :id 116 :min 1 :max 3 :may-allocate t :may-gc t :may-signal t :may-call-lisp nil))
+    (substring :id 116 :min 1 :max 3 :may-allocate t :may-gc t :may-signal t :may-call-lisp t)
+    (symbol-value :id 88 :min 1 :max 1 :may-allocate nil :may-gc nil :may-signal t :may-call-lisp nil)
+    (intern-soft :id 89 :min 1 :max 2 :may-allocate t :may-gc t :may-signal t :may-call-lisp t)
+    (fboundp :id 94 :min 1 :max 1 :may-allocate nil :may-gc nil :may-signal t :may-call-lisp nil)
+    (functionp :id 95 :min 1 :max 1 :may-allocate nil :may-gc nil :may-signal t :may-call-lisp nil)
+    (boundp :id 96 :min 1 :max 1 :may-allocate nil :may-gc nil :may-signal t :may-call-lisp nil)
+    (get :id 99 :min 2 :max 2 :may-allocate nil :may-gc nil :may-signal t :may-call-lisp nil)
+    (plist-get :id 100 :min 2 :max 2 :may-allocate nil :may-gc nil :may-signal t :may-call-lisp nil)
+    (signal :id 119 :min 1 :max 2 :may-allocate t :may-gc t :may-signal t :may-call-lisp t)
+    (format :id 120 :min 1 :max 8 :may-allocate t :may-gc t :may-signal t :may-call-lisp t)
+    (mapc :id 121 :min 2 :max 2 :may-allocate t :may-gc t :may-signal t :may-call-lisp t)
+    (nelisp--local-file-test :id 132 :min 3 :max 3 :may-allocate t :may-gc t :may-signal t :may-call-lisp nil)
+    (nelisp--expand-clean-file-name :id 133 :min 2 :max 2 :may-allocate t :may-gc t :may-signal t :may-call-lisp nil))
   "Alist of callee symbol to its directcall id, lowered argument-count range
 and (conservative) effect flags.")
 

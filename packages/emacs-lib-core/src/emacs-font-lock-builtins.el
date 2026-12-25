@@ -47,6 +47,130 @@
 
 (require 'emacs-font-lock)
 
+(defvar nelisp--chartab-lisp-epoch)
+(defvar emacs-buffer-builtins--syntax-property-query-cache)
+(declare-function emacs-buffer-builtins--syntax-property-query-around
+                  "emacs-buffer-builtins"
+                  (find start end prop value &optional object))
+(declare-function nelisp--char-table-epoch "nelisp-stdlib-prelude" ())
+(declare-function nelisp-syntax-table-properties-p "nelisp-stdlib-prelude"
+                  (&optional include-overlays))
+
+(defvar emacs-font-lock-builtins--syntax-delimiter-cache nil
+  "Last effective syntax table, char-table mutation epoch, and result.")
+
+(defvar emacs-font-lock-builtins--default-syntactic-fontifier nil
+  "GNU syntactic fontifier present when the region shortcut was installed.")
+
+(defvar emacs-font-lock-builtins--shared-syntactic-fontifier nil
+  "Buffer-local shortcut that forwards to the default syntactic fontifier.")
+
+(defvar emacs-font-lock-builtins--shared-region-fontifier nil
+  "Buffer-local cache wrapper that forwards to the default region fontifier.")
+
+(defun emacs-font-lock-builtins--advise-local-fontifier
+    (variable stock function cache)
+  "Add FUNCTION around local VARIABLE, reusing CACHE for the STOCK default."
+  (cond
+   ((and (eq (symbol-value variable) stock)
+         (not (local-variable-p variable)))
+    (let ((wrapper (symbol-value cache)))
+      (if wrapper
+          (set (make-local-variable variable) wrapper)
+        ;; The wrapper forwards to the current default. Adding other advice
+        ;; builds a new chain for the buffer that added it.
+        (add-function :around (local variable) function)
+        (set cache (symbol-value variable)))))
+   ((not (advice-function-member-p function (symbol-value variable)))
+    (add-function :around (local variable) function))))
+
+(defun emacs-font-lock-builtins--no-syntax-delimiters-p (table)
+  "Return non-nil when TABLE cannot start a string or comment."
+  (let* ((epoch (+ nelisp--chartab-lisp-epoch (nelisp--char-table-epoch)))
+         (cached emacs-font-lock-builtins--syntax-delimiter-cache))
+    (if (and (eq table (car cached)) (eql epoch (cadr cached)))
+        (cddr cached)
+      (let ((safe
+             (not
+              (catch 'syntax-delimiter
+                (map-char-table
+                 (lambda (_key entry)
+                   (let ((code (car-safe entry)))
+                     ;; Classes 7, 11, 14 and 15 start strings and comments.
+                     ;; Bits 16 and 17 mark two-character comment openers.
+                     (when (or (not (integerp code))
+                               (memq (logand code 255) '(7 11 14 15))
+                               (/= 0 (logand code #x30000)))
+                       (throw 'syntax-delimiter t))))
+                 table)
+                nil))))
+        (setq emacs-font-lock-builtins--syntax-delimiter-cache
+              (cons table (cons (+ nelisp--chartab-lisp-epoch
+                                   (nelisp--char-table-epoch))
+                                safe)))
+        safe))))
+
+(defun emacs-font-lock-builtins--skip-empty-syntax-scan
+    (fontify start end &optional loudly)
+  "Skip FONTIFY when syntax cannot produce a face between START and END."
+  (if (and (eq (default-value 'font-lock-fontify-syntactically-function)
+               'font-lock-default-fontify-syntactically)
+           (eq (symbol-function 'font-lock-default-fontify-syntactically)
+               emacs-font-lock-builtins--default-syntactic-fontifier)
+           (not loudly)
+           (not comment-start)
+           (not syntax-begin-function)
+           (memq syntax-propertize-function '(nil ignore))
+           (not (and parse-sexp-lookup-properties
+                     (nelisp-syntax-table-properties-p)))
+           (integerp start) (integerp end)
+           (<= (point-min) start end (point-max))
+           (emacs-font-lock-builtins--no-syntax-delimiters-p
+            (or syntax-ppss-table (syntax-table))))
+      (progn
+        (syntax-propertize end)
+        (goto-char end)
+        nil)
+    (funcall fontify start end loudly)))
+
+(defun emacs-font-lock-builtins--enable-text-syntax-shortcut ()
+  "Install the syntax shortcut on the current text buffer's fontifier."
+  (when (eq font-lock-fontify-syntactically-function
+            'font-lock-default-fontify-syntactically)
+    (emacs-font-lock-builtins--advise-local-fontifier
+     'font-lock-fontify-syntactically-function
+     'font-lock-default-fontify-syntactically
+     #'emacs-font-lock-builtins--skip-empty-syntax-scan
+     'emacs-font-lock-builtins--shared-syntactic-fontifier)))
+
+(defun emacs-font-lock-builtins--cache-keyword-syntax
+    (fontify start end &optional loudly)
+  "Run FONTIFY with a syntax property cache for keyword-only highlighting."
+  (if (and font-lock-keywords-only
+           (not (advice-member-p
+                 #'emacs-buffer-builtins--syntax-property-query-around
+                 'text-property-not-all)))
+      (let (emacs-buffer-builtins--syntax-property-query-cache)
+        (unwind-protect
+            (progn
+              ;; Outside this pass the primitive can use its direct call path.
+              (save-match-data
+                (advice-add 'text-property-not-all :around
+                            #'emacs-buffer-builtins--syntax-property-query-around
+                            '((depth . 100))))
+              (funcall fontify start end loudly))
+          (save-match-data
+            (advice-remove 'text-property-not-all
+                           #'emacs-buffer-builtins--syntax-property-query-around))))
+    (funcall fontify start end loudly)))
+
+(defun emacs-font-lock-builtins--enable-org-syntax-cache ()
+  "Install the keyword syntax cache on the current Org buffer's fontifier."
+  (emacs-font-lock-builtins--advise-local-fontifier
+   'font-lock-fontify-region-function 'font-lock-default-fontify-region
+   #'emacs-font-lock-builtins--cache-keyword-syntax
+   'emacs-font-lock-builtins--shared-region-fontifier))
+
 ;;;; --- function bridges -----------------------------------------------
 
 (defun emacs-font-lock-builtins--function-cell-live-p (symbol)
@@ -70,11 +194,20 @@ and untagged, which load first and would otherwise permanently look
 over this bridge.  Force install unconditionally on standalone via a
 NeLisp-only primitive, matching the char-table standalone predicate in
 `emacs-char-table.el'."
-  (or (fboundp 'nl-write-file)
+  (and
+   ;; GNU font-core.el / font-lock.el own these when native buffers own
+   ;; buffers; the ec bridge would read the wrong buffer layer.
+   (not (and (string-match-p "\\`\\(?:font-lock\\|jit-lock\\)-"
+                             (symbol-name symbol))
+             (or (fboundp 'nl-write-file)
+                 (fboundp 'nelisp--write-stdout-bytes))
+             (boundp 'emacs-buffer-builtins--ec-owns-buffers)
+             (not emacs-buffer-builtins--ec-owns-buffers)))
+   (or (fboundp 'nl-write-file)
       (fboundp 'nelisp--write-stdout-bytes)
       (not (boundp 'emacs-version))
       (get symbol 'emacs-stub-bulk)
-      (not (emacs-font-lock-builtins--function-cell-live-p symbol))))
+      (not (emacs-font-lock-builtins--function-cell-live-p symbol)))))
 
 (when (emacs-font-lock-builtins--install-function-p 'font-lock-mode)
   (defalias 'font-lock-mode #'emacs-font-lock-mode))
@@ -161,6 +294,13 @@ when it is loaded without the full font-lock implementation."
 (unless (boundp 'char-property-alias-alist)
   (defvar char-property-alias-alist nil
     "Alist mapping character properties to their aliases."))
+
+;; GNU textprop.c DEFVAR_LISP: special, default nil.  The native
+;; `forward-word' leaf and `get-char-property' fallback read it, and a
+;; `let' of it must bind dynamically (a lexical binding would hide it).
+(unless (boundp 'default-text-properties)
+  (defvar default-text-properties nil
+    "Property-list used as default props for all characters."))
 
 (unless (boundp 'jit-lock-functions)
   (defvar jit-lock-functions nil

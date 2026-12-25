@@ -1,0 +1,5 @@
+(("par-completion-empty-cells-command") t)
+("par-completion-empty-cells-alias" "par-completion-empty-cells-command" "par-completion-empty-cells-empty")
+(("par-completion-empty-cells-command") "par-completion-empty-cells-command" t)
+((nil nil t t t t nil) t t (nil nil t nil nil t nil))
+(t t t)

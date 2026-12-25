@@ -61,6 +61,10 @@
                  ((symbol-function 'alloc-bytes) (lambda (n _a) (nda--alloc n)))
                  ((symbol-function 'nl_alloc_vector)
                   (lambda (n) (should (= n 0)) (puthash 40960 8 nda--mem) 40960))
+                 ;; nelisp-cc-nlvector-alloc.el: header only, slots filled by the caller.
+                 ((symbol-function 'nl_alloc_vector_uninit)
+                  (lambda (n) (let ((box (nda--alloc (+ 8 (* n 8)))))
+                                (puthash box (+ 8 (* n 256)) nda--mem) box)))
                  ((symbol-function 'nelisp_cons_construct_w)
                   (lambda (a d _) (let ((c (nda--alloc 16)))
                                     (puthash c a nda--mem) (puthash (+ c 8) d nda--mem) (+ c 2))))
@@ -207,6 +211,11 @@
    (lambda (_)
      (let ((fast nil) (run nil) (mem (make-hash-table :test #'eql)))
        (cl-letf (((symbol-function 'heap-read-u64) (lambda (p i) (gethash (+ p i) mem 0)))
+                 ;; The leaf test reads the profiler word.  `ndc--host' maps
+                 ;; every `data-addr' to the descriptor string; answer 0 (no
+                 ;; profiled Env) for that address.
+                 ((symbol-function 'ptr-read-u64)
+                  (lambda (p i) (if (stringp p) 0 (gethash (+ p i) mem 0))))
                  ((symbol-function 'ptr-write-u64) (lambda (p i v) (puthash (+ p i) v mem)))
                  ((symbol-function 'nl_n4_push_words) (lambda (&rest _) 55))
                  ((symbol-function 'nl_n4_finish_w) (lambda (w &rest _) w))
@@ -218,7 +227,12 @@
                  ((symbol-function 'nl_directcall_hash_run)
                   (lambda (id _b _n out _e) (push id run) (puthash out 11 mem) 0))
                  ((symbol-function 'nl_directcall_run)
-                  (lambda (id _b _n out _e) (push id run) (puthash out 11 mem) 0)))
+                  (lambda (id _b _n out _e) (push id run) (puthash out 11 mem) 0))
+                 ;; Ids 101 and 102 now have their own non-fast hash bodies.
+                 ((symbol-function 'nl_directcall_hash_get)
+                  (lambda (_b _n out _e) (push 101 run) (puthash out 11 mem) 0))
+                 ((symbol-function 'nl_directcall_hash_put)
+                  (lambda (_b out) (push 102 run) (puthash out 11 mem) 0)))
          (dolist (c '((1 1 9 t) (110 1 9 t) (101 3 11 nil) (112 0 11 nil) (1 0 11 nil)))
            (setq fast nil run nil)
            (cl-letf (((symbol-function 'nl_directcall_id) (lambda (&rest _) (nth 0 c))))

@@ -1,0 +1,33 @@
+;;; par-watch-quit-flag.el --- Nil writes to quit-flag and user watchers -*- lexical-binding: t; -*-
+
+;; A nil written to `quit-flag' skips NeLisp's own watcher, which ignores nil.
+;; A user watcher must still see every write, also after others come and go.
+(defvar pwq-log nil)
+(defun pwq-watch (sym new op _where) (push (list sym new op) pwq-log))
+(defun pwq-other (_sym new op _where) (push (list 'other new op) pwq-log))
+(defun pwq-show (label) (prin1 (cons label (nreverse pwq-log))) (terpri) (setq pwq-log nil))
+(defun pwq-nil () (setq quit-flag nil))
+(pwq-nil) (pwq-nil)
+(pwq-show 'none)
+(add-variable-watcher 'quit-flag #'pwq-watch)
+(pwq-nil) (set 'quit-flag nil)
+(pwq-show 'user)
+(add-variable-watcher 'quit-flag #'pwq-other)
+(pwq-nil)
+(pwq-show 'two)
+(remove-variable-watcher 'quit-flag #'pwq-watch)
+(pwq-nil)
+(pwq-show 'one)
+(remove-variable-watcher 'quit-flag #'pwq-other)
+(pwq-nil)
+(pwq-show 'removed)
+(prin1 (list 'value quit-flag (boundp 'quit-flag))) (terpri)
+(prin1 (list 'inhibited (let ((inhibit-quit t)) (setq quit-flag t)
+                          (prog1 (list quit-flag) (setq quit-flag nil)))
+             quit-flag)) (terpri)
+(prin1 (list 'cleanup (unwind-protect 1 (pwq-nil)) quit-flag)) (terpri)
+(prin1 (list 'local-quit (with-local-quit 5) quit-flag)) (terpri)
+(prin1 (list 'no-input (while-no-input 7) quit-flag)) (terpri)
+(with-temp-buffer
+  (setq-local quit-flag nil)
+  (prin1 (list 'local quit-flag (local-variable-p 'quit-flag))) (terpri))

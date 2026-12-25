@@ -75,7 +75,7 @@ def callgrind(binary, source, out, gnu_engine):
         resource.setrlimit(resource.RLIMIT_AS, (CAP, CAP))
     head = ["valgrind", "--tool=callgrind", f"--callgrind-out-file={out}", "--log-file=" + str(out) + ".log"]
     tail = [str(binary), "-Q", "--batch", "-l", str(source)] if gnu_engine else [str(binary), "--load", str(source)]
-    env = dict(os.environ, NELISP_FX_DISABLE="1", LC_ALL="C.UTF-8")
+    env = dict(os.environ, NELISP_FX_DISABLE="1", NELISP_NO_RUNTIME_DUMP="1", LC_ALL="C.UTF-8")
     proc = subprocess.run(head + tail, env=env, preexec_fn=bounded, capture_output=True, text=True, timeout=3000)
     if proc.returncode != 0:
         raise SystemExit(f"FAIL {binary} {source}: rc={proc.returncode} {proc.stderr[-300:]}")

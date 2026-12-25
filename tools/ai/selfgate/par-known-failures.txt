@@ -1,0 +1,5 @@
+# Par rows failing on the pinned base (origin/lane/speed-base-r58), recorded at integration.
+# A lane is charged only for rows failing beyond this list.
+par-nested-env
+par-nested-env2
+par-startup

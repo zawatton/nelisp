@@ -99,12 +99,15 @@ nil means infer each paragraph's direction from its own content."))
     "Default cursor shape for the selected buffer."))
 
 (unless (boundp 'font-lock-unfontify-region-function)
-  (defvar font-lock-unfontify-region-function nil
+  ;; Stock default; a nil here would also shadow GNU font-lock.el's defvar.
+  (defvar font-lock-unfontify-region-function
+    #'font-lock-default-unfontify-region
     "Function used by Font Lock to unfontify a region."))
 
 (unless (boundp 'indent-line-function)
-  (defvar indent-line-function nil
-    "Function called to indent the current line."))
+  ;; GNU indent.el's default; a nil here shadows that defvar.
+  (defvar indent-line-function 'indent-relative
+    "Function to indent the current line."))
 
 (unless (boundp 'indent-region-function)
   (defvar indent-region-function nil
@@ -115,24 +118,19 @@ nil means infer each paragraph's direction from its own content."))
     "Function used by `beginning-of-defun' when non-nil."))
 
 (unless (boundp 'end-of-defun-function)
-  (defvar end-of-defun-function nil
-    "Function used by `end-of-defun' when non-nil."))
+  ;; GNU lisp.el's default; a nil here shadows that defvar and makes
+  ;; `end-of-defun' call nil.
+  (defvar end-of-defun-function
+    (lambda () (forward-sexp 1))
+    "Function for `end-of-defun' to call."))
 
 (unless (boundp 'next-error-function)
   (defvar next-error-function nil
     "Buffer-local function used to jump to the next match or error."))
 
-(unless (boundp 'add-log-current-defun-function)
-  (defvar add-log-current-defun-function nil
-    "Function used to find the current defun for change-log entries."))
-
 (unless (boundp 'align-mode-rules-list)
   (defvar align-mode-rules-list nil
     "Mode-specific alignment rules."))
-
-(unless (boundp 'calc-embedded-open-mode)
-  (defvar calc-embedded-open-mode nil
-    "Prefix used by Calc embedded mode when opening formulas."))
 
 (unless (boundp 'buffer-face-mode-face)
   (defvar buffer-face-mode-face nil
@@ -322,10 +320,6 @@ When DELETE is non-nil, delete the source text after copying."
   (defvar comment-fill-column nil
     "Column used for comment indentation, or nil for `fill-column'."))
 
-(unless (boundp 'comment-column)
-  (defvar comment-column 32
-    "Column to indent right-margin comments to."))
-
 (unless (boundp 'comment-start)
   (defvar comment-start nil
     "String used to start a comment, or nil if comments are unavailable."))
@@ -398,10 +392,10 @@ When DELETE is non-nil, delete the source text after copying."
                  selective-display auto-fill-function paragraph-start
                  paragraph-separate paragraph-ignore-fill-prefix
                  adaptive-fill-function fill-paragraph-function
-                 comment-column comment-start comment-start-skip
+                 comment-start comment-start-skip
                  completion-at-point-functions
                  minor-mode-overriding-map-alist
-                 add-log-current-defun-function next-error-function
+                 next-error-function
                  indent-line-function indent-region-function))
     (make-variable-buffer-local sym)))
 

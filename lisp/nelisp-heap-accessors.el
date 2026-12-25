@@ -31,6 +31,7 @@
 (require 'nelisp-asm-x86_64)
 (require 'nelisp-asm-arm64)
 (require 'nelisp-sexp-layout)
+(require 'nelisp-value-layout)
 
 (defconst nelisp-heap-accessors-sexp-fields
   '((heap-sexp-tag-byte ptr-read-u8 0)
@@ -201,13 +202,13 @@ ordinary representation work does not require changing a machine emitter."
         (i (make-symbol "string-eq-i")) (ok (make-symbol "string-eq-ok")))
     (cl-labels
         ((bytes (v)
-           `(if (= (logand ,v 7) 4)
-                (let* ((n (ptr-read-u64 (- ,v 4) 8)))
+           `(if ,(nelisp-value-layout-word-test :string v)
+                (let* ((n (ptr-read-u64 ,(nelisp-value-layout-word-address :string v) 8)))
                   (if (< n 0)
-                      (logand (ptr-read-u64 (- ,v 4) 0) 9223372036854775807) n))
+                      (logand (ptr-read-u64 ,(nelisp-value-layout-word-address :string v) 0) 9223372036854775807) n))
               (ptr-read-u64 ,v 24)))
          (data (v)
-           `(if (= (logand ,v 7) 4) (ptr-read-u64 (- ,v 4) 24)
+           `(if ,(nelisp-value-layout-word-test :string v) (ptr-read-u64 ,(nelisp-value-layout-word-address :string v) 24)
               (ptr-read-u64 ,v 16))))
       `(let* ((,a ,(nelisp-heap-accessors--symbol-name-operand
                     (nelisp-heap-accessors-lower left)))
@@ -215,7 +216,7 @@ ordinary representation work does not require changing a machine emitter."
                     (nelisp-heap-accessors-lower right))))
          ;; Legacy Symbol/name slots retain the existing byte-comparison
          ;; primitive. Only GNU header WORDs need the representation bridge.
-         (if (and (/= (logand ,a 7) 4) (/= (logand ,b 7) 4))
+         (if (and (/= (logand ,a 7) ,(nelisp-value-layout-constant :string)) (/= (logand ,b 7) ,(nelisp-value-layout-constant :string)))
              (str-eq ,a ,b)
            (let* ((,an ,(bytes a)) (,bn ,(bytes b)) (,i 0) (,ok 1))
              (if (/= ,an ,bn) 0
@@ -257,17 +258,17 @@ ordinary representation work does not require changing a machine emitter."
       (setq index (1+ index)))
     `(let* ((,v ,(nelisp-heap-accessors--symbol-name-operand
                   (nelisp-heap-accessors-lower operand)))
-            (,tag (if (= (logand ,v 7) 4) 5 (ptr-read-u8 ,v 0))))
+            (,tag (if ,(nelisp-value-layout-word-test :string v) 5 (ptr-read-u8 ,v 0))))
        (if (or (= ,tag 4) (= ,tag 5) (= ,tag 14))
-           (let* ((,n (if (= (logand ,v 7) 4)
-                          (let* ((,nb (ptr-read-u64 (- ,v 4) 8)))
+           (let* ((,n (if ,(nelisp-value-layout-word-test :string v)
+                          (let* ((,nb (ptr-read-u64 ,(nelisp-value-layout-word-address :string v) 8)))
                             (if (< ,nb 0)
-                                (logand (ptr-read-u64 (- ,v 4) 0) 9223372036854775807)
+                                (logand (ptr-read-u64 ,(nelisp-value-layout-word-address :string v) 0) 9223372036854775807)
                               ,nb))
                         (ptr-read-u64 ,v 24))))
              (if (/= ,n ,(length bytes)) 0
-               (let* ((,p (if (= (logand ,v 7) 4)
-                              (ptr-read-u64 (- ,v 4) 24)
+               (let* ((,p (if ,(nelisp-value-layout-word-test :string v)
+                              (ptr-read-u64 ,(nelisp-value-layout-word-address :string v) 24)
                             (ptr-read-u64 ,v 16))))
                  ,(if comparisons (cons 'and (nreverse comparisons)) 1))))
          0))))
@@ -295,8 +296,11 @@ Every operand is retained exactly once; dotted data is preserved."
          ;; Allocator, collector, image and symbol-cell internals (including the
          ;; GNU block families of Doc 223/226) address raw memory, never a
          ;; Lisp value that could be a String WORD: they keep physical reads.
+         ;; nl_symview_object reads a legacy symbol view and the header of
+         ;; its already decoded symbol object, including when imported into
+         ;; nl_val_clone_into. Do not classify those storage addresses as WORDs.
          ((and (eq (car source) 'defun)
-               (or (memq (cadr source) '(bf_special_registry bf_eq2 wf_key_eq_depth wf_copy32 wf_word_store_out nl_abi_word_to_rc nl_sexp_clone_into nl_cons_car_word nl_cons_cdr_word nelisp_symbol_key_equal nl_n3_cell_set nl_str_bytes_ptr nl_str_charlen nl_str_charlen_c nl_str_char_count nelisp_mirror_walk_bucket nelisp_frame_stack_find_walk_bucket nelisp_env_lookup_value nelisp_env_lookup_function))
+               (or (memq (cadr source) '(nl_symview_object bf_special_registry bf_eq2 wf_key_eq_depth wf_copy32 wf_word_store_out nl_abi_word_to_rc nl_sexp_clone_into nl_cons_car_word nl_cons_cdr_word nelisp_symbol_key_equal nl_n3_cell_set nl_str_bytes_ptr nl_str_charlen nl_str_charlen_c nl_str_char_count nelisp_mirror_walk_bucket nelisp_frame_stack_find_walk_bucket nelisp_env_lookup_value nelisp_env_lookup_function))
                    (string-match-p
                 "\\`\\(?:nl_gc_\\|nelisp_env_\\|nelisp_mirror_\\|nelisp_frame_stack_\\|nl_bignum_\\|nl_native_\\|nl_intern_\\|nl_cell_\\|nl_lookup_fn_autoload\\|nl_symname_\\|nl_symbol_name_\\|nl_record_\\|nl_vector_\\|nl_frame_stack_\\|nl_root_\\|nl_hdr_\\|nl_chunk_\\|nl_alloc_\\|nl_freelist_\\|nl_word_\\|nl_vci_\\|nl_vl_\\|nl_sci_\\|nl_val_\\|nl_ablock_\\|nl_boot_\\|nl_sweep_\\|nl_cons_alloc\\|nl_cons_mark\\|nl_cons_unmark\\|nl_cons_dead\\|nl_symbol_\\|nl_symcell_\\|nl_sym_\\|nl_typed_\\|nl_live_\\|nl_dump_\\|nl_fa_\\|nl_os_\\|nl_conserv_\\|nl_aref_cache_\\|nl_fvcache_\\|nl_mxcache_\\|nl_compact_\\|nl_tty_\\|nl_neln_\\|m5_fx_\\|nl_name_is_\\|bf_load_abs_p\\)"
                 (symbol-name (cadr source)))))
@@ -323,9 +327,9 @@ Every operand is retained exactly once; dotted data is preserved."
           (let ((p (make-symbol "string-length-value")))
             `(let* ((,p ,(nelisp-heap-accessors--symbol-name-operand
                           (nelisp-heap-accessors-lower (cadr source)))))
-               (if (= (logand ,p 7) 4)
-                   (let* ((n (ptr-read-u64 (- ,p 4) 8)))
-                     (if (< n 0) (logand (ptr-read-u64 (- ,p 4) 0) 9223372036854775807) n))
+               (if ,(nelisp-value-layout-word-test :string p)
+                   (let* ((n (ptr-read-u64 ,(nelisp-value-layout-word-address :string p) 8)))
+                     (if (< n 0) (logand (ptr-read-u64 ,(nelisp-value-layout-word-address :string p) 0) 9223372036854775807) n))
                  (ptr-read-u64 ,p 24)))))
          ((and nelisp-heap-accessors-gnu-string-words (eq (car source) 'str-bytes))
           (list 'nl_word_data (nelisp-heap-accessors-lower (cadr source))))
@@ -358,7 +362,7 @@ Every operand is retained exactly once; dotted data is preserved."
                 ;; (a slot pointer, a buffer address) is one load, as before.
                 (let ((g (make-symbol "string-read-base")))
                   `(let* ((,g ,(nelisp-heap-accessors-lower (cadr source))))
-                     (if (= (logand ,g 7) 4)
+                     (if ,(nelisp-value-layout-word-test :string g)
                          (nl_string_read64 ,g ,off)
                        ,(if u64 `(ptr-read-u64 ,g ,off) `(ptr-read-u8 ,g 0)))))
               (list 'nl_string_read64 (nelisp-heap-accessors-lower (cadr source)) off))))

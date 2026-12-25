@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'nelisp-cc-fxir-analysis)
 (require 'nelisp-cc-fxir-origin)
+(eval-when-compile (require 'nelisp-value-width))
 
 (defconst nelisp-cc-fxir-facts--any 15)
 (defconst nelisp-cc-fxir-facts--fixnum 1)
@@ -16,13 +17,10 @@
 (defconst nelisp-cc-fxir-facts--true 4)
 (defconst nelisp-cc-fxir-facts--other 8)
 (defconst nelisp-cc-fxir-facts--origin-schema nelisp-cc-fxir-origin-schema)
-;; The native WORD contract uses 64 bits and two low tag bits.
-(defconst nelisp-cc-fxir-facts--word-bits 64)
-(defconst nelisp-cc-fxir-facts--tag-bits 2)
 (defvar nelisp-cc-fxir-facts--loop-iterations 2
   "Internal fixed-point cap; values below two exercise widening conservatively.")
-(defconst nelisp-cc-fxir-facts--min (- (ash 1 (- nelisp-cc-fxir-facts--word-bits nelisp-cc-fxir-facts--tag-bits 1))))
-(defconst nelisp-cc-fxir-facts--max (1- (- nelisp-cc-fxir-facts--min)))
+(defconst nelisp-cc-fxir-facts--min (nelisp-value-width-constant lp64 :fixnum-min))
+(defconst nelisp-cc-fxir-facts--max (nelisp-value-width-constant lp64 :fixnum-max))
 
 ;; Keep the historical producer API as aliases to the sole origin authority.
 (defalias 'nelisp-cc-fxir-facts--origin-decode #'nelisp-cc-fxir-origin-decode)
@@ -276,72 +274,6 @@ This is a consistency check, not an independent semantic or native proof."
         (and (plist-get expected :valid)
              (equal expected candidate)
              (nelisp-cc-fxir-facts--truth-proofs-consistent-p expected)))
-    (error nil)))
-
-;; These bind complete executable trees, not a list of asserted properties.
-;; They must be re-reviewed when the guarded compiler template changes.
-(defconst nelisp-cc-fxir-facts--add-baseline-sha256 "17ac7d32bfc9fccd61ba847c28f8a5582692c421d41fc2fca9d3589d5c2fbb12")
-(defconst nelisp-cc-fxir-facts--add-candidate-sha256 "1376d0d9dfaee90c78ed4a18b4d0c387d363ee521d6afc0c827f9788d25c24bd")
-(defconst nelisp-cc-fxir-facts--add-site-path '(cdr car cdr car cdr car))
-(defconst nelisp-cc-fxir-facts--add-id-paths
-  '((cdr cdr car cdr cdr car cdr car cdr cdr cdr cdr car cdr cdr car)))
-
-(defun nelisp-cc-fxir-facts--canonical-add-region (row site form)
-  "Normalize only hygienic prefix, verified SITE and encoded ROW id in FORM.
-Refuse any unexpected shape.  Do not mutate FORM or retain live pointers."
-  (unless (and (plist-get (nelisp-cc-fxir-analysis-row row) :valid)
-               (= (nth 2 row) 2) (null (nth 3 row))
-               (equal (nth 5 row) '(2 2 -1))
-               (equal (nth 4 row) '(:fn (:inline 4 11 (:inline 4 7 (:slot 0) (:slot 1)) (:const 9))))
-               (integerp (nth 1 row)) (<= 0 (nth 1 row) 1073741823)
-               (eq (car-safe form) 'let*) (proper-list-p (nth 1 form))
-               (= (length (nth 1 form)) 6)
-               (equal (cadr (nth 1 (nth 1 form))) site)
-               (symbolp (caar (nth 1 form))))
-    (error "Unsupported addition region"))
-  (let* ((name (symbol-name (caar (nth 1 form))))
-         (prefix (and (string-match "\\`\\(ni_\\(?:[0-9]+_\\)+\\)1_env\\'" name)
-                      (match-string 1 name)))
-         (id-word (1+ (* 4 (- -16 (nth 1 row)))))
-         (left 100000) (found 0) (site-found nil))
-    (unless prefix (error "Invalid hygienic region"))
-    (cl-labels ((walk (x path depth)
-                  (when (or (< (cl-decf left) 0) (> depth 500)) (error "Region budget"))
-                  (cond ((equal path nelisp-cc-fxir-facts--add-site-path)
-                         (unless (equal x site) (error "Site mismatch"))
-                         (setq site-found t) :verified-site)
-                        ((member path nelisp-cc-fxir-facts--add-id-paths)
-                         (unless (eql x id-word) (error "Native id mismatch"))
-                         (cl-incf found) :verified-row-id)
-                        ((consp x) (cons (walk (car x) (append path '(car)) (1+ depth))
-                                         (walk (cdr x) (append path '(cdr)) (1+ depth))))
-                        ((and (symbolp x) (string-prefix-p prefix (symbol-name x)))
-                         (unless (eq x (intern-soft (symbol-name x))) (error "Uninterned local"))
-                         (intern (concat "ni_0_" (substring (symbol-name x) (length prefix)))))
-                        ((and (symbolp x) (string-prefix-p "ni_" (symbol-name x)))
-                         (error "Foreign hygienic prefix"))
-                        (t x))))
-      (let ((result (walk form nil 0)))
-        (unless (and site-found (= found (length nelisp-cc-fxir-facts--add-id-paths)))
-          (error "Missing canonical positions: site %S, ids %S" site-found found))
-        result))))
-
-(defun nelisp-cc-fxir-facts--add-region-hash (row site form)
-  (let ((print-length nil) (print-level nil) (print-circle nil)
-        (print-quoted t) (print-gensym t))
-    (secure-hash 'sha256 (prin1-to-string (nelisp-cc-fxir-facts--canonical-add-region row site form)))))
-
-(defun nelisp-cc-fxir-facts-verify-add-region (row site baseline candidate)
-  "Check exact audited BASELINE and retag-only CANDIDATE for ROW and SITE.
-Accept only the reviewed executable trees, including guards and fallback.
-This proves structural identity with audited templates, not live runtime
-identity, source freshness, emitted machine code, or native execution.
-Consume the same unmodified CANDIDATE immediately on success."
-  (condition-case nil
-      (and (equal (nelisp-cc-fxir-facts--add-region-hash row site baseline)
-                  nelisp-cc-fxir-facts--add-baseline-sha256)
-           (equal (nelisp-cc-fxir-facts--add-region-hash row site candidate)
-                  nelisp-cc-fxir-facts--add-candidate-sha256))
     (error nil)))
 
 (provide 'nelisp-cc-fxir-facts)

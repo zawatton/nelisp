@@ -1,0 +1,8 @@
+plist order                ((c 3 b 2 a 1) (d 4 c 3 b 2 a 9) (b 2 a 1) (x 1 y 2) nil)
+values                     (nil italic italic nil italic)
+category                   (bold underline "cat" "cat")
+insert and delete          (#("XZYcdef" 3 5 (p 1)) nil nil nil nil)
+explicit buffer object     (v (q v) nil)
+strings                    (1 (j 2 k 1) nil)
+errors                     (args-out-of-range args-out-of-range nil)
+indirect buffer            ((1 (s 2) 2) 2 (r 1))

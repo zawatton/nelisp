@@ -1,0 +1,185 @@
+;;; ir-ram-row.el --- Regexp alist lookups -*- lexical-binding: t; -*-
+
+(defconst selfgate-ram-alist-file
+  (expand-file-name "gnu-31.1-auto-mode-alist.eld"
+                    (file-name-directory load-file-name)))
+
+(defconst selfgate-ram-file-names
+  ;; Public file names in GNU Emacs 31.1's etc, admin and build-aux trees.
+  ;; Most have no mode, so consecutive lookups cycle through the whole alist.
+  [
+    "etc/charsets/IBM862.map"
+    "etc/emacs.desktop"
+    "etc/schema/docbook.rnc"
+    "etc/ERC-NEWS"
+    "etc/NEWS.28"
+    "etc/tutorials/TUTORIAL.es"
+    "etc/schema/README"
+    "etc/tutorials/TUTORIAL.translators"
+    "etc/images/ezimage/README"
+    "etc/schema/xhtml-events.rnc"
+    "build-aux/git-hooks/post-commit"
+    "etc/DOC"
+    "etc/charsets/MULE-tibetan.map"
+    "etc/DEVEL.HUMOR"
+    "etc/charsets/IBM500.map"
+    "etc/charsets/IBM850.map"
+    "admin/codespell/README"
+    "etc/NEWS.21"
+    "etc/schema/msbuild.rnc"
+    "etc/charsets/GB2312.map"
+    "admin/codespell/codespell.exclude"
+    "etc/charsets/CP1255.map"
+    "etc/charsets/IBM860.map"
+    "admin/notes/tags"
+    "etc/tutorials/TUTORIAL.he"
+    "etc/charsets/CP1254.map"
+    "etc/tutorials/TUTORIAL.bg"
+    "admin/coccinelle/unibyte_string.cocci"
+    "admin/charsets/mapfiles/README"
+    "admin/unidata/Makefile.in"
+    "etc/charsets/MULE-uviscii.map"
+    "etc/charsets/JISC6226.map"
+    "etc/HELLO"
+    "admin/notes/nextstep"
+    "etc/charsets/CNS-5.map"
+    "etc/MH-E-NEWS"
+    "etc/org/csl/README"
+    "etc/schema/xhtml-struct.rnc"
+    "etc/schema/xhtml-image.rnc"
+    "etc/schema/xhtml-base.rnc"
+    "etc/charsets/CP1125.map"
+    "etc/schema/xhtml-ruby.rnc"
+    "etc/ETAGS.EBNF"
+    "etc/schema/xhtml-link.rnc"
+    "etc/schema/xhtml-form.rnc"
+    "etc/charsets/IBM865.map"
+    "etc/charsets/IBM275.map"
+    "etc/EGLOT-NEWS"
+    "etc/ORG-NEWS"
+    "etc/charsets/8859-14.map"
+    "etc/charsets/JISX2132.map"
+    "etc/DISTRIB"
+    "etc/charsets/CP949-2BYTE.map"
+    "etc/charsets/IBM852.map"
+    "etc/images/newsticker/README"
+    "etc/charsets/CP1257.map"
+    "etc/schema/calstbl.rnc"
+    "admin/notes/bug-triage"
+    "etc/charsets/ALTERNATIVNYJ.map"
+    "etc/tutorials/TUTORIAL.it"
+    "etc/NEWS.29"
+    "etc/tutorials/TUTORIAL.eo"
+    "etc/charsets/CP1253.map"
+    "admin/charsets/mapfiles/MULE-ipa.map"
+    "etc/e/eterm-color"
+    "admin/make-manuals"
+    "etc/charsets/JISX2131.map"
+    "etc/schema/xhtml-iframe.rnc"
+    "etc/charsets/IBM861.map"
+    "etc/gnus/news-server.ast"
+    "etc/schema/locate.rnc"
+    "build-aux/config.sub"
+    "admin/update-copyright"
+    "etc/tutorials/TUTORIAL.fa"
+    "etc/tutorials/TUTORIAL.nl"
+    "etc/images/tree-widget/folder/README"
+    "admin/nt/dist-build/README-scripts"
+    "etc/charsets/CP1258.map"
+    "etc/schema/xhtml-legacy.rnc"
+    "build-aux/config.guess"
+    "admin/notes/repo"
+    "etc/charsets/HP-ROMAN8.map"
+    "admin/emake"
+    "etc/charsets/IBM1026.map"
+    "admin/coccinelle/listn.cocci"
+    "etc/emacs.icon"
+    "admin/charsets/glibc/README"
+    "etc/schema/xhtml-table.rnc"
+    "build-aux/git-hooks/pre-commit"
+    "etc/charsets/KSC5636.map"
+    "etc/tutorials/TUTORIAL.ja"
+    "etc/DEBUG"
+    "admin/coccinelle/README"
+    "etc/charsets/CP720.map"
+    "etc/NEWS.22"
+    "etc/charsets/stdenc.map"
+    "admin/check-doc-strings"
+    "etc/charsets/IBM437.map"
+    "etc/images/smilies/medium/README"
+    "etc/charsets/IBM038.map"
+    "etc/schema/xhtml-tgt.rnc"
+    "etc/NEWS.30"
+    "etc/charsets/IBM420.map"
+    "etc/tutorials/TUTORIAL.fr"
+    "etc/charsets/PTCP154.map"
+    "admin/git-bisect-start"
+    "etc/charsets/IBM297.map"
+    "etc/AUTHORS"
+    "etc/images/icons/README"
+    "etc/images/custom/README"
+    "etc/tutorials/TUTORIAL.uk"
+    "etc/schema/xhtml-object.rnc"
+    "admin/charsets/Makefile.in"
+    "etc/images/mail/README"
+    "etc/HISTORY"
+    "admin/notes/multi-tty"
+    "etc/charsets/IBM290.map"
+    "build-aux/install-sh"
+    "etc/tutorials/TUTORIAL.sk"
+    "etc/charsets/symbol.map"
+    "etc/charsets/CP737.map"
+    "admin/release-process"
+    "etc/charsets/BIG5-1.map"
+    "admin/notes/copyright"
+    "admin/coccinelle/xzalloc.cocci"
+    "etc/charsets/GB180304.map"
+    "etc/charsets/CP10007.map"
+    "etc/schema/xhtml-xstyle.rnc"
+    "etc/emacs-mail.desktop"
+    "etc/charsets/VSCII-2.map"
+    "etc/tutorials/TUTORIAL.de"
+    "etc/schema/xslt.rnc"
+    "etc/schema/xhtml-btable.rnc"
+    "etc/NEWS.23"
+    "etc/org/README"
+    "etc/charsets/CNS-6.map"
+    "admin/notes/spelling"
+    "etc/charsets/IBM874.map"
+    "etc/NXML-NEWS"
+    "etc/charsets/JISX0212.map"
+    "etc/images/gud/README"
+    "etc/schema/xhtml-ssismap.rnc"
+    "etc/charsets/MULE-ipa.map"
+    "admin/grammars/Makefile.in"
+    "etc/schema/xhtml-nameident.rnc"
+    "etc/charsets/JISX213A.map"
+    "etc/e/eterm-direct"
+    ])
+
+(defun selfgate-ram-read-alist ()
+  (with-temp-buffer
+    (insert-file-contents selfgate-ram-alist-file)
+    (read (current-buffer))))
+
+(defun selfgate-ram-step ()
+  (byte-compile
+   (lambda (names modes)
+     (let ((hits 0))
+       (dotimes (index (length names))
+         (when (assoc-default (aref names index) modes #'string-match)
+           (setq hits (1+ hits))))
+       hits))))
+
+(defun selfgate-ram (n)
+  "Use the stock GNU auto-mode-alist to look up 147 public file names."
+  (let* ((alist (selfgate-ram-read-alist))
+         (case-fold-search t)
+         (step (selfgate-ram-step)))
+    (unless (and (= (length selfgate-ram-file-names) 147) (= (length alist) 251)
+                 (byte-code-function-p step))
+      (error "Unexpected regexp alist fixture"))
+    (dotimes (_ n)
+      (unless (= (funcall step selfgate-ram-file-names alist) 8)
+        (error "Unexpected regexp alist results"))))
+  (princ "IR-ROW-COMPLETE\n"))

@@ -28,6 +28,9 @@
 (declare-function nelisp-buffer-blen "ext:nelisp-runtime")
 (declare-function nelisp-buffer-len "ext:nelisp-runtime")
 (declare-function nl-write-file "ext:nelisp-runtime")
+(declare-function nelisp--lh-req "ext:nelisp-standalone-build" (feature))
+(declare-function nelisp--gc-pressure "ext:nelisp-runtime" ())
+
 (defvar nelisp--tp-string-properties)
 
 (defun list (&rest args) args)
@@ -103,7 +106,10 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
    ;; Records are sequences in host Emacs.  The standalone record length
    ;; includes the type tag, while `nelisp--record-ref' indexes payload
    ;; slots, so copy only the length minus that tag.
-   ((and (fboundp 'recordp) (recordp seq))
+   ((and (fboundp 'recordp) (recordp seq)
+         ;; A marker, buffer or overlay is a record here, not a sequence.
+         (not (markerp seq)) (not (bufferp seq))
+         (not (and (fboundp 'overlayp) (overlayp seq))))
     (let ((i 0) (n (1- (nelisp--record-length seq))) (slots nil))
       (while (< i n)
         (setq slots (cons (nelisp--record-ref seq i) slots)
@@ -528,21 +534,6 @@ regular file (per `nelisp--syscall-stat'), or nil if none match."
       (setq dirs (cdr dirs)))
     hit))
 
-(defun locate-library (library &optional _nosuffix _path _interactive-call)
-    "Find LIBRARY on `load-path', preferring compiled Elisp files."
-    (nelisp--check-string library)
-    (let ((dirs load-path) (hit nil))
-      (while (and dirs (null hit))
-        (let ((dir (car dirs)))
-          (when (stringp dir)
-            (dolist (suffix '(".elc" ".el" ""))
-              (let ((candidate
-                     (concat (expand-file-name library dir) suffix)))
-                (when (and (null hit) (file-regular-p candidate))
-                  (setq hit candidate))))))
-        (setq dirs (cdr dirs)))
-      hit))
-
 ;; Rust-min batch 7f (2026-05-07, Doc 50 stage 2): `load' migrated
 ;; from Rust to elisp on top of two new I/O / reader primitives:
 ;;   - `nelisp--syscall-read-file'      = `std::fs::read_to_string'
@@ -635,7 +626,9 @@ overflow the standalone arena on upstream-sized package files."
         (when (and load-garbage-collect-interval
                    (> load-garbage-collect-interval 0)
                    (= (% count load-garbage-collect-interval) 0)
-                   (fboundp 'garbage-collect))
+                   (fboundp 'garbage-collect)
+                   (or (not (fboundp 'nelisp--gc-pressure))
+                       (>= (nelisp--gc-pressure) 100)))
           (garbage-collect))))
     last))
 
@@ -650,7 +643,8 @@ section comment for the full contract."
     (cond
      ((null resolved)
       (if noerror nil
-        (signal 'file-error (list "Cannot open load file" file))))
+        (signal 'file-missing (list "Cannot open load file"
+                                    "No such file or directory" file))))
      (t
       (let ((source (nelisp--syscall-read-file resolved)))
         (cond
@@ -707,6 +701,10 @@ already there.  Returns FEATURE."
 of FEATURE if FILENAME is nil) and verify the load did `provide' it.
 Returns FEATURE on success, nil on failure when NOERROR is non-nil,
 or signals otherwise.  Replaces the deleted Rust `bi_require'."
+  ;; GNU Frequire records (require . FEATURE) in load-history even when
+  ;; FEATURE is already provided.
+  (if (and (boundp 'nelisp--lh-seg) (or load-file-name nelisp--lh-seg))
+      (nelisp--lh-req feature))
   (if (featurep feature)
       feature
     ;; Do not manufacture a successful `provide' merely because this early
@@ -802,19 +800,6 @@ SUBLIST (compared by `eq') removed, not an approximation."
       (while (and (consp list) (not (eq list sublist)))
         (push (pop list) res))
       (nreverse res))))
-
-(unless (fboundp 'unibyte-char-to-multibyte)
-  (defun unibyte-char-to-multibyte (ch)
-    "NeLisp standalone stub for Emacs's C primitive `unibyte-char-to-multibyte'.
-Real Emacs maps a raw byte 0-255 to its multibyte counterpart: ASCII
-(< 128) unchanged, and 128-255 to the \"raw byte\" character range
-(#x3FFF80 and up) so it round-trips through `multibyte-char-to-unibyte'.
-This runtime does not maintain a separate unibyte/multibyte string
-representation, so CH already behaves as a plain character for ASCII;
-the >= 128 branch reproduces Emacs's raw-byte numbering for
-round-tripping, but nothing in this runtime currently decodes it back
-out to a byte, unlike real Emacs."
-    (if (< ch 128) ch (+ ch #x3FFF00))))
 
 ;; Doc segI (vendor-emacs-lisp) follow-up: `decoded-time-SLOT' accessors
 ;; for the `decoded-time' value vendored `calendar/time-date.el' reads
@@ -1357,8 +1342,7 @@ for DEPTH.
                  (not (get hook 'permanent-local))
                  (put hook 'permanent-local 'permanent-local-hook))
             (set hook hook-value))
-        (set-default hook hook-value)))
-    nil))
+        (set-default hook hook-value)))))
 
 (unless (fboundp 'remove-hook)
   (defun remove-hook (hook function &optional local)
@@ -1400,8 +1384,7 @@ With non-nil LOCAL, operate on the buffer-local value.
             (set-default hook hook-value)
           (if (equal hook-value '(t))
               (kill-local-variable hook)
-            (set hook hook-value)))))
-    nil))
+            (set hook hook-value)))))))
 
 (unless (fboundp 'nelisp--run-hook-call)
   (defun nelisp--run-hook-call (fn args mode)
@@ -1826,7 +1809,7 @@ Other major modes are defined by comparison with this one.
 ;; 210)") at a much smaller scale: no buffer/interval-splitting engine,
 ;; just the layered "most recent write wins" model direct string
 ;; text-property support actually needs, keyed on string identity.
-(defvar nelisp--tp-string-properties (make-hash-table :test 'eq)
+(defvar nelisp--tp-string-properties (make-hash-table :test 'eq :weakness 'key)
   "STRING (by identity) -> its text-property interval list, 0-based.")
 (defun nelisp--tp-plist-at (pos intervals)
   "Return the merged property list at POS across INTERVALS: for each
@@ -1852,21 +1835,10 @@ recently pushed entry for a given key is always the correct one)."
         (puthash new (list (list 0 (length new) properties))
                  nelisp--tp-string-properties))
       new)))
-(unless (fboundp 'put-text-property)
-  (defun put-text-property (start end prop value &optional object)
-    "Store PROP=VALUE for [START, END) of OBJECT.  A no-op when OBJECT
-is a buffer or nil: this image has no buffer model to store into (see
-the prelude's copy for that case)."
-    (when (stringp object)
-      (puthash object
-               (cons (list start end (list prop value))
-                     (gethash object nelisp--tp-string-properties))
-               nelisp--tp-string-properties))
-    nil))
 (unless (fboundp 'get-text-property)
   (defun get-text-property (pos prop &optional object)
     "Return PROP's value at POS in OBJECT, or nil.  Always nil when
-OBJECT is a buffer or nil (see `put-text-property' just above)."
+OBJECT is a buffer or nil."
     (and (stringp object)
          (plist-get (nelisp--tp-plist-at
                       pos (gethash object nelisp--tp-string-properties))

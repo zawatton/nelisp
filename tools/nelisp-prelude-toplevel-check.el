@@ -42,6 +42,8 @@
     ;; -syntax-table/-abbrev-table plus the mode's own `defun' -- same
     ;; shape as `cl-defstruct' above, a definition rather than a call.
     define-derived-mode
+    ;; defines one alias per call (a `defalias' macro in the prelude)
+    nelisp--define-primitive-alias
     ;; the prelude installs some names by calling its own registrars
     nelisp--error-register
     ;; a key binding mirroring GNU's preloaded bindings.el, e.g.
@@ -55,8 +57,25 @@
     nelisp--fx-active-p nelisp--fx-trace-file)
   "Heads that make sense as a top-level form here.")
 
-(defun nelisp-prelude-toplevel--offenders (form)
+(defconst nelisp-prelude-toplevel--allowed-guarded
+  '(((fboundp 'native-comp-available-p)
+     (autoload 'comp-ensure-native-compiler "comp-common")
+     (autoload 'native--compile-async-skip-p "nelisp-comp")
+     (autoload 'native-elisp-load "emacs-cc-comp-2")
+     (push '(comp-common (lambda () (provide 'native-compile))) after-load-alist)
+     (push '(comp (lambda ()
+                    (unless nelisp-comp--loading (require 'nelisp-comp))))
+           after-load-alist))
+    ;; nested inside the block above
+    ((fboundp 'custom-declare-group)
+     (autoload 'custom-declare-group "emacs-stub")))
+  "Exact calls allowed inside one exact guard, as (GUARD FORM...).
+These are not general heads: `autoload' or `push' anywhere else, or
+with any other arguments, is still reported.")
+
+(defun nelisp-prelude-toplevel--offenders (form &optional guard)
   "Heads in FORM that do not belong where they are.
+GUARD is the condition of the enclosing `unless'/`when', if any.
 
 Top level is checked, and so is the BODY of a top-level
 `(unless (fboundp ...) ...)' -- which is where most of this file lives, and
@@ -72,9 +91,12 @@ during boot.  The top-level-only version of this check passed that file."
     ;; The guard itself is the second element; the rest is the body.
     (let ((out nil))
       (dolist (sub (cdr (cdr form)))
-        (setq out (append out (nelisp-prelude-toplevel--offenders sub))))
+        (setq out (append out (nelisp-prelude-toplevel--offenders
+                               sub (car (cdr form))))))
       out))
    ((memq (car form) nelisp-prelude-toplevel--allowed) nil)
+   ((member form (cdr (assoc guard nelisp-prelude-toplevel--allowed-guarded)))
+    nil)
    (t (list (car form)))))
 
 (defvar nelisp-prelude-toplevel--eofs 0

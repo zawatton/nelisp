@@ -101,18 +101,22 @@
   (hc-run "srcdir-no-dest" (lambda () (file-exists-p (hc-path "y"))))
   (hc-run "nodir" (lambda () (copy-file s (hc-path "no" "such" "z"))) t)
   (hc-run "nodir-nothing-created" (lambda () (file-exists-p (hc-path "no"))))
+  ;; --- KEEP-TIME: both times of the source, to the nanosecond
+  (hc-run "keep-time"
+          (lambda ()
+            (list (copy-file s (hc-path "kt") nil t)
+                  (equal (nth 5 (file-attributes s))
+                         (nth 5 (file-attributes (hc-path "kt")))))))
   ;; --- argument errors
   (hc-run "badtype" (lambda () (copy-file 1 x)))
   (hc-run "badtype2" (lambda () (copy-file s nil)))
-  ;; --- options this runtime refuses on purpose (KEEP-TIME, PRESERVE-UID-GID,
+  ;; --- options this runtime refuses on purpose (PRESERVE-UID-GID,
   ;; PRESERVE-PERMISSIONS, integer OK-IF-ALREADY-EXISTS).  GNU would honour or
   ;; prompt for them, so they run only when the standalone driver sets
   ;; HC_STANDALONE_FLAGS; the check script asserts them separately.
   (when (getenv "HC_STANDALONE_FLAGS")
     (hc-write (hc-path "ro3") "old")
     (setq hc-m0 (file-modes s))
-    (hc-run-refusal "flag-keep-time" (lambda () (copy-file s (hc-path "kt") nil t)))
-    (hc-run "flag-keep-time-nothing-written" (lambda () (file-exists-p (hc-path "kt"))))
     (hc-run-refusal "flag-uid-gid" (lambda () (copy-file s (hc-path "ug") nil nil t)))
     (hc-run "flag-uid-gid-nothing-written" (lambda () (file-exists-p (hc-path "ug"))))
     (hc-run-refusal "flag-perm" (lambda () (copy-file s (hc-path "pp") nil nil nil t)))

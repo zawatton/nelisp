@@ -210,29 +210,29 @@ string, or when `encode-coding-string' is unavailable (Doc 06 C4)."
 
 (when emacs-process-events--standalone-p
 
-  (defun processp (object)
+  (defun emacs-process-events--raw-processp (object)
     "Polyfill: return non-nil iff OBJECT is one of our process vectors."
     (emacs-process-events--processp object))
 
-  (defun process-name (process) (emacs-process-events--get process 1))
-  (defun process-status (process)
+  (defun emacs-process-events--raw-process-name (process) (emacs-process-events--get process 1))
+  (defun emacs-process-events--raw-process-status (process)
     (if (and (stringp process) (not (get-process process)))
         nil
       (setq process (emacs-process-events--resolve-process process))
       (if (emacs-process-events--child-process-p process)
           (emacs-process-process-status process)
         (emacs-process-events--get process 4))))
-  (defun process-id (process)
+  (defun emacs-process-events--raw-process-id (process)
     (if (memq (emacs-process-events--get process 3)
               '(network-server network-connection pipe))
         nil
       (emacs-process-events--get process 11)))
-  (defun process-buffer (process) (emacs-process-events--get process 7))
-  (defun process-filter (process) (emacs-process-events--get process 5))
-  (defun process-sentinel (process) (emacs-process-events--get process 6))
-  (defun process-plist (process) (emacs-process-events--get process 8))
+  (defun emacs-process-events--raw-process-buffer (process) (emacs-process-events--get process 7))
+  (defun emacs-process-events--raw-process-filter (process) (emacs-process-events--get process 5))
+  (defun emacs-process-events--raw-process-sentinel (process) (emacs-process-events--get process 6))
+  (defun emacs-process-events--raw-process-plist (process) (emacs-process-events--get process 8))
 
-  (defun process-list ()
+  (defun emacs-process-events--raw-process-list ()
     "Polyfill: return the list of every live process vector."
     (let ((live nil))
       (dolist (p emacs-process-events--all)
@@ -243,17 +243,17 @@ string, or when `encode-coding-string' is unavailable (Doc 06 C4)."
 
   ;; --- mutator -----
 
-  (defun set-process-filter (process function)
+  (defun emacs-process-events--raw-set-process-filter (process function)
     (setq function (or function 'internal-default-process-filter))
     (emacs-process-events--set process 5 function)
     function)
 
-  (defun set-process-sentinel (process function)
+  (defun emacs-process-events--raw-set-process-sentinel (process function)
     (setq function (or function 'internal-default-process-sentinel))
     (emacs-process-events--set process 6 function)
     function)
 
-  (defun set-process-buffer (process buffer)
+  (defun emacs-process-events--raw-set-process-buffer (process buffer)
     (emacs-process-events--require-process process)
     (unless (or (null buffer) (bufferp buffer))
       (signal 'wrong-type-argument (list 'bufferp buffer)))
@@ -287,6 +287,16 @@ A bare-symbol slot value (legacy) is widened to (SYM . SYM)."
     (emacs-process-events--get process 13)))
 
 
+(when emacs-process-events--standalone-p
+  ;; Install point for the raw event-provider accessors that no other layer
+  ;; extends.  The names that several layers extend (`processp', `process-list',
+  ;; `process-status', `process-buffer', `set-process-*') are installed only
+  ;; by the single dispatcher table near the end of this file.
+  (dolist (name '(process-name process-id process-filter process-sentinel
+                  process-plist))
+    (fset name (symbol-function
+                (intern (concat "emacs-process-events--raw-" (symbol-name name)))))))
+
 ;;;; --- public API: I/O -------------------------------------------------
 
 (defun process-id-fd (process)
@@ -317,10 +327,7 @@ only fall through to `substring' on the rare partial-write retry."
     ;; the bytes go on the wire (identity for utf-8 / no-conversion).
     (setq string (emacs-process-events--encode-input
                   string (emacs-process-events--get process 9)))
-    (let ((fd (if (and (eq (emacs-process-events--get process 3) 'pipe)
-                       (> (length process) 18))
-                  (aref process 16)
-                (process-id-fd process)))
+    (let ((fd (process-id-fd process))
           (pipe (memq (emacs-process-events--get process 3) '(pipe pipe-process)))
           (i 0)
           (n (length string)))
@@ -354,21 +361,12 @@ only fall through to `substring' on the rare partial-write retry."
     "Polyfill: close the underlying fd, fire the sentinel, drop from registry."
     (setq process (emacs-process-events--resolve-process process))
     (let ((fd (process-id-fd process)))
-      (when (and (eq (emacs-process-events--get process 3) 'pipe)
-                 (> (length process) 18))
-        (let ((i 16))
-          (while (< i 19)
-            (let ((peer (aref process i)))
-              (when (and (integerp peer) (>= peer 0))
-                (emacs-network-ffi--close peer)
-                (aset process i -1)))
-            (setq i (1+ i)))))
       (when (and fd (>= fd 0))
         (emacs-network-ffi--close fd)
         (remhash fd emacs-process-events--by-fd))
       (emacs-process-events--set process 4 'closed)
       (emacs-process-events--set process 2 -1)
-      (let ((sent (process-sentinel process)))
+      (let ((sent (emacs-process-events--get process 6)))
         (when (functionp sent)
           (condition-case nil
               (funcall sent process "deleted by user\n")
@@ -496,7 +494,7 @@ iterate; see `emacs-process-events--all-fds')."
                          (code (emacs-process-events--wait-exit-code status)))
                     (push (cons pid code) reaped)
                     (emacs-process-events--set proc 4 (if exited 'exit 'signal))
-                    (let ((sent (process-sentinel proc)))
+                    (let ((sent (emacs-process-events--get proc 6)))
                       (when (functionp sent)
                         (funcall sent proc (if exited
                                                (format "finished with code %d\n" code)
@@ -518,23 +516,25 @@ returns the new process or nil on EAGAIN / error."
       nil)
      (t
       (emacs-network-ffi--set-nonblocking cfd)
+      ;; Read the listener's own slots: the public accessors may belong to
+      ;; another process provider and answer nil for this registry's vectors.
       (let* ((id (cl-incf emacs-process-events--id-counter))
              (cname (format "%s<%d>" (process-name server) cfd))
              (proc (emacs-process-events--make-vec
                     cname cfd 'network-connection 'open
-                    (process-filter server)
-                    (process-sentinel server)
-                    (process-buffer server)
+                    (emacs-process-events--get server 5)
+                    (emacs-process-events--get server 6)
+                    (emacs-process-events--get server 7)
                     ;; Inherit a shallow copy of the listener's plist —
                     ;; vendor server.el authenticates local clients via
                     ;; the child's `(process-get proc :authenticated)'
                     ;; which Emacs copies from the server (M14).
-                    (append (process-plist server) nil)
+                    (append (emacs-process-events--get server 8) nil)
                     (emacs-process-events--get server 9) ; coding
                     sfd
                     id)))
         (emacs-process-events--register proc)
-        (let ((sent (process-sentinel server)))
+        (let ((sent (emacs-process-events--get server 6)))
           (when (functionp sent)
             (condition-case err
                 (funcall sent proc "open\n")
@@ -589,14 +589,14 @@ Returns t if dispatch happened, nil if peer closed."
       (unless (and (memq (emacs-process-events--get proc 3) '(pipe pipe-process))
                    (integerp (plist-get (emacs-process-events--get proc 8) :pid)))
         (emacs-process-events--set proc 4 'closed)
-        (let ((sent (process-sentinel proc)))
+        (let ((sent (emacs-process-events--get proc 6)))
           (when (functionp sent)
             (save-current-buffer
               (save-match-data
                 (funcall sent proc "connection broken by remote peer\n"))))))
       t)
      ((stringp chunk)
-      (let ((filt (process-filter proc))
+      (let ((filt (emacs-process-events--get proc 5))
             ;; C4: decode the raw bytes per the process's decoding
             ;; coding-system before the filter sees them.
             (text (emacs-process-events--decode-output
@@ -700,6 +700,16 @@ Returns the process vector on success, signals `file-error' on failure."
        (or (emacs-process--native-process-p process)
            (emacs-process--fallback-process-p process))))
 
+(defun emacs-process-events--dispatch1 (name proc)
+  "Call NAME's child or event owner on PROC, whichever owns the process."
+  (if (and (fboundp 'emacs-cc-pipe-process-1--core-call)
+           (emacs-cc-pipe-process-1--core-pipe-p proc))
+      (emacs-cc-pipe-process-1--core-call name (list proc))
+    (funcall (get name (if (emacs-process-events--child-process-p proc)
+                           'emacs-process-events--child-owner
+                         'emacs-process-events--event-owner))
+             proc)))
+
 (defun emacs-process-events--combined-list ()
   (let ((result (funcall (get 'process-list 'emacs-process-events--event-owner))))
     (dolist (process (emacs-process-process-list))
@@ -711,14 +721,23 @@ Returns the process vector on success, signals `file-error' on failure."
   "Save this provider's raw public process functions before merging owners.
 This runs on every reload after the raw definitions above have been
 re-evaluated, and also runs when the facade has not loaded yet."
-  (dolist (name '(processp process-list process-name process-status process-id
-                  process-buffer process-filter process-sentinel process-plist
-                  process-query-on-exit-flag set-process-filter
-                  set-process-sentinel set-process-buffer set-process-plist
+  (dolist (name '(process-name process-id process-filter process-sentinel
+                  process-plist
+                  process-query-on-exit-flag set-process-plist
                   set-process-query-on-exit-flag process-send-string
                   delete-process))
     (when (fboundp name)
       (put name 'emacs-process-events--event-owner (symbol-function name)))))
+
+;; The core buffer-pipe file owns the public names `processp',
+;; `process-status', `process-exit-status', `process-buffer',
+;; `set-process-buffer', `process-mark', `process-get', `process-put' and
+;; `make-pipe-process' and exposes `nelisp-process-kind-register'.  This
+;; provider only registers handlers for its own process kinds.  The runtime
+;; image loads the core file on demand, so load it before registering.
+(when (and emacs-process-events--standalone-p
+           (not (fboundp 'nelisp-process-kind-register)))
+  (condition-case nil (require 'nelisp-process-buffer) (error nil)))
 
 (when emacs-process-events--standalone-p
   (emacs-process-events--capture-owner-functions))
@@ -727,26 +746,40 @@ re-evaluated, and also runs when the facade has not loaded yet."
   ;; Keep both owners. A late event-provider load must not erase child
   ;; accessors, while child bridges must not steal event-owned vectors.
   (dolist (entry '((process-name emacs-process-process-name)
-                   (process-status emacs-process-process-status)
                    (process-id emacs-process-process-id)
-                   (process-buffer emacs-process-process-buffer)
+                   (process-exit-status emacs-process-process-exit-status)
                    (process-filter emacs-process-process-filter)
                    (process-sentinel emacs-process-process-sentinel)
                    (process-plist emacs-process-process-plist)
                    (process-query-on-exit-flag emacs-process-process-query-on-exit-flag)))
     (let ((name (car entry)))
-      (put name 'emacs-process-events--event-owner (symbol-function name))
-      (put name 'emacs-process-events--child-owner (symbol-function (cadr entry)))
-      (fset name
-            `(lambda (process)
-               (funcall (get ',name
-                             (if (emacs-process-events--child-process-p process)
-                                 'emacs-process-events--child-owner
-                               'emacs-process-events--event-owner)) process)))))
-  (dolist (entry '((set-process-filter emacs-process-set-process-filter)
-                   (set-process-sentinel emacs-process-set-process-sentinel)
-                   (set-process-buffer emacs-process-set-process-buffer)
-                   (set-process-plist emacs-process-set-process-plist)
+      (cond
+       ;; Core-owned name: the event owner is the primitive the core falls
+       ;; back to, and this provider only registers a handler.
+       ((and (eq name 'process-exit-status)
+             (fboundp 'nelisp-process-kind-register)
+             (boundp 'nelisp-process-buffer--original-exit))
+        (put name 'emacs-process-events--event-owner
+             nelisp-process-buffer--original-exit)
+        (put name 'emacs-process-events--child-owner
+             (symbol-function (cadr entry)))
+        (unless (get name 'emacs-process-events--registered)
+          (put name 'emacs-process-events--registered t)
+          (nelisp-process-kind-register
+           name #'emacs-process-events--not-core-pipe-p
+           (lambda (_next proc)
+             (emacs-process-events--dispatch1 'process-exit-status proc)))))
+       (t
+        (put name 'emacs-process-events--event-owner (symbol-function name))
+        (put name 'emacs-process-events--child-owner
+             (symbol-function (cadr entry)))
+        ;; A real closure (lexical), not a quoted lambda: a dynamically bound
+        ;; `process' leaked into the child owners' status reads.
+        (fset name
+              (let ((name name))
+                (lambda (proc)
+                  (emacs-process-events--dispatch1 name proc))))))))
+  (dolist (entry '((set-process-plist emacs-process-set-process-plist)
                    (set-process-query-on-exit-flag emacs-process-set-process-query-on-exit-flag)
                    (process-send-string emacs-process-process-send-string)))
     (let ((name (car entry)))
@@ -762,24 +795,181 @@ re-evaluated, and also runs when the facade has not loaded yet."
                              (if (emacs-process-events--child-process-p process)
                                  'emacs-process-events--child-owner
                                'emacs-process-events--event-owner)) process value)))))
+;; GNU subr.el defines `process-get'/`process-put' over `process-plist'.
+  ;; The child-process layer's versions do not know this registry's
+  ;; vectors, so server.el could not read a connection's :authenticated.
+  (dolist (name '(process-get process-put))
+    (unless (get name 'emacs-process-events--plist-owner)
+      (put name 'emacs-process-events--plist-owner (symbol-function name))))
+  (fset 'process-get
+        (lambda (process propname)
+          (if (and (vectorp process) (> (length process) 0)
+                   (eq (aref process 0) :emacs-process-events))
+              (plist-get (emacs-process-events--get process 8) propname)
+            (funcall (get 'process-get 'emacs-process-events--plist-owner)
+                     process propname))))
+  (fset 'process-put
+        (lambda (process propname value)
+          (if (and (vectorp process) (> (length process) 0)
+                   (eq (aref process 0) :emacs-process-events))
+              (emacs-process-events--set
+               process 8 (plist-put (emacs-process-events--get process 8)
+                                    propname value))
+            (funcall (get 'process-put 'emacs-process-events--plist-owner)
+                     process propname value))))
   (put 'delete-process 'emacs-process-events--event-owner (symbol-function 'delete-process))
   (fset 'delete-process
         '(lambda (&optional process)
+           (interactive (list 'message))
            (setq process
                  (if (and (stringp process)
                           (not (get-process process))
                           (fboundp 'emacs-process-builtins--resolve-process))
                      (emacs-process-builtins--resolve-process process)
                    (emacs-process-events--resolve-process process)))
-           (if (emacs-process-events--child-process-p process)
+           (if (and (fboundp 'emacs-cc-pipe-process-1--core-call)
+                    (emacs-cc-pipe-process-1--core-pipe-p process))
+               (emacs-cc-pipe-process-1--core-call 'delete-process (list process))
+             (if (emacs-process-events--child-process-p process)
                (progn (emacs-process-delete-process process) nil)
-             (funcall (get 'delete-process 'emacs-process-events--event-owner) process))))
-  (put 'process-list 'emacs-process-events--event-owner (symbol-function 'process-list))
-  (fset 'process-list #'emacs-process-events--combined-list)
-  (fset 'processp
-        '(lambda (process)
-           (or (emacs-process-events--processp process)
-               (emacs-process-processp process)))))
+             (funcall (get 'delete-process 'emacs-process-events--event-owner) process)))))
+  nil)
+
+;;;; --- single public-name dispatcher ------------------------------------
+
+;;
+;; Every standard process function that more than one emacs-lib layer
+;; extends is installed here, exactly once, by the table below.  The
+;; function installed for NAME runs the handlers registered for NAME with
+;; `emacs-process-events-register-handler' (newest first, a handler
+;; applies when its predicate accepts the first argument), then falls back
+;; to the terminal behavior: this provider's event vectors or the child
+;; owner, or the previous (core) definition of NAME.  Other emacs-lib units
+;; (server polyfills, pipe processes) register handlers; they never install
+;; these public names themselves.
+;;
+;; When the core exposes `nelisp-process-kind-register' (see the
+;; core-patches note in the lane notes), the names the core file owns are
+;; registered there instead of being installed from this file.
+
+(defconst emacs-process-events--registry-names
+  '(make-pipe-process process-mark process-get process-put process-status
+    process-exit-status processp process-buffer set-process-buffer)
+  "Public names the core registry can extend when it is present.")
+
+(defconst emacs-process-events--owner-table
+  '((processp emacs-process-events--raw-processp nil)
+    (process-list emacs-process-events--raw-process-list
+                  emacs-process-process-list)
+    (process-status emacs-process-events--raw-process-status
+                    emacs-process-process-status)
+    (process-buffer emacs-process-events--raw-process-buffer
+                    emacs-process-process-buffer)
+    (set-process-filter emacs-process-events--raw-set-process-filter
+                        emacs-process-set-process-filter)
+    (set-process-sentinel emacs-process-events--raw-set-process-sentinel
+                          emacs-process-set-process-sentinel)
+    (set-process-buffer emacs-process-events--raw-set-process-buffer
+                        emacs-process-set-process-buffer))
+  "Rows of (NAME EVENT-OWNER CHILD-OWNER) saved as symbol properties.")
+
+(defun emacs-process-events-register-handler (name predicate function)
+  "Extend public process function NAME with FUNCTION for some processes.
+PREDICATE, called with NAME's first argument, selects the calls FUNCTION
+handles (nil selects every call).  FUNCTION is called as
+\(FUNCTION NEXT ARGS...) where NEXT continues with the older handlers."
+  (if (and (fboundp 'nelisp-process-kind-register)
+           (memq name emacs-process-events--registry-names))
+      (nelisp-process-kind-register name predicate function)
+    (let ((kept nil))
+      (dolist (h (get name 'emacs-process-events--handlers))
+        (unless (eq (cdr h) function) (push h kept)))
+      (put name 'emacs-process-events--handlers
+           (cons (cons predicate function) (nreverse kept)))))
+  function)
+
+(defun emacs-process-events--terminal (name args)
+  "Run the provider's own behavior of public function NAME on ARGS."
+  (cond
+   ;; A core buffer pipe is owned by the core; read its channel.
+   ((and args (fboundp 'emacs-cc-pipe-process-1--core-call)
+         (emacs-cc-pipe-process-1--core-pipe-p (car args)))
+    (emacs-cc-pipe-process-1--core-call name args))
+   ((eq name 'processp)
+    (or (funcall (get 'processp 'emacs-process-events--event-owner) (car args))
+        (and (fboundp 'emacs-process-processp)
+             (emacs-process-processp (car args)))))
+   ((and (eq name 'process-list) (fboundp 'emacs-process-processp))
+    (emacs-process-events--combined-list))
+   ((get name 'emacs-process-events--event-owner)
+    (apply (get name (if (and (get name 'emacs-process-events--child-owner)
+                              (emacs-process-events--child-process-p (car args)))
+                         'emacs-process-events--child-owner
+                       'emacs-process-events--event-owner))
+           args))
+   ((get name 'emacs-process-events--base)
+    (apply (get name 'emacs-process-events--base) args))
+   (t (signal 'void-function (list name)))))
+
+(defun emacs-process-events--run-from (name handlers args)
+  "Call the first applicable handler of HANDLERS for NAME, else the terminal."
+  (while (and handlers (car (car handlers))
+              (not (funcall (car (car handlers)) (car args))))
+    (setq handlers (cdr handlers)))
+  (if handlers
+      (let ((rest (cdr handlers)))
+        (apply (cdr (car handlers))
+               (lambda (&rest more)
+                 (emacs-process-events--run-from name rest more))
+               args))
+    (emacs-process-events--terminal name args)))
+
+(defun emacs-process-events--contact-around (_orig &rest args)
+  "Run the handlers registered for `process-contact', then the prelude base."
+  (emacs-process-events--run-from
+   'process-contact (get 'process-contact 'emacs-process-events--handlers) args))
+
+(defun emacs-process-events--not-core-pipe-p (object)
+  "Return non-nil unless OBJECT is a core buffer pipe."
+  (not (and (fboundp 'nelisp-process-buffer-p) (nelisp-process-buffer-p object))))
+
+(when emacs-process-events--standalone-p
+  (dolist (row emacs-process-events--owner-table)
+    (put (car row) 'emacs-process-events--event-owner
+         (symbol-function (nth 1 row)))
+    (when (and (nth 2 row) (fboundp 'emacs-process-processp))
+      (put (car row) 'emacs-process-events--child-owner
+           (symbol-function (nth 2 row)))))
+  ;; The one installer of the names no other unit owns.  Names the core
+  ;; owns go through its registry (below); `process-contact' belongs to the
+  ;; prelude and is extended by advice.
+  (dolist (name '(process-list set-process-filter set-process-sentinel))
+    (when (and (fboundp name)
+               (not (eq (get name 'emacs-process-events--dispatcher)
+                        (symbol-function name))))
+      (put name 'emacs-process-events--base (symbol-function name)))
+    (fset name (let ((name name))
+                 (lambda (&rest args)
+                   (emacs-process-events--run-from
+                    name (get name 'emacs-process-events--handlers) args))))
+    (put name 'emacs-process-events--dispatcher (symbol-function name)))
+  (when (and (fboundp 'advice-add) (fboundp 'process-contact)
+             (not (advice-member-p #'emacs-process-events--contact-around
+                                   'process-contact)))
+    (put 'process-contact 'emacs-process-events--base
+         (symbol-function 'process-contact))
+    (advice-add 'process-contact :around #'emacs-process-events--contact-around))
+  ;; The provider's own behavior is a handler of the core registry too.
+  (when (fboundp 'nelisp-process-kind-register)
+    (dolist (row emacs-process-events--owner-table)
+      (let ((name (car row)))
+        (when (and (memq name emacs-process-events--registry-names)
+                   (not (get name 'emacs-process-events--registered)))
+          (put name 'emacs-process-events--registered t)
+          (nelisp-process-kind-register
+           name #'emacs-process-events--not-core-pipe-p
+           (lambda (_next &rest args)
+             (emacs-process-events--terminal name args))))))))
 
 (when emacs-process-events--standalone-p
   (require 'emacs-process-coding)

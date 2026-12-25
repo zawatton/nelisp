@@ -13,7 +13,7 @@
   "Directory for cached normalized top-level source forms.
 When nil, source normalization always reads the source file directly.")
 
-(defconst standalone-source-normalize-cache-version 145
+(defconst standalone-source-normalize-cache-version 146
   "Cache format version for normalized standalone source forms.
 Bump this whenever normalization semantics change so stale cache entries
 self-invalidate; the cache key otherwise only covers the source file's
@@ -24,7 +24,8 @@ the branch that added a content digest to the cached file state, so
 entries written by either side are discarded rather than trusted; 145 is
 the origin/main merge of that line 133 with the feature branch's own
 independent bumps up to 144, so entries written under either pre-merge
-lineage are discarded rather than trusted).")
+lineage are discarded rather than trusted; 146 retains the generated files
+provider's `insert-directory' body).")
 
 (defvar standalone-source-normalize-enable-bundled-ignore-defuns t
   "When non-nil, rewrite selected bundled defun groups to `ignore'.
@@ -33,11 +34,14 @@ Diagnostic bundle generation can use this to keep long vendor replays under
 control.  Workflow-oriented bridge bundles can bind it to nil so those
 functions keep their real vendor bodies.")
 
-(defvar standalone-source-normalize-force-retain-defun-symbols nil
+(defvar standalone-source-normalize-force-retain-defun-symbols
+  '(dired-mode dired-insert-directory)
   "Top-level function symbols that must keep their real bodies.
 
 This overrides both generic large-defun elision and the narrower per-symbol
-elision lists for bundle builds that need actual workflow behavior.")
+elision lists for bundle builds that need actual workflow behavior.
+The default keeps the two GNU `dired.el' entry points that the genuine
+Dired workflow needs (`dired-mode', `dired-insert-directory').")
 
 (defvar standalone-source-normalize-read-max-lisp-eval-depth 10000
   "Maximum Lisp nesting depth while reading vendor source for normalization.")
@@ -136,6 +140,48 @@ envelope.")
 
 (defvar standalone-source-normalize-retained-large-defun-symbols
   '(nelisp-rx--build
+    ;; GNU startup owns the init path and its command-line control flow.
+    normal-top-level
+    command-line
+    command-line-1
+    ;; Replay initializes propertized defaults, and startup messages edit
+    ;; *Messages* through the ordinary buffer insertion path.
+    emacs-buffer-string-text-property
+    emacs-buffer-builtins--change-edit
+    ;; Every VC backend command (`vc-diff', `vc-print-log', ...) runs through
+    ;; `vc-do-command'; an elided body makes the VC workflow unusable.
+    vc-do-command
+    ;; GNU comint's input path (RET in shell, ielm and every comint mode);
+    ;; the NeLisp comint shim used to stand in for it.
+    comint-send-input
+    ;; GNU shell.el's `shell' command (4211 printed characters).
+    shell
+    ;; GNU replace.el: query-replace-regexp's interactive spec, the occur
+    ;; collector and the engine behind every (query-)replace command.
+    query-replace-regexp
+    occur-engine
+    perform-replace
+    ;; GNU info.el: the dir-file merger behind (info) and the node
+    ;; fontifier run by every Info node display.
+    Info-insert-dir
+    Info-fontify-node
+    ;; GNU dired-aux.el: the engine behind dired's copy/rename/symlink
+    ;; commands, its caller, and the `!' shell command.
+    dired-create-files
+    dired-do-create-files
+    dired-do-shell-command
+    ;; GNU vc.el / vc-git.el / vc-dir.el / vc-annotate.el command bodies.
+    vc-next-action
+    vc-checkin
+    vc--pick-or-revert
+    vc--apply-to-other-working-tree
+    vc-git-after-dir-status-stage
+    vc-git--checkin
+    vc-dir-update
+    vc-annotate
+    ;; GNU mule.el (emacs-mule-gnu.el): the coding detector behind
+    ;; `set-auto-coding'.
+    find-auto-coding
     ;; The baked regex bridge calls this on every string/buffer match.
     ;; Eliding it to a nil stub silently kills the whole regex surface.
     nelisp-rx--match-from
@@ -1432,14 +1478,20 @@ is available; GNU Emacs and older runtimes retain the ordinary buffer reader."
   "Return the first top-level form read from SOURCE."
   (car (standalone-source-normalize-read-source-forms source)))
 
+(defun standalone-source-normalize--force-retain-defun-p (symbol)
+  "Return non-nil when SYMBOL's body must survive source normalization."
+  (or (memq symbol standalone-source-normalize-force-retain-defun-symbols)
+      (and (eq symbol 'insert-directory)
+           (equal standalone-source-normalize-current-file
+                  "emacs-files-gnu.el"))))
+
 (defun standalone-source-normalize--large-defun-p (form)
   "Return non-nil when top-level defun FORM should be body-elided."
   (and (consp form)
        (eq (car form) 'defun)
        (symbolp (cadr form))
        (listp (caddr form))
-       (not (memq (cadr form)
-                  standalone-source-normalize-force-retain-defun-symbols))
+       (not (standalone-source-normalize--force-retain-defun-p (cadr form)))
        (not (memq (cadr form)
                   standalone-source-normalize-retained-large-defun-symbols))
        (or (memq (cadr form)
@@ -1667,9 +1719,17 @@ runtime meaning."
     (mapcar #'standalone-source-normalize-form (cdr form)))
    ;; Other top-level `eval-when-compile' forms are byte/compiler-only.  The
    ;; standalone loader has no byte compiler, so dropping them avoids pulling
-   ;; in irrelevant compile-time dependencies.
+   ;; in irrelevant compile-time dependencies.  Definitions inside are kept:
+   ;; loading GNU source evaluates the body, and later functions of the same
+   ;; file use those macros unexpanded (compile.el's `compilation-assq').
    ((and (consp form) (eq (car form) 'eval-when-compile))
-    nil)
+    (let ((out nil))
+      (dolist (sub (cdr form))
+        (when (and (consp sub)
+                   (memq (car sub) '(defmacro defun defsubst define-inline
+                                     defconst defvar)))
+          (push (standalone-source-normalize-form sub) out)))
+      (nreverse out)))
    ;; `calendar.el' later passes the two popup menu variables defined by
    ;; cal-menu.el to `easy-menu-binding'.  Keep those symbols bound even
    ;; though standalone replay intentionally drops the actual UI menu wiring.
@@ -1690,19 +1750,13 @@ runtime meaning."
          (equal standalone-source-normalize-current-file "replace.el")
          (symbolp (cadr form)))
     (list (list 'defvar (cadr form) nil)))
-   ;; S2 coverage batch 6 (2026-09-29): woman.el ends with
-   ;; `(if (featurep (quote dired)) (woman-dired-define-keys)
-   ;;    (add-hook (quote dired-mode-hook) (function woman-dired-define-keys)))'.
-   ;; On this standalone `(featurep (quote dired))' is already t (src/dired.el
-   ;; is the repo's minimal stand-in, not GNU dired.el), but that stand-in's
-   ;; `dired-mode-map' has no `[menu-bar immediate]' sub-keymap, so the eager
-   ;; branch signals `emacs-keymap-not-keymap' at load time.  Always take the
-   ;; deferred branch: the hook runs when a Dired mode actually starts.
+   ;; GNU dired.el's five menus build `dired-mode-map's [menu-bar ...]
+   ;; sub-keymaps, which GNU woman.el (and other Dired extensions) extend
+   ;; with `define-key-after' when they load; keep them as GNU does.
    ((and (consp form)
-         (eq (car form) 'if)
-         (equal standalone-source-normalize-current-file "woman.el")
-         (equal (cadr form) '(featurep 'dired)))
-    (list '(add-hook 'dired-mode-hook #'woman-dired-define-keys)))
+         (eq (car form) 'easy-menu-define)
+         (equal standalone-source-normalize-current-file "dired.el"))
+    (list (standalone-source-normalize-form form)))
    ;; Key/menu declarations are UI wiring, not callable runtime definitions.
    ;; They appear in long contiguous runs in files such as org-agenda.el and
    ;; add substantial load pressure in standalone replay.
@@ -1733,11 +1787,10 @@ runtime meaning."
          (memq (cadr form)
                standalone-source-normalize-dropped-defvar-symbols))
     nil)
-   ((and (consp form)
-         (eq (car form) 'defvar)
-         (symbolp (cadr form))
-         (null (cddr form)))
-    nil)
+   ;; A bare `(defvar SYMBOL)' is kept: the standalone evaluator makes
+   ;; SYMBOL dynamically scoped for the forms after it, as GNU does, and
+   ;; code relies on it.  GNU ielm.el's `(let (ielm-input) (comint-send-input)
+   ;; ...)' only sees the value `ielm-input-sender' sets through it.
    ((and (equal standalone-source-normalize-current-file "xterm.el")
          (standalone-source-normalize--keymap-defvar-let-p form))
     (standalone-source-normalize--keymap-defvar-let-forms form))
@@ -1954,8 +2007,7 @@ runtime meaning."
    ((and (consp form)
          (eq (car form) 'defun)
          (symbolp (cadr form))
-         (not (memq (cadr form)
-                    standalone-source-normalize-force-retain-defun-symbols))
+         (not (standalone-source-normalize--force-retain-defun-p (cadr form)))
          (memq (cadr form)
                standalone-source-normalize-dropped-defun-symbols))
     nil)

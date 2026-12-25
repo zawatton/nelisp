@@ -23,67 +23,76 @@
 PRINTFLAG selects the output stream.  FILENAME identifies the loaded source.
 UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
     (ignore unibyte)
-    (with-current-buffer (if buffer
-                             (emacs-cc-census-buffer-w202--buffer buffer)
-                           (current-buffer))
+    (let* ((source (if buffer
+                       (emacs-cc-census-buffer-w202--buffer buffer)
+                     (current-buffer)))
+           (lexical
+            (with-current-buffer source
+              (save-excursion
+                (save-restriction
+                  (widen)
+                  (goto-char (point-min))
+                  (when (looking-at "#!") (forward-line 1))
+                  (let ((line (buffer-substring-no-properties
+                               (point) (line-end-position))))
+                    (cond
+                     ((string-match "-\\*-.*lexical-binding:[ \t]*\\([^; \t]+\\)" line)
+                      (not (string= (match-string 1 line) "nil")))
+                     ((local-variable-p 'lexical-binding) lexical-binding)
+                     ((fboundp 'default-toplevel-value)
+                      (default-toplevel-value 'lexical-binding)))))))))
       (when (and filename (not (stringp filename)))
         (signal 'wrong-type-argument (list 'stringp filename)))
       (save-excursion
-        (let* ((load-file-name filename)
-               (standard-output (or printflag
-                                    (and do-allow-print standard-output)
-                                    (lambda (_character) nil)))
-               (lexical-binding
-                (if (local-variable-p 'lexical-binding)
-                    lexical-binding
-                  (if (fboundp 'default-toplevel-value)
-                      (default-toplevel-value 'lexical-binding)
-                    nil))))
-          ;; The file's first-line cookie overrides its ordinary local value.
-          (save-restriction
-            (widen)
-            (goto-char (point-min))
-            (when (looking-at "#!") (forward-line 1))
-            (let ((line (buffer-substring-no-properties
-                         (point) (line-end-position))))
-              (when (string-match "-\\*-.*lexical-binding:[ \t]*\\([^; \t]+\\)" line)
-                (setq lexical-binding
-                      (not (string= (match-string 1 line) "nil"))))))
-          (eval-region (point-min) (point-max) printflag))))
+        (let ((load-file-name filename)
+              (lexical-binding lexical)
+              (standard-input source)
+              (standard-output (or printflag
+                                   (and do-allow-print standard-output)
+                                   (lambda (_character) nil))))
+          (with-current-buffer source (goto-char (point-min)))
+          ;; Switch buffers only to skip whitespace.  Reading and evaluation
+          ;; must both see the caller's buffer-local shorthand setting.
+          (while (with-current-buffer source
+                   (emacs-eval-region--skip-space (point-max)))
+            (let ((value (eval (read source) lexical)))
+              (when printflag (print value printflag)))))))
     nil))
 
 (defun emacs-cc-census-buffer-w202--field (position escape limit endp)
-  "Find the field boundary at POSITION, respecting ESCAPE, LIMIT and ENDP."
-  (let* ((pos (emacs-cc-census-buffer-w202--position (or position (point))))
-         (bound (and limit (emacs-cc-census-buffer-w202--position limit)))
-         (lo (point-min)) (hi (point-max))
-         (cursor (if endp
-                     (if (and escape (< pos hi)) pos (max lo (1- pos)))
-                   (max lo (1- pos))))
-         (value (get-char-property cursor 'field)))
-    ;; A boundary field separates the two adjoining fields; escaping it
-    ;; includes the field on the far side rather than stopping inside it.
-    (when (and escape (eq value 'boundary))
-      (if endp
-          (progn
-            (while (and (< cursor hi)
-                        (eq (get-char-property cursor 'field) 'boundary))
-              (setq cursor (1+ cursor)))
-            (setq value (get-char-property cursor 'field)))
-        (while (and (> cursor lo)
-                    (eq (get-char-property cursor 'field) 'boundary))
-          (setq cursor (1- cursor)))
-        (setq value (get-char-property cursor 'field))))
+  "Find the field boundary at POSITION, respecting ESCAPE, LIMIT and ENDP.
+A transcription of GNU editfns.c `find_field': without ESCAPE, POSITION
+is a field edge when the field an inserted character would get
+\(`get-pos-property') differs from the field after or before it, except
+that a nil field between two non-nil ones (a comint prompt that is
+rear-nonsticky) is not an edge."
+  (let* ((pos (if position
+                  (emacs-cc-census-buffer-w202--position position)
+                (point)))
+         (after-field (get-char-property pos 'field))
+         (before-field (if (> pos (point-min))
+                           (get-char-property (1- pos) 'field)
+                         after-field))
+         at-start at-end)
+    (unless escape
+      (let ((field (get-pos-property pos 'field)))
+        (unless (eq field after-field) (setq at-end t))
+        (unless (eq field before-field) (setq at-start t))
+        (when (and (null field) at-start at-end)
+          (setq at-start nil at-end nil))))
     (if endp
-        (progn
-          (while (and (< cursor hi)
-                      (eq (get-char-property cursor 'field) value))
-            (setq cursor (1+ cursor)))
-          (if bound (min cursor bound) cursor))
-      (while (and (> cursor lo)
-                  (eq (get-char-property (1- cursor) 'field) value))
-        (setq cursor (1- cursor)))
-      (if bound (max cursor bound) cursor))))
+        (if at-end
+            pos
+          (when (and escape (eq after-field 'boundary))
+            (setq pos (next-single-char-property-change pos 'field nil limit)))
+          (or (next-single-char-property-change pos 'field nil limit)
+              (point-max)))
+      (if at-start
+          pos
+        (when (and escape (eq before-field 'boundary))
+          (setq pos (previous-single-char-property-change pos 'field nil limit)))
+        (or (previous-single-char-property-change pos 'field nil limit)
+            (point-min))))))
 
 (unless (fboundp 'field-beginning)
   (defun field-beginning (&optional pos escape-from-edge limit)
@@ -206,7 +215,7 @@ CHECK-TIMERS is accepted; this implementation examines the Lisp input queues."
     ("S-" shift 33554432) ("H-" hyper 16777216)
     ("s-" super 8388608) ("A-" alt 4194304)
     ("triple-" triple 32) ("double-" double 16)
-    ("drag-" drag 4) ("down-" down 2) ("up-" up 1))
+    ("drag-" drag 4) ("click-" click 8) ("down-" down 2) ("up-" up 1))
   "Recognized event prefixes in canonical modifier order.")
 
 (unless (fboundp 'internal-event-symbol-parse-modifiers)
@@ -226,6 +235,12 @@ CHECK-TIMERS is accepted; this implementation examines the Lisp input queues."
                 (setq name (substring name (length prefix))
                       mask (logior mask (nth 2 entry))
                       more t)))))
+        ;; A bare mouse button name is an implicit click (keyboard.c).
+        (when (and (zerop (logand mask (logior 2 4 16 32)))
+                   (= (length name) 7)
+                   (string= "mouse-" (substring name 0 6))
+                   (<= ?0 (aref name 6) ?9))
+          (setq mask (logior mask 8)))
         (dolist (entry emacs-cc-census-buffer-w202--modifiers)
           (unless (zerop (logand mask (nth 2 entry)))
             (push (nth 1 entry) modifiers)))
@@ -233,16 +248,6 @@ CHECK-TIMERS is accepted; this implementation examines the Lisp input queues."
           (put symbol 'event-symbol-element-mask (list base mask))
           (put symbol 'event-symbol-elements elements)
           elements)))))
-
-(unless (fboundp 'local-variable-if-set-p)
-  (defun local-variable-if-set-p (variable &optional buffer)
-    "Return non-nil if VARIABLE is local or automatically local in BUFFER."
-    (unless (symbolp variable)
-      (signal 'wrong-type-argument (list 'symbolp variable)))
-    (setq variable (indirect-variable variable))
-    (or (local-variable-p variable buffer)
-        (and (boundp 'emacs-buffer--variable-buffer-local)
-             (memq variable emacs-buffer--variable-buffer-local) t))))
 
 ;; Labeled restrictions need the narrowing engine to enforce their bounds
 ;; during ordinary `widen', `narrow-to-region' and `save-restriction'.

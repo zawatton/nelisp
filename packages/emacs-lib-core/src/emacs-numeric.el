@@ -40,27 +40,6 @@
 
 ;;;; --- numeric primitives ----------------------------------------------
 
-(unless (fboundp 'min)
-  (defun min (&rest numbers)
-    (let ((acc (car numbers)))
-      (setq numbers (cdr numbers))
-      (while numbers
-        (when (< (car numbers) acc) (setq acc (car numbers)))
-        (setq numbers (cdr numbers)))
-      acc)))
-
-(unless (fboundp 'max)
-  (defun max (&rest numbers)
-    (let ((acc (car numbers)))
-      (setq numbers (cdr numbers))
-      (while numbers
-        (when (> (car numbers) acc) (setq acc (car numbers)))
-        (setq numbers (cdr numbers)))
-      acc)))
-
-(unless (fboundp 'abs)
-  (defun abs (n) (if (< n 0) (- n) n)))
-
 (unless (fboundp 'zerop)
   (defun zerop (n) (= n 0)))
 
@@ -69,21 +48,6 @@
 
 (unless (fboundp 'minusp)
   (defun minusp (n) (< n 0)))
-
-(unless (fboundp 'oddp)
-  (defun oddp (n) (= 1 (mod n 2))))
-
-(unless (fboundp 'evenp)
-  (defun evenp (n) (= 0 (mod n 2))))
-
-(unless (fboundp 'natnump)
-  (defun natnump (n) (and (integerp n) (>= n 0))))
-
-(unless (fboundp '1+)
-  (defun 1+ (n) (+ n 1)))
-
-(unless (fboundp '1-)
-  (defun 1- (n) (- n 1)))
 
 (unless (fboundp '%)
   (defun % (dividend divisor)
@@ -94,45 +58,6 @@ whose sign follows DIVISOR."
 
 ;;;; --- bitwise ops -----------------------------------------------------
 ;; See file commentary for the approximation caveats.
-
-(unless (fboundp 'logior)
-  (defun logior (&rest ints)
-    "Polyfill: bitwise OR of all INTS.
-Approximation = additive proxy with already-set bit removal; correct
-when args share no bit overlap (= the bytecomp/subr load path)."
-    (let ((acc 0))
-      (while ints
-        (setq acc (+ acc (- (car ints) (logand acc (car ints)))))
-        (setq ints (cdr ints)))
-      acc)))
-
-(unless (fboundp 'logand)
-  (defun logand (&rest ints)
-    "Polyfill: bitwise AND of all INTS.
-Approximation = `min' lower bound; correct only for non-overlapping
-flags."
-    (if (null ints)
-        -1
-      (let ((acc (car ints)))
-        (setq ints (cdr ints))
-        (while ints
-          (setq acc (min acc (car ints)))
-          (setq ints (cdr ints)))
-        acc))))
-
-(unless (fboundp 'logxor)
-  (defun logxor (&rest ints)
-    "Polyfill: bitwise XOR using `+' as a non-overlap proxy."
-    (let ((acc 0))
-      (while ints
-        (setq acc (+ acc (car ints)))
-        (setq ints (cdr ints)))
-      acc)))
-
-(unless (fboundp 'lognot)
-  (defun lognot (int)
-    "Polyfill: bitwise NOT (= arithmetic two's-complement)."
-    (- (- int) 1)))
 
 (unless (fboundp 'ash)
   (defun ash (value count)
@@ -224,24 +149,44 @@ Repeated multiplication / division by 2 — quadratic in |COUNT|."
               value))
          (square (emacs-numeric--atan-negate
                   (emacs-numeric--atan-multiply z z)))
+         (w (car square))
          (term z)
          (sum z)
-         (n 3))
+         (p 0.0)
+         (n 79))
     ;; After reduction |Z| <= sqrt(2)-1.  Forty terms put the
     ;; truncation error well below double precision.  Keep the low parts
     ;; of the ratio and all intermediate results until final rounding.
-    (while (< n 81)
+    ;; gnu562: terms through z^13/13 in double-double; the rest,
+    ;; z^15 (1/15 - w/17 + ... + w^32/79) with -w = z^2 <= 0.1716, is
+    ;; below 2e-6 of the sum, so a double carries it to about 1e-21.
+    ;; Bit-identical to the forty double-double terms over 200000
+    ;; arguments, at about a sixth of their cost.
+    (while (>= n 15)
+      (setq p (+ (/ 1.0 n) (* w p)))
+      (setq n (- n 2)))
+    (setq n 3)
+    (while (<= n 13)
       (setq term (emacs-numeric--atan-multiply square term)
             sum (emacs-numeric--atan-add
                  sum (emacs-numeric--atan-divide term (cons (float n) 0.0))))
       (setq n (+ n 2)))
+    (setq sum (emacs-numeric--atan-add sum (cons (* (* (car term) w) p) 0.0)))
     (if offset
         (emacs-numeric--atan-add
          (cons 0.7853981633974483 3.061616997868383e-17) sum)
       sum)))
 
+;; `atan' may be fbound to a standalone primitive stub.  When the runtime
+;; exposes its FFI entry point, probe both public arities before trusting it;
+;; retain any implementation that can execute them, including GNU Emacs's.
 (unless (and (fboundp 'atan)
-             (not (get 'atan 'emacs-stub-bulk)))
+             (not (get 'atan 'emacs-stub-bulk))
+             (or (not (fboundp 'nl-ffi-call))
+                 (condition-case nil
+                          (and (numberp (atan 1.0))
+                               (numberp (atan 1.0 1.0)))
+                        (nelisp-unsupported-primitive nil))))
   (defun atan (y &optional x)
     "Return the inverse tangent of Y, or the angle of the vector (X, Y).
 With nil or omitted X, return the inverse tangent of Y in radians.
@@ -402,21 +347,43 @@ about 1e-16 relative for |X| below roughly 1e10."
     (cons n r)))
 
 (defun emacs-numeric--sin-kernel (r)
-  "Taylor series of sin(R) for |R| <= pi/4."
-  (let* ((r2 (* r r)) (term r) (sum r) (i 1))
-    (while (<= i 13)
-      (setq term (/ (* (- term) r2) (* (* 2 i) (1+ (* 2 i)))))
-      (setq sum (+ sum term))
-      (setq i (1+ i)))
+  "Taylor series of sin(R) for |R| <= pi/4, its 13 terms unrolled.
+Each term is the previous one times R^2 over a negative constant: the
+same value and rounding as negating it first, without a negation call."
+  (let* ((r2 (* r r)) (term r) (sum r))
+    (setq term (/ (* term r2) -6.0) sum (+ sum term))
+    (setq term (/ (* term r2) -20.0) sum (+ sum term))
+    (setq term (/ (* term r2) -42.0) sum (+ sum term))
+    (setq term (/ (* term r2) -72.0) sum (+ sum term))
+    (setq term (/ (* term r2) -110.0) sum (+ sum term))
+    (setq term (/ (* term r2) -156.0) sum (+ sum term))
+    (setq term (/ (* term r2) -210.0) sum (+ sum term))
+    (setq term (/ (* term r2) -272.0) sum (+ sum term))
+    (setq term (/ (* term r2) -342.0) sum (+ sum term))
+    (setq term (/ (* term r2) -420.0) sum (+ sum term))
+    (setq term (/ (* term r2) -506.0) sum (+ sum term))
+    (setq term (/ (* term r2) -600.0) sum (+ sum term))
+    (setq term (/ (* term r2) -702.0) sum (+ sum term))
     sum))
 
 (defun emacs-numeric--cos-kernel (r)
-  "Taylor series of cos(R) for |R| <= pi/4."
-  (let* ((r2 (* r r)) (term 1.0) (sum 1.0) (i 1))
-    (while (<= i 13)
-      (setq term (/ (* (- term) r2) (* (1- (* 2 i)) (* 2 i))))
-      (setq sum (+ sum term))
-      (setq i (1+ i)))
+  "Taylor series of cos(R) for |R| <= pi/4, its 13 terms unrolled.
+Each term is the previous one times R^2 over a negative constant: the
+same value and rounding as negating it first, without a negation call."
+  (let* ((r2 (* r r)) (term 1.0) (sum 1.0))
+    (setq term (/ (* term r2) -2.0) sum (+ sum term))
+    (setq term (/ (* term r2) -12.0) sum (+ sum term))
+    (setq term (/ (* term r2) -30.0) sum (+ sum term))
+    (setq term (/ (* term r2) -56.0) sum (+ sum term))
+    (setq term (/ (* term r2) -90.0) sum (+ sum term))
+    (setq term (/ (* term r2) -132.0) sum (+ sum term))
+    (setq term (/ (* term r2) -182.0) sum (+ sum term))
+    (setq term (/ (* term r2) -240.0) sum (+ sum term))
+    (setq term (/ (* term r2) -306.0) sum (+ sum term))
+    (setq term (/ (* term r2) -380.0) sum (+ sum term))
+    (setq term (/ (* term r2) -462.0) sum (+ sum term))
+    (setq term (/ (* term r2) -552.0) sum (+ sum term))
+    (setq term (/ (* term r2) -650.0) sum (+ sum term))
     sum))
 
 (defun emacs-numeric--trig (x cos-p)
@@ -447,53 +414,6 @@ about 1e-16 relative for |X| below roughly 1e10."
   (defun cos (arg)
     "Return the cosine of ARG (radians).  Pure-Elisp fallback."
     (emacs-numeric--trig arg t)))
-
-(unless (fboundp '/=)
-  (defun /= (a b) (not (= a b))))
-(unless (fboundp 'float)
-  (defun float (x) (if (integerp x) (* x 1.0) x)))
-(unless (fboundp 'floor)
-  (defun floor (x &optional divisor) (truncate (if divisor (/ x divisor) x))))
-(unless (fboundp 'ceiling)
-  (defun ceiling (x &optional divisor)
-    (let* ((v (if divisor (/ x divisor) x)) (tv (truncate v)))
-      (if (= v tv) tv (+ tv 1)))))
-(unless (fboundp 'round)
-  (defun round (x &optional divisor)
-    (let ((v (if divisor (/ x divisor) x)))
-      (truncate (+ v (if (< v 0) -0.5 0.5))))))
-
-(defvar emacs-numeric--random-state 2463534242
-  "Internal LCG state for the standalone `random' polyfill.")
-
-(unless (and (fboundp 'random) (not (get 'random 'emacs-stub-bulk)))
-  (defun random (&optional limit)
-    "Return a pseudo-random integer (standalone LCG polyfill).
-With no LIMIT return a non-negative 30-bit integer; with a positive integer
-LIMIT return an integer in [0, LIMIT).  LIMIT t reseeds from the clock and a
-string LIMIT seeds from its characters (both then return a value).  This is a
-deterministic linear-congruential generator, not a cryptographic RNG."
-    (when (eq limit t)
-      (setq emacs-numeric--random-state
-            (logand (if (fboundp 'float-time)
-                        (truncate (* 1000.0 (float-time)))
-                      (1+ emacs-numeric--random-state))
-                    #x3FFFFFFF)
-            limit nil))
-    (when (stringp limit)
-      (let ((s 5381) (i 0) (n (length limit)))
-        (while (< i n)
-          (setq s (logand (+ (* s 33) (aref limit i)) #x3FFFFFFF)
-                i (1+ i)))
-        (setq emacs-numeric--random-state s
-              limit nil)))
-    (setq emacs-numeric--random-state
-          (logand (+ (* emacs-numeric--random-state 1103515245) 12345)
-                  #x3FFFFFFF))
-    (if (and (integerp limit) (> limit 0))
-        (mod emacs-numeric--random-state limit)
-      emacs-numeric--random-state))
-  (put 'random 'emacs-stub-bulk nil))
 
 (provide 'emacs-numeric)
 

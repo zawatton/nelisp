@@ -17,8 +17,8 @@
 # Usage:
 #   tools/build-standalone-tarball.sh [VERSION] [PLATFORM] [--emacs EMACS] [--project-cli]
 # --project-cli adds the Python project frontend on Linux x86_64 and moves
-# the standalone reader to libexec/nelisp-runtime. Host Emacs remains needed
-# for application builds and source tooling, but not run/test.
+# the standalone reader to libexec/nelisp-runtime. It provisions two reusable
+# application runtimes alongside the reader.
 
 set -euo pipefail
 
@@ -140,8 +140,14 @@ case "$(uname -s)" in
 ;;; record-reads.el -*- lexical-binding: t -*-
 (let ((log (getenv "NELISP_TARBALL_READ_LOG")))
   (when log
+    (defvar nelisp-tarball--hashing nil)
+    ;; This one reads every vendored source only to hash it, to decide whether
+    ;; a bake can be skipped.  Those reads need no file in the bundle.
+    (advice-add 'nelisp-standalone-cachekey-bake-input-digest :around
+                (lambda (fn &rest args)
+                  (let ((nelisp-tarball--hashing t)) (apply fn args))))
     (let ((record (lambda (file)
-                    (when (stringp file)
+                    (when (and (stringp file) (not nelisp-tarball--hashing))
                       (write-region (concat (expand-file-name file) "\n") nil log t 'silent)))))
       (dolist (fn '(insert-file-contents insert-file-contents-literally))
         (advice-add fn :before (lambda (file &rest _) (funcall record file))))
@@ -282,7 +288,10 @@ STAGED_RUNTIME_PATH="bin/$STAGED_BIN_NAME"
 if [ "$PROJECT_CLI" -eq 1 ]; then
   mkdir -p "$STAGE_DIR/libexec"
   mv "$STAGE_DIR/bin/nelisp" "$STAGE_DIR/libexec/nelisp-runtime"
+  cp "$STANDALONE_BIN.cold" "$STAGE_DIR/libexec/nelisp-runtime.cold"
   STAGED_RUNTIME_PATH="libexec/nelisp-runtime"
+  bash tools/build-project-runtime.sh "$EMACS_BIN" "$STAGE_DIR/libexec/nelisp-app-runtime"
+  python3 tools/nelisp_project_payload.py "$STAGE_DIR/libexec"
   cp bin/nelisp "$STAGE_DIR/bin/nelisp"
   cp bin/nelisp-lsp "$STAGE_DIR/bin/nelisp-lsp"
   cp tools/nelisp-project.py tools/nelisp_*.py "$STAGE_DIR/tools/"

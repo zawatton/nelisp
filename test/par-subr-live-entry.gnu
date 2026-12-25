@@ -1,0 +1,8 @@
+(gethash original fset aliased advised original original)
+(vectorp t fset aliased advised t t)
+(arrayp t fset aliased advised t t)
+(fboundp t fset aliased advised t t)
+(t t t t)
+((nil t nil nil) (nil t nil nil) (nil nil nil nil) (t t nil nil) (t t nil nil) (t t nil nil) (t t nil nil) (nil nil nil nil) (nil nil nil nil) (nil nil t nil) (nil nil nil t) (nil nil nil t))
+("fresh" nil wrong-number-of-arguments)
+(value t)

@@ -67,9 +67,6 @@ When nil, resolved as build/nelisp-emacs-magit-bridge-bundle.el under
 (defvar nelisp-emacs-magit-bridge-loaded nil
   "Non-nil once `nelisp-emacs-magit-bridge-load' has run in this session.")
 
-(defvar nelisp-emacs-magit-bridge--current-message nil
-  "Last echo-area style message observed through the bridge facade.")
-
 (defvar nelisp-emacs-magit-bridge--magit-section-forward-orig nil
   "Saved original `magit-section-forward' function.")
 
@@ -699,29 +696,6 @@ so nil/ordinary defaults are the honest baseline."
                   (transient-history . nil)))
     (unless (boundp (car spec))
       (eval (list 'defvar (car spec) (list 'quote (cdr spec))) t))))
-
-(defun nelisp-emacs-magit-bridge--ensure-message-runtime ()
-  "Ensure message/current-message behave like a minimal echo-area facade."
-  (unless (fboundp 'message)
-    (defun message (format-string &rest args)
-      "Standalone fallback for `message'."
-      (let ((s (apply #'format format-string args)))
-        (setq nelisp-emacs-magit-bridge--current-message s)
-        (princ s)
-        (princ "\n")
-        s)))
-  (unless (fboundp 'current-message)
-    (defun current-message ()
-      "Return the most recent bridge message, or nil."
-      nelisp-emacs-magit-bridge--current-message))
-  ;; If a native/stub `message' already exists, wrap it so
-  ;; `current-message' still reflects what callers last displayed.
-  (unless (advice-member-p #'nelisp-emacs-magit-bridge--message-capture 'message)
-    (defun nelisp-emacs-magit-bridge--message-capture (orig format-string &rest args)
-      (let ((s (apply #'format format-string args)))
-        (setq nelisp-emacs-magit-bridge--current-message s)
-        (apply orig format-string args)))
-    (advice-add 'message :around #'nelisp-emacs-magit-bridge--message-capture)))
 
 (defun nelisp-emacs-magit-bridge--ensure-transient-init-scope-safe ()
   "Replace generic `transient-init-scope' dispatch with a safe plain function."
@@ -1757,21 +1731,12 @@ non-symbol definition."
         (nreverse aliases)))))
 
 (defun nelisp-emacs-magit-bridge--ensure-autoload-runtime ()
-  "Ensure autoload/command predicates exist for transient suffix init."
+  "Ensure the autoload predicate exists for transient suffix init."
   (unless (fboundp 'autoloadp)
     (defun autoloadp (object)
       "Return non-nil when OBJECT is an autoload form."
       (and (consp object)
-           (eq (car object) 'autoload))))
-  (unless (fboundp 'commandp)
-    (defun commandp (object &optional for-call-interactively)
-      "Return non-nil when OBJECT names or is a callable command.
-FOR-CALL-INTERACTIVELY is accepted for Emacs API parity."
-      (ignore for-call-interactively)
-      (cond
-       ((symbolp object) (fboundp object))
-       ((functionp object) t)
-       (t nil)))))
+           (eq (car object) 'autoload)))))
 
 (defun nelisp-emacs-magit-bridge--ensure-sxhash-eq ()
   "Ensure `sxhash-eq' exists for EIEIO/transient hash-table helpers.
@@ -3398,18 +3363,6 @@ destination semantics."
         (nelisp-process-wait proc)
       127)))
 
-(defun nelisp-emacs-magit-bridge--find-buffer-visiting (filename)
-  "Return a live buffer visiting FILENAME, or nil."
-  (catch 'found
-    (dolist (buffer (buffer-list))
-      (with-current-buffer buffer
-        (when (and (boundp 'buffer-file-name)
-                   (stringp buffer-file-name)
-                   (equal (expand-file-name buffer-file-name)
-                          (expand-file-name filename)))
-          (throw 'found buffer))))
-    nil))
-
 (defun nelisp-emacs-magit-bridge--link-section-child (section)
   "Ensure SECTION is present in its parent's `children' list."
   (let ((parent (ignore-errors (oref section parent))))
@@ -4341,12 +4294,6 @@ builtin otherwise."
         (symbol-function
          'nelisp-emacs-magit-bridge--magit-section-forward)))
 
-(defun nelisp-emacs-magit-bridge--ensure-find-buffer-visiting ()
-  "Install a standalone-compatible `find-buffer-visiting'."
-  (fset 'find-buffer-visiting
-        (symbol-function
-         'nelisp-emacs-magit-bridge--find-buffer-visiting)))
-
 (defun nelisp-emacs-magit-bridge--magit-setup-buffer-internal
     (mode locked bindings &rest keys)
   "Directory-stable replacement for `magit-setup-buffer-internal'."
@@ -4833,14 +4780,6 @@ Functions:
     ;; and nil dies as `emacs-keymap-not-keymap' (measured on part 15 with
     ;; a nil `minibuffer-local-completion-map' placeholder, 2026-08-14).
     (defvar vc-git-log-view-mode-map (make-sparse-keymap)))
-  (unless (boundp 'minibuffer-local-completion-map)
-    (defvar minibuffer-local-completion-map (make-sparse-keymap)))
-  ;; Siblings from the same minibuffer.el keymap family: the magit-status
-  ;; smoke's EXECUTION phase (first phase past load-time) died on
-  ;; `minibuffer-local-must-match-map' (measured 2026-08-15); provide the
-  ;; base map too, the read paths chain through both.
-  (unless (boundp 'minibuffer-local-must-match-map)
-    (defvar minibuffer-local-must-match-map (make-sparse-keymap)))
   (unless (boundp 'minibuffer-local-map)
     (defvar minibuffer-local-map (make-sparse-keymap)))
   ;; Batch closure of the same class (static sweep of all 20 bundle
@@ -4874,8 +4813,6 @@ Functions:
     (defvar read-expression-map (make-sparse-keymap)))
   (unless (boundp 'y-or-n-p-map)
     (defvar y-or-n-p-map (make-sparse-keymap)))
-  (unless (boundp 'minibuffer-visible-completions-map)
-    (defvar minibuffer-visible-completions-map (make-sparse-keymap)))
   (unless (boundp 'vc-log-mode-map)
     (defvar vc-log-mode-map (make-sparse-keymap)))
   (unless (boundp 'vc-dir-filename-mouse-map)
@@ -4890,13 +4827,6 @@ Functions:
     (defvar mode-line-misc-info nil))
   (unless (boundp 'idle-update-delay)
     (defvar idle-update-delay 0.5))
-  (unless (boundp 'completion-styles)
-    ;; Real Emacs defaults to (basic partial-completion emacs22); `basic'
-    ;; alone is the conservative subset whose style functions the
-    ;; substrate is known to carry.
-    (defvar completion-styles (list 'basic)))
-  (unless (boundp 'completion-category-defaults)
-    (defvar completion-category-defaults nil))
   (unless (fboundp 'file-chase-links)
     (defun file-chase-links (filename &optional limit)
       "Chase links in FILENAME until a name that is not a link.
@@ -5032,16 +4962,12 @@ substrate's signal fixes, so this cannot regress into a silent stop."
   (nelisp-emacs-magit-bridge--ensure-buffer-predicate)
   (nelisp-emacs-magit-bridge--precond-trace "PRECOND 16 buffer-selection-builtins\n")
   (nelisp-emacs-magit-bridge--ensure-buffer-selection-builtins)
-  (nelisp-emacs-magit-bridge--precond-trace "PRECOND 17 find-buffer-visiting\n")
-  (nelisp-emacs-magit-bridge--ensure-find-buffer-visiting)
   (nelisp-emacs-magit-bridge--precond-trace "PRECOND 18 static-if\n")
   (nelisp-emacs-magit-bridge--ensure-static-if)
   (nelisp-emacs-magit-bridge--precond-trace "PRECOND 20 macroexp-runtime\n")
   (nelisp-emacs-magit-bridge--ensure-macroexp-runtime)
   (nelisp-emacs-magit-bridge--precond-trace "PRECOND 21 advice-runtime\n")
   (nelisp-emacs-magit-bridge--ensure-advice-runtime)
-  (nelisp-emacs-magit-bridge--precond-trace "PRECOND 22 message-runtime\n")
-  (nelisp-emacs-magit-bridge--ensure-message-runtime)
   (nelisp-emacs-magit-bridge--precond-trace "PRECOND 23 transient-globals\n")
   (nelisp-emacs-magit-bridge--ensure-transient-globals)
   (nelisp-emacs-magit-bridge--precond-trace "PRECOND 24 cl-generic-runtime-shims\n")

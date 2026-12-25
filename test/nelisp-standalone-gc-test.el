@@ -29,6 +29,13 @@
 The page is mapped with MAP_FIXED by the probe and is not part of the
 standalone reader's arena.")
 
+;; The collector now times itself through `nl_gc_clock_ns', which reads the
+;; clock from a raw assembly unit these freestanding probes do not link.
+;; Timing only feeds statistics, so the probes define a zero clock.
+(defun nelisp-standalone-gc-test--compile (unit path)
+  (nelisp-aot-test-runtime-compile-sexp
+   (append '(seq (defun nl_gc_clock_ns () 0)) (cdr unit)) path))
+
 (defun nelisp-standalone-gc-test--source ()
   "Return a self-contained executable probe for `nl_gc_mark_block'."
   (let ((guard-word (ash #x5AFEC4EC 32))
@@ -47,6 +54,7 @@ standalone reader's arena.")
       ;; This older probe isolates the raw high-half guard.  The exact-start
       ;; tests below exercise the production membership implementation.
       (defun nl_gc_object_start_p (_obj) 1)
+      (defun nl_gc_sweep_note (_obj) 0)
       (defun nl_hdr_mark (hdr)
         (logand (ptr-read-u64 hdr 0) 7))
       (defun nl_hdr_set_mark (hdr m)
@@ -280,7 +288,7 @@ same native probe returns a nonzero status there."
   (let ((path (make-temp-file "nelisp-standalone-gc-freelist-probe-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (nelisp-standalone-gc-test--freelist-clear-source mode) path)
           (should (file-executable-p path))
           (call-process path nil nil nil))
@@ -593,7 +601,7 @@ can use a scratch page while still observing the real mask transitions."
   (let ((path (make-temp-file "nelisp-standalone-large-mask-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp (nelisp-standalone-gc-test--large-mask-source) path)
+          (nelisp-standalone-gc-test--compile (nelisp-standalone-gc-test--large-mask-source) path)
           (should (= (call-process path nil nil nil) 0)))
       (when (file-exists-p path) (delete-file path)))))
 
@@ -605,7 +613,7 @@ can use a scratch page while still observing the real mask transitions."
   (let ((path (make-temp-file "nelisp-standalone-large-clear-red-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (cons 'seq
                  (mapcar (lambda (form)
                            (if (memq (cadr form) '(nl_boundary_clear_large_fl
@@ -624,7 +632,7 @@ can use a scratch page while still observing the real mask transitions."
   (let ((path (make-temp-file "nelisp-standalone-gc-small-mask-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (nelisp-standalone-gc-test--mask-source) path)
           (should (file-executable-p path))
           (should (= (call-process path nil nil nil) 0)))
@@ -682,7 +690,7 @@ can use a scratch page while still observing the real mask transitions."
   (let ((path (make-temp-file "nelisp-standalone-gc-small-mask-red-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (nelisp-standalone-gc-test--strip-mask-reset
             (nelisp-standalone-gc-test--freelist-clear-source 0)) path)
           (should (file-executable-p path))
@@ -698,7 +706,7 @@ can use a scratch page while still observing the real mask transitions."
   (let ((path (make-temp-file "nelisp-standalone-gc-probe-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (nelisp-standalone-gc-test--source) path)
           (should (file-executable-p path))
           (should (= (call-process path nil nil nil) 0)))
@@ -721,17 +729,21 @@ can use a scratch page while still observing the real mask transitions."
            '(nl_align_up nl_hdr_bt nl_hdr_mark nl_hdr_set_mark
              nl_alloc_zero_fill nl_gc_bt_ok nl_gc_chunk_cursor nl_gc_chunk_end
              nl_gc_chunk_contains nl_gc_in_arena nl_boot_hole_p nl_gc_is_boot nl_gc_index_end
-             nl_gc_index_bytes nl_gc_index_fill nl_gc_index_prepare
+             nl_gc_sweep_map nl_gc_index_bytes nl_gc_index_fill nl_gc_index_prepare
              nl_gc_index_contains nl_gc_index_test nl_gc_object_start_p
-             nl_gc_mark_block))))
+             nl_gc_sweep_note nl_gc_mark_block))))
     (cl-subst
      ctx '(data-addr nl_gc_start_index)
      `(seq
        (defun nl_seq2 (_a b) b)
        ;; Only the OS boundary is doubled; all header walks and bit tests
        ;; below are the actual compiled production bodies.
-       (defun nl_os_alloc_chunk (_size)
-         (if (= (ptr-read-u64 ,ctx 48) 1) 0 ,(+ base 8192)))
+       (defun nl_os_alloc_chunk (size)
+         (if (= (ptr-read-u64 ,ctx 48) 1) 0
+           ;; The real anonymous OS mapping is fresh and zero-filled.
+           ;; 7ddfba96e floors the index demand at 64 KiB and asks for
+           ;; four times that, more than the probe's heap page can hold.
+           (seq (syscall-direct 9 #x33000000 size 3 50 -1 0) #x33000000)))
        (defun nl_os_commit_range (_base _old _new)
          (if (= (ptr-read-u64 ,ctx 48) 2) 0 1))
        (defun nl_os_free_chunk (mapping _size)
@@ -748,7 +760,7 @@ can use a scratch page while still observing the real mask transitions."
                   (= (ptr-read-u64 ,ctx 16) 1)
                   (not (= (ptr-read-u64 ,ctx 0) ,(+ base 12288)))
                   (not (= (ptr-read-u64 ,ctx 8) 1024))
-                  (not (= (ptr-read-u64 ,ctx 56) ,(+ base 8192)))) 20 0)))
+                  (not (= (ptr-read-u64 ,ctx 56) #x33000000))) 20 0)))
 
        (defun gc_probe_seed ()
          (seq
@@ -850,7 +862,7 @@ can use a scratch page while still observing the real mask transitions."
   (let ((path (make-temp-file "nelisp-gc-exact-start-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (nelisp-standalone-gc-test--exact-source) path)
           (should (= (call-process path nil nil nil) 0)))
       (delete-file path))))
@@ -874,9 +886,10 @@ the heap and all mark decisions remain native production code."
                   nl_alloc_zero_fill
                   nl_gc_bt_ok nl_gc_chunk_cursor nl_gc_chunk_end
                   nl_gc_chunk_contains nl_gc_in_arena nl_boot_hole_p nl_gc_is_boot
-                  nl_gc_index_end nl_gc_index_bytes nl_gc_index_fill
-                  nl_gc_index_prepare nl_gc_index_contains nl_gc_index_test
-                  nl_gc_object_start_p nl_gc_mark_block nl_gc_mark_buf
+                  nl_gc_index_end nl_gc_sweep_map nl_gc_index_bytes nl_gc_index_fill
+                  nl_gc_index_prepare nl_gc_tail_cache_discard nl_gc_tail_cache_release
+                  nl_gc_index_contains nl_gc_index_test
+                  nl_gc_object_start_p nl_gc_sweep_note nl_gc_mark_block nl_gc_mark_buf
                   nl_gc_symname_mark_one nl_gc_block_elem_cap nl_gc_mark_vec_slots
                   nl_gc_typed_probe nl_gc_typed_grow nl_gc_typed_add nl_gc_typed_slot
                   nl_gc_mark_char_table_word
@@ -917,6 +930,8 @@ the heap and all mark decisions remain native production code."
                (setq form
                      (cl-subst (+ test-flag 128) '(data-addr nl_gc_typed_state)
                                form :test #'equal))
+               (setq form (cl-subst (+ test-flag 256) '(data-addr nl_gc_extent_state)
+                                    form :test #'equal))
                form))
            names)))
     `(seq
@@ -925,15 +940,21 @@ the heap and all mark decisions remain native production code."
       ;; the smaller request.  A test flag at state+56 forces queue allocation
       ;; failure after the heap/index have been prepared.
       (defun nl_os_alloc_chunk (size)
-        (if (and (= size 65536)
-                 (= (ptr-read-u64 ,test-flag 0) 2))
-            ,queue-grow-map
-          (if (and (< size 65536)
-                 (= (ptr-read-u64 ,conserv-state 56) 1))
-              0
-            (if (> size 65536)
-                (syscall-direct 9 0 size 3 34 -1 0)
-              (if (= size 65536) ,index-map ,queue-map)))))
+        (let ((mapping (if (and (= size 65536)
+				(= (ptr-read-u64 ,test-flag 0) 2))
+			   ,queue-grow-map
+			 (if (and (< size 65536)
+				  (= (ptr-read-u64 ,conserv-state 56) 1))
+			     0
+			   (if (> size 65536)
+			       (syscall-direct 9 0 size 3 34 -1 0)
+			     (if (= size 65536) ,index-map ,queue-map))))))
+          (seq
+           ;; Fixed-address doubles must provide the OS zero-page contract
+           ;; even when the next index cycle asks for the same capacity.
+           (if (and (> mapping 0) (<= size 65536))
+               (nl_alloc_zero_fill mapping 0 size) 0)
+           mapping)))
       (defun nl_os_commit_range (_base _old _new) 1)
       (defun nl_os_free_chunk (base _size)
         (if (and (= (ptr-read-u64 ,test-flag 0) 2)
@@ -1193,7 +1214,7 @@ the heap and all mark decisions remain native production code."
   (let ((path (make-temp-file "nelisp-gc-conserv-pin-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (nelisp-standalone-gc-test--conserv-pin-source) path)
           (should (= (call-process path nil nil nil) 0)))
       (when (file-exists-p path) (delete-file path)))))
@@ -1231,7 +1252,7 @@ the heap and all mark decisions remain native production code."
                    (cdr source))))
       (unwind-protect
           (progn
-            (nelisp-aot-test-runtime-compile-sexp source path)
+            (nelisp-standalone-gc-test--compile source path)
             (should (= (call-process path nil nil nil) (cdr case))))
         (delete-file path)))))
 
@@ -1299,7 +1320,7 @@ the heap and all mark decisions remain native production code."
     (let ((path (make-temp-file "nelisp-gc-membership-")))
       (unwind-protect
           (progn
-            (nelisp-aot-test-runtime-compile-sexp
+            (nelisp-standalone-gc-test--compile
              (nelisp-standalone-gc-test--membership-source broken) path)
             (if broken (should-not (= (call-process path nil nil nil) 0))
               (should (= (call-process path nil nil nil) 0))))
@@ -1312,7 +1333,7 @@ the heap and all mark decisions remain native production code."
          (descriptor #x10000300)
          (names '(nl_align_up nl_hdr_bt nl_alloc_zero_fill nl_gc_bt_ok nl_gc_chunk_cursor
                   nl_gc_chunk_end nl_gc_chunk_contains nl_gc_index_end
-                  nl_gc_index_bytes nl_gc_index_fill nl_gc_index_prepare
+                  nl_gc_sweep_map nl_gc_index_bytes nl_gc_index_fill nl_gc_index_prepare
                   nl_gc_index_contains nl_gc_index_test nl_gc_object_start_p
                   nl_gc_conserv_owner_slow nl_gc_conserv_owner_indexed))
          (forms
@@ -1323,7 +1344,8 @@ the heap and all mark decisions remain native production code."
          (source
           `(seq
             (defun nl_seq2 (_a b) b)
-            (defun nl_os_alloc_chunk (_size) ,mapping)
+            (defun nl_os_alloc_chunk (size)
+              (seq (nl_alloc_zero_fill ,mapping 0 size) ,mapping))
             (defun nl_os_commit_range (_base _old _new) 1)
             (defun nl_os_free_chunk (_base _size) 1)
             (defun gc_predecessor_read_u8 (address offset)
@@ -1383,7 +1405,7 @@ the heap and all mark decisions remain native production code."
   (let ((path (make-temp-file "nelisp-gc-predecessor-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (nelisp-standalone-gc-test--predecessor-source) path)
           (with-temp-buffer
             (set-buffer-multibyte nil)
@@ -1404,7 +1426,7 @@ the heap and all mark decisions remain native production code."
          (mapping #x35100000) (counter (+ ctx 1024)) (desc #x10000400)
          (names '(nl_align_up nl_hdr_bt nl_alloc_zero_fill nl_gc_bt_ok
                   nl_gc_chunk_cursor nl_gc_chunk_end nl_gc_chunk_contains
-                  nl_gc_in_arena nl_gc_index_end nl_gc_index_bytes
+                  nl_gc_in_arena nl_gc_index_end nl_gc_sweep_map nl_gc_index_bytes
                   nl_gc_index_fill nl_gc_index_prepare nl_gc_index_contains
                   nl_gc_index_test nl_gc_object_start_p nl_gc_conserv_owner_slow
                   nl_gc_conserv_owner_indexed nl_gc_conserv_resolve))
@@ -1416,7 +1438,8 @@ the heap and all mark decisions remain native production code."
          (source
           `(seq
             (defun nl_seq2 (_a b) b)
-            (defun nl_os_alloc_chunk (_size) ,mapping)
+            (defun nl_os_alloc_chunk (size)
+              (seq (nl_alloc_zero_fill ,mapping 0 size) ,mapping))
             (defun nl_os_commit_range (_base _old _new) 1)
             (defun nl_os_free_chunk (_base _size) 1)
             (defun gc_bounds_read (address offset)
@@ -1488,7 +1511,7 @@ the heap and all mark decisions remain native production code."
   (let ((path (make-temp-file "nelisp-gc-envelope-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (nelisp-standalone-gc-test--envelope-source) path)
           (with-temp-buffer
             (set-buffer-multibyte nil)
@@ -1558,10 +1581,11 @@ mixes small and large sizes and ends on a run the walk must flush."
         ((< bt 262145) 349)
         (t 350)))
 
-(defun nelisp-standalone-gc-test--sweep-oracle (blocks &optional markonly desync)
+(defun nelisp-standalone-gc-test--sweep-oracle (blocks markonly desync plain)
   "Expected state after the one-pass sweep over BLOCKS.
 MARKONLY models the mark-only debug mode; DESYNC is the index of a block
-whose header is malformed.  Returns a plist of :headers ((ADDR . WORD)),
+whose header is malformed.  PLAIN leaves dead headers inside free runs
+untouched.  Returns a plist of :headers ((ADDR . WORD)),
 :runs ((HEAD . TOTAL)) in address order, :kept, :freed and :live."
   (let ((heap nelisp-standalone-gc-test--sweep-heap)
         (addr nelisp-standalone-gc-test--sweep-heap)
@@ -1579,7 +1603,10 @@ whose header is malformed.  Returns a plist of :headers ((ADDR . WORD)),
             (cond
              (boot (if (= m 2) (setq free t) (setq word bt live (+ live bt))))
              ((memq m '(1 4)) (setq word bt kept (1+ kept) live (+ live bt)))
-             ((= m 0) (unless markonly (setq word (+ bt 2) freed (1+ freed) free t)))
+             ((= m 0)
+              (unless markonly
+                (unless plain (setq word (+ bt 2)))
+                (setq freed (1+ freed) free t)))
              ((= m 2) (setq free t)))
             (push (cons addr word) headers)
             (if free
@@ -1607,12 +1634,14 @@ stub count matches the Elisp oracle."
          (diag (+ page 1040)) (check (+ page 1200)) (hmap (+ page 1304))
          (stats (+ page 1400)) (counts (+ page 1600)) (lmask (+ large 3072))
          (desync (and (eq mode 'desync) 120))
-         (oracle (nelisp-standalone-gc-test--sweep-oracle
-                  blocks (eq mode 'markonly) desync))
          (plain (memq mode '(plain markonly desync)))
+         (oracle (nelisp-standalone-gc-test--sweep-oracle
+                  blocks (eq mode 'markonly) desync plain))
          (end (plist-get oracle :end))
          (forms nil) (setup nil) (checks nil) (code 0))
-    (dolist (name '(nl_gc_sweep_merge_chunk nl_gc_sweep_merge_range
+    (dolist (name '(nl_gc_sweep_entry nl_gc_sweep_bitmap_range nl_gc_sweep_map nl_gc_index_bytes
+                    nl_gc_index_contains nl_gc_top_bit
+                    nl_gc_sweep_merge_chunk nl_gc_sweep_merge_range
                     nl_gc_sweep_link_run
                     nl_gc_sweep_free_dead nl_gc_relink_free_one
                     nl_gc_discard_free_block nl_gc_bt_ok nl_hdr_bt nl_hdr_mark
@@ -1741,7 +1770,7 @@ stub count matches the Elisp oracle."
   (let ((path (make-temp-file "nelisp-standalone-gc-sweep-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (nelisp-standalone-gc-test--sweep-source
             (nelisp-standalone-gc-test--sweep-blocks) mode)
            path)
@@ -1749,7 +1778,7 @@ stub count matches the Elisp oracle."
       (when (file-exists-p path) (delete-file path)))))
 
 (ert-deftest nelisp-standalone-gc-one-pass-sweep-native ()
-  "The one-pass sweep leaves the state the sweep/coalesce/relink walks left.
+  "The sweep links each free run and preserves the expected block headers.
 Every header, free-list chain, mask word, counter and live byte total is
 compared with an independent oracle, with plain blocks, the poison and
 checked-allocator paths, the mark-only debug mode and a malformed header."
@@ -1767,14 +1796,12 @@ checked-allocator paths, the mark-only debug mode and a malformed header."
     (ert-skip "Requires x86_64 Linux for the freestanding AOT executable"))
   (let ((path (make-temp-file "nelisp-standalone-gc-sweep-red-")))
     (unwind-protect
-        (progn
-          (nelisp-aot-test-runtime-compile-sexp
-           (cl-subst '(ptr-write-u64 run 0 (+ bt 2))
-                     '(ptr-write-u64 run 0 (+ runbt 2))
-                     (nelisp-standalone-gc-test--sweep-source
-                      (nelisp-standalone-gc-test--sweep-blocks) 'plain)
-                     :test #'equal)
-           path)
+        (let* ((source (nelisp-standalone-gc-test--sweep-source
+                        (nelisp-standalone-gc-test--sweep-blocks) 'plain))
+               (broken (cl-subst '(nl_hdr_bt run) '(- stop run) source
+                                 :test #'equal)))
+          (should-not (equal source broken))
+          (nelisp-standalone-gc-test--compile broken path)
           (should-not (equal (call-process path nil nil nil) 0)))
       (when (file-exists-p path) (delete-file path)))))
 
@@ -1879,7 +1906,7 @@ checked-allocator paths, the mark-only debug mode and a malformed header."
   (let ((path (make-temp-file "nelisp-zero-payload-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp (nelisp-standalone-gc-test--zero-source broken) path)
+          (nelisp-standalone-gc-test--compile (nelisp-standalone-gc-test--zero-source broken) path)
           (call-process path nil nil nil))
       (when (file-exists-p path) (delete-file path)))))
 
@@ -1942,7 +1969,7 @@ checked-allocator paths, the mark-only debug mode and a malformed header."
   (let ((path (make-temp-file "nelisp-hole-bits-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp
+          (nelisp-standalone-gc-test--compile
            (nelisp-standalone-gc-test--hole-bits-source short-range) path)
           (call-process path nil nil nil))
       (when (file-exists-p path) (delete-file path)))))
@@ -2119,7 +2146,7 @@ function applied to the production forms (for red checks)."
   (let ((path (make-temp-file "nelisp-standalone-gc-run-")))
     (unwind-protect
         (progn
-          (nelisp-aot-test-runtime-compile-sexp (nelisp-standalone-gc-test--run-source mutate) path)
+          (nelisp-standalone-gc-test--compile (nelisp-standalone-gc-test--run-source mutate) path)
           (call-process path nil nil nil))
       (when (file-exists-p path) (delete-file path)))))
 

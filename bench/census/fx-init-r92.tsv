@@ -1,0 +1,152 @@
+# r92 431f77b5d. Fresh baked dump, synthetic public package requires.
+# Named and anonymous nelisp--fx-compile attempts. Timing is inclusive wall time in milliseconds.
+# Stock libraries were loaded from the runtime and its GNU vendor tree.
+# evil 76e094309f615594ced89afa7b32c2051715b402
+# goto-chg 72f556524b88e9d30dc7fc5b0dc32078c166fda7
+# magit 5b820a1d1e94649e0f218362286d520d9f29ac2c
+# flycheck 246857406d3f1b95fe96b8822928599b0295acca
+# eat 7afdf4c983208fcddfc29e18541d3cbd78892e9f
+# compat 90880f81419577e1d3f68424d2a3adf31e6d663e
+# llama 6850d0c91b629da14fdff2300c222289d1a0029a
+# dash d746dd9edcb67a108818beb0cdc78dc1cb466832
+# s d7c04b84d03481a1ed62ee13dbe595224ccbe57c
+# f 931b6d0667fe03e7bf1c6c282d6d8d7006143c52
+# PACKAGE org ok
+# PACKAGE evil ok
+# PACKAGE magit-section ok
+# PACKAGE transient ok
+# PACKAGE cc-mode ok
+# PACKAGE python ok
+# PACKAGE tramp ok
+# PACKAGE flycheck ok
+# PACKAGE eat ok
+name	dump_resident	warm_list	original_dump_body	compile_ms
+emacs-keymap-keymap-prompt	yes	no	yes	0.7782
+advice--add-function	yes	no	yes	2.9929
+cl--struct-class-children-sym	yes	no	yes	0.7172
+cl--struct-class-parents	yes	no	yes	0.2840
+rx--interval-set-complement	yes	no	yes	0.8819
+unibyte-char-to-multibyte	yes	no	yes	0.5069
+rx--normalize-char-pattern	yes	no	yes	0.5622
+<lambda>	no	no	no	0.1361
+<lambda>	no	no	no	0.1409
+<lambda>	no	no	no	0.5221
+rx--atomic-regexp	yes	no	yes	0.2031
+rx--enclose	yes	no	yes	0.1979
+emacs-keymap-builtins--description-events	yes	no	yes	0.8650
+advice--tweak	yes	no	yes	0.7160
+advice--make	yes	no	yes	1.2021
+advice--copy	yes	no	yes	0.2739
+<lambda>	no	no	no	0.2730
+evil-set-toggle-key	no	no	no	1.2820
+<lambda>	no	no	no	0.4349
+evil-update-pending-maps	no	no	no	1.1761
+<lambda>	no	no	no	0.2661
+advice--normalize-place	yes	no	yes	0.5350
+<lambda>	no	no	no	0.2449
+evil-add-command-properties	no	no	no	1.0400
+evil-interactive-form	no	no	no	0.8528
+evil-concatenate-interactive-forms	no	no	no	1.3680
+evil-concat-plists	no	no	no	0.6208
+<lambda>	no	no	no	2.2781
+evil-interactive-string	no	no	no	1.7750
+evil-match-interactive-code	no	no	no	1.0879
+evil-set-command-properties	no	no	no	0.6721
+<lambda>	no	no	no	2.7430
+<lambda>	no	no	no	1.3640
+<lambda>	no	no	no	1.8849
+<lambda>	no	no	no	1.7798
+<lambda>	no	no	no	0.2651
+<lambda>	no	no	no	3.5899
+evil-ex-define-cmd	no	no	no	1.8179
+evil-define-key*	no	no	no	1.9212
+evil-state-property	no	no	no	1.2801
+evil-command-properties	no	no	no	0.2170
+advice--normalize	yes	no	yes	0.8528
+evil-run-pending-custom-initialize	no	no	no	0.5200
+evil-select-search-module	no	no	no	0.7141
+evil-set-visual-newline-commands	no	no	no	0.8070
+evil-declare-motion	no	no	no	0.1090
+evil-set-custom-state-maps	no	no	no	0.7420
+evil-update-insert-state-bindings	no	no	no	0.8590
+cl--generic-isnot-nnm-p	yes	no	yes	0.1719
+<lambda>	no	no	no	0.1299
+<lambda>	no	no	no	0.9329
+<lambda>	no	no	no	0.1819
+cl-member	yes	no	yes	3.5391
+cl-generic--method-qualifier-p	yes	no	yes	0.2029
+<lambda>	no	no	no	1.7800
+<lambda>	no	no	no	0.2749
+<lambda>	no	no	no	1.2801
+cl--generic-lambda	yes	no	yes	5.4848
+llama--collect	no	no	no	3.2010
+<lambda>	no	no	no	0.9270
+<lambda>	no	no	no	0.2079
+<lambda>	no	no	no	0.1781
+<lambda>	no	no	no	0.5169
+cl--slot-descriptor-props--inliner	yes	no	yes	0.6850
+cl-slot-descriptor-p	yes	no	yes	0.1819
+cl--generic-build-combined-method	yes	no	yes	1.2460
+cl--generic-options--inliner	yes	no	yes	0.6640
+cl--generic-method-qualifiers	yes	no	yes	0.3049
+easy-menu-binding	yes	no	yes	0.6990
+all-completions@llama	no	no	no	0.3490
+<lambda>	no	no	no	0.2320
+files--last-extension-dot	yes	no	yes	0.4220
+nelisp--apropos-filter	yes	no	yes	1.6031
+custom-add-link	yes	no	yes	0.3510
+nelisp--ucs-prime-gnu-names	yes	no	yes	1.6918
+ucs-names	yes	no	yes	1.4591
+custom-declare-face	yes	no	yes	0.8831
+easy-menu-get-map	yes	no	yes	1.5540
+easy-menu-define-key	yes	no	yes	1.8461
+nelisp--compare-case-context	yes	no	yes	0.2599
+easy-menu-name-match	yes	no	yes	0.4210
+evil-normalize-keymaps	no	no	no	2.9590
+evil-initialize-local-keymaps	no	no	no	0.7579
+run-mode-hooks	yes	no	yes	1.5030
+eldoc--supported-p	yes	no	yes	0.2639
+mode-line-eol-desc	yes	no	yes	1.3099
+mode-line-frame-control	yes	no	yes	0.1740
+mode-line-window-control	yes	no	yes	0.2761
+cl-position	yes	no	yes	2.3580
+rx--to-expr	yes	no	yes	1.3239
+<lambda>	no	no	no	0.1922
+flycheck-define-generic-checker	no	no	no	8.8701
+<lambda>	no	no	no	0.3190
+easy-mmode-pretty-mode-name	yes	no	yes	0.5319
+flycheck-register-option-var	no	no	no	1.0591
+flycheck--checker-property-name	no	no	no	0.2160
+flycheck-define-command-checker	no	no	no	3.9840
+flycheck--rx-expand	no	no	no	1.7509
+<lambda>	no	no	no	0.1192
+flycheck-command-argument-p	no	no	no	4.8800
+rx-to-string	yes	no	yes	0.3428
+<lambda>	no	no	no	0.7732
+flycheck-checker-get	no	no	no	0.1700
+flycheck-register-config-file-var	no	no	no	0.9751
+flycheck-rx-to-string	no	no	no	0.1819
+<lambda>	no	no	no	0.1960
+flycheck-current-load-file	no	no	no	0.8869
+<lambda>	no	no	no	2.3141
+<lambda>	no	no	no	0.4840
+flycheck-checker-executable-variable	no	no	no	0.1419
+<lambda>	no	no	no	0.2670
+<lambda>	no	no	no	0.9100
+flycheck-validate-next-checker	no	no	no	1.5869
+flycheck-define-project-checker	no	no	no	1.1249
+flycheck--python-fallback	no	no	no	0.9210
+emacs-process-posix-spawn-discard	yes	no	yes	3.4630
+<lambda>	no	no	no	0.3710
+eat--t-term-p--inliner	no	no	no	0.5658
+make-list	yes	no	yes	1.3289
+eat--t-cur-p--inliner	no	no	no	0.8922
+rx--pcase-transform	yes	no	yes	13.2990
+eat--t-term-parser-state--inliner	no	no	no	1.3540
+cl-ldiff	yes	no	yes	0.9370
+cl-ldiff	yes	no	yes	1.0819
+eat--t-disp-p--inliner	no	no	no	0.9401
+emacs-load--artifact-source-skip-ws-comments	yes	no	yes	0.2339
+emacs-load--artifact-source-char-at	yes	no	yes	0.1650
+eat-term-make-keymap	no	no	no	15.0900
+<lambda>	no	no	no	14.8430

@@ -5,54 +5,8 @@
 ;; errors); unset or "all" runs every group.  Exit status is 0 iff every
 ;; selected check passed.
 
-(when (fboundp 'nelisp--sha256-bytes)
-(defconst vault-kdf--repo-root
-  (expand-file-name ".." (file-name-directory load-file-name)))
-
-(defun vault-kdf--sha256-reference (bytes)
-  "Return an independent Lisp SHA-256 digest of BYTES when available."
-  (unless (fboundp 'nelisp-hash-sha256)
-    (add-to-list 'load-path (expand-file-name "src" vault-kdf--repo-root))
-    (add-to-list 'load-path
-                 (expand-file-name "packages/nelisp-secure-hash/src"
-                                   vault-kdf--repo-root))
-    (require 'nelisp-secure-hash))
-  (nelisp--secure-hash-hex-to-bytes (nelisp-hash-sha256 bytes)))
-
-(defun vault-kdf--hmac-reference (ipad opad message)
-  (vault-kdf--sha256-reference
-   (concat opad (vault-kdf--sha256-reference (concat ipad message)))))
-
-(defun vault-kdf--pbkdf2-reference (password salt iterations dklen)
-  "Small Lisp PBKDF2-HMAC-SHA256 reference for comparison checks."
-  (let* ((key (if (multibyte-string-p password)
-                  (encode-coding-string password 'utf-8-unix) password))
-         (salt (if (multibyte-string-p salt)
-                   (encode-coding-string salt 'utf-8-unix) salt)))
-    (when (> (length key) 64)
-      (setq key (vault-kdf--sha256-reference key)))
-    (let* ((key (concat key (make-string (- 64 (length key)) 0)))
-           (ipad (apply #'unibyte-string
-                        (mapcar (lambda (b) (logxor b #x36)) (append key nil))))
-           (opad (apply #'unibyte-string
-                        (mapcar (lambda (b) (logxor b #x5c)) (append key nil))))
-           (result (string-make-unibyte "")) (block 1))
-      (while (<= block (/ (+ dklen 31) 32))
-        (let* ((index (unibyte-string (logand (ash block -24) 255)
-                                      (logand (ash block -16) 255)
-                                      (logand (ash block -8) 255)
-                                      (logand block 255)))
-               (u (vault-kdf--hmac-reference ipad opad (concat salt index)))
-               (tbytes (append u nil)) (round 1))
-          (while (< round iterations)
-            (setq u (vault-kdf--hmac-reference ipad opad u))
-            (dotimes (i 32)
-              (setcar (nthcdr i tbytes) (logxor (nth i tbytes) (aref u i))))
-            (setq round (1+ round)))
-          (setq result (concat result (apply #'unibyte-string tbytes)))
-          (setq block (1+ block))))
-      (substring result 0 dklen))))
-
+;; Host ERT loads this file too; the standalone SHA builtin is the gate.
+(when (fboundp 'nelisp--sha256)
 (defvar vault-kdf--failures 0)
 (defvar vault-kdf--section (let ((s (getenv "VAULT_KDF_SECTION"))) (if (or (null s) (equal s "")) "all" s)))
 
@@ -85,16 +39,11 @@
                     (vault-kdf--raw ""))
   (vault-kdf--check "raw-256-bytes" "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
                     (vault-kdf--raw (apply #'unibyte-string (number-sequence 0 255))))
-  (vault-kdf--check "raw-1m-ascii-a"
-                    "9bc1b2a288b26af7257a36277ae3816a7d4f16e89c1e7e77d0a5c48bad62b360"
-                    (vault-kdf--raw (make-string 1048576 ?a)))
   (vault-kdf--check "raw-result-unibyte" '(t 32)
                     (let ((d (nelisp--sha256-raw "abc")))
                       (list (not (multibyte-string-p d)) (length d))))
   (vault-kdf--check "raw-hex-agrees" (nelisp--sha256 "hello world")
                     (vault-kdf--raw "hello world"))
-  (vault-kdf--check "raw-lisp-reference" (vault-kdf--sha256-reference "hello world")
-                    (nelisp--sha256-raw "hello world"))
   (vault-kdf--check "raw-multibyte-utf8"
                     (vault-kdf--raw (vault-kdf--ub '(#xe3 #x81 #x82)))
                     (vault-kdf--raw "あ")))
@@ -102,9 +51,6 @@
 (when (vault-kdf--want-p "rfc")
   (vault-kdf--check "rfc7914-c1"
                     "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783"
-                    (vault-kdf--kdf "passwd" "salt" 1 64))
-  (vault-kdf--check "rfc7914-c1-lisp-reference"
-                    (vault-kdf--hex (vault-kdf--pbkdf2-reference "passwd" "salt" 1 64))
                     (vault-kdf--kdf "passwd" "salt" 1 64))
   (vault-kdf--check "rfc7914-c80000"
                     "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d"

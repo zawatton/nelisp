@@ -309,23 +309,39 @@
                      (or (= (nl_val_tag history) 0) (= (nl_val_tag history) 11)))
                 saved 0)) 0))
     (defun nl_capture_filter_contains (filter-ptr name-ptr)
-      ;; Doc 215: FILTER-PTR may be a view or a WORD; walk by WORD.
-      (if (= (nl_val_tag filter-ptr) 7)
-          (let* ((item (nl_cons_car_word filter-ptr))
-                 ;; Stored carrier conses are canonical WORDs (tag010).
-                 ;; Ordinary symbol names retain their existing call path.
-                 (saved (if (= (logand item 7) 2)
-                            (nl_sb_migrated_default_vector item) 0))
-                 (sym-ptr (if (= saved 0) item (nl_vector_slot_word saved 0))))
-            (if (if (= (logand sym-ptr 1) 0)
-                    (= (extern-call nelisp_symbol_key_equal sym-ptr name-ptr) 1)
-                  0)
-                1
-              (nl_capture_filter_contains
-               (nl_cons_cdr_word filter-ptr)
-               name-ptr)))
-        0))
-
+      (let* ((tail filter-ptr) (hit 0)
+             (name-kind (if (= (logand name-ptr 7) 6)
+                            (logand (ptr-read-u8 (- name-ptr 6) 0) 63) 0))
+             (canonical-name (or (= name-kind 4) (= name-kind 16))))
+        (seq
+         ;; Skip immediate run markers. Two symbol objects compare by
+         ;; identity. Legacy names and carriers use the checked walk below.
+         (while (if (= hit 0) (= (logand tail 7) 2) 0)
+           (let* ((item (ptr-read-u64 (- tail 2) 0)))
+             (if (= (logand item 1) 1)
+                 (setq tail (ptr-read-u64 tail 6))
+               (if (if (and (= canonical-name 1) (= (logand item 7) 6))
+                       (let* ((kind (logand (ptr-read-u8 (- item 6) 0) 63)))
+                         (or (= kind 4) (= kind 16)))
+                     0)
+                   (if (= item name-ptr) (setq hit 1) (setq tail (ptr-read-u64 tail 6)))
+                 (setq hit 2)))))
+         (if (= hit 1) 1
+           (if (= (logand tail 1) 1) 0
+             (if (= (nl_val_tag tail) 7)
+                 (let* ((item (nl_cons_car_word tail))
+                        (saved (if (= (logand item 7) 2)
+                                   (nl_sb_migrated_default_vector item) 0))
+                        (key (if (= saved 0) item (nl_vector_slot_word saved 0))))
+                   ;; Slot 3 can also contain a closure-env sentinel. A
+                   ;; direct cons which was not a carrier isn't a name.
+                   (if (if (= (logand key 1) 0)
+                           (if (= (logand key 7) 2) 0
+                             (= (extern-call nelisp_symbol_key_equal key name-ptr) 1))
+                         0)
+                       1
+                     (nl_capture_filter_contains (nl_cons_cdr_word tail) name-ptr)))
+               0))))))
     ;; perf/frame-declaration-check: a record's per-slot storage is one
     ;; 8-byte tagged WORD (Doc 147 Phase 2): low bit 0 = pointer to a
     ;; 32-byte Sexp box, low bit 1 = immediate (Nil = 3, T = 7,
@@ -430,35 +446,52 @@
     (defun nelisp_frame_try_share_chain (frames alist)
       (if (= (nelisp_frame_stack_find_word_tag_p alist 7) 0)
           0
-        (if (= (nelisp_frame_chain_shareable alist 0) 0)
-            0
-          (let* ((frame (vector-ref-ptr
-                         (nl_record_slot_word frames 0)
-                         (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1)))
-                 (scratch (alloc-bytes 32 8)))
-            (seq (nelisp_frame_chain_wrap_cells alist scratch 0 0)
-                 (record-slot-set frame 0 alist)
-                 (nl_frame_set_flags frame 13110)
-                 1)))))
+        (let* ((status (nelisp_frame_chain_shareable alist 0)))
+          (if (= status 0) 0
+            (let* ((frame (vector-ref-ptr
+                           (nl_record_slot_word frames 0)
+                           (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))))
+              (seq
+               (if (= status 2)
+                   (let* ((scratch (alloc-bytes 32 8)))
+                     (nelisp_frame_chain_wrap_cells alist scratch 0 0))
+                 0)
+               (record-slot-set frame 0 alist)
+               (nl_frame_set_flags frame 13110)
+               1))))))
 
+    ;; 0: cannot share the chain. 1: every binding already holds a Cell.
+    ;; 2: sharing first needs to wrap a plain value. Combine validation
+    ;; with detection so repeated calls only scan a Cell chain once.
     (defun nelisp_frame_chain_shareable (al n)
-      (if (= (nelisp_frame_stack_find_word_tag_p al 7) 0)
-          1
-        (let* ((p (nl_cons_car_word al)))
-          (if (= (nelisp_frame_stack_find_word_tag_p p 7) 0)
-              (nelisp_frame_chain_shareable (nl_cons_cdr_word al) n)
-            (if (>= n 8)
-                0
-              ;; A plain (non-Cell) cdr is accepted here; the share path
-              ;; converts it to a Cell afterwards (`nelisp_frame_chain_wrap_cells').
-              (if (= (nelisp_frame_stack_find_word_name_p (nl_cons_car_word p)) 0)
-                  0
-                (if (= (nelisp_frame_chain_has_name
-                        (nl_cons_cdr_word al) (nl_cons_car_word p))
-                       1)
-                    0
-                  (nelisp_frame_chain_shareable (nl_cons_cdr_word al) (+ n 1)))))))))
-
+      (let* ((tail al) (count n) (status 1))
+        (seq
+         (while (if (/= status 0)
+                    (if (= (logand tail 7) 2) 1
+                      (= (nelisp_frame_stack_find_word_tag_p tail 7) 1))
+                  0)
+           (let* ((direct (= (logand tail 7) 2))
+                  (pair (if direct (ptr-read-u64 (- tail 2) 0) (nl_cons_car_word tail))))
+             (seq
+              (setq tail (if direct (ptr-read-u64 tail 6) (nl_cons_cdr_word tail)))
+              (if (if (= (logand pair 7) 2) 1
+                    (= (nelisp_frame_stack_find_word_tag_p pair 7) 1))
+                  (if (>= count 8) (setq status 0)
+                    (let* ((name (if (= (logand pair 7) 2)
+                                     (ptr-read-u64 (- pair 2) 0) (nl_cons_car_word pair))))
+                      (if (if (= (nelisp_frame_stack_find_word_name_p name) 0) 1
+                            (= (nelisp_frame_chain_has_name tail name) 1))
+                          (setq status 0)
+                        (seq
+                         (setq count (+ count 1))
+                         (if (= status 1)
+                             (let* ((value (if (= (logand pair 7) 2)
+                                              (ptr-read-u64 pair 6) (nl_cons_cdr_word pair))))
+                               (if (= (nelisp_frame_stack_find_word_tag_p value 11) 1) 0
+                                 (setq status 2)))
+                           0)))))
+                0))))
+         status)))
     ;; Convert every plain (non-Cell) pair cdr of an already validated chain
     ;; into a persistent Cell, in place.  Same method as `nl_pc_bind_one':
     ;; `cell-make' into a scratch Sexp slot (clones the value into a new
@@ -487,41 +520,133 @@
                (nelisp_frame_chain_wrap_cells (nl_cons_cdr_word al) slot 0 0)))))
 
     (defun nelisp_frame_chain_has_name (al name)
-      (if (= (nelisp_frame_stack_find_word_tag_p al 7) 0)
-          0
-        (let* ((p (nl_cons_car_word al)))
-          (if (if (= (nelisp_frame_stack_find_word_tag_p p 7) 1)
-                  (= (extern-call nelisp_symbol_key_equal (nl_cons_car_word p) name) 1)
-                0)
-              1
-            (nelisp_frame_chain_has_name (nl_cons_cdr_word al) name)))))
-
+      (let* ((tail al) (hit 0)
+             (name-kind (if (= (logand name 7) 6)
+                            (logand (ptr-read-u8 (- name 6) 0) 63) 0)))
+        (seq
+         (while (if (= hit 0) (= (logand tail 7) 2) 0)
+           (let* ((pair (ptr-read-u64 (- tail 2) 0)))
+             (if (= (logand pair 7) 2)
+                 (let* ((key (ptr-read-u64 (- pair 2) 0))
+                        (kind (if (= (logand key 7) 6)
+                                  (logand (ptr-read-u8 (- key 6) 0) 63) 0)))
+                   (seq (setq tail (ptr-read-u64 tail 6))
+                        (if (if (if (= kind 4) 1 (= kind 16))
+                                (if (= name-kind 4) 1 (= name-kind 16)) 0)
+                            (setq hit (= key name))
+                          (setq hit (extern-call nelisp_symbol_key_equal key name)))))
+               (if (= (logand pair 1) 1) (setq tail (ptr-read-u64 tail 6))
+                 (setq hit 2)))))
+         (if (= hit 1) 1
+           (if (= (logand tail 1) 1) 0
+             (if (= (nelisp_frame_stack_find_word_tag_p tail 7) 0)
+                 0
+               (let* ((pair (nl_cons_car_word tail)))
+                 (if (if (= (nelisp_frame_stack_find_word_tag_p pair 7) 1)
+                         (= (extern-call nelisp_symbol_key_equal (nl_cons_car_word pair) name) 1)
+                       0)
+                     1
+                   (nelisp_frame_chain_has_name (nl_cons_cdr_word tail) name)))))))))
     ;; The bare declarations of a shared environment, recorded on the top
     ;; frame as `nl_push_captured_walk' does.
-    (defun nelisp_frame_captured_decls (al frames)
-      (if (= (nelisp_frame_stack_find_word_tag_p al 7) 0)
-          0
-        (let* ((p (nl_cons_car_word al)))
-          (seq (if (= (logand p 1) 1)
-                   0
-                 (if (or (= (nelisp_frame_stack_find_word_name_p p) 1)
-                         (= (sexp-tag p) 6)
-                         (= (sexp-tag p) 15))
-                     (nelisp_frame_local_declare_one
-                      (vector-ref-ptr
-                       (nl_record_slot_word frames 0)
-                       (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))
-                      p)
-                   0))
-               (nelisp_frame_captured_decls (nl_cons_cdr_word al) frames)))))
+    ;; MODE 0 walks AL and answers 1 when a
+    ;; globally special name was skipped, else 0.  MODE 1 is the env-view
+    ;; sentinel step: SKIPPED is the answer of the install walk; when it is 1,
+    ;; prepend the closure's env list AL itself, as one direct-cons element, to
+    ;; slot 3 of the fresh frame.  Slot 3 is then [body defvars] S [installed
+    ;; names]; `nl_capture_local_names_w' expands S into the full env in the
+    ;; pre-b665d7f30 order.  Folded in here (no separate function) because the
+    ;; F1 prelink closure is bounded at 352 functions.  Answers 0.
+    (defun nelisp_frame_captured_decls (al frames mode skipped)
+      (if (= mode 1)
+          (if (= skipped 1)
+              (seq (nelisp_frame_local_prepend_fresh
+                    (vector-ref-ptr
+                     (nl_record_slot_word frames 0)
+                     (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))
+                    al)
+                   0)
+            0)
+        (let* ((tail al) (skip 0))
+          (seq
+           (while (if (= (logand tail 7) 2) 1
+                    (= (nelisp_frame_stack_find_word_tag_p tail 7) 1))
+             (let* ((direct (= (logand tail 7) 2))
+                    (item (if direct (ptr-read-u64 (- tail 2) 0) (nl_cons_car_word tail)))
+                    (rep (logand item 7)))
+               (seq
+                (setq tail (if direct (ptr-read-u64 tail 6) (nl_cons_cdr_word tail)))
+                ;; Lexical pairs and immediate markers install no declaration.
+                (if (if (= rep 2) 1 (= (logand item 1) 1)) 0
+                  (let* ((header (if (= rep 6) (ptr-read-u64 (- item 6) 0) 0))
+                         (tag (if (= rep 6) (logand header 63) (sexp-tag item))))
+                    (if (if (= tag 4)
+                            (if (= rep 6) (/= (logand header 16384) 0)
+                              (= (extern-call bf_declared_special_p (- frames 32) item) 1))
+                          0)
+                        (setq skip 1)
+                      (if (if (if (= tag 4) 1 (= tag 16)) 1
+                            (if (if (= tag 6) 1 (= tag 15)) 1
+                              (= (nelisp_frame_stack_find_word_name_p item) 1)))
+                          (nelisp_frame_local_prepend_fresh
+                           (vector-ref-ptr
+                            (nl_record_slot_word frames 0)
+                            (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1))
+                           item)
+                        0)))))))
+           skip))))
+    ;; Unconditional prepend, no membership test.  Only for the FRESH frame
+    ;; `nl_env_push_captured' has just pushed (slot 3 is Nil, nothing else
+    ;; writes it before the closure's markers are installed): the markers
+    ;; of a closure are only ever read by contains-walks, so a duplicate is
+    ;; harmless and the O(n^2) dedupe is skipped.  Do NOT use this for
+    ;; `defvar' in a body or an alist eval (`nelisp_frame_local_declare_one').
+    (defun nelisp_frame_local_prepend_fresh (frame name)
+      (if (> (record-slot-count frame) 3)
+          (let* ((names (record-slot-ref-ptr frame 3))
+                 (new-names (alloc-bytes 32 8)))
+            (seq (cons-make-with-clone name names new-names)
+                 (record-slot-set frame 3 new-names) 0))
+        1))
 
+    ;; Slot 3 run marker (F402).  GNU Fdefvar pushes a bare marker with no
+    ;; membership check, so a repeated (defvar SYM) records SYM again and the
+    ;; view must show every copy.  To keep a defvar loop from growing slot 3
+    ;; (and every let membership walk) without bound, an adjacent repeat is
+    ;; stored as a fixnum run marker: the fixnum K (word 4K+1) stands for K
+    ;; EXTRA copies of the element after it, so (K NAME . rest) is K+1 copies
+    ;; of NAME.  The marker is only written at the head and only when the head
+    ;; element is NAME; existing conses are never mutated.  Readers: contains
+    ;; skips a fixnum (non-match), `nl_capture_local_names_w' modes 0/3 expand
+    ;; it so the closure view stays byte-identical, mode 2 skips it.
+    ;; KIND: 1 head is a run marker over NAME, 2 head is NAME, 0 plain push.
     (defun nelisp_frame_local_declare_one (frame name)
       (if (> (record-slot-count frame) 3)
-          (let* ((names (record-slot-ref-ptr frame 3)))
-            (if (= (nl_capture_filter_contains names name) 1) 0
-              (let* ((new-names (alloc-bytes 32 8)))
-                (seq (cons-make-with-clone name names new-names)
-                     (record-slot-set frame 3 new-names) 0))))
+          (let* ((names (nl_record_slot_word frame 3))
+                 (head (if (= (nl_val_tag names) 7) (nl_cons_car_word names) 0))
+                 (kind (if (= (nl_val_tag names) 7)
+                           (if (= (logand head 3) 1)
+                               (let* ((c2 (nl_cons_cdr_word names)))
+                                 (if (= (nl_val_tag c2) 7)
+                                     (let* ((x (nl_cons_car_word c2)))
+                                       (if (= (logand x 1) 0)
+                                           (if (= (logand x 7) 2) 0
+                                             (if (= (extern-call nelisp_symbol_key_equal x name) 1) 1 0))
+                                         0))
+                                   0))
+                             (if (= (logand head 7) 2) 0
+                               (if (= (extern-call nelisp_symbol_key_equal head name) 1) 2 0)))
+                         0)))
+            (if (= kind 1)
+                (let* ((nw (nelisp_cons_construct_w (+ head 4) (nl_cons_cdr_word names) 0)))
+                  (seq (record-slot-set frame 3 nw) 0))
+              (if (= kind 2)
+                  (let* ((nw (nelisp_cons_construct_w 5 names 0)))
+                    (seq (record-slot-set frame 3 nw) 0))
+                (let* ((old (record-slot-ref-ptr frame 3))
+                       (new-names (alloc-bytes 32 8)))
+                  (seq (cons-make-with-clone name old new-names)
+                       (record-slot-set frame 3 new-names) 0)))))
         1))
 
     (defun nelisp_frame_local_declare_walk (backing i name)
@@ -549,16 +674,68 @@
       (nelisp_frame_local_special_walk (nl_record_slot_word frames 0)
        (- (sar (nelisp_frame_slot_raw_word frames 1) 2) 1) name))
 
-    (defun nl_capture_local_names_w (names acc roots)
-      (if (= (nl_val_tag names) 7)
+    ;; Frame slot 3 holds [body defvars, newest first] and, when the call
+    ;; install skipped a special name, the env sentinel (a direct cons element,
+    ;; see `nelisp_frame_captured_decls' mode 1) followed by the installed names.
+    ;; LMODE 2 answers 1 when the sentinel is present.  LMODE 0 (no sentinel)
+    ;; conses each element onto ACC, head first (the established order).  LMODE
+    ;; 3 (sentinel present) conses the defvars onto ACC head first (so ACC
+    ;; holds them reversed) and at the sentinel switches to LMODE 1 on the
+    ;; closure env list, dropping the installed names (a subset of the env):
+    ;; raw capture = env ++ reverse(defvars) ++ ACC, whose reader view leads
+    ;; with the defvars like GNU's defvar pushes.  LMODE 1 conses the env cdr first
+    ;; so the view keeps the env's own order, duplicates and special names, as
+    ;; the pre-b665d7f30 install produced; the install predicate of
+    ;; `nelisp_frame_captured_decls' minus its special test filters pairs,
+    ;; immediates and non-names.  No allocation outside the conses.
+    ;; A fixnum run marker (see `nelisp_frame_local_declare_one') is expanded in
+    ;; modes 0 and 3, so the view keeps every copy GNU's defvar pushes.
+    ;; LMODE bits 2 and up are a pending run count (F402): NAMES is then the
+    ;; cell of a run's element, which is consed that many extra times onto ACC
+    ;; before the walk goes on in the mode of the low two bits.
+    (defun nl_capture_local_names_w (names acc roots lmode)
+      (if (> lmode 3)
           (let* ((word (nelisp_cons_construct_w (nl_cons_car_word names) acc 0)))
-            (nl_capture_root_set_word roots 0 word)
-            (nl_capture_local_names_w (nl_cons_cdr_word names) word roots))
-        acc))
+            (seq (nl_capture_root_set_word roots 0 word)
+                 (nl_capture_local_names_w names word roots (- lmode 4))))
+      (if (= (nl_val_tag names) 7)
+          (let* ((item (nl_cons_car_word names)))
+            (if (if (= (logand item 3) 1) (if (= lmode 1) 0 (if (= lmode 2) 0 1)) 0)
+                ;; Run marker K: expand K extra copies of the next element.
+                (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots
+                                          (+ lmode (* 4 (sar item 2))))
+            (if (= lmode 2)
+                (if (= (nl_val_tag item) 7) 1
+                  (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots 2))
+              (if (= lmode 1)
+                  (let* ((rest (nl_capture_local_names_w (nl_cons_cdr_word names) acc roots 1)))
+                    (if (if (= (logand item 1) 1) 0
+                          (if (= (sexp-tag item) 4) 1
+                            (if (or (= (nelisp_frame_stack_find_word_name_p item) 1)
+                                    (= (sexp-tag item) 6)
+                                    (= (sexp-tag item) 15))
+                                1
+                              0)))
+                        (let* ((word (nelisp_cons_construct_w item rest 0)))
+                          (nl_capture_root_set_word roots 0 word)
+                          word)
+                      rest))
+                (if (= lmode 3)
+                    (if (= (nl_val_tag item) 7)
+                        (nl_capture_local_names_w item acc roots 1)
+                      (let* ((word (nelisp_cons_construct_w item acc 0)))
+                        (nl_capture_root_set_word roots 0 word)
+                        (nl_capture_local_names_w (nl_cons_cdr_word names) word roots 3)))
+                  (let* ((word (nelisp_cons_construct_w item acc 0)))
+                    (nl_capture_root_set_word roots 0 word)
+                    (nl_capture_local_names_w (nl_cons_cdr_word names) word roots 0)))))))
+        (if (= lmode 2) 0 acc))))
 
     (defun nl_capture_local_declarations_w (frame acc roots)
       (let* ((names (nelisp_frame_local_names frame)))
-        (if (= names 0) acc (nl_capture_local_names_w names acc roots))))
+        (if (= names 0) acc
+          (nl_capture_local_names_w names acc roots
+            (if (= (nl_capture_local_names_w names acc roots 2) 1) 3 0)))))
 
     (defun nelisp_frame_scope_mark (frames-ptr)
       (let* ((depth (sar (nelisp_frame_slot_raw_word frames-ptr 1) 2)))
@@ -677,6 +854,86 @@
                              (if (= (logand mode 3) 1) v -1))
                          (if (= (logand mode 3) 1) v -1))))
                  hit)))))))
+    ;; Read-mode status entry: 0 publishes OUTW, 2 misses, 3 declines.
+    ;; Traversal sentinels are pointers/metadata, never payload WORDs.
+    (defun nl_lex_walk_s (frames name mode outw)
+      (if (/= (logand name 7) 6)
+          3
+        ;; FRAMES is a record WORD or the env's persistent record view.
+        ;; Keep this entire probe call-free; uncommon Cell decoding and
+        ;; hybrid-to-Cell promotion belong to the existing general descent.
+        (let* ((rec (if (= (logand frames 7) 6) (- frames 6)
+                      (ptr-read-u64 frames 8)))
+               (backing (ptr-read-u64 (+ rec 16) 0))
+               (i (- (- (sar (ptr-read-u64 (+ rec 24) 0) 2) 1) (shr mode 2))))
+          (if (/= (logand backing 7) 6)
+              3
+            (let* ((bp (- backing 6)) (hit 0) (cur 0))
+              (seq
+               (while (>= i 0)
+                 (let* ((f (ptr-read-u64 (+ bp (+ 8 (* i 8))) 0)))
+                   (if (/= (logand f 7) 6)
+                       (seq (setq hit -1) (setq i -1))
+                     (let* ((hdr (ptr-read-u64 (+ f -6) 0)))
+                       (if (/= (logand hdr 63) 12)
+                           (seq (setq hit -1) (setq i -1))
+                         (seq
+                          ;; Slot 1 of a frame with one is a fixnum; the count is HDR >> 8.
+                          (if (>= hdr 512)
+                              (if (/= (logand (ptr-read-u64 (+ f 18) 0) 1) 1) (setq hit -1) 0)
+                            0)
+                          (setq cur (ptr-read-u64 (+ f 10) 0))
+                          (if (= hit 0)
+                              (while (= (logand cur 7) 2)
+                                (let* ((pair (ptr-read-u64 (+ cur -2) 0)))
+                                  (seq
+                                   (setq cur (ptr-read-u64 (+ cur 6) 0))
+                                   (if (= (logand pair 7) 2)
+                                       (let* ((key (ptr-read-u64 (+ pair -2) 0)))
+                                         (if (= key name)
+                                             (seq (setq hit pair) (setq cur 3))
+                                           (if (= (logand key 7) 6)
+                                               0
+                                             (seq (setq hit -1) (setq cur 3)))))
+                                     0))))
+                            0)
+                          (if (/= hit 0)
+                              (setq i -1)
+                            (if (/= cur 3)
+                                (seq (setq hit -1) (setq i -1))
+                              (seq
+                               (setq i (- i 1))
+                               ;; Slot 2 of a frame with one marks a scope boundary.
+                               (if (>= hdr 768)
+                                   (if (/= (ptr-read-u64 (+ f 26) 0) 3) (setq i -1) 0)
+                                 0))))))))))
+               (if (> hit 0)
+                   (let* ((v (ptr-read-u64 (- hit 2) 8)))
+                     (if (= (logand mode 3) 2)
+                         ;; The binding's cdr decodes to its value (`nl_cell_get_value_w'): an
+                         ;; immediate or a direct cons is the value, and so is a vectorlike
+                         ;; that is no Cell; only a Cell, a string or a legacy view takes the
+                         ;; call, and a Cell holding a plain value is read in line (header
+                         ;; bit 8, N3's pair-backed flag, clear: the value WORD is the
+                         ;; object's second word).
+                         (if (= (logand v 1) 1)
+                             (seq (ptr-write-u64 outw 0 v) 0)
+                           (if (= (logand v 7) 2)
+                               (seq (ptr-write-u64 outw 0 v) 0)
+                             (if (= (logand v 7) 6)
+                                 (let* ((vh (ptr-read-u64 (- v 6) 0)))
+                                   (if (= (logand vh 63) 11)
+                                       (if (= (logand (shr vh 8) 1) 0)
+                                           (seq (ptr-write-u64 outw 0 (ptr-read-u64 (+ v 2) 0)) 0)
+                                         3)
+                                     (seq (ptr-write-u64 outw 0 v) 0)))
+                               (if (= v 0) (seq (ptr-write-u64 outw 0 v) 0) 3))))
+                       (if (= (logand v 7) 6)
+                           (if (= (logand (ptr-read-u64 (- v 6) 0) 63) 11)
+                               (seq (ptr-write-u64 outw 0 v) 0)
+                             (if (= (logand mode 3) 1) (seq (ptr-write-u64 outw 0 v) 0) 3))
+                         (if (= (logand mode 3) 1) (seq (ptr-write-u64 outw 0 v) 0) 3))))
+                 (if (= hit 0) 2 3))))))))
     ;; The value of a plain global variable: SYM a symbol object (interned) whose redirect
     ;; is 0 (GNU SYMBOL_PLAINVAL, data.c find_symbol_value), read by the main thread with
     ;; no root pin; 2 when the cell holds the unbound marker; -1 for anything else.
@@ -705,6 +962,34 @@
                   -1)
               -1))
         -1))
+    ;; 0 publishes OUTW, 2 is Qunbound, 3 declines. Unlike the v1
+    ;; provider above, every successful payload (including 0/2) is separate.
+    (defun nl_gv_fast_s (env sym outw)
+      ;; One mask test covers kind 4 and redirect 0 (bits 0-5 and 8-9 of the header);
+      ;; the worker and registry words are tested together (both must be 0).  A value
+      ;; word that cannot be the unbound marker (a vectorlike of another kind, a String
+      ;; word) is answered without the `wf_bytecode_w_unbound_p' call: the marker is a
+      ;; kind-16 vectorlike, and `nl_val_tag' of a String word is 5 or 14.
+      (if (= (logand sym 7) 6)
+          (let* ((hdr (ptr-read-u64 (- sym 6) 0)))
+            (if (= (logand hdr 831) 4)
+                (if (= (logior (ptr-read-u64 env 168)
+                               (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
+                    (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)
+                        (let* ((v (ptr-read-u64 (- sym 6) 16)))
+                          (if (= (logand v 1) 1) (seq (ptr-write-u64 outw 0 v) 0)
+                            (if (= (logand v 7) 2) (seq (ptr-write-u64 outw 0 v) 0)
+                              (if (= (logand v 7) 4) (seq (ptr-write-u64 outw 0 v) 0)
+                                (if (= (logand v 7) 6)
+                                    (if (= (logand (ptr-read-u8 (- v 6) 0) 63) 16)
+                                        (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 (seq (ptr-write-u64 outw 0 v) 0))
+                                      (seq (ptr-write-u64 outw 0 v) 0))
+                                  (if (= v 0) (seq (ptr-write-u64 outw 0 v) 0)
+                                    (if (= (extern-call wf_bytecode_w_unbound_p env v) 1) 2 (seq (ptr-write-u64 outw 0 v) 0))))))))
+                      3)
+                  3)
+              3))
+        3))
     (defun nelisp_frame_stack_find_kind_descend_m (backing-ptr i name-ptr dynamic raw _pad)
       (if (< i 0)
           0

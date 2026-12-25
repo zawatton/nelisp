@@ -29,9 +29,47 @@
 Tramp's persistent-cache setting reads `(or init-file-user site-run-file)'
 at load time, so the variable must exist before net/tramp-cache.el loads."))
 
+(defvar before-init-time nil "Time at which startup initialization began.")
+(defvar after-init-time nil "Time at which startup initialization finished.")
+(defvar initial-environment nil "Environment inherited at process startup.")
+(defvar command-line-args nil "Arguments passed to the process at startup.")
+(defvar noninteractive nil "Non-nil in a batch session.")
+(defvar top-level nil "Lisp form to evaluate when entering the top level.")
+(defvar internal--top-level-message "Back to top level")
+(defvar eol-mnemonic-undecided ":")
+(defvar eol-mnemonic-unix ":")
+(defvar eol-mnemonic-dos "(DOS)")
+(defvar eol-mnemonic-mac "(Mac)")
+(defvar charset-map-path nil "Directories containing charset maps.")
+(defvar shared-game-score-directory nil)
+(defvar auto-save-list-file-name nil)
+(defvar memory-signal-data nil)
+
 (unless (boundp 'temporary-file-directory)
   (defvar temporary-file-directory "/tmp/"
     "Polyfill: NeLisp standalone fallback for Emacs' temporary-file-directory."))
+;; GNU files.el declares this with defcustom, so `standard-value' holds the
+;; default form.  net/tramp-compat.el evaluates it at load time:
+;; (eval (car (get 'temporary-file-directory 'standard-value)) t).
+(unless (get 'temporary-file-directory 'standard-value)
+  (put 'temporary-file-directory 'standard-value
+       '((file-name-as-directory
+          (cond ((memq system-type '(ms-dos windows-nt))
+                 (or (getenv "TEMP") (getenv "TMPDIR") (getenv "TMP") "c:/temp"))
+                (t (or (getenv "TMPDIR") (getenv "TMP") (getenv "TEMP") "/tmp")))))))
+
+;; Tramp evaluates the standard value to find a local directory even
+;; when the live variable has been customized.
+(unless (get 'temporary-file-directory 'standard-value)
+  (put 'temporary-file-directory 'standard-value
+       '((file-name-as-directory
+          (or (getenv "TMPDIR") (getenv "TMP") (getenv "TEMP") "/tmp")))))
+
+;; Defaults installed by GNU's generated loaddefs before their providers
+;; load.  The compiled initializers can refer to them directly.
+(defvar diff-command "diff")
+(defvar savehist-mode nil)
+(defvar save-place-mode nil)
 
 (unless (boundp 'locale-coding-system)
   (defvar locale-coding-system 'utf-8

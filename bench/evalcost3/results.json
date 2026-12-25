@@ -1,0 +1,1123 @@
+{
+  "verdict": "REJECTED: vertico-empty Ir exceeds the +0.3% limit; no fourth formal build",
+  "source_base": "1728b3ec2",
+  "implementation_delegated": false,
+  "formal_builds": [
+    {
+      "attempt": 1,
+      "seconds": 1463,
+      "verdict": "rejected: vertico +1.614%, one tier demotion, source-mode parity failure"
+    },
+    {
+      "attempt": 2,
+      "seconds": 1322,
+      "verdict": "rejected: correctness and tier pass; vertico +1.615%"
+    },
+    {
+      "attempt": 3,
+      "seconds": 621,
+      "verdict": "rejected: correctness and tier pass; vertico +0.363%"
+    }
+  ],
+  "candidate_artifacts": {
+    "binary_sha256": "549efc1e9636760ff83cbd071d9cbbcc813fa0c6b8a016a61139cc3613114052",
+    "dump_sha256": "f8b81ee2a20e40889db32c28f29a7b5a69c11f6cd359e0b1210490a1978b8969",
+    "saved_under": ".lane-tmp/ec3-rejected-final"
+  },
+  "control": {
+    "tree": "../../r155ctl",
+    "pin": "../../r155pin",
+    "binary_sha256": "abefd7df2367052573114ce5bc6b9ab2558e48c3408d1b2cfe86b7c2ed5a2c52",
+    "dump_sha256": "43161997a5590f518defed55b5d451bcc69be4b5aa7e97d834def8f9aeb020be",
+    "pin_binary_identical": true,
+    "pin_dump_identical": true,
+    "tier_control_note": "Pin lacks source directories; read-only tiertool was run with the identical-artifact full-source control"
+  },
+  "measurement": {
+    "cpu": 23,
+    "pairs": 3,
+    "order": "base,candidate,base,candidate,base,candidate",
+    "ir": "PMC N=0/N=count differences; skjs uses stock marked window",
+    "wall": "median of seven calls after one warm-up, then median of three alternating processes; skjs marked body window",
+    "probe_wall": "original probe median7; median of three alternating processes",
+    "full_probe_ir": "One complete source load minus zero loads, including the probe reinit call"
+  },
+  "rows": {
+    "obarray-empty": {
+      "base_ir": {
+        "median": 45374266.0,
+        "samples": [
+          45374266.0,
+          45378469.0,
+          45373897.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 45464807.0,
+        "samples": [
+          45464894.0,
+          45461847.0,
+          45464807.0
+        ]
+      },
+      "ir_percent": 0.19954262180241766,
+      "ir_pass": true,
+      "wall": {
+        "base": {
+          "median_ms": 8.096933,
+          "process_medians_ms": [
+            8.096933,
+            9.062052,
+            8.082867
+          ]
+        },
+        "candidate": {
+          "median_ms": 11.289835,
+          "process_medians_ms": [
+            10.582924,
+            11.289835,
+            12.825966
+          ]
+        }
+      },
+      "wall_percent": 39.43347437850851
+    },
+    "vertico-empty": {
+      "base_ir": {
+        "median": 354314298.0,
+        "samples": [
+          354316469.0,
+          354313326.0,
+          354314298.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 355601856.0,
+        "samples": [
+          355599978.0,
+          355601856.0,
+          355602075.0
+        ]
+      },
+      "ir_percent": 0.3633943104379034,
+      "ir_pass": false,
+      "wall": {
+        "base": {
+          "median_ms": 41.507959,
+          "process_medians_ms": [
+            41.594028,
+            41.507959,
+            41.002035
+          ]
+        },
+        "candidate": {
+          "median_ms": 42.849064,
+          "process_medians_ms": [
+            45.181036,
+            42.849064,
+            39.880037
+          ]
+        }
+      },
+      "wall_percent": 3.2309586698782145
+    },
+    "vp": {
+      "base_ir": {
+        "median": 1275.0,
+        "samples": [
+          1275.0,
+          1275.0,
+          1274.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 1275.0,
+        "samples": [
+          1275.0,
+          1275.0,
+          1275.0
+        ]
+      },
+      "ir_percent": 0.0,
+      "ir_pass": true
+    },
+    "hp": {
+      "base_ir": {
+        "median": 1303.0,
+        "samples": [
+          1303.0,
+          1303.0,
+          1303.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 1303.0,
+        "samples": [
+          1303.0,
+          1303.0,
+          1303.0
+        ]
+      },
+      "ir_percent": 0.0,
+      "ir_pass": true
+    },
+    "sl": {
+      "base_ir": {
+        "median": 1894.0,
+        "samples": [
+          1893.0,
+          1894.0,
+          1894.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 1894.0,
+        "samples": [
+          1894.0,
+          1894.0,
+          1894.0
+        ]
+      },
+      "ir_percent": 0.0,
+      "ir_pass": true
+    },
+    "pe": {
+      "base_ir": {
+        "median": 332782.0,
+        "samples": [
+          332782.0,
+          332782.0,
+          332772.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 332986.0,
+        "samples": [
+          332986.0,
+          332978.0,
+          332986.0
+        ]
+      },
+      "ir_percent": 0.061301392503199104,
+      "ir_pass": true
+    },
+    "native-fx": {
+      "base_ir": {
+        "median": 3342.0,
+        "samples": [
+          3342.0,
+          3342.0,
+          3342.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 3342.0,
+        "samples": [
+          3341.0,
+          3342.0,
+          3342.0
+        ]
+      },
+      "ir_percent": 0.0,
+      "ir_pass": true
+    },
+    "skjs": {
+      "base_ir": {
+        "median": 185969141.0,
+        "samples": [
+          185969819.0,
+          185963565.0,
+          185969141.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 186045790.0,
+        "samples": [
+          186037152.0,
+          186047130.0,
+          186045790.0
+        ]
+      },
+      "ir_percent": 0.04121597787021258,
+      "ir_pass": true,
+      "wall": {
+        "base": {
+          "median_ms": 30.485868,
+          "process_medians_ms": [
+            30.399799,
+            30.582905,
+            30.485868
+          ]
+        },
+        "candidate": {
+          "median_ms": 30.641079,
+          "process_medians_ms": [
+            30.641079,
+            30.600071,
+            30.668974
+          ]
+        }
+      },
+      "wall_percent": 0.5091244244710413
+    },
+    "evalx-small": {
+      "base_ir": {
+        "median": 13914.0,
+        "samples": [
+          13914.0,
+          13914.0,
+          13914.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 13919.0,
+        "samples": [
+          13919.0,
+          13919.0,
+          13918.0
+        ]
+      },
+      "ir_percent": 0.03593502946672711,
+      "ir_pass": true
+    },
+    "evalx-macro": {
+      "base_ir": {
+        "median": 377669.0,
+        "samples": [
+          377669.0,
+          377690.0,
+          377668.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 377932.0,
+        "samples": [
+          377941.0,
+          377921.0,
+          377932.0
+        ]
+      },
+      "ir_percent": 0.0696376986196956,
+      "ir_pass": true
+    },
+    "evalx-expand": {
+      "base_ir": {
+        "median": 907408.0,
+        "samples": [
+          907408.0,
+          907398.0,
+          907410.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 907831.0,
+        "samples": [
+          907825.0,
+          907834.0,
+          907831.0
+        ]
+      },
+      "ir_percent": 0.04661629608730955,
+      "ir_pass": true
+    },
+    "completion-file-prefix": {
+      "base_ir": {
+        "median": 131380833.0,
+        "samples": [
+          131380833.0,
+          131381333.0,
+          131372475.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 70215058.0,
+        "samples": [
+          70194936.0,
+          70215261.0,
+          70215058.0
+        ]
+      },
+      "ir_percent": -46.55608706636835,
+      "ir_pass": true,
+      "wall": {
+        "base": {
+          "median_ms": 36.962986,
+          "process_medians_ms": [
+            36.782026,
+            37.431002,
+            36.962986
+          ]
+        },
+        "candidate": {
+          "median_ms": 17.48395,
+          "process_medians_ms": [
+            17.582893,
+            17.338991,
+            17.48395
+          ]
+        }
+      },
+      "wall_percent": -52.6987619452606
+    },
+    "ekbd": {
+      "base_ir": {
+        "median": 653718997.0,
+        "samples": [
+          653718997.0,
+          653716306.0,
+          653725589.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 608349244.0,
+        "samples": [
+          608349244.0,
+          608363176.0,
+          608349137.0
+        ]
+      },
+      "ir_percent": -6.940253106947725,
+      "ir_pass": true,
+      "wall": {
+        "base": {
+          "median_ms": 181.308031,
+          "process_medians_ms": [
+            180.968046,
+            181.557894,
+            181.308031
+          ]
+        },
+        "candidate": {
+          "median_ms": 174.326181,
+          "process_medians_ms": [
+            174.326181,
+            176.368952,
+            174.082994
+          ]
+        }
+      },
+      "wall_percent": -3.850822250670194
+    },
+    "dynamic-eval-highlight": {
+      "base_ir": {
+        "median": 121044867.33333333,
+        "samples": [
+          121046009.66666667,
+          121044738.33333333,
+          121044867.33333333
+        ]
+      },
+      "candidate_ir": {
+        "median": 60303327.0,
+        "samples": [
+          60303327.0,
+          60302600.0,
+          60303383.333333336
+        ]
+      },
+      "ir_percent": -50.181012769474385,
+      "ir_pass": true,
+      "wall": {
+        "base": {
+          "median_ms": 34.113169,
+          "process_medians_ms": [
+            34.113169,
+            33.857107,
+            34.14607
+          ]
+        },
+        "candidate": {
+          "median_ms": 14.96911,
+          "process_medians_ms": [
+            14.656067,
+            14.96911,
+            15.084982
+          ]
+        }
+      },
+      "wall_percent": -56.1192629157379
+    },
+    "orderless-empty": {
+      "base_ir": {
+        "median": 246143830.33333334,
+        "samples": [
+          246146466.66666666,
+          246143830.33333334,
+          246143025.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 246592068.66666666,
+        "samples": [
+          246592367.33333334,
+          246591547.33333334,
+          246592068.66666666
+        ]
+      },
+      "ir_percent": 0.1821042326050959,
+      "ir_pass": true,
+      "wall": {
+        "base": {
+          "median_ms": 37.65583,
+          "process_medians_ms": [
+            37.256002,
+            37.65583,
+            38.17606
+          ]
+        },
+        "candidate": {
+          "median_ms": 38.102865,
+          "process_medians_ms": [
+            47.98913,
+            38.102865,
+            37.811041
+          ]
+        }
+      },
+      "wall_percent": 1.1871601289893174
+    },
+    "dyn-eval-probe": {
+      "base_ir": {
+        "median": 6408728337.0,
+        "samples": [
+          6408712169.0,
+          6408728337.0,
+          6408738400.0
+        ]
+      },
+      "candidate_ir": {
+        "median": 4114116078.0,
+        "samples": [
+          4114114327.0,
+          4114131251.0,
+          4114116078.0
+        ]
+      },
+      "ir_percent": -35.804486293362444,
+      "ir_pass": true
+    }
+  },
+  "probe_wall_rows": {
+    "base": {
+      "eval lexical": {
+        "median_ms": 14.5,
+        "samples_ms": [
+          14.47,
+          14.5,
+          14.58
+        ]
+      },
+      "eval dynamic": {
+        "median_ms": 34.35,
+        "samples_ms": [
+          34.76,
+          34.0,
+          34.35
+        ]
+      },
+      "eval dynamic, through funcall": {
+        "median_ms": 33.96,
+        "samples_ms": [
+          33.74,
+          34.23,
+          33.96
+        ]
+      },
+      "eval lexical again": {
+        "median_ms": 14.31,
+        "samples_ms": [
+          14.26,
+          14.38,
+          14.31
+        ]
+      },
+      "match-beginning                                lex 0.39  dyn": {
+        "median_ms": 2.33,
+        "samples_ms": [
+          2.33
+        ]
+      },
+      "string-match                                   lex 0.74  dyn": {
+        "median_ms": 5.87,
+        "samples_ms": [
+          5.9,
+          5.84
+        ]
+      },
+      "add-face-text-property                         lex 3.83  dyn": {
+        "median_ms": 17.75,
+        "samples_ms": [
+          17.75
+        ]
+      },
+      "propertize                                     lex 2.44  dyn": {
+        "median_ms": 5.89,
+        "samples_ms": [
+          5.89
+        ]
+      },
+      "substring-no-properties                        lex 0.86  dyn": {
+        "median_ms": 3.35,
+        "samples_ms": [
+          3.35
+        ]
+      },
+      "split-string                                   lex 1.39  dyn": {
+        "median_ms": 4.24,
+        "samples_ms": [
+          4.17,
+          4.29,
+          4.24
+        ]
+      },
+      "file-name-nondirectory                         lex 1.90  dyn": {
+        "median_ms": 5.09,
+        "samples_ms": [
+          5.11,
+          5.07
+        ]
+      },
+      "expand-file-name                               lex 1.25  dyn": {
+        "median_ms": 3.38,
+        "samples_ms": [
+          3.38
+        ]
+      },
+      "string-trim                                    lex 1.90  dyn": {
+        "median_ms": 5.56,
+        "samples_ms": [
+          5.56
+        ]
+      },
+      "looking-at                                     lex 0.71  dyn": {
+        "median_ms": 2.005,
+        "samples_ms": [
+          2.01,
+          2.0
+        ]
+      },
+      "format-time-string                             lex 2.97  dyn": {
+        "median_ms": 4.23,
+        "samples_ms": [
+          4.23
+        ]
+      },
+      "match-beginning                                lex 0.40  dyn": {
+        "median_ms": 2.34,
+        "samples_ms": [
+          2.34,
+          2.34
+        ]
+      },
+      "string-match                                   lex 0.75  dyn": {
+        "median_ms": 5.97,
+        "samples_ms": [
+          5.97
+        ]
+      },
+      "add-face-text-property                         lex 3.90  dyn": {
+        "median_ms": 17.66,
+        "samples_ms": [
+          17.66
+        ]
+      },
+      "propertize                                     lex 2.43  dyn": {
+        "median_ms": 5.97,
+        "samples_ms": [
+          5.97
+        ]
+      },
+      "substring-no-properties                        lex 0.87  dyn": {
+        "median_ms": 3.355,
+        "samples_ms": [
+          3.36,
+          3.35
+        ]
+      },
+      "expand-file-name                               lex 1.20  dyn": {
+        "median_ms": 3.39,
+        "samples_ms": [
+          3.39,
+          3.39
+        ]
+      },
+      "string-trim                                    lex 1.93  dyn": {
+        "median_ms": 5.57,
+        "samples_ms": [
+          5.57
+        ]
+      },
+      "looking-at                                     lex 0.72  dyn": {
+        "median_ms": 2.0,
+        "samples_ms": [
+          2.0
+        ]
+      },
+      "format-time-string                             lex 2.93  dyn": {
+        "median_ms": 4.26,
+        "samples_ms": [
+          4.26
+        ]
+      },
+      "add-face-text-property                         lex 3.84  dyn": {
+        "median_ms": 17.75,
+        "samples_ms": [
+          17.75
+        ]
+      },
+      "propertize                                     lex 2.42  dyn": {
+        "median_ms": 5.75,
+        "samples_ms": [
+          5.75
+        ]
+      },
+      "file-name-nondirectory                         lex 1.89  dyn": {
+        "median_ms": 4.93,
+        "samples_ms": [
+          4.93
+        ]
+      },
+      "string-trim                                    lex 1.95  dyn": {
+        "median_ms": 5.47,
+        "samples_ms": [
+          5.47
+        ]
+      },
+      "format-time-string                             lex 2.92  dyn": {
+        "median_ms": 4.17,
+        "samples_ms": [
+          4.17
+        ]
+      }
+    },
+    "candidate": {
+      "eval lexical": {
+        "median_ms": 14.59,
+        "samples_ms": [
+          14.59,
+          14.51,
+          14.96
+        ]
+      },
+      "eval dynamic": {
+        "median_ms": 14.48,
+        "samples_ms": [
+          14.46,
+          14.48,
+          14.92
+        ]
+      },
+      "eval dynamic, through funcall": {
+        "median_ms": 14.4,
+        "samples_ms": [
+          14.4,
+          14.59,
+          14.39
+        ]
+      },
+      "eval lexical again": {
+        "median_ms": 14.43,
+        "samples_ms": [
+          14.36,
+          14.53,
+          14.43
+        ]
+      },
+      "match-beginning                                lex 0.39  dyn": {
+        "median_ms": 0.84,
+        "samples_ms": [
+          0.84,
+          0.84,
+          0.84
+        ]
+      },
+      "string-match                                   lex 0.74  dyn": {
+        "median_ms": 1.25,
+        "samples_ms": [
+          1.23,
+          1.25,
+          1.25
+        ]
+      },
+      "add-face-text-property                         lex 3.92  dyn": {
+        "median_ms": 5.1,
+        "samples_ms": [
+          5.1
+        ]
+      },
+      "propertize                                     lex 2.31  dyn": {
+        "median_ms": 2.93,
+        "samples_ms": [
+          2.93
+        ]
+      },
+      "substring-no-properties                        lex 0.86  dyn": {
+        "median_ms": 1.32,
+        "samples_ms": [
+          1.32,
+          1.32,
+          1.31
+        ]
+      },
+      "split-string                                   lex 1.37  dyn": {
+        "median_ms": 1.81,
+        "samples_ms": [
+          1.81
+        ]
+      },
+      "file-name-nondirectory                         lex 1.92  dyn": {
+        "median_ms": 2.42,
+        "samples_ms": [
+          2.42
+        ]
+      },
+      "expand-file-name                               lex 1.21  dyn": {
+        "median_ms": 1.72,
+        "samples_ms": [
+          1.71,
+          1.72,
+          1.73
+        ]
+      },
+      "string-trim                                    lex 1.92  dyn": {
+        "median_ms": 2.48,
+        "samples_ms": [
+          2.48
+        ]
+      },
+      "looking-at                                     lex 0.71  dyn": {
+        "median_ms": 1.19,
+        "samples_ms": [
+          1.19,
+          1.19,
+          1.19
+        ]
+      },
+      "format-time-string                             lex 2.98  dyn": {
+        "median_ms": 3.395,
+        "samples_ms": [
+          3.39,
+          3.4
+        ]
+      },
+      "add-face-text-property                         lex 4.24  dyn": {
+        "median_ms": 5.23,
+        "samples_ms": [
+          5.23
+        ]
+      },
+      "propertize                                     lex 2.34  dyn": {
+        "median_ms": 2.97,
+        "samples_ms": [
+          2.97
+        ]
+      },
+      "split-string                                   lex 1.40  dyn": {
+        "median_ms": 1.8450000000000002,
+        "samples_ms": [
+          1.87,
+          1.82
+        ]
+      },
+      "file-name-nondirectory                         lex 1.93  dyn": {
+        "median_ms": 2.44,
+        "samples_ms": [
+          2.44
+        ]
+      },
+      "string-trim                                    lex 1.93  dyn": {
+        "median_ms": 2.49,
+        "samples_ms": [
+          2.49
+        ]
+      },
+      "add-face-text-property                         lex 3.94  dyn": {
+        "median_ms": 5.11,
+        "samples_ms": [
+          5.11
+        ]
+      },
+      "propertize                                     lex 2.33  dyn": {
+        "median_ms": 2.96,
+        "samples_ms": [
+          2.96
+        ]
+      },
+      "file-name-nondirectory                         lex 1.96  dyn": {
+        "median_ms": 2.45,
+        "samples_ms": [
+          2.45
+        ]
+      },
+      "string-trim                                    lex 1.99  dyn": {
+        "median_ms": 2.53,
+        "samples_ms": [
+          2.53
+        ]
+      },
+      "format-time-string                             lex 3.04  dyn": {
+        "median_ms": 3.42,
+        "samples_ms": [
+          3.42
+        ]
+      }
+    }
+  },
+  "refusal_counts": {
+    "base": {
+      "m5_fx_cap_rec": {
+        "dynamic": 1001,
+        "sites": 1
+      },
+      "m5_fx_covered_rec": {
+        "dynamic": 501,
+        "sites": 1
+      },
+      "m5_fx_funcall_cap": {
+        "dynamic": 501,
+        "sites": 1
+      },
+      "m5_fx_prepared_apply_rec": {
+        "dynamic": 1001,
+        "sites": 1
+      }
+    },
+    "candidate": {
+      "m5_fx_cap_rec": {
+        "dynamic": 0,
+        "sites": 1
+      },
+      "m5_fx_covered_rec": {
+        "dynamic": 0,
+        "sites": 1
+      },
+      "m5_fx_funcall_cap": {
+        "dynamic": 0,
+        "sites": 1
+      },
+      "m5_fx_prepared_apply_rec": {
+        "dynamic": 0,
+        "sites": 1
+      }
+    }
+  },
+  "red_check": {
+    "counter_requirement": 0,
+    "r155_counter_requirement_passes": false,
+    "candidate_clean_ir_baseline": 60303327,
+    "r155_clean_ir": 121044867.33333333,
+    "r155_against_new_row_percent": 100.72668185178793
+  },
+  "parity": {
+    "gnu": "31.1",
+    "files": 20,
+    "matched": 20,
+    "details": "parity.json"
+  },
+  "tier": {
+    "summary": "GATE-COUNT checked=21153 findings=0 promotions=16 allowed=0",
+    "verdict": "PASS",
+    "promotions": [
+      [
+        "cl--generic-make",
+        "tree -> fx"
+      ],
+      [
+        "cl-constantly",
+        "tree -> fx"
+      ],
+      [
+        "coding-system-put",
+        "tree -> fx"
+      ],
+      [
+        "copy-keymap",
+        "tree -> fx"
+      ],
+      [
+        "custom-autoload",
+        "tree -> fx"
+      ],
+      [
+        "custom-set-variables",
+        "tree -> fx"
+      ],
+      [
+        "define-charset-alias",
+        "tree -> fx"
+      ],
+      [
+        "define-charset-internal",
+        "bytecode -> fx"
+      ],
+      [
+        "defined-colors",
+        "tree -> fx"
+      ],
+      [
+        "face-differs-from-default-p",
+        "tree -> fx"
+      ],
+      [
+        "frameset-make-register",
+        "tree -> fx"
+      ],
+      [
+        "rx--normalize-char-pattern",
+        "tree -> fx"
+      ],
+      [
+        "set-language-info-alist",
+        "tree -> fx"
+      ],
+      [
+        "unify-charset",
+        "tree -> fx"
+      ],
+      [
+        "x-defined-colors",
+        "alias:tree -> alias:fx"
+      ],
+      [
+        "emacs-keymap--collect-minor-mode-maps",
+        "missing -> fx"
+      ]
+    ],
+    "demotions": 0
+  },
+  "native": {
+    "new_rows": [],
+    "removed_rows": [],
+    "baked_pin_changed": false,
+    "frame_layout_changed": false,
+    "weak_reference_test": "not required: no native frame layout change",
+    "changed_words": [
+      "nl_n4_apply_raw_w",
+      "nl_apply_closure_or_lambda_w",
+      "wf_bytecode_function_w",
+      "wf_bytecode_w_function",
+      "bf_eval_source_string_inner_rooted_w"
+    ],
+    "new_generated_words": [
+      "nl_n4_apply_raw_w_callee_mode",
+      "nl_apply_closure_or_lambda_w_callee_mode",
+      "wf_bytecode_function_w_callee_mode",
+      "wf_bytecode_w_function_callee_mode"
+    ],
+    "reuse": {
+      "callee_entrypoints": "one source transformer; original lowered Lisp bodies, nl_n3_apply_mode_finish and original word ABI",
+      "source_loader": "existing bf_intern_find_w and bf_dynamic_lookup_w; no new layout or duplicated buffer/string helpers"
+    },
+    "reference": "unchanged lowered dispatcher bodies plus GNU 31.1 parity fixture; source loader Lisp emacs-load evaluation reference"
+  },
+  "checks": {
+    "generated_source_parse": "checked=5 findings=0",
+    "host_parens": "PASS",
+    "loop_admission_ert": "before 3 failures/5; after 5/5 pass",
+    "profiler_contexts": "1/1 pass, including dynamic eval to lexical leaf to native primitive",
+    "parser_tests": "6/6 pass",
+    "full_self_gate": "not run as requested",
+    "mutation_rows": 51,
+    "mutation_new_breakages": [],
+    "mutation_preexisting_non_single": [
+      {
+        "row": 70,
+        "matches": 0
+      },
+      {
+        "row": 72,
+        "matches": 0
+      },
+      {
+        "row": 85,
+        "matches": 3
+      },
+      {
+        "row": 141,
+        "matches": 2
+      },
+      {
+        "row": 198,
+        "matches": 3
+      },
+      {
+        "row": 278,
+        "matches": 2
+      },
+      {
+        "row": 314,
+        "matches": 0
+      },
+      {
+        "row": 396,
+        "matches": 2
+      },
+      {
+        "row": 415,
+        "matches": 2
+      },
+      {
+        "row": 449,
+        "matches": 2
+      },
+      {
+        "row": 671,
+        "matches": 0
+      },
+      {
+        "row": 772,
+        "matches": 0
+      },
+      {
+        "row": 903,
+        "matches": 2
+      },
+      {
+        "row": 931,
+        "matches": 2
+      },
+      {
+        "row": 1314,
+        "matches": 2
+      }
+    ],
+    "mutation_live_near_diff": 0,
+    "mutation_note": "15 preexisting zero/multiple-match rows remain; no matrix/baseline weakening"
+  },
+  "efficiency": {
+    "targeted_counter_seconds": {
+      "before": 17,
+      "after": 1,
+      "same_four_counts": true
+    },
+    "profile_parser": {
+      "bounded_fixture_bytes": 486059,
+      "iterations": 20,
+      "before": {
+        "seconds": 0.02197616199555341,
+        "peak_kib": 23184,
+        "bytes": 486059
+      },
+      "after": {
+        "seconds": 0.019303467008285224,
+        "peak_kib": 21992,
+        "bytes": 486059
+      }
+    }
+  },
+  "disposition": {
+    "runtime_patch": "candidate.patch",
+    "runtime_source": "restored to 1728b3ec2; rejected implementation is not installed",
+    "active_artifacts": "restored from r155 control, not a formal build of the round1 source HEAD",
+    "kept": "read-only refusal counter, unregistered Ir workload/probe, streaming profile parser, evidence",
+    "candidate_patch_applies_to": "8a16b1afd (runtime source remains 1728b3ec2)",
+    "cold_artifacts": "Candidate default cold images and dynamic entrypoints moved under .lane-tmp/ec3-rejected-final/target/active-artifacts"
+  },
+  "token_estimate": {
+    "visible_context_and_reasoning_approx": 80000,
+    "exact_usage_available": false,
+    "main_cost": "source/call-path analysis and residual Ir regression investigation"
+  },
+  "analysis_commit": "8a16b1afd",
+  "candidate_patch_sha256": "ccb09efd2f062d475789cc0c21346de8e3dac7dfbbc1a555b8520e1e7172872d"
+}

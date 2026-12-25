@@ -2,6 +2,12 @@
 (require 'cl-lib)
 (require 'json)
 
+(defconst nelisp-native-rooted-build-evidence-metadata-limit (* 8 1024 1024)
+  "Maximum byte size of active-unit-metadata.json.")
+
+(defconst nelisp-native-rooted-build-evidence-unit-limit (* 64 1024 1024)
+  "Maximum serialized unit size accepted by the rooted prelink readers.")
+
 (defun nelisp-native-rooted-build-evidence-source-hash (path limit)
   "Hash a bounded existing generation input before reading it."
   (unless (and (file-regular-p path)
@@ -55,12 +61,60 @@ during the build, where `format' made encoding the units cost ~8.5 s.")
           (push copy encoded))))
     (cons (vconcat (nreverse names)) (vconcat (nreverse encoded)))))
 
+(defun nelisp-native-rooted-build-evidence-unit-string (unit)
+  "Serialize UNIT for the rooted prelink readers."
+  (let ((encoded (copy-sequence unit))
+        (print-circle t)
+        (print-length nil)
+        (print-level nil)
+        (strings (make-hash-table :test #'equal))
+        (nodes (make-hash-table :test #'equal)))
+    ;; Canonicalise sharing before printing: compiled and cache-read units
+    ;; have different object identities. Share only metadata strings, never
+    ;; section hex (the bounded prelink scanner reads that literal directly).
+    ;; Fresh spines discard incidental sharing; equal strings and bounded
+    ;; metadata forms share in first traversal order. Reader labels preserve
+    ;; the complete unit, including repeated stack-map source expressions.
+    (cl-labels ((canonical (value)
+                  (cond ((stringp value)
+                         (or (gethash value strings)
+                             (puthash value (copy-sequence value) strings)))
+                        ((consp value)
+                         (let ((tail value) (count 0) result answer)
+                           (while (consp tail)
+                             (push (canonical (car tail)) result)
+                             (setq tail (cdr tail)))
+                           (setq answer (canonical tail))
+                           ;; Do not hash long spines: repeated equal-prefix
+                           ;; hashing of a relocation list would be quadratic.
+                           (dolist (head result)
+                             (setq answer (cons head answer) count (1+ count))
+                             (when (<= count 32)
+                               (setq answer (or (gethash answer nodes)
+                                                (puthash answer answer nodes)))))
+                           answer))
+                        ((vectorp value)
+                         (let ((result (vconcat (mapcar #'canonical value))))
+                           (if (> (length result) 32) result
+                             (or (gethash result nodes) (puthash result result nodes)))))
+                        (t value))))
+      (setq encoded (canonical encoded)))
+    (plist-put encoded :sections
+               (mapcar (lambda (section)
+                         (if (stringp (cdr section))
+                             (list (car section) :nelisp-cache-bytes-hex
+                                   (copy-sequence
+                                    (nelisp-native-rooted-build-evidence--hex (cdr section))))
+                           section))
+                       (plist-get unit :sections)))
+    (prin1-to-string encoded)))
+
 (defun nelisp-native-rooted-build-evidence-write (units builder root directory)
   "Capture exact active non-driver UNITS and BUILDER beneath ROOT.
 Return manifest, metadata and generated data paths. This does not issue a
 runtime certificate; the caller must decode the units and generate startup
 evidence before compiling the driver. Unknown or ambiguous inputs are refused."
-  (unless (and (proper-list-p units) (<= 1 (length units) 128)
+  (unless (and (proper-list-p units) (<= 1 (length units) 256)
                (file-directory-p root))
     (error "Rooted active unit input bound"))
   (let* ((relative (file-relative-name (file-truename builder) (file-truename root)))
@@ -99,46 +153,37 @@ evidence before compiling the driver. Unknown or ambiguous inputs are refused."
           (when (stringp (cdr section))
             (setq size (+ size (string-bytes (cdr section))))))
         (setq total (+ total size))
-        (unless (and (<= size 16777216) (<= total 33554432))
+        (unless (and (<= size 33554432) (<= total 67108864))
           (error "Active unit byte input bound"))
-        (let* ((encoded (copy-sequence unit))
-               (path (expand-file-name (concat name ".unit") directory)))
-          (plist-put encoded :sections
-                     (mapcar (lambda (section)
-                               (if (stringp (cdr section))
-                                   (list (car section) :nelisp-cache-bytes-hex
-                                         (nelisp-native-rooted-build-evidence--hex (cdr section)))
-                                 section)) sections))
-          ;; `print-circle' stays off: a freshly compiled unit shares one
-          ;; name string between :symbols and :stackmap, the same unit read
-          ;; back from the unit cache does not, and `#1=' labels made the
-          ;; file (and so the driver's key) differ between the two, so the
-          ;; build after any recompile recompiled driver.o (~12 s).  Units
-          ;; are acyclic; a cycle would signal here, not loop.
+        (let ((path (expand-file-name (concat name ".unit") directory)))
+          ;; Unit serialization canonicalises metadata sharing so fresh and
+          ;; cache-read objects produce identical reader labels and hashes.
           ;; Printed text is ASCII (hex sections, plain names), so its bytes
           ;; are known before writing: write them unconverted and hash them
           ;; directly instead of `with-temp-file' plus reading the file back
           ;; (~1 s over a build).  Anything else keeps the original path.
-          (let* ((printed (let ((print-circle nil) (print-length nil) (print-level nil))
-                            (prin1-to-string encoded)))
+          (let* ((printed (nelisp-native-rooted-build-evidence-unit-string unit))
                  (ascii (not (string-match-p "[^\0-\177]" printed)))
                  (hash nil))
             (if ascii
                 (let ((coding-system-for-write 'no-conversion)
                       (write-region-inhibit-fsync t))
                   (write-region printed nil path nil 'silent))
-              (with-temp-file path (insert printed)))
+              (let ((coding-system-for-write 'utf-8-unix))
+                (with-temp-file path (insert printed))))
             (setq encoded-total (+ encoded-total (file-attribute-size (file-attributes path))))
             ;; Encoded bounds are twice the raw byte bounds above: each section byte
             ;; prints as two hex digits.  The old 16/32 MiB encoded limits equalled
             ;; the raw limits and were exceeded once applyfn-reader.obj grew past
-            ;; ~8 MiB of text (larger AOT code), failing the Windows build.
-            (unless (<= encoded-total 67108864) (error "Encoded active unit aggregate bound"))
+            ;; ~8 MiB of text (larger AOT code), failing the Windows build.  Doubled
+            ;; again when Windows took the baked native rows.
+            (unless (<= encoded-total 134217728) (error "Encoded active unit aggregate bound"))
             (setq hash (if (and ascii (= (length printed)
                                          (file-attribute-size (file-attributes path)))
-                                (<= (length printed) 33554432))
+                                (<= (length printed) nelisp-native-rooted-build-evidence-unit-limit))
                            (secure-hash 'sha256 printed)
-                         (nelisp-native-rooted-build-evidence-source-hash path 33554432)))
+                         (nelisp-native-rooted-build-evidence-source-hash
+                          path nelisp-native-rooted-build-evidence-unit-limit)))
             (push (list :name name :path (file-name-nondirectory path) :unit-sha256 hash) records)
             (when (and (stringp text) (> (length text) 0))
               (let ((relocations (nelisp-native-rooted-build-evidence--relocations
@@ -171,7 +216,9 @@ evidence before compiling the driver. Unknown or ambiguous inputs are refused."
         (insert (json-encode
                  (list :domain "nelisp-rooted-active-build-v1" :builder-source relative
                        :builder-sha256 builder-hash :units (vconcat (nreverse records))
-                       :metadata-sha256 (nelisp-native-rooted-build-evidence-source-hash meta 4194304)
+                       :metadata-sha256
+                       (nelisp-native-rooted-build-evidence-source-hash
+                        meta nelisp-native-rooted-build-evidence-metadata-limit)
                        :generated-data-sha256 (nelisp-native-rooted-build-evidence-source-hash data 1048576))) "\n"))
       (list :manifest manifest :metadata meta :generated-data data))))
 

@@ -1,0 +1,6 @@
+(slots count label items when-bound)
+(initargs 7 "override")
+(defaults 2 "child" (default) nil child parent)
+(dispatch (child (parent 7) "override") (parent 1))
+(invalid-slot invalid-slot-name)
+(invalid-initarg invalid-slot-name)

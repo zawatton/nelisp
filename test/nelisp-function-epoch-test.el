@@ -134,15 +134,21 @@ target is entry-named, or a raw ptr/heap write at object offset 24 through
                  (nelisp-function-epoch-test--build)))
          (prim (nelisp-function-epoch-test--defun forms 'nl_symbol_set_function))
          (bump (nelisp-function-epoch-test--defun forms 'nl_function_epoch_bump))
+         ;; 20df94953: a symbol redefinition moves only the function-cell
+         ;; epoch; the full bump also moves the FX epoch and then calls it.
+         (cell-bump (nelisp-function-epoch-test--defun
+                     forms 'nl_function_cell_epoch_bump))
          (restore (nelisp-function-epoch-test--defun forms 'nl_function_epoch_restore)))
     (should prim)
     (should (nelisp-function-epoch-test--contains-call-p prim 'nl_ent_set))
-    (should (nelisp-function-epoch-test--contains-call-p prim 'nl_function_epoch_bump))
+    (should (nelisp-function-epoch-test--contains-call-p prim 'nl_function_cell_epoch_bump))
+    (should cell-bump)
+    (should (nelisp-function-epoch-test--contains-call-p bump 'nl_function_cell_epoch_bump))
     (should bump)
     (should (member '(data-addr nl_function_epoch)
                     (let (acc)
                       (nelisp-function-epoch-test--walk
-                       bump (lambda (x _) (when (eq (car x) 'data-addr) (push x acc))))
+                       cell-bump (lambda (x _) (when (eq (car x) 'data-addr) (push x acc))))
                       acc)))
     (should restore)
     (should (memq 'nl_os_monotonic_ns (nelisp-function-epoch-test--atoms restore)))))
@@ -169,15 +175,16 @@ target is entry-named, or a raw ptr/heap write at object offset 24 through
                 forms 'nelisp-standalone--driver-bss-size))
     (let ((tail (memq 2072 (nelisp-function-epoch-test--atoms size))))
       ;; The 464-byte `nl_aot_state' block (16 rows, scripts/nelisp-aot-bytecode.el) sits
-      ;; between the function epoch word and `nl_cold_chunk0_domain'.
-      (should (equal (cl-subseq tail 0 9) '(2072 64 if nelisp-standalone--census-p 512 0 8 464 16))))))
+      ;; comes after the function epoch word, followed by the 384-byte
+      ;; `nl_smd_cache' block (962bb75b9).
+      (should (equal (cl-subseq tail 0 9) '(2072 64 if nelisp-standalone--census-p 512 0 8 464 384))))))
 
 (ert-deftest nelisp-function-epoch-builtin-registered ()
   (with-temp-buffer
     (insert-file-contents (nelisp-function-epoch-test--build))
     (let ((text (buffer-string)))
       (should (string-match-p "(:lit \"nelisp--function-epoch\") :word \\. (nl_function_epoch_w 0)" text))
-      (should (string-match-p "nelisp--region-stats nelisp--function-epoch)" text))
+      (should (string-match-p "nelisp--region-stats nelisp--function-epoch\\_>" text))
       (should (string-match-p "\"nelisp--region-stats\" \"nelisp--function-epoch\"" text))
       (should (string-match-p "(nl_boot_phase_mark 1 1)\n *(nl_function_epoch_restore)" text)))))
 

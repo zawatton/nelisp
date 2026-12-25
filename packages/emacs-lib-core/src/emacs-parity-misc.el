@@ -42,10 +42,6 @@
 ;; binding changes; buffer-local providers supply WHERE. See the definitions
 ;; below for recursion suppression and callback error behavior.
 ;;
-;; `native-compile-async' is provided below as an explicit, graceful "native
-;; compilation unavailable" no-op that returns nil (it is not a placeholder for
-;; missing behaviour -- there simply is no native compiler in this runtime).
-
 ;;; Code:
 
 ;;;; --- tiny shared dependencies --------------------------------------
@@ -64,86 +60,6 @@
 (unless (boundp 'text-mode-map)
   (defvar text-mode-map (make-sparse-keymap)
     "Base keymap inherited by text modes, initialized before text-mode loads."))
-
-;;;; --- url: url-file-directory / url-default-expander (url-*.el) ------
-
-;; url-util.el
-(unless (fboundp 'url-file-directory)
-  (defun url-file-directory (file)
-    "Return the directory part of FILE, for a URL."
-    (cond
-     ((null file) "")
-     ((string-match "\\?" file)
-      (url-file-directory (substring file 0 (match-beginning 0))))
-     ((string-match "\\(.*\\(/\\|%2[fF]\\)\\)" file)
-      (match-string 1 file)))))
-
-;; url-expand.el
-(unless (fboundp 'url-expander-remove-relative-links)
-  (defun url-expander-remove-relative-links (name)
-    (if (equal name "")
-        ;; An empty name is a properly valid relative URL reference/path.
-        ""
-      ;; Strip . and .. from pathnames
-      (let ((new (if (not (string-match "^/" name))
-                     (concat "/" name)
-                   name)))
-        ;; If it ends with a '/.' or '/..', tack on a trailing '/' so that
-        ;; the tests that follow are not too complicated in terms of
-        ;; looking for '..' or '../', etc.
-        (if (string-match "/\\.+$" new)
-            (setq new (concat new "/")))
-        ;; Remove '/./' first
-        (while (string-match "/\\(\\./\\)" new)
-          (setq new (concat (substring new 0 (match-beginning 1))
-                            (substring new (match-end 1)))))
-        ;; Then remove '/../'
-        (while (string-match "/\\([^/]*/\\.\\./\\)" new)
-          (setq new (concat (substring new 0 (match-beginning 1))
-                            (substring new (match-end 1)))))
-        ;; Remove cruft at the beginning of the string.
-        (while (string-match "^/\\.\\.\\(/\\)" new)
-          (setq new (substring new (match-beginning 1) nil)))
-        new))))
-
-;; url-expand.el.  Depends on the url-parse.el struct accessors (url-type,
-;; url-portspec, url-port, url-host, url-user, url-filename, url-fullness,
-;; url-path-and-query); those exist whenever the url package is loaded enough
-;; for this expander to be dispatched.
-(unless (fboundp 'url-default-expander)
-  (defun url-default-expander (urlobj defobj)
-    ;; The default expansion routine - urlobj is modified by side effect!
-    (if (url-type urlobj)
-        ;; Well, they told us the scheme, let's just go with it.
-        nil
-      (setf (url-type urlobj) (or (url-type urlobj) (url-type defobj)))
-      (setf (url-portspec urlobj) (or (url-portspec urlobj)
-                                      (and (string= (url-type urlobj)
-                                                    (url-type defobj))
-                                           (url-port defobj))))
-      (if (not (string= "file" (url-type urlobj)))
-          (setf (url-host urlobj) (or (url-host urlobj) (url-host defobj))))
-      (if (string= "ftp"  (url-type urlobj))
-          (setf (url-user urlobj) (or (url-user urlobj) (url-user defobj))))
-      ;; If the object we're expanding from is full, then we are now full.
-      (unless (url-fullness urlobj)
-        (setf (url-fullness urlobj) (url-fullness defobj)))
-      (let* ((pathandquery (url-path-and-query urlobj))
-             (defpathandquery (url-path-and-query defobj))
-             (file (car pathandquery))
-             (query (or (cdr pathandquery)
-                        (and (equal file "") (cdr defpathandquery)))))
-        (if (string-match "^/" (url-filename urlobj))
-            (setq file (url-expander-remove-relative-links file))
-          ;; We use concat rather than expand-file-name to combine
-          ;; directory and file name, since urls do not follow the same
-          ;; rules as local files on all platforms.
-          (setq file (url-expander-remove-relative-links
-                      (if (equal file "")
-                          (or (car (url-path-and-query defobj)) "")
-                        (concat (url-file-directory (url-filename defobj))
-                                file)))))
-        (setf (url-filename urlobj) (if query (concat file "?" query) file))))))
 
 ;;;; --- vc: vc-find-root / vc-git-root / vc-hg-root (vc-hooks/*.el) ----
 
@@ -166,15 +82,11 @@ If WITNESS is not found, return nil, otherwise return the root."
                     locate-dominating-stop-dir-regexp))))
       (locate-dominating-file file witness))))
 
-;; vc-git.el
+;; The backend entry points can load their GNU providers on demand.
 (unless (fboundp 'vc-git-root)
-  (defun vc-git-root (file)
-    (vc-find-root file ".git")))
-
-;; vc-hg.el
+  (autoload 'vc-git-root "vc-git"))
 (unless (fboundp 'vc-hg-root)
-  (defun vc-hg-root (file)
-    (vc-find-root file ".hg")))
+  (autoload 'vc-hg-root "vc-hg"))
 
 ;;;; --- coding systems (international/mule*.el) ------------------------
 
@@ -250,10 +162,6 @@ sort CODINGS instead."
                         (> (funcall func x) (funcall func y)))))))))
 
 ;; international/mule.el
-(unless (boundp 'selection-coding-system)
-  (defvar selection-coding-system nil
-    "Coding system to encode/decode communication with other X clients."))
-
 (unless (fboundp 'set-selection-coding-system)
   (defun set-selection-coding-system (coding-system)
     "Make CODING-SYSTEM used for communicating with other X clients."
@@ -261,76 +169,6 @@ sort CODINGS instead."
     (when (fboundp 'check-coding-system)
       (check-coding-system coding-system))
     (setq selection-coding-system coding-system)))
-
-;;;; --- SMIE indentation helpers (emacs-lisp/smie.el) -----------------
-
-;; Stock default tokenizer used by `smie-forward-token-function'.
-(unless (fboundp 'smie-default-forward-token)
-  (defun smie-default-forward-token ()
-    (forward-comment (point-max))
-    (buffer-substring-no-properties
-     (point)
-     (progn (if (zerop (skip-syntax-forward "."))
-                (skip-syntax-forward "w_'"))
-            (point)))))
-
-(unless (boundp 'smie-forward-token-function)
-  (defvar smie-forward-token-function #'smie-default-forward-token
-    "Function to move forward by one token and return that token."))
-
-(unless (boundp 'smie--hanging-eolp-function)
-  (defvar smie--hanging-eolp-function
-    (lambda ()
-      (skip-chars-forward " \t")
-      (or (eolp)
-          (forward-comment (point-max))))
-    "Function to skip to the end of the line, comments included."))
-
-(unless (fboundp 'smie-indent--bolp)
-  (defun smie-indent--bolp ()
-    "Return non-nil if the current token is the first on the line."
-    (save-excursion (skip-chars-backward " \t") (bolp))))
-
-(unless (fboundp 'smie-rule-bolp)
-  (defalias 'smie-rule-bolp #'smie-indent--bolp))
-
-(unless (fboundp 'smie-indent--hanging-p)
-  (defun smie-indent--hanging-p ()
-    "Return non-nil if the current token is \"hanging\".
-A hanging keyword is one that's at the end of a line except it's not at
-the beginning of a line."
-    (and (not (smie-indent--bolp))
-         (save-excursion
-           (<= (line-end-position)
-               (progn
-                 (and (zerop (length (funcall smie-forward-token-function)))
-                      (not (eobp))
-                      ;; Could be an open-paren.
-                      (forward-char 1))
-                 (funcall smie--hanging-eolp-function)
-                 (point)))))))
-
-(unless (fboundp 'smie-rule-hanging-p)
-  (defalias 'smie-rule-hanging-p #'smie-indent--hanging-p))
-
-;;;; --- mode-line (bindings.el) ---------------------------------------
-
-(unless (boundp 'mode-line-buffer-identification-keymap)
-  (defvar mode-line-buffer-identification-keymap (make-sparse-keymap)
-    "Keymap for what is displayed by `mode-line-buffer-identification'."))
-
-(unless (fboundp 'propertized-buffer-identification)
-  (defun propertized-buffer-identification (fmt)
-    "Return a list suitable for `mode-line-buffer-identification'.
-FMT is a format specifier such as \"%12b\".  This function adds
-text properties for face, help-echo, and local-map to it."
-    (list (propertize fmt
-                      'face 'mode-line-buffer-id
-                      'help-echo
-                      (purecopy "Buffer name
-mouse-1: Previous buffer\nmouse-3: Next buffer")
-                      'mouse-face 'mode-line-highlight
-                      'local-map mode-line-buffer-identification-keymap))))
 
 ;;;; --- pcomplete (pcomplete.el) --------------------------------------
 
@@ -364,70 +202,6 @@ SEQUENCE should be a vector or list of strings."
     (require 'emacs-cc-treesit-1)
     (emacs-cc-treesit-available-p)))
 
-(unless (fboundp 'treesit-font-lock-rules)
-  (defun treesit-font-lock-rules (&rest query-specs)
-    "Return a value suitable for `treesit-font-lock-settings'.
-QUERY-SPECS is a series of QUERY-SPECs; each QUERY is preceded by pairs of
-:KEYWORD VALUE (notably :language and :feature).  See the stock docstring."
-    ;; This is usually called inside a `defvar', which runs regardless of
-    ;; whether tree-sitter is enabled, so we guard on availability.
-    (when (treesit-available-p)
-      (let (current-language current-override
-            current-feature
-            default-language
-            (result nil))
-        (while query-specs
-          (let ((token (pop query-specs)))
-            (pcase token
-              (:default-language
-               (let ((lang (pop query-specs)))
-                 (when (or (not (symbolp lang)) (null lang))
-                   (signal 'treesit-font-lock-error
-                           `("Value of :default-language should be a symbol"
-                             ,lang)))
-                 (setq default-language lang)))
-              (:language
-               (let ((lang (pop query-specs)))
-                 (when (or (not (symbolp lang)) (null lang))
-                   (signal 'treesit-font-lock-error
-                           `("Value of :language should be a symbol" ,lang)))
-                 (setq current-language lang)))
-              (:override
-               (let ((flag (pop query-specs)))
-                 (when (not (memq flag '(t nil append prepend keep)))
-                   (signal 'treesit-font-lock-error
-                           `("Value of :override should be one of t, nil, append, prepend, keep"
-                             ,flag))
-                   (signal 'wrong-type-argument
-                           `((or t nil append prepend keep) ,flag)))
-                 (setq current-override flag)))
-              (:feature
-               (let ((var (pop query-specs)))
-                 (when (or (not (symbolp var)) (memq var '(t nil)))
-                   (signal 'treesit-font-lock-error
-                           `("Value of :feature should be a symbol" ,var)))
-                 (setq current-feature var)))
-              ((pred treesit-query-p)
-               (let ((lang (or default-language current-language)))
-                 (when (null lang)
-                   (signal 'treesit-font-lock-error
-                           `("Language unspecified, use :language keyword or :default-language to specify a language for this query" ,token)))
-                 (when (null current-feature)
-                   (signal 'treesit-font-lock-error
-                           `("Feature unspecified, use :feature keyword to specify the feature name for this query" ,token)))
-                 (if (treesit-compiled-query-p token)
-                     (push `(,lang token) result)
-                   (push `(,(treesit-query-compile lang token)
-                           t
-                           ,current-feature
-                           ,current-override)
-                         result))
-                 (setq current-language nil
-                       current-override nil
-                       current-feature nil)))
-              (_ (signal 'treesit-font-lock-error
-                         `("Unexpected value" ,token))))))
-        (nreverse result)))))
 
 ;;;; --- cl-generic generalizers (emacs-lisp/cl-generic.el) ------------
 
@@ -598,95 +372,6 @@ Return a reordered plist."
               (cons (cons criteria (delete-dups profiles))
                     connection-local-criteria-alist))))))
 
-;;;; --- frame.el: headless blink-cursor-mode ---------------------------
-
-;; A standalone NeLisp process has no cursor renderer or timer to manage, but
-;; packages legitimately disable this global mode during init.  Preserve the
-;; GNU global-minor-mode calling convention and state variable while making
-;; the display side effect explicitly empty.  The standalone marker is
-;; required in addition to fboundp gating so host Emacs is never replaced.
-(when (and (fboundp 'nelisp--write-stdout-bytes)
-           (not (fboundp 'blink-cursor-mode)))
-  (defvar blink-cursor-mode nil
-    "Non-nil when cursor blinking is enabled.")
-  (defun blink-cursor-mode (&optional arg)
-    "Toggle cursor blinking state in the headless standalone runtime.
-With optional ARG, enable the mode if ARG is nil or positive, and disable it
-if ARG is zero or negative.  The interactive no-prefix sentinel `toggle'
-toggles the current state."
-    (interactive
-     (list (if current-prefix-arg
-               (prefix-numeric-value current-prefix-arg)
-             'toggle)))
-    (setq blink-cursor-mode
-          (cond
-           ((eq arg 'toggle) (not blink-cursor-mode))
-           ((and (numberp arg) (< arg 1)) nil)
-           (t t)))))
-
-;; `emacs-parity-macros2.el' is hoisted before `generator.el' for bootstrap
-;; parsing, while this miscellaneous parity layer naturally follows it.  Put
-;; the saved finite-generator shim back after GNU generator has overwritten it.
-(when (and (fboundp 'nelisp--write-stdout-bytes)
-           (fboundp 'emacs-parity-macros2--restore-iter-shims))
-  (emacs-parity-macros2--restore-iter-shims))
-
-;;;; --- term.el: lightweight package load surface ---------------------
-
-;; The stock 192 KiB term.el is a full process/display implementation and
-;; does not finish loading within the standalone package-load budget.  Eat
-;; requires the `term' feature unconditionally, but on Emacs 28+ it uses the
-;; ansi-color faces and loads term/xterm separately; it does not call Term's
-;; process or mode implementation while loading.  Preserve the small shared
-;; configuration surface that packages legitimately customize, including the
-;; pre-Emacs-28 color-face fallback, without claiming `term-mode' support.
-(when (and (fboundp 'nelisp--write-stdout-bytes)
-           (not (featurep 'term)))
-  (defgroup term nil
-    "General command interpreter in a window."
-    :group 'processes)
-
-  (defcustom term-mode-hook nil
-    "Hook run after entering Term mode."
-    :type 'hook
-    :group 'term)
-
-  (defcustom term-exec-hook nil
-    "Hook run after starting a process in a Term buffer."
-    :type 'hook
-    :group 'term)
-
-  (defface term-color-black '((t :inherit ansi-color-black))
-    "Face used to render black terminal text." :group 'term)
-  (defface term-color-red '((t :inherit ansi-color-red))
-    "Face used to render red terminal text." :group 'term)
-  (defface term-color-green '((t :inherit ansi-color-green))
-    "Face used to render green terminal text." :group 'term)
-  (defface term-color-yellow '((t :inherit ansi-color-yellow))
-    "Face used to render yellow terminal text." :group 'term)
-  (defface term-color-blue '((t :inherit ansi-color-blue))
-    "Face used to render blue terminal text." :group 'term)
-  (defface term-color-magenta '((t :inherit ansi-color-magenta))
-    "Face used to render magenta terminal text." :group 'term)
-  (defface term-color-cyan '((t :inherit ansi-color-cyan))
-    "Face used to render cyan terminal text." :group 'term)
-  (defface term-color-white '((t :inherit ansi-color-white))
-    "Face used to render white terminal text." :group 'term)
-
-  (provide 'term))
-
-;;;; --- native compilation (explicit "unavailable" graceful no-op) ----
-
-;; This runtime has no native compiler.  Rather than leave `native-compile-async'
-;; void (a caught error), we define it to do nothing and return nil -- the same
-;; observable result as an Emacs where `native-comp-available-p' is nil.
-(unless (fboundp 'native-compile-async)
-  (defun native-compile-async (_files &optional _recursively _load _selector)
-    "Native compilation is unavailable in this runtime; do nothing.
-Accepts the stock signature FILES &optional RECURSIVELY LOAD SELECTOR and
-returns nil (no asynchronous compilation is scheduled)."
-    nil))
-
 ;;;; --- data.c: add-variable-watcher / remove-variable-watcher /
 ;;;;             get-variable-watchers (T62 + T63) -------------------
 
@@ -695,12 +380,17 @@ returns nil (no asynchronous compilation is scheduled)."
 ;; checks one activation flag when no watcher exists. Buffer-local policy
 ;; supplies WHERE and inhibits internal context swaps.
 
-(defvar emacs-parity-misc--variable-watchers (make-hash-table :test 'eq)
+;; Unwatched dynamic writes probe this registry too. Leave headroom for the
+;; built-in watchers so changes in symbol intern order do not deepen those probes.
+(defvar emacs-parity-misc--variable-watchers (make-hash-table :test 'eq :size 128)
   "SYMBOL -> watch functions, most recently added first.")
 (defvar emacs-parity-misc--has-user-watchers nil
   "Non-nil when user callbacks require private local-cell name resolution.")
 (defvar nelisp--defvaralias-notifications (make-hash-table :test 'eq)
   "Alias/base names mapped to their canonical copied-cell variable.")
+(defvar emacs-parity-misc--has-copied-aliases
+  (> (hash-table-count nelisp--defvaralias-notifications) 0)
+  "Non-nil when copied variable aliases need write notifications.")
 (defvar emacs-parity-misc--watching nil
   "Variables whose callbacks are currently running.")
 (defvar emacs-parity-misc--inhibit-watchers nil
@@ -712,10 +402,86 @@ returns nil (no asynchronous compilation is scheduled)."
     (dolist (x list) (unless (equal x item) (push x out)))
     (nreverse out)))
 
-(defun emacs-parity-misc--watcher-flag ()
-  "Enable write notifications for user watchers or copied variable aliases."
+(defun emacs-parity-misc--nil-unwatched-p (symbol)
+  "Non-nil when no consumer of SYMBOL acts on `set' with a nil value.
+Every watcher must be a symbol with the property `nelisp--ignores-nil',
+and SYMBOL must have no copied alias to mirror."
+  (let ((watchers (gethash symbol emacs-parity-misc--variable-watchers))
+        (quiet t))
+    (and watchers
+         (not (and (boundp 'nelisp--defvaralias-notifications)
+                   (symbolp (gethash symbol nelisp--defvaralias-notifications 0))))
+         (progn
+           (while (and quiet watchers)
+             (setq quiet (and (symbolp (car watchers))
+                              (get (car watchers) 'nelisp--ignores-nil))
+                   watchers (cdr watchers)))
+           quiet))))
+
+(defun emacs-parity-misc--watcher-flag-1 (symbol)
+  "Bring the trapped-write state of SYMBOL alone up to date.
+The registries of every other symbol are unchanged, so adding many
+watchers does not rescan all of them each time."
+  (let* ((home 'emacs-parity-misc--variable-watchers)
+         (had (get home 'nelisp--trapped))
+         (had-quiet (get home 'nelisp--quiet))
+         (was (memq symbol had))
+         (was-quiet (memq symbol had-quiet))
+         (want (or (gethash symbol emacs-parity-misc--variable-watchers)
+                   (and (boundp 'nelisp--defvaralias-notifications)
+                        (symbolp (gethash symbol nelisp--defvaralias-notifications 0)))))
+         (quiet (and want (emacs-parity-misc--nil-unwatched-p symbol))))
+    (unless (and (eq (null was) (null want)) (eq (null was-quiet) (null quiet)))
+      (nelisp--env-globals-op 'variable-set-trapped symbol
+                              (and want (if quiet 2 t))))
+    (cond ((and want (not was)) (put home 'nelisp--trapped (cons symbol had)))
+          ((and was (not want)) (put home 'nelisp--trapped (delq symbol had))))
+    (cond ((and quiet (not was-quiet)) (put home 'nelisp--quiet (cons symbol had-quiet)))
+          ((and was-quiet (not quiet)) (put home 'nelisp--quiet (delq symbol had-quiet))))))
+
+(defun emacs-parity-misc--watcher-flag (&optional symbol)
+  "Enable write notifications for user watchers or copied variable aliases.
+Also mark exactly the watched and alias-notified symbols as trapped:
+GNU `add-variable-watcher' sets the symbol's trapped_write, and only
+writes to such a symbol leave the in-line store (data.c set_internal,
+bytecode.c Bvarset).  The evaluator's in-line setters and binders read
+that per-symbol field, so it must equal the registries.
+With SYMBOL, only that symbol's watchers changed."
   (setq emacs-parity-misc--has-user-watchers
-        (> (hash-table-count emacs-parity-misc--variable-watchers) 0))
+        (> (hash-table-count emacs-parity-misc--variable-watchers) 0)
+        emacs-parity-misc--has-copied-aliases
+        (> (hash-table-count nelisp--defvaralias-notifications) 0))
+  (when (and symbol (fboundp 'nelisp--env-globals-op))
+    (emacs-parity-misc--watcher-flag-1 symbol))
+  (when (and (null symbol) (fboundp 'nelisp--env-globals-op))
+    ;; The trapped set lives on a property: this runs from `defvaralias'
+    ;; during bootstrap, before any new global of this file is defined.
+    (let ((want nil) (quiet nil)
+          (had (get 'emacs-parity-misc--variable-watchers 'nelisp--trapped))
+          (had-quiet (get 'emacs-parity-misc--variable-watchers 'nelisp--quiet)))
+      (maphash (lambda (k _v)
+                 (push k want)
+                 (when (emacs-parity-misc--nil-unwatched-p k) (push k quiet)))
+               emacs-parity-misc--variable-watchers)
+      (when (boundp 'nelisp--defvaralias-notifications)
+        (maphash (lambda (k v) (when (symbolp v) (push k want)))
+                 nelisp--defvaralias-notifications))
+      (dolist (sym had)
+        (unless (memq sym want)
+          (nelisp--env-globals-op 'variable-set-trapped sym nil)))
+      (dolist (sym want)
+        (unless (memq sym had)
+          (nelisp--env-globals-op 'variable-set-trapped sym
+                                  (if (memq sym quiet) 2 t))))
+      ;; Whether its watchers ignore nil can change while a symbol stays trapped.
+      (dolist (sym quiet)
+        (when (and (memq sym had) (not (memq sym had-quiet)))
+          (nelisp--env-globals-op 'variable-set-trapped sym 2)))
+      (dolist (sym had-quiet)
+        (when (and (memq sym want) (not (memq sym quiet)))
+          (nelisp--env-globals-op 'variable-set-trapped sym t)))
+      (put 'emacs-parity-misc--variable-watchers 'nelisp--trapped want)
+      (put 'emacs-parity-misc--variable-watchers 'nelisp--quiet quiet)))
   (when (fboundp 'nelisp--env-globals-op)
     (nelisp--env-globals-op 'variable-watchers nil
                            (or emacs-parity-misc--has-user-watchers
@@ -741,7 +507,8 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
   (when (and (not emacs-parity-misc--inhibit-watchers)
              ;; Canonical names are symbols, including nil.  A numeric missing
              ;; value distinguishes an alias to nil from an unrelated write.
-             (or (symbolp (gethash emacs-watch--symbol nelisp--defvaralias-notifications 0))
+             (or (and emacs-parity-misc--has-copied-aliases
+                      (symbolp (gethash emacs-watch--symbol nelisp--defvaralias-notifications 0)))
                  (gethash emacs-watch--symbol emacs-parity-misc--variable-watchers)
                  (and emacs-parity-misc--has-user-watchers
                       (let ((emacs-watch--local-variable
@@ -808,7 +575,7 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
       (unless (member watch-function existing)
         (puthash symbol (cons watch-function existing)
                  emacs-parity-misc--variable-watchers)))
-    (emacs-parity-misc--watcher-flag)
+    (emacs-parity-misc--watcher-flag symbol)
     nil))
 
 (unless (fboundp 'remove-variable-watcher)
@@ -819,7 +586,7 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
                  watch-function (gethash symbol emacs-parity-misc--variable-watchers))))
       (if left (puthash symbol left emacs-parity-misc--variable-watchers)
         (remhash symbol emacs-parity-misc--variable-watchers)))
-    (emacs-parity-misc--watcher-flag)
+    (emacs-parity-misc--watcher-flag symbol)
     nil))
 
 (unless (fboundp 'get-variable-watchers)
@@ -828,18 +595,8 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
     (gethash (emacs-parity-misc--watcher-symbol symbol)
              emacs-parity-misc--variable-watchers)))
 
-;; Special subrs have metadata, but GNU does not classify them as callable
-;; functions. Keep this compatibility predicate in Lisp, and preserve host
-;; Emacs's C predicate. The capability belongs to the N3 standalone prelude.
-(when (and (fboundp 'nelisp--set-special-form-implementation)
-           (not (and (boundp 'emacs-parity-misc--special-functionp-installed)
-                     emacs-parity-misc--special-functionp-installed)))
-  (let ((emacs-parity-misc--raw-functionp (symbol-function 'functionp)))
-    (defun functionp (object)
-      "Return non-nil if OBJECT is callable; special forms return nil."
-      (and (not (special-form-p object))
-           (funcall emacs-parity-misc--raw-functionp object))))
-  (defvar emacs-parity-misc--special-functionp-installed t))
+;; `functionp' (special forms answer nil) is the prelude's GNU 31
+;; FUNCTIONP since 71d92883f; the wrapper that used to live here is gone.
 
 (provide 'emacs-parity-misc)
 

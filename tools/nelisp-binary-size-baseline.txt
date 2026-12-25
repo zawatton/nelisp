@@ -726,6 +726,13 @@
 # macroexpand speed work (lanes A-S) added AOT-compiled rows and baked
 # more macroexpansion / reader / frame-stack code into the standalone
 # image.  payload-size is unchanged and still inside its slack.
-code-size 13511961
-payload-size 8923962
+# Raised 2026-12-25 for the merge of the r181 development line into main
+# (code-size 13511961 -> 32074713, payload-size 8923962 -> 12347511; CI job
+# 159669841706, Linux x86_64).  By symbol, .text is: natively compiled Lisp
+# functions (nc_*, 2197 of them) 16.8 MB, runtime helpers (nl_*) 9.8 MB of
+# which the GC stack map is 4.0 MB, builtins (bf_*, wf_*) 3.6 MB.  The native
+# functions are the speed work of r160-r181; the payload grew with the byte
+# code and metadata they keep.
+code-size 32074713
+payload-size 12347511
 slack-pct 2

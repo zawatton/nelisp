@@ -1,0 +1,25 @@
+;;; par-intern-kernel.el --- intern table selection and error precedence -*- lexical-binding: t; -*-
+
+(defun par-intern-call (name table)
+  (condition-case error-data
+      (intern name table)
+    (error error-data)))
+
+(let* ((array (obarray-make))
+       (first (intern "name" array))
+       (global (intern "name")))
+  (prin1 (list (eq first (intern (copy-sequence "name") array))
+               (eq first global)
+               (let ((obarray array)) (eq first (intern "name")))
+               (let ((obarray nil)) (par-intern-call "name" nil))
+               (let (names)
+                 (mapatoms (lambda (symbol) (push (symbol-name symbol) names)) array)
+                 names)
+               (eq global (intern (copy-sequence "name") nil))
+               (eq (intern "nil") nil)
+               (eq (intern "t") t)
+               (par-intern-call nil nil)
+               (par-intern-call nil 23)
+               (par-intern-call "name" 23)
+               (eq (intern "é") (intern (unibyte-string 233)))))
+  (terpri))

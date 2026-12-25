@@ -5,11 +5,11 @@
 ;;   helper's body (memq, aref, recordp, fboundp, string-search-chars).
 ;; - lower: aref's argv body reads the array raw and declines (2) on the
 ;;   char-table bridge, which calls Lisp with the list.
-;; - subrword: Subr objects carry the argv entry word (static id, min, max);
+;; - subrword: Subr objects carry an image-relative offset to the argv entry.
 ;;   funcall (an evaluator entry) has none.
 ;; - fx/native: the VM's CALL and `nc_call' reach the argv entry through
 ;;   `m5_fx_call_subr_any' before the call-out; a non-(-3) status is the call's.
-;; - argv: the reader's `m5_fx_subr_argv' calls `nl_apply_builtin_frame_sid_w'
+;; - argv: the reader's `m5_fx_subr_argv' calls the Subr's linked argv entry
 ;;   with no name lookup, autoload test or list (except the 2 fallback).
 ;; - parse: the changed defuns pass the AOT parser.
 (require 'cl-lib)
@@ -47,18 +47,22 @@
 (let* ((nelisp-standalone--target 'linux-x86_64)
        (memq (nelisp-standalone--subr-argv-word "memq"))
        (aref (nelisp-standalone--subr-argv-word "aref"))
-       (forms (nelisp-standalone--reader-install-builtins-forms)))
+       (forms (nelisp-standalone--reader-install-builtins-forms))
+       (entry (intern (format "nl_apply_builtin_frame_leaf_%d_w" (logand memq 65535)))))
   (cp-check "subrword" (and (= (logand memq 65535) (nelisp-standalone--sid "memq"))
                             (= (logand (ash memq -16) 255) 2) (= (logand (ash memq -24) 255) 2)
                             (= (logand aref 65535) (nelisp-standalone--sid "aref"))
                             (= (nelisp-standalone--subr-argv-word "funcall") 0)
-                            (cl-some (lambda (f) (cp-has memq f)) forms))
+                            (cl-some (lambda (f)
+                                       (cp-has `(- (data-addr ,entry)
+                                                   (data-addr nl_subr_argv_call)) f))
+                                     forms))
             (format "memq=%d aref=%d" memq aref)))
 
 (let* ((helpers (nelisp-standalone--argframe-m5-helpers))
        (sa (cp-find 'm5_fx_subr_argv helpers))
        (any (cp-find 'm5_fx_call_subr_any helpers)))
-  (cp-check "argv" (and sa (cp-has 'nl_apply_builtin_frame_sid_w sa)
+  (cp-check "argv" (and sa (cp-has 'nl_subr_argv_call sa)
                         (not (cp-has 'nl_autoload_cell_p sa)) (not (cp-has 'nl_sym_sid sa))
                         (not (cp-has 'nl_eic_builtin_name sa)) (cp-has 'nl_n4_push_words sa)))
   (cp-check "parse-argv" (and sa any (cp-parse sa) (cp-parse any))))

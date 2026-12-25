@@ -77,83 +77,56 @@ Deleting an already detached overlay is harmless.
         (signal 'wrong-type-argument (list 'overlayp overlay)))
       (emacs-buffer-delete-overlay overlay))))
 
-(defun emacs-cc-census-buffer-w201--key-description (keys)
-  "Describe KEYS, including all integer event modifier bits."
-  (mapconcat
-   (lambda (event)
-     (if (not (integerp event))
-         (if (symbolp event) (symbol-name event) (prin1-to-string event))
-       (let ((base (logand event 4194303)) (prefix ""))
-         (dolist (modifier '((4194304 . "A-") (67108864 . "C-")
-                             (16777216 . "H-") (134217728 . "M-")
-                             (33554432 . "S-") (8388608 . "s-")))
-           (unless (= (logand event (car modifier)) 0)
-             (setq prefix (concat prefix (cdr modifier)))))
-         (concat prefix
-                 (cond ((= base 32) "SPC") ((= base 9) "TAB")
-                       ((= base 10) "LFD") ((= base 13) "RET")
-                       ((= base 27) "ESC") ((= base 127) "DEL")
-                       ((< base 32) (concat "C-" (string (downcase (+ base 64)))))
-                       (t (string base)))))))
-   (append keys nil) " "))
-
-(defun emacs-cc-census-buffer-w201--describe-map
-    (map prefix filter menus ancestors)
-  "Insert MAP's bindings below PREFIX, matching FILTER and MENUS.
-ANCESTORS prevents recursion through cyclic prefix maps."
-  (unless (memq map ancestors)
-    (map-keymap
-     (lambda (event binding)
-       (let ((keys (vconcat prefix (vector event))))
-         (when (and (or menus (not (memq event '(menu-bar tool-bar))))
-                    (or (null filter)
-                        (let ((i 0) (match t))
-                          (while (and match (< i (min (length keys)
-                                                     (length filter))))
-                            (unless (equal (aref keys i) (elt filter i))
-                              (setq match nil))
-                            (setq i (1+ i)))
-                          match)))
-           (if (keymapp binding)
-               (emacs-cc-census-buffer-w201--describe-map
-                binding keys filter menus (cons map ancestors))
-             (when (and binding
-                        (or (null filter) (>= (length keys) (length filter))))
-               (insert (emacs-cc-census-buffer-w201--key-description keys) "\t\t"
-                       (if (symbolp binding) (symbol-name binding)
-                         (prin1-to-string binding))
-                       "\n"))))))
-     map)))
-
 (unless (fboundp 'describe-buffer-bindings)
-  (defun describe-buffer-bindings (&rest args)
-    "Insert bindings from BUFFER, optionally limited by PREFIX and MENUS.
-
-(fn BUFFER &optional PREFIX MENUS)"
-    (emacs-cc-census-buffer-w201--arity 'describe-buffer-bindings args 1 3)
-    (let ((source (car args)) (prefix (cadr args)) (menus (nth 2 args))
-          maps)
-      (unless (bufferp source)
-        (signal 'wrong-type-argument (list 'bufferp source)))
-      (unless (or (null prefix) (stringp prefix) (vectorp prefix)
-                  (listp prefix))
-        (signal 'wrong-type-argument (list 'sequencep prefix)))
-      (when (and prefix (listp prefix))
-        (signal 'wrong-type-argument (list 'arrayp prefix)))
-      (setq maps (with-current-buffer source (current-active-maps)))
-      (when (and (boundp 'key-translation-map) (keymapp key-translation-map))
-        (insert "Key translations:\n\nKey             Binding\n"
-                "-------------------------------------------------------------------------------\n")
-        (emacs-cc-census-buffer-w201--describe-map
-         key-translation-map [] prefix menus nil)
-        (insert "\n"))
+  (defun describe-buffer-bindings (buffer &optional prefix menus)
+    "Insert BUFFER's key bindings, optionally limited by PREFIX and MENUS."
+    (unless (bufferp buffer)
+      (signal 'wrong-type-argument (list 'bufferp buffer)))
+    (unless (sequencep prefix)
+      (signal 'wrong-type-argument (list 'sequencep prefix)))
+    (when (and prefix (listp prefix))
+      (signal 'wrong-type-argument (list 'arrayp prefix)))
+    (require 'help)
+    (let* ((context (with-current-buffer buffer
+                      (list (current-active-maps) (current-global-map)
+                            (current-local-map) major-mode
+                            (or overriding-terminal-local-map overriding-local-map)
+                            (emacs-cc-minor-mode-maps-1--entries)
+                            (get-char-property (point) 'keymap)
+                            (get-char-property (point) 'local-map))))
+           (maps (nth 0 context))
+           (global (nth 1 context))
+           (local (nth 2 context))
+           (mode (nth 3 context))
+           (overriding (nth 4 context))
+           (minor-modes (nth 5 context))
+           (keymap-property (nth 6 context))
+           (local-map-property (nth 7 context))
+           (no-menu (not menus))
+           shadow)
+      (when (keymapp key-translation-map)
+        (help--describe-map-tree key-translation-map nil nil prefix
+                                 "Key translations" no-menu t nil nil buffer))
       (dolist (map maps)
-        (insert (if (eq map (current-global-map))
-                    "Global Bindings:\n" "Local Bindings:\n")
-                "\nKey             Binding\n"
-                "-------------------------------------------------------------------------------\n")
-        (emacs-cc-census-buffer-w201--describe-map map [] prefix menus nil)
-        (insert "\n")))
+        (let* ((minor (car (rassq map minor-modes)))
+               (title (cond ((eq map global) "Global Bindings")
+                            ((eq map overriding) "Overriding Bindings")
+                            ((eq map keymap-property) "`keymap' Property Bindings")
+                            (minor (format "`%s' Minor Mode Bindings" minor))
+                            ((eq map local) (format "`%s' Major Mode Bindings" mode))
+                            ((eq map local-map-property) "`local-map' Property Bindings")
+                            (t "Local Bindings"))))
+          (help--describe-map-tree map t shadow prefix (concat "\f\n" title)
+                                   no-menu nil (eq map global) nil buffer)
+          (push map shadow)))
+      (dolist (translation '((local-function-key-map . "Function key map translations")
+                             (input-decode-map . "Input decoding map translations")))
+        (let ((map (and (boundp (car translation))
+                        (symbol-value (car translation)))))
+          (when (keymapp map)
+            (help--describe-map-tree map nil nil prefix
+                                     (concat "\f\n" (cdr translation))
+                                     no-menu t nil nil buffer)))))
     nil))
 
 (unless (fboundp 'discard-input)

@@ -22,8 +22,75 @@
 (defconst emacs-sqlite-ffi--done 101)
 
 (defun emacs-sqlite-ffi--call (name &rest args)
-  "Call fixed-table SQLite function NAME with ARGS."
-  (apply #'nl-ffi-call name args))
+  "Call supported SQLite function NAME with ARGS."
+  (let ((signature
+         (cond
+          ((equal name "sqlite3_open_v2")
+           (list '(:pointer :pointer :sint32 :pointer) :sint32))
+          ((equal name "sqlite3_libversion")
+           (list nil :pointer))
+          ((equal name "sqlite3_close_v2")
+           (list '(:pointer) :sint32))
+          ((equal name "sqlite3_errmsg")
+           (list '(:pointer) :pointer))
+          ((equal name "sqlite3_prepare_v2")
+           (list '(:pointer :pointer :sint32 :pointer :pointer) :sint32))
+          ((equal name "sqlite3_step")
+           (list '(:pointer) :sint32))
+          ((equal name "sqlite3_changes")
+           (list '(:pointer) :sint32))
+          ((equal name "sqlite3_finalize")
+           (list '(:pointer) :sint32))
+          ((equal name "sqlite3_bind_int64")
+           (list '(:pointer :sint32 :sint64) :sint32))
+          ((equal name "sqlite3_bind_null")
+           (list '(:pointer :sint32) :sint32))
+          ((equal name "sqlite3_bind_double")
+           (list '(:pointer :sint32 :double) :sint32))
+          ((equal name "sqlite3_bind_text")
+           (list '(:pointer :sint32 :pointer :sint32 :pointer) :sint32))
+          ((equal name "sqlite3_errcode")
+           (list '(:pointer) :sint32))
+          ((equal name "sqlite3_extended_errcode")
+           (list '(:pointer) :sint32))
+          ((equal name "sqlite3_errstr")
+           (list '(:sint32) :pointer))
+          ((equal name "sqlite3_column_count")
+           (list '(:pointer) :sint32))
+          ((equal name "sqlite3_column_type")
+           (list '(:pointer :sint32) :sint32))
+          ((equal name "sqlite3_column_int64")
+           (list '(:pointer :sint32) :sint64))
+          ((equal name "sqlite3_column_double")
+           (list '(:pointer :sint32) :double))
+          ((equal name "sqlite3_column_text")
+           (list '(:pointer :sint32) :pointer))
+          ((equal name "sqlite3_column_bytes")
+           (list '(:pointer :sint32) :sint32))
+          ((equal name "sqlite3_column_name")
+           (list '(:pointer :sint32) :pointer))
+          ((equal name "sqlite3_exec")
+           (list '(:pointer :pointer :pointer :pointer :pointer) :sint32)))))
+    (if (null signature)
+        (apply #'nl-ffi-call name args)
+      (let ((fixed-result nil)
+            (fixed-error nil))
+        (condition-case err
+            (setq fixed-result (apply #'nl-ffi-call name args))
+          (nelisp-unsupported-primitive
+           (setq fixed-error err)))
+        (if (null fixed-error)
+            fixed-result
+          (let ((path (nl-ffi-loader--resolve-soname
+                       "libsqlite3.so.0" nil)))
+            (if (null path)
+                (if fixed-error
+                    (signal (car fixed-error) (cdr fixed-error))
+                  fixed-result)
+              (ffi:library path)
+              (let ((nl-ffi--library-order (list path)))
+                (nl-ffi--invoke name name
+                                (car signature) (cadr signature) args)))))))))
 
 (defun emacs-sqlite-ffi--encode (string)
   "Encode STRING as UTF-8 bytes when coding support is available."
@@ -67,6 +134,7 @@
 
 (defun emacs-sqlite-ffi--object (handle)
   "Wrap native HANDLE as an opaque SQLite object."
+  ;; Keep this marker shared with emacs-sqlite.el's guarded helpers.
   (vector 'emacs-sqlite-ffi handle))
 
 (defun emacs-sqlite-ffi--object-p (object)
@@ -95,20 +163,30 @@
            operation (emacs-sqlite-ffi--errmsg handle) code))
   code)
 
-(defun emacs-sqlite-ffi--prepare (handle query)
-  "Prepare QUERY on HANDLE and return the native statement."
+(defun emacs-sqlite-ffi--prepare (handle query &optional allow-empty)
+  "Prepare QUERY on HANDLE and return the native statement.
+When ALLOW-EMPTY is non-nil, return zero for a query with no statement."
   (unless (stringp query)
     (signal 'wrong-type-argument (list 'stringp query)))
   (let ((slot (alloc-bytes 8 8)))
     (ptr-write-u64 slot 0 0)
-    (emacs-sqlite-ffi--check
-     (emacs-sqlite-ffi--call "sqlite3_prepare_v2" handle
-                             (emacs-sqlite-ffi--cstring query) -1 slot 0)
-     handle "sqlite3_prepare_v2")
+    (let ((code (emacs-sqlite-ffi--call "sqlite3_prepare_v2" handle
+                                        (emacs-sqlite-ffi--cstring query)
+                                        -1 slot 0)))
+      (unless (= code emacs-sqlite-ffi--ok)
+        (let* ((primary (emacs-sqlite-ffi--call "sqlite3_errcode" handle))
+               (extended (emacs-sqlite-ffi--call
+                          "sqlite3_extended_errcode" handle))
+               (description
+                (emacs-sqlite-ffi--read-cstring
+                 (emacs-sqlite-ffi--call "sqlite3_errstr" primary)))
+               (message (emacs-sqlite-ffi--errmsg handle)))
+          (signal 'sqlite-error
+                  (list (list description message primary extended)))))
     (let ((statement (ptr-read-u64 slot 0)))
-      (when (= statement 0)
+      (when (and (= statement 0) (not allow-empty))
         (error "sqlite3_prepare_v2 returned no statement"))
-      statement)))
+      statement))))
 
 (defun emacs-sqlite-ffi--value-count (values)
   "Return the number of VALUES in a list or vector."
@@ -126,6 +204,8 @@
          (cond
           ((null value)
            (emacs-sqlite-ffi--call "sqlite3_bind_null" statement index))
+          ((eq value t)
+           (emacs-sqlite-ffi--call "sqlite3_bind_int64" statement index 1))
           ((integerp value)
            (emacs-sqlite-ffi--call "sqlite3_bind_int64"
                                    statement index value))
@@ -195,6 +275,31 @@
       (setq column (1+ column)))
     (nreverse names)))
 
+(defun emacs-sqlite-ffi--set-p (object)
+  "Return non-nil when OBJECT is a SQLite result cursor."
+  (and (vectorp object) (= (length object) 4)
+       (eq (aref object 0) 'emacs-sqlite-ffi-set)))
+
+(defun emacs-sqlite-ffi--set-check (set)
+  "Validate live SET or signal the GNU-compatible closed statement error."
+  (unless (emacs-sqlite-ffi--set-p set)
+    (if (emacs-sqlite-ffi--object-p set)
+        (signal 'sqlite-error (list "Invalid set object"))
+      (signal 'wrong-type-argument (list 'sqlitep set))))
+  (when (null (aref set 1))
+    (signal 'sqlite-error (list "Statement closed")))
+  set)
+
+(defun emacs-sqlite-ffi--set-finalize (set)
+  "Finalize SET's native statement exactly once."
+  (unless (null (aref set 1))
+    (let ((statement (aref set 1)))
+      ;; Mark it closed before making the call so a nonlocal exit cannot make
+      ;; later users attempt to free the same native statement twice.
+      (aset set 1 nil)
+      (emacs-sqlite-ffi--call "sqlite3_finalize" statement)))
+  t)
+
 (unless (fboundp 'sqlite-available-p)
   (defun sqlite-available-p ()
     "Return non-nil when the standalone SQLite FFI is usable."
@@ -219,25 +324,29 @@
              (handle (ptr-read-u64 slot 0)))
         (if (= code emacs-sqlite-ffi--ok)
             (emacs-sqlite-ffi--object handle)
-          (let ((message (if (= handle 0) "unable to open database"
-                           (emacs-sqlite-ffi--errmsg handle))))
-            (when (not (= handle 0))
-              (emacs-sqlite-ffi--call "sqlite3_close_v2" handle))
-            (error "sqlite-open: %s (SQLite code %d)" message code)))))))
+          (when (not (= handle 0))
+            (emacs-sqlite-ffi--call "sqlite3_close_v2" handle))
+          nil)))))
 
 (unless (fboundp 'sqlite-close)
   (defun sqlite-close (database)
     "Close DATABASE and return non-nil on success."
-    (let* ((handle (emacs-sqlite-ffi--handle database))
-           (code (emacs-sqlite-ffi--call "sqlite3_close_v2" handle)))
-      (emacs-sqlite-ffi--check code handle "sqlite-close")
-      (aset database 1 0)
-      t)))
+    (unless (emacs-sqlite-ffi--object-p database)
+      (signal 'wrong-type-argument (list 'sqlitep database)))
+    (let ((handle (aref database 1)))
+      (if (= handle 0)
+          t
+        (let ((code (emacs-sqlite-ffi--call "sqlite3_close_v2" handle)))
+          (emacs-sqlite-ffi--check code handle "sqlite-close")
+          (aset database 1 0)
+          t)))))
 
 (unless (fboundp 'sqlitep)
   (defun sqlitep (object)
     "Return non-nil when OBJECT is an SQLite compatibility object."
-    (and (emacs-sqlite-ffi--object-p object) t)))
+    (and (or (emacs-sqlite-ffi--object-p object)
+             (emacs-sqlite-ffi--set-p object))
+         t)))
 
 (unless (fboundp 'sqlite-execute)
   (defun sqlite-execute (database query &optional values)
@@ -255,43 +364,90 @@
                 (setq code
                       (emacs-sqlite-ffi--call "sqlite3_step" statement)))
               (unless (= code emacs-sqlite-ffi--done)
-                (error "sqlite-execute: %s (SQLite code %d)"
-                       (emacs-sqlite-ffi--errmsg handle) code))
+                (signal 'sqlite-error
+                        (list (emacs-sqlite-ffi--errmsg handle))))
               (emacs-sqlite-ffi--call "sqlite3_changes" handle)))
         (emacs-sqlite-ffi--call "sqlite3_finalize" statement)))))
 
 (unless (fboundp 'sqlite-select)
   (defun sqlite-select (database query &optional values return-type)
     "Select rows from DATABASE, optionally binding VALUES.
-With RETURN-TYPE `full', prepend the list of column names."
-    (unless (memq return-type '(nil full))
+With RETURN-TYPE `full', prepend the list of column names.  With
+RETURN-TYPE `set', return a lazy result cursor for sqlite-next."
+    (unless (memq return-type '(nil full set))
       (error "sqlite-select: unsupported return type %S" return-type))
     (let* ((handle (emacs-sqlite-ffi--handle database))
-           (statement (emacs-sqlite-ffi--prepare handle query)))
-      (unwind-protect
+           (statement (emacs-sqlite-ffi--prepare
+                       handle query t)))
+      (if (= statement 0)
           (progn
-            (emacs-sqlite-ffi--bind-values handle statement values)
-            (let* ((column-count
-                    (emacs-sqlite-ffi--call
-                     "sqlite3_column_count" statement))
-                   (names (and (eq return-type 'full)
-                               (emacs-sqlite-ffi--column-names
-                                statement column-count)))
-                   (rows nil)
-                   (code (emacs-sqlite-ffi--call
-                          "sqlite3_step" statement)))
-              (while (= code emacs-sqlite-ffi--row-code)
-                (setq rows
-                      (cons (emacs-sqlite-ffi--row statement column-count)
-                            rows))
-                (setq code
-                      (emacs-sqlite-ffi--call "sqlite3_step" statement)))
-              (unless (= code emacs-sqlite-ffi--done)
-                (error "sqlite-select: %s (SQLite code %d)"
-                       (emacs-sqlite-ffi--errmsg handle) code))
-              (setq rows (nreverse rows))
-              (if names (cons names rows) rows)))
-        (emacs-sqlite-ffi--call "sqlite3_finalize" statement)))))
+            (when values
+              (unless (or (listp values) (vectorp values))
+                (signal 'sqlite-error '("VALUES must be a list or a vector")))
+              (when (> (length values) 0)
+                (signal 'sqlite-error (list "not an error"))))
+            (if (eq return-type 'set)
+                (vector 'emacs-sqlite-ffi-set 0 handle t)
+              (if (eq return-type 'full) '(nil) nil)))
+        (let ((owned t))
+          (unwind-protect
+              (progn
+                (emacs-sqlite-ffi--bind-values handle statement values)
+                (let* ((column-count (emacs-sqlite-ffi--call "sqlite3_column_count" statement))
+                       (names (and (eq return-type 'full)
+                                   (emacs-sqlite-ffi--column-names statement column-count))))
+                  (if (eq return-type 'set)
+                      (prog1 (vector 'emacs-sqlite-ffi-set statement handle t)
+                        (setq owned nil))
+                    (let ((rows nil)
+                          (code (emacs-sqlite-ffi--call "sqlite3_step" statement)))
+                      (while (= code emacs-sqlite-ffi--row-code)
+                        (setq rows (cons (emacs-sqlite-ffi--row statement column-count) rows)
+                              code (emacs-sqlite-ffi--call "sqlite3_step" statement)))
+                      (setq rows (nreverse rows))
+                      (if (eq return-type 'full) (cons names rows) rows)))))
+            (when owned
+              (emacs-sqlite-ffi--call "sqlite3_finalize" statement))))))))
+
+(unless (fboundp 'sqlite-columns)
+  (defun sqlite-columns (set)
+    "Return SET's column names."
+    (let ((statement (aref (emacs-sqlite-ffi--set-check set) 1)))
+      (if (= statement 0) nil
+        (let ((count (emacs-sqlite-ffi--call "sqlite3_column_count" statement)))
+          (emacs-sqlite-ffi--column-names statement count)))))
+
+(unless (fboundp 'sqlite-more-p)
+  (defun sqlite-more-p (set)
+    "Return whether SET may yield another row."
+    (aref (emacs-sqlite-ffi--set-check set) 3)))
+
+(unless (fboundp 'sqlite-next)
+  (defun sqlite-next (set)
+    "Return the next row from SET, or nil after SQLITE_DONE."
+    (emacs-sqlite-ffi--set-check set)
+    (if (null (aref set 3))
+        nil
+      (let* ((statement (aref set 1))
+             (code (if (= statement 0) 21
+                     (emacs-sqlite-ffi--call "sqlite3_step" statement))))
+        (cond
+         ((= code emacs-sqlite-ffi--row-code)
+          (emacs-sqlite-ffi--row
+           statement (emacs-sqlite-ffi--call "sqlite3_column_count" statement)))
+         ((= code emacs-sqlite-ffi--done)
+          (aset set 3 nil)
+          nil)
+         (t
+          (signal 'sqlite-error
+                  (list (if (= statement 0) "not an error"
+                          (emacs-sqlite-ffi--errmsg (aref set 2))))))))))))
+
+(unless (fboundp 'sqlite-finalize)
+  (defun sqlite-finalize (set)
+    "Finalize result cursor SET and return t."
+    (emacs-sqlite-ffi--set-check set)
+    (emacs-sqlite-ffi--set-finalize set)))
 
 (provide 'emacs-sqlite-ffi)
 

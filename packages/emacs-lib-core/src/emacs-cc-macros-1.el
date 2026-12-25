@@ -8,6 +8,16 @@
 (defvar auto-composition-mode t)
 (defvar disable-point-adjustment nil)
 (defvar global-disable-point-adjustment nil)
+(defvar emacs-command-loop--undo-point)
+(defvar emacs-command-loop--unread-events)
+(defvar emacs-command-loop--last-read-position)
+(defvar emacs-command-loop-builtins--key-vector-reader nil)
+(defvar emacs-command-loop-builtins--macro-key-reader nil)
+(defvar emacs-keymap-mutation-epoch)
+(defvar unread-post-input-method-events)
+(defvar input-decode-map)
+(defvar function-key-map)
+(defvar key-translation-map)
 
 (defun emacs-cc-macros-1--finish-command (buffer previous-point)
   "Perform the automatic-composition line scan after a macro command.
@@ -31,26 +41,133 @@ this lazily creates the buffer's newline cache.  Keep point unchanged."
           (goto-char position)
           (line-beginning-position))))))
 
+(defun emacs-cc-macros-1--key-context ()
+  "Return the current lookup inputs, compared by identity during playback."
+  ;; Active modes and position-specific maps can change without a map
+  ;; write.  Translations can be rebound, and function cells participate
+  ;; in lookup through symbolic prefix maps.
+  (nconc (list (current-buffer) emacs-keymap-mutation-epoch
+               (nelisp--function-epoch) input-decode-map function-key-map
+               key-translation-map)
+         (emacs-keymap-chain-at)))
+
+(defun emacs-cc-macros-1--same-context-p (current saved)
+  "Return non-nil if CURRENT and SAVED have identical lookup inputs."
+  (while (and current saved (eq (car current) (car saved)))
+    (setq current (cdr current) saved (cdr saved)))
+  (and (null current) (null saved)))
+
+(defun emacs-cc-macros-1--before-only-reader-p (function)
+  "Whether FUNCTION runs only before advice around the installed reader."
+  (while (and (fboundp 'advice--p) (advice--p function)
+              (eq (advice--how function) :before))
+    (setq function (advice--cdr function)))
+  (eq function emacs-command-loop-builtins--key-vector-reader))
+
+(defun emacs-cc-macros-1--plain-event-bindings-p (event maps)
+  "Whether EVENT has only plain definitions in MAPS.
+Check the raw bindings once before caching.  A menu filter can return a
+different command without changing the map.  Leave symbolic maps to the
+ordinary reader, which may load them while resolving the binding."
+  (catch 'complex-binding
+    (let (seen)
+      (while maps
+        (let ((map (pop maps)))
+          (unless (or (null map) (memq map seen))
+            (unless (and (eq (car-safe map) 'keymap) (proper-list-p (cdr map)))
+              (throw 'complex-binding nil))
+            (push map seen)
+            (dolist (entry (cdr map))
+              (let* ((head (car-safe entry))
+                     (binding
+                      (cond
+                       ((eq head 'keymap) (push entry maps) nil)
+                       ((eq head :emacs-keymap-parent) (push (cdr entry) maps) nil)
+                       ((and (symbolp entry) entry (not (eq entry 'keymap)))
+                        (throw 'complex-binding nil))
+                       ((eq head event) (cdr entry))
+                       ((emacs-char-table-p entry) (emacs-char-table-ref entry event))
+                       ((and (eq head t) (vectorp (cdr entry)))
+                        (let ((keys (cdr entry)))
+                          (and (< event (length keys)) (aref keys event))))
+                       ((and (vectorp entry) (< event (length entry)))
+                        (aref entry event)))))
+                (when (consp binding) (throw 'complex-binding nil)))))))
+      t)))
+
 (defun emacs-cc-macros-1--execute-events (macro)
   "Dispatch MACRO through the shared key reader and command primitives."
-  (let ((unread-command-events (append macro nil))
-        (prefix-arg nil))
+  (let* ((unread-command-events (append macro nil))
+         (prefix-arg nil)
+         (bindings (make-vector 95 nil))
+         saved-context read-keys read-event read-binding reader-function before-only
+         (reader
+          (when (fboundp 'nelisp--function-epoch)
+            (lambda (continue)
+              (setq read-event nil read-binding nil)
+              (let ((event (car unread-command-events)))
+                (when (and (integerp event) (<= 32 event 126)
+                           (not unread-post-input-method-events)
+                           (not emacs-command-loop--unread-events))
+                  (let ((context (emacs-cc-macros-1--key-context)))
+                    (unless (emacs-cc-macros-1--same-context-p context saved-context)
+                      (setq bindings (make-vector 95 nil))
+                      (setq saved-context context)))
+                  (setq read-event event read-binding (aref bindings (- event 32)))))
+              (setq read-keys
+                    (if read-binding
+                        (progn
+                          (unless continue (emacs-command-loop-clear-this-command-keys))
+                          (setq emacs-command-loop--last-read-position nil)
+                          ;; Preserve the shared reader's event consumption,
+                          ;; quit handling and timer bookkeeping.
+                          (let ((event (emacs-command-loop-read-event)))
+                            (emacs-command-loop-record-key event)
+                            (vector event)))
+                      (emacs-command-loop-read-key-sequence-vector nil continue)))))))
     (set-buffer (window-buffer (selected-window)))
     (while unread-command-events
-      (set-buffer (window-buffer (selected-window)))
-      (let* ((keys (read-key-sequence-vector nil))
-             (command (key-binding keys))
+      (let ((buffer (window-buffer (selected-window))))
+        (unless (eq buffer (current-buffer)) (set-buffer buffer)))
+      ;; Clear recorded keys before the reader's advice and command hooks.
+      (when (fboundp 'clear-this-command-keys) (clear-this-command-keys t))
+      (setq read-keys nil read-event nil read-binding nil)
+      (let* ((function (indirect-function 'read-key-sequence-vector))
+             (before-only
+              (if (eq function reader-function) before-only
+                (setq reader-function function
+                      before-only (emacs-cc-macros-1--before-only-reader-p function))))
+             (keys (let ((emacs-command-loop-builtins--macro-key-reader reader))
+                     (read-key-sequence-vector nil)))
+             (event (aref keys (1- (length keys))))
+             ;; Advice can change the result or the lookup context after
+             ;; the reader returns.  Keep the final lookup in those cases.
+             (cacheable
+              (and read-event (eq keys read-keys) (= (length keys) 1) (eq event read-event)
+                   (not unread-post-input-method-events)
+                   (not emacs-command-loop--unread-events)
+                   (eq (indirect-function 'key-binding)
+                       (symbol-function 'emacs-keymap-builtins--key-binding))
+                   (or before-only
+                       (emacs-cc-macros-1--same-context-p
+                        (emacs-cc-macros-1--key-context) saved-context))))
+             (cached (and cacheable read-binding))
+             (command (or cached (key-binding keys)))
              (buffer (current-buffer))
-             (previous-point (point)))
+             (previous-point (point))
+             (emacs-command-loop--undo-point (cons buffer previous-point)))
+        (when (and cacheable (not cached) command (symbolp command)
+                   (emacs-cc-macros-1--plain-event-bindings-p
+                    event (nthcdr 6 saved-context)))
+          (aset bindings (- event 32) command))
         ;; The headless bootstrap has an empty global map until editor
         ;; initialization.  Supply its usual printable-character binding
         ;; without mutating that map; explicit bindings still win.
         (when (and (null command) (= (length keys) 1)
-                   (characterp (aref keys 0)) (>= (aref keys 0) 32)
-                   (/= (aref keys 0) 127))
+                   (characterp event) (>= event 32) (/= event 127))
           (setq command 'self-insert-command))
         (setq this-command command real-this-command command
-              last-command-event (aref keys (1- (length keys)))
+              last-command-event event
               disable-point-adjustment nil)
         (run-hooks 'pre-command-hook)
         (when this-command (command-execute this-command))

@@ -1,0 +1,66 @@
+;;; standalone-match-state-markers.el --- marker chain after the native match leaves -*- lexical-binding: t; -*-
+;; NeLisp only: it counts the buffer's marker chain.
+
+(defun sm-count () (length (nelisp-buffer--marker-list (current-buffer))))
+(defun sm-size ()
+  (let ((table (nelisp-buffer-markers (current-buffer))))
+    (if table (hash-table-size table) 0)))
+(defmacro sm-check (form what)
+  `(unless ,form (error "standalone-match-state-markers: %s" ,what)))
+
+(with-temp-buffer
+  (insert "abcdefghij")
+  (let ((keep (copy-marker 5)))
+    ;; RESEAT detaches exactly the markers of the list.
+    (let ((a (copy-marker 2)) (b (copy-marker 7)))
+      (sm-check (= (sm-count) 3) "chain count before RESEAT")
+      (set-match-data (list a b) t)
+      (sm-check (= (sm-count) 1) "RESEAT left a marker chained")
+      (sm-check (and (null (marker-buffer a)) (null (marker-buffer b)))
+                "RESEAT left a marker buffer"))
+    ;; A marker list without RESEAT stays chained and still moves.
+    (let ((a (copy-marker 2)) (b (copy-marker 7)))
+      (set-match-data (list a b))
+      (goto-char 1) (insert "XX")
+      (sm-check (and (= (marker-position a) 4) (= (marker-position b) 9)
+                     (= (marker-position keep) 7))
+                "insertion did not move the markers")
+      (set-marker a nil) (set-marker b nil))
+    (sm-check (= (sm-count) 1) "chain count after the lists")))
+;; Markers made by the native match-data: chained, moved, dropped with their
+;; list, and released by `save-match-data'.
+(with-temp-buffer
+  (insert "abcdefghij")
+  (goto-char 1)
+  (re-search-forward "b\\(cd\\)")
+  (save-match-data nil)
+  (sm-check (= (sm-count) 0) "save-match-data left markers in the chain")
+  (let ((m (match-data)))
+    (sm-check (= (sm-count) 4) "match-data markers are not chained")
+    (goto-char 1) (insert "XX")
+    (sm-check (equal (mapcar #'marker-position m) '(4 7 5 7)) "insertion did not move them")
+    (delete-region 1 3)
+    (sm-check (equal (mapcar #'marker-position m) '(2 5 3 5)) "deletion did not move them")
+    (set-match-data m t)
+    (sm-check (= (sm-count) 0) "evaporation left markers"))
+  (dotimes (_ 200) (match-data))
+  (garbage-collect)
+  (goto-char 1) (insert "Q")
+  (sm-check (< (sm-count) 100) "dropped markers stay in the chain")
+  (garbage-collect)
+  ;; 100000 saves: the chain does not grow and the time per call does not rise.
+  (re-search-forward "d")
+  (let (sizes counts times)
+    (save-match-data nil)
+    (dotimes (_ 10)
+      (let ((t0 (float-time)))
+        (dotimes (_ 10000) (save-match-data nil))
+        (push (- (float-time) t0) times))
+      (push (sm-size) sizes)
+      (push (sm-count) counts))
+    (princ (format "sizes %S counts %S times %S\n" (nreverse sizes) (nreverse counts)
+                   (mapcar (lambda (x) (/ (round (* x 1000)) 1000.0)) (nreverse times))))
+    (sm-check (= (apply #'max sizes) (apply #'min sizes)) "table size changed")
+    (sm-check (= (apply #'max counts) (apply #'min counts)) "chain count changed")))
+(princ "MATCH-STATE-MARKERS-PASS\n")
+;;; standalone-match-state-markers.el ends here

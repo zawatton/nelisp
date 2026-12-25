@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness exercises the bootstrap substrate.
 # Linux x86_64 standalone reader smoke.
 #
 # Builds target/nelisp as a pure-elisp ELF executable and exercises embedded

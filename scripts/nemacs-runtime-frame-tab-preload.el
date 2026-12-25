@@ -2,7 +2,23 @@
 
 ;;; Code:
 
-(dolist (symbol '(defface suppress-keymap make-mode-line-mouse-map
+;; Byte-compiling during the bake before the GNU libraries are loaded
+;; autoloads bytecomp, which drags cl-generic in early and breaks its
+;; later preload (void-variable method-cache).  Compile at once when
+;; bytecomp is already loaded; otherwise queue the names, and the image
+;; preload compiles them once bytecomp loads.
+(defvar nemacs-runtime--deferred-byte-compile nil
+  "Function names whose byte-compilation waits for bytecomp.")
+(unless (fboundp 'nemacs-runtime-defer-byte-compile)
+  (defun nemacs-runtime-defer-byte-compile (symbols)
+    "Byte-compile SYMBOLS now if bytecomp is loaded, else queue them."
+    (if (featurep 'bytecomp)
+        (dolist (symbol symbols)
+          (byte-compile symbol))
+      (setq nemacs-runtime--deferred-byte-compile
+            (append nemacs-runtime--deferred-byte-compile symbols)))))
+
+(dolist (symbol '(defface make-mode-line-mouse-map
                           define-derived-mode easy-menu-binding
                           substitute-command-keys))
   (put symbol 'emacs-stub-bulk t))
@@ -16,14 +32,9 @@
          (put ',name 'face-defface-spec ,spec))
        ',name)))
 
-(unless (fboundp 'suppress-keymap)
-  (fset 'suppress-keymap
-        '(lambda (keymap &optional _nodigits)
-           keymap)))
-
 (unless (fboundp 'make-mode-line-mouse-map)
   (fset 'make-mode-line-mouse-map
-        '(lambda (mouse function)
+        #'(lambda (mouse function)
            (let ((map (if (fboundp 'make-sparse-keymap)
                           (make-sparse-keymap)
                         (list 'keymap))))
@@ -54,12 +65,12 @@
 
 (unless (fboundp 'substitute-command-keys)
   (fset 'substitute-command-keys
-        '(lambda (string &optional _no-face)
+        #'(lambda (string &optional _no-face)
            string)))
 
 (unless (fboundp 'assq)  ; native in current NeLisp; never shadow it
   (fset 'assq
-        '(lambda (key alist)
+        #'(lambda (key alist)
            (let ((tail alist)
                  (found nil))
              (while tail
@@ -72,7 +83,7 @@
 
 (unless (fboundp 'nth)  ; native in current NeLisp; never shadow it
   (fset 'nth
-        '(lambda (index list)
+        #'(lambda (index list)
            (let ((tail list)
                  (i index))
              (while (> i 0)
@@ -88,7 +99,7 @@
 ;; lost its body) and any cl-macro built on backquote.
 (unless (fboundp 'append)  ; native in current NeLisp; never shadow it
   (fset 'append
-        '(lambda (&rest lists)
+        #'(lambda (&rest lists)
            (cond
             ((null lists) nil)
             ((null (cdr lists)) (car lists))
@@ -122,16 +133,16 @@
 (setq emacs-frame--runtime-registry nil)
 (setq emacs-frame--runtime-selected-frame nil)
 
-(fset 'emacs-frame--runtime-cell
-      '(lambda (frame key)
-         (assq key frame)))
+(defun emacs-frame--runtime-cell (frame key)
+  "Return FRAME's cell for KEY."
+  (assq key frame))
 
-(fset 'emacs-frame--runtime-ref
-      '(lambda (frame key)
-         (cdr (emacs-frame--runtime-cell frame key))))
+(defun emacs-frame--runtime-ref (frame key)
+  "Return FRAME's value for KEY."
+  (cdr (assq key frame)))
 
 (fset 'emacs-frame--runtime-set
-      '(lambda (frame key value)
+      #'(lambda (frame key value)
          (let ((cell (emacs-frame--runtime-cell frame key)))
            (if cell
                (setcdr cell value)
@@ -139,7 +150,7 @@
            value)))
 
 (fset 'emacs-frame--runtime-frame-object-p
-      '(lambda (object)
+      #'(lambda (object)
          ;; A frame object is an alist; other cons objects (e.g. the
          ;; `(emacs-window ...)' window list `framep' sees via `window-frame')
          ;; have non-cons elements, on which this runtime's `assq' signals
@@ -150,14 +161,19 @@
                nil)
            nil)))
 
-(fset 'emacs-frame--runtime-live-p
-      '(lambda (object)
-         (if (emacs-frame--runtime-frame-object-p object)
-             (if (emacs-frame--runtime-ref object 'dead) nil t)
-           nil)))
+(defun emacs-frame--runtime-live-p (object)
+  "Return non-nil when OBJECT is a registered frame not marked dead."
+  ;; Registry membership establishes identity before inspecting slots.
+  (and (memq object emacs-frame--runtime-registry)
+       (not (cdr (assq 'dead object)))))
+
+;; Every runtime frame query goes through these; compiled, not interpreted.
+;; runtime-cell and runtime-ref stay closures: their FX and native rows
+;; (row 4290) are faster than bytecode.
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-live-p))
 
 (fset 'emacs-frame--runtime-put-parameter
-      '(lambda (frame key value)
+      #'(lambda (frame key value)
          (let* ((pcell (emacs-frame--runtime-cell frame 'parameters))
                 (plist (cdr pcell))
                 (existing (assq key plist)))
@@ -167,7 +183,7 @@
            value)))
 
 (fset 'emacs-frame--runtime-apply-parameters
-      '(lambda (frame parameters)
+      #'(lambda (frame parameters)
          (dolist (pair parameters)
            (let ((key (car pair))
                  (value (cdr pair)))
@@ -187,10 +203,15 @@
               ((eq key 'visibility)
                (emacs-frame--runtime-set frame 'visible value)))
              (emacs-frame--runtime-put-parameter frame key value)))
+         ;; Turning the TTY menu bar off or on gives its row back or takes
+         ;; it again: lay the windows out and repaint, as GNU Emacs does.
+         (if (and (assq 'menu-bar-lines parameters)
+                  (fboundp 'nemacs-main--menu-bar-lines-changed))
+             (nemacs-main--menu-bar-lines-changed frame parameters))
          frame))
 
 (fset 'emacs-frame--runtime-make-frame-object
-      '(lambda (&optional parameters)
+      #'(lambda (&optional parameters)
          (setq emacs-frame--runtime-id-counter
                (+ emacs-frame--runtime-id-counter 1))
          (let* ((id emacs-frame--runtime-id-counter)
@@ -199,13 +220,13 @@
                              (cons 'backend 'stub)
                              (cons 'name (concat "F" (number-to-string id)))
                              (cons 'width 80)
-                             (cons 'height 24)
+                             (cons 'height (if noninteractive 25 24))
                              (cons 'pixel-width 640)
                              (cons 'pixel-height 384)
                              (cons 'left 0)
                              (cons 'top 0)
                              (cons 'visible t)
-                             (cons 'parameters nil)
+                             (cons 'parameters (list (cons 'tab-bar-lines 0)))
                              (cons 'dead nil))))
            (if parameters
                (emacs-frame--runtime-apply-parameters frame parameters)
@@ -213,7 +234,7 @@
            frame)))
 
 (fset 'emacs-frame--runtime-ensure-initial
-      '(lambda ()
+      #'(lambda ()
          (if (emacs-frame--runtime-live-p emacs-frame--runtime-selected-frame)
              nil
            (let ((frame (emacs-frame--runtime-make-frame-object nil)))
@@ -222,7 +243,7 @@
          emacs-frame--runtime-selected-frame))
 
 (fset 'emacs-frame--runtime-get
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (let ((target (if frame
                            frame
                          (emacs-frame--runtime-ensure-initial))))
@@ -231,29 +252,47 @@
              (emacs-frame--runtime-ensure-initial)))))
 
 (fset 'emacs-frame-reset
-      '(lambda ()
+      #'(lambda ()
          (setq emacs-frame--runtime-id-counter 0)
          (setq emacs-frame--runtime-registry nil)
          (setq emacs-frame--runtime-selected-frame nil)
          nil))
 
 (fset 'framep
-      '(lambda (object)
-         (if (emacs-frame--runtime-frame-object-p object)
-             (emacs-frame--runtime-ref object 'backend)
-           nil)))
+      #'(lambda (object)
+         ;; A terminal frame answers t, as in GNU Emacs.
+         (let ((backend (if (emacs-frame--runtime-frame-object-p object)
+                            (emacs-frame--runtime-ref object 'backend))))
+           (if (memq backend '(stub tui)) t backend))))
 
 (fset 'frame-live-p
-      '(lambda (object)
-         (if (emacs-frame--runtime-live-p object)
-             (emacs-frame--runtime-ref object 'backend)
-           nil)))
+      #'(lambda (object)
+         ;; Registry and slot reads inlined: `display-graphic-p' reaches this
+         ;; through `terminal-live-p' several times a cursor key.  Kept a
+         ;; closure so the baked native row (compall-baked-pin) still covers it.
+         (let ((backend (and (memq object emacs-frame--runtime-registry)
+                             (not (cdr (assq 'dead object)))
+                             (cdr (assq 'backend object)))))
+           (if (memq backend '(stub tui)) t backend))))
+
+(defun emacs-frame--runtime-window-system (&optional frame)
+  "Return the window system of FRAME, nil for a terminal or stub frame."
+  ;; The synthetic batch frame is a terminal for Lisp callers.
+  (let* ((target (or frame (selected-frame)))
+         (type (framep target)))
+    (unless type
+      (signal 'wrong-type-argument (list 'framep target)))
+    (unless (memq type '(t stub)) type)))
+
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-window-system))
+
+(fset 'window-system #'emacs-frame--runtime-window-system)
 
 ;; Core's `nelisp--check-live-frame' (nelisp-stdlib-prelude.el) is the single
 ;; chokepoint behind `internal-lisp-face-p', `internal-make-lisp-face',
 ;; `internal-copy-lisp-face', `internal-get/set-lisp-face-attribute',
 ;; `internal-lisp-face-empty-p', `internal-merge-in-global-face',
-;; `frame-parameter'/`set-frame-parameter', and `window-system': it
+;; and `frame-parameter'/`set-frame-parameter': it
 ;; unconditionally signals `wrong-type-argument' for ANY non-nil FRAME, on
 ;; the documented assumption that "this runtime never creates a frame" (so
 ;; `frame-list' is always `(nil)' and no FRAME argument can ever be live).
@@ -270,27 +309,35 @@
 ;; unconditionally (core's own `nelisp--check-live-frame' is not
 ;; `unless fboundp'-guarded), consulting the real `frame-live-p' just
 ;; defined above instead of unconditionally rejecting every FRAME.
-(fset 'nelisp--check-live-frame
-      '(lambda (frame)
-         (unless (frame-live-p frame)
-           (signal 'wrong-type-argument (list 'frame-live-p frame)))))
+(defun emacs-frame--runtime-check-live-frame (frame)
+  "Signal `wrong-type-argument' unless FRAME is a live frame."
+  (unless (frame-live-p frame)
+    (signal 'wrong-type-argument (list 'frame-live-p frame))))
+
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-check-live-frame))
+
+(fset 'nelisp--check-live-frame #'emacs-frame--runtime-check-live-frame)
 
 (fset 'selected-frame
-      '(lambda ()
+      #'(lambda ()
          (emacs-frame--runtime-ensure-initial)))
 
-(fset 'frame-list
-      '(lambda ()
-         (emacs-frame--runtime-ensure-initial)
-         (let ((live nil))
-           (dolist (frame emacs-frame--runtime-registry)
-             (if (emacs-frame--runtime-live-p frame)
-                 (setq live (append live (list frame)))
-               nil))
-           live)))
+(fset 'emacs-frame--runtime-frame-list
+      #'(lambda ()
+          "Return a fresh list of live runtime frames in registry order."
+          (let ((selected (emacs-frame--runtime-ensure-initial))
+                (frames emacs-frame--runtime-registry)
+                live)
+            (if (and (eq (car frames) selected) (null (cdr frames)))
+                (list selected)
+              (dolist (frame frames (nreverse live))
+                (unless (cdr (assq 'dead frame))
+                  (push frame live)))))))
+
+(defalias 'frame-list #'emacs-frame--runtime-frame-list)
 
 (fset 'make-frame
-      '(lambda (&optional parameters)
+      #'(lambda (&optional parameters)
          (emacs-frame--runtime-ensure-initial)
          (let ((frame (emacs-frame--runtime-make-frame-object parameters)))
            (setq emacs-frame--runtime-registry
@@ -298,7 +345,7 @@
            frame)))
 
 (fset 'delete-frame
-      '(lambda (&optional frame force)
+      #'(lambda (&optional frame force)
          (let ((target (emacs-frame--runtime-get frame)))
            (if (<= (length (frame-list)) 1)
                nil
@@ -309,7 +356,7 @@
              nil))))
 
 (fset 'delete-other-frames
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (let ((keep (emacs-frame--runtime-get frame)))
            (dolist (candidate (frame-list))
              (if (eq candidate keep)
@@ -318,34 +365,43 @@
            nil)))
 
 (fset 'window-frame
-      '(lambda (&optional window)
+      #'(lambda (&optional window)
          (if (framep window)
              window
            (selected-frame))))
 
 (fset 'frame-width
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'width)))
 
 (fset 'frame-height
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'height)))
 
-(fset 'frame-char-width '(lambda (&optional frame) 8))
-(fset 'frame-char-height '(lambda (&optional frame) 16))
+;; A batch or terminal frame has one-character cells, as in GNU; only a
+;; graphical frame keeps the 8x16 pseudo-pixel cell.
+;; The variable costs a tenth of `display-graphic-p', and redisplay asks often.
+(fset 'frame-char-width
+      #'(lambda (&optional frame)
+         (ignore frame)
+         (if window-system 8 1)))
+(fset 'frame-char-height
+      #'(lambda (&optional frame)
+         (ignore frame)
+         (if window-system 16 1)))
 
 (fset 'frame-pixel-width
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (emacs-frame--runtime-ref
           (emacs-frame--runtime-get frame) 'pixel-width)))
 
 (fset 'frame-pixel-height
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (emacs-frame--runtime-ref
           (emacs-frame--runtime-get frame) 'pixel-height)))
 
 (fset 'set-frame-size
-      '(lambda (frame cols lines &optional pixelwise)
+      #'(lambda (frame cols lines &optional pixelwise)
          (let ((target (emacs-frame--runtime-get frame)))
            (emacs-frame--runtime-set target 'width cols)
            (emacs-frame--runtime-set target 'height lines)
@@ -354,22 +410,18 @@
            nil)))
 
 (fset 'set-frame-position
-      '(lambda (frame x y)
+      #'(lambda (frame x y)
          (let ((target (emacs-frame--runtime-get frame)))
            (emacs-frame--runtime-set target 'left x)
            (emacs-frame--runtime-set target 'top y)
            nil)))
 
 (fset 'frame-parameters
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (let ((target (emacs-frame--runtime-get frame)))
            (append
             (list (cons 'width (emacs-frame--runtime-ref target 'width))
                   (cons 'height (emacs-frame--runtime-ref target 'height))
-                  (cons 'pixel-width
-                        (emacs-frame--runtime-ref target 'pixel-width))
-                  (cons 'pixel-height
-                        (emacs-frame--runtime-ref target 'pixel-height))
                   (cons 'left (emacs-frame--runtime-ref target 'left))
                   (cons 'top (emacs-frame--runtime-ref target 'top))
                   (cons 'name (emacs-frame--runtime-ref target 'name))
@@ -377,51 +429,79 @@
                         (emacs-frame--runtime-ref target 'visible)))
             (emacs-frame--runtime-ref target 'parameters)))))
 
-(fset 'frame-parameter
-      '(lambda (frame parameter)
-         (cdr (assq parameter (frame-parameters frame)))))
+(defun emacs-frame--runtime-frame-parameter (frame parameter)
+  "Return FRAME's PARAMETER, as (cdr (assq PARAMETER (frame-parameters FRAME))).
+A live runtime frame record answers a parameter that `frame-parameters'
+does not compute or overlay straight from the record's own parameter
+alist, the entry `frame-parameters' would return first; window edge
+functions ask for scroll-bar parameters several times a cursor key.
+Every other query builds the parameter list as before."
+  (if (and frame
+           (symbolp parameter)
+           ;; Computed here, or overlaid by the shared frame's geometry.
+           (not (memq parameter '(width height pixel-width pixel-height left
+                                  top name visibility menu-bar-lines
+                                  tool-bar-lines)))
+           (not (and (fboundp 'emacs-frame-p) (emacs-frame-p frame)))
+           (emacs-frame--runtime-live-p frame))
+      (cdr (assq parameter (emacs-frame--runtime-ref frame 'parameters)))
+    (cdr (assq parameter (frame-parameters frame)))))
+
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-frame-parameter))
+
+(fset 'frame-parameter #'emacs-frame--runtime-frame-parameter)
 
 (fset 'set-frame-parameter
-      '(lambda (frame parameter value)
+      #'(lambda (frame parameter value)
          (emacs-frame--runtime-apply-parameters
           (emacs-frame--runtime-get frame)
           (list (cons parameter value)))
          value))
 
 (fset 'modify-frame-parameters
-      '(lambda (frame alist)
+      #'(lambda (frame alist)
          (emacs-frame--runtime-apply-parameters
           (emacs-frame--runtime-get frame) alist)
          nil))
 
-(fset 'frame-visible-p
-      '(lambda (&optional frame)
-         (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'visible)))
+(defun emacs-frame--runtime-frame-visible-p (&optional frame)
+  "Return FRAME's `visible' slot, defaulting to the selected frame."
+  (emacs-frame--runtime-ref (emacs-frame--runtime-get frame) 'visible))
+
+(nemacs-runtime-defer-byte-compile '(emacs-frame--runtime-frame-visible-p))
+
+(fset 'frame-visible-p #'emacs-frame--runtime-frame-visible-p)
 
 (fset 'make-frame-visible
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (let ((target (emacs-frame--runtime-get frame)))
            (emacs-frame--runtime-set target 'visible t)
            target)))
 
 (fset 'make-frame-invisible
-      '(lambda (&optional frame force)
+      #'(lambda (&optional frame force)
          (let ((target (emacs-frame--runtime-get frame)))
            (emacs-frame--runtime-set target 'visible nil)
            target)))
 
-(fset 'raise-frame '(lambda (&optional frame) (emacs-frame--runtime-get frame)))
-(fset 'lower-frame '(lambda (&optional frame) (emacs-frame--runtime-get frame)))
+(fset 'raise-frame
+      '(lambda (&optional frame)
+         (interactive "")
+         (emacs-frame--runtime-get frame)))
+(fset 'lower-frame
+      '(lambda (&optional frame)
+         (interactive "")
+         (emacs-frame--runtime-get frame)))
 
 (fset 'select-frame
-      '(lambda (frame &optional norecord)
+      #'(lambda (frame &optional norecord)
            (if (emacs-frame--runtime-live-p frame)
                (setq emacs-frame--runtime-selected-frame frame)
              nil)
          emacs-frame--runtime-selected-frame))
 
 (fset 'frame-focus
-      '(lambda (&optional frame)
+      #'(lambda (&optional frame)
          (if frame
              (if (eq frame emacs-frame--runtime-selected-frame) frame nil)
            emacs-frame--runtime-selected-frame)))
@@ -430,135 +510,7 @@
 (fset 'display-pixel-width '(lambda (&optional display) 1024))
 (fset 'display-pixel-height '(lambda (&optional display) 768))
 
-(setq tab-bar-mode nil)
-(setq tab-bar--tabs nil)
-(setq tab-bar--selected-index 0)
-(setq tab-line-mode nil)
-(setq global-tab-line-mode nil)
-(setq tab-line-format nil)
-
-(fset 'tab-bar--ensure-tabs
-      '(lambda ()
-         (if tab-bar--tabs
-             nil
-           (progn
-             (setq tab-bar--tabs
-                   (list (list (cons 'name "1")
-                               (cons 'explicit-name nil))))
-             (setq tab-bar--selected-index 0)))
-         tab-bar--tabs))
-
-(fset 'tab-bar-tabs '(lambda (&optional frame) (tab-bar--ensure-tabs)))
-(fset 'tab-bar-current-tab
-      '(lambda (&optional frame)
-         (nth tab-bar--selected-index (tab-bar--ensure-tabs))))
-(fset 'tab-bar-current-tab-index
-      '(lambda (&optional frame)
-         (tab-bar--ensure-tabs)
-         tab-bar--selected-index))
-(fset 'tab-bar-new-tab
-      '(lambda (&optional arg)
-         (tab-bar--ensure-tabs)
-         (let ((tab (list (cons 'name
-                                (number-to-string
-                                 (+ (length tab-bar--tabs) 1)))
-                          (cons 'explicit-name nil))))
-           (setq tab-bar--tabs (append tab-bar--tabs (list tab)))
-           (setq tab-bar--selected-index (- (length tab-bar--tabs) 1))
-           tab)))
-(fset 'tab-bar-select-tab
-      '(lambda (tab-number)
-         (tab-bar--ensure-tabs)
-         (let ((index (- tab-number 1)))
-           (if (>= index 0)
-               (if (< index (length tab-bar--tabs))
-                   (setq tab-bar--selected-index index)
-                 nil)
-             nil)
-           (tab-bar-current-tab))))
-(fset 'tab-bar-switch-to-next-tab
-      '(lambda (&optional arg)
-         (tab-bar--ensure-tabs)
-         (let ((count (length tab-bar--tabs))
-               (index (+ tab-bar--selected-index (if arg arg 1))))
-           (while (< index 0) (setq index (+ index count)))
-           (while (>= index count) (setq index (- index count)))
-           (setq tab-bar--selected-index index)
-           (tab-bar-current-tab))))
-(fset 'tab-bar-switch-to-prev-tab
-      '(lambda (&optional arg)
-         (tab-bar-switch-to-next-tab (- 0 (if arg arg 1)))))
-(fset 'tab-bar-close-tab
-      '(lambda (&optional tab-number)
-         (tab-bar--ensure-tabs)
-         (if (<= (length tab-bar--tabs) 1)
-             (tab-bar-current-tab)
-           (let ((index (if tab-number (- tab-number 1) tab-bar--selected-index))
-                 (i 0)
-                 (new-tabs nil))
-             (dolist (tab tab-bar--tabs)
-               (if (= i index)
-                   nil
-                 (setq new-tabs (append new-tabs (list tab))))
-               (setq i (+ i 1)))
-             (setq tab-bar--tabs new-tabs)
-             (if (>= tab-bar--selected-index (length tab-bar--tabs))
-                 (setq tab-bar--selected-index (- (length tab-bar--tabs) 1))
-               nil)
-             (tab-bar-current-tab)))))
-(fset 'tab-bar-rename-tab
-      '(lambda (name &optional tab-number)
-         (tab-bar--ensure-tabs)
-         (let* ((index (if tab-number (- tab-number 1) tab-bar--selected-index))
-                (tab (nth index tab-bar--tabs))
-                (name-cell (assq 'name tab))
-                (explicit-cell (assq 'explicit-name tab)))
-           (if name-cell (setcdr name-cell name) nil)
-           (if explicit-cell (setcdr explicit-cell t) nil)
-           tab)))
-(fset 'tab-bar-mode
-      '(lambda (&optional arg)
-         (setq tab-bar-mode (if arg (> arg 0) (if tab-bar-mode nil t)))
-         (tab-bar--ensure-tabs)
-         tab-bar-mode))
-(fset 'tab-bar-height '(lambda (&optional frame) (if tab-bar-mode 1 0)))
-(fset 'tab-new '(lambda (&optional arg) (tab-bar-new-tab arg)))
-(fset 'tab-close '(lambda (&optional tab-number)
-                    (tab-bar-close-tab tab-number)))
-(fset 'tab-next '(lambda (&optional arg) (tab-bar-switch-to-next-tab arg)))
-(fset 'tab-previous '(lambda (&optional arg)
-                       (tab-bar-switch-to-prev-tab arg)))
-(fset 'tab-select '(lambda (tab-number) (tab-bar-select-tab tab-number)))
-(fset 'tab-rename '(lambda (name &optional tab-number)
-                     (tab-bar-rename-tab name tab-number)))
-(fset 'tab-line-mode
-      '(lambda (&optional arg)
-         (setq tab-line-mode (if arg (> arg 0) (if tab-line-mode nil t)))
-         (setq tab-line-format (if tab-line-mode '(:eval (buffer-name)) nil))
-         tab-line-mode))
-(fset 'global-tab-line-mode
-      '(lambda (&optional arg)
-         (setq global-tab-line-mode
-               (if arg (> arg 0) (if global-tab-line-mode nil t)))
-         global-tab-line-mode))
-(fset 'window-tab-line-height
-      '(lambda (&optional window)
-         (if tab-line-mode
-             1
-           (if global-tab-line-mode 1 0))))
-(fset 'tab-line-tabs-buffer-list
-      '(lambda () (if (fboundp 'buffer-list) (buffer-list) nil)))
-(fset 'tab-line-tabs-window-buffers
-      '(lambda () (tab-line-tabs-buffer-list)))
-(fset 'tab-line-tabs-fixed-window-buffers
-      '(lambda () (tab-line-tabs-buffer-list)))
-(fset 'tab-line-tab-name-buffer
-      '(lambda (buffer &optional buffers)
-         (if (fboundp 'buffer-name) (buffer-name buffer) "")))
-
 (provide 'frame)
 (provide 'emacs-frame-builtins)
-(provide 'tab-bar)
-(provide 'tab-line)
 
 ;;; nemacs-runtime-frame-tab-preload.el ends here

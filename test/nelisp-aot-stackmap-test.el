@@ -188,6 +188,47 @@
               (setq j (1+ j)))))
         (setq i (1+ i))))))
 
+(ert-deftest smap-identical-site-arrays-share-storage-with-exact-roots ()
+  "Sharing preserves every function's offsets, full scans and empty masks."
+  (let* ((records (list
+                   '(:name "first" :words 4 :arity 1 :slots 2 :sites ((10 . 3) (20 . 1)))
+                   '(:name "same" :words 4 :arity 1 :slots 2 :sites ((10 . 3) (20 . 1)))
+                   '(:name "different" :words 4 :arity 1 :slots 2 :sites ((10 . 3) (20 . 0)))
+                   '(:name "full" :words 4 :arity 1 :slots 2 :reason observer :sites ((30)))
+                   '(:name "full-other-frame" :words 12 :arity 2 :slots 3 :reason frameless :sites ((30)))))
+         (unit (list :symbols (mapcar (lambda (r) (list :name (plist-get r :name))) records)
+                     :stackmap records))
+         (sm (nelisp-standalone--stackmap-unit (list unit)))
+         (text (cdr (assq 'text (plist-get sm :sections))))
+         (tab 16) (maps (+ tab (smap-test--u text (+ tab 16) 4)))
+         (offsets nil))
+    (should (= (smap-test--u text (+ tab 12) 4) 5)) ; eight logical sites
+    (cl-loop for record in records for index from 0 do
+             (let* ((entry (+ tab 24 (* index 12)))
+                    (start (smap-test--u text (+ entry 4) 4))
+                    (count (smap-test--u text (+ entry 8) 2)))
+               (push start offsets)
+               (should (= count (length (plist-get record :sites))))
+               (cl-loop for site in (plist-get record :sites) for i from 0 do
+                        (let* ((position (+ tab start (* i 8)))
+                               (offset (smap-test--u text (+ position 4) 4)))
+                          (should (= (smap-test--u text position 4) (car site)))
+                          (if (null (cdr site))
+                              (should (= offset 0))
+                            (let* ((map (+ maps offset))
+                                   (fixed (+ 2 (plist-get record :words))))
+                              (should (> offset 0))
+                              (should (= (smap-test--u text map 2) fixed))
+                              (should (= (smap-test--u text (+ map 2) 2) (plist-get record :arity)))
+                              (should (= (smap-test--u text (+ map 4) 2) (plist-get record :slots)))
+                              (should (= (smap-test--u text (+ map 8) (ceiling fixed 8.0))
+                                         (cdr site)))))))))
+    (setq offsets (nreverse offsets))
+    (should (= (nth 0 offsets) (nth 1 offsets)))
+    (should (/= (nth 0 offsets) (nth 2 offsets)))
+    (should (= (nth 3 offsets) (nth 4 offsets)))
+    (should (= (length (plist-get sm :relocs)) 5))))
+
 ;; Per-target rule: the table is plain text plus a bss block; no data-blob, no data/rodata section.
 (ert-deftest smap-table-unit-has-no-data-blob-on-any-target ()
   (dolist (target '(linux-x86_64 windows-x86_64 macos-aarch64 linux-aarch64))

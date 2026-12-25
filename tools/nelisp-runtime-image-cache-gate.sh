@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export NELISP_NO_RUNTIME_DUMP=1 # This harness owns its bootstrap/image selection.
 # Runtime-image artifact cache gate for Doc 154 Stage B.
 #
 # This is the repeatable comparison harness for moving source replay work

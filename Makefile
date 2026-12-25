@@ -14,6 +14,7 @@
         nelisp-runtime-image-cache-gate nelisp-source-command-substrate-gate \
         nl-condition-standalone-smoke nl-safe-standalone-smoke nl-resource-standalone-smoke \
         nelisp-eval-closure-standalone-smoke nelisp-gcs-done-standalone-smoke \
+        nelisp-symbol-hash-standalone-smoke \
         nl-ns-reader-standalone-smoke \
         standalone-reader-buffer-smoke \
         nl-actor-standalone-smoke nelisp-actor-cps-baseline nelisp-actor-cps-parity \
@@ -26,6 +27,9 @@
         nelisp-prognleak-standalone-smoke nelisp-aot-bytecode-standalone-smoke
 
 EMACS ?= emacs
+# Build/test recipes own their bootstrap image; never inherit a stale runtime.
+export NELISP_NO_RUNTIME_DUMP = 1
+
 # Standalone builds verify the GNU 31.1 dialect; host gates may use 30.2.
 NELISP_BUILD_EMACS ?= $(EMACS)
 
@@ -443,6 +447,7 @@ compile: nl-check-gate typecheck-gate
 	@status=0; \
 	$(EMACS) --batch -Q -L src -L lisp \
 	  $(PACKAGE_SRC_LOADS) \
+	  -l tools/compile-as-terminal-build.el \
 	  --eval '(setq byte-compile-error-on-warn t)' \
 	  -f batch-byte-compile $(SRCS) $(PACKAGE_SRCS) || status=$$?; \
 	rm -f $(COMPILE_ELCS); \
@@ -647,6 +652,38 @@ standalone-reader-status:
 build-stamp:
 	python3 -I test/nelisp-build-stamp-test.py
 
+# gnu562: the dynamically linked reader as an opt-in fast flavor.  Its native
+# libm arms (`nelisp-standalone--math-dispatch-arms') are live there, so sin,
+# cos, tan, exp, log and atan run as single libm calls and answer what GNU
+# Emacs answers on the same host; the static default runs Lisp series (sin,
+# cos, tan, atan) or calls libm through the FFI loader (exp, log, asin, acos).
+# Built to its own output so target/nelisp and the static gates are untouched.
+#   make standalone-reader-dynamic                # -> target/nelisp-dynamic
+#   make standalone-reader-dynamic-math-smoke     # its math vs host Emacs
+.PHONY: standalone-reader-dynamic standalone-reader-dynamic-math-smoke
+STANDALONE_DYNAMIC_BIN ?= target/nelisp-dynamic
+standalone-reader-dynamic:
+	@mkdir -p target
+	NELISP_READER_DYNAMIC=1 NELISP_STANDALONE_READER_OUTPUT=$(STANDALONE_DYNAMIC_BIN) \
+	  NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
+	  --eval '(setq load-prefer-newer t backtrace-on-error-noninteractive nil)' \
+	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
+
+standalone-reader-dynamic-math-smoke:
+	@mkdir -p target
+	@if [ ! -x "$(STANDALONE_DYNAMIC_BIN)" ]; then \
+	  echo "GATE-SKIP: $(STANDALONE_DYNAMIC_BIN) not built (make standalone-reader-dynamic)"; exit 0; fi; \
+	cp test/standalone-reader-dynamic-math-smoke.el target/standalone-reader-dynamic-math-smoke.el; \
+	$(EMACS) --batch -Q -l target/standalone-reader-dynamic-math-smoke.el \
+	  2>/dev/null | grep -a '^[-0-9(]' > target/standalone-reader-dynamic-math-smoke.host; \
+	timeout $(STANDALONE_SMOKE_TIMEOUT) $(STANDALONE_DYNAMIC_BIN) --load target/standalone-reader-dynamic-math-smoke.el \
+	  2>/dev/null | grep -a '^[-0-9(]' > target/standalone-reader-dynamic-math-smoke.out; \
+	if [ ! -s target/standalone-reader-dynamic-math-smoke.out ]; then \
+	  echo "standalone-reader-dynamic-math-smoke: FAIL (no output)"; exit 1; fi; \
+	if diff target/standalone-reader-dynamic-math-smoke.host target/standalone-reader-dynamic-math-smoke.out; then \
+	  echo "standalone-reader-dynamic-math-smoke: PASS ($$(wc -l < target/standalone-reader-dynamic-math-smoke.out) arguments)"; \
+	else echo "standalone-reader-dynamic-math-smoke: FAIL (differs from host Emacs)"; exit 1; fi
+
 # Opt-in native allocator/collector development, Linux x86_64 only.
 .PHONY: runtime-reload-reader runtime-reload-test
 runtime-reload-reader:
@@ -752,11 +789,23 @@ package-registry:
 artifact-service:
 	python3 test/nelisp-artifact-service-test.py
 
-# project-build, project-profile-build and project-debug each build their
-# own project executable through host Emacs (`nelisp-project-build.el'),
-# never through the shared `target/nelisp' reader, so none of them need it
-# built first.
-.PHONY: project-build project-profile-build project-debug
+# Provision application templates once for the checkout acceptance targets.
+.PHONY: project-runtime project-build project-profile-build project-debug
+PROJECT_RUNTIME_FILES := target/nelisp-app-runtime target/nelisp-app-runtime.sha256 \
+                         target/nelisp-app-runtime-release target/nelisp-app-runtime-release.sha256
+project-runtime: $(PROJECT_RUNTIME_FILES)
+
+$(PROJECT_RUNTIME_FILES) &: tools/build-project-runtime.sh tools/nelisp-project-runtime.el \
+                            scripts/nelisp-project-payload-start.el scripts/nelisp-standalone-build.el \
+                            | $(if $(wildcard target/nelisp),,standalone-reader)
+	bash tools/build-project-runtime.sh "$(EMACS)"
+
+.PHONY: project-runtime-windows
+project-runtime-windows:
+	bash tools/build-project-runtime.sh "$(EMACS)" target/nelisp-app-runtime.exe windows-x86_64
+
+project-build project-profile-build project-debug: project-runtime
+
 project-build:
 	python3 test/nelisp-project-build-test.py
 
@@ -808,7 +857,7 @@ project-bench: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-read
 	fi; \
 	python3 test/nelisp-project-bench-test.py
 
-project-packages: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
+project-packages: $(if $(filter linux-x86_64,$(STANDALONE_GATE_TARGET)),project-runtime) $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
 	@NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(EMACS) --batch -Q -L lisp -L src -L scripts -l nelisp-standalone-build \
 	  --eval '(kill-emacs (if (nelisp-standalone--target-runnable-on-host-p) 0 3))' \
 	  >/dev/null 2>&1; \
@@ -819,7 +868,7 @@ project-packages: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-r
 	fi; \
 	python3 test/nelisp-project-packages-test.py
 
-project-arguments: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
+project-arguments: $(if $(filter linux-x86_64,$(STANDALONE_GATE_TARGET)),project-runtime) $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
 	@NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(EMACS) --batch -Q -L lisp -L src -L scripts -l nelisp-standalone-build \
 	  --eval '(kill-emacs (if (nelisp-standalone--target-runnable-on-host-p) 0 3))' \
 	  >/dev/null 2>&1; \
@@ -951,6 +1000,24 @@ nelisp-gcs-done-standalone-smoke: $(if $(wildcard target/nelisp target/nelisp.ex
 	  exit 0; \
 	fi; \
 	"$$bin" --load test/nelisp-gcs-done-standalone-smoke.el
+
+nelisp-symbol-hash-standalone-smoke: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
+	@NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(EMACS) --batch -Q -L lisp -L src -L scripts -l nelisp-standalone-build \
+	  --eval '(kill-emacs (if (nelisp-standalone--target-runnable-on-host-p) 0 3))' \
+	  >/dev/null 2>&1; \
+	host_rc=$$?; \
+	if [ "$$host_rc" = 3 ]; then \
+	  echo "GATE-SKIP target $(STANDALONE_GATE_TARGET) cannot run on this host"; \
+	  exit 0; \
+	fi; \
+	bin=$(STANDALONE_BIN); \
+	if [ ! -f "$$bin" ]; then \
+	  echo "GATE-SKIP no nelisp binary in target/ after build attempt"; \
+	  exit 0; \
+	fi; \
+	out=$$("$$bin" --load test/nelisp-symbol-hash-standalone.el) || exit 1; \
+	echo "$$out"; \
+	case "$$out" in PASS*) ;; *) exit 1 ;; esac
 
 # Doc 189 Phase 0 (reader-time namespace resolution): runs the exact
 # ERT bodies of `packages/nl-ns/test/nl-ns-reader-test.el' on
@@ -1509,6 +1576,12 @@ pkg-load-order:
 doc-claims:
 	$(EMACS) --batch -Q -l tools/nelisp-doc-claims.el
 
+.PHONY: validate divergence-ledger
+validate: doc-claims divergence-ledger
+
+divergence-ledger:
+	$(EMACS) --batch -Q -l tools/divergence-ledger-check.el -f divergence-ledger-check
+
 # Fails on a cross-file name collision that is not in the accepted set,
 # and on an accepted entry that no longer matches anything.  Reaching
 # zero findings is not the goal: the bootstrap prelude has to define
@@ -2047,7 +2120,7 @@ standalone-reader-fileattrs-smoke: $(if $(wildcard target/nelisp target/nelisp.e
 	  '       (public-usec (/ (* (- (float-time) public-t0) 1000000.0) perf-reps))' \
 	  '       (perf-ratio (if (> raw-usec 0.0) (/ public-usec raw-usec) 99999.0))' \
 	  '       (perf-ok (< perf-ratio 20.0))' \
-	  '       (names-ok (and (= (length names) 7)' \
+	  '       (names-ok (and (= (length names) 9)' \
 	  '                      (and (member "sub" names) t)' \
 	  '                      (and (member "empty" names) t)' \
 	  '                      (and (member "many" names) t)' \
@@ -2055,21 +2128,21 @@ standalone-reader-fileattrs-smoke: $(if $(wildcard target/nelisp target/nelisp.e
 	  '                      (and (member ".hidden" names) t)' \
 	  '                      (and (member "日本語-😀.txt" names) t)' \
 	  '                      (and (member "line\nbreak" names) t)' \
-	  '                      (not (member "." names))' \
-	  '                      (not (member ".." names))))' \
+	  '                      (and (member "." names) t)' \
+	  '                      (and (member ".." names) t)))' \
 	  '       (dot-ok (and (= (length all-names) 9)' \
 	  '                    (and (member "." all-names) t)' \
 	  '                    (and (member ".." all-names) t)))' \
-	  '       (empty-ok (null (directory-files empty)))' \
-	  '       (many-ok (and (= (length many-names) 1000)' \
+	  '       (empty-ok (equal (directory-files empty) (quote ("." ".."))))' \
+	  '       (many-ok (and (= (length many-names) 1002)' \
 	  '                     (and (member "entry-000" many-names) t)' \
 	  '                     (and (member "entry-999" many-names) t)' \
-	  '                     (equal many-names many-decoded)))' \
+	  '                     (equal (reverse (remove "." (remove ".." many-names))) many-decoded)))' \
 	  '       (absent-ok (and (null (file-attributes (concat dir "/nope")))' \
-	  '                       (null (directory-files (concat dir "/nope"))))))' \
+	  '                       (eq (condition-case e (directory-files (concat dir "/nope")) (error (car e))) (quote file-missing)))))' \
 	  '  (princ (format "size-ok=%S mtime=%S reg-ok=%S dir-ok=%S attrs-relative=%S attrs-full=%S match=%S count=%S names-ok=%S dot-ok=%S empty-ok=%S many=%d order-ok=%S perf=%.2fx absent-ok=%S pass=%S\n"' \
 	  '                 size-ok mtime reg-ok dir-ok relative-attrs-ok full-attrs-ok match-ok count-ok names-ok dot-ok empty-ok' \
-	  '                 (length many-names) (equal many-names many-decoded) perf-ratio absent-ok' \
+	  '                 (length many-names) (equal (reverse (remove "." (remove ".." many-names))) many-decoded) perf-ratio absent-ok' \
 	  '                 (and size-ok mtime-ok reg-ok dir-ok relative-attrs-ok full-attrs-ok match-ok count-ok' \
 	  '                      names-ok dot-ok empty-ok many-ok perf-ok absent-ok))))' \
 	  > target/standalone-reader-fileattrs-smoke.el; \
@@ -2418,6 +2491,18 @@ gate-mutation:
 gate-mutation-verify:
 	@test -n "$(GATE)" || { echo "usage: make gate-mutation-verify GATE=<gate-name>"; exit 2; }
 	@NELISP_GATE_MUTATION_REQUIRE_BASELINE=1 NELISP_GATE_MUTATION_ONLY="$(GATE)" tools/nelisp-gate-mutation.sh
+
+# A local speed-line check against the committed r147 provider map. Lanes
+# compare TWO live pins via lane-selfgate.sh / SELFGATE_BASE_PIN instead.
+.PHONY: tier-check
+tier-check:
+	@tools/ai/selfgate/tier-check.sh tools/ai/selfgate/tier-baseline.tsv .
+
+# Host-only mutation proof of the same production comparator. The live map
+# observer is tested separately on the baked speed-line binary.
+.PHONY: tier-check-contract
+tier-check-contract:
+	@tools/ai/selfgate/tier-check.sh test/fixtures/tier-contract-base.tsv test/fixtures/tier-contract-candidate.tsv
 
 version-consistency:
 	@$(NELISP_BASH) tools/nelisp-version-consistency.sh
@@ -3178,7 +3263,7 @@ standalone-reader-number-token-smoke: standalone-reader
 standalone-reader-bignum-smoke: standalone-reader
 	@out="$$($(STANDALONE_ULIMIT); timeout $(STANDALONE_SMOKE_TIMEOUT) $(STANDALONE_BIN) --load scripts/standalone-bignum-smoke.el)"; \
 	echo "$$out"; \
-	if echo "$$out" | grep -q 'BIGNUM-SMOKE cases=120 mismatches=0'; then \
+	if echo "$$out" | grep -q 'BIGNUM-SMOKE cases=121 mismatches=0'; then \
 	  echo "[standalone-reader-bignum-smoke] PASS"; \
 	else \
 	  echo "[standalone-reader-bignum-smoke] FAIL"; \
@@ -4074,7 +4159,7 @@ standalone-reader-process-adapter-smoke: standalone-reader
 	repeat_out="$$($(STANDALONE_BIN) --load target/standalone-reader-process-adapter-smoke-repeat.el)"; \
 	if [ "$$filter_out" = '("first-" "second")' ] && \
 	   [ "$$sentinel_out" = "$$(printf '(\042finished\n\042 \042exited abnormally with code 7\n\042 \042terminated\n\042)')" ] && \
-	   [ "$$narrow_out" = "(nil t)" ] && \
+	   [ "$$narrow_out" = "(nil (run open listen connect stop))" ] && \
 	   [ "$$netproc_out" = "wrong-type-argument" ] && \
 	   [ "$$repeat_out" = "t" ]; then \
 	  echo "[standalone-reader-process-adapter-smoke] PASS: filter=$$filter_out sentinel=$$sentinel_out narrow(fired2,proc2-live)=$$narrow_out make-network-process=$$netproc_out repeat-through-shared-loop=$$repeat_out"; \

@@ -178,12 +178,9 @@ Restore the original host bindings afterwards."
                   emacs-stub--run-with-idle-timer
                   emacs-stub--cancel-timer
                   line-number-display-width
-                  syntax-propertize-rules cc-require cc-require-when-compile
-                  cc-external-require cc-bytecomp-defvar cc-bytecomp-defun
-                  cc-provide
+                  syntax-propertize-rules
                   version-to-list version-list-< version-list-<=
                   version< version<= combine-change-calls define-advice
-                  c-add-style
                   android-read-build-system android-read-build-time
                   emacs-version version
                   emacs-repository-version-git
@@ -195,8 +192,6 @@ Restore the original host bindings afterwards."
                   emacs-bzr-get-version
                   gui-set-selection x-set-selection
                   gui-get-selection x-get-selection
-                  emacs-stub--standalone-batch-message-p
-                  emacs-stub--message
                   make-help-screen help--help-screen))
     (should (fboundp sym)))
   (should (featurep 'help-macro))
@@ -210,32 +205,18 @@ Restore the original host bindings afterwards."
   (should (boundp 'display-line-numbers-width))
   (should (boundp 'display-line-numbers-widen))
   (should (boundp 'display-line-numbers-current-absolute))
-  (should (boundp 'outline-mode-syntax-table))
-  (should (boundp 'text-mode-syntax-table))
   (should (integerp emacs-major-version))
   (should (integerp emacs-minor-version))
   (should (boundp 'three-step-help))
   (should (boundp 'help-for-help-use-variable-pitch)))
 
-(ert-deftest emacs-stub-residuals-test/message-routes-to-standalone-stderr ()
-  "A simulated standalone reload makes `message' write one stderr line."
+(ert-deftest emacs-stub-residuals-test/message-keeps-core-binding ()
+  "Loading the compatibility layer preserves the core message binding."
   (let ((source (emacs-stub-residuals-test--source-file "emacs-stub"))
         (saved-message (symbol-function 'message))
-        (noninteractive t)
-        (stdout nil)
-        (stderr nil))
-    (unwind-protect
-        (cl-letf (((symbol-function 'nelisp--write-stdout-bytes)
-                   (lambda (text) (setq stdout (concat stdout text))))
-                  ((symbol-function 'nelisp--write-stderr-line)
-                   (lambda (text) (setq stderr (concat stderr text "\n")))))
-          (load source nil 'no-message)
-          (setq stdout nil
-                stderr nil)
-          (should (equal "PROBE-MSG 1" (message "PROBE-MSG %d" 1)))
-          (should (null stdout))
-          (should (equal "PROBE-MSG 1\n" stderr)))
-      (fset 'message saved-message))))
+        (noninteractive t))
+    (load source nil 'no-message)
+    (should (eq saved-message (symbol-function 'message)))))
 
 (ert-deftest emacs-stub-residuals-test/custom-current-group-alist-and-fn-availability ()
   (should (boundp 'custom-current-group-alist))
@@ -1185,7 +1166,7 @@ shape whose only signal is the naive test."
         (should (string-match-p "defun easy-menu-add-item" source))
         (should (string-match-p "defun current-idle-time" source))
         (should (string-match-p "defun shell-command-to-string" source))
-        (should (string-match-p "defun call-process-shell-command" source))
+        (should-not (string-match-p "defun call-process-shell-command" source))
         (should (string-match-p "defmacro bound-and-true-p" source))
         (should (string-match-p "defun emacs-stub--add-hook" source))
         (should (string-match-p "defun emacs-stub--run-hook" source))
@@ -1193,46 +1174,11 @@ shape whose only signal is the naive test."
         (should (string-match-p "defun advice-add" source))
         (should (string-match-p "defmacro syntax-propertize-rules" source))
         (should (string-match-p "defun make-syntax-table" source))
-        (should (string-match-p "defmacro cc-require" source))
-        (should (string-match-p "defmacro cc-require-when-compile" source))
-        (should (string-match-p "defmacro cc-external-require" source))
-        (should (string-match-p "defmacro cc-bytecomp-defvar" source))
-        (should (string-match-p "defmacro cc-bytecomp-defun" source))
-        (should (string-match-p "defmacro cc-provide" source))
         (should (string-match-p "defun version<" source))
         (should (string-match-p "defun version<=" source))
         (should (string-match-p "defmacro combine-change-calls" source))
         (should (string-match-p "defmacro define-advice" source))
-        (should (string-match-p "defun c-add-style" source))
         (should (string-match-p "cpp-font-lock-keywords" source))))))
-
-(ert-deftest emacs-stub-residuals-test/cc-fallback-macros-preserve-runtime-shape ()
-  "CC fallback wrappers require dependencies while bytecomp declarations vanish."
-  (let* ((symbols '(cc-require cc-require-when-compile cc-external-require
-                    cc-bytecomp-defvar cc-bytecomp-defun))
-         (saved (mapcar (lambda (symbol)
-                          (cons symbol (and (fboundp symbol)
-                                            (symbol-function symbol))))
-                        symbols)))
-    (unwind-protect
-        (progn
-          ;; The repository may contain an older .elc; exercise the source
-          ;; mirror that standalone loading uses for this surface.
-          (dolist (symbol symbols)
-            (fmakunbound symbol))
-          (load-file (emacs-stub-residuals-test--source-file "emacs-stub"))
-          (should (equal (macroexpand-1 '(cc-require 'cc-defs))
-                         '(require 'cc-defs)))
-          (should (equal (macroexpand-1 '(cc-require-when-compile feature))
-                         '(require feature)))
-          (should (equal (macroexpand-1 '(cc-external-require feature))
-                         '(require feature)))
-          (should (null (macroexpand-1 '(cc-bytecomp-defvar feature))))
-          (should (null (macroexpand-1 '(cc-bytecomp-defun feature)))))
-      (dolist (entry saved)
-        (if (cdr entry)
-            (fset (car entry) (cdr entry))
-          (fmakunbound (car entry)))))))
 
 (ert-deftest emacs-stub-residuals-test/help-macro-shims-present ()
   (let ((file (emacs-stub-residuals-test--source-file "emacs-stub")))
@@ -1247,11 +1193,11 @@ shape whose only signal is the naive test."
         (should (string-match-p "provide 'help-macro" source))))))
 
 (ert-deftest emacs-stub-residuals-test/version-compare-numeric-components ()
-  (should (= -1 (emacs-stub--version-compare "27.1" "29")))
-  (should (= -1 (emacs-stub--version-compare "29" "29.1")))
-  (should (= 0 (emacs-stub--version-compare "29" "29.0")))
-  (should (= 1 (emacs-stub--version-compare "30.1" "29.99")))
-  (should (= -1 (emacs-stub--version-compare "29.0.50" "29.1"))))
+  (should (version< "27.1" "29"))
+  (should (version< "29" "29.1"))
+  (should (version= "29" "29.0"))
+  (should (version< "29.99" "30.1"))
+  (should (version< "29.0.50" "29.1")))
 
 (ert-deftest emacs-stub-residuals-test/version-to-list-matches-host-oracle ()
   (dolist (version '(".5"

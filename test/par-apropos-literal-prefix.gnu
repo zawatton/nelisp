@@ -1,0 +1,5 @@
+("\\`nl-apr-s-" ("nl-apr-S-b" "nl-apr-s-a") ("nl-apr-S-b") (("nl-apr-S-b" (0 9)) ("nl-apr-s-a" (0 9))))
+("nl-apr-s-" ("before-nl-apr-s-d" "nl-apr-S-b" "nl-apr-s-a") ("nl-apr-S-b") (("before-nl-apr-s-d" (7 16)) ("nl-apr-S-b" (0 9)) ("nl-apr-s-a" (0 9))))
+("\\`nl-apr-s-\\|nl-apr-e\\'" ("nl-apr-S-b" "nl-apr-s-a" "other-nl-apr-e") ("nl-apr-S-b") (("nl-apr-S-b" (0 9)) ("nl-apr-s-a" (0 9)) ("other-nl-apr-e" (6 14))))
+("nl-apr-s-a")
+(invalid-regexp "Unmatched [ or [^")
