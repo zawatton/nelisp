@@ -146,5 +146,19 @@ class Phases(unittest.TestCase):
         self.assertEqual(self.reader_smoke(), [exe])
 
 
+class PowerShellExitCode(unittest.TestCase):
+    """Strict mode stops on an unset $LASTEXITCODE; a stale one lies."""
+
+    def test_exit_code_is_reset_before_each_checked_command(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                            "scripts", "verify-cross-platform.ps1")
+        with open(path, encoding="utf-8") as stream:
+            lines = [line.strip() for line in stream]
+        calls = [i for i, line in enumerate(lines) if line == "& $Command"]
+        self.assertTrue(calls)
+        for i in calls:
+            self.assertEqual(lines[i - 1], "$global:LASTEXITCODE = 0")
+
+
 if __name__ == "__main__":
     unittest.main()

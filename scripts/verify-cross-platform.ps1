@@ -43,6 +43,9 @@ function Invoke-Checked {
 
     Write-Host ""
     Write-Host ("--- " + $Label + " ---")
+    # A script that returns without `exit' and without a native command leaves
+    # this unset (an error in strict mode) or stale from an earlier step.
+    $global:LASTEXITCODE = 0
     & $Command
     $Code = $LASTEXITCODE
     if ($null -eq $Code) {
