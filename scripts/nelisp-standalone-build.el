@@ -15691,6 +15691,9 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "delete-char") :word . (nl_buf_prim_w 66 args env))
     ;; native word scan (explicit user instruction; GNU: syntax.c Fforward_word/scan_words)
     ((:lit "forward-word") :word . (nl_fw_prim_w 67 args env))
+    ;; GNU syntax.c skip_chars (see `nl_skip_chars').
+    ((:lit "skip-chars-forward") :word . (nl_skip_w args env 0))
+    ((:lit "skip-chars-backward") :word . (nl_skip_w args env 1))
     ((:lit "nelisp--gb-count-lines") :word . (nl_gb_wprim_w 79 args env))
     ((:lit "nelisp--gb-column") :word . (nl_gb_wprim_w 80 args env))
     ((:lit "buffer-substring") :word . (nl_gb_bufsub_w 62 args env))
@@ -31306,7 +31309,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_bufleaf (raw)
       (cond ((= raw 96) 40) ((= raw 98) 43) ((= raw 100) 42) ((= raw 101) 41) ((= raw 109) 47) ((= raw 111) 46)
             ((= raw 125) 48) ((= raw 126) 49) ((= raw 102) 50) ((= raw 103) 52) ((= raw 104) 53) ((= raw 108) 57)
-            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 121) 64) (t 0)))
+            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 120) 63) ((= raw 121) 64) (t 0)))
     ;; vm1: thin arms.  The loop's handlers for the buffer reads (point, point-min/max, char-after,
     ;; following/preceding-char, eolp/eobp/bolp/bobp, goto-char), current-buffer and aset call this
     ;; directly, without the block save/restore of the generic arm.  Same routes and order as the
@@ -34741,11 +34744,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                      (if (or (= base 121) (= base 122) (= base 127)) 1 2))))
                         (if (or (< sp argc) (and (= argc 0) (>= sp depth)))
                             (seq (setq bad-op raw) (setq done 2))
-                          (if (or (and (= base 119)
-                                       (= (nl_buf_leaf_run 68 mem sp 2 (+ mem (* (- sp 2) 8)) env) 0))
+                          (if (or (and (or (= base 119) (= base 120))
+                                       (= (nl_buf_leaf_run (if (= base 119) 68 63) mem sp 2 (+ mem (* (- sp 2) 8)) env) 0))
                                   ;; mode /= 0: the lean arm's leaf table (frames the fast loop does not run)
                                   (and (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
-                                       (/= base 119) (/= (wf_vl_bufleaf base) 0)
+                                       (/= base 119) (/= base 120) (/= (wf_vl_bufleaf base) 0)
                                        (= (nl_buf_leaf_run (wf_vl_bufleaf base) mem sp argc (+ mem (* (- sp argc) 8)) env) 0))
                                   (= (wf_bytecode_buffer_u4c env mem sp base) 0))
                               (setq sp (+ sp (- 1 argc)))
@@ -51245,7 +51248,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--intern-table-symbols nelisp--match-data-words match-data)
     ((1 . 1) nelisp--nconc-tail nelisp--looking-at-p-words looking-at-p)
     ((1 . 2)
-      nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control)
+      nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control
+      skip-chars-forward skip-chars-backward)
     ((1 . 4) nelisp--re-search-forward-words re-search-forward
               nelisp--re-search-backward-words re-search-backward)
     ((2 . 4) nelisp--string-match-words string-match)
@@ -58762,7 +58766,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; bufedit: the gap buffer text
     "char-after" "char-before" "following-char" "preceding-char" "line-beginning-position"
     "line-end-position" "bolp" "eolp" "insert" "pos-bol" "pos-eol" "delete-region"
-    "buffer-substring" "buffer-substring-no-properties" "forward-line" "forward-word" "nelisp--gb-count-lines" "nelisp--gb-column" "insert-char" "delete-char"
+    "buffer-substring" "buffer-substring-no-properties" "forward-line" "forward-word" "skip-chars-forward" "skip-chars-backward" "nelisp--gb-count-lines" "nelisp--gb-column" "insert-char" "delete-char"
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
     "nelisp--gb-find-nonascii"
