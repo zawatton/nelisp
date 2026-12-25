@@ -5677,7 +5677,11 @@
                                         (/= (ptr-read-u64 arena (- bytes 8)) 0))
                                       1 0)
                                    (+ (if (= folded 7) 2 0)
-                                      (if (= (ptr-read-u64 arena (- bytes 8)) 0) 0 8))))
+                                      ;; Under a custom table: 16 marks a
+                                      ;; unibyte regexp.
+                                      (if (= (ptr-read-u64 arena (- bytes 8)) 0) 0
+                                        (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0)
+                                            8 24)))))
                            arena)))
                (if (<= size 0)
                    ;; -100 is unsupported; the other negative answers are

@@ -796,12 +796,13 @@
         (if (= (logand v 3) 1) (sar v 2) c)))
     ;; 1 when the character M does not fit in a byte (GNU CHAR_TO_BYTE_SAFE).
     (defun nl_rxc_wide_image (m) (if (>= m 128) (< m 4194176) 0))
-    ;; The operand of opcode 34.  GNU translates a character of a unibyte
-    ;; pattern only when the image fits in a byte; bit 30 marks a literal
-    ;; which the matcher must not translate either.
+    ;; The operand of opcode 34.  A multibyte pattern (FLAGS bit 4 clear)
+    ;; translates every literal.  GNU translates a character of a unibyte
+    ;; pattern only when the image fits in a byte, and never a raw byte;
+    ;; bit 30 marks a literal which the matcher must not translate either.
     (defun nl_rxc_table_literal (x c)
-      (if (/= (logand (nl_rxc_g x 48) 1) 0) c
-        (if (>= c 128) (if (< c 256) (+ c 4194048) c)
+      (if (= (logand (nl_rxc_g x 48) 16) 0) c
+        (if (>= c 128) (+ c 1073741824)
           (if (= (nl_rxc_wide_image (nl_rxc_canon x c)) 1) (+ c 1073741824) c))))
     ;; Append the character M to the range list begun at TOTAL.
     (defun nl_rxc_canon_add (x total m)
