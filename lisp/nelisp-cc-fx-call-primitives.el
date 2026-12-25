@@ -5324,6 +5324,7 @@
                    0))
               0
             (nl_imm_int (+ start 1))))))
+    ;; RECORD is the untagged record address.
     ;; N repetitions, each from the end of the one before.  Point is restored
     ;; when one fails; the match data keeps the last success, as GNU's does.
     ;; With NOERROR nil the reference repeats the search and signals.
@@ -5332,7 +5333,7 @@
         (seq
          (while (and (> left 0) (/= answer 0) (/= answer 3))
            (seq
-            (setq answer (nl_rxbuf_run program record at bound 7 backward env))
+            (setq answer (nl_rxbuf_run program (+ record 6) at bound 7 backward env))
             (if (if (= answer 0) 1 (= answer 3)) 0
               (setq at (- (sar answer 2) 1)))
             (setq left (- left 1))))
@@ -5380,8 +5381,8 @@
                           ((= program 3) 0)
                           ((= times 1)
                            (nl_rxbuf_run program record start clip noerror back env))
-                          ((= times 0) (nl_rxbuf_empty record start env))
-                          (t (nl_rxbuf_repeat program record start clip noerror back env times))))))))))))
+                          ((= times 0) (nl_rxbuf_empty r start env))
+                          (t (nl_rxbuf_repeat program r start clip noerror back env times))))))))))))
     ;; Replace a capture with identical, unpropertized text on a plain buffer.
     ;; The range and the remaining registers must survive the normal change
     ;; adjustment. Move the gap and account for both halves of the replacement
