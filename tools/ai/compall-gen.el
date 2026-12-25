@@ -209,7 +209,9 @@ Used in the closure source check and to reconstruct the providers in
                            "vendor/emacs-lisp/emacs-lisp/lisp.el"
                            "vendor/emacs-lisp/emacs-lisp/bytecomp.el"
                            "vendor/emacs-lisp/emacs-lisp/byte-opt.el"
-                           "vendor/emacs-lisp/env.el")))
+                           "vendor/emacs-lisp/env.el"
+                           "vendor/emacs-lisp/font-lock.el"
+                           "vendor/emacs-lisp/electric.el")))
       (setq file (expand-file-name file))
       (dolist (form (condition-case nil (compall-gen--read-forms file) (error nil)))
         ;; `define-inline' (cl-macs.el's cl-struct-slot-value) installs the

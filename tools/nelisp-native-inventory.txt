@@ -165,6 +165,8 @@ string-to-number	native-review	No classification row; review against Doc 211 §6
 format	native-review	No classification row; review against Doc 211 §6.
 nelisp--repr	native-review	No classification row; review against Doc 211 §6.
 nelisp--json-encode	native-review	No classification row; review against Doc 211 §6.
+nelisp--string-match-words	native-review	Minimal native surface clause 1 (tagged-object access: compiled program, string storage and match register cells). The Lisp reference is nlre--string-match-entry.
+nelisp--string-match-p-words	native-review	Minimal native surface clause 1 (tagged-object access: compiled program, string storage and match register cells). The Lisp reference is nlre--string-match-entry.
 nelisp--sha256	native-review	No classification row; review against Doc 211 §6.
 nelisp--sha256-raw	native-review	The SHA kernel reads stored string bytes through raw memory (clause 3) and returns an unibyte digest. Doc 211 measurements are pending.
 nelisp--pbkdf2-sha256	native-review	PBKDF2 keeps HMAC-SHA256 state in raw native buffers (clause 3) and returns unibyte derived bytes. Doc 211 measurements are pending.
@@ -352,6 +354,7 @@ map-char-table	native-demotable	Doc 225 S3: unused; map_char_table is prelude Li
 nelisp--char-table-slots	native-must-stay	Doc 225 S3, clause 1: char-table slot access (cell 0, GNU's ascii and contents vector); no Lisp form exists
 nelisp--char-table-set-slots	native-must-stay	Doc 225 S3, clause 1: char-table slot store (cell 0); no Lisp form exists
 nelisp--char-table-epoch	native-review	No classification row; review against Doc 211 §6.
+nelisp--string-content-epoch	native-must-stay	Clause 1: reads the generation of in-place tagged string writes; no Lisp form exposes it.
 symbol-plist	native-must-stay	reprs, clause 1 (symbol cell access): GNU data.c Fsymbol_plist reads the plist slot of struct Lisp_Symbol (entry slot 2, Doc 226 D1); Lisp reference nelisp--symbol-plist-slow covers nil, t and the error
 setplist	native-must-stay	reprs, clause 1 (symbol cell access): GNU data.c Fsetplist stores the plist slot (entry slot 2); Lisp reference nelisp--setplist-slow covers nil, t and the error
 get	native-must-stay	reprs, clause 1 (symbol cell access): GNU fns.c Fget walks the symbol's plist slot (plist_get); Lisp reference nelisp--get-slow covers nil, t and the error. Replaces the global nelisp-stdlib--symbol-plists hash table (about 5k Ir per plist element under fx, GNU about 24)
@@ -460,3 +463,11 @@ nl_native_poll_v2	native-must-stay	GC/evaluator entry (clause 2), authenticated 
 nelisp--json-reader	native-review	Minimal native surface clauses 1 and 3: walk raw input bytes and build tagged values in a GC-rooted workspace. Lisp reference nelisp--w302-json-parse-reference.
 nelisp--json-writer	native-review	Minimal native surface clauses 1 and 3: read Lisp value slots and write UTF-8 into a rooted byte workspace. Lisp reference nelisp--w302-json-encode.
 nelisp--json-insert-bytes	native-review	Minimal native surface clause 1: copy the writer byte workspace to the gap and update native buffer positions.
+nelisp--looking-at-p-words	native-must-stay	Clause 2: a resolved predicate call uses the matcher word entry while retaining normal evaluator dispatch on decline.
+nelisp--re-search-forward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
+nelisp--re-search-backward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
+nelisp--replace-match-same-capture	native-review	Minimal native surface clause 1 (tagged capture register and gap-buffer access for replacing a span with identical text).
+nelisp--match-beginning-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-beginning).
+nelisp--match-end-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-end).
+nelisp--syntax-plain-subject	native-review	Clause 1: read the gap buffer's current text memo or ASCII backing store without copying it.
+nelisp--gb-replace-plain	native-review	Minimal native surface clause 1 and 3 (gap record and raw storage). Lisp reference: nelisp--replace-match-region after decline.

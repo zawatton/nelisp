@@ -4245,9 +4245,11 @@ Filtered private walks advance before the callback for completion."
   ;; absolute-start anchor. In particular, an alternation, quantifier or
   ;; escape anywhere in the tail goes through the original walk.
   (when (and (let ((matcher (symbol-function 'string-match)))
-               (or (and (subrp matcher) (equal (subr-name matcher) "string-match"))
-                   (and matcher
-                        (eq matcher (symbol-function 'nlre--string-match-entry)))))
+               (and matcher
+                    (or (eq matcher (symbol-function 'nelisp--string-match-words))
+                        (eq matcher (symbol-function 'nlre--string-match-entry))
+                        (and (subrp matcher)
+                             (equal (subr-name matcher) "string-match")))))
              ;; A string-match miss can still clear the buffer match context.
              (or (not (boundp 'nlre--last-buffer))
                  (not nlre--last-buffer)
@@ -6142,11 +6144,12 @@ With INCLUDE-OVERLAYS, also return non-nil if the buffer has overlays."
         (setq nelisp--syntax-scan-ascii-cache (vector table epoch entries))
         entries))))
 
-(defmacro nelisp--syntax-buffer-subject (buffer)
+(defmacro nelisp--syntax-buffer-subject (buffer &optional guard-properties)
   "Return BUFFER's current text memo or a directly readable subject.
 Never materialize text here: edit/scan loops must not copy the buffer on
 each tick. Small buffers can share an already current memo with regexp
 readers; large scans retain their direct subject. A pending syntax propertizer keeps a live subject when no memo exists.
+With GUARD-PROPERTIES, skip the pending check when property lookup is disabled.
 Slot numbers follow `nelisp-buffer': store 2, tick 11, character length 14,
 text memo 15, gap byte 17, total bytes 18."
   (let ((value (make-symbol "buffer"))
@@ -6157,7 +6160,8 @@ text memo 15, gap byte 17, total bytes 18."
        (cond
         ((and ,memo (= (car ,memo) (aref ,value 11)))
          (cdr ,memo))
-        ((and (eq ,value (current-buffer))
+        ((and ,@(when guard-properties '(parse-sexp-lookup-properties))
+              (eq ,value (current-buffer))
               (fboundp 'nelisp--syntax-pending-propertize)
               (nelisp--syntax-pending-propertize))
          ,value)
@@ -6202,9 +6206,10 @@ a string or live buffer subject)."
              (< syntax-propertize--done (point-max)))
     syntax-propertize--done))
 
-(defun nelisp--syntax-propertize-at (pos &optional end)
+(defun nelisp--syntax-propertize-at (pos &optional end limit-only)
   "Propertize at POS and refresh the scan's property lookup through END.
-When END is nil the scanner may traverse the entire accessible buffer."
+When END is nil the scanner may traverse the entire accessible buffer.
+LIMIT-ONLY skips refreshing the scanner's temporary property lookup."
   (let ((tick (buffer-chars-modified-tick))
         (parse-sexp-lookup-properties t))
     ;; GNU syntax.c calls the vendored helper with the position just after
@@ -6221,15 +6226,16 @@ When END is nil the scanner may traverse the entire accessible buffer."
     (when (and nelisp--syntax-propertize-limit
                (<= nelisp--syntax-propertize-limit pos))
       (error "internal--syntax-propertize did not move syntax-propertize--done")))
-  (setq parse-sexp-lookup-properties
-        (if end
-            (nelisp-syntax-table-properties-p
-             nil pos (min end (or nelisp--syntax-propertize-limit end)))
-          (nelisp-syntax-table-properties-p)))
-  (when nelisp--syntax-plain-ascii
-    (setq nelisp--syntax-plain-ascii
-          (and (not parse-sexp-lookup-properties)
-               (nelisp--syntax-scan-ascii (syntax-table))))))
+  (unless limit-only
+    (setq parse-sexp-lookup-properties
+          (if end
+              (nelisp-syntax-table-properties-p
+               nil pos (min end (or nelisp--syntax-propertize-limit end)))
+            (nelisp-syntax-table-properties-p)))
+    (when nelisp--syntax-plain-ascii
+      (setq nelisp--syntax-plain-ascii
+            (and (not parse-sexp-lookup-properties)
+                 (nelisp--syntax-scan-ascii (syntax-table)))))))
 
 (defun nelisp--syntax-propertize-step (pos)
   "Propertize for a syntax read at POS and return the new pending position.
@@ -6238,7 +6244,7 @@ the caller's `parse-sexp-lookup-properties' and match data are kept."
   (let ((nelisp--syntax-propertize-limit nil)
         (parse-sexp-lookup-properties t)
         (nelisp--syntax-plain-ascii nil))
-    (save-match-data (nelisp--syntax-propertize-at pos))
+    (save-match-data (nelisp--syntax-propertize-at pos nil t))
     nelisp--syntax-propertize-limit))
 
 (defun nelisp--syntax-ready-before (pos)
@@ -6588,7 +6594,10 @@ walks the text-property intervals, which is dear over a long distance."
 (defun nelisp--cc03-scan (from count depth sexpflag)
   "GNU `scan_lists': scan COUNT lists (or sexps when SEXPFLAG) from FROM."
   (let* ((lo (point-min)) (hi (point-max))
-         (text (nelisp--syntax-buffer-subject nelisp--current-buffer))
+         (text (or (and (not parse-sexp-lookup-properties)
+                        (fboundp 'nelisp--syntax-plain-subject)
+                        (nelisp--syntax-plain-subject nelisp--current-buffer))
+                   (nelisp--syntax-buffer-subject nelisp--current-buffer t)))
          (table (syntax-table))
          (scan (nelisp--syntax-scan-boring table))
          (asc (aref scan 2))
@@ -13181,44 +13190,52 @@ new text.  Point ends after TEXT."
 
 (defun nelisp--replace-match-region (b e replacement)
   "Replace the buffer text [B, E) with REPLACEMENT for `replace-match'.
-The text goes through a deletion and an insertion; markers and the undo list
-are then left as GNU `replace_range' leaves them.  Point ends after it."
-  (let* ((buffer nelisp--current-buffer)
-         (size (buffer-size))
-         (point (point))
-         (new (length replacement))
-         (delta (- new (- e b)))
-         (undo buffer-undo-list)
-         (unmodified (not (buffer-modified-p)))
-         (tick (nelisp-buffer-tick buffer))
-         (moves nil))
-    (when (nelisp-buffer-markers buffer)
-      (nelisp-buffer--do-markers (marker buffer)
-        (let ((pos (aref marker 2)))
-          (when (and (<= b pos) (<= pos e))
-            (push (cons marker (cond ((>= pos e) (+ b new)) (t b))) moves)))))
-    (if (nelisp-buffer-overlays buffer)
-        (nelisp-ov--replace-range buffer b e replacement)
-      (goto-char b)
-      (delete-region b e)
-      (insert replacement))
-    ;; A change function that edited the buffer leaves both as they are.
-    (when (and (eq buffer nelisp--current-buffer)
-               (= (buffer-size) (+ size delta)))
-      (while moves
-        (aset (car (car moves)) 2 (cdr (car moves)))
-        (setq moves (cdr moves)))
-      ;; insdel.c replace_range makes one increment for the deleted and the
-      ;; inserted characters together.  The new tick can equal the one between
-      ;; the two edits, so drop the text cached under it.
-      (when (or (< b e) (> new 0))
-        (let ((now (nelisp-buffer-tick buffer)))
-          (setf (nelisp-buffer-tick buffer)
-                (+ tick (nelisp--case-modiff-ticks (+ (- e b) new))))
-          (setf (nelisp-buffer-tcache buffer) nil)
-          (nelisp--syntax-keys-shift buffer now 0 0)))
-      (when (and (listp undo) (listp buffer-undo-list) (or (< b e) (> new 0)))
-        (nelisp--replace-match-undo b e new point undo unmodified)))))
+The replacement leaves point at the end of REPLACEMENT.
+The caller owns the change hooks and may own the undo records."
+  (if (and (eq buffer-undo-list t)
+           inhibit-modification-hooks
+           (not (bound-and-true-p buffer-read-only))
+           (not (bound-and-true-p emacs-buffer-builtins--indirect-made))
+           (not (bound-and-true-p combine-after-change-calls))
+           (not (gethash replacement nelisp--tp-string-properties))
+           (nelisp--gb-replace-plain nelisp--current-buffer b e replacement))
+      nil
+    (let* ((buffer nelisp--current-buffer)
+           (size (buffer-size))
+           (new (length replacement))
+           (delta (- new (- e b)))
+           (undo buffer-undo-list)
+           (point (and (listp undo) (point)))
+           (unmodified (and (listp undo) (not (buffer-modified-p))))
+           (tick (nelisp-buffer-tick buffer))
+           (moves nil))
+      (when (nelisp-buffer-markers buffer)
+        (nelisp-buffer--do-markers (marker buffer)
+          (let ((pos (aref marker 2)))
+            (when (and (<= b pos) (<= pos e))
+              (push (cons marker (cond ((>= pos e) (+ b new)) (t b))) moves)))))
+      (if (nelisp-buffer-overlays buffer)
+          (nelisp-ov--replace-range buffer b e replacement)
+        (goto-char b)
+        (delete-region b e)
+        (insert replacement))
+      ;; A change function that edited the buffer leaves both as they are.
+      (when (and (eq buffer nelisp--current-buffer)
+                 (= (buffer-size) (+ size delta)))
+        (while moves
+          (aset (car (car moves)) 2 (cdr (car moves)))
+          (setq moves (cdr moves)))
+        ;; insdel.c replace_range makes one increment for the deleted and the
+        ;; inserted characters together.  The new tick can equal the one between
+        ;; the two edits, so drop the text cached under it.
+        (when (or (< b e) (> new 0))
+          (let ((now (nelisp-buffer-tick buffer)))
+            (setf (nelisp-buffer-tick buffer)
+                  (+ tick (nelisp--case-modiff-ticks (+ (- e b) new))))
+            (setf (nelisp-buffer-tcache buffer) nil)
+            (nelisp--syntax-keys-shift buffer now 0 0)))
+        (when (and (listp undo) (listp buffer-undo-list) (or (< b e) (> new 0)))
+          (nelisp--replace-match-undo b e new point undo unmodified))))))
 
 (defun nelisp--replace-match-undo (b e new point tail unmodified)
   "Rewrite the records above TAIL for the replacement of [B, E) by NEW characters.
@@ -13684,6 +13701,10 @@ multibyte buffer takes ASCII only here); else UTF-8 text, well-formed or ASCII o
   (fset 'nelisp--gb-move (symbol-function 'nelisp--gb-move-reference)))
 (unless (fboundp 'nelisp--gb-reserve)
   (fset 'nelisp--gb-reserve (symbol-function 'nelisp--gb-reserve-reference)))
+(unless (fboundp 'nelisp--gb-replace-plain)
+  (defun nelisp--gb-replace-plain (_buffer _from _to _replacement)
+    ;; The Lisp reference edit runs when this optional optimization declines.
+    nil))
 (unless (fboundp 'nelisp--gb-insert)
   (fset 'nelisp--gb-insert (symbol-function 'nelisp--gb-insert-reference)))
 (unless (fboundp 'nelisp--gb-delete)
@@ -14343,10 +14364,12 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
   "Return the current regexp registers, building fresh output in one pass."
   (let ((caps nlre--last-caps)
         (buffer nlre--last-buffer))
-    (if (or reuse (null caps) (fixnump caps))
-        (if (or reuse (null caps))
-            (nlre-match-data integers reuse reseat)
-          (nelisp--packed-match-data caps integers buffer))
+    (cond
+     ((or reuse (null caps)) (nlre-match-data integers reuse reseat))
+     ((fixnump caps) (nelisp--packed-match-data caps integers buffer))
+     ((and (> (length caps) 0) (fixnump (aref caps 0)))
+      (nlre-match-data integers nil reseat))
+     (t
       (let ((n (length caps))
             (out (and integers buffer (list buffer))))
         (while (and (> n 0) (null (aref caps (1- n))))
@@ -14374,7 +14397,7 @@ properties to maintain (`nelisp-insert' with a string does those).  The bookkeep
                                          (record 'nelisp-marker nil 1))))
                             (cons first (cons last out)))
                         (cons nil (cons nil out))))))))
-        out))))
+        out)))))
 
 (defun nelisp-set-marker (marker pos &optional buf)
   "Re-point MARKER at POS, optionally moving it to BUF."
@@ -23414,10 +23437,42 @@ projection per cell and one slot vector per function for this print call."
               (setq env (cdr env)))))
         (when nelisp--prn-slot-table (puthash obj slots nelisp--prn-slot-table))
         slots)))
+(defun nelisp--prn-integer-character (n escape)
+  "Return N in `?C' syntax for `print-integers-as-characters', or nil.
+As in print.c: the named escapes, else characters of a graphic base category."
+  (and (>= n 0) (<= n #x10ffff)
+       (let ((name (cdr (assq n '((8 . "b") (9 . "t") (10 . "n") (12 . "f")
+                                  (13 . "r") (32 . "s")))))
+             (category (and (boundp 'unicode-category-table)
+                            (aref unicode-category-table n))))
+         (cond (name (concat "?\\" name))
+               ;; Not Mn Mc Me, Zs Zl Zp, Cc Cf Cs, Cn.
+               ((or (not (integerp category))
+                    (memq category '(6 7 8 23 24 25 26 27 28 30)))
+                nil)
+               ((and escape (memq n '(34 39 40 41 59 91 92 93 123 125)))
+                (concat "?\\" (char-to-string n)))
+               (t (concat "?" (char-to-string n)))))))
+(defun nelisp--prn-gensym-p (obj)
+  "Return non-nil when OBJ prints as `#:NAME' because of `print-gensym'."
+  (and print-gensym (symbolp obj)
+       (not (eq obj (intern-soft (symbol-name obj))))))
+(defun nelisp--prn-unreadable-p (obj)
+  "Return non-nil for the unreadable objects `print-unreadable-function' sees."
+  (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
+      (nelisp--lisp-primitive-p obj)
+      (and (vectorp obj) (> (length obj) 1) (eq (aref obj 0) 'buffer))
+      (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p obj))
+      (and (fboundp 'nelisp-marker-p) (nelisp-marker-p obj))
+      (and (fboundp 'nelisp-overlay-p) (nelisp-overlay-p obj))
+      (and (fboundp 'windowp) (windowp obj))
+      (and (fboundp 'processp) (processp obj))))
 (defun nelisp--prn-graph-p (obj)
-  (if (stringp obj)
-      (> (length obj) 0)
-    (and (or (consp obj) (nelisp--closure-p obj) (and (vectorp obj) (> (length obj) 0))
+  (cond
+   ((stringp obj) (> (length obj) 0))
+   ;; `print-circle' labels a repeated `#:' symbol so it reads back as one.
+   ((nelisp--prn-gensym-p obj) t)
+   (t (and (or (consp obj) (nelisp--closure-p obj) (and (vectorp obj) (> (length obj) 0))
              (recordp obj) (byte-code-function-p obj)
              (and (fboundp 'nelisp--native-sub-char-table-p)
                   (nelisp--native-sub-char-table-p obj)))
@@ -23428,7 +23483,7 @@ projection per cell and one slot vector per function for this print call."
                   (and (fboundp 'bufferp) (bufferp obj))
                   (and (fboundp 'markerp) (markerp obj))
                   (and (fboundp 'overlayp) (overlayp obj))
-                  (and (fboundp 'bool-vector-p) (bool-vector-p obj)))))))
+                  (and (fboundp 'bool-vector-p) (bool-vector-p obj))))))))
 (defun nelisp--prn-scan (obj)
   "Count shared objects, traversing function slots before the cons case."
   (let ((work (list obj)))
@@ -23569,12 +23624,25 @@ without the `charset' property, `plain' to print the string without intervals."
         (concat "#<symbol " (nelisp--prn-to-string bare escape depth)
                 " at " (number-to-string (symbol-with-pos-pos obj)) ">"))))
    ((or (null obj) (eq obj t)) (if obj "t" "nil"))
-   ((integerp obj) (number-to-string obj))
+   ((integerp obj)
+    (or (and print-integers-as-characters (nelisp--prn-integer-character obj escape))
+        (number-to-string obj)))
    ((floatp obj)   (nelisp--prn-float obj))
    ((symbolp obj)
-    (if escape
-        (nelisp--prn-symbol-escaped (symbol-name obj))
-      (symbol-name obj)))
+    (let ((name (symbol-name obj))
+          (gensym (nelisp--prn-gensym-p obj)))
+      (cond ((not gensym)
+             (if escape (nelisp--prn-symbol-escaped name) name))
+            ((= (length name) 0) "#:")
+            (t (concat "#:" (if escape (nelisp--prn-symbol-escaped name) name))))))
+   ;; print.c print_vectorlike_unreadable: a string result replaces the
+   ;; object, nil keeps the default form and anything else prints nothing.
+   ((and print-unreadable-function (nelisp--prn-unreadable-p obj))
+    (let ((text (funcall print-unreadable-function obj (and escape t))))
+      (cond ((stringp text) text)
+            (text "")
+            (t (let ((print-unreadable-function nil))
+                 (nelisp--prn-object obj escape depth))))))
    ((stringp obj)
     (let ((root (gethash obj nelisp--tp-string-properties)))
       (cond ((null root)
@@ -29630,7 +29698,11 @@ final multibyte promotion."
                              (setq ok nil)
                            (setq piece arg)))
                         ((symbolp arg) (setq piece (symbol-name arg)))
-                        ((integerp arg) (setq piece (number-to-string arg)))
+                        ;; Printing to a string reads the default value, not the
+                        ;; buffer's own; `prin1-to-string' takes care of both.
+                        ((and (integerp arg) (not print-integers-as-characters)
+                              (not (local-variable-p 'print-integers-as-characters)))
+                         (setq piece (number-to-string arg)))
                         (t (setq ok nil))))
                  ((and (= c 100) (not prec) (integerp arg))   ; %d
                   (setq piece (number-to-string arg)))
@@ -33461,7 +33533,7 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
                             (nlre-match-beginning n))
                         (and nlre--last-caps (< n (length nlre--last-caps))
                              (let ((span (aref nlre--last-caps n)))
-                               (and span (car span)))))))
+                               (if (fixnump span) (ash span -31) (car span)))))))
                    ((eq name 'match-end)
                     (lambda (n)
                       (if (fixnump nlre--last-caps)
@@ -33470,7 +33542,7 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
                             (nlre-match-end n))
                         (and nlre--last-caps (< n (length nlre--last-caps))
                              (let ((span (aref nlre--last-caps n)))
-                               (and span (cdr span)))))))
+                               (if (fixnump span) (logand span #x7fffffff) (cdr span)))))))
                    (t (symbol-function name)))))
           '(set-marker match-beginning match-end upcase downcase insert)))
 (unless (boundp 'indent-tabs-mode) (defvar indent-tabs-mode t))

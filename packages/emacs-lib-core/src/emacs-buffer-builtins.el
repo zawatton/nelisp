@@ -2636,19 +2636,19 @@ Same effects as `--commit-native-property-change' with undo disabled."
              ;; One walk over the range answers whether OPERATION changes
              ;; anything, and whether read-only or modification-hooks text
              ;; is in it (bits 1, 2 and 4 of FLAGS).
-             (hooks-p (or direct
-                          emacs-buffer-builtins--modification-hooks-seen
-                          (assq 'modification-hooks char-property-alias-alist)
-                          (plist-get default-text-properties 'modification-hooks)))
-             (flags (and root (not direct) (not (eq operation 'set))
-                         (nelisp--tp-range-probe root start end operation
-                                                 payload value hooks-p)))
+             (flags (unless direct
+                      (let ((hooks-p (or emacs-buffer-builtins--modification-hooks-seen
+                                         (assq 'modification-hooks char-property-alias-alist)
+                                         (plist-get default-text-properties
+                                                    'modification-hooks))))
+                        (and root (not (eq operation 'set))
+                             (nelisp--tp-range-probe root start end operation
+                                                     payload value hooks-p)))))
              (known (and flags (if (= 0 (logand flags 1)) 'same 'diff))))
         (if (and (eq known 'same)
                  (or check-read-only
                      (emacs-buffer-builtins--plain-property-keys-p operation payload)))
-            ;; The range already has the properties: GNU returns before any
-            ;; read-only check, hook or undo record.
+            ;; The unchanged range has no read-only check, hook or undo work.
             (progn (emacs-buffer-builtins--note-hook-key operation payload) nil)
           (let* ((quiet (or silent
                             (and (null before-change-functions)
@@ -2674,8 +2674,19 @@ Same effects as `--commit-native-property-change' with undo disabled."
              ((or direct (and quiet (not check-read-only) (eq buffer-undo-list t)))
               ;; Nothing has to inspect the old properties before the write, and
               ;; with undo disabled there is nothing to record.
-              (emacs-buffer-builtins--apply-property-change
-               operation buffer root start end payload value))
+              ;; JIT Lock often invalidates a uniformly unfontified run.
+              ;; A missing property is distinct from an explicit nil value.
+              (unless (and (eq payload 'fontified) (null value) direct root
+                           (not (or (aref root 0) (aref root 1)))
+                           (eq operation 'put)
+                           (let* ((plist (aref root 3))
+                                  (entry (if (eq (car plist) 'fontified)
+                                             plist
+                                           (cddr plist))))
+                             (and (eq (car entry) 'fontified)
+                                  (null (cadr entry)))))
+                (emacs-buffer-builtins--apply-property-change
+                 operation buffer root start end payload value)))
              ((and quiet read-only-clear (eq known 'diff) (eq buffer-undo-list t))
               (emacs-buffer-builtins--apply-property-change
                operation buffer root start end payload value))
@@ -4276,7 +4287,7 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
   "Move the match registers by CHANGE for a replaced OLD-START..OLD-END.
 The registers are written directly: a round trip through `match-data' and
 `set-match-data' costs more than a short replacement itself."
-  (let ((caps nlre--last-caps))
+  (let ((caps (nlre--caps-vector nlre--last-caps)))
     (cond
      ((vectorp caps)
       (let* ((n (length caps)) (new (make-vector n nil)) (i 0) span start end)
@@ -4385,37 +4396,50 @@ off here.  The registers are read again after the before hooks."
            intervals beg (- new-end end end (- beg))))
         nil))))
 
+(defconst emacs-buffer-builtins--replace-match-context
+  [buffer-undo-list buffer-read-only before-change-functions after-change-functions
+   combine-after-change-calls emacs-buffer-builtins--after-change-buffer
+   emacs-buffer-builtins--indirect-made match-beginning match-end
+   nelisp--match-beginning-words nelisp--match-end-words])
+
 (defun emacs-buffer-builtins--replace-match-around
     (newtext &optional fixedcase literal string subexp)
   "`replace-match' with GNU's read-only check, change hooks and match data."
-  (let* ((sub (or subexp 0))
-         (b (and (null string) (match-beginning sub)))
-         (e (and (null string) (match-end sub))))
-    (if (not (and (integerp b) (integerp e)
-                  (<= (point-min) (min b e)) (<= (max b e) (point-max))))
-        (emacs-buffer-builtins--primitive-replace-match
-         newtext fixedcase literal string subexp)
-      (let* ((lo (min b e)) (hi (max b e))
-             ;; A before hook may edit elsewhere; only then measure the whole
-             ;; buffer, else point ends HI plus the size change.
-             (size (and before-change-functions (buffer-size))))
-        (emacs-buffer-builtins--barf-if-buffer-read-only lo (if (= lo hi) nil hi))
-        ;; replace_range notifies once: before-change for the match, then
-        ;; after-change for the replacement with the match's old length.
-        (when before-change-functions
-          (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi))
-        (prog1 (let ((inhibit-modification-hooks t))
-                 (prog1 (emacs-buffer-builtins--replace-recording
-                         sub newtext fixedcase literal subexp)
-                   (setq size (if size (- (buffer-size) size) (- (point) hi)))
-                   ;; A packed register holds the whole match, END in its low bits.
-                   (let ((caps nlre--last-caps))
-                     (if (integerp caps)
-                         (unless (= size 0) (setq nlre--last-caps (+ caps size)))
-                       (emacs-buffer-builtins--update-match-data lo hi size)))))
-          (when after-change-functions
-            (emacs-buffer-builtins--run-change-hook
-             'after-change-functions lo (+ hi size) (- hi lo))))))))
+  (if (or string
+          (and fixedcase (null literal) (null subexp)
+               (nelisp--replace-match-same-capture newtext)))
+      ;; Strings need no buffer work; a replacement by the captured text is done.
+      (and string
+           (emacs-buffer-builtins--primitive-replace-match
+            newtext fixedcase literal string subexp))
+    (let* ((sub (or subexp 0))
+           (b (match-beginning sub))
+           (e (match-end sub)))
+      (if (not (and (integerp b) (integerp e)
+                    (<= (point-min) (min b e)) (<= (max b e) (point-max))))
+          (emacs-buffer-builtins--primitive-replace-match
+           newtext fixedcase literal nil subexp)
+        (let* ((lo (min b e)) (hi (max b e))
+               ;; A before hook may edit elsewhere; only then measure the whole
+               ;; buffer, else point ends HI plus the size change.
+               (size (and before-change-functions (buffer-size))))
+          (emacs-buffer-builtins--barf-if-buffer-read-only lo (if (= lo hi) nil hi))
+          ;; replace_range notifies once: before-change for the match, then
+          ;; after-change for the replacement with the match's old length.
+          (when before-change-functions
+            (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi))
+          (prog1 (let ((inhibit-modification-hooks t))
+                   (prog1 (emacs-buffer-builtins--replace-recording
+                           sub newtext fixedcase literal subexp)
+                     (setq size (if size (- (buffer-size) size) (- (point) hi)))
+                     ;; A packed register holds the whole match, END in its low bits.
+                     (let ((caps nlre--last-caps))
+                       (if (integerp caps)
+                           (unless (= size 0) (setq nlre--last-caps (+ caps size)))
+                         (emacs-buffer-builtins--update-match-data lo hi size)))))
+            (when after-change-functions
+              (emacs-buffer-builtins--run-change-hook
+               'after-change-functions lo (+ hi size) (- hi lo)))))))))
 
 ;; A named wrapper, as for `delete-region'; reloading must not wrap twice.
 ;; It is no advice any more, but keeps its name: the native row and tier

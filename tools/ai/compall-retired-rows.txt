@@ -10,3 +10,4 @@ nelisp--jq - Deleted: the native JSON reader and writer replace it.
 nelisp--jse - Deleted: the native JSON reader and writer replace it.
 nelisp--json-parse-fast - Deleted: the native JSON reader and writer replace it.
 nelisp--json-serialize-fast - Deleted: the native JSON reader and writer replace it.
+string-match-p nelisp--string-match-p-words The predicate is a C-level builtin; its Lisp body keeps its own row (nlre--string-match-p-entry).

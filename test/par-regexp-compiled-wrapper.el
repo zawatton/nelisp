@@ -10,6 +10,9 @@
               (string-match-p "does not change the match data" doc)
               t)
          (or (not (boundp 'nelisp-nc--converted))
+             (and (fboundp 'nelisp--string-match-p-words)
+                  (eq (symbol-function 'string-match-p)
+                      (symbol-function 'nelisp--string-match-p-words)))
              ;; Conversion can share the compiled record with the private
              ;; entry. Inspect the record held by the public function cell.
              (let* ((closure (nelisp-nc--closure-list

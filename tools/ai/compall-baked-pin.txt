@@ -14,7 +14,6 @@ window-list-1
 all-completions
 emacs-minibuffer-builtins--completion-result
 emacs-minibuffer-builtins--plain-list-completions
-string-match-p
 emacs-minibuffer-builtins--try-plain-list
 file-attributes
 file-directory-p
@@ -572,3 +571,15 @@ event-modifiers
 nelisp-process-buffer-user-plist
 nelisp-boot-library--map-keymap
 internal-event-symbol-parse-modifiers
+
+# Type1 round three: the live GNU editing hooks and region extension.
+font-lock-extend-jit-lock-region-after-change
+electric-indent-post-self-insert-function
+
+# Type1 round three: capture the stock newline margin helpers at startup.
+emacs-edit--capture-newline-margin-functions
+emacs-cc-print-1--prin1-to-string
+emacs-cc-print-1--local-print-variables
+emacs-cc-print-1--prin1-to-string-default
+emacs-cc-print-1--prin1-to-string-current
+emacs-cc-print-1--escape-byte8

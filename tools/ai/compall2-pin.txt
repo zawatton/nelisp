@@ -132,7 +132,11 @@ count-lines
 nelisp--copy-char-table
 nelisp--char-table-extra-count
 nlre--string-match-entry
+nlre--entry-compile
 nlre--string-match-p-entry
+nlre--looking-at-p-entry
+nlre--entry-context-read
+nlre--entry-context-refresh
 nlre-string-match
 nlre--nat-sm
 nlre--nat-sm-assertions
@@ -357,6 +361,7 @@ nelisp--display-table-empty-p
 nelisp-buffer--shift-markers-on-delete
 nelisp-buffer--deletion-marker-adjustments
 nelisp--cc03-scan-sexp
+nelisp--cc03-search-args
 nelisp--cc03-scan-lists-forward
 nelisp--cc03-scan-lists-backward
 nelisp--syntax-class
@@ -442,3 +447,9 @@ nelisp--w302-json-parse-reference
 nelisp--w302-json-value
 nelisp--w302-json-build-container
 nelisp--w302-json-encode
+nlre--caps-vector
+
+# Printer state: gensym prefix and unreadable-function dispatch.
+nelisp--prn-gensym-p
+nelisp--prn-unreadable-p
+nelisp--prn-integer-character

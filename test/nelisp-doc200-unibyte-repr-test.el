@@ -101,6 +101,7 @@ replace only their external data addresses with two zeroed scratch records
 inside BASE's mapped page."
   (cond
    ((equal form '(data-addr nl_aref_cache_table)) (+ base 600))
+   ((equal form '(data-addr nl_str_checkpoint_table)) (+ base 1024))
    ((equal form '(data-addr nl_thread_parallel_ctx)) (+ base 800))
    ((consp form)
     (cons
@@ -154,6 +155,10 @@ inside BASE's mapped page."
          (val97 (+ base 480))
          (out (+ base 512))
          (signal-code (+ base 544))
+         (other-slot6 (+ base 1536))
+         (other-box6 (+ base 1568))
+         (other-data (+ base 1600))
+         (long-data (+ base 1664))
          (bf-layout-forms
           (mapcar #'nelisp-doc200-unibyte-repr-test--bf-defun
                   '(bf_str_ptr bf_str_len)))
@@ -162,12 +167,12 @@ inside BASE's mapped page."
                     (nelisp-doc200-unibyte-repr-test--localize-cache-addresses
                      (nelisp-doc200-unibyte-repr-test--m5-defun name)
                      base))
-                  '(nl_u8_clen_at nl_str_charlen nl_u8_cidx_byte
-                    nl_u8_back_one nl_u8_walk_back
-                    nl_u8_cidx_byte_bounded
+                  '(nl_u8_clen_at nl_str_charlen nl_str_charlen_c nl_u8_walk_back
+                    nl_u8_cidx_byte_bounded_incl
                     nl_aref_cache_slot nl_aref_cache_lookup
                     nl_aref_cache_store nl_aref_cache_invalidate nl_str_aref_commit
-                    nl_str_aref_byte_off)))
+                    nl_str_checkpoint_slot nl_str_checkpoint_invalidate
+                    nl_str_cached_byte_off nl_str_aref_byte_off)))
          (bf-aset-forms
           (mapcar #'nelisp-doc200-unibyte-repr-test--bf-defun
                   '(bf_aset_string_write_status bf_aset_string_write
@@ -178,6 +183,9 @@ inside BASE's mapped page."
       ;; writes can be asserted without needing the interpreter's catch
       ;; machinery.  The production helpers themselves are used unchanged.
       (defun wf_dirty () 1)
+      (defun wf_dirty_escape () 1)
+      (defun wf_vl_code_string_p (_arr) 0)
+      (defun wf_vl_trip () 0)
       (defun wf_copy32 (dst src)
         (seq
          (ptr-write-u64 dst 0 (ptr-read-u64 src 0))
@@ -202,19 +210,13 @@ inside BASE's mapped page."
       ,(nelisp-doc200-unibyte-repr-test--defun
         'nl_str_target nelisp-standalone--arena-source)
       ,@bf-layout-forms
+      (defun nl_bi_strptr (src) (bf_str_ptr src))
       (defun m5_strlen (src) (bf_str_len src))
       (defun m5_byte_at (src i) (ptr-read-u8 (bf_str_ptr src) i))
-      ;; 6d736545c2: long jumps of 256 characters or more use stride
-      ;; checkpoints; these strings are tiny, so reaching it exits 9.
-      (defun nl_str_aref_checkpoint (sx bufptr nb target)
-        (syscall-direct 60 9 0 0 0 0 0))
-      ;; Bookkeeping around a mutation; none of it applies to these strings
-      ;; (no views, checkpoint rows, escape counter or code strings).
-      (defun wf_dirty_escape () 1)
-      (defun nl_str_checkpoint_invalidate (bufptr) 0)
+      ;; These strings are shorter than the checkpoint interval.
+      (defun nl_str_checkpoint_offset (src _data nb target)
+        (nl_u8_cidx_byte_bounded_incl src 0 nb 0 target))
       (defun nl_str_view_header (p) 0)
-      (defun wf_vl_code_string_p (sp) 0)
-      (defun wf_vl_trip () 0)
       ,@m5-forms
       ,@bf-aset-forms
       (defun doc200_write_int (slot value)
@@ -326,10 +328,29 @@ inside BASE's mapped page."
           (if (= (ptr-read-u64 ,box6 16) 4) nil (setq bad (+ bad 1)))
           (if (= (ptr-read-u8 ,buf6 0) 99) nil (setq bad (+ bad 1)))
           bad))
+      (defun doc200_boxed_string_cursor_probe ()
+        ;; Two mutable views can have identical byte lengths and distinct
+        ;; character counts. Only their box payloads identify the bytes.
+        (let* ((i 0))
+          (seq
+           (ptr-write-u64 ,box6 8 ,long-data)
+           (ptr-write-u64 ,box6 16 64)
+           (ptr-write-u64 ,other-slot6 0 6)
+           (ptr-write-u64 ,other-slot6 8 ,other-box6)
+           (ptr-write-u64 ,other-box6 8 ,other-data)
+           (ptr-write-u64 ,other-box6 16 64)
+           (while (< i 64)
+             (seq
+              (ptr-write-u8 ,long-data i 97)
+              (ptr-write-u8 ,other-data i (if (= (logand i 1) 0) 195 169))
+              (setq i (+ i 1))))
+           (+ (if (= (nl_str_aref_byte_off ,slot6 64 63) 63) 0 1)
+              (if (= (nl_str_aref_byte_off ,other-slot6 64 31) 62) 0 1)
+              (if (= (nl_str_aref_byte_off ,other-slot6 64 32) -1) 0 1)))))
       (defun doc200_aset_probe ()
         (seq (doc200_aset_setup)
              (if (= (doc200_aset_allowed_probe) 0)
-                 (doc200_aset_rejected_probe)
+                 (+ (doc200_aset_rejected_probe) (doc200_boxed_string_cursor_probe))
                1)))
       (exit (doc200_aset_probe)))))
 

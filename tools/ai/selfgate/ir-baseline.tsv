@@ -512,3 +512,56 @@ js1-num	3	3616997	checked
 js1-lsp	2	16273348	checked
 ji1-num	3	3820226	checked
 ji1-lsp	2	16144879	checked
+rxscan-backward-hyphen	3	354050289	verify
+rxscan-negated-line	64	2112724	verify
+rxscan-string-suffix	64	302169	verify
+
+# fill1, measured on the untouched r181 base. The fill-region row measures 200 lines per call.
+fill-region-el	3	798764150	verify
+rx-sentence-end	100	87366	verify
+rx-ja-class	100	17776	verify
+str-mb-aref-walk	2000	4777	verify
+fill-paragraph-ja	8	22404173	verify
+forward-sentence	100	378100	verify
+# Round three direct editing controls on accepted 57680ac18, Callgrind.
+type1-direct-delete-elisp	200	621869	verify
+type1-direct-newline-elisp	200	1154615	verify
+type1-direct-newline-fundamental	200	357278	verify
+type1-direct-kill-yank-fundamental	200	787059	verify
+# 2026-12-25: rx-ja-class, forward-sentence, fmt2-plain and fmt2-byte re-measured on the r183 build with
+# hardware counters (medians of 5); the old values came from the cloud host or an older release.
+prin1-lsp	100	2136834	verify
+princ-buffer	2000	108158	verify
+
+# evaltop1 lexical top-level loops.
+evaltop-empty	10000	11586	verify
+evaltop-push	10000	35906	verify
+evaltop-while	10000	3291	verify
+evaltop-string	10000	13501	verify
+evaltop-hash	10000	16222	verify
+evaltop-word	10000	32610	verify
+evaltop-load-empty	10000	11645	verify
+evaltop-load-push	10000	36071	verify
+evaltop-load-while	10000	3279	verify
+evaltop-load-string	10000	13577	verify
+evaltop-load-hash	10000	16313	verify
+evaltop-load-word	10000	33998	verify
+
+# rxentry1, measured on be460b2fa with Callgrind 3.24.0.
+rxcall-forward-matched	20000	14717	verify
+rxcall-backward-matched	20000	31313	verify
+rxcall-string-p-miss	20000	7147	verify
+rxcall-looking-at-p	20000	3731	verify
+rxcall-forward-symbol	20000	30756	verify
+rxcall-forward-word	20000	36398	verify
+rxcall-forward-kana	20000	16108	verify
+rxcall-forward-japanese-word	20000	43049	verify
+rxcall-forward-emoji-ascii	20000	15194	verify
+rxcall-forward-emoji-word	20000	37843	verify
+rxcall-replace	20000	157367	verify
+# replm1 rows measured on origin/lane/speed-base-r181 with Callgrind.
+replm-literal	2012	585835	verify
+replm-regexp	2000	229237	verify
+replm-case	2012	662498	verify
+bufmodp	20000	19201	verify
+flush-lines-el	190	1073068	verify
