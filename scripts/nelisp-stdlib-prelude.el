@@ -22166,7 +22166,7 @@ No-ops on substrates without `nelisp--syscall-path-int' (the historic stub)."
                                198 72 3 199 72 34 178 1 130 15 0 41 130 59 0 197 2 2 34 131 59 0 2 2
                                198 72 3 199 72 34 178 1 130 39 0 200 2 33 135)
                           (vector 'nelisp--sort-begin nil 'vectorp 'make-closure
-                                  (make-byte-code 0 (unibyte-string 192 193 33 135)
+                                  (make-byte-code 0 (unibyte-string 193 192 33 135)
                                                   (vector 'V0 'nelisp--sort-cleanup) 2)
                                   'nelisp--sort-step 0 1 'nelisp--sort-end)
                           8)))

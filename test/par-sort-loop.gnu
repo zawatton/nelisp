@@ -346,16 +346,7 @@
 (5000 9000 9000 "c63150c8e494e501e803acf650c51a33" "2d8b6a8b7b4a3ab74112b9e6e0d64442")
 (5000 9000 9000 "c3d06af6d9bed0251bee29edbbf956f8" "907dc1cb36d742136110b3f7b59b575e")
 (5000 9000 9000 "c63150c8e494e501e803acf650c51a33" "e1772f15f9ad2cf924d057412bdae3c4")
-(5000 30000 30000 "62230b5b834ec449877037a6da9f8fa9" "1c
-test/par-sort-loop.el: Warning: Unused lexical argument ‘a’
-test/par-sort-loop.el: Warning: Unused lexical argument ‘b’
-
-test/par-sort-loop.el: Warning: Unused lexical argument ‘a’
-test/par-sort-loop.el: Warning: Unused lexical argument ‘b’
-
-test/par-sort-loop.el: Warning: Unused lexical argument ‘a’
-test/par-sort-loop.el: Warning: Unused lexical argument ‘b’
-522fc3f05019251e539de26341dc66")
+(5000 30000 30000 "62230b5b834ec449877037a6da9f8fa9" "1c522fc3f05019251e539de26341dc66")
 (5000 30000 30000 "52fbb6168c10b75687b5b6b6253960f0" "e3431018fef21ef6d40d134eb3c8f1d9")
 (5000 30000 30000 "62230b5b834ec449877037a6da9f8fa9" "0a91567cea279850e8a4ffffc8d39e43")
 (5000 30000 30000 "52fbb6168c10b75687b5b6b6253960f0" "079e32c8b9e1850061e361bf3d2e3a0e")
