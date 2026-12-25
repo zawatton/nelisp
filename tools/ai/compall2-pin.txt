@@ -458,3 +458,7 @@ nelisp-buffer-local-p
 nelisp-buffer-local--redirect
 nelisp-buffer-local-kill
 buffer-local-value
+nelisp--cc03-scan-fast
+nelisp--cc03-scan-window
+nelisp--cc03-scan-runs
+nelisp--cc03-codes

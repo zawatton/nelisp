@@ -464,6 +464,7 @@ nlre--syntax-step-backward
 nelisp--syntax-ready-before
 nelisp--syntax-skip-forward
 nelisp--gb-find-nonascii-reference
+emacs-syntax-table--parse-native
 nelisp--syntax-propertize-at
 # r178e: the short edit path and its helpers
 emacs-buffer-builtins--short-insert
