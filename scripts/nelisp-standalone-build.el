@@ -238,6 +238,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-cc-string-compare)
 (require 'nelisp-cc-fxir-native)
 (require 'nelisp-cc-sort)
+(require 'nelisp-cc-sort-step)
 (require 'nelisp-cc-number-order)
 (require 'nelisp-cc-jit-secure-hash-ext)
 (require 'nelisp-cc-variable-alias-public)
@@ -31594,6 +31595,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                   (if (/= (wf_vl_ht_hdr table) 0) 0 (= (bf_hash_table_p_raw table) 0)))))
             1
           (seq (ptr-write-u64 (- base 8) 0 (nl_mh_next table (sar iw 2) cell)) 0))))
+    ;; (nelisp--sort-step STATE RESULT) from the VM; token 165.
+    (defun wf_vl_ss (base)
+      (let ((s (ptr-read-u64 base 0)))
+        (if (= (nl_ss_state_p s) 0) 1
+          (seq (ptr-write-u64 (- base 8) 0 (nl_ss_step s (ptr-read-u64 base 8))) 0))))
     (defun wf_vl_ht (env base argc id)
       ;; The mode bits `wf_bytecode_call_leaf' tests for these three read-only ids, and bit 2 as
       ;; `wf_vl_call20'.  Bit 20 (watched variables) does not matter: none of them assigns a variable.
@@ -31603,7 +31609,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (let* ((rc (if (= id 118) (wf_vl_ht_get base argc)
                          (if (= id 119) (wf_vl_ht_put base)
                            (if (= id 164) (wf_vl_mh base)
-                             (if (= (nl_ht_rem_leaf base (- base 8)) 0) 0 1))))))
+                             (if (= id 165) (wf_vl_ss base)
+                               (if (= (nl_ht_rem_leaf base (- base 8)) 0) 0 1)))))))
               (seq
                (if (= rc 0)
                    (seq (ptr-write-u64 base 0 3)
@@ -31640,18 +31647,32 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (let* ((vec (if (= (logand sym 7) 6) (ptr-read-u64 sym 18) 0)))
              (if (/= (nl_la_vector_p vec) 1) 0
                (wf_vl_loop_at vec f 0 (nl_vector_length vec))))))))
-    ;; The loop for a call of FW whose second argument is A2: the `maphash' loop
-    ;; (slot 5) takes a hash table, the others a cons.
-    (defun wf_vl_loopfn2 (fw a2)
+    (defun wf_vl_bc_p (w)
+      (if (= (logand w 7) 6) (if (>= w 4096) (= (logand (ptr-read-u64 w -6) 63) 17) 0) 0))
+    ;; The loop for a call of FW with the arguments A1 and A2, or 0.  Slot 7 is
+    ;; the `sort' loop (a proper list or a vector, byte-code predicate), slot 5
+    ;; the `maphash' loop (byte code, hash table); `mapc' and `mapcar' take
+    ;; byte code and a cons.
+    (defun wf_vl_loopfn2 (fw a1 a2)
       (let ((fn (wf_vl_loopfn fw)))
         (if (= fn 0) 0
           (let* ((sym (ptr-read-u64 (+ (data-addr nl_vmproto_mode) 5888) 0))
                  (vec (ptr-read-u64 sym 18))
-                 (mh (if (> (nl_vector_length vec) 5) (= fn (nl_vector_slot_word vec 5)) 0)))
-            (if (= (logand a2 7) 2)
-                (if (= mh 1) 0 fn)
-              (if (= mh 0) 0
-                (if (= (wf_vl_ht_hdr a2) 0) 0 fn)))))))
+                 (n (nl_vector_length vec)))
+            (if (if (> n 7) (= fn (nl_vector_slot_word vec 7)) 0)
+                (if (= (wf_vl_bc_p a2) 0) 0
+                  (if (= (logand a1 7) 2)
+                      (if (< (m5_sort_direct_size a1) 0) 0 fn)
+                    (if (if (= (logand a1 7) 6)
+                            (if (>= a1 4096) (= (logand (ptr-read-u8 (- a1 6) 0) 63) 8) 0)
+                          0)
+                        fn 0)))
+              (if (= (wf_vl_bc_p a1) 0) 0
+                (let ((mh (if (> n 5) (= fn (nl_vector_slot_word vec 5)) 0)))
+                  (if (= (logand a2 7) 2)
+                      (if (= mh 1) 0 fn)
+                    (if (= mh 0) 0
+                      (if (= (wf_vl_ht_hdr a2) 0) 0 fn))))))))))
     (defun wf_vl_frame_fn (foot verify)
       (let* ((f0 (ptr-read-u64 foot 0)) (f8 (ptr-read-u64 foot 8)))
         (if (if (/= (logand f0 3) 1) 1 (/= (logand f8 3) 1)) 0
@@ -49868,6 +49889,10 @@ into that constant unconditionally is what broke every aarch64 build."
      (nl_bit_fixnum_w 225 (wf_arg_word args 0) 0))
     ;; --- Wave-2 (C) string<: byte-lexicographic less-than ---
     ((:lit "sort") :word . (m5_sort_w args env))
+    ((:lit "nelisp--sort-begin") :word . (nl_ss_begin_w args env))
+    ((:lit "nelisp--sort-step") :word . (nl_ss_step_w args env))
+    ((:lit "nelisp--sort-end") :word . (nl_ss_end_w args env))
+    ((:lit "nelisp--sort-cleanup") :word . (nl_ss_cleanup_w args env))
     ((:lit "string<") :word . (if (= (bf_strsym_raw (wf_arg_ptr args 0)) 0)
                             (nl_abi_fail (bf_wrong_type_stringp (wf_arg_ptr args 0)) 0)
                           (if (= (bf_strsym_raw (wf_arg_ptr args 1)) 0)
@@ -51163,7 +51188,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       exit float-time nelisp--exit-process)
     ((0 . 3)
       nelisp--intern-table-symbols nelisp--match-data-words match-data)
-    ((1 . 1) nelisp--nconc-tail nelisp--looking-at-p-words looking-at-p)
+    ((1 . 1) nelisp--sort-begin nelisp--sort-end nelisp--sort-cleanup nelisp--nconc-tail nelisp--looking-at-p-words looking-at-p)
     ((1 . 2)
       nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control)
     ((1 . 4) nelisp--re-search-forward-words re-search-forward
@@ -51237,7 +51262,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . many)
       / < <= = > >= apply error format funcall make-closure max min nelisp--native-format nelisp-process-call-process
       nelisp-process-start nelisp-process-start-process nl-ffi-call record sort)
-    ((2 . 2)
+    ((2 . 2) nelisp--sort-step
       nelisp--gb-delete-interval
       nelisp--hash-set-index nelisp--hash-make nelisp--make-lisp-primitive
       nelisp--region-u8-ref nelisp--region-i64-ref
@@ -58669,7 +58694,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--env-globals-op"
     ;; M4 hash tables
     "make-hash-table" "puthash" "gethash" "remhash" "hash-table-count" "maphash"
-    "nelisp--maphash-step"
+    "nelisp--maphash-step" "nelisp--sort-begin" "nelisp--sort-step" "nelisp--sort-end" "nelisp--sort-cleanup"
     "nelisp--hash-table-make-raw" "hash-table-p" "nelisp--hash-table-p" "nelisp--hash-meta" "nelisp--hash-index" "nelisp--hash-set-index" "nelisp--hash-make" "nelisp--closure-p" "nelisp--closure-cons" "nelisp--closure-make" "nelisp--make-lisp-primitive" "nelisp--lisp-primitive-p" "nelisp--lisp-primitive-name" "nelisp--cell-value" "nelisp--assoc-raw"
     "nelisp--make-native-sub-char-table" "nelisp--native-sub-char-table-p" "nelisp--native-sub-char-table-slot"
     "nelisp--byte-code-wrap-test"
@@ -77618,7 +77643,7 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     (unless nelisp-standalone--callpath-disabled '(("symbol-name" 87)))
     '(("car" 1) ("nth" 10) ("length" -16) ("aset" -15) ("logand" 27)
       ("remhash" 103) ("hash-table-count" 104)
-      ("nelisp--maphash-step" 147)
+      ("nelisp--maphash-step" 147) ("nelisp--sort-step" 148)
     ("ash" 221) ("logior" 222) ("logxor" 223) ("lognot" 224)
     ("nelisp--logcount-fixnum" 225)
     ("1+" 105) ("1-" 106) ("+" 107) ("-" 108)
@@ -84680,7 +84705,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
       (append
        nelisp-standalone--applyfn-m5-helpers
        (cdr nelisp-cc-string-compare--source)
-       (cdr nelisp-cc-sort--source)))
+       (cdr nelisp-cc-sort--source)
+       (nelisp-cc-sort-step--source)))
 ;; Retain the old record-sharing body above as a reference only. The live
 ;; entry and globals dispatcher exchange tagged WORDs, never reverse adapters.
 (setq nelisp-standalone--sf-defvaralias

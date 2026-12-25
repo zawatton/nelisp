@@ -22142,11 +22142,34 @@ No-ops on substrates without `nelisp--syscall-path-int' (the historic stub)."
           ;;   (let ((c (cons nil nil)) (i 0))
           ;;     (while (setq i (nelisp--maphash-step h i c)) (funcall f (car c) (cdr c)))
           ;;     nil))
-          (symbol-function 'maphash)
+          ;; Not entered (nil matches no builtin): 640 instructions per entry
+          ;; against 438 for the native walk with a trivial function (770
+          ;; against 889 with a small body).
+          nil
           (make-byte-code 514 (unibyte-string
                                192 67 193 194 3 2 4 35 137 178 2 131 24 0 3 2 64 3 65 34 136 130 3 0
                                192 135)
-                          (vector nil 0 'nelisp--maphash-step) 8)))
+                          (vector nil 0 'nelisp--maphash-step) 8)
+          ;; The predicate calls of GNU's timsort; `nelisp--sort-step' does the
+          ;; rest (lisp/nelisp-cc-sort-step.el).
+          ;; (lambda (seq pred)
+          ;;   (let ((st (nelisp--sort-begin seq)) (r nil))
+          ;;     (if (vectorp seq)
+          ;;         (unwind-protect
+          ;;             (while (nelisp--sort-step st r) (setq r (funcall pred (aref st 0) (aref st 1))))
+          ;;           (nelisp--sort-cleanup st))
+          ;;       (while (nelisp--sort-step st r) (setq r (funcall pred (aref st 0) (aref st 1)))))
+          ;;     (nelisp--sort-end st)))
+          (symbol-function 'sort)
+          (make-byte-code 514 (unibyte-string
+                               192 2 33 193 194 4 33 131 39 0 195 196 3 34 142 197 2 2 34 131 35 0 2 2
+                               198 72 3 199 72 34 178 1 130 15 0 41 130 59 0 197 2 2 34 131 59 0 2 2
+                               198 72 3 199 72 34 178 1 130 39 0 200 2 33 135)
+                          (vector 'nelisp--sort-begin nil 'vectorp 'make-closure
+                                  (make-byte-code 0 (unibyte-string 192 193 33 135)
+                                                  (vector 'V0 'nelisp--sort-cleanup) 2)
+                                  'nelisp--sort-step 0 1 'nelisp--sort-end)
+                          8)))
 
 (defun nelisp--sort-string-lessp (a b)
   "Compare sort keys through the current native string comparator adapter."
