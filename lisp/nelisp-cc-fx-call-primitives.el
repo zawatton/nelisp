@@ -1347,14 +1347,14 @@
             (let* ((ih (nl_ec_val env gate 8 out)))
               (if (= ih 0) 0
                 (if (/= ih 3) 1
-                  (if (= (nl_ec_nil env gate 9 out) 1)
-                      (if (= (nl_ec_nil env gate 10 out) 1)
-                          (if (= (nl_ec_nil env gate 5 out) 1)
-                              (if (= (nl_ec_nil env gate 6 out) 1)
-                                  ;; `first-change-hook' matters on an unmodified buffer only
-                                  (if (= (nl_ec_nil env gate 11 out) 1) 1
-                                    (nl_ec_modified env gate out b (- b 6)))
-                                0)
+                  ;; HOOKED 2: the caller runs the two change hooks itself.
+                  (if (if (= hooked 2) 1
+                        (if (= (nl_ec_nil env gate 9 out) 1) (= (nl_ec_nil env gate 10 out) 1) 0))
+                      (if (= (nl_ec_nil env gate 5 out) 1)
+                          (if (= (nl_ec_nil env gate 6 out) 1)
+                              ;; `first-change-hook' matters on an unmodified buffer only
+                              (if (= (nl_ec_nil env gate 11 out) 1) 1
+                                (nl_ec_modified env gate out b (- b 6)))
                             0)
                         0)
                     0)))))
@@ -1531,7 +1531,8 @@
                   (if (= (nl_ec_quiet env gate hooked out b) 0) 3
                     (nl_ec_run env gate out b from to str)))))))))
     ;; (nelisp--self-insert-usual N CHAR BUFFER GATE): the usual case of cmds.c
-    ;; self-insert-command up to, not including, `post-self-insert-hook': t, or
+    ;; self-insert-command, change hooks included, up to, not including,
+    ;; `post-self-insert-hook': t, or
     ;; nil with no effect at all.  GATE is `emacs-edit--self-insert-gate'.
     ;; A symbol whose value may be stored in place (plain, untrapped).
     (defun nl_si_plain (env sym)
@@ -1660,23 +1661,31 @@
                   3
                 (if (if (= (nl_ec_nil env sg 2 out) 1)
                         (if (= (nl_si_quiet_char env sg out c) 1)
-                            (= (nl_ec_quiet env gate 0 out b) 1) 0)
+                            (= (nl_ec_quiet env gate 2 out b) 1) 0)
                       0)
-                    (nl_si_run env sg gate out b chr c)
+                    (nl_si_run env sg gate out b chr c (wf_arg_word args 2))
                   3)))))))
-    ;; The remaining gates, then the effects in GNU's order.
-    (defun nl_si_run (env sg gate out b chr c)
+    ;; The remaining gates, then the effects in GNU's order.  With change hooks
+    ;; (`inhibit-modification-hooks' nil) the root frame is taken before the
+    ;; first effect: from there on nothing declines.
+    (defun nl_si_run (env sg gate out b chr c buffer)
       (let* ((pt (nl_si_point env gate out b))
              (plan (if (= pt 0) 0 (nl_si_amalgamate env sg gate out b)))
-             (dirty (if (= plan 0) 0 (nl_si_dirty env sg out b))))
+             (dirty (if (= plan 0) 0 (nl_si_dirty env sg out b)))
+             (hooked (if (= dirty 0) 0 (nl_si_hooks_p env gate out)))
+             (mark (if (= hooked 1) (nl_root_mark env) 0))
+             (roots (if (= hooked 1)
+                        (if (< (nl_vector_length sg) 17) 0 (nl_root_frame env 2))
+                      0)))
         (if (if (= dirty 0) 1
-              (if (= (nl_si_plain env (nl_vector_slot_word sg 10)) 0) 1
-                (if (if (= plan 3) (= (nl_si_plain env (nl_vector_slot_word sg 9)) 0) 0) 1
-                  (if (= chr 3) 0 (= (nl_si_plain env (nl_vector_slot_word sg 1)) 0)))))
-            3
-          (let* ((str (nl_si_string c))
+              (if (if (= hooked 1) (= roots 0) 0) 1
+                (if (= (nl_si_plain env (nl_vector_slot_word sg 10)) 0) 1
+                  (if (if (= plan 3) (= (nl_si_plain env (nl_vector_slot_word sg 9)) 0) 0) 1
+                    (if (= chr 3) 0 (= (nl_si_plain env (nl_vector_slot_word sg 1)) 0))))))
+            (seq (if (= roots 0) 0 (nl_root_release env mark)) 3)
+          (let* ((str (if (= hooked 1) 0 (nl_si_string c)))
                  (from (+ (shl pt 2) 1)))
-            (if (= str 0) 3
+            (if (if (= hooked 0) (= str 0) 0) 3
               (seq
                (if (= chr 3) 0
                  (extern-call nl_sym_set_plain_w env (nl_vector_slot_word sg 1) chr))
@@ -1689,17 +1698,71 @@
                    (extern-call wf_bytecode_w_local_set env (nl_vector_slot_word gate 12)
                                 (nl_cons_cdr_word (nl_ec_val env gate 12 out)))
                  0)
-               (if (/= (nl_ec_run env gate out b from from str) 7) 3
-                 (seq
-                  (if (= dirty 1) 0
-                    (let* ((d (nl_si_dirty env sg out b))
-                           (end (+ from 4)))
-                      (if (< d 2) 0
-                        (seq
-                         (wf_dirty_escape)
-                         (if (< from (nl_cons_car_word d)) (ptr-write-u64 (- d 2) 0 from) 0)
-                         (if (> end (nl_cons_cdr_word d)) (ptr-write-u64 (- d 2) 8 end) 0)))))
-                  7))))))))
+               (if (= hooked 1)
+                   (seq
+                    (ptr-write-u64 roots 0 sg)
+                    (ptr-write-u64 roots 8 buffer)
+                    (let* ((r (nl_si_hooked env out roots c from dirty)))
+                      (seq (nl_root_release env mark) r)))
+                 (if (/= (nl_ec_run env gate out b from from str) 7) 3
+                   (seq (nl_si_mark env sg out b from dirty) 7)))))))))
+    ;; 1 when a change hook has to run around the insertion.
+    (defun nl_si_hooks_p (env gate out)
+      (if (= (nl_ec_nil env gate 8 out) 0) 0
+        (if (= (nl_ec_nil env gate 9 out) 0) 1
+          (= (nl_ec_nil env gate 10 out) 0))))
+    ;; Widen the dirty interval by the character at FROM.
+    (defun nl_si_mark (env sg out b from dirty)
+      (if (= dirty 1) 0
+        (let* ((d (nl_si_dirty env sg out b))
+               (end (+ from 4)))
+          (if (< d 2) 0
+            (seq
+             (wf_dirty_escape)
+             (if (< from (nl_cons_car_word d)) (ptr-write-u64 (- d 2) 0 from) 0)
+             (if (> end (nl_cons_cdr_word d)) (ptr-write-u64 (- d 2) 8 end) 0))))))
+    ;; insdel.c signal_before_change, the insertion, signal_after_change.  ROOTS
+    ;; holds the gate 0 and the buffer 8.  The hooks run in the Lisp walkers,
+    ;; which bind `inhibit-modification-hooks' and empty a hook that does not
+    ;; return.  Point, the buffer and its state are read again afterwards; when
+    ;; the native insertion no longer applies, Lisp inserts (gate slot 16).
+    ;; 7, or 0 for a signal.
+    (defun nl_si_hooked (env out roots c from dirty)
+      (let* ((sg (ptr-read-u64 roots 0))
+             (rc (if (= (nl_ec_nil env (nl_vector_slot_word sg 0) 9 out) 1) 7
+                   (nl_apply_function_w
+                    (nl_vector_slot_word sg 14)
+                    (wf_bytecode_w_cons2 from (wf_bytecode_w_cons2 from 3)) env 0))))
+        (if (= rc 0) 0
+          (let* ((sg (ptr-read-u64 roots 0))
+                 (gate (nl_vector_slot_word sg 0))
+                 (buffer (ptr-read-u64 roots 8))
+                 (b (if (= (nl_buf_current env) buffer) (nl_gb_record buffer) 0))
+                 (pt (if (= b 0) 0
+                       (if (= (nl_gb_ok (- b 6)) 0) 0
+                         (if (if (< c 128) 0 (= (ptr-read-u64 (- b 6) 32) 3)) 0
+                           (if (= (nl_ec_quiet env gate 2 out b) 0) 0
+                             (nl_si_point env gate out b))))))
+                 (str (if (= pt 0) 0 (nl_si_string c)))
+                 (at (+ (shl pt 2) 1)))
+            (if (if (= str 0) 0 (= (nl_ec_run env gate out b at at str) 7))
+                (nl_si_hooked_after env out roots at dirty)
+              (if (= (nl_apply_function_w (nl_vector_slot_word (ptr-read-u64 roots 0) 16)
+                                          (wf_bytecode_w_cons2 (+ (shl c 2) 1) 3) env 0)
+                     0)
+                  0 7))))))
+    (defun nl_si_hooked_after (env out roots at dirty)
+      (let* ((sg (ptr-read-u64 roots 0))
+             (rc (if (= (nl_ec_nil env (nl_vector_slot_word sg 0) 10 out) 1) 7
+                   (nl_apply_function_w
+                    (nl_vector_slot_word sg 15)
+                    (wf_bytecode_w_cons2
+                     at (wf_bytecode_w_cons2 (+ at 4) (wf_bytecode_w_cons2 1 3)))
+                    env 0))))
+        (if (= rc 0) 0
+          (let* ((b (nl_gb_record (ptr-read-u64 roots 8))))
+            (seq (if (= b 0) 0 (nl_si_mark env (ptr-read-u64 roots 0) out b at dirty))
+                 7)))))
     ;; Overlays, intervals, narrowing and positions; then the undo list.
     (defun nl_ec_run (env gate out b from to str)
       (let* ((r (- b 6))

@@ -293,7 +293,26 @@ The result contains `:status', `:message', and `:edit'."
           'auto-fill-function 'auto-fill-chars 'font-lock-mode
           'emacs-font-lock--state :dirty 'undo-auto--last-boundary-cause
           'undo-auto--this-command-amalgamating 'this-command 'last-command
-          'amalgamating-undo-limit))
+          'amalgamating-undo-limit
+          'emacs-buffer-builtins--run-before-change
+          'emacs-buffer-builtins--run-after-change
+          'emacs-edit--self-insert-hooked))
+
+(defun emacs-edit--self-insert-hooked (c)
+  "Insert C where `nelisp--self-insert-usual' cannot any more.
+It has run `before-change-functions', which left a state its insertion
+does not handle; the rest of the change is done here."
+  (let ((beg (point)))
+    (let ((inhibit-modification-hooks t))
+      (insert-char c 1 t)
+      (when (fboundp 'emacs-undo-record-insert)
+        (emacs-undo-record-insert beg (point))))
+    (emacs-buffer-builtins--run-after-change beg (point) 0)
+    (when (and (or (bound-and-true-p font-lock-mode)
+                   (and (boundp 'emacs-font-lock--state)
+                        (gethash (current-buffer) emacs-font-lock--state)))
+               (fboundp 'emacs-font-lock-mark-dirty-region))
+      (emacs-font-lock-mark-dirty-region beg (point)))))
 
 (defun emacs-edit--self-insert-command (n char)
   "Insert CHAR N times in the current buffer, running insertion hooks."
