@@ -5081,7 +5081,7 @@
     (defun nl_rx_compile_arena (need)
       (if (>= (ptr-read-u64 (data-addr nl_smd_cache) 688) need)
           (ptr-read-u64 (data-addr nl_smd_cache) 680)
-        (let* ((size (if (< need 4194304) 4194304 need))
+        (let* ((size (if (< need 8388608) 8388608 need))
                (new (nl_os_alloc_chunk size)))
           (if (= new 0) 0
             (seq (ptr-write-u64 (data-addr nl_smd_cache) 680 new)
