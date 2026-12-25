@@ -1955,11 +1955,16 @@ The elements before the error are removed first, as there."
          (i 0)
          (parts nil)
          (tail seq)
-         (joined (if (and (eq fn 'identity) (consp seq))
-                     (nelisp--join-strings seq sep)
+         ;; GNU joins a list or vector without calling FN when it is the
+         ;; symbol `identity', whatever its definition.
+         (plain (and (eq fn 'identity) (or (consp seq) (vectorp seq))))
+         (joined (if plain
+                     (nelisp--join-strings (if (consp seq) seq (append seq nil)) sep)
                    t)))
    (if (not (eq joined t))
        joined
+    (if plain
+        (progn (setq parts (nreverse (append seq nil))) (setq i n))
     (if (listp seq)
         (while (and (< i n) (consp tail))
           (setq parts (cons (funcall fn (car tail)) parts))
@@ -1967,7 +1972,7 @@ The elements before the error are removed first, as there."
           (setq i (1+ i)))
       (while (< i n)
         (setq parts (cons (funcall fn (aref seq i)) parts))
-        (setq i (1+ i))))
+        (setq i (1+ i)))))
     (when (< i n) (signal 'wrong-type-argument (list 'sequencep nil)))
     ;; GNU: a nil or empty separator is not interleaved.
     (if (or (null sep) (and (stringp sep) (= (length sep) 0)))
@@ -4457,7 +4462,8 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                 (frac-digits 0)
                 (exp-sign 1)
                 (exp-val 0)
-                (has-exp nil))
+                (has-exp nil)
+                (special nil))
             ;; Optional fractional part.
             (when (and (< i n) (eq (aref s i) ?.))
               (setq i (1+ i))
@@ -4475,7 +4481,17 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                       (setq i (1+ i)))
                      (t (setq continue nil)))))))
             ;; Optional exponent.
-            (when (and (< i n)
+            ;; lread.c string_to_number: "e+INF" and "e+NaN" after a digit.
+            (when (and (< (+ i 4) n)
+                       (> (+ int-digits frac-digits) 0)
+                       (memq (aref s i) '(?e ?E))
+                       (eq (aref s (1+ i)) ?+))
+              (let ((word (substring s (+ i 2) (+ i 5))))
+                (cond
+                 ((string= word "INF") (setq special (/ 1.0 0.0)))
+                 ((string= word "NaN") (setq special (- (/ 0.0 0.0)))))))
+            (when (and (not special)
+                       (< i n)
                        (or (eq (aref s i) ?e) (eq (aref s i) ?E)))
               (setq i (1+ i))
               (cond
@@ -4498,8 +4514,10 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
             ;; Emacs reads "1." as the integer 1 and "-2." as -2.  Entering
             ;; the float branch on the `.' alone returned 1.0, which is a
             ;; different type flowing into whatever the caller does next.
-            (if (and (= frac-digits 0) (not has-exp))
-                int-part
+            (cond
+             (special (if (< sign 0) (- special) special))
+             ((and (= frac-digits 0) (not has-exp)) int-part)
+             (t
               ;; Scaling by repeated multiplication by 10.0 or 0.1 drifted --
               ;; 0.1 is not representable, so "1e300" came back
               ;; 1.0000000000000002e+300.  Powers of ten up to 1e22 ARE exact,
@@ -4508,7 +4526,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
               (let ((val (nelisp--scale10
                           (float mant)
                           (+ dexp (if has-exp (* exp-sign exp-val) 0)))))
-                (if (< sign 0) (- 0.0 val) val)))))
+                (if (< sign 0) (- 0.0 val) val))))))
          ;; Pure integer.  INT-PART already carries the sign (see the
          ;; digit-loop comment above); re-multiplying by SIGN here would
          ;; double-apply it.

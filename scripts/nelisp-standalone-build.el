@@ -1096,6 +1096,9 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
 
+(defconst nelisp-standalone--split-state-bytes 1280
+  "Size of `nl_split_state', the split leaf's state and pattern cache.")
+
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
   (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96
@@ -1151,6 +1154,11 @@ so a lane that grows the cache cannot leave the next one overlapping it.")
      ;; replacement context at +512.
      ;; Zero-fresh on every start.
      nelisp-standalone--smd-cache-bytes
+     ;; `nl_split_state': +0 the state of the running split (112 bytes), +112
+     ;; its first piece vector (64), +176 and +728 the last separator and TRIM
+     ;; patterns analysed (552 each, keyed on a copy of their bytes).  Only
+     ;; integers and copied bytes are stored, so the collector need not see it.
+     nelisp-standalone--split-state-bytes
      ;; Printer control symbols, tagged with the mirror and compaction epoch.
      160
      ;; Write masks indexed by a hash of each watched cons address.
@@ -1641,10 +1649,16 @@ storage — not an arena reservation."
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8 464)
                               :section 'bss :bind 'global :type 'object))
-    (list (nelisp-link-symbol "nl_printer_settings"
+    (list (nelisp-link-symbol "nl_split_state"
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8 464 nelisp-standalone--smd-cache-bytes)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_printer_settings"
+                              (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
+                                 (if (nelisp-standalone--census-p) 512 0)
+                                 8 464 nelisp-standalone--smd-cache-bytes
+                                 nelisp-standalone--split-state-bytes)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
@@ -34973,7 +34987,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; (non-scientific) notation.  Choosing P=16 instead would match the
     ;; 1/3 family but expose noise tails like 99.99 -> "99.98999999999999".
     (defun m5_idigits (n)            ; decimal digit count of i64 n >= 1
-      (if (< n 10) 1 (+ 1 (m5_idigits (/ n 10)))))
+      ;; Compare against powers of ten; no division.
+      (let* ((d 1) (p 10))
+        (seq (while (if (< d 19) (>= n p) 0)
+               (seq (setq d (+ d 1))
+                    (if (< d 19) (setq p (* p 10)) 0)))
+             d)))
     ;; write COUNT fractional digits of FB (bits) into BUF[OFF..], one byte each
     (defun m5_gendigits (buf off count fb scratch)
       (if (>= off count) 0
@@ -35202,9 +35221,25 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq (while (>= e 13) (seq (setq L (m5_bn_mul bn L 1220703125)) (setq e (- e 13))))
              (if (> e 0) (m5_bn_mul bn L (m5_ipow5 e)) L))))
     (defun m5_declead (v out off)          ; v>=1 decimal, no leading zeros
-      (if (< v 10) (seq (ptr-write-u8 out off (+ 48 v)) (+ off 1))
-        (let* ((noff (m5_declead (/ v 10) out off)))
-          (seq (ptr-write-u8 out noff (+ 48 (mod v 10))) (+ noff 1)))))
+      ;; Two digits for each division, written from the end.
+      (let* ((end (+ off (m5_idigits v))) (pos end) (value v))
+        (seq
+         (while (>= value 100)
+           (let* ((q (/ value 100))
+                  (r (- value (* q 100)))
+                  (tens (shr (* r 103) 10)))
+             (seq
+              (setq pos (- pos 2))
+              (ptr-write-u8 out pos (+ 48 tens))
+              (ptr-write-u8 out (+ pos 1) (+ 48 (- r (* tens 10))))
+              (setq value q))))
+         (if (>= value 10)
+             (let* ((tens (shr (* value 103) 10)))
+               (seq
+                (ptr-write-u8 out (- pos 2) (+ 48 tens))
+                (ptr-write-u8 out (- pos 1) (+ 48 (- value (* tens 10))))))
+           (ptr-write-u8 out (- pos 1) (+ 48 value)))
+         end)))
     (defun m5_dec9 (v obuf off)             ; v as exactly 9 digits at obuf+off
       (let* ((i 8))
         (seq (while (< -1 i)
@@ -62470,7 +62505,22 @@ Shared by the reader prelude and the artifact command bootstraps."
             "(defun split-string (s &optional sep omit trim)\n"
             "  (let ((r (nelisp--split-string s (or sep split-string-default-separators)\n"
             "                                 (and sep (not omit)) trim case-fold-search nil)))\n"
+            "    (if (eq r t) (nelisp--split-string-declined s sep omit trim) r)))\n"
+            ;; The leaf knows the fold only while the translate memo is
+            ;; current, so refresh it and ask once more.
+            "(defun nelisp--split-string-declined (s sep omit trim)\n"
+            "  (let ((r (if (and case-fold-search (stringp s)\n"
+            "                    (null (nlre--current-translate-table)))\n"
+            "               (nelisp--split-string s (or sep split-string-default-separators)\n"
+            "                                     (and sep (not omit)) trim t nil)\n"
+            "             t)))\n"
             "    (if (eq r t) (nelisp--split-string-lisp s sep omit trim) r)))\n"
+            ;; `string-search' and the one-character split compare exactly, so
+            ;; a folding split that could differ goes to the matcher.
+            "(defun nelisp--split-string-folds-p (sep)\n"
+            "  (and case-fold-search\n"
+            "       (or (nlre--current-translate-table)\n"
+            "           (and sep (not (string= (downcase sep) (upcase sep)))))))\n"
             "(defun nelisp--split-string-lisp (s sep omit trim)\n"
             "  (length s)\n"
             "  (when sep (unless (stringp sep) (signal 'wrong-type-argument (list 'stringp sep))))\n"
@@ -62478,9 +62528,13 @@ Shared by the reader prelude and the artifact command bootstraps."
             ;; A separator with no regexp operator in it is a literal; split on
             ;; it with the native `string-search' instead of the interpreted
             ;; matcher (13 s -> under 1 s for the lines of a 709 KB SVG).
-            "  (let ((parts (if (and sep (nelisp--literal-separator-p sep))\n"
-            "                   (nelisp--split-string-literal s sep omit)\n"
-            "                 (nlre-split-string s sep omit))))\n"
+            "  (let ((parts (cond\n"
+            "                ((nelisp--split-string-folds-p sep)\n"
+            "                 (nlre-split-string--regexp-path\n"
+            "                  s (or sep split-string-default-separators) (if sep omit t)))\n"
+            "                ((and sep (nelisp--literal-separator-p sep))\n"
+            "                 (nelisp--split-string-literal s sep omit))\n"
+            "                (t (nlre-split-string s sep omit)))))\n"
             "    (if (null trim) parts\n"
             "      (let ((out nil))\n"
             "        (dolist (p parts)\n"

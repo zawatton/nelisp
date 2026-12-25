@@ -1,6 +1,9 @@
 ;;; par-split-leaf.el --- split-string family -*- lexical-binding: t; -*-
 
 (setq print-escape-newlines t print-escape-control-characters t)
+;; `[[:space:]]' and `\\s-' read the buffer's syntax table; GNU loads this
+;; file with the Lisp table of *scratch* current.
+(set-syntax-table (standard-syntax-table))
 (defvar par-split--seed 7)
 (defun par-split--random (n)
   (setq par-split--seed (% (+ (* par-split--seed 1103515245) 12345) 2147483648))
@@ -76,3 +79,49 @@
   (par-split--show 'gc (mapcar (lambda (l) (list (length l) (car l) (car (last l))
                                                  (equal (mapconcat #'identity l "\n") text)))
                                keep)))
+
+;; Case folding: ASCII, non-ASCII subjects, custom case tables.
+(dolist (fold '(t nil))
+  (let ((case-fold-search fold))
+    (par-split--show
+     'fold (list (split-string "aXbxc" "x") (split-string "aKb" "k") (split-string "aKb\u3042" "k")
+                 (split-string "K\u212Ak" "k") (split-string "\u017Fs" "s") (split-string "K\u3042k" "k")
+                 (split-string "aXb\u3042x" "x") (split-string "\u3042Kb" "k") (split-string "aXbxcé" "x")
+                 (split-string "éaÉb" "é") (split-string "aBCd" "bc") (split-string "xxAxx" nil nil "x+")
+                 (split-string "Ab" "[a]") (split-string "  two  words ") (split-string "a,b,,c" "," t)
+                 (split-string "あ、い、う" "、") (split-string "aXXb" "x" t "X")))))
+(with-temp-buffer
+  (let ((ct (copy-case-table (standard-case-table))) (case-fold-search t))
+    (set-case-syntax-pair ?Q ?z ct)
+    (set-case-syntax-pair ?, ?\; ct)
+    (set-case-table ct)
+    (dotimes (_ 2)
+      (par-split--show
+       'custom (list (split-string "aQbzcqd" "z") (split-string "aQbzcqd" "q") (split-string "zaQ" nil nil "z")
+                     (split-string "a;b,c" ",") (split-string "a;b,c" ";" t) (split-string ";a;" nil nil ",+")
+                     (split-string "a;;b" "[,]+") (split-string "a b\nc") (split-string "aXbxc" "x"))))
+    (let ((case-fold-search nil))
+      (par-split--show 'custom-exact (list (split-string "a;b,c" ",") (split-string "aQbzc" "z"))))))
+(par-split--show 'after-custom (list (split-string "a;b,c" ",") (split-string "aQbzc" "z")))
+
+;; `mapconcat' with `identity'.
+(defun par-split--join ()
+  (list (mapconcat 'identity '("a" "b") "-") (mapconcat #'identity ["a" "b"] "-")
+        (mapconcat (symbol-function 'identity) '("a" "b") "-") (mapconcat #'identity [] "-")
+        (mapconcat #'identity "" "-") (mapconcat #'identity '("a" nil "c") "-")
+        (mapconcat #'identity ["a" [98] (99)] ", ")
+        (mapconcat #'identity (list (unibyte-string 200) "é" "x") "")
+        (mapconcat #'identity (list "é" "x") (unibyte-string 200))
+        (mapconcat #'identity (list (unibyte-string 97 200) "b") "::")
+        (mapconcat #'identity (list "abc" "日本語" "d") "、")
+        (mapconcat #'identity (list "abc" "def") "0123456789abcdef")
+        (mapconcat #'identity '("only") 5)
+        (condition-case e (mapconcat #'identity '("a" . "b") "-") (error (car e)))
+        (condition-case e (mapconcat #'identity '("a" "b") 5) (error (car e)))
+        (mapconcat #'identity '("a" "b") nil)))
+(par-split--show 'join (par-split--join))
+(advice-add 'identity :override (lambda (_x) "Z"))
+(par-split--show 'join-advised
+                 (list (mapconcat 'identity '("a" "b") "-") (mapconcat #'identity ["a" "b"] "-")
+                       (mapconcat (symbol-function 'identity) '("a" "b") "-")))
+(advice-remove 'identity (lambda (_x) "Z"))

@@ -67,3 +67,8 @@
  (lambda ()
    (mapcar (lambda (s) (condition-case e (json-parse-string s) (error e)))
            (list "\"\\n\xe3\x81\"" "\"\xe3\x81\x82\xe3\"" "\"\\t\xed\xa0\x80\""))))
+
+;; The special float forms of `string-to-number'.
+(princ (format "special %S\n" (mapcar #'string-to-number
+                                      '("1.0e+INF" "-1.0e+INF" "1e+INF" "0.0e+NaN" "-0.0e+NaN" " 2.5e+INFx" ".5e+INF"
+                                        "1.0e+inf" "1.0eINF" "e+INF" "1.0e+IN" "1.5e+2" "1.0e-INF"))))

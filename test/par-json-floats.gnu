@@ -42,3 +42,4 @@
 (parse (0.30696118749000634 891.3794114720962 1e-24 1.0 1.2345678901234568e+17 1.2345678901234568e+18 -0.0 (json-number-out-of-range-error 1 nil 5) 0.0 2500.0 0.0025 5e-324 (json-number-out-of-range-error 1 nil 13) 0.1 9007199254740992.0 (json-end-of-file 1 nil 2) (json-parse-error 1 nil 3) (json-end-of-file 1 nil 1) (json-end-of-file 1 nil 3)))
 (strings (json-trailing-content 1 nil 16))
 (bad-utf8 ((json-utf8-decode-error 1 nil 6) (json-utf8-decode-error 1 nil 6) (json-utf8-decode-error 1 nil 6)))
+special (1.0e+INF -1.0e+INF 1.0e+INF 0.0e+NaN -0.0e+NaN 1.0e+INF 1.0e+INF 1.0 1.0 0 1.0 150.0 1.0)
