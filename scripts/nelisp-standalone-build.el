@@ -85161,7 +85161,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                  (sar (nl_gb_dec tp (m5_rx_prev tp pos huni) pos) 3))))
                          (ab (if (>= pos n) -1
                            (if (= huni 1)
-                               (let* ((c (heap-read-u8 tp pos))) (if (< c 128) c (+ c 4194048)))
+                               ;; GNU's symbeg and symend read the following
+                               ;; byte of unibyte text as the character itself.
+                               (let* ((c (heap-read-u8 tp pos))) (if (or (< c 128) (>= op 20)) c (+ c 4194048)))
                                  (sar (nl_gb_dec tp pos n) 3)))))
                 (if (if (>= op 18) (if (<= op 19) (if (< bb 0) 1 (< ab 0)) 0) 0)
                         (if (= op 18) 1 0)
