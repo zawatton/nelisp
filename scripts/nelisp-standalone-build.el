@@ -85290,10 +85290,10 @@ retains the checkout default. Application outputs still go to OUTPUT."
                       (setq j (+ j 1))))
                hit))))))
 ;; Whether character C is in a class of MASK.
-    (defun m5_rx_uclass_posix (pp c mask sm sc)
+    (defun m5_rx_uclass_posix (pp c mask fold sm sc)
       (let* ((dynamic (/= (logand mask ,(logior nelisp-nk-class-syntax-mask nelisp-nk-class-case-mask)) 0)))
         (nk_chars_posix c mask
-                     (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1)
+                     fold
                      (if (= (logand mask ,nelisp-nk-class-syntax-mask) 0) 3
                        (let* ((owner (ptr-read-u64 sm ,(* (- nelisp-rx-context-case-owner-slot nelisp-rx-context-map-slot) 8))))
                          (if (and (= (nl_val_tag owner) 8)
@@ -85314,12 +85314,18 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (<= c (m5_rx_w pp (+ pc 37 (* j 2)))) 0)
                     (setq hit 1) 0)
                 (setq j (+ j 1))))
-         (if (= hit 0) (setq hit (m5_rx_uclass_posix pp c (m5_rx_w pp (+ pc 2)) sm sc)) 0)
+         (if (= hit 0)
+             (setq hit (m5_rx_uclass_posix pp c (m5_rx_w pp (+ pc 2))
+                                           (if (= (logand (m5_rx_w pp 2) 4) 0) 0 1) sm sc))
+           0)
          (if (< hit 0) -2 (if (= hit (m5_rx_w pp (+ pc 3))) 0 width)))))
     ;; Opcode 40 under a custom case table.  An ASCII image is looked up in
     ;; the map.  Otherwise the pairs and the classes see the image, except
     ;; [:upper:] and [:lower:] (8, 16): GNU asks them about the character
-    ;; itself, and either of them accepts both cases.
+    ;; itself, and either of them accepts both cases.  The image is already
+    ;; translated, so its classes are asked without folding.  The -2 answers
+    ;; here and below need a canon, syntax or case slot which holds no char
+    ;; table; the leaf installs those only from a current memo.
     (defun m5_rx_uclass_class_canon (pp pc c width huni sm sc)
       (let* ((v (m5_rx_uclass_image c huni sc))
              (count (m5_rx_w pp (+ pc 1))) (mask (m5_rx_w pp (+ pc 2)))
@@ -85334,9 +85340,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                         (setq hit 1) 0)
                     (setq j (+ j 1))))
              (if (= hit 0)
-                 (setq hit (m5_rx_uclass_posix pp v (logand mask (lognot 24)) sm sc)) 0)
+                 (setq hit (m5_rx_uclass_posix pp v (logand mask (lognot 24)) 0 sm sc)) 0)
              (if (if (= hit 0) (/= (logand mask 24) 0) 0)
-                 (setq hit (m5_rx_uclass_posix pp c 24 sm sc)) 0)
+                 (setq hit (m5_rx_uclass_posix pp c 24 1 sm sc)) 0)
              (if (< hit 0) -2 (if (= hit (m5_rx_w pp (+ pc 3))) 0 width)))))))
     (defun m5_rx_uclass (pp pc tp pos lim huni sm sc)
       (if (>= pos lim) 0
