@@ -588,3 +588,4 @@ emacs-cc-print-1--prin1-to-string-default
 emacs-cc-print-1--prin1-to-string-current
 emacs-cc-print-1--escape-byte8
 nelisp--var-probe-reference
+emacs-syntax-table--char-syntax-slow

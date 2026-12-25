@@ -1285,6 +1285,10 @@ comments.  Whitespace is skipped only while looking for the next comment."
   (vconcat emacs-syntax-table--code-spec)
   "Vector of the designators indexed by raw syntax class.")
 
+(defun emacs-syntax-table--char-syntax-slow (char)
+  "`char-syntax' for what `nelisp--char-syntax' declines."
+  (emacs-syntax-table-char-syntax char))
+
 (when (emacs-syntax-table--install-function-p 'char-syntax)
   (defun char-syntax (char)
     "Return the syntax class designator character for CHAR (current table)."
@@ -1301,6 +1305,8 @@ comments.  Whitespace is skipped only while looking for the next comment."
                        (if (integerp entry) entry 0))))
           (aref emacs-syntax-table--code-designators (logand code 255)))
       (emacs-syntax-table-char-syntax char)))
+  (when (fboundp 'nelisp--char-syntax)
+    (defalias 'char-syntax (symbol-function 'nelisp--char-syntax)))
   ;; gnu562: recognized by the prelude's `capitalize' / `upcase-initials'
   ;; fast path, which then fetches the current table once per string.
   (defvar emacs-syntax-table--char-syntax-def (symbol-function 'char-syntax)

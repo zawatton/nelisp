@@ -16192,7 +16192,13 @@ argument (reachability + in-arena bounds checks).")
     ;; Keep this at the end so existing builtin static symbol IDs stay stable.
     ((:lit "nelisp--gb-replace-plain") :word . (nl_gb_replace_plain_prim_w args env))
     ((:lit "nelisp--gb-edit") :word . (nl_ec_prim_w args env))
-    ((:lit "nelisp--gb-motion") :word . (nl_gm_prim_w args env)))
+    ((:lit "nelisp--gb-motion") :word . (nl_gm_prim_w args env))
+    ((:lit "nelisp--gb-excursion") :word . (nl_exc_prim_w args env))
+    ((:lit "nelisp--char-syntax") :word . (nl_cs_prim_w args env))
+    ((:lit "nelisp--run-hooks") :word . (nl_hk_hooks_w args env))
+    ((:lit "nelisp--run-hook-with-args") :word . (nl_hk_with_args_w args env))
+    ((:lit "nelisp--run-hook-until-success") :word . (nl_hk_success_w args env))
+    ((:lit "nelisp--run-hook-until-failure") :word . (nl_hk_failure_w args env)))
   "Unified (MATCH . IMPL) builtin dispatch table for `nelisp_apply_function'.
 MATCH = (:u8 NAME) for <=8-byte u64-packed names, (:lit NAME) for full-length
 `sexp-name-eq' compare (any length).")
@@ -28049,7 +28055,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (= (nl_buf_opcode_owned owners 0) 1))
             (if (= opcode 138)
                 ;; Excursion always saves a marker and always runs the restore provider.
-                (let* ((marker (nl_apply_function_w (nl_vector_slot_word owners 7) 3 env 0)))
+                (let* ((native (nl_exc_save env owners))
+                       (marker (if (= native 0)
+                                   (nl_apply_function_w (nl_vector_slot_word owners 7) 3 env 0)
+                                 native)))
                   (if (= marker 0) 1 (wf_bytecode_unwind_push env aux 5 marker)))
               (let* ((kind (if (= opcode 140) 6 4))
                      (state (if (= kind 4) buffer
@@ -28065,13 +28074,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (provider (if (/= owners 0) owners
                           (bf_dynamic_lookup_w env 'nelisp--bytecode-buffer-owners 0))))
         (if (= kind 5)
-            (wf_bytecode_unwind_scope_call env (nl_vector_slot_word provider 8) state)
+            (if (and (/= owners 0) (= (nl_exc_restore env owners state) 7))
+                0
+              (wf_bytecode_unwind_scope_call env (nl_vector_slot_word provider 8) state))
           (if (and (/= owners 0)
                    (or (and (= kind 4)
                             (= (nl_buf_opcode_plain_value (nl_vector_slot_word provider 4) state) 1)
                             (= (nl_buf_opcode_plain_value (nl_vector_slot_word provider 5) state) 1))
                        (and (= kind 6) (= (logand state 7) 6)
-                            (= (nl_val_tag state) 12) (= (ptr-read-u64 state 58) 3))))
+                            (= (nl_val_tag state) 12) (= (ptr-read-u64 state 58) 3))
+                       (and (= kind 4) (= (nl_exc_select env owners state) 0))))
               0
             ;; The no-op cases do not consult a restore provider.
             (wf_bytecode_unwind_scope_call
@@ -31151,7 +31163,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_bufleaf (raw)
       (cond ((= raw 96) 40) ((= raw 98) 43) ((= raw 100) 42) ((= raw 101) 41) ((= raw 109) 47) ((= raw 111) 46)
             ((= raw 125) 48) ((= raw 126) 49) ((= raw 102) 50) ((= raw 103) 52) ((= raw 104) 53) ((= raw 108) 57)
-            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 121) 64) (t 0)))
+            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 121) 64) ((= raw 122) 80) (t 0)))
     ;; vm1: thin arms.  The loop's handlers for the buffer reads (point, point-min/max, char-after,
     ;; following/preceding-char, eolp/eobp/bolp/bobp, goto-char), current-buffer and aset call this
     ;; directly, without the block save/restore of the generic arm.  Same routes and order as the
@@ -33197,7 +33209,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                                       (if (= raw 110) 56
                                                                         (if (= raw 117) 67
                                                                           (if (= raw 119) 68
-                                                                            (if (= raw 124) 61 (if (= raw 121) 64 0)))))))))))))))))))
+                                                                            (if (= raw 124) 61 (if (= raw 121) 64 (if (= raw 122) 80 0))))))))))))))))))))
                                     (if (or (= raw 99) (= raw 106) (= raw 124))
                                         (seq
                                          ;; These edits must reach the public Lisp
@@ -33230,7 +33242,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                         (seq
                                          (setq b (cond ((or (= raw 119) (= raw 124) (= raw 125)) 2)
                                                        ((or (= raw 98) (= raw 99) (= raw 102)
-                                                            (= raw 117) (= raw 121)) 1)
+                                                            (= raw 117) (= raw 121) (= raw 122)) 1)
                                                        (t 0)))
                                          (if (if (> b 0) (< sp b) (>= sp depth)) (setq go 0)
                                            (if (= (nl_buf_leaf_run a mem sp b (+ mem (* (- sp b) 8)) env) 0)
@@ -51065,7 +51077,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((3 . 6)
       nelisp--native-subr-create)
     ((4 . 4)
-      nelisp--gb-motion nelisp--syntax-scan-run nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain)
+      nelisp--gb-motion nelisp--gb-excursion nelisp--char-syntax nelisp--run-hooks nelisp--run-hook-with-args nelisp--run-hook-until-success nelisp--run-hook-until-failure nelisp--syntax-scan-run nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
@@ -58590,7 +58602,13 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--symbol-global-cell-p"
     "nelisp--native-runtime-contract-word"
     "nelisp--unicode-property-ref" "nelisp--gb-replace-plain" "nelisp--gb-edit"
-    "nelisp--gb-motion")
+    "nelisp--gb-motion"
+    "nelisp--gb-excursion"
+    "nelisp--char-syntax"
+    "nelisp--run-hooks"
+    "nelisp--run-hook-with-args"
+    "nelisp--run-hook-until-success"
+    "nelisp--run-hook-until-failure")
     (when (nelisp-standalone--runtime-reload-enabled-p)
       '("nelisp--native-runtime-symbol-addr"))
     (when (nelisp-standalone--bcverify-p)

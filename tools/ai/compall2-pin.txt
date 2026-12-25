@@ -462,3 +462,7 @@ nelisp--cc03-scan-fast
 nelisp--cc03-scan-window
 nelisp--cc03-scan-runs
 nelisp--cc03-codes
+nelisp--run-hooks-lisp
+nelisp--run-hook-with-args-lisp
+nelisp--run-hook-until-success-lisp
+nelisp--run-hook-until-failure-lisp
