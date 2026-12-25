@@ -580,3 +580,6 @@ electric-indent-post-self-insert-function
 # Type1 round three: capture the stock newline margin helpers at startup.
 emacs-edit--capture-newline-margin-functions
 emacs-cc-print-1--prin1-to-string
+emacs-cc-print-1--local-print-variables
+emacs-cc-print-1--prin1-to-string-default
+emacs-cc-print-1--prin1-to-string-current

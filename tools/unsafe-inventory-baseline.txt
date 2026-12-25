@@ -376,7 +376,7 @@
 # 1972 -> 1973 excess noted above) and +3 from b00e9036e (the in-loop setcar/setcdr/nreverse/
 # nconc arms of `wf_bytecode_w_fast_run' and `wf_bytecode_w_get_fast', the 1972 -> 1975 entry
 # above).  Counts measured per commit with `make unsafe-inventory' (2581 -> 2582 -> 2585).
-unsafe-call 8214
+unsafe-call 8222
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -653,7 +653,9 @@ pinned-kernel-call scripts/nelisp-gc-pause-growth.el 2
 # 2026-12-25 (r185): 6885 -> 6948, reviewed.  Prepared printer (symbol span cache keyed by the compaction
 # epoch, exact-size short strings and symbols, default printer cell reads) and the direct lexical binding and
 # lookup steps of interpreted top-level loops.
-pinned-kernel-call scripts/nelisp-standalone-build.el 6948
+# 2026-12-25 (r185): 6948 -> 6956, reviewed.  Printer settings read before a direct format: the redirect and
+# default words of the cached setting symbols, each after its tag and type check; read only.
+pinned-kernel-call scripts/nelisp-standalone-build.el 6956
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1

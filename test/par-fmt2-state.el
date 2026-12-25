@@ -122,5 +122,75 @@
            (let ((print-length 1))
              (format "%S" '(alpha "abc")))))))
 
+;; A buffer-local value is invisible to string results, but a stream uses the
+;; value of the buffer it prints in.
+(par-fmt2-state-output
+ '(buffer-local-streams)
+ (lambda ()
+   (with-temp-buffer
+     (setq-local print-length 1)
+     (let ((from-function nil))
+       (prin1 '(1 2) (lambda (char) (push char from-function)))
+       (list (with-output-to-string (prin1 '(1 2)))
+             (progn (prin1 '(1 2) (current-buffer)) (buffer-string))
+             (apply #'string (nreverse from-function))
+             (prin1-to-string '(1 2))
+             (prin1-to-string '(1 2) t)
+             (format "%S %s" '(1 2) '(3 4))
+             (error-message-string '(error "x" (1 2))))))))
+
+;; The local value differs from a non-default global one in both directions.
+(par-fmt2-state-output
+ '(buffer-local-over-default)
+ (lambda ()
+   (let (result)
+     (dolist (case '((print-integers-as-characters t 97)
+                     (print-escape-newlines t "a\nb")
+                     (float-output-format "%.2f" 1.5)))
+       (let* ((name (car case))
+              (old (default-value name)))
+         (unwind-protect
+             (progn
+               (set-default name (nth 1 case))
+               (with-temp-buffer
+                 (set (make-local-variable name) nil)
+                 (push (list (prin1-to-string (nth 2 case))
+                             (format "%S" (nth 2 case))
+                             (format "%s" (nth 2 case)))
+                       result)))
+           (set-default name old))))
+     (nreverse result))))
+
+(par-fmt2-state-output
+ '(gensym-and-unreadable)
+ (lambda ()
+   (let ((symbol (make-symbol "a")))
+     (list (let ((print-gensym t) (print-circle t))
+             (prin1-to-string (list symbol symbol)))
+           (let ((print-gensym t))
+             (list (prin1-to-string (list symbol (make-symbol "12") (make-symbol "")))
+                   (format "%s %s" symbol (list symbol))))
+           (mapcar (lambda (result)
+                     (let ((print-unreadable-function (lambda (_o _e) result)))
+                       (prin1-to-string (list (make-marker)))))
+                   '(nil t "" 5 "x"))))))
+
+(par-fmt2-state-output
+ '(integers-as-characters)
+ (lambda ()
+   (let ((print-integers-as-characters t))
+     (list (mapcar (lambda (n)
+                     (list (prin1-to-string n) (prin1-to-string n t)
+                           (format "%s" n) (format "%S" n)))
+                   '(97 0 -1 8 9 10 12 13 32 34 39 40 59 92 125 127 160 173 768 955
+                        12354 #x378 #xe000 #x1f600 #x10ffff #x110000 #x3fffff))
+           (prin1-to-string '(97 (98 . 99) [59 63] "a"))
+           (format "%d %c" 97 97)
+           (error-message-string '(error "x" 97))
+           (with-output-to-string (princ 97) (prin1 40))
+           (with-temp-buffer
+             (prin1 '(97) (current-buffer)) (princ 98 (current-buffer))
+             (buffer-string))))))
+
 (princ "standard-output-stream" t)
 (terpri)
