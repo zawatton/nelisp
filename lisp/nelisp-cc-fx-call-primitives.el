@@ -3792,13 +3792,13 @@
         (seq
          (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 32493185899787379)
          (nl_alloc_symbol name 15 sym)
-         (nl_word_canon sym))))
+         (nl_symobj_of (nl_word_canon sym)))))
     (defun nl_smd_buffer_symbol (_pad)
       (let* ((name (alloc-bytes 24 1)) (sym (alloc-bytes 32 8)))
         (seq
          (ptr-write-u64 name 0 7020035592162536558) (ptr-write-u64 name 8 7306640099799561331) (ptr-write-u64 name 16 114)
          (nl_alloc_symbol name 17 sym)
-         (nl_word_canon sym))))
+         (nl_symobj_of (nl_word_canon sym)))))
     ;; The symbols of the match state, interned once per compaction epoch:
     ;; `nl_smd_cache' +0 `nlre--last-caps', +8 `nlre--last-buffer', +16 the
     ;; epoch (`nl_mxcache_epoch'), +24 `nelisp-marker' (also the type word of
@@ -3806,7 +3806,7 @@
     ;; BSS, zero-fresh on every start.
     (defun nl_smd_word (bytes len)
       (let* ((sym (alloc-bytes 32 8)))
-        (seq (nl_alloc_symbol bytes len sym) (nl_word_canon sym))))
+        (seq (nl_alloc_symbol bytes len sym) (nl_symobj_of (nl_word_canon sym)))))
     (defun nl_smd_marker_symbol (_pad)
       (let* ((name (alloc-bytes 16 1)))
         (seq (ptr-write-u64 name 0 7867067765078386030) (ptr-write-u64 name 8 491327812193)
@@ -4477,7 +4477,10 @@
              (ptr-write-u64 (data-addr nl_smd_cache) 512 (nl_rxreplace_context_symbol 0))
              ;; A regexp may publish before any match-data function runs.
              (nl_smd_symbols 0)
-             (ptr-write-u64 (data-addr nl_smd_cache) 64 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
+             ;; Before symbol objects exist the words are views: use them once.
+             (ptr-write-u64 (data-addr nl_smd_cache) 64
+                            (if (= (nl_symcells_mirror) 0) -1
+                              (heap-read-u64 (data-addr nl_mxcache_epoch) 0)))
              1))
     (defun nl_la_symbols_current (_pad)
       (if (= (ptr-read-u64 (data-addr nl_smd_cache) 72) 0) 0
@@ -5720,6 +5723,14 @@
       (let* ((name (alloc-bytes 40 1)))
         (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 7741528777702667634) (ptr-write-u64 name 16 7362660166001390893) (ptr-write-u64 name 24 7794998072318912865) (ptr-write-u64 name 32 7369577)
              (nl_smd_word name 35))))
+    ;; The value of the per-buffer table variable (cached symbol 24), read from
+    ;; the current buffer's binding cell; other shapes take the general lookup.
+    (defun nl_cs_local (env)
+      (let* ((sym (ptr-read-u64 (data-addr nl_smd_cache) 264))
+             (out (alloc-bytes 8 8)))
+        (if (= (extern-call wf_bytecode_w_local_read_s env sym out) 0)
+            (ptr-read-u64 out 0)
+          (nl_rxentry_value env sym))))
     ;; char-syntax: the designator of the character word X as a fixnum word, or 0
     ;; when declined.  The table is chosen as `emacs-syntax-table-current' does.
     (defun nl_cs_code (env x)
@@ -5728,7 +5739,7 @@
           (if (if (< c 0) 1 (> c 4194303)) 0
             (if (/= (nl_la_symbols 0) 1) 0
               (let* ((cur (nl_la_value env 23))
-                     (local (if (= cur 3) (nl_la_value env 24) 3))
+                     (local (if (= cur 3) (nl_cs_local env) 3))
                      (table (if (/= cur 3) cur
                               (if (if (= local 3) 0 (= (nl_la_bound env local) 1)) local
                                 (nl_la_value env 25)))))

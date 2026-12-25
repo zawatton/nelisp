@@ -29732,7 +29732,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; Calls requiring resolution, arity errors or entry hooks use the list
       ;; route. Once entered, the lazy frame exposes the original operator and
       ;; arguments to backtrace readers for the lifetime of the call.
-      (if (if (>= argc 256) 1
+      (let* ((gate
+              ;; 0: the Subr's own entry.  1: the list route.  2: watchers are
+              ;; active (every ordinary run) and the own entry is not known to
+              ;; leave variable cells alone; `nl_subr_list_entry_w' runs the
+              ;; list route's table arm.
+              (if (>= argc 256) 1
             (if (/= (logand target 7) 6) 1
               (let* ((flags (ptr-read-u64 env 112))
                      (mode (logand flags 3145728)))
@@ -29756,9 +29761,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                     1
                                   (if (<= argc 3)
                                       (= (wf_bytecode_short_n3_entry_p target argc) 1) 0))
-                                0 1)))))))))
+                                0 2)))))))))))
+        (if (if (= gate 1) 1 (= (ptr-read-u64 target 10) 0))
           2
-        (let* ((entry (ptr-read-u64 target 10)))
+        (let* ((entry (if (= gate 0) (ptr-read-u64 target 10)
+                        (- (data-addr nl_subr_list_entry_w) (data-addr nl_subr_argv_call)))))
           (if (= (nl_subr_argv_arity_p target entry argc) 0)
               2
             (let* ((out (+ mem (* fi 8)))
@@ -29782,7 +29789,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (setq i 0)
                         (while (< i argc)
                           (seq (ptr-write-u64 args (* i 8) 3) (setq i (+ i 1))))
-                        0)))))))))))
+                        0))))))))))))
     (defun wf_bytecode_w_call_views (env fw mem fi argc)
       ;; The flat OS-path call keeps the view protocol: the operands as
       ;; 32-byte views in a scratch block, consed into the argument list.
@@ -50726,11 +50733,43 @@ set, which lacks the reader-only `nl_os_write_stderr')."
                          (`(let* ,_ ,tree) tree)
                          (_ (error "Unexpected argv entry router shape")))
                      2)))))
-     (list `(defun nelisp_apply_function_w (func_ptr args env _pad)
-              (let* ((name_ptr (nl_cons_car_word (nl_cons_cdr_word func_ptr))))
-                ,(cl-subst 0 '_pad dispatch)))
+     ;; The key tree has its own function, so a caller which already holds
+     ;; the static id (`nl_subr_list_entry_w') runs the table arm without the
+     ;; name dispatch.
+     (let ((routes (pcase dispatch (`(let* ,_ ,tree) tree))))
+       (list `(defun nl_apply_builtin_sid_w (nl_dk func_ptr args env name_ptr)
+                ,(if routes (cl-subst 0 '_pad routes)
+                   '(nelisp_apply_function_w func_ptr args env 0)))
+             `(defun nelisp_apply_function_w (func_ptr args env _pad)
+                (let* ((name_ptr (nl_cons_car_word (nl_cons_cdr_word func_ptr))))
+                  ,(if routes
+                       `(let* ,(cl-subst 0 '_pad (cadr dispatch))
+                          (nl_apply_builtin_sid_w nl_dk func_ptr args env name_ptr))
+                     (cl-subst 0 '_pad dispatch))))))
+     (list
            '(defun nelisp_apply_function (func_ptr args env out)
-              (nl_abi_word_to_rc (nelisp_apply_function_w func_ptr args env 0) out))))))
+              (nl_abi_word_to_rc (nelisp_apply_function_w func_ptr args env 0) out))
+           ;; The argument-array entry of a builtin that has no frame leaf: the
+           ;; arguments are consed once from the rooted ARGS words, the list
+           ;; replaces them in the caller's backtrace record (which roots it, as
+           ;; for `nl_n4_direct_apply_w') and the same table arm as on the list
+           ;; route runs (keyed by the static id, no name dispatch).  2, nothing
+           ;; done: an evaluator entry or `throw'.
+           `(defun nl_subr_list_entry_w (_pad legacy args env name argc)
+              (let* ((sid (if (if (= (logand name 7) 6) 1 (= (logand name 7) 0))
+                              (nl_sym_sid name) 0)))
+                (if (if (<= sid 18) 1 (= sid ,(nelisp-standalone--sid "throw"))) 2
+                  (let* ((tail 3) (i argc)
+                         (state (ptr-read-u64 env 176))
+                         (frame (nl_n4_record state (- (ptr-read-u64 state 0) 1))))
+                    (seq
+                     (while (> i 0)
+                       (seq (setq i (- i 1))
+                            (setq tail (nelisp_cons_construct_w (ptr-read-u64 args (* i 8)) tail 0))))
+                     (ptr-write-u64 frame 8 tail)
+                     (ptr-write-u64 frame 24 0)
+                     (ptr-write-u8 frame 16 1)
+                     (nl_apply_builtin_sid_w sid legacy tail env name))))))))))
 
 ;; Baked-form eval applyfn: core helpers + arithmetic/list dispatch only.  Self-
 ;; contained against `nelisp-standalone--manifest' (no mut-str / str-direct / file
@@ -64521,6 +64560,16 @@ has none."
             (cons (nelisp-standalone-arena-rewrite-target) h))))
   (or (gethash name (cdr nelisp-standalone--subr-argv-words)) 0))
 
+(defun nelisp-standalone--subr-list-entry-p (name)
+  "Non-nil when the Subr object for NAME may carry `nl_subr_list_entry_w'.
+Static ids 1-18 are evaluator entries which `nl_apply_name_classify' runs
+instead of the builtin table; they and the two names the byte-code call op
+treats itself keep the list route."
+  (let ((sid (nelisp-standalone--sid name)))
+    (and sid (> sid 18)
+         (not (member name '("throw" "nelisp--syscall-path-int")))
+         (assoc name (nelisp-standalone--builtin-arities)))))
+
 (defconst nelisp-standalone--subr-public-names
   '(("nelisp--set-match-data" . "set-match-data")
     ("nelisp--match-data-words" . "match-data")
@@ -64586,11 +64635,16 @@ with a FULL-LENGTH name buffer (ceil(len/8) u64 words), fixing >8-byte names."
                                 ,(length public)))
                           '(nl_install_subr))
                       globals unbound b ,len builtin_sym ,desc
-                                      ,(if (or (= argv 0) (getenv "NELISP_T104_FLAT_DISPATCH"))
-                                           0
+                                      ,(cond
+                                        ((getenv "NELISP_T104_FLAT_DISPATCH") 0)
+                                        ((/= argv 0)
                                          `(- (data-addr ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
                                                                          (logand argv 65535))))
-                                             (data-addr nl_subr_argv_call)))))
+                                             (data-addr nl_subr_argv_call)))
+                                        ((nelisp-standalone--subr-list-entry-p nm)
+                                         '(- (data-addr nl_subr_list_entry_w)
+                                             (data-addr nl_subr_argv_call)))
+                                        (t 0))))
                 `(nl_install_one globals unbound b ,len builtin_sym)))))))
    ;; Base builtins + target-specific TLS names + the Step C external FFI
    ;; name.  `nelisp-runtime-reload-build' (scripts/nelisp-runtime-reload-
