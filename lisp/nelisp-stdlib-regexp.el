@@ -543,6 +543,17 @@ under two tables that agree on ASCII."
   (or (not (multibyte-string-p regexp))
       (= (length regexp) (string-bytes regexp))))
 
+(defvar nlre--nat-canon-eqv nil
+  "Equivalence table of the case table while compiling a canon program.")
+
+(defvar nlre--nat-canon-last nil
+  "[TRANSLATION REGEXP (PROGRAM . GROUPS) GENERATION SYNTAX-TABLE EPOCH].
+The last program prepared for a case table other than the built-in one; the
+direct search leaves publish it.")
+
+(defvar nlre--nat-canon-cache (make-hash-table :test 'equal)
+  "Regexp -> entry laid out as `nlre--nat-canon-last'.")
+
 (defun nlre--search-translate-table (regexp text)
   "The case translation for searching TEXT with REGEXP, nil for the built-in fold.
 GNU compiles and matches through the buffer's canon (search.c:405-410).
@@ -559,6 +570,7 @@ use.  This holds for any owner's canon, modified or not."
   ;; qualifies only through slot 6.  This is the per-call fold setup of every
   ;; case-folding `string-match', so it avoids two calls and two kind queries.
   (let ((table (nlre--current-translate-table)))
+    (when table (nlre--nat-canon-prepare regexp))
     (if (and table (aref table 3) (null search-spaces-regexp)
              (if (aref table 6)
                  (= (length text) (string-bytes text))
@@ -4086,7 +4098,7 @@ KIND 0 allows class programs, 1 syntax assertions only, 2 every anchored opcode.
   (let ((n (length pat)))
     (cond
      ((= n 0) nil)
-     ((and (null search-spaces-regexp)
+     ((and (null search-spaces-regexp) (null nlre--nat-canon-eqv)
            (<= n (/ (- nlre--nat-max-words nlre--nat-header 1) 3))
            (nlre--sm-plain-p pat 0))
       (nlre--nat-literal-program pat fold))
@@ -4095,9 +4107,10 @@ KIND 0 allows class programs, 1 syntax assertions only, 2 every anchored opcode.
        (catch 'nlre--nat-decline
 	(let* ((nlre--fold fold) (nlre--translate-table nil)
                (parsed (nlre--parse-tree pat search-spaces-regexp))
-               (ast (if nlre--nat-point-mode
-                        (nlre--point-subst (aref parsed 4) nlre--nat-point-mode)
-                      (aref parsed 4)))
+               (ast (let ((tree (if nlre--nat-point-mode
+                                    (nlre--point-subst (aref parsed 4) nlre--nat-point-mode)
+                                  (aref parsed 4))))
+                      (if nlre--nat-canon-eqv (nlre--nat-canon-ast tree) tree)))
                (nlre--nat-ng (aref parsed 5))
                (nlre--nat-code
                 (prog1 (or nlre--nat-spare-code
@@ -4386,6 +4399,75 @@ and an entry whose program doesn't depend on the case table names it."
             (puthash key cached table)))
         (setq nlre--nat-last cached)
         (aref cached 2)))))
+
+(defun nlre--nat-canon-others (c)
+  "The characters other than C in its case class."
+  (let ((other (aref nlre--nat-canon-eqv c)) (all nil) (n 0))
+    (while (and (integerp other) (/= other c) (< n 32))
+      (setq all (cons other all)
+            n (1+ n)
+            other (aref nlre--nat-canon-eqv other)))
+    all))
+
+(defun nlre--nat-canon-ast (node)
+  "Widen each literal and set of parse tree NODE to its case classes.
+The result is compiled without case folding.  Back references and the upper
+and lower classes need translation in the matcher, so they decline."
+  (cond
+   ((not (consp node)) node)
+   ((eq (car node) :lit)
+    (let ((others (nlre--nat-canon-others (nth 1 node))))
+      (if others
+          (list :alt (mapcar (lambda (c) (list (list :lit c)))
+                             (cons (nth 1 node) others)))
+        node)))
+   ((eq (car node) :set)
+    (when (or (memq 'upper (nth 3 node)) (memq 'lower (nth 3 node)))
+      (nlre--nat-decline :canon-class))
+    (let ((ranges (nth 2 node)) (more nil))
+      (dolist (range ranges)
+        (let ((c (car range)))
+          (while (<= c (cdr range))
+            (dolist (other (nlre--nat-canon-others c))
+              (setq more (cons (cons other other) more)))
+            (setq c (1+ c)))))
+      (if more
+          (let ((copy (copy-sequence node)))
+            (setcar (nthcdr 2 copy) (append ranges more))
+            ;; Recompute nothing from the old ranges.
+            (when (nthcdr 4 copy) (setcar (nthcdr 4 copy) nil))
+            copy)
+        node)))
+   ((eq (car node) :backref) (nlre--nat-decline :canon-backref))
+   (t (cons (nlre--nat-canon-ast (car node))
+            (nlre--nat-canon-ast (cdr node))))))
+
+(defun nlre--nat-canon-prepare (regexp)
+  "Compile REGEXP for the current case table and leave it for the leaves."
+  (when (and (not nlre--nat-canon-eqv) (not search-spaces-regexp)
+             nlre--nat-have (not nlre--cap-track) (stringp regexp)
+             (> (length regexp) 0) (nlre--current-translate-table))
+    (let* ((translation (nlre--current-translate-table))
+           (epoch (nlre--ct-epoch))
+           (entry (gethash regexp nlre--nat-canon-cache)))
+      (unless (and entry (eq translation (aref entry 0))
+                   (eql epoch (aref entry 5))
+                   (eql nlre--syntax-cache-generation (aref entry 3))
+                   (eq (nlre--nat-syntax-key) (aref entry 4)))
+        (let* ((nlre--nat-canon-eqv
+                (nelisp-casetab--get-extra-slot (current-case-table) 2))
+               (nlre--nat-allow-syn t)
+               (nlre--nat-allow-cls t)
+               (program (and nlre--nat-canon-eqv (nlre--nat-compile regexp nil))))
+          (when (>= (hash-table-count nlre--nat-canon-cache) 500)
+            (clrhash nlre--nat-canon-cache))
+          (setq entry (vector translation (copy-sequence regexp)
+                              (and program (cons program (aref program 4)))
+                              nlre--syntax-cache-generation
+                              (nlre--nat-syntax-key)
+                              (nlre--ct-epoch)))
+          (puthash (aref entry 1) entry nlre--nat-canon-cache)))
+      (setq nlre--nat-canon-last entry))))
 
 ;; A folded multibyte pattern has its own programs while the current case
 ;; table is the standard one.  A repeated search
@@ -5394,10 +5476,17 @@ word assertions. Unbounded programs retain the portable refusal tracking."
 (defvar nlre--nat-category-ascii nil
   "Table, write epoch and 128 live category-set objects for the native VM.")
 
+(defvar nlre--nat-category-leaf nil
+  "[TABLE EPOCH ASCII-SETS WIDE-SETS] owned by the native search leaf.
+The leaf refills it in place when the table or the write epoch differs.")
+
 (defmacro nlre--nat-category-ensure (entry)
   "Inline category setup into the already compiled matcher entry points.
 The ASCII memo retains set objects, so raw bool-vector mutations stay live."
   `(when (>= (aref (car ,entry) 9) 64)
+       (unless nlre--nat-category-leaf
+         (setq nlre--nat-category-leaf
+               (vector nil -1 (make-vector 128 nil) (make-vector #xa000 nil))))
        (when (< (length nlre--nat-caps) 465)
 	 (setq nlre--nat-caps
                (vconcat nlre--nat-caps (make-vector (- 465 (length nlre--nat-caps)) -1))))
@@ -5430,6 +5519,12 @@ The ASCII memo retains set objects, so raw bool-vector mutations stay live."
                               nelisp-casetab--builtin-canon)
                          (char-table-extra-slot (current-case-table) 1)))))))
        t))
+
+(defun nlre--nat-category-prime (regexp fold)
+  "Cache the general program for category run REGEXP under FOLD.
+The direct search leaf publishes that program and fills its category words."
+  (let ((general (nlre--nat-program-syn regexp fold)))
+    (when general (nlre--nat-category-ensure general))))
 
 (defun nlre--nat-run (entry string start limit anchored n &optional buffer-hint)
   "Run ENTRY on STRING, or a buffer subject with BUFFER-HINT non-nil.
@@ -5778,6 +5873,7 @@ MODE is an entry, a broad-scan program, or :probe to forbid a new memo."
                 nlre--have-function-epoch
                 (eq (nelisp--function-epoch) nlre--translate-memo-function-epoch))
            (let ((table (nlre--current-translate-table)))
+             (when table (nlre--nat-canon-prepare regexp))
              (or (null table)
                  (and (aref table 3) (null search-spaces-regexp)
                       (= (length regexp) (string-bytes regexp))
@@ -6203,6 +6299,9 @@ a memoized copy of the region and positions are shifted by its start."
         (cond
          ((null entry) t)
          ((eq entry 'category-run)
+          ;; The direct leaf runs the general program: cache it for priming,
+          ;; and prepare the category words it fills.
+          (nlre--nat-category-prime regexp (and case-fold-search t))
           (let ((pmax (1+ (aref b 14))))
             (nlre--category-buffer-plus-cached regexp (or (aref b 12) (1+ (aref b 13)))
                                                (if bound (min bound pmax) pmax) noerror)))

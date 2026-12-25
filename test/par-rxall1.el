@@ -119,3 +119,97 @@
         (set-match-data '(1 1))
         (prin1 (list 'string-p regexp start (string-match-p regexp subject start) (match-data t)))
         (terpri)))))
+
+;; Category programs, with the category table changed and switched between
+;; searches with the same strings, also in a narrowed buffer.
+(defun par-rxall1-both (regexp)
+  (par-rxall1-run 're-search-forward regexp (point-min) nil t nil)
+  (par-rxall1-run 're-search-forward regexp (point-min) nil t 2)
+  (par-rxall1-run 're-search-backward regexp (point-max) nil t nil))
+
+(with-temp-buffer
+  (insert "abc 日本語 ABC éé 123 かなカナ xyz\nq日q ")
+  (let ((regexps '("\\cj" "\\cj+" "\\Cj+" "\\ca\\cj" "\\(\\cj+\\) \\(ABC\\)" "x\\cl" (format "\\c%c" 52)))
+        (table (copy-category-table (standard-category-table)))
+        (mnemonic nil))
+    (setq mnemonic (get-unused-category table))
+    (define-category mnemonic "test category" table)
+    (dolist (case-fold-search '(t nil))
+      (setcar (last regexps) (format "\\c%c" mnemonic))
+      (dotimes (_ 3) (mapc #'par-rxall1-both regexps))
+      (set-category-table table)
+      (dotimes (_ 2) (mapc #'par-rxall1-both regexps))
+      (modify-category-entry ?b mnemonic table)
+      (mapc #'par-rxall1-both regexps)
+      (modify-category-entry ?日 mnemonic table)
+      (mapc #'par-rxall1-both regexps)
+      (save-restriction
+        (narrow-to-region 3 (- (point-max) 2))
+        (dotimes (_ 2) (mapc #'par-rxall1-both regexps)))
+      (modify-category-entry ?b mnemonic table t)
+      (modify-category-entry ?日 mnemonic table t)
+      (mapc #'par-rxall1-both regexps)
+      (set-category-table (standard-category-table))
+      (mapc #'par-rxall1-both regexps))
+    (dolist (regexp regexps)
+      (dolist (subject '("zz 日本 ABC" "plain"))
+        (set-match-data '(1 1))
+        (prin1 (list 'cat-string regexp (string-match regexp subject) (match-data t)))
+        (terpri)))))
+
+;; Sets which bake the syntax table into the program.
+(with-temp-buffer
+  (insert "foo_bar baz-qux, 日本。 x.y ")
+  (let ((regexps '("[[:word:]]+" "[[:space:]][[:word:]]" "[[:punct:]]+" "[^[:word:][:space:]]+"))
+        (table (copy-syntax-table (standard-syntax-table))))
+    (dotimes (_ 3) (mapc #'par-rxall1-both regexps))
+    (modify-syntax-entry ?- "w")
+    (dotimes (_ 2) (mapc #'par-rxall1-both regexps))
+    (modify-syntax-entry ?- ".")
+    (mapc #'par-rxall1-both regexps)
+    (modify-syntax-entry ?, "w" table)
+    (modify-syntax-entry ?。 "w" table)
+    (with-syntax-table table
+      (dotimes (_ 3) (mapc #'par-rxall1-both regexps)))
+    (dotimes (_ 2) (mapc #'par-rxall1-both regexps))
+    (save-restriction
+      (narrow-to-region 3 12)
+      (mapc #'par-rxall1-both regexps))))
+
+;; Case tables other than the standard one.
+(with-temp-buffer
+  (insert "aaa AAA QQQ qqq ZzZ 123 éÉ 日 q-a ")
+  (let ((regexps '("q+" "a+" "[a-c]+" "[^q ]+" "Q\\(a\\|z\\)" "zzz" "é+" "\\bqq" "\\cj\\|qa"))
+        (first (copy-case-table (standard-case-table)))
+        (second (copy-case-table (standard-case-table))))
+    (set-case-syntax-pair ?A ?q first)
+    (set-case-syntax-pair ?Z ?é second)
+    (dolist (table (list first second first (standard-case-table)))
+      (with-case-table table
+        (dotimes (_ 3) (mapc #'par-rxall1-both regexps))
+        (save-restriction
+          (narrow-to-region 6 20)
+          (mapc #'par-rxall1-both regexps))
+        (let ((case-fold-search nil))
+          (mapc #'par-rxall1-both regexps))
+        (dolist (regexp regexps)
+          (set-match-data '(1 1))
+          (prin1 (list 'case-string regexp (string-match regexp "xx qaQ éZ aaa")
+                       (match-data t)))
+          (terpri))))))
+
+;; Propertized and unibyte string subjects.
+(let ((subjects (list (propertize "foo bar_baz 42 日本" 'face 'bold)
+                      (concat "x " (propertize "needle=7" 'face 'bold) " y")
+                      (string-to-unibyte "foo bar 42 needle=9")
+                      (unibyte-string 97 98 200 201 32 102 111 111)
+                      (copy-sequence "aaa日aaaaabaa"))))
+  (dotimes (_ 3)
+    (dolist (regexp '("foo" "ba+r" "needle=\\([0-9]+\\)" "\\bbar" "\\w+" "[[:word:]]+ "
+                      "\\cj" "a+b" "日a*" "\\_<foo\\_>" "[^ ]+\\'"))
+      (dolist (subject subjects)
+        (dolist (start '(nil 2 -3))
+          (set-match-data '(1 1))
+          (prin1 (list 'subject regexp (length subject) start
+                       (string-match regexp subject start) (match-data t)))
+          (terpri))))))

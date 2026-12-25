@@ -6693,6 +6693,7 @@ nelisp-only      m5_rx_bnd                                    scripts/nelisp-sta
 nelisp-only      m5_rx_bnd_wide                               scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_bref                                   scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_buffer_search                          scripts/nelisp-standalone-build.el
+nelisp-only      m5_rx_byte_off                               scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_cat                                    scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_cat_bit                                scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_cat_fold                               scripts/nelisp-standalone-build.el
@@ -6704,6 +6705,7 @@ nelisp-only      m5_rx_category_search                        scripts/nelisp-sta
 nelisp-only      m5_rx_category_set                           scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_category_start                         scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_category_suffix                        scripts/nelisp-standalone-build.el
+nelisp-only      m5_rx_category_words                         scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_cls                                    scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_cp                                     scripts/nelisp-standalone-build.el
 nelisp-only      m5_rx_exact                                  scripts/nelisp-standalone-build.el
@@ -6972,6 +6974,7 @@ nelisp-only      nelisp--category-check-table                 scripts/nelisp-std
 nelisp-only      nelisp--category-copy-category-table         scripts/nelisp-stdlib-prelude.el
 nelisp-only      nelisp--category-copy-table                  scripts/nelisp-stdlib-prelude.el
 nelisp-only      nelisp--category-current                     scripts/nelisp-stdlib-prelude.el
+nelisp-only      nelisp--category-current-table               scripts/nelisp-stdlib-prelude.el
 nelisp-only      nelisp--category-define-category             scripts/nelisp-stdlib-prelude.el
 nelisp-only      nelisp--category-docstrings                  scripts/nelisp-stdlib-prelude.el
 nelisp-only      nelisp--category-empty-table                 scripts/nelisp-stdlib-prelude.el
@@ -20387,6 +20390,7 @@ nelisp-only      nelisp-standalone--shim-source               scripts/nelisp-sta
 nelisp-only      nelisp-standalone--sid                       scripts/nelisp-standalone-build.el
 nelisp-only      nelisp-standalone--sid-read-form             scripts/nelisp-standalone-build.el
 nelisp-only      nelisp-standalone--sig-binding               scripts/nelisp-standalone-build.el
+nelisp-only      nelisp-standalone--smd-cache-bytes           scripts/nelisp-standalone-build.el
 nelisp-only      nelisp-standalone--socket-dispatch-arms      scripts/nelisp-standalone-build.el
 nelisp-only      nelisp-standalone--socket-forms              scripts/nelisp-standalone-build.el
 nelisp-only      nelisp-standalone--socket-impl-forms         scripts/nelisp-standalone-build.el
@@ -26198,12 +26202,20 @@ nelisp-only      nlre--nat-buffer-text                        lisp/nelisp-stdlib
 nelisp-only      nlre--nat-buffer-text-function               lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-cache-entry                        lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-cache-valid-p                      lisp/nelisp-stdlib-regexp.el
+nelisp-only      nlre--nat-canon-ast                          lisp/nelisp-stdlib-regexp.el
+nelisp-only      nlre--nat-canon-cache                        lisp/nelisp-stdlib-regexp.el
+nelisp-only      nlre--nat-canon-eqv                          lisp/nelisp-stdlib-regexp.el
+nelisp-only      nlre--nat-canon-last                         lisp/nelisp-stdlib-regexp.el
+nelisp-only      nlre--nat-canon-others                       lisp/nelisp-stdlib-regexp.el
+nelisp-only      nlre--nat-canon-prepare                      lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-caps                               lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-capture-wide-p                     lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-case-owner                         lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-caseless-p                         lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-category-ascii                     lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-category-ensure                    lisp/nelisp-stdlib-regexp.el
+nelisp-only      nlre--nat-category-leaf                      lisp/nelisp-stdlib-regexp.el
+nelisp-only      nlre--nat-category-prime                     lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-class-properties-safe-p            lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-closed                             lisp/nelisp-stdlib-regexp.el
 nelisp-only      nlre--nat-cls-code                           lisp/nelisp-stdlib-regexp.el

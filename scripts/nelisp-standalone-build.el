@@ -1092,7 +1092,7 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 (defconst nelisp-standalone--fx-dependency-multiplier #x13c6ef372fe94f83
   "Golden-ratio multiplier rounded to eighths for aligned byte addresses.")
 
-(defconst nelisp-standalone--smd-cache-bytes 536
+(defconst nelisp-standalone--smd-cache-bytes 576
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
 
@@ -85545,6 +85545,23 @@ retains the checkout default. Application outputs still go to OUTPUT."
                        (ptr-write-u64 header 8 (nl_imm_int cs))
                        (ptr-write-u64 header 16 (nl_imm_int ce))
                        (+ (* cs 2147483648) ce)))))))))
+    ;; The category words of SC, from capture slots 461..464 when PFLAGS asks.
+    ;; A nil canonical table (3) compares characters exactly.
+    (defun m5_rx_category_words (pflags capw sc)
+      (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+        (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
+             (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
+             (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
+             (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset (nl_vector_slot_word capw 464)))))
+    ;; The byte offset of character CHARS in the NB bytes at DATA, for a
+    ;; mutable string, whose offsets are not cached.
+    (defun m5_rx_byte_off (data nb chars)
+      (let* ((byte 0) (left chars))
+        (seq
+         (while (if (> left 0) (< byte nb) 0)
+           (seq (setq byte (+ byte (nl_u8_clen_at (heap-read-u8 data byte))))
+                (setq left (- left 1))))
+         (if (> left 0) -1 byte))))
     ;; `m5_rx_buffer_search' anchored at START on the characters [CB, CE) of
     ;; BUFFER as the whole subject (GNU re_match_2 between BEGV and ZV).  START
     ;; and the result are relative to CB.  -2 declines, -1 is no match.
@@ -85571,11 +85588,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (gap (sar (ptr-read-u64 r 144) 2))
                  (size (- (logand (ptr-read-u64 store 0) 9223372036854775807) bytes))
                  (flags (+ (* 2 chars) 1)))
-            ;; Category programs (16384) need more than the region.  Syntax
+            ;; Category programs (16384) read capture slots 461..464.  Syntax
             ;; programs (48) run here only without a syntax context.
             (if (or (< bb 0) (< eb bb) (< sb 0) (> (m5_rx_w pp 0) 1000)
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
-                    (/= (logand pflags 16384) 0)
+                    (and (/= (logand pflags 16384) 0) (< (nl_vector_length capw) 465))
                     (and (/= (logand pflags 48) 0)
                          (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
               (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
@@ -85585,7 +85602,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
                  (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
                  (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
-                 (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+                 (m5_rx_category_words pflags capw sc)
                  (if (= (logand pflags 48) 0) 0
                    (m5_rx_syntax_seed -3 sb start sc))
                  (if (or (<= gap bb) (>= gap eb))
@@ -85600,8 +85617,8 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; match/backreference crossing the gap. GC cannot run inside this VM.
     ;; `m5_rx_buffer_search' on the accessible portion of BUFFER as the whole
     ;; subject.  START, LIM (encoded as there) and the answer are relative to
-    ;; the start of that portion.  Category programs are declined, and syntax
-    ;; programs run only without a syntax context.
+    ;; the start of that portion.  Syntax programs run only without a syntax
+    ;; context.
     (defun m5_rx_region_search (prog buffer start lim capw scr env)
       (let* ((hint (nl_gb_record buffer)) (r (if (= hint 0) 0 (- hint 6)))
              (store (if (= r 0) 0 (nl_gb_ok r)))
@@ -85633,7 +85650,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
             (if (or (< bb 0) (< eb bb) (< sb 0) (< lb 0) (> start chars) (> lim chars)
                     (> (m5_rx_w pp 0) 1000)
                     (< (nl_vector_length capw) (* 2 (m5_rx_w pp 1)))
-                    (/= (logand pflags 16384) 0)
+                    (and (/= (logand pflags 16384) 0) (< (nl_vector_length capw) 465))
                     (and (/= (logand pflags 48) 0)
                          (< (nl_vector_length capw) ,nelisp-rx-context-length))) -2
               (if (and (/= (logand pflags 8) 0) (= (ptr-read-u64 r 32) 7))
@@ -85643,7 +85660,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  (ptr-write-u64 d ,nelisp-nk-text-gap-byte-offset (- gap bb))
                  (ptr-write-u64 d ,nelisp-nk-text-gap-size-offset size)
                  (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
-                 (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset 3)
+                 (m5_rx_category_words pflags capw sc)
                  (if (= (logand pflags 48) 0) 0
                    (m5_rx_syntax_seed -3 sb start sc))
                  (if (or (<= gap bb) (>= gap eb))
@@ -85774,7 +85791,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; The word entry has already admitted a canonical string subject and a
     ;; context-free program. A byte span suffices when bytes equal characters.
     (defun m5_rx_short_string (prog pp hay start n capw scr env)
-      (if (and (< n 64) (= (logand scr 7) 4)
+      (if (and (< n 64) (= (logand hay 7) 4) (= (logand scr 7) 4)
                (= (nl_string_nbytes (- hay 4)) n))
           (let* ((registers (m5_rx_w pp 0)) (groups (m5_rx_w pp 1))
                  (scratch (- scr 4)))
@@ -85805,8 +85822,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                           (if (<= lim (/ flags 2)) (nl_gb_ok r) 0) 0))))
         (if (= (m5_unibyte_tag_p pt) 0) -2
           (if (= (m5_string_tag_p ht) 0) -2
-            (if (= ht 6) -2
-              (if (= (m5_string_tag_p st) 0) -2
+            (if (= (m5_string_tag_p st) 0) -2
                 (if (< start 0) -2
                   (if (if (< lower 0) (< lim start) (> lower start)) -2
                     (if (< (m5_strlen scr) ,nelisp-rx-scratch-minimum-bytes) -2
@@ -85835,10 +85851,12 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                      (lb (if (>= lower 0) 0
                                            (if (= huni 1) lim
                                            (if (= lim (/ flags 2)) hnb
-                                             (if (= data 0) (nl_str_sub_byte_off hay hnb lim)
+                                             (if (= data 0) (if (= ht 6) (m5_rx_byte_off tp hnb lim)
+                                                                  (nl_str_sub_byte_off hay hnb lim))
                                                (nl_gb_c2b r data lim))))))
                                      (sb (if (= huni 1) start
-                                           (if (= data 0) (nl_str_sub_byte_off hay hnb start)
+                                           (if (= data 0) (if (= ht 6) (m5_rx_byte_off tp hnb start)
+                                                               (nl_str_sub_byte_off hay hnb start))
                                              (nl_gb_c2b r data start)))))
 
                                 (if (< sb 0) -2
@@ -85886,7 +85904,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                                      (if (>= lower 0) sb lb)
                                                      flags capw sc
                                                      (if (if (< lower 0) (/= r 0) 0) -2 lower)
-                                                     r data huni)))))))))))))))))))))))
+                                                     r data huni))))))))))))))))))))))
                       )
         ;; The sentinel keeps ordinary searches free of tagged-context checks.
         ;; Plain helpers preserve a context prepared by their caller.
