@@ -472,3 +472,4 @@ nlre--nat-spaces-prepare
 nelisp--syntax-propertize-step
 nlre--nat-canon-ast
 nlre--nat-canon-others
+nlre--nat-unspill

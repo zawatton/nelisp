@@ -3399,8 +3399,9 @@ folded programs. Keep the established category/suffix byte-search plan."
       ;; Only a wide character needs the live case owner. Keep POSIX sets
       ;; out of the per-search category setup, including on ASCII subjects.
       (unless nlre--nat-needs-cls (setq nlre--nat-needs-cls 'table))
-      (when (< (length nlre--nat-caps) nelisp-rx-context-length)
-        (setq nlre--nat-caps (vconcat nlre--nat-caps (make-vector (- nelisp-rx-context-length (length nlre--nat-caps)) -1))))
+      (when (< (length nlre--nat-caps) nelisp-rx-capture-length)
+        (setq nlre--nat-caps (vconcat nlre--nat-caps (make-vector (- nelisp-rx-capture-length (length nlre--nat-caps)) -1))))
+      (nlre--nat-unspill)
       (aset nlre--nat-caps nelisp-rx-context-case-owner-slot
             (if (and (vectorp nlre--nat-case-owner)
                      (= (length nlre--nat-case-owner) nelisp-rx-case-owner-length))
@@ -4284,7 +4285,18 @@ KIND 0 allows class programs, 1 syntax assertions only, 2 every anchored opcode.
   "Preallocated registers, undo log and backtrack frames of `nelisp--rx-exec'.")
 (unless (boundp 'nelisp-rx-context-length)
   (require 'nelisp-regexp-native-layout))
-(defvar nlre--nat-caps (make-vector nelisp-rx-context-length -1)
+(defun nlre--nat-unspill ()
+  "Restore the context which the registers of a match of many groups covered."
+  (when (and (>= (length nlre--nat-caps) nelisp-rx-capture-length)
+             (eq (aref nlre--nat-caps (1- nelisp-rx-capture-length)) 1))
+    (let ((i nelisp-rx-context-map-slot))
+      (while (< i nelisp-rx-context-length)
+        (aset nlre--nat-caps i
+              (aref nlre--nat-caps (+ nelisp-rx-context-spill-slot
+                                      (- i nelisp-rx-context-map-slot))))
+        (setq i (1+ i))))
+    (aset nlre--nat-caps (1- nelisp-rx-capture-length) -1)))
+(defvar nlre--nat-caps (make-vector nelisp-rx-capture-length -1)
   "Capture positions written by `nelisp--rx-exec' (two per group, 204 slots),
 then the 128-entry syntax map read by the word and symbol assertions (204..331)
 and the 128-entry class-code map read by SYNCLS (332..459).  An image whose
@@ -4594,6 +4606,7 @@ the immutable syntax proof, avoiding a second scan on cold fontification."
 Slot 204+C holds 1 for a word constituent, 2 for a symbol constituent, else
 0, read through the predicates of the Lisp matcher.  The map is reused while
 the table object and `nlre--syntax-cache-generation' are unchanged."
+  (nlre--nat-unspill)
   (nlre--install-syntax-cache-hook)
   (let ((key (nlre--nat-syntax-key)))
     (unless (and (eq key nlre--nat-syn-key)
@@ -4729,8 +4742,8 @@ syntax slot holds KEY itself and t when it holds t."
                     (emacs-char-table-ascii-values table)))
          (cls (>= (length nlre--nat-caps) 460))
          (c (if reuse 128 0)))
-    (when (< (length nlre--nat-caps) nelisp-rx-context-length)
-      (setq nlre--nat-caps (vconcat nlre--nat-caps (make-vector (- nelisp-rx-context-length (length nlre--nat-caps)) -1))))
+    (when (< (length nlre--nat-caps) nelisp-rx-capture-length)
+      (setq nlre--nat-caps (vconcat nlre--nat-caps (make-vector (- nelisp-rx-capture-length (length nlre--nat-caps)) -1))))
     ;; Live roots for the native character helpers, following category context.
     ;; A restored vector carries slots 466..469 over from the vector it replaced.
     (unless reuse
@@ -4827,6 +4840,7 @@ A refill also fills the assertion map (`nlre--nat-maps-fill').
 Nothing to do, in the usual case, while the table object, the generation,
 the char-table write epoch and the public `modify-syntax-entry' are those
 of the last call."
+  (nlre--nat-unspill)
   (let ((key (and nlre--syntax-table-reader (funcall nlre--syntax-table-reader))))
     (unless (and (eq key nlre--nat-cls-key)
                  (= nlre--syntax-cache-generation nlre--nat-cls-gen)
@@ -5591,11 +5605,12 @@ The ASCII memo retains set objects, so raw bool-vector mutations stay live."
   "Cache the general program for category run REGEXP under FOLD.
 The direct search leaf publishes that program and fills its category words."
   (let ((general (nlre--nat-program-syn regexp fold)))
-    (when general (nlre--nat-category-ensure general))))
+    (when general (nlre--nat-unspill) (nlre--nat-category-ensure general))))
 
 (defun nlre--nat-run (entry string start limit anchored n &optional buffer-hint)
   "Run ENTRY on STRING, or a buffer subject with BUFFER-HINT non-nil.
 Return t (declined), nil (no match) or the packed span."
+  (nlre--nat-unspill)
   ;; Keep category-only locals out of the common entry frames.
   ;; Negative flags also mark a prepared context for a string subject.
   (when (nlre--nat-category-ensure entry)
@@ -5616,6 +5631,7 @@ A negative LIMIT encodes a backward search bound as (- -1 BOUND)."
                            (setq nlre--nat-scratch (make-string 3200000 0)))))
           ;; Negative flags opt in to the buffer hint. The matcher does not
           ;; call Lisp, and the slot is cleared on either result.
+          (nlre--nat-unspill)
           (aset nlre--nat-caps 460 buffer)
           (let ((answer (if (>= (aref (car entry) 9) 64)
                             (nlre--nat-run entry text start limit anchored n t)
@@ -5623,7 +5639,9 @@ A negative LIMIT encodes a backward search bound as (- -1 BOUND)."
                            (car entry) text start limit
                            (- -1 (+ (* 2 n) (if anchored 1 0)))
                            nlre--nat-caps scratch))))
-            (aset nlre--nat-caps 460 -1)
+            (unless (and (>= (length nlre--nat-caps) nelisp-rx-capture-length)
+                       (eq (aref nlre--nat-caps (1- nelisp-rx-capture-length)) 1))
+            (aset nlre--nat-caps 460 -1))
             answer))
       (nlre--nat-run entry text start limit anchored n))))
 
@@ -5633,6 +5651,7 @@ A negative LIMIT encodes a backward search bound as (- -1 BOUND)."
 FLAGS is the positive native flag word.  A direct buffer SUBJECT passes its
 text snapshot TEXT and BUFFER; a category context also selects the buffer hint.
 Return t (declined), nil (no match) or the packed span."
+  (nlre--nat-unspill)
   (let* ((ensured (nlre--nat-category-ensure entry))
          (caps nlre--nat-caps)
          (owned
@@ -6246,13 +6265,16 @@ START and LIMIT are region indexes; a negative LIMIT encodes a backward bound."
   (if (> (length nlre--nat-caps) 460)
       (let ((scratch (or nlre--nat-scratch
                          (setq nlre--nat-scratch (make-string 3200000 0)))))
+        (nlre--nat-unspill)
         (aset nlre--nat-caps 460 buffer)
         (let ((answer (if (>= (aref (car entry) 9) 64)
                           (nlre--nat-run entry text start limit anchored n t)
                         (nelisp--rx-exec (car entry) text start limit
                                          (- -1 (+ (* 2 n) (if anchored 1 0)))
                                          nlre--nat-caps scratch))))
-          (aset nlre--nat-caps 460 -1)
+          (unless (and (>= (length nlre--nat-caps) nelisp-rx-capture-length)
+                       (eq (aref nlre--nat-caps (1- nelisp-rx-capture-length)) 1))
+            (aset nlre--nat-caps 460 -1))
           answer))
     (nlre--nat-run entry text start limit anchored n)))
 
