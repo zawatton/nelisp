@@ -464,5 +464,7 @@ nelisp--cc03-scan-runs
 nelisp--cc03-codes
 nelisp--run-hooks-lisp
 nelisp--run-hook-with-args-lisp
+nelisp--skip-chars-forward-lisp
+nelisp--skip-chars-backward-lisp
 nelisp--run-hook-until-success-lisp
 nelisp--run-hook-until-failure-lisp

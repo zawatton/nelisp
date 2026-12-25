@@ -18296,22 +18296,28 @@ point may reach."
     (nelisp-goto-char cur b)
     (- cur start)))
 
-(unless (fboundp 'skip-chars-forward)
-  (defun skip-chars-forward (spec &optional lim)
-    "Move point forward over characters in SPEC; return distance moved.
+;; The builtins `skip-chars-forward' and `skip-chars-backward' call these for
+;; what the native scan declines.
+(defun nelisp--skip-chars-forward-lisp (spec &optional lim)
+  "Move point forward over characters in SPEC; return distance moved.
 Probed against Emacs 30.1 for literal sets, `^' negation, `X-Y' ranges
 and a set-initial `]'."
-    (nelisp--check-string spec)
-    (or (nelisp--gb-motion nelisp--current-buffer 1 spec lim)
-        (nelisp--motion-skip-forward spec lim))))
+  (nelisp--check-string spec)
+  (or (nelisp--gb-motion nelisp--current-buffer 1 spec lim)
+      (nelisp--motion-skip-forward spec lim)))
+
+(defun nelisp--skip-chars-backward-lisp (spec &optional lim)
+  "Move point backward over characters in SPEC; return distance moved
+\(same SPEC syntax as `skip-chars-forward', probed against Emacs 30.1\)."
+  (nelisp--check-string spec)
+  (or (nelisp--gb-motion nelisp--current-buffer 2 spec lim)
+      (nelisp--motion-skip-backward spec lim)))
+
+(unless (fboundp 'skip-chars-forward)
+  (defalias 'skip-chars-forward (symbol-function 'nelisp--skip-chars-forward-lisp)))
 
 (unless (fboundp 'skip-chars-backward)
-  (defun skip-chars-backward (spec &optional lim)
-    "Move point backward over characters in SPEC; return distance moved
-\(same SPEC syntax as `skip-chars-forward', probed against Emacs 30.1\)."
-    (nelisp--check-string spec)
-    (or (nelisp--gb-motion nelisp--current-buffer 2 spec lim)
-        (nelisp--motion-skip-backward spec lim))))
+  (defalias 'skip-chars-backward (symbol-function 'nelisp--skip-chars-backward-lisp)))
 
 ;; ---- Doc 225 S3: GNU 31.1 chartab.c on the runtime char-table --------------
 ;;

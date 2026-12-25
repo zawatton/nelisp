@@ -1155,8 +1155,32 @@
     ;; [:classes:], so a character above ASCII is in it only when it is negated.
     (defun nl_gm_prim_w (args env)
       (if (/= (m5_list_len args 0) 4) 3
-        (let* ((b (nl_gb_record (wf_arg_word args 0)))
-               (op (wf_arg_word args 1)) (x (wf_arg_word args 2)) (y (wf_arg_word args 3)))
+        (nl_gm_run (nl_gb_record (wf_arg_word args 0))
+                   (wf_arg_word args 1) (wf_arg_word args 2) (wf_arg_word args 3))))
+    (defun nl_gm_name_forward (_pad)
+      ;; `nelisp--skip-chars-forward-lisp'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 7018969066067553139) (ptr-write-u64 name 16 7023207966688768882) (ptr-write-u64 name 24 31652094015267954)
+             (nl_smd_word name 31))))
+    (defun nl_gm_name_backward (_pad)
+      ;; `nelisp--skip-chars-backward-lisp'
+      (let* ((name (alloc-bytes 32 1)))
+        (seq (ptr-write-u64 name 0 3255381746650998126) (ptr-write-u64 name 8 7018969066067553139) (ptr-write-u64 name 16 8605080782931587954) (ptr-write-u64 name 24 8102936067908596321)
+             (nl_smd_word name 32))))
+    ;; `skip-chars-forward' (OP word 3) and `-backward' (OP word 5) as builtins:
+    ;; scan the current buffer; what the leaf declines goes to the Lisp function.
+    (defun nl_gm_skip_w (args env op)
+      (let* ((n (m5_list_len args 0))
+             (cur (if (if (= n 1) 1 (= n 2)) (nl_buf_current env) 0))
+             (v (if (= cur 0) 3
+                  (nl_gm_run (nl_gb_record cur) op (wf_arg_word args 0)
+                             (if (= n 2) (wf_arg_word args 1) 3)))))
+        (if (/= v 3) v
+          (nl_apply_function_w (if (= op 5) (nl_gm_name_forward 0) (nl_gm_name_backward 0))
+                               args env 0))))
+    (defun nl_gm_skip_forward_w (args env) (nl_gm_skip_w args env 5))
+    (defun nl_gm_skip_backward_w (args env) (nl_gm_skip_w args env 9))
+    (defun nl_gm_run (b op x y)
           (if (if (= b 0) 1 (/= (logand op 3) 1)) 3
             (let* ((r (- b 6)) (h (nl_gb_ok r)) (o (sar op 2)))
               (if (= h 0) 3
@@ -1173,7 +1197,7 @@
                       (if (= o 5) (nl_gm_indent r (ptr-read-u64 h 24) x pt lo hi)
                         ;; Fields need overlays or text properties.
                         (if (if (/= (ptr-read-u64 r 56) 3) 1 (/= (ptr-read-u64 r 80) 3)) 3
-                          (nl_gm_line r (ptr-read-u64 h 24) o x pt lo hi))))))))))))
+                          (nl_gm_line r (ptr-read-u64 h 24) o x pt lo hi))))))))))
     (defun nl_gm_goto (r pos)
       (let* ((blen (sar (ptr-read-u64 r 112) 2)))
         (seq (wf_dirty_escape)
@@ -6010,7 +6034,19 @@
     (defun nl_hk_owners (env)
       (if (= (nl_buf_current env) 0) 0
         (seq (nl_buf_opcode_owner_symbol) (nl_buf_opcode_owners env))))
+    ;; 1 when every element of the list is nil or a symbol whose value is nil.
+    (defun nl_hk_nil_p (env list)
+      (let* ((ok 1))
+        (seq (while (if (= ok 1) (= (wf_bytecode_w_consp list) 1) 0)
+               (let* ((s (nl_cons_car_word list)))
+                 (seq (if (= s 3) 0
+                        (if (/= (logand s 7) 6) (setq ok 0)
+                          (if (= (nl_hk_value env s) 3) 0 (setq ok 0))))
+                      (setq list (nl_cons_cdr_word list)))))
+             ok)))
     (defun nl_hk_hooks_w (args env)
+      (if (= (nl_hk_nil_p env args) 1) 3 (nl_hk_hooks_run args env)))
+    (defun nl_hk_hooks_run (args env)
       (let* ((owners (if (= (nl_hk_symbols_p args) 1) (nl_hk_owners env) 0))
              (mark (if (= owners 0) 0 (nl_root_mark env)))
              (roots (if (= owners 0) 0 (nl_root_frame env 6))))
@@ -6026,8 +6062,12 @@
              (nl_root_release env mark)
              (if (= rc 0) 0 3))))))
     (defun nl_hk_args_w (args env mode)
-      (let* ((sym (if (= (wf_bytecode_w_consp args) 1) (nl_cons_car_word args) 0))
-             (owners (if (= (logand sym 7) 6) (nl_hk_owners env) 0))
+      (let* ((sym (if (= (wf_bytecode_w_consp args) 1) (nl_cons_car_word args) 0)))
+        (if (if (= (logand sym 7) 6) (= (nl_hk_value env sym) 3) 0)
+            (if (= mode 2) 7 3)
+          (nl_hk_args_run args env mode sym))))
+    (defun nl_hk_args_run (args env mode sym)
+      (let* ((owners (if (= (logand sym 7) 6) (nl_hk_owners env) 0))
              (mark (if (= owners 0) 0 (nl_root_mark env)))
              (roots (if (= owners 0) 0 (nl_root_frame env 6))))
         (if (= roots 0)
