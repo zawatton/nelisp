@@ -2312,7 +2312,7 @@
                   (if (<= count 0) (seq (ptr-write-u64 resw 0 3) 0)
                     (if (< ch 0) -3
                       (if (> ch 4194303) -3
-                        (if (/= (ptr-read-u64 r 48) 3) -3
+                        (if (= (nl_ec_no_markers (ptr-read-u64 r 48)) 0) -3
                           (if (/= (ptr-read-u64 r 56) 3) -3
                             (if (/= (ptr-read-u64 r 80) 3) -3
                               (if (/= (logand tick 3) 1) -3
@@ -5662,7 +5662,7 @@
                        (let* ((caps (ptr-read-u64 caps-sym 10))
                               (r (- record 6)))
                          (if (or (= (nl_la_vector_p caps) 0) (= (nl_vector_length caps) 0)
-                                 (/= (ptr-read-u64 r 48) 3) (/= (ptr-read-u64 r 56) 3)
+                                 (= (nl_ec_no_markers (ptr-read-u64 r 48)) 0) (/= (ptr-read-u64 r 56) 3)
                                  (/= (ptr-read-u64 r 80) 3)) 3
                            (nl_rxreplace_write record caps (if (= byte 38) 0 (- byte 48)))))))))))))
     (defun nl_rxbuf_w (args env backward)
@@ -5838,6 +5838,62 @@
                          (extern-call nl_ht_put_public_w (+ box 6) 7 table)
                          (nl_root_release env mark)
                          (+ box 6))))))))))))
+    ;; The byte op's pair recycles one idle marker.  Only the byte code holds
+    ;; the markers it saves, so a restored one can serve the next save: it
+    ;; stays in the weak table with buffer nil and position 0, before every
+    ;; position, so no edit moves it.  `nl_ed_words': +8 the idle marker, +16
+    ;; its table, +32 the innermost saved marker, +40 the tick at its save.  A
+    ;; collection clears all four.  A marker whose buffer changed meanwhile is
+    ;; unlinked: undo records may name it.
+    (defun nl_exc_save_byte (env owners)
+      (let* ((words (data-addr nl_ed_words))
+             (idle (heap-read-u64 words 8))
+             (m (if (= idle 0) 0 (nl_exc_reuse env idle (heap-read-u64 words 16))))
+             (marker (if (= m 0) (nl_exc_save env owners) m)))
+        (if (= marker 0) 0
+          (let* ((b (nl_gb_record (ptr-read-u64 (- marker 6) 16))))
+            (seq
+             (if (= b 0) 0
+               (seq (ptr-write-u64 (data-addr nl_ed_words) 32 marker)
+                    (ptr-write-u64 (data-addr nl_ed_words) 40 (ptr-read-u64 (- b 6) 96))))
+             marker)))))
+    ;; MARKER, idle in TABLE, saved anew; 0 when TABLE is not the current buffer's.
+    (defun nl_exc_reuse (env marker table)
+      (let* ((cur (nl_buf_current env))
+             (b (if (= cur 0) 0 (nl_gb_record cur))))
+        (if (= b 0) 0
+          (let* ((r (- b 6)))
+            (if (= (nl_gb_ok r) 0) 0
+              (if (/= (ptr-read-u64 r 48) table) 0
+                (let* ((pend (ptr-read-u64 r 104))
+                       (pos (if (= pend 3) (+ (shl (+ (sar (ptr-read-u64 r 112) 2) 1) 2) 1)
+                              (if (= (logand pend 3) 1) pend 0))))
+                  (if (= pos 0) 0
+                    (seq
+                     (wf_dirty_escape)
+                     (ptr-write-u64 (- marker 6) 16 cur)
+                     (ptr-write-u64 (- marker 6) 24 pos)
+                     (ptr-write-u64 (data-addr nl_ed_words) 8 0)
+                     marker)))))))))
+    ;; 1 when MARKER, leaving TABLE of record R, becomes the idle one.
+    (defun nl_exc_recycle (r table marker)
+      (let* ((words (data-addr nl_ed_words)))
+        (if (/= (heap-read-u64 words 32) marker) 0
+          (seq
+           (ptr-write-u64 words 32 0)
+           (if (/= (heap-read-u64 words 40) (ptr-read-u64 r 96)) 0
+             (if (/= (heap-read-u64 words 8) 0) 0
+               (seq (ptr-write-u64 words 8 marker)
+                    (ptr-write-u64 words 16 table)
+                    1)))))))
+    ;; 1 when TABLE holds no marker that an edit would have to move.
+    (defun nl_ec_no_markers (table)
+      (if (= table 3) 1
+        (if (/= (heap-read-u64 (data-addr nl_ed_words) 16) table) 0
+          (if (= (heap-read-u64 (data-addr nl_ed_words) 8) 0) 0
+            (let* ((meta (nl_ht_raw_meta table)))
+              (if (= meta 0) 0
+                (= (nl_vector_slot_word meta 1) 5)))))))
     ;; Restore and unlink MARKER: 7 done, 0 declined with nothing changed.
     (defun nl_exc_restore (env owners marker)
       (if (/= (logand marker 7) 6) 0
@@ -5855,12 +5911,15 @@
               (let* ((r (- b 6)) (table (ptr-read-u64 r 48)))
                 (if (if (= table 3) 1 (= (nl_gb_ok r) 0)) 0
                   (if (/= (nl_buf_opcode_select env owners (+ m 16) cur) 0) 0
-                    (seq
-                     (extern-call nl_ht_rem_key marker table)
-                     (wf_dirty_escape)
-                     (ptr-write-u64 m 16 3)
-                     (nl_exc_goto r (sar (ptr-read-u64 m 24) 2))
-                     7)))))))))
+                    (let* ((pos (sar (ptr-read-u64 m 24) 2)))
+                      (seq
+                       (if (= (nl_exc_recycle r table marker) 1)
+                           (ptr-write-u64 m 24 1)
+                         (extern-call nl_ht_rem_key marker table))
+                       (wf_dirty_escape)
+                       (ptr-write-u64 m 16 3)
+                       (nl_exc_goto r pos)
+                       7))))))))))
     (defun nl_exc_goto (r pos)
       (let* ((blen (sar (ptr-read-u64 r 112) 2)) (len (sar (ptr-read-u64 r 120) 2))
              (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))

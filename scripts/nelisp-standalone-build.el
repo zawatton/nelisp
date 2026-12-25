@@ -1100,7 +1100,8 @@ so a lane that grows the cache cannot leave the next one overlapping it.")
 (defconst nelisp-standalone--ed-words-bytes 64
   "Size of `nl_ed_words', the static words of the editing leaves.
 +0 the type word of char-table owner states, +8 the idle excursion marker,
-+16 that marker's table, +24 the brand symbol word of library char-tables.
++16 that marker's table, +24 the brand symbol word of library char-tables,
++32 the innermost saved excursion marker, +40 its buffer's tick at the save.
 All are cleared by `nl_fvcache_forget_all', which every collector runs while
 it marks: none of them is a root, and none survives a collection.")
 
@@ -13827,7 +13828,9 @@ REPL-facing module it feeds."
       (seq (ptr-write-u64 (data-addr nl_ed_words) 0 0)
            (ptr-write-u64 (data-addr nl_ed_words) 8 0)
            (ptr-write-u64 (data-addr nl_ed_words) 16 0)
-           (ptr-write-u64 (data-addr nl_ed_words) 24 0)))
+           (ptr-write-u64 (data-addr nl_ed_words) 24 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 32 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 40 0)))
     (defun nl_fvcache_forget_all ()
       (let* ((_ed (nl_ed_words_forget))
              (base (heap-read-u64 (data-addr nl_fvcache_table_base) 0)))
@@ -28093,7 +28096,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (= (nl_buf_opcode_owned owners 0) 1))
             (if (= opcode 138)
                 ;; Excursion always saves a marker and always runs the restore provider.
-                (let* ((native (nl_exc_save env owners))
+                (let* ((native (nl_exc_save_byte env owners))
                        (marker (if (= native 0)
                                    (nl_apply_function_w (nl_vector_slot_word owners 7) 3 env 0)
                                  native)))
