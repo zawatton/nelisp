@@ -5132,7 +5132,7 @@
                         0))
                    0)
                  (if (< found 0) 3
-                   (nl_imm_int (shr found 31))))))
+                   (nl_imm_int (if (= work 3) found (shr found 31)))))))
           0)))
     (defun nl_rxentry_no_literal_spaces (regexp)
       (if (= (m5_string_tag_p (nl_val_tag regexp)) 0) 0
