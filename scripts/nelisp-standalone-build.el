@@ -21695,6 +21695,7 @@ list groups retain the original leaves/default exactly."
          (if (= env 0) 0
            (seq
             ;; 2. swizzle pass (abs -> offset) from ALL roots
+            (nl_boot_build)
             (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 1)
             (nl_fa_roots sstart slen dest cin cout 0)
             (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 0)
@@ -21765,6 +21766,7 @@ list groups retain the original leaves/default exactly."
            (seq
             ;; 2. relocate DEST's in-region pointers to base = dest (dir 2),
             ;; from ALL roots
+            (nl_boot_build)
             (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 1)
             (nl_fa_roots sstart slen dest crel ctr 2)
             (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 0)
@@ -22187,6 +22189,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
         (seq
          (ptr-write-u64 reach 0 0)
          (ptr-write-u64 total 0 0)
+         (nl_boot_build)
          (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 1)
          (nl_gc_mark_recorded_contexts)
          (nl_gc_mark_rootstack)
@@ -22217,6 +22220,7 @@ the same way `nelisp_eval_call' already reaches into `reader-gc.o'."
       (seq
        (ptr-write-u64 reach 0 0)
        (ptr-write-u64 total 0 0)
+       (nl_boot_build)
        (ptr-write-u64 (data-addr nl_gc_loop_ctx) 24 1)
        (nl_gc_mark_recorded_contexts)
        (nl_gc_mark_rootstack)
@@ -70747,9 +70751,11 @@ correctly."
         ;; need to enumerate every boot-internal raw-pointer edge precisely.
         ;; Per-form eval garbage (allocated ABOVE the line) is fully collected.
         (ptr-write-u64 268435664 0 (+ 268435456 (heap-read-u64 268435456 0)))
-        ;; Build immutable start/hole metadata once at restore completion,
-        ;; before user Lisp can trigger its first collection.
-        (nl_boot_build)
+        ;; The start/hole metadata of the image is built by the first
+        ;; collection (`nl_gc_index_prepare'): the walk over every boot
+        ;; header was 70% of a start, and most short commands never collect.
+        ;; Boot blocks are never freed, so the later walk sees the same
+        ;; blocks.  Marking code that runs without an index builds it itself.
         (ptr-write-u64 268435624 0 0)
         ;; Allocation-debt accounting starts after the boot image is frozen.
         ;; Boot allocations are permanent and must not consume the first
@@ -75279,6 +75285,7 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
         (while (/= state 0)
           (let* ((owner (heap-read-u64 state 8)))
             (seq
+             (nl_boot_build)
              ;; Active stacks are explicit roots. An inactive owner is weak:
              ;; authenticate its allocation and exact descriptor before clearing
              ;; a cached pointer, since its old address may have been reused.
