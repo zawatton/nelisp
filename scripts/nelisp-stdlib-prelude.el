@@ -13817,6 +13817,10 @@ multibyte buffer takes ASCII only here); else UTF-8 text, well-formed or ASCII o
   (defun nelisp--gb-edit (_buffer _gate _from _to _string &optional _hooks-handled)
     ;; The Lisp edit path runs when the native transaction is absent.
     nil))
+(unless (fboundp 'nelisp--self-insert-usual)
+  (defun nelisp--self-insert-usual (_n _char _buffer _gate)
+    ;; The Lisp command body runs when the native leaf is absent.
+    nil))
 (unless (fboundp 'nelisp--gb-replace-plain)
   (defun nelisp--gb-replace-plain (_buffer _from _to _replacement)
     ;; The Lisp reference edit runs when this optional optimization declines.

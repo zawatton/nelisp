@@ -16213,7 +16213,8 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "run-hooks") :word . (nl_hk_hooks_w args env))
     ((:lit "run-hook-with-args") :word . (nl_hk_with_args_w args env))
     ((:lit "run-hook-with-args-until-success") :word . (nl_hk_success_w args env))
-    ((:lit "run-hook-with-args-until-failure") :word . (nl_hk_failure_w args env)))
+    ((:lit "run-hook-with-args-until-failure") :word . (nl_hk_failure_w args env))
+    ((:lit "nelisp--self-insert-usual") :word . (nl_si_prim_w args env)))
   "Unified (MATCH . IMPL) builtin dispatch table for `nelisp_apply_function'.
 MATCH = (:u8 NAME) for <=8-byte u64-packed names, (:lit NAME) for full-length
 `sexp-name-eq' compare (any length).")
@@ -51135,7 +51136,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((3 . 6)
       nelisp--native-subr-create)
     ((4 . 4)
-      nelisp--gb-motion nelisp--syntax-scan-run nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain)
+      nelisp--gb-motion nelisp--syntax-scan-run nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain nelisp--self-insert-usual)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
@@ -58666,7 +58667,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--run-hooks"
     "nelisp--run-hook-with-args"
     "nelisp--run-hook-until-success"
-    "nelisp--run-hook-until-failure")
+    "nelisp--run-hook-until-failure"
+    "nelisp--self-insert-usual")
     (when (nelisp-standalone--runtime-reload-enabled-p)
       '("nelisp--native-runtime-symbol-addr"))
     (when (nelisp-standalone--bcverify-p)
@@ -64657,6 +64659,16 @@ with a FULL-LENGTH name buffer (ceil(len/8) u64 words), fixing >8-byte names."
                       globals unbound b ,len builtin_sym ,desc
                                       ,(cond
                                         ((getenv "NELISP_T104_FLAT_DISPATCH") 0)
+                                        ;; The argument-array leaf of a hook
+                                        ;; builtin conses the list anew; the
+                                        ;; list entry is cheaper.
+                                        ((and (member nm '("nelisp--run-hooks"
+                                                           "nelisp--run-hook-with-args"
+                                                           "nelisp--run-hook-until-success"
+                                                           "nelisp--run-hook-until-failure"))
+                                              (nelisp-standalone--subr-list-entry-p nm))
+                                         '(- (data-addr nl_subr_list_entry_w)
+                                             (data-addr nl_subr_argv_call)))
                                         ((/= argv 0)
                                          `(- (data-addr ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
                                                                          (logand argv 65535))))

@@ -676,6 +676,7 @@ overhead, so the fallback is skipped while the native subr is in place.")
 
 (defvar files--undo-auto-change-definition nil)
 (defvar files--undo-auto-timer-definition nil)
+(defvar files--undo-auto-amalgamate-definition nil)
 
 (with-eval-after-load 'simple
   ;; Capture the original functions.  Reloads, aliases and advice must
@@ -684,7 +685,9 @@ overhead, so the fallback is skipped while the native subr is in place.")
     (setq files--undo-auto-change-definition
           (symbol-function 'undo-auto--undoable-change)
           files--undo-auto-timer-definition
-          (symbol-function 'undo-auto--boundary-ensure-timer))))
+          (symbol-function 'undo-auto--boundary-ensure-timer)
+          files--undo-auto-amalgamate-definition
+          (symbol-function 'undo-auto-amalgamate))))
 
 (defun files--note-undoable-change ()
   "insdel.c run_undoable_change: tell simple.el this buffer changed.

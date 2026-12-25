@@ -1506,6 +1506,176 @@
                 (if (= h 0) 3
                   (if (= (nl_ec_quiet env gate hooked out b) 0) 3
                     (nl_ec_run env gate out b from to str)))))))))
+    ;; (nelisp--self-insert-usual N CHAR BUFFER GATE): the usual case of cmds.c
+    ;; self-insert-command up to, not including, `post-self-insert-hook': t, or
+    ;; nil with no effect at all.  GATE is `emacs-edit--self-insert-gate'.
+    ;; A symbol whose value may be stored in place (plain, untrapped).
+    (defun nl_si_plain (env sym)
+      (if (/= (logand sym 7) 6) 0
+        (let* ((h (ptr-read-u64 (- sym 6) 0)) (kind (logand h 63)))
+          (if (if (= kind 4) 1 (= kind 16))
+              (if (= (logand (sar h 8) 15) 0) (extern-call nl_sym_direct_env_p env) 0)
+            0))))
+    ;; CHAR does not expand an abbrev and does not call auto fill.
+    (defun nl_si_quiet_char (env sg out c)
+      (if (if (= (nl_ec_nil env sg 3 out) 1) 1
+            ;; word syntax (?w) never expands
+            (= (nl_cs_code env (+ (shl c 2) 1)) 477))
+          (let* ((fill (nl_ec_val env sg 4 out)))
+            (if (= fill 3) 1
+              (if (= fill 0) 0
+                (let* ((table (nl_ec_val env sg 5 out)))
+                  (if (= table 0) 0
+                    (if (= (nl_fw_owned_tbl table) 0) 0
+                      (= (nl_lct_owner_ref table c env) 3)))))))
+        0))
+    ;; Point, when `nl_ec_run' will not decline an insertion there; else 0.
+    (defun nl_si_point (env gate out b)
+      (let* ((r (- b 6))
+             (len (sar (ptr-read-u64 r 120) 2)) (blen (sar (ptr-read-u64 r 112) 2))
+             (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+             (pt (if (= pend 3) (+ blen 1) (if (= (logand pend 3) 1) (sar pend 2) -9)))
+             (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9)))
+             (hi (if (= ne 3) (+ len 1) (if (= (logand ne 3) 1) (sar ne 2) -9))))
+        (if (if (/= (ptr-read-u64 r 56) 3) 1
+              (if (/= (ptr-read-u64 r 80) 3) 1
+                (if (< pt 1) 1
+                  (if (< lo 1) 1
+                    (if (> hi (+ len 1)) 1
+                      (if (< pt lo) 1 (if (> pt hi) 1 (/= (logand (ptr-read-u64 r 96) 3) 1))))))))
+            0
+          (if (= (nl_ec_markers_ok (ptr-read-u64 r 48)) 0) 0
+            (let* ((list (nl_ec_val env gate 12 out)))
+              (if (= list 0) 0
+                (if (= list (ptr-read-u64 (+ (nl_word_payload gate) 8) 0)) pt
+                  (if (= (nl_ec_cell env (nl_vector_slot_word gate 12)) 0) 0
+                    (if (= (nl_ec_modified env gate out b r) 0) 0
+                      (if (if (= (nl_ec_nil env gate 17 out) 1) 1 (= (nl_ec_val env gate 17 out) 0)) 0
+                        (if (= (nl_ec_memq (nl_ec_val env gate 16 out) b) 0) 0 pt)))))))))))
+    ;; What simple.el `undo-auto-amalgamate' has to do: 0 decline, 1 only set
+    ;; the flag, 2 also drop the boundary of this buffer, 3 also set the cause
+    ;; to 0.
+    (defun nl_si_amalgamate (env sg gate out b)
+      (let* ((cause (nl_ec_val env sg 9 out)))
+        (if (= cause 0) 0
+          (if (= (nl_ec_consp cause) 0) 1
+            (let* ((n (nl_cons_car_word cause)))
+              (if (= n 3) 1
+                (if (/= (logand n 3) 1) 0
+                  (let* ((limit (nl_ec_val env sg 13 out))
+                         (this (nl_ec_val env sg 11 out))
+                         (last (nl_ec_val env sg 12 out))
+                         (bufs (nl_cons_cdr_word cause)))
+                    (if (if (/= (logand limit 3) 1) 1 (if (= this 0) 1 (= last 0))) 0
+                      (if (if (< (sar n 2) (sar limit 2)) (= this last) 0)
+                          (if (= bufs 3) 1
+                            (if (= (nl_ec_consp bufs) 0) 0
+                              (if (if (/= (nl_cons_car_word bufs) b) 1 (/= (nl_cons_cdr_word bufs) 3)) 0
+                                (let* ((list (nl_ec_val env gate 12 out)))
+                                  (if (= (nl_ec_consp list) 0) 1
+                                    (if (= (nl_cons_car_word list) 3) 2 1))))))
+                        3))))))))))
+    ;; `emacs-font-lock-mark-dirty-region' for buffer B: 1 no work, the :dirty
+    ;; interval cons to widen, or 0 when Lisp has to make it.
+    (defun nl_si_dirty (env sg out b)
+      (let* ((mode (nl_ec_val env sg 6 out))
+             (table (nl_ec_val env sg 7 out))
+             (h (if (= table 0) 0 (nl_ht_fast_hdr table))))
+        (if (if (= mode 0) 1 (= h 0)) 0
+          (let* ((test (- -101 (sar (ptr-read-u64 h 48) 2)))
+                 (i (nl_ht_find_index table b (nl_ht_hash b test) test)))
+            (if (< i 0) (if (= mode 3) 1 0)
+              (let* ((p (ptr-read-u64 (nl_word_payload (ptr-read-u64 h 96)) (+ 16 (* i 16))))
+                     (key (nl_vector_slot_word sg 8))
+                     (found 0))
+                (seq
+                 (while (if (= found 0) (= (nl_ec_consp p) 1) 0)
+                   (let* ((rest (nl_cons_cdr_word p)))
+                     (if (= (nl_ec_consp rest) 0) (setq p 3)
+                       (if (= (nl_cons_car_word p) key)
+                           (setq found (nl_cons_car_word rest))
+                         (setq p (nl_cons_cdr_word rest))))))
+                 (if (= (nl_ec_consp found) 0) 0
+                   (if (= (logand (nl_cons_car_word found) 3) 1)
+                       (if (= (logand (nl_cons_cdr_word found) 3) 1) found 0)
+                     0)))))))))
+    ;; A new string of the one character C (below #x110000, no surrogate).
+    (defun nl_si_string (c)
+      (let* ((n (if (< c 128) 1 (if (< c 2048) 2 (if (< c 65536) 3 4))))
+             (w (nl_string_new 0 n (if (= n 1) 1 0))))
+        (if (= w 0) 0
+          (let* ((d (ptr-read-u64 (- w 4) 24)))
+            (seq
+             (if (= n 1) (ptr-write-u8 d 0 c)
+               (seq
+                (ptr-write-u8 d 0 (logior (if (= n 2) 192 (if (= n 3) 224 240))
+                                          (shr c (* 6 (- n 1)))))
+                (ptr-write-u8 d (- n 1) (logior 128 (logand c 63)))
+                (if (> n 2) (ptr-write-u8 d (- n 2) (logior 128 (logand (shr c 6) 63))) 0)
+                (if (> n 3) (ptr-write-u8 d 1 (logior 128 (logand (shr c 12) 63))) 0)
+                (ptr-write-u64 (- w 4) 0 1)
+                (ptr-write-u64 (- w 4) 8 n)))
+             w)))))
+    (defun nl_si_prim_w (args env)
+      (if (/= (m5_list_len args 0) 4) 3
+        (let* ((chr (wf_arg_word args 1))
+               (b (nl_gb_record (wf_arg_word args 2)))
+               (sg (wf_arg_word args 3))
+               (out (alloc-bytes 8 8)))
+          (if (if (/= (wf_arg_word args 0) 5) 1 (if (= b 0) 1 (/= (nl_val_tag sg) 8))) 3
+            (let* ((gate (nl_vector_slot_word sg 0))
+                   (cw (if (= chr 3) (nl_ec_val env sg 1 out) chr))
+                   (c (sar cw 2)))
+              (if (if (/= (logand cw 3) 1) 1
+                    (if (< c 0) 1
+                      (if (> c 1114111) 1
+                        (if (= (sar c 11) 27) 1
+                          (if (/= (nl_val_tag gate) 8) 1
+                            (if (= (nl_gb_ok (- b 6)) 0) 1
+                              (if (< c 128) 0 (/= (ptr-read-u64 (- b 6) 32) 3))))))))
+                  3
+                (if (if (= (nl_ec_nil env sg 2 out) 1)
+                        (if (= (nl_si_quiet_char env sg out c) 1)
+                            (= (nl_ec_quiet env gate 0 out b) 1) 0)
+                      0)
+                    (nl_si_run env sg gate out b chr c)
+                  3)))))))
+    ;; The remaining gates, then the effects in GNU's order.
+    (defun nl_si_run (env sg gate out b chr c)
+      (let* ((pt (nl_si_point env gate out b))
+             (plan (if (= pt 0) 0 (nl_si_amalgamate env sg gate out b)))
+             (dirty (if (= plan 0) 0 (nl_si_dirty env sg out b))))
+        (if (if (= dirty 0) 1
+              (if (= (nl_si_plain env (nl_vector_slot_word sg 10)) 0) 1
+                (if (if (= plan 3) (= (nl_si_plain env (nl_vector_slot_word sg 9)) 0) 0) 1
+                  (if (= chr 3) 0 (= (nl_si_plain env (nl_vector_slot_word sg 1)) 0)))))
+            3
+          (let* ((str (nl_si_string c))
+                 (from (+ (shl pt 2) 1)))
+            (if (= str 0) 3
+              (seq
+               (if (= chr 3) 0
+                 (extern-call nl_sym_set_plain_w env (nl_vector_slot_word sg 1) chr))
+               (extern-call nl_sym_set_plain_w env (nl_vector_slot_word sg 10)
+                            (ptr-read-u64 (+ (nl_word_payload gate) 8) 0))
+               (if (= plan 3)
+                   (extern-call nl_sym_set_plain_w env (nl_vector_slot_word sg 9) 1)
+                 0)
+               (if (= plan 2)
+                   (extern-call wf_bytecode_w_local_set env (nl_vector_slot_word gate 12)
+                                (nl_cons_cdr_word (nl_ec_val env gate 12 out)))
+                 0)
+               (if (/= (nl_ec_run env gate out b from from str) 7) 3
+                 (seq
+                  (if (= dirty 1) 0
+                    (let* ((d (nl_si_dirty env sg out b))
+                           (end (+ from 4)))
+                      (if (< d 2) 0
+                        (seq
+                         (wf_dirty_escape)
+                         (if (< from (nl_cons_car_word d)) (ptr-write-u64 (- d 2) 0 from) 0)
+                         (if (> end (nl_cons_cdr_word d)) (ptr-write-u64 (- d 2) 8 end) 0)))))
+                  7))))))))
     ;; Overlays, intervals, narrowing and positions; then the undo list.
     (defun nl_ec_run (env gate out b from to str)
       (let* ((r (- b 6))
