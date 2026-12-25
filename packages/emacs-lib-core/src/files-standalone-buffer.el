@@ -842,6 +842,11 @@ every plain insertion sets up."
        ;; insdel.c insert_from_string: nothing to insert, nothing happens.
        ((and (null (cdr strings)) (equal first "")) nil)
        ((and (null (cdr strings)) (stringp first)
+             (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
+             (null (gethash first nelisp--tp-string-properties))
+             (emacs-buffer-builtins--edit (point) (point) first))
+        nil)
+       ((and (null (cdr strings)) (stringp first)
                (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
                (emacs-buffer-builtins--plain-edit-p)
                (null (gethash first nelisp--tp-string-properties)))

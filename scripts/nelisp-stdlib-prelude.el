@@ -13809,6 +13809,10 @@ multibyte buffer takes ASCII only here); else UTF-8 text, well-formed or ASCII o
   (fset 'nelisp--gb-move (symbol-function 'nelisp--gb-move-reference)))
 (unless (fboundp 'nelisp--gb-reserve)
   (fset 'nelisp--gb-reserve (symbol-function 'nelisp--gb-reserve-reference)))
+(unless (fboundp 'nelisp--gb-edit)
+  (defun nelisp--gb-edit (_buffer _gate _from _to _string &optional _hooks-handled)
+    ;; The Lisp edit path runs when the native transaction is absent.
+    nil))
 (unless (fboundp 'nelisp--gb-replace-plain)
   (defun nelisp--gb-replace-plain (_buffer _from _to _replacement)
     ;; The Lisp reference edit runs when this optional optimization declines.
@@ -23863,10 +23867,13 @@ without the `charset' property, `plain' to print the string without intervals."
    ;; Emacs's own `print.c' rendering.  Separate hunk from the buffer
    ;; clause on purpose (new code, its own blast radius).
    ((and (fboundp 'nelisp-marker-p) (nelisp-marker-p obj))
-    (if (nelisp-marker-buffer obj)
-        (concat "#<marker at " (number-to-string (nelisp-marker-position obj))
-                " in " (nelisp-buffer-name (nelisp-marker-buffer obj)) ">")
-      "#<marker in no buffer>"))
+    (concat (if (eq (aref obj 0) 'nelisp-marker-ins)
+                "#<marker (moves after insertion) "
+              "#<marker ")
+            (if (nelisp-marker-buffer obj)
+                (concat "at " (number-to-string (nelisp-marker-position obj))
+                        " in " (nelisp-buffer-name (nelisp-marker-buffer obj)) ">")
+              "in no buffer>")))
    ;; Overlay slice: same reasoning as the buffer/marker clauses just
    ;; above -- without this, an overlay fell through to the generic
    ;; `nelisp--prn-record' arm below, which recurses into every slot
