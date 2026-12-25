@@ -4541,7 +4541,7 @@
     (defun nl_la_shared (regexp inhibit env)
       (let* ((fold (nl_la_value env 4))
              (program (if (= (nl_la_bound env fold) 1)
-                          (nl_rxsm_program regexp (if (= fold 3) 3 7) (nl_la_value env 44) env)
+                          (nl_rx_table_program regexp (if (= fold 3) 3 7) (nl_la_value env 44) env)
                         3))
              (buffer (nl_la_value env 3))
              (caps (nl_la_value env 1)))
@@ -4755,7 +4755,7 @@
     ;; 1 when the per-run state of PROGRAM-DATA's tables is ready in CAPS.
     (defun nl_rx_tables_ready (env program-data caps)
       (seq
-       (if (= (logand (m5_rx_w program-data 2) 131072) 0) 0
+       (if (= (logand (m5_rx_w program-data 2) 262144) 0) 0
          (let* ((memo (nl_la_value env 9))
                 (kept (ptr-read-u64 (data-addr nl_smd_cache) 616)))
            (if (/= kept 3)
@@ -4821,6 +4821,96 @@
                        env (ptr-read-u64 (data-addr nl_smd_cache) 664))))
         (if (if (= program 0) 1 (= (m5_unibyte_tag_p (nl_val_tag program)) 0)) 0
           (nl_rxentry_ring_store (nl_la_value env 44) regexp 3 program folded buffer env))))
+    ;; The compiler's arena, grown as needed and kept.
+    (defun nl_rx_compile_arena (need)
+      (if (>= (ptr-read-u64 (data-addr nl_smd_cache) 680) need)
+          (ptr-read-u64 (data-addr nl_smd_cache) 672)
+        (let* ((size (if (< need 4194304) 4194304 need))
+               (new (nl_os_alloc_chunk size)))
+          (if (= new 0) 0
+            (seq (ptr-write-u64 (data-addr nl_smd_cache) 672 new)
+                 (ptr-write-u64 (data-addr nl_smd_cache) 680 size)
+                 new)))))
+    ;; A copy of string S, which holds LEN bytes.
+    (defun nl_rx_compile_copy (s len)
+      (let* ((unibyte (if (= (m5_unibyte_tag_p (nl_val_tag s)) 0) 0 1))
+             (w (nl_string_new 0 len unibyte)))
+        (if (= w 0) 0
+          (seq (if (> len 0) (nl_gb_mcopy (nl_bi_strptr s) (ptr-read-u64 (- w 4) 24) len) 0)
+               (if (= unibyte 0)
+                   (seq (ptr-write-u64 (- w 4) 0 (nl_rxsm_chars s))
+                        (ptr-write-u64 (- w 4) 8 len))
+                 0)
+               w))))
+    ;; Compile REGEXP natively and publish it in RING.  1 when a row was
+    ;; stored; 0 leaves the regexp to Lisp: a custom case table, a construct
+    ;; the compiler does not handle, or an invalid regexp.
+    (defun nl_rx_compile (regexp folded ring env)
+      (let* ((buffer (if (= folded 3) 3 (nl_la_value env 3)))
+             (table (nl_rx_syntax_table env))
+             (spaces (nl_rx_spaces env regexp)))
+        (if (or (= table 0)
+                (= (m5_string_tag_p (nl_val_tag regexp)) 0)
+                (if (= folded 3) 0 (= (nl_la_fold_ok env buffer) 0))) 0
+          ;; A `search-spaces-regexp' which is no string changes nothing.
+          (if (if (= spaces 3) 1 (= (m5_string_tag_p (nl_val_tag spaces)) 0))
+              (nl_rx_compile_bytes regexp (nl_bi_strptr regexp) (m5_strlen regexp)
+                                   folded ring env)
+            (let* ((len (m5_strlen regexp)) (slen (m5_strlen spaces))
+                   (multibyte (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1 0)))
+              ;; Raw bytes of a unibyte SPACES need recoding in a multibyte
+              ;; pattern: Lisp does that.
+              (if (if (= multibyte 1)
+                      (if (= (m5_unibyte_tag_p (nl_val_tag spaces)) 0) 0
+                        (= (nl_gb_ascii_p (nl_bi_strptr spaces) 0 slen) 0))
+                    0) 0
+                (if (if (> len 32768) 1 (> slen 1024)) 0
+                  (let* ((full (nl_rxc_spaces (nl_bi_strptr regexp) len
+                                              (nl_bi_strptr spaces) slen 0))
+                         (arena (if (> full 32768) 0
+                                  (nl_rx_compile_arena
+                                   (+ (nl_rxc_arena_bytes full) (+ 128 full))))))
+                    (if (= arena 0) 0
+                      (let* ((src (+ arena (+ (nl_rxc_arena_bytes full) 128))))
+                        (seq (nl_rxc_spaces (nl_bi_strptr regexp) len
+                                            (nl_bi_strptr spaces) slen src)
+                             (nl_rx_compile_bytes regexp src full folded ring env))))))))))))
+    ;; Compile the N bytes at SRC, the text REGEXP stands for.
+    (defun nl_rx_compile_bytes (regexp src n folded ring env)
+      (let* ((bytes (nl_rxc_arena_bytes n))
+             (buffer (if (= folded 3) 3 (nl_la_value env 3)))
+             (table (nl_rx_syntax_table env))
+             ;; SRC may already lie after the arena proper, which then is
+             ;; large enough and does not move.
+             (arena (if (> n 32768) 0 (nl_rx_compile_arena (+ bytes (+ 128 n))))))
+        (if (= arena 0) 0
+          (let* ((c 0))
+            (seq
+             (while (< c 128)
+               (let* ((code (nk_chars_syntax_code table c env)))
+                 (seq (ptr-write-u8 (+ arena bytes) c (if (< code 0) 16 code))
+                      (setq c (+ c 1)))))
+             (let* ((size (nl_rxc_compile
+                           src n
+                           (+ 4 (+ (if (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0) 1 0)
+                                   (if (= folded 7) 2 0)))
+                           arena)))
+               (if (<= size 0) 0
+                 (let* ((copy (nl_rx_compile_copy regexp (m5_strlen regexp)))
+                        (program (nl_string_new 0 size 1)))
+                   (if (or (= copy 0) (= program 0)) 0
+                     (seq (nl_gb_mcopy (+ arena (ptr-read-u64 arena 80))
+                                       (ptr-read-u64 (- program 4) 24) size)
+                          (nl_rxentry_ring_store ring regexp copy program folded buffer env)
+                          1))))))))))
+    ;; The table's program for REGEXP, compiled now when it has none.
+    (defun nl_rx_table_program (regexp folded ring env)
+      (let* ((program (nl_rxsm_program regexp folded ring env)))
+        (if (if (= program 0) 1 (= program 7))
+            (if (= (nl_rx_compile regexp folded ring env) 1)
+                (nl_rxsm_program regexp folded ring env)
+              program)
+          program)))
     (defun nl_rxsm_ring_find (ring regexp folded snapshot env)
       (let* ((base (nl_rxsm_set_slot regexp)) (k 0)
              (limit (if (= snapshot 0) 2 3))
@@ -5157,7 +5247,7 @@
                       ((if (or (= fold 3) (= fold 7)) 0 (= (nl_la_bound env fold) 0)) 0)
                       (t
                        (let* ((ring (nl_la_value env 32))
-                              (program (nl_rxsm_program regexp folded ring env))
+                              (program (nl_rx_table_program regexp folded ring env))
                               (program (if (and (= folded 7) (= program 0) (= (logand subject 7) 4))
                                            (nl_rxsm_custom_program regexp subject ring env) program)))
                          (if (or (= program 0) (= program 7))
@@ -5315,35 +5405,35 @@
           (if (= (ptr-read-u64 (- w 6) 16) 3) w
             (ptr-read-u64 (- w 6) 24)))))
     ;; COUNT 0: the empty match at point.  Point does not move.
-    (defun nl_rxbuf_empty (record start env)
+    (defun nl_rxbuf_empty (r start env)
       (let* ((caps (nl_la_value env 1)) (quiet (nl_la_value env 6)))
         (if (or (= (nl_la_vector_p caps) 0) (= (nl_la_bound env quiet) 0)) 0
           (if (if (/= quiet 3) 0
                 (= (nl_la_publish env (+ (* start 2147483648) start) 1
-                                  (sar (ptr-read-u64 record 120) 2) caps (+ record 6))
+                                  (sar (ptr-read-u64 r 120) 2) caps (+ r 6))
                    0))
               0
             (nl_imm_int (+ start 1))))))
     ;; N repetitions, each from the end of the one before.  Point is restored
     ;; when one fails; the match data keeps the last success, as GNU's does.
     ;; With NOERROR nil the reference repeats the search and signals.
-    (defun nl_rxbuf_repeat (program record start bound noerror backward env n)
-      (let* ((saved (ptr-read-u64 record 104)) (left n) (at start) (answer 7))
+    (defun nl_rxbuf_repeat (program r start bound noerror backward env n)
+      (let* ((saved (ptr-read-u64 r 104)) (left n) (at start) (answer 7))
         (seq
          (while (and (> left 0) (/= answer 0) (/= answer 3))
            (seq
-            (setq answer (nl_rxbuf_run program record at bound 7 backward env))
+            (setq answer (nl_rxbuf_run program (+ r 6) at bound 7 backward env))
             (if (if (= answer 0) 1 (= answer 3)) 0
               (setq at (- (sar answer 2) 1)))
             (setq left (- left 1))))
          (if (if (= answer 0) 1 (= answer 3))
              (seq
-              (ptr-write-u64 record 104 saved)
+              (ptr-write-u64 r 104 saved)
               (cond
                ((= answer 0) 0)
                ((= noerror 3) 0)
                ((= noerror 7) 3)
-               (t (seq (nl_rxbuf_point record (+ bound 1)) 3))))
+               (t (seq (nl_rxbuf_point r (+ bound 1)) 3))))
            answer))))
     (defun nl_rxbuf_leaf (regexp bound noerror count backward env)
       (if (or (= (nl_sym_direct_env_p env) 0)
@@ -5374,14 +5464,14 @@
                               (fold (nl_la_value env 4))
                               (folded (if (= fold 3) 3 7))
                               (program (if (= (nl_la_bound env fold) 1)
-                                           (nl_rxsm_program regexp folded (nl_la_value env 44) env) 3)))
+                                           (nl_rx_table_program regexp folded (nl_la_value env 44) env) 3)))
                          (cond
                           ((= program 0) 2)
                           ((= program 3) 0)
                           ((= times 1)
                            (nl_rxbuf_run program record start clip noerror back env))
-                          ((= times 0) (nl_rxbuf_empty record start env))
-                          (t (nl_rxbuf_repeat program record start clip noerror back env times))))))))))))
+                          ((= times 0) (nl_rxbuf_empty r start env))
+                          (t (nl_rxbuf_repeat program r start clip noerror back env times))))))))))))
     ;; Replace a capture with identical, unpropertized text on a plain buffer.
     ;; The range and the remaining registers must survive the normal change
     ;; adjustment. Move the gap and account for both halves of the replacement

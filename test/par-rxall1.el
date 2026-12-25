@@ -350,5 +350,27 @@
 (par-rxall1-w5 'watched (string-match "b+" "abbb") (match-data))
 (remove-variable-watcher 'nlre--last-caps #'ignore)
 
+;; 9: first use of an expression: compiled natively by the leaf, also with
+;; `search-spaces-regexp' and syntax classes under a changed table.
+(with-temp-buffer
+  (insert "ab  \t cd ef$g h_i")
+  (dolist (spaces '("\\s-+" "[ \t]+" nil))
+    (let ((search-spaces-regexp spaces))
+      (dolist (re '("ab cd" "b  +c" "d [ ]ef" "ab \\{1,2\\}" "cd ef" "[[:word:]]+ " "\\(e\\) f"))
+        (goto-char 1)
+        (prin1 (list 'spaces spaces re (re-search-forward re nil t)
+                     (string-match re "xx ab  \t cd ef")))
+        (terpri))))
+  (let ((table (copy-syntax-table (syntax-table))))
+    (modify-syntax-entry ?_ "w" table)
+    (modify-syntax-entry ?$ "." table)
+    (with-syntax-table table
+      (dolist (re '("[[:word:]_]\\{3\\}" "[^[:word:]]+" "[[:space:]h]+" "\\w+\\$g"))
+        (goto-char 1)
+        (prin1 (list 'table re (re-search-forward re nil t) (match-data t)))
+        (terpri)))))
+
 (prin1 (list 'lisp-route (if (fboundp 'nelisp--debug-switch) (nelisp--debug-switch 87) 0)))
+(terpri)
+(prin1 (list 'lisp-compile (if (fboundp 'nelisp--debug-switch) (nelisp--debug-switch 88) 0)))
 (terpri)

@@ -1,11 +1,12 @@
 ;;; nelisp-cc-regexp-compile.el --- native regexp compiler  -*- lexical-binding: t; -*-
 
 ;; Port of `nlre--parse' and `nlre--nat-compile' (nelisp-stdlib-regexp.el)
-;; to the native dialect.  The programs must be byte-identical.  Not wired
-;; into any leaf yet: table-dependent constructs answer "unsupported".
+;; to the native dialect.  The programs must be byte-identical.  The search
+;; leaves call it on a table miss (`nl_rx_compile'); constructs it does not
+;; handle answer "unsupported" and are compiled by Lisp.
 ;;
 ;; (nl_rxc_compile SRC LEN FLAGS ARENA), FLAGS bit 0 = multibyte pattern,
-;; bit 1 = case folding.  ARENA holds `nl_rxc_arena_bytes' LEN bytes.
+;; bit 1 = case folding, bit 2 = syntax codes follow the arena.  ARENA holds `nl_rxc_arena_bytes' LEN bytes.
 ;; The program is left at ARENA+(ptr-read-u64 ARENA 80); the result is its
 ;; byte length, -CODE for an invalid regexp, or -100 for unsupported.
 ;; CODE: 1 trailing backslash, 2 unmatched \(, 3 unmatched \),
@@ -372,9 +373,18 @@
                   (if (= digit 1) 1 (if (if (>= c 65) (<= c 70) 0) 1 (if (>= c 97) (<= c 102) 0))) 0) 1
           (if (/= (logand m 147456) 0) 1
             (if (/= (logand m 32768) 0) (< c 32) 0))))))))))))))))
+    ;; With FLAGS bit 2 the syntax codes of the ASCII characters, read from
+    ;; the table in force, lie after the arena: they decide [:word:] (mask 4)
+    ;; and [:space:] (mask 32).
+    (defun nl_rxc_inclass_in (x m c)
+      (if (= (logand (nl_rxc_g x 48) 4) 0) (nl_rxc_inclass m c)
+        (let* ((code (ptr-read-u8 (+ x (nl_rxc_arena_bytes (nl_rxc_g x 8))) c)))
+          (if (if (/= (logand m 4) 0) (= code 2) 0) 1
+            (if (if (/= (logand m 32) 0) (= code 0) 0) 1
+              (nl_rxc_inclass (logand m 1048539) c))))))
     (defun nl_rxc_member1 (x k c)
       (if (= (ptr-read-u8 (nl_rxc_f x k 8) c) 1) 1
-        (nl_rxc_inclass (nl_rxc_cls x k) c)))
+        (nl_rxc_inclass_in x (nl_rxc_cls x k) c)))
     ;; Membership of the ASCII character C in set node K, negation applied.
     (defun nl_rxc_member (x k c)
       (let* ((hit (nl_rxc_member1 x k c)))
@@ -941,6 +951,46 @@
          (if (> n 1) (nl_rxc_word out 4 (+ probe (* m 16777216))) 0)
          (* 4 (+ at 1)))))
     ;; Arena layout for a pattern of LEN bytes.
+    ;; `nlre--expand-search-spaces' on bytes: every maximal run of spaces
+    ;; outside [...] and \\{...\\}, not followed by a repeat operator, becomes
+    ;; the SLEN bytes at SP.  Answer the length; OUT 0 only measures.
+    (defun nl_rxc_put (out o src i n)
+      (let* ((k 0))
+        (seq (if (= out 0) 0
+               (while (< k n)
+                 (seq (ptr-write-u8 out (+ o k) (ptr-read-u8 src (+ i k)))
+                      (setq k (+ k 1)))))
+             (+ o n))))
+    (defun nl_rxc_spaces_repeat (src len i)
+      (if (>= i len) 0
+        (let* ((c (ptr-read-u8 src i)))
+          (if (or (= c 42) (= c 43) (= c 63)) 1
+            (if (if (= c 92) (< (+ i 1) len) 0) (= (ptr-read-u8 src (+ i 1)) 123) 0)))))
+    (defun nl_rxc_spaces (src len sp slen out)
+      (let* ((i 0) (o 0) (inclass 0) (inrep 0))
+        (seq
+         (while (< i len)
+           (let* ((c (ptr-read-u8 src i)))
+             (cond
+              ((if (= c 92) (< (+ i 1) len) 0)
+               (let* ((next (ptr-read-u8 src (+ i 1))))
+                 (seq (setq o (nl_rxc_put out o src i 2))
+                      (if (if (= inclass 0) (= next 123) 0) (setq inrep 1)
+                        (if (if (= inrep 1) (= next 125) 0) (setq inrep 0) 0))
+                      (setq i (+ i 2)))))
+              ((if (= inrep 0) (= c 91) 0)
+               (seq (setq inclass 1) (setq o (nl_rxc_put out o src i 1)) (setq i (+ i 1))))
+              ((if (= inclass 1) (= c 93) 0)
+               (seq (setq inclass 0) (setq o (nl_rxc_put out o src i 1)) (setq i (+ i 1))))
+              ((if (= inclass 0) (if (= inrep 0) (= c 32) 0) 0)
+               (let* ((begin i))
+                 (seq
+                  (while (if (< i len) (= (ptr-read-u8 src i) 32) 0) (setq i (+ i 1)))
+                  (if (= (nl_rxc_spaces_repeat src len i) 1)
+                      (setq o (nl_rxc_put out o src begin (- i begin)))
+                    (setq o (nl_rxc_put out o sp 0 slen))))))
+              (t (seq (setq o (nl_rxc_put out o src i 1)) (setq i (+ i 1)))))))
+         o)))
     (defun nl_rxc_arena_bytes (len)
       (+ 4096 (+ (* (+ (* len 6) 16) 32) (+ (* (+ (sar len 1) 1) 256)
                                             (+ 262144 131072)))))

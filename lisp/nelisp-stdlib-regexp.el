@@ -4512,8 +4512,8 @@ and lower classes need translation in the matcher, so they decline."
                (nlre--nat-canon-backref nil)
                (program (and nlre--nat-canon-eqv (nlre--nat-compile regexp nil))))
           (when (and program nlre--nat-canon-backref)
-            ;; Flag 131072, in byte 2 of the little-endian flags word.
-            (aset program 10 (logior (aref program 10) 2)))
+            ;; Flag 262144, in byte 2 of the little-endian flags word.
+            (aset program 10 (logior (aref program 10) 4)))
           (when (>= (hash-table-count nlre--nat-canon-cache) 500)
             (clrhash nlre--nat-canon-cache))
           (setq entry (vector translation (copy-sequence regexp)

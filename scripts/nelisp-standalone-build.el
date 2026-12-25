@@ -233,6 +233,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-cc-variable-watchers)
 (require 'json)
 (require 'nelisp-cc-fx-call-primitives)
+(require 'nelisp-cc-regexp-compile)
 (require 'nelisp-cc-json-reader)
 (require 'nelisp-cc-json-writer)
 (require 'nelisp-cc-string-compare)
@@ -1094,10 +1095,11 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 
 (defconst nelisp-standalone--smd-cache-words
   '((row-canon . 616) (string-properties . 624) (syn-key . 632) (maps-table . 640)
-    (maps-epoch . 648) (maps-caps . 656) (spaces-prepare . 664))
+    (maps-epoch . 648) (maps-caps . 656) (spaces-prepare . 664)
+    (compile-arena . 672) (compile-arena-size . 680))
   "Offsets of the words of `nl_smd_cache' above the older fixed ones (up to 608).")
 
-(defconst nelisp-standalone--smd-cache-bytes 672
+(defconst nelisp-standalone--smd-cache-bytes 688
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
 
@@ -50739,6 +50741,7 @@ set, which lacks the reader-only `nl_os_write_stderr')."
 (setq nelisp-standalone--applyfn-m5-helpers
       (append nelisp-standalone--applyfn-m5-helpers
               (cdr nelisp-cc-fx-call-primitives--source)
+              (cdr nelisp-cc-regexp-compile--source)
               (cdr nelisp-cc-json-reader--source)
               (cdr nelisp-cc-json-writer--source)
               (cl-remove-if-not
@@ -85389,9 +85392,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                            (if (< e 0) (setq failing 1)
                                              (if (< e s) (setq failing 1)
                                                (if (and (= fold 0) (> (+ pos (- e s)) lim)) (setq failing 1)
-                                                 (let* ((prepared (/= (logand (m5_rx_w pp 2) 147456) 0))
+                                                 (let* ((prepared (/= (logand (m5_rx_w pp 2) 278528) 0))
                                                         (st (m5_rx_bref tp s pos (- e s)
-                                                             (if (= (logand (m5_rx_w pp 2) 131072) 0) fold 1) lim huni
+                                                             (if (= (logand (m5_rx_w pp 2) 262144) 0) fold 1) lim huni
                                                              (if (= prepared 1) (ptr-read-u64 sc ,nelisp-rx-scratch-canonical-offset) 0)
                                                              (if (= prepared 1) (ptr-read-u64 sc ,nelisp-rx-scratch-env-offset) 0))))
                                                    (if (>= st 0)
@@ -85612,14 +85615,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                  ;; R < MAX, leaving a choice at EXIT; 38 [r min top] jumps
                  ;; to TOP until the mandatory body ran MIN times.
                  (if (if (>= op 36) (<= op 38) 0)
-                     (if (>= usp 65536) (setq res -2)
+                     (if (>= (+ sp usp 1) cap) (setq res -5)
                        (let* ((r (m5_rx_w pp (+ pc 1)))
                               (old (ptr-read-u64 (+ rb (* r 8)) 0))
                               (count (if (= op 36) 0 (+ old 1)))
                               (full (if (= op 37) (>= old (m5_rx_w pp (+ pc 2))) 0)))
                          (if full (setq pc (m5_rx_w pp (+ pc 3)))
-                           (if (if (= op 37) (>= sp 65536) 0) (setq res -2)
-                             (seq
+                           (seq
                               (if (= op 37)
                                   (let* ((f (+ fb (* sp 32))))
                                     (seq (ptr-write-u64 f 0 (m5_rx_w pp (+ pc 3)))
@@ -85636,7 +85638,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                 (if (= op 37) (setq pc (+ pc 4))
                                   (if (< count (m5_rx_w pp (+ pc 2)))
                                       (setq pc (m5_rx_w pp (+ pc 3)))
-                                    (setq pc (+ pc 4))))))))))
+                                    (setq pc (+ pc 4)))))))))
                    (setq res -2))))))))))))))))))))))))))))))
          res)))
     ;; Exact wide literal on a multibyte snapshot. A valid leading byte
@@ -85661,7 +85663,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
     ;; A nil canonical table (3) compares characters exactly.
     (defun m5_rx_category_words (pflags capw sc)
       (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
-                                                             (if (= (logand pflags 131072) 0) 3 (nl_vector_slot_word capw 464)))
+                                                             (if (= (logand pflags 262144) 0) 3 (nl_vector_slot_word capw 464)))
         (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
              (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
              (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
@@ -85883,7 +85885,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                ;; A nil canonical table (3) compares characters exactly.
                (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
-                                                             (if (= (logand pflags 131072) 0) 3 (nl_vector_slot_word capw 464)))
+                                                             (if (= (logand pflags 262144) 0) 3 (nl_vector_slot_word capw 464)))
                  (seq (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
                       (ptr-write-u64 sc ,nelisp-rx-scratch-category-wide-offset (nl_vector_slot_word capw 463))
@@ -85989,7 +85991,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                        ;; Always written; see `m5_rx_buffer_search'.
                                        (ptr-write-u64 sc ,nelisp-rx-scratch-env-offset env)
                                        (if (= (logand pflags 16384) 0) (ptr-write-u64 sc ,nelisp-rx-scratch-canonical-offset
-                                                             (if (= (logand pflags 131072) 0) 3 (nl_vector_slot_word capw 464)))
+                                                             (if (= (logand pflags 262144) 0) 3 (nl_vector_slot_word capw 464)))
                                          (seq
                                           (ptr-write-u64 sc ,nelisp-rx-scratch-category-offset (nl_vector_slot_word capw 461))
                                           (ptr-write-u64 sc ,nelisp-rx-scratch-category-ascii-offset (nl_vector_slot_word capw 462))
@@ -86728,7 +86730,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
          ;; Only category first-map/suffix programs need this setup.
          (if (< pflags 32768) 0
            (seq
-             (if (if (< pflags 131072) 0
+             (if (if (= (logand pflags 131072) 0) 0
                        (if (= (logand pflags 32768) 0) (= usef 1) 0))
                  (let* ((clear 0))
                    (seq

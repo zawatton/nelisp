@@ -464,3 +464,9 @@ nelisp--cc03-scan-fast
 nelisp--cc03-scan-window
 nelisp--cc03-scan-runs
 nelisp--cc03-codes
+nlre--nat-counted-mandatory
+nlre--nat-counted-optional
+nlre--nat-spaces-prepare
+nelisp--syntax-propertize-step
+nlre--nat-canon-ast
+nlre--nat-canon-others
