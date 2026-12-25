@@ -163,7 +163,7 @@ echo "[parallel-test] $NFILES files, $JOBS at a time (EMACS=$EMACS)"
 T0=$(now)
 
 run_one() {
-  local f=$1 log rc summ ran unexp skip expf start
+  local f=$1 log rc summ ran unexp skip expf start end secs
   log="$OUT_DIR/$(echo "$f" | tr '/' '_' | sed 's/\.el$//').log"
   start=$(now)
   ${TIMEOUT_CMD[@]+"${TIMEOUT_CMD[@]}" "$TEST_TIMEOUT"} "$EMACS" ${PRELOAD[@]+"${PRELOAD[@]}"} --batch -Q "${LOAD_DIRS[@]}" \
@@ -178,10 +178,14 @@ run_one() {
   unexp="$(sed -nE 's/.*, ([0-9]+) unexpected.*/\1/p' <<< "$summ")"
   skip="$(sed -nE 's/.*, ([0-9]+) skipped.*/\1/p' <<< "$summ")"
   expf="$(sed -nE 's/^([0-9]+) expected failures?$/\1/p' "$log" | tail -1)"
+  # Not inside the printf below: bash 3.2 (macOS) misreads quotes nested in a
+  # quoted command substitution.
+  end=$(now)
+  secs=$(LC_ALL=C awk -v a="$start" -v b="$end" 'BEGIN { printf "%.1f", b - a }')
   # One short printf per file keeps concurrent appends whole.
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$f" "$rc" "${ran:-0}" "${unexp:-0}" \
     "${skip:-0}" "${expf:-0}" "$([ -n "$summ" ] && echo 1 || echo 0)" "$log" \
-    "$(LC_ALL=C awk "BEGIN{printf \"%.1f\", $(now)-$start}")" >> "$RESULTS"
+    "$secs" >> "$RESULTS"
 }
 
 for f in "${FILES[@]}"; do

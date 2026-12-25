@@ -217,5 +217,13 @@ class Wiring(unittest.TestCase):
         self.assertEqual((code, final["status"]), (0, "fail"))
 
 
+class Bash32(unittest.TestCase):
+    def test_no_escaped_quote_inside_a_quoted_substitution(self):
+        """macOS bash 3.2 drops the braces of "$(awk "BEGIN{ \\"..\\" }")"."""
+        with open(os.path.join(ROOT, "tools", "run-tests-parallel.sh")) as stream:
+            bad = [line for line in stream if re.search(r'"\$\([^)]*\\"', line)]
+        self.assertEqual(bad, [])
+
+
 if __name__ == "__main__":
     unittest.main()
