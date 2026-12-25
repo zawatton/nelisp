@@ -1097,6 +1097,13 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
 
+(defconst nelisp-standalone--ed-words-bytes 64
+  "Size of `nl_ed_words', the static words of the editing leaves.
++0 the type word of char-table owner states, +8 the idle excursion marker,
++16 that marker's table, +24 the brand symbol word of library char-tables.
+All are cleared by `nl_fvcache_forget_all', which every collector runs while
+it marks: none of them is a root, and none survives a collection.")
+
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
   (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96
@@ -1157,6 +1164,7 @@ so a lane that grows the cache cannot leave the next one overlapping it.")
      16
      ;; Printer control symbols, tagged with the mirror and compaction epoch.
      160
+     nelisp-standalone--ed-words-bytes
      ;; Write masks indexed by a hash of each watched cons address.
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
@@ -1654,6 +1662,11 @@ storage — not an arena reservation."
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8 464 nelisp-standalone--smd-cache-bytes 16)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_ed_words"
+                              (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
+                                 (if (nelisp-standalone--census-p) 512 0)
+                                 8 464 nelisp-standalone--smd-cache-bytes 16 160)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
@@ -13809,8 +13822,15 @@ REPL-facing module it feeds."
          (ptr-write-u64 (data-addr nl_fx_tbl_cache) 8 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
          (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 owner)
          0)))
+    ;; The words of `nl_ed_words' hold objects without rooting them.
+    (defun nl_ed_words_forget ()
+      (seq (ptr-write-u64 (data-addr nl_ed_words) 0 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 8 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 16 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 24 0)))
     (defun nl_fvcache_forget_all ()
-      (let* ((base (heap-read-u64 (data-addr nl_fvcache_table_base) 0)))
+      (let* ((_ed (nl_ed_words_forget))
+             (base (heap-read-u64 (data-addr nl_fvcache_table_base) 0)))
         (if (= base 0) 0
           (let* ((i 0))
             (seq
@@ -31209,6 +31229,24 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (let* ((blen (ptr-read-u64 r 112))) (if (= (logand blen 3) 1) (+ blen 4) 0))
                         (if (= (logand pend 3) 1) pend 0))))
               (if (= w 0) -2 (seq (ptr-write-u64 (+ mem (* sp 8)) 0 w) (+ sp 1)))))))
+       ;; following-char, preceding-char, eolp, bolp and char-after on the record
+       ;; itself, as `point' above: no dispatch on the leaf id.
+       ((or (= base 103) (= base 104) (= base 108) (= base 110))
+        (let* ((b (nl_buf_current env)))
+          (if (= b 0) -2
+            (if (= (nl_gb_fast (if (= base 103) 52 (if (= base 104) 53 (if (= base 108) 57 56)))
+                               mem sp 0 (+ mem (* sp 8)) (- b 6))
+                   0)
+                (+ sp 1) -2))))
+       ((and (= base 102) (>= sp 1))
+        (let* ((b (nl_buf_current env)))
+          (if (= b 0) -2
+            (if (= (nl_gb_fast 50 mem sp 1 (+ mem (* (- sp 1) 8)) (- b 6)) 0) sp -2))))
+       ((or (= base 109) (= base 111))
+        (let* ((b (nl_buf_current env)))
+          (if (= b 0) -2
+            (if (= (nl_buf_leaf_more (if (= base 109) 47 46) mem sp 0 (+ mem (* sp 8)) b) 0)
+                (+ sp 1) -2))))
        (t
         (let* ((la (wf_vl_bufleaf base))
                (argc (if (or (= base 98) (= base 102)) 1 0)))
@@ -43751,12 +43789,20 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_nemacs_char_table_owned_vector_p (p)
       (if (= (heap-sexp-tag-word p) 8)
           (if (= (vector-len p) 8)
-              (let* ((marker (vector-ref-ptr p 0)))
-                (if (= (sexp-tag marker) 4)
-                    (sexp-name-eq marker "--nemacs-char-table")
-                  0))
+              (let* ((mw (nl_vector_slot_word p 0)))
+                (if (= mw (heap-read-u64 (data-addr nl_ed_words) 24)) 1
+                  (bf_nemacs_char_table_owned_name p mw)))
             0)
         0))
+    (defun bf_nemacs_char_table_owned_name (p mw)
+      (let* ((marker (vector-ref-ptr p 0))
+             (r (if (= (sexp-tag marker) 4)
+                    (sexp-name-eq marker "--nemacs-char-table")
+                  0)))
+        (seq (if (= r 1)
+                 (if (= (nl_so_p mw) 1) (ptr-write-u64 (data-addr nl_ed_words) 24 mw) 0)
+               0)
+             r)))
     ;; reprs, the library's sparse char-table.  nelisp-emacs-lib (emacs-char-table.el) answers
     ;; `make-char-table' with an exact seven-slot vector [--nemacs-char-table SUBTYPE DEFAULT
     ;; PARENT ASCII-VEC RANGES EXTRA] once `subr-x' is loaded, and `aref'/`aset' on it called
@@ -43826,10 +43872,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; (clause 1, char-table slot access: same reads and writes as
     ;; emacs-char-table-ref/-set, which stay the fallback for every case this
     ;; declines).
+    ;; The type word found by name once is compared as a word after that.
     (defun nl_lct_state_typed_p (state)
-      (let ((view (alloc-bytes 32 8)))
-        (seq (nl_sexp_clone_into (nl_record_type_word state) view)
-             (sexp-name-eq view "emacs-char-table--owner-state"))))
+      (let* ((tw (nl_record_type_word state)))
+        (if (= tw (heap-read-u64 (data-addr nl_ed_words) 0)) 1
+          (nl_lct_state_typed_name tw))))
+    (defun nl_lct_state_typed_name (tw)
+      (let* ((view (alloc-bytes 32 8))
+             (r (seq (nl_sexp_clone_into tw view)
+                     (sexp-name-eq view "emacs-char-table--owner-state"))))
+        (seq (if (= r 1)
+                 (if (= (nl_so_p tw) 1) (ptr-write-u64 (data-addr nl_ed_words) 0 tw) 0)
+               0)
+             r)))
     ;; The node brand is an UNINTERNED symbol (make-symbol) held in
     ;; emacs-char-table--topology-node-brand.  As in
     ;; emacs-char-table--topology-node-p (eq (type-of object) BRAND), the
