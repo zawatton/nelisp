@@ -519,19 +519,60 @@
         (if (/= marker 3) marker
           (let* ((fresh (nl_ht_marker_sym_w 0)))
             (seq (ptr-write-u64 roots 40 fresh) fresh)))))
+    ;; Write the block header of a vector carved from a larger reservation
+    ;; and return its backing address.  HDR starts BT bytes of zeroed memory.
+    (defun nl_json_read_carve (hdr bt n)
+      (seq (ptr-write-u64 hdr 0 bt)
+           (ptr-write-u64 (+ hdr 8) 0 (+ 8 (* n 256)))
+           (+ hdr 8)))
     (defun nl_json_read_table_make (p capacity equal)
       ;; These vectors are private until construction returns. Write all
       ;; metadata slots once. Only unpublished spare pairs need a nil fill.
-      (let* ((meta (nl_alloc_vector_uninit 15))
-             (pairs (nl_alloc_vector_uninit (* capacity 2)))
+      ;; A small table takes its blocks from one reservation: they are
+      ;; ordinary contiguous blocks (BT, mark 0, zeroed payload), so the
+      ;; collector sees what six separate allocations would have produced.
+      ;; A vector of N slots is a block of 16+8N bytes.  No safepoint runs
+      ;; before the headers are written.  The checked and diagnostic
+      ;; allocators keep separate allocations.
+      (let* ((buckets (nl_ht_index_size capacity))
+             (bt-pairs (+ 16 (* capacity 16)))
+             (bt-side (if (= capacity 0) 0 (+ 16 (* capacity 8))))
+             (bt-index (+ 16 (* buckets 8)))
+             (total (+ 136 (+ bt-pairs (+ (* 2 bt-side) (+ bt-index 32)))))
+             (raw (if (> total 472) 0
+                    (if (= (heap-read-u64 (data-addr nl_alloc_check) 0) 0)
+                        (if (= (heap-read-u64 (data-addr nl_alloc_diag) 0) 0)
+                            (alloc-bytes (- total 8) 8)
+                          0)
+                      0)))
+             (hdr (- raw 8))
+             ;; The last block takes whatever the allocator's block has left.
+             (bt-obj (if (= raw 0) 0
+                       (- (logand (heap-read-u64 hdr 0) 4294967288) (- total 32))))
+             (meta (if (= raw 0) (nl_alloc_vector_uninit 15)
+                     (nl_json_read_carve hdr 136 15)))
+             (pairs (if (= raw 0) (nl_alloc_vector_uninit (* capacity 2))
+                      (nl_json_read_carve (+ hdr 136) bt-pairs (* capacity 2))))
              (empty (nl_alloc_vector 0))
-             (hashes (if (= capacity 0) empty (nl_alloc_vector_uninit capacity)))
-             (next (if (= capacity 0) empty (nl_alloc_vector_uninit capacity)))
-             (buckets (nl_ht_index_size capacity))
-             (index (nl_alloc_vector_uninit buckets))
-             (obj (nl_alloc_vector_uninit 2))
+             (hashes (if (= capacity 0) empty
+                       (if (= raw 0) (nl_alloc_vector_uninit capacity)
+                         (nl_json_read_carve (+ hdr (+ 136 bt-pairs)) bt-side capacity))))
+             (next (if (= capacity 0) empty
+                     (if (= raw 0) (nl_alloc_vector_uninit capacity)
+                       (nl_json_read_carve (+ hdr (+ 136 (+ bt-pairs bt-side)))
+                                           bt-side capacity))))
+             (index (if (= raw 0) (nl_alloc_vector_uninit buckets)
+                      (nl_json_read_carve (+ hdr (- total (+ bt-index 32)))
+                                          bt-index buckets)))
+             (obj (if (= raw 0) (nl_alloc_vector_uninit 2)
+                    (nl_json_read_carve (+ hdr (- total 32)) bt-obj 2)))
              (i 0))
         (seq
+         ;; The same consing charge `nl_alloc_vector_uninit' makes per vector.
+         (if (= raw 0) 0
+           (ptr-write-u64 (data-addr nl_gc_policy) 40
+                          (+ (heap-read-u64 (data-addr nl_gc_policy) 40)
+                             (- total (if (= capacity 0) 32 48)))))
          (while (< i buckets)
            (seq (ptr-write-u64 index (+ 8 (* i 8)) -3)
                 (setq i (+ i 1))))

@@ -2080,7 +2080,7 @@ cross-unit call) before the freed payload is poisoned."
     (defun nl_alloc_bytes_run (size align want)
       (let* ((r (heap-read-u64 (data-addr nl_gc_diag) 48)))
         (if (if (= (logand (heap-read-u64 (data-addr nl_freelist_small_mask) 0)
-                           (shl 1 (/ (- want 16) 8)))
+                           (shl 1 (sar (- want 16) 3)))
                    0)
                 (if (= (heap-read-u64 268435632 0) 0) 0
                   (if (= r 0) 0
@@ -2120,26 +2120,13 @@ cross-unit call) before the freed payload is poisoned."
              (chunk (heap-read-u64 268436168 0))
              (got 0))
         (seq
-         (if (= (logand mask (shl 1 (/ (- want 16) 8))) 0)
+         (if (= (logand mask (shl 1 (sar (- want 16) 3))) 0)
              (if (if (= (heap-read-u64 268435632 0) 0) 1
                    (if (if (= r 0) 1
                          (if (< rbt (+ want 16)) (if (= rbt want) 0 1) 0))
-                       (if (= (sar mask (/ want 8)) 0)
+                       (if (= (sar mask (sar want 3)) 0)
                            (if (= (heap-read-u64 (data-addr nl_freelist_large_bins) 0) 0)
-                               (if (= (logior
-                                       (heap-read-u64 (data-addr nl_freelist_large_mask) 0)
-                                       (logior
-                                        (heap-read-u64 (data-addr nl_freelist_large_mask) 8)
-                                        (logior
-                                         (heap-read-u64 (data-addr nl_freelist_large_mask) 16)
-                                         (logior
-                                          (heap-read-u64 (data-addr nl_freelist_large_mask) 24)
-                                          (logior
-                                           (heap-read-u64 (data-addr nl_freelist_large_mask) 32)
-                                           (logior
-                                            (heap-read-u64 (data-addr nl_freelist_large_mask) 40)
-                                            (heap-read-u64 (data-addr nl_freelist_large_mask) 48)))))))
-                                      0)
+                               (if (= (heap-read-u64 (data-addr nl_freelist_large_mask) 56) 0)
                                    1 0)
                              0)
                          0)
@@ -7017,11 +7004,20 @@ it shares with cons and symbol blocks.")
     (defun nl_freelist_large_mask_sync (bin head)
       (let* ((word (+ (data-addr nl_freelist_large_mask) (* (/ bin 51) 8)))
              (bit (shl 1 (mod bin 51)))
-             (mask (heap-read-u64 word 0)))
-        (ptr-write-u64 word 0
-                       (if (= (heap-read-u64 head 0) 0)
-                           (if (= (logand mask bit) 0) mask (- mask bit))
-                         (logior mask bit)))))
+             (mask (heap-read-u64 word 0))
+             (next (if (= (heap-read-u64 head 0) 0)
+                       (if (= (logand mask bit) 0) mask (- mask bit))
+                     (logior mask bit)))
+             (group (shl 1 (/ bin 51)))
+             (sum (heap-read-u64 (data-addr nl_freelist_large_mask) 56)))
+        (seq
+         (ptr-write-u64 word 0 next)
+         ;; The word at +56 summarizes the seven occupancy words, so the
+         ;; bump path can prove all large bins empty with one load.
+         (ptr-write-u64 (data-addr nl_freelist_large_mask) 56
+                        (if (= next 0)
+                            (if (= (logand sum group) 0) sum (- sum group))
+                          (logior sum group))))))
     (defun nl_freelist_large_mask_clear_all ()
       (seq (ptr-write-u64 (data-addr nl_freelist_large_mask) 0 0)
            (ptr-write-u64 (data-addr nl_freelist_large_mask) 8 0)
@@ -7029,7 +7025,8 @@ it shares with cons and symbol blocks.")
            (ptr-write-u64 (data-addr nl_freelist_large_mask) 24 0)
            (ptr-write-u64 (data-addr nl_freelist_large_mask) 32 0)
            (ptr-write-u64 (data-addr nl_freelist_large_mask) 40 0)
-           (ptr-write-u64 (data-addr nl_freelist_large_mask) 48 0)))
+           (ptr-write-u64 (data-addr nl_freelist_large_mask) 48 0)
+           (ptr-write-u64 (data-addr nl_freelist_large_mask) 56 0)))
     (defun nl_freelist_large_next (start)
       (let* ((group (/ start 51)) (min (mod start 51)) (bit -1) (index -1))
         (seq
