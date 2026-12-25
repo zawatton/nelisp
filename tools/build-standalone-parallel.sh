@@ -98,7 +98,7 @@ fi
 cd "$ROOT"
 
 if [ "$CLEAN" -eq 1 ]; then
-  rm -rf "target/standalone-units/$TARGET"
+  rm -rf "target/standalone-units/$TARGET" "target/standalone-units/$TARGET"-*
   if [ "$TARGET" = "windows-x86_64" ]; then
     rm -rf target/standalone-units/windows-x86_64-arena-*
   fi

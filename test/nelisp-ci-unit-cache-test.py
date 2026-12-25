@@ -32,9 +32,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW = os.environ.get("NELISP_CI_WORKFLOW") or os.path.join(ROOT, ".github", "workflows", "ci.yml")
 
 # Jobs whose Linux lane builds the reader or compiles units: gates (host ERT
-# tests call nelisp-standalone--compile-to-unit), smoke and ert (standalone-reader-checked and the gate battery), mutation
+# tests run in gates-ert), smoke and ert (standalone-reader-checked and the gate battery), mutation
 # (warm-up rebuild) and subsystems (the tiers).  verify only reads reports.
-BUILD_JOBS = ["gates", "build", "smoke", "smoke-linux-b", "ert", "mutation", "subsystems", "parity-fuzz"]
+BUILD_JOBS = ["gates", "gates-ert", "build", "smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz"]
 NON_BUILD_JOBS = ["verify"]
 PATHS = ["target/standalone-units", "target/nelisp-vendor-bytecode"]
 GLOBS = ["lisp/**", "src/**", "scripts/**", "packages/**", "vendor/**", "templates/**"]
@@ -229,7 +229,7 @@ def check_job(doc, name):
     if name in ("smoke", "ert"):
         if jobs_env != LINUX_ONLY_EXPR:
             bad.append("JOBS expression is %r" % jobs_env)
-    elif name == "gates":
+    elif name in ("gates", "gates-ert"):
         if "NELISP_STANDALONE_JOBS" in job.get("env", {}):
             bad.append("gates sets NELISP_STANDALONE_JOBS (%r), expected unset" % jobs_env)
     elif jobs_env != "4":

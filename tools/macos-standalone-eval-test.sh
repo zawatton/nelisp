@@ -10,6 +10,7 @@ OP="+"
 A=1
 B=2
 BUILD_ONLY=0
+REUSE_STAMPED=0
 TARGET=""
 
 while [ "$#" -gt 0 ]; do
@@ -20,6 +21,7 @@ while [ "$#" -gt 0 ]; do
     --b) B="$2"; shift 2 ;;
     --target) TARGET="$2"; shift 2 ;;
     --build-only|--emit-only) BUILD_ONLY=1; shift ;;
+    --reuse-stamped) REUSE_STAMPED=1; shift ;;
     *) echo "usage: $0 [--op +|-|*] [--a N] [--b N] [--target macos-aarch64] [--build-only]" >&2; exit 2 ;;
   esac
 done
@@ -53,10 +55,18 @@ export NELISP_FORM_OP="$OP"
 export NELISP_FORM_A="$A"
 export NELISP_FORM_B="$B"
 
-"$EMACS" --batch -Q -L lisp -L src -L scripts \
-  --eval '(setq load-prefer-newer t)' \
-  -l nelisp-standalone-build \
-  -f nelisp-standalone-build
+BUILD=("$EMACS" --batch -Q -L lisp -L src -L scripts
+  --eval '(setq load-prefer-newer t)'
+  -l nelisp-standalone-build
+  -f nelisp-standalone-build)
+# With --reuse-stamped the build is skipped only when the stamp proves the
+# binary of an earlier build of these inputs is still in place.
+if [ "$REUSE_STAMPED" -eq 1 ]; then
+  bash tools/nelisp-standalone-reader-build.sh --target "$TARGET" \
+    --output "$REPO_ROOT/target/nelisp-standalone-eval" -- "${BUILD[@]}"
+else
+  "${BUILD[@]}"
+fi
 
 case "$TARGET" in
   # `nelisp-standalone--output-path' keeps the macOS arm64 eval binary at the
