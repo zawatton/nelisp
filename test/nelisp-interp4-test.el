@@ -47,7 +47,8 @@
 (ert-deftest i4-hybrid-ok-needs-lexical-mode-plain-symbol-and-clean-scope ()
   (i3--setup) (i3--install 'nl_eic_let_hybrid_ok)
   (let ((clean 1) (plain 1))
-    (cl-letf (((symbol-function 'nl_eic_let_scope_clean) (lambda (_) clean))
+    (cl-letf (((symbol-function 'nl_eic_let_scope_clean)
+               (lambda (_ opportunistic) (should (= opportunistic 0)) clean))
               ((symbol-function 'nl_eic_let_plain_p) (lambda (_) plain)))
       (puthash 28672 4 i3--memory)                           ; header of the symbol object 28678
       (should (= (nl_eic_let_hybrid_ok 0 28678) 1))
@@ -74,7 +75,7 @@
   (i3--cons 50034 24614 50050) (i3--cons 50050 99 3)
   (puthash 70000 5 i3--memory) (puthash 70008 70010 i3--memory)
   (let (events (pair-rc 1))
-    (cl-letf (((symbol-function 'nl_eic_let_scope_clean) (lambda (_) 1))
+    (cl-letf (((symbol-function 'nl_eic_let_scope_clean) (lambda (_ _) 1))
               ((symbol-function 'nl_eic_let_plain_p) (lambda (_) 1))
               ((symbol-function 'nl_sexp_clone_into) (lambda (&rest _) (error "no legacy view may be made")))
               ((symbol-function 'nl_bind_frame_fast) (lambda (&rest _) (error "no Cell binder on the fast arm")))
@@ -82,11 +83,11 @@
               ((symbol-function 'nl_bind_frame_param) (lambda (frames name val) (push (list frames name val) events) 1))
               ((symbol-function 'nl_let_bind_one) (lambda (&rest _) (error "generic binder not expected"))))
       ;; The pair binder takes both variables: the parameter binder is not asked.
-      (should (= (nl_eic_let_bind_w 50002 0 70000) 0))
+      (should (= (nl_eic_let_bind_w 50002 0 70000 0) 0))
       (should (equal (reverse events) '((pair 24582 5) (pair 24614 70010))))
       ;; Where it declines, the function parameter binder binds, with the words as they are.
       (setq events nil pair-rc 0)
-      (should (= (nl_eic_let_bind_w 50002 0 70000) 0))
+      (should (= (nl_eic_let_bind_w 50002 0 70000 0) 0))
       (should (equal (reverse events) '((pair 24582 5) (32 24582 5) (pair 24614 70010) (32 24614 70010)))))))
 
 ;; The head's special index is read once; the general special dispatch is now
