@@ -838,20 +838,39 @@ every plain insertion sets up."
   (defun insert (&rest strings)
     "Insert any number of strings and characters at point."
     (let ((first (car strings)))
-      (if (and (null (cdr strings)) (stringp first)
+      (cond
+       ;; insdel.c insert_from_string: nothing to insert, nothing happens.
+       ((and (null (cdr strings)) (equal first "")) nil)
+       ((and (null (cdr strings)) (stringp first)
                (eq files--native-insert 'emacs-buffer-builtins--insert-wrapper)
                (emacs-buffer-builtins--plain-edit-p)
                (null (gethash first nelisp--tp-string-properties)))
           ;; The native buffer maintains its own tick and modified state.
-          (unless (= (length first) 0)
-            (emacs-buffer--native-insert first))
-        (files--insert-checked strings)))
-    nil))
+        (unless (= (length first) 0)
+          (emacs-buffer--native-insert first)))
+       (t (files--insert-checked strings))))
+      nil))
 
 (when (files--install-fallback-function-p 'buffer-modified-p)
   (defun buffer-modified-p (&optional buffer)
     "Return BUFFER's fallback modified flag, defaulting to the current buffer."
-    (files--buffer-modified-value buffer)))
+    (let ((current (and (not buffer) files--buffer-initial-tick
+                        (not files--native-buffer-modified-p)
+                        (eq (symbol-function 'buffer-modified-tick)
+                            'emacs-buffer-builtins-bridge-buffer-modified-tick)
+                        emacs-buffer-builtins--native-buffer-modified-tick
+                        (current-buffer))))
+      (if (not (and current (nelisp-buffer-p current)))
+          (files--buffer-modified-value buffer)
+        ;; Slot 7 of the sidecar record is its base buffer, slot 9 the tick
+        ;; delta of property changes; the struct accessors cost over 1 us.
+        (let ((ext (gethash current emacs-buffer--state)))
+          (if (and ext (aref ext 7))
+              (files--buffer-modified-value buffer)
+            (< (or (cdr (assq current files--buffer-save-ticks))
+                   files--buffer-initial-tick)
+               (+ 1 (nelisp-buffer-tick current)
+                  (if ext (aref ext 9) 0)))))))))
 
 (when (files--install-fallback-function-p 'set-buffer-modified-p)
   (defun set-buffer-modified-p (flag)

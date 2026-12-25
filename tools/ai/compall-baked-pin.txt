@@ -585,3 +585,4 @@ emacs-cc-print-1--local-print-variables
 emacs-cc-print-1--prin1-to-string-default
 emacs-cc-print-1--prin1-to-string-current
 emacs-cc-print-1--escape-byte8
+nelisp--var-probe-reference

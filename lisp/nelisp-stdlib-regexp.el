@@ -7769,8 +7769,15 @@ The scan of REGEXP is memoized: it depends only on the pattern's text."
               (if multibyte (string-to-multibyte quoted)
                 (apply #'unibyte-string (append quoted nil))))))))))
 
+(defun nlre--marker-bound (marker)
+  "The search bound at MARKER, as GNU's CHECK_FIXNUM_COERCE_MARKER.
+The native routes take numbers only."
+  (or (marker-position marker)
+      (signal 'error (list "Marker does not point anywhere"))))
+
 (defun nlre--re-search-forward (regexp &optional bound noerror count)
   "`re-search-forward': GNU's `search_command' (search.c) forward.\nOne forward repetition -- the common case -- is the native matcher's when it\ntakes the pattern; everything else, including what it declines, is\n`nlre--re-search-forward-lisp'."
+  (when (markerp bound) (setq bound (nlre--marker-bound bound)))
   (if inhibit-changing-match-data
       (let
 	  ((inhibit-changing-match-data nil)
@@ -7794,6 +7801,7 @@ The scan of REGEXP is memoized: it depends only on the pattern's text."
 (defun nlre--re-search-forward-cls
     (regexp &optional bound noerror count)
   "`re-search-forward' with class atoms (\\w \\sC ...) on the native matcher.\n`nlre--re-search-forward' with `nlre--nat-bsearch-cls' tried between the plain\nnative attempt and the Lisp path.  The public name and the direct callers use\nthis one; `nlre--re-search-forward' stays because its native row is harvested."
+  (when (markerp bound) (setq bound (nlre--marker-bound bound)))
   (if inhibit-changing-match-data
       (let
 	  ((inhibit-changing-match-data nil)
@@ -8090,7 +8098,7 @@ of characters that have no regexp meaning or built-in case partners."
    ((and count (< count 0))
     (nlre--re-search-backward regexp bound noerror (- count)))
    ((eq count 0)
-    (when (markerp bound) (setq bound (marker-position bound)))
+    (when (markerp bound) (setq bound (nlre--marker-bound bound)))
     (when (and bound (not (integerp bound)))
       (signal 'wrong-type-argument (list 'integer-or-marker-p bound)))
     (let ((pt (funcall nlre--point-function)))
@@ -8266,7 +8274,7 @@ positions of the match.  Returns nil, leaving the caps unspecified, if none."
       (signal 'wrong-type-argument (list 'integerp count)))
     (if (= count 0) (nlre--re-search-forward-lisp regexp bound noerror 0)
       (when (and bound (markerp bound))
-	(setq bound (marker-position bound)))
+	(setq bound (nlre--marker-bound bound)))
       (when (and bound (not (integerp bound)))
 	(signal 'wrong-type-argument (list 'integer-or-marker-p bound)))
       (let*
@@ -8578,7 +8586,7 @@ it does not bounce through `nlre--string-match-entry'."
 ;; by the needle length less one so every start is tried once.
 
 (defun nlre--search-forward-window (string bound noerror)
-  (when (markerp bound) (setq bound (marker-position bound)))
+  (when (markerp bound) (setq bound (nlre--marker-bound bound)))
   (when (and bound (not (integerp bound)))
     (signal 'wrong-type-argument (list 'integer-or-marker-p bound)))
   (let* ((pt (funcall nlre--point-function))

@@ -453,3 +453,8 @@ nlre--caps-vector
 nelisp--prn-gensym-p
 nelisp--prn-unreadable-p
 nelisp--prn-integer-character
+nlre--marker-bound
+nelisp-buffer-local-p
+nelisp-buffer-local--redirect
+nelisp-buffer-local-kill
+buffer-local-value

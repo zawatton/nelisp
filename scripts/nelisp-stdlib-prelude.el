@@ -13713,6 +13713,11 @@ multibyte buffer takes ASCII only here); else UTF-8 text, well-formed or ASCII o
   (fset 'nelisp--gb-substring (symbol-function 'nelisp--gb-substring-reference)))
 (unless (fboundp 'nelisp--gb-find-char)
   (fset 'nelisp--gb-find-char (symbol-function 'nelisp--gb-find-char-reference)))
+(defun nelisp--var-probe-reference (_op _symbol mark)
+  "Decline; every caller of `nelisp--var-probe' keeps its full Lisp path."
+  mark)
+(unless (fboundp 'nelisp--var-probe)
+  (fset 'nelisp--var-probe (symbol-function 'nelisp--var-probe-reference)))
 (unless (fboundp 'nelisp--gb-find-nonascii)
   (fset 'nelisp--gb-find-nonascii (symbol-function 'nelisp--gb-find-nonascii-reference)))
 (unless (fboundp 'nelisp--gb-count-nl)

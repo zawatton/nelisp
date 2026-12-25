@@ -1823,13 +1823,15 @@ nil with nothing done when the short path does not apply."
         (symbol-function 'delete-region)))
     (defun emacs-buffer-builtins--delete-region-wrapper (start end)
       "`delete-region' running the change hooks."
-      (unless (and (fixnump start) (fixnump end) (/= start end)
+      (unless (and (fixnump start) (eq start end)
+                   (<= (point-min) start) (<= start (point-max)))
+       (unless (and (fixnump start) (fixnump end) (/= start end)
                    (let ((beg (min start end))
                          (finish (max start end)))
                      (and (<= (point-min) beg) (<= finish (point-max))
                           (emacs-buffer-builtins--short-delete beg finish nil))))
         (emacs-buffer-builtins--public-delete-region
-         #'emacs-buffer-builtins--delete-region-next start end)))
+         #'emacs-buffer-builtins--delete-region-next start end))))
     (defalias 'delete-region
       (symbol-function 'emacs-buffer-builtins--delete-region-wrapper)))
   (when (fboundp 'erase-buffer)

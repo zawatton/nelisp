@@ -58,3 +58,30 @@
   (par-gbpos-bytes 'unibyte)
   (narrow-to-region 3 5)
   (par-gbpos-bytes 'unibyte-narrow))
+
+;; A marker as the bound of a search.
+(with-temp-buffer
+  (insert "one two.  three\nfour. five two\n")
+  (dolist (re '("two" "t[wh]" "\\(o\\|e\\)$" "[.]\\($\\| \\)" "\\bfi" "\\w+ t"))
+    (dolist (narrow '(nil t))
+      (save-restriction
+        (when narrow (narrow-to-region 3 28))
+        (dolist (pos '(5 9 15 25 28))
+          (let ((m (copy-marker pos)))
+            (dolist (f '(re-search-forward re-search-backward))
+              (goto-char (if (eq f 're-search-forward) (point-min) (point-max)))
+              (princ (format "%S " (list (condition-case e (funcall f re m t) (error (car e)))
+                                         (point) (marker-position m)))))))))
+    (terpri))
+  (goto-char 1)
+  (princ (format "%S\n" (list (condition-case e (re-search-forward "two" (make-marker) t) (error e))
+                              (condition-case e (re-search-forward "two" (copy-marker 3)) (error e))
+                              (progn (goto-char 9) (condition-case e (re-search-forward "two" (copy-marker 3) t) (error e)))
+                              (progn (goto-char 1) (re-search-forward "five" (copy-marker 12) 'move)) (point)))))
+
+(with-temp-buffer
+  (insert "one two")
+  (dolist (f '(re-search-forward re-search-backward search-forward search-backward))
+    (goto-char (if (memq f '(re-search-forward search-forward)) (point-min) (point-max)))
+    (princ (format "%S " (condition-case e (funcall f "two" (make-marker) t) (error e)))))
+  (terpri))
