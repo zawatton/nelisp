@@ -65,8 +65,13 @@ t
         (dolist (fold '(nil t))
           (let ((case-fold-search fold))
             (dotimes (i 40) (string-match (format "fl-%d" i) ""))
-            (dolist (re '("x" "[x]" "[^x]" "[^x]+" "[^x]*b" "[^か]" "[^x[:digit:]]" "x\\(\\)"
-                          "bx" "[xb]+" "[A-Z]+" "\\cj" "\\Ca" "\200"))
+            ;; Plain patterns in a unibyte buffer: see known-defects
+            ;; (regexp-plain-unibyte-wide-case).
+            (dolist (re (append (and (multibyte-string-p s) '("x" "bx" "\200"))
+                                (and (multibyte-string-p s) '("x\\(\\)"))
+                                '("[x]" "[^x]" "[^x]+" "[^x]*b" "[^か]" "[^x[:digit:]]"
+                                  "[xb]+" "[A-Z]+" "\\cj" "\\Ca")))
+              (set-match-data '(1 1))
               (prin1 (list 'own pair fold re s (string-match re s) (match-data t)
                            (progn (goto-char 1) (re-search-forward re nil t))
                            (progn (goto-char (point-max)) (re-search-backward re nil t))

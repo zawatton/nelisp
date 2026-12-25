@@ -6386,6 +6386,18 @@
                  (seq (nl_rx_low_bytes (ptr-read-u64 (- low 4) 24) (nl_bi_strptr regexp)
                                        n multi folded canon env)
                       low))))))))
+    ;; The pattern GNU's `search_buffer' looks for in a multibyte BUFFER.  A
+    ;; trivial regexp is searched as a string there, and pattern and text are
+    ;; both translated; a unibyte regexp would keep a character whose image is
+    ;; no byte.  Its multibyte copy is translated like the text.
+    (defun nl_rxbuf_both_regexp (regexp folded buffer env)
+      (if (or (= folded 3) (= (m5_unibyte_tag_p (nl_val_tag regexp)) 0)) regexp
+        (let* ((canon (nl_rx_custom_canon env regexp folded buffer)))
+          (if (or (= canon 0) (= canon 3) (/= (nl_rx_spaces env regexp) 3)) regexp
+            (let* ((p (nl_bi_strptr regexp)) (n (m5_strlen regexp)))
+              (if (or (= (nl_gb_ascii_p p 0 n) 0) (= (nl_rx_trivial_p p n) 0)) regexp
+                (let* ((copy (nl_string_new p n 0)))
+                  (if (= copy 0) regexp copy))))))))
     (defun nl_rxbuf_leaf (regexp bound noerror count backward env)
       (if (or (= (nl_sym_direct_env_p env) 0)
               (if (= count 3) 0 (/= (logand count 3) 1))) 0
@@ -6416,7 +6428,8 @@
                               (folded (if (= fold 3) 3 7))
                               (program (if (= (nl_la_bound env fold) 1)
                                            (nl_rx_table_program
-                                            (if (= (ptr-read-u64 r 32) 3) regexp
+                                            (if (= (ptr-read-u64 r 32) 3)
+                                                (nl_rxbuf_both_regexp regexp folded buffer env)
                                               (nl_rxbuf_low_regexp regexp folded buffer env))
                                             folded (nl_la_value env 44) env)
                                          3)))

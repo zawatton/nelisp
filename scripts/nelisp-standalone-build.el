@@ -87238,11 +87238,13 @@ retains the checkout default. Application outputs still go to OUTPUT."
                   (if (= (m5_rx_w pp (+ set 3)) 0) 1
                     (if (= (heap-read-u8 pp (+ (* (+ set 4) 4) b)) 0) 0 1)))))))))
     ;; GNU's fastmap test of one start position of a search, for the programs
-    ;; which have no first map: 1, 0, or -2 for Lisp.
-    (defun m5_rx_start_allowed (pp tp pos lim huni sc)
+    ;; which have no first map: 1, 0, or -2 for Lisp.  BACK 1: a backward
+    ;; search, where GNU looks a unibyte character up past its fastmap, so an
+    ;; untranslated member of a negated set is not refused.
+    (defun m5_rx_start_allowed (pp tp pos lim huni sc back)
       (let* ((pflags (m5_rx_w pp 2))
              (custom (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 0 1)))
-        (if (and (= custom 1) (= (m5_rx_canon_start pp tp pos huni sc) 0)) 0
+        (if (and (= custom 1) (= back 0) (= (m5_rx_canon_start pp tp pos huni sc) 0)) 0
           (if (/= (logand pflags 32768) 0) (m5_rx_cat_start pp tp pos lim huni sc)
             (if (= custom 1) 1 (m5_rx_category_first pp tp pos lim huni sc))))))
     (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)
@@ -87412,7 +87414,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                           (if (< pflags 32768) 0
                                           (if (/= (logand pflags 163840) 0)
                                               (if (= usef 1) (< i lb) 0) 0)))
-                          (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc)))
+                          (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc 1)))
                             (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
                               (if (= allowed 0) -1 -2)))
                         (m5_rx_run pp tp hnb lb entry i sc sm huni)))
@@ -87500,7 +87502,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                         (if (< pflags 32768) 0
                                         (if (/= (logand pflags 163840) 0)
                                             (if (= usef 1) (< i lb) 0) 0)))
-                        (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc)))
+                        (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc 0)))
                           (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
                             (if (= allowed 0) -1 -2)))
                       (m5_rx_run pp tp hnb lb entry i sc sm huni))
@@ -87511,7 +87513,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
                                         (if (< pflags 32768) 0
                                         (if (/= (logand pflags 163840) 0)
                                             (if (= usef 1) (< i lb) 0) 0)))
-                        (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc)))
+                        (let* ((allowed (m5_rx_start_allowed pp tp i lb huni sc 0)))
                           (if (= allowed 1) (m5_rx_run pp tp hnb lb entry i sc sm huni)
                             (if (= allowed 0) -1 -2)))
                       (m5_rx_run pp tp hnb lb entry i sc sm huni)))))))
