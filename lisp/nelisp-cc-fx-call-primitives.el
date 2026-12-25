@@ -36,14 +36,58 @@
     ;; The merge stack holds offsets, lengths and powers, all machine integers.
     ;; The comparison state holds the existing sort dispatch and its roots.
     ;; Slice pointers address rooted word arrays or a vector payload directly.
+    ;; A closure comparator the bytecode walker does not take: resolve its
+    ;; compiled record once, as the `mapcar' walk does, and pass both arguments
+    ;; in the same rooted words.  STATE +88 record, +96 epoch stamp, +104 arity,
+    ;; +112 rooted words (two arguments, result, function), +120 attempts left.
+    (defun nl_sort_fx_arm (state)
+      (let* ((env (ptr-read-u64 state 16))
+             (words (ptr-read-u64 state 112))
+             (stamp (m5_fx_prepare_epoch))
+             (rec (m5_fx_covered (ptr-read-u64 words 24) 2 env 0))
+             (arity (if (= rec 0) -1 (m5_fx_arity_code rec 2))))
+        (seq (ptr-write-u64 state 120 (- (ptr-read-u64 state 120) 1))
+             (if (and (>= arity 0) (<= arity 1073741823))
+                 (seq (ptr-write-u64 state 88 rec)
+                      (ptr-write-u64 state 104 arity)
+                      (ptr-write-u64 state 96 stamp))
+               (ptr-write-u64 state 88 0))
+             0)))
+    ;; 0 done (the value in the result word), 1 a signal is stashed,
+    ;; 2 not handled here (nothing was run).
+    (defun nl_sort_fx_call (state a b)
+      (let* ((words (ptr-read-u64 state 112))
+             (env (ptr-read-u64 state 16)))
+        (if (or (= words 0)
+                (/= (logand (ptr-read-u64 env 112) 2097152) 0)
+                (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+            2
+          (seq
+           (when (and (> (ptr-read-u64 state 120) 0)
+                      (or (= (ptr-read-u64 state 88) 0)
+                          (/= (ptr-read-u64 state 96) (m5_fx_prepare_epoch))))
+             (nl_sort_fx_arm state))
+           (if (or (= (ptr-read-u64 state 88) 0)
+                   (/= (ptr-read-u64 state 96) (m5_fx_prepare_epoch)))
+               2
+             (seq
+              (ptr-write-u64 words 0 a)
+              (ptr-write-u64 words 8 b)
+              (let* ((st (m5_fx_call_words_entry
+                          (ptr-read-u64 state 88) (ptr-read-u64 words 24) words 2
+                          env 0 (+ words 16) (ptr-read-u64 state 104) 5)))
+                (if (= st 0) 0 (if (= st -3) 2 1)))))))))
+
     (defun nl_sort_compare_callback (state a b)
       (let* ((roots (ptr-read-u64 state 48))
              (env (ptr-read-u64 state 16))
-             (called (if (= roots 0) 2
+             (called (if (= roots 0) (nl_sort_fx_call state a b)
                        (seq (ptr-write-u64 roots 32 a)
                             (ptr-write-u64 roots 40 b)
                             (wf_cb_call_words env roots 2 8 2)))))
-        (let* ((r (if (= called 0) (ptr-read-u64 roots 24)
+        (let* ((r (if (= called 0)
+                      (if (= roots 0) (ptr-read-u64 (ptr-read-u64 state 112) 16)
+                        (ptr-read-u64 roots 24))
                     (if (= called 1) 0
                       (m5_sort_before a b (ptr-read-u64 state 8) (ptr-read-u64 state 0)
                                       env (ptr-read-u64 state 24)))))
@@ -61,6 +105,11 @@
                (or (= mode 1) (= mode 2)))
           (if (if (= mode 1) (< a b) (> a b)) 1 0))
          ((and (= mode 3) (= (logand a 7) 4) (= (logand b 7) 4))
+          (if (< (m5_sort_string_order a b) 0) 1 0))
+         ;; `value<' on two fixnums or two strings, without the general walk.
+         ((and (= mode 5) (= (logand a 3) 1) (= (logand b 3) 1))
+          (if (< a b) 1 0))
+         ((and (= mode 5) (= (logand a 7) 4) (= (logand b 7) 4))
           (if (< (m5_sort_string_order a b) 0) 1 0))
          (t (let* ((r (nl_sort_compare_callback state a b)))
               (if (= r 0) -1 (if (= (nl_val_tag r) 0) 0 1)))))))
@@ -272,12 +321,20 @@
          (nl_sort_merge_runs state (+ data (* start 8)) na nb))))
 
     (defun nl_sort_timsort (data delta temp tempdelta n pred mode env ca live)
-      (let* ((state (alloc-bytes 88 8))
+      (let* ((state (alloc-bytes 128 8))
              (stack (if (>= n 64) (alloc-bytes 1536 8) (alloc-bytes 24 8)))
              (i 0) (count 0) (ok 1) (minimum n) (carry 0)
              (roots (if (and (= mode 0) (>= pred 4096) (= (nl_val_tag pred) 17))
-                        (nl_root_frame env 9) 0)))
+                        (nl_root_frame env 9) 0))
+             (words (if (and (= mode 0) (= roots 0) (>= pred 4096) (> n 1))
+                        (nl_root_frame env 4) 0)))
         (seq
+         (ptr-write-u64 state 88 0)
+         (ptr-write-u64 state 96 0)
+         (ptr-write-u64 state 112 words)
+         ;; A new closure is compiled only after some calls; stop asking later.
+         (ptr-write-u64 state 120 40)
+         (when (/= words 0) (ptr-write-u64 words 24 pred))
          (ptr-write-u64 state 0 mode) (ptr-write-u64 state 8 pred)
          (ptr-write-u64 state 16 env) (ptr-write-u64 state 24 ca)
          (ptr-write-u64 state 32 temp) (ptr-write-u64 state 40 7)
@@ -409,12 +466,18 @@
                        (setq key (m5_sort_resolve key env))
                        (ptr-write-u64 ca 24 key))
                      (setq i 0)
-                     (while (and (= ok 1) (< i n))
-                       (seq
-                        (ptr-write-u64 ca 0 (ptr-read-u64 values (* i 8)))
-                        (let* ((word (m5_sort_call key ca 1 env)))
-                          (if (= word 0) (setq ok 0) (ptr-write-u64 keys (* i 8) word)))
-                        (setq i (+ i 1))))
+                     (let ((kk (m5_sort_key_kind key)))
+                       (while (and (= ok 1) (< i n))
+                         (let ((v (ptr-read-u64 values (* i 8))))
+                           (seq
+                            (if (and (> kk 0) (= (logand v 7) 2))
+                                (ptr-write-u64 keys (* i 8)
+                                               (ptr-read-u64 (- v 2) (if (= kk 1) 0 8)))
+                              (seq
+                               (ptr-write-u64 ca 0 v)
+                               (let* ((word (m5_sort_call key ca 1 env)))
+                                 (if (= word 0) (setq ok 0) (ptr-write-u64 keys (* i 8) word)))))
+                            (setq i (+ i 1))))))
                      (when (/= live 0) (wf_dirty_fx_vector live)))
                    (when (= ok 1)
                      (setq ok (nl_sort_timsort keys delta temp (* 8 key-slots)

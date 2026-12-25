@@ -22105,6 +22105,39 @@ No-ops on substrates without `nelisp--syscall-path-int' (the historic stub)."
 (defconst nelisp--sort-string-lessp-definition (symbol-function 'string-lessp))
 (defconst nelisp--sort-string<-definition (symbol-function 'string<))
 (defalias 'nelisp--sort-native-string< nelisp--sort-string<-definition)
+;; Loops of `mapc' and `mapcar' run inside the byte-code VM.  When byte code
+;; calls one of these originals with a byte-code function and a cons, the VM
+;; enters the function after it in this vector instead of the native walker
+;; (`wf_vl_loopfn'); the frame still records the builtin and its arguments.
+;; The `mapc' loop is GNU Emacs 31.1's compilation of
+;; (lambda (f s)
+;;   (let* ((n (length s)) (i 0) (m (- n 3)) (l s))
+;;     (while (< i m)
+;;       (if (consp l) (progn (funcall f (car l)) (setq l (cdr l))))  ; 4 times
+;;       (setq i (+ i 4)))
+;;     (while (and (consp l) (< i n))
+;;       (funcall f (car l)) (setq l (cdr l) i (1+ i)))
+;;     s))
+;; As in GNU's mapcar1, the length is taken before the first call, no more than
+;; that many calls are made, and the walk stops when the list became shorter.
+;; The `mapcar' loop is the same with (setq acc (cons (funcall f (car l)) acc))
+;; as the step and (nreverse acc) as the value.
+(defalias 'nelisp--vm-mapc
+  (vector (symbol-function 'mapc)
+          (make-byte-code 514 (unibyte-string
+                               137 71 192 1 193 90 3 2 2 87 131 65 0 137 58 131 24 0 5 1 64 33 136 65
+                               137 58 131 35 0 5 1 64 33 136 65 137 58 131 46 0 5 1 64 33 136 65 137 58
+                               131 57 0 5 1 64 33 136 65 2 194 92 178 3 130 7 0 137 58 131 89 0 2 4 87
+                               131 89 0 5 1 64 33 136 65 2 84 178 3 130 65 0 4 135)
+                          (vector 0 3 4) 8)
+          (symbol-function 'mapcar)
+          (make-byte-code 514 (unibyte-string
+                               137 71 192 1 193 90 194 4 3 3 87 131 82 0 137 58 131 29 0 6 6 1 64 33 2
+                               66 178 2 65 137 58 131 44 0 6 6 1 64 33 2 66 178 2 65 137 58 131 59 0 6
+                               6 1 64 33 2 66 178 2 65 137 58 131 74 0 6 6 1 64 33 2 66 178 2 65 3 195
+                               92 178 4 130 8 0 137 58 131 110 0 3 5 87 131 110 0 6 6 1 64 33 2 66 178
+                               2 65 3 84 178 4 130 82 0 1 159 135)
+                          (vector 0 3 nil 4) 9)))
 
 (defun nelisp--sort-string-lessp (a b)
   "Compare sort keys through the current native string comparator adapter."

@@ -2081,7 +2081,7 @@ cross-unit call) before the freed payload is poisoned."
     (defun nl_alloc_bytes_run (size align want)
       (let* ((r (heap-read-u64 (data-addr nl_gc_diag) 48)))
         (if (if (= (logand (heap-read-u64 (data-addr nl_freelist_small_mask) 0)
-                           (shl 1 (/ (- want 16) 8)))
+                           (shl 1 (sar (- want 16) 3)))
                    0)
                 (if (= (heap-read-u64 268435632 0) 0) 0
                   (if (= r 0) 0
@@ -2121,26 +2121,13 @@ cross-unit call) before the freed payload is poisoned."
              (chunk (heap-read-u64 268436168 0))
              (got 0))
         (seq
-         (if (= (logand mask (shl 1 (/ (- want 16) 8))) 0)
+         (if (= (logand mask (shl 1 (sar (- want 16) 3))) 0)
              (if (if (= (heap-read-u64 268435632 0) 0) 1
                    (if (if (= r 0) 1
                          (if (< rbt (+ want 16)) (if (= rbt want) 0 1) 0))
-                       (if (= (sar mask (/ want 8)) 0)
+                       (if (= (sar mask (sar want 3)) 0)
                            (if (= (heap-read-u64 (data-addr nl_freelist_large_bins) 0) 0)
-                               (if (= (logior
-                                       (heap-read-u64 (data-addr nl_freelist_large_mask) 0)
-                                       (logior
-                                        (heap-read-u64 (data-addr nl_freelist_large_mask) 8)
-                                        (logior
-                                         (heap-read-u64 (data-addr nl_freelist_large_mask) 16)
-                                         (logior
-                                          (heap-read-u64 (data-addr nl_freelist_large_mask) 24)
-                                          (logior
-                                           (heap-read-u64 (data-addr nl_freelist_large_mask) 32)
-                                           (logior
-                                            (heap-read-u64 (data-addr nl_freelist_large_mask) 40)
-                                            (heap-read-u64 (data-addr nl_freelist_large_mask) 48)))))))
-                                      0)
+                               (if (= (heap-read-u64 (data-addr nl_freelist_large_mask) 56) 0)
                                    1 0)
                              0)
                          0)
@@ -7018,11 +7005,20 @@ it shares with cons and symbol blocks.")
     (defun nl_freelist_large_mask_sync (bin head)
       (let* ((word (+ (data-addr nl_freelist_large_mask) (* (/ bin 51) 8)))
              (bit (shl 1 (mod bin 51)))
-             (mask (heap-read-u64 word 0)))
-        (ptr-write-u64 word 0
-                       (if (= (heap-read-u64 head 0) 0)
-                           (if (= (logand mask bit) 0) mask (- mask bit))
-                         (logior mask bit)))))
+             (mask (heap-read-u64 word 0))
+             (next (if (= (heap-read-u64 head 0) 0)
+                       (if (= (logand mask bit) 0) mask (- mask bit))
+                     (logior mask bit)))
+             (group (shl 1 (/ bin 51)))
+             (sum (heap-read-u64 (data-addr nl_freelist_large_mask) 56)))
+        (seq
+         (ptr-write-u64 word 0 next)
+         ;; The word at +56 summarizes the seven occupancy words, so the
+         ;; bump path can prove all large bins empty with one load.
+         (ptr-write-u64 (data-addr nl_freelist_large_mask) 56
+                        (if (= next 0)
+                            (if (= (logand sum group) 0) sum (- sum group))
+                          (logior sum group))))))
     (defun nl_freelist_large_mask_clear_all ()
       (seq (ptr-write-u64 (data-addr nl_freelist_large_mask) 0 0)
            (ptr-write-u64 (data-addr nl_freelist_large_mask) 8 0)
@@ -7030,7 +7026,8 @@ it shares with cons and symbol blocks.")
            (ptr-write-u64 (data-addr nl_freelist_large_mask) 24 0)
            (ptr-write-u64 (data-addr nl_freelist_large_mask) 32 0)
            (ptr-write-u64 (data-addr nl_freelist_large_mask) 40 0)
-           (ptr-write-u64 (data-addr nl_freelist_large_mask) 48 0)))
+           (ptr-write-u64 (data-addr nl_freelist_large_mask) 48 0)
+           (ptr-write-u64 (data-addr nl_freelist_large_mask) 56 0)))
     (defun nl_freelist_large_next (start)
       (let* ((group (/ start 51)) (min (mod start 51)) (bit -1) (index -1))
         (seq
@@ -22998,57 +22995,83 @@ eval applyfn.")
         (if (= fd 3) 3
           (let ((descriptor (nl_ht_marker_word (nl_ht_meta_slot table) 8)))
             (if (= (nl_word_tag64 descriptor) 8) (nl_ht_marker_word descriptor index) 3)))))
+    (defun nl_ht_vdata (w)
+      ;; Address of element 0 of the vector WORD W.
+      (if (= (logand w 7) 6) (+ w 2) (+ (nl_word_payload w) 8)))
     (defun nl_ht_reindex (table recompute)
+      ;; A stored hash -1 (a negative word) marks a vacant pair.
       (let* ((meta (nl_ht_meta_slot table)) (cap (nl_ht_int meta 3))
-             (pairs (nl_ht_marker_word meta 11)) (hashes (nl_ht_marker_word meta 12))
-             (next (nl_ht_marker_word meta 14)) (index (nl_ht_data_slot table))
+             (pairs (nl_ht_marker_word meta 11))
+             (hb (nl_ht_vdata (nl_ht_marker_word meta 12)))
+             (nb (nl_ht_vdata (nl_ht_marker_word meta 14)))
+             (index (nl_ht_data_slot table))
+             (ib (nl_ht_vdata index))
              (n (vector-len index)) (mode (nl_ht_test_mode table)) (i 0))
         (seq
-         (while (< i n) (seq (nl_ht_set_int index i -1) (setq i (+ i 1))))
+         (while (< i n) (seq (ptr-write-u64 ib (* i 8) -3) (setq i (+ i 1))))
          (setq i 0)
          (while (< i cap)
-           (seq
-            (if (< (nl_ht_int hashes i) 0) 0
-              (let* ((h (if (= recompute 1)
-                            (nl_ht_hash (nl_vector_slot_word pairs (* i 2)) mode)
-                          (nl_ht_int hashes i)))
-                     (bucket (nl_ht_hash_index h n)))
-                (seq (nl_ht_set_int hashes i h)
-                     (nl_ht_set_int next i (nl_ht_int index bucket))
-                     (nl_ht_set_int index bucket i))))
-            (setq i (+ i 1))))
+           (let ((hw (ptr-read-u64 hb (* i 8))))
+             (seq
+              (if (< hw 0) 0
+                (let* ((h (if (= recompute 1)
+                              (nl_ht_hash (nl_vector_slot_word pairs (* i 2)) mode)
+                            (sar hw 2)))
+                       (at (* 8 (nl_ht_hash_index h n))))
+                  (seq (if (= recompute 1) (ptr-write-u64 hb (* i 8) (+ (* h 4) 1)) 0)
+                       (ptr-write-u64 nb (* i 8) (ptr-read-u64 ib at))
+                       (ptr-write-u64 ib at (+ (* i 4) 1)))))
+              (setq i (+ i 1)))))
          (nl_ht_set_int meta 6 (heap-read-u64 268436376 0))
          (nl_ht_set_int meta 7 (nl_word_payload meta)) 0)))
-    (defun nl_ht_reserve (table capacity)
-      (let* ((meta (nl_ht_meta_slot table)) (old_n (nl_ht_int meta 3))
-             (old_pairs (nl_ht_marker_word meta 11))
-             (old_hash (nl_ht_marker_word meta 12))
-             (old_next (nl_ht_marker_word meta 14))
-             (pairs (+ (nl_alloc_vector (* capacity 2)) 6))
-             (hashes (+ (nl_alloc_vector capacity) 6))
-             (next (+ (nl_alloc_vector capacity) 6))
-             (index (+ (nl_alloc_vector (nl_ht_index_size capacity)) 6)) (i 0))
+    (defun nl_ht_copy_words (to from n)
+      (let ((i 0))
         (seq
-         (while (< i (* old_n 2))
-           (seq (nl_ht_marker_word_set pairs i (nl_vector_slot_word old_pairs i))
+         (while (<= (+ i 4) n)
+           (seq (ptr-write-u64 to (* i 8) (ptr-read-u64 from (* i 8)))
+                (ptr-write-u64 to (+ (* i 8) 8) (ptr-read-u64 from (+ (* i 8) 8)))
+                (ptr-write-u64 to (+ (* i 8) 16) (ptr-read-u64 from (+ (* i 8) 16)))
+                (ptr-write-u64 to (+ (* i 8) 24) (ptr-read-u64 from (+ (* i 8) 24)))
+                (setq i (+ i 4))))
+         (while (< i n)
+           (seq (ptr-write-u64 to (* i 8) (ptr-read-u64 from (* i 8)))
                 (setq i (+ i 1))))
-         (setq i 0)
-         (while (< i old_n)
-           (seq (nl_ht_set_int hashes i (nl_ht_int old_hash i))
-                (nl_ht_set_int next i (nl_ht_int old_next i))
-                (setq i (+ i 1))))
-         (while (< i capacity)
-           (seq (nl_ht_set_int hashes i -1)
-                (nl_ht_set_int next i (if (< (+ i 1) capacity) (+ i 1) (nl_ht_int meta 13)))
-                (setq i (+ i 1))))
-         ;; All allocations precede publication, as in GNU.
-         (nl_ht_marker_word_set meta 11 pairs)
-         (nl_ht_marker_word_set meta 12 hashes)
-         (nl_ht_marker_word_set meta 14 next)
-         (nl_ht_set_int meta 3 capacity)
-         (nl_ht_set_int meta 13 old_n)
-         (ptr-write-u64 (nl_word_payload table) 16 index)
-         (nl_ht_reindex table 0))))
+         0)))
+    (defun nl_ht_reserve (table capacity)
+      ;; All allocations precede publication, as in GNU.  Every new vector is
+      ;; filled completely before the next allocation can collect.
+      (let* ((meta (nl_ht_meta_slot table)) (old_n (nl_ht_int meta 3))
+             (pairs (nl_alloc_vector_uninit (* capacity 2)))
+             (i 0) (free (nl_ht_int meta 13)))
+        (seq
+         (nl_ht_copy_words (+ pairs 8) (nl_ht_vdata (nl_ht_marker_word meta 11)) (* old_n 2))
+         (setq i (* old_n 2))
+         (while (< i (* capacity 2))
+           (seq (ptr-write-u64 pairs (+ 8 (* i 8)) 3) (setq i (+ i 1))))
+         (let ((hashes (nl_alloc_vector_uninit capacity)))
+           (seq
+            (nl_ht_copy_words (+ hashes 8) (nl_ht_vdata (nl_ht_marker_word meta 12)) old_n)
+            (setq i old_n)
+            (while (< i capacity)
+              (seq (ptr-write-u64 hashes (+ 8 (* i 8)) -3) (setq i (+ i 1))))
+            (let ((next (nl_alloc_vector_uninit capacity)))
+              (seq
+               (nl_ht_copy_words (+ next 8) (nl_ht_vdata (nl_ht_marker_word meta 14)) old_n)
+               (setq i old_n)
+               (while (< i capacity)
+                 (seq (ptr-write-u64 next (+ 8 (* i 8))
+                                     (+ (* (if (< (+ i 1) capacity) (+ i 1) free) 4) 1))
+                      (setq i (+ i 1))))
+               ;; `nl_ht_reindex' fills the index; nothing allocates before it.
+               (let ((index (nl_alloc_vector_uninit (nl_ht_index_size capacity))))
+                 (seq
+                  (nl_ht_marker_word_set meta 11 (+ pairs 6))
+                  (nl_ht_marker_word_set meta 12 (+ hashes 6))
+                  (nl_ht_marker_word_set meta 14 (+ next 6))
+                  (nl_ht_set_int meta 3 capacity)
+                  (nl_ht_set_int meta 13 old_n)
+                  (ptr-write-u64 (nl_word_payload table) 16 (+ index 6))
+                  (nl_ht_reindex table 0))))))))))
     (defun nl_ht_maybe_resize (table)
       (let* ((meta (nl_ht_meta_slot table)) (n (nl_ht_int meta 3)))
         (if (>= (nl_ht_int meta 13) 0) 0
@@ -23089,10 +23112,12 @@ eval applyfn.")
                       (seq (setq hb (if (= (logand hw 7) 6) (+ hw 2) (+ (nl_word_payload hw) 8)))
                            (setq nb (if (= (logand nw 7) 6) (+ nw 2) (+ (nl_word_payload nw) 8)))))
                   0)
-                (if (= (bf_eq2 key other) 1) (setq found i)
-                  (if (and (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
-                           (= (nl_ht_key_match key other mode) 1))
-                      (setq found i) (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))))))))
+                (if (and (/= mode 0) (/= hash (sar (ptr-read-u64 hb (* 8 i)) 2)))
+                    (setq i (sar (ptr-read-u64 nb (* 8 i)) 2))
+                  (if (= (bf_eq2 key other) 1) (setq found i)
+                    (if (and (= hash (sar (ptr-read-u64 hb (* 8 i)) 2))
+                             (= (nl_ht_key_match key other mode) 1))
+                        (setq found i) (setq i (sar (ptr-read-u64 nb (* 8 i)) 2)))))))))
          found)))
     ;; Existing compiler/cache users consume 0 for absent, index+1 otherwise.
     (defun nl_ht_find_in (table key)
@@ -28507,6 +28532,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; is detached from the rooted original operand.
       (let* ((prev 3) (current value) (next 0) (cycle 0))
         (seq
+         (while (if (= cycle 0) (= (logand current 7) 2) 0)
+           (seq
+            (setq next (ptr-read-u64 (- current 2) 8))
+            (if (= next value)
+                (setq cycle 1)
+              (seq (wf_dirty_fx_cdr current)
+                   (ptr-write-u64 (- current 2) 8 prev)
+                   (setq prev current)
+                   (setq current next)))))
          (while (and (= cycle 0) (= (wf_bytecode_w_consp current) 1))
            (seq
             (setq next (nl_cons_cdr_word current))
@@ -31437,6 +31471,110 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; runs.  A symbol is resolved through its function cell and accepted only when its code string and
     ;; constants vector are exactly the frame's (footer +24, +32).  Returns the function word when it is
     ;; prepared (VERIFY 1 prepares it first), else 0.
+    ;; Direct `gethash' (id 118), `puthash' (119) and `remhash' (120) of the byte-code VM: the arguments
+    ;; stay on the VM stack at BASE, the value goes to the callee slot below.  0 done, 1 declined before
+    ;; any effect (the ordinary call route then owns policy, errors and every unusual table).
+    ;; The header test is `nl_ht_fast_hdr' without reading the type name: the self stamp at +64 is the
+    ;; address of the metadata vector itself, which only a table made by `nl_ht_make_w' carries.
+    (defun wf_vl_ht_hdr (table)
+      (if (= (if (= (logand table 7) 6) (if (= (logand (ptr-read-u8 (- table 6) 0) 127) 22) 1 0) 0) 0) 0
+        (let* ((meta (ptr-read-u64 (- table 6) 8)))
+          (if (/= (logand meta 7) 6) 0
+            (let* ((h (- meta 6)) (hd (ptr-read-u64 h 0)))
+              (if (if (/= (logand hd 63) 8) 1 (< (sar hd 8) 15)) 0
+                (if (/= (sar (ptr-read-u64 h 64) 2) h) 0
+                  (if (/= (sar (ptr-read-u64 h 56) 2) (ptr-read-u64 268436376 0)) 0
+                    (if (/= (ptr-read-u64 h 72) 3) 0
+                      (let* ((c (sar (ptr-read-u64 h 48) 2)))
+                        (if (if (> c -101) 1 (< c -103)) 0 h)))))))))))
+    ;; The pair index of KEY in an `eq' or `eql' table when the identical word is stored, -1 when no
+    ;; entry has its hash, -2 when `nl_ht_fast_find' must decide.
+    (defun wf_vl_ht_probe (h table key mode)
+      (let* ((pairs (ptr-read-u64 h 96)) (hashes (ptr-read-u64 h 104))
+             (next (ptr-read-u64 h 120)) (index (ptr-read-u64 (- table 6) 16)))
+        (if (if (/= (logand pairs 7) 6) 1
+              (if (/= (logand hashes 7) 6) 1
+                (if (/= (logand next 7) 6) 1 (/= (logand index 7) 6))))
+            -2
+          (let* ((hash (if (= (logand key 3) 1) (logand (sar key 2) 1073741823)
+                         (nl_ht_identity_key_hash key mode)))
+                 (i (sar (ptr-read-u64 (+ index 2)
+                                       (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- index 6) 0) 8))))
+                         2))
+                 (found -1))
+            (seq
+             (while (if (>= i 0) (= found -1) 0)
+               (if (= key (ptr-read-u64 (+ pairs 2) (* 16 i)))
+                   (setq found i)
+                 (if (= hash (sar (ptr-read-u64 (+ hashes 2) (* 8 i)) 2))
+                     (setq found -2)
+                   (setq i (sar (ptr-read-u64 (+ next 2) (* 8 i)) 2)))))
+             found)))))
+    (defun wf_vl_ht_index (h table key)
+      (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+             (i (if (= mode 0) -2 (wf_vl_ht_probe h table key mode))))
+        (if (= i -2) (nl_ht_fast_find h table key mode) i)))
+    (defun wf_vl_ht_get (base argc)
+      (let* ((key (ptr-read-u64 base 0)) (table (ptr-read-u64 base 8)) (h (wf_vl_ht_hdr table)))
+        (if (= h 0) 1
+          (let* ((i (wf_vl_ht_index h table key)))
+            (if (< i -1) 1
+              (seq (ptr-write-u64 (- base 8) 0
+                                  (if (>= i 0) (ptr-read-u64 (+ (ptr-read-u64 h 96) 2) (+ (* 16 i) 8))
+                                    (if (= argc 3) (ptr-read-u64 base 16) 3)))
+                   0))))))
+    (defun wf_vl_ht_put (base)
+      (let* ((key (ptr-read-u64 base 0)) (value (ptr-read-u64 base 8)) (table (ptr-read-u64 base 16))
+             (h (wf_vl_ht_hdr table)))
+        (if (if (= h 0) 1
+              (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0)) 1 (= (logand key 7) 2)))
+            1
+          (seq (ptr-write-u64 (- base 8) 0 (nl_ht_put_leaf h table key value)) 0))))
+    (defun wf_vl_ht (env base argc id)
+      ;; The mode bits `wf_bytecode_call_leaf' tests for these three read-only ids, and bit 2 as
+      ;; `wf_vl_call20'.  Bit 20 (watched variables) does not matter: none of them assigns a variable.
+      (if (/= (logand (ptr-read-u64 env 112) 2097156) 0) 1
+        (let* ((state (ptr-read-u64 env 176)))
+          (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 1
+            (let* ((rc (if (= id 118) (wf_vl_ht_get base argc)
+                         (if (= id 119) (wf_vl_ht_put base)
+                           (if (= (nl_ht_rem_leaf base (- base 8)) 0) 0 1)))))
+              (seq
+               (if (= rc 0)
+                   (seq (ptr-write-u64 base 0 3)
+                        (ptr-write-u64 base 8 3)
+                        (if (= argc 3) (ptr-write-u64 base 16 3) 0))
+                 0)
+               rc))))))
+    ;; The byte-code loop that stands for the builtin called through FW (a function word or a symbol),
+    ;; or 0.  The function cell of the symbol `nelisp--vm-mapc' holds [builtin loop builtin loop ...]; the
+    ;; symbol word is kept at block +5888 (symbols never move, and an interned symbol with a function is a
+    ;; root).  `symbol-function' gives a builtin as the word its subr object (kind 20) holds at +8.
+    (defun wf_vl_loop_at (vec f i n)
+      (if (>= i n) 0
+        (let* ((b (nl_vector_slot_word vec i)))
+          (if (if (= b f) 1
+                (if (if (= (logand f 7) 6) (= (logand (ptr-read-u64 f -6) 63) 20) 0)
+                    (= b (ptr-read-u64 f 2)) 0))
+              (nl_vector_slot_word vec (+ i 1))
+            (wf_vl_loop_at vec f (+ i 2) n)))))
+    (defun wf_vl_loopfn (fw)
+      (if (if (/= (logand fw 7) 6) 1 (< fw 4096)) 0
+        (let* ((slot (+ (data-addr nl_vmproto_mode) 5888))
+               (sym (ptr-read-u64 slot 0))
+               (f (if (= (logand (ptr-read-u64 fw -6) 63) 4) (ptr-read-u64 fw 18) fw)))
+          (seq
+           (if (= sym 0)
+               (let* ((name (alloc-bytes 16 1)) (cell (alloc-bytes 32 8)))
+                 (seq (ptr-write-u64 name 0 3255381746650998126)
+                      (ptr-write-u64 name 8 27989586440187254)
+                      (nl_alloc_symbol name 15 cell)
+                      (setq sym (nl_word_canon cell))
+                      (ptr-write-u64 slot 0 sym)))
+             0)
+           (let* ((vec (if (= (logand sym 7) 6) (ptr-read-u64 sym 18) 0)))
+             (if (/= (nl_la_vector_p vec) 1) 0
+               (wf_vl_loop_at vec f 0 (nl_vector_length vec))))))))
     (defun wf_vl_frame_fn (foot verify)
       (let* ((f0 (ptr-read-u64 foot 0)) (f8 (ptr-read-u64 foot 8)))
         (if (if (/= (logand f0 3) 1) 1 (/= (logand f8 3) 1)) 0
@@ -31448,6 +31586,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     (let* ((k (logand (ptr-read-u64 fw -6) 63)))
                       (seq
                        (setq fn (if (= k 17) fw (if (= k 4) (ptr-read-u64 fw 18) 0)))
+                       ;; A builtin's frame may be running its byte-code loop.
+                       (if (if (= (logand fn 7) 6) (if (>= fn 4096) (/= (logand (ptr-read-u64 fn -6) 63) 17) 0) 0)
+                           (setq fn (wf_vl_loopfn fw))
+                         0)
                        (if (/= (logand fn 7) 6) 0
                          (if (< fn 4096) 0
                            (if (/= (logand (ptr-read-u64 fn -6) 63) 17) 0
@@ -42768,9 +42910,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (value (heap-read-u64 root 0))
                 (i 0))
            (seq
-            (while (< i len)
-              (seq (ptr-write-u64 box (+ 8 (* i 8)) (nl_vector_slot_word value i))
-                   (setq i (+ i 1))))
+            (if (= (logand value 7) 6)
+                (nl_ht_copy_words (+ box 8) (+ value 2) len)
+              (while (< i len)
+                (seq (ptr-write-u64 box (+ 8 (* i 8)) (nl_vector_slot_word value i))
+                     (setq i (+ i 1)))))
             (nl_root_release env mark)
             (+ box 6)))))))
     (defun bf_copy_sequence_w (args env)
@@ -44692,8 +44836,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; cycle by cons identity before signalling with its detected tail.
       (let ((slow cur) (power 2) (left 2) (cycle 0))
         (seq
-         (while (and (= cycle 0) (= (nl_val_tag cur) 7))
-           (seq (setq cur (nl_cons_cdr_word cur))
+         ;; A plain cons word (low bits 2) is walked inline; views go through the helpers.
+         (while (if (= cycle 0) (if (= (logand cur 7) 2) 1 (= (nl_val_tag cur) 7)) 0)
+           (seq (setq cur (if (= (logand cur 7) 2) (ptr-read-u64 (- cur 2) 8) (nl_cons_cdr_word cur)))
                 (setq acc (+ acc 1))
                 (setq left (- left 1))
                 (if (= left 0)

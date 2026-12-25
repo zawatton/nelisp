@@ -40,6 +40,16 @@
                 ((or (= (sexp-name-eq name "string<") 1)
                      (= (sexp-name-eq name "string-lessp") 1)) 3)
                 (t 0)))))
+    ;; 1 when the resolved KEY is the builtin `car', 2 for `cdr', else 0.
+    (defun m5_sort_key_kind (fn)
+      (let* ((builtin (if (if (= (logand fn 7) 6)
+                               (if (>= fn 4096)
+                                   (= (logand (ptr-read-u64 (- fn 6) 0) 63) 20) 0) 0)
+                          (ptr-read-u64 (- fn 6) 8) fn))
+             (name (nl_eic_builtin_name builtin)))
+        (if (= name 0) 0
+          (if (= (sexp-name-eq name "car") 1) 1
+            (if (= (sexp-name-eq name "cdr") 1) 2 0)))))
     ;; Only this adapter owns the string-lane integration point.
     (defun m5_sort_string_order (a b) (m5_string_order_words a b))
     (defun m5_sort_symbol_order (a b env)
@@ -167,7 +177,22 @@
               (ptr-write-u64 data (* lo 16) value) (ptr-write-u64 data (+ (* lo 16) 8) key)
               (setq run (+ run 1)))))
          ok)))
+    (defun m5_sort_direct_size (sequence)
+      ;; The length of a nil-terminated chain of direct cons WORDs, else -2.
+      (let* ((cur sequence) (mark sequence) (n 0) (power 1) (lam 0) (go 1))
+        (seq
+         (while (and (= go 1) (= (logand cur 7) 2))
+           (seq (setq cur (ptr-read-u64 (- cur 2) 8))
+                (setq n (+ n 1))
+                (setq lam (+ lam 1))
+                (if (= cur mark) (setq go 0)
+                  (if (= lam power)
+                      (seq (setq mark cur) (setq power (* power 2)) (setq lam 0))
+                    0))))
+         (if (and (= go 1) (= cur 3)) n -2))))
     (defun m5_sort_size (sequence)
+      (let ((direct (if (= (logand sequence 7) 2) (m5_sort_direct_size sequence) -2)))
+       (if (>= direct 0) direct
       (if (= (nl_val_tag sequence) 8) (vector-len sequence)
         (if (= (nl_val_tag sequence) 0) 0
           (if (/= (nl_val_tag sequence) 7) -1
@@ -179,7 +204,7 @@
                       (if (= (nl_val_tag fast) 7)
                           (seq (setq fast (nl_cons_cdr_word fast)) (setq slow (nl_cons_cdr_word slow))
                                (if (= (bf_plist_cons_identity_w fast slow) 1) (setq ok 0) 0)) 0)))
-               (if (and (= ok 1) (= (nl_val_tag cur) 0)) n -1)))))))
+               (if (and (= ok 1) (= (nl_val_tag cur) 0)) n -1)))))))))
     (defun m5_sort_result (sequence data n inplace env)
       (if (= (nl_val_tag sequence) 8)
           (let* ((result (if (or (= inplace 1) (= n 0)) sequence (nl_w_vector_make n 0))) (i 0))
