@@ -85296,7 +85296,7 @@ retains the checkout default. Application outputs still go to OUTPUT."
               (let* ((bit (m5_rx_cat_bit sc b (m5_rx_w pp (+ pc 1)))))
                 (if (< bit 0) -2 (if (= bit (m5_rx_w pp (+ pc 2))) 0 1))))
         (if (< folded 0) -2
-          (if (or (< dec 0) (and (= custom 0) (>= folded 128))) 1
+          (if (or (< dec 0) (>= folded 128)) 1
             (let* ((bit (m5_rx_cat_bit sc folded (m5_rx_w pp (+ pc 1)))))
               (if (< bit 0) -2 (if (= bit (m5_rx_w pp (+ pc 2))) 0 1))))))))
     ;; Unicode SET (32): count, 128 ASCII membership bytes, then u32 range pairs.
