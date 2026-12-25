@@ -6097,6 +6097,26 @@
       (let* ((v (nl_gv_fast env sym))
              (w (if (= v -1) (nl_sym_find_value_general_w env sym) v)))
         (if (if (= w 0) 1 (= w 2)) 3 w)))
+    ;; (nelisp--keymap-modes-off-p ALIST): t when ALIST is a proper list whose
+    ;; entries (VAR . MAP) all have a symbol VAR that is unbound or nil, so
+    ;; keymap.c current_minor_maps would take no map from it.  nil declines to
+    ;; the Lisp walker, which also handles every other shape.
+    (defun nl_km_off (env alist)
+      (let* ((cur alist) (n 0) (off 1))
+        (seq (while (if (= off 1) (= (nl_val_tag cur) 7) 0)
+               (let* ((entry (nl_cons_car_word cur)))
+                 (seq (if (= (nl_val_tag entry) 7)
+                          (let* ((var (nl_cons_car_word entry)))
+                            (if (= (nl_val_tag var) 4)
+                                (if (= (nl_hk_value env var) 3) 0 (setq off 0))
+                              (setq off 0)))
+                        0)
+                      (setq cur (nl_cons_cdr_word cur))
+                      (setq n (+ n 1))
+                      (if (> n 1000) (setq off 0) 0))))
+             (if (if (= off 1) (= cur 3) 0) 7 3))))
+    (defun nl_km_off_prim_w (args env)
+      (if (= (m5_list_len args 0) 1) (nl_km_off env (wf_arg_word args 0)) 3))
     ;; 1 when the cons value V is itself a function.
     (defun nl_hk_lambda_p (owners v)
       (let* ((head (nl_cons_car_word v)))
