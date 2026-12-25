@@ -47,5 +47,6 @@
 (empty-alt 538350 26688 0 0)
 (spaces 13841952 21728 0 0)
 (many-groups 8428320 34752 0 0)
+(deep-groups 11191496 6784 0 0)
 (many-alts 11268128 3136 0 0)
 (wide-sets 10760 6784 0 0)

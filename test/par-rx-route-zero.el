@@ -195,5 +195,9 @@
 ;; Large patterns.  GNU rejects some sizes NeLisp accepts ("Regular
 ;; expression too big"); only sizes GNU accepts are listed.
 (rz-run 'many-groups (mapcar (lambda (n) (apply #'concat (make-list n "\\(a\\)?"))) '(200 230 231 255 256 300)))
+;; The compiler parses and generates by recursion.
+(rz-run 'deep-groups (mapcar (lambda (c) (concat (apply #'concat (make-list (car c) (cdr c))) "a"
+                                                 (apply #'concat (make-list (car c) "\\)"))))
+                             '((200 . "\\(") (2000 . "\\(?:"))))
 (rz-run 'many-alts (list (mapconcat (lambda (i) (format "w%d" i)) (number-sequence 1 2000) "\\|")))
 (rz-run 'wide-sets (mapcar (lambda (n) (concat (apply #'concat (make-list n "[\u0080-\U0010FFFF]?")) "a")) '(1 4 16 64)))
