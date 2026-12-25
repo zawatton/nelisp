@@ -87216,13 +87216,35 @@ retains the checkout default. Application outputs still go to OUTPUT."
                 (let* ((answer (m5_rx_first_map pp byte sc)))
                   (seq (ptr-write-u8 sc (+ ,nelisp-rx-scratch-prefix-classes-offset byte) (if (< answer 0) 3 answer))
                        answer))))))))
+    ;; Whether a search of a custom-table program may start at POS: 1 or 0.
+    ;; GNU's fastmap keeps a byte of unibyte text whose image is wide as it
+    ;; is, so a negated set which names that byte refuses it, although the set
+    ;; matches it at a given position.  Only a set as the first instruction
+    ;; (alone, or repeated at least once) is examined.  Opcode 32's runs hold
+    ;; the members by character; opcode 40's map does for ASCII.
+    (defun m5_rx_canon_start (pp tp pos huni sc)
+      (let* ((b (heap-read-u8 tp pos))
+             (entry (m5_rx_w pp 3))
+             (set (if (= (m5_rx_w pp entry) 33)
+                      (if (= (m5_rx_w pp (+ entry 1)) 0) -1 (+ entry 3))
+                    entry)))
+        (if (or (= huni 0) (>= b 128) (< set 0)) 1
+          (let* ((op (m5_rx_w pp set)))
+            (if (and (/= op 32) (/= op 40)) 1
+              (if (/= (m5_rx_uclass_image b sc) -3) 1
+                (if (= op 32)
+                    (nk_chars_ranges_contains (+ pp (* (+ set 34) 4))
+                                              (m5_rx_w pp (+ set 1)) b)
+                  (if (= (m5_rx_w pp (+ set 3)) 0) 1
+                    (if (= (heap-read-u8 pp (+ (* (+ set 4) 4) b)) 0) 0 1)))))))))
     ;; GNU's fastmap test of one start position of a search, for the programs
     ;; which have no first map: 1, 0, or -2 for Lisp.
     (defun m5_rx_start_allowed (pp tp pos lim huni sc)
       (let* ((pflags (m5_rx_w pp 2))
              (custom (if (= (logand pflags ,nelisp-rx-canonical-flag) 0) 0 1)))
-        (if (/= (logand pflags 32768) 0) (m5_rx_cat_start pp tp pos lim huni sc)
-          (if (= custom 1) 1 (m5_rx_category_first pp tp pos lim huni sc)))))
+        (if (and (= custom 1) (= (m5_rx_canon_start pp tp pos huni sc) 0)) 0
+          (if (/= (logand pflags 32768) 0) (m5_rx_cat_start pp tp pos lim huni sc)
+            (if (= custom 1) 1 (m5_rx_category_first pp tp pos lim huni sc))))))
     (defun m5_rx_scan (pp tp hnb start sb lb flags capw sc lower r data huni)
       (let* ((rb sc)
              (nreg (m5_rx_w pp 0)) (ng (m5_rx_w pp 1))
@@ -87801,7 +87823,7 @@ Byte access, folding, opcodes and other low-level helpers remain shared."
                 m5_rx_next_bol m5_rx_next_high m5_rx_next_literal
                 m5_rx_scan_buffer m5_rx_scan m5_rx_prev m5_rx_suffix_find m5_rx_category_suffix
                 m5_rx_first_byte m5_rx_category_first m5_rx_category_run
-                m5_rx_start_allowed))
+                m5_rx_canon_start m5_rx_start_allowed))
        (names (append names nelisp-standalone--rx-plain-names))
        (mapping (mapcar (lambda (name)
                           (cons name (intern (concat "m5_rx_g_" (substring (symbol-name name) 6)))))
