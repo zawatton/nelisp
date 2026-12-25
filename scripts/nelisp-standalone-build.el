@@ -15603,6 +15603,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--json-writer") :word . (nl_json_writer_w args env))
     ((:lit "nelisp--json-insert-bytes") :word . (nl_json_insert_bytes_w args env))
     ((:lit "nelisp--gb-find-nonascii") :word . (nl_gb_nonascii_w args env))
+    ((:lit "nelisp--var-probe") :word . (nl_var_probe_w args env))
     ((:lit "set-match-data") :word . (nl_smd_w args env))
     ((:lit "match-data") :word . (nl_md_w args env))
     ((:lit "looking-at") :word . (nl_la_w args env))
@@ -50994,7 +50995,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--string-search nelisp--string-search-chars nelisp--casify-fast nelisp--base64-decode
       nelisp--syscall-path-int nelisp--syscall-path2 nelisp--syscall-utimes
       nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
-      nelisp--gb-find-nonascii nelisp--tp-find nelisp--tp-attach
+      nelisp--var-probe nelisp--gb-find-nonascii nelisp--tp-find nelisp--tp-attach
       nelisp--gb-insert-node
       nelisp--json-reader nelisp--json-writer
       nelisp-socket-poll ptr-write-u32 ptr-write-u64 ptr-write-u8 puthash
@@ -58398,6 +58399,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
     "nelisp--gb-find-nonascii"
+    "nelisp--var-probe"
     "nelisp--json-reader" "nelisp--json-writer" "nelisp--json-insert-bytes"
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--looking-at-p-words" "nelisp--string-match-words"

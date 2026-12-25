@@ -448,3 +448,7 @@ nelisp--w302-json-build-container
 nelisp--w302-json-encode
 nlre--caps-vector
 nlre--marker-bound
+nelisp-buffer-local-p
+nelisp-buffer-local--redirect
+nelisp-buffer-local-kill
+buffer-local-value

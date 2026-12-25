@@ -2283,6 +2283,33 @@
     (defun nl_gb_wprim_w (id args env)
       (let* ((v (nl_gb_wprim id args env)))
         (if (= v 0) (nl_gb_slow_w id args env) v)))
+    ;; (nelisp--var-probe OP SYMBOL MARK): read one fact about a variable
+    ;; without the operation-name dispatch of `nelisp--env-globals-op'.
+    ;; OP 0 is the redirect object (entry slot 5) or nil, 1 the canonical
+    ;; symbol, 2 the default value.  Anything it does not own (a non-symbol,
+    ;; an alias cycle, a void default) answers MARK.  It reads only.
+    (defun nl_vp_default (env canonical mark)
+      (let* ((entry (nelisp_mirror_lookup_entry env canonical))
+             (cell (nelisp_frame_stack_find_kind (+ env 32) canonical 1 0))
+             (old (if (/= cell 0) (nl_cell_get_value_w cell 0)
+                    (if (= entry 0) 2 (nl_ent_w entry 0)))))
+        (if (= old 2) mark
+          (if (= (wf_bytecode_w_unbound_p env old) 1) mark old))))
+    (defun nl_vp_redirect (env canonical)
+      (let* ((entry (nelisp_mirror_lookup_entry env canonical)))
+        (if (= entry 0) 3 (nl_ent_w entry 5))))
+    (defun nl_var_probe_w (args env)
+      (let* ((op (wf_arg_word args 0))
+             (name (nl_apply_list_nth args 1))
+             (mark (wf_arg_word args 2))
+             (tag (nl_val_tag name)))
+        (if (if (= tag 4) 0 (/= tag 16)) mark
+          (let ((canonical (nl_pa_canonical env name)))
+            (if (= canonical 0) mark
+              (if (= (sar op 2) 0) (nl_vp_redirect env canonical)
+                (if (= (sar op 2) 1)
+                    (if (= canonical name) (wf_arg_word args 1) canonical)
+                  (nl_vp_default env canonical mark))))))))
     ;; (gb-find-nonascii B I END) has its own entry: an arm in `nl_gb_wprim_more'
     ;; would push that past `nelisp-argframe-walk-max-spec-size'.
     (defun nl_gb_nonascii_w (args env)

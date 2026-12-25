@@ -104,13 +104,20 @@ operations; the symbol object itself never reaches Lisp."
                        'variable-entry-slot-set name
                        (cons 5 (vector 'nelisp--current-buffer nil))))
               (t nil))))))
+(defvar nelisp-buffer-local--decline (make-symbol "decline")
+  "Answer of `nelisp--var-probe' when the full path has to run.")
 (defun nelisp-buffer-local--redirect (variable)
   ;; An explicit local can only have been made after the mirror was opened.
   ;; A read-only predicate must not bootstrap the compiler during a watcher.
-  (and (or (and (boundp 'nelisp--native-variable-aliases)
-                nelisp--native-variable-aliases)
-           nelisp-buffer-local--mirror)
-       (nelisp-buffer-local--redirect-vector variable)))
+  (if (and (boundp 'nelisp--native-variable-aliases)
+           nelisp--native-variable-aliases)
+      (let ((redirect (if (fboundp 'nelisp--var-probe)
+                          (nelisp--var-probe 0 variable 0)
+                        0)))
+        (cond ((vectorp redirect) redirect)
+              ((eq redirect 0) (nelisp-buffer-local--redirect-vector variable))))
+    (and nelisp-buffer-local--mirror
+         (nelisp-buffer-local--redirect-vector variable))))
 (defun nelisp-buffer-local-make (variable)
   "Create VARIABLE's explicit local cell in the current buffer, preserving void."
   (let* ((redirect (nelisp-buffer-local--redirect-vector variable t))
@@ -194,7 +201,9 @@ change the native multibyte table."
     target))
 (defun nelisp-buffer-local-p (variable &optional buffer)
   "Return non-nil for an explicit local cell in BUFFER, including void cells."
-  (or (eq (indirect-variable variable) 'enable-multibyte-characters)
+  (or (eq (let ((name (if (fboundp 'nelisp--var-probe)
+                    (nelisp--var-probe 1 variable 0) 0)))
+          (if (eq name 0) (indirect-variable variable) name)) 'enable-multibyte-characters)
       (let ((redirect (nelisp-buffer-local--redirect variable)))
         (and redirect (and (assq (or buffer (current-buffer)) (aref redirect 1)) t)))))
 (defun nelisp-buffer-local-default (operation variable &optional value)
@@ -222,7 +231,9 @@ change the native multibyte table."
 (defun nelisp-buffer-local-kill (variable)
   "Remove VARIABLE's current local redirect, revealing its default binding."
   ;; GNU keeps this always-local built-in, including when named by an alias.
-  (unless (eq (indirect-variable variable) 'enable-multibyte-characters)
+  (unless (eq (let ((name (if (fboundp 'nelisp--var-probe)
+                    (nelisp--var-probe 1 variable 0) 0)))
+          (if (eq name 0) (indirect-variable variable) name)) 'enable-multibyte-characters)
     (let ((redirect (nelisp-buffer-local--redirect variable)))
       (when redirect
         ;; CREATE authenticates the mutation guard even when no resize is needed.
@@ -246,7 +257,13 @@ change the native multibyte table."
                    (not (keywordp variable))
                    (boundp 'nelisp--native-variable-aliases)
                    nelisp--native-variable-aliases)
-              (nelisp--env-globals-op 'variable-default-value variable)
+              (let ((value (if (fboundp 'nelisp--var-probe)
+                               (nelisp--var-probe
+                                2 variable nelisp-buffer-local--decline)
+                             nelisp-buffer-local--decline)))
+                (if (eq value nelisp-buffer-local--decline)
+                    (nelisp--env-globals-op 'variable-default-value variable)
+                  value))
             (nelisp-buffer-local-default 'symbol-value variable))))
   (fset 'default-boundp (lambda (variable) (nelisp-buffer-local-default 'boundp variable)))
   (fset 'set-default (lambda (variable value) (nelisp-buffer-local-default 'set variable value)))
