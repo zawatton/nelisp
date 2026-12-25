@@ -3176,6 +3176,9 @@ an ASCII literal are tested with the same canonical ASCII set bitmap."
 
 (defvar nlre--nat-closed nil)
 
+(defvar nlre--nat-open-groups nil
+  "Numbers of the capture groups enclosing the code being generated.")
+
 (defvar nlre--nat-nonascii nil
   "Wide-literal flag, or (WIDE . FIRST-CATEGORY) while compiling categories.
 The cons is allocated only for category programs; ordinary compiles use nil/t.")
@@ -3199,7 +3202,7 @@ The cons is allocated only for category programs; ordinary compiles use nil/t.")
 
 (defconst nlre--nat-header 37)
 
-(defconst nlre--nat-max-words 6000)
+(defconst nlre--nat-max-words 32768)
 
 (defvar nlre--nat-spare-code nil
   "Reusable assembly vector for a native regexp compilation.")
@@ -3305,12 +3308,14 @@ folded programs. Keep the established category/suffix byte-search plan."
              (> (length nlre--nat-pattern) 4)
              (eq (aref nlre--nat-pattern 0) ?\\)
              (memq (aref nlre--nat-pattern 1) '(?c ?C))
+             ;; Raw bytes and surrogates have no UTF-8 literal form.
+             (<= c #x10ffff) (not (<= #xd800 c #xdfff))
              (nlre--category-suffix-plan nlre--nat-pattern))
         (nlre--nat-emit-utf8 c)
       (if (and nlre--nat-fold nlre--nat-standard-fold
                (not (consp nlre--nat-nonascii))
                (fboundp 'nelisp-unicode-equivalent-character)
-               (<= c #x10ffff))
+               (<= c #x10ffff) (not (<= #xd800 c #xdfff)))
           ;; Under the standard table the case cycle of C is known, so emit
           ;; plain byte literals: the byte scan can skip, unlike opcode 34.
           (let ((other (nelisp-unicode-equivalent-character c)))
@@ -3577,8 +3582,10 @@ character to be invariant in the default case-equivalence table."
     (aset nlre--nat-code (if lazy (+ l1 1) (+ l1 2)) nlre--nat-pc)))
 
 (defun nlre--nat-bounded (x extra)
-  "Emit X? nested EXTRA deep, an empty iteration ending the chain."
-  (when (> extra 16) (nlre--nat-decline :bounded-expansion))
+  "Emit X? nested EXTRA deep, an empty iteration ending the chain.
+Above 16 levels a counted loop (opcodes 36 and 37) replaces the copies."
+  (if (> extra 16)
+      (nlre--nat-counted-optional x extra)
   (let ((k (nlre--nat-new-loop)) (fixups nil) (i 0))
     (while (< i extra)
       (let ((l nlre--nat-pc))
@@ -3590,7 +3597,30 @@ character to be invariant in the default case-equivalence table."
           (nlre--nat-emit 13 k 0)
           (setq fixups (cons (1- nlre--nat-pc) fixups))))
       (setq i (1+ i)))
-    (dolist (f fixups) (aset nlre--nat-code f nlre--nat-pc))))
+    (dolist (f fixups) (aset nlre--nat-code f nlre--nat-pc)))))
+
+(defun nlre--nat-counted-optional (x extra)
+  "Emit X up to EXTRA times as a counted greedy loop."
+  (let ((k (nlre--nat-new-loop)) (c (nlre--nat-new-loop)) top exit-a exit-b)
+    (nlre--nat-emit 36 c)
+    (setq top nlre--nat-pc)
+    (nlre--nat-emit 37 c extra 0)
+    (setq exit-a (1- nlre--nat-pc))
+    (nlre--nat-emit 12 k)
+    (nlre--nat-node x)
+    (nlre--nat-emit 13 k 0)
+    (setq exit-b (1- nlre--nat-pc))
+    (nlre--nat-emit 11 top)
+    (aset nlre--nat-code exit-a nlre--nat-pc)
+    (aset nlre--nat-code exit-b nlre--nat-pc)))
+
+(defun nlre--nat-counted-mandatory (x count)
+  "Emit X exactly COUNT times as a counted loop."
+  (let ((c (nlre--nat-new-loop)) top)
+    (nlre--nat-emit 36 c)
+    (setq top nlre--nat-pc)
+    (nlre--nat-node x)
+    (nlre--nat-emit 38 c count top)))
 
 ;; Mask of the class codes a class atom accepts (bit K = code K).  The Lisp
 ;; matcher compares the designator of a code with the class character
@@ -3698,13 +3728,16 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
       (let ((g (nth 1 node)))
         (when (or (< g 1) (>= g nlre--nat-ng)) (nlre--nat-decline))
         (nlre--nat-emit 9 (* 2 g))
-        (nlre--nat-node (nth 2 node))
+        (let ((nlre--nat-open-groups (cons g nlre--nat-open-groups)))
+          (nlre--nat-node (nth 2 node)))
         (nlre--nat-emit 9 (1+ (* 2 g)))
         (when nlre--nat-fold
           (push (cons g (nth 2 node)) nlre--nat-wide-groups))
         (setq nlre--nat-closed (cons g nlre--nat-closed))))
      ((eq tag :backref)
-      (unless (memq (nth 1 node) nlre--nat-closed) (nlre--nat-decline :open-backref))
+      ;; GNU rejects a back reference to a group that is still open.
+      (when (memq (nth 1 node) nlre--nat-open-groups)
+        (signal 'invalid-regexp '("Invalid back reference")))
       (when (and nlre--nat-fold (nlre--nat-capture-wide-p node))
         (unless (consp nlre--nat-nonascii)
           (setq nlre--nat-nonascii (cons nlre--nat-nonascii nil))))
@@ -3816,7 +3849,15 @@ Unicode ranges use character SETs, including on unibyte ASCII subjects."
     (when (memq (caar nodes) '(:wordedge :symedge))
       (let ((literal (nlre--bounded-inner-literal (cdr nodes) nlre--nat-fold)))
         (when literal (nlre--nat-emit 23 (car literal) (cdr literal)))))
-    (nlre--nat-node (pop nodes))))
+    (let ((node (pop nodes)) (count 1))
+      ;; The parser repeats one node object for an interval's lower bound.
+      (while (eq (car nodes) node)
+        (setq count (1+ count) nodes (cdr nodes)))
+      (cond
+       ((> count 16) (nlre--nat-counted-mandatory node count))
+       (t (while (> count 0)
+            (nlre--nat-node node)
+            (setq count (1- count))))))))
 
 (defun nlre--nat-ascii-start-atom-p (node)
   "Whether NODE consumes one character and can start only with ASCII."
@@ -4107,6 +4148,7 @@ KIND 0 allows class programs, 1 syntax assertions only, 2 every anchored opcode.
                (nlre--nat-nloops 0)
                (nlre--nat-fold fold)
                (nlre--nat-closed nil)
+               (nlre--nat-open-groups nil)
                (nlre--nat-wide-groups nil)
                (nlre--nat-nonascii nil)
                (nlre--nat-needs-syn nil)
@@ -4723,7 +4765,7 @@ string fallback, whose subject has independently checked syntax properties."
       (nlre--nat-cache-entry re table fold nil t t))))
 
 (defconst nlre--nat-proof-widths
-  [1 2 3 1 34 1 1 1 1 2 3 2 2 3 2 0 1 1 1 1 1 1 3 3 33 1 4 2 4 0 0 0 0 0 2 35]
+  [1 2 3 1 34 1 1 1 1 2 3 2 2 3 2 0 1 1 1 1 1 1 3 3 33 1 4 2 4 0 0 0 0 0 2 35 2 4 4]
   "Instruction widths for the syntax-property proof; zero means decline.
 Word assertions use the proved membership; non-ASCII neighbours decline
 in the native VM. Category fastmaps still decline this proof.
@@ -4748,7 +4790,7 @@ POSIX sets can depend on the syntax TABLE while ignoring its text properties."
           (masks nil) (valid t))
       (while (and valid (< pc end))
         (let* ((op (aref program (* 4 pc)))
-               (width (if (< op 36) (aref nlre--nat-proof-widths op) 0)))
+               (width (if (< op 39) (aref nlre--nat-proof-widths op) 0)))
           (when (or (= op 32) (= op 33))
             (let* ((at (if (= op 33) (+ pc 3) pc))
                    (atom (and (< at end) (aref program (* 4 at)))))

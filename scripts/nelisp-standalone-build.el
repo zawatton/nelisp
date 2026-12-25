@@ -85525,7 +85525,37 @@ retains the checkout default. Application outputs still go to OUTPUT."
                          (seq (setq pos (+ pos width))
                               (setq pc (+ pc (if (= op 35) ,nelisp-rx-posix-words
                                               (+ 34 (* (m5_rx_w pp (+ pc 1)) 2)))))))))
-                 (setq res -2)))))))))))))))))))))))))))))
+                 ;; Counted repeats.  36 [r] clears the counter register R;
+                 ;; 37 [r max exit] enters one more optional iteration while
+                 ;; R < MAX, leaving a choice at EXIT; 38 [r min top] jumps
+                 ;; to TOP until the mandatory body ran MIN times.
+                 (if (if (>= op 36) (<= op 38) 0)
+                     (if (>= usp 65536) (setq res -2)
+                       (let* ((r (m5_rx_w pp (+ pc 1)))
+                              (old (ptr-read-u64 (+ rb (* r 8)) 0))
+                              (count (if (= op 36) 0 (+ old 1)))
+                              (full (if (= op 37) (>= old (m5_rx_w pp (+ pc 2))) 0)))
+                         (if full (setq pc (m5_rx_w pp (+ pc 3)))
+                           (if (if (= op 37) (>= sp 65536) 0) (setq res -2)
+                             (seq
+                              (if (= op 37)
+                                  (let* ((f (+ fb (* sp 32))))
+                                    (seq (ptr-write-u64 f 0 (m5_rx_w pp (+ pc 3)))
+                                         (ptr-write-u64 f 8 pos)
+                                         (ptr-write-u64 f 16 usp)
+                                         (ptr-write-u64 f 24 0)
+                                         (setq sp (+ sp 1))))
+                                0)
+                              (ptr-write-u64 (+ ub (* usp 16)) 0 r)
+                              (ptr-write-u64 (+ ub (* usp 16)) 8 old)
+                              (setq usp (+ usp 1))
+                              (ptr-write-u64 (+ rb (* r 8)) 0 count)
+                              (if (= op 36) (setq pc (+ pc 2))
+                                (if (= op 37) (setq pc (+ pc 4))
+                                  (if (< count (m5_rx_w pp (+ pc 2)))
+                                      (setq pc (m5_rx_w pp (+ pc 3)))
+                                    (setq pc (+ pc 4))))))))))
+                   (setq res -2))))))))))))))))))))))))))))))
          res)))
     ;; Exact wide literal on a multibyte snapshot. A valid leading byte
     ;; cannot start inside another character, so compare the bytes directly.
