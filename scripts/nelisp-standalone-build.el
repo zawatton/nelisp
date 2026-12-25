@@ -24940,11 +24940,19 @@ eval applyfn.")
                                   env 0 0 nparams buf (+ roots 24))
                        env 0 (+ roots 24) frame 0)))
              (if (= st 0) 0 (if (= st -3) 2 1)))))))
+    ;; A walk looks the closure's record up once.  Once found, roots 64 holds
+    ;; the record, roots 56 the mutation-epoch stamp taken before the lookup
+    ;; and roots 48 a negative fixnum with arity and kind.  Every store that
+    ;; can change the record, the closure or the table moves the epoch, and
+    ;; the debugger flag is read on every element, so either sends the next
+    ;; element back to the lookup.  Fixnum 1 (word 5): never covered.
+    ;; Fixnum 2 (word 9): the captured environment has been checked.
     (defun wf_mapcar_fx_call (roots env)
       (let* ((fw (heap-read-u64 roots 0))
              (cache (heap-read-u64 roots 48)))
         (if (if (= (logand cache 3) 1) (< cache 0) 0)
             (if (and (= (ptr-read-u64 roots 56) (m5_fx_prepare_epoch))
+                     (= (logand (ptr-read-u64 env 112) 2097152) 0)
                      (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
                 (let* ((descriptor (- -1 (sar cache 2)))
                        (status (m5_fx_call_words_entry
@@ -24953,49 +24961,51 @@ eval applyfn.")
                                 (shr descriptor 4) (logand descriptor 15))))
                   (if (= status 0) 0 (if (= status -3) 2 1)))
               (seq
-               ;; A callback may mutate the FX table or a closure. Resume
-               ;; ordinary dispatch on this argument when the stamp changes.
                (ptr-write-u64 roots 64 3)
-               (ptr-write-u64 roots 48 3)
+               (ptr-write-u64 roots 48 9)
                (wf_mapcar_fx_call roots env)))
-          (if (/= (m5_fx_word_cons_p fw 0) 1) 2
-            ;; The fixnum 1 (word 5) marks a walk whose closure the site cache
-            ;; never covers: its captured environment binds a variable (or
-            ;; the closure is malformed).  That environment is fixed for the
-            ;; walk, so it is checked once (`m5_fx_env_ok', as
-            ;; `m5_fx_closure_rec' would check it on every element).
-            (if (= cache 5) 2
-            ;; Doc 243 S4.3: a cap cache (`wf_mapcar_cap_setup').
-            (if (if (= (logand cache 7) 6) (= (nl_vector_slot_word cache 0) 309) 0)
-                (wf_mapcar_cap_call roots env cache)
-            (if (if (= (logand cache 7) 6) 0
-                  (let* ((c1 (nl_cons_cdr_word fw)))
-                    (if (/= (m5_fx_word_cons_p c1 0) 1) 1
-                      (/= (m5_fx_env_ok (nl_cons_car_word c1) 0) 1))))
-                (let* ((s (wf_mapcar_cap_setup roots env)))
-                  (if (= s 0) 2
-                    (if (= s 5) (seq (ptr-write-u64 roots 48 5) 2)
-                      (wf_mapcar_cap_call roots env s))))
+          (if (= cache 5) 2
+          ;; Doc 243 S4.3: a cap cache (`wf_mapcar_cap_setup').
+          (if (if (= (logand cache 7) 6) (= (nl_vector_slot_word cache 0) 309) 0)
+              (wf_mapcar_cap_call roots env cache)
+            (if (/= (m5_fx_word_cons_p fw 0) 1) 2
+              (if (if (= cache 9) 0
+                    (let* ((c1 (nl_cons_cdr_word fw)))
+                      (if (/= (m5_fx_word_cons_p c1 0) 1) 1
+                        (/= (m5_fx_env_ok (nl_cons_car_word c1) 0) 1))))
+                  (let* ((s (wf_mapcar_cap_setup roots env)))
+                    (if (= s 0) 2
+                      (if (= s 5) (seq (ptr-write-u64 roots 48 5) 2)
+                        (wf_mapcar_cap_call roots env s))))
+                (wf_mapcar_fx_arm roots env fw))))))))
+    ;; Look FW's record up, arm the walk when allowed and run one element.
+    (defun wf_mapcar_fx_arm (roots env fw)
+      (let* ((stamp (m5_fx_prepare_epoch))
+             (rec (m5_fx_covered fw 1 env 0)))
+        (if (= rec 0)
+            (seq (ptr-write-u64 roots 48 9) 2)
+          (let* ((original (ptr-read-u64 roots 64))
+                 (box (m5_fx_prepared_box original))
+                 (arity (m5_fx_arity_code rec 1)))
             (seq
-             (if (= (logand cache 7) 6) 0
-               (seq (setq cache (+ (nl_alloc_vector 5) 6))
-                    (ptr-write-u64 roots 48 cache)))
-             (let* ((rec (m5_fx_site_rec cache fw 1 env)))
-               (if (= rec 0) 2
-                 (let* ((original (ptr-read-u64 roots 64))
-                        (box (m5_fx_prepared_box original)))
-                   (seq
-                    ;; Admit this compact closure for a later walk. The
-                    ;; current walk still uses its existing site record.
-                    (if (if (= box 0) 0 (= (nl_cl_unwrap original) fw))
-                        (seq
-                         (if (and (= (ptr-read-u64 box 24) 3)
-                                  (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
-                             (ptr-write-u64 box 24 1) 0)
-                         (ptr-write-u64 roots 64 3))
-                      0)
-                    (let* ((st (m5_fx_call_words rec fw (+ roots 32) 1 env 0 (+ roots 24) 0)))
-                      (if (= st 0) 0 (if (= st -3) 2 1)))))))))))))))
+             ;; Admit this compact closure for a later walk.
+             (if (if (= box 0) 0 (= (nl_cl_unwrap original) fw))
+                 (if (and (= (ptr-read-u64 box 24) 3)
+                          (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                     (ptr-write-u64 box 24 1) 0)
+               0)
+             (if (and (>= arity 0) (<= arity 1073741823)
+                      (= (logand (ptr-read-u64 env 112) 2097152) 0)
+                      (= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0))
+                 (seq
+                  (ptr-write-u64 roots 64 rec)
+                  (ptr-write-u64 roots 56 stamp)
+                  (ptr-write-u64 roots 48 (nl_imm_int (- -1 (+ (shl arity 4) 5)))))
+               (seq
+                (ptr-write-u64 roots 64 3)
+                (ptr-write-u64 roots 48 9)))
+             (let* ((st (m5_fx_call_words_arity rec fw (+ roots 32) 1 env 0 (+ roots 24) arity)))
+               (if (= st 0) 0 (if (= st -3) 2 1))))))))
     (defun wf_mapcar_step (roots env n)
       ;; Nine rooted WORDs: original callable, tail, accumulator, result,
       ;; argument, current target, then the primitive cell's head/tail/name.
