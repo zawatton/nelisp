@@ -6063,8 +6063,8 @@
                      (table (if (/= cur 3) cur
                               (if (if (= local 3) 0 (= (nl_la_bound env local) 1)) local
                                 (nl_la_value env 25)))))
-                (if (= (nl_fw_owned_tbl table) 0) 0
-                  (nl_cs_entry (nl_lct_owner_ref table c env)))))))))
+                ;; Both kinds of table: `emacs-lisp-mode' has a real char-table.
+                (nl_cs_entry (nk_chars_table_ref table c env))))))))
     (defun nl_cs_entry (v)
       (if (= v 0) 0
         (let* ((tg (nl_val_tag v)))
