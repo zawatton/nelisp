@@ -22137,7 +22137,16 @@ No-ops on substrates without `nelisp--syscall-path-int' (the historic stub)."
                                6 1 64 33 2 66 178 2 65 137 58 131 74 0 6 6 1 64 33 2 66 178 2 65 3 195
                                92 178 4 130 8 0 137 58 131 110 0 3 5 87 131 110 0 6 6 1 64 33 2 66 178
                                2 65 3 84 178 4 130 82 0 1 159 135)
-                          (vector 0 3 nil 4) 9)))
+                          (vector 0 3 nil 4) 9)
+          ;; (lambda (f h)
+          ;;   (let ((c (cons nil nil)) (i 0))
+          ;;     (while (setq i (nelisp--maphash-step h i c)) (funcall f (car c) (cdr c)))
+          ;;     nil))
+          (symbol-function 'maphash)
+          (make-byte-code 514 (unibyte-string
+                               192 67 193 194 3 2 4 35 137 178 2 131 24 0 3 2 64 3 65 34 136 130 3 0
+                               192 135)
+                          (vector nil 0 'nelisp--maphash-step) 8)))
 
 (defun nelisp--sort-string-lessp (a b)
   "Compare sort keys through the current native string comparator adapter."

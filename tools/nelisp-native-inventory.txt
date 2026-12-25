@@ -473,4 +473,5 @@ nelisp--match-beginning-words	native-review	Minimal native surface clause 1 (tag
 nelisp--match-end-words	native-review	Minimal native surface clause 1 (tagged capture register reads for match-end).
 nelisp--syntax-plain-subject	native-review	Clause 1: read the gap buffer's current text memo or ASCII backing store without copying it.
 nelisp--gb-replace-plain	native-review	Minimal native surface clause 1 and 3 (gap record and raw storage). Lisp reference: nelisp--replace-match-region after decline.
+nelisp--maphash-step	native-review	Minimal native surface clause 1 (tagged-object access: the pair vector of a hash table): one step of the byte-code loop for maphash. Lisp reference: maphash.
 nelisp--var-probe	native-review	Minimal native surface clause 1 (tagged-object access: the symbol entry of the global mirror): redirect slot, canonical name or default value of a variable without the operation-name dispatch of nelisp--env-globals-op; reads only, declines otherwise. Lisp reference: nelisp--var-probe-reference.

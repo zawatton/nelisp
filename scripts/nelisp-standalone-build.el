@@ -15656,6 +15656,7 @@ argument (reachability + in-arena bounds checks).")
                                        (wf_write_int_w 0 (nl_ht_meta_count h))
                                      (nl_abi_fail (bf_wrong_type_hash_table (wf_arg_ptr args 0)) 0))))
     ((:lit "maphash")          :word . (wf_maphash_w args env))
+    ((:lit "nelisp--maphash-step") :word . (nl_mh_step_w args env))
     ;; --- M5 strings + format ---
     ((:lit "length")           :word . (bf_length_checked_w (wf_arg_ptr args 0) 0))
     ;; Doc 161: byte-level access + count for byte-IO (length is now chars).
@@ -24751,6 +24752,48 @@ eval applyfn.")
                     0)
                   (if (= go 1) (setq i (+ i 1)) 0))))
              (nl_root_release env mark) result)))))
+    ;; `maphash' over byte code runs as a byte-code loop (`nelisp--vm-mapc').
+    ;; One step: the first used entry of TABLE at index I or later (GNU
+    ;; DOHASH_SAFE: size and vectors are read again on every call, so the loop
+    ;; keeps only the index).  Its key and value go into the car and cdr of
+    ;; CELL and the answer is the next index; nil when the walk is over.
+    (defun nl_mh_put (cell key value next)
+      (seq (wf_dirty_fx_object cell)
+           (ptr-write-u64 (- cell 2) 0 key)
+           (wf_dirty_fx_cdr cell)
+           (ptr-write-u64 (+ cell 6) 0 value)
+           (+ (shl next 2) 1)))
+    (defun nl_mh_next (tw i cell)
+      (let* ((m (if (= (logand tw 7) 6) (ptr-read-u64 (- tw 6) 8) 0))
+             (v12 (if (= (logand m 7) 6) (ptr-read-u64 (- m 6) 104) 0))
+             (v11 (if (= (logand m 7) 6) (ptr-read-u64 (- m 6) 96) 0))
+             (result 0))
+        (seq
+         (while (= result 0)
+           (if (and (= (logand v12 7) 6) (= (logand v11 7) 6))
+               (if (>= i (sar (ptr-read-u64 (- m 6) 32) 2)) (setq result 3)
+                 (if (>= (sar (ptr-read-u64 (+ (- v12 6) (+ 8 (* i 8))) 0) 2) 0)
+                     (setq result (nl_mh_put cell
+                                             (ptr-read-u64 (+ (- v11 6) (+ 8 (* i 16))) 0)
+                                             (ptr-read-u64 (+ (- v11 6) (+ 16 (* i 16))) 0)
+                                             (+ i 1)))
+                   (setq i (+ i 1))))
+             (let ((meta (nl_ht_meta_slot tw)))
+               (if (>= i (nl_ht_int meta 3)) (setq result 3)
+                 (if (>= (nl_ht_int (nl_ht_marker_word meta 12) i) 0)
+                     (let ((kv (nl_ht_marker_word meta 11)))
+                       (setq result (nl_mh_put cell (nl_vector_slot_word kv (* i 2))
+                                               (nl_vector_slot_word kv (+ (* i 2) 1))
+                                               (+ i 1))))
+                   (setq i (+ i 1)))))))
+         result)))
+    (defun nl_mh_step_w (args env)
+      (let ((table (wf_arg_word args 0)) (iw (wf_arg_word args 1)) (cell (wf_arg_word args 2)))
+        (if (= (bf_hash_table_p_raw table) 0)
+            (nl_abi_fail (bf_wrong_type_hash_table table) 0)
+          (if (if (/= (logand iw 3) 1) 1 (if (< (sar iw 2) 0) 1 (/= (logand cell 7) 2)))
+              (nl_abi_fail (bf_wrong_type_hash_table iw) 0)
+            (nl_mh_next table (sar iw 2) cell)))))
     (defun wf_mapc_length_w (seqw)
       ;; GNU Fmapc calls length before the first callback. Brent's walk also
       ;; rejects dotted/circular lists even when FUNCTION is invalid.
@@ -31542,6 +31585,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0)) 1 (= (logand key 7) 2)))
             1
           (seq (ptr-write-u64 (- base 8) 0 (wf_vl_ht_store h table key value)) 0))))
+    ;; (nelisp--maphash-step TABLE INDEX CELL) from the VM; token 164.
+    (defun wf_vl_mh (base)
+      (let ((table (ptr-read-u64 base 0)) (iw (ptr-read-u64 base 8)) (cell (ptr-read-u64 base 16)))
+        (if (if (/= (logand iw 3) 1) 1
+              (if (< (sar iw 2) 0) 1
+                (if (/= (logand cell 7) 2) 1
+                  (if (/= (wf_vl_ht_hdr table) 0) 0 (= (bf_hash_table_p_raw table) 0)))))
+            1
+          (seq (ptr-write-u64 (- base 8) 0 (nl_mh_next table (sar iw 2) cell)) 0))))
     (defun wf_vl_ht (env base argc id)
       ;; The mode bits `wf_bytecode_call_leaf' tests for these three read-only ids, and bit 2 as
       ;; `wf_vl_call20'.  Bit 20 (watched variables) does not matter: none of them assigns a variable.
@@ -31550,7 +31602,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 1
             (let* ((rc (if (= id 118) (wf_vl_ht_get base argc)
                          (if (= id 119) (wf_vl_ht_put base)
-                           (if (= (nl_ht_rem_leaf base (- base 8)) 0) 0 1)))))
+                           (if (= id 164) (wf_vl_mh base)
+                             (if (= (nl_ht_rem_leaf base (- base 8)) 0) 0 1))))))
               (seq
                (if (= rc 0)
                    (seq (ptr-write-u64 base 0 3)
@@ -31587,6 +31640,18 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (let* ((vec (if (= (logand sym 7) 6) (ptr-read-u64 sym 18) 0)))
              (if (/= (nl_la_vector_p vec) 1) 0
                (wf_vl_loop_at vec f 0 (nl_vector_length vec))))))))
+    ;; The loop for a call of FW whose second argument is A2: the `maphash' loop
+    ;; (slot 5) takes a hash table, the others a cons.
+    (defun wf_vl_loopfn2 (fw a2)
+      (let ((fn (wf_vl_loopfn fw)))
+        (if (= fn 0) 0
+          (let* ((sym (ptr-read-u64 (+ (data-addr nl_vmproto_mode) 5888) 0))
+                 (vec (ptr-read-u64 sym 18))
+                 (mh (if (> (nl_vector_length vec) 5) (= fn (nl_vector_slot_word vec 5)) 0)))
+            (if (= (logand a2 7) 2)
+                (if (= mh 1) 0 fn)
+              (if (= mh 0) 0
+                (if (= (wf_vl_ht_hdr a2) 0) 0 fn)))))))
     (defun wf_vl_frame_fn (foot verify)
       (let* ((f0 (ptr-read-u64 foot 0)) (f8 (ptr-read-u64 foot 8)))
         (if (if (/= (logand f0 3) 1) 1 (/= (logand f8 3) 1)) 0
@@ -51214,6 +51279,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--syscall-path-int nelisp--syscall-path2 nelisp--syscall-utimes
       nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
       nelisp--var-probe nelisp--gb-find-nonascii nelisp--tp-find nelisp--tp-attach
+      nelisp--maphash-step
       nelisp--gb-insert-node
       nelisp--json-reader nelisp--json-writer
       nelisp-socket-poll ptr-write-u32 ptr-write-u64 ptr-write-u8 puthash
@@ -58603,6 +58669,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--env-globals-op"
     ;; M4 hash tables
     "make-hash-table" "puthash" "gethash" "remhash" "hash-table-count" "maphash"
+    "nelisp--maphash-step"
     "nelisp--hash-table-make-raw" "hash-table-p" "nelisp--hash-table-p" "nelisp--hash-meta" "nelisp--hash-index" "nelisp--hash-set-index" "nelisp--hash-make" "nelisp--closure-p" "nelisp--closure-cons" "nelisp--closure-make" "nelisp--make-lisp-primitive" "nelisp--lisp-primitive-p" "nelisp--lisp-primitive-name" "nelisp--cell-value" "nelisp--assoc-raw"
     "nelisp--make-native-sub-char-table" "nelisp--native-sub-char-table-p" "nelisp--native-sub-char-table-slot"
     "nelisp--byte-code-wrap-test"
@@ -77551,6 +77618,7 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     (unless nelisp-standalone--callpath-disabled '(("symbol-name" 87)))
     '(("car" 1) ("nth" 10) ("length" -16) ("aset" -15) ("logand" 27)
       ("remhash" 103) ("hash-table-count" 104)
+      ("nelisp--maphash-step" 147)
     ("ash" 221) ("logior" 222) ("logxor" 223) ("lognot" 224)
     ("nelisp--logcount-fixnum" 225)
     ("1+" 105) ("1-" 106) ("+" 107) ("-" 108)
@@ -78268,6 +78336,8 @@ remains the reference. No production hit/fallback counters are emitted."
             (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0)))))
       (defun nl_directcall_run (id base argc result env)
         (cond
+         ;; The VM loop steps have no body here: the ordinary entry runs them.
+         ((if (>= id 147) (<= id 148) 0) -3)
          ;; Ids up to 131 pass with one test.  Match state from 144 on; for
          ;; 132 and 133 reuse the file helpers' word bodies.  A zero result
          ;; declines to the ordinary entry, which owns allocation failure and
