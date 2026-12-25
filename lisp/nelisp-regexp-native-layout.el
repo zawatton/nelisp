@@ -12,6 +12,11 @@
 (defconst nelisp-rx-context-case-owner-slot 470)
 (defconst nelisp-rx-context-syntax-state-slot 471)
 (defconst nelisp-rx-context-length 472)
+;; Registers of up to 256 groups take slots 0..511 and may cover the context
+;; (slots 204..471).  The matcher saves it at the spill slot first and sets the
+;; last slot to 1; the next preparation of a context restores it.
+(defconst nelisp-rx-context-spill-slot 512)
+(defconst nelisp-rx-capture-length 781)
 (defconst nelisp-rx-case-owner-syntax-slot nelisp-nk-table-owner-payload-slot)
 (defconst nelisp-rx-case-owner-length nelisp-nk-table-owner-payload-length)
 (defconst nelisp-rx-posix-words 35)

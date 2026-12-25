@@ -85858,6 +85858,39 @@ retains the checkout default. Application outputs still go to OUTPUT."
                        (ptr-write-u64 header 8 (nl_imm_int cs))
                        (ptr-write-u64 header 16 (nl_imm_int ce))
                        (+ (* cs 2147483648) ce)))))))))
+    (defun nl_rx_spilled (capw)
+      (if (/= (nl_val_tag capw) 8) 0
+        (if (< (nl_vector_length capw) ,nelisp-rx-capture-length) 0
+          (= (ptr-read-u64 (nl_word_payload capw) ,(* 8 nelisp-rx-capture-length)) 5))))
+    ;; Save the context of CAPW before registers overwrite it.  0 when the
+    ;; vector is too short.
+    (defun m5_rx_spill (capw)
+      (if (< (nl_vector_length capw) ,nelisp-rx-capture-length) 0
+        (let* ((base (+ (nl_word_payload capw) 8)) (i ,nelisp-rx-context-map-slot)
+               (to (+ base ,(* 8 (- nelisp-rx-context-spill-slot nelisp-rx-context-map-slot)))))
+          (seq
+           (wf_dirty_fx_vector capw)
+           (if (= (nl_rx_spilled capw) 1) 0
+             (seq
+              (while (< i ,nelisp-rx-context-length)
+                (seq (ptr-write-u64 (+ to (* i 8)) 0 (ptr-read-u64 (+ base (* i 8)) 0))
+                     (setq i (+ i 1))))
+              ;; The state after a release: no buffer hint, no syntax context.
+              (ptr-write-u64 (+ to ,(* 8 460)) 0 -3)
+              (ptr-write-u64 (+ to ,(* 8 nelisp-rx-context-syntax-state-slot)) 0 -3)
+              (ptr-write-u64 base ,(* 8 (1- nelisp-rx-capture-length)) 5)))
+           1))))
+    (defun nl_rx_unspill (capw)
+      (if (= (nl_rx_spilled capw) 0) 0
+        (let* ((base (+ (nl_word_payload capw) 8)) (i ,nelisp-rx-context-map-slot)
+               (from (+ base ,(* 8 (- nelisp-rx-context-spill-slot nelisp-rx-context-map-slot)))))
+          (seq
+           (wf_dirty_fx_vector capw)
+           (while (< i ,nelisp-rx-context-length)
+             (seq (ptr-write-u64 (+ base (* i 8)) 0 (ptr-read-u64 (+ from (* i 8)) 0))
+                  (setq i (+ i 1))))
+           (ptr-write-u64 base ,(* 8 (1- nelisp-rx-capture-length)) -3)
+           0))))
     ;; The category words of SC, from capture slots 461..464 when PFLAGS asks.
     ;; A nil canonical table (3) compares characters exactly.
     (defun m5_rx_category_words (pflags capw sc)
@@ -86257,8 +86290,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                (if (>= (nl_vector_length rx_syntax_context) 4)
                    (let* ((rx_syntax_slots (+ (nl_word_payload rx_syntax_context) 8))
                           (syntax-default-slot 4) (syntax-context-slot ,nelisp-rx-context-syntax-state-slot))
-                     (seq (ptr-write-u64 (+ (nl_word_payload capw) 8)
-                                          (* syntax-context-slot 8) -3)
+                     (seq (if (= (nl_rx_spilled capw) 1) 0
+                            (ptr-write-u64 (+ (nl_word_payload capw) 8)
+                                           (* syntax-context-slot 8) -3))
                           (ptr-write-u64 rx_syntax_slots 0 3)
                           (ptr-write-u64 rx_syntax_slots (* 3 8) 3)
                           (ptr-write-u64 rx_syntax_slots (* syntax-default-slot 8) 3))) 0) 0))
@@ -87173,7 +87207,9 @@ retains the checkout default. Application outputs still go to OUTPUT."
                            (nl_gb_b2c r data found))))))
              (if (= capw 3) cs
                (let* ((ce (m5_rx_cp tp huni found cs endb)))
-                 (if (> ce 1073741823) -2
+                 (if (if (> ce 1073741823) 1
+                       (if (> (* 2 ng) ,nelisp-rx-context-map-slot) (= (m5_rx_spill capw) 0) 0))
+                     -2
                    (let* ((g 1) (header (nl_word_payload capw)) (base (+ header 8)))
                      (seq
                       (wf_dirty_fx_vector_header (ptr-read-u64 header 0))

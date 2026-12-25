@@ -1504,7 +1504,7 @@
            (nl_rxc_fail x 3) 0)
        (nl_rxc_p x 120 (+ 1 (if (< (nl_rxc_g x 24) 255) (nl_rxc_g x 24) 255)))
        (if (/= (nl_rxc_g x 40) 0) (- 0 (nl_rxc_g x 40))
-         (if (if (/= (nl_rxc_g x 72) 0) 1 (> (nl_rxc_g x 120) 230)) -100
+         (if (/= (nl_rxc_g x 72) 0) -100
            (seq
             (nl_rxc_gen x root)
             (nl_rxc_emit x 0)

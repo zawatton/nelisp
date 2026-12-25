@@ -4585,7 +4585,7 @@
                    (ptr-write-u64 cache 656 caps)
                    (if (= ok 1) table 0)))))))))
     (defun nl_la_maps_current (env)
-      (if (/= (nl_la_value env 23) 3) 0
+      (if (/= (seq (nl_rx_unspill (nl_la_value env 1)) (nl_la_value env 23)) 3) 0
         (let* ((local (nl_la_value env 24))
                (table (if (= (nl_la_bound env local) 1) local (nl_la_value env 25))))
           (if (if (= table 3) 1 (= (nl_la_bound env table) 0)) 0
@@ -4631,14 +4631,16 @@
                        state))))))))))
     ;; Put CONTEXT into capture slot 471.
     (defun nl_rx_install (caps context)
-      (ptr-write-u64 (+ (- caps 6) 8) (* 8 471) (if (= context 3) -3 context)))
+      (seq (nl_rx_unspill caps)
+           (ptr-write-u64 (+ (- caps 6) 8) (* 8 471) (if (= context 3) -3 context))))
     ;; Release CONTEXT after a run; the position it asked to have propertized,
     ;; or 3.
     (defun nl_rx_release (caps context)
       (if (= context 3) 3
         (let* ((slots (+ (- context 6) 8))
                (asked (ptr-read-u64 slots 64)))
-          (seq (ptr-write-u64 (+ (- caps 6) 8) (* 8 471) -3)
+          (seq (if (= (nl_rx_spilled caps) 1) 0
+                 (ptr-write-u64 (+ (- caps 6) 8) (* 8 471) -3))
                (ptr-write-u64 slots 0 3)
                (ptr-write-u64 slots 24 3)
                (ptr-write-u64 slots 32 3)
@@ -4675,7 +4677,7 @@
                ;; The matcher releases a context it borrowed. If it declined
                ;; before borrowing this one, release it here.
                (if (= (ptr-read-u64 slot 0) -3) 0
-                 (seq (ptr-write-u64 slot 0 -3)
+                 (seq (if (= (nl_rx_spilled caps) 1) 0 (ptr-write-u64 slot 0 -3))
                       (ptr-write-u64 slots 0 3)
                       (ptr-write-u64 slots 24 3)
                       (ptr-write-u64 slots 32 3)))
@@ -5007,6 +5009,7 @@
     ;; 1 when the per-run state of PROGRAM-DATA's tables is ready in CAPS.
     (defun nl_rx_tables_ready (env program-data caps)
       (seq
+       (nl_rx_unspill caps)
        (if (= (logand (m5_rx_w program-data 2) 524288) 0) 0
          (let* ((memo (nl_la_value env 9))
                 (kept (ptr-read-u64 (data-addr nl_smd_cache) 616)))
@@ -5626,7 +5629,7 @@
                     (asked (if (= context 3) 3 (ptr-read-u64 slots 64))))
                (seq
                 (if (= context 3) 0
-                  (seq (ptr-write-u64 slot 0 -3)
+                  (seq (if (= (nl_rx_spilled caps) 1) 0 (ptr-write-u64 slot 0 -3))
                        (ptr-write-u64 slots 0 3)
                        (ptr-write-u64 slots 24 3)
                        (ptr-write-u64 slots 56 (+ (* 1099511627776 4) 1))))
