@@ -122,3 +122,11 @@ emacs-keymap-event-basic-type	No longer called in the image: event-basic-type is
 emacs-subr-extras-event-basic-type	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
 emacs-subr-extras--split-symbol-modifiers	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
 nlre--nat-compile	Tier unchanged (fx before and after). New caller nlre--nat-canon-prepare compiles once per expression and case table; lane rxcomp replaces this compiler with a native one, and this line goes away then.
+nelisp--cc03-scan-lisp	New name of the previous body of nelisp--cc03-scan (same tier); called only when the native scan declines.
+nelisp--cc03-scan-runs	Reads the syntax-table property runs once per scan window for the native scan; the Lisp scan before it asked per character.
+nelisp--split-string-declined	Second entry of split-string, called only when the native leaf declined (changed case table, unusual arguments).
+nelisp--split-string-folds-p	Part of the previous split-string body, now called only from nelisp--split-string-lisp.
+nelisp--split-string-lisp	New name of the previous split-string body (same tier); called only when the native split declines.
+nelisp--string-lines-lisp	New name of the previous string-lines body (same tier); called only when the native leaf declines.
+nelisp--vm-mapc	Not a function that is called: a cell holding the byte code vectors which the VM runs for mapc and mapcar.
+nlre--nat-canon-ast	Compile-time rewrite of a pattern tree under a custom case table in the Lisp compiler; the native compiler handles these patterns first.
