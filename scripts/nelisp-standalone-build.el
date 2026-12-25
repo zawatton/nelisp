@@ -1092,7 +1092,7 @@ WORD, m5_fx_word_ptr for a non-symbol pointer WORD that is not a view).")
 (defconst nelisp-standalone--fx-dependency-multiplier #x13c6ef372fe94f83
   "Golden-ratio multiplier rounded to eighths for aligned byte addresses.")
 
-(defconst nelisp-standalone--smd-cache-bytes 520
+(defconst nelisp-standalone--smd-cache-bytes 536
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
 
@@ -1148,7 +1148,8 @@ so a lane that grows the cache cannot leave the next one overlapping it.")
      ;; includes a private refill flag at +368 and the string content write
      ;; generation at +376.  Reference cache words start at +384, then the
      ;; looking-at-p references; buffer entry state follows at +424,
-     ;; replacement context at +512.
+     ;; replacement context at +512.  +520 is the regexp of a buffer search the
+     ;; leaf cannot run, +528 the number of searches to send on at once.
      ;; Zero-fresh on every start.
      nelisp-standalone--smd-cache-bytes
      ;; Printer control symbols, tagged with the mirror and compaction epoch.
@@ -78038,6 +78039,21 @@ remains the reference. No production hit/fallback counters are emitted."
             ;; the generic route must run it to fill the memo row.
             (seq (ptr-write-u64 (data-addr nl_smd_cache) 208 (if (= word 0) 1 0))
                  -3))))
+      ;; A buffer search whose program cannot enter the ring would look for it and
+      ;; prime again on every call.  After two such calls in a row the next 64 with
+      ;; the same regexp word go straight to the reference.  Only a hint: a stale
+      ;; word costs speed, never a result.
+      (defun nl_rxbuf_declined_p (regexp)
+        (if (/= (ptr-read-u64 (data-addr nl_smd_cache) 520) regexp) 0
+          (let* ((left (ptr-read-u64 (data-addr nl_smd_cache) 528)))
+            (if (= left 0) 0
+              (seq (ptr-write-u64 (data-addr nl_smd_cache) 528 (- left 1)) 1)))))
+      (defun nl_rxbuf_note_prime (regexp primed)
+        (if (/= primed 0) (ptr-write-u64 (data-addr nl_smd_cache) 520 0)
+          (if (= (ptr-read-u64 (data-addr nl_smd_cache) 520) regexp)
+              (ptr-write-u64 (data-addr nl_smd_cache) 528 64)
+            (seq (ptr-write-u64 (data-addr nl_smd_cache) 520 regexp)
+                 (ptr-write-u64 (data-addr nl_smd_cache) 528 0)))))
       (defun nl_regexp_declined (id original base argc env out)
         ;; Resume on the caller's operand words through the reference's
         ;; current dispatch tier. A looking-at memo miss still needs its fill path.
@@ -78071,7 +78087,9 @@ remains the reference. No production hit/fallback counters are emitted."
                   (if (= status 0)
                       (seq (if (= prime 1)
                                (if (or (= id 392) (= id 395))
-                                   (nl_rxbuf_prime (ptr-read-u64 base 0) env)
+                                   (nl_rxbuf_note_prime
+                                    (ptr-read-u64 base 0)
+                                    (nl_rxbuf_prime (ptr-read-u64 base 0) env))
                                  (nl_rxsm_prime (ptr-read-u64 base 0) env)) 0) 0)
                     (if (or (= status -3) (= status -2)) 2 1)))))
           2))
@@ -78089,11 +78107,12 @@ remains the reference. No production hit/fallback counters are emitted."
                 (seq (ptr-write-u64 (data-addr nl_smd_cache) 368 (if (= word 2) 1 0)) -3)
               (m5_fx_take word result))))
          ((or (= id 392) (= id 395))
-          (let* ((word (nl_rxbuf_leaf (ptr-read-u64 base 0)
-                                       (if (>= argc 2) (ptr-read-u64 base 8) 3)
-                                       (if (>= argc 3) (ptr-read-u64 base 16) 3)
-                                       (if (>= argc 4) (ptr-read-u64 base 24) 3)
-                                       (if (= id 395) 1 0) env)))
+          (let* ((word (if (= (nl_rxbuf_declined_p (ptr-read-u64 base 0)) 1) 0
+                         (nl_rxbuf_leaf (ptr-read-u64 base 0)
+                                        (if (>= argc 2) (ptr-read-u64 base 8) 3)
+                                        (if (>= argc 3) (ptr-read-u64 base 16) 3)
+                                        (if (>= argc 4) (ptr-read-u64 base 24) 3)
+                                        (if (= id 395) 1 0) env))))
             (if (or (= word 0) (= word 2))
                 (seq (ptr-write-u64 (data-addr nl_smd_cache) 368 (if (= word 2) 1 0)) -3)
               (m5_fx_take word result))))
