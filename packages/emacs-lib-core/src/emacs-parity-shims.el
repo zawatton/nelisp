@@ -315,7 +315,21 @@ has no lazy `define-coding-system' registry to trigger."
       (list 'let (list (list wsym '(selected-window)))
             (list 'save-current-buffer
                   (list 'unwind-protect
-                        (append (list 'progn (list 'select-window window ''norecord)) body)
+                        (append
+                         (list 'progn
+                               (list 'select-window
+                                     (list 'let (list (list wsym window))
+                                           (list 'if (list 'window-live-p wsym)
+                                                 wsym
+                                               (list 'signal ''wrong-type-argument
+                                                     (list 'list
+                                                           (list 'if (list 'or (list 'null wsym)
+                                                                           (list 'windowp wsym))
+                                                                 ''window-live-p
+                                                               ''window-valid-p)
+                                                           wsym))))
+                                     ''norecord))
+                         body)
                         (list 'when (list 'window-live-p wsym)
                               (list 'select-window wsym ''norecord))))))))
 

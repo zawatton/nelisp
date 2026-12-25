@@ -74,10 +74,6 @@ This includes event loop definitions and backend callbacks.")
 (defun nemacs-library-boundary-report--semantic-row-type (relative symbol)
   "Return advisory row type for RELATIVE defining SYMBOL."
   (cond
-   ((and (equal relative "src/nemacs-gui-file-bridge-runtime.el")
-         (or (string-prefix-p "files--minibuffer-gui-backend" symbol)
-             (equal symbol "files--minibuffer-gui-install-backend")))
-    "app-gui-file-bridge-runtime-definition")
    ((string-match-p nemacs-library-boundary-report--runtime-adapter-name-re
                     symbol)
     "app-gui-runtime-adapter-definition")

@@ -47,8 +47,6 @@
      "packages/emacs-lib-core/src/emacs-dired-min-gui.el")
     ("bridge-family" "packages/emacs-lib-core/src/emacs-help-gui.el"
      "packages/emacs-lib-core/src/emacs-help-gui.el")
-    ("bridge-runtime" "packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el"
-     "packages/emacs-lib-core/src/nemacs-gui-file-bridge-runtime.el")
     ("frontend" "packages/emacs-lib-core/src/nemacs-gtk-view-menu.el"
      "packages/emacs-lib-core/src/nemacs-gtk-view-menu.el")
     ("frontend" "packages/emacs-lib-core/src/nemacs-gtk-frontend.el"
@@ -120,12 +118,7 @@
       (insert "* Regenerate\n\n")
       (insert "#+begin_src sh\n")
       (insert "make nemacs-library-app-scaffold\n")
-      (insert "#+end_src\n\n")
-      (insert "* Smoke\n\n")
-      (insert "#+begin_src sh\n")
-      (insert "make nemacs-library-package-gui-bridge-smoke\n")
-      (insert "make nemacs-library-package-gui-bridge-standalone-smoke\n")
-      (insert "#+end_src\n"))
+      (insert "#+end_src\n\n"))
     (list "readme" nemacs-library-app-scaffold--app-id "metadata" ""
           nemacs-library-app-scaffold--readme)))
 

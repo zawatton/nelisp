@@ -40,6 +40,8 @@
 
 ;;; Code:
 
+(declare-function nelisp-native-value-abi-preparation-id-matches-p "nelisp-native-value-abi" (id))
+
 (declare-function nelisp-bytecode-native-rooted-cfg-data-print
                   "nelisp-bytecode-native-rooted-cfg-data" (value))
 (declare-function nelisp-native-windows-map "nelisp-native-windows" (size))
@@ -726,6 +728,7 @@ The file is one `;;;' header line followed by a single readable plist."
     nelisp-aot-compiler-threaded-dispatch
     nelisp-aot-compiler-threaded-dispatch-functions
     nelisp-aot-compiler-vm-register-functions
+    nelisp-aot-compiler-win64-unwind-function
     nelisp-aot-compiler-wasm-genuine-alloc
     nelisp-aot-compiler-wasm-genuine-alloc-raw-reservers
     nelisp-aot-compiler-buffer-leaves nelisp-aot-compiler-buffer-leaves-inline)
@@ -734,47 +737,48 @@ A host test checks this against every bound `nelisp-aot-compiler-*' variable,
 so a new switch cannot be forgotten.")
 
 (defconst nelisp-native-load-default-codegen-settings
-  (quote (:flags
-	  ((nelisp-aot-compiler-alignhot-perturb)
-	   (nelisp-aot-compiler-cold-layout . t)
-	   (nelisp-aot-compiler-arm64-no-symbol-word-eq)
-	   (nelisp-aot-compiler-jump-thread-functions wf_aot_1 wf_aot_2
-						      wf_aot_4 wf_aot_5
-						      wf_aot_6)
-	   (nelisp-aot-compiler-slot-reload-functions wf_aot_1 wf_aot_2
-						      wf_aot_4 wf_aot_5
-						      wf_aot_6)
-	   (nelisp-aot-compiler-zero-init-batch-functions wf_aot_1 wf_aot_2
-							  wf_aot_4 wf_aot_5
-							  wf_aot_6)
-	   (nelisp-aot-compiler-fixnum-loop-budget . 65536)
-	   (nelisp-aot-compiler-fixnum-loops)
-	   (nelisp-aot-compiler-fixnum-loop-quit-poll . t)
-	   (nelisp-aot-compiler--fxloop-mutation)
-	   (nelisp-aot-compiler-hot-alignment :entry 64 :arm 32 :loop 32
-					      :unit-tail 64)
-	   (nelisp-aot-compiler-lisp-inline-incdec . t)
-	   (nelisp-aot-compiler-lisp-open-defects)
-	   (nelisp-aot-compiler-lisp-word-fixnum-test . t)
-	   (nelisp-aot-compiler-regalloc . t) (nelisp-aot-compiler-regraw . t)
-	   (nelisp-aot-compiler-spillcall . t)
-	   (nelisp-aot-compiler-tco-enabled)
-	   (nelisp-aot-compiler-threaded-dispatch . t)
-	   (nelisp-aot-compiler-threaded-dispatch-functions
-	    wf_bytecode_w_fast_run)
-	   (nelisp-aot-compiler-vm-register-functions
-	    (wf_bytecode_w_fast_run pc sp raw data mem length go depth)
-	    (wf_bytecode_execute_frame pc sp done depth)
-	    (wf_aot_5 blk fail x1 x2 env) (wf_aot_4 blk x5 x4 x3 env)
-	    (wf_aot_1 x7 blk x8 fail x4) (wf_aot_2 blk fail env x2 x3)
-	    (wf_aot_6 blk fail env x2 x3))
-	   (nelisp-aot-compiler-wasm-genuine-alloc)
-	   (nelisp-aot-compiler-wasm-genuine-alloc-raw-reservers)
-	   (nelisp-aot-compiler-buffer-leaves)
-	   (nelisp-aot-compiler-buffer-leaves-inline))
-	  :compiler-sha256
-	  "ce17a3a706f9c97ad89b9f6c2338f2e3783c43dc0406f22d208d8f91db5ccb84"))
-  "Codegen settings and compiler source hash a loader without the compiler enforces.
+  '(:flags
+ ((nelisp-aot-compiler-alignhot-perturb)
+  (nelisp-aot-compiler-cold-layout . t)
+  (nelisp-aot-compiler-arm64-no-symbol-word-eq)
+  (nelisp-aot-compiler-jump-thread-functions wf_aot_1 wf_aot_2
+					     wf_aot_4 wf_aot_5
+					     wf_aot_6)
+  (nelisp-aot-compiler-slot-reload-functions wf_aot_1 wf_aot_2
+					     wf_aot_4 wf_aot_5
+					     wf_aot_6)
+  (nelisp-aot-compiler-zero-init-batch-functions wf_aot_1 wf_aot_2
+						 wf_aot_4 wf_aot_5
+						 wf_aot_6)
+  (nelisp-aot-compiler-fixnum-loop-budget . 65536)
+  (nelisp-aot-compiler-fixnum-loops)
+  (nelisp-aot-compiler-fixnum-loop-quit-poll . t)
+  (nelisp-aot-compiler--fxloop-mutation)
+  (nelisp-aot-compiler-hot-alignment :entry 64 :arm 32 :loop 32
+				     :unit-tail 64)
+  (nelisp-aot-compiler-lisp-inline-incdec . t)
+  (nelisp-aot-compiler-lisp-open-defects)
+  (nelisp-aot-compiler-lisp-word-fixnum-test . t)
+  (nelisp-aot-compiler-regalloc . t) (nelisp-aot-compiler-regraw . t)
+  (nelisp-aot-compiler-spillcall . t)
+  (nelisp-aot-compiler-tco-enabled)
+  (nelisp-aot-compiler-threaded-dispatch . t)
+  (nelisp-aot-compiler-threaded-dispatch-functions
+   wf_bytecode_w_fast_run)
+  (nelisp-aot-compiler-vm-register-functions
+   (wf_bytecode_w_fast_run pc sp raw data mem length go depth)
+   (wf_bytecode_execute_frame pc sp done depth)
+   (m5_fx_run_body pc sp base stk) (wf_aot_5 blk fail x1 x2 env)
+   (wf_aot_4 blk x5 x4 x3 env) (wf_aot_1 x7 blk x8 fail x4)
+   (wf_aot_2 blk fail env x2 x3) (wf_aot_6 blk fail env x2 x3))
+  (nelisp-aot-compiler-win64-unwind-function)
+  (nelisp-aot-compiler-wasm-genuine-alloc)
+  (nelisp-aot-compiler-wasm-genuine-alloc-raw-reservers)
+  (nelisp-aot-compiler-buffer-leaves)
+  (nelisp-aot-compiler-buffer-leaves-inline))
+ :compiler-sha256
+ "c790d61952030ee0b04bf68edc6a25281fee378efda7b58ab445296830bc97ec")
+  "Codegen settings and source hash that a compilerless loader enforces.
 Generated from the default session of `nelisp-aot-compiler'.  A host test fails
 when this drifts from the compiler (regenerate with
 `nelisp-native-load-codegen-settings' after loading it).  A process that has
@@ -1949,7 +1953,8 @@ instruction byte is included in the digest rather than silently truncated."
     "nl_gc_conserv_state" "nl_runtime_reload_state"
     "nl_freelist_large_mask" "nl_symbol_name_t" "nl_symbol_name_nil" "nl_symbol_name_state" "nl_fx_tbl_cache" "nl_boot_hole_map" "nl_native_subr_state" "nl_gc_typed_state" "nl_cold_chunk0_domain"
     "nl_float_state" "nl_typed_alloc" "nl_vm_poll_force" "nl_symcells_root" "nl_gc_regs_calls" "nl_gc_weak_head" "nl_stackmap_state" "nl_gc_regs_trace" "nl_gc_conserv_seen" "nl_strings_state" "nl_gc_until" "nl_gc_until_base" "nl_oor_diag" "nl_empty_vector" "nl_thread_registry" "nl_function_epoch"
-    "nl_gc_extent_state" "nl_fx_mutation_epoch")
+    "nl_gc_extent_state" "nl_fx_mutation_epoch"
+    "nl_vmproto_mode")
   "Known shared writable exports used by a full GC/arena unit.
 
 The final import list still comes from the compiled unit.  This list only

@@ -69,7 +69,7 @@ about GNU's internal accessor conditions."
   (unless (integerp index)
     (signal 'wrong-type-argument (list 'integerp index)))
   (unless (<= 0 index 2)
-    (signal 'args-out-of-range node index))
+    (signal 'args-out-of-range (list node index)))
   (aref node (+ 2 index)))
 
 (provide 'nelisp-sub-char-table-reference)

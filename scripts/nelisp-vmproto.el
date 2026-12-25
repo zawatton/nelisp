@@ -82,10 +82,19 @@
   (vmp--rel32 label))
 (defun vmp-jmp (label) (vmp--b #xe9) (vmp--rel32 label))
 (defun vmp-lea-label (reg label) (vmp--b (if (>= reg 8) #x4c #x48) #x8d (logior (ash (logand reg 7) 3) 5)) (vmp--rel32 label))
+;; The loop is written with the System V argument registers (rdi rsi rdx rcx r8 r9).  The compiled code around
+;; it follows the target's ABI, so on Win64 the arguments are moved at the entry and at every outgoing call.
+(defvar vmp--win64 nil "Non-nil: emit for the Win64 calling convention.")
 (defun vmp-call-sym (sym)
+  "Call SYM, at most six arguments, given in the System V registers."
+  (when vmp--win64
+    ;; 32 bytes of shadow space, then arguments 5 and 6; 48 keeps the stack aligned.
+    (vmp-subi 4 48) (vmp-st 4 32 8) (vmp-st 4 40 9)
+    (vmp-mov 9 vmp-rcx) (vmp-mov 8 vmp-rdx) (vmp-mov vmp-rdx vmp-rsi) (vmp-mov vmp-rcx vmp-rdi))
   (vmp--b #xe8)
   (push (list :offset vmp--pos :type 'pc32 :symbol sym :addend 0 :section 'text) vmp--relocs)
-  (vmp--d32 0))
+  (vmp--d32 0)
+  (when vmp--win64 (vmp-addi 4 48)))
 
 
 (defun vmp-andi32 (rm imm) (vmp--op nil #x83 4 rm imm))
@@ -583,6 +592,9 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
   (let ((sym-off 0))
     ;; entry: rdi data, rsi length, rdx mem, rcx depth, r8 cdata, r9 nconst
     (vmp--label 'entry)
+    (when vmp--win64
+      (vmp-mov vmp-rdi vmp-rcx) (vmp-mov vmp-rsi vmp-rdx) (vmp-mov vmp-rdx 8) (vmp-mov vmp-rcx 9)
+      (vmp-ld 8 4 40) (vmp-ld 9 4 48))
     (dolist (r (list vmp-rbx vmp-rbp vmp-r12 vmp-r13 vmp-r14 vmp-r15)) (vmp-push r))
     (vmp-subi 4 8)
     (vmp--op t #x89 vmp-rdi vmp-r13) (vmp--op t #x89 vmp-rdx vmp-r14) (vmp--op t #x89 8 vmp-rbp)
@@ -1010,14 +1022,19 @@ saved block words are those wf_vl_callb's caller saves (a nested loop entry over
           (dotimes (j 4) (aset out (+ at j) (logand (ash rel (* -8 j)) 255)))))
       (apply #'unibyte-string (append out nil)))))
 
-(defun nelisp-vmproto-unit ()
-  (let* ((text (nelisp-vmproto-text)))
+(defun nelisp-vmproto-unit (&optional abi)
+  "Return the link unit of the loop for ABI (`sysv', the default, or `win64').
+For `aapcs64' the unit holds only the mode block, with the loop switched off."
+  (let* ((vmp--win64 (eq abi 'win64))
+         (code (pcase abi ((or 'nil 'sysv 'win64) t) ('aapcs64 nil) (_ (error "vmproto: ABI %S" abi))))
+         (text (if code (nelisp-vmproto-text) (setq vmp--relocs nil) (unibyte-string))))
     (nelisp-link-unit-make
      "vmproto.o"
      (list (cons 'text text) (cons 'data ;; Word 0 is the switch: 2 = the fast loop runs any frame it can recover
                  ;; (the default); (nelisp--vmproto-mode 0) returns to the older loop.
-                 (apply #'unibyte-string 2 (make-list (if vmp--count 3239999 8191) 0))))
-     (list (nelisp-link-symbol "wf_vmproto_run" 0 :section 'text :bind 'global :type 'func)
-           (nelisp-link-symbol "nl_vmproto_mode" 0 :section 'data :bind 'global :type 'object))
+                 (apply #'unibyte-string (if code 2 0) (make-list (if vmp--count 3239999 8191) 0))))
+     (append
+      (and code (list (nelisp-link-symbol "wf_vmproto_run" 0 :section 'text :bind 'global :type 'func)))
+      (list (nelisp-link-symbol "nl_vmproto_mode" 0 :section 'data :bind 'global :type 'object)))
      (reverse vmp--relocs))))
 (provide 'nelisp-vmproto)

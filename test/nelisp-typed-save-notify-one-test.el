@@ -21,7 +21,11 @@
                              (let ((p (cl-incf next 8)))
                                (puthash p (if (vectorp x) x (cons (word (car x)) (word (cdr x)))) objects) p) x))
                 (tag (p) (let ((x (gethash p objects))) (cond ((consp x) 7) ((vectorp x) 8) (t 2))))
-                (value (slot) (aref (gethash (nth 1 slot) objects) (nth 2 slot))))
+                ;; The product reads vector slots as WORDs; the older
+                ;; builder form passes (:slot VECTOR N) addresses.
+                (value (slot) (if (eq (car-safe slot) :slot)
+                                  (aref (gethash (nth 1 slot) objects) (nth 2 slot))
+                                slot)))
       (let ((input (word data)))
         (cl-letf (((symbol-function 'sexp-tag) #'tag) ((symbol-function 'nl_val_tag) #'tag)
                   ((symbol-function 'nl_cons_car_word) (lambda (p) (car (gethash p objects))))
@@ -29,7 +33,9 @@
                   ((symbol-function 'vector-ref-ptr) (lambda (p n) (list :slot p n)))
                   ((symbol-function 'nelisp_frame_slot_raw_word) (lambda (_p _n) 5))
                   ((symbol-function 'nl_record_slot_word) (lambda (_p n) (if (= n 0) 600 input)))
-                  ((symbol-function 'nl_vector_slot_word) (lambda (_p _n) 700))
+                  ((symbol-function 'nl_vector_slot_word)
+                   (lambda (p n) (let ((v (gethash p objects)))
+                                   (if (vectorp v) (aref v n) 700))))
                   ((symbol-function 'heap-sexp-data) (lambda (_p) 0))
                   ((symbol-function 'alloc-bytes) (lambda (_size _alignment) 800))
                   ((symbol-function 'wf_write_nil) (lambda (_p) 0))

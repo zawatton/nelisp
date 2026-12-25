@@ -389,6 +389,9 @@ fmt-prin-symbol	5000	47231	verify
 fmt-prin-list	5000	50217	verify
 fmt-concat	5000	963	verify
 fmt-pad	5000	5480	verify
+fmt2-three	5000	46944	verify
+fmt2-plain	5000	2876	verify
+fmt2-byte	5000	4356	verify
 # rxcall1, measured on 2ef581a7a with Callgrind 3.24.0.
 rxcall-forward	20000	14793	verify
 rxcall-backward	20000	33123	verify
@@ -501,3 +504,11 @@ natcall-symbol-value	20000	5234	window
 natcall-varset	20000	14475	window
 type1-direct-insert-fundamental	500	123813	verify
 type1-direct-insert-elisp	500	509005	verify
+jp1-num	3	107426456	checked
+jp1-lsp	2	387947714	checked
+jb1-num	3	107533169	checked
+jb1-lsp	2	389600718	checked
+js1-num	3	88860177	checked
+js1-lsp	2	504037490	checked
+ji1-num	3	102717780	checked
+ji1-lsp	2	779297456	checked

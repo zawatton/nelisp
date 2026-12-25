@@ -28,6 +28,8 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'cl-lib))
+
 (require 'nelisp-cc-evalport-aot-builtin-calln)
 
 (defconst nelisp-cc-evalport-aot-apply--direct-subr

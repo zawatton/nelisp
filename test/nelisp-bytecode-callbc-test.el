@@ -47,10 +47,11 @@
 
 (ert-deftest cbc-poll-checks-the-budget-word-inline ()
   "GNU maybe_gc is one load and compare; the arm tests the word before any call."
+  ;; Commit 1977757cc dropped the poll-result assignment to `last-name'.
   (let ((arm (cbc--call-arm)))
     (should (= 1 (cbc--count-form
                   arm '(if (< (heap-read-u64 (data-addr nl_gc_until) 0) 0)
-                           (if (= (wf_bytecode_poll) 1) (setq last-name -1) 0)
+                           (wf_bytecode_poll)
                          0))))))
 
 (ert-deftest cbc-root-frame-header-keeps-only-read-words ()
@@ -71,9 +72,11 @@
 
 (ert-deftest cbc-return-restores-instead-of-decoding ()
   (let ((arm (cbc--return-arm)))
+    ;; Two restores since commit c8f0480e3: the cached-state return without
+    ;; a frame walk, and the framed return.
     (dolist (f '((setq data sd) (setq length sl) (setq constants sk) (setq nconst sn)
                  (setq sd 0)))
-      (should (= 1 (cbc--count-form arm f))))
+      (should (= 2 (cbc--count-form arm f))))
     ;; The decode stays for a caller that was not saved (entry through the full loop).
     (should (= 1 (cbc--count-form arm '(setq constants (+ vp 8)))))
     (should (< (cbc--pos arm '(setq data sd)) (cbc--pos arm '(setq constants (+ vp 8)))))))
@@ -85,6 +88,6 @@
          (in-arms (+ (cbc--count (cbc--call-arm) (lambda (x) (and (eq (car-safe x) 'setq) (eq (cadr x) 'constants))))
                      (cbc--count (cbc--return-arm) (lambda (x) (and (eq (car-safe x) 'setq) (eq (cadr x) 'constants)))))))
     (should (= total in-arms))
-    (should (= total 3))))
+    (should (= total 4))))
 
 (provide 'nelisp-bytecode-callbc-test)

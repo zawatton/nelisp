@@ -31,7 +31,9 @@ existing varset arm for the same input, with the same helper adapters."
                         (cond ((eql (plist-get options :tag) 16) 16)
                               ((eql (plist-get options :redirect) 4) 12)
                               (t (+ 4 (* 256 (or (plist-get options :redirect) 0))
-                                    (if (plist-get options :constant) 1024 0))))
+                                    (if (plist-get options :constant) 1024 0)
+                                    ;; trapped_write 2: a watched symbol.
+                                    (if (plist-get options :trapped) 2048 0))))
                         words)
                (puthash (+ base 16) 21 words)
                ;; dynbind2: in-line keyword test reads the name String WORD.
@@ -57,6 +59,7 @@ existing varset arm for the same input, with the same helper adapters."
                 ((symbol-function 'data-addr)
                  (cons 'macro (lambda (name) (if (eq name 'nl_thread_registry) 50000 50100))))
                 ((symbol-function 'wf_dirty) (lambda () 1))
+                ((symbol-function 'wf_dirty_escape) (lambda () 1))
                 ((symbol-function 'sst--truth)
                  (lambda (v) (when (< (cl-decf fuel) 0) (error "Fuel exhausted"))
                    (and v (not (equal v 0)))))
@@ -132,11 +135,19 @@ existing varset arm for the same input, with the same helper adapters."
   ;; missing-entry shapes of the old setter path no longer apply to it).
   (dolist (options '((:tag 16) (:keyword t)
                      (:constant t) (:redirect 1) (:redirect 2) (:redirect 3)
-                     (:redirect 4) (:flags 1048576) (:indirect t)))
+                     (:redirect 4) (:trapped t) (:indirect t)))
     (let ((r (db--run [16 138] '(5) options)))
       (should (= (plist-get r :state) 1))
       (should-not (plist-get r :sets)) (should (= (plist-get r :scratch) 0))
       (should (sst--same-memory-p (plist-get r :before) (plist-get r :after))))))
+
+(ert-deftest db-varset-watcher-mode-is-per-symbol ()
+  ;; 4428253ec replaced the global watcher mode (Env+112 2^20) with the
+  ;; symbol's trapped_write header bit: an untrapped symbol is still stored in
+  ;; line (the :trapped case above declines).
+  (let ((r (db--run [16 138] '(5) '(:flags 1048576))))
+    (should (= (gethash 100016 (plist-get r :after)) 5))
+    (should-not (plist-get r :sets)) (should (= (plist-get r :scratch) 0))))
 
 (ert-deftest db-varset-signalling-helper-not-entered ()
   ;; w1var: the fast loop no longer enters the setter at all.

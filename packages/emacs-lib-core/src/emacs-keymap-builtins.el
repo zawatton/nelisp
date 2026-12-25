@@ -66,9 +66,72 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
       (not (fboundp symbol))))
 
 (when (emacs-keymap-builtins--install-function-p 'event-modifiers)
-  (defalias 'event-modifiers #'emacs-keymap-event-modifiers))
+  ;; The boot bundle loads that unit's byte code further on; requiring it here
+  ;; would load the source first, and its guarded functions would stay so.
+  (unless (or (fboundp 'internal-event-symbol-parse-modifiers)
+              (boundp 'nelisp-bootstrap-bytecode-directory))
+    (require 'emacs-cc-census-buffer-w202))
+  (defun event-modifiers (event)
+    "Return a list of symbols representing the modifier keys in event EVENT.
+  The elements of the list may include `meta', `control',
+  `shift', `hyper', `super', `alt', `click', `double', `triple', `drag',
+  and `down'.
+  EVENT may be an event or an event type.  If EVENT is a symbol
+  that has never been used in an event that has been read as input
+  in the current Emacs session, then this function may fail to include
+  the `click' modifier."
+    (declare (side-effect-free t))
+    (unless (stringp event)
+      (let ((type event))
+        (if (listp type)
+  	  (setq type (car type)))
+        (if (symbolp type)
+            ;; Don't read event-symbol-elements directly since we're not
+            ;; sure the symbol has already been parsed.
+  	  (cdr (internal-event-symbol-parse-modifiers type))
+          (let ((list nil)
+  	      (char (logand type (lognot (logior ?\M-\0 ?\C-\0 ?\S-\0
+  					         ?\H-\0 ?\s-\0 ?\A-\0)))))
+  	  (if (not (zerop (logand type ?\M-\0)))
+  	      (push 'meta list))
+  	  (if (or (not (zerop (logand type ?\C-\0)))
+  		  (< char 32))
+  	      (push 'control list))
+  	  (if (or (not (zerop (logand type ?\S-\0)))
+  		  (/= char (downcase char)))
+  	      (push 'shift list))
+  	  (or (zerop (logand type ?\H-\0))
+  	      (push 'hyper list))
+  	  (or (zerop (logand type ?\s-\0))
+  	      (push 'super list))
+  	  (or (zerop (logand type ?\A-\0))
+  	      (push 'alt list))
+  	  list))))))
 (when (emacs-keymap-builtins--install-function-p 'event-basic-type)
-  (defalias 'event-basic-type #'emacs-keymap-event-basic-type))
+  (unless (or (fboundp 'internal-event-symbol-parse-modifiers)
+              (boundp 'nelisp-bootstrap-bytecode-directory))
+    (require 'emacs-cc-census-buffer-w202))
+  (defun event-basic-type (event)
+    "Return the basic type of the given event (all modifiers removed).
+  The value is a printing character (not upper case) or a symbol.
+  EVENT may be an event or an event type.  If EVENT is a symbol
+  that has never been used in an event that has been read as input
+  in the current Emacs session, then this function may return nil."
+    (declare (side-effect-free t))
+    (unless (stringp event)
+      (if (consp event)
+          (setq event (car event)))
+      (if (symbolp event)
+          ;; Nothing here parses symbols as they are defined, so
+          ;; parse on demand instead of reading the property.
+          (car (internal-event-symbol-parse-modifiers event))
+        (let* ((base (logand event (1- ?\A-\0)))
+  	     (uncontrolled (if (< base 32) (logior base 64) base)))
+          ;; There are some numbers that are invalid characters and
+          ;; cause `downcase' to get an error.
+          (condition-case ()
+  	    (downcase uncontrolled)
+  	  (error uncontrolled)))))))
 
 (unless (boundp 'overriding-local-map)
   (defvar overriding-local-map emacs-keymap-overriding-local-map))
@@ -678,8 +741,15 @@ Menu filters can edit the remaining vector while a prefix is resolved."
 (when (emacs-keymap-builtins--install-function-p 'define-key)
   (defalias 'define-key #'emacs-keymap-builtins--define-key))
 
+(defun emacs-keymap-builtins--define-key-after (keymap key def &optional after)
+  "In KEYMAP, define KEY as DEF after event AFTER, and return nil."
+  (unless (keymapp keymap)
+    (signal 'wrong-type-argument (list 'keymapp keymap)))
+  (emacs-keymap-define-key-after keymap key def after)
+  nil)
+
 (when (emacs-keymap-builtins--install-function-p 'define-key-after)
-  (defalias 'define-key-after #'emacs-keymap-define-key-after))
+  (defalias 'define-key-after #'emacs-keymap-builtins--define-key-after))
 
 ;; GNU 31.1's `woman-dired-define-keys' passes the result of
 ;; `(lookup-key dired-mode-map [menu-bar immediate])' here.  Keep the
@@ -687,7 +757,7 @@ Menu filters can edit the remaining vector while a prefix is resolved."
 ;; applies even when a host or earlier bootstrap stub already defined it.
 (when (or (fboundp 'nl-write-file)
           (fboundp 'nelisp--write-stdout-bytes))
-  (defalias 'define-key-after #'emacs-keymap-define-key-after))
+  (defalias 'define-key-after #'emacs-keymap-builtins--define-key-after))
 
 (when (emacs-keymap-builtins--install-function-p 'set-keymap-parent)
   (defun set-keymap-parent (keymap parent)

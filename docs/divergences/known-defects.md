@@ -11,3 +11,7 @@
 ### GNU-NETWORK-PEER-METADATA
 
 `make-network-process` will obtain the accepted peer's host and port from the socket, include both in the child name returned by `process-name`, and include the host in the GNU acceptance and open callback text. [GNU Emacs 31.1 process.c:5019–5042,5172–5180](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/src/process.c#L5019-L5180)
+
+### bare-reader-buffer-forms
+
+Buffer forms of the substrate corpus that the bare reader (no editor library) answers differently. `eval-elisp-source` without its artifact cache lacks the prelude's buffer functions. In bare `target/nelisp`, `insert` runs no change hooks, `text-properties-at` checks neither the narrowing nor a dead buffer, and `combine-after-change-execute` is missing. The editor runtime (`bin/nemacs --batch`) gives GNU's answer for forms 81, 84 and 85 (checked 2026-12-24).

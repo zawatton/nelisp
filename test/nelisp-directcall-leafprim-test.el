@@ -34,10 +34,22 @@
 (defvar nlp--run-status -3 "The status the mocked `nl_directcall_run' answers.")
 (defvar nlp--seen nil "The operand words the mocked body saw.")
 
+(defun nlp--byte (m addr)
+  "The byte at ADDR of the little-endian word model M."
+  (let ((off (mod addr 8)))
+    (logand (ash (gethash (- addr off) m 0) (* -8 off)) 255)))
+
 (defmacro nlp--with (mem calls &rest body)
   (declare (indent 2))
   `(cl-letf (((symbol-function 'ptr-read-u64) (lambda (p i) (gethash (+ p i) ,mem 0)))
              ((symbol-function 'heap-read-u64) (lambda (p i) (gethash (+ p i) ,mem 0)))
+             ((symbol-function 'ptr-read-u8) (lambda (p i) (nlp--byte ,mem (+ p i))))
+             ;; The modeled vectors are neither char-tables nor hash tables.
+             ((symbol-function 'bf_nemacs_char_table_owned_vector_p) (lambda (_) 0))
+             ((symbol-function 'nl_ht_fast_hdr) (lambda (_) 0))
+             ((symbol-function 'bf_hash_table_p_raw) (lambda (_) 0))
+             ;; 20df94953: vector writes invalidate through this entry.
+             ((symbol-function 'wf_dirty_fx_vector) (lambda (_) (cl-incf (car ,calls))))
              ((symbol-function 'ptr-write-u64) (lambda (p i v) (puthash (+ p i) v ,mem)))
              ((symbol-function 'vector-len) (lambda (_) 4))
              ((symbol-function 'wf_dirty) (lambda () (cl-incf (car ,calls))))
@@ -52,6 +64,11 @@
                 (setq nlp--seen (let (w) (dotimes (i argc) (push (gethash (+ base (* 8 i)) ,mem) w)) (nreverse w)))
                 (when (eq nlp--run-status 0) (puthash out 5555 ,mem))
                 nlp--run-status))
+             ;; 6791de287: id 101 enters its hash leaf directly, not the
+             ;; generic body; record it in the same shape.
+             ((symbol-function 'nl_directcall_hash_get)
+              (lambda (base argc out env)
+                (nl_directcall_run 101 base argc out env)))
              ((symbol-function 'nl_vector_slot_word)
               (lambda (v i) (gethash (+ v -6 8 (* 8 i)) ,mem 0)))
              ((symbol-function 'nl_record_length) (lambda (_) 3))
@@ -160,7 +177,13 @@
               ("arity high" 1 1 1 2 ,(lambda (m) (nlp--set m 3 3)))
               ("allocating id" 112 0 127 1 ,(lambda (m) (nlp--set m 3 3)))
               ("hash id" 101 2 3 2 ,(lambda (m) (nlp--set m 3 3)))
-              ("debug policy" 1 1 1 1 ,(lambda (m) (nlp--set m 3 3) (puthash 1112 1048576 m)))
+              ;; 892a8d568: a read-only id ignores bit 20 (it assigns no Lisp
+              ;; variable) but still declines on bit 21; a writing id declines
+              ;; on bit 20 too.
+              ("debug policy" 1 1 1 1 ,(lambda (m) (nlp--set m 3 3) (puthash 1112 2097152 m)))
+              ("watcher policy, writing id" -15 3 3 3
+               ,(lambda (m) (nlp--set m 3 nlp--vec) (nlp--set m 4 (+ (ash 1 2) 1))
+                  (nlp--set m 5 5) (puthash 1112 1048576 m)))
               ("depth limit" 1 1 1 1 ,(lambda (m) (nlp--set m 3 3) (puthash 3000 32768 m)))
               ("no state" 1 1 1 1 ,(lambda (m) (nlp--set m 3 3) (puthash 1176 0 m)))
               ("function cell is a cons" 1 1 1 1
@@ -289,10 +312,12 @@
         (setq leaf r log nil)
         (should (= (funcall run 1000 5000 1 2 77 5008) r))
         (should (equal log '((leaf 1000 5000 1 2 5008)))))
-      ;; a leaf decline takes the full call once, telling it the leaf was tried
+      ;; a leaf decline takes the full call once, telling it the leaf was tried.
+      ;; bbb6abed7 removed the AOT probe from this path: only
+      ;; `wf_bytecode_w_function' probes AOT, after resolving a bytecode callee.
       (setq leaf 2 log nil)
       (should (= (funcall run 1000 5000 1 2 77 5008) 42))
-      (should (equal (mapcar #'car (reverse log)) '(leaf aot call)))
+      (should (equal (mapcar #'car (reverse log)) '(leaf call)))
       (should (equal (cdr (assq 'call log)) '(1000 5000 4 2 77 1))))))
 
 (ert-deftest nlp-delegated-body-sees-live-operands-and-control ()
@@ -314,7 +339,7 @@
                     (regexp-quote "(setq st (nl_directcall_run id base argc out env))")
                     "(seq (ptr-write-u64 mem (* (+ fi 1) 8) 3) (setq st (nl_directcall_run id base argc out env)))" src t t))
               (run (eval (ndc--host (read bad)) t))
-              (m2 (nlp--mem 101 2 3)) (calls2 (list 0)))
+              (m2 (nlp--mem 7 2 2)) (calls2 (list 0)))
          (should-not (equal bad src))
          (nlp--set m2 2 nlp--sym)
          (nlp--set m2 3 (+ (ash 7 2) 1)) (nlp--set m2 4 (+ (ash 8 2) 1))

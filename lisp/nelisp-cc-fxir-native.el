@@ -64,23 +64,9 @@
 
 (declare-function nelisp-cc-fxir-analysis-row "nelisp-cc-fxir-analysis" (row &optional code))
 (declare-function nelisp-cc-fxir-admission-rows "nelisp-cc-fxir-admission" (snapshot))
-(declare-function nelisp-cc-fxir-inline-projection "nelisp-cc-fxir-inline" (row))
-(declare-function nelisp-cc-fxir-inline-addition "nelisp-cc-fxir-inline" (row))
-(declare-function nelisp-cc-fxir-inline-form "nelisp-cc-fxir-inline" (row site argc token &optional kind rewrite))
-(declare-function nelisp-cc-fxir-facts-verify-add-region "nelisp-cc-fxir-facts" (row site baseline candidate))
 
-(defvar nelisp-cc-fxir-native-inline-projections nil
-  "Experimental guarded M1a parameter splicing; nil by default.
-Native qualification is required before enabling this compiler option.")
-(defvar nelisp-cc-fxir-native-inline-additions nil
-  "Experimental guarded two-addition leaf splicing; nil by default.")
-(defvar nelisp-cc-fxir-native-inline-checked-additions nil
-  "Experimental verified reuse of preflight addition results; nil by default.")
 (defvar nelisp-cc-fxir-native-condition-facts nil
   "Consume recomputed row-local Boolean condition facts; default nil.")
-(defvar nelisp-cc-fxir-native--inline-sites nil)
-(defvar nelisp-cc-fxir-native--inline-budget 0)
-(defvar nelisp-cc-fxir-native--inline-count 0)
 
 (defvar nelisp-cc-fxir-native-diagnostics nil
   "Non-nil enables compiler-only M0 row analysis; default emits identical DSL.")
@@ -753,7 +739,7 @@ the record, so another definition takes the generic call.")
       (let* ((arity (nth 5 row)) (amin (nth 0 arity)) (amax (nth 1 arity)))
         (and (>= argc amin) (or (< amax 0) (<= argc amax)) (<= argc 255) row)))))
 
-(defun nelisp-cc-fxir-native--direct-stmts (site vals argc id &optional expanded)
+(defun nelisp-cc-fxir-native--direct-stmts (site vals argc id)
   "Statements calling row ID's wrapper on VALS staged in the window.
 Answers (STMTS . RESULT-TEMP)."
   (nelisp-cc-fxir-native--frame-forms argc)
@@ -766,8 +752,7 @@ Answers (STMTS . RESULT-TEMP)."
                                                (dolist (v vals) (push `(ptr-write-u64 (+ mem (* ,(+ 3 i) 8)) 0 ,v) f)
                                                        (setq i (1+ i)))
                                                (nreverse f))
-                                           ,(or expanded
-                                                `(,(intern (format "nc_d_%d" id)) env ,site (+ mem 24) ,argc mem oslot))))))
+                                           (,(intern (format "nc_d_%d" id)) env ,site (+ mem 24) ,argc mem oslot)))))
                  (cons nil `(setq ,r (ptr-read-u64 mem 0)))))
           r)))
 
@@ -905,9 +890,6 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
   "Lower (:call K ARGC ARGS...)."
   (let* ((k (nth 1 n)) (argc (nth 2 n))
          (name (pop nelisp-cc-fxir-native--callees))
-         (origin (and (or nelisp-cc-fxir-native-inline-projections
-                          nelisp-cc-fxir-native-inline-additions)
-                      (pop nelisp-cc-fxir-native--inline-sites)))
          (args (nelisp-cc-fxir-native--args (nthcdr 3 n)))
          (vals (cdr args))
          (fixed (not nelisp-cc-fxir-native--live-calls))
@@ -919,32 +901,7 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
                            ((and (eq name 'symbol-value) (= argc 1)) 21))))
          (drow (and (null fast) (null gkind) (nelisp-cc-fxir-native--direct-row name argc)))
          (dsub (and (null fast) (null gkind) (null drow) (not nary)
-                    (nelisp-cc-fxir-effects-direct-subr name argc)))
-         (kind (and drow origin
-                    (< nelisp-cc-fxir-native--inline-count 2)
-                    (cond ((and nelisp-cc-fxir-native-inline-projections
-                                (> nelisp-cc-fxir-native--inline-budget 0)
-                                (nelisp-cc-fxir-inline-projection drow)) :projection)
-                          ((and nelisp-cc-fxir-native-inline-additions
-                                nelisp-cc-fxir-native--eager
-                                (>= nelisp-cc-fxir-native--inline-budget 4)
-                                (nelisp-cc-fxir-inline-addition drow)) :addition))))
-         (expanded
-          (when kind
-            (cl-incf nelisp-cc-fxir-native--inline-count)
-            (cl-decf nelisp-cc-fxir-native--inline-budget (if (eq kind :addition) 4 1))
-            (let* ((site (nelisp-cc-fxir-native--cv k))
-                   (token (cons (car (plist-get origin :id)) (cadr (plist-get origin :id))))
-                   (baseline (nelisp-cc-fxir-inline-form drow site argc token kind)))
-              (if (and (eq kind :addition) nelisp-cc-fxir-native-inline-checked-additions
-                       (require 'nelisp-cc-fxir-facts nil t)
-                       (fboundp 'nelisp-cc-fxir-facts-verify-add-region))
-                  (let ((candidate (nelisp-cc-fxir-inline-form drow site argc token kind t)))
-                    (if (condition-case nil
-                            (nelisp-cc-fxir-facts-verify-add-region drow site baseline candidate)
-                          (error nil))
-                        candidate baseline))
-                baseline)))))
+                    (nelisp-cc-fxir-effects-direct-subr name argc))))
     (cond
      ;; N-ary + / -: GNU compiles them to chained Bplus / Bdiff
      ;; (byte-compile-variadic-numeric), which `fset' cannot redefine, so no
@@ -1002,7 +959,7 @@ dynamic-binding mode runs (the conditions of `m5_fx_site_rec'); else 0.")
         (cons (append (car args) (car call)) (cdr call))))
      ((null fast)
         (let ((call (if drow
-                        (nelisp-cc-fxir-native--direct-stmts (nelisp-cc-fxir-native--cv k) vals argc (nth 1 drow) expanded)
+                        (nelisp-cc-fxir-native--direct-stmts (nelisp-cc-fxir-native--cv k) vals argc (nth 1 drow))
                       (nelisp-cc-fxir-native--call-stmts (nelisp-cc-fxir-native--cv k) vals argc))))
           (cons (append (car args) (car call)) (cdr call))))
      ;; nc3: a fast path that decides every case (Beq) needs no generic call.
@@ -1363,33 +1320,6 @@ Opcodes: 4 +, 5 -, 6 <, 13 =, 14 >, 7 1+, 15 1-."
      (nelisp-cc-fxir-native--handler n))
     (_ (error "fxir-native: bad node %S" n))))
 
-(defun nelisp-cc-fxir-native--m1-candidate-p (analysis)
-  "Whether ANALYSIS has a site that may select an enabled M1 transform.
-Use the existing callee certificates and initial growth budget before M2
-captures provenance.  This is conservative selection, not verification;
-the normal lowerer retains every live guard and checked-region verifier."
-  (condition-case nil
-      (let ((budget (/ (or (plist-get analysis :nodes) 0) 5)))
-        (cl-some
-         (lambda (site)
-           (let* ((name (plist-get site :callee)) (argc (plist-get site :argc))
-                  ;; Fast primitive lowering is pure and depends on name/arity,
-                  ;; not on the staged argument values used in its expression.
-                  (fast (nelisp-cc-fxir-native--inline-fast name (make-list argc nil)))
-                  (global (or (and (eq name 'set) (= argc 2))
-                              (and (eq name 'symbol-value) (= argc 1))))
-                  (callee (and (null fast) (not global)
-                               (nelisp-cc-fxir-native--direct-row name argc))))
-             (and callee
-                  (or (and nelisp-cc-fxir-native-inline-projections (> budget 0)
-                           (nelisp-cc-fxir-inline-projection callee))
-                      (and nelisp-cc-fxir-native-inline-additions
-                           nelisp-cc-fxir-native--eager (>= budget 4)
-                           (nelisp-cc-fxir-inline-addition callee))))))
-         (plist-get analysis :sites)))
-    ;; A malformed preflight cannot establish untransformed provenance.
-    (error t)))
-
 (defvar nelisp-cc-fxir-native--word-only nil
   "Generate rows for the opt-in native value ABI preparation unit.")
 
@@ -1400,16 +1330,10 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
     (require 'nelisp-cc-fxir-analysis)
     (funcall nelisp-cc-fxir-native-diagnostic-function
              (nelisp-cc-fxir-analysis-row row)))
-  (when (or nelisp-cc-fxir-native-inline-projections nelisp-cc-fxir-native-inline-additions)
-    (require 'nelisp-cc-fxir-inline))
   (let* ((id (nth 1 row)) (nlocals (max 0 (nth 2 row)))
-         (analysis (and (or nelisp-cc-fxir-native-inline-projections
-                            nelisp-cc-fxir-native-inline-additions)
-                        (nelisp-cc-fxir-analysis-row row)))
          (condition-snapshot
           (and nelisp-cc-fxir-native-condition-facts
                (not body-factory)
-               (not (nelisp-cc-fxir-native--m1-candidate-p analysis))
                (nelisp-cc-fxir-native--condition-snapshot row)))
          (nelisp-cc-fxir-native--condition-row row)
          (nelisp-cc-fxir-native--condition-syntax
@@ -1418,9 +1342,6 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
           (plist-get condition-snapshot :hash))
          (nelisp-cc-fxir-native--condition-sites
           (plist-get condition-snapshot :sites))
-         (nelisp-cc-fxir-native--inline-sites (plist-get analysis :sites))
-         (nelisp-cc-fxir-native--inline-budget (/ (or (plist-get analysis :nodes) 0) 5))
-         (nelisp-cc-fxir-native--inline-count 0)
          (arity (nth 5 row)) (amin (nth 0 arity)) (amax (nth 1 arity)) (rest (nth 2 arity))
          ;; Fixed parameters: the locals before &rest, else MAX of them.
          (nfixed (if (>= rest 0) rest amax))
@@ -1508,15 +1429,9 @@ BODY-FACTORY receives the original lowering after frame sizing facts are set."
                     (nl_root_release env mark))
                   (if (= st 0) -1 (if (= st -4) (wf_bytecode_root_exhausted) st)))))))))
     (ignore amax)
-    ;; Selection must remain stable between preflight and lowering.  If a
-    ;; hook changes it, refuse the mixed-provenance result without replaying
-    ;; checked M1 verification or publishing an M2-optimized transformed row.
-    (when (and condition-snapshot (> nelisp-cc-fxir-native--inline-count 0))
-      (error "fxir-native: M1 selection changed after condition preflight"))
     (if (and condition-snapshot
              (not (equal (nth 4 row) nelisp-cc-fxir-native--condition-syntax)))
-        ;; M1 candidates already declined M2 before lowering.  A changed row
-        ;; still has no provenance contract; retain its conservative fallback.
+        ;; A changed row has no provenance contract; keep the plain lowering.
         (let ((nelisp-cc-fxir-native-condition-facts nil))
           (nelisp-cc-fxir-native--defun row body-factory))
       (cl-subst (logand (+ (* fsize 8) 31) -32) 'fbytes

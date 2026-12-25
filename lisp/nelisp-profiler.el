@@ -1,5 +1,7 @@
 ;;; nelisp-profiler.el --- profile a region in the standalone runtime -*- lexical-binding: t; -*-
 
+(declare-function nelisp--profiler-control "ext:nelisp-runtime" (operation &optional data))
+
 (defvar nelisp-profiler-renderer
   (expand-file-name "../tools/dev/nelisp-profiler.py"
                     (file-name-directory (or load-file-name buffer-file-name)))

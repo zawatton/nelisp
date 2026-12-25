@@ -14,6 +14,8 @@
     (setq nelisp-windows-cold-test--file-helpers nelisp-standalone--applyfn-fa-file-helpers))
   ;; Loading this test in a larger ERT process must not change its target's
   ;; constants. Keep the Windows file helpers privately for these controls.
+  ;; The builder registers each native family once per process.
+  (setq nk-registry--providers nil)
   (load source nil t)
   (setq nelisp-windows-cold-test--root root)
   (setq nelisp-standalone--repo-root root))
@@ -93,7 +95,9 @@
                       (push form calls))
                     (mapc #'walk form))))
       (walk (nelisp-windows-cold-test--definition
-             (nelisp-boot-image-native-forms) 'nl_boot_image_companion)))
+             ;; The lookup body moved here when the companion gained a
+             ;; runtime-dump argument (f27e1235e).
+             (nelisp-boot-image-native-forms) 'nl_boot_windows_companion)))
     (setq calls (nreverse calls))
     (should (= (length calls) 2))
     ;; Follow the executable's link to compare its actual owner's SID;
@@ -205,6 +209,7 @@ Feed the header through the actual writer/read loops and both loader entries."
                   ((symbol-function 'nl_cold_grow_chunk0) (lambda (_) (throw 'header-accepted t)))
                   ((symbol-function 'nl_cold_diag_bad_header) (lambda () (ert-fail "Header rejected")))
                   ((symbol-function 'nl_cold_zero) (lambda (&rest _) nil))
+                  ((symbol-function 'nl_gc_tail_cache_discard) (lambda () 0))
                   ((symbol-function 'nelisp-windows-cold-test--extern)
                    (lambda (api &rest args)
                      (pcase api
@@ -401,21 +406,43 @@ Feed the header through the actual writer/read loops and both loader entries."
                                         (if (eq (car form) 'sexp-write-str-lit) form
                                           (cl-some (lambda (child) (funcall find-call child)) form))))))
            (source (nth 2 (funcall find-call forms))))
-      (cl-progv '(nelisp--environment process-environment temporary-file-directory user-emacs-directory
+      ;; The image runs as `windows-nt', whose own source sets
+      ;; `user-emacs-directory' from APPDATA after the shared reinit.
+      (cl-progv '(system-type nelisp--environment process-environment temporary-file-directory user-emacs-directory
                                       nelisp-native-windows-directory-handles nelisp-native-cache--addresses nelisp-native-cache--gccjit-handles)
-          '((("TEMP" . "C:/FreshTemp") ("APPDATA" . "C:/FreshApp")) ("stale=1") "stale" "stale"
-            (1234) (5678) (9012))
+          (list 'windows-nt
+                '(("TEMP" . "C:/FreshTemp") ("APPDATA" . "C:/FreshApp"))
+                '("stale=1") "stale" "stale" '(1234) '(5678) '(9012))
         ;; Doc 243: the environment reinit is a compiled prelude function; the
         ;; reinit source only calls it, so define it from the prelude here.
         (let ((prelude (expand-file-name "scripts/nelisp-stdlib-prelude.el" root-dir)))
           (with-temp-buffer
             (insert-file-contents prelude)
-            (goto-char (point-min))
-            (re-search-forward "^(defun nelisp--cold-boot-reinit-environment\\_>")
-            (goto-char (match-beginning 0))
-            (eval (read (current-buffer)) t)))
+            (dolist (name '(nelisp--default-temporary-file-directory
+                            nelisp--cold-boot-reinit-environment))
+              (goto-char (point-min))
+              (re-search-forward (format "^(defun %s\\_>" name))
+              (goto-char (match-beginning 0))
+              (eval (read (current-buffer)) t))))
         (unwind-protect
-            (eval (read (concat "(progn " source ")")))
+            ;; The function refreshes two prelude caches (d97bb3bc5).  The
+            ;; source wraps it in a best-effort handler, so a missing helper
+            ;; would only show up as stale values below.
+            (cl-letf (((symbol-function 'nelisp--fx-active-p) #'ignore)
+                      ((symbol-function 'nelisp--fx-trace-file) #'ignore)
+                      ;; On a Windows host `getenv' falls back to the OS
+                      ;; environment, where Emacs itself sets TMPDIR at
+                      ;; startup; read only the refreshed environment.
+                      ((symbol-function 'getenv)
+                       (lambda (name &optional _frame)
+                         (let ((prefix (concat name "=")))
+                           (cl-some (lambda (entry)
+                                      (and (string-prefix-p prefix entry)
+                                           (substring entry (length prefix))))
+                                    (symbol-value 'process-environment))))))
+              (nelisp--cold-boot-reinit-environment)
+              (eval (read (concat "(progn " source ")"))))
+          (fmakunbound 'nelisp--default-temporary-file-directory)
           (fmakunbound 'nelisp--cold-boot-reinit-environment))
         (should (member "TEMP=C:/FreshTemp" (symbol-value 'process-environment)))
         (should (equal (symbol-value 'temporary-file-directory) "C:/FreshTemp"))

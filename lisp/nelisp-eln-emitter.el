@@ -10,6 +10,14 @@
 
 ;;; Code:
 
+;; Owned by emacs-parity-core-vars.el.
+(defvar nelisp--eln-abi-target)
+;; Owned by emacs-parity-core-vars.el.
+(defvar nelisp--eln-abi-hash)
+;; Owned by emacs-parity-core-vars.el.
+(defvar nelisp--eln-abi-imports)
+(declare-function nelisp--initialize-eln-abi "emacs-parity-core-vars" ())
+
 ;; `--symbol-name' and `--top-level-code' now live in
 ;; `nelisp-eln-emitter-templates.el' (pure byte/string construction, no
 ;; dependency on either require below); required here so this file keeps

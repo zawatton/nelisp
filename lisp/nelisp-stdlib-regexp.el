@@ -1,3 +1,10 @@
+;;; nelisp-stdlib-regexp.el --- pure-elisp Emacs-regexp matcher  -*- lexical-binding: t; -*-
+
+;; Parser/backtracker state stays dynamically bound through declared specials.
+;; Lexical locals admit the same Lisp bodies to the general native compiler.
+;; Continuations are explicit and captures use :savestart/:saveend nodes.
+;; The nlre- names support host differential tests; standalone installs aliases.
+
 (declare-function nelisp--rx-exec "ext:nelisp-runtime")
 
 (declare-function nelisp--string-search-chars "ext:nelisp-runtime")
@@ -23,6 +30,67 @@
 (declare-function nelisp-buffer-tcache "ext:nelisp-runtime")
 
 (declare-function nelisp-buffer-tick "ext:nelisp-runtime")
+
+;; This file implements these obsolete names for the runtime, so its own
+;; uses are intentional.  Compile time only.
+(eval-when-compile
+  (when (boundp 'byte-compile-global-not-obsolete-vars)
+    (push 'inhibit-changing-match-data byte-compile-global-not-obsolete-vars)
+    (push 'string-as-unibyte byte-compile-not-obsolete-funcs)))
+
+;; `nelisp--tp-do-span' is a prelude macro.  No file requires the prelude,
+;; so take its definition from there when compiling this file alone.
+(eval-when-compile
+  (when (and (boundp 'byte-compile-current-file)
+             byte-compile-current-file
+             (not (fboundp 'nelisp--tp-do-span)))
+    (with-temp-buffer
+      (insert-file-contents
+       (expand-file-name "../scripts/nelisp-stdlib-prelude.el"
+                         (file-name-directory byte-compile-current-file)))
+      (search-forward "\n(defmacro nelisp--tp-do-span ")
+      (goto-char (match-beginning 0))
+      (eval (read (current-buffer)) t))))
+
+;; Owned by scripts/nelisp-stdlib-prelude.el.
+(defvar nelisp--synmemo-table)
+;; Owned by scripts/nelisp-stdlib-prelude.el.
+(defvar nelisp--syntax-exposed-buffers)
+;; Owned by nelisp-stdlib-misc.el.
+(defvar nelisp--tp-string-properties)
+;; Owned by nelisp-stdlib-casetab.el.
+(defvar nelisp-casetab--builtin-canon)
+;; Owned by nelisp-stdlib-casetab.el.
+(defvar nelisp-casetab--native-map)
+;; Owned by nelisp-stdlib-unicode.el.
+(defvar nelisp--unicode-canonical-ranges)
+;; Owned by nelisp-stdlib-unicode.el.
+(defvar nelisp--unicode-category-ranges)
+;; Owned by nelisp-stdlib-unicode.el.
+(defvar nelisp--unicode-simple-downcase-ranges)
+;; Owned by nelisp-stdlib-unicode.el.
+(defvar nelisp--unicode-simple-upcase-ranges)
+;; Owned by nelisp-stdlib-unicode.el.
+(defvar nelisp--unicode-syntax-ranges)
+;; Owned by emacs-word-boundary-data.el.
+(defvar emacs-word-boundary-data-codes)
+;; Defined further down in this file.
+(defvar nlre--builtin-equal-cache)
+(defvar nlre--ct-epoch-native)
+(defvar nlre--nat-caps)
+(defvar nlre--nat-layout)
+(defvar nlre--nat-narrow-lines)
+(defvar nlre--point-function)
+(defvar nlre--window-first)
+(defvar nlre--window-growth)
+(declare-function nelisp-unicode-canonical-range-bounds "nelisp-stdlib-unicode" (ranges))
+(declare-function nelisp--char-table-epoch "ext:nelisp-runtime" ())
+(declare-function nelisp--syntax-keys-owner "scripts/nelisp-stdlib-prelude.el" (buffer))
+(declare-function nelisp--syntax-keys-ranges "scripts/nelisp-stdlib-prelude.el" (&optional now))
+(declare-function nelisp--syntax-propertize-step "scripts/nelisp-stdlib-prelude.el" (pos))
+(declare-function nelisp-buffer-overlays "nelisp-buffer" (buffer))
+(declare-function nelisp--gb-substring "ext:nelisp-runtime" (b s e))
+(declare-function nelisp--looking-at-reference "ext:nelisp-runtime" (regexp &optional inhibit-modify))
 
 (defvar nelisp-casetab--epoch)
 
@@ -128,8 +196,8 @@ and matching.  Nil selects the portable downcase fallback.")
 
 (defvar nlre--translate-cache (make-hash-table :test 'eq :weakness 'key)
   "Case table identity -> [canon, lookup, ASCII page, ASCII-fold, public lookup,
-native table, unibyte-fold, standard].  ASCII-fold is non-nil when the canon maps
-0..127 as the built-in fold does, unibyte-fold when it translates a unibyte
+native table, unibyte-fold, standard].  ASCII-fold is non-nil when the canon
+maps 0..127 as the built-in fold does, unibyte-fold when it translates a unibyte
 target as the built-in fold does (`nlre--unibyte-fold-agrees-p'); both feed
 `nlre--search-translate-table'.  The native
 table slot is the canon itself when the runtime owns it:
@@ -5048,7 +5116,8 @@ its start, or nil (the buffer start) when the caller cannot name one."
                         safe)))))))))))
 
 (defun nlre--nat-syntax-ranges-absent-p (root ranges low high)
-  "Whether no interval of ROOT inside RANGES, clipped to LOW..HIGH, carries a syntax key.
+  "Whether no interval of ROOT inside RANGES, clipped to LOW..HIGH,
+carries a syntax key.
 RANGES are (START . END) zero-based offsets from `nelisp--syntax-keys-ranges',
 which contain every interval with a `syntax-table' or `category' key.  An
 interval counts when it has a `syntax-table' key (whatever its value) or a
@@ -5919,7 +5988,8 @@ edit or narrowing change drops it.  A region over 4096 characters is copied
 at once only when the search covers more than `nlre--window-first' characters
 (where the Lisp windows would cost far more than the copy) and the region is
 at most 64 times that distance, or when it covers more than 2048 characters,
-which could exhaust the Lisp matcher's recursion; otherwise only for a repeated search at the
+which could exhaust the Lisp matcher's recursion; otherwise only for a repeated
+search at the
 same tick and bounds, so an edit-search loop never copies a large region
 once per search.  DISTANCE is how far the search may travel."
   (let* ((start (or (aref b 7) 1))
@@ -7569,6 +7639,8 @@ twice as far from point when there is none, and search again."
           (r (nlre--syntax-looking-at regexp nil)))))
 
 (defun nlre--looking-at-lisp (regexp)
+  ;; The native entry declines anything but a string, so the check costs only this path.
+  (unless (stringp regexp) (signal 'wrong-type-argument (list 'stringp regexp)))
   (if (and syntax-propertize-function
            (< syntax-propertize--done (point-max))
            parse-sexp-lookup-properties
@@ -8584,6 +8656,8 @@ The former occupant of ROW moves to the second way."
 (unless (fboundp 'looking-at-p)
   (defun looking-at-p (regexp)
     "Return non-nil if text after point matches REGEXP, leaving match data alone."
+    (unless (stringp regexp)
+      (signal 'wrong-type-argument (list 'stringp regexp)))
     (looking-at regexp t)))
 
 (unless (fboundp 're-search-forward)

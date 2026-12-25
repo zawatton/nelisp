@@ -41,8 +41,13 @@
   (dolist (header '(4 16 16388 16400))
     (should (= (notify-filter--run header) 1))))
 (ert-deftest notify-filter/trapped-constant-and-redirected-symbols-keep-notification ()
-  (dolist (header '(2052 2064 1028 260 516 772 32772))
+  (dolist (header '(2052 2064 2564 2576 1028 260 772 32772))
     (should (= (notify-filter--run header) 0))))
+;; 6a0d5da5d: an untrapped LOCALIZED symbol (516/528) is not notified, as GNU
+;; notifies trapped variables only; the trapped forms stay in the list above.
+(ert-deftest notify-filter/untrapped-localized-symbol-declines-notification ()
+  (dolist (header '(516 528))
+    (should (= (notify-filter--run header) 1))))
 (ert-deftest notify-filter/private-cell-resolves-unwatched-public-local ()
   (dolist (logical '(4 16 516 528))
     (should (= (notify-filter--run 16 300002 logical) 1))))

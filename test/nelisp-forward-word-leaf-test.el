@@ -26,7 +26,7 @@
                 ((symbol-function 'ptr-write-u64) (lambda (p i v) (puthash (+ p i) v nfw--mem)))
                 ((symbol-function 'shl) (lambda (x n) (ash x n)))
                 ((symbol-function 'sar) (lambda (x n) (ash x (- n))))
-                ((symbol-function 'wf_dirty) (lambda () (cl-incf nfw--dirty)))
+                ((symbol-function 'wf_dirty_escape) (lambda () (cl-incf nfw--dirty))) ; renamed by 475bf5cb3
                 ((symbol-function 'nl_gb_at) (lambda (_r _d i) (aref nfw--text i)))
                 ((symbol-function 'nl_lct_owner_contents) (lambda (_t _e) 0))
                 ((symbol-function 'nl_lct_owner_ref) (lambda (_t _c _e) (if nfw--ft-nil 3 0)))

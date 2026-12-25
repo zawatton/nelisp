@@ -27,13 +27,21 @@
 (defun nelisp-build-trace-test--load-closure (roots)
   "Evaluate the top-level definitions of the build script reachable from ROOTS."
   (let ((table (make-hash-table :test #'eq)) (order nil) (seen (make-hash-table :test #'eq))
-        (todo (copy-sequence roots)) (wanted nil))
+        (todo (append (list 'nelisp-standalone--bcverify-p 'nelisp-standalone--census-p)
+                      (copy-sequence roots)))
+        (arity-extensions nil) (wanted nil))
     (with-temp-buffer
       (insert-file-contents nelisp-build-trace-test--source)
       (goto-char (point-min))
       (condition-case nil
           (while t
             (let ((form (read (current-buffer))))
+              ;; Top-level forms that add rows to the builtin arity table.
+              (when (and (eq (car-safe form) 'when)
+                         (eq (car-safe (nth 2 form)) 'let)
+                         (eq (nth 2 (cadr (car (cadr (nth 2 form)))))
+                             'nelisp-standalone--builtin-arity-ranges))
+                (push form arity-extensions))
               (when (and (consp form)
                          (memq (car form) '(defun defmacro defvar defconst))
                          (symbolp (cadr form)))
@@ -63,7 +71,10 @@
           ;; not load; it is only needed if a test then touches it directly.
           (if (or (memq name roots) (memq (car form) '(defun defmacro)))
               (eval form t)
-            (condition-case nil (eval form t) (error nil))))))))
+            (condition-case nil (eval form t) (error nil))))))
+    (when (memq 'nelisp-standalone--builtin-arity-ranges wanted)
+      (dolist (form (nreverse arity-extensions))
+        (eval form t)))))
 
 ;; The bytecode dialect constant reads a fixture under the repository root and
 ;; needs `bytecomp' loaded when the build script defines it.
@@ -382,6 +393,9 @@
          (progn
            (with-temp-file dependency (insert "original compiler"))
            (setenv "NELISP_READER_DYNAMIC" nil)
+           ;; CI's jobs ask for a parallel build; its children would run the
+           ;; real compiler, which these stubs replace.
+           (setenv "NELISP_STANDALONE_JOBS" nil)
            (cl-letf (((symbol-function 'nelisp-standalone--validate-reader-registrations) #'ignore)
                      ((symbol-function 'nelisp-standalone--output-path) (lambda (&rest _) output))
                      ((symbol-function 'nelisp-standalone-arena-rewrite-target) (lambda () 'linux-x86_64))

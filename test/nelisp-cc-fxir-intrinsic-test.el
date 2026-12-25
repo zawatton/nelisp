@@ -5,20 +5,15 @@
 (defvar nelisp-cc-fxir-native-windows)
 (let ((nelisp-cc-fxir-native-windows t)) (require 'nelisp-cc-fxir-native))
 
+(require 'nelisp-standalone-build)
+
 (defun nfp--source-defun (name)
-  "Read NAME from the bounded quoted runtime definition."
-  (with-temp-buffer
-    (insert-file-contents "scripts/nelisp-standalone-build.el")
-    (goto-char (point-min))
-    (search-forward "(defconst nelisp-standalone--applyfn-m5-helpers")
-    (goto-char (match-beginning 0))
-    (let* ((definition (read (current-buffer)))
-           (forms (cadr (nth 2 definition)))
-           (helper (cl-find-if (lambda (form)
-                                 (and (eq (car-safe form) 'defun)
-                                      (eq (cadr form) name))) forms)))
-      (unless helper (error "Missing intrinsic provider"))
-      helper)))
+  "Find the runtime definition NAME in the m5 helper list.
+The constant is an `append' of quoted lists, so its value is searched."
+  (or (cl-find-if (lambda (form)
+                    (and (eq (car-safe form) 'defun) (eq (cadr form) name)))
+                  nelisp-standalone--applyfn-m5-helpers)
+      (error "Missing intrinsic provider")))
 (defun nfp--source-helper () (nfp--source-defun 'm5_fx_intrinsic_slow))
 (defun nfp--count-call (form symbol)
   (if (consp form)

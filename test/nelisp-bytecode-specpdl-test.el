@@ -63,6 +63,8 @@
              ((symbol-function 'data-addr)
               (cons 'macro (lambda (n) (if (eq n 'nl_thread_registry) 50000 50100))))
              ((symbol-function 'wf_dirty) (lambda () (cl-incf spd--dirty) 1))
+             ;; 475bf5cb3 split the FX-input-preserving stamp out of `wf_dirty'.
+             ((symbol-function 'wf_dirty_escape) (lambda () (cl-incf spd--dirty) 1))
              ;; A spill rebases N4 cut captures; this model has no N4 state.
              ((symbol-function 'nl_n4_cut_rebase) (lambda (&rest _) 0))
              ((symbol-function 'nl_word_canon) #'identity)
@@ -124,8 +126,10 @@
                   (:valw 1000)                    ; legacy view
                   (:header 16)                    ; uninterned
                   (:header ,(+ 4 256))            ; alias redirect
-                  (:header ,(+ 4 1024))           ; trapped write
-                  (:opts (:flags 1048576))        ; watcher mode
+                  (:header ,(+ 4 1024))           ; constant
+                  ;; 4428253ec: watcher mode is per symbol (trapped_write 2),
+                  ;; no longer the global Env+112 2^20 flag.
+                  (:header ,(+ 4 2048))           ; watched
                   (:opts (:indirect 1))           ; worker env
                   (:opts (:registry 1))           ; threads registered
                   (:opts (:pin 2))                ; root-pin capture
@@ -221,6 +225,9 @@
     (spd--with-model '(wf_bytecode_w_aux_spill wf_bytecode_w_lean_store wf_bytecode_w_pop_lean wf_bytecode_w_lean_bind
                       m5_fx_pop_event wf_bytecode_unwind_step)
       (cl-letf (((symbol-function 'wf_bytecode_handlers_cross_unwind) (lambda (&rest _) 0))
+                ;; Same word tags as the production predicate, as a 1/0 value.
+                ((symbol-function 'wf_bytecode_cleanup_kind_p)
+                 (lambda (w) (if (memq w '(5 17 21 25)) 1 0)))
                 ((symbol-function 'wf_bytecode_w_lean_event_p)
                  (lambda (ev) (if (integerp (car (gethash ev spd--cells))) 1 0)))
                 ((symbol-function 'wf_bytecode_w_lean_unbind)

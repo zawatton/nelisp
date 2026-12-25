@@ -2,6 +2,8 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 (require 'nelisp-bytecode-compiler-input)
 (require 'nelisp-native-raw-file)
+(declare-function nelisp-vendor-source-forms "nelisp-vendor-source" (relative-file symbols &optional file))
+
 (defvar nelisp-stdlib-derived-parent--owners
   (mapcar (lambda (name) (cons name (symbol-function name)))
           '(nelisp-bytecode-compiler-input-dialect nelisp-native-raw-file-read

@@ -77,12 +77,12 @@
 (defun nelisp-mcu-reg-bit-clear (reg bit) (let ((r (nelisp-mcu-reg-bit-set reg bit))) (setcar r :clear) r))
 (defun nelisp-mcu-reg-bit-p (reg bit) (let* ((d (nelisp-mcu-avr--reg-desc reg)) (b (nelisp-mcu-avr--reg-bit (car d) bit))) (list :bit-p (car d) b)))
 (defun nelisp-mcu-avr-io-emit-read (a reg dest)
-  (let* ((d (nelisp-mcu-avr--reg-desc reg)) (io (nth 2 d)) (addr (nth 1 d)))
+  (let* ((d (nelisp-mcu-avr--reg-desc reg)) (addr (nth 1 d)))
     (if (and (<= #x20 addr) (<= addr #x5f))
         (nelisp-mcu-avr-in a dest (- addr #x20))
       (nelisp-mcu-avr-lds a dest addr))))
 (defun nelisp-mcu-avr-io-emit-write (a reg src)
-  (let* ((d (nelisp-mcu-avr--reg-desc reg)) (io (nth 2 d)) (addr (nth 1 d)) (mask (logand (nth 4 d) (lognot (nth 5 d)) #xff)))
+  (let* ((d (nelisp-mcu-avr--reg-desc reg)) (addr (nth 1 d)) (mask (logand (nth 4 d) (lognot (nth 5 d)) #xff)))
     ;; Preserve ordinary writable bits; force W1C bits to zero in RMW.
     (ignore mask)
     (if (and (<= #x20 addr) (<= addr #x5f))
@@ -91,7 +91,7 @@
 (defun nelisp-mcu-avr-io-emit-bit (a op reg bit)
   (let* ((d (nelisp-mcu-avr--reg-desc reg))
          (b (nelisp-mcu-avr--reg-bit (car d) bit))
-         (io (nth 2 d)) (addr (nth 1 d)) (bitmask (ash 1 b)))
+         (io (nth 2 d)) (bitmask (ash 1 b)))
     (pcase op
       (:bit-p
        (nelisp-mcu-avr-io-emit-read a reg 24)

@@ -411,6 +411,12 @@ load evaluates them.")
       (syntax-ppss-flush-cache (point-min))
       (font-lock-ensure))))
 
+(let ((row (getenv "SELFGATE_ROW")))
+  (when (and row (>= (length row) 4)
+             (member (substring row 0 4) '("jp1-" "jb1-" "js1-" "ji1-")))
+    (load (expand-file-name "ir-json1-rows.el" (file-name-directory load-file-name))
+          nil t t)))
+
 (defun selfgate-jp (n)
   "Parse a JSON array of 2,000 small objects."
   (let ((text (concat "[" (mapconcat #'identity
@@ -1280,6 +1286,41 @@ took 15,012M instructions, after it 1,798M, and twice the text took four times a
   (load (expand-file-name "../../../bench/census/fmt1.el"
                           (file-name-directory load-file-name))
         nil t t))
+
+(when (string-prefix-p "fmt2-" (or (getenv "SELFGATE_ROW") ""))
+  (defun selfgate-fmt2-three-loop (n)
+    (let ((i 0))
+      (while (< i n)
+        (setq selfgate-sink (format "%d-%s-%05d" i "abc" i)
+              i (1+ i)))))
+
+  (defun selfgate-fmt2-plain-loop (n)
+    (let ((i 0))
+      (while (< i n)
+        (setq selfgate-sink (format "%s-%d" "abc" i)
+              i (1+ i)))))
+
+  (defun selfgate-fmt2-run (n loop expected)
+    (funcall loop n)
+    (when (> n 0)
+      (unless (equal selfgate-sink expected)
+        (error "Unexpected format result %S" selfgate-sink)))
+    (princ "IR-ROW-COMPLETE\n"))
+
+  (defun selfgate-fmt2-three (n)
+    (let ((digits (number-to-string (1- n))))
+      (selfgate-fmt2-run n #'selfgate-fmt2-three-loop
+                         (concat digits "-abc-"
+                                 (make-string (max 0 (- 5 (length digits))) ?0)
+                                 digits))))
+
+  (defun selfgate-fmt2-plain (n)
+    (selfgate-fmt2-run n #'selfgate-fmt2-plain-loop (concat "abc-" (number-to-string (1- n)))))
+
+  (defun selfgate-fmt2-byte (n)
+    (let ((loop (byte-compile (symbol-function 'selfgate-fmt2-plain-loop))))
+      (unless (byte-code-function-p loop) (error "Expected a byte-code caller"))
+      (selfgate-fmt2-run n loop (concat "abc-" (number-to-string (1- n)))))))
 
 (defun selfgate-run ()
   "Run the row named by SELFGATE_ROW for SELFGATE_N iterations."

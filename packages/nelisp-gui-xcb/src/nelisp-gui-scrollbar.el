@@ -11,6 +11,12 @@
 (require 'cl-lib)
 
 (defvar emacs-window--any-decoration)
+(declare-function ptr-read-u32 "ext:nelisp" (address &optional offset))
+(declare-function ptr-write-u64 "ext:nelisp" (address offset value))
+
+;; Unknown to an Emacs built without a window system.
+(defvar scroll-bar-mode)
+
 (defvar nelisp-gui-scrollbar--width 0)
 (defvar nelisp-gui-scrollbar--scale 1)
 (defvar nelisp-gui-scrollbar--widgets (make-hash-table :test 'eql))

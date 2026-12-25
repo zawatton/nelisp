@@ -12,9 +12,12 @@
 (defun fxlet-adopt--opcode ()
   (eval `(lambda (state)
            (let ((env 0) (aux (aref state 0)) (nb (aref state 1))
-                 (sp 1) (status 0) (pc 0) (base 0) (stk 5000) (a 0) (r 0))
+                 (sp 1) (status 0) (pc 0) (base 100) (stk 5000) (a 0) (r 0)
+                 (op 20) (mem 0))
              (cl-macrolet ((seq (&rest forms) (cons 'progn forms)))
-               ,(fxlet-adopt--arm '(= op 20)))
+               ,(fxlet-test--host-arm
+                 (fxlet-adopt--arm
+                  '(if (= op 20) 1 (if (= op 32) 1 (= op 36))))))
              (vector aux nb sp status pc))) t))
 
 (defmacro fxlet-adopt--fixture (&rest body)
@@ -22,7 +25,7 @@
          (allocations 0) (attempts 0) (events 0) (binds 0)
          (reserve-fails nil) (bind-fails nil) (restricted nil) (callback nil)
          (adoption-depth nil) (opcode (fxlet-adopt--opcode)))
-     (puthash 8 2006 memory)
+     (puthash 108 2006 memory)
      (puthash 2000 260 memory)
      (puthash 5000 99 memory)
      (cl-letf (((symbol-function 'heap-read-u64) (lambda (p off) (gethash (+ p off) memory 3)))
@@ -132,9 +135,12 @@
    ;; Execute actual generated opcode21, handler-landing restoration and final
    ;; unwind expressions. Each reaches the same AUX=0 owner without a read.
    (let ((normal (eval `(lambda ()
-                         (let ((env 0) (aux 0) (nb 3) (n 0) (base 0) (pc 0))
+                         (let ((env 0) (aux 0) (nb 3) (n 0) (base 100) (pc 0)
+                               (op 21) (mem 0))
                            (cl-macrolet ((seq (&rest f) (cons 'progn f)))
-                             ,(fxlet-adopt--arm '(= op 21)))
+                             ;; UNBIND shares its arm with op 35.
+                             ,(fxlet-test--host-arm
+                               (fxlet-adopt--arm '(if (= op 21) 1 (= op 35)))))
                            nb)) t))
          (handler (eval `(lambda ()
                           (let ((env 0) (aux 0) (nb 3) (snb 1))
@@ -145,7 +151,7 @@
                         (let ((env 0) (aux 0) (nb 3))
                           ,(fxlet-adopt--arm '(> nb 0)))) t)))
      (setq depth 13)
-     (puthash 8 5 memory)
+     (puthash 108 5 memory)
      (should (= (funcall normal) 2))
      (should (= depth 12))
      (setq depth 13)

@@ -146,12 +146,6 @@ else
   printf '  warn: %s is missing; run scripts/sync-nelisp-snap.sh\n' "$NELISP_SNAP_RESOLVED/nelisp"
 fi
 
-if [ -f "$EMACS_ROOT_RESOLVED/src/nemacs-gui-file-bridge-runtime.el" ]; then
-  printf '  ok: %s\n' "$EMACS_ROOT_RESOLVED/src/nemacs-gui-file-bridge-runtime.el"
-else
-  printf '  warn: GUI bridge runtime is missing in nelisp-emacs\n'
-fi
-
 if [ -d "$EMACS_ROOT_RESOLVED/vendor/nelisp/.git" ]; then
   printf '  note: nelisp-emacs/vendor/nelisp exists as a dependency checkout, not as the active GUI workspace\n'
 else
@@ -179,24 +173,10 @@ if [ -d "$TRANSPORT_DIR" ]; then
 else
   parent=$(dirname -- "$TRANSPORT_DIR")
   if [ -d "$parent" ] && [ -w "$parent" ]; then
-    printf '  ok: %s can be created by bin/nemacs\n' "$TRANSPORT_DIR"
+    printf '  ok: %s can be created\n' "$TRANSPORT_DIR"
   else
     printf '  fail: %s cannot be created; parent is missing or not writable\n' "$TRANSPORT_DIR"
     ok=0
-  fi
-fi
-if [ "$TRANSPORT_DIR" != "/tmp" ]; then
-  compiled_transport_dir=$(cat "$NATIVE_TRANSPORT_FILE" 2>/dev/null || true)
-  if [ "$compiled_transport_dir" = "$TRANSPORT_DIR" ]; then
-    printf '  ok: compiled GUI transport marker matches %s\n' "$TRANSPORT_DIR"
-  else
-    printf '  note: next bin/nemacs launch will rebuild GUI for %s\n' "$TRANSPORT_DIR"
-  fi
-  compiled_config_path=$(cat "$NATIVE_CONFIG_FILE" 2>/dev/null || true)
-  if [ "$compiled_config_path" = "$CONFIG_PATH" ]; then
-    printf '  ok: compiled GUI config marker matches %s\n' "$CONFIG_PATH"
-  else
-    printf '  note: next bin/nemacs launch will compile GUI config path %s\n' "$CONFIG_PATH"
   fi
 fi
 if [ -n "${DISPLAY:-}" ]; then
@@ -211,7 +191,7 @@ printf '\nuser config checks\n'
 if [ -d "$HOME/.nemacs.d" ]; then
   printf '  ok: %s\n' "$HOME/.nemacs.d"
 else
-  printf '  warn: %s is missing; bin/nemacs expects early-init.el/init.el defaults there\n' "$HOME/.nemacs.d"
+  printf '  warn: %s is missing; early-init.el/init.el defaults are expected there\n' "$HOME/.nemacs.d"
 fi
 for cfg in early-init.el init.el; do
   if [ -f "$HOME/.nemacs.d/$cfg" ]; then

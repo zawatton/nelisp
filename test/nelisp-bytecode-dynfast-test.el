@@ -31,9 +31,11 @@ Return plist :rc :unwinds (remaining event names) :writes :dirty :lean-calls."
                     (setf (nth i cells) id) (setq tail id)))
       (setq head tail))
     (puthash (+ dfa--aux 8) head words)
-    (puthash dfa--aux (if handlers 30006 3) words)
+    ;; 81e01bf26: the head handler word is a fixnum-coded record address; the
+    ;; record keeps the saved unwinds cell at +40.
+    (puthash dfa--aux (if handlers (1+ (* 4 30000)) 3) words)
     (when handlers
-      (puthash 30032 (nth handlers cells) words))
+      (puthash (+ 30000 40) (nth handlers cells) words))
     (let ((entry-ok (lambda (name) (not (memq name missing)))))
       (cl-letf (((symbol-function 'heap-read-u64)
                  (lambda (p o) (let ((v (gethash (+ p o) words 'absent)))
@@ -58,7 +60,11 @@ Return plist :rc :unwinds (remaining event names) :writes :dirty :lean-calls."
                 ((symbol-function 'wf_bytecode_w_lean_store)
                  (eval (cons 'lambda (cddr (sst--host-form
                                             (sst--function 'wf_bytecode_w_lean_store)))) t))
-                ((symbol-function 'wf_dirty) (lambda () (cl-incf dirty) 1))
+                ;; 475bf5cb3 renamed `wf_dirty'; c27b3082f added the FX
+                ;; binding-write note before a plain cell store.
+                ((symbol-function 'wf_dirty_escape) (lambda () (cl-incf dirty) 1))
+                ((symbol-function 'nl_fx_note_binding_write) #'ignore)
+                ((symbol-function 'nl_word_canon) #'identity)
                 ((symbol-function 'wf_bytecode_w_lean_unbind)
                  (lambda (_e ev) (cl-incf lean)
                    (let ((c (gethash ev dfa--cells)))
@@ -140,6 +146,9 @@ cell, default fixnum-coded 8), :bind-rc, :unbind-rc, :nconst, :env."
     (cl-loop for w in stack for i from 0 do (puthash (+ mem (* i 8)) w words))
     (puthash cell 1 words) (puthash (+ cell 8) (1+ (* 4 mem)) words)
     (puthash (+ foot 40) (or (plist-get opts :aux) (1+ (* 4 777))) words)
+    ;; 81e01bf26: the unbind arm reads the in-place record count of the AUX
+    ;; block (fixnum-coded, +96) before delegating.  No records here.
+    (puthash (+ 777 96) 0 words)
     ;; 8cd4fa972: a frame without an aux block (foot +40 = 3) builds one in the
     ;; loop when the frame state word (env +176) is non-zero.  0 here keeps the
     ;; "no AUX yet" case on the declining path these tests assert.
@@ -215,7 +224,9 @@ cell, default fixnum-coded 8), :bind-rc, :unbind-rc, :nconst, :env."
   ;; and varset 16..23 start one (w1var: they run in the loop); the other
   ;; neighbours stay outside.
   (dolist (raw '(40 41 42 43 44 45 46 47)) (should (fcl--admitted raw)))
-  (dolist (raw '(24 25 31 38 39 48 135 179)) (should-not (fcl--admitted raw)))
+  ;; 81e01bf26 runs handler push/pop (48..50) inside the batch.
+  (dolist (raw '(24 25 31 38 39 135 179)) (should-not (fcl--admitted raw)))
+  (dolist (raw '(48 49 50)) (should (fcl--admitted raw)))
   (dolist (raw '(14 15 16 17 22 23)) (should (fcl--admitted raw)))
   (dolist (raw '(0 13 32 37 56 61 63 64 65 71 83 94 129 134 136 137 158 162 165 166 178 182 183 192))
     (should (fcl--admitted raw)))
@@ -223,7 +234,9 @@ cell, default fixnum-coded 8), :bind-rc, :unbind-rc, :nconst, :env."
   (should (sst--find (sst--function 'wf_bytecode_w_fast_run)
                      (lambda (x) (equal x '(< raw 93)))))
   (should (sst--find (sst--function 'wf_bytecode_w_fast_run)
-                     (lambda (x) (equal x '(wf_bytecode_w_fast_unbind env (sar ref 2) b)))))
+                     (lambda (x) (equal x '(wf_bytecode_w_fast_unbind env ctx b)))))
+  (should (sst--find (sst--function 'wf_bytecode_w_fast_run)
+                     (lambda (x) (equal x '(ctx (sar ref 2))))))
   (should (sst--find (sst--function 'wf_bytecode_w_fast_run)
                      (lambda (x) (equal (car-safe x) 'wf_bytecode_w_lean_bind))))
   (should (sst--function 'wf_bytecode_w_fast_unbind_list))

@@ -59,6 +59,19 @@
 (declare-function emacs-keymap-set-keymap-parent "emacs-keymap")
 (declare-function emacs-keymap-use-global-map "emacs-keymap")
 (declare-function emacs-edit-self-insert-direct "emacs-edit-builtins")
+(declare-function char-valid-p "ext:nelisp" (character))
+(declare-function emacs-fileio-run-save-buffer-command
+                  "emacs-fileio-builtins" (&rest plist))
+;; FIXME: `emacs-frame-frame-parameters' has no setf expander, so the teardown
+;; `setf' below signals inside `ignore-errors' and does nothing.
+(declare-function \(setf\ emacs-frame-frame-parameters\) "emacs-frame"
+                  (value &optional frame))
+;; Unknown to an Emacs built without a window system.
+(defvar scroll-bar-mode)
+(defvar previous-scroll-bar-mode)
+(defvar nemacs-main--repaint-hint)
+(defvar nemacs-main--single-key-cache)
+(defvar nemacs-main--single-key-cache-map)
 (defvar nemacs-main--global-keymap)
 (defvar nemacs-main--quit-flag)
 (defvar last-input-event)
@@ -146,7 +159,7 @@
 
 (defun nelisp-gui-win32--kernel-export (module name)
   "Resolve ASCII NAME from MODULE, returning its address or signaling."
-  (let* ((bytes (string-as-unibyte name))
+  (let* ((bytes (encode-coding-string name 'us-ascii))
          (scratch (nelisp-native-windows-buffer (1+ (length bytes))))
          (index 0))
     (unwind-protect
@@ -335,7 +348,7 @@
                    (emacs-select-display-selections-p)))))
 (defun nelisp-gui-win32--resolve-export (scratch name)
   "Resolve NAME from the currently loaded bridge using SCRATCH storage."
-  (let ((bytes (string-as-unibyte name)) (index 0))
+  (let ((bytes (encode-coding-string name 'us-ascii)) (index 0))
     (while (< index (length bytes))
       (ptr-write-u8 scratch index (aref bytes index))
       (setq index (1+ index)))
@@ -380,7 +393,7 @@
 (defun nelisp-gui-win32--scrollbar-records (frame windows geometry
                                                  &optional mode-line-row)
   "Return native scrollbar records for FRAME, WINDOWS and measured GEOMETRY."
-  (let* ((cell (nth 2 geometry)) (line (nth 3 geometry))
+  (let* ((line (nth 3 geometry))
          (client-width (nth 0 geometry)) (client-height (nth 1 geometry))
          (width (max 1 (nelisp-gui-win32--signed-i32
                         (ptr-call nelisp-gui-win32--scrollbar-width 0 0 0 0 0 0))))
@@ -390,7 +403,7 @@
       (when (and (emacs-window-p window) (emacs-window-leaf-p window)
                  (not (emacs-window-window-parameter window 'minibuffer)))
         (let* ((edges (emacs-window-window-edges window))
-               (left (nth 0 edges)) (top (nth 1 edges))
+               (top (nth 1 edges))
                (bottom-row (nth 3 edges))
                ;; Window edges are (left top right bottom), with right
                ;; already absolute in the shared frame grid.
@@ -681,14 +694,14 @@
   (let ((n (logand value #xffffffff)))
     (dotimes (index 4)
       (ptr-write-u8 address (+ offset index)
-                    (logand (lsh n (* -8 index)) 255)))))
+                    (logand (ash n (* -8 index)) 255)))))
 
 (defun nelisp-gui-win32--read-u32le (address offset)
   "Read one little-endian unsigned word from native ADDRESS at OFFSET."
   (logior (ptr-read-u8 address offset)
-          (lsh (ptr-read-u8 address (+ offset 1)) 8)
-          (lsh (ptr-read-u8 address (+ offset 2)) 16)
-          (lsh (ptr-read-u8 address (+ offset 3)) 24)))
+          (ash (ptr-read-u8 address (+ offset 1)) 8)
+          (ash (ptr-read-u8 address (+ offset 2)) 16)
+          (ash (ptr-read-u8 address (+ offset 3)) 24)))
 
 (defun nelisp-gui-win32--wire-self-test ()
   "Check native byte writes on the current runtime."
@@ -728,8 +741,8 @@
     (cond
      ((and (consp foreground) (eq (car foreground) 'rgb)
            (= (length foreground) 4))
-      (logior (lsh (max 0 (min 255 (nth 1 foreground))) 16)
-              (lsh (max 0 (min 255 (nth 2 foreground))) 8)
+      (logior (ash (max 0 (min 255 (nth 1 foreground))) 16)
+              (ash (max 0 (min 255 (nth 2 foreground))) 8)
               (max 0 (min 255 (nth 3 foreground)))))
      ((and (consp foreground) (eq (car foreground) 'palette)
            (integerp (cadr foreground))
@@ -748,11 +761,11 @@
                                                         128 0 0 0 255 255 255 255)))
                          ((< index 232) (nth (% index 6) cube))
                          (t red))))
-        (logior (lsh red 16) (lsh green 8) blue)))
+        (logior (ash red 16) (ash green 8) blue)))
      ((or (symbolp foreground) (stringp foreground))
       (if (and (consp values) (= (length values) 3))
-          (logior (lsh (ash (nth 0 values) -8) 16)
-                  (lsh (ash (nth 1 values) -8) 8)
+          (logior (ash (ash (nth 0 values) -8) 16)
+                  (ash (ash (nth 1 values) -8) 8)
                   (ash (nth 2 values) -8))
         (or (cdr (assq foreground
                      '((black . #x000000) (red . #x800000)
@@ -783,7 +796,7 @@ shared exact top-chrome transform."
       (+ 12 (* row (emacs-frame-frame-char-height frame)))
     (emacs-frame-pixels-body-y row frame)))
 
-(defun nelisp-gui-win32--native-detached-row-y (row base-row frame &optional fallback-line-height)
+(defun nelisp-gui-win32--native-detached-row-y (row _base-row frame &optional fallback-line-height)
   "Map detached ROW upward from FRAME's native client bottom.
 BASE-ROW is accepted for compatibility.  The residual pixels after the
 logical frame rows are split evenly across the two native edges."

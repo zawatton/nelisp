@@ -6,6 +6,29 @@
 
 (put 'case-table 'char-table-extra-slots 3)
 
+;; Owned by emacs-char-table.el.
+(defvar emacs-char-table--i-default)
+;; Owned by emacs-char-table.el.
+(defvar emacs-char-table--i-ascii)
+;; Owned by emacs-char-table.el.
+(defvar emacs-char-table--i-ranges)
+(declare-function emacs-char-table-make "emacs-char-table" (subtype &optional init))
+(declare-function emacs-char-table-p "emacs-char-table" (object))
+(declare-function emacs-char-table-ref "emacs-char-table" (ct char))
+(declare-function emacs-char-table-set "emacs-char-table" (ct char value))
+(declare-function emacs-char-table-set-range "emacs-char-table" (ct range value))
+(declare-function emacs-char-table-range "emacs-char-table" (ct range))
+(declare-function emacs-char-table-parent "emacs-char-table" (ct))
+(declare-function emacs-char-table-subtype "emacs-char-table" (ct))
+(declare-function emacs-char-table-extra-slot "emacs-char-table" (ct n))
+(declare-function emacs-char-table-set-extra-slot "emacs-char-table" (ct n value))
+(declare-function emacs-char-table-map "emacs-char-table" (function ct))
+(declare-function emacs-char-table-copy "emacs-char-table" (ct &optional valfn))
+(declare-function emacs-char-table--raw-ref "emacs-char-table" (array index))
+(declare-function emacs-char-table--raw-set "emacs-char-table" (array index value))
+(declare-function nelisp-buffer-list "nelisp-buffer" ())
+(declare-function nelisp-casetab--hash-put-leaf "nelisp-stdlib-casetab" (table key value))
+
 ;; GNU calls its C primitives directly.  Keep those operations when the
 ;; optional foundation adapter later replaces the public Lisp function cells.
 (defvar nelisp-casetab--native-p (symbol-function 'char-table-p))
@@ -1049,7 +1072,7 @@ out-of-range keys admitted by direct substrate mutation."
         (while (< shift 24)
           (setq cursor pairs)
           (while cursor
-            (setq index (logand (lsh (car (car cursor)) (- shift)) 255))
+            (setq index (logand (ash (car (car cursor)) (- shift)) 255))
             (setq next (cdr cursor))
             (setcdr cursor (aref buckets index))
             (aset buckets index cursor)

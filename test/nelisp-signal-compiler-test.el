@@ -67,6 +67,8 @@
 (ert-deftest nelisp-signal/failed-install-restores-stack-before-free ()
   (require 'nelisp-write-tracker)
   (let ((nelisp-write-tracker--current nil)
+        ;; Every raw call is a stub, so any host can play the Linux target.
+        (system-type 'gnu/linux) (system-configuration "x86_64-linux")
         (next #x200000) (calls nil) (stack-calls 0))
     (cl-letf (((symbol-function 'directory-files) (lambda (&rest _) '("1")))
               ((symbol-function 'nelisp-write-tracker--map)

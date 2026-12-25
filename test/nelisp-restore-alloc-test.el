@@ -118,8 +118,15 @@
     ;; (if (nelisp-standalone--census-p) 512 0), zero unless NELISP_REPR_CENSUS=1.
     ;; The function epoch word (8) and the 464-byte (16-row) `nl_aot_state' block follow
     ;; the census table, ahead of the 16 and 8 of the cold chunk domain.
-    (should (equal (cl-subseq (memq 2072 (nelisp-restore-alloc-test--atoms size)) 0 10)
-                   '(2072 64 if nelisp-standalone--census-p 512 0 8 464 16 8)))))
+    ;; Later blocks sit between `nl_aot_state' and the cold chunk domain:
+    ;; match cache (0d99728c2), cons filter (00b5520b0), FX table and
+    ;; dependencies (601a06932), then ac126faaa, 36a30f08d and the profiler
+    ;; words (9a868a251).  All follow the 64 bytes, then the domain's 16 and 8.
+    (should (equal (cl-subseq (memq 2072 (nelisp-restore-alloc-test--atoms size)) 0 20)
+                   '(2072 64 if nelisp-standalone--census-p 512 0 8 464
+                     384 ash 1 nelisp-standalone--fx-cons-filter-bits 16
+                     nelisp-standalone--fx-dependency-bytes 8 32768 65536
+                     32 16 8)))))
 
 (provide 'nelisp-restore-alloc-test)
 ;;; nelisp-restore-alloc-test.el ends here

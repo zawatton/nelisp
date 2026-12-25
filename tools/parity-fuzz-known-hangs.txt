@@ -31,6 +31,7 @@ pgtk-set-mouse-absolute-pixel-position
 pgtk-use-im-context
 quoted-insert
 read-positioning-symbols
+restart-emacs
 save-buffers-kill-emacs
 save-buffers-kill-terminal
 suspend-emacs

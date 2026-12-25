@@ -708,7 +708,8 @@ COFF relocation addends are stored in the section bytes."
                                                    exception-rva exception-size)
   "Write the PE32+ 16-entry data-directory table.
 The optional EXPORT-* / RELOC-* arguments fill IMAGE_DIRECTORY_ENTRY_EXPORT
-and IMAGE_DIRECTORY_ENTRY_BASERELOC. EXCEPTION-* fill the AMD64 exception directory."
+and IMAGE_DIRECTORY_ENTRY_BASERELOC.
+EXCEPTION-* fill the AMD64 exception directory."
   (dotimes (i 16)
     (cond
      ;; IMAGE_DIRECTORY_ENTRY_EXPORT

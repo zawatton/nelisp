@@ -96,3 +96,28 @@ nelisp-gui-pango--window-decorations	New: GUI package function, loaded from its 
 nelisp-gui-pango--split-shares	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
 nelisp-gui-pango--realize-default-face-font	New: GUI package function, loaded from its byte-compiled file; the baked dump cannot pin it.
 emacs-window--graphic-decoration-excess	New: runs only for a graphic window with its own fringes or scroll bars; calls GUI package functions.
+nelisp--jc	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jf-plain-string-p	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jhash-pairs	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jk	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jp-hex4	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jp-key	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jp-string	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jp-string-esc	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jp-trailing-ws-p	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jp-value	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jq	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--jse	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--json-ascii-stop	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--json-emit-value	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--json-parse-fast	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--json-plain-document-p	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--json-serialize-fast	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--w302-json-check-cycle	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--w302-json-check-list	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--w302-json-container	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--json-escape	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+nelisp--json-key	Retired: the native JSON reader and writer (nelisp--json-reader, nelisp--json-writer) replace the private Lisp routes.
+emacs-keymap-event-basic-type	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
+emacs-subr-extras-event-basic-type	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.
+emacs-subr-extras--split-symbol-modifiers	No longer called in the image: event-basic-type is now GNU's own definition (native row) instead of an alias of this fallback, so no FX record is made for it.

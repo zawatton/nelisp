@@ -5273,7 +5273,9 @@ access modes."
                          (emacs-load--try-eln file resolved nosuffix))
                     (nelisp--load-resolved-file resolved noerror file)))))
            (noerror nil)
-           (t (signal 'file-error (list "Cannot open load file" file))))))))
+           (t (signal 'file-missing
+                      (list "Cannot open load file"
+                            "No such file or directory" file))))))))
 
 (defun load-file (file)
   "Execute exactly FILE after absolute-name expansion.

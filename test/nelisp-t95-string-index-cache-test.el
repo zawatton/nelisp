@@ -36,16 +36,25 @@
           'nl_str_sub_byte_off nelisp-standalone--applyfn-m5-helpers)))
     (should aref-off)
     (should sub-off)
+    ;; 6d736545c2: element reads at least 256 characters away from the cursor
+    ;; go to the stride checkpoints, which are element reads as well; the
+    ;; short walks keep the element (not endpoint) bound.
     (should (nelisp-t95-test--member
              '(if (= target c-char) (if (< c-byte nb) c-byte -1)
                 (if (> target c-char)
-                    (nl_str_aref_commit bufptr nb target
-                      (nl_u8_cidx_byte_bounded sx c-byte nb c-char target))
-                  (if (<= (- c-char target) target)
+                    (if (>= (- target c-char) 256)
+                        (nl_str_aref_checkpoint sx bufptr nb target)
                       (nl_str_aref_commit bufptr nb target
-                        (nl_u8_walk_back sx c-byte (- c-char target)))
-                    (nl_str_aref_commit bufptr nb target
-                      (nl_u8_cidx_byte_bounded sx 0 nb 0 target)))))
+                        (nl_u8_cidx_byte_bounded sx c-byte nb c-char target)))
+                  (if (<= (- c-char target) target)
+                      (if (>= (- c-char target) 256)
+                          (nl_str_aref_checkpoint sx bufptr nb target)
+                        (nl_str_aref_commit bufptr nb target
+                          (nl_u8_walk_back sx c-byte (- c-char target))))
+                    (if (>= target 256)
+                        (nl_str_aref_checkpoint sx bufptr nb target)
+                      (nl_str_aref_commit bufptr nb target
+                        (nl_u8_cidx_byte_bounded sx 0 nb 0 target))))))
              aref-off))
     (should (nelisp-t95-test--member
              '(if (= target c-char) c-byte

@@ -171,6 +171,7 @@
 (if (boundp 'default-file-name-coding-system) (internal--define-uninitialized-variable 'default-file-name-coding-system) (condition-case nil (defvar default-file-name-coding-system nil) (error nil)))
 (if (boundp 'default-frame-alist) (internal--define-uninitialized-variable 'default-frame-alist) (condition-case nil (defvar default-frame-alist nil) (error nil)))
 (if (boundp 'default-frame-scroll-bars) (internal--define-uninitialized-variable 'default-frame-scroll-bars) (condition-case nil (defvar default-frame-scroll-bars 'right) (error nil)))
+(if (boundp 'default-minibuffer-frame) (internal--define-uninitialized-variable 'default-minibuffer-frame) (condition-case nil (defvar default-minibuffer-frame nil) (error nil)))
 (if (boundp 'default-process-coding-system) (internal--define-uninitialized-variable 'default-process-coding-system) (condition-case nil (defvar default-process-coding-system nil) (error nil)))
 (if (boundp 'default-text-properties) (internal--define-uninitialized-variable 'default-text-properties) (condition-case nil (defvar default-text-properties nil) (error nil)))
 (if (boundp 'delayed-warnings-list) (internal--define-uninitialized-variable 'delayed-warnings-list) (condition-case nil (defvar delayed-warnings-list nil) (error nil)))
@@ -383,6 +384,7 @@
 (if (boundp 'last-event-frame) (internal--define-uninitialized-variable 'last-event-frame) (condition-case nil (defvar last-event-frame nil) (error nil)))
 (if (boundp 'last-input-event) (internal--define-uninitialized-variable 'last-input-event) (condition-case nil (defvar last-input-event nil) (error nil)))
 (if (boundp 'last-nonmenu-event) (internal--define-uninitialized-variable 'last-nonmenu-event) (condition-case nil (defvar last-nonmenu-event nil) (error nil)))
+(if (boundp 'last-repeatable-command) (internal--define-uninitialized-variable 'last-repeatable-command) (condition-case nil (defvar last-repeatable-command nil) (error nil)))
 (if (boundp 'left-fringe-width) (internal--define-uninitialized-variable 'left-fringe-width) (condition-case nil (defvar left-fringe-width nil) (error nil)))
 (make-variable-buffer-local 'left-fringe-width)
 (if (boundp 'left-margin) (internal--define-uninitialized-variable 'left-margin) (condition-case nil (defvar left-margin 0) (error nil)))
@@ -429,6 +431,7 @@
 (if (boundp 'mark-active) (internal--define-uninitialized-variable 'mark-active) (condition-case nil (defvar mark-active nil) (error nil)))
 (make-variable-buffer-local 'mark-active)
 (if (boundp 'mark-even-if-inactive) (internal--define-uninitialized-variable 'mark-even-if-inactive) (condition-case nil (defvar mark-even-if-inactive t) (error nil)))
+(if (boundp 'max-image-size) (internal--define-uninitialized-variable 'max-image-size) (condition-case nil (defvar max-image-size 10.0) (error nil)))
 (if (boundp 'max-lisp-eval-depth) (internal--define-uninitialized-variable 'max-lisp-eval-depth) (condition-case nil (defvar max-lisp-eval-depth 1600) (error nil)))
 (if (boundp 'max-mini-window-height) (internal--define-uninitialized-variable 'max-mini-window-height) (condition-case nil (defvar max-mini-window-height 0.25) (error nil)))
 (if (boundp 'max-redisplay-ticks) (internal--define-uninitialized-variable 'max-redisplay-ticks) (condition-case nil (defvar max-redisplay-ticks 0) (error nil)))
@@ -632,11 +635,14 @@
 (if (boundp 'symbols-consed) (internal--define-uninitialized-variable 'symbols-consed) (condition-case nil (defvar symbols-consed 0) (error nil)))
 (if (boundp 'symbols-with-pos-enabled) (internal--define-uninitialized-variable 'symbols-with-pos-enabled) (condition-case nil (defvar symbols-with-pos-enabled nil) (error nil)))
 (if (boundp 'syntax-propertize--done) (internal--define-uninitialized-variable 'syntax-propertize--done) (condition-case nil (defvar syntax-propertize--done -1) (error nil)))
+(if (boundp 'system-key-alist) (internal--define-uninitialized-variable 'system-key-alist) (condition-case nil (defvar system-key-alist nil) (error nil)))
 (if (boundp 'system-messages-locale) (internal--define-uninitialized-variable 'system-messages-locale) (condition-case nil (defvar system-messages-locale nil) (error nil)))
 (if (boundp 'system-time-locale) (internal--define-uninitialized-variable 'system-time-locale) (condition-case nil (defvar system-time-locale nil) (error nil)))
 (if (boundp 'system-uses-terminfo) (internal--define-uninitialized-variable 'system-uses-terminfo) (condition-case nil (defvar system-uses-terminfo t) (error nil)))
 (if (boundp 'tab-bar--dragging-in-progress) (internal--define-uninitialized-variable 'tab-bar--dragging-in-progress) (condition-case nil (defvar tab-bar--dragging-in-progress nil) (error nil)))
 (if (boundp 'tab-bar-border) (internal--define-uninitialized-variable 'tab-bar-border) (condition-case nil (defvar tab-bar-border 'internal-border-width) (error nil)))
+(if (boundp 'tab-bar-button-margin) (internal--define-uninitialized-variable 'tab-bar-button-margin) (condition-case nil (defvar tab-bar-button-margin 1) (error nil)))
+(if (boundp 'tab-bar-button-relief) (internal--define-uninitialized-variable 'tab-bar-button-relief) (condition-case nil (defvar tab-bar-button-relief 1) (error nil)))
 (if (boundp 'tab-bar-mode) (internal--define-uninitialized-variable 'tab-bar-mode) (condition-case nil (defvar tab-bar-mode nil) (error nil)))
 (if (boundp 'tab-bar-position) (internal--define-uninitialized-variable 'tab-bar-position) (condition-case nil (defvar tab-bar-position nil) (error nil)))
 (if (boundp 'tab-bar-separator-image-expression) (internal--define-uninitialized-variable 'tab-bar-separator-image-expression) (condition-case nil (defvar tab-bar-separator-image-expression nil) (error nil)))
@@ -660,6 +666,8 @@
 (if (boundp 'timer-idle-list) (internal--define-uninitialized-variable 'timer-idle-list) (condition-case nil (defvar timer-idle-list nil) (error nil)))
 (if (boundp 'timer-list) (internal--define-uninitialized-variable 'timer-list) (condition-case nil (defvar timer-list nil) (error nil)))
 (if (boundp 'tool-bar-border) (internal--define-uninitialized-variable 'tool-bar-border) (condition-case nil (defvar tool-bar-border 'internal-border-width) (error nil)))
+(if (boundp 'tool-bar-button-margin) (internal--define-uninitialized-variable 'tool-bar-button-margin) (condition-case nil (defvar tool-bar-button-margin 4) (error nil)))
+(if (boundp 'tool-bar-button-relief) (internal--define-uninitialized-variable 'tool-bar-button-relief) (condition-case nil (defvar tool-bar-button-relief 1) (error nil)))
 (if (boundp 'tool-bar-mode) (internal--define-uninitialized-variable 'tool-bar-mode) (condition-case nil (defvar tool-bar-mode t) (error nil)))
 (if (boundp 'tool-bar-separator-image-expression) (internal--define-uninitialized-variable 'tool-bar-separator-image-expression) (condition-case nil (defvar tool-bar-separator-image-expression nil) (error nil)))
 (if (boundp 'tool-bar-style) (internal--define-uninitialized-variable 'tool-bar-style) (condition-case nil (defvar tool-bar-style nil) (error nil)))
@@ -836,6 +844,7 @@
 (if (boundp 'x-popup-menu-function) (internal--define-uninitialized-variable 'x-popup-menu-function) (condition-case nil (defvar x-popup-menu-function nil) (error nil)))
 (if (boundp 'x-pre-popup-menu-hook) (internal--define-uninitialized-variable 'x-pre-popup-menu-hook) (condition-case nil (defvar x-pre-popup-menu-hook nil) (error nil)))
 (if (boundp 'x-quit-keysym) (internal--define-uninitialized-variable 'x-quit-keysym) (condition-case nil (defvar x-quit-keysym nil) (error nil)))
+(if (boundp 'x-resource-class) (internal--define-uninitialized-variable 'x-resource-class) (condition-case nil (defvar x-resource-class "Emacs") (error nil)))
 (if (boundp 'x-resource-name) (internal--define-uninitialized-variable 'x-resource-name) (condition-case nil (defvar x-resource-name nil) (error nil)))
 (if (boundp 'x-scroll-event-delta-factor) (internal--define-uninitialized-variable 'x-scroll-event-delta-factor) (condition-case nil (defvar x-scroll-event-delta-factor 1.0) (error nil)))
 (if (boundp 'x-select-enable-clipboard-manager) (internal--define-uninitialized-variable 'x-select-enable-clipboard-manager) (condition-case nil (defvar x-select-enable-clipboard-manager t) (error nil)))
@@ -896,7 +905,6 @@
 ;;   dbus-message-type-signal: initial value computed in C: make_fixnum (DBUS_MESSAGE_TYPE_SIGNAL)
 ;;   dbus-registered-objects-table: initial value computed in C: CALLN (Fmake_hash_table, QCtest, Qequal)
 ;;   dbus-runtime-version: initial value computed in C: make_formatted_string ("%d.%d.%d", major, minor, micro)
-;;   default-minibuffer-frame: kboard-local
 ;;   defining-kbd-macro: kboard-local
 ;;   dos-keypad-mode: initial value computed in C: 0x75
 ;;   dos-unsupported-char-glyph: initial value computed in C: make_fixnum ('\177')
@@ -922,12 +930,10 @@
 ;;   last-command: kboard-local
 ;;   last-kbd-macro: kboard-local
 ;;   last-prefix-arg: kboard-local
-;;   last-repeatable-command: kboard-local
 ;;   latin-extra-code-table: initial value computed in C: make_nil_vector (256)
 ;;   libgnutls-version: initial value computed in C: make_fixnum #ifdef HAVE_GNUTLS (GNUTLS_VERSION_MAJOR * 10000
 ;;   load-file-rep-suffixes: initial value computed in C: list1 (empty_unibyte_string)
 ;;   local-function-key-map: kboard-local
-;;   max-image-size: initial value computed in C: make_float (MAX_IMAGE_SIZE)
 ;;   memory-signal-data: initial value computed in C: list (Qerror, build_string ("Memory exhausted--use" " M-x sa
 ;;   minibuffer-local-map: initial value computed in C: Fmake_sparse_keymap (Qnil)
 ;;   module-file-suffix: initial value computed in C: build_string (MODULES_SUFFIX)
@@ -948,14 +954,9 @@
 ;;   system-configuration: initial value computed in C: build_string (EMACS_CONFIGURATION)
 ;;   system-configuration-features: initial value computed in C: build_string (EMACS_CONFIG_FEATURES)
 ;;   system-configuration-options: initial value computed in C: build_string (EMACS_CONFIG_OPTIONS)
-;;   system-key-alist: kboard-local
 ;;   system-name: initial value computed in C: cached_system_name = Qnil
 ;;   system-type: initial value computed in C: intern_c_string (SYSTEM_TYPE)
-;;   tab-bar-button-margin: initial value computed in C: make_fixnum (DEFAULT_TAB_BAR_BUTTON_MARGIN)
-;;   tab-bar-button-relief: initial value computed in C: DEFAULT_TAB_BAR_BUTTON_RELIEF
 ;;   text-property-default-nonsticky: initial value computed in C: list2 (Fcons (Qsyntax_table, Qt), Fcons (Qdisplay, Qt))
-;;   tool-bar-button-margin: initial value computed in C: make_fixnum (DEFAULT_TOOL_BAR_BUTTON_MARGIN)
-;;   tool-bar-button-relief: initial value computed in C: DEFAULT_TOOL_BAR_BUTTON_RELIEF
 ;;   tool-bar-max-label-size: initial value computed in C: DEFAULT_TOOL_BAR_LABEL_SIZE
 ;;   translation-table-vector: initial value computed in C: make_nil_vector (16)
 ;;   w32-ansi-code-page: initial value computed in C: GetACP ()
@@ -967,7 +968,6 @@
 ;;   window-system: kboard-local
 ;;   x-bitmap-file-path: initial value computed in C: decode_env_path (0, PATH_BITMAPS, 0)
 ;;   x-keysym-table: initial value computed in C: make_hash_table (&hashtest_eql, 900, Weak_None)
-;;   x-resource-class: initial value computed in C: build_string (EMACS_CLASS)
 ;;   xft-settings: initial value computed in C: empty_unibyte_string
 
 ;; The skipped variables are still C DEFVARs, so declare them special.
@@ -992,7 +992,6 @@
 (internal--define-uninitialized-variable 'dbus-message-type-signal)
 (internal--define-uninitialized-variable 'dbus-registered-objects-table)
 (internal--define-uninitialized-variable 'dbus-runtime-version)
-(internal--define-uninitialized-variable 'default-minibuffer-frame)
 (internal--define-uninitialized-variable 'defining-kbd-macro)
 (internal--define-uninitialized-variable 'dos-keypad-mode)
 (internal--define-uninitialized-variable 'dos-unsupported-char-glyph)
@@ -1017,12 +1016,10 @@
 (internal--define-uninitialized-variable 'last-command)
 (internal--define-uninitialized-variable 'last-kbd-macro)
 (internal--define-uninitialized-variable 'last-prefix-arg)
-(internal--define-uninitialized-variable 'last-repeatable-command)
 (internal--define-uninitialized-variable 'latin-extra-code-table)
 (internal--define-uninitialized-variable 'libgnutls-version)
 (internal--define-uninitialized-variable 'load-file-rep-suffixes)
 (internal--define-uninitialized-variable 'local-function-key-map)
-(internal--define-uninitialized-variable 'max-image-size)
 (internal--define-uninitialized-variable 'memory-signal-data)
 (internal--define-uninitialized-variable 'minibuffer-local-map)
 (internal--define-uninitialized-variable 'module-file-suffix)
@@ -1043,14 +1040,9 @@
 (internal--define-uninitialized-variable 'system-configuration)
 (internal--define-uninitialized-variable 'system-configuration-features)
 (internal--define-uninitialized-variable 'system-configuration-options)
-(internal--define-uninitialized-variable 'system-key-alist)
 (internal--define-uninitialized-variable 'system-name)
 (internal--define-uninitialized-variable 'system-type)
-(internal--define-uninitialized-variable 'tab-bar-button-margin)
-(internal--define-uninitialized-variable 'tab-bar-button-relief)
 (internal--define-uninitialized-variable 'text-property-default-nonsticky)
-(internal--define-uninitialized-variable 'tool-bar-button-margin)
-(internal--define-uninitialized-variable 'tool-bar-button-relief)
 (internal--define-uninitialized-variable 'tool-bar-max-label-size)
 (internal--define-uninitialized-variable 'translation-table-vector)
 (internal--define-uninitialized-variable 'w32-ansi-code-page)
@@ -1062,7 +1054,6 @@
 (internal--define-uninitialized-variable 'window-system)
 (internal--define-uninitialized-variable 'x-bitmap-file-path)
 (internal--define-uninitialized-variable 'x-keysym-table)
-(internal--define-uninitialized-variable 'x-resource-class)
 (internal--define-uninitialized-variable 'xft-settings)
 
 ;; Char-table entries that syms_of_* set after creating the table.

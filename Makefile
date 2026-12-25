@@ -33,9 +33,11 @@ export NELISP_NO_RUNTIME_DUMP = 1
 # Standalone builds verify the GNU 31.1 dialect; host gates may use 30.2.
 NELISP_BUILD_EMACS ?= $(EMACS)
 
-# make on MSYS strips TEMP/TMP from the environment, which makes
-# `make-temp-file' in the subprocess fall back to `c:/' (unwritable)
-# and fail every test that touches a temp file.  Force sane defaults.
+# MSYS2 make started from git-bash gets almost none of the caller's
+# environment (TEMP/TMP included), which makes `make-temp-file' in the
+# subprocess fall back to `c:/' (unwritable) and fail every test that
+# touches a temp file.  Force sane defaults.  Recipes must run them through
+# $(NELISP_BASH), not a bare `bash' (see below), or they are lost again.
 export TMPDIR ?= /tmp
 export TEMP   ?= /tmp
 export TMP    ?= /tmp
@@ -445,6 +447,7 @@ compile: nl-check-gate typecheck-gate
 	@status=0; \
 	$(EMACS) --batch -Q -L src -L lisp \
 	  $(PACKAGE_SRC_LOADS) \
+	  -l tools/compile-as-terminal-build.el \
 	  --eval '(setq byte-compile-error-on-warn t)' \
 	  -f batch-byte-compile $(SRCS) $(PACKAGE_SRCS) || status=$$?; \
 	rm -f $(COMPILE_ELCS); \
@@ -536,6 +539,21 @@ NELISP_NATIVE_STANDALONE_TARGET := windows-x86_64
 endif
 endif
 NELISP_NATIVE_STANDALONE_TARGET ?= $(if $(filter Windows_NT,$(OS)),windows-x86_64,linux-x86_64)
+# The shell recipes use to run tools/*.sh.  On an MSYS2/Cygwin host a bare
+# `bash' resolves through PATH, and from git-bash that is Git for Windows'
+# bash: another msys runtime, which receives none of make's exported
+# variables.  The Windows build then ran with TEMP/TMP unset, the host
+# Emacs set TMPDIR to `c:/', and `make standalone-reader' died with
+# "Creating file with prefix: Permission denied, c:/nelisp-compiler-proof-
+# template-" (measured 2026-12-14 at 97c0c6b4d).  /usr/bin/bash is make's
+# own runtime's bash there.  Keyed on MAKE_HOST, not uname: only an
+# MSYS2/Cygwin make (MAKE_HOST *-cygwin or *-msys) has that path.  A native
+# Windows make (the windows-latest runner's) cannot run /usr/bin/bash and
+# loses the recipe's quoting when it tries, so it keeps the bare `bash'.
+ifneq ($(filter %-cygwin %-msys,$(MAKE_HOST)),)
+NELISP_BASH ?= /usr/bin/bash
+endif
+NELISP_BASH ?= bash
 STANDALONE_GATE_TARGET ?= $(or $(NELISP_STANDALONE_TARGET),$(NELISP_NATIVE_STANDALONE_TARGET))
 
 # The standalone binary for the target the gates build and run.  ONE name,
@@ -611,7 +629,7 @@ standalone-eval-clean:
 # key); NELISP_STANDALONE_FORCE_REBUILD=1 always builds.  The target crosses
 # the make boundary as an argument, exactly as the old assignment prefix did.
 standalone-reader:
-	bash tools/nelisp-standalone-reader-build.sh --target '$(STANDALONE_GATE_TARGET)' -- \
+	$(NELISP_BASH) tools/nelisp-standalone-reader-build.sh --target '$(STANDALONE_GATE_TARGET)' -- \
 	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
 	  --eval '(setq load-prefer-newer t)' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
@@ -624,7 +642,7 @@ standalone-reader:
 # logs it after downloading the shared binary.
 .PHONY: standalone-reader-status
 standalone-reader-status:
-	bash tools/nelisp-standalone-reader-build.sh --status --target '$(STANDALONE_GATE_TARGET)' -- \
+	$(NELISP_BASH) tools/nelisp-standalone-reader-build.sh --status --target '$(STANDALONE_GATE_TARGET)' -- \
 	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
 	  --eval '(setq load-prefer-newer t)' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
@@ -884,7 +902,7 @@ project-distribution: $(if $(wildcard target/nelisp target/nelisp.exe),,standalo
 # the reason instead of a hard `user-error' crash from the builder itself.
 .PHONY: native-unit-repl-smoke
 lisp-byte-compile:
-	@bash tools/nelisp-lisp-byte-compile-gate.sh
+	@$(NELISP_BASH) tools/nelisp-lisp-byte-compile-gate.sh
 
 native-unit-repl-smoke:
 	@case "$$(uname -s)-$$(uname -m)" in \
@@ -1115,7 +1133,7 @@ precise-root-coverage: standalone-reader
 	  echo "precise-root-coverage: target runnable predicate failed"; \
 	  exit "$$host_rc"; \
 	fi; \
-	bash tools/nelisp-precise-root-gate.sh
+	$(NELISP_BASH) tools/nelisp-precise-root-gate.sh
 
 standalone-reader-buffer-smoke: $(if $(wildcard target/nelisp target/nelisp.exe),,standalone-reader)
 	@NELISP_STANDALONE_TARGET=$(STANDALONE_GATE_TARGET) $(EMACS) --batch -Q -L lisp -L src -L scripts -l nelisp-standalone-build \
@@ -2102,7 +2120,7 @@ standalone-reader-fileattrs-smoke: $(if $(wildcard target/nelisp target/nelisp.e
 	  '       (public-usec (/ (* (- (float-time) public-t0) 1000000.0) perf-reps))' \
 	  '       (perf-ratio (if (> raw-usec 0.0) (/ public-usec raw-usec) 99999.0))' \
 	  '       (perf-ok (< perf-ratio 20.0))' \
-	  '       (names-ok (and (= (length names) 7)' \
+	  '       (names-ok (and (= (length names) 9)' \
 	  '                      (and (member "sub" names) t)' \
 	  '                      (and (member "empty" names) t)' \
 	  '                      (and (member "many" names) t)' \
@@ -2110,21 +2128,21 @@ standalone-reader-fileattrs-smoke: $(if $(wildcard target/nelisp target/nelisp.e
 	  '                      (and (member ".hidden" names) t)' \
 	  '                      (and (member "日本語-😀.txt" names) t)' \
 	  '                      (and (member "line\nbreak" names) t)' \
-	  '                      (not (member "." names))' \
-	  '                      (not (member ".." names))))' \
+	  '                      (and (member "." names) t)' \
+	  '                      (and (member ".." names) t)))' \
 	  '       (dot-ok (and (= (length all-names) 9)' \
 	  '                    (and (member "." all-names) t)' \
 	  '                    (and (member ".." all-names) t)))' \
-	  '       (empty-ok (null (directory-files empty)))' \
-	  '       (many-ok (and (= (length many-names) 1000)' \
+	  '       (empty-ok (equal (directory-files empty) (quote ("." ".."))))' \
+	  '       (many-ok (and (= (length many-names) 1002)' \
 	  '                     (and (member "entry-000" many-names) t)' \
 	  '                     (and (member "entry-999" many-names) t)' \
-	  '                     (equal many-names many-decoded)))' \
+	  '                     (equal (reverse (remove "." (remove ".." many-names))) many-decoded)))' \
 	  '       (absent-ok (and (null (file-attributes (concat dir "/nope")))' \
-	  '                       (null (directory-files (concat dir "/nope"))))))' \
+	  '                       (eq (condition-case e (directory-files (concat dir "/nope")) (error (car e))) (quote file-missing)))))' \
 	  '  (princ (format "size-ok=%S mtime=%S reg-ok=%S dir-ok=%S attrs-relative=%S attrs-full=%S match=%S count=%S names-ok=%S dot-ok=%S empty-ok=%S many=%d order-ok=%S perf=%.2fx absent-ok=%S pass=%S\n"' \
 	  '                 size-ok mtime reg-ok dir-ok relative-attrs-ok full-attrs-ok match-ok count-ok names-ok dot-ok empty-ok' \
-	  '                 (length many-names) (equal many-names many-decoded) perf-ratio absent-ok' \
+	  '                 (length many-names) (equal (reverse (remove "." (remove ".." many-names))) many-decoded) perf-ratio absent-ok' \
 	  '                 (and size-ok mtime-ok reg-ok dir-ok relative-attrs-ok full-attrs-ok match-ok count-ok' \
 	  '                      names-ok dot-ok empty-ok many-ok perf-ok absent-ok))))' \
 	  > target/standalone-reader-fileattrs-smoke.el; \
@@ -2487,7 +2505,7 @@ tier-check-contract:
 	@tools/ai/selfgate/tier-check.sh test/fixtures/tier-contract-base.tsv test/fixtures/tier-contract-candidate.tsv
 
 version-consistency:
-	@bash tools/nelisp-version-consistency.sh
+	@$(NELISP_BASH) tools/nelisp-version-consistency.sh
 
 gate-selfcheck:
 	@$(EMACS) --batch -Q -l tools/nelisp-gate-selfcheck.el
@@ -3245,7 +3263,7 @@ standalone-reader-number-token-smoke: standalone-reader
 standalone-reader-bignum-smoke: standalone-reader
 	@out="$$($(STANDALONE_ULIMIT); timeout $(STANDALONE_SMOKE_TIMEOUT) $(STANDALONE_BIN) --load scripts/standalone-bignum-smoke.el)"; \
 	echo "$$out"; \
-	if echo "$$out" | grep -q 'BIGNUM-SMOKE cases=120 mismatches=0'; then \
+	if echo "$$out" | grep -q 'BIGNUM-SMOKE cases=121 mismatches=0'; then \
 	  echo "[standalone-reader-bignum-smoke] PASS"; \
 	else \
 	  echo "[standalone-reader-bignum-smoke] FAIL"; \
@@ -4141,7 +4159,7 @@ standalone-reader-process-adapter-smoke: standalone-reader
 	repeat_out="$$($(STANDALONE_BIN) --load target/standalone-reader-process-adapter-smoke-repeat.el)"; \
 	if [ "$$filter_out" = '("first-" "second")' ] && \
 	   [ "$$sentinel_out" = "$$(printf '(\042finished\n\042 \042exited abnormally with code 7\n\042 \042terminated\n\042)')" ] && \
-	   [ "$$narrow_out" = "(nil t)" ] && \
+	   [ "$$narrow_out" = "(nil (run open listen connect stop))" ] && \
 	   [ "$$netproc_out" = "wrong-type-argument" ] && \
 	   [ "$$repeat_out" = "t" ]; then \
 	  echo "[standalone-reader-process-adapter-smoke] PASS: filter=$$filter_out sentinel=$$sentinel_out narrow(fired2,proc2-live)=$$narrow_out make-network-process=$$netproc_out repeat-through-shared-loop=$$repeat_out"; \
@@ -5132,7 +5150,7 @@ native-inventory:
 	@emacs --batch -Q -l tools/nelisp-native-inventory.el
 
 core-purity:
-	@bash tools/core-purity.sh .
+	@$(NELISP_BASH) tools/core-purity.sh .
 
 # Doc 211 S3.1: reproducible call-cell tracing (long-running measurement)
 # and a fast committed-list validator for the progress-meter command.
@@ -5170,4 +5188,4 @@ doc211-api-inventory:
 	$(MAKE) ns-inventory emacs-compat
 
 doc211-api-consumer-smoke:
-	@bash -c 'set -e; args=(-L src); for d in packages/emacs-lib-*/src packages/nelisp-regex/src; do args+=(-L "$$d"); done; exec emacs --batch -Q "$${args[@]}" --eval "(require (quote nelisp-emacs))"'
+	@$(NELISP_BASH) -c 'set -e; args=(-L src); for d in packages/emacs-lib-*/src packages/nelisp-regex/src; do args+=(-L "$$d"); done; exec emacs --batch -Q "$${args[@]}" --eval "(require (quote nelisp-emacs))"'

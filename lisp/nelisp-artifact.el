@@ -12,6 +12,8 @@
 
 ;;; Code:
 
+(declare-function nelisp-native-load-codegen-settings "nelisp-native-load" ())
+
 (require 'nelisp-load)
 ;; Doc 142 §6.1: eligible top-level `defun' bodies are precompiled to
 ;; NeLisp bytecode closures (`nelisp-bcl', from `nelisp-bytecode') and

@@ -42,9 +42,7 @@ a tagged fixnum; the word reader returns the two raw bytes in r24:r25."
         (loop (make-symbol "console-loop"))
         (store (make-symbol "console-store"))
         (have-byte (make-symbol "console-have-byte"))
-        (execute (make-symbol "console-execute"))
-        (dispatch (make-symbol "console-dispatch"))
-        (done (make-symbol "console-done")))
+        (execute (make-symbol "console-execute")))
     (nelisp-mcu-avr-label asm 'mcu-repl-byte)
     ;; r24:r25 is the tagged index; byte data starts at base+2.
     (nelisp-mcu-avr-emit-word asm #x9596)

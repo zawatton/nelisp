@@ -80,13 +80,25 @@ loader must expect exactly these (the artifact records its flags).")
     (buffer-size "(defun blt (x) (buffer-size))"))
   "Each leaf in a defun that has the AOT boundary params.")
 
+;; Tail of both bridge lists from the S4.5 matcher on.  f1a4bd2c0, 007f47b3d and
+;; 5b4298b0e appended entries after the buffer leaves; appending keeps every
+;; earlier index unchanged.
+(defconst nelisp-aot-buffer-leaf-test--bridge-tail
+  '("wf_bytecode_condition_matches" "nl_exit_values"
+    "nl_native_buf_leaf" "nl_native_buf_rec"
+    "nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
+    "nl_native_limple_subr_v2" "nl_subr_argv_call"
+    "nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
+
 (ert-deftest nelisp-aot-buffer-leaf-bridge-contract ()
-  "The externs are appended last (after aot-regs' `nl_exit_values'), so every earlier index is unchanged."
-  (should (equal (last nelisp-native-load-bridgeable-symbols 3)
-                 '("nl_exit_values" "nl_native_buf_leaf" "nl_native_buf_rec")))
+  "Later externs are only appended, so every earlier index is unchanged."
+  (should (equal (last nelisp-native-load-bridgeable-symbols
+                       (length nelisp-aot-buffer-leaf-test--bridge-tail))
+                 nelisp-aot-buffer-leaf-test--bridge-tail))
   (should (equal (cl-position "wf_bytecode_condition_matches"
                               nelisp-native-load-bridgeable-symbols :test #'equal)
-                 (- (length nelisp-native-load-bridgeable-symbols) 4))))
+                 (- (length nelisp-native-load-bridgeable-symbols)
+                    (length nelisp-aot-buffer-leaf-test--bridge-tail)))))
 
 (ert-deftest nelisp-aot-buffer-leaf-extern-emitted ()
   (skip-unless (nelisp-aot-buffer-leaf-test--tools-p))
@@ -183,8 +195,9 @@ arm is the generic call on the same already evaluated argument."
 ;;; the loader turns 0 into an error, so an artifact that needs
 ;;; `nl_native_buf_leaf' cannot be loaded on a binary built without it.
 (ert-deftest nelisp-aot-buffer-leaf-stale-binary-fails-loudly ()
-  (let* ((n (length nelisp-native-load-bridgeable-symbols))
-         (old-chain (- n 2)))             ; a binary built before this entry
+  (let ((old-chain                      ; a binary built before this entry
+         (cl-position "nl_native_buf_leaf" nelisp-native-load-bridgeable-symbols
+                      :test #'equal)))
     (cl-letf (((symbol-function 'nelisp--native-symbol-addr)
                (lambda (i) (if (< i old-chain) (+ #x1000 i) 0))))
       (should (> (nelisp-native-load--symbol-addr "nl_alloc_symbol") 0))
@@ -207,8 +220,9 @@ arm is the generic call on the same already evaluated argument."
       (let ((names (cl-remove-if-not (lambda (x) (string-match-p "\\`[a-z_0-9]+\\'" x))
                                      (nelisp-aot-buffer-leaf-test--strings (read (current-buffer))))))
         ;; the computed middle of both lists is not readable here: compare the tails
-        (should (equal (last names 4) '("wf_bytecode_condition_matches" "nl_exit_values" "nl_native_buf_leaf" "nl_native_buf_rec")))
-        (should (equal (last nelisp-native-load-bridgeable-symbols 4) (last names 4)))
+        (let ((k (length nelisp-aot-buffer-leaf-test--bridge-tail)))
+          (should (equal (last names k) nelisp-aot-buffer-leaf-test--bridge-tail))
+          (should (equal (last nelisp-native-load-bridgeable-symbols k) (last names k))))
         (should (member "nl_native_buf_leaf" names))
         ))))
 

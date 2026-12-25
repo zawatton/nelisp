@@ -252,6 +252,8 @@ with the host builtin but applied via a simple loop here."
 (when (emacs-search-builtins--install-function-p 'looking-at-p)
   (defun looking-at-p (regexp)
     "Like `looking-at' but without changing the match data."
+    (unless (stringp regexp)
+      (signal 'wrong-type-argument (list 'stringp regexp)))
     (if (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p (current-buffer)))
         ;; Native buffer (the standalone core owns `looking-at' for these).
         (save-match-data (and (looking-at regexp) t))

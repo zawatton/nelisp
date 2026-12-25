@@ -1,6 +1,10 @@
 ;;; nelisp-comp-async-worker.el --- Child process for an async ELN job -*- lexical-binding: t; -*-
 
+(declare-function syscall-direct "ext:nelisp-runtime" (nr a0 a1 a2 a3 a4 a5))
+
+(declare-function comp-el-to-eln-filename "comp.c" (filename &optional base-dir))
 (defvar native-comp-always-compile)
+(defvar native-comp-eln-load-path)
 (defvar comp-running-batch-compilation)
 
 (defun nelisp-comp-async-worker (source load directory cache always-compile)

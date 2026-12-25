@@ -411,7 +411,7 @@ lisp/nelisp-runtime-prims-decl.el
 # helpers moved out of the prelude).
 # 2026-11-12: +2, lisp/nelisp-com-dsl.el and lisp/nelisp-com-wstr-lib.el.
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
-kernel-files 136
+kernel-files 149
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -463,7 +463,6 @@ pinned-kernel-touch lisp/nelisp-cc-evalport-env-leaves-bind-trace.el
 pinned-kernel-touch lisp/nelisp-cc-fx-call-primitives.el
 # fxir-inline / fxir-native: lower fxir to native source; u64/u8 reads and
 # writes of wrapper, activation and tagged-slot memory.
-pinned-kernel-touch lisp/nelisp-cc-fxir-inline.el
 pinned-kernel-touch lisp/nelisp-cc-fxir-native.el
 # mirror-alloc-entry: ptr-write-u64 stores publishing mirror allocation entries.
 pinned-kernel-touch lisp/nelisp-cc-mirror-alloc-entry.el
@@ -504,3 +503,32 @@ pinned-kernel-touch lisp/nelisp-signal-compiler.el
 # owner/fork identity. Lazily required only by the selected provider entry.
 lisp/nelisp-pagemap-scan.el
 pinned-kernel-touch lisp/nelisp-pagemap-scan.el
+# Main merge of the r181 line, 2026-12-24.  One setpriority(2) call with
+# constant arguments lowers the async compiler child; no memory access.
+lisp/nelisp-comp-async-worker.el
+pinned-kernel-touch lisp/nelisp-comp-async-worker.el
+# Generated FXIR rows: primitive names occur only as quoted callee names.
+lisp/nelisp-fxir-native-data.el
+pinned-kernel-touch lisp/nelisp-fxir-native-data.el
+# Profiler records in its own mapping; copies symbol names while the
+# activation roots them and keeps no managed pointer.
+scripts/nelisp-standalone-profiler.el
+pinned-kernel-touch scripts/nelisp-standalone-profiler.el
+# Prelude: decodes the stat buffer it allocated, reads errno, and builds the
+# argument page of utimensat(2) in its own mmap, unmapped on exit.  The call
+# count is pinned, so a new raw access here still fails the gate.
+scripts/nelisp-stdlib-prelude.el
+pinned-kernel-touch scripts/nelisp-stdlib-prelude.el
+# Code generators (already covered by the pattern above) that now emit direct
+# reads of symbol cells, source bytes and string bytes.
+pinned-kernel-touch lisp/nelisp-cc-env-lookup-function.el
+pinned-kernel-touch lisp/nelisp-cc-reader-lexer.el
+pinned-kernel-touch lisp/nelisp-cc-string-compare.el
+# Kernel file count 136 -> 147 (2026-12-24, merge of the r181 line into main):
+# seven files listed above, the rest generators whose calls were already pinned.
+# Native JSON (2026-12-25, r183): generators whose quoted source reads the
+# input bytes of a rooted string or buffer and writes a workspace that their
+# own root frame owns.  Kernel file count 147 -> 149, unsafe-call 8137 -> 8140
+# (the rest of the rise: mixed formats, native argv calls, one registration check).
+pinned-kernel-touch lisp/nelisp-cc-json-reader.el
+pinned-kernel-touch lisp/nelisp-cc-json-writer.el

@@ -3,6 +3,8 @@
 ;; the tests only once.
 (unless (featurep 'nelisp-checked-promotion-env-test)
 (require 'nelisp-checked-promotion-test)
+(require 'nelisp-value-width (expand-file-name "../lisp/nelisp-value-width"
+                                               (file-name-directory load-file-name)))
 (defvar ce--catalog nil)
 (defun ce--old-intern ()
   (with-temp-buffer
@@ -27,6 +29,12 @@
     (nl_thread_registry_find . 1) (nl_thread_registry_find_from . 3)
     (nl_thread_registry_store_top . 2) (nl_record_type_word . 1)
     (nl_record_slot_word . 2) (nl_word_payload . 1) (nl_frame_stack_promote_checked_new . 3)))
+;; d57f46bc1 shares the LP64 reference access forms, which production DSL
+;; definitions splice in with a backquote comma.  Expand them as the generator does.
+(defun ce--unquote (x)
+  (cond ((atom x) x)
+        ((eq (car x) '\,) (eval (cadr x) t))
+        (t (cons (ce--unquote (car x)) (ce--unquote (cdr x))))))
 (defun ce--form (name)
   (unless ce--catalog
     (setq ce--catalog (make-hash-table))
@@ -42,7 +50,7 @@
                   (when (consp x) (if (eq (car x) 'defun) (puthash (cadr x) x ce--catalog)
                     (push (car x) todo) (push (cdr x) todo)))))))
           (end-of-file nil)))))
-  (or (gethash name ce--catalog) (error "Missing finite provider %s" name)))
+  (ce--unquote (or (gethash name ce--catalog) (error "Missing finite provider %s" name))))
 (defun ce--fn (form)
   (setq form (cp--lower form))
   (eval `(lambda ,(nth 2 form)

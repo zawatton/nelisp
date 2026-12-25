@@ -105,7 +105,9 @@
          (unwind-protect
              (progn
                (should (= (ptr-read-u64 base 0) (length string)))
-               (should (= (ptr-read-u64 base 8)
+               ;; d361edc7d stores the unibyte sentinel as the signed
+               ;; machine word -1; compare the 64-bit word itself.
+               (should (= (logand (ptr-read-u64 base 8) #xffffffffffffffff)
                           (if unibyte #xffffffffffffffff
                             (string-bytes bytes))))
                (should (= (ptr-read-u64 base 16) 0))

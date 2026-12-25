@@ -24,10 +24,13 @@
 (defun nelisp-mcu-corpus--host (file)
   (with-temp-buffer
     (let* ((emacs (expand-file-name invocation-name invocation-directory))
-           (status (call-process "timeout" nil t nil "5s" emacs "-Q" "--batch"
-                                 "-l" (expand-file-name "nelisp-mcu-host-shim.el"
-                                                        nelisp-mcu-corpus-test-directory)
-                                 "-l" file)))
+           (args (list emacs "-Q" "--batch"
+                       "-l" (expand-file-name "nelisp-mcu-host-shim.el"
+                                              nelisp-mcu-corpus-test-directory)
+                       "-l" file))
+           ;; macOS has no `timeout'; there the test runner's own limit holds.
+           (command (if (executable-find "timeout") `("timeout" "5s" ,@args) args))
+           (status (apply #'call-process (car command) nil t nil (cdr command))))
       (unless (and (integerp status) (= status 0))
         (error "GNU Emacs failed for %s (status %S): %s" file status (buffer-string)))
       (let ((out (buffer-string)))

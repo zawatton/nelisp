@@ -383,7 +383,9 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/emacs-31.1.zip" \
             https://ftp.gnu.org/gnu/emacs/windows/emacs-31/emacs-31.1.zip
           mkdir -p "$RUNNER_TEMP/emacs-31.1"
-          unzip -q "$RUNNER_TEMP/emacs-31.1.zip" -d "$RUNNER_TEMP/emacs-31.1"
+          # windows-latest no longer ships unzip (exit 127 since 2026-12); use Python.
+          python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" \
+            "$RUNNER_TEMP/emacs-31.1.zip" "$RUNNER_TEMP/emacs-31.1"
           exe=$(find "$RUNNER_TEMP/emacs-31.1" -path '*/bin/emacs.exe' | head -n 1)
           test -n "$exe" || { echo "emacs.exe not found in emacs-31.1.zip"; exit 1; }
           cygpath -w "$(dirname "$exe")" >> "$GITHUB_PATH"
@@ -830,7 +832,11 @@ jobs:
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && steps.vscode-npm.outcome == 'success' && steps.vscode-xvfb.outcome == 'success' && (runner.os == 'Linux') }}
         working-directory: editors/vscode
         shell: bash
-        run: xvfb-run -a npm run test:package
+        # `nelisp build' packages a prebuilt application runtime; a source
+        # checkout makes it once with this target.
+        run: |
+          make -C ../.. project-runtime EMACS=emacs
+          xvfb-run -a npm run test:package
       - name: "Package HTTPS acquisition and cache contracts (tools/ai/nelisp-ai.sh gate package-store); no runtime build"
         if: ${{ !cancelled() && steps.setup-done.outcome == 'success' && (runner.os == 'Linux') }}
         shell: bash
@@ -1286,7 +1292,9 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/emacs-31.1.zip" \
             https://ftp.gnu.org/gnu/emacs/windows/emacs-31/emacs-31.1.zip
           mkdir -p "$RUNNER_TEMP/emacs-31.1"
-          unzip -q "$RUNNER_TEMP/emacs-31.1.zip" -d "$RUNNER_TEMP/emacs-31.1"
+          # windows-latest no longer ships unzip (exit 127 since 2026-12); use Python.
+          python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" \
+            "$RUNNER_TEMP/emacs-31.1.zip" "$RUNNER_TEMP/emacs-31.1"
           exe=$(find "$RUNNER_TEMP/emacs-31.1" -path '*/bin/emacs.exe' | head -n 1)
           test -n "$exe" || { echo "emacs.exe not found in emacs-31.1.zip"; exit 1; }
           cygpath -w "$(dirname "$exe")" >> "$GITHUB_PATH"

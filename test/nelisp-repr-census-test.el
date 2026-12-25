@@ -38,9 +38,11 @@
                           (nelisp-standalone--driver-bss-size)
                           (and (member "nelisp--repr-census" nelisp-standalone--reader-builtins) t)
                           (and (assoc '(:lit "nelisp--repr-census") nelisp-standalone--applyfn-bf-arms) t)
-                          (and (memq 'nelisp--repr-census
-                                     (cdr (assoc '(1 . 1) nelisp-standalone--builtin-arity-ranges)))
-                               t)
+                          ;; Several groups share the (1 . 1) range, so ask
+                          ;; for the contract the reader build will use.
+                          (equal (assoc "nelisp--repr-census"
+                                        (nelisp-standalone--builtin-arities))
+                                 '("nelisp--repr-census" 1 1))
                           (and (fboundp 'nelisp-standalone--census-instrument)
                                (let ((f '(seq (defun nl_word_data (w) (foo w)))))
                                  (eq f (nelisp-standalone--census-instrument f)))))))))

@@ -44,7 +44,8 @@
     calls))
 (ert-deftest n4-cut-explicit-env-seam-arity ()
   (let ((calls (n4-cut-test--check-arity (n4-cut-test--forms))))
-    (should (= (gethash 'wf_bytecode_w_aux_spill calls) 5))
+    ;; 81e01bf26 (bytecode condition-case) added one net spill site.
+    (should (= (gethash 'wf_bytecode_w_aux_spill calls) 6))
     (should (= (gethash 'wf_bytecode_w_aux_unwinds calls) 4))
     (should (= (gethash 'wf_bytecode_w_link_events calls) 3))
     (should (= (gethash 'm5_fx_general_event calls) 1))
@@ -95,7 +96,7 @@
                 (lambda (a d) (setq next (+ next 8)) (puthash next (cons a d) objects) next)))
        (unwind-protect
            (progn
-             (dolist (name '(nl_n4_record nl_n4_cut_capture nl_n4_owner_view
+             (dolist (name '(nl_n4_record nl_n4_cut_capture nl_n4_cut_of_link nl_n4_owner_view
                              nl_n4_cut_rebase_word nl_n4_cut_rebase_view nl_n4_cut_rebase
                              nl_n4_cut_owner nl_n4_cut_prefix nl_n4_view_visible
                              nl_n4_binding_visible wf_bytecode_w_aux_spill
@@ -118,27 +119,36 @@
        (should (= -1 (nl_n4_cut_prefix 2000 cut link 0 10104)))))))
 (ert-deftest n4-cut-spill-rebases-exact-24-and-25-boundaries ()
   (n4-cut-test--model
-   (puthash state 25 mem)
-   (dotimes (i 25)
-     (let ((frame (+ state 64 (* i 64))))
-       (puthash (+ frame 40) owner mem)
-       (puthash (+ frame 56) (+ (* (+ aux 104 (* i 16)) 4) 1) mem)))
-   (dotimes (i 24) (puthash (+ aux 104 (* i 16)) 1 mem)
-     (puthash (+ aux 112 (* i 16)) 3 mem))
-   (puthash (+ aux 96) 97 mem)
-   (wf_bytecode_w_aux_spill env aux)
-   (should (= (gethash (+ aux 96) mem) 1))
-   (should (= (gethash (+ state 64 56) mem) (+ (* aux 4) 1)))
-   (let ((cursor (gethash (+ aux 8) mem)))
-     (cl-loop for i downfrom 24 to 1 do
-              (should (= cursor (gethash (+ state 64 (* i 64) 56) mem)))
-              (setq cursor (nl_cons_cdr_word cursor)))
-     (should (= cursor 3)))
-   ;; The25th record reuses a cleared pair; old cuts still name outer tails.
-   (let ((old (gethash (+ state 64 (* 24 64) 56) mem)))
-     (puthash (+ aux 96) 5 mem) (puthash (+ aux 104) 1 mem)
-     (puthash (+ aux 112) 3 mem) (wf_bytecode_w_aux_spill env aux)
-     (should (= old (gethash (+ state 64 (* 24 64) 56) mem))))))
+   (let* ((view 40006) (descriptor (vector owner
+                                           (+ (* (+ aux 120) 4) 1)
+                                           (+ (* (+ aux 136) 4) 1)
+                                           3)))
+     (puthash view descriptor objects)
+     (aset (gethash owner objects) 3 view)
+     (puthash state 25 mem)
+     (dotimes (i 25)
+       (let ((frame (+ state 64 (* i 64))))
+         (puthash (+ frame 40) owner mem)
+         (puthash (+ frame 56) (+ (* (+ aux 104 (* i 16)) 4) 1) mem)))
+     (dotimes (i 24)
+       (puthash (+ aux 104 (* i 16)) 1 mem)
+       (puthash (+ aux 112 (* i 16)) 3 mem))
+     (puthash (+ aux 96) 97 mem)
+     (wf_bytecode_w_aux_spill env aux)
+     (should (= (gethash (+ aux 96) mem) 1))
+     (should (= (gethash (+ state 64 56) mem) (+ (* aux 4) 1)))
+     (should (= (aref descriptor 1) (gethash (+ state 64 64 56) mem)))
+     (should (= (aref descriptor 2) (gethash (+ state 64 (* 2 64) 56) mem)))
+     (let ((cursor (gethash (+ aux 8) mem)))
+       (cl-loop for i downfrom 24 to 1 do
+                (should (= cursor (gethash (+ state 64 (* i 64) 56) mem)))
+                (setq cursor (nl_cons_cdr_word cursor)))
+       (should (= cursor 3)))
+     ;; The 25th record reuses a cleared pair; old cuts still name outer tails.
+     (let ((old (gethash (+ state 64 (* 24 64) 56) mem)))
+       (puthash (+ aux 96) 5 mem) (puthash (+ aux 104) 1 mem)
+       (puthash (+ aux 112) 3 mem) (wf_bytecode_w_aux_spill env aux)
+       (should (= old (gethash (+ state 64 (* 24 64) 56) mem)))))))
 (ert-deftest n4-cut-nested-view-prefix-and-extensions ()
   (n4-cut-test--model
    (puthash (+ aux 96) 13 mem)
@@ -398,9 +408,26 @@
          (should (= status (funcall finish status env saved-owner 0 123)))
          (should (equal (reverse log) '(retire restore release))))))))
 (ert-deftest n4-cut-n4-field-root-and-scope-structure ()
-  (dolist (name '(nl_n4_push nl_n4_push_words nl_n4_push_words_cold))
+  (dolist (name '(nl_n4_push nl_n4_push_words_cold))
     (should (sst--find (n4-cut-test--definition name)
                       (lambda (x) (equal x '(ptr-write-u64 frame 56 (nl_n4_cut_capture env)))))))
+  ;; 05422368c inlines the capture into the hot push; execute that exact
+  ;; expression and require the same boundary as `nl_n4_cut_capture'.
+  (let ((capture (sst--find (n4-cut-test--definition 'nl_n4_push_words)
+                            (lambda (x) (and (eq (car-safe x) 'ptr-write-u64)
+                                             (equal (cadr x) 'frame)
+                                             (equal (nth 2 x) 56))))))
+    (should capture)
+    (n4-cut-test--model
+     (let ((inline (eval `(lambda (state)
+                              ,(sst--host-form (nth 3 capture)))
+                           t)))
+       (cl-flet ((same () (should (= (funcall inline state)
+                                     (nl_n4_cut_capture env)))))
+         (same)                          ; empty AUX owner
+         (puthash 10096 9 mem) (same)    ; live root-array events
+         (puthash 10096 1 mem) (puthash 10008 40002 mem) (same) ; list tail
+         (puthash 8016 0 mem) (same))))) ; no link
   (should (sst--find (n4-cut-test--definition 'nl_n4_mark_env)
                     (lambda (x) (equal x '(nl_gc_mark_word (heap-read-u64 frame 56))))))
   (should (sst--find (n4-cut-test--definition 'nl_n4_rewrite_env)

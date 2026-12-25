@@ -18,6 +18,9 @@ test points it at a real file in a scratch directory.")
               ((symbol-function 'nelisp-standalone-arena-rewrite-target) (lambda () 'linux-x86_64))
               ((symbol-function 'nelisp-link-units)
                (lambda (out units &rest _)
+                 ;; The builder links to "FINAL.new" and then installs it, so
+                 ;; the linker double has to leave a file behind.
+                 (write-region "linked" nil out nil 'silent)
                  (push (list 'link out (length units) (caar units)) events)))
               ((symbol-function 'set-file-modes) (lambda (out mode) (push (list 'mode out mode) events)))
               ((symbol-function 'nelisp-standalone--reader-src) (lambda () 'source))

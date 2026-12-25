@@ -9,12 +9,15 @@
     (let* ((rows (nelisp-cc-fxir-native-all-rows))
            (print-length nil) (print-level nil) (print-circle nil)
            (print-quoted t) (print-gensym t) (print-escape-nonascii t))
-      (should (= (length rows) 659))
+      ;; Pins of the registry as of 93f21d63c ("Regenerate native rows"); it
+      ;; grew with the rows added since bc08e6b03, e.g. 0e8687415 and e219b516a.
+      (should (= (length rows) 1313))
+      (should (= (length (delete-dups (mapcar #'cadr rows))) 1313))
       (should (eq (nth 6 (car (last rows))) :mutant))
       (should (= (cadr (car (last rows)))
                  (1+ (apply #'max (mapcar #'cadr (butlast rows))))))
       (should (equal (secure-hash 'sha256 (prin1-to-string rows))
-                     "136583f67155b27f3937d9305d1ca1645979ce0447be141d0c95da7d9f6a6866")))
+                     "4c924394e1b47ac586adb422414b4c6eeea631c7e57c04f0320e9ebf5904e285")))
     (should-not (fboundp 'nelisp-cc-fxir-native-source))))
 
 (ert-deftest nelisp-cc-fxir-rows-win64-retains-word-vm-path ()

@@ -233,6 +233,8 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-cc-variable-watchers)
 (require 'json)
 (require 'nelisp-cc-fx-call-primitives)
+(require 'nelisp-cc-json-reader)
+(require 'nelisp-cc-json-writer)
 (require 'nelisp-cc-string-compare)
 (require 'nelisp-cc-fxir-native)
 (require 'nelisp-cc-sort)
@@ -328,7 +330,9 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   (if (nelisp-standalone--opcount-p)
       ;; Counting build: no batch loop; every opcode runs through the full arm below.
       '(+ (shl pc 17) sp)
-  (if (not (nelisp-standalone--vmproto-p))
+  ;; The loop is x86-64 machine code: other architectures keep the older loop.
+  (if (or (not (nelisp-standalone--vmproto-p))
+          (not (eq (nelisp-standalone--target-arch) 'x86_64)))
       '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
     '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
              (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
@@ -365,7 +369,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (defun nelisp-standalone--vmproto-units (units)
   (if (not (nelisp-standalone--vmproto-p)) units
     (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
-    (append units (list (funcall 'nelisp-vmproto-unit)))))
+    (append units (list (funcall 'nelisp-vmproto-unit (nelisp-standalone--target-abi))))))
 
 (defconst nelisp-standalone--repo-root
   (file-name-directory
@@ -2468,6 +2472,7 @@ standalone units can call each other."
                         (cur (nelisp-asm-arm64--read-word-le vec slot))
                         (new (logior cur (ash immlo 29) (ash immhi 5))))
                    (nelisp-asm-arm64--write-word-le vec slot new)))
+                ('adr-far (nelisp-asm-arm64-patch-adr-far vec slot disp))
                 (other
                  (signal 'nelisp-asm-arm64-error
                          (list :unknown-fixup-type other :at-slot slot)))))
@@ -15579,6 +15584,9 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--gb-substring") :word . (nl_gb_wprim_w 75 args env))
     ((:lit "nelisp--gb-find-char") :word . (nl_gb_wprim_w 76 args env))
     ((:lit "nelisp--gb-count-nl") :word . (nl_gb_wprim_w 77 args env))
+    ((:lit "nelisp--json-reader") :word . (nl_json_reader_w args env))
+    ((:lit "nelisp--json-writer") :word . (nl_json_writer_w args env))
+    ((:lit "nelisp--json-insert-bytes") :word . (nl_json_insert_bytes_w args env))
     ((:lit "nelisp--gb-find-nonascii") :word . (nl_gb_nonascii_w args env))
     ((:lit "set-match-data") :word . (nl_smd_w args env))
     ((:lit "match-data") :word . (nl_md_w args env))
@@ -16296,7 +16304,8 @@ static id is in that range, a range test where the chain compared names.")
                    nelisp-argframe-static-symbol-suffix
                    '("error-conditions" "error-message"
                      "nelisp--copy-reversed-string" "risky-local-variable"
-                     "nelisp--logcount-fixnum")))
+                     "nelisp--logcount-fixnum")
+                   nelisp-argframe-static-symbol-late))
       (when (and (stringp name) (not (member name '("nil" "t")))
                  (<= (length (encode-coding-string name 'utf-8 t)) 120)
                  (not (gethash name seen)))
@@ -30142,7 +30151,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    0
                  (if (= (wf_bytecode_varbind
                          env name (heap-read-u64 wtmp 0)) 0)
-                     (seq (wf_bytecode_unwind_push env aux 0 3)
+                     (seq (m5_fx_general_event env aux)
                           (setq bound (+ bound 1)))
                    (seq (setq rc 1) (setq stop 1))))))))
          (+ (* bound 2) rc))))
@@ -30404,7 +30413,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; target and the handler tail of a non-local exit while its cleanups
       ;; run.  w3spec: +96 the lean record count (fixnum-coded) and +104 + 16*i
       ;; (i < 24; vmfast: was 5, whose spill consed 2 cells per record on 6-deep let*) the in-place binding records {NAME, SAVED}, the newest
-      ;; events. FX general frame events use {fixnum zero, nil}; bytecode
+      ;; events. General frame events use {fixnum zero, nil}; bytecode
       ;; cleanup uses {fixnum one, cleanup}. Handler and binding-walker entry
       ;; points spill first, exposing the original list event representation.
       ;; segment of the event stack (see wf_bytecode_w_aux_spill).
@@ -34289,7 +34298,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (if (= (wf_bytecode_varbind
                                   env (heap-read-u64 (+ cdata (* operand 8)) 0)
                                   (wf_bytecode_w_view (heap-read-u64 top 0) (wf_bytecode_scratch curfp))) 0)
-                              (seq (wf_bytecode_unwind_push env aux 0 3)
+                              (seq (m5_fx_general_event env aux)
                                    (setq sp (- sp 1)) (setq bindings (+ bindings 1)))
                             (setq done 4)))))
                      ((= base 16)
@@ -34475,7 +34484,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                            env 'standard-output
                                            (wf_bytecode_w_view
                                             (heap-read-u64 (+ mem (* (- sp 1) 8)) 0) (wf_bytecode_scratch curfp))) 0)
-                                       (seq (wf_bytecode_unwind_push env aux 0 3)
+                                       (seq (m5_fx_general_event env aux)
                                             (setq bindings (+ bindings 1)))
                                      (setq done 4))
                                  (if (= base 145)
@@ -41060,9 +41069,26 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                    (if (< value 0) (+ 1 (m5_idigits (- 0 value)))
                                      (m5_idigits value))))
                                 (t -1))))
-                    (if (< size 0) -1
-                      (bf_fmt_ascii_size data (+ i 2) n (bf_fmt_arg_next args end)
-                                         end (+ total size)))))))))))
+                    (if (>= size 0)
+                        (bf_fmt_ascii_size data (+ i 2) n (bf_fmt_arg_next args end)
+                                           end (+ total size))
+                      ;; Only try a final, single-digit %0Nd or %0Ni. This
+                      ;; bounds failed speculation independently of the length
+                      ;; of any suffix that the full formatter must read.
+                      (if (if (= directive 48)
+                              (if (= (+ i 4) n) (= (logand arg 3) 1) 0) 0)
+                          (let* ((width (- (ptr-read-u8 data (+ i 2)) 48))
+                                 (conv (ptr-read-u8 data (+ i 3))))
+                            (if (if (if (> width 0) (<= width 9) 0)
+                                    (if (= conv 100) 1 (= conv 105)) 0)
+                                (if (= (bf_fmt_arg_at (bf_fmt_arg_next args end) end) 0)
+                                    (let* ((value (sar arg 2))
+                                           (len (if (< value 0) (+ 1 (m5_idigits (- 0 value)))
+                                                  (m5_idigits value))))
+                                      (+ total (if (> width len) width len)))
+                                  -1)
+                              -1))
+                        -1))))))))))
     (defun bf_fmt_ascii_write_dec (dest pos word)
       (let* ((value (sar word 2)))
         (if (if (>= value 0) (< value 10) 0)
@@ -41078,6 +41104,21 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                     (ptr-write-u8 dest cursor (+ 48 (mod magnitude 10)))
                     (setq magnitude (/ magnitude 10))))
              stop)))))
+    (defun bf_fmt_ascii_write_zero_dec (dest pos word width)
+      (let* ((value (sar word 2)) (negative (< value 0))
+             (magnitude (if (= negative 1) (- 0 value) value))
+             (digits (m5_idigits magnitude)) (pad (- width (+ negative digits))))
+        (if (<= pad 0) (bf_fmt_ascii_write_dec dest pos word)
+          (let* ((start (+ pos negative)) (cursor (+ pos width))
+                 (first (+ start pad)))
+            (seq (if (= negative 1) (ptr-write-u8 dest pos 45) 0)
+                 (nl_u8_fill (+ dest start) pad 48)
+                 (while (> cursor first)
+                   (let* ((quotient (/ magnitude 10)))
+                     (seq (setq cursor (- cursor 1))
+                          (ptr-write-u8 dest cursor (+ 48 (- magnitude (* quotient 10))))
+                          (setq magnitude quotient))))
+                 (+ pos width))))))
     (defun bf_fmt_ascii_write (data n args end dest)
       ;; The count pass checked each directive and the layout of each
       ;; operand. Neither the string allocator nor this writer can reenter
@@ -41100,7 +41141,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                      (let* ((h (- arg 4)) (len (ptr-read-u64 h 0)))
                                        (seq (nl_string_copy_bytes (ptr-read-u64 h 24) (+ dest pos) len)
                                             (+ pos len)))
-                                   (bf_fmt_ascii_write_dec dest pos arg)))
+                                   (if (= directive 48)
+                                       (let* ((width (- (ptr-read-u8 data i) 48)))
+                                         (seq (setq i n)
+                                              (bf_fmt_ascii_write_zero_dec dest pos arg width)))
+                                     (bf_fmt_ascii_write_dec dest pos arg))))
                        (setq args (bf_fmt_arg_next args end))))))))))
          pos)))
     (defun bf_fmt_ascii_w (fmt argl end)
@@ -41165,6 +41210,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((k (ptr-read-u64 st 0)))
         (if (<= k 0) 0 (seq (ptr-write-u64 st 0 (- k 1)) 1))))
     (defun bf_pf_nv (w) (if (= w 3) 1 (if (= w 2) 1 0)))
+    ;; Print-length is a declared special. A plain symbol cell already holds
+    ;; its live shallow binding. Localized and aliased controls go through
+    ;; the usual lookup, as do environments with deep bindings.
+    (defun bf_pf_length_w (env)
+      (let* ((sym (nl_word_canon 'print-length))
+             (value (if (if (= (logand sym 7) 6)
+                            (/= (logand (ptr-read-u64 (- sym 6) 0) 16384) 0) 0)
+                        (extern-call nl_gv_fast env sym) -1)))
+        (if (= value -1) (nl_env_lookup_val_w 'print-length env 0) value)))
     ;; Nonzero when the native printer may run, answered once per call and kept
     ;; in ST slot 1: 1 = every variable the prelude printer honours is at its
     ;; default; 16 + F = the only non-default variables are print-escape-nonascii,
@@ -41175,20 +41229,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_pf_vars_ok (env st)
       (let* ((s (ptr-read-u64 st 8)))
         (if (/= s 0) (if (= s 2) 0 1)
-          (let* ((ok (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-length env 0)) 0) 0
+          (let* ((ok (if (= (bf_pf_nv (bf_pf_length_w env)) 0) 0
                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-level env 0)) 0) 0
                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-circle env 0)) 0) 0
                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-control-characters env 0)) 0) 0
-                       (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0)))))))
-                 (asc (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-nonascii env 0)) 0) 1
-                        (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-multibyte env 0)) 0) 1 0)))
-                 (gen (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-gensym env 0)) 0) 2 0))
-                 (noquote (if (= (nl_env_lookup_val_w 'print-quoted env 0) 3) 4 0))
-                 (newlines (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-newlines env 0)) 0) 8 0))
-                 (flags (+ (+ asc gen) (+ noquote newlines))))
-            (seq (ptr-write-u64 st 24 (nl_env_lookup_val_w 'float-output-format env 0))
-                 (ptr-write-u64 st 8 (if (= ok 1) (if (= flags 0) 1 (+ 16 flags)) 2))
-                 ok)))))
+                       (bf_pf_nv (nl_env_lookup_val_w 'print-integers-as-characters env 0))))))))
+            (if (= ok 0)
+                (seq (ptr-write-u64 st 8 2) 0)
+              (let* ((asc (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-nonascii env 0)) 0) 1
+                            (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-multibyte env 0)) 0) 1 0)))
+                     (gen (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-gensym env 0)) 0) 2 0))
+                     (noquote (if (= (nl_env_lookup_val_w 'print-quoted env 0) 3) 4 0))
+                     (newlines (if (= (bf_pf_nv (nl_env_lookup_val_w 'print-escape-newlines env 0)) 0) 8 0))
+                     (flags (+ (+ asc gen) (+ noquote newlines))))
+                (seq (ptr-write-u64 st 24 (nl_env_lookup_val_w 'float-output-format env 0))
+                     (ptr-write-u64 st 8 (if (= flags 0) 1 (+ 16 flags)))
+                     1)))))))
     ;; 1 when the cached mode requires pure-ASCII strings.
     (defun bf_pf_strict_ascii_p (st)
       (let* ((m (ptr-read-u64 st 8)))
@@ -50406,6 +50462,8 @@ set, which lacks the reader-only `nl_os_write_stderr')."
 (setq nelisp-standalone--applyfn-m5-helpers
       (append nelisp-standalone--applyfn-m5-helpers
               (cdr nelisp-cc-fx-call-primitives--source)
+              (cdr nelisp-cc-json-reader--source)
+              (cdr nelisp-cc-json-writer--source)
               (cl-remove-if-not
                (lambda (form)
                  (let ((name (cadr form)))
@@ -50707,6 +50765,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--syscall-statx-buf nelisp-process-write
       nelisp-socket-recv nelisp-socket-send nelisp-spin-until
       nelisp-thread-atomic-add nelisp-thread-join
+      nelisp--json-insert-bytes
       nelisp--native-sub-char-table-slot nelisp--expand-clean-file-name nelisp--file-name-slice nelisp--file-attribute-list
       nl--nthcdr nl-write-file nth nthcdr ptr-read-bytes ptr-read-u32 ptr-read-u64
       ptr-read-u8 ptr-write-bytes rassoc remhash set set-char-table-parent setcar setcdr
@@ -50728,6 +50787,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
       nelisp--gb-find-nonascii nelisp--tp-find nelisp--tp-attach
       nelisp--gb-insert-node
+      nelisp--json-reader nelisp--json-writer
       nelisp-socket-poll ptr-write-u32 ptr-write-u64 ptr-write-u8 puthash
       set-char-table-extra-slot set-char-table-range)
     ((3 . 6)
@@ -58082,6 +58142,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
     "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
     "nelisp--gb-find-nonascii"
+    "nelisp--json-reader" "nelisp--json-writer" "nelisp--json-insert-bytes"
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at"
     ;; List search hot paths
@@ -59912,6 +59973,19 @@ skipped and re-run once cl-preloaded has defined the base types."
   "Names staged from vendor/staged-emacs-lisp/subr.el by
 `nelisp-standalone--load-path-src', exact GNU source.")
 
+(defun nelisp-standalone--vendor-mode-hook-section ()
+  "Return GNU's whole mode-hook section of subr.el.
+Kept together because compiled major modes make and dynamically bind a
+permanent buffer-local variable.  `nelisp-staged-handler-guard--sections'
+names what it stages."
+  (let* ((file "vendor/staged-emacs-lisp/subr.el")
+         (source (nelisp-vendor-source-whole-file file))
+         (begin (string-match "^(defvar delay-mode-hooks " source))
+         (macro (string-match "^(defmacro delay-mode-hooks " source)))
+    (unless (and begin macro (< begin macro))
+      (error "Missing GNU mode-hook section"))
+    (concat "\n" (substring source begin (cdr (read-from-string source macro))) "\n")))
+
 (defun nelisp-standalone--load-path-src (&optional defer-easy-mmode defer-libraries)
   "Return shared load-path and staged-provider source every bootstrap needs.
 `load-path' shipped empty and nothing filled it, so `require' resolved no
@@ -60330,15 +60404,7 @@ resolved fine.  Same feature, different answer per entry point."
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" 'string-pad)
    (nelisp-standalone--vendor-function-source
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" 'string-chop-newline)
-   ;; Keep the whole GNU mode-hook section together. In particular, compiled
-   ;; major modes make and dynamically bind a permanent buffer-local variable.
-   (let* ((file "vendor/staged-emacs-lisp/subr.el")
-          (source (nelisp-vendor-source-whole-file file))
-          (begin (string-match "^(defvar delay-mode-hooks " source))
-          (macro (string-match "^(defmacro delay-mode-hooks " source)))
-     (unless (and begin macro (< begin macro))
-       (error "Missing GNU mode-hook section"))
-     (concat "\n" (substring source begin (cdr (read-from-string source macro))) "\n"))
+   (nelisp-standalone--vendor-mode-hook-section)
    "\n;; --- GNU Emacs 31.1 subr.el: remaining definitions ---\n"
    (nelisp-vendor-source-forms
     "vendor/staged-emacs-lisp/subr.el" nelisp-standalone--vendor-subr-extra-names)
@@ -75264,16 +75330,23 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
     (defun nl_n4_cut_rebase (env aux index tail)
       ;; Exceptional spill only. Never scan N4 on an ordinary binding pop.
       ;; Descriptor graphs are acyclic: each references pre-existing owners.
-      (let* ((state (heap-read-u64 env 176)) (i 0))
+      (let* ((state (heap-read-u64 env 176)))
         (if (= state 0) 0
-          (seq
-           (while (< i (heap-read-u64 state 0))
-             (let* ((frame (nl_n4_record state i)))
-               (seq
-                (ptr-write-u64 frame 56 (nl_n4_cut_rebase_word (heap-read-u64 frame 56) aux index tail))
-                (nl_n4_cut_rebase_view (nl_n4_owner_view (heap-read-u64 frame 40)) aux index tail)))
-             (setq i (+ i 1)))
-           (nl_n4_cut_rebase_view (nl_n4_owner_view (+ env 32)) aux index tail)))))
+          (let* ((old (+ (shl (+ aux (+ 104 (shl index 4))) 2) 1))
+                 (new (if (= tail 3) (+ (shl aux 2) 1) tail))
+                 (count (heap-read-u64 state 0))
+                 (i 0))
+            (seq
+             (while (< i count)
+               (let* ((frame (nl_n4_record state i))
+                      (view (nl_n4_owner_view (heap-read-u64 frame 40))))
+                 (seq
+                  (if (= (heap-read-u64 frame 56) old)
+                      (ptr-write-u64 frame 56 new) 0)
+                  (if (= view 3) 0 (nl_n4_cut_rebase_view view aux index tail))))
+               (setq i (+ i 1)))
+             (let ((view (nl_n4_owner_view (+ env 32))))
+               (if (= view 3) 0 (nl_n4_cut_rebase_view view aux index tail))))))))
     (defun nl_n4_cut_owner (env cut)
       (let* ((state (heap-read-u64 env 176))
              (link (if (= state 0) 0 (heap-read-u64 state 16)))
@@ -78402,11 +78475,25 @@ two flag bits 20 and 21."
         (if (= (nl_sp_gate_cell head args (nl_apply_list_nth object 1)) 1)
             (nl_n3_special_call_w object args env form_ptr)
           0))
+      ;; `dolist' checks its SPEC while it expands (subr.el): a cons of two or
+      ;; three elements.  1 when it passes, else 0 with the error signalled.
+      ;; Only the first evaluation of a call site gets here.
+      (defun nl_sp_check_dolist_spec (spec _pad)
+        (if (= (sexp-tag spec) 7)
+            (let* ((n (nl_sp_nargs spec)))
+              (if (< n 0) (seq (bf_wrong_type_listp (nl_sp_tail_view spec)) 0)
+                (if (if (< n 2) 1 (> n 3))
+                    (seq (bf_wrong_number_of_args
+                          (nelisp_cons_construct_w (nl_imm_int 2) (nl_imm_int 3) 0) n)
+                         0)
+                  1)))
+          (seq (bf_wrong_type_consp (wf_word_view spec)) 0)))
       (defun nl_eic_dolist_w (tail_ptr env form_ptr _pad)
         (let* ((cached (nl_mxcache_lookup form_ptr)))
           (if (/= cached 0)
               (nelisp_eval_call_w cached env 0)
-            (if (= (nl_sp_check_macro tail_ptr 1 1) 1)
+            (if (if (= (nl_sp_check_macro tail_ptr 1 1) 1)
+                    (nl_sp_check_dolist_spec (nl_cons_car_word tail_ptr) 0) 0)
                 (nl_sf_dolist_w tail_ptr env 0 form_ptr)
               0))))
       ;; Whether FN is (builtin NAME): NAME, else 0.  A special form's subr is the
@@ -79633,13 +79720,10 @@ baked driver of its own, so it gets the very same forms as a separate unit."
      ,@(nk-registry-forms 'mem-cstr)
      ,@(nelisp-standalone--reader-os-source-forms)
      ,@(nelisp-standalone--reader-cold-source-forms)
-     ;; Windows' cold loader opens the image through the pinned boot-image
-     ;; helpers (`nl_boot_image_open_pinned', `nl_boot_image_read_header'),
-     ;; which the reader build gets from its driver; without them the
-     ;; Windows eval link failed (stage-d run 42793702779).  Other targets'
-     ;; cold loader uses `nl_os_open_read' and needs none of them.
-     ,@(and (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
-            (nelisp-boot-image-native-forms)))
+     ;; The cold loader checks a substrate image's footer on every target
+     ;; (`nl_artifact_image_footer_p'), and Windows' one also opens the image
+     ;; through these forms.  The reader build gets them from its driver.
+     ,@(nelisp-boot-image-native-forms))
    nelisp-standalone--this-file))
 
 (defun nelisp-standalone--reader-units (&optional eval-p)
@@ -81036,27 +81120,16 @@ contract."
                "(200) (511) (56) (10))\n")))
       (error "Doc 200 numeric reader literals exit=%S stdout=%S"
              rc reader-literals))
-    (dolist (mixed (list "\"\\310あ\"" "\"あ\\310\""))
-      (let ((stderr-file (make-temp-file "nelisp-doc200-reader-stderr-"))
-            (stderr-text nil))
-        (unwind-protect
-            (progn
-              (with-temp-buffer
-                (setq rc
-                      (call-process nelisp-standalone--reader-out nil
-                                    (list t stderr-file) nil
-                                    "--eval" mixed)))
-              (with-temp-buffer
-                (insert-file-contents stderr-file)
-                (setq stderr-text (buffer-string)))
-              (unless
-                  (and (= rc 1)
-                       (string-match-p
-                        "nelisp-raw-byte-unrepresentable" stderr-text))
-                (error "Doc 200 mixed reader literal %S exit=%S stderr=%S"
-                       mixed rc stderr-text)))
-          (when (file-exists-p stderr-file)
-            (delete-file stderr-file)))))))
+    ;; A literal mixing a raw byte with a multibyte character holds the raw
+    ;; byte as an eight-bit character; the values are GNU Emacs 31.1's.
+    (dolist (mixed '(("(append \"\\310あ\" nil)" . "(4194248 12354)\n")
+                     ("(append \"あ\\310\" nil)" . "(12354 4194248)\n")))
+      (with-temp-buffer
+        (setq rc (call-process nelisp-standalone--reader-out nil t nil
+                               "--eval" (car mixed)))
+        (unless (and (= rc 0) (equal (buffer-string) (cdr mixed)))
+          (error "Doc 200 mixed reader literal %S exit=%S output=%S"
+                 (car mixed) rc (buffer-string)))))))
 
 (defun nelisp-standalone--reader-eq-identity-smoke ()
   "Assert Doc 201 §6.17: `eq' is identity for strings and the eq-family
@@ -82791,8 +82864,10 @@ the saved stack top instead of leaking a root entry."
           ;; invariant it exists to prove.  Lowering the allocation-debt
           ;; floor (debug-switch 30, tried at 64 KiB / 1 MiB / 16 MiB) did
           ;; not make it fire at 200k either, so the iteration count is what
-          ;; has to move.  Every other target keeps 200000 exactly.
-          (if (eq (nelisp-standalone-arena-rewrite-target) 'macos-aarch64) 2000000 200000))
+          ;; has to move.  2026-12-25: Linux needs it as well now that the limit
+          ;; follows `gc-cons-threshold' and the live size: 0 collections at
+          ;; 200k, 2 at 1M, 5 at 3M (3.7 s and 4.8 s wall).
+          2000000)
          (src
           (concat
            "(progn\n"

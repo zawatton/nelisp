@@ -357,8 +357,37 @@
         (setq kind 0) (should (eq (funcall fn new base) base)) (should installed)))))
 (ert-deftest localized-migration-common-symbol-does-not-call-carrier-decoder ()
   (cl-letf (((symbol-function 'nl_val_tag) (lambda (_) 7))
+            ;; NAME is a symbol object (header kind 4).
+            ((symbol-function 'ptr-read-u8) (lambda (_ _) 4))
+            ;; The one-element filter list's car is NAME itself.
+            ((symbol-function 'ptr-read-u64)
+             (lambda (p o) (should (= (+ p o) 30000)) 20006))
             ((symbol-function 'nl_cons_car_word) (lambda (_) 20006))
             ((symbol-function 'nelisp_symbol_key_equal) (lambda (a b) (if (= a b) 1 0)))
             ((symbol-function 'nl_sb_migrated_default_vector) (lambda (_) (error "Unexpected hot-path call"))))
-    (should (= (funcall (lmm--function 'nl_capture_filter_contains nil nil) 30002 20006) 1))))
+    ;; The walk tests words as 0/nonzero, so run it under that dialect.
+    (should (= (funcall (eval (lmm--words (lmm--form 'nl_capture_filter_contains)) t)
+                        30002 20006)
+               1))))
+(defun lmm--truth (x) (not (memq x '(nil 0))))
+(defun lmm--word (tree)
+  "Lower TREE's 0-is-false conditionals to Elisp."
+  (pcase tree
+    ((pred (lambda (x) (eq (car-safe x) 'quote))) tree)
+    (`(seq . ,xs) `(progn ,@(mapcar #'lmm--word xs)))
+    (`(if ,c ,a . ,b) `(if (lmm--truth ,(lmm--word c)) ,(lmm--word a) ,@(mapcar #'lmm--word b)))
+    (`(while ,c . ,xs) `(while (lmm--truth ,(lmm--word c)) ,@(mapcar #'lmm--word xs)))
+    (`(and . ,xs) `(if (and ,@(mapcar (lambda (x) `(lmm--truth ,(lmm--word x))) xs)) 1 0))
+    (`(or . ,xs) `(if (or ,@(mapcar (lambda (x) `(lmm--truth ,(lmm--word x))) xs)) 1 0))
+    (`(,(and op (or 'let 'let*)) ,bindings . ,body)
+     `(,op ,(mapcar (lambda (b) (list (car b) (lmm--word (cadr b)))) bindings)
+           ,@(mapcar #'lmm--word body)))
+    (`(= . ,args) `(if (= ,@(mapcar #'lmm--word args)) 1 0))
+    (`(,op . ,args) (cons op (mapcar #'lmm--word args)))
+    (_ tree)))
+(defun lmm--words (form)
+  (let ((v (lmm--word (cons 'progn (cdddr form)))))
+    ;; `=' answers t/nil; the callers compare 1/0 words.
+    `(lambda ,(nth 2 form)
+       (let ((r ,v)) (cond ((eq r t) 1) ((null r) 0) (t r))))))
 (provide 'nelisp-localized-migration-test)
