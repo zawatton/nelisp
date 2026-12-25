@@ -568,3 +568,5 @@ flush-lines-el	190	1073068	verify
 # gbpos: scattered positions in a buffer with one multibyte character
 gbpos-jump	20000	108415	verify
 sort-lines-el	2000	498528	verify
+# replrange: search-forward and replace-match, per match
+replace-range	3000	155015	verify

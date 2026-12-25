@@ -2725,3 +2725,18 @@ and syntax invalidation then run on each edit."
         (goto-char (point-min))
         (unless (looking-at-p "00000 ") (error "Not sorted"))))
     (princ "IR-ROW-COMPLETE\n")))
+
+;; replrange: replace-match in a buffer with an undo list and no hooks.
+(when (equal (getenv "SELFGATE_ROW") "replace-range")
+  (defun selfgate-replace-range (n)
+    "Search and replace \"the\" on N lines."
+    (with-temp-buffer
+      (buffer-enable-undo)
+      (dotimes (_ 3000) (insert "over the hill and far away\n"))
+      (goto-char (point-min))
+      (let ((case-fold-search nil))
+        (while (and (> n 0) (search-forward "the" nil t))
+          (replace-match "THE" t t)
+          (setq n (1- n))))
+      (unless (= n 0) (error "Too few matches")))
+    (princ "IR-ROW-COMPLETE\n")))

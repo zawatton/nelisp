@@ -4396,6 +4396,87 @@ off here.  The registers are read again after the before hooks."
            intervals beg (- new-end end end (- beg))))
         nil))))
 
+;; The ordinary case of insdel.c replace_range: nothing is read-only, no hook,
+;; indirect buffer or property is involved.  `nelisp--gb-replace-plain'
+;; declines before any change when the buffer has intervals or overlays, or
+;; the range or text is not plain; the general path then runs unchanged.
+(defun emacs-buffer-builtins--replace-match-plain
+    (b e newtext fixedcase literal)
+  "Replace B..E by NEWTEXT as `replace-match' does, or return nil untouched."
+  (and (< b e) (stringp newtext)
+       (null buffer-read-only)
+       (null before-change-functions) (null after-change-functions)
+       (null combine-after-change-calls)
+       (null emacs-buffer-builtins--after-change-buffer)
+       (null emacs-buffer-builtins--indirect-made)
+       (or (null first-change-hook) (buffer-modified-p))
+       (let ((replacement
+              (if (and fixedcase literal)
+                  newtext
+                (nelisp--cc03-expand-replacement
+                 newtext literal nil
+                 (and (not fixedcase)
+                      (nelisp--cc03-replacement-case (buffer-substring b e)))))))
+         (and (null (gethash replacement nelisp--tp-string-properties))
+              (if (eq buffer-undo-list t)
+                  (nelisp--gb-replace-plain
+                   nelisp--current-buffer b e replacement)
+                (and (fboundp 'files--record-delete)
+                     (let ((point-before (point))
+                           (unmodified (not (buffer-modified-p)))
+                           (old (nelisp--gb-substring
+                                 nelisp--current-buffer (1- b) (1- e))))
+                       (and (nelisp--gb-replace-plain
+                             nelisp--current-buffer b e replacement)
+                            (progn
+                              (emacs-buffer-builtins--record-plain-replacement
+                               b e (+ e (- (point) b))
+                               old point-before unmodified)
+                              t)))))))))
+
+(defun emacs-buffer-builtins--record-plain-replacement
+    (beg end new-end old point-before unmodified)
+  "Push the undo records `emacs-buffer-builtins--replace-recording' makes.
+OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
+  ;; As `files--record-edit': `local-variable-p' costs as much as the edit.
+  (let ((redirect (and (bound-and-true-p nelisp--native-variable-aliases)
+                       (nelisp--env-globals-op
+                        'variable-entry-slot 'buffer-undo-list 5))))
+    (unless (if (vectorp redirect)
+                (assq nelisp--current-buffer (aref redirect 1))
+              (local-variable-p 'buffer-undo-list))
+      (make-local-variable 'buffer-undo-list)))
+  ;; The insertion, at the end of the old text.
+  (files--note-undoable-change)
+  (let* ((list buffer-undo-list)
+         (context (and (or (not (consp list)) (null (car list)))
+                       (files--undo-point-context))))
+    (when unmodified
+      (setq list (cons (cons t (if (fboundp 'visited-file-modtime)
+                                   (visited-file-modtime)
+                                 0))
+                       list)))
+    (when (and context (eq (car context) (current-buffer))
+               (/= (cdr context) end))
+      (setq list (cons (cdr context) list)))
+    (let ((head (and (consp list) (car list))))
+      (if (and (consp head) (integerp (car head))
+               (integerp (cdr head)) (= (cdr head) end))
+          (setcdr head new-end)
+        (setq list (cons (cons end new-end) list))))
+    (setq buffer-undo-list list))
+  ;; Then the deletion of the old text.
+  (files--note-undoable-change)
+  (when unmodified
+    (setq buffer-undo-list
+          (cons (cons t (if (fboundp 'visited-file-modtime)
+                            (visited-file-modtime)
+                          0))
+                buffer-undo-list)))
+  (setq buffer-undo-list
+        (cons (cons old (if (= point-before end) (- beg) beg))
+              buffer-undo-list)))
+
 (defconst emacs-buffer-builtins--replace-match-context
   [buffer-undo-list buffer-read-only before-change-functions after-change-functions
    combine-after-change-calls emacs-buffer-builtins--after-change-buffer
@@ -4419,27 +4500,35 @@ off here.  The registers are read again after the before hooks."
                     (<= (point-min) (min b e)) (<= (max b e) (point-max))))
           (emacs-buffer-builtins--primitive-replace-match
            newtext fixedcase literal nil subexp)
-        (let* ((lo (min b e)) (hi (max b e))
-               ;; A before hook may edit elsewhere; only then measure the whole
-               ;; buffer, else point ends HI plus the size change.
-               (size (and before-change-functions (buffer-size))))
-          (emacs-buffer-builtins--barf-if-buffer-read-only lo (if (= lo hi) nil hi))
-          ;; replace_range notifies once: before-change for the match, then
-          ;; after-change for the replacement with the match's old length.
-          (when before-change-functions
-            (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi))
-          (prog1 (let ((inhibit-modification-hooks t))
-                   (prog1 (emacs-buffer-builtins--replace-recording
-                           sub newtext fixedcase literal subexp)
-                     (setq size (if size (- (buffer-size) size) (- (point) hi)))
-                     ;; A packed register holds the whole match, END in its low bits.
-                     (let ((caps nlre--last-caps))
-                       (if (integerp caps)
-                           (unless (= size 0) (setq nlre--last-caps (+ caps size)))
-                         (emacs-buffer-builtins--update-match-data lo hi size)))))
-            (when after-change-functions
-              (emacs-buffer-builtins--run-change-hook
-               'after-change-functions lo (+ hi size) (- hi lo)))))))))
+        (if (emacs-buffer-builtins--replace-match-plain
+             b e newtext fixedcase literal)
+            (let ((change (- (point) e))
+                  (caps nlre--last-caps))
+              (if (integerp caps)
+                  (unless (= change 0) (setq nlre--last-caps (+ caps change)))
+                (emacs-buffer-builtins--update-match-data b e change))
+              nil)
+          (let* ((lo (min b e)) (hi (max b e))
+		 ;; A before hook may edit elsewhere; only then measure the whole
+		 ;; buffer, else point ends HI plus the size change.
+		 (size (and before-change-functions (buffer-size))))
+            (emacs-buffer-builtins--barf-if-buffer-read-only lo (if (= lo hi) nil hi))
+            ;; replace_range notifies once: before-change for the match, then
+            ;; after-change for the replacement with the match's old length.
+            (when before-change-functions
+              (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi))
+            (prog1 (let ((inhibit-modification-hooks t))
+                     (prog1 (emacs-buffer-builtins--replace-recording
+                             sub newtext fixedcase literal subexp)
+                       (setq size (if size (- (buffer-size) size) (- (point) hi)))
+                       ;; A packed register holds the whole match, END in its low bits.
+                       (let ((caps nlre--last-caps))
+			 (if (integerp caps)
+                             (unless (= size 0) (setq nlre--last-caps (+ caps size)))
+                           (emacs-buffer-builtins--update-match-data lo hi size)))))
+              (when after-change-functions
+		(emacs-buffer-builtins--run-change-hook
+		 'after-change-functions lo (+ hi size) (- hi lo))))))))))
 
 ;; A named wrapper, as for `delete-region'; reloading must not wrap twice.
 ;; It is no advice any more, but keeps its name: the native row and tier
