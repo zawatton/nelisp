@@ -3549,9 +3549,99 @@
       (let* ((word (nl_la_predicate_leaf (wf_arg_word args 0) env)))
         (if (or (= word 3) (= word 7)) word
           (seq (nl_la_symbols 0) (nl_la_delegate args env 41)))))
+;; The compiled string regexp ring is a vector of 3073 slots:
+    ;; slot 0 holds a regexp whose program the Lisp entry is asked to compile,
+    ;; slots 1..2048 are 1024 two-way sets indexed by the regexp word, and
+    ;; slots 2049..3072 are indexed by a hash of the content.  A row's program
+    ;; is a string, 3 (declined) or 7 (seen once, not compiled yet).
+    (defun nl_rxsm_set_slot (regexp)
+      (+ 1 (* 2 (logand (+ (shr regexp 4) (shr regexp 14)) 1023))))
+    (defun nl_rxsm_content_slot (regexp folded)
+      (let* ((n (m5_strlen regexp)))
+        (+ 2049 (logand (+ (* (nl_la_hash (nl_bi_strptr regexp) n folded) 4) n) 1023))))
     ;; A fast identity hit uses the generation written by string mutations.
     ;; A generation change or a fresh object requires the private snapshot.
     (defun nl_rxsm_ring_find (ring regexp folded snapshot env)
+      (let* ((base (nl_rxsm_set_slot regexp)) (k 0)
+             (limit (if (= snapshot 0) 2 3))
+             (answer 0) (epoch (nl_string_content_epoch 0))
+             (buffer (if (= folded 3) 3 (nl_la_value env 3)))
+             (case-epoch (if (= folded 3) 3 (nl_la_value env 12)))
+             (functions (if (= folded 3) 3 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0))))
+             (tables (if (= folded 3) 3
+                       (nl_imm_int (+ (logand (heap-read-u64 268436312 0) 1099511627775)
+                                      (sar (nl_la_value env 33) 2))))))
+        (while (and (< k limit) (= answer 0))
+          (let* ((slot (if (< k 2) (+ base k) (nl_rxsm_content_slot regexp folded)))
+                 (row (ptr-read-u64 ring (+ 2 (* slot 8)))))
+            (if (= (nl_la_vector_p row) 1)
+                (if (and (= (ptr-read-u64 row 34) folded)
+                         (if (= folded 3) 1
+                           (and (= (ptr-read-u64 row 42) buffer) (= (ptr-read-u64 row 50) case-epoch)
+                                (= (ptr-read-u64 row 58) functions) (= (ptr-read-u64 row 66) tables))))
+                    (if (= snapshot 0)
+                        (if (and (= (ptr-read-u64 row 2) regexp)
+                                 (= (ptr-read-u64 row 26) epoch))
+                            (setq answer (ptr-read-u64 row 18)) 0)
+                      (if (if (if (< k 2) (= (ptr-read-u64 row 2) regexp) 1)
+                              (= (nl_la_same regexp (nl_bi_strptr regexp)
+                                             (m5_strlen regexp) (ptr-read-u64 row 10)) 1)
+                            0)
+                          (seq
+                           (if (= (ptr-read-u64 row 2) regexp)
+                               (ptr-write-u64 row 26 epoch) 0)
+                           (setq answer (ptr-read-u64 row 18))) 0))
+                  0) 0))
+          (setq k (+ k 1)))
+        answer))
+    (defun nl_rxsm_program (regexp folded ring env)
+      (if (if (= (nl_la_vector_p ring) 1) (/= (nl_vector_length ring) 3073) 1) 3
+        (let* ((fast (nl_rxsm_ring_find ring regexp folded 0 env)))
+          (if (/= fast 0) fast
+            (if (= (m5_string_tag_p (nl_val_tag regexp)) 0) 3
+              (nl_rxsm_ring_find ring regexp folded 1 env))))))
+    ;; 1 when SLOT is free or already holds REGEXP for FOLDED.
+    (defun nl_rxsm_slot_free (ring slot regexp folded)
+      (let* ((row (ptr-read-u64 ring (+ 2 (* slot 8)))))
+        (if (= (nl_la_vector_p row) 0) 1
+          (and (= (ptr-read-u64 row 2) regexp) (= (ptr-read-u64 row 34) folded)))))
+    (defun nl_rxentry_ring_store (ring regexp snapshot program folded buffer env)
+      (if (if (= (nl_la_vector_p ring) 1) (= (nl_vector_length ring) 3073) 0)
+            (let* ((base (nl_rxsm_set_slot regexp))
+                   (case-epoch (if (= folded 3) 3 (nl_la_value env 12)))
+                   (functions (if (= folded 3) 3 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0))))
+                   (tables (if (= folded 3) 3
+                             (nl_imm_int (+ (logand (heap-read-u64 268436312 0) 1099511627775)
+                                            (sar (nl_la_value env 33) 2)))))
+                   (row (alloc-bytes 80 8)))
+              (if (= row 0) 0
+                (seq (ptr-write-u64 row 0 (+ 8 (* 9 256)))
+                     (ptr-write-u64 row 8 regexp)
+                     (ptr-write-u64 row 16 snapshot)
+                     (ptr-write-u64 row 24 program)
+                     (ptr-write-u64 row 32 (nl_string_content_epoch 0))
+                     (ptr-write-u64 row 40 folded)
+                     (ptr-write-u64 row 48 buffer)
+                     (ptr-write-u64 row 56 case-epoch)
+                     (ptr-write-u64 row 64 functions)
+                     (ptr-write-u64 row 72 tables)
+                     (wf_dirty_fx_vector ring)
+                     (let* ((slot (if (= (nl_rxsm_slot_free ring base regexp folded) 1) base
+                                    (if (= (nl_rxsm_slot_free ring (+ base 1) regexp folded) 1)
+                                        (+ base 1)
+                                      (seq (ptr-write-u64 ring (+ 10 (* base 8))
+                                                          (ptr-read-u64 ring (+ 2 (* base 8))))
+                                           base)))))
+                       (ptr-write-u64 ring (+ 2 (* slot 8)) (+ row 6)))
+                     (if (= (m5_string_tag_p (nl_val_tag snapshot)) 1)
+                         (ptr-write-u64 ring (+ 2 (* (nl_rxsm_content_slot snapshot folded) 8))
+                                        (+ row 6))
+                       0)
+                     0)))
+          0))
+    ;; Buffer searches keep a ring of four rows: the most recent slot
+    ;; followed by the rows, searched in turn.
+    (defun nl_rxbuf_ring_find (ring regexp folded snapshot env)
       (let* ((cursor (sar (ptr-read-u64 ring 2) 2)) (remaining 4)
              (answer 0) (epoch (nl_string_content_epoch 0))
              (buffer (if (= folded 3) 3 (nl_la_value env 3)))
@@ -3576,13 +3666,13 @@
           (setq remaining (- remaining 1))
           (setq cursor (if (<= cursor 1) 4 (- cursor 1))))
         answer))
-    (defun nl_rxsm_program (regexp folded ring env)
+    (defun nl_rxbuf_program (regexp folded ring env)
       (if (if (= (nl_la_vector_p ring) 1) (/= (nl_vector_length ring) 5) 1) 3
-        (let* ((fast (nl_rxsm_ring_find ring regexp folded 0 env)))
+        (let* ((fast (nl_rxbuf_ring_find ring regexp folded 0 env)))
           (if (/= fast 0) fast
             (if (= (m5_string_tag_p (nl_val_tag regexp)) 0) 3
-              (nl_rxsm_ring_find ring regexp folded 1 env))))))
-    (defun nl_rxentry_ring_store (ring regexp snapshot program folded buffer env)
+              (nl_rxbuf_ring_find ring regexp folded 1 env))))))
+    (defun nl_rxbuf_ring_store (ring regexp snapshot program folded buffer env)
       (if (if (= (nl_la_vector_p ring) 1) (= (nl_vector_length ring) 5) 0)
             (let* ((slot (+ 1 (logand (sar (ptr-read-u64 ring 2) 2) 3)))
                    (case-epoch (if (= folded 3) 3 (nl_la_value env 12)))
@@ -3614,16 +3704,25 @@
              (fold (nl_la_value env 4))
              (folded (if (= fold 3) 3 7))
              (buffer (if (= folded 3) 3 (nl_la_value env 3)))
-             (last (nl_la_value env (if (= folded 3) 39 40))))
-        (if (if (= (nl_la_vector_p last) 1) (= (nl_vector_length last) 3) 0)
-            (let* ((copy (ptr-read-u64 last 10)) (entry (ptr-read-u64 last 18)))
-              (if (and (= (logand entry 7) 2)
-                       (= (nl_la_same regexp (nl_bi_strptr regexp) (m5_strlen regexp) copy) 1)
-                       (if (= folded 3) 1 (nl_la_fold_ok env buffer)))
-                  (let* ((program (ptr-read-u64 (- entry 2) 0))
-                         (program (if (= (m5_unibyte_tag_p (nl_val_tag program)) 0) 3
-                                    (if (/= (logand (m5_rx_w (nl_bi_strptr program) 2) 16496) 0) 3 program))))
-                    (nl_rxentry_ring_store (nl_la_value env 32) regexp copy program folded buffer env))
+             (last (nl_la_value env (if (= folded 3) 39 40)))
+             (ring (nl_la_value env 32))
+             (copy (if (if (= (nl_la_vector_p last) 1) (= (nl_vector_length last) 3) 0)
+                       (ptr-read-u64 last 10) 3)))
+        (if (if (= folded 3) 1 (nl_la_fold_ok env buffer))
+            (if (= (nl_la_same regexp (nl_bi_strptr regexp) (m5_strlen regexp) copy) 1)
+                (let* ((entry (ptr-read-u64 last 18))
+                       (program (if (= (logand entry 7) 2) (ptr-read-u64 (- entry 2) 0) 3))
+                       (program (if (= program 3) 3
+                                  (if (= (m5_unibyte_tag_p (nl_val_tag program)) 0) 3
+                                    (if (/= (logand (m5_rx_w (nl_bi_strptr program) 2) 16496) 0)
+                                        3 program)))))
+                  (nl_rxentry_ring_store ring regexp copy program folded buffer env))
+              ;; No program was published: remember the regexp.  When one was
+              ;; already asked for, the Lisp entry never compiles it.
+              (if (= (nl_la_vector_p ring) 1)
+                  (nl_rxentry_ring_store ring regexp 3
+                                         (if (= (ptr-read-u64 ring 2) regexp) 3 7)
+                                         folded buffer env)
                 0))
           0)))
     (defun nl_rxsm_reuse_registers (old caps n)
@@ -3716,19 +3815,18 @@
                  (= (nl_la_value env 11) (nl_la_value env 12))
                  (= (nl_la_value env 13) functions))
             (let* ((canon (ptr-read-u64 memo 2))
-                   (i (sar (ptr-read-u64 ring 2) 2)) (remaining 4)
+                   (base (nl_rxsm_set_slot regexp)) (k 0)
                    (answer 0) (epoch (nl_string_content_epoch 0)))
               (if (= (nl_val_tag canon) 9)
-                  (while (and (= answer 0) (> remaining 0))
-                    (let* ((row (ptr-read-u64 ring (+ 2 (* i 8)))))
-                      (if (and (= (nl_la_vector_p row) 1) (= (nl_vector_length row) 9)
+                  (while (and (= answer 0) (< k 2))
+                    (let* ((row (ptr-read-u64 ring (+ 2 (* (+ base k) 8)))))
+                      (if (and (= (nl_la_vector_p row) 1)
                                (= (ptr-read-u64 row 34) 7) (= (ptr-read-u64 row 58) functions)
                                (= (ptr-read-u64 row 2) regexp) (= (ptr-read-u64 row 26) epoch)
-                               (/= (ptr-read-u64 row 18) 3)
+                               (/= (ptr-read-u64 row 18) 3) (/= (ptr-read-u64 row 18) 7)
                                (= (nl_rxsm_case_compatible regexp subject canon) 1))
                           (setq answer (ptr-read-u64 row 18)) 0))
-                    (setq remaining (- remaining 1))
-                    (setq i (if (<= i 1) 4 (- i 1)))) 0)
+                    (setq k (+ k 1))) 0)
               answer)
           0)))
     ;; On a cache miss, the reference may recognize an absolute-start
@@ -3808,10 +3906,16 @@
                               (program (nl_rxsm_program regexp folded ring env))
                               (program (if (and (= folded 7) (= program 0))
                                            (nl_rxsm_custom_program regexp subject ring env) program)))
-                         (if (= program 0)
+                         (if (or (= program 0) (= program 7))
                              (let* ((prefix (if (or (= start 3) (= start 1))
                                                 (nl_rxsm_absolute_prefix regexp subject n folded inhibit predicate env) 0)))
-                               (if (= prefix 0) 2 prefix))
+                               (if (/= prefix 0) prefix
+                                 (seq
+                                  ;; Seen before: ask the Lisp entry to compile.
+                                  (if (= program 7)
+                                      (seq (wf_dirty_fx_vector ring) (ptr-write-u64 ring 2 regexp))
+                                    0)
+                                  2)))
                            (if (= program 3) 0
                              (let* ((quiet (if (= predicate 1) 7
                                            (if (= inhibit 3) (nl_la_value env 6) inhibit))))
@@ -3853,7 +3957,7 @@
             (let* ((program (ptr-read-u64 (- (ptr-read-u64 cached 18) 2) 0))
                    (program (if (= (m5_unibyte_tag_p (nl_val_tag program)) 0) 3
                               (if (/= (logand (m5_rx_w (nl_bi_strptr program) 2) 16448) 0) 3 program))))
-              (nl_rxentry_ring_store (nl_la_value env 44) regexp (ptr-read-u64 cached 10)
+              (nl_rxbuf_ring_store (nl_la_value env 44) regexp (ptr-read-u64 cached 10)
                                      program folded buffer env))
           0)))
     ;; An accepted result uses the same pending point representation as goto-char.
@@ -3925,7 +4029,7 @@
                               (fold (nl_la_value env 4))
                               (folded (if (= fold 3) 3 7))
                               (program (if (= (nl_la_bound env fold) 1)
-                                           (nl_rxsm_program regexp folded (nl_la_value env 44) env) 3)))
+                                           (nl_rxbuf_program regexp folded (nl_la_value env 44) env) 3)))
                          (if (= program 0) 2
                            (if (= program 3) 0
                              (nl_rxbuf_run program record start clip noerror backward env))))))))))))
