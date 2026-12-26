@@ -6,6 +6,7 @@
 - Menu row: 1 compared, 1 equal; census inspected 107 menu entries with no unresolved commands/keymaps.
 - Key family row: 1 compared, 1 equal; `describe-key`, `describe-key-briefly`, and `where-is-internal` match for a bound user command.
 - Dedicated source attribution row: 1 compared, 1 equal.
+- `describe-mode` fundamental-mode buffer row: 1 compared, 0 equal (268/318 lines match); GNU source header attribution fixed, remaining minor-mode listing and text differences remain.
 - Other numbered command families: not yet compared (0/0/0); see parity ledger.
 
 ## Commits
@@ -23,7 +24,7 @@ GNU help remains the source for help text. `emacs-help.el` normalizes virtual bo
 - A dedicated source-map row now passes after the source-map helper resolves the GNU `.el` source file next to its loaded `.elc`; census moved to 162 equal with no regressions.
 - `ert-run-distilled` under GNU Emacs fails loading `nelisp-emacs`, a runtime-only library; run the helper ERTs under a runtime-aware harness.
 - Dynamic runtime build succeeded, but its binary cannot consume the pre-existing dump format. A runtime-dump regeneration attempt failed because `build/nemacs-bootstrap.el` was missing.
-- Continue by committing the source-history fix, then take the next largest non-gui2 cause from the census (text properties/local maps or help output shape). Script the remaining requested help, Info, customization, theme, menu-command and navigation families; expand the key row with unbound and prefix cases. Do not overlap cloud/gui2 built-in/consp/docstring fixes.
+- Next, isolate the remaining `describe-mode` output causes, then add `describe-bindings` and `describe-keymap` rows. Script remaining Info, customization, theme, menu-command and navigation families; expand key help with unbound and prefix cases. Do not overlap cloud/gui2 built-in/consp/docstring fixes.
 - Before final push, run required ERTs, gates, preflight and tier-precheck; record any inability to run with exact cause.
 
 ## anvil
