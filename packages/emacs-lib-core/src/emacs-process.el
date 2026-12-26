@@ -2132,6 +2132,38 @@ top-level alias for parity with the Emacs API."
 
 ;;;; --- I/O + lifecycle ----------------------------------------------
 
+(defun emacs-process--native-write (process data)
+  "Write DATA to the standard input of the native PROCESS, as GNU's `send_process'.
+The descriptor does not block: while it takes no more, read what processes have
+written, so that a child waiting for its output to be read can go on."
+  (let ((fd (and (vectorp process) (> (length process) 5) (aref process 5))))
+    (if (not (and (integerp fd) (>= fd 0) (memq system-type '(gnu/linux darwin))))
+        (nelisp-process-write process data)
+      (let* ((darwin (eq system-type 'darwin))
+             ;; fcntl F_GETFL and F_SETFL with O_NONBLOCK.
+             (number (if darwin #x200005c 72))
+             (nonblock (if darwin 4 2048))
+             (flags (syscall-direct number fd 3 0 0 0 0)))
+        (when (and (>= flags 0) (= (logand flags nonblock) 0))
+          (syscall-direct number fd 4 (logior flags nonblock) 0 0 0)))
+      ;; `write' counts bytes.
+      (when (and (multibyte-string-p data) (/= (string-bytes data) (length data)))
+        (setq data (encode-coding-string data 'utf-8-emacs-unix t)))
+      (let ((pos 0) (length (length data)))
+        (while (< pos length)
+          ;; The child may exit, or a filter close the input, while waiting.
+          (unless (>= (aref process 5) 0)
+            (error "Output file descriptor of %s is closed" (process-name process)))
+          ;; `nelisp-process-write' signals a broken pipe itself and returns
+          ;; nil for the other errors, of which a full pipe is the one to expect.
+          (let ((n (nelisp-process-write
+                    process (if (and (= pos 0) (<= length 65536)) data
+                              (substring data pos (min length (+ pos 65536)))))))
+            (if (and (integerp n) (> n 0))
+                (setq pos (+ pos n))
+              (unless (emacs-process--native-accept (emacs-process--native-live-processes))
+                (sleep-for 0.001)))))))))
+
 (defun emacs-process-process-send-string (process string)
   "Send STRING to PROCESS's stdin."
   (cond
@@ -2147,7 +2179,7 @@ top-level alias for parity with the Emacs API."
             (emacs-process-windows-send-string
              process data
              (lambda () (emacs-process--native-accept (list process))))
-          (nelisp-process-write process data))))
+          (emacs-process--native-write process data))))
      (when (and (> (length string) 0)
                 (eq (emacs-process--native-metadata
                      process :adaptive-read-mode) t))

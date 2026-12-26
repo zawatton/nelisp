@@ -656,3 +656,4 @@ emacs-process-posix--exec-gate
 emacs-process-posix--await-exec
 emacs-process-posix--close-gate
 nelisp-buffer--convert-intervals
+emacs-process--native-write

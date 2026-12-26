@@ -67,6 +67,14 @@
             (let ((state (list (process-status p) (process-exit-status p)))) (unless (member state seen) (push state seen)))
             (delete-process p)))
         seen)))
+  ;; More input than the pipes hold: output is read while it is sent.
+  (dolist (command '(("cat") ("sh" "-c" "sleep 0.1; wc -c") ("head" "-c" "10")))
+    (par-row (list 'async-send-large command)
+      (let* ((big (apply #'concat (make-list 4000 (concat (make-string 78 ?x) "é\n")))) (out 0)
+             (p (make-process :name "p11" :command command :connection-type 'pipe :coding 'utf-8-unix
+                              :filter (lambda (_p s) (setq out (+ out (length s)))) :sentinel #'ignore)))
+        (let ((sent (condition-case e (progn (process-send-string p big) (when (process-live-p p) (process-send-eof p)) t) (error (car e)))))
+          (par-wait p) (list sent out (process-status p))))))
   (par-row 'async-delete (let (log) (let ((p (make-process :name "p7" :command '("sleep" "5") :sentinel (lambda (_p m) (push m log))))) (delete-process p) (par-wait p) (list log (process-status p) (process-exit-status p) (memq p (process-list))))))
   (par-row 'async-send (let (out) (let ((p (make-process :name "p8" :command '("cat") :connection-type 'pipe :filter (lambda (_p s) (push s out))))) (process-send-string p "hi\n") (process-send-string p "é日\n") (process-send-eof p) (par-wait p) (list (apply #'concat (nreverse out)) (process-status p)))))
   (par-row 'async-send-region (let (out) (with-temp-buffer (insert "abc\ndef\n") (let ((p (make-process :name "p9" :command '("cat") :connection-type 'pipe :filter (lambda (_p s) (push s out))))) (process-send-region p 1 4) (process-send-eof p) (par-wait p) (apply #'concat (nreverse out))))))
