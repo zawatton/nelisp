@@ -52346,14 +52346,14 @@ GNU eval reports the original call symbol; Lisp byte-code providers report their
                           (byte-code-function-p (symbol-function gnu-name))))
                     (reported
                      (if gnu-bytecode-p
-                         `(cons ,(nth 1 entry) ',(nth 2 entry))
+                         `(cons (cons ,(nth 1 entry) ',(nth 2 entry)) 'byte-code-arity)
                        '(if (= call_name 0) func call_name))))
                (cons (list :lit (car entry))
                      `(let ((argc (m5_list_len args 0)))
                         (if ,(nelisp-standalone--builtin-arity-condition entry 'argc) 0
                           (bf_wrong_number_of_args ,reported argc))))))
            (seq-remove (lambda (entry) (and (= (nth 1 entry) 0)
-                                           (eq (nth 2 entry) 'many)))
+                                            (eq (nth 2 entry) 'many)))
                        (nelisp-standalone--builtin-arities))))
          (check (nelisp-standalone--applyfn-build-dispatch table 0)))
     `(defun bf_n2_direct_arity (func args env call_name)
