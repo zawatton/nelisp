@@ -1,0 +1,51 @@
+--- a/anvil-sexp.el	2026-12-26 09:50:30.786508157 +0000
++++ b/anvil-sexp.el	2026-12-26 09:50:39.865974843 +0000
+@@ -1322,7 +1322,7 @@
+   (let* ((line (and (string-match "\\`\\(.+\\)@\\([0-9]+\\)\\'" name)
+                     (string-to-number (match-string 2 name))))
+          (name (if line (match-string 1 name) name))
+-         (re (format "^[ \t]*[`',]*\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\)\\_>" (regexp-quote name))) found)
++         (re (format "^[ \t]*[`',]*\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\)\\_>" (regexp-quote name))) found)
+     (goto-char (point-min))
+     (while (re-search-forward re nil t)
+       (let ((s (match-beginning 1)))
+@@ -1350,7 +1350,7 @@
+ (defun anvil-sexp--nested-file (file name)
+   "Return FILE, or when it is a directory the one .el file below it defining NAME."
+   (if (not (file-directory-p file)) file
+-    (let ((re (format "(\\(?:cl-\\)?def[a-z-]+[ \t]+'?%s\\_>"
++    (let ((re (format "(\\(?:cl-\\|ert-\\)?def[a-z-]+[ \t]+'?%s\\_>"
+                       (regexp-quote (replace-regexp-in-string "@[0-9]+\\'" "" name))))
+           (found nil))
+       (dolist (f (directory-files-recursively
+@@ -1489,7 +1489,7 @@
+                      (lambda (d) (not (member (file-name-nondirectory d)
+                                               '(".git" "target" "node_modules")))))
+                   (list file)))
+-         (re (format "\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\_>\\)"
++         (re (format "\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\_>\\)"
+                      (regexp-quote name)))
+          rows first-body (all-equal t))
+     (dolist (path files)
+--- a/tests/anvil-sexp-nested-ert-deftest-test.el	1970-01-01 00:00:00.000000000 +0000
++++ b/tests/anvil-sexp-nested-ert-deftest-test.el	2026-12-26 09:50:30.811634113 +0000
+@@ -0,0 +1,19 @@
++;;; anvil-sexp-nested-ert-deftest-test.el --- ert-deftest forms -*- lexical-binding: t; -*-
++(require 'ert)
++(require 'anvil-sexp)
++
++(ert-deftest anvil-sexp-nested-finds-ert-deftest ()
++  (let ((dir (make-temp-file "anvil-nested" t)))
++    (unwind-protect
++        (let ((file (expand-file-name "x-test.el" dir)))
++          (with-temp-file file
++            (insert "(ert-deftest x-one ()\n  (should t))\n"))
++          (should (equal (anvil-sexp--nested-file dir "x-one") file))
++          (with-temp-buffer
++            (insert-file-contents file)
++            (with-syntax-table emacs-lisp-mode-syntax-table
++              (let ((b (anvil-sexp--nested-bounds "x-one")))
++                (should (string-prefix-p
++                         "(ert-deftest x-one"
++                         (buffer-substring-no-properties (car b) (cdr b))))))))
++      (delete-directory dir t))))
