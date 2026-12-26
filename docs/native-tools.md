@@ -52,3 +52,23 @@ Definitions that a generator builds with backquote are not found, and the
 conditions are read from the source, not evaluated.
 
 Test: `ert` on `test/image-owner-test.el`.
+
+## build-and-check.py: build, bake, run rows, list only new failures
+
+    python3 tools/ai/build-and-check.py --save-base      # keep the current runtime as the base
+    python3 tools/ai/build-and-check.py --row par-NAME   # named rows (repeatable)
+    python3 tools/ai/build-and-check.py                  # all rows, one shard per CPU
+
+Stages: build (`make standalone-reader-dynamic`, forced unless `--no-force`),
+bake (`bake-runtime-dump`), rows, base.  The first failing stage ends the run
+with its last 20 log lines.  `--no-build` and `--no-bake` skip a stage.
+
+The base is a second binary with its dump, taken from `build/base/` or from
+`--base-binary` and `--base-dump`.  Only the rows that fail on the new dump are
+run on the base.  A new failure passes there and still fails when run again
+alone; a row that passes alone is reported as load flakiness.  Without a base
+every failure is listed.  Logs and evidence are in `build/build-and-check/`.
+
+Exit code: 0 no new failure, 1 new failures, 2 a stage failed or wrong use.
+
+Test: `python3 test/build-and-check-test.py`.
