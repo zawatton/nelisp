@@ -712,3 +712,4 @@ run-prolog	external process
 run-scheme	external process
 emoji-search	window-system command
 tab-bar-touchscreen-begin	window-system command
+shr-render-region	optional libxml build feature unavailable in GNU

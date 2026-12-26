@@ -4,11 +4,11 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Filtered census: 2,408 compared, 1,751 equal, 657 left; 61 additional match-data differences (including 20 file and buffer commands) cleared by preserving interactive-argument evaluation; one harness fixture difference cleared; tabulated-list column commands and two package-command differences also cleared, and 30 commands skipped for external processes, network calls, file mutations, or window-system requirements.
-- Left = 533 output differences plus 124 process failures
+- Filtered census: 2,407 compared, 1,751 equal, 656 left; 61 additional match-data differences (including 20 file and buffer commands) cleared by preserving interactive-argument evaluation; one harness fixture difference cleared; tabulated-list column commands and two package-command differences also cleared, and 31 commands skipped for process, network, file, window-system, or unavailable optional-build requirements.
+- Left = 532 output differences plus 124 process failures
 - Fixed commands: 211 (33 command fixes from earlier items; 35 comparisons resolved by preserving match data through `require`; 62 resolved by preserving match data during autoload file loading; `display-time-mode` now succeeds with GNU's dynamic time variables; `package-initialize` preserves match data around activation; `cycle-spacing` preserves match data)
 - GNU command universe discovered: 3,121
-- Safety-skipped commands: 713, listed by name and reason in tools/ai/command-sweep-skipped.tsv
+- Safety-skipped commands: 714, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
 - Process failures and GNU/runtime exit codes: tools/ai/command-sweep-process-failures.tsv
 
@@ -57,4 +57,4 @@ Each row passes when its changed Lisp definition is loaded over the prebuilt run
 - `checkdoc-interactive` and `checkdoc-message-interactive` still differ after two focused reruns. Minimal fixture: default sweep text, text-mode, prefix nil. GNU leaves `alpha beta\ngamma delta\n`, point 1, mark 6, and text-mode; runtime leaves an empty buffer, no mark, and lisp-interaction-mode. Removing scratch preparation changes runtime to fundamental-mode but still leaves the buffer empty. Inspect why the runtime command acts on a different buffer before attempting a fix.
 ## Next step
 
-Current census: 2,408 compared, 1,751 equal, 657 left; 533 output differences plus 124 process failures; 713 skipped; 211 fixed commands. Next take the largest actionable safe output cluster, starting with the remaining 7 `MATCH nil` rows after the interactive-argument batch, and continue per-command owner/source investigation. Apropos remains a timeout.
+Current census: 2,407 compared, 1,751 equal, 656 left; 532 output differences plus 124 process failures; 714 skipped; 211 fixed commands. Next take the largest actionable safe output cluster, starting with the remaining 7 `MATCH nil` rows after the interactive-argument batch, and continue per-command owner/source investigation. Apropos remains a timeout.

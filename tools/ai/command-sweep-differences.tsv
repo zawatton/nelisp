@@ -443,7 +443,6 @@ server-mode	1	Server mode enabled	NAME server-mode
 set-face-font	12	"ERROR \Symbol\u2019s function definition is void: fontset-list\"""""	"ERROR \Window system is not in use or not initialized\"""""
 set-goal-column	10	MATCH (23 24 #<killed buffer>)	MATCH nil
 set-selective-display	1	NAME set-selective-display	selective-display set to nil.NAME set-selective-display
-shr-render-region	2	"TEXT \alpha beta"""	"TEXT \ beta"""
 sieve-manage	10	MATCH (0 1)	MATCH nil
 skeleton-pair-insert-maybe	1	\u0007NAME skeleton-pair-insert-maybe	NAME skeleton-pair-insert-maybe
 smerge-ediff	1		NAME smerge-ediff
