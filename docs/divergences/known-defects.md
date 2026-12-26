@@ -122,14 +122,6 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 
 `insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.
 
-### regexp-word-end-under-child-syntax-table
-
-In an `emacs-lisp-mode` buffer holding `R A.`, under `(make-syntax-table emacs-lisp-mode-syntax-table)`, searching for `\>`, then `A\>`, then `\>` from the start gives `(2 4 2)` in GNU Emacs and `(2 nil nil)` in NeLisp: the native matcher stops seeing word ends until `nlre-clear-syntax-cache` runs. The maps in `nlre--nat-caps` are unchanged by the failing search, so the stale state is inside the native matcher or its pattern cache (`lisp/nelisp-stdlib-regexp.el`, `lisp/nelisp-cc-jit-regex.el`). `checkdoc` hits this, asking to add an argument that the docstring already names (6 GNU tests of `checkdoc-tests.el`).
-
-### eieio-compat-not-vendored
-
-`(require 'eieio)` in a test signals `file-missing` for `eieio-compat`, and `(require 'package-x)` likewise: neither GNU file is under `vendor/emacs-lisp`. This loses all 40 tests of `eieio-tests.el` and the tests of `package-tests.el` that need `package-x`. It needs the two files vendored, not a native redesign.
-
 ### interpreted-closure-env-order-oclosure-slots
 
 `(let ((i 44)) (oct--fst (oclosure-lambda (oct (fst 1) (snd 2)) () (list fst i snd))))`
