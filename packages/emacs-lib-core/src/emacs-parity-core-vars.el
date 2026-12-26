@@ -596,6 +596,19 @@ A terminal or batch window has no fringes, so nothing is stored there."
   (defvar system-uses-terminfo t
     "Non-nil means the system uses terminfo rather than termcap."))
 
+;; GNU's `get' reads `overriding-plist-environment' first, which only the byte
+;; compiler binds: that is how a file uses a `pcase' macro it defines itself.
+;; Here `get' is native, so the one reader which needs it looks there.
+(defun emacs-pcase--overriding-macroexpander (symbol)
+  "Return SYMBOL's `pcase' macroexpander from `overriding-plist-environment'."
+  (and (boundp 'overriding-plist-environment)
+       (plist-get (cdr (assq symbol overriding-plist-environment))
+                  'pcase-macroexpander)))
+
+(with-eval-after-load 'pcase
+  (advice-add 'pcase--get-macroexpander :before-until
+              #'emacs-pcase--overriding-macroexpander))
+
 (provide 'emacs-parity-core-vars)
 
 ;;; emacs-parity-core-vars.el ends here
