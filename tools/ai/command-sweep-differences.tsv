@@ -84,7 +84,6 @@ dbus-handle-event	1	NAME dbus-handle-event	DBus-Event nil
 dbx	9	MODE comint-mode	MODE gud-mode
 define-global-abbrev	1	Define global abbrev: NAME define-global-abbrev	NAME define-global-abbrev
 define-mode-abbrev	1	Define mode abbrev: NAME define-mode-abbrev	NAME define-mode-abbrev
-defining-kbd-macro	9	MESSAGES nil	"MESSAGES (\Defining kbd macro...\"")"""
 delete-selection-mode	10	MATCH nil	MATCH (0 19 18 19)
 delimit-columns-customize	18	Parent groups: [Text] [Convenience]	Parent groups: [Convenience] [Text]
 describe-buffer-case-table	9	MATCH (73647 73647 #<buffer *Help*>)	MATCH (73651 73651 #<buffer *Help*>)
@@ -379,8 +378,6 @@ kill-some-buffers	2	"TEXT #(\;; This buffer is for text that is not saved, and f
 kkc-region	1	Loading /tmp/cxcmd-home/.emacs.d/kkcrc...	NAME kkc-region
 kmacro-keymap	12	"ERROR \Wrong type argument: commandp, kmacro-keymap\"""""	"ERROR \Invalid function: kmacro-keymap\"""""
 kmacro-name-last-macro	1	Name for last kbd macro: NAME kmacro-name-last-macro	NAME kmacro-name-last-macro
-kmacro-start-macro	9	MESSAGES nil	"MESSAGES (\Defining kbd macro...\"")"""
-kmacro-start-macro-or-insert-counter	9	MESSAGES nil	"MESSAGES (\Defining kbd macro...\"")"""
 less-css-mode	9	MATCH nil	MATCH (0 0 0 0)
 lgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""
 line-number-mode	10	MATCH nil	MATCH (0 19 18 19)
@@ -689,7 +686,6 @@ sql-mode	9	MATCH nil	MATCH (69 70 69 70)
 sql-product-interactive	9	MATCH nil	MATCH (69 70 69 70)
 srecode-template-mode	10	MODE srecode-template-mode	MODE text-mode
 srt-mode	10	MODE srecode-template-mode	MODE text-mode
-start-kbd-macro	9	MESSAGES nil	"MESSAGES (\Defining kbd macro...\"")"""
 strokes-decode-buffer	1	Strokifying *command-sweep*...	Strokifying #<buffer *command-sweep*>...
 strokes-mode	10	MATCH (1921 2000 #<buffer  *strokes*>)	MATCH (0 19 18 19)
 submit-emacs-patch	1	Write a description of the patch and use C-c C-c to send it	NAME submit-emacs-patch

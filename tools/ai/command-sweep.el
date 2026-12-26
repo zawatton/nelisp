@@ -69,12 +69,17 @@
             (command-sweep--answer-queue
              (copy-sequence command-sweep-minibuffer-answers))
             (inhibit-message nil))
+        (let ((message-buffer (get-buffer "*Messages*")))
+          (when message-buffer
+            (with-current-buffer message-buffer
+              (let ((inhibit-read-only t)) (erase-buffer)))))
         (condition-case e
             (let ((message-log-max t)
                   (old-message (symbol-function 'message)))
               (cl-letf (((symbol-function 'message)
                          (lambda (fmt &rest args)
-                           (push (apply #'format-message fmt args) messages)
+                           (push (substring-no-properties
+                                 (apply #'format-message fmt args)) messages)
                            (when old-message (apply old-message fmt args))))
                         ((symbol-function 'read-string)
                          (lambda (&rest _args) (command-sweep--answer "a")))
@@ -121,7 +126,18 @@
                          (lambda (&rest _args) (command-sweep--answer ?a)))
                         ((symbol-function 'read-event)
                          (lambda (&rest _args) (command-sweep--answer ?a))))
-                (call-interactively sym)))
+                (call-interactively sym)
+                (when (null messages)
+                  (let ((message-buffer (get-buffer "*Messages*")))
+                    (when message-buffer
+                      (let ((logged (with-current-buffer message-buffer
+                                      (buffer-string))))
+                        (when (> (length logged) 0)
+                          (push (substring-no-properties
+                                 (if (eq (aref logged (1- (length logged))) ?\n)
+                                     (substring logged 0 -1)
+                                   logged))
+                                messages))))))))
           (error (setq err (error-message-string e)))))
       (princ (format "NAME %s\nTEXT %S\nPOINT %S\nMARK %S\nKILL %S\nMESSAGES %S\nMATCH %S\nMODE %S\nVARS %S\nERROR %S\n"
                      name (buffer-string) (point) (mark t)
