@@ -44941,7 +44941,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (if (= (nl_val_tag parent) 0) 3
                           (if (= (bf_nemacs_char_table_owned_vector_p parent) 1)
                               (nl_lct_owner_ref_depth parent c (+ depth 1) env)
-                            0))))))))))))
+                            ;; A native ancestor (e.g. a mode's syntax table)
+                            ;; answers for its own parents.
+                            (if (= (nl_val_tag parent) 9)
+                                (nl_ct_get_box_w (nl_word_payload parent) c 0)
+                              0)))))))))))))
     (defun nl_lct_owner_ref (ct c env) (nl_lct_owner_ref_depth ct c 0 env))
     ;; Read the property and its decoder directly from owned table slots.
     ;; Zero declines to Lisp for other representations, invalid arguments,

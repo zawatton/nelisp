@@ -72,6 +72,14 @@ GNU computes `sha3-224` to `sha3-512` itself and lists them in `(secure-hash-alg
 
 `(make-byte-code "zz" "a" [1 2] 1)` signals `Invalid byte-code object` in GNU. NeLisp returns an object.
 
+### watcher-where-after-let-of-automatic-local
+
+Unwinding a `let` of the default value of a watched, automatically buffer-local variable passes the current buffer as WHERE. GNU passes nil.
+
+### native-compile-dynamic-lambda
+
+`(native-compile (list 'lambda nil body))` under dynamic binding signals `native-ice` "Dynamic LIMPLE function is unsupported". GNU compiles it.
+
 ### print-char-table
 
 GNU prints a char-table as `#^[...]`. NeLisp prints one made by `make-char-table` as a short vector: `(format "%s" (make-char-table 'x))`.

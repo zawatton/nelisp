@@ -1183,8 +1183,10 @@ rather than materialised."
         (when (memq ancestor seen)
           (error "Cyclic char-table parent chain"))
         (push ancestor seen)
-        (setq ancestor (emacs-char-table--raw-ref
-                        ancestor emacs-char-table--i-parent)))))
+        (setq ancestor (if (emacs-char-table--native-p ancestor)
+                           (emacs-char-table-parent ancestor)
+                         (emacs-char-table--raw-ref
+                          ancestor emacs-char-table--i-parent))))))
   (emacs-char-table--raw-set ct emacs-char-table--i-parent parent)
   parent))
 
@@ -1270,8 +1272,12 @@ character space is never enumerated."
               (push (1+ to) boundaries)))))
       ;; A non-nil local default masks every parent entry.
       (setq table
-            (unless (emacs-char-table--raw-ref table emacs-char-table--i-default)
-              (emacs-char-table--raw-ref table emacs-char-table--i-parent))))
+            (cond
+             ((emacs-char-table--native-p table)
+              (emacs-char-table-parent table))
+             ((not (emacs-char-table--raw-ref
+                    table emacs-char-table--i-default))
+              (emacs-char-table--raw-ref table emacs-char-table--i-parent)))))
     (sort boundaries #'<)))
 
 (defun emacs-char-table--map-run (function key from to value unicode-values)
