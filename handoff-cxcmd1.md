@@ -327,3 +327,12 @@ gamma delta
 - Counts: 2,372 compared, 1,797 equal, 257 fixed, 575 left (451 output differences, 124 process failures); 749 skipped.
 - Next: investigate the repeated `invert-face`/`modify-face` match-data group at its reader owner.
 - anvil: `nested-defun-read`, `nested-defun-replace`, `file-replace-string`, `file-read`, and `nested-parens-check` helped. An initial edit hit the bridge fallback rather than the actual `lisp/nelisp-substitute-command-keys.el` owner; it was reverted. No anvil patch.
+
+
+## Face prompt and setter comparisons fixed (2026-06-10)
+
+- Extended `tools/ai/command-sweep.el` with deterministic `read-face-name`, `read-face-attribute`, and `completing-read` answers. Face attribute reads return the existing value, which is the empty-input default.
+- GNU `faces.el`'s `set-face-attribute` leaves integer-only match data after its internal face update when the prior match belongs to the current buffer. Updated runtime owner `emacs-faces-set-attribute` to drop that current-buffer tail. Added `par-cxcmd1-invert-face` and `par-cxcmd1-modify-face`; both pass 1/1 with prepared face `default` and default attributes.
+- Counts: 2,372 compared, 1,798 equal, 258 fixed, 574 left (450 output differences, 124 process failures); 749 skipped.
+- `remove-hook` was tried twice. The runtime definition was not interactive (`commandp` false). Loading the current full `nelisp-stdlib-misc.el` source to exercise an interactive owner makes scratch setup fail in `lisp-data-mode` with `wrong-type-argument: (obarrayp #<object>)`, so the attempted interactive spec was reverted. Minimal case: buffer-local fixture `before-save-hook=(ignore)`, answers `before-save-hook`, `ignore`. Next take `about-emacs` and inspect its source-backed result.
+- anvil: `nested-defun-read`, `nested-defun-replace`, `file-replace-string`, `file-create`, `file-read`, and `nested-parens-check` helped. No patch.

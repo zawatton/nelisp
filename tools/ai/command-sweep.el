@@ -161,6 +161,20 @@
                            (push (substring-no-properties
                                  (apply #'format-message fmt args)) messages)
                            (when old-message (apply old-message fmt args))))
+                        ((symbol-function 'read-face-name)
+                         (lambda (&rest args)
+                           (let ((value (command-sweep--prompt-answer args (cadr args))))
+                             (if (and (stringp value) (not (string-empty-p value)))
+                                 (intern value)
+                               value))))
+                        ((symbol-function 'read-face-attribute)
+                         (lambda (face attribute &optional frame)
+                           (face-attribute face attribute frame)))
+                        ((symbol-function 'completing-read)
+                         (lambda (prompt _collection &optional _predicate _require-match
+                                        _initial-input _history default _inherit-input-method)
+                           (command-sweep--prompt-answer
+                            (list prompt) (if (consp default) (car default) default))))
                         ((symbol-function 'read-string)
                          (lambda (&rest args)
                            (let ((command-sweep--defer-prompts t))

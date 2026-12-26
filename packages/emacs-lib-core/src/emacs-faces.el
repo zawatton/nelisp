@@ -328,7 +328,8 @@ lookups via `emacs-redisplay-realize-face' see the new state."
   (when emacs-faces--invalidation-pending
     (emacs-faces-flush-pending-invalidation))
   (emacs-faces-make-face face)
-  (let ((plist (gethash face emacs-redisplay--face-registry)))
+  (let ((match (match-data t))
+        (plist (gethash face emacs-redisplay--face-registry)))
     (while props
       (let ((k (car props))
             (v (cadr props)))
@@ -338,6 +339,11 @@ lookups via `emacs-redisplay-realize-face' see the new state."
     (if (fboundp 'emacs-redisplay-face-cache-invalidate-faces)
         (emacs-redisplay-face-cache-invalidate-faces (list face))
       (emacs-redisplay-face-cache-clear))
+    ;; GNU's face setter leaves integer-only match data when the prior search
+    ;; was in the current buffer; its internal face update drops that buffer.
+    (when (and (consp match) (bufferp (car (last match)))
+               (eq (car (last match)) (current-buffer)))
+      (set-match-data (butlast match)))
     face))
 
 ;;;; --- convenience accessors -----------------------------------------
