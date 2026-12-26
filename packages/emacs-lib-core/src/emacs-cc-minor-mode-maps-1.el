@@ -15,23 +15,28 @@
              (boundp (car entry)) (symbol-value (car entry)))
     (emacs-cc-minor-mode-maps-1--resolve (cdr entry))))
 
-(unless (fboundp 'current-minor-mode-maps)
-  (defun current-minor-mode-maps (&rest arguments)
-    "Return active minor-mode maps in precedence order."
-    (when arguments
-      (signal 'wrong-number-of-arguments
-              (list 'current-minor-mode-maps (length arguments))))
-    (let (maps)
-      (dolist (entry minor-mode-overriding-map-alist)
+(defun current-minor-mode-maps (&rest arguments)
+  "Return active minor-mode maps in precedence order, including emulation maps."
+  (when arguments
+    (signal 'wrong-number-of-arguments
+            (list 'current-minor-mode-maps (length arguments))))
+  (let (maps)
+    (dolist (alist emulation-mode-map-alists)
+      (when (symbolp alist)
+        (setq alist (and (boundp alist) (symbol-value alist))))
+      (dolist (entry alist)
+        (let ((map (emacs-cc-minor-mode-maps-1--active entry)))
+          (when map (push map maps)))))
+    (dolist (entry minor-mode-overriding-map-alist)
         (let ((map (emacs-cc-minor-mode-maps-1--active entry)))
           (when map (push map maps))))
-      (dolist (entry minor-mode-map-alist)
-        (when (and (consp entry)
-                   (not (assq (car entry)
-                              minor-mode-overriding-map-alist)))
-          (let ((map (emacs-cc-minor-mode-maps-1--active entry)))
-            (when map (push map maps)))))
-      (nreverse maps))))
+    (dolist (entry minor-mode-map-alist)
+      (when (and (consp entry)
+                 (not (assq (car entry)
+                            minor-mode-overriding-map-alist)))
+        (let ((map (emacs-cc-minor-mode-maps-1--active entry)))
+          (when map (push map maps)))))
+    (nreverse maps)))
 
 (defun emacs-cc-minor-mode-maps-1--entries ()
   "Return active (MODE . MAP) entries in minor-mode precedence order."
