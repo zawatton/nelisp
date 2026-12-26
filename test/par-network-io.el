@@ -141,7 +141,8 @@
 
 ;; Coding systems: UTF-8, DOS line ends, binary and unibyte delivery.
 (dolist (coding '(nil utf-8-unix utf-8-dos (utf-8-unix . utf-8-dos) binary
-                  no-conversion latin-1 (binary . utf-8-unix)))
+                  no-conversion latin-1 (binary . utf-8-unix)
+                  raw-text-unix (raw-text-unix . utf-8-unix) raw-text-dos))
   (par-nio--try (list 'coding coding)
     (pcase-let* ((`(,_ ,cli ,child)
                   (par-nio--pair (list :coding 'binary :filter #'par-nio--chunk-filter)

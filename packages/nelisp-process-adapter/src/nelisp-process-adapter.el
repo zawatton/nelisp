@@ -1953,6 +1953,10 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
 
 ;;; Decoding
 
+(defun nelisp-net--raw-text-p (coding)
+  "Return non-nil if CODING is one of the raw-text coding systems."
+  (and coding (string-match-p "\\`raw-text" (symbol-name coding))))
+
 (defun nelisp-net--detect-eol (proc coding bytes)
   "Fix the end-of-line type of PROC's coding systems from the first BYTES.
 GNU's `read_process_output' records the type it detected for a decoding
@@ -1990,8 +1994,19 @@ system that left it open; the encoding system then defaults to Unix."
     (when carry
       (setq bytes (concat carry bytes))
       (nelisp-net--set proc :carry nil))
-    (if (memq coding '(nil binary no-conversion no-conversion-unix))
-        bytes
+    (cond
+     ((memq coding '(nil binary no-conversion no-conversion-unix)) bytes)
+     ((nelisp-net--raw-text-p coding)
+      ;; No character conversion, which the runtime's decoder lacks for
+      ;; raw-text; only the line ends.
+      (if (not (string-match-p "-dos\\'" (symbol-name coding)))
+          bytes
+        (when (and (not last) (> (length bytes) 0)
+                   (eq (aref bytes (1- (length bytes))) ?\r))
+          (nelisp-net--set proc :carry (substring bytes -1))
+          (setq bytes (substring bytes 0 -1)))
+        (replace-regexp-in-string "\r\n" "\n" bytes t t)))
+     (t
       (unless last
         (let ((name (symbol-name coding))
               (keep 0))
@@ -2007,7 +2022,7 @@ system that left it open; the encoding system then defaults to Unix."
             (setq bytes (substring bytes 0 (- keep))))))
       (prog1 (decode-coding-string bytes coding t)
         (setq last-coding-system-used
-              (nelisp-net--detect-eol proc coding bytes))))))
+              (nelisp-net--detect-eol proc coding bytes)))))))
 
 (defun nelisp-net--read (proc)
   "Read once from PROC.  Return t if output was delivered, `eof' at the end."
@@ -2163,6 +2178,13 @@ system that left it open; the encoding system then defaults to Unix."
   (unless (nelisp-net--get proc :eof)
     (let* ((coding (nelisp-net--get proc :encoding))
            (bytes (cond
+                   ((nelisp-net--raw-text-p coding)
+                    (let ((octets (if (multibyte-string-p string)
+                                      (encode-coding-string string 'utf-8-unix t)
+                                    string)))
+                      (if (string-match-p "-dos\\'" (symbol-name coding))
+                          (replace-regexp-in-string "\n" "\r\n" octets t t)
+                        octets)))
                    ((memq coding '(nil binary no-conversion))
                     ;; No conversion keeps the internal (UTF-8) bytes.
                     (if (multibyte-string-p string)
