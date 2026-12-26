@@ -4,7 +4,7 @@
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
-- Executable focused groups compared: 64; equal: 50; different: 14; fixed: 14; known differences left in the sampled groups: 0.
+- Executable focused groups compared: 66; equal: 52; different: 14; fixed: 14; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
 - GNU baseline portability check from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`: all 12 current `par-cxman3-*.gnu` fixtures reproduced byte-for-byte.
@@ -42,6 +42,7 @@
 - `scan-sexps` nested/reverse movement, malformed input signals, forward-sexp boundary behavior, and invalid positions match in 2 groups (`par-cxman3-sexp-scan`).
 - Buffer-name generation with collisions, alternate base, cleanup, and invalid name type match in 2 groups (`par-cxman3-buffer-name`).
 - Character-table setup, multibyte indexing, unset values, and out-of-range access match in 1 group (`par-cxman3-char-table`).
+- `string-match`, `string-match-p`, `looking-at`, and `looking-back` capture state, start positions, failures, and wrong types match in 2 groups (`par-cxman3-string-match`).
 
 ## Next
 
