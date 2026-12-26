@@ -391,3 +391,8 @@ GNU `src/buffer.c` tests buffer objects, then checks strings and searches the bu
 | multibyte string | 6,809 | 6,922 | 1.017x | 1.66% slower |
 
 The candidate removed `nelisp-buffer-p` from the top profile but did not reduce the total; the multibyte shape regressed, so I reverted it. `par-get-buffer-speed3` covers short, long, multibyte, buffer object, missing-name, and type-error outputs; GNU golden is stable and all 6/6 matched on the candidate build. No `get-buffer` speed change is accepted.
+## `overlay-put` source-owner probe
+
+GNU `src/buffer.c` updates the plist, calls `modify_overlay` only when the value changes, then handles zero-width evaporation. Runtime `nelisp-ov--put` scans the plist in Lisp and repeatedly reads the overlay buffer. Baseline runtime profiles from the matching pre-edit build were 7,732.8/7,711.2/7,755.9 instructions/op for short/long/multibyte, with `nelisp-ov--put` at 1,192 in the short profile.
+
+A trial replaced the Lisp scan with `plist-member` and bound the buffer once. The subsequent build profile was 17,294.3/17,306.6/17,300.1, with generic call/run-body dispatch dominant. The binaries were from different builds, so there is no valid A/B ratio; the candidate showed no favorable source evidence and was reverted. `par-overlay-put-speed3` covers short update, long add, multibyte, zero-width evaporation, and wrong-type error; GNU golden is stable and the candidate matched 5/5. A direct native update path remains a design gate.
