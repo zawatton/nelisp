@@ -380,7 +380,14 @@
 # for a literal under a custom table; `m5_rx_uclass_image' reads the same two words.
 # 2026-12-26 (r187): +1, `m5_rx_buffer_search' stores the empty canonical word of the regexp scratch on a branch of
 # its own for programs without tables; the same word is written on the other branches.
-unsafe-call 8526
+# 2026-12-26 (r188): +37, reviewed.  Native walks into byte code (`nl_prepcall_begin', `nl_prepcall_step'): the frame,
+# record and argument words of one prepared call, all inside the reserved cell and the rooted words whose sizes the begin
+# step checks.  Hash tables from byte code (`wf_vl_ht_store', `wf_vl_mh', `nl_mh_put', `nl_mh_next'): the four vectors of a
+# table whose header `wf_vl_ht_hdr' or the same tests accepted, at an index read from the table itself.  The recursive
+# byte comparison `bf_str_lt_bytes' is gone.  The sort's in-place predicates add 59 calls to
+# lisp/nelisp-cc-fx-call-primitives.el, which this total leaves out: the byte code of a predicate of at most 16
+# bytes, a private state record of fixed size, and headers whose tag was tested.
+unsafe-call 8563
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -674,7 +681,8 @@ pinned-kernel-call scripts/nelisp-gc-pause-growth.el 2
 pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 # 2026-12-26 (r187): 7154 -> 7156, the two reads in `m5_rx_first_map' described at the total.
 # 2026-12-26 (r187): 7156 -> 7157, the store in `m5_rx_buffer_search' described at the total.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7157
+# 2026-12-26 (r188): 7157 -> 7194, the prepared call and the hash-table entries described at the total.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7194
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1
