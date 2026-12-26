@@ -226,7 +226,13 @@ yielding `quantifier without operand'."
      ((null c) (signal 'nelisp-rx-syntax-error '("unexpected EOS in atom")))
      ((eq c ?.) (nelisp-rx--advance) (list :any))
      ((eq c ?^) (nelisp-rx--advance) (list :bol))
-     ((eq c ?$) (nelisp-rx--advance) (list :eol))
+     ((and (eq c ?$)
+           (or (= (1+ nelisp-rx--parse-pos)
+                  (length nelisp-rx--parse-input))
+               (eq (aref nelisp-rx--parse-input
+                         (1+ nelisp-rx--parse-pos)) ?\n)))
+      (nelisp-rx--advance)
+      (list :eol))
      ((eq c ?\[) (nelisp-rx--parse-class))
      ((eq c ?\\) (nelisp-rx--parse-backslash))
      ;; Bare ?* / ?+ / ?? / ?] etc are syntax errors here -- the quant parser
