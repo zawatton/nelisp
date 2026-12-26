@@ -1,0 +1,33 @@
+("¡ø¿Äxy" nil)
+("¡ø" nil)
+("√à" t)
+("ab¿Ä" nil)
+("\200a" t)
+("\200√©" t)
+("a¿Ä" nil)
+4194304
+4194304
+4194304
+t
+t
+(0 nil)
+(1 nil)
+(2 nil)
+(3 nil)
+(5 nil)
+(131070 circular-list)
+(-1 nil)
+(0 t)
+(1 t)
+(2 t)
+(3 t)
+(5 t)
+(131070 circular-list)
+(-1 t)
+(0 nil)
+(1 nil)
+(2 nil)
+(3 nil)
+(5 nil)
+(131070 circular-list)
+(-1 nil)
