@@ -99,6 +99,39 @@ ordinary reader, which may load them while resolving the binding."
 
 (defvar executing-kbd-macro-index)
 
+(defun emacs-cc-macros-1--safe-remove-hook-function (hook function defaultp)
+  (let* ((value (if defaultp (default-value hook) (symbol-value hook)))
+         (new-value (if (eq value function)
+                        nil
+                      (delq function (copy-sequence value)))))
+    (if defaultp
+        (set-default hook new-value)
+      (set hook new-value))))
+
+(defun emacs-cc-macros-1--safe-run-hook-function (hook function defaultp)
+  (condition-case error-data
+      (funcall function)
+    (error
+     (message "Error in %s (%S): %S" hook function error-data)
+     (emacs-cc-macros-1--safe-remove-hook-function hook function defaultp))))
+
+(defun emacs-cc-macros-1--safe-run-hook-value (hook value defaultp)
+  (if (nelisp--hook-list-p value)
+      (dolist (function value)
+        (if (eq function t)
+            (unless defaultp
+              (emacs-cc-macros-1--safe-run-hook-value
+               hook (default-value hook) t))
+          (emacs-cc-macros-1--safe-run-hook-function hook function defaultp)))
+    (when value
+      (emacs-cc-macros-1--safe-run-hook-function hook value defaultp))))
+
+(defun emacs-cc-macros-1--run-safe-hooks (&rest hooks)
+  (dolist (hook hooks)
+    (let ((defaultp (not (local-variable-p hook))))
+      (emacs-cc-macros-1--safe-run-hook-value
+       hook (if defaultp (default-value hook) (symbol-value hook)) defaultp)))
+  nil)
 (defun emacs-cc-macros-1--execute-events (macro)
   "Dispatch MACRO through the shared key reader and command primitives."
   (let* ((executing-kbd-macro-index 0)
@@ -190,7 +223,7 @@ ordinary reader, which may load them while resolving the binding."
         (setq this-command command real-this-command command
               last-command-event event
               disable-point-adjustment nil)
-        (run-hooks 'pre-command-hook)
+        (emacs-cc-macros-1--run-safe-hooks 'pre-command-hook)
         ;; keyboard.c command_loop_1: the undo boundary of the previous
         ;; command before this one, and what `repeat' repeats after it.
         (when (fboundp 'emacs-command-loop--undo-before-command)
@@ -198,7 +231,7 @@ ordinary reader, which may load them while resolving the binding."
         ;; keyboard.c command_loop_1 calls `undefined' for an unbound key.
         (cond (this-command (command-execute this-command))
               ((fboundp 'undefined) (funcall 'undefined)))
-        (run-hooks 'post-command-hook)
+        (emacs-cc-macros-1--run-safe-hooks 'post-command-hook)
         (when (boundp 'last-prefix-arg)
           (setq last-prefix-arg current-prefix-arg))
         (setq last-command this-command

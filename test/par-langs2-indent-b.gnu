@@ -72,4 +72,3 @@ lines 114 114
 92 " s:abc:def:g;  # FIXME: the initial s is fontified like a label, and indented"
 100 "/lmn/rst/g; # and this is the actual regular expression"
 changed 2
-

@@ -1,4 +1,6 @@
 ;; -*- lexical-binding: t -*-
+;; The golden records file modes.
+(set-default-file-modes #o755)
 (require 'cl-lib)
 (defvar n-root (file-name-as-directory (make-temp-file "n3" t)))
 (setq default-directory n-root inhibit-message t create-lockfiles nil
@@ -103,6 +105,8 @@
 (n "recover-session-none" (let ((auto-save-list-file-prefix nil)) (recover-session)))
 (set-buffer-modified-p nil)
 (write-region "r1\n" nil "r" nil 'silent)
+;; Recovery is offered only for an auto-save file newer than the file itself.
+(set-file-times "r" (time-subtract nil 10))
 (defvar n-r (find-file-noselect "r"))
 (with-current-buffer n-r (auto-save-mode 1) (goto-char (point-max)) (insert "unsaved\n") (do-auto-save t))
 (defvar n-list-file (expand-file-name "list/.saves-1-x~" n-root))
@@ -116,6 +120,7 @@
    (progn (goto-char (point-min))
           (search-forward "saves-1-x~")
           (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) t))
+                    ((symbol-function 'read-answer) (lambda (&rest _) "yes"))
                     ((symbol-function 'y-or-n-p) (lambda (&rest _) t))
                     ((symbol-function 'map-y-or-n-p)
                      (lambda (_prompter actor list &rest _)

@@ -1,4 +1,10 @@
 ;;; par-org2-timestamps.el --- timestamps in other languages -*- lexical-binding: t; -*-
+;; Pin the environment GNU reads so the golden does not depend on the caller.
+;; The author name is the login name of whoever runs it.
+(setq user-full-name "root")
+(setenv "LC_ALL" "C.UTF-8")
+(setenv "TZ" "UTC")
+(set-default-file-modes #o755)
 
 (load (expand-file-name "org2-common.el" (file-name-directory load-file-name)) nil t t)
 (require 'org) (require 'org-agenda) (require 'ox-ascii) (require 'ox-html) (require 'cal-japanese nil t)
@@ -10,7 +16,7 @@
    (org2-try 'parse (let (r) (goto-char (point-min)) (while (re-search-forward org-ts-regexp-both nil t) (push (list (match-string 0) (format-time-string "%F %R %a" (org-time-string-to-time (match-string 0)))) r)) (nreverse r)))
    (org2-try 'shift (goto-char (point-min)) (search-forward "<2026-12-28") (org-timestamp-up-day) (buffer-substring (line-beginning-position) (line-end-position)))
    (org2-try 'sched (goto-char (point-min)) (search-forward "会議") (org-schedule nil "2027-01-10") (buffer-substring (line-beginning-position 2) (line-end-position 2)))
-   (org2-try 'abbrev (list (format-time-string "%a %A %b %B %p" org2-now) system-time-locale (org-timestamp-translate (org-timestamp-from-string "<2027-01-01 金 10:00-11:30>"))))
+   (org2-try 'abbrev (list (let ((system-time-locale "C")) (format-time-string "%a %A %b %B %p" org2-now)) system-time-locale (org-timestamp-translate (org-timestamp-from-string "<2027-01-01 金 10:00-11:30>"))))
    (org2-try 'custom (let ((org-time-stamp-custom-formats '("%Y年%m月%d日(%a)" . "%Y年%m月%d日 %H:%M")) (org-display-custom-times t)) (list (org-timestamp-translate (org-timestamp-from-string "<2027-01-01 金 10:00>")) (org-format-time-string "%Y年%-m月%-d日" org2-now))))
    (save-buffer)
    (org2-dump "j" f)

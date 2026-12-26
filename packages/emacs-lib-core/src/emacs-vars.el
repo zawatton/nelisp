@@ -150,3 +150,7 @@ boundaries."))
 (provide 'emacs-vars)
 
 ;;; emacs-vars.el ends here
+(defvar-local major-mode--suspended nil "Major mode to restore after suspension.")
+(put 'major-mode--suspended 'permanent-local t)
+(defvar initial-major-mode 'lisp-interaction-mode "Major mode used for the initial scratch buffer.")
+(defvar initial-scratch-message "" "Initial message displayed in the scratch buffer.")

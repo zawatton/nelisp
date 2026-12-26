@@ -1,0 +1,10 @@
+;;; -*- lexical-binding: t; -*-
+(require 'cl-print)
+(let* ((print-level 2)
+       (s (cl-prin1-to-string '(a (b (c)))))
+       (start (next-single-property-change 0 'cl-print-ellipsis s)))
+  (let ((print-level nil))
+    (prin1 (list 'plain (substring-no-properties s)))
+    (terpri)
+    (prin1 (list 'ellipsis (get-text-property start 'cl-print-ellipsis s)))
+    (terpri)))

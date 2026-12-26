@@ -21,9 +21,9 @@ define-coding-system-internal 4,32 !wrong-type-argument symbolp 0
 define-coding-system-internal 5-18,21-29,33-45,48-110 !wrong-type-argument symbolp $1
 define-coding-system-internal 19-20 !wrong-type-argument characterp $1
 define-coding-system-internal 30-31,46-47 !wrong-type-argument symbolp $2
-define-fringe-bitmap 0 !wrong-number-of-arguments (2 . 5) 0
-define-fringe-bitmap 1 !wrong-number-of-arguments (2 . 5) 1
-define-fringe-bitmap 2 !wrong-number-of-arguments (2 . 5) 6
+define-fringe-bitmap 0 !wrong-number-of-arguments #<subr define-fringe-bitmap> 0
+define-fringe-bitmap 1 !wrong-number-of-arguments #<subr define-fringe-bitmap> 1
+define-fringe-bitmap 2 !wrong-number-of-arguments #<subr define-fringe-bitmap> 6
 define-hash-table-test 3 =(nil nil)
 define-hash-table-test 4 =(t t)
 define-hash-table-test 5,33 !wrong-type-argument symbolp 0

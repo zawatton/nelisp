@@ -27,4 +27,3 @@ alph
 diags ((eglot-error "2:11" "2:16" "bogus is not defined ☃") (eglot-error "6:0" "6:5" "bogus is not defined ☃"))
 seen ["initialize" "initialized" "textDocument/didOpen" "workspace/didChangeConfiguration" "textDocument/hover" "textDocument/definition" "textDocument/documentSymbol" "textDocument/completion" "textDocument/formatting" "textDocument/didChange" "textDocument/rename" "textDocument/didChange" "textDocument/hover" "test/seen"]
 server nil managed nil
-

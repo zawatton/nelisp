@@ -1,4 +1,6 @@
 ;; -*- lexical-binding: t -*-
+;; The default of this option depends on whether the user is root.
+(setq eshell-rm-interactive-query nil)
 (defvar f2-root nil)
 (setq f2-root (file-name-as-directory (expand-file-name "w" (make-temp-file "f2" t))))
 (make-directory f2-root t)

@@ -18,7 +18,6 @@
 (rf-row 'tool-bar-pixel-width 0 1 nil '(1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 27 spurious-error
 (rf-row 'translate-region-internal 3 3 nil '(0 1 2 3 4 6 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 35 37 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 63 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 101 102 103 104 105 106 107 108 109 110 111)) ; differs: 9 error-data, 86 error-symbol
 (rf-row 'transpose-regions 4 5 nil '(0 1 2 3 4 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 29 30 31 32 35 37 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 56 57 58 59 60 61 63 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 83 84 85 86 89 91 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 110 111)) ; differs: 79 error-data, 10 error-symbol
-(rf-row 'treesit-available-p 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'truncate 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'try-completion 2 3 nil '(0 1 2 25 26 79 80)) ; differs: 7 error-data
 (rf-row 'tty--output-buffer-size 0 1 nil '(1)) ; differs: 1 error-data

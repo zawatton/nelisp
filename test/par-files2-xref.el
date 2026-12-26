@@ -1,4 +1,6 @@
 ;; -*- lexical-binding: t -*-
+;; The project list is saved below a HOME that starts empty.
+(make-directory user-emacs-directory t)
 (defvar f2-root nil)
 (setq f2-root (file-name-as-directory (expand-file-name "w" (make-temp-file "f2" t))))
 (make-directory f2-root t)
