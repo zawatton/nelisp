@@ -23,14 +23,14 @@ A 4-byte exact-ASCII prefix prefilter was tried in `m5_rx_scan_buffer` for the 1
 
 ## Next step
 
-Continue from `align-regexp` (item 15). Items 1–14 now have six measured shapes each: compared 84 / 138; at or below GNU 4; fixed 0; left 54. `count-matches` is a GNU alias for `how-many`; its six rows were measured independently with the actual alias call. For each next operation, inspect GNU source and runtime owner, then apply the measured fix or record a concrete design and move on.
+Continue from `transpose-lines` (item 16). Items 1–15 now have six measured shapes each: compared 90 / 138; at or below GNU 4; fixed 0; left 48. `count-matches` is a GNU alias for `how-many`; its six rows were measured independently with the actual alias call. For each next operation, inspect GNU source and runtime owner, then apply the measured fix or record a concrete design and move on.
 
 Finish the census from item 3 (`query-replace` without regexp), continuing all six shapes with GNU/runtime instruction counts. Rank measured ratios; fix any owner with a focused instruction profile, comparison row, and per-item commit/push. Then update the compared/equal/fixed/left counts.
 
 
 ## Occur measurement
 
-`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `align-regexp`.
+`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `transpose-lines`.
 
 `count-matches` (GNU alias of `how-many`) measured 5.62x, 4.13x, and 5.93x on the small shapes; 0.87x, 16.98x, and 4.89x on 10,000 lines. The long-pattern scan is the large outlier. Runtime ownership is `how-many` in the standalone prelude; GNU source is `lisp/replace.el:996` (alias) and `1268–1318` (implementation). It shares the `re-search-forward` scan path already measured under `how-many`; no safe count-only shortcut was found.
 
@@ -45,3 +45,5 @@ Finish the census from item 3 (`query-replace` without regexp), continuing all s
 `delete-duplicate-lines` measured 22.65–23.40x GNU on small buffers and 5.96–6.01x on 10,000 lines. GNU source is `lisp/sort.el:590–649`. The standard runtime call is the standalone polyfill loaded from GNU Lisp; Callgrind top three are `m5_fx_run_body`, `m5_fx_call_subr_resolved`, and `nl_n4_push_words`, confirming repeated interpreted call overhead. The command supports nonadjacent duplicates through an equal hash table and deletes each repeated line separately. A native loop can reduce dispatch and buffer substring allocations, but must retain reverse, adjacent, keep-blanks and interactive semantics. Small cases used ten calls because a single-call GNU subtraction rounded to zero.
 
 `reverse-region` measured 23.34–24.09x GNU on small buffers and 10.67–10.89x on 10,000 lines. GNU source is `lisp/sort.el:552–587`: it repeatedly copies a line, deletes it, and later reinserts the accumulated lines. The runtime is using that Lisp implementation rather than a native owner. A native implementation should identify the full-line region once, reverse line chunks in place or collect line spans and rebuild once; it must preserve the empty-region user-error and BEG/END line-boundary rules.
+
+`align-regexp` measured 9.48–10.26x GNU on small buffers and 5.23–6.42x on 10,000 lines. GNU source is `lisp/align.el:892–961`, which builds an align rule and delegates to `align-region`; the runtime has no direct owner in the searched Lisp/native sources. Callgrind top three on a small aligned buffer are `nl_word_data`, `m5_fx_run_body`, and `nl_string_read64`. A native fast path needs to preserve arbitrary regexp/group/repeat/spacing behavior; design the common single-group whitespace alignment case to collect target columns and apply batched insertions, while declining all other shapes to GNU-compatible Lisp.
