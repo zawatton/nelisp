@@ -2901,9 +2901,12 @@ No descriptor shows its end, so a wait must look again soon."
     (nelisp-net--make args))
   (defun process-contact (process &optional key _no-block)
     "Return the contact information of the network PROCESS."
-    (unless (nelisp--network-process-p process)
-      (signal 'wrong-type-argument (list 'processp process)))
-    (nelisp-net--op 'process-contact (list process key))))
+    (cond
+     ((nelisp--network-process-p process)
+      (nelisp-net--op 'process-contact (list process key)))
+     ;; `Fprocess_contact': the childp of a subprocess is t.
+     ((processp process) t)
+     (t (signal 'wrong-type-argument (list 'processp process))))))
 
 (defun nelisp--make-network-process-object (name status fd)
   (vector 'network-process name status fd nil))
