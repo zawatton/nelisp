@@ -3135,12 +3135,20 @@ the call, then promotes `this-command' to `last-command'."
   "Like `funcall' but mark the call interactive for `called-interactively-p'
 (Doc 06 A5).  Approximates via dynamic extent (no call-stack frame inspection)."
   (let ((emacs-command-loop--called-interactively t))
-    ;; GNU's `funcall-interactively' is a primitive: FUNCTION's caller in the
-    ;; backtrace is this function itself.  The `nelisp-backtrace--' name
-    ;; keeps the applying frame out of backtraces.
-    (if (fboundp 'nelisp-backtrace--apply)
-        (nelisp-backtrace--apply function args)
-      (apply function args))))
+    (let ((mode-command
+           (and (symbolp function)
+                (or (and (boundp 'minor-mode-list)
+                         (memq function minor-mode-list))
+                    (and (boundp 'global-minor-modes)
+                         (memq function global-minor-modes))))))
+      (if mode-command
+          (save-match-data
+            (if (fboundp 'nelisp-backtrace--apply)
+                (nelisp-backtrace--apply function args)
+              (apply function args)))
+        (if (fboundp 'nelisp-backtrace--apply)
+            (nelisp-backtrace--apply function args)
+          (apply function args))))))
 
 (defun emacs-command-loop-command-execute (cmd &optional record-flag keys special)
   "Phase B.3 MVP: dispatch CMD as a command.

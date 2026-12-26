@@ -370,9 +370,12 @@ thinking of using it for any other purpose, it is quite likely that
 you're making a mistake.  Think: what do you want to do when the
 command is called from a keyboard macro?"
   (declare (advertised-calling-convention (kind) "23.1"))
-  (when (not (and (eq kind 'interactive)
-                  (or executing-kbd-macro noninteractive)))
-    (let* ((i 1) ;; 0 is the called-interactively-p frame.
+  (or (and (bound-and-true-p emacs-command-loop--called-interactively)
+           (not (and (eq kind 'interactive)
+                     (or executing-kbd-macro noninteractive))))
+      (when (not (and (eq kind 'interactive)
+                      (or executing-kbd-macro noninteractive)))
+        (let* ((i 1) ;; 0 is the called-interactively-p frame.
            frame nextframe
            (get-next-frame
             (lambda ()
@@ -415,7 +418,7 @@ command is called from a keyboard macro?"
                             (eq internal--funcall-interactively
                                 (indirect-function f))))
                    . ,_))
-         t)))))
+         t))))))
 )
 
 (unless (fboundp 'apply-partially)

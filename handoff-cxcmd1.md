@@ -344,3 +344,13 @@ gamma delta
 - Counts: 2,372 compared, 1,799 equal, 259 fixed, 573 left (449 output differences, 124 process failures); 749 skipped.
 - Next: refresh the largest remaining repeated group after this harness update; the old TSV includes stale prompt and face rows.
 - anvil: `defs-search`, `nested-defun-read`, and `file-create` helped. No patch.
+
+
+## Interactive call and mode match data group (2026-06-10)
+
+- Refreshed all 2,372 eligible commands using `xargs -P 4`, two-second process limits, and the 749 named safety skips. Raw old-prebuilt totals were 1,599 equal, 646 differing, and 127 process failures; `command-sweep-differences.tsv` and `command-sweep-process-failures.tsv` were regenerated. The largest repeated patterns were 82 mode commands leaving `(0 19 18 19)` and 72 editing/region commands leaving `(1 2)` where GNU leaves no match data.
+- Read GNU `easy-mmode.el` and the runtime command-loop owners. The source `funcall-interactively` wrapper marks the call for `called-interactively-p`; runtime `called-interactively-p` now honors that marker. The wrapper saves match data around minor-mode bodies, whose vendor implementations are read-only here. Added `par-cxcmd1-auto-compression-mode` and `par-cxcmd1-backward-delete-char`; both pass 1/1 after loading current owners into the older prebuilt runtime.
+- Rechecked the 154-command repeated group in four parallel jobs: 112 rows now match exactly, 41 still differ in other output, and one process fails. Nineteen `MATCH` lines still differ in that group, mostly fringe menu commands and a few modes.
+- Current matrix after five focused closures plus those 112 group passes: 2,372 compared, 1,715 equal, 372 fixed, 657 left (530 output differences, 127 process failures); 749 skipped. The two census TSVs remain the raw old-prebuilt sweep evidence; focused rows verify current-owner behavior.
+- Next: resolve the remaining 41 commands from this group by first differing line, starting with the fringe menu group.
+- anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-read`, and `nested-parens-check` helped. `xargs -P 4` completed the census and group recheck. No patch.
