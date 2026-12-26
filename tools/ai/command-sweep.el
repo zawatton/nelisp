@@ -134,6 +134,24 @@
     (when (string-match-p "\\`\\(?:delete-rectangle\\|open-rectangle\\|clear-rectangle\\|string-rectangle\\|kill-rectangle\\|copy-rectangle\\)" name)
       (goto-char (point-min)) (forward-char 2) (set-mark (+ (point) 8)))))
 
+(defun cxcmd2-canonicalize-message (text)
+  "Merge adjacent runs of equal text properties in message TEXT."
+  (let* ((plain (substring-no-properties text))
+         (length (length text))
+         (start 0)
+         (properties (and (> length 0) (text-properties-at 0 text)))
+         (runs nil))
+    (dotimes (position length)
+      (let ((next (text-properties-at position text)))
+        (unless (equal next properties)
+          (when (and properties (< start position))
+            (push (list start position properties) runs))
+          (setq start position properties next))))
+    (when (and properties (< start length))
+      (push (list start length properties) runs))
+    (dolist (run (nreverse runs))
+      (add-text-properties (nth 0 run) (nth 1 run) (nth 2 run) plain))
+    plain))
 (defun cxcmd2-run (name)
   (let* ((command (intern name)) (messages nil) (err nil) (command-match-data nil)
          (add-log-full-name "Cxcmd2 User")
@@ -220,7 +238,7 @@
                            (% rng-state limit) rng-state)))
                     ((symbol-function 'message) (lambda (fmt &rest args)
                                                   (save-match-data
-                                                    (push (apply #'format fmt args) messages)))))
+                                                    (push (cxcmd2-canonicalize-message (apply #'format fmt args)) messages)))))
             (set-match-data nil)
             (let ((this-command command) (last-command nil))
               (unwind-protect
@@ -245,5 +263,6 @@
     (when (car command-line-args-left)
       (with-current-buffer (get-buffer-create "*cxcmd2*")
         (cxcmd2-run (car command-line-args-left))))))
+
 
 ;;; command-sweep.el ends here
