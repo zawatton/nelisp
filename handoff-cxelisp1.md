@@ -244,3 +244,6 @@ Current status: 852 compared test files, 838 runnable, 157,235 expected outputs,
 
 
 `iso8601` row added: 12 guarded cases cover date/time validation, UTC and offset forms, fractional seconds, invalid dates, truncated/empty forms, nil and wrong type, plus parsing. `par-cxelisp1-iso8601` passes 12/12. Counts now: 854 `par-*.el` files, 840 runnable rows, 157,278 expected/actual outputs, 157,273 equal, 5 left.
+
+
+`parse-time` row added: 12 guarded `parse-time-string` cases cover RFC and ISO-like forms, date/time, offsets, unknown zones, empty/nil/wrong type and malformed input. `par-cxelisp1-parse-time-strings` passes 12/12. The first runner attempt showed `-time` rows are intentionally excluded by the harness; renamed the row to avoid that reserved suffix. Counts now: 855 `par-*.el` files, 841 runnable rows, 157,290 expected/actual outputs, 157,285 equal, 5 left.

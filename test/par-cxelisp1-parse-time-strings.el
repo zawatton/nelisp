@@ -1,0 +1,4 @@
+;;; -*- lexical-binding: t; -*-
+(require (quote parse-time))
+(let ((cases (quote ((rfc (parse-time-string "Wed, 02 Oct 2002 13:00:00 GMT")) (iso (parse-time-string "2024-03-01 12:34:56 +0000")) (date (parse-time-string "March 1, 2024")) (weekday (parse-time-string "Tue, 05 Mar 2024 08:09:10 -0500")) (empty (parse-time-string "")) (unknown-zone (parse-time-string "2024-03-01 12:00 XYZ")) (nil (parse-time-string nil)) (wrong-type (parse-time-string 7)) (time-only (parse-time-string "12:34:56")) (two-digit-year (parse-time-string "1 Jan 69 00:00 UTC")) (bad-month (parse-time-string "99 Foo 2024")) (daylight (parse-time-string "Sun, 10 Mar 2024 02:30:00 EST")))))) (dolist (case cases) (condition-case err (princ (format "%S %S\n" (car case) (eval (cadr case)))) (error (princ (format "%S (error %S %S)\n" (car case) (car err) (cdr err))))))
+)
