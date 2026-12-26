@@ -41,6 +41,8 @@
          (buf (get-buffer-create "*command-sweep*"))
          (mode (getenv "COMMAND_SWEEP_MODE")))
     (when mode (setq command-sweep-mode (intern mode)))
+    (let ((text (getenv "COMMAND_SWEEP_TEXT")))
+      (when text (setq command-sweep-text text)))
     (setq command-sweep-prefix
           (command-sweep--read-env "COMMAND_SWEEP_PREFIX" command-sweep-prefix)
           command-sweep-input
@@ -52,8 +54,11 @@
       (funcall (if (and (symbolp command-sweep-mode) (fboundp command-sweep-mode))
                    command-sweep-mode 'text-mode))
       (insert command-sweep-text)
-      (goto-char (point-min))
-      (set-mark (min (point-max) (+ (point-min) 5)))
+      (goto-char (min (point-max)
+                      (command-sweep--read-env "COMMAND_SWEEP_POINT" (point-min))))
+      (set-mark (min (point-max)
+                     (command-sweep--read-env
+                      "COMMAND_SWEEP_MARK" (+ (point-min) 5))))
       (setq mark-active t)
       (setq unread-command-events (append command-sweep-input nil))
       (set-match-data nil)

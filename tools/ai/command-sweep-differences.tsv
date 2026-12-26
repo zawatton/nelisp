@@ -741,7 +741,6 @@ toml-ts-mode	1	NAME toml-ts-mode	Cloning repository
 tooltip-mode	10	MATCH nil	MATCH (0 19 18 19)
 touch-screen-hold	12	"ERROR \touch-screen-hold must be bound to an event with parameters\"""""	ERROR nil
 traceroute	1	Target: NAME traceroute	NAME traceroute
-transpose-sexps	9	MATCH (1 2 #<buffer *command-sweep*>)	MATCH (6 6 #<buffer *command-sweep*>)
 treesit-install-language-grammar	2	Cloning repository	NAME treesit-install-language-grammar
 tty-tip-mode	10	MATCH nil	MATCH (0 19 18 19)
 tumme	1	Marking matching files...	NAME tumme

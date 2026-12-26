@@ -3,9 +3,9 @@
 ## Counts
 
 - Bounded text batch: 41 compared, 41 equal
-- Filtered census: 2,478 compared, 1,549 equal, 929 left
-- Left = 805 output differences plus 124 process failures
-- Fixed commands: 12 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system, encode-coding-region, decode-coding-region, make-symbolic-link, add-change-log-entry, base64-encode-region, clone-indirect-buffer)
+- Filtered census: 2,478 compared, 1,550 equal, 928 left
+- Left = 804 output differences plus 124 process failures
+- Fixed commands: 12 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system, encode-coding-region, decode-coding-region, make-symbolic-link, add-change-log-entry, base64-encode-region, clone-indirect-buffer, transpose-sexps)
 - GNU command universe discovered: 3,121
 - Safety-skipped commands: 643, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
@@ -23,6 +23,7 @@
 
 - Interactive argument parsing preserves match data: par-cxcmd1-interactive-match-data (2 rows)
 - Indirect clones retain the source buffer mark: par-cxcmd1-clone-indirect-mark (1 row).
+- Contextual emacs-lisp-mode fixture gives GNU transpose-sexps behavior: par-cxcmd1-transpose-sexps-fixture (1 row).
 - Word transposition preserves match data: par-cxcmd1-transpose-match-data (1 row)
 - Interactive code G reads an optionally new file name (covers add-name-to-file and make-symbolic-link): par-cxcmd1-interactive-code-G (1 row)
 - Interactive code z reads a coding-system name: par-cxcmd1-interactive-code-z (1 row); six of eight affected safe commands now match, ; encode/decode-coding-region point/mark regression row passes with the owner definition loaded from the prelude source.
@@ -30,7 +31,7 @@
 - Base64 encode/decode preserve GNU point and mark positions: par-cxcmd1-base64-region-point-mark (2 rows).
 - abort-recursive-edit outside a recursive edit signals GNU's user-error: par-cxcmd1-abort-recursive-edit (1 row)
 - Typed face-name answer in the harness clears 13 invalid-answer false differences; two face commands still expose a match-data buffer difference.
-- Deterministic user and mail variables clear the add-change-log-entry environment difference and keep host identity out of harness output.
+- Deterministic user and mail variables clear the add-change-log-entry environment difference and keep host identity out of harness output. The harness also accepts per-command buffer text, point, and mark overrides.
 
 Each row passes when its changed Lisp definition is loaded over the prebuilt runtime. GNU .gnu files were generated with C.UTF-8 and UTC from /tmp.
 
