@@ -11,7 +11,8 @@ from pathlib import Path
 
 CHAPTERS = "commands keymaps modes minibuf help files backups os processes abbrevs threads".split()
 BLOCK = re.compile(r"^@(example|lisp)\s*$", re.M)
-DEF = re.compile(r"^@(defun|defmacro|defspec|defvar|defopt|deffn)\s+([^\s\[]+)", re.M)
+DEF = re.compile(r"^@(defun|defmacro|defspec|defvar|defopt)\s+([^\s\[]+)", re.M)
+DEFFN = re.compile(r"^@deffn\s+(?:\{[^}]+\}|[^\s]+)\s+([^\s\[]+)", re.M)
 MARK = re.compile(r"@(result|error|print|printed|output)\b")
 
 
@@ -39,6 +40,10 @@ def inventory(source: Path, chapters: list[str]) -> dict:
         for match in DEF.finditer(text):
             definitions.append({"chapter": chapter, "kind": match.group(1),
                                 "name": match.group(2),
+                                "line": text.count("\n", 0, match.start()) + 1})
+        for match in DEFFN.finditer(text):
+            definitions.append({"chapter": chapter, "kind": "deffn",
+                                "name": match.group(1),
                                 "line": text.count("\n", 0, match.start()) + 1})
     return {"examples": examples, "definitions": definitions}
 
