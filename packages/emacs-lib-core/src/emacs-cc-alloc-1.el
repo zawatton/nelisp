@@ -187,6 +187,9 @@ Use external C-string owners so their storage cannot be swept during a call."
 (unless (fboundp 'memory-info)
   (defun memory-info ()
     "Return a list of (TOTAL-RAM FREE-RAM TOTAL-SWAP FREE-SWAP)."
-    (emacs-cc-alloc-1--memory-info-local)))
+    (if (eq system-type 'darwin)
+        (progn (require 'emacs-darwin-info)
+               (emacs-darwin-info-memory))
+      (emacs-cc-alloc-1--memory-info-local))))
 
 (provide 'emacs-cc-alloc-1)

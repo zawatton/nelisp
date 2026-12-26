@@ -170,7 +170,10 @@ Unavailable fields are omitted, as with GNU's platform-dependent alist."
                      (or (integerp pid) (= pid (truncate pid))))
           (signal 'error
                   (list "Not an in-range integer, integral float, or cons of integers")))
-        (emacs-cc-census-process-w301--linux-attributes (truncate pid))))))
+        (if (eq system-type 'darwin)
+            (progn (require 'emacs-darwin-info)
+                   (emacs-darwin-info-attributes (truncate pid)))
+          (emacs-cc-census-process-w301--linux-attributes (truncate pid)))))))
 
 (provide 'emacs-cc-census-process-w301)
 ;;; emacs-cc-census-process-w301.el ends here

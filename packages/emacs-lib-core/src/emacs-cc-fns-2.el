@@ -29,12 +29,18 @@
     "Return the one, five and fifteen minute system load averages.
 Each value is multiplied by 100 and truncated to an integer.
 When USE-FLOATS is non-nil, return the unscaled floats."
-    (or (and (fboundp 'rdf)
-             (condition-case nil
-                 (let ((text (rdf "/proc/loadavg")))
-                   (when text
-                     (emacs-cc-fns-2--load-average-values text use-floats)))
-               (error nil)))
+    (or (if (eq system-type 'darwin)
+            (progn
+              (require 'emacs-darwin-info)
+              (let ((loads (emacs-darwin-info-load-average)))
+                (if use-floats loads
+                  (mapcar (lambda (x) (truncate (* x 100.0))) loads))))
+          (and (fboundp 'rdf)
+               (condition-case nil
+                   (let ((text (rdf "/proc/loadavg")))
+                     (when text
+                       (emacs-cc-fns-2--load-average-values text use-floats)))
+                 (error nil))))
         (error "load-average not implemented for this operating system"))))
 
 (unless (fboundp 'locale-info)

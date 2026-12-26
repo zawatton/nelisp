@@ -310,6 +310,10 @@ MACHO_ACCEPTANCE_RUNNER="qemu-aarch64-static macho-run" MACHO_ACCEPTANCE_SCALE=8
 - 違う: byte code の =backtrace-debug= は退出時の debugger を呼ばない
   （=test/par-bytecode-lean-return.el= の 2 番目。x86-64 Linux では合う）。
   linux-aarch64 では未確認。
-- 無い: =load-average=、=process-attributes=、=memory-info=。=num-processors= は 1。
-- signal の名前は GNU/macOS と比べていない。
+- =load-average=、=memory-info=、=list-system-processes=、=process-attributes= は
+  sysctl と libproc で答える（=emacs-darwin-info.el=、番号 1001-1005）。offset は
+  Apple の header から出した表（=test/fixtures/darwin-proc-table.txt=）と比べる。
+  GNU 31 は macOS の =memory-info= に nil を返すが、ここでは 4 値を返す。端末名
+  （=ttname=）は無い。=num-processors= は 1 のまま。
+- signal の名前は =sys/signal.h= と一致する。
 - runtime dump の焼き込みは代役の下で最後まで通った（約 720 秒）。

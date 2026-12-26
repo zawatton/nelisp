@@ -118,7 +118,10 @@ the order of the list, until one of them returns non-nil."
     "Return a list of numerical process IDs of all running processes.
 If this functionality is unsupported, return nil."
     (condition-case nil
-        (delq nil (mapcar #'process-id (process-list)))
+        (if (eq system-type 'darwin)
+            (progn (require 'emacs-darwin-info)
+                   (emacs-darwin-info-processes))
+          (delq nil (mapcar #'process-id (process-list))))
       (error nil))))
 
 (unless (fboundp 'make-serial-process)
