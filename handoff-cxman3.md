@@ -2,15 +2,13 @@
 
 ## Progress
 
-- Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
-- The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
-- Current custom rows reference 216 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 165; equal: 140; different: 42; fixed: 40; known differences left in runnable comparisons: 2 (`char-syntax`).
-- Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 113 `par-cxman3-*` rows; all 113 pass.
-- Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 113 fixtures reproduced byte-for-byte.
-- Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
+- Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
+- Current inventory: 146 `par-cxman3-*` rows. Latest parallel source-loaded sweep covered 143 rows and matched 143/143; the three later yank/sort rows also pass individually. Count across these checks: 146 compared, 146 equal, 0 different.
+- GNU portability: the 143-row sweep and three later goldens reproduced byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`, for 146/146 equal.
+- The rows mention 264 of 541 callable or command definitions; three-call coverage for all names remains incomplete. The 74 manual examples have not all been run individually.
+- Difference groups fixed to date: 53. No differences remain in the checked comparisons; full sweeps need rerunning after the newest rows.
+- Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
+- Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
 
 ## Finished
 
@@ -108,9 +106,8 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 145 `par-cxman3-*` rows. The 143-row source-loaded and GNU portable sweeps passed. Added focused rows for insert-for-yank and yank; both match GNU, including yank mark/point and negative argument behavior.
-- GNU golden portability sweep from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`: 136/136 byte-identical.
-- Distinct documented names referenced by current rows: 266. Of 541 callable/command definition forms, 255 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
+- Current test inventory: 146 `par-cxman3-*` rows. The latest 143-row full sweeps passed, then insert-for-yank, yank, and sort-lines each passed separately.
+- Distinct documented names referenced by current rows: 264. Of 541 callable/command definition forms, 264 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
 - Difference fixes recorded through this checkpoint: 53 mismatch groups fixed, 0 open in the checked focused rows. `insert-into-buffer` had a host primitive that skipped the runtime guard; the package now installs a named arity wrapper in standalone mode. Source-loaded range and bad-arity cases match GNU.
 - Skipped only commands that require a window system. Tree-sitter examples that need a grammar or node setup are not yet covered.
 
@@ -119,6 +116,4 @@
 - Continue three-call coverage for the remaining callable names, prioritizing buffer and text operations, then run the extracted manual examples individually. Keep each source-loaded comparison isolated and GNU-derived. `par-cxman3-buffer-selection` covers normal, excluded-buffer, and bad-argument cases for `buffer-list`, `other-buffer`, `bury-buffer`, and `unbury-buffer` (GNU row passes).
 - Before the last push, run ERT for touched files, the required `unsafe-inventory ns-gate lisp-byte-compile emacs-compat reader-surface-audit native-inventory ns-inventory` gates, `tools/ai/preflight.sh`, and tier-precheck against `origin/lane/cloud-base-r188c`.
 - Likely conflict points: `scripts/nelisp-stdlib-prelude.el`, `packages/emacs-lib-core/src/emacs-edit-builtins.el`, `packages/emacs-lib-core/src/files-standalone-buffer.el`, and `handoff-cxman3.md`.
-- `coding-system-p`, `coding-system-base`, `coding-system-eol-type`, and `coding-system-get` match GNU for UTF-8 and Latin-1 properties plus invalid symbols/types (`par-cxman3-coding-systems`). Custom inventory 134 rows; latest 134 comparisons, 134 equal, 0 left.
-- GNU `regexp-opt` examples match for common prefixes, grouped capture output, a multibyte alternative, and invalid list elements (`par-cxman3-regexp-opt`). Custom inventory 135 rows; latest 135 comparisons, 135 equal, 0 left.
-- `match-substitute-replacement` now reports GNU’s `(1 . 5)` arity range through a standalone named wrapper; replacement expansion and invalid type cases match (`par-cxman3-match-substitute-replacement`). The 136-row source-loaded sweep passed 136/136; GNU portable baselines pass 136/136 from `/tmp`.
+- Continue adding three-call coverage for remaining callable names, then run the 74 extracted manual examples independently where setup permits. Repeat source-loaded and portable sweeps after additions.
