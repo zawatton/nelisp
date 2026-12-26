@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,395 compared, 1,763 equal, 412 fixed, 632 left (496 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,396 compared, 1,764 equal, 413 fixed, 631 left (495 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -575,3 +575,10 @@ gamma delta
 - Counts: 2,395 compared, 1,763 equal, 412 fixed, 632 left (496 output differences, 127 process failures); 749 skipped.
 - Next: take the next safe text command group and keep raw sweep evidence marked as stale until it is regenerated.
 - anvil: `file-replace-string`, `nested-parens-check`, `anvil-golden`, and `file-read` helped. The first prompt edit introduced one unmatched parenthesis; `nested-parens-check` found it and the corrected form is balanced. No anvil patches.
+
+## Global whitespace option row (2026-12-26)
+
+- Added `par-cxcmd1-global-whitespace-toggle-options` with the same prepared `t` event as the local toggle. After the shared prompt capture change, global and local whitespace option commands both match GNU; the new row passes 15/15.
+- Counts: 2,396 compared, 1,764 equal, 413 fixed, 631 left (495 output differences, 127 process failures); 749 skipped.
+- Next: take another safe command group from the text and process differences.
+- anvil: `nested-defun-read`, `file-create`, `file-replace-string`, and `anvil-golden` helped. No anvil patches.
