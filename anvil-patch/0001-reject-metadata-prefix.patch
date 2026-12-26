@@ -1,0 +1,43 @@
+diff --git a/anvil-sexp.el b/anvil-sexp.el
+index 10bd976..fa672e7 100644
+--- a/anvil-sexp.el
++++ b/anvil-sexp.el
+@@ -1593,6 +1593,14 @@ MCP Parameters:
+    (with-temp-buffer
+      (insert new_form)
+      (emacs-lisp-mode)
++     (unless
++         (save-excursion
++           (goto-char (point-min))
++           (skip-chars-forward " \t\r\n")
++           (forward-comment (point-max))
++           (skip-chars-forward " \t\r\n")
++           (and (not (eobp)) (consp (read (current-buffer)))))
++       (error "new_form must start with a definition form"))
+      (goto-char (point-min))
+      (let ((n 0))
+        (while (< (point) (point-max))
+diff --git a/tests/anvil-sexp-test.el b/tests/anvil-sexp-test.el
+index 1b75a35..5f2fa7c 100644
+--- a/tests/anvil-sexp-test.el
++++ b/tests/anvil-sexp-test.el
+@@ -1144,6 +1144,19 @@ window."
+         (search-forward "(defun a ()\n")
+         (should (looking-at "      (message "))))))
+ 
++(ert-deftest anvil-sexp-test-nested-replace-rejects-location-label-prefix ()
++  "Reject source that includes the metadata line from a definition read."
++  (anvil-sexp-test--with-nested f
++    (let ((before (with-temp-buffer
++                    (insert-file-contents f)
++                    (buffer-string))))
++      (should-error
++       (anvil-sexp--tool-nested-replace
++        f "a" "sample.el:10-12\n(defun a () 2)"))
++      (should (equal before (with-temp-buffer
++                              (insert-file-contents f)
++                              (buffer-string)))))))
++
+ (ert-deftest anvil-sexp-test-rename-across-files-dry-run-strings-and-excludes ()
+   "Preview and apply whole-symbol renames in code, strings and tests."
+   (let* ((dir (make-temp-file "anvil-rename-all-" t))
