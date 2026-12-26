@@ -852,13 +852,38 @@ the interval and parse the opening brace as a literal."
               (setq out (cons (list :bounded atom extra) out)))))
         (cons out k)))))
 
+(defun nlre--anchor-bol-p (pat i)
+  "Whether the `^' at index I of PAT is an anchor, as in GNU."
+  (or (= i 0)
+      (and (>= i 2)
+           (let ((p (- i 1)) (c (aref pat (1- i))))
+             (when (eq c ?:)
+               (while (and (> p 0) (<= ?0 (aref pat (1- p)) ?9))
+                 (setq p (1- p)))
+               (setq p (and (> p 1) (eq (aref pat (1- p)) ??)
+                            (eq (aref pat (- p 2)) ?\()
+                            (- p 2))
+                     c ?\())
+             (and p (memq c '(?\( ?|))
+                  (let ((q p))
+                    (while (and (> q 0) (eq (aref pat (1- q)) ?\\))
+                      (setq q (1- q)))
+                    (= (% (- p q) 2) 1)))))))
+
 (defun nlre--parse-atom (pat i n)
   "Parse a single atom at I; return (NODE . newpos)."
   (let ((c (aref pat i)))
     (cond
      ((eq c ?.) (cons (list :any) (1+ i)))
-     ((eq c ?^) (cons (list :bol) (1+ i)))
-     ((eq c ?$) (cons (list :eol) (1+ i)))
+     ;; GNU: an anchor only at the start (^) or end ($) of the pattern, a
+     ;; group or an alternative; otherwise an ordinary character.
+     ((eq c ?^) (cons (if (nlre--anchor-bol-p pat i) (list :bol) (list :lit c))
+                      (1+ i)))
+     ((eq c ?$) (cons (if (or (= (1+ i) n)
+                              (and (< (+ i 2) n) (eq (aref pat (1+ i)) ?\\)
+                                   (memq (aref pat (+ i 2)) '(?\) ?|))))
+                          (list :eol) (list :lit c))
+                      (1+ i)))
      ((eq c ?\[) (nlre--parse-set pat (1+ i) n))
      ((eq c ?\\)
       (when (= (1+ i) n)

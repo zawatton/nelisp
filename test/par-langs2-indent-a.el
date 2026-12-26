@@ -1,0 +1,20 @@
+;;; par-langs2-indent-a.el --- indent-region over whole files -*- lexical-binding: t; -*-
+(load (expand-file-name "par-langs2-common" (file-name-directory load-file-name)) nil t)
+
+(dolist (name '("elisp.el" "c.c" "c2.c" "cpp.cpp" "java.java"))
+  (pl2-with-file name
+    (pl2-say "== %s %S" name major-mode)
+    (let ((before (split-string (buffer-substring-no-properties (point-min) (point-max)) "\n")))
+      (let ((inhibit-message t))
+        (indent-region (point-min) (point-max)))
+      (let ((after (split-string (buffer-substring-no-properties (point-min) (point-max)) "\n"))
+            (n 0) (changed 0))
+        (pl2-say "lines %d %d" (length before) (length after))
+        (while (or before after)
+          (setq n (1+ n))
+          (unless (equal (car before) (car after))
+            (setq changed (1+ changed))
+            (pl2-say "%d %S" n (car after)))
+          (setq before (cdr before)
+                after (cdr after)))
+        (pl2-say "changed %d" changed)))))

@@ -65,7 +65,12 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
           ;; must both see the caller's buffer-local shorthand setting.
           (while (with-current-buffer source
                    (emacs-eval-region--skip-space (point-max)))
-            (let ((value (eval (read source) lexical)))
+            ;; GNU reads through `load-read-function' (edebug advises it).
+            (let ((value (eval (if (and (boundp 'load-read-function)
+                                        load-read-function)
+                                   (funcall load-read-function source)
+                                 (read source))
+                               lexical)))
               (when printflag (print value printflag))))
           (when (and filename (fboundp 'nelisp--lh-record))
             (nelisp--lh-record filename (cdr (nreverse current-load-list)))))))
