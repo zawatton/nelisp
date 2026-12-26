@@ -25,6 +25,7 @@
 (defvar nelisp-process-buffer--original-p (symbol-function 'processp))
 (defvar nelisp-process-buffer--original-status (symbol-function 'process-status))
 (defvar nelisp-process-buffer--original-buffer (symbol-function 'process-buffer))
+(defvar nelisp-process-buffer--original-command (symbol-function 'process-command))
 (defvar nelisp-process-buffer--original-exit (symbol-function 'process-exit-status))
 
 ;; Extension point for other process representations.  A unit that owns
@@ -233,24 +234,42 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
      (lambda (object)
        (or (nelisp-process-buffer-p object)
            (funcall nelisp-process-buffer--original-p object)))))
-  (defun process-status (process)
+  (defun process-status (&rest arguments)
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'process-status (length arguments))))
+  (let ((process (car arguments)))
     (nelisp-process-kind--call
      'process-status (list process)
      (lambda (process)
        (if (nelisp-process-buffer-p process) (aref process 2)
-         (funcall nelisp-process-buffer--original-status process)))))
-  (defun process-buffer (process)
+         (funcall nelisp-process-buffer--original-status process))))))
+  (defun process-buffer (&rest arguments)
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'process-buffer (length arguments))))
+  (let ((process (car arguments)))
     (nelisp-process-kind--call
      'process-buffer (list process)
      (lambda (process)
        (if (nelisp-process-buffer-p process) (aref process 3)
-         (funcall nelisp-process-buffer--original-buffer process)))))
-  (defun process-exit-status (process)
+         (funcall nelisp-process-buffer--original-buffer process))))))
+  (defun process-exit-status (&rest arguments)
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'process-exit-status (length arguments))))
+
+  (let ((process (car arguments)))
     (nelisp-process-kind--call
      'process-exit-status (list process)
      (lambda (process)
        (if (nelisp-process-buffer-p process) 0
-         (funcall nelisp-process-buffer--original-exit process)))))
+         (funcall nelisp-process-buffer--original-exit process))))))
+(defun process-command (&rest arguments)
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'process-command (length arguments))))
+  (let ((process (car arguments)))
+    (nelisp-process-kind--call
+     'process-command (list process)
+     (lambda (process)
+       (funcall nelisp-process-buffer--original-command process)))))
   (unless (fboundp 'process-id)
     (defun process-id (process)
       "Return the existing native subprocess pid, or nil for a buffer pipe."
