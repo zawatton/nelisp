@@ -1,5 +1,7 @@
 ;;; par-cxhelp1-custom.el --- Customize parity row -*- lexical-binding: t; -*-
 
+(load-file (expand-file-name "cxhelp1-help-snapshot.el" (file-name-directory load-file-name)))
+
 (require 'custom)
 (require 'seq)
 (defgroup cxhelp1 nil "Parity test group." :group 'emacs)
@@ -9,6 +11,7 @@
 (with-current-buffer (car (seq-filter (lambda (buffer)
                                           (string-match-p "Customize" (buffer-name buffer)))
                                         (buffer-list)))
+  (cxhelp1-help--print-snapshot (buffer-name))
   (princ (format "%s\nPOINT=%d\n"
                  (buffer-substring-no-properties (point-min) (point-max))
                  (point))))
@@ -18,15 +21,18 @@
   (customize-save-variable 'cxhelp1-custom-value 9)
   (with-temp-buffer
     (insert-file-contents custom-file)
-    (princ (format "SAVED=%s\n" (buffer-string)))))
+    (cxhelp1-help--print-snapshot (buffer-name))
+  (princ (format "SAVED=%s\n" (buffer-string)))))
 
 (customize-group 'cxhelp1)
 (let ((buffer (seq-find (lambda (b) (string-match-p "Customize" (buffer-name b))) (buffer-list))))
   (with-current-buffer buffer
-    (princ (format "GROUP\n%s\nPOINT=%d\n"
+    (cxhelp1-help--print-snapshot (buffer-name))
+  (princ (format "GROUP\n%s\nPOINT=%d\n"
                    (buffer-substring-no-properties (point-min) (point-max)) (point)))))
 (customize-face 'cxhelp1-custom-face)
 (let ((buffer (seq-find (lambda (b) (string-match-p "Customize" (buffer-name b))) (buffer-list))))
   (with-current-buffer buffer
-    (princ (format "FACE\n%s\nPOINT=%d\n"
+    (cxhelp1-help--print-snapshot (buffer-name))
+  (princ (format "FACE\n%s\nPOINT=%d\n"
                    (buffer-substring-no-properties (point-min) (point-max)) (point)))))

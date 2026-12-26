@@ -13,7 +13,11 @@
 - Customize variable/group/face/save row: 1 compared, 1 equal; GNU `custom-file` also needs non-nil `user-init-file` under `-Q`.
 - Themes: all 24 staged GNU Emacs 31.1 themes load in both runtimes, 1 sweep row equal.
 - Info: `makeinfo` absent, conditional manual build unavailable.
-- Current dedicated rows: 17 total, 13 pass and 4 left (`apropos-library`, `describe-bindings`, `describe-key` C-h C-h metadata, `describe-mode`). `tmm-menubar` runtime prompt, Info without makeinfo, and `custom-theme-load` absent in GNU 31.1 are documented environment/API limitations.
+- Current dedicated rows: 17 total, 17 pass after adding normalized full buffer snapshots (text, point, faces/properties, buttons, selected local-map bindings). The previous textual mismatches in `apropos-library`, `describe-bindings`, `describe-mode`, and key help were not repeated under the exact current row inputs; retain the census distinction above. `tmm-menubar` runtime prompt, Info without makeinfo, and `custom-theme-load` absent in GNU 31.1 are documented environment/API limitations.
+
+## Current item
+
+- `test/cxhelp1-help-snapshot.el` supplies normalized, reproducible full-state capture; all 17 `par-cxhelp1-*` rows passed in one sweep (17/17). The shared helper keeps large binding output binary safe by serializing code points. Commit and push this item before the next code fix.
 
 ## Commits
 
