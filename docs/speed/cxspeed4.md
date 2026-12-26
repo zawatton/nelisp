@@ -1,0 +1,144 @@
+# Part 4 speed census
+
+Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1. The local census could not be measured: `tools/ai/native-profile.py` reports `neither valgrind nor perf is installed`; both executables are absent. No GNU/runtime instruction counts, ratios, or profile rankings are asserted. This is recorded as unavailable evidence, not a performance result.
+
+| Item | Shape | GNU instructions/call | Runtime instructions/call | Ratio | Runtime top three functions |
+|---|---|---:|---:|---:|---|
+| isearch step (isearch-search) | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch step (isearch-search) | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch step (isearch-search) | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch step (isearch-search) | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch step (isearch-search) | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch step (isearch-search) | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch-update with lazy highlight | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch-update with lazy highlight | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch-update with lazy highlight | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch-update with lazy highlight | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch-update with lazy highlight | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| isearch-update with lazy highlight | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace without regexp | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace without regexp | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace without regexp | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace without regexp | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace without regexp | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace without regexp | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace with regexp | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace with regexp | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace with regexp | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace with regexp | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace with regexp | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| query-replace with regexp | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| replace-string-in-region | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| replace-string-in-region | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| replace-string-in-region | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| replace-string-in-region | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| replace-string-in-region | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| replace-string-in-region | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| occur | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| occur | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| occur | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| occur | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| occur | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| occur | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| how-many | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| how-many | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| how-many | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| how-many | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| how-many | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| how-many | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| count-matches | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| count-matches | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| count-matches | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| count-matches | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| count-matches | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| count-matches | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| flush-lines | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| flush-lines | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| flush-lines | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| flush-lines | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| flush-lines | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| flush-lines | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| keep-lines | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| keep-lines | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| keep-lines | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| keep-lines | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| keep-lines | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| keep-lines | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-lines | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-lines | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-lines | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-lines | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-lines | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-lines | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-subr | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-subr | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-subr | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-subr | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-subr | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| sort-subr | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| delete-duplicate-lines | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| delete-duplicate-lines | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| delete-duplicate-lines | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| delete-duplicate-lines | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| delete-duplicate-lines | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| delete-duplicate-lines | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| reverse-region | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| reverse-region | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| reverse-region | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| reverse-region | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| reverse-region | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| reverse-region | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| align-regexp | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| align-regexp | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| align-regexp | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| align-regexp | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| align-regexp | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| align-regexp | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| transpose-lines | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| transpose-lines | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| transpose-lines | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| transpose-lines | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| transpose-lines | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| transpose-lines | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| upcase-region | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| upcase-region | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| upcase-region | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| upcase-region | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| upcase-region | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| upcase-region | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| zap-to-char | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| zap-to-char | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| zap-to-char | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| zap-to-char | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| zap-to-char | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| zap-to-char | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-line | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-line | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-line | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-line | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-line | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-line | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank-pop | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank-pop | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank-pop | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank-pop | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank-pop | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| yank-pop | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-rectangle | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-rectangle | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-rectangle | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-rectangle | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-rectangle | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-rectangle | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| string-rectangle | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| string-rectangle | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| string-rectangle | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| string-rectangle | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| string-rectangle | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| string-rectangle | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
