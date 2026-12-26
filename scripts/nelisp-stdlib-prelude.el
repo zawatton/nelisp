@@ -1325,6 +1325,15 @@ SUBLIST (compared by `eq') removed, not an approximation."
   '(advice-add 'org-agenda-to-appt :around
                #'nelisp--org-agenda-to-appt-preserve-match-data))
 
+(defun nelisp--halfwidth-region-marker-compat (original from to &rest args)
+  "Accept marker positions in `halfwidth-region' like GNU's translate-region."
+  (apply original (if (markerp from) (marker-position from) from)
+         (if (markerp to) (marker-position to) to) args))
+
+(eval-after-load 'text-mode
+  '(advice-add 'halfwidth-region :around
+               #'nelisp--halfwidth-region-marker-compat))
+
 (defvar nelisp--buffer-multibyte-table (make-hash-table :test 'eq)
   "BUFFER -> multibyte flag (t/nil).  Absent means multibyte (t).")
 (defvar enable-multibyte-characters t)

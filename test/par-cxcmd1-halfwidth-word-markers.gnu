@@ -1,0 +1,1 @@
+text="alpha beta" point=6 error=ok\n

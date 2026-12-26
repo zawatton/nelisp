@@ -185,7 +185,6 @@ go-mod-ts-mode	1	NAME go-mod-ts-mode	Cloning repository
 go-ts-mode	1	NAME go-ts-mode	Cloning repository
 go-work-ts-mode	1	NAME go-work-ts-mode	Cloning repository
 gomoku	16	   .   .   .   .   .   .   O   .   .   .   .   .   .   .   .   .   .   .   .	   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
-halfwidth-word	12	ERROR nil	"ERROR \Args out of range: #<buffer *command-sweep*>, #<marker at 1 in *command-sweep*>, 6\"""""
 handle-focus-in	12	"ERROR \handle-focus-in must be bound to an event with parameters\"""""	"ERROR \handle-focus-in should handle focus-in events\"""""
 handle-focus-out	12	"ERROR \handle-focus-out must be bound to an event with parameters\"""""	"ERROR \handle-focus-out should handle focus-out events\"""""
 handwrite	7	%%CreationDate: Sat Dec 26 16:42:52 2026	%%CreationDate: Sat Dec 26 16:44:53 2026
