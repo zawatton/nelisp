@@ -428,7 +428,23 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
                       'multiple-command-partition-arguments))))
   (advice-add 'multiple-command-partition-arguments :around
               #'emacs-process-builtins--partition-arity-advice))
+(defun emacs-process-builtins--process-file-shell-command-arity-advice
+    (original &rest arguments)
+  "Restore GNU arity data for the staged process-file-shell-command."
+  (unless arguments
+    (signal 'wrong-number-of-arguments
+            (list (cons 1 4) (length arguments))))
+  (apply original arguments))
+(when (and (fboundp 'advice-add)
+           (fboundp 'process-file-shell-command)
+           (not (and (fboundp 'advice-member-p)
+                     (advice-member-p
+                      #'emacs-process-builtins--process-file-shell-command-arity-advice
+                      'process-file-shell-command))))
+  (advice-add 'process-file-shell-command :around
+              #'emacs-process-builtins--process-file-shell-command-arity-advice))
 (provide 'emacs-process-builtins)
+
 
 
 ;;; emacs-process-builtins.el ends here
