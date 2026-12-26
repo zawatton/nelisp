@@ -1,4 +1,4 @@
-;;; emacs-tls-ffi.el --- GnuTLS handshake over a socket fd (Doc 06 D1) -*- lexical-binding: t; -*-
+;;; emacs-tls-ffi.el --- verified TLS sessions over GnuTLS -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 zawatton + Claude
 
@@ -6,180 +6,697 @@
 
 ;;; Commentary:
 
-;; Doc 06 D1: TLS / `open-network-stream' by driving GnuTLS through the FFI on a
-;; connected non-blocking socket fd (the same fds `emacs-network-ffi' produces).
-;; Pure-Elisp TLS is out of scope (§1); this is an FFI-boundary item that
-;; unblocks HTTPS / smtpmail / nnimap.
+;; The session half of GNU Emacs's gnutls.c for Linux x86-64: GnuTLS is
+;; opened on demand (never at load time), and one session belongs to one
+;; process object.  The Lisp primitives (`gnutls-boot' and the others) are
+;; in emacs-cc-gnutls-1.el; they keep all their state here.
 ;;
-;; VERIFICATION BOUNDARY (author-only here): GnuTLS lives in libgnutls.so, whose
-;; symbols are NOT syscalls, so the syscall shim used to verify C3/D2/C1/C2 on
-;; the standalone reader cannot reach them.  This module needs a *libffi-enabled*
-;; nelisp build (a real `nl-ffi-call' that dlopens arbitrary shared objects).
-;; On that build it is exercised the same way as the socket FFI: connect a TCP
-;; socket, `emacs-tls-ffi-handshake' it, then `-send' / `-recv'.  Under host
-;; Emacs and the syscall-shim binary `emacs-tls-ffi-available-p' is nil and every
-;; entry point degrades to nil rather than erroring.
+;; INTERFACE FOR THE OWNER OF THE SOCKET
 ;;
-;; The GnuTLS C call sequence mirrored here (client):
-;;   gnutls_global_init()
-;;   gnutls_certificate_allocate_credentials(&xcred)
-;;   gnutls_init(&session, GNUTLS_CLIENT)
-;;   gnutls_set_default_priority(session)
-;;   gnutls_credentials_set(session, GNUTLS_CRD_CERTIFICATE, xcred)
-;;   gnutls_transport_set_int2(session, fd, fd)
-;;   do { r = gnutls_handshake(session) } while (r<0 && !gnutls_error_is_fatal(r))
-;;   gnutls_record_send / gnutls_record_recv
-;;   gnutls_bye(session, GNUTLS_SHUT_RDWR); gnutls_deinit; free creds
+;;   (emacs-tls-ffi-attach PROCESS FD NON-BLOCKING CONTACT) => (READ . WRITE)
+;;
+;; Tell this layer that PROCESS talks over the connected (or, when
+;; NON-BLOCKING, connecting) stream socket FD.  The owner keeps FD and
+;; closes it; this layer only puts it into non-blocking mode, as GNU does
+;; for every process descriptor.  CONTACT is the property list with the
+;; `:host', `:service' and `:tls-parameters' of the connection, by default
+;; (process-contact PROCESS t).  Then the caller runs `gnutls-boot' on
+;; PROCESS.
+;;
+;;   (funcall READ MAX)            decrypted bytes (a unibyte string), "" at the
+;;                                 end of the stream, nil when it would block
+;;   (funcall WRITE STRING START)  number of bytes taken from the unibyte
+;;                                 STRING at START; less than asked, or 0,
+;;                                 when it would block.  Offer the same rest
+;;                                 again when FD is writable
+;;
+;; Both signal an error unless the handshake AND the verification that
+;; `gnutls-boot' was asked for have succeeded, so nothing is ever sent in
+;; clear text or to a rejected peer.  Which failures `gnutls-boot' rejects
+;; is the caller's `:verify-error', as in GNU; everything it found is in
+;; `gnutls-peer-status', where nsm.el reads it.
+;;
+;;   (emacs-tls-ffi-continue PROCESS)
+;;       The TLS part of GNU's wait_reading_process_output for a
+;;       non-blocking client.  Call it when FD is connected and then
+;;       whenever FD is ready.  Answers `connecting', `connected' or
+;;       (failed REASON).  As in GNU it asks `nsm-verify-connection', if
+;;       that is defined, before it says `connected'.  After a blocking
+;;       `gnutls-boot' that is the job of network-stream.el.
+;;   (emacs-tls-ffi-pending PROCESS)
+;;       Bytes decrypted already.  poll(2) can't see them, so READ again
+;;       while this is positive.
+;;   (emacs-tls-ffi-last-error PROCESS)
+;;       GnuTLS code of the last failure, 0 for none.  READ answers "" both
+;;       for an orderly close (0 here) and for a connection that was cut (-110
+;;       between two records, -9 inside one), as GNU does; this tells them
+;;       apart.
+;;   (gnutls-deinit PROCESS)
+;;       Must be called when PROCESS is deactivated, before FD is closed.
+;;   (emacs-tls-ffi-close PROCESS)
+;;       The same after a best-effort close-notify.
+;;
+;; `emacs-tls-ffi-set-status-function' receives the (failed MESSAGE) status
+;; that GNU stores in a non-blocking process.
+;;
+;; Not done: GnuTLS's own debug messages.  They need a C function that calls
+;; Lisp, which this runtime does not have.  The "(Emacs)" messages of
+;; `:loglevel' and `gnutls-log-level' are printed.
 
 ;;; Code:
 
-(require 'emacs-network-ffi)
+(declare-function nl-ffi-call "ext:nelisp-runtime" (name &rest args))
+(declare-function ptr-call "ext:nelisp-runtime" (address a b c d e f))
+(declare-function ptr-read-u32 "ext:nelisp-runtime" (ptr offset))
+(declare-function ptr-read-u64 "ext:nelisp-runtime" (ptr offset))
+(declare-function ptr-write-u64 "ext:nelisp-runtime" (ptr offset value))
+(declare-function ptr-read-bytes "ext:nelisp-runtime" (ptr count))
+(declare-function ptr-write-bytes "ext:nelisp-runtime" (ptr string))
+(declare-function syscall-direct "ext:nelisp-runtime" (number a b c d e f))
+(declare-function nl-ffi-memory-address "nl-ffi-memory" (owner))
+(declare-function nl-ffi-memory-cstring "nl-ffi-memory" (bytes))
+(declare-function nl-ffi-memory-release "nl-ffi-memory" (owner))
+(declare-function nsm-verify-connection "nsm"
+                  (process host port &optional save-fingerprint warn-unencrypted))
+(declare-function gnutls-boot "emacs-cc-gnutls-1" (proc type proplist))
+(declare-function gnutls-errorp "emacs-cc-gnutls-1" (error))
+(declare-function gnutls-peer-status "emacs-cc-gnutls-1" (proc))
+(declare-function gnutls-peer-status-warning-describe "emacs-cc-gnutls-1"
+                  (status-symbol))
 
-(defvar emacs-tls-ffi-libgnutls-path
-  (or (and (fboundp 'getenv) (getenv "EMACS_TLS_FFI_LIBGNUTLS"))
-      (let ((candidates
-             '("/lib/x86_64-linux-gnu/libgnutls.so.30"
-               "/lib64/libgnutls.so.30"
-               "/lib/aarch64-linux-gnu/libgnutls.so.30"
-               "/usr/lib/libgnutls.so.30"
-               "/usr/lib/libgnutls.so"
-               "/usr/lib/libgnutls.dylib")))
-        (let ((found nil))
-          (while (and candidates (not found))
-            (when (and (fboundp 'file-readable-p)
-                       (file-readable-p (car candidates)))
-              (setq found (car candidates)))
-            (setq candidates (cdr candidates)))
-          found))
-      "/lib/x86_64-linux-gnu/libgnutls.so.30")
-  "Absolute path to the GnuTLS shared object.
-Override via `EMACS_TLS_FFI_LIBGNUTLS' or by `setq' before this file loads.")
+(defvar gnutls-log-level)
 
-;;;; --- GnuTLS constants -------------------------------------------------
+(defvar emacs-tls-ffi-library-names '("libgnutls.so.30")
+  "Shared object names tried, in order, when GnuTLS is first needed.")
 
-(defconst emacs-tls-ffi-GNUTLS_CLIENT 1 "gnutls_init flag: client endpoint.")
-(defconst emacs-tls-ffi-GNUTLS_CRD_CERTIFICATE 1 "Certificate credentials type.")
-(defconst emacs-tls-ffi-GNUTLS_SHUT_RDWR 0 "gnutls_bye: full bidirectional close.")
-(defconst emacs-tls-ffi-GNUTLS_E_AGAIN -28 "Non-fatal: retry the operation.")
-(defconst emacs-tls-ffi-GNUTLS_E_INTERRUPTED -52 "Non-fatal: interrupted, retry.")
+(defvar emacs-tls-ffi-set-status-function nil
+  "Function called with PROCESS and a (failed MESSAGE) status, or nil.")
 
-;;;; --- availability + low-level call ------------------------------------
+;;;; --- library ------------------------------------------------------------
+
+(defvar emacs-tls-ffi--library nil
+  "Vector [PID HANDLE ADDRESSES], or nil before the first use.
+PID detects a heap image that was saved by another process.")
+
+(defun emacs-tls-ffi--with-name (name function)
+  "Call FUNCTION with the address of a temporary C string NAME."
+  (let ((owner (nl-ffi-memory-cstring name)))
+    (unwind-protect
+        (funcall function (nl-ffi-memory-address owner))
+      (nl-ffi-memory-release owner))))
+
+(defun emacs-tls-ffi--library ()
+  "Open GnuTLS if necessary.  Return the library vector, or nil."
+  (if (and emacs-tls-ffi--library
+           (eql (aref emacs-tls-ffi--library 0) (emacs-pid)))
+      emacs-tls-ffi--library
+    (setq emacs-tls-ffi--library nil)
+    (when (and (fboundp 'nl-ffi-call) (fboundp 'ptr-call)
+               (fboundp 'ptr-read-bytes) (fboundp 'syscall-direct)
+               (eq system-type 'gnu/linux)
+               (string-match-p "\\`x86_64" system-configuration))
+      (let ((names emacs-tls-ffi-library-names) (handle 0))
+        (while (and names (eql handle 0))
+          (setq handle
+                (condition-case nil
+                    (emacs-tls-ffi--with-name
+                     (car names)
+                     ;; RTLD_NOW, local scope.
+                     (lambda (name) (or (nl-ffi-call "dlopen" name 2) 0)))
+                  (nelisp-unsupported-primitive 0)))
+          (setq names (cdr names)))
+        (unless (eql handle 0)
+          (setq emacs-tls-ffi--library
+                (vector (emacs-pid) handle (make-hash-table :test 'equal))))))))
 
 (defun emacs-tls-ffi-available-p ()
-  "Non-nil when the GnuTLS FFI can be used (needs a libffi nelisp build)."
-  (and (fboundp 'nl-ffi-call)
-       (stringp emacs-tls-ffi-libgnutls-path)
-       (or (not (fboundp 'file-readable-p))
-           (file-readable-p emacs-tls-ffi-libgnutls-path))))
+  "Non-nil when GnuTLS can be used; opens the library."
+  (and (emacs-tls-ffi--library) t))
 
-(defun emacs-tls-ffi--call (func sig &rest args)
-  "Dispatch GnuTLS FUNC with SIG + ARGS through `nl-ffi-call'."
-  (apply #'nl-ffi-call emacs-tls-ffi-libgnutls-path func sig args))
+(defun emacs-tls-ffi--address (name)
+  "Return the address of C symbol NAME in GnuTLS or its dependencies.
+Zero when it does not exist."
+  (let ((library (emacs-tls-ffi--library)))
+    (unless library (error "GnuTLS not available"))
+    (or (gethash name (aref library 2))
+        (puthash name
+                 (emacs-tls-ffi--with-name
+                  name (lambda (string)
+                         (nl-ffi-call "dlsym" (aref library 1) string)))
+                 (aref library 2)))))
 
-(defun emacs-tls-ffi--read-ptr (buf off)
-  "Read a 64-bit pointer from BUF at OFF as two 32-bit halves.
-Avoids assuming a `nl-ffi-read-i64' helper exists on every build."
-  (logior (logand (nl-ffi-read-i32 buf off) #xffffffff)
-          (ash (logand (nl-ffi-read-i32 buf (+ off 4)) #xffffffff) 32)))
+(defun emacs-tls-ffi--call (name &optional a b c d e f)
+  "Call C function NAME with up to six words; return the result register."
+  (let ((address (emacs-tls-ffi--address name)))
+    (when (eql address 0) (error "GnuTLS function %s not available" name))
+    (ptr-call address (or a 0) (or b 0) (or c 0) (or d 0) (or e 0) (or f 0))))
 
-(defun emacs-tls-ffi--fatal-p (rc)
-  "Non-nil when GnuTLS return RC is a fatal (non-retryable) error."
-  (and (integerp rc) (< rc 0)
-       (not (= rc emacs-tls-ffi-GNUTLS_E_AGAIN))
-       (not (= rc emacs-tls-ffi-GNUTLS_E_INTERRUPTED))))
+(defun emacs-tls-ffi--signed (word)
+  "Return the C int in the low half of WORD."
+  (let ((value (logand word #xffffffff)))
+    (if (> value #x7fffffff) (- value #x100000000) value)))
 
-;;;; --- handshake / I/O --------------------------------------------------
+(defun emacs-tls-ffi--check-memory (code)
+  "Signal an error if CODE is GNUTLS_E_MEMORY_ERROR, else return it."
+  (if (eql code -25) (error "Memory exhausted in GnuTLS") code))
 
-(defun emacs-tls-ffi-handshake (fd &optional max-retries)
-  "Perform a GnuTLS client handshake over connected socket FD.
-Returns a plist (:session PTR :creds PTR :fd FD) on success, or nil when the
-FFI is unavailable or the handshake fails (Doc 06 D1).  MAX-RETRIES bounds the
-non-blocking AGAIN/INTERRUPTED retry loop (default 10000)."
-  (when (emacs-tls-ffi-available-p)
-    (let ((retries (or max-retries 10000)))
-      (emacs-tls-ffi--call "gnutls_global_init" [:sint32])
-      (let* ((credbuf (nl-ffi-malloc 8))
-             (sessbuf (nl-ffi-malloc 8)))
-        (emacs-tls-ffi--call "gnutls_certificate_allocate_credentials"
-                             [:sint32 :pointer] credbuf)
-        (let ((xcred (emacs-tls-ffi--read-ptr credbuf 0)))
-          (emacs-tls-ffi--call "gnutls_init" [:sint32 :pointer :sint32]
-                               sessbuf emacs-tls-ffi-GNUTLS_CLIENT)
-          (let ((session (emacs-tls-ffi--read-ptr sessbuf 0)))
-            (emacs-tls-ffi--call "gnutls_set_default_priority"
-                                 [:sint32 :sint64] session)
-            (emacs-tls-ffi--call "gnutls_credentials_set"
-                                 [:sint32 :sint64 :sint32 :sint64]
-                                 session emacs-tls-ffi-GNUTLS_CRD_CERTIFICATE
-                                 xcred)
-            (emacs-tls-ffi--call "gnutls_transport_set_int2"
-                                 [:void :sint64 :sint32 :sint32]
-                                 session fd fd)
-            (nl-ffi-free credbuf)
-            (nl-ffi-free sessbuf)
-            (let ((rc -1) (n 0))
-              (while (and (< n retries)
-                          (progn (setq rc (emacs-tls-ffi--call
-                                           "gnutls_handshake" [:sint32 :sint64]
-                                           session))
-                                 (and (integerp rc) (< rc 0)
-                                      (not (emacs-tls-ffi--fatal-p rc)))))
-                (setq n (1+ n)))
-              (if (and (integerp rc) (= rc 0))
-                  (list :session session :creds xcred :fd fd)
-                ;; Handshake failed: tear down and report nil.
-                (ignore-errors (emacs-tls-ffi--deinit session xcred))
-                nil))))))))
+(defun emacs-tls-ffi--int (name &optional a b c d e f)
+  "Call C function NAME, which returns an int."
+  (emacs-tls-ffi--check-memory
+   (emacs-tls-ffi--signed (emacs-tls-ffi--call name a b c d e f))))
 
-(defun emacs-tls-ffi--deinit (session creds)
-  "Free a GnuTLS SESSION and its CREDS."
-  (emacs-tls-ffi--call "gnutls_deinit" [:void :sint64] session)
-  (emacs-tls-ffi--call "gnutls_certificate_free_credentials" [:void :sint64]
-                       creds))
+;;;; --- C memory -----------------------------------------------------------
 
-(defun emacs-tls-ffi-send (tls str)
-  "Encrypt + send STR over TLS (a plist from `emacs-tls-ffi-handshake').
-Returns bytes sent, or nil when unavailable."
-  (when (and (emacs-tls-ffi-available-p) tls (stringp str))
-    (let* ((session (plist-get tls :session))
-           (byte-len (emacs-network-ffi--utf8-byte-length str))
-           (buf (nl-ffi-malloc (max byte-len 1))))
-      (when (> byte-len 0) (nl-ffi-write-bytes buf str))
-      (let ((sent (emacs-tls-ffi--call "gnutls_record_send"
-                                       [:sint64 :sint64 :pointer :sint64]
-                                       session buf byte-len)))
-        (nl-ffi-free buf)
-        sent))))
+(defvar emacs-tls-ffi--allocations nil
+  "List of (ADDRESS . SIZE) that the innermost scope frees.")
 
-(defun emacs-tls-ffi-recv (tls max-bytes)
-  "Receive + decrypt up to MAX-BYTES from TLS.
-Returns a string (\"\" at clean EOF), :would-block on AGAIN, or nil on error."
-  (when (and (emacs-tls-ffi-available-p) tls)
-    (let* ((session (plist-get tls :session))
-           (buf (nl-ffi-malloc max-bytes))
-           (got (emacs-tls-ffi--call "gnutls_record_recv"
-                                     [:sint64 :sint64 :pointer :sint64]
-                                     session buf max-bytes))
-           (result nil))
-      (cond
-       ((and (integerp got) (>= got 0))
-        (setq result (if (zerop got) "" (nl-ffi-read-bytes buf got))))
-       ((and (integerp got)
-             (or (= got emacs-tls-ffi-GNUTLS_E_AGAIN)
-                 (= got emacs-tls-ffi-GNUTLS_E_INTERRUPTED)))
-        (setq result :would-block)))
-      (nl-ffi-free buf)
-      result)))
+(defun emacs-tls-ffi--scope (function)
+  "Call FUNCTION; then wipe and free the C memory it allocated."
+  (let ((emacs-tls-ffi--allocations nil))
+    (unwind-protect
+        (funcall function)
+      (dolist (entry emacs-tls-ffi--allocations)
+        (emacs-tls-ffi--call "explicit_bzero" (car entry) (cdr entry))
+        (emacs-tls-ffi--call "free" (car entry))))))
 
-(defun emacs-tls-ffi-close (tls)
-  "Send a TLS close-notify, free the session + credentials.
-Does NOT close the underlying socket fd (the caller owns it)."
-  (when (and (emacs-tls-ffi-available-p) tls)
-    (let ((session (plist-get tls :session)))
-      (emacs-tls-ffi--call "gnutls_bye" [:sint64 :sint64 :sint32]
-                           session emacs-tls-ffi-GNUTLS_SHUT_RDWR)
-      (emacs-tls-ffi--deinit session (plist-get tls :creds))
-      t)))
+(defun emacs-tls-ffi--allocate (size)
+  "Return the address of SIZE zeroed bytes, freed with the scope."
+  (let* ((size (max size 1))
+         (address (emacs-tls-ffi--call "calloc" size 1)))
+    (when (eql address 0) (error "Memory exhausted in GnuTLS"))
+    (push (cons address size) emacs-tls-ffi--allocations)
+    address))
+
+(defun emacs-tls-ffi--bytes (string)
+  "Copy the internal bytes of STRING and a NUL; return the address."
+  (let ((address (emacs-tls-ffi--allocate (1+ (string-bytes string)))))
+    (ptr-write-bytes address string)
+    address))
+
+(defun emacs-tls-ffi--datum (address size)
+  "Return the address of a gnutls_datum_t for SIZE bytes at ADDRESS."
+  (let ((datum (emacs-tls-ffi--allocate 16)))
+    (ptr-write-u64 datum 0 address)
+    (ptr-write-u64 datum 8 size)
+    datum))
+
+(defun emacs-tls-ffi--c-string (address)
+  "Return the C string at ADDRESS as GNU's `build_string' does, or nil."
+  (unless (eql address 0)
+    (emacs-tls-ffi--lisp-string
+     (ptr-read-bytes address (emacs-tls-ffi--call "strlen" address)))))
+
+(defun emacs-tls-ffi--lisp-string (bytes)
+  "Return BYTES as a multibyte string if they are non-ASCII valid UTF-8."
+  (if (not (string-match-p "[^\0-\177]" bytes))
+      bytes
+    (let ((text (decode-coding-string bytes 'utf-8-emacs-unix)))
+      (if (string-match-p "[\x3fff80-\x3fffff]" text) bytes text))))
+
+(defun emacs-tls-ffi--string-of (name &optional a b)
+  "Call C function NAME, which returns a constant string or NULL."
+  (emacs-tls-ffi--c-string (emacs-tls-ffi--call name a b)))
+
+(defun emacs-tls-ffi-strerror (code)
+  "Return GnuTLS's description of CODE."
+  (or (emacs-tls-ffi--string-of "gnutls_strerror" code) "unknown"))
+
+(defun emacs-tls-ffi--sized (name &rest arguments)
+  "Call NAME with ARGUMENTS and a buffer of the size it asks for.
+Return the bytes it wrote, or nil on failure."
+  (emacs-tls-ffi--scope
+   (lambda ()
+     (let ((size (emacs-tls-ffi--allocate 8)))
+       (when (eql (apply #'emacs-tls-ffi--int name
+                         (append arguments (list 0 size)))
+                  -51)                  ; GNUTLS_E_SHORT_MEMORY_BUFFER
+         (let ((buffer (emacs-tls-ffi--allocate (ptr-read-u64 size 0))))
+           (when (>= (apply #'emacs-tls-ffi--int name
+                            (append arguments (list buffer size)))
+                     0)
+             (ptr-read-bytes buffer (ptr-read-u64 size 0)))))))))
+
+(defun emacs-tls-ffi--int-wide (name arguments)
+  "Call C function NAME, returning int, with any number of word ARGUMENTS.
+`ptr-call' carries six; libffi, which p11-kit brings with GnuTLS, the rest."
+  (when (eql (emacs-tls-ffi--address "ffi_call") 0)
+    (error "GnuTLS function %s needs libffi" name))
+  (emacs-tls-ffi--scope
+   (lambda ()
+     (let* ((count (length arguments))
+            (cif (emacs-tls-ffi--allocate 64))
+            (types (emacs-tls-ffi--allocate (* 8 count)))
+            (values (emacs-tls-ffi--allocate (* 8 count)))
+            (pointers (emacs-tls-ffi--allocate (* 8 count)))
+            (result (emacs-tls-ffi--allocate 16))
+            (index 0))
+       (dolist (argument arguments)
+         (ptr-write-u64 types (* 8 index)
+                        (emacs-tls-ffi--address "ffi_type_uint64"))
+         (ptr-write-u64 values (* 8 index) argument)
+         (ptr-write-u64 pointers (* 8 index) (+ values (* 8 index)))
+         (setq index (1+ index)))
+       ;; 2 is FFI_UNIX64.
+       (unless (eql 0 (emacs-tls-ffi--int
+                       "ffi_prep_cif" cif 2 count
+                       (emacs-tls-ffi--address "ffi_type_sint32") types))
+         (error "GnuTLS function %s: ffi_prep_cif failed" name))
+       (emacs-tls-ffi--call "ffi_call" cif (emacs-tls-ffi--address name)
+                            result pointers)
+       (emacs-tls-ffi--check-memory
+        (emacs-tls-ffi--signed (ptr-read-u64 result 0)))))))
+
+;;;; --- state of a process ------------------------------------------------
+
+(defvar emacs-tls-ffi--states (make-hash-table :test 'eq :weakness 'key)
+  "Table from a process to the table of its gnutls.c fields.
+The keys are symbols:
+ `fd', `non-blocking', `contact'  from `emacs-tls-ffi-attach'
+ `p'                       GNU's gnutls_p
+ `verified'                verification finished and accepted the peer
+ `stage'                   GNU's gnutls_initstage
+ `session', `x509', `anon' C pointers, 0 for none
+ `certificates'            list of C pointers, host certificate first
+ `verification'            gnutls_certificate_verify_peers2 bits
+ `no-host-match'           the certificate is not for the host
+ `boot-parameters'         from `gnutls-asynchronous-parameters'
+ `parameters'              property list of the last `gnutls-boot'
+ `complete', `log-level', `tries', `last-error'")
+
+(defun emacs-tls-ffi--state (process)
+  "Return the state table of PROCESS."
+  (or (gethash process emacs-tls-ffi--states)
+      (let ((state (make-hash-table :test 'eq)))
+        (dolist (entry '((fd . -1) (stage . 0) (session . 0) (x509 . 0)
+                         (anon . 0) (verification . 0) (log-level . 0)
+                         (tries . 0) (last-error . 0)))
+          (puthash (car entry) (cdr entry) state))
+        (puthash process state emacs-tls-ffi--states))))
+
+(defun emacs-tls-ffi-get (process field)
+  "Return FIELD of the TLS state of PROCESS."
+  (gethash field (emacs-tls-ffi--state process)))
+
+(defun emacs-tls-ffi-put (process field value)
+  "Set FIELD of the TLS state of PROCESS to VALUE and return VALUE."
+  (puthash field value (emacs-tls-ffi--state process)))
+
+(defun emacs-tls-ffi-last-error (process)
+  "Return the GnuTLS code of the last failure of PROCESS, 0 for none."
+  (emacs-tls-ffi-get process 'last-error))
+
+(defun emacs-tls-ffi--log (level maximum text &optional extra)
+  "Print TEXT and EXTRA as gnutls.c does if LEVEL is at most MAXIMUM."
+  (when (<= level maximum)
+    (if extra
+        (message "gnutls.c: [%d] (Emacs) %s %s" level text extra)
+      (message "gnutls.c: [%d] (Emacs) %s" level text))))
+
+(defun emacs-tls-ffi--boot-error (process format &rest arguments)
+  "Report a failure of `gnutls-boot' for PROCESS and return nil.
+A blocking client gets a Lisp error, a non-blocking one a failed status."
+  (let ((text (apply #'format-message format arguments)))
+    (if (not (emacs-tls-ffi-get process 'non-blocking))
+        (signal 'error (list text))
+      (emacs-tls-ffi-put process 'status (list 'failed text))
+      (when emacs-tls-ffi-set-status-function
+        (funcall emacs-tls-ffi-set-status-function process
+                 (list 'failed text)))
+      nil)))
+
+(defun emacs-tls-ffi--make-error (code)
+  "Return the Lisp value that GNU's primitives return for CODE."
+  (emacs-tls-ffi--check-memory code)
+  (cond ((eql code 0) t)
+        ((eql code -28) 'gnutls-e-again)
+        ((eql code -52) 'gnutls-e-interrupted)
+        ((eql code -10) 'gnutls-e-invalid-session)
+        (t code)))
+
+(defun emacs-tls-ffi--handle-error (process code)
+  "Record and log CODE of PROCESS.  Return non-nil if it is fatal."
+  (let ((maximum gnutls-log-level)
+        (session (emacs-tls-ffi-get process 'session))
+        (text (emacs-tls-ffi-strerror code))
+        (fatal (/= 0 (emacs-tls-ffi--int "gnutls_error_is_fatal" code))))
+    (when (or fatal (/= code -28)) (emacs-tls-ffi-put process 'last-error code))
+    (if fatal
+        (emacs-tls-ffi--log (if (eql code -110) 3 1) maximum "fatal error:"
+                            text)
+      (when (eql code -28) (emacs-tls-ffi--log 3 maximum "retry:" text))
+      (emacs-tls-ffi--log 1 maximum "non-fatal error:" text))
+    (when (memq code '(-16 -12))        ; warning or fatal alert received
+      (emacs-tls-ffi--log
+       (if (eql code -12) 0 1) maximum "Received alert: "
+       (or (emacs-tls-ffi--string-of
+            "gnutls_alert_get_name"
+            (emacs-tls-ffi--int "gnutls_alert_get" session))
+           "unknown")))
+    fatal))
+
+;;;; --- descriptor ----------------------------------------------------------
+
+(defun emacs-tls-ffi--poll (fd events milliseconds)
+  "Return the poll(2) result bits for EVENTS (1 input, 4 output) on FD.
+Wait at most MILLISECONDS; 0 when nothing happened."
+  (emacs-tls-ffi--scope
+   (lambda ()
+     (let ((entry (emacs-tls-ffi--allocate 8)))
+       (ptr-write-u64 entry 0 (logior (logand fd #xffffffff) (ash events 32)))
+       (if (> (syscall-direct 7 entry 1 milliseconds 0 0 0) 0)
+           (logand (ash (ptr-read-u32 entry 4) -16) #xffff)
+         0)))))
+
+(defun emacs-tls-ffi-attach (process fd &optional non-blocking contact)
+  "Make PROCESS use the stream socket FD for TLS; see the Commentary.
+NON-BLOCKING means what `:nowait' of `make-network-process' does.
+CONTACT describes the connection if `process-contact' does not.  Return (READ . WRITE)."
+  (unless (processp process)
+    (signal 'wrong-type-argument (list 'processp process)))
+  (unless (natnump fd) (signal 'wrong-type-argument (list 'natnump fd)))
+  (when (gethash process emacs-tls-ffi--states)
+    (emacs-tls-ffi--free process))
+  (let ((flags (syscall-direct 72 fd 3 0 0 0 0))) ; fcntl F_GETFL, F_SETFL
+    (when (or (< flags 0)
+              (< (syscall-direct 72 fd 4 (logior flags #o4000) 0 0 0) 0))
+      (error "TLS: descriptor %d is not usable" fd)))
+  (emacs-tls-ffi-put process 'fd fd)
+  (emacs-tls-ffi-put process 'non-blocking (and non-blocking t))
+  (emacs-tls-ffi-put process 'contact contact)
+  (cons (lambda (max) (emacs-tls-ffi-read process max))
+        (lambda (string &optional start)
+          (emacs-tls-ffi-write process string start))))
+
+;;;; --- session --------------------------------------------------------------
+
+(defun emacs-tls-ffi--free-certificates (process)
+  "Free the peer certificates of PROCESS."
+  (dolist (certificate (emacs-tls-ffi-get process 'certificates))
+    (emacs-tls-ffi--call "gnutls_x509_crt_deinit" certificate))
+  (emacs-tls-ffi-put process 'certificates nil))
+
+(defun emacs-tls-ffi--free (process)
+  "Free all GnuTLS memory of PROCESS, and step back as GNU does."
+  (let ((log-level (emacs-tls-ffi-get process 'log-level))
+        (x509 (emacs-tls-ffi-get process 'x509))
+        (anon (emacs-tls-ffi-get process 'anon))
+        (session (emacs-tls-ffi-get process 'session)))
+    (emacs-tls-ffi-put process 'verified nil)
+    (emacs-tls-ffi-put process 'p nil)
+    ;; The session refers to the credentials, so it goes first.
+    (unless (eql session 0)
+      (emacs-tls-ffi-put process 'session 0)
+      (emacs-tls-ffi--call "gnutls_deinit" session)
+      (when (>= (emacs-tls-ffi-get process 'stage) 4)
+        (emacs-tls-ffi-put process 'stage 3)))
+    (unless (eql x509 0)
+      (emacs-tls-ffi--log 2 log-level "Deallocating x509 credentials")
+      (emacs-tls-ffi-put process 'x509 0)
+      (emacs-tls-ffi--call "gnutls_certificate_free_credentials" x509))
+    (unless (eql anon 0)
+      (emacs-tls-ffi--log 2 log-level "Deallocating anon credentials")
+      (emacs-tls-ffi-put process 'anon 0)
+      (emacs-tls-ffi--call "gnutls_anon_free_client_credentials" anon))
+    (emacs-tls-ffi--free-certificates process)))
+
+(defun emacs-tls-ffi--try-handshake (process)
+  "Advance the handshake of PROCESS; return the GnuTLS code.
+A blocking client, or one with `:complete-negotiation', waits for the end."
+  (let* ((session (emacs-tls-ffi-get process 'session))
+         (fd (emacs-tls-ffi-get process 'fd))
+         (client (emacs-tls-ffi-get process 'non-blocking))
+         (non-blocking (and client
+                            (not (emacs-tls-ffi-get process 'complete))))
+         (code nil) (done nil))
+    (when non-blocking (emacs-tls-ffi-put process 'p t))
+    (while (not done)
+      ;; GNU maps "still connecting" to EAGAIN in a C callback.  Here
+      ;; GnuTLS is not called before poll reports something.
+      (setq code (if (and client (>= fd 0)
+                          (eql 0 (emacs-tls-ffi--poll fd 5 0)))
+                     -28
+                   (emacs-tls-ffi--int "gnutls_handshake" session)))
+      (cond ((>= code 0) (setq done t))
+            ((emacs-tls-ffi--handle-error process code) (setq done t))
+            ((and non-blocking (/= code -52)) (setq done t))
+            ;; GNU sleeps 10 ms; poll ends early when the peer answers.
+            (t (emacs-tls-ffi--poll
+                fd (if (eql 0 (emacs-tls-ffi--int
+                               "gnutls_record_get_direction" session))
+                       1 4)
+                10))))
+    (emacs-tls-ffi-put process 'stage (if (eql code 0) 9 8))
+    code))
+
+(defun emacs-tls-ffi--handshake (process)
+  "Give the descriptor of PROCESS to GnuTLS and start the handshake."
+  (let ((fd (emacs-tls-ffi-get process 'fd)))
+    (emacs-tls-ffi--call "gnutls_transport_set_ptr2"
+                         (emacs-tls-ffi-get process 'session) fd fd)
+    (emacs-tls-ffi-put process 'stage 7)
+    (emacs-tls-ffi--try-handshake process)))
+
+(defun emacs-tls-ffi--import-peers (process)
+  "Store the certificates that the peer of PROCESS sent.
+Return 0, a GnuTLS error code, or nil if there are none."
+  (emacs-tls-ffi--scope
+   (lambda ()
+     (let* ((count-cell (emacs-tls-ffi--allocate 8))
+            (cell (emacs-tls-ffi--allocate 8))
+            (list (emacs-tls-ffi--call
+                   "gnutls_certificate_get_peers"
+                   (emacs-tls-ffi-get process 'session) count-cell))
+            (count (ptr-read-u32 count-cell 0))
+            (index 0) (code 0) (certificates nil))
+       (unless (or (eql list 0) (eql count 0))
+         (while (and (< index count) (>= code 0))
+           (setq code (emacs-tls-ffi--int "gnutls_x509_crt_init" cell))
+           (when (>= code 0)
+             (push (ptr-read-u64 cell 0) certificates)
+             ;; 0 is GNUTLS_X509_FMT_DER.
+             (setq code (emacs-tls-ffi--int
+                         "gnutls_x509_crt_import" (car certificates)
+                         (+ list (* 16 index)) 0)))
+           (setq index (1+ index)))
+         (emacs-tls-ffi-put process 'certificates (nreverse certificates))
+         (when (< code 0) (emacs-tls-ffi--free-certificates process))
+         code)))))
+
+(defun emacs-tls-ffi--verify (process parameters)
+  "Check chain and host name of the peer of PROCESS: gnutls_verify_boot.
+PARAMETERS nil means those of the process, or of the last `gnutls-boot'."
+  (let* ((parameters (or parameters
+                         (cdr (plist-get (emacs-tls-ffi--contact process)
+                                         :tls-parameters))
+                         (emacs-tls-ffi-get process 'parameters)))
+         (session (emacs-tls-ffi-get process 'session))
+         (log-level (emacs-tls-ffi-get process 'log-level))
+         (verify-error (plist-get parameters :verify-error))
+         (hostname (plist-get parameters :hostname))
+         (code nil) (bits 0))
+    (emacs-tls-ffi-put process 'verified nil)
+    (cond
+     ((not (or (eq verify-error t) (listp verify-error)))
+      (emacs-tls-ffi--boot-error
+       process "gnutls-boot: invalid :verify_error parameter (not a list)"))
+     ((not (stringp hostname))
+      (emacs-tls-ffi--boot-error
+       process "gnutls-boot: invalid :hostname parameter (not a string)"))
+     (t
+      (emacs-tls-ffi--scope
+       (lambda ()
+         (let ((cell (emacs-tls-ffi--allocate 8)))
+           (setq code (emacs-tls-ffi--int "gnutls_certificate_verify_peers2"
+                                          session cell)
+                 bits (ptr-read-u32 cell 0)))))
+      (if (< code 0)
+          (progn (emacs-tls-ffi-put process 'last-error code)
+                 (emacs-tls-ffi--make-error code))
+        (emacs-tls-ffi-put process 'verification bits)
+        (when (>= log-level 1)
+          (dolist (warning (plist-get (gnutls-peer-status process) :warnings))
+            (let ((text (gnutls-peer-status-warning-describe warning)))
+              (when text
+                (emacs-tls-ffi--log 1 log-level "verification:" text)))))
+        (cond
+         ((and (/= bits 0)
+               (or (eq verify-error t) (member :trustfiles verify-error)))
+          (emacs-tls-ffi--reject process)
+          (emacs-tls-ffi--boot-error
+           process "Certificate validation failed %s, verification code %x"
+           (emacs-tls-ffi--until-nul hostname) bits))
+         (t
+          (when (/= bits 0)
+            (emacs-tls-ffi--log 1 log-level "certificate validation failed:"
+                                hostname))
+          (emacs-tls-ffi--verify-host process hostname verify-error))))))))
+
+(defun emacs-tls-ffi--verify-host (process hostname verify-error)
+  "Second half of `emacs-tls-ffi--verify': the certificate and HOSTNAME.
+VERIFY-ERROR tells whether a mismatch rejects the peer of PROCESS."
+  (let ((code 0) (matches t))
+    ;; 1 is GNUTLS_CRT_X509, the only type this library still has.
+    (when (eql 1 (emacs-tls-ffi--int "gnutls_certificate_type_get"
+                                     (emacs-tls-ffi-get process 'session)))
+      (setq code (emacs-tls-ffi--import-peers process))
+      (when (eql code 0)
+        (setq matches
+              (/= 0 (emacs-tls-ffi--scope
+                     (lambda ()
+                       (emacs-tls-ffi--int
+                        "gnutls_x509_crt_check_hostname"
+                        (car (emacs-tls-ffi-get process 'certificates))
+                        (emacs-tls-ffi--bytes hostname))))))
+        (unless matches (emacs-tls-ffi-put process 'no-host-match t))))
+    (cond
+     ((null code)
+      (emacs-tls-ffi--reject process)
+      (emacs-tls-ffi--boot-error process "No x509 certificate was found\n"))
+     ((< code 0) (emacs-tls-ffi--make-error code))
+     ((and (not matches)
+           (or (eq verify-error t) (member :hostname verify-error)))
+      (emacs-tls-ffi--reject process)
+      (emacs-tls-ffi--boot-error
+       process "The x509 certificate does not match \"%s\""
+       (emacs-tls-ffi--until-nul hostname)))
+     (t
+      (unless matches
+        (emacs-tls-ffi--log 1 (emacs-tls-ffi-get process 'log-level)
+                            "x509 certificate does not match:" hostname))
+      (emacs-tls-ffi-put process 'p t)
+      (emacs-tls-ffi-put process 'verified t)
+      (emacs-tls-ffi--make-error code)))))
+
+(defun emacs-tls-ffi--reject (process)
+  "Do what GNU does with the session of PROCESS after a failed check.
+emacs_gnutls_deinit frees it only when gnutls_p was set already."
+  (when (emacs-tls-ffi-get process 'p) (emacs-tls-ffi--free process)))
+
+(defun emacs-tls-ffi--until-nul (string)
+  "Return the part of STRING that C sees."
+  (substring string 0 (string-search "\0" string)))
+
+(defun emacs-tls-ffi--contact (process)
+  "Return the property list that describes the connection of PROCESS."
+  (or (emacs-tls-ffi-get process 'contact) (process-contact process t)))
+
+(defun emacs-tls-ffi--ask-nsm (process)
+  "Let the Network Security Manager judge the verified peer of PROCESS.
+Data can't pass before it has answered."
+  (when (fboundp 'nsm-verify-connection)
+    (emacs-tls-ffi-put process 'verified nil)
+    (let ((contact (emacs-tls-ffi--contact process)))
+      (if (and (nsm-verify-connection process (plist-get contact :host)
+                                      (plist-get contact :service))
+               (/= 0 (emacs-tls-ffi-get process 'session)))
+          (emacs-tls-ffi-put process 'verified t)
+        (emacs-tls-ffi--free process)
+        (emacs-tls-ffi-put
+         process 'status
+         (list 'failed "The Network Security Manager stopped the connections"))))))
+
+(defun emacs-tls-ffi-continue (process)
+  "Start or continue TLS for the non-blocking client PROCESS.
+Return `connecting', `connected' or (failed REASON)."
+  (let ((parameters (emacs-tls-ffi-get process 'boot-parameters))
+        (result nil))
+    (emacs-tls-ffi-put process 'status nil)
+    (cond
+     (parameters
+      (emacs-tls-ffi-put process 'boot-parameters nil)
+      (setq result (gnutls-boot process (car parameters) (cdr parameters))))
+     ((eql (emacs-tls-ffi-get process 'stage) 8)
+      (emacs-tls-ffi-put process 'tries
+                         (1+ (emacs-tls-ffi-get process 'tries)))
+      (setq result (emacs-tls-ffi--make-error
+                    (emacs-tls-ffi--try-handshake process)))
+      (when (eq result t)
+        (setq result (emacs-tls-ffi--verify process nil)))))
+    (when (and result (emacs-tls-ffi-get process 'verified))
+      (emacs-tls-ffi--ask-nsm process))
+    (cond
+     ((emacs-tls-ffi-get process 'verified) 'connected)
+     ((emacs-tls-ffi-get process 'status))
+     ((and (eql (emacs-tls-ffi-get process 'stage) 8)
+           (memq result '(gnutls-e-again gnutls-e-interrupted))
+           (<= (emacs-tls-ffi-get process 'tries) 6000))
+      'connecting)
+     ;; GNU would try a fatal handshake 6000 times before it says this.
+     (t (list 'failed "TLS negotiation failed")))))
+
+;;;; --- data -------------------------------------------------------------------
+
+(defun emacs-tls-ffi--ready (process)
+  "Return the session of PROCESS, or nil while its handshake is running.
+Signal an error if there is no session with an accepted peer."
+  (cond ((and (emacs-tls-ffi-get process 'verified)
+              (emacs-tls-ffi-get process 'p)
+              (eql (emacs-tls-ffi-get process 'stage) 9))
+         (emacs-tls-ffi-get process 'session))
+        ((and (emacs-tls-ffi-get process 'p)
+              (emacs-tls-ffi-get process 'non-blocking)
+              (eql (emacs-tls-ffi-get process 'stage) 8))
+         nil)
+        (t (error "No verified TLS session"))))
+
+(defun emacs-tls-ffi-read (process max)
+  "Return at most MAX decrypted bytes from PROCESS.
+\"\" means the end of the stream, nil that nothing is there yet."
+  (let ((session (emacs-tls-ffi--ready process)))
+    (when session
+      (emacs-tls-ffi--scope
+       (lambda ()
+         (let ((buffer (emacs-tls-ffi--allocate max)) (code -52))
+           (while (eql code -52)
+             (setq code (emacs-tls-ffi--int "gnutls_record_recv"
+                                            session buffer max)))
+           (cond ((>= code 0) (ptr-read-bytes buffer code))
+                 ((eql code -9)         ; the peer closed the connection
+                  (emacs-tls-ffi-put process 'last-error code) "")
+                 ((emacs-tls-ffi--handle-error process code) "")
+                 (t nil))))))))
+
+(defun emacs-tls-ffi-write (process string &optional start)
+  "Send unibyte STRING from START to PROCESS; return the bytes taken."
+  (let ((session (emacs-tls-ffi--ready process))
+        (string (string-to-unibyte string))
+        (position (or start 0))
+        (written 0) (code 0))
+    (when session
+      (while (and (>= code 0) (< position (length string)))
+        ;; A bounded copy: a slow peer must not cost a copy of the rest
+        ;; of a large string at each call.
+        (let ((piece (substring string position
+                                (min (length string) (+ position 65536)))))
+          (setq code -52)
+          (emacs-tls-ffi--scope
+           (lambda ()
+             (let ((buffer (emacs-tls-ffi--bytes piece)))
+               (while (eql code -52)
+                 (setq code (emacs-tls-ffi--int "gnutls_record_send" session
+                                                buffer (length piece)))))))
+          (if (>= code 0)
+              (setq position (+ position code) written (+ written code))
+            (when (emacs-tls-ffi--handle-error process code)
+              (error "TLS write failed: %s"
+                     (emacs-tls-ffi-strerror code)))))))
+    written))
+
+(defun emacs-tls-ffi-pending (process)
+  "Return the number of decrypted bytes waiting for PROCESS."
+  (if (emacs-tls-ffi-get process 'verified)
+      (emacs-tls-ffi--call "gnutls_record_check_pending"
+                           (emacs-tls-ffi-get process 'session))
+    0))
+
+(defun emacs-tls-ffi-close (process)
+  "Send a close-notify if PROCESS can take it, and free its TLS state.
+The caller closes the descriptor."
+  (when (emacs-tls-ffi-get process 'verified)
+    ;; 1 is GNUTLS_SHUT_WR.  The peer's answer is not awaited.
+    (emacs-tls-ffi--int "gnutls_bye" (emacs-tls-ffi-get process 'session) 1))
+  (emacs-tls-ffi--free process)
+  t)
 
 (provide 'emacs-tls-ffi)
 ;;; emacs-tls-ffi.el ends here
