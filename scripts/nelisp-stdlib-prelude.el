@@ -31986,28 +31986,6 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
   "Non-nil when the last thing `princ' or `terpri' wrote to stdout was a
 newline (print.c `printchar_stdout_last').")
 
-(defun terpri (&optional stream ensure)
-  "Output a newline to STREAM or `standard-output' (Doc 22 A9).
-With ENSURE only when not already at the beginning of a line; the value
-is non-nil if a newline was written."
-  (when (and stream (not (nelisp--valid-print-stream-p stream)))
-    (signal (if (symbolp stream) 'void-function 'invalid-function) (list stream)))
-  (let* ((s (or stream standard-output))
-         (stdout (or (null s) (eq s t))))
-    (when (and ensure (functionp s) (not stdout))
-      (signal 'error (list "Unsupported function argument" s)))
-    (if (and ensure
-             (cond (stdout nelisp--stdout-bol)
-                   ((markerp s)
-                    (with-current-buffer (marker-buffer s)
-                      (save-excursion (goto-char s) (bolp))))
-                   (t (with-current-buffer s (bolp)))))
-        nil
-      (if stdout
-          (progn (nelisp--native-terpri) (setq nelisp--stdout-bol t))
-        (nelisp--emit-to-stream "\n" s))
-      t)))
-
 (unless (fboundp 'print)
   (defun print (object &optional stream)
     (when (and stream (not (nelisp--valid-print-stream-p stream)))
@@ -34139,6 +34117,7 @@ With ENSURE, print only when the stream is not at the start of a line."
       (signal 'error (list "Unsupported function argument" s)))
     (if (and ensure
              (cond
+              ((or (null s) (eq s t)) nelisp--stdout-bol)
               ((bufferp s) (with-current-buffer s (bolp)))
               ((markerp s)
                (let ((buffer (marker-buffer s)))
@@ -34149,7 +34128,7 @@ With ENSURE, print only when the stream is not at the start of a line."
               (t nil)))
         nil
       (if (or (null s) (eq s t))
-          (nelisp--native-terpri)
+          (progn (nelisp--native-terpri) (setq nelisp--stdout-bol t))
         (nelisp--emit-to-stream "\n" s))
       t)))
 
