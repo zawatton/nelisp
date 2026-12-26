@@ -24,7 +24,6 @@ auto-compression-mode	10	MATCH nil	MATCH (0 19 18 19)
 auto-encryption-mode	10	MATCH nil	MATCH (0 19 18 19)
 auto-image-file-mode	10	MATCH nil	MATCH (0 19 18 19)
 auto-insert-mode	10	MATCH nil	MATCH (0 19 18 19)
-base64-encode-region	5	POINT 1	POINT 9
 bash-ts-mode	1	NAME bash-ts-mode	Cloning repository
 benchmark	1	Elapsed time: 0.008993s	NAME benchmark
 blink-cursor-mode	10	MATCH nil	MATCH (0 19 18 19)

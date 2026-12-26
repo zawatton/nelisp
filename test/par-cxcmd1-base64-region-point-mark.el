@@ -1,0 +1,42 @@
+;; -*- lexical-binding: t; -*-
+(when (fboundp 'nelisp-ec-match-data)
+  (defun emacs-cc-fns-1--replace-region (beg end codec)
+    (when (markerp beg) (setq beg (marker-position beg)))
+    (when (markerp end) (setq end (marker-position end)))
+    (when (> beg end) (let ((swap beg)) (setq beg end end swap)))
+    (let* ((text (buffer-substring-no-properties beg end))
+           (new (funcall codec text))
+           (saved-point (copy-marker (point) (>= (point) end)))
+           (saved-mark (and (mark t)
+                            (copy-marker (mark t) (>= (mark t) end))))
+           (saved-mark-active mark-active))
+      (unwind-protect
+          (progn
+            (delete-region beg end)
+            (goto-char beg)
+            (insert new)
+            (goto-char saved-point)
+            (when saved-mark (set-mark saved-mark))
+            (setq mark-active saved-mark-active)
+            (length new))
+        (set-marker saved-point nil)
+        (when saved-mark (set-marker saved-mark nil)))))
+  (defun base64-encode-region (beg end &optional no-line-break)
+    (interactive "r")
+    (emacs-cc-fns-1--replace-region
+     beg end (lambda (text) (base64-encode-string text no-line-break))))
+  (defun base64-decode-region (beg end &optional base64url ignore-invalid)
+    (interactive "r")
+    (emacs-cc-fns-1--replace-region
+     beg end (lambda (text) (base64-decode-string text base64url ignore-invalid)))))
+(defun cxcmd1-base64-row (command text)
+  (with-temp-buffer
+    (insert text)
+    (goto-char (point-min))
+    (set-mark (point-max))
+    (setq mark-active t)
+    (call-interactively command)
+    (princ (format "%s text=%S point=%S mark=%S\n"
+                   command (buffer-string) (point) (mark t)))))
+(cxcmd1-base64-row 'base64-encode-region "alpha")
+(cxcmd1-base64-row 'base64-decode-region "YWxwaGE=")
