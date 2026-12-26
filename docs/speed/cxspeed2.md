@@ -380,3 +380,14 @@ Design: expose query definitions at a non-generated source owner. For overlays, 
 GNU Callgrind after empty-loop subtraction is 470.1/483.0/470.0 instructions/op for `get-text-property` short/long/multibyte and 618.7/617.7/618.7 for `text-property-any`. Runtime is 3,036.2/3,088.2/3,027.4 (6.4x) and 6,156.5/6,239.7/6,249.8 (about 10.0x). Runtime top for get: `get-text-property` 1,141, `nl_tp_find_run` 277, `nl_n4_push_words` 145. For any: `nelisp--w202-property-find` 1,929, `nl_tp_seek_run` 608, `nc_enter` 327.
 
 Design: add a source-owned span query that dispatches directly to the property-span tree, carrying the property symbol/value and using one lookup for `get-text-property`; for `text-property-any`, seek to the first span at/after start and scan spans until a match or end. Preserve string objects, overlays, default properties and exact errors through fallback. Expected under 1,000 instructions for a single get and under 2,000 for a small property range, O(log spans + spans scanned). FXIR entries have no editable non-generated source in the tree, so generated rows stay untouched. `par-text-property-queries-speed3` matches 8/8; golden is stable.
+## `get-buffer` string dispatch probe
+
+GNU `src/buffer.c` tests buffer objects, then checks strings and searches the buffer alist. Runtime `get-buffer` first calls `nelisp-ec-buffer-p` before it reaches its string branch. The initial Callgrind top included that `nelisp-buffer-p` check at 177 instructions/op. I tested moving the disjoint string branch ahead of the bridge-buffer check at the `get-buffer` owner.
+
+| Shape | Candidate before | Candidate after | Ratio | Result |
+|---|---:|---:|---:|---|
+| short string | 6,883 | 6,872 | 0.998x | no material change |
+| 256-character string | 8,907 | 8,893 | 0.998x | no material change |
+| multibyte string | 6,809 | 6,922 | 1.017x | 1.66% slower |
+
+The candidate removed `nelisp-buffer-p` from the top profile but did not reduce the total; the multibyte shape regressed, so I reverted it. `par-get-buffer-speed3` covers short, long, multibyte, buffer object, missing-name, and type-error outputs; GNU golden is stable and all 6/6 matched on the candidate build. No `get-buffer` speed change is accepted.
