@@ -25,6 +25,6 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 
 ## Evidence and status
 
-The 400-case raw sweep is `test/cxhelp1-census-sweep.el` and the GNU output is `test/cxhelp1-census-sweep.gnu`. Cases serialize full captured help state as base64 rows. Dedicated selfgate rows: `test/par-cxhelp1-menu.el`, `test/par-cxhelp1-source.el`.
+The 400-case raw sweep is `test/cxhelp1-census-sweep.el` and the GNU output is `test/cxhelp1-census-sweep.gnu`. Cases serialize full captured help state as base64 rows. Text path/address redaction remaps property and button offsets; two GNU runs were byte-identical. Dedicated selfgate rows: `test/par-cxhelp1-menu.el`, `test/par-cxhelp1-source.el`.
 
 Remaining requested command families are not yet measured or fixed. The dynamic build succeeded, but its binary rejected the old runtime dump format. The prescribed runtime with changed Lisp sources was used for comparisons. ERT execution through anvil failed because the GNU Emacs subprocess cannot load runtime-only `nelisp-emacs`; this test setup needs a runtime-specific invocation before its result can be claimed.
