@@ -3132,27 +3132,27 @@ the call, then promotes `this-command' to `last-command'."
       result)))
 
 (defun emacs-command-loop-funcall-interactively (function &rest args)
-  "Like `funcall' but mark the call interactive for `called-interactively-p'
-(Doc 06 A5).  Approximates via dynamic extent (no call-stack frame inspection)."
-  (let ((emacs-command-loop--called-interactively t))
-    (let ((mode-command
-           (and (symbolp function)
-                (or (and (boundp 'minor-mode-list)
-                         (memq function minor-mode-list))
-                    (and (boundp 'global-minor-modes)
-                         (memq function global-minor-modes))
-                    (let* ((name (symbol-name function))
-                           (length (length name)))
-                      (and (>= length 5)
-                           (equal (substring name (- length 5)) "-mode")))))))
-      (if mode-command
-          (save-match-data
-            (if (fboundp 'nelisp-backtrace--apply)
-                (nelisp-backtrace--apply function args)
-              (apply function args)))
-        (if (fboundp 'nelisp-backtrace--apply)
-            (nelisp-backtrace--apply function args)
-          (apply function args))))))
+  "Like `funcall' but mark mode commands interactive for
+`called-interactively-p' (Doc 06 A5)."
+  (let* ((mode-command
+          (and (symbolp function)
+               (or (and (boundp 'minor-mode-list)
+                        (memq function minor-mode-list))
+                   (and (boundp 'global-minor-modes)
+                        (memq function global-minor-modes))
+                   (let* ((name (symbol-name function))
+                          (length (length name)))
+                     (and (>= length 5)
+                          (equal (substring name (- length 5)) "-mode"))))))
+         (emacs-command-loop--called-interactively mode-command))
+    (if mode-command
+        (save-match-data
+          (if (fboundp 'nelisp-backtrace--apply)
+              (nelisp-backtrace--apply function args)
+            (apply function args)))
+      (if (fboundp 'nelisp-backtrace--apply)
+          (nelisp-backtrace--apply function args)
+        (apply function args)))))
 
 (defun emacs-command-loop-command-execute (cmd &optional record-flag keys special)
   "Phase B.3 MVP: dispatch CMD as a command.

@@ -408,3 +408,10 @@ gamma delta
 - Counts: 2,372 compared, 1,738 equal, 395 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
 - Next open source-backed probes: `tabulated-list-narrow-current-column`, `tabulated-list-widen-current-column`, and `transpose-lines` still differ at `MATCH` (GNU nil, runtime `(0 4)`). `cycle-spacing` has the same first differing line. These rows were removed after the current-source probe confirmed the mismatch.
 - anvil: `file-create`, `anvil-golden`, `anvil-rowdiff`, `nested-defun-read`, and `defs-search` helped. No patches.
+
+## Nested mode calls and wrapper evidence (2026-06-10)
+- The dynamic interactive marker was reaching nested mode calls. `outlinify-sticky`/`allout-mode` therefore emitted `Allout mode enabled in current buffer`, which GNU did not. Restricted the marker to commands identified as modes; direct mode rows and nested mode messages now match. Added rows for `outlinify-sticky` and its obsolete alias `outlineify-sticky` with an existing outline header; both pass. The default plain-text fixture still has a separate `(0 0)` versus nil match-data difference, so this partial correction does not change command counts.
+- Counts remain 2,372 compared, 1,738 equal, 395 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
+- `cycle-spacing` and tabulated-list helpers already have match-preserving advice in `scripts/nelisp-stdlib-prelude.el`. Loading the whole prelude against the older prebuilt runtime fails with `void-variable: (old)`; a small module extraction was tried and reverted because the command still retained setup match data. This is an old-runtime limitation; no source change retained.
+- Next: resolve `tabulated-list-narrow-current-column`, `tabulated-list-widen-current-column`, and `transpose-lines`, then take the larger text/checkdoc group.
+- anvil: `nested-defun-read`, `file-read`, `file-create`, `file-replace-string`, `nested-parens-check`, and `anvil-rowdiff` helped. The row runner rejected a temporary tabulated-list row as unknown/excluded; the existing `tabulated-list-match-data` row passed. No patch.
