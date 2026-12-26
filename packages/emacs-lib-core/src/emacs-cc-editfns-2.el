@@ -109,7 +109,7 @@ message line to stderr, whatever the text is."
                        (t (+ opoint (- (length text) (- finish start))))))
       t)))
 
-(unless (fboundp 'translate-region-internal)
+(when (fboundp 'nelisp--write-stdout-bytes)
   (defun translate-region-internal (start end table)
     "Translate characters between START and END according to TABLE; return count changed."
     ;; editfns.c validate_region accepts the bounds in either order.
