@@ -478,7 +478,13 @@ See `decode-coding-string'; NOCOPY and BUFFER are its optional arguments."
                       (not (string-search "\n" string))
                       (not (string-search "\r" string)))))
         ;; The common case: no line end to detect or to convert.
-        (let ((text (emacs-cc-coding-4--decode-next string 'utf-8-unix)))
+        (let ((text (emacs-cc-coding-4--decode-next
+                     ;; A multibyte string is decoded from its internal
+                     ;; bytes, so raw bytes in it form characters again.
+                     (if (multibyte-string-p string)
+                         (string-as-unibyte string)
+                       string)
+                     'utf-8-unix)))
           (setq last-coding-system-used coding-system)
           (if (eq text string) (copy-sequence text) text))
     (setq buffer (emacs-cc-coding-4--destination string coding-system buffer))
@@ -491,7 +497,13 @@ See `decode-coding-string'; NOCOPY and BUFFER are its optional arguments."
                            (and (eq coding-system 'utf-8)
                                 (not (string-search "\n" string))
                                 (not (string-search "\r" string)))))
-                  (let ((text (emacs-cc-coding-4--decode-next string 'utf-8-unix)))
+                  (let ((text (emacs-cc-coding-4--decode-next
+                     ;; A multibyte string is decoded from its internal
+                     ;; bytes, so raw bytes in it form characters again.
+                     (if (multibyte-string-p string)
+                         (string-as-unibyte string)
+                       string)
+                     'utf-8-unix)))
                     (setq last-coding-system-used coding-system)
                     (cond (nocopy (emacs-cc-coding-4--identity string text t))
                           ((eq text string)
