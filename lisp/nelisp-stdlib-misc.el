@@ -2023,20 +2023,22 @@ anything else signals `wrong-type-argument char-or-string-p'."
 
 (unless (fboundp 'insert-char)
   (defun insert-char (character &optional count _inherit)
-    "Same as the prelude's copy: insert COUNT (default 1) copies of
+  "Same as the prelude's copy: insert COUNT (default 1) copies of
 CHARACTER, converted like an integer argument to `insert' above.
 INHERIT is accepted for signature compatibility only.
 
 (fn CHARACTER &optional COUNT INHERIT)"
-    (unless (integerp character)
-      (signal 'wrong-type-argument (list 'characterp character)))
-    (let ((n (or count 1)))
-      (when (> n 0)
-        (let* ((multibyte (nelisp--buffer-multibyte-p nelisp--current-buffer))
-               (piece (nelisp--char-arg-to-string character multibyte)))
-          (nelisp-insert (apply #'concat (make-list n piece))
-                         nelisp--current-buffer))))
-    nil))
+  (unless (characterp character)
+    (signal 'wrong-type-argument (list 'characterp character)))
+  (unless (or (null count) (fixnump count))
+    (signal 'wrong-type-argument (list 'fixnump count)))
+  (let ((n (or count 1)))
+    (when (> n 0)
+      (let* ((multibyte (nelisp--buffer-multibyte-p nelisp--current-buffer))
+             (piece (nelisp--char-arg-to-string character multibyte)))
+        (nelisp-insert (apply #'concat (make-list n piece))
+                       nelisp--current-buffer))))
+  nil))
 
 (unless (fboundp 'nelisp-buffer--shift-markers-on-insert-before-markers)
   (defun nelisp-buffer--shift-markers-on-insert-before-markers (buf at inserted-len)

@@ -2,8 +2,8 @@
 
 ## Status
 
-- Compared: 727 (the 720-row census plus seven focused rows); 67 prior divergent or incomplete rows were rechecked against rebuilt `target/nelisp-dynamic`.
-- Equal: 687; two previously divergent rows now match (`par-char-around`, `par-pt1-read`), and focused `par-watcher-makunbound`, `par-last-coding-used`, `par-codec-dos`, `par-hash-contains`, `par-sort-quit`, and `par-obarray-get-map` each match 1/1. `par-watcher-set` matches 15/15 when its package source owners are loaded.
+- Compared: 728 (the 720-row census plus eight focused rows); 67 prior divergent or incomplete rows were rechecked against rebuilt `target/nelisp-dynamic`.
+- Equal: 688; two previously divergent rows now match (`par-char-around`, `par-pt1-read`), and focused `par-watcher-makunbound`, `par-last-coding-used`, `par-codec-dos`, `par-hash-contains`, `par-sort-quit`, and `par-obarray-get-map` each match 1/1. `par-watcher-set` matches 15/15 when its package source owners are loaded.
 - Left: 40 divergent comparisons, including the focused `par-insert-char-invalid-zero` default-runtime row. Of the 67 rechecked rows, 65 still differ or are incomplete.
 - Incomplete: 25 census rows; no summary: 24. The fresh direct sweep cannot run all runtime-dump-dependent rows on `target/nelisp-dynamic`, so `rc=2` entries remain incomplete evidence, not confirmed semantic mismatches.
 
@@ -51,6 +51,9 @@ Two focused codec cases pass in the source-loaded runtime: `(decode-coding-strin
 
 Three watcher defects were fixed in two commits. The standalone `makunbound` wrapper now overrides the substrate primitive when the env globals bridge exists and notifies watchers before clearing a local value. The watcher notifier uses `local-variable-if-set-p` so automatic buffer-local variables report the current buffer. `set-default-toplevel-value` sends an internal `set-default` marker, which the notifier reports to user callbacks as GNU's `set` with no buffer. GNU source for these paths is `src/data.c` (`notify_variable_watchers` and `Fmakunbound`). The focused watcher row matches all 15 GNU rows after loading the current source owners.
 
+
+`par-pbuf-insert-errors` led to a Lisp-owned `insert-char` fix. GNU `src/editfns.c` checks `CHARACTER` with `CHECK_CHARACTER`, then defaults nil count to 1 or checks `COUNT` with `CHECK_FIXNUM`. The wrapper previously accepted any integer character and let downstream code produce different count errors. It now validates `characterp` first and `fixnump` second, before insertion. The new focused source-loaded `par-insert-char-validation` comparison covers invalid character, float and string count, and negative count; GNU and runtime both match 4/4. Its generated `.gnu` was regenerated under `LC_ALL=C.UTF-8 TZ=UTC` from `/tmp` and byte-matched. The prebuilt standalone’s default source does not include this Lisp owner, so the existing default `par-pbuf-insert-errors` still needs a rebuild to measure incorporated behavior.
+
 ## Next step
 
-Continue with the remaining divergent rows, separating source-owner fixes from stale or generated runtime behavior. Start by implementing the next supported coding-system cases in `par-codecs-eol`, then return to `par-pbuf-insert-errors`. Keep the Rust dispatch and generated insert-char path blockers documented if those prohibited changes remain necessary.
+Continue with the remaining divergent rows, separating source-owner fixes from stale or generated runtime behavior. Rebuild once for the `insert-char` owner change, then implement supported coding-system cases in `par-codecs-eol` and return to `par-pbuf-insert-errors`. Keep the Rust dispatch and generated insert-char path blockers documented if those prohibited changes remain necessary.

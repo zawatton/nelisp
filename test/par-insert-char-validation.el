@@ -1,0 +1,21 @@
+;;; par-insert-char-validation.el --- insert-char argument checks -*- lexical-binding: nil; -*-
+(let ((source (expand-file-name "../lisp/nelisp-stdlib-misc.el"
+                                (file-name-directory load-file-name)))
+      form)
+  (with-temp-buffer
+    (insert-file-contents source)
+    (goto-char (point-min))
+    (unless (search-forward "(defun insert-char " nil t)
+      (error "insert-char source not found"))
+    (goto-char (match-beginning 0))
+    (setq form (read (current-buffer))))
+  (eval form t))
+(defun row (form)
+  (prin1 form) (princ " ")
+  (prin1 (condition-case err (eval (cadr form) t) (error (cons 'ERR err))))
+  (terpri))
+(dolist (case '((bad-character (insert-char -1 0))
+                (bad-count (insert-char ?a 1.5))
+                (bad-count-string (insert-char ?a "2"))
+                (negative-count (insert-char ?a -2))))
+  (row case))
