@@ -3,11 +3,14 @@
 (dolist (feature '(cc-mode python org calc add-log compile bytecomp diff-mode dired
                   ielm emacs-lisp-mode eshell shell term so-long tab-line
                   json-mode rect vc vc-dir vc-git vc-hg log-view log-edit
-                  calendar replace outline tabulated-list grep buff-menu xref))
+                  calendar replace outline tabulated-list grep buff-menu xref treesit))
   (condition-case err (require feature) (error (princ (format "require %s error=%s\n" feature (car err))))))
 
 (defun par-cxkeys1-mode-snapshot (mode)
-  (if (not (fboundp mode))
+  (if (or (not (fboundp mode))
+      (and (eq mode 'treesit-explore-mode)
+           (not (and (fboundp 'treesit-parser-list)
+                     (subr-primitive-p 'treesit-parser-list)))))
       (princ (format "mode %s unavailable\n" mode))
     (with-temp-buffer
       (let* ((hook (intern (concat (symbol-name mode) "-hook")))
@@ -51,7 +54,18 @@
                 outline-mode comint-mode messages-buffer-mode process-menu-mode
                 shell-command-mode tabulated-list-mode xref--xref-buffer-mode
                 vc-log-mode Buffer-menu-mode awk-mode java-mode sh-mode
-                pike-mode c++-mode objc-mode idl-mode visual-line-mode))
+                pike-mode c++-mode objc-mode idl-mode visual-line-mode
+                buffer-menu-mode bash-ts-mode calc-trail-mode clean-mode
+                completion-list-mode context-menu-mode edit-abbrevs-mode
+                elisp-byte-code-mode eshell-arg-mode eshell-command-mode
+                eshell-proc-mode find-function-mode inferior-emacs-lisp-mode
+                inferior-python-mode lisp-data-mode minibuffer-mode
+                mouse-shift-adjust-mode org-cdlatex-mode org-src-mode orgtbl-mode
+                outline-minor-mode paragraph-indent-text-mode python-base-mode
+                read-extended-command-mode sh-base-mode tab-bar-mode
+                tab-switcher-mode treesit-explore-mode vc-git-log-edit-mode
+                vc-git-region-history-mode vc-hg-log-edit-mode
+                xref-edit-mode xref-mouse-mode))
   (par-cxkeys1-mode-snapshot mode))
 
 (define-derived-mode par-cxkeys1-derived-mode nil "CXProbe")
