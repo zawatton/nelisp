@@ -2740,3 +2740,18 @@ this definition)."
   (unless (= (length arguments) 3)
     (signal 'wrong-number-of-arguments (list 'abbrev-put (length arguments))))
   (put (car arguments) (cadr arguments) (nth 2 arguments)))
+
+(defvar nelisp-stdlib-misc--add-hook-implementation (symbol-function 'add-hook))
+(defvar nelisp-stdlib-misc--remove-hook-implementation (symbol-function 'remove-hook))
+(defun add-hook (&rest arguments)
+  "Add to the value of HOOK the function FUNCTION."
+  (unless (<= 2 (length arguments) 4)
+    (signal 'wrong-number-of-arguments
+            (list '(2 . 4) (length arguments))))
+  (apply nelisp-stdlib-misc--add-hook-implementation arguments))
+(defun remove-hook (&rest arguments)
+  "Remove from the value of HOOK the function FUNCTION."
+  (unless (<= 2 (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list '(2 . 3) (length arguments))))
+  (apply nelisp-stdlib-misc--remove-hook-implementation arguments))
