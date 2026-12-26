@@ -1071,6 +1071,30 @@
               (if (= cell 0) acc (nl_capture_emit_one_w name cell acc roots)) roots))
         acc))
 
+    (defun nl_capture_bucket_has_lexical_p (chain frame)
+      (if (= (nl_val_tag chain) 7)
+          (let* ((pair (nl_cons_car_word chain)))
+            (if (= (nl_val_tag pair) 7)
+                (if (= (nelisp_frame_binding_dynamic_p frame (nl_cons_car_word pair)) 1)
+                    (nl_capture_bucket_has_lexical_p (nl_cons_cdr_word chain) frame)
+                  1)
+              (nl_capture_bucket_has_lexical_p (nl_cons_cdr_word chain) frame)))
+        0))
+
+    (defun nl_capture_buckets_have_lexical_p (buckets j count frame)
+      (if (< j count) 0
+        (if (= (nl_capture_bucket_has_lexical_p (nl_vector_slot_word buckets j) frame) 1)
+            1
+          (nl_capture_buckets_have_lexical_p buckets (+ j 1) count frame))))
+
+    (defun nl_capture_frame_has_lexical_binding_p (frame)
+      (let* ((bindings (nelisp_frame_slot_raw_word frame 0)))
+        (if (= (nl_val_tag bindings) 12)
+            (nl_capture_buckets_have_lexical_p
+             (nl_record_slot_word bindings 1) 0
+             (nl_word_payload (nl_record_slot_word bindings 0)) frame)
+          (nl_capture_bucket_has_lexical_p bindings frame))))
+
     (defun nl_capture_walk_bucket_w (chain acc filtered filter frame roots)
       (if (= (nl_val_tag chain) 7)
           (let* ((pair (nl_cons_car_word chain)))

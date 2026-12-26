@@ -2,8 +2,8 @@
 
 ## Current counts
 
-- Counts: compared 765, equal 763, fixed 0 in this turn, left 5. The matching-binary full sweep has 2 differing files (`par-nested-env2`, `par-startup`); their 5 differing rows are B1/B3/B4 and the two `g env raw ...` rows. `par-nested-env` is 17/17 and `par-r5-identity` 4/4. `par-file-names2` and `par-dir-attrs` remain 419/419 and 208/208.
-- Remaining closure differences: `par-nested-env2` (3 rows with extra names) and `par-startup` (2 rows where pair environments should reduce to `(t)`).
+- Previous full census: 765 rows, 763 matched; two files had 5 differing rows. Latest focused run: 55 rows checked, 52 matched, 3 remain. The two `par-startup` rows now match (26/26); `par-nested-env2` is 9/12; `par-nested-env` is 17/17 and `par-r5-identity` is 4/4.
+- Remaining closure differences: `par-nested-env2` B1/B3/B4 still retain unused names; 3 differing rows remain in that file. The two `par-startup` empty-filter rows were fixed.
 - Runtime changes in `emacs-process--call-process-command`: child commands now receive dynamically bound `process-environment`, and child `PWD` is corrected for changed cwd. Focused rows pass: dynamic env 1/1, PWD 1/1, process environment 11/11, process spawn 22/22, subprocess 117/117.
 - Native feature comparisons pass 42/42 invocations using `target/nelisp-dynamic` with its matching `build/nemacs-runtime-dynamic.dump`. `par-r5-identity` passes 4/4 when its child runtime uses that matching dump.
 - Minimal closure example: `(progn (defvar nv-s1 1) (let ((o (eval '(lambda () (lambda () 1)) '(nv-s1 nv-ns1 t)))) (funcall o) (funcall o) (prin1 (aref o 2))))`. GNU and NeLisp now both print `(nv-s1 nv-ns1 t)`. GNU `src/eval.c` `Feval` binds the explicit lexical alist; NeLisp closure storage reverses its internal environment list, so placing the marker at the internal head preserves GNU's visible tail order.
@@ -18,8 +18,8 @@
 
 ## Next work
 
-1. Trace actual filter contents and frame slot 0 for `st-view '(lambda () 1)` and compare them with GNU's `cconv-make-interpreted-closure` free-variable set.
-2. Make the smallest native capture change that drops unused pair bindings while preserving local declarations; rerun the 2 focused files (38 printed rows) and then all 765 rows.
+1. Trace the `par-nested-env2` B1/B3/B4 filter and each local-name source. GNU `cconv-make-interpreted-closure` trims ENV only when `lexvars` is non-empty; symbol-only ENV is preserved, while lexical-pair ENV uses `cconv-fv` and retains used lexical and dynamic vars.
+2. Filter unused local declarations only for frames whose lexical pair bindings put GNU on the trimming path; preserve all symbol-only declarations. Recheck the existing 55 focused rows, then rerun the full 765-row sweep.
 
 ## anvil
 
@@ -28,4 +28,4 @@
 - Installed Anvil lacks `nested-defun-read`'s `out` parameter and the `anvil-ert-compare`/`anvil-hang` commands; the cloned `develop` tree has these. `anvil-affected` reported no tests for the process change because it ranks static direct/one-caller references; explicit comparison rows establish behavior. No patch filed for that expected limitation.
 - No other Anvil patches written.
 - Current unfiltered local run with the matching dynamic dump completed 586 comparison files and 82,017 expected printed rows: 582 files matched, 4 files differed. The four files were the three recorded closure-environment groups plus `par-r5-identity`; its child runs need the matching dump configuration before treating those 4 child-exit rows as runtime differences. This run is a separate census from the earlier recorded 764-row baseline, so counts are not combined.
-- Latest full baseline sweep: 765 rows, 763 match; 2 files and 5 rows differ. Several native local-declaration filter variants were tested and reverted. Filtering every declaration broke runtime dump baking with `(void-variable cl--loop-conditions)`; per-frame variants built and baked but did not fix the target rows. A provenance-bit candidate was rebuilt successfully and the focused comparison reproduced all 5 original mismatches (the added `g empty filter` row also mismatched, so 6 of 56 focused rows differed); it was reverted. The latest matching dump showed `par-nested-env` 17/17, `par-nested-env2` 9/12, and `par-startup` 24/27; no behavior fix was retained. Current runtime and tests are restored to baseline. Next: inspect the filter produced from `args` and trace the exact frame/slot source for GNU’s `(t)` closure env in `st-view '(lambda () 1)`.
+- Latest experiments: a first native local-name intersection over-filtered symbol-only environments (par-nested-env 0/17 and regressions in nested-env2) and was reverted. A narrower empty-bindings check now detects lexical pairs rather than any frame binding; with empty free-variable filter it returns the canonical `(t)` closure env. This built, and focused rows pass for `par-startup` 26/26, `par-nested-env` 17/17, and `par-r5-identity` 4/4; `par-nested-env2` remains 9/12. GNU `cconv.el` lines 933-973 confirms that a null lexical-variable set skips trimming, while lexical pairs invoke `cconv-fv` and `(or newenv '(t))`. Current runtime diff is the lexical-pair detector in `lisp/nelisp-cc-frame-stack-find.el` plus that branch in the standalone closure capture source.

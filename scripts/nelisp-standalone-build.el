@@ -72738,7 +72738,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
     (defun nl_clx_empty_bindings_p (backing i)
       (if (< i 0) 1
         (let* ((frame (nl_vector_slot_word backing i)))
-          (if (/= (nelisp_frame_slot_raw_word frame 0) 3) 0
+          (if (= (nl_capture_frame_has_lexical_binding_p frame) 1) 0
             (if (= (nelisp_frame_scope_boundary_p frame) 1) 1
               (nl_clx_empty_bindings_p backing (- i 1)))))))
     (defun nl_env_capture_lexical_filtered_w (env lambda-args _pad _pad2)
@@ -72768,14 +72768,16 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                            (if (= (nl_val_tag word) 7) (nl_fvcache_store lambda-args word) 0)
                            word)
                        cached)))))
-           ;; Reuse the same roots for filtering and capture. Keep the final
-           ;; filter alive when capture replaces its accumulator in slot 0.
-           (nl_capture_root_set_word roots 2 filter)
-           (nl_capture_root_set_word roots 3 backing)
-           (let* ((word (nl_capture_walk_frames_w backing i 3
-                         (if (= (nl_n4_reflection_filter_p filter) 1) 0 1) filter roots)))
-             (nl_root_release env mark)
-             word)))))
+            ;; Reuse the same roots for filtering and capture. Keep the final
+            ;; filter alive when capture replaces its accumulator in slot 0.
+            (nl_capture_root_set_word roots 2 filter)
+            (nl_capture_root_set_word roots 3 backing)
+            (if (= (nl_val_tag filter) 7)
+                (let* ((word (nl_capture_walk_frames_w backing i 3
+                              (if (= (nl_n4_reflection_filter_p filter) 1) 0 1) filter roots)))
+                  (nl_root_release env mark)
+                  word)
+              (seq (nl_root_release env mark) 3))))))
     (defun nl_env_capture_lexical_filtered (env lambda-args out _pad)
   (nl_abi_word_to_rc (nl_env_capture_lexical_filtered_w env lambda-args 0 0) out))))
 
