@@ -9227,16 +9227,14 @@
              (pend (ptr-read-u64 r 104)))
         (if (= owners 0) 0
           (seq
+           (if (/= (ptr-read-u64 r 48) 3) 0
+             (seq
+              (ptr-write-u64 roots 56 (nl_ec_cons (+ (shl pos 2) 1) 3))
+              (nl_apply_function_w (nl_vector_slot_word st 50)
+                                   (ptr-read-u64 roots 56) env 0)))
            (nl_fl_goto r (- pos 1))
            (let* ((marker (nl_exc_save env owners)))
-             (seq
-              (wf_dirty_escape)
-              (ptr-write-u64 r 104 pend)
-              (if (/= marker 0) marker
-                (seq
-                 (ptr-write-u64 roots 56 (nl_ec_cons (+ (shl pos 2) 1) 3))
-                 (nl_apply_function_w (nl_vector_slot_word st 50)
-                                      (ptr-read-u64 roots 56) env 0)))))))))
+             (seq (wf_dirty_escape) (ptr-write-u64 r 104 pend) marker))))))
     ;; The position of MARKER, which leaves TABLE.
     (defun nl_fl_release (marker table)
       (if (= marker 0) 0
