@@ -21,9 +21,9 @@ define-coding-system-internal 4,32 !wrong-type-argument symbolp 0
 define-coding-system-internal 5-18,21-29,33-45,48-110 !wrong-type-argument symbolp $1
 define-coding-system-internal 19-20 !wrong-type-argument characterp $1
 define-coding-system-internal 30-31,46-47 !wrong-type-argument symbolp $2
-define-fringe-bitmap 0 !wrong-number-of-arguments #<subr define-fringe-bitmap> 0
-define-fringe-bitmap 1 !wrong-number-of-arguments #<subr define-fringe-bitmap> 1
-define-fringe-bitmap 2 !wrong-number-of-arguments #<subr define-fringe-bitmap> 6
+define-fringe-bitmap 0 !wrong-number-of-arguments (2 . 5) 0
+define-fringe-bitmap 1 !wrong-number-of-arguments (2 . 5) 1
+define-fringe-bitmap 2 !wrong-number-of-arguments (2 . 5) 6
 define-hash-table-test 3 =(nil nil)
 define-hash-table-test 4 =(t t)
 define-hash-table-test 5,33 !wrong-type-argument symbolp 0
@@ -219,9 +219,9 @@ downcase-word 2 !wrong-type-argument fixnump nil
 downcase-word 3 !wrong-type-argument fixnump t
 downcase-word 4-8 =nil
 downcase-word 9-29 !wrong-type-argument fixnump $1
-elt 0 !wrong-number-of-arguments #<subr elt> 0
-elt 1 !wrong-number-of-arguments #<subr elt> 1
-elt 2 !wrong-number-of-arguments #<subr elt> 3
+elt 0 !wrong-number-of-arguments (2 . 2) 0
+elt 1 !wrong-number-of-arguments (2 . 2) 1
+elt 2 !wrong-number-of-arguments (2 . 2) 3
 elt 3 !wrong-type-argument integerp nil
 elt 4,32 !wrong-type-argument sequencep t
 elt 5,33 !wrong-type-argument sequencep 0
@@ -279,19 +279,19 @@ end-of-line 0,2,4-8 =nil
 end-of-line 3 !wrong-type-argument fixnump t
 end-of-line 11-29 !wrong-type-argument fixnump $1
 eobp 0 =nil
-eobp 1 !wrong-number-of-arguments #<subr eobp> 1
+eobp 1 !wrong-number-of-arguments (0 . 0) 1
 eolp 0 =nil
-eolp 1 !wrong-number-of-arguments #<subr eolp> 1
-eq 0 !wrong-number-of-arguments #<subr eq> 0
-eq 1 !wrong-number-of-arguments #<subr eq> 1
-eq 2 !wrong-number-of-arguments #<subr eq> 3
+eolp 1 !wrong-number-of-arguments (0 . 0) 1
+eq 0 !wrong-number-of-arguments (2 . 2) 0
+eq 1 !wrong-number-of-arguments (2 . 2) 1
+eq 2 !wrong-number-of-arguments (2 . 2) 3
 eq 3-9,12-15,20-21,26 =t
 eq 10-11,16-19,22-25,27-84 =nil
 eql 3-15,20-21,26 =t
 eql 16-19,22-25,27-84 =nil
-equal 0 !wrong-number-of-arguments #<subr equal> 0
-equal 1 !wrong-number-of-arguments #<subr equal> 1
-equal 2 !wrong-number-of-arguments #<subr equal> 3
+equal 0 !wrong-number-of-arguments (2 . 2) 0
+equal 1 !wrong-number-of-arguments (2 . 2) 1
+equal 2 !wrong-number-of-arguments (2 . 2) 3
 equal 3-26,28,30 =t
 equal 29,31-84 =nil
 equal-including-properties 3-22,24-26,28,30 =t
@@ -302,8 +302,8 @@ error-message-string 3 !wrong-type-argument listp t
 error-message-string 4 !wrong-type-argument listp 0
 error-message-string 5-20,24-29 !wrong-type-argument listp $1
 error-message-string 21-23 !wrong-type-argument symbolp 1
-eval 0 !wrong-number-of-arguments #<subr eval> 0
-eval 1 !wrong-number-of-arguments #<subr eval> 3
+eval 0 !wrong-number-of-arguments (1 . 2) 0
+eval 1 !wrong-number-of-arguments (1 . 2) 3
 eval 2,30 =nil
 eval 3,31 =t
 eval 4,32 =0
@@ -326,8 +326,8 @@ eval-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
 event-convert-list 2-20,24-29 =nil
 event-convert-list 21-22 !error "Two bases given in one event"
 event-convert-list 23 =1
-exp 0 !wrong-number-of-arguments #<subr exp> 0
-exp 1 !wrong-number-of-arguments #<subr exp> 2
+exp 0 !wrong-number-of-arguments (1 . 1) 0
+exp 1 !wrong-number-of-arguments (1 . 1) 2
 exp 2 !wrong-type-argument numberp nil
 exp 3 !wrong-type-argument numberp t
 exp 4 =1.0
@@ -377,26 +377,26 @@ face-font 17,45 !error "Invalid face" 日本語é
 face-font 59 !wrong-type-argument frame-live-p 0
 face-font 60 !wrong-type-argument frame-live-p $1
 face-font 61-84 !wrong-type-argument frame-live-p $2
-fboundp 0 !wrong-number-of-arguments #<subr fboundp> 0
-fboundp 1 !wrong-number-of-arguments #<subr fboundp> 2
+fboundp 0 !wrong-number-of-arguments (1 . 1) 0
+fboundp 1 !wrong-number-of-arguments (1 . 1) 2
 fboundp 2-3,19-20 =nil
 fboundp 4 !wrong-type-argument symbolp 0
 fboundp 5-18,21-29 !wrong-type-argument symbolp $1
-fceiling 0 !wrong-number-of-arguments #<subr fceiling> 0
-fceiling 1 !wrong-number-of-arguments #<subr fceiling> 2
+fceiling 0 !wrong-number-of-arguments (1 . 1) 0
+fceiling 1 !wrong-number-of-arguments (1 . 1) 2
 fceiling 2 !wrong-type-argument floatp nil
 fceiling 3 !wrong-type-argument floatp t
 fceiling 4 !wrong-type-argument floatp 0
 fceiling 5-10,14-29 !wrong-type-argument floatp $1
 fceiling 11 =2.0
 fceiling 12-13 =$1
-featurep 0 !wrong-number-of-arguments #<subr featurep> 0
-featurep 1 !wrong-number-of-arguments #<subr featurep> 3
+featurep 0 !wrong-number-of-arguments (1 . 2) 0
+featurep 1 !wrong-number-of-arguments (1 . 2) 3
 featurep 2-3,19-20,30-31,47-48 =nil
 featurep 4,32 !wrong-type-argument symbolp 0
 featurep 5-18,21-29,33-46,49-84 !wrong-type-argument symbolp $1
-ffloor 0 !wrong-number-of-arguments #<subr ffloor> 0
-ffloor 1 !wrong-number-of-arguments #<subr ffloor> 2
+ffloor 0 !wrong-number-of-arguments (1 . 1) 0
+ffloor 1 !wrong-number-of-arguments (1 . 1) 2
 ffloor 2 !wrong-type-argument floatp nil
 ffloor 3 !wrong-type-argument floatp t
 ffloor 4 !wrong-type-argument floatp 0

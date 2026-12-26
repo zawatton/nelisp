@@ -829,8 +829,8 @@ highest priority."
 START may be a string.  Return nil if there is nothing but ASCII or bytes."
   (let ((text start) (position 0))
     (unless (stringp start)
-      (let ((from (if (markerp start) (marker-position start) start))
-            (to (if (markerp end) (marker-position end) end)))
+      (let ((from (if (markerp start) (+ start 0) start))
+            (to (if (markerp end) (+ end 0) end)))
         (unless (integerp from)
           (signal 'wrong-type-argument (list 'integer-or-marker-p from)))
         (unless (integerp to)

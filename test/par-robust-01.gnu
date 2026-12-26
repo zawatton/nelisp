@@ -1,6 +1,6 @@
-% 0 !wrong-number-of-arguments #<subr %> 0
-% 1 !wrong-number-of-arguments #<subr %> 1
-% 2 !wrong-number-of-arguments #<subr %> 3
+% 0 !wrong-number-of-arguments (2 . 2) 0
+% 1 !wrong-number-of-arguments (2 . 2) 1
+% 2 !wrong-number-of-arguments (2 . 2) 3
 % 3,31,58 !wrong-type-argument integer-or-marker-p nil
 % 4,32,59 !wrong-type-argument integer-or-marker-p t
 % 5,60 !arith-error
@@ -36,7 +36,7 @@
 - 12 =-0.0e+NaN
 - 13-25,27-28,41-53,55-56 !wrong-type-argument number-or-marker-p $1
 - 26,54 !error "Marker does not point anywhere"
-/ 0 !wrong-number-of-arguments #<subr /> 0
+/ 0 !wrong-number-of-arguments (1 . many) 0
 / 1,29,31-40,84-111 !wrong-type-argument number-or-marker-p nil
 / 2,30,57 !wrong-type-argument number-or-marker-p t
 / 3,58 !arith-error
@@ -48,9 +48,9 @@
 / 26,54,81 !error "Marker does not point anywhere"
 / 60,67 =$2
 / 68-80,82-83 !wrong-type-argument number-or-marker-p $2
-/= 0 !wrong-number-of-arguments #<subr /=> 0
-/= 1 !wrong-number-of-arguments #<subr /=> 1
-/= 2 !wrong-number-of-arguments #<subr /=> 3
+/= 0 !wrong-number-of-arguments (2 . 2) 0
+/= 1 !wrong-number-of-arguments (2 . 2) 1
+/= 2 !wrong-number-of-arguments (2 . 2) 3
 /= 3,31,58 !wrong-type-argument number-or-marker-p nil
 /= 4,32,59 !wrong-type-argument number-or-marker-p t
 /= 5-13 =nil
@@ -58,8 +58,8 @@
 /= 15-27,29-30,42-54,56-57 !wrong-type-argument number-or-marker-p $1
 /= 28,55,82 !error "Marker does not point anywhere"
 /= 69-81,83-84 !wrong-type-argument number-or-marker-p $2
-1+ 0 !wrong-number-of-arguments #<subr 1+> 0
-1+ 1 !wrong-number-of-arguments #<subr 1+> 2
+1+ 0 !wrong-number-of-arguments (1 . 1) 0
+1+ 1 !wrong-number-of-arguments (1 . 1) 2
 1+ 2 !wrong-type-argument number-or-marker-p nil
 1+ 3 !wrong-type-argument number-or-marker-p t
 1+ 4 =1
@@ -73,8 +73,8 @@
 1+ 12-13 =$1
 1+ 14-26,28-29 !wrong-type-argument number-or-marker-p $1
 1+ 27 !error "Marker does not point anywhere"
-1- 0 !wrong-number-of-arguments #<subr 1-> 0
-1- 1 !wrong-number-of-arguments #<subr 1-> 2
+1- 0 !wrong-number-of-arguments (1 . 1) 0
+1- 1 !wrong-number-of-arguments (1 . 1) 2
 1- 2 !wrong-type-argument number-or-marker-p nil
 1- 3 !wrong-type-argument number-or-marker-p t
 1- 4 =-1
@@ -88,7 +88,7 @@
 1- 12-13 =$1
 1- 14-26,28-29 !wrong-type-argument number-or-marker-p $1
 1- 27 !error "Marker does not point anywhere"
-< 0 !wrong-number-of-arguments #<subr <> 0
+< 0 !wrong-number-of-arguments (1 . many) 0
 < 1-28,61,63,65-66 =t
 < 29,31-35,38-40,84-111 !wrong-type-argument number-or-marker-p nil
 < 30,57 !wrong-type-argument number-or-marker-p t
@@ -96,7 +96,7 @@
 < 54,81 !error "Marker does not point anywhere"
 < 58-60,62,64,67 =nil
 < 68-80,82-83 !wrong-type-argument number-or-marker-p $2
-<= 0 !wrong-number-of-arguments #<subr <=> 0
+<= 0 !wrong-number-of-arguments (1 . many) 0
 <= 1-28,59,61,63,65-66 =t
 <= 29,31-35,38-40,84-111 !wrong-type-argument number-or-marker-p nil
 <= 30,57 !wrong-type-argument number-or-marker-p t
@@ -104,7 +104,7 @@
 <= 54,81 !error "Marker does not point anywhere"
 <= 58,60,62,64,67 =nil
 <= 68-80,82-83 !wrong-type-argument number-or-marker-p $2
-= 0 !wrong-number-of-arguments #<subr => 0
+= 0 !wrong-number-of-arguments (1 . many) 0
 = 1-28,59 =t
 = 29,31-35,38-40,84-111 !wrong-type-argument number-or-marker-p nil
 = 30,57 !wrong-type-argument number-or-marker-p t
@@ -112,7 +112,7 @@
 = 54,81 !error "Marker does not point anywhere"
 = 58,60-67 =nil
 = 68-80,82-83 !wrong-type-argument number-or-marker-p $2
-> 0 !wrong-number-of-arguments #<subr >> 0
+> 0 !wrong-number-of-arguments (1 . many) 0
 > 1-28,58,60,62,64 =t
 > 29,31-35,38-40,84-111 !wrong-type-argument number-or-marker-p nil
 > 30,57 !wrong-type-argument number-or-marker-p t
@@ -120,7 +120,7 @@
 > 54,81 !error "Marker does not point anywhere"
 > 59,61,63,65-67 =nil
 > 68-80,82-83 !wrong-type-argument number-or-marker-p $2
->= 0 !wrong-number-of-arguments #<subr >=> 0
+>= 0 !wrong-number-of-arguments (1 . many) 0
 >= 1-28,58-60,62,64 =t
 >= 29,31-35,38-40,84-111 !wrong-type-argument number-or-marker-p nil
 >= 30,57 !wrong-type-argument number-or-marker-p t
@@ -149,8 +149,8 @@ accessible-keymaps 2,30 !wrong-type-argument keymapp nil
 accessible-keymaps 3,31 !wrong-type-argument keymapp t
 accessible-keymaps 4,32 !wrong-type-argument keymapp 0
 accessible-keymaps 5-29,33-57,69-73,76,79-80,84 !wrong-type-argument keymapp $1
-acos 0 !wrong-number-of-arguments #<subr acos> 0
-acos 1 !wrong-number-of-arguments #<subr acos> 2
+acos 0 !wrong-number-of-arguments (1 . 1) 0
+acos 1 !wrong-number-of-arguments (1 . 1) 2
 acos 2 !wrong-type-argument numberp nil
 acos 3 !wrong-type-argument numberp t
 acos 4 =1.5707963267948966
@@ -213,7 +213,7 @@ append 50 !wrong-type-argument listp 2
 append 51 =(1 2)
 append 59-83 =$2
 append 87-111 =$3
-apply 0 !wrong-number-of-arguments #<subr apply> 0
+apply 0 !wrong-number-of-arguments (1 . many) 0
 apply 1,29 !void-function nil
 apply 2,57,85 !wrong-type-argument listp t
 apply 3,58,86 !wrong-type-argument listp 0
@@ -228,9 +228,9 @@ apply 46-47 !void-function $1
 apply 56 =nil
 apply 60-74,78-83 !wrong-type-argument listp $2
 apply 88-102,106-111 !wrong-type-argument listp $3
-aref 0 !wrong-number-of-arguments #<subr aref> 0
-aref 1 !wrong-number-of-arguments #<subr aref> 1
-aref 2 !wrong-number-of-arguments #<subr aref> 3
+aref 0 !wrong-number-of-arguments (2 . 2) 0
+aref 1 !wrong-number-of-arguments (2 . 2) 1
+aref 2 !wrong-number-of-arguments (2 . 2) 3
 aref 3,58 !wrong-type-argument fixnump nil
 aref 4,59 !wrong-type-argument fixnump t
 aref 5,33 !wrong-type-argument arrayp 0
@@ -246,13 +246,13 @@ aref 45 =26412
 aref 46 =255
 aref 52 =2
 aref 57 =(nil)
-arrayp 0 !wrong-number-of-arguments #<subr arrayp> 0
-arrayp 1 !wrong-number-of-arguments #<subr arrayp> 2
+arrayp 0 !wrong-number-of-arguments (1 . 1) 0
+arrayp 1 !wrong-number-of-arguments (1 . 1) 2
 arrayp 2-13,19-23,26-29 =nil
 arrayp 14-18,24-25 =t
-aset 0 !wrong-number-of-arguments #<subr aset> 0
-aset 1 !wrong-number-of-arguments #<subr aset> 2
-aset 2 !wrong-number-of-arguments #<subr aset> 4
+aset 0 !wrong-number-of-arguments (3 . 3) 0
+aset 1 !wrong-number-of-arguments (3 . 3) 2
+aset 2 !wrong-number-of-arguments (3 . 3) 4
 aset 3,58 !wrong-type-argument fixnump nil
 aset 4,59 !wrong-type-argument fixnump t
 aset 5,33 !wrong-type-argument arrayp 0
@@ -264,9 +264,9 @@ aset 32 !wrong-type-argument arrayp t
 aset 42,53 !args-out-of-range $1 $2
 aset 43-44,46,52 =$2
 aset 45 !error "Attempt to replace non-ASCII char in multibyte string"
-ash 0 !wrong-number-of-arguments #<subr ash> 0
-ash 1 !wrong-number-of-arguments #<subr ash> 1
-ash 2 !wrong-number-of-arguments #<subr ash> 3
+ash 0 !wrong-number-of-arguments (2 . 2) 0
+ash 1 !wrong-number-of-arguments (2 . 2) 1
+ash 2 !wrong-number-of-arguments (2 . 2) 3
 ash 3,31,58 !wrong-type-argument integerp nil
 ash 4,32,59 !wrong-type-argument integerp t
 ash 5,33,61,63 =0
@@ -281,8 +281,8 @@ ash 36 =-4611686018427387904
 ash 37 =2417851639229258349412352
 ash 38 =-2417851639229258349412352
 ash 66-84 !wrong-type-argument integerp $2
-asin 0 !wrong-number-of-arguments #<subr asin> 0
-asin 1 !wrong-number-of-arguments #<subr asin> 2
+asin 0 !wrong-number-of-arguments (1 . 1) 0
+asin 1 !wrong-number-of-arguments (1 . 1) 2
 asin 2 !wrong-type-argument numberp nil
 asin 3 !wrong-type-argument numberp t
 asin 4 =0.0
@@ -291,30 +291,30 @@ asin 6 =-1.5707963267948966
 asin 7-12 =0.0e+NaN
 asin 13 =$1
 asin 14-29 !wrong-type-argument numberp $1
-assoc 0 !wrong-number-of-arguments #<subr assoc> 0
-assoc 1 !wrong-number-of-arguments #<subr assoc> 1
-assoc 2 !wrong-number-of-arguments #<subr assoc> 4
+assoc 0 !wrong-number-of-arguments (2 . 3) 0
+assoc 1 !wrong-number-of-arguments (2 . 3) 1
+assoc 2 !wrong-number-of-arguments (2 . 3) 4
 assoc 3,22,58,76 =nil
 assoc 4,59 !wrong-type-argument listp t
 assoc 5,60 !wrong-type-argument listp 0
 assoc 6-15,20-21,26,85-112 !wrong-type-argument listp $1
 assoc 16-19,24-25,27-57,61-75,78-84 !wrong-type-argument listp $2
 assoc 23,77 !circular-list #1=(3 1 2 . #1#)
-assoc-string 0 !wrong-number-of-arguments #<subr assoc-string> 0
-assoc-string 1 !wrong-number-of-arguments #<subr assoc-string> 1
-assoc-string 2 !wrong-number-of-arguments #<subr assoc-string> 4
+assoc-string 0 !wrong-number-of-arguments (2 . 3) 0
+assoc-string 1 !wrong-number-of-arguments (2 . 3) 1
+assoc-string 2 !wrong-number-of-arguments (2 . 3) 4
 assoc-string 3-22,24-76,78-112 =nil
-assq 0 !wrong-number-of-arguments #<subr assq> 0
-assq 1 !wrong-number-of-arguments #<subr assq> 1
-assq 2 !wrong-number-of-arguments #<subr assq> 3
+assq 0 !wrong-number-of-arguments (2 . 2) 0
+assq 1 !wrong-number-of-arguments (2 . 2) 1
+assq 2 !wrong-number-of-arguments (2 . 2) 3
 assq 3,22,58,76 =nil
 assq 4,59 !wrong-type-argument listp t
 assq 5,60 !wrong-type-argument listp 0
 assq 6-15,20-21,26 !wrong-type-argument listp $1
 assq 16-19,24-25,27-57,61-75,78-84 !wrong-type-argument listp $2
 assq 23,77 !circular-list #1=(3 1 2 . #1#)
-atan 0 !wrong-number-of-arguments #<subr atan> 0
-atan 1 !wrong-number-of-arguments #<subr atan> 3
+atan 0 !wrong-number-of-arguments (1 . 2) 0
+atan 1 !wrong-number-of-arguments (1 . 2) 3
 atan 2,30 !wrong-type-argument numberp nil
 atan 3,31,58 !wrong-type-argument numberp t
 atan 4,32,67 =0.0
@@ -332,8 +332,8 @@ atan 64 =8.271806125530277e-25
 atan 66 =0.5880026035475675
 atan 68 =$2
 atan 69-84 !wrong-type-argument numberp $2
-atom 0 !wrong-number-of-arguments #<subr atom> 0
-atom 1 !wrong-number-of-arguments #<subr atom> 2
+atom 0 !wrong-number-of-arguments (1 . 1) 0
+atom 1 !wrong-number-of-arguments (1 . 1) 2
 atom 2-20,24-29 =t
 atom 21-23 =nil
 autoload 5,33 !wrong-type-argument symbolp 0
@@ -381,8 +381,8 @@ backward-char 7 !beginning-of-buffer
 backward-char 8 !end-of-buffer
 backward-char 9-29 !wrong-type-argument fixnump $1
 backward-prefix-chars 0 =nil
-bare-symbol 0 !wrong-number-of-arguments #<subr bare-symbol> 0
-bare-symbol 1 !wrong-number-of-arguments #<subr bare-symbol> 2
+bare-symbol 0 !wrong-number-of-arguments (1 . 1) 0
+bare-symbol 1 !wrong-number-of-arguments (1 . 1) 2
 bare-symbol 2 =nil
 bare-symbol 3 =t
 bare-symbol 4 !wrong-type-argument (symbolp symbol-with-pos-p) 0
@@ -457,9 +457,9 @@ bidi-resolved-levels 0,2,4-8 =nil
 bidi-resolved-levels 3 !wrong-type-argument fixnump t
 bidi-resolved-levels 9-29 !wrong-type-argument fixnump $1
 bobp 0 =nil
-bobp 1 !wrong-number-of-arguments #<subr bobp> 1
+bobp 1 !wrong-number-of-arguments (0 . 0) 1
 bolp 0 =nil
-bolp 1 !wrong-number-of-arguments #<subr bolp> 1
+bolp 1 !wrong-number-of-arguments (0 . 0) 1
 bool-vector 0 =#&0""
 bool-vector 1 =#&1"\0"
 bool-vector 2-28 =#&1"\1"
@@ -488,8 +488,8 @@ bool-vector-not 2,30 !wrong-type-argument bool-vector-p nil
 bool-vector-not 3,31 !wrong-type-argument bool-vector-p t
 bool-vector-not 4,32 !wrong-type-argument bool-vector-p 0
 bool-vector-not 5-29,33-84 !wrong-type-argument bool-vector-p $1
-bool-vector-p 0 !wrong-number-of-arguments #<subr bool-vector-p> 0
-bool-vector-p 1 !wrong-number-of-arguments #<subr bool-vector-p> 2
+bool-vector-p 0 !wrong-number-of-arguments (1 . 1) 0
+bool-vector-p 1 !wrong-number-of-arguments (1 . 1) 2
 bool-vector-p 2-29 =nil
 bool-vector-set-difference 3,31 !wrong-type-argument bool-vector-p nil
 bool-vector-set-difference 4,32 !wrong-type-argument bool-vector-p t
@@ -503,8 +503,8 @@ bool-vector-union 3,31 !wrong-type-argument bool-vector-p nil
 bool-vector-union 4,32 !wrong-type-argument bool-vector-p t
 bool-vector-union 5,33 !wrong-type-argument bool-vector-p 0
 bool-vector-union 6-30,34-112 !wrong-type-argument bool-vector-p $1
-boundp 0 !wrong-number-of-arguments #<subr boundp> 0
-boundp 1 !wrong-number-of-arguments #<subr boundp> 2
+boundp 0 !wrong-number-of-arguments (1 . 1) 0
+boundp 1 !wrong-number-of-arguments (1 . 1) 2
 boundp 2-3,20 =t
 boundp 4 !wrong-type-argument symbolp 0
 boundp 5-18,21-29 !wrong-type-argument symbolp $1

@@ -1473,15 +1473,18 @@ whole search reads the text about twice."
                       eol)))
          ;; Everything else goes through the detectors and decoders.
          (t
-          (setq text (decode-coding-string
-                      text (files--detect-coding
-                            ;; A part of a file may end inside a character.
-                            (if (or beg end)
-                                (let ((complete (files--without-cut-character text)))
-                                  (if (files--utf-8-p complete) complete text))
-                              text)
-                            asked))
-                used last-coding-system-used)
+          ;; A part of a file may end inside a character.  coding.c detects
+          ;; it without CODING_MODE_LAST_BLOCK, so the cut sequence is UTF-8.
+          (let* ((complete (and (or beg end)
+                                (files--without-cut-character text)))
+                 (cut (and complete (not (equal complete text))
+                           (files--utf-8-p complete))))
+            (setq text (decode-coding-string
+                        text (if (and cut (memq type '(nil undecided))
+                                      (not (string-match-p "[\0\e\016\017]" text)))
+                                 (files--coding-with-eol 'utf-8 (files--coding-eol asked))
+                               (files--detect-coding (if cut complete text) asked)))
+                  used last-coding-system-used))
           ;; `decode-coding-string' leaves alone what needs no conversion;
           ;; decode_coding_object always says which line ends it found.
           (when (string-match-p "\n" text)
@@ -2767,7 +2770,7 @@ on a symbolic link itself.  Return t on success."
                    (t (signal 'file-error
                               (list "set-file-times unavailable" filename))))))
           (when (< rc 0)
-            (signal 'file-error (list "Setting file times" path rc)))
+            (nelisp--signal-file-errno "Setting file times" rc (list path)))
           t)))))
 
 (when (files--install-fallback-function-p 'char-before)

@@ -473,6 +473,12 @@ text too, as for a region (see `emacs-cc-coding-4--identity-p')."
     "Decode STRING which is encoded in CODING-SYSTEM, and return the result.
 See `decode-coding-string'; NOCOPY and BUFFER are its optional arguments."
     (setq buffer (emacs-cc-coding-4--destination string coding-system buffer))
+    ;; The decoders of coding.c read an eight-bit character of a multibyte
+    ;; string as its byte.
+    (when (and coding-system (stringp string) (multibyte-string-p string)
+               (string-match-p "[^[:ascii:]]" string)
+               (eq (length string) (length (string-as-unibyte string))))
+      (setq string (string-as-unibyte string)))
     (let ((text
            (cond ((not (stringp string)) nil)
                  ;; The common case: no line end to detect or to convert.  The

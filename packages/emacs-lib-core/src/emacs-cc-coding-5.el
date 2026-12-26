@@ -1310,8 +1310,8 @@ result if it is t, and insert it into DESTINATION if that is a buffer."
   (unless (or (memq destination '(nil t)) (bufferp destination))
     (signal 'wrong-type-argument (list 'bufferp destination)))
   (let* ((text (buffer-substring start end))
-         (from (if (markerp start) (marker-position start) start))
-         (to (if (markerp end) (marker-position end) end))
+         (from (if (markerp start) (+ start 0) start))
+         (to (if (markerp end) (+ end 0) end))
          (multibyte enable-multibyte-characters)
          (result
           (or (if encode

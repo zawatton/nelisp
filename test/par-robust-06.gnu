@@ -87,7 +87,7 @@ frame-window-state-change 0,2 =nil
 frame-window-state-change 3 !wrong-type-argument frame-live-p t
 frame-window-state-change 4 !wrong-type-argument frame-live-p 0
 frame-window-state-change 5-29 !wrong-type-argument frame-live-p $1
-frame-windows-min-size 1 !wrong-number-of-arguments #<subr frame-windows-min-size> 5
+frame-windows-min-size 1 !wrong-number-of-arguments (0 . 4) 5
 frame-windows-min-size 3,31 !error "t is not a live frame"
 frame-windows-min-size 4,32 !error "0 is not a live frame"
 frame-windows-min-size 5,33 !error "1 is not a live frame"
@@ -130,8 +130,8 @@ frexp 11 =(0.75 . 1)
 frexp 12 =(1.0e+INF . 0)
 frexp 13 =(0.0e+NaN . 0)
 frexp 14-29 !wrong-type-argument numberp $1
-fround 0 !wrong-number-of-arguments #<subr fround> 0
-fround 1 !wrong-number-of-arguments #<subr fround> 2
+fround 0 !wrong-number-of-arguments (1 . 1) 0
+fround 1 !wrong-number-of-arguments (1 . 1) 2
 fround 2 !wrong-type-argument floatp nil
 fround 3 !wrong-type-argument floatp t
 fround 4 !wrong-type-argument floatp 0
@@ -144,8 +144,8 @@ fset 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
 fset 20-21 !cyclic-function-indirection $1
 fset 31 !setting-constant nil
 fset 32,47-48 =$2
-ftruncate 0 !wrong-number-of-arguments #<subr ftruncate> 0
-ftruncate 1 !wrong-number-of-arguments #<subr ftruncate> 2
+ftruncate 0 !wrong-number-of-arguments (1 . 1) 0
+ftruncate 1 !wrong-number-of-arguments (1 . 1) 2
 ftruncate 2 !wrong-type-argument floatp nil
 ftruncate 3 !wrong-type-argument floatp t
 ftruncate 4 !wrong-type-argument floatp 0
@@ -155,7 +155,7 @@ ftruncate 12-13 =$1
 func-arity 4 !invalid-function 0
 func-arity 5-18,21-28 !invalid-function $1
 func-arity 29 =(0 . many)
-funcall 0 !wrong-number-of-arguments #<subr funcall> 0
+funcall 0 !wrong-number-of-arguments (1 . many) 0
 funcall 1,29 !void-function nil
 funcall 3,31 !invalid-function 0
 funcall 4-27,32-55,57-111 !invalid-function $1
@@ -171,13 +171,13 @@ funcall-with-delayed-message 59 !wrong-type-argument stringp t
 funcall-with-delayed-message 69-73 !invalid-function $1
 function-equal 3-9,12-15,20-21,26 =t
 function-equal 10-11,16-19,22-25,27-29,31-84 =nil
-functionp 0 !wrong-number-of-arguments #<subr functionp> 0
-functionp 1 !wrong-number-of-arguments #<subr functionp> 2
+functionp 0 !wrong-number-of-arguments (1 . 1) 0
+functionp 1 !wrong-number-of-arguments (1 . 1) 2
 functionp 2-28 =nil
 functionp 29 =t
 gap-size 0 =6
 garbage-collect 0 =cons
-garbage-collect 1 !wrong-number-of-arguments #<subr garbage-collect> 1
+garbage-collect 1 !wrong-number-of-arguments (0 . 0) 1
 garbage-collect-maybe 2 !wrong-type-argument wholenump nil
 garbage-collect-maybe 3 !wrong-type-argument wholenump t
 garbage-collect-maybe 4-5 =nil
@@ -187,9 +187,9 @@ generate-new-buffer-name 3,31 !wrong-type-argument stringp t
 generate-new-buffer-name 4,32 !wrong-type-argument stringp 0
 generate-new-buffer-name 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
 generate-new-buffer-name 14-18,42-46 =$1
-get 0 !wrong-number-of-arguments #<subr get> 0
-get 1 !wrong-number-of-arguments #<subr get> 1
-get 2 !wrong-number-of-arguments #<subr get> 3
+get 0 !wrong-number-of-arguments (2 . 2) 0
+get 1 !wrong-number-of-arguments (2 . 2) 1
+get 2 !wrong-number-of-arguments (2 . 2) 3
 get 3-4,20-21,31-32,47-48 =nil
 get 5,33 !wrong-type-argument symbolp 0
 get 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
@@ -322,9 +322,9 @@ getenv-internal 3,31 !wrong-type-argument stringp t
 getenv-internal 4,32 !wrong-type-argument stringp 0
 getenv-internal 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
 getenv-internal 14-18,42-46 =nil
-gethash 0 !wrong-number-of-arguments #<subr gethash> 0
-gethash 1 !wrong-number-of-arguments #<subr gethash> 1
-gethash 2 !wrong-number-of-arguments #<subr gethash> 4
+gethash 0 !wrong-number-of-arguments (2 . 3) 0
+gethash 1 !wrong-number-of-arguments (2 . 3) 1
+gethash 2 !wrong-number-of-arguments (2 . 3) 4
 gethash 3,58 !wrong-type-argument hash-table-p nil
 gethash 4,59 !wrong-type-argument hash-table-p t
 gethash 5,60 !wrong-type-argument hash-table-p 0

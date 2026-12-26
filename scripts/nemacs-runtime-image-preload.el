@@ -233,7 +233,8 @@ Preserve the original reference objects and callable identities."
   '("emacs-lisp/register.el" "staged-emacs-lisp/window.el"
     "emacs-lisp/emacs-lisp/cconv.el" "emacs-lisp/progmodes/cc-fonts.el"
     "emacs-lisp/emacs-lisp/cl-macs.el" "emacs-lisp/term.el"
-    "emacs-lisp/eshell/esh-util.el")
+    "emacs-lisp/eshell/esh-util.el"
+    "emacs-lisp/eshell/em-basic.el")
   "GNU libraries compiled for the post-bootstrap preload.
 Their exact compiled file is resolved by `nemacs-runtime-image-preload--gnu-file'.")
 
@@ -1928,13 +1929,15 @@ image startup."
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-char-width))
     (fset 'frame-char-width
           #'(lambda (&optional frame)
-             (ignore frame)
-             (if window-system 8 1))))
+             (if (and frame (not (framep frame)))
+                 (signal 'wrong-type-argument (list 'framep frame))
+               (if window-system 8 1)))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-char-height))
     (fset 'frame-char-height
           #'(lambda (&optional frame)
-             (ignore frame)
-             (if window-system 16 1))))
+             (if (and frame (not (framep frame)))
+                 (signal 'wrong-type-argument (list 'framep frame))
+               (if window-system 16 1)))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-pixel-width))
     (fset 'frame-pixel-width
           #'(lambda (&optional frame)

@@ -1669,7 +1669,10 @@ address vectors, or nil if the lookup failed (the message is logged)."
           (flags (cond ((null hints) 0) ((eq hints 'numeric) 4)
                        (t (error "Unsupported hints value")))))
       (nelisp-net--check-ascii name)
-      (let ((res (nelisp-net--getaddrinfo name nil af 2 flags)))
+      (let ((res (if (> (length name) 1025)
+                     ;; NI_MAXHOST: the C library rejects such a name.
+                     (cons 'error -2)
+                   (nelisp-net--getaddrinfo name nil af 2 flags))))
         (if (eq (car res) 'error)
             (progn
               (message "%s" (nelisp-net--lookup-message name nil (cdr res)))
@@ -2901,9 +2904,12 @@ No descriptor shows its end, so a wait must look again soon."
     (nelisp-net--make args))
   (defun process-contact (process &optional key _no-block)
     "Return the contact information of the network PROCESS."
-    (unless (nelisp--network-process-p process)
-      (signal 'wrong-type-argument (list 'processp process)))
-    (nelisp-net--op 'process-contact (list process key))))
+    (cond
+     ((nelisp--network-process-p process)
+      (nelisp-net--op 'process-contact (list process key)))
+     ;; `Fprocess_contact': the childp of a subprocess is t.
+     ((processp process) t)
+     (t (signal 'wrong-type-argument (list 'processp process))))))
 
 (defun nelisp--make-network-process-object (name status fd)
   (vector 'network-process name status fd nil))
@@ -3135,6 +3141,11 @@ Signal what GNU's `get_process' does when there is none."
                               (nelisp-net--find (car args))
                             (and (nelisp--network-process-p (car args))
                                  (car args)))))
+                ;; process.c checks STRING before it looks for the process.
+                (when (and (eq name 'process-send-string) (= (length args) 2)
+                           (not (stringp (car (cdr args)))))
+                  (signal 'wrong-type-argument
+                          (list 'stringp (car (cdr args)))))
                 ;; The bare reader has no `get-process'.
                 (when (and designator (null proc) next
                            (fboundp 'get-process) (fboundp 'get-buffer-process))
@@ -3142,6 +3153,8 @@ Signal what GNU's `get_process' does when there is none."
                                    (cdr args))))
                 (cond
                  (proc (nelisp-net--op name (cons proc (cdr args))))
+                 ;; A name that no process has: the status is nil.
+                 ((and (eq name 'process-status) (equal args '(nil))) nil)
                  (next (apply next args))
                  (t (signal 'wrong-type-argument
                             (list 'processp (car args))))))))

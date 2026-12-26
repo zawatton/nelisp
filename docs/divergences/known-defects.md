@@ -192,3 +192,11 @@ A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t 
 ### srecode-templates-missing
 
 `(srecode-load-tables-for-mode 'srecode-template-mode)` finds nothing: `vendor/emacs-etc` has no `srecode/` directory.
+
+### bytecomp-preloaded-compiler-macros
+
+`(byte-compile '(lambda () (backward-char)))` differs from a GNU Emacs that has only loaded what `-Q -batch` loads: `bytecomp` is preloaded here, so `backward-char` already carries its compiler macro (`byte-opt.el`) and interpreted code expands it, where GNU has none until `bytecomp` is loaded. `test/par-json-motion.el` fails through it.
+
+### handler-bind-runs-after-unwinding
+
+`(catch 'x (handler-bind ((error (lambda (_) (throw 'x (boundp 'v))))) (let ((v 1)) (defvar v) (signal 'error nil))))` is t in GNU and nil here: `handler-bind-1` runs the handler after the stack between the signal and the handler frame is unwound, GNU runs it inside the signal. `test/par-langs2-tools.el` fails through it.

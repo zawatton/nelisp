@@ -72,15 +72,15 @@ file-name-concat 14,42 ="abc"
 file-name-concat 15,43 ="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100002]
 file-name-concat 16,44 ="\x65e5\x672c\x8a9e\x00e9"
 file-name-concat 17 ="\310\377\0"
-file-name-directory 0 !wrong-number-of-arguments #<subr file-name-directory> 0
-file-name-directory 1 !wrong-number-of-arguments #<subr file-name-directory> 2
+file-name-directory 0 !wrong-number-of-arguments (1 . 1) 0
+file-name-directory 1 !wrong-number-of-arguments (1 . 1) 2
 file-name-directory 2 !wrong-type-argument stringp nil
 file-name-directory 3 !wrong-type-argument stringp t
 file-name-directory 4 !wrong-type-argument stringp 0
 file-name-directory 5-13,19-29 !wrong-type-argument stringp $1
 file-name-directory 14-18 =nil
-file-name-nondirectory 0 !wrong-number-of-arguments #<subr file-name-nondirectory> 0
-file-name-nondirectory 1 !wrong-number-of-arguments #<subr file-name-nondirectory> 2
+file-name-nondirectory 0 !wrong-number-of-arguments (1 . 1) 0
+file-name-nondirectory 1 !wrong-number-of-arguments (1 . 1) 2
 file-name-nondirectory 2 !wrong-type-argument stringp nil
 file-name-nondirectory 3 !wrong-type-argument stringp t
 file-name-nondirectory 4 !wrong-type-argument stringp 0
@@ -173,8 +173,8 @@ find-font 3,31 !wrong-type-argument font-spec t
 find-font 4,32 !wrong-type-argument font-spec 0
 find-font 5-24,26-29,33-52,54-57 !wrong-type-argument font-spec $1
 find-operation-coding-system 29-111 !error "Invalid first argument"
-float 0 !wrong-number-of-arguments #<subr float> 0
-float 1 !wrong-number-of-arguments #<subr float> 2
+float 0 !wrong-number-of-arguments (1 . 1) 0
+float 1 !wrong-number-of-arguments (1 . 1) 2
 float 2 !wrong-type-argument numberp nil
 float 3 !wrong-type-argument numberp t
 float 4 =0.0
@@ -187,10 +187,10 @@ float 10 =-1.2089258196146292e+24
 float 11-13 =$1
 float 14-29 !wrong-type-argument numberp $1
 float-time 0,2,4-13,21-23 =float
-float-time 1 !wrong-number-of-arguments #<subr float-time> 2
+float-time 1 !wrong-number-of-arguments (0 . 1) 2
 float-time 3,14-20,24-29 !error "Invalid time specification"
-floatp 0 !wrong-number-of-arguments #<subr floatp> 0
-floatp 1 !wrong-number-of-arguments #<subr floatp> 2
+floatp 0 !wrong-number-of-arguments (1 . 1) 0
+floatp 1 !wrong-number-of-arguments (1 . 1) 2
 floatp 2-10,14-29 =nil
 floatp 11-13 =t
 floor 2,30 !wrong-type-argument numberp nil
@@ -211,7 +211,7 @@ fmakunbound 4 !wrong-type-argument symbolp 0
 fmakunbound 5-18,21-29 !wrong-type-argument symbolp $1
 fmakunbound 19-20 =$1
 following-char 0 =101
-following-char 1 !wrong-number-of-arguments #<subr following-char> 1
+following-char 1 !wrong-number-of-arguments (0 . 0) 1
 font-at 86 !wrong-type-argument stringp t
 font-at 87 !wrong-type-argument stringp 0
 font-at 88 !wrong-type-argument stringp $1
@@ -262,7 +262,7 @@ force-mode-line-update 4 =0
 force-mode-line-update 5-29 =$1
 force-window-update 0,2 =t
 force-window-update 3-29 =nil
-format 0 !wrong-number-of-arguments #<subr format> 0
+format 0 !wrong-number-of-arguments (1 . many) 0
 format 1,29 !wrong-type-argument stringp nil
 format 2,30 !wrong-type-argument stringp t
 format 3,31 !wrong-type-argument stringp 0

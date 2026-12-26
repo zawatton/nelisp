@@ -1425,8 +1425,8 @@ Compare binary digits, preserving distinctions lost by float division."
       (unless (or (null position) (integerp position) (markerp position))
         (signal 'wrong-type-argument (list 'integer-or-marker-p position))))
     (with-current-buffer object
-      (let ((first (if (markerp start) (marker-position start) start))
-            (last (if (markerp end) (marker-position end) end)))
+      (let ((first (if (markerp start) (+ start 0) start))
+            (last (if (markerp end) (+ end 0) end)))
         (setq first (or first (point-min)) last (or last (point-max)))
         (when (> first last) (let ((tmp first)) (setq first last last tmp)))
         (unless (and (<= (point-min) first) (<= last (point-max)))
@@ -12149,7 +12149,9 @@ the flag as t or nil."
         (setf (nelisp-buffer-unibyte b) (not flag))
       (when (or (nelisp-buffer-narrow-start b) (nelisp-buffer-narrow-end b))
         (error "Changing multibyteness in a narrowed buffer"))
-      (let* ((conv (if flag #'string-as-multibyte #'string-as-unibyte))
+      (let* ((conv (cond ((eq flag 'to) #'string-to-multibyte) ; raw bytes stay chars
+                         (flag #'string-as-multibyte)
+                         (t #'string-as-unibyte)))
              (map (lambda (pos) (1+ (length (funcall conv (substring text 0 (1- pos)))))))
              (pt (funcall map (or (nelisp-buffer-pend b) (1+ (nelisp-buffer-blen b)))))
              (new (funcall conv text))
@@ -32015,7 +32017,9 @@ already had this check and it never ran.  ENSURE is accepted, unused."
     "Output CHARACTER to STREAM or `standard-output' (Doc 22 A9)."
     (let ((s (or stream standard-output)))
       (if (or (null s) (eq s t))
-          (nelisp--native-princ (char-to-string character))
+          ;; print.c takes any fixnum; no character lies above #x3fffff.
+          (unless (> character #x3fffff)
+            (nelisp--native-princ (char-to-string character)))
         (nelisp--emit-to-stream (char-to-string character) s)))
     character))
 
@@ -32785,6 +32789,7 @@ START and END select the text.  BINARY requests a unibyte digest."
                      (progn
                        (write-region bytes nil tmp nil 0)
                        (with-temp-buffer
+                         (setq default-directory "/")
                          (let ((rc (apply #'call-process (car command) nil t nil
                                           (append (cdr command) (list tmp)))))
                            (unless (eq rc 0)

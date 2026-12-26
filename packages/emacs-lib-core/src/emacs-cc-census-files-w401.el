@@ -58,7 +58,9 @@
                ((= errno 75) "Value too large for defined data type")
                ((= errno 95) "Operation not supported")
                (t (format "Unknown error %d" errno))))))
-    (signal (if (= errno 2) 'file-missing 'file-error)
+    (signal (cond ((= errno 2) 'file-missing)
+                  ((memq errno '(1 13)) 'permission-denied)
+                  (t 'file-error))
             (list "Opening dribble" message path))))
 
 (defun emacs-cc-census-files-w401--close ()

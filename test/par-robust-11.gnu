@@ -22,7 +22,7 @@ posn-at-x-y 87 !wrong-type-argument frame-live-p 0
 posn-at-x-y 88 !wrong-type-argument frame-live-p $1
 posn-at-x-y 89-112 !wrong-type-argument frame-live-p $3
 preceding-char 0 =110
-preceding-char 1 !wrong-number-of-arguments #<subr preceding-char> 1
+preceding-char 1 !wrong-number-of-arguments (0 . 0) 1
 prefix-numeric-value 2-3,11-29 =1
 prefix-numeric-value 4 =0
 prefix-numeric-value 5-8 =$1
@@ -302,9 +302,9 @@ provide 3,31 =t
 provide 4,32 !wrong-type-argument symbolp 0
 provide 5-18,21-29,33-46,49-84 !wrong-type-argument symbolp $1
 provide 19-20,47-48 =$1
-put 0 !wrong-number-of-arguments #<subr put> 0
-put 1 !wrong-number-of-arguments #<subr put> 2
-put 2 !wrong-number-of-arguments #<subr put> 4
+put 0 !wrong-number-of-arguments (3 . 3) 0
+put 1 !wrong-number-of-arguments (3 . 3) 2
+put 2 !wrong-number-of-arguments (3 . 3) 4
 put 3 =nil
 put 4 =t
 put 5,33 !wrong-type-argument symbolp 0
@@ -323,9 +323,9 @@ put-unicode-property-internal 3,31 !wrong-type-argument char-table-p nil
 put-unicode-property-internal 4,32 !wrong-type-argument char-table-p t
 put-unicode-property-internal 5,33 !wrong-type-argument char-table-p 0
 put-unicode-property-internal 6-30,34-111 !wrong-type-argument char-table-p $1
-puthash 0 !wrong-number-of-arguments #<subr puthash> 0
-puthash 1 !wrong-number-of-arguments #<subr puthash> 2
-puthash 2 !wrong-number-of-arguments #<subr puthash> 4
+puthash 0 !wrong-number-of-arguments (3 . 3) 0
+puthash 1 !wrong-number-of-arguments (3 . 3) 2
+puthash 2 !wrong-number-of-arguments (3 . 3) 4
 puthash 3,85 !wrong-type-argument hash-table-p nil
 puthash 4,86 !wrong-type-argument hash-table-p t
 puthash 5,87 !wrong-type-argument hash-table-p 0
@@ -341,18 +341,18 @@ query-font 5-29 !wrong-type-argument font-object $1
 random 0,2-3,5,7,9,11-29 =integer
 random 4 !args-out-of-range 0
 random 6,8,10 !args-out-of-range $1
-rassoc 0 !wrong-number-of-arguments #<subr rassoc> 0
-rassoc 1 !wrong-number-of-arguments #<subr rassoc> 1
-rassoc 2 !wrong-number-of-arguments #<subr rassoc> 3
+rassoc 0 !wrong-number-of-arguments (2 . 2) 0
+rassoc 1 !wrong-number-of-arguments (2 . 2) 1
+rassoc 2 !wrong-number-of-arguments (2 . 2) 3
 rassoc 3,22,58,76 =nil
 rassoc 4,59 !wrong-type-argument listp t
 rassoc 5,60 !wrong-type-argument listp 0
 rassoc 6-15,20-21,26 !wrong-type-argument listp $1
 rassoc 16-19,24-25,27-57,61-75,78-84 !wrong-type-argument listp $2
 rassoc 23,77 !circular-list #1=(3 1 2 . #1#)
-rassq 0 !wrong-number-of-arguments #<subr rassq> 0
-rassq 1 !wrong-number-of-arguments #<subr rassq> 1
-rassq 2 !wrong-number-of-arguments #<subr rassq> 3
+rassq 0 !wrong-number-of-arguments (2 . 2) 0
+rassq 1 !wrong-number-of-arguments (2 . 2) 1
+rassq 2 !wrong-number-of-arguments (2 . 2) 3
 rassq 3,22,58,76 =nil
 rassq 4,59 !wrong-type-argument listp t
 rassq 5,60 !wrong-type-argument listp 0
@@ -364,14 +364,14 @@ re--describe-compiled 3,31 !wrong-type-argument stringp t
 re--describe-compiled 4,32 !wrong-type-argument stringp 0
 re--describe-compiled 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
 re--describe-compiled 14-15,17-18,42-43,45-46 !error "Not available: rebuild with --enable-checking"
-re-search-backward 0 !wrong-number-of-arguments #<subr re-search-backward> 0
-re-search-backward 1 !wrong-number-of-arguments #<subr re-search-backward> 5
+re-search-backward 0 !wrong-number-of-arguments (1 . 4) 0
+re-search-backward 1 !wrong-number-of-arguments (1 . 4) 5
 re-search-backward 4,32 !wrong-type-argument stringp 0
 re-search-backward 5-13,21-29,33-41,49-57,59-61,63,65,85-112 !wrong-type-argument stringp $1
 re-search-backward 14,42 =3
 re-search-backward 15,17-18,43,45-46 !search-failed $1
-re-search-forward 0 !wrong-number-of-arguments #<subr re-search-forward> 0
-re-search-forward 1 !wrong-number-of-arguments #<subr re-search-forward> 5
+re-search-forward 0 !wrong-number-of-arguments (1 . 4) 0
+re-search-forward 1 !wrong-number-of-arguments (1 . 4) 5
 re-search-forward 2,30 !wrong-type-argument stringp nil
 re-search-forward 3,31 !wrong-type-argument stringp t
 re-search-forward 4,32 !wrong-type-argument stringp 0
@@ -406,7 +406,7 @@ read-positioning-symbols 19-20 !void-function $1
 read-positioning-symbols 26 !end-of-file $1
 recent-auto-save-p 0 =nil
 recent-keys 0,2-29 =vector
-record 0 !wrong-number-of-arguments #<subr record> 0
+record 0 !wrong-number-of-arguments (1 . many) 0
 record 1 =#s(nil)
 record 2 =#s(t)
 record 3 =#s(0)
@@ -518,8 +518,8 @@ record 108 =#s(1 nil #<killed buffer>)
 record 109 =#s(1 nil #<marker in no buffer>)
 record 110 =#s(1 nil #s(hash-table))
 record 111 =#s(1 nil #[(&rest _) (nil) (t)])
-recordp 0 !wrong-number-of-arguments #<subr recordp> 0
-recordp 1 !wrong-number-of-arguments #<subr recordp> 2
+recordp 0 !wrong-number-of-arguments (1 . 1) 0
+recordp 1 !wrong-number-of-arguments (1 . 1) 2
 recordp 2-25,28-29 =nil
 recursion-depth 0 =0
 redirect-debugging-output 2,30 =nil

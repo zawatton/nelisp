@@ -392,12 +392,14 @@
 ;; The variable costs a tenth of `display-graphic-p', and redisplay asks often.
 (fset 'frame-char-width
       #'(lambda (&optional frame)
-         (ignore frame)
-         (if window-system 8 1)))
+         (if (and frame (not (framep frame)))
+             (signal 'wrong-type-argument (list 'framep frame))
+           (if window-system 8 1))))
 (fset 'frame-char-height
       #'(lambda (&optional frame)
-         (ignore frame)
-         (if window-system 16 1)))
+         (if (and frame (not (framep frame)))
+             (signal 'wrong-type-argument (list 'framep frame))
+           (if window-system 16 1))))
 
 (fset 'frame-pixel-width
       #'(lambda (&optional frame)

@@ -35,8 +35,8 @@ combine-after-change-execute 0 =nil
 combine-windows 3 !error "Cannot combine a window with itself"
 command-modes 2-29 =nil
 command-remapping 2-112 =nil
-commandp 0 !wrong-number-of-arguments #<subr commandp> 0
-commandp 1 !wrong-number-of-arguments #<subr commandp> 3
+commandp 0 !wrong-number-of-arguments (1 . 2) 0
+commandp 1 !wrong-number-of-arguments (1 . 2) 3
 commandp 2-13,19-23,26-41,47-51,54-84 =nil
 commandp 14-18,24-25,42-46,52-53 =t
 compare-buffer-substrings 3 =0
@@ -49,9 +49,9 @@ compare-buffer-substrings 17,44 !error "No buffer named aaaaaaaaaaaaaaaaaaaaaaaa
 compare-buffer-substrings 18,45 !error "No buffer named \x65e5\x672c\x8a9e\x00e9"
 compare-buffer-substrings 27,54 !error "Selecting deleted buffer"
 compare-buffer-substrings 31 !wrong-type-argument stringp $2
-compare-strings 0 !wrong-number-of-arguments #<subr compare-strings> 0
-compare-strings 1 !wrong-number-of-arguments #<subr compare-strings> 5
-compare-strings 2 !wrong-number-of-arguments #<subr compare-strings> 8
+compare-strings 0 !wrong-number-of-arguments (6 . 7) 0
+compare-strings 1 !wrong-number-of-arguments (6 . 7) 5
+compare-strings 2 !wrong-number-of-arguments (6 . 7) 8
 compare-strings 3,31 !wrong-type-argument stringp nil
 compare-strings 4,32 !wrong-type-argument stringp t
 compare-strings 5,33 !wrong-type-argument stringp 0
@@ -129,9 +129,9 @@ condition-notify 3,31 !wrong-type-argument condition-variable-p t
 condition-notify 4,32 !wrong-type-argument condition-variable-p 0
 condition-notify 5-29,33-84 !wrong-type-argument condition-variable-p $1
 condition-variable-p 2-29 =nil
-cons 0 !wrong-number-of-arguments #<subr cons> 0
-cons 1 !wrong-number-of-arguments #<subr cons> 1
-cons 2 !wrong-number-of-arguments #<subr cons> 3
+cons 0 !wrong-number-of-arguments (2 . 2) 0
+cons 1 !wrong-number-of-arguments (2 . 2) 1
+cons 2 !wrong-number-of-arguments (2 . 2) 3
 cons 3 =(nil)
 cons 4 =(t . t)
 cons 5 =(0 . 0)
@@ -213,8 +213,8 @@ cons 81 =(1 . #<killed buffer>)
 cons 82 =(1 . #<marker in no buffer>)
 cons 83 =(1 . #s(hash-table))
 cons 84 =(1 . #[(&rest _) (nil) (t)])
-consp 0 !wrong-number-of-arguments #<subr consp> 0
-consp 1 !wrong-number-of-arguments #<subr consp> 2
+consp 0 !wrong-number-of-arguments (1 . 1) 0
+consp 1 !wrong-number-of-arguments (1 . 1) 2
 consp 2-20,24-29 =nil
 consp 21-23 =t
 constrain-to-field 3,58 !wrong-type-argument integer-or-marker-p nil
@@ -287,8 +287,8 @@ copysign 5,33 !wrong-type-argument floatp 0
 copysign 6-11,15-30,34-38,42-84 !wrong-type-argument floatp $1
 copysign 12-14 =$1
 copysign 39-41 !wrong-type-argument floatp $2
-cos 0 !wrong-number-of-arguments #<subr cos> 0
-cos 1 !wrong-number-of-arguments #<subr cos> 2
+cos 0 !wrong-number-of-arguments (1 . 1) 0
+cos 1 !wrong-number-of-arguments (1 . 1) 2
 cos 2 !wrong-type-argument numberp nil
 cos 3 !wrong-type-argument numberp t
 cos 4 =1.0

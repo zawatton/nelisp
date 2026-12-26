@@ -26,8 +26,8 @@ gnutls-symmetric-encrypt 4,59 !wrong-type-argument consp t
 gnutls-symmetric-encrypt 5,60 !wrong-type-argument consp 0
 gnutls-symmetric-encrypt 6-14,20-21,26,85-111 !wrong-type-argument consp $1
 gnutls-symmetric-encrypt 25,28-57,61-68,74-75,79-80,82-84 !wrong-type-argument consp $2
-goto-char 0 !wrong-number-of-arguments #<subr goto-char> 0
-goto-char 1 !wrong-number-of-arguments #<subr goto-char> 2
+goto-char 0 !wrong-number-of-arguments (1 . 1) 0
+goto-char 1 !wrong-number-of-arguments (1 . 1) 2
 goto-char 2 !wrong-type-argument integer-or-marker-p nil
 goto-char 3 !wrong-type-argument integer-or-marker-p t
 goto-char 4 =0
@@ -51,15 +51,15 @@ handler-bind-1 4-17,20-27,84-111 !invalid-function $1
 handler-bind-1 18-19 !void-function $1
 handler-bind-1 28 =nil
 handler-bind-1 29-83 !error "Trailing CONDITIONS without HANDLER in \x2018handler-bind\x2018"
-hash-table-count 0 !wrong-number-of-arguments #<subr hash-table-count> 0
-hash-table-count 1 !wrong-number-of-arguments #<subr hash-table-count> 2
+hash-table-count 0 !wrong-number-of-arguments (1 . 1) 0
+hash-table-count 1 !wrong-number-of-arguments (1 . 1) 2
 hash-table-count 2 !wrong-type-argument hash-table-p nil
 hash-table-count 3 !wrong-type-argument hash-table-p t
 hash-table-count 4 !wrong-type-argument hash-table-p 0
 hash-table-count 5-27,29 !wrong-type-argument hash-table-p $1
 hash-table-count 28 =0
-hash-table-p 0 !wrong-number-of-arguments #<subr hash-table-p> 0
-hash-table-p 1 !wrong-number-of-arguments #<subr hash-table-p> 2
+hash-table-p 0 !wrong-number-of-arguments (1 . 1) 0
+hash-table-p 1 !wrong-number-of-arguments (1 . 1) 2
 hash-table-p 2-27,29 =nil
 hash-table-p 28 =t
 hash-table-rehash-size 2 !wrong-type-argument hash-table-p nil
@@ -165,13 +165,13 @@ insert-special-event 5-20,24-29 !wrong-type-argument consp $1
 insert-special-event 21-23 !error "Invalid special event kind" 1
 integer-or-marker-p 2-3,11-26,28-29 =nil
 integer-or-marker-p 4-10,27 =t
-integerp 0 !wrong-number-of-arguments #<subr integerp> 0
-integerp 1 !wrong-number-of-arguments #<subr integerp> 2
+integerp 0 !wrong-number-of-arguments (1 . 1) 0
+integerp 1 !wrong-number-of-arguments (1 . 1) 2
 integerp 2-3,11-29 =nil
 integerp 4-10 =t
 interactive-form 2-29 =nil
-intern 0 !wrong-number-of-arguments #<subr intern> 0
-intern 1 !wrong-number-of-arguments #<subr intern> 3
+intern 0 !wrong-number-of-arguments (1 . 2) 0
+intern 1 !wrong-number-of-arguments (1 . 2) 3
 intern 2,30 !wrong-type-argument stringp nil
 intern 3,31 !wrong-type-argument stringp t
 intern 4,32 !wrong-type-argument stringp 0
@@ -184,8 +184,8 @@ intern 58 !wrong-type-argument obarrayp t
 intern 59 !wrong-type-argument obarrayp 0
 intern 60 !wrong-type-argument obarrayp $1
 intern 61-78,80-84 !wrong-type-argument obarrayp $2
-intern-soft 0 !wrong-number-of-arguments #<subr intern-soft> 0
-intern-soft 1 !wrong-number-of-arguments #<subr intern-soft> 3
+intern-soft 0 !wrong-number-of-arguments (1 . 2) 0
+intern-soft 1 !wrong-number-of-arguments (1 . 2) 3
 intern-soft 2,18,30,46 =nil
 intern-soft 3,31 =t
 intern-soft 4,32 !wrong-type-argument stringp 0

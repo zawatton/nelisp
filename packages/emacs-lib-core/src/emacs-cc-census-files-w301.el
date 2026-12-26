@@ -177,8 +177,12 @@ Integer flags must be -1 or 0.  Other arguments are Lisp timestamps."
     "Return t if the visited file of BUFFER is as it was when last read."
     (unless (or (null buffer) (bufferp buffer))
       (signal 'wrong-type-argument (list 'bufferp buffer)))
-    (with-current-buffer (or buffer (current-buffer))
-      (let ((file buffer-file-name)
+    (with-current-buffer (if (and buffer (buffer-live-p buffer))
+                             buffer
+                           (current-buffer))
+      (let ((file (if (and buffer (not (buffer-live-p buffer)))
+                      nil
+                    buffer-file-name))
             (time emacs-cc-census-files-w301--visited-time))
         (cond
          ((or (not (stringp file)) (eql time 0)) t)

@@ -1642,7 +1642,9 @@ per DESTINATION at point."
                         (setq emacs-process--region-input-counter
                               (1+ emacs-process--region-input-counter)))))
          (rc nil))
-    (when (fboundp 'emacs-process-coding-encode-region-text)
+    ;; callproc.c looks up no coding system for empty input.
+    (when (and (> (length text) 0)
+               (fboundp 'emacs-process-coding-encode-region-text))
       (setq text (emacs-process-coding-encode-region-text
                   text (append (list start end program delete destination nil)
                                args))))
@@ -2323,6 +2325,10 @@ written, so that a child waiting for its output to be read can go on."
   (cond
    ((emacs-process--fallback-process-p process) nil)
    ((emacs-process--native-process-p process)
+    ;; `send_process': a process that ended takes no input.
+    (let ((status (process-status process)))
+      (when (memq status '(exit signal closed failed))
+        (error "Process %s not running: %s" (process-name process) status)))
     (when (fboundp 'nelisp-process-write)
       (let ((data (if (fboundp 'emacs-process-coding-encode-for)
                       (emacs-process-coding-encode-for process string)

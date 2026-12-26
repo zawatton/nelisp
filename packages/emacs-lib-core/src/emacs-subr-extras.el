@@ -185,6 +185,8 @@ macOS takes the numbers of Linux x86-64."
   "Look up KEY in the operating system's user database.
 Return the colon-separated account fields, or nil for an unknown account."
   (with-temp-buffer
+    ;; GNU asks the C library: the caller's directory does not matter.
+    (setq default-directory "/")
     (when (eq (call-process "getent" nil t nil "passwd"
                             (if (stringp key) key (number-to-string key)))
               0)

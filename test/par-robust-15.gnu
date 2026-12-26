@@ -167,8 +167,8 @@ tty-type 0,2 =nil
 tty-type 3 !wrong-type-argument terminal-live-p t
 tty-type 4 !wrong-type-argument terminal-live-p 0
 tty-type 5-29 !wrong-type-argument terminal-live-p $1
-type-of 0 !wrong-number-of-arguments #<subr type-of> 0
-type-of 1 !wrong-number-of-arguments #<subr type-of> 2
+type-of 0 !wrong-number-of-arguments (1 . 1) 0
+type-of 1 !wrong-number-of-arguments (1 . 1) 2
 type-of 2-3,19-20 =symbol
 type-of 4-10 =integer
 type-of 11-13 =float
@@ -426,8 +426,8 @@ vector 110 =[nil nil #s(hash-table)]
 vector 111 =[nil nil #[(&rest _) (nil) (t)]]
 vector-or-char-table-p 2-23,26-29 =nil
 vector-or-char-table-p 24-25 =t
-vectorp 0 !wrong-number-of-arguments #<subr vectorp> 0
-vectorp 1 !wrong-number-of-arguments #<subr vectorp> 2
+vectorp 0 !wrong-number-of-arguments (1 . 1) 0
+vectorp 1 !wrong-number-of-arguments (1 . 1) 2
 vectorp 2-23,26-29 =nil
 vectorp 24-25 =t
 verify-visited-file-modtime 0,2,26 =t
@@ -448,7 +448,7 @@ where-is-internal 59 !wrong-type-argument keymapp 0
 where-is-internal 60 !wrong-type-argument keymapp $1
 where-is-internal 61-84 !wrong-type-argument keymapp $2
 widen 0 =nil
-widen 1 !wrong-number-of-arguments #<subr widen> 1
+widen 1 !wrong-number-of-arguments (0 . 0) 1
 window-at 3,31,58 !wrong-type-argument integerp nil
 window-at 4,32,59 !wrong-type-argument integerp t
 window-at 7-11,34-38,61-65 =nil
