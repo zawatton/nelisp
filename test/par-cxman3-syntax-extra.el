@@ -1,0 +1,15 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-syntax-extra-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (insert "(x) ")
+  (prin1 (list (syntax-after 1) (syntax-after (point-max))
+               (syntax-class (string-to-syntax "("))
+               (syntax-class (string-to-syntax "w"))
+               (string-to-syntax "_>")
+               (cxman3-syntax-extra-capture (lambda () (syntax-after "x")))
+               (cxman3-syntax-extra-capture (lambda () (string-to-syntax "bad")))
+               (cxman3-syntax-extra-capture (lambda () (syntax-class 'bad)))
+               (cxman3-syntax-extra-capture (lambda () (syntax-after)))))
+  (terpri))
