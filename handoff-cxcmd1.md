@@ -39,8 +39,8 @@ Each row passes when its changed Lisp definition is loaded over the prebuilt run
 
 ## Twice-failed step
 
-- apropos-command and apropos-function time out in the runtime at both 2 seconds and 15 seconds while GNU finishes. Minimal fixture: the sweep text buffer, prefix nil, pattern answer "a". The runtime emits no useful result for apropos-command; apropos-function prints missing-library notices for pcase/cl-macs before timing out.
-- GNU source is lisp/apropos.el. Next inspect the runtime autoload/load path and the missing bootstrap libraries before choosing an implementation fix.
+- apropos-command and apropos-function time out in the runtime at both 2 seconds and 15 seconds while GNU finishes. Minimal fixture: the sweep text buffer, prefix nil, pattern answer "a". The runtime emits no useful result for apropos-command; apropos-function prints missing-library notices for pcase/cl-macs before timing out. A 20-second attempt that added GNU lisp and emacs-lisp directories to runtime `load-path` and loaded GNU `apropos.el` printed the help header but still timed out.
+- GNU source is lisp/apropos.el. Next inspect the runtime autoload/load path and missing bootstrap libraries, then measure `apropos-internal` over the runtime symbol table before choosing between adding the GNU libraries or implementing the runtime owner.
 
 ## Next step
 
