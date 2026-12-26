@@ -5264,7 +5264,10 @@ trailing newline) that `message' would otherwise do.")
 ;; pinned producer image that loads this file) still represents a closure as
 ;; that list, so define the same names over it when the builtins are absent.
 (unless (fboundp 'nelisp--closure-p)
-  (defun nelisp--closure-p (x) (eq (car-safe x) 'closure))
+  (defun nelisp--closure-p (x)
+    (or (eq (car-safe x) 'closure)
+	(and (fboundp 'byte-code-function-p)
+             (byte-code-function-p x))))
   (defun nelisp--closure-cons (x) (and (eq (car-safe x) 'closure) x))
   (defun nelisp--closure-make (x) x))
 ;; A Lisp primitive is a closure marked to report as a GNU subr (a kind-23
@@ -11186,8 +11189,10 @@ See that variable's own docstring."
   ;; GNU Emacs 31.1's Fclosurep answers t for both interpreted closures
   ;; and byte-code functions.
   (defun closurep (object)
-  (and (nelisp--closure-p object)
-       (not (nelisp--lisp-primitive-p object)))))
+    (and (or (nelisp--closure-p object)
+             (and (fboundp 'byte-code-function-p)
+                  (byte-code-function-p object)))
+	 (not (nelisp--lisp-primitive-p object)))))
 (unless (fboundp 'byte-code-function-p)
   ;; The reader has no byte-code objects (everything is interpreted).
   (defun byte-code-function-p (_object) nil))
