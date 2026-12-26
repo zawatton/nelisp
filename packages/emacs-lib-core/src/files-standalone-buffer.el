@@ -577,6 +577,13 @@ GNU implements these in C (editfns.c, buffer.c); NeLisp runs them as native
 subrs on the current buffer.  A Lisp fallback layered on top only adds call
 overhead, so the fallback is skipped while the native subr is in place.")
 
+(defvar files--native-zero-arg-readers
+  (mapcar (lambda (symbol)
+            (cons symbol (and (fboundp symbol) (symbol-function symbol))))
+          '(point point-min point-max bobp eobp bolp eolp
+            following-char preceding-char))
+  "Native zero-argument buffer readers captured before standalone shims load.")
+
 (defun files--native-buffer-read-subr-p (symbol)
   "Return non-nil when SYMBOL is a native buffer read primitive in place."
   (and files--standalone-runtime-p
@@ -3329,6 +3336,18 @@ The public function records the deletion (undo.c record_delete)."
                             (symbol-function name)))
             (fset (intern (concat "nelisp--bytecode-" (symbol-name name)))
                   (cdr entry))))))))
+(defun files--native-zero-arg-read-wrapper (symbol native &rest arguments)
+  "Call NATIVE for zero-argument SYMBOL, preserving GNU arity data."
+  (unless (null arguments)
+    (signal 'wrong-number-of-arguments (list symbol (length arguments))))
+  (funcall native))
+
+(when (or (fboundp 'nelisp--repr) (fboundp 'nelisp--gb-edit))
+  (dolist (entry files--native-zero-arg-readers)
+    (when (cdr entry)
+      (defalias (car entry)
+        (apply-partially #'files--native-zero-arg-read-wrapper
+                         (car entry) (cdr entry))))))
 
 (provide 'files-standalone-buffer)
 
