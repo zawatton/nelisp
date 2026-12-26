@@ -991,8 +991,8 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
     (if nelisp--stdlib-misc--orig-encode-coding-string
         (let ((result (funcall nelisp--stdlib-misc--orig-encode-coding-string
                               str coding _nocopy)))
-          (when (eq coding 'utf-8)
-            (setq last-coding-system-used 'utf-8))
+          (when (memq coding '(utf-8 utf-8-unix))
+            (setq last-coding-system-used coding))
           result)
       (progn
         (nelisp--check-string str)
@@ -1015,8 +1015,8 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
     (if nelisp--stdlib-misc--orig-decode-coding-string
         (let ((result (funcall nelisp--stdlib-misc--orig-decode-coding-string
                               str coding _nocopy)))
-          (when (eq coding 'utf-8)
-            (setq last-coding-system-used 'utf-8))
+          (when (memq coding '(utf-8 utf-8-unix))
+            (setq last-coding-system-used coding))
           result)
       (progn
         (nelisp--check-string str)
