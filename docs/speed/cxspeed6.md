@@ -16,8 +16,8 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | file-truename | short ASCII path | 163,420 | 64,640 | 0.40x | — | — | runtime top3: `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `wf_eqd_cons` | — |
 | abbreviate-file-name | short path outside home | 28,195 | 67,643 | 2.40x | 19,160 | 0.68x | `wf_eqd_cons`, `wf_eqd`, `nelisp--non-remote-file-name-p` | `wf_bytecode_w_fast_run`, `wf_eqd_cons`, `wf_eqd` |
 | locate-file | missing name in one local search directory | 22,183 | 111,029 | 5.01x | — | — | `m5_fx_run_body`, `emacs-load--lookup-handlers-p`, `nl_n4_push_words` | open: canonical candidate expansion and per-entry checks |
-| insert-directory, ls-lisp | 500 files | pending | pending | pending | pending | pending | pending | pending |
-| insert-directory, ls | 500 files | pending | pending | pending | pending | pending | pending | pending |
+| insert-directory, ls-lisp | 500 files | 1,166,780 | 41,025,727 | 35.16x | — | — | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` | open: Lisp formatting and per-entry metadata |
+| insert-directory, ls | 500 files | 1,375,012 | 4,066,943 | 2.96x | — | — | `m5_fx_run_body`, `nl_directcall_invoke_id`, `nc_call` | open: process/read and output conversion |
 | dired | 500 files, ls-lisp | 71,986 | 87,978,002 | 1,222.2x | — | — | `m5_rx_g_plain_run`, `nl_bi_strptr`, `nl_string_read64` | open: per-line regexp/property work |
 | dired | 5,000 files | — | failed (>31B Ir, stack overflow twice) | — | — | — | profile failed; see handoff | — |
 | dired-mark-files-regexp | 500 files, matching regexp | 75,102 | failed (callgrind segfault twice) | — | — | — | runtime profile unavailable | — |
