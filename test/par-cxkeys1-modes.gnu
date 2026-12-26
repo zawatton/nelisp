@@ -1,5 +1,6 @@
-require emacs-lisp-mode error=(file-missing "Cannot open load file" "No such file or directory" "emacs-lisp-mode")
-require json-mode error=(file-missing "Cannot open load file" "No such file or directory" "json-mode")
+require emacs-lisp-mode error=file-missing
+require json-mode error=file-missing
+require buff-menu error=error
 mode fundamental-mode major=fundamental-mode hook-ran=nil locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
   syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
   indent="alpha(beta, gamma)
@@ -162,6 +163,118 @@ delta
 mode vc-hg-log-view-mode major=vc-hg-log-view-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 2) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
   syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=vc-hg-log-view-mode-abbrev-table font-lock=(log-view-font-lock-keywords t nil nil nil)
   local-map-count=42
+  indent="alpha(beta, gamma)
+delta
+"
+mode calendar-mode major=calendar-mode hook-ran=t locals=((indent-tabs-mode) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=calendar-mode-abbrev-table font-lock=nil
+  local-map-count=62
+  indent="alpha(beta, gamma)
+delta
+"
+mode occur-mode major=occur-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=occur-mode-abbrev-table font-lock=nil
+  local-map-count=34
+  indent="alpha(beta, gamma)
+delta
+"
+mode occur-edit-mode major=occur-edit-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=occur-edit-mode-abbrev-table font-lock=nil
+  local-map-count=6
+mode occur-edit-mode error=(wrong-type-argument markerp nil)
+mode outline-mode major=outline-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=outline-mode-abbrev-table font-lock=(outline-font-lock-keywords t nil nil backward-paragraph)
+  local-map-count=6
+  indent="alpha(beta, gamma)
+delta
+"
+mode comint-mode major=comint-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=comint-mode-abbrev-table font-lock=(nil t)
+  local-map-count=11
+  indent="alpha(beta, gamma)
+delta
+"
+mode messages-buffer-mode major=messages-buffer-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=messages-buffer-mode-abbrev-table font-lock=nil
+  local-map-count=22
+  indent="alpha(beta, gamma)
+delta
+"
+mode process-menu-mode major=process-menu-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=process-menu-mode-abbrev-table font-lock=nil
+  local-map-count=34
+  indent="alpha(beta, gamma)
+delta
+"
+mode shell-command-mode major=shell-command-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=shell-command-mode-abbrev-table font-lock=(shell-font-lock-keywords t)
+  local-map-count=11
+  indent="alpha(beta, gamma)
+delta
+"
+mode tabulated-list-mode major=tabulated-list-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=tabulated-list-mode-abbrev-table font-lock=nil
+  local-map-count=33
+  indent="alpha(beta, gamma)
+delta
+"
+mode xref--xref-buffer-mode major=xref--xref-buffer-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=xref--xref-buffer-mode-abbrev-table font-lock=nil
+  local-map-count=33
+  indent="alpha(beta, gamma)
+delta
+"
+mode vc-log-mode unavailable
+mode Buffer-menu-mode major=Buffer-menu-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=Buffer-menu-mode-abbrev-table font-lock=nil
+  local-map-count=64
+  indent="alpha(beta, gamma)
+delta
+"
+mode awk-mode major=awk-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start . "# ") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 46) (10 . 62)) abbrev=awk-mode-abbrev-table font-lock=(awk-font-lock-keywords nil nil ((95 . "w")) c-beginning-of-syntax (font-lock-mark-block-function . c-mark-function))
+  local-map-count=22
+  indent=#("alpha(beta, gamma)
+delta
+" 18 19 (c-awk-NL-prop 36))
+mode java-mode major=java-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start . "// ") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 46) (10 . 62)) abbrev=java-mode-abbrev-table font-lock=((java-font-lock-keywords java-font-lock-keywords-1 java-font-lock-keywords-2 java-font-lock-keywords-3) nil nil ((64 . "w") (95 . "w") (36 . "w")) c-beginning-of-syntax (font-lock-mark-block-function . c-mark-function))
+  local-map-count=17
+  indent="alpha(beta, gamma)
+    delta
+"
+mode sh-mode major=sh-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start . "# ") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 46) (10 . 62)) abbrev=sh-mode-abbrev-table font-lock=((sh-font-lock-keywords sh-font-lock-keywords-1 sh-font-lock-keywords-2) nil nil ((47 . "w") (126 . "w") (46 . "w") (45 . "w") (95 . "w")) nil (font-lock-syntactic-face-function . sh-font-lock-syntactic-face-function))
+  local-map-count=5
+  indent="alpha(beta, gamma)
+delta
+"
+mode pike-mode major=pike-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start . "// ") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 46) (10 . 62)) abbrev=pike-mode-abbrev-table font-lock=((pike-font-lock-keywords pike-font-lock-keywords-1 pike-font-lock-keywords-2 pike-font-lock-keywords-3) nil nil ((95 . "w") (36 . "w")) c-beginning-of-syntax (font-lock-mark-block-function . c-mark-function))
+  local-map-count=18
+  indent="alpha(beta, gamma)
+delta
+"
+mode c++-mode major=c++-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start . "// ") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 46) (10 . 62)) abbrev=c++-mode-abbrev-table font-lock=((c++-font-lock-keywords c++-font-lock-keywords-1 c++-font-lock-keywords-2 c++-font-lock-keywords-3) nil nil ((95 . "w") (36 . "w")) c-beginning-of-syntax (font-lock-mark-block-function . c-mark-function))
+  local-map-count=20
+  indent="alpha(beta, gamma)
+delta
+"
+mode objc-mode major=objc-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start . "// ") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 46) (10 . 62)) abbrev=objc-mode-abbrev-table font-lock=((objc-font-lock-keywords objc-font-lock-keywords-1 objc-font-lock-keywords-2 objc-font-lock-keywords-3) nil nil ((64 . "w") (95 . "w") (36 . "w")) c-beginning-of-syntax (font-lock-mark-block-function . c-mark-function))
+  local-map-count=18
+  indent="alpha(beta, gamma)
+delta
+"
+mode idl-mode major=idl-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start . "// ") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 46) (10 . 62)) abbrev=idl-mode-abbrev-table font-lock=((idl-font-lock-keywords idl-font-lock-keywords-1 idl-font-lock-keywords-2 idl-font-lock-keywords-3) nil nil ((95 . "w") (36 . "w")) c-beginning-of-syntax (font-lock-mark-block-function . c-mark-function))
+  local-map-count=17
+  indent="alpha(beta, gamma)
+delta
+"
+mode visual-line-mode major=fundamental-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
   indent="alpha(beta, gamma)
 delta
 "

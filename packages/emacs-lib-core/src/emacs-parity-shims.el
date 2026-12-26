@@ -543,6 +543,21 @@ BODY."
              (not (memq 'text-mode-abbrev-table abbrev-table-name-list)))
     (push 'text-mode-abbrev-table abbrev-table-name-list))
 
+;; The batch dump can prebind this derived-mode abbrev variable to nil before
+;; its mode definition runs. Keep GNU’s named local table discoverable.
+(let ((table (intern "messages-buffer-mode-abbrev-table")))
+  (unless (and (boundp table) (symbol-value table))
+    (if (fboundp (intern "define-abbrev-table"))
+        (funcall (symbol-function (intern "define-abbrev-table")) table nil)
+      (unless (boundp table)
+        (set table (if (fboundp (intern "make-abbrev-table"))
+                       (funcall (symbol-function (intern "make-abbrev-table")))
+                     nil)))))
+  (when (and (symbol-value table) (boundp (intern "abbrev-table-name-list"))
+             (not (memq table (symbol-value (intern "abbrev-table-name-list")))))
+    (set (intern "abbrev-table-name-list")
+         (cons table (symbol-value (intern "abbrev-table-name-list"))))))
+
 ;; scalars / regexps (stock Emacs 30.1 values)
 (unless (boundp 'meta-prefix-char) (defvar meta-prefix-char 27))
 (unless (boundp 'require-final-newline) (defvar require-final-newline nil))
