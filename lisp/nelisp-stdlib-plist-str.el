@@ -1149,13 +1149,14 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
   "Stable merge of two sorted lists A and B under PRED."
   (let ((acc nil))
     (while (and a b)
-      (cond
-       ((funcall pred (car a) (car b))
-        (setq acc (cons (car a) acc))
-        (setq a (cdr a)))
-       (t
-        (setq acc (cons (car b) acc))
-        (setq b (cdr b)))))
+      (let ((less (funcall pred (car a) (car b))))
+        (when (and (boundp 'quit-flag) quit-flag (not (bound-and-true-p inhibit-quit)))
+          (signal 'quit nil))
+        (if less
+            (setq acc (cons (car a) acc)
+                  a (cdr a))
+          (setq acc (cons (car b) acc)
+                b (cdr b)))))
     (while a (setq acc (cons (car a) acc)) (setq a (cdr a)))
     (while b (setq acc (cons (car b) acc)) (setq b (cdr b)))
     (nreverse acc)))

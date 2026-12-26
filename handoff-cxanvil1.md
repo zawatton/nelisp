@@ -2,8 +2,8 @@
 
 ## Status
 
-- Compared: 725 (the 720-row census plus five focused rows); 67 prior divergent or incomplete rows were rechecked against rebuilt `target/nelisp-dynamic`.
-- Equal: 685; two previously divergent rows now match (`par-char-around`, `par-pt1-read`), and focused `par-watcher-makunbound`, `par-last-coding-used`, `par-codec-dos`, and `par-hash-contains` each match 1/1. `par-watcher-set` matches 15/15 when its package source owners are loaded.
+- Compared: 726 (the 720-row census plus six focused rows); 67 prior divergent or incomplete rows were rechecked against rebuilt `target/nelisp-dynamic`.
+- Equal: 686; two previously divergent rows now match (`par-char-around`, `par-pt1-read`), and focused `par-watcher-makunbound`, `par-last-coding-used`, `par-codec-dos`, `par-hash-contains`, and `par-sort-quit` each match 1/1. `par-watcher-set` matches 15/15 when its package source owners are loaded.
 - Left: 40 divergent comparisons, including the focused `par-insert-char-invalid-zero` default-runtime row. Of the 67 rechecked rows, 65 still differ or are incomplete.
 - Incomplete: 25 census rows; no summary: 24. The fresh direct sweep cannot run all runtime-dump-dependent rows on `target/nelisp-dynamic`, so `rc=2` entries remain incomplete evidence, not confirmed semantic mismatches.
 
@@ -12,6 +12,8 @@
 The largest currently confirmed semantic group is `par-codecs-eol`: the rebuilt standalone runtime has 636 differences (829 GNU rows, 827 runtime rows). The 31 remaining `par-watcher-safe` differences still include builtin name symbols in `wrong-number-of-arguments` data where GNU prints the original subr or Lisp function object. GNU `src/eval.c` signals with `original_fun`. The error originates in the Rust builtin apply bridge before Lisp wrapper code runs. Correcting it requires preserving the function object at dispatch or normalizing condition data; this requires a runtime design decision because the task rules prohibit Rust edits.
 
 `par-hash-contains` isolates the Emacs 31.1 `hash-table-contains-p` contract: a key whose value is nil is present, and an absent key is not. GNU defines it in `lisp/subr.el` as a `gethash` lookup with a unique sentinel. Added the equivalent documented helper to `lisp/nelisp-stdlib-hash.el`; GNU and a runtime with that definition loaded match (1/1), while the pre-fix runtime signals void-function. Loading the entire hash source after runtime initialization is not a valid harness because its fallback `gethash` replaces native hash handling and fails on internal hash records; focused validation therefore loads only the new definition. The definition is in the standard hash owner for the normal source/build path.
+
+`par-sort-quit` isolates the single remaining `par-sort-predicate` difference: the predicate sets `quit-flag` on its second call. GNU `src/fns.c` checks for quit while merging, but `nelisp-stdlib--sort-merge` previously kept comparing and returned the sorted list. The merge helper now checks a bound, active `quit-flag` after each predicate call unless `inhibit-quit` is non-nil. GNU versus the source-loaded sort implementation matches (1/1); the stock rebuilt binary still needs the next build to include this owner change.
 
 The next small string mismatch is in `par-pt1-str`'s default ellipsis. GNU's `lisp/international/mule-util.el` asks `char-displayable-p` and gets `unicode` for U+2026 in batch; the runtime gets nil, so it emits `...`. Loading the GNU implementation of `truncate-string-to-width` from the current Lisp owner does not change the output because the mismatch is in frame character-displayability, not truncation. This needs a frame/display backend design decision before changing runtime behavior. Minimal expression: `(list (char-displayable-p ?…) (truncate-string-to-width "abcdefgh" 3 nil nil t))`.
 
