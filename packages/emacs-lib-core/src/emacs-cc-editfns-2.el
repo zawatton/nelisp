@@ -133,37 +133,42 @@ message line to stderr, whatever the text is."
     ;; after-change call per replaced character (signal_after_change).
     (when (fboundp 'emacs-buffer-builtins--run-change-hook)
       (emacs-buffer-builtins--run-change-hook 'before-change-functions start end))
-    (let ((count 0) (pos start) (checked t) (saved (point)))
+    (let ((count 0) (pos start) (checked t) (saved (point))
+          (saved-mark (and (mark t) (mark t))))
       (unwind-protect
-        (while (< pos end)
-          (let* ((old (char-after pos))
-                 (new (if (stringp table) (and (< old (length table)) (aref table old)) (aref table old))))
-            ;; A char-table value is a character or a vector of characters
-            ;; that replaces this one; any other value changes nothing.
-            (when (or (vectorp new) (and (characterp new) (/= old new)))
-              (unless checked
-                (when (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only)
-                  (emacs-buffer-builtins--barf-if-buffer-read-only pos end))
-                (setq checked t))
-              (let ((props (text-properties-at pos)) (inhibit-read-only t)
-                    (inhibit-modification-hooks t))
-                (goto-char pos) (delete-char 1)
-                (if (vectorp new)
-                    (let ((added (1- (length new))))
-                      (insert (concat new))
-                      (set-text-properties pos (point) props)
-                      (when (> saved pos) (setq saved (+ saved added)))
-                      ;; The count is of the characters put in.
-                      (setq end (+ end added) pos (+ pos added)
-                            count (+ count added)))
-                  (insert new)
-                  (set-text-properties pos (1+ pos) props)))
-              (when (fboundp 'emacs-buffer-builtins--run-change-hook)
-                (emacs-buffer-builtins--run-change-hook
-                 'after-change-functions pos (1+ pos) 1))
-              (setq count (1+ count)))
-            (setq pos (1+ pos))))
-        (goto-char saved))
+          (while (< pos end)
+            (let* ((old (char-after pos))
+                   (new (if (stringp table) (and (< old (length table)) (aref table old)) (aref table old))))
+              ;; A char-table value is a character or a vector of characters
+              ;; that replaces this one; any other value changes nothing.
+              (when (or (vectorp new) (and (characterp new) (/= old new)))
+                (unless checked
+                  (when (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only)
+                    (emacs-buffer-builtins--barf-if-buffer-read-only pos end))
+                  (setq checked t))
+                (let ((props (text-properties-at pos)) (inhibit-read-only t)
+                      (inhibit-modification-hooks t))
+                  (goto-char pos) (delete-char 1)
+                  (if (vectorp new)
+                      (let ((added (1- (length new))))
+                        (insert (concat new))
+                        (set-text-properties pos (point) props)
+                        (when (> saved pos) (setq saved (+ saved added)))
+                        (when (and saved-mark (> saved-mark pos))
+                          (setq saved-mark (+ saved-mark added)))
+                        ;; The count is of the characters put in.
+                        (setq end (+ end added) pos (+ pos added)
+                              count (+ count added)))
+                    (insert new)
+                    (set-text-properties pos (1+ pos) props)))
+                (when (fboundp 'emacs-buffer-builtins--run-change-hook)
+                  (emacs-buffer-builtins--run-change-hook
+                   'after-change-functions pos (1+ pos) 1))
+                (setq count (1+ count)))
+              (setq pos (1+ pos))))
+        (goto-char saved)
+        (when saved-mark
+          (set-marker (mark-marker) saved-mark)))
       count)))
 
 (unless (fboundp 'transpose-regions)
