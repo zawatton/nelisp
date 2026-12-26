@@ -398,6 +398,15 @@ DOS enables the decoder's lookahead after a source CR byte."
           (t result)))
   (defun emacs-cc-coding-4--decode-coding-string (string coding-system &rest rest)
     "`decode-coding-string' with the charset-type systems of coding.c."
+    (if (and (null rest) (stringp string)
+             (or (eq coding-system 'utf-8-unix)
+                 (and (eq coding-system 'utf-8)
+                      (not (string-search "\n" string))
+                      (not (string-search "\r" string)))))
+        ;; The common case: no line end to detect or to convert.
+        (let ((text (emacs-cc-coding-4--decode-next string 'utf-8-unix)))
+          (setq last-coding-system-used coding-system)
+          (if (eq text string) (copy-sequence text) text))
     (let* ((known (and (stringp string) coding-system (symbolp coding-system)
                        (coding-system-p coding-system)))
            (base (and known (coding-system-base coding-system)))
@@ -444,7 +453,7 @@ DOS enables the decoder's lookahead after a source CR byte."
               text
             (with-current-buffer buffer
               (save-excursion (insert text)))
-            (length text))))))
+            (length text)))))))
   (defun emacs-cc-coding-4--used (coding string)
     "The coding system `encode-coding-string' reports for CODING and STRING.
 `undecided' and `prefer-utf-8' stay themselves; otherwise an undecided
@@ -474,7 +483,8 @@ line-end type becomes Unix once STRING holds a newline."
              ;; ASCII-compatible system.
              ((and (not (multibyte-string-p string))
                    (coding-system-get coding-system :ascii-compatible-p)
-                   (not (memq (coding-system-type base) '(utf-16 utf-8 iso-2022))))
+                   (not (memq (coding-system-type base)
+                              '(utf-16 utf-8 iso-2022 emacs-mule))))
               (emacs-cc-coding-4--eol-encode string coding-system))
              ;; Encoding with a system that only says how to detect writes
              ;; UTF-8 with its line ends.

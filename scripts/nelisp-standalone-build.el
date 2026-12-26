@@ -1289,7 +1289,7 @@ binary's own digest.  Returns the digest as a hex string."
   (let* ((sections (plist-get unit :sections))
          (bss (assq 'bss sections))
          (offset (logand (+ (cdr bss) 7) -8)))
-    (setcdr bss (+ offset 256))
+    (setcdr bss (+ offset 320))
     (plist-put unit :symbols
                (append (plist-get unit :symbols)
                        (list (nelisp-link-symbol "nl_strings_state" offset
@@ -4102,6 +4102,16 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
             (if (nth 2 task) (setcdr parent value) (setcar parent value)))))
       (car result))))
 
+(defun nelisp-standalone--relax-unit (buf entries records)
+  "Relax the jumps of BUF and move the stack-map RECORDS along with the code."
+  (let ((map (nelisp-asm-x86_64-relax buf entries)))
+    (dolist (rec records)
+      (plist-put rec :start (funcall map (plist-get rec :start)))
+      (plist-put rec :end (funcall map (plist-get rec :end) t))
+      (dolist (range (plist-get rec :ranges))
+        (setcar range (funcall map (car range)))
+        (setcar (cdr range) (funcall map (nth 1 range) t))))))
+
 (defun nelisp-standalone--compile-to-unit (name source &optional abi)
   "Compile Phase47 SOURCE to a link-unit labelled NAME."
   (nelisp-watcher-safe-collect source)
@@ -4197,7 +4207,9 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
          ;; A fresh unit owns this label set. Keep duplicate checking O(1)
          ;; without changing the public assembler buffer or its label order.
          (nelisp-asm-x86_64-label-index
-          (unless (eq arch 'aarch64) (cons buf (make-hash-table :test 'eq)))))
+          (unless (eq arch 'aarch64) (cons buf (make-hash-table :test 'eq))))
+         (nelisp-asm-x86_64-align-log
+          (unless (eq arch 'aarch64) (list buf))))
     (when nelisp-aot-compiler-tco-enabled
       (message "nelisp-tco: %d rewrite(s) in unit %s"
                (- (length nelisp-aot-compiler--tco-log)
@@ -4218,7 +4230,14 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
         (when (or (not nelisp-standalone--split-owned)
                   (eq t (gethash (format "%s" (nelisp-aot-compiler--ir-get d :name))
                                  nelisp-standalone--split-owned)))
-          (nelisp-aot-compiler--emit-defun d buf))))
+          (nelisp-aot-compiler--emit-defun d buf)))
+      ;; Short jumps.  Only for linux-x86_64: Win64 unwind records are made
+      ;; from the positions during emission.
+      (when (and (eq arch 'x86_64)
+                 (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+        (nelisp-standalone--relax-unit
+         buf (mapcar (lambda (d) (nelisp-aot-compiler--ir-get d :name)) defuns)
+         (car smap-cell))))
     (if nelisp-standalone--split-owned
         (progn
           ;; Unit data would have to be merged too; no split unit has any.
@@ -5458,6 +5477,9 @@ it shares with cons and symbol blocks.")
                          (nl_os_free_chunk (+ g 524288) (- (+ raw 1048576) (+ g 524288)))
                        0)
                      (nl_os_commit_range g 0 524288)
+                     ;; From the third group on the program is allocating in
+                     ;; bulk: map the group in one request.
+                     (if (> (heap-read-u64 st 64) 1) (nl_os_prefault g 524288) 0)
                      (nl_typed_registry_put (heap-read-u64 st 48) (heap-read-u64 st 56) g 0)
                  (ptr-write-u64 st 64 (+ (heap-read-u64 st 64) 1))
                  (if (if (= (heap-read-u64 st 96) 0) 1 (< g (heap-read-u64 st 96)))
@@ -7388,6 +7410,10 @@ it shares with cons and symbol blocks.")
     (defun nl_os_alloc_first (_addr size) (nl_os_alloc_chunk size))
     (defun nl_os_free_chunk (_base _size) 0)  ; stub; platform source overrides w/ munmap
     (defun nl_os_discard_free_pages (_base _size) 0)
+    ;; Map the pages of a range that is about to be written.  A hint.
+    (defun nl_os_prefault (_base _size) 0)
+    ;; 1 when `nl_os_free_chunk' may release a part of a mapping.
+    (defun nl_os_split_mappings_p () 0)
     ;; Empty-chunk sweep reclamation is enabled only by a target override.
     ;; Unsupported targets retain the historical sweep behaviour exactly.
     (defun nl_os_empty_chunk_reclaim_p () 0)
@@ -9025,6 +9051,11 @@ addressing by a runtime base, never by a fixed reservation."
       (syscall-direct 11 base size 0 0 0 0))  ; munmap(base, size)
     (defun nl_os_discard_free_pages (base size)
       (syscall-direct 28 base size 4 0 0 0))
+    ;; madvise MADV_POPULATE_WRITE (Linux 5.14); an older kernel refuses it
+    ;; and the pages fault one by one, as they did.  Native surface clause 3.
+    (defun nl_os_prefault (base size)
+      (syscall-direct 28 base size 23 0 0 0))
+    (defun nl_os_split_mappings_p () 1)
     ;; Doc 152 Stage 4c-1: ordinary mark/sweep may release proven-empty
     ;; growth chunks on Linux x86_64.  Return convention matches munmap:
     ;; zero is success, negative is failure.
@@ -9510,7 +9541,8 @@ leaves the previous dispatch intact.  The final 32 bytes retain GC telemetry."
                                  (if (and (consp form)
                                           (eq (car form) 'defun)
                                           (memq (cadr form)
-                                                '(nl_os_alloc_fixed nl_os_alloc_first)))
+                                                '(nl_os_alloc_fixed nl_os_alloc_first
+                                                  nl_os_prefault nl_os_split_mappings_p)))
                                      ;; Doc 242 S2: overridden only where the target's
                                      ;; chunk forms define them (linux-x86_64); other
                                      ;; targets keep the stubs above.
@@ -12122,6 +12154,9 @@ REPL-facing module it feeds."
     ;; Discard only complete, page-aligned interiors of an already validated
     ;; free block.  The header and free-list link (first 16 bytes) remain
     ;; mapped.  Platform code supplies a safe no-op or madvise implementation.
+    ;; The first `nl_strings_state'+312 bytes of them stay resident: the next
+    ;; period allocates from the start of a free block and would only fault
+    ;; the same pages in again.  An explicit collection keeps none.
     (defun nl_gc_discard_free_block (hdr end)
       (let* ((bt (nl_hdr_bt hdr))
              (block-end (+ hdr bt))
@@ -12132,9 +12167,16 @@ REPL-facing module it feeds."
         (if (= (nl_gc_bt_ok hdr bt end) 0)
             0
           (if (= (nl_hdr_mark hdr) 2)
-              (if (and (< start finish) (>= (- finish start) 65536))
-                  (nl_os_discard_free_pages start (- finish start))
-                0)
+              (seq
+               (if (< start finish)
+                   (let* ((left (heap-read-u64 (data-addr nl_strings_state) 312))
+                          (keep (if (< left (- finish start)) left (- finish start))))
+                     (seq (ptr-write-u64 (data-addr nl_strings_state) 312 (- left keep))
+                          (setq start (+ start keep))))
+                 0)
+               (if (and (< start finish) (>= (- finish start) 65536))
+                   (nl_os_discard_free_pages start (- finish start))
+                 0))
             0))))
     (defun nl_gc_relink_free_chunk (chunk)
       (let* ((hdr (heap-read-u64 (+ chunk 24) 0))
@@ -25202,44 +25244,36 @@ eval applyfn.")
                                  (ptr-write-u64 mem 8 (ptr-read-u64 roots 40)) 0)
                              (while (<= k depth)
                                (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
-                             (wf_cb_lean_run pre target code constants depth slots code-len first-op
-                                             argc maxargs rest roots env (nl_root_mark env)))))))))))))))
-    ;; The part of a lean activation which runs a set-up PRE frame: the fast loop, the
-    ;; completion of a return of the outermost frame, else the resume entry.  MARK is the
-    ;; root mark taken before the loop runs.  Shared by `wf_cb_lean_call' and
-    ;; `nl_prepcall_step'.
-    (defun wf_cb_lean_run (pre target code constants depth slots code-len first-op argc maxargs rest roots env mark)
-      (let* ((mem (+ pre 64))
-             (foot (+ mem (* (+ depth 1) 8)))
-             (code-data (ptr-read-u64 (- code 4) 24)))
-      (let* (             ;; The starter set of `wf_bytecode_execute_frame' (keep in step).
-             (state (if (= (if (< first-op 64)
-                               (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
-                             (if (< first-op 128)
-                                 (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
-                               (if (< first-op 192)
-                                   (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
-                                 1))) 1)
-                        (let* ((curfp pre) (pre target) (pc 0) (sp slots)
-                               (cdata (+ (nl_word_payload constants) 8))
-                               (nconst (vector-len constants)))
-                          (wf_vl_gate_inline))
-                      slots))
-             (pc (if (< state 0) code-len (sar state 17)))
-             (sp (logand state 131071)))
-        (if (and (>= state 0)
-                 (= (sar (ptr-read-u64 pre 8) 2) mem)
-                 (< (sar (ptr-read-u64 pre 0) 2) 255)
-                 (< pc code-len) (>= sp 1)
-                 (= (ptr-read-u8 code-data pc) 135)
-                 (= (ptr-read-u64 foot 40) 3))
-            (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- sp 1) 8)))
-                 (ptr-write-u64 pre 16 3)
-                 (nl_root_release env mark)
-                 0)
-          (wf_bytecode_execute_frame code constants depth env 0 mark argc
-                                     maxargs rest (- -2 state) (+ roots 32)
-                                     (+ roots 24) 0 pre)))))
+                             ;; In place: a call with fourteen arguments cost 95 instructions per callback.
+                             (let* ((mark (nl_root_mark env))
+                                    ;; The starter set of `wf_bytecode_execute_frame' (keep in step).
+                                    (state (if (= (if (< first-op 64)
+                                                      (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
+                                                    (if (< first-op 128)
+                                                        (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
+                                                      (if (< first-op 192)
+                                                          (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
+                                                        1))) 1)
+                                               (let* ((curfp pre) (pre target) (pc 0) (sp slots)
+                                                      (cdata (+ (nl_word_payload constants) 8))
+                                                      (nconst (vector-len constants)))
+                                                 (wf_vl_gate_inline))
+                                             slots))
+                                    (pc (if (< state 0) code-len (sar state 17)))
+                                    (sp (logand state 131071)))
+                               (if (and (>= state 0)
+                                        (= (sar (ptr-read-u64 pre 8) 2) mem)
+                                        (< (sar (ptr-read-u64 pre 0) 2) 255)
+                                        (< pc code-len) (>= sp 1)
+                                        (= (ptr-read-u8 code-data pc) 135)
+                                        (= (ptr-read-u64 foot 40) 3))
+                                   (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- sp 1) 8)))
+                                        (ptr-write-u64 pre 16 3)
+                                        (nl_root_release env mark)
+                                        0)
+                                 (wf_bytecode_execute_frame code constants depth env 0 mark argc
+                                                            maxargs rest (- -2 state) (+ roots 32)
+                                                            (+ roots 24) 0 pre))))))))))))))))
     ;; Prepared call: one byte-code TARGET called many times from a native walk, as
     ;; GNU's sort calls its predicate through `funcall' into `exec_byte_code'.  ROOTS
     ;; is the walk's nine-word callback frame (`wf_cb_call_words') with the PRE frames of
@@ -25358,7 +25392,7 @@ eval applyfn.")
                 (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
               ;; `nl_prepcall_begin' has checked that the first opcode is one the fast
               ;; loop starts with.  A return of the outermost frame completes here, as
-              ;; in `wf_cb_lean_run'; anything else goes on in the resume entry.
+              ;; in `wf_cb_lean_call'; anything else goes on in the resume entry.
               (let* ((state (let* ((curfp pre0) (pre target) (pc 0) (sp slots)
                                    (cdata (+ (nl_word_payload constants) 8))
                                    (nconst (vector-len constants)))
@@ -32435,14 +32469,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; or 0.  The function cell of the symbol `nelisp--vm-mapc' holds [builtin loop builtin loop ...]; the
     ;; symbol word is kept at block +5888 (symbols never move, and an interned symbol with a function is a
     ;; root).  `symbol-function' gives a builtin as the word its subr object (kind 20) holds at +8.
-    (defun wf_vl_loop_at (vec f i n)
-      (if (>= i n) 0
-        (let* ((b (nl_vector_slot_word vec i)))
-          (if (if (= b f) 1
-                (if (if (= (logand f 7) 6) (= (logand (ptr-read-u64 f -6) 63) 20) 0)
-                    (= b (ptr-read-u64 f 2)) 0))
-              (nl_vector_slot_word vec (+ i 1))
-            (wf_vl_loop_at vec f (+ i 2) n)))))
+    (defun wf_vl_loop_at (vec f n)
+      (let* ((g (if (if (= (logand f 7) 6) (= (logand (ptr-read-u64 f -6) 63) 20) 0)
+                    (ptr-read-u64 f 2) f))
+             (i 0) (loop 0))
+        (seq
+         (while (< i n)
+           (let* ((b (nl_vector_slot_word vec i)))
+             (if (if (= b g) 1 (= b f))
+                 (seq (setq loop (nl_vector_slot_word vec (+ i 1))) (setq i n))
+               (setq i (+ i 2)))))
+         loop)))
     (defun wf_vl_loopfn (fw)
       (if (if (/= (logand fw 7) 6) 1 (< fw 4096)) 0
         (let* ((slot (+ (data-addr nl_vmproto_mode) 5888))
@@ -32459,7 +32496,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              0)
            (let* ((vec (if (= (logand sym 7) 6) (ptr-read-u64 sym 18) 0)))
              (if (/= (nl_la_vector_p vec) 1) 0
-               (wf_vl_loop_at vec f 0 (nl_vector_length vec))))))))
+               (wf_vl_loop_at vec f (nl_vector_length vec))))))))
     ;; The loop for a call of FW whose second argument is A2: the `maphash' loop
     ;; (slot 5) takes a hash table, the others a cons.
     (defun wf_vl_loopfn2 (fw a2)
@@ -44984,7 +45021,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (if (= (nl_val_tag parent) 0) 3
                           (if (= (bf_nemacs_char_table_owned_vector_p parent) 1)
                               (nl_lct_owner_ref_depth parent c (+ depth 1) env)
-                            0))))))))))))
+                            ;; A native ancestor (e.g. a mode's syntax table)
+                            ;; answers for its own parents.
+                            (if (= (nl_val_tag parent) 9)
+                                (nl_ct_get_box_w (nl_word_payload parent) c 0)
+                              0)))))))))))))
     (defun nl_lct_owner_ref (ct c env) (nl_lct_owner_ref_depth ct c 0 env))
     ;; Read the property and its decoder directly from owned table slots.
     ;; Zero declines to Lisp for other representations, invalid arguments,

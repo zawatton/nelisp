@@ -1725,7 +1725,7 @@ Windows uses the target-correct `.obj' unit name; linux/macOS keep `.o'."
           (should strings)
           (should (equal legacy (plist-get strings :value)))
           (should (eq 'bss (plist-get strings :section)))
-          (should (equal (+ legacy 256)
+          (should (equal (+ legacy 320)
                          (cdr (assq 'bss (plist-get u :sections))))))))))
 
 (ert-deftest nelisp-standalone-target-stage8-build-appends-arena-base-slot-unit ()

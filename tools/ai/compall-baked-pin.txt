@@ -589,3 +589,11 @@ emacs-cc-print-1--escape-byte8
 nelisp--var-probe-reference
 emacs-edit--self-insert-hooked
 emacs-cc-signal-names-1--darwin
+emacs-buffer-builtins--case-after-change
+emacs-buffer-builtins--casify-word
+emacs-buffer-builtins-run-first-change
+emacs-cc-fns-1--replace-region
+emacs-process--result-value
+files--lock-for-modified
+files--splice-at-offset
+emacs-edit--forward-word-perbuf
