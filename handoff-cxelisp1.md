@@ -274,3 +274,6 @@ Additional `seq` API row: 12 calls cover `seq-doseq` normalized expansion and be
 
 
 `cl-seq` search/predicate row added from GNU `cl-seq.el` definitions: 12 calls cover `cl-search`, `cl-mismatch`, `cl-position-if`, `cl-count-if-not`, `cl-remove-if-not`, `cl-substitute-if-not`, `cl-nsubstitute-if-not`, and `cl-delete-if`. `par-cxelisp1-cl-seq-search` and GNU golden check pass. Counts: 858 files, 844 runnable, 157,355 compared, 157,350 equal, 5 left.
+
+
+`cl-seq` set operations follow-up was stopped after two harness failures before comparison: the cases list did not close the `let` binding list, so GNU reported “let bindings can have only one value-form”. Minimal failing shape was `(let ((cases (quote ((assoc ...) ...)))) (dolist ...))`. Removed the incomplete row and moved to the next coverage slice. Counts remain 858 files, 844 runnable, 157,355 compared, 157,350 equal, 5 left.
