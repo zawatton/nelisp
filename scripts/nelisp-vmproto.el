@@ -511,6 +511,41 @@ for &optional/&rest functions; argc is then in xmm0."
   (let ((l1 (intern (format "vf1_%d" (cl-incf vmp--vf)))) (l2 (intern (format "vf2_%d" vmp--vf))))
     (vmp-cmpi (list 'M vmp-r15 8) 0) (vmp-jcc 'ne l1) (vmp-ld vmp-rsi vmp-r15 2128) (vmp-jmp l2)
     (vmp--label l1) (vmp-ld vmp-rsi vmp-rsp 56) (vmp--label l2)))
+;; `current-buffer' and `point' read what `nl_buf_current' reads: the buffer symbol kept in
+;; `nl_buf_cache' for this epoch, whose value is the record of the current buffer.  A second thread,
+;; pinned roots, a stale cache or an odd record leaves for SLOW with nothing written.
+(defun vmp--emit-current-record (slow)
+  "rax = the current buffer's record, rcx = `nl_buf_cache'.  Clobbers rdx, rdi."
+  (vmp-lea-sym vmp-rcx "nl_buf_cache") (vmp-ld 0 vmp-rcx 0) (vmp-test64 0) (vmp-jcc 'e slow)
+  (vmp-lea-sym vmp-rdx "nl_mxcache_epoch") (vmp-ld vmp-rdx vmp-rdx 0)
+  (vmp-cmp64 vmp-rdx (list 'M vmp-rcx 8)) (vmp-jcc 'ne slow)
+  (vmp-ld vmp-rdx 0 -6) (vmp-and32i32 vmp-rdx 831) (vmp-cmpi vmp-rdx 4) (vmp-jcc 'ne slow)
+  (vmp-ld vmp-rdi vmp-r15 24) (vmp-cmpi (list 'M vmp-rdi 168) 0) (vmp-jcc 'ne slow)
+  (vmp-lea-sym vmp-rdx "nl_thread_registry") (vmp-cmpi (list 'M vmp-rdx 0) 0) (vmp-jcc 'ne slow)
+  (vmp-lea-sym vmp-rdx "nl_root_pin_control") (vmp-cmpi (list 'M vmp-rdx 48) 2) (vmp-jcc 'e slow)
+  (vmp-ld 0 0 10) (vmp-mov vmp-rdx 0) (vmp-andi32 vmp-rdx 7) (vmp-cmpi vmp-rdx 6) (vmp-jcc 'ne slow)
+  (vmp-ld vmp-rdx 0 -6) (vmp-cmpi32 vmp-rdx 5120) (vmp-jcc 'l slow) ; 20 slots
+  (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 12) (vmp-jcc 'ne slow))
+(defun vmp--emit-point (slow)
+  (vmp--emit-current-record slow)
+  (let ((l (vmp--l 96 "pend")))
+    (vmp-ld vmp-rdx 0 98) (vmp-cmpi vmp-rdx 3) (vmp-jcc 'ne l)
+    (vmp-ld vmp-rdx 0 106) (vmp-addi vmp-rdx 4)
+    (vmp--label l)
+    (vmp-mov 0 vmp-rdx) (vmp-andi32 0 3) (vmp-cmpi 0 1) (vmp-jcc 'ne slow)
+    (vmp-st vmp-rbx 0 vmp-rdx) (vmp-addi vmp-rbx 8) (vmp--dispatch)))
+(defun vmp--emit-current-buffer (slow)
+  "Also `nl_buf_opcode_owned': the function that answers `current-buffer' is still the one recorded."
+  (vmp--emit-current-record slow)
+  (vmp-ld vmp-rcx vmp-rcx 16) (vmp-test64 vmp-rcx) (vmp-jcc 'e slow)
+  (vmp-ld vmp-rdx vmp-rcx -6) (vmp-and32i32 vmp-rdx 831) (vmp-cmpi vmp-rdx 4) (vmp-jcc 'ne slow)
+  (vmp-ld vmp-rcx vmp-rcx 10) (vmp-mov vmp-rdx vmp-rcx) (vmp-andi32 vmp-rdx 7) (vmp-cmpi vmp-rdx 6) (vmp-jcc 'ne slow)
+  (vmp-ld vmp-rdx vmp-rcx -6) (vmp-mov vmp-rsi vmp-rdx) (vmp-shri vmp-rsi 8) (vmp-cmpi vmp-rsi 16) (vmp-jcc 'ne slow)
+  (vmp-andi32 vmp-rdx 63) (vmp-cmpi vmp-rdx 8) (vmp-jcc 'ne slow)
+  (vmp-ld vmp-rdx vmp-rcx 2) (vmp-mov vmp-rsi vmp-rdx) (vmp-andi32 vmp-rsi 7) (vmp-cmpi vmp-rsi 6) (vmp-jcc 'ne slow)
+  (vmp-ld vmp-rsi vmp-rdx -6) (vmp-andi32 vmp-rsi 63) (vmp-cmpi vmp-rsi 4) (vmp-jcc 'ne slow)
+  (vmp-ld vmp-rdx vmp-rdx 18) (vmp-cmp64 vmp-rdx (list 'M vmp-rcx 10)) (vmp-jcc 'ne slow)
+  (vmp-st vmp-rbx 0 0) (vmp-addi vmp-rbx 8) (vmp--dispatch))
 ;; The plain cases of `wf_vl_varset', `wf_vl_varbind' and `wf_vl_unbind', on the symbol object and the
 ;; frame's own record block, with the tests of `wf_vl_varset' and `wf_bytecode_w_lean_bind': an interned
 ;; symbol with a plain value cell (no alias, buffer-local, forwarded or watched cell, no keyword), no
@@ -1317,9 +1352,12 @@ The counter is at +88 of the arena's metadata block, whose address is only known
         (vmp-mov-store 0 (list 'M vmp-rbx -8)) (vmp--dispatch)))
       ;; vm2: ops other than current-buffer share one body (the op is the byte before the pc; they have no
       ;; operand).  current-buffer keeps its own arm.  A decline (-2) enters the generic arm, a signal (-1) leaves.
-      (dolist (op '(96 98 100 101 102 103 104 108 109 110 111))
+      (dolist (op '(98 100 101 102 103 104 108 109 110 111))
         (vmp--handler op (lambda () (vmp-jmp 'thin))))
+      (vmp--handler 96 (lambda () (vmp--emit-point 'thin)))
       (vmp--handler 112 (lambda ()
+          (vmp--emit-current-buffer (vmp--l 112 "slow"))
+          (vmp--label (vmp--l 112 "slow"))
           (vmp-ld vmp-rdi vmp-r15 24) (vmp-mov vmp-rsi vmp-r14)
           (vmp-mov vmp-rdx vmp-rbx) (vmp-sub64 vmp-r14 vmp-rdx) (vmp-shri vmp-rdx 3)
           (vmp-movi32 vmp-rcx 112)
