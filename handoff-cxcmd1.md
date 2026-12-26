@@ -118,3 +118,9 @@ gamma delta
 - Counts unchanged: 2,372 compared, 1,772 equal, 232 fixed, 600 left (476 output differences, 124 process failures); 749 skipped.
 - Next: inspect runtime `message` / isearch prompt output routing; do not count the temporary matches until a source-backed row passes. Then continue the largest actionable group in the TSV.
 - anvil: used `nested-defun-read`, `file-read`, `file-replace-string`, and `anvil-rowdiff`; no patch. The trial harness changes and failing row were removed.
+
+## Runtime message source loading (2026-06-10)
+
+- Directly loading the current owner `lisp/nelisp-stdlib-misc.el` into the full old dump made EBNF progress messages match GNU in a one-command sweep (`ebnf-syntax-buffer`). The normal focused-row loader and a row-local conditional load both failed before the command with `wrong-type-argument (obarrayp #<object>)`; the row was removed. This is a source-injection/runtime-bootstrap issue, not a validated command fix, so counts stay at 2,372 compared, 1,772 equal, 232 fixed, 600 left.
+- Next: get the current `message` owner into the row runtime through a safe source-loading path, then add a GNU `.gnu` row for EBNF syntax output. Do not count the temporary message match.
+- Anvil: `nested-defun-read`, `file-read`, `anvil-rowdiff` helped; no Anvil patch. The `run-par-dump-rows.py --load-source` attempt was misleading on this old runtime image due the obarray error.
