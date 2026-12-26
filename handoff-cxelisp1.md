@@ -188,3 +188,6 @@ Macro/compiled parity added: `par-cxelisp1-pcase` covers ten normalized macroexp
 
 
 `gv` coverage added: ten normalized place macroexpansions plus five interpreted/byte-compiled mutation cases (15 outputs), all match GNU. Counts now: 841 `par-*.el` files, 827 runnable rows, 157,002 expected/actual outputs, 156,996 equal, 6 left.
+
+
+`map` edge row added: `mapcar`, `mapc`, and `mapconcat` over 11 shapes each (33 outputs), including post-call argument state, all match. Counts now: 842 `par-*.el` files, 828 runnable rows, 157,035 expected/actual outputs, 157,029 equal, 6 left.
