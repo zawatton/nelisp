@@ -2,7 +2,7 @@
 
 Written by `tools/ai/gnu-test-run.py`. "counted": tests that pass on GNU batch here.
 
-**Counted 1272, of these passing here 1157.**
+**Counted 1272, of these passing here 1162.**
 
 Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 
@@ -25,14 +25,14 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 | src/editfns-tests.el | 32 | 32 | 0 | 0 | 0 | - | 32 | 31 | 1 | 0 | 0 | - | 32 | 31 |
 | src/emacs-module-tests.el | 0 | 0 | 0 | 0 | 0 | does not load (exit 255) | 0 | 0 | 0 | 0 | 0 | does not load (exit 1) | 0 | 0 |
 | src/emacs-tests.el | 7 | 4 | 0 | 3 | 0 | - | 7 | 0 | 0 | 7 | 0 | - | 4 | 0 |
-| src/eval-tests.el | 27 | 27 | 0 | 0 | 0 | - | 27 | 18 | 7 | 0 | 0 | 1 crash 1 timeout | 27 | 18 |
+| src/eval-tests.el | 27 | 27 | 0 | 0 | 0 | - | 27 | 19 | 7 | 0 | 0 | 1 crash | 27 | 19 |
 | src/fileio-tests.el | 19 | 15 | 0 | 4 | 0 | - | 19 | 13 | 2 | 4 | 0 | - | 15 | 13 |
 | src/filelock-tests.el | 6 | 6 | 0 | 0 | 0 | - | 6 | 5 | 1 | 0 | 0 | - | 6 | 5 |
 | src/floatfns-tests.el | 29 | 29 | 0 | 0 | 0 | - | 29 | 29 | 0 | 0 | 0 | - | 29 | 29 |
-| src/fns-tests.el | 95 | 93 | 0 | 2 | 0 | - | 95 | 87 | 2 | 6 | 0 | - | 93 | 87 |
+| src/fns-tests.el | 95 | 93 | 0 | 2 | 0 | - | 95 | 88 | 1 | 6 | 0 | - | 93 | 88 |
 | src/font-tests.el | 2 | 2 | 0 | 0 | 0 | - | 2 | 0 | 2 | 0 | 0 | - | 2 | 0 |
 | src/image-tests.el | 5 | 3 | 0 | 2 | 0 | - | 5 | 3 | 1 | 1 | 0 | - | 3 | 2 |
-| src/indent-tests.el | 3 | 3 | 0 | 0 | 0 | - | 3 | 2 | 1 | 0 | 0 | - | 3 | 2 |
+| src/indent-tests.el | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 |
 | src/inotify-tests.el | 3 | 3 | 0 | 0 | 0 | - | 3 | 0 | 0 | 3 | 0 | - | 3 | 0 |
 | src/json-tests.el | 25 | 25 | 0 | 0 | 0 | - | 25 | 25 | 0 | 0 | 0 | - | 25 | 25 |
 | src/keyboard-tests.el | 25 | 25 | 0 | 0 | 0 | - | 25 | 24 | 1 | 0 | 0 | - | 25 | 24 |
@@ -41,12 +41,12 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 | src/lread-tests.el | 55 | 55 | 0 | 0 | 0 | - | 55 | 52 | 3 | 0 | 0 | - | 55 | 52 |
 | src/marker-tests.el | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 |
 | src/minibuf-tests.el | 65 | 65 | 0 | 0 | 0 | - | 65 | 65 | 0 | 0 | 0 | - | 65 | 65 |
-| src/print-tests.el | 48 | 45 | 0 | 0 | 3 | - | 48 | 37 | 8 | 0 | 3 | - | 45 | 37 |
+| src/print-tests.el | 48 | 45 | 0 | 0 | 3 | - | 48 | 38 | 7 | 0 | 3 | - | 45 | 38 |
 | src/process-tests.el | 39 | 32 | 0 | 7 | 0 | - | 39 | 17 | 10 | 10 | 0 | 2 timeout | 32 | 17 |
 | src/profiler-tests.el | 2 | 2 | 0 | 0 | 0 | - | 2 | 0 | 2 | 0 | 0 | - | 2 | 0 |
 | src/regex-emacs-tests.el | 34 | 34 | 0 | 0 | 0 | - | 34 | 34 | 0 | 0 | 0 | - | 34 | 34 |
 | src/search-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 |
-| src/sqlite-tests.el | 13 | 13 | 0 | 0 | 0 | - | 13 | 9 | 4 | 0 | 0 | - | 13 | 9 |
+| src/sqlite-tests.el | 13 | 13 | 0 | 0 | 0 | - | 13 | 10 | 3 | 0 | 0 | - | 13 | 10 |
 | src/syntax-tests.el | 100 | 100 | 0 | 0 | 0 | - | 100 | 100 | 0 | 0 | 0 | - | 100 | 100 |
 | src/terminal-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 |
 | src/textprop-tests.el | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 |
@@ -57,7 +57,7 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 | src/xdisp-tests.el | 11 | 10 | 0 | 1 | 0 | - | 11 | 10 | 0 | 1 | 0 | - | 10 | 10 |
 | src/xfaces-tests.el | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 |
 | src/xml-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 0 | 1 | 0 | 0 | - | 1 | 0 |
-| **total** | 1339 | 1272 | 0 | 64 | 3 |  | 1339 | 1158 | 63 | 110 | 4 |  | 1272 | 1157 |
+| **total** | 1339 | 1272 | 0 | 64 | 3 |  | 1339 | 1163 | 59 | 110 | 4 |  | 1272 | 1162 |
 
 ## Counted tests that do not pass here
 
@@ -86,7 +86,6 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 - `src/eval-tests.el` `eval-tests--bugs-24912-and-24913`: crash 2
 - `src/eval-tests.el` `eval-tests--error-id`: fail
 - `src/eval-tests.el` `eval-tests--handler-bind`: fail
-- `src/eval-tests.el` `eval-tests--let-with-circular-defs`: timeout
 - `src/eval-tests.el` `eval-tests/backtrace-in-batch-mode`: fail
 - `src/eval-tests.el` `eval-tests/backtrace-in-batch-mode/inhibit`: fail
 - `src/eval-tests.el` `eval-tests/funcall-with-delayed-message`: fail
@@ -98,11 +97,9 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 - `src/fns-tests.el` `fns-tests-weak-key-removal`: skip
 - `src/fns-tests.el` `fns-tests-weak-or-removal`: skip
 - `src/fns-tests.el` `fns-tests-weak-value-removal`: skip
-- `src/fns-tests.el` `test-secure-hash`: fail
 - `src/font-tests.el` `font-parse-tests`: fail
 - `src/font-tests.el` `font-parse-xlfd-test`: fail
 - `src/image-tests.el` `image-tests-image-metadata/error-on-nongraphical-display`: fail
-- `src/indent-tests.el` `indent-tests-move-to-column-invis-between-tabs`: fail
 - `src/inotify-tests.el` `inotify-file-watch-simple`: skip
 - `src/inotify-tests.el` `inotify-file-watch-stop-delivery`: skip
 - `src/inotify-tests.el` `inotify-valid-p-simple`: skip
@@ -117,7 +114,6 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 - `src/print-tests.el` `print-read-roundtrip-cl-print`: fail
 - `src/print-tests.el` `print-tests-4`: fail
 - `src/print-tests.el` `print-unibyte-symbols`: fail
-- `src/print-tests.el` `terpri`: fail
 - `src/process-tests.el` `make-process/connection-type/in-pty`: fail
 - `src/process-tests.el` `make-process/connection-type/out-pty`: fail
 - `src/process-tests.el` `make-process/connection-type/out-pty-with-stderr-buffer`: fail
@@ -137,7 +133,6 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 - `src/profiler-tests.el` `profiler-tests-memory-profiler`: fail
 - `src/sqlite-tests.el` `sqlite-blob`: fail
 - `src/sqlite-tests.el` `sqlite-load-extension`: fail
-- `src/sqlite-tests.el` `sqlite-returning`: fail
 - `src/sqlite-tests.el` `sqlite-select`: fail
 - `src/thread-tests.el` `thread-buffer-disposition-nil`: skip
 - `src/thread-tests.el` `thread-buffer-disposition-silently`: skip
