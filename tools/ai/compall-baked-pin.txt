@@ -1,4 +1,5 @@
 emacs-buffer-builtins--indirect-kill
+hash-table-contains-p
 emacs-buffer-builtins--kill-one
 emacs-minibuffer-builtins--check-arity
 minibuffer--double-dollars

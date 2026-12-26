@@ -2668,6 +2668,9 @@ pinned-collision ns-collision-divergent	write-region	lisp/nelisp-stdlib-misc.el 
 pinned-collision ns-collision	files--undo-auto-amalgamate-definition	packages/emacs-lib-core/src/emacs-edit-builtins.el packages/emacs-lib-core/src/files-standalone-buffer.el
 pinned-collision ns-collision	files--undo-auto-change-definition	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/files-standalone-buffer.el
 pinned-collision ns-collision	files--undo-auto-timer-definition	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/files-standalone-buffer.el
+# The hash membership primitive is also present in the standalone prelude so
+# both runtime entry paths expose the same implementation.
+pinned-collision ns-collision	hash-table-contains-p	packages/emacs-lib-core/src/emacs-hash.el scripts/nelisp-stdlib-prelude.el
 pinned-collision ns-collision-divergent	run-hook-with-args	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	caf967fba806
 pinned-collision ns-collision-divergent	run-hook-with-args-until-failure	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	9419a96efbd6
 pinned-collision ns-collision-divergent	run-hook-with-args-until-success	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	71d5d599259f
