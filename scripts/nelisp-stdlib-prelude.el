@@ -5822,7 +5822,12 @@ The matcher accepts some incomplete expressions; searches must reject them."
   ;; This is the four-flag decision in GNU 31.1 search.c's
   ;; `replace-match': the case of the previous character determines whether
   ;; the current one is a word initial, including caseless constituents.
-  (let ((i 0) (n (length text)) (prevc ?\n)
+  ;; Without a cased character the answer is nil whatever the syntax table
+  ;; says, so caseless characters before the first cased one wait in
+  ;; PENDING: their syntax is read only when a cased character follows.
+  (let ((i 0) (n (length text)) (prevc ?\n) (pending nil) (cased nil)
+        (table (and (fboundp 'nelisp--casify-fast) (fboundp 'current-case-table)
+                    (current-case-table)))
         (some-multiletter-word nil) (some-lowercase nil)
         (some-nonuppercase-initial nil) (some-uppercase nil))
     ;; Every flag only ever turns on, and once SOME-LOWERCASE and
@@ -5832,30 +5837,36 @@ The matcher accepts some incomplete expressions; searches must reject them."
     ;; (gnu562: each `char-syntax' is the cost of this loop).
     (while (and (< i n) (not (and some-lowercase some-nonuppercase-initial)))
       (let* ((c (aref text i))
-             (up (upcase c)) (down (downcase c))
+             (up (or (and table (nelisp--casify-fast c 1 table)) (upcase c)))
+             (down (or (and table (nelisp--casify-fast c 0 table)) (downcase c)))
              (lower (and (/= up down) (= c down)))
-             (upper (and (not lower) (/= down c)))
-             (prevc-word
-              (when (if upper (not some-multiletter-word)
-                      (not some-nonuppercase-initial))
-                (let ((prevc-syntax (char-syntax prevc)))
-                  (or (eq prevc-syntax ?w)
-                      (and (boundp 'case-symbols-as-words)
-                           case-symbols-as-words (eq prevc-syntax ?_)))))))
-        (cond
-         (lower
-          (setq some-lowercase t)
-          (if prevc-word
-              (setq some-multiletter-word t)
-            (setq some-nonuppercase-initial t)))
-         ;; GNU's `uppercasep' is true when downcasing changes C.  That also
-         ;; includes Unicode titlecase characters such as U+01C5, which are
-         ;; distinct from both their uppercase and lowercase mappings.
-         (upper
-          (setq some-uppercase t)
-          (when prevc-word (setq some-multiletter-word t)))
-         ((not prevc-word)
-          (setq some-nonuppercase-initial t)))
+             (upper (and (not lower) (/= down c))))
+        (when (and (not cased) (or lower upper))
+          (setq cased t)
+          (while (and pending (not some-nonuppercase-initial))
+            (unless (nelisp--cc03-word-syntax-p (car pending))
+              (setq some-nonuppercase-initial t))
+            (setq pending (cdr pending))))
+        (if (not cased)
+            (setq pending (cons prevc pending))
+          (let ((prevc-word
+                 (when (if upper (not some-multiletter-word)
+                         (not some-nonuppercase-initial))
+                   (nelisp--cc03-word-syntax-p prevc))))
+            (cond
+             (lower
+              (setq some-lowercase t)
+              (if prevc-word
+                  (setq some-multiletter-word t)
+                (setq some-nonuppercase-initial t)))
+             ;; GNU's `uppercasep' is true when downcasing changes C.  That also
+             ;; includes Unicode titlecase characters such as U+01C5, which are
+             ;; distinct from both their uppercase and lowercase mappings.
+             (upper
+              (setq some-uppercase t)
+              (when prevc-word (setq some-multiletter-word t)))
+             ((not prevc-word)
+              (setq some-nonuppercase-initial t)))))
         (setq prevc c))
       (setq i (1+ i)))
     (cond
@@ -5863,9 +5874,24 @@ The matcher accepts some incomplete expressions; searches must reject them."
      ((and (not some-nonuppercase-initial) some-multiletter-word) 'capitalize)
      ((and (not some-nonuppercase-initial) some-uppercase) 'upper))))
 
-(defun nelisp--cc03-expand-replacement (newtext literal string case-action)
-  "Expand NEWTEXT, then apply CASE-ACTION across the complete result."
-  (let ((i 0) (start 0) (n (length newtext)) pieces part)
+(defun nelisp--cc03-word-syntax-p (c)
+  "Non-nil when C counts as a word constituent for `replace-match' case."
+  (let ((syntax (char-syntax c)))
+    (or (eq syntax ?w)
+        (and (boundp 'case-symbols-as-words)
+             case-symbols-as-words (eq syntax ?_)))))
+
+(defun nelisp--cc03-expand-replacement (newtext literal string case-action
+                                                &optional sub)
+  "Expand NEWTEXT, then apply CASE-ACTION across the complete result.
+`\\&' stands for the text of group SUB, the one being replaced."
+  (let* ((n (length newtext))
+         (escaped (and (not literal) (string-search "\\" newtext)))
+         ;; Without escapes or a case conversion NEWTEXT is the result, and
+         ;; the walk below would only copy it.
+         (plain (and (not case-action) (not escaped)))
+         (i (if plain n 0)) (start (if plain n 0))
+         pieces part)
     (while (< i n)
       (if (and (not literal) (eq (aref newtext i) ?\\))
           (progn
@@ -5875,7 +5901,7 @@ The matcher accepts some incomplete expressions; searches must reject them."
             (when (= i n) (error "Invalid use of ‘\\’ in replacement text"))
             (let ((c (aref newtext i)))
               (cond
-               ((eq c ?&) (setq part (nelisp--cc03-match-slice string 0)))
+               ((eq c ?&) (setq part (nelisp--cc03-match-slice string (or sub 0))))
                ((and (>= c ?1) (<= c ?9))
                 (setq part (nelisp--cc03-match-slice string (- c ?0))))
                ((eq c ?\\) (setq part "\\"))
@@ -5888,7 +5914,10 @@ The matcher accepts some incomplete expressions; searches must reject them."
         (setq i (1+ i))))
     (when (> n start)
       (setq pieces (cons (substring newtext start n) pieces)))
-    (let ((expanded (apply #'concat (nreverse pieces))))
+    (let ((expanded (if plain newtext (apply #'concat (nreverse pieces)))))
+      ;; In a buffer GNU builds an escaped replacement from bytes alone.
+      (when (and escaped (not string))
+        (setq expanded (substring-no-properties expanded)))
       ;; Apply conversion once to the fully expanded string.  Besides making
       ;; word boundaries span backreferences, this preserves GNU's full
       ;; titlecase mappings (ǆ -> ǅ, ﬃ -> Ffi).
@@ -21254,6 +21283,9 @@ With STRING, return an edited copy; otherwise edit the current buffer."
           (signal 'error (list "replace-match subexpression does not exist" subexp)))))
     (let ((b (match-beginning n)) (e (match-end n)))
       (unless (and b e) (error "No match data, or match data corrupted"))
+      ;; GNU names the bounds alone when they are past the string.
+      (when (and string (> e (length string)))
+        (signal 'args-out-of-range (list b e)))
       ;; The matched text decides the case conversion only.  A stale buffer
       ;; match still extracts it, which signals `args-out-of-range'.
       (let* ((matched (if string
@@ -21262,7 +21294,8 @@ With STRING, return an edited copy; otherwise edit the current buffer."
                                      (<= (point-min) b) (<= e (point-max)))
                           (nelisp--cc03-match-slice string n))))
              (action (unless fixedcase (nelisp--cc03-replacement-case matched)))
-             (replacement (nelisp--cc03-expand-replacement newtext literal string action)))
+             (replacement (nelisp--cc03-expand-replacement
+                           newtext literal string action n)))
         (if string
             (concat (substring string 0 b) replacement (substring string e))
           (nelisp--replace-match-region b e replacement)
