@@ -1943,16 +1943,18 @@ nil with nothing done when the short path does not apply."
 
 (defun emacs-buffer-builtins--copy-overlays (from to)
   "Give the buffer TO copies of the overlays of FROM (GNU copy_overlays)."
+  ;; An interval node is read with `aref': the prelude's `nelisp-itn-'
+  ;; accessors are macros, unknown where this file is byte-compiled.
   (when (nelisp-buffer-overlays from)
     (let ((it (nelisp-itree--iter-start (nelisp-buffer-overlays from)
                                         -1 most-positive-fixnum 1))
           node)
       (while (setq node (nelisp-itree--iter-next it))
         (nelisp-ov--add to (nelisp-ov--build
-                            (nelisp-itn-front-advance node)
-                            (nelisp-itn-rear-advance node)
-                            (copy-sequence (nelisp-ov--plist (nelisp-itn-ov node))))
-                        (nelisp-itn-begin node) (nelisp-itn-end node))))))
+                            (aref node 10)
+                            (aref node 11)
+                            (copy-sequence (nelisp-ov--plist (aref node 0))))
+                        (aref node 4) (aref node 5))))))
 
 (when (emacs-buffer-builtins--standalone-p)
   (defun buffer-base-buffer (&optional buffer)

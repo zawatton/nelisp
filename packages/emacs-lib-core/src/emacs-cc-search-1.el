@@ -100,13 +100,13 @@ Categories and exposed interval plists remain conservative positives."
                 (when (or (plist-get plist 'field) (plist-get plist 'category))
                   (setq found t stop t))))))
         (when (and (not found) tree
-                   (not (= 0 (logand (nelisp-itree-flags tree) 8))))
+                   (not (= 0 (logand (aref tree 3) 8))))
           ;; Tree flags are monotone. After a removal, inspect the surviving
           ;; plists once so ordinary face overlays can regain a negative.
           (let ((iterator (nelisp-itree--iter-start tree -1 most-positive-fixnum 3))
                 node)
             (while (and (not found) (setq node (nelisp-itree--iter-next iterator)))
-              (let ((plist (nelisp-ov--plist (nelisp-itn-ov node))))
+              (let ((plist (nelisp-ov--plist (aref node 0))))
                 (when (or (plist-get plist 'field) (plist-get plist 'category))
                   (setq found t))))))
         (setf (nelisp-buffer-tp-tail buffer) (if found 'fields 'plain))
