@@ -1,0 +1,6 @@
+(read 7)
+(read-after-change 2)
+(write-capture (1 2 2))
+(nested #[nil (x) ((x . 9))])
+(empty-env 3)
+(multivar 7)

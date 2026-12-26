@@ -25,6 +25,8 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | condition-case under lexical binding | Uninterned error variable in an ordinary lexical form | 1 | 1 | 0 | The isolated condition case matches; the generator failure needs nested CPS closure state. |
 | avl-tree | Insert, search, traversal, copy, delete, clear | 13 | 13 | 0 | `par-cxelisp1-avl-tree` matched. |
 | thunk | Delay/force caching, lazy bindings, let-star, invalid input | 10 | 10 | 0 | `par-cxelisp1-thunk` matched; the initial parallel-`let` setup was corrected using GNU output. |
+| inline | `define-inline`, argument evaluation, expansion, byte-compiled call | 4 | 4 | 0 | `par-cxelisp1-inline` matched interpreted and byte-compiled behavior. |
+| nadvice | Around, before, filter-args, member, remove | 10 | 10 | 0 | `par-cxelisp1-nadvice` matched. |
 | generator | Resume, send, close, iteration, and delegation | 10 | 7 | 1 | Fixed `iter-do` condition binding; 3 cleanup cases remain, and a focused `iter-yield-from` case fails on an unbound generated condition variable. |
 | generator / `iter-yield-from` | Nested delegation under lexical binding | 1 | 0 | 0 | Left: runtime signals `void-variable cps-lexical-error-…`; GNU yields `(7)`. Loading the existing `make-finalizer` definition does not change this failure. |
 
