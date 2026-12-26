@@ -18,7 +18,8 @@
            ;; Copy the fold's final Float Sexp.  Its existing external-call
            ;; classifier requires bits-to-f64 to wrap refs inside the helpers.
            (let* ((sc (alloc-bytes 32 8)))
-             (seq (wf_fsum args 0 sc) (wf_copy32 out sc)))
+             ;; Accumulate from -0.0, the identity of float addition.
+             (seq (wf_fsum args (shl 1 63) sc) (wf_copy32 out sc)))
          (wf_sum args 0 out))))
   "Exact source-owned builtin addition body, shared with the standalone reader.")
 (defconst nelisp-native-arithmetic-v2--direct-source
