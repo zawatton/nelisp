@@ -331,23 +331,25 @@ at 2e3361b13: `(make-process :name \"e\" :command (list \"echo\" \"hi\")
 
 (when (fboundp 'nl-ffi-call)
   (defun process-filter (process)
-  "Return PROCESS's filter function, or nil if none is set."
-  (process-get process :filter)))
+  "Return PROCESS's filter function."
+  (or (process-get process :filter) #'internal-default-process-filter)))
 
 (defun set-process-filter (process filter)
   "Set PROCESS's filter function to FILTER (a function of PROC and CHUNK)."
+  (setq filter (if (null filter) #'internal-default-process-filter filter))
   (process-put process :filter filter)
   filter)
 
 (when (fboundp 'nl-ffi-call)
   (defun process-sentinel (process)
-  "Return PROCESS's sentinel function, or nil if none is set."
-  (process-get process :sentinel)))
+  "Return PROCESS's sentinel function."
+  (or (process-get process :sentinel) #'internal-default-process-sentinel)))
 
 (defun set-process-sentinel (process sentinel)
   "Set PROCESS's sentinel function to SENTINEL (a function of PROC and
-the status-change STRING, Emacs's own three-shape contract -- see
-`nelisp-process-adapter--sentinel-message')."
+ the status-change STRING, Emacs's own three-shape contract -- see
+ `nelisp-process-adapter--sentinel-message')."
+  (setq sentinel (if (null sentinel) #'internal-default-process-sentinel sentinel))
   (process-put process :sentinel sentinel)
   sentinel)
 
