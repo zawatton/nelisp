@@ -62513,6 +62513,11 @@ never run past the buffer."
          ,@(nelisp-standalone--byte-write-forms name-buf "<prelude>")
          (nl_eval_source_all ,src ,cursor ,result ,pool ,out ,ctx ,builtin-sym 0
                               ,name-buf ,(length (encode-coding-string "<prelude>" 'utf-8 t)))
+         ;; The prelude defines the nil-returning JIT dispatch fallback, which
+         ;; `wf_bytecode_note_jit_install' counts as a runtime hook.  With the
+         ;; bit set every Bcall leaves the byte loop and records no backtrace
+         ;; frame.  Only an installation after boot counts.
+         (ptr-write-u64 ,ctx 112 (logand (ptr-read-u64 ,ctx 112) -5))
          (ptr-write-u64 268436216 0 1)
          ;; Doc 235: source boot is complete once the prelude has run; there is
          ;; no separate reinit step, so both records are taken here (write-once,
