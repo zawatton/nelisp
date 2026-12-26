@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,373 compared, 1,741 equal, 397 fixed, 632 left (505 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,377 compared, 1,744 equal, 397 fixed, 633 left (506 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -453,3 +453,10 @@ gamma delta
 - Setup rerun from `origin/lane/cloud-base-r188d`; GNU Emacs 31.1 was available. Valgrind reported that its `memcheck` tool is missing, so instruction profiling was not checked.
 - Next: add current-owner rows for the next repeatable mode-command cluster, then revisit checkdoc and other text differences with per-command fixtures.
 - anvil: `nested-defun-read`, `nested-defun-list`, `file-create`, `file-replace-string`, and `file-read` helped. A `nested-defun-list` query against one guessed GNU source file returned no definition; searching the GNU `lisp` directory found the correct source. No anvil patches.
+
+## Globalized mode nested-interactivity probe (2026-12-26)
+
+- Added focused rows for `show-paren-mode`, `auto-insert-mode`, `electric-indent-mode`, and `global-visual-line-mode`, all loading the current command-loop owner into the prebuilt runtime. The first three match GNU (13/13 each). `global-visual-line-mode` still differs: runtime reports eight nested `Visual-Line mode enabled in current buffer` messages while GNU reports only `Global Visual-Line mode enabled`. Minimal repro: the command-sweep default text fixture with interactive `global-visual-line-mode`.
+- Read GNU's `define-globalized-minor-mode` in `easy-mmode.el`: its enable helper uses ordinary `funcall` for the buffer-local mode. Two attempts to change the command marker owner did not fix the nested message behavior, so both experiments were reverted. This needs a stack-aware interactive marker or a generated global-mode wrapper; take another text/mode command group while keeping the failing row for later.
+- Counts: 2,377 compared, 1,744 equal, 397 fixed, 633 left (506 output differences, 127 process failures); 749 skipped.
+- anvil: `nested-defun-read`, `nested-defun-replace`, `file-create`, `file-replace-string`, and `nested-parens-check` helped. The direct mode marker experiment and disabling the marker shortcut each failed to resolve the repro; no anvil patches.
