@@ -31,6 +31,8 @@
            (seconds (caddr arguments))
            (deadline (and (numberp seconds) (+ (float-time) seconds)))
            (done nil) event delayed-switch-frame)
+      (when (and prompt (not (stringp prompt)))
+        (signal 'wrong-type-argument (list 'stringp prompt)))
       (when prompt (message "%s" prompt))
       (while (not done)
         (let ((remaining (and deadline (max 0 (- deadline (float-time))))))

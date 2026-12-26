@@ -127,6 +127,8 @@ There GNU only sleeps for SECONDS and returns t; NODISP is ignored."
 (when (emacs-command-loop-builtins--install-function-p 'read-char)
   (defun read-char (&optional prompt inherit-input-method seconds)
     "Read a character, returning nil when SECONDS expires."
+    (when (and prompt (not (stringp prompt)))
+      (signal 'wrong-type-argument (list 'stringp prompt)))
     (emacs-command-loop-builtins--read-input
      #'emacs-command-loop-read-char prompt inherit-input-method seconds)))
 
