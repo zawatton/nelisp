@@ -2214,6 +2214,10 @@ overrides them for workflow tests."
 (defconst nelisp-bootstrap--characters-prologue
   '((require 'charprop)
     (nelisp--category-install)
+    ;; The install above replaces the native entry of `char-category-set'
+    ;; (emacs-cc-z-textentry-1.el); put it back over the new definition.
+    (when (fboundp 'emacs-cc-z-textentry-1--install)
+      (emacs-cc-z-textentry-1--install))
     ;; The bare runtime can already have category data from its generated
     ;; snapshot.  loadup starts with init_category_once's empty standard table.
     (setq nelisp--category-standard-table (nelisp--category-empty-table)))
