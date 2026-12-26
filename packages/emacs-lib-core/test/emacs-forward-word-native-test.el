@@ -73,7 +73,9 @@
              (got (nfwn--counted (lambda () (funcall run 'forward-word)))))
         (ert-info ((car c))
           (should (equal want (car got)))
-          (should (> (cdr got) 0)))))))
+          ;; A set flag no longer declines in a buffer without properties.
+          (unless (equal (car c) "props-seen")
+            (should (> (cdr got) 0))))))))
 
 (ert-deftest nfwn-narrowing-and-limit-values ()
   (skip-unless (nfwn--standalone-p))
