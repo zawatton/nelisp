@@ -925,9 +925,16 @@ handles (nil selects every call).  FUNCTION is called as
     (emacs-process-events--terminal name args)))
 
 (defun emacs-process-events--contact-around (_orig &rest args)
-  "Run the handlers registered for `process-contact', then the prelude base."
-  (emacs-process-events--run-from
-   'process-contact (get 'process-contact 'emacs-process-events--handlers) args))
+  "Run handlers for `process-contact', then the prelude base.
+Real child processes always report t, as GNU Emacs does."
+  (let ((process (car args)))
+    (if (and (fboundp 'processp) (processp process)
+             (fboundp 'process-id) (integerp (process-id process)))
+        t
+      (emacs-process-events--run-from
+       'process-contact (get 'process-contact
+                             'emacs-process-events--handlers)
+       args))))
 
 (defun emacs-process-events--not-core-pipe-p (object)
   "Return non-nil unless OBJECT is a core buffer pipe."
