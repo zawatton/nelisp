@@ -1,7 +1,7 @@
 ;;; -*- lexical-binding: t; -*-
 (defun cxman3-filter-capture (fn)
   (condition-case err (funcall fn)
-    (error (list 'error (car err) (cdr err)))))
+    (error (list 'error (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
 (prin1 (list
  (with-temp-buffer (insert "abcd") (filter-buffer-substring 4 1))
  (with-temp-buffer (insert "abcd")

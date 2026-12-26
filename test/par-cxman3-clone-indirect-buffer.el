@@ -1,7 +1,7 @@
 ;;; -*- lexical-binding: t; -*-
 (defun cxman3-clone-capture (fn)
   (condition-case err (funcall fn)
-    (error (list 'error (car err) (cdr err)))))
+    (error (list 'error (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
 (with-temp-buffer
   (rename-buffer "*cxman3-clone-base*")
   (insert "abc")

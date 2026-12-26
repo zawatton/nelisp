@@ -1,7 +1,7 @@
 ;;; -*- lexical-binding: t; -*-
 (defun cxman3-yank-capture (fn)
   (condition-case err (funcall fn)
-    (error (list 'error (car err) (cdr err)))))
+    (error (list 'error (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
 (prin1 (let* ((kill-ring '("alpha" "beta"))
               (kill-ring-yank-pointer kill-ring))
          (with-temp-buffer (list (yank) (buffer-string) (point) (mark t)))))

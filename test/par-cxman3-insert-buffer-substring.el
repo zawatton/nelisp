@@ -1,7 +1,7 @@
 ;; -*- lexical-binding: t; -*-
 (defun cxman3-insert-buffer-capture (thunk)
   (condition-case err (funcall thunk)
-    (error (list 'error (car err) (cdr err)))))
+    (error (list 'error (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
 (let ((source (get-buffer-create "*cxman3-source*")))
   (with-current-buffer source
     (erase-buffer)
