@@ -1593,6 +1593,11 @@ ns-gate:
 	$(EMACS) --batch -Q -L packages/nl-prelude/src -L packages/nl-condition/src \
 	  -L packages/nl-ns/src -l scripts/nl-ns-gate.el
 
+# Raw system call numbers and /proc names that a non-Linux target reaches.
+.PHONY: raw-syscall-gate
+raw-syscall-gate:
+	python3 tools/raw-syscall-gate.py
+
 parens-check:
 	$(EMACS) --batch -Q -L packages/nl-parens/src -l tools/nl-parens-check.el
 

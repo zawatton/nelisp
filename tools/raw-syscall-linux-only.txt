@@ -1,0 +1,43 @@
+# Raw system call numbers and /proc names that macOS does not get translated.
+# tools/raw-syscall-gate.py fails on any other; each row says why this one is
+# safe there.  Rows: FILE | NUMBER-OR-PATH... | REASON
+# "dynamic" is a number that the gate cannot read from the source.
+
+# Arms of the native build for another target.  The macOS build turns every
+# constant number of its own units into a layer call, or stops with an error.
+scripts/nelisp-standalone-build.el | 25 34 56 64 78 101 129 157 169 215 220 222 233 291 | arms of linux-aarch64 or linux-x86_64 only
+scripts/nelisp-standalone-build.el | dynamic | interpreted calls and per-target number variables; unknown numbers answer -ENOSYS on macOS
+scripts/nelisp-boot-image.el | 56 | the linux-aarch64 arm of the image opener
+lisp/nelisp-cc-jit-syscall-call.el | dynamic | the number is the caller's; the macOS build sends it to nl_os_linux_syscall
+lisp/nelisp-runtime-prims-decl.el | dynamic | a declaration, not a call
+
+# Callers that pass numbers of the Linux x86-64 vocabulary held in variables.
+packages/emacs-lib-core/src/files-standalone-buffer.el | dynamic | link, symlink and utimensat numbers, which the layer has
+packages/emacs-lib-core/src/emacs-process-posix-signals.el | dynamic | the number is always 62, kill
+packages/emacs-lib-core/src/emacs-subr-extras.el | dynamic | process id calls, all in the layer
+packages/emacs-lib-core/src/emacs-cc-census-files-w401.el | dynamic | 1 and 3 on macOS; 64 and 57 are the linux-aarch64 arm
+packages/emacs-lib-core/src/emacs-cc-census-files-w401.el | 56 | openat in the linux-aarch64 arm
+packages/emacs-lib-core/src/emacs-network-syscall-shim.el | dynamic | Linux numbers from nelisp--syscall-nr-resolve; unknown ones answer -ENOSYS
+packages/nelisp-sys/src/nelisp-sys.el | dynamic | numbers of the portable table, which uses the Linux ones on macOS
+scripts/nelisp-stdlib-prelude.el | dynamic | umask and chmod numbers, both in the layer
+scripts/nelisp-prelude-kernel.el | dynamic | rt_sigaction, in the layer
+lisp/nelisp-stdlib-filesystem-access.el | dynamic | a number chosen from the OS code; every choice is in the layer
+lisp/nelisp-native-raw-file.el | dynamic | a number chosen from the OS code; every choice is in the layer
+
+# Features that exist only on Linux.
+packages/emacs-lib-core/src/emacs-process.el | 434 | pidfd_open, behind a gnu/linux x86_64 test
+packages/emacs-lib-core/src/files-standalone-buffer.el | 133 | mknod, behind a gnu/linux x86_64 test
+packages/nl-ffi/src/nl-ffi-loader.el | 158 | arch_prctl of the Linux x86-64 ELF loader
+lisp/nelisp-pagemap-scan.el | dynamic /proc/self/pagemap\0 | Linux x86-64 page map scan
+lisp/nelisp-write-tracker.el | dynamic /proc/self/maps /proc/self/task | Linux x86-64 write tracker
+packages/emacs-lib-core/src/standalone-soak.el | /proc/self/status | a soak test, skipped where the file is unreadable
+
+# /proc is absent on macOS: the caller then answers without it.
+packages/emacs-lib-core/src/comp-run.el | /proc/self/cmdline | native compilation workers, x86-64 Linux only
+packages/emacs-lib-core/src/emacs-callproc.el | /proc/self/environ | falls back to process-environment
+packages/emacs-lib-core/src/emacs-cc-alloc-1.el | /proc/meminfo | memory-info answers nil
+packages/emacs-lib-core/src/emacs-cc-census-process-w301.el | /proc/ | process-attributes answers nil
+packages/emacs-lib-core/src/emacs-cc-fns-2.el | /proc/loadavg | load-average signals that it is not available
+scripts/nelisp-stdlib-prelude.el | /proc/cpuinfo /proc/self/status | num-processors answers 1
+scripts/nelisp-stdlib-prelude.el | /proc/self/environ | the environment comes from the start of the process instead
+scripts/nelisp-stdlib-prelude.el | /proc/self/stat | used only off darwin; emacs-pid asks getpid there

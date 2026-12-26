@@ -5300,9 +5300,10 @@ temporary filesystem AF_UNIX path.  Returns 0 or signals `nelisp-os-error'."
 
 ;; ----- common signal numbers (= same as Doc 55 SIG* but extended) -----
 
-(defconst nelisp-os-SIGUSR1 10)
-(defconst nelisp-os-SIGUSR2 12)
-(defconst nelisp-os-SIGCHLD 17)
+;; Signal numbers are the system's own on macOS; these three differ.
+(defconst nelisp-os-SIGUSR1 (if (eq system-type 'darwin) 30 10))
+(defconst nelisp-os-SIGUSR2 (if (eq system-type 'darwin) 31 12))
+(defconst nelisp-os-SIGCHLD (if (eq system-type 'darwin) 20 17))
 (defconst nelisp-os-SIGALRM 14)
 
 ;; ---------------------------------------------------------------------------

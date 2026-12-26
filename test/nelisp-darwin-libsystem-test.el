@@ -144,6 +144,10 @@
      (:show (263 -100 c 0)) (:show (263 -100 d 0)) (:show (263 -100 c #x200))
      (:show (82 a c)) (:show (316 -100 c -100 b 1)) (:show (316 -100 c -100 b 2))
      (:show (6 c s)) (:show (logand (:u32 s 24) #o170000))
+     (:string b "/proc/self/cwd") (:show (89 b m 200)) (:show (:call t_sum m 5))
+     (:show (33 fd 57 0)) (:string b "/proc/self/fd/57")
+     (:show (89 b m 200)) (:show (:call t_sum m 8)) (:show (3 57))
+     (:show (89 b m 200))
      (:show (75 fd)) (:show (74 fd)) (:show (3 fd)) (:show (3 fd)))
     (directories
      (:string a ".") (:string b "x1") (:string c "a longer name") (:string d "sub")

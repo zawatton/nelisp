@@ -199,6 +199,15 @@ c_fcntl (int fd, int cmd, long arg)
       }
     case 4: return ret (fcntl (fd, F_SETFL, open_flags ((int) arg)));
     case 67: return ret (fcntl (fd, F_DUPFD_CLOEXEC, (int) arg));
+    case 50:			/* F_GETPATH */
+      {
+	char link[64];
+	snprintf (link, sizeof link, "/proc/self/fd/%d", fd);
+	ssize_t n = readlink (link, (char *) arg, 1023);
+	if (n < 0) return ret (-1);
+	((char *) arg)[n] = 0;
+	return ret (0);
+      }
     case 7: case 8: case 9:
       {
 	struct d_flock *d = (void *) arg;

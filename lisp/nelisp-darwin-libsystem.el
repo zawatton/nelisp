@@ -385,22 +385,49 @@ Each caller handles ENOSYS, the answer that it gets.")
       (nl_dl_ret (extern-call symlinkat target (nl_dl_at fd) path)))
     (defun nl_sys_readlinkat (fd path buffer size)
       (nl_dl_ret64 (extern-call readlinkat (nl_dl_at fd) path buffer size)))
-    ;; The one name below /proc that the runtime needs: its own file.
+    ;; The names below /proc that the runtime reads: its own file, the
+    ;; current directory and the file of a descriptor.
     (defun nl_dl_self_p (path)
       (:string= path "/proc/self/exe"))
+    ;; The LENGTH of the string at TEXT, at most SIZE bytes of it in BUFFER.
+    (defun nl_dl_answer_link (text buffer size)
+      (let ((length (nl_dl_strlen text)))
+        (seq (nl_dl_copy buffer text (if (< length size) length size))
+             (if (< length size) length size))))
+    (defun nl_dl_cwd_link (buffer size)
+      (let ((real (frame-alloc 1024)))
+        (if (= (extern-call getcwd real 1024) 0) (nl_dl_errno)
+          (nl_dl_answer_link real buffer size))))
+    ;; DIGITS is the rest of "/proc/self/fd/N".  50 is F_GETPATH of
+    ;; <sys/fcntl.h>; it writes at most 1024 bytes.
+    (defun nl_dl_fd_link (digits buffer size)
+      (let ((real (frame-alloc 1024)) (fd 0) (i 0))
+        (seq
+         (while (and (>= (ptr-read-u8 digits i) 48)
+                     (<= (ptr-read-u8 digits i) 57))
+           (seq (setq fd (+ (* fd 10) (- (ptr-read-u8 digits i) 48)))
+                (setq i (+ i 1))))
+         (if (or (= i 0) (/= (ptr-read-u8 digits i) 0)) -2
+           (if (< (nl_dl_i32 (extern-call fcntl fd 50 (:varargs (:i64 real)))) 0)
+               ;; A closed descriptor has no name below /proc.
+               (let ((error (nl_dl_errno))) (if (= error -9) -2 error))
+             (nl_dl_answer_link real buffer size))))))
     (defun nl_sys_readlink (path buffer size)
+      (if (= (:string= path "/proc/self/cwd") 1) (nl_dl_cwd_link buffer size)
+        (if (= (:prefix path "/proc/self/fd/") 1)
+            (nl_dl_fd_link (+ path 14) buffer size)
+          (nl_dl_readlink_exe path buffer size))))
+    (defun nl_dl_readlink_exe (path buffer size)
       (if (= (nl_dl_self_p path) 0)
           (nl_dl_ret64 (extern-call readlink path buffer size))
         (let* ((name (frame-alloc 2048)) (real (frame-alloc 1024))
-               (room (frame-alloc 16)) (length 0))
+               (room (frame-alloc 16)))
           (seq
            (ptr-write-u32 room 0 2048)
            (if (/= (nl_dl_i32 (extern-call __NSGetExecutablePath name room)) 0)
                -36
              (if (= (extern-call realpath name real) 0) (nl_dl_errno)
-               (seq (setq length (nl_dl_strlen real))
-                    (nl_dl_copy buffer real
-                                (if (< length size) length size)))))))))
+               (nl_dl_answer_link real buffer size)))))))
     (defun nl_dl_utime_nsec (value)
       (if (= value (:l UTIME_NOW)) (:d UTIME_NOW)
         (if (= value (:l UTIME_OMIT)) (:d UTIME_OMIT) value)))
