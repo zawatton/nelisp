@@ -5,7 +5,7 @@ per file, GNU `ert.el` on both sides.  Columns are tests, passed, failed,
 skipped, expected failures, and crash or timeout.  "ok" is the number of
 tests that pass on GNU batch here and also pass on the runtime.
 
-**Tests passing on GNU: 1435.  Of these, passing on the runtime: 1382.**
+**Tests passing on GNU: 1435.  Of these, passing on the runtime: 1385.**
 
 Before this work: 1178 of the same tests passed (the prebuilt runtime of
 lane/cloud-base-r188b).
@@ -17,7 +17,7 @@ lane/cloud-base-r188b).
 | lisp/emacs-lisp/benchmark-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 | 0 | 0 | 0 | - | 1/1 |
 | lisp/emacs-lisp/bindat-tests.el | 29 | 29 | 0 | 0 | 0 | - | 29 | 29 | 0 | 0 | 0 | - | 29/29 |
 | lisp/emacs-lisp/byte-run-tests.el | 2 | 2 | 0 | 0 | 0 | - | 2 | 2 | 0 | 0 | 0 | - | 2/2 |
-| lisp/emacs-lisp/bytecomp-tests.el | 106 | 104 | 1 | 1 | 0 | - | 106 | 99 | 6 | 1 | 0 | - | 99/104 |
+| lisp/emacs-lisp/bytecomp-tests.el | 106 | 104 | 1 | 1 | 0 | - | 106 | 101 | 4 | 1 | 0 | - | 101/104 |
 | lisp/emacs-lisp/cconv-tests.el | 18 | 18 | 0 | 0 | 0 | - | 18 | 14 | 4 | 0 | 0 | - | 14/18 |
 | lisp/emacs-lisp/check-declare-tests.el | 6 | 6 | 0 | 0 | 0 | - | 6 | 5 | 1 | 0 | 0 | - | 5/6 |
 | lisp/emacs-lisp/checkdoc-tests.el | 24 | 24 | 0 | 0 | 0 | - | 24 | 24 | 0 | 0 | 0 | - | 24/24 |
@@ -37,7 +37,7 @@ lane/cloud-base-r188b).
 | lisp/emacs-lisp/edebug-tests.el | 49 | 47 | 1 | 0 | 1 | - | 49 | 44 | 4 | 0 | 1 | - | 44/47 |
 | lisp/emacs-lisp/eieio-tests/eieio-tests.el | 41 | 40 | 0 | 1 | 0 | - | 41 | 40 | 0 | 1 | 0 | - | 40/40 |
 | lisp/emacs-lisp/ert-font-lock-tests.el | 40 | 35 | 0 | 1 | 4 | - | 40 | 35 | 0 | 1 | 4 | - | 35/35 |
-| lisp/emacs-lisp/ert-tests.el | 72 | 72 | 0 | 0 | 0 | - | 72 | 70 | 2 | 0 | 0 | - | 70/72 |
+| lisp/emacs-lisp/ert-tests.el | 72 | 72 | 0 | 0 | 0 | - | 72 | 71 | 1 | 0 | 0 | - | 71/72 |
 | lisp/emacs-lisp/ert-x-tests.el | 19 | 19 | 0 | 0 | 0 | - | 19 | 17 | 2 | 0 | 0 | - | 17/19 |
 | lisp/emacs-lisp/find-func-tests.el | 6 | 5 | 1 | 0 | 0 | - | 6 | 3 | 3 | 0 | 0 | - | 3/5 |
 | lisp/emacs-lisp/float-sup-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 | 0 | 0 | 0 | - | 1/1 |
@@ -83,25 +83,23 @@ lane/cloud-base-r188b).
 ## Remaining failures
 
 Every test which passes on GNU and not here.  Causes marked "not traced further" were observed, not root-caused.
-53 tests remain.
+50 tests remain.
 
 
-- **backtrace-tests.el** (9): A body with its own `while` runs on the compiled word VM, which pushes no special-form frames, so the `setq` frame the test expects is missing (known-defects `special-form-frames-missing-in-compiled-loop-bodies`; native). Tests: `backtrace-tests--backward-frame`, `backtrace-tests--expand-ellipses`, `backtrace-tests--expand-ellipsis`, `backtrace-tests--forward-frame`, `backtrace-tests--print-circle`, `backtrace-tests--print-gensym`, `backtrace-tests--single-and-multi-line`, `backtrace-tests--to-string`, `backtrace-tests--variables`.
+- **backtrace-tests.el** (9): Loop bodies run on the compiled word VM, which pushes no special-form frames; all 9 pass with `NELISP_FX_DISABLE=1` (docs/design/backtrace-frames-compiled-tier.md). Tests: `backtrace-tests--backward-frame`, `backtrace-tests--expand-ellipses`, `backtrace-tests--expand-ellipsis`, `backtrace-tests--forward-frame`, `backtrace-tests--print-circle`, `backtrace-tests--print-gensym`, `backtrace-tests--single-and-multi-line`, `backtrace-tests--to-string`, `backtrace-tests--variables`.
 - **bytecomp-tests.el** (1): The backtrace frame of a failing byte op names `funcall` of the compiled function instead of the op; compiled frames are native. Tests: `bytecomp--byte-op-error-backtrace`.
 - **bytecomp-tests.el** (1): `byte-compile-file` signals no error: the reader does not fill `lread--unescaped-character-literals` (native reader). Tests: `bytecomp-tests--unescaped-char-literals`.
-- **bytecomp-tests.el** (2): Negative zero: native float addition starts from 0, so `(+ -0.0)` and `(+ -0.0 0)` style forms give `0.0` where GNU keeps `-0.0`, and interpreted and compiled results then differ (native arithmetic). Tests: `bytecomp-tests-dynbind`, `bytecomp-tests-lexbind`.
-- **bytecomp-tests.el** (1): `function-put` inside the compiled file is not seen by the later `macroexpand` at compile time: the value is `(nil)` for `(1 . 2)`; not traced further. Tests: `bytecomp-tests-function-put`.
+- **bytecomp-tests.el** (1): `byte-compile-file` records top-level `function-put` in `overriding-plist-environment`, which native `get` does not consult (known-defects). Tests: `bytecomp-tests-function-put`.
 - **cconv-tests.el** (1): The interpreted closure keeps the whole lexical environment instead of the free variables only (no `cconv-make-interpreted-closure` in the native capture). Tests: `cconv-safe-for-space`.
 - **cconv-tests.el** (2): `(:documentation EXPR)` of `cl-defgeneric` is not evaluated into the docstring that `describe-function` prints. Tests: `cconv-tests-cl-defgeneric-:documentation`, `cconv-tests-cl-defgeneric-literal-:documentation`.
 - **cconv-tests.el** (1): `(interactive (list d))` cannot see the closure variable `d`: the interactive form is not closed over (native closure capture). Tests: `cconv-tests-interactive-closure-bug51695`.
 - **check-declare-tests.el** (1): `display-warning` is a stand-in which ignores `warning-prefix-function`, so file and line are not written (GNU warnings.el is not what runs). Tests: `check-declare-tests-warn`.
-- **cl-generic-tests.el** (1): The byte compiler does not report the advertised-calling-convention error for a `cl-defmethod`; not traced further. Tests: `cl-generic-tests--advertised-calling-convention-bug58563`.
-- **cl-macs-tests.el** (1): `macroexpand` of `cl-labels` returns another shape than GNU; the macro-expander entry is native and not traced further. Tests: `cl-macs--labels`.
+- **cl-generic-tests.el** (1): No "Stray `declare` form" error: no-op `declare` stand-ins (emacs-eval.el, emacs-network-syscall-shim.el) shadow the macro of GNU subr.el, which warns (known-defects). Tests: `cl-generic-tests--advertised-calling-convention-bug58563`.
+- **cl-macs-tests.el** (1): The `cl-labels` in force is the one of lisp/nelisp-cl-macros.el, not GNU cl-macs.el; it expands to `let` + `setq` where GNU makes `let*`. Tests: `cl-macs--labels`.
 - **derived-tests.el** (1): `:after-hook` runs before the delayed mode hooks: the `define-derived-mode` in force is the emacs-lib stand-in, not GNU derived.el. Tests: `derived-tests-after-hook-lexical`.
 - **edebug-tests.el** (1): Edebug backtrace position differs (1403 for 1342): special-form frames of compiled loop bodies (see backtrace). Tests: `edebug-tests-backtrace-goto-source`.
 - **edebug-tests.el** (1): The message capture holds nothing: the echo of `edebug-eval-expression` does not pass through `message`. Tests: `edebug-tests-evaluate-expressions`.
 - **edebug-tests.el** (1): A `gv-define-expander` form instrumented by Edebug returns the value, not the form text; not traced further. Tests: `edebug-tests-gv-expander`.
-- **ert-tests.el** (1): `ert--explain-equal` signals `wrong-type-argument stringp` for an uninterned or symbol comparison; not traced further. Tests: `ert-test-explain-equal`.
 - **ert-tests.el** (1): The innermost recorded frame is `handler-bind-1`, not `signal`: a signal raised by a primitive pushes no frame (native). Tests: `ert-test-record-backtrace`.
 - **ert-x-tests.el** (1): The ERT results buffer differs from GNU in the failure details (backtrace text). Tests: `ert-test-run-tests-interactively-2`.
 - **ert-x-tests.el** (1): The minibuffer does not consult `minor-mode-map-alist`, so the bound `b` inserts itself. Tests: `ert-x-tests-simulate-keys`.
@@ -109,7 +107,7 @@ Every test which passes on GNU and not here.  Causes marked "not traced further"
 - **find-func-tests.el** (1): Minibuffer TAB completion of `o/or` does not complete the directory part. Tests: `find-func-tests--library-completion`.
 - **gv-tests.el** (3): The `(setf NAME)` function of a `gv-define-expander` inside a byte-compiled file is void in the subprocess: compile-time `gv` setters are not kept by the compiler. Tests: `gv-define-expander-in-file`, `gv-define-expander-in-file-twice`, `gv-dont-define-expander-other-file`.
 - **lisp-tests.el** (1): `forward-sexp` does not pair `"` given `$` (math delimiter) syntax (native `scan-lists`). Tests: `lisp-delete-pair-quotes-text-mode-syntax-table`.
-- **macroexp-tests.el** (1): `eval-and-compile` under a dynamically bound `lexical-binding` returns nil at compile time for the second value; not traced further. Tests: `macroexp--dynbound-eval-and-compile`.
+- **macroexp-tests.el** (1): `eval` does not bind `macroexp--dynvars` to the local `(defvar X)` declarations while it expands a macro (GNU eval_sub does), so `eval-and-compile` loses them (known-defects). Tests: `macroexp--dynbound-eval-and-compile`.
 - **macroexp-tests.el** (1): The test starts `emacs` with options the runtime binary does not accept (exit status 2). Tests: `macroexp--tests-dynamic-variable-p`.
 - **map-ynp-tests.el** (2): `map-y-or-n-p` with scripted keys quits: its `read-event` path does not take the unread events (input loop). Tests: `test-map-ynp-keys`, `test-map-ynp-kmacro`.
 - **oclosure-tests.el** (3): Slot variables are not first in the closure environment (known-defects `interpreted-closure-env-order-oclosure-slots`; native). Tests: `oclosure-test`, `oclosure-test-mutate`, `oclosure-test-slot-value`.
