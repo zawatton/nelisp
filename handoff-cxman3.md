@@ -109,5 +109,5 @@
 
 - Decide and implement a portable comparison contract for default entries in `buffer-local-variables`, then continue per-name cases and manual examples across the remaining definitions.
 
-- Latest item: `with-restriction` and `without-restriction` match for normal, narrowed, inverted-bound and wrong-arity cases in `par-cxman3-restriction-macros`.
-- Next: continue buffer and position coverage, especially `count-screen-lines` and marker creation/copy behavior; per-name three-call coverage remains incomplete.
+- Latest item: dead-marker position retention covers `set-marker`, `copy-marker`, and `move-marker`; all five marker regression rows pass.
+- Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.

@@ -40,4 +40,21 @@ before it was killed."
     (signal 'wrong-type-argument (list 'markerp marker)))
   (or (marker-position marker)
       (gethash marker emacs-cc-marker-1--last-positions 0)))
+
+(defvar emacs-cc-marker-1--raw-copy-marker (symbol-function 'copy-marker))
+(defvar emacs-cc-marker-1--raw-move-marker (symbol-function 'move-marker))
+
+(defun copy-marker (&rest arguments)
+  (let ((marker (apply emacs-cc-marker-1--raw-copy-marker arguments)))
+    (puthash marker (or (marker-position marker) 0)
+             emacs-cc-marker-1--last-positions)
+    marker))
+
+(defun move-marker (&rest arguments)
+  (let* ((marker (car arguments))
+         (result (apply emacs-cc-marker-1--raw-move-marker arguments)))
+    (when (markerp marker)
+      (puthash marker (or (marker-position marker) 0)
+               emacs-cc-marker-1--last-positions))
+    result))
 (provide 'emacs-cc-marker-1)
