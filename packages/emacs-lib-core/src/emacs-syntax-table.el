@@ -971,9 +971,17 @@ nesting, escapes and continuation states use the raw syntax flag bits."
 
 (defun emacs-syntax-table--entry-at (pos)
   "Return the raw syntax code at POS in the current buffer."
-  (let ((entry (emacs-char-table-ref (emacs-syntax-table-current)
-                                     (char-after pos))))
-    (if (consp entry) (car entry) 2)))
+  (let* ((char (char-after pos))
+         (entry (emacs-char-table-ref (emacs-syntax-table-current) char))
+         (raw (if (consp entry) (car entry) 2))
+         (class (and char (char-syntax char)))
+         (code (logand raw 255)))
+    ;; The standalone table stores comment-start as code 1, while this
+    ;; parser consumes GNU's `Scomment' code 11.  Keep the high syntax flags.
+    (cond ((or (= code 1) (eq class ?<)) (logior 11 (logand raw (lognot 255))))
+          ((eq class ?>) (logior 12 (logand raw (lognot 255))))
+          ((consp entry) raw)
+          (t 2))))
 
 (defun emacs-syntax-table--comment-start (pos limit)
   "Return (WIDTH STYLE NESTED) for a comment beginning at POS, or nil."
@@ -1247,9 +1255,7 @@ comments.  Whitespace is skipped only while looking for the next comment."
     (signal 'wrong-type-argument (list 'fixnump count)))
   (let* ((remaining (abs count)) (pos (point)) (lo (point-min))
          (hi (point-max)) (done nil)
-         (buffer (and (> count 0) (fboundp 'nelisp--forward-comment-1)
-                      (fboundp 'nelisp-buffer-p)
-                      (nelisp-buffer-p (current-buffer)) (current-buffer)))
+         (buffer nil)
          (table (emacs-syntax-table-current))
          (nelisp--syntax-propertize-limit
           (and (< count 0) (fboundp 'nelisp--syntax-pending-propertize)
