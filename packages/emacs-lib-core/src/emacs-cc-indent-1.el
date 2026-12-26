@@ -319,8 +319,14 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
       (setq moved (emacs-cc-indent-1--gui-vertical-motion lines window)
             display-motion-p t
             start (point)))
-     ;; GNU's vmotion counts screen lines in batch too.
-     ((and noninteractive (emacs-window-p window)
+     ;; GNU's vmotion counts screen lines in batch too, and on a terminal
+     ;; where the target lies outside the painted rows.
+     ((and (or noninteractive
+               (and (/= n 0)
+                    (fboundp 'emacs-window-builtins--gui-rows-p)
+                    (eq (window-buffer window) (current-buffer))
+                    (not (emacs-window-builtins--gui-rows-p window))))
+           (emacs-window-p window)
            (not (and (boundp 'selective-display) (integerp selective-display))))
       (let ((motion (emacs-window-builtins--batch-motion-scan
                      (point) n (emacs-window-builtins--batch-scroll-width window))))
