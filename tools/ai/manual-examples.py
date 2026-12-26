@@ -19,8 +19,14 @@ def inventory(root):
                 out["forms"].append({"chapter": chapter, "line": text.count("\n", 0, match.start()) + 1,
                                      "kind": match.group(1), "text": body.strip()})
         for match in DEF.finditer(text):
+            kind, name, args = match.group(1), match.group(2), (match.group(3) or "").strip()
+            if kind == "deffn":
+                category = name
+                fields = args.split(None, 1)
+                name = fields[0] if fields else ""
+                args = fields[1] if len(fields) > 1 else ""
             out["definitions"].append({"chapter": chapter, "line": text.count("\n", 0, match.start()) + 1,
-                                       "kind": match.group(1), "name": match.group(2), "args": (match.group(3) or "").strip()})
+                                       "kind": kind, "name": name, "args": args})
     return out
 
 if __name__ == "__main__":
