@@ -179,3 +179,6 @@ Closure lexical-sentinel cause fixed in `bf_closure_env_view_w` and `bf_closure_
 
 
 Additional `cl-seq` edge row: `par-cxelisp1-cl-seq` compares `cl-subseq`, `cl-remove`, and `cl-position` on 11 sequence shapes each (33 guarded outputs); all match. Counts now: 838 `par-*.el` files, 824 runnable rows, 156,929 expected/actual outputs, 156,923 equal, 6 left.
+
+
+Second `seq` edge row: `par-cxelisp1-seq-more` covers `seq-map`, `seq-take`, `seq-drop`, and `seq-empty-p` over 11 inputs each (44 guarded outputs), all equal. Counts now: 839 `par-*.el` files, 825 runnable rows, 156,973 expected/actual outputs, 156,967 equal, 6 left.
