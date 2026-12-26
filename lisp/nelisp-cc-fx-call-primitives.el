@@ -3726,23 +3726,31 @@
     ;; fences, mixed quotes or styles, a starter inside a string, the edge of a
     ;; partial window).  P word 160 holds the start found, 168 the open quote
     ;; character plus 1.
+    ;; Slot 168 is 0, the open quote's character plus one, or 4294967295
+    ;; once two kinds of quote have crossed, which matters only if a comment
+    ;; starter turns up later.
     (defun nl_sc_back_quote (p q)
       (let* ((c (+ (nl_sp_ch p (- q 1)) 1)) (open (ptr-read-u64 p 168)))
-        (if (= open 0) (seq (ptr-write-u64 p 168 c) 1)
-          (if (= open c) (seq (ptr-write-u64 p 168 0) 1) 0))))
+        (ptr-write-u64 p 168 (if (= open 0) c (if (= open c) 0 4294967295)))))
+    ;; Non-nil when the character at Q and its right neighbour are the two
+    ;; characters of a comment starter or ender.
+    (defun nl_sc_back_pair (p q raw)
+      (let* ((right (nl_sc_raw p (+ q 1))))
+        (if (if (/= (logand raw 65536) 0) (/= (logand right 131072) 0) 0) 1
+          (if (/= (logand raw 262144) 0) (/= (logand right 524288) 0) 0))))
     ;; The next position to look at before Q, 0 to stop, -1 to give up.
     (defun nl_sc_back_step (p q style)
       (let* ((raw (nl_sc_raw p q)) (code (logand raw 255))
              (f (logand (shr raw 16) 255))
              (same (if (= (logand f 64) 0) (= (nl_sc_style f 0) style) 0)))
-        (if (/= (logand f 15) 0) -1
+        (if (if (/= (logand f 15) 0) (= (nl_sc_back_pair p q raw) 1) 0) -1
           (if (if (or (= code 4) (= code 7) (= code 11) (= code 12))
                   (= (nl_sc_escaped p q) 1)
                 0)
               (if (= code 12) -1 (- q 1))
             (cond
              ((or (= code 14) (= code 15)) -1)
-             ((= code 7) (if (= (nl_sc_back_quote p q) 1) (- q 1) -1))
+             ((= code 7) (seq (nl_sc_back_quote p q) (- q 1)))
              ((= code 11)
               (if (= same 1)
                   (if (= (ptr-read-u64 p 168) 0)
