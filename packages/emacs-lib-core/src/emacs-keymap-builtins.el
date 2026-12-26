@@ -1735,3 +1735,18 @@ interactive command because no GUI menu adapter is active here."
           (if (fboundp 'event--posn-at-point)
               (event--posn-at-point)
             (posn-at-point))))))
+
+(defun suppress-keymap (&rest arguments)
+  "Make MAP override all normally self-inserting keys to be undefined."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments (list '(1 . 2) (length arguments))))
+  (let ((map (car arguments))
+        (nodigits (cadr arguments)))
+    (define-key map [remap self-insert-command] #'undefined)
+    (or nodigits
+        (let ((character ?0))
+          (define-key map "-" #'negative-argument)
+          (while (<= character ?9)
+            (define-key map (char-to-string character) #'digit-argument)
+            (setq character (1+ character)))
+          nil))))
