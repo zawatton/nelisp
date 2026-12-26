@@ -2141,13 +2141,14 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
 
 (unless (fboundp 'ding)
   (defun ding (&optional arg)
-    "Stub: no terminal bell in the standalone reader."
-    (ignore arg) nil))
+    "Ring the bell: a batch session writes an ASCII BEL, as GNU does."
+    (ignore arg)
+    (when (and noninteractive (fboundp 'nelisp--write-stdout-bytes))
+      (nelisp--write-stdout-bytes "\a"))
+    nil))
 
 (unless (fboundp 'beep)
-  (defun beep (&optional arg)
-    "Stub: no terminal bell in the standalone reader."
-    (ignore arg) nil))
+  (defalias 'beep #'ding))
 
 ;;;; --- character / arithmetic helpers (vendor-coverage 2026-06-07 batch3) ---
 ;; Re-provided in the substrate because the current standalone reader no longer
