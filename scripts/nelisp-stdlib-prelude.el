@@ -1345,6 +1345,9 @@ SUBLIST (compared by `eq') removed, not an approximation."
   '(advice-add 'key-translate-select :around
                #'nelisp--key-translate-select-init-table))
 
+;; GNU 31.1 keeps this obsolete no-op as an interactive alias.
+(defalias 'fetch-bytecode #'ignore)
+
 (defvar nelisp--buffer-multibyte-table (make-hash-table :test 'eq)
   "BUFFER -> multibyte flag (t/nil).  Absent means multibyte (t).")
 (defvar enable-multibyte-characters t)

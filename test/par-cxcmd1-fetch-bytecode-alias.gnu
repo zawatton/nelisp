@@ -1,0 +1,1 @@
+command=t result=nil\n

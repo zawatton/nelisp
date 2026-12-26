@@ -161,7 +161,6 @@ eudc-expand-inline	9	MATCH (1 1 1 1)	MATCH (1 1 1 1 #<buffer *command-sweep*>)
 eudc-expand-try-all	9	MATCH (1 1 1 1)	MATCH (1 1 1 1 #<buffer *command-sweep*>)
 eudc-get-phone	1	Surname: NAME eudc-get-phone	NAME eudc-get-phone
 eval-buffer	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME eval-buffer
-fetch-bytecode	12	ERROR nil	"ERROR \Wrong type argument: commandp, fetch-bytecode\"""""
 file-cache-add-directory	1	Filecache: cached 5247 file names.	Filecache: cached 5268 file names.
 file-cache-add-directory-using-find	9	MATCH (1 16 #<killed buffer>)	MATCH (1584 1642 #<killed buffer>)
 file-cache-add-directory-using-locate	1	Add files using locate string: NAME file-cache-add-directory-using-locate	NAME file-cache-add-directory-using-locate
