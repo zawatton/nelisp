@@ -27,6 +27,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | thunk | Delay/force caching, lazy bindings, let-star, invalid input | 10 | 10 | 0 | `par-cxelisp1-thunk` matched; the initial parallel-`let` setup was corrected using GNU output. |
 | inline | `define-inline`, argument evaluation, expansion, byte-compiled call | 4 | 4 | 0 | `par-cxelisp1-inline` matched interpreted and byte-compiled behavior. |
 | nadvice | Around, before, filter-args, member, remove | 10 | 10 | 0 | `par-cxelisp1-nadvice` matched. |
+| lexical closures | Capture, mutation, nested closure, multiple bindings | 6 | 6 | 0 | `par-cxelisp1-closure-capture` matched; ordinary closure capture passes outside generator CPS expansion. |
 | generator | Resume, send, close, iteration, and delegation | 10 | 7 | 1 | Fixed `iter-do` condition binding; 3 cleanup cases remain, and a focused `iter-yield-from` case fails on an unbound generated condition variable. |
 | generator / `iter-yield-from` | Nested delegation under lexical binding | 1 | 0 | 0 | Left: runtime signals `void-variable cps-lexical-error-…`; GNU yields `(7)`. Loading the existing `make-finalizer` definition does not change this failure. |
 

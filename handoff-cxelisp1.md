@@ -7,7 +7,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
-| All repository plus new `par-*.el` row files | 787 row files | 703 row files matched | 2 | 69 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
+| All repository plus new `par-*.el` row files | 788 row files | 704 row files matched | 2 | 69 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
@@ -28,6 +28,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Thunk probes | 10 outputs | 10 | 0 | Delay caching, lazy thunk-let, thunk-let*, empty thunk-let, and bad force matched. |
 | Inline probes | 4 outputs | 4 | 0 | define-inline call, once-only args, macro expansion, and byte-compiled call matched. |
 | Nadvice probes | 10 outputs | 10 | 0 | Around/before/filter-args advice, membership, removal, and final function behavior matched. |
+| Lexical closure probes | 6 outputs | 6 | 0 | Captured reads, mutation, nested closure, empty closure, and multiple bindings matched. |
 
 ## Failed step (skip to next)
 
