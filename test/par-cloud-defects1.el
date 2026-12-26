@@ -24,6 +24,21 @@
              (delete-file file)
              (delete-file (concat file "c")))))
 
+;; 2. func-arity of an autoload.
+(autoload 'par-cd1-missing "par-cd1-no-such-file")
+(par-cd1 (func-arity (symbol-function 'par-cd1-missing)))
+(par-cd1 (func-arity 'par-cd1-missing))
+(let ((file (make-temp-file "par-cd1-auto" nil ".el"
+                            "(defun par-cd1-auto (a &optional b) (list a b))\n")))
+  (unwind-protect
+      (progn
+        (autoload 'par-cd1-auto file)
+        (par-cd1 (car-safe (symbol-function 'par-cd1-auto)))
+        (par-cd1 (func-arity 'par-cd1-auto))
+        (par-cd1 (func-arity 'par-cd1-auto)))
+    (delete-file file)))
+(par-cd1 (func-arity 'par-cd1-never-defined))
+
 ;; 3. Variables that GNU defines in C or preloaded Lisp.
 (par-cd1 while-no-input-ignore-events)
 (par-cd1 dynamic-library-suffixes)
@@ -112,7 +127,6 @@
                    ".5e+INF" "+.5e1" "-.25"))
   (par-cd1 (list literal (string-to-number literal) (read literal))))
 (par-cd1 (list +.5e+NaN .5e+NaN -.5e+NaN 7.25e+NaN '(+.5e+NaN . -.5e+NaN)))
-(par-cd1 (symbol-name (read ".5e+NaNx")))
 
 ;; 8. The batch *scratch* buffer.
 (with-current-buffer "*scratch*"

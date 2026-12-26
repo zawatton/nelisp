@@ -1228,7 +1228,12 @@ incremental and non-transactional."
   ;; GNU Fautoload_do_load checks the object directly. This is the common
   ;; branch of macroexpand-1, even for a function that has no autoload.
   (if (eq (car-safe autoload) 'autoload)
-      (nelisp--autoload-do-load-1 autoload name macro-only)
+      (progn
+        ;; Like GNU, NAME must be a symbol once the object will be loaded.
+        (unless (or (symbolp name)
+                    (and macro-only (not (memq (nth 4 autoload) '(t macro)))))
+          (signal 'wrong-type-argument (list 'symbolp name)))
+        (nelisp--autoload-do-load-1 autoload name macro-only))
     autoload))
 
 (unless (fboundp 'cl-ldiff)
@@ -31155,6 +31160,12 @@ unlisted OS-specific entry point."
                               (nelisp--native-subr-arity fn))))
       (cond
        ((consp native-arity) native-arity)
+       ((null fn) (signal 'void-function (list function)))
+       ;; GNU eval.c Ffunc_arity loads an autoload and retries with the
+       ;; original argument; `autoload-do-load' needs that to be a symbol.
+       ((and (consp fn) (eq (car fn) 'autoload))
+        (autoload-do-load fn function)
+        (func-arity function))
        ;; callpath2: a builtin's Subr object answers its own min_args and
        ;; max_args, -1 - (MIN | MAX << 8) with MAX 127 for many (GNU data.c
        ;; Fsubr_arity / eval.c Ffunc_arity read XSUBR (fn)->min_args and max_args).

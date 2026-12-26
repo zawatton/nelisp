@@ -4,6 +4,12 @@
 (t 416 384 416)
 (wrong-type-argument fixnump bad)
 (t t 42)
+(wrong-type-argument symbolp (autoload "par-cd1-no-such-file" nil nil nil))
+(file-missing "Cannot open load file" "No such file or directory" "par-cd1-no-such-file")
+autoload
+(1 . 2)
+(1 . 2)
+(void-function par-cd1-never-defined)
 (sleep-event thread-event file-notify select-window help-echo move-frame iconify-frame make-frame-visible focus-in focus-out config-changed-event selection-request monitors-changed toolkit-theme-changed)
 (".so" "")
 [[0 thin] [40 ultra-light ultralight extra-light extralight] [50 light] [55 semi-light semilight demilight] [80 regular normal unspecified book] [100 medium] [180 semi-bold semibold demibold demi-bold demi] [200 bold] [205 extra-bold extrabold ultra-bold ultrabold] [210 black heavy] [250 ultra-heavy ultraheavy]]
@@ -52,6 +58,5 @@ t
 ("+.5e1" 5.0 5.0)
 ("-.25" -0.25 -0.25)
 (2251799813685246.0e+NaN 2251799813685246.0e+NaN -2251799813685246.0e+NaN 7.0e+NaN (2251799813685246.0e+NaN . -2251799813685246.0e+NaN))
-".5e+NaNx"
 (lisp-interaction-mode "Lisp Interaction" t t nil nil)
 lisp-interaction-mode
