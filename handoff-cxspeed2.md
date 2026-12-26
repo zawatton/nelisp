@@ -24,3 +24,5 @@
 - Text query census: four functions have 12 shape timings; `par-text-query-speed2` matched 5/5 semantic/error rows. Totals: 20 committed rows / 392 matched outputs; fixed 2 functions; 26/36 requested functions now have timings; 10 still lack timing rows (`goto-char`, both substring functions, `save-excursion`, `save-restriction`, `narrow-to-region`, `set-buffer`, `with-temp-buffer`, `get-buffer`, `generate-new-buffer`).
 - The runtime `compare-buffer-substrings` multibyte timing is a 303.5x local anomaly. Keep the existing no-profile design decision; do not guess at an optimization.
 - Next: `save-excursion`, `save-restriction`, and `narrow-to-region`.
+- Save/restriction census: three functions have nine shape timings; semantic row matched 5/5. Totals: 21 committed rows / 397 matched outputs; fixed 2 functions; 29/36 requested functions have timings; 7 remain (`goto-char`, two substring functions, `set-buffer`, `with-temp-buffer`, `get-buffer`, `generate-new-buffer`).
+- Next: buffer selection and creation (`set-buffer`, `with-temp-buffer`, `get-buffer`, `generate-new-buffer`), then `goto-char`; substring timing driver remains the known twice-failed harness.

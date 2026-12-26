@@ -161,3 +161,21 @@ Byte-compiled loops, 1K calls/sample, three samples, empty-loop subtraction. Lon
 | `compare-buffer-substrings` | multibyte | 0.0641 | 19.4555 | 303.5x | Runtime multibyte compare path; strong shape anomaly. |
 
 `par-text-query-speed2` matched GNU on 5/5 semantic/error rows. The runtime multibyte compare anomaly needs instruction evidence before a fix; no profile facility is available in this environment.
+
+## Save and narrowing census
+
+Byte-compiled loops, 10K calls/sample, three samples, empty-loop subtraction. Restriction calls use `narrow-to-region` around a fixed midpoint and restore or widen after each iteration.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `save-excursion` | short ASCII | 0.0108 | 0.0084 | 0.8x | Point/buffer save and restore. |
+| `save-excursion` | long ASCII | 0.0103 | 0.0147 | 1.4x | Same save/restore path. |
+| `save-excursion` | multibyte | 0.0121 | 0.0145 | 1.2x | Same path plus position mapping. |
+| `save-restriction` | short ASCII | 0.0008 | 0.0110 | 13.8x | Runtime restriction save, narrow, and restore. |
+| `save-restriction` | long ASCII | 0.0013 | 0.0181 | 13.9x | Same restriction bookkeeping. |
+| `save-restriction` | multibyte | 0.0112 | 0.0158 | 1.4x | Restriction and char/byte mapping. |
+| `narrow-to-region` | short ASCII | 0.0004 | 0.0021 | 5.3x | Boundary validation and restriction update. |
+| `narrow-to-region` | long ASCII | 0.0008 | 0.0087 | 10.9x | Same update path. |
+| `narrow-to-region` | multibyte | 0.0008 | 0.0088 | 11.0x | Update and position mapping. |
+
+GNU source is `src/editfns.c` (`Fsave_excursion`, `Fsave_restriction`, `Fnarrow_to_region`). `par-restriction-speed2` matched GNU on 5/5 semantic/error rows.
