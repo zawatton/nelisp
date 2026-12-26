@@ -1375,8 +1375,10 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
         chosen)
     (dolist (form (nelisp-wasm-lisp--prelude))
       (when (eq (car-safe form) 'defun)
-        (puthash (or (nelisp-wasm-lisp--library-name (nth 1 form)) (nth 1 form))
-                 form definitions)))
+        ;; The library calls itself by either name.
+        (puthash (nth 1 form) form definitions)
+        (let ((gnu (nelisp-wasm-lisp--library-name (nth 1 form))))
+          (when gnu (puthash gnu form definitions)))))
     (cl-labels ((walk (tree)
                   (while (consp tree)
                     (walk (car tree))

@@ -151,46 +151,194 @@
 (defun nlw---mismatch ()
   (signal 'error (list "Format specifier doesn’t match argument type")))
 
-(defun nlw---spec (conversion arg)
-  "The text of ARG under CONVERSION."
+(defun nlw---pad (n c)
+  (if (> n 0) (make-string n c) ""))
+
+(defun nlw---magnitude (x base upper)
+  "The digits of the integer X without its sign in BASE."
+  (let ((digits (if upper "0123456789ABCDEF" "0123456789abcdef"))
+        (pieces nil) (r 0))
+    (while (progn
+             (setq r (% x base))
+             (if (< r 0) (setq r (- 0 r)))
+             (setq pieces (cons (substring digits r (1+ r)) pieces))
+             (setq x (/ x base))
+             (/= x 0)))
+    (nlw---concat-list pieces)))
+
+;; The width of TEXT in columns; wide characters decline.
+(defun nlw---width (text)
+  (let ((i 0) (length (length text)))
+    (while (< i length)
+      (if (>= (aref text i) 768) (nlw---decline 17))
+      (setq i (1+ i)))
+    length))
+
+(defun nlw---pad-field (text width field minus)
+  (if (< width field)
+      (if minus
+          (concat text (nlw---pad (- field width) 32))
+        (concat (nlw---pad (- field width) 32) text))
+    text))
+
+;; The string conversions %s, %S and a non-ASCII %c.
+(defun nlw---format-string (text field precision minus)
   (cond
-   ((= conversion ?S) (prin1-to-string arg))
-   ((= conversion ?s)
-    (cond ((stringp arg) arg)
-          ((symbolp arg) (symbol-name arg))
-          (t (prin1-to-string arg t))))
-   ((= conversion ?c)
-    (unless (integerp arg) (nlw---mismatch))
-    (make-string 1 arg))
+   ((eql precision 0) (nlw---pad-field "" 0 field minus))
    (t
-    (unless (numberp arg) (nlw---mismatch))
-    (if (= conversion ?d)
-        (if (integerp arg)
-            (number-to-string arg)
-          (nlw---format-float (+ (nlw---float-trunc arg) 0.0) ?f 0 0))
-      (nlw---format-float arg conversion -1 0)))))
+    (if (and precision (< precision (length text)))
+        (setq text (substring text 0 precision)))
+    (if (= field 0) text
+      (nlw---pad-field text (nlw---width text) field minus)))))
+
+;; The integer conversions.  Returns (SIGN PREFIX DIGITS).
+(defun nlw---format-integer (conversion arg precision plus space sharp)
+  (let ((negative nil) (digits "") (prefix "") (base 10) (excess 0))
+    (cond
+     ((and (floatp arg) (memq conversion '(?d ?i)))
+      ;; Truncate, and print -0 as 0.
+      (setq digits (nlw---format-float (+ (nlw---float-trunc arg) 0.0) ?f 0 0))
+      (when (= (aref digits 0) ?-)
+        (setq negative t)
+        (setq digits (substring digits 1)))
+      (if precision (setq excess (- precision (length digits)))))
+     (t
+      (cond
+       ((floatp arg)
+        (setq negative (<= arg -1))
+        (setq arg (nlw--truncate (nlw--abs arg))))
+       (t (setq negative (< arg 0))))
+      (setq base (cond ((memq conversion '(?d ?i)) 10)
+                       ((= conversion ?o) 8)
+                       ((= conversion ?b) 2)
+                       ((= conversion ?B) 2)
+                       (t 16)))
+      (setq digits (if (and (eql precision 0) (= arg 0)) ""
+                     (nlw---magnitude arg base (= conversion ?X))))
+      (if precision (setq excess (- precision (length digits))))
+      (when (and sharp (/= arg 0))
+        (cond ((= conversion ?x) (setq prefix "0x"))
+              ((= conversion ?X) (setq prefix "0X"))
+              ((= conversion ?b) (setq prefix "0b"))
+              ((= conversion ?B) (setq prefix "0B"))))))
+    (if (> excess 0) (setq digits (concat (nlw---pad excess ?0) digits)))
+    (if (and sharp (= conversion ?o)
+             (not (and (> (length digits) 0) (= (aref digits 0) ?0))))
+        (setq digits (concat "0" digits)))
+    (list (cond (negative "-") (plus "+") (space " ") (t ""))
+          prefix digits)))
+
+(defun nlw---hex-digit-p (c)
+  (or (and (>= c ?0) (<= c ?9))
+      (and (>= c ?a) (<= c ?f))
+      (and (>= c ?A) (<= c ?F))))
+
+(defun nlw---format-number (conversion arg field precision minus plus space sharp zero)
+  (unless (numberp arg) (nlw---mismatch))
+  (let ((sign "") (prefix "") (body "") (length 0))
+    (cond
+     ((memq conversion '(?e ?f ?g))
+      (if (and precision (> precision 700)) (nlw---decline 16))
+      (setq body (nlw---format-float
+                  arg conversion (or precision -1)
+                  (+ (if sharp 1 0) (if plus 2 0) (if space 4 0))))
+      (when (memq (nlw---at body 0) '(?- ?+ 32))
+        (setq sign (substring body 0 1))
+        (setq body (substring body 1))))
+     (t
+      (if precision (setq zero nil))
+      (let ((parts (nlw---format-integer conversion arg precision plus space sharp)))
+        (setq sign (car parts))
+        (setq prefix (nth 1 parts))
+        (setq body (nth 2 parts)))))
+    (setq length (+ (length sign) (length prefix) (length body)))
+    (cond
+     ((>= length field) (concat sign prefix body))
+     ((and zero (nlw---hex-digit-p (nlw---at body 0)))
+      (concat sign prefix (nlw---pad (- field length) ?0) body))
+     (minus (concat sign prefix body (nlw---pad (- field length) 32)))
+     (t (concat (nlw---pad (- field length) 32) sign prefix body)))))
 
 (defun nlw---format (format args quoting)
   (unless (stringp format) (signal 'wrong-type-argument (list 'stringp format)))
-  (let ((length (length format)) (i 0) (start 0) (pieces nil) (c 0))
+  (let ((length (length format)) (i 0) (start 0) (pieces nil) (c 0) (n 0))
     (while (< i length)
       (setq c (aref format i))
       (cond
        ((= c ?%)
         (if (> i start) (setq pieces (cons (substring format start i) pieces)))
         (setq i (1+ i))
-        (setq c (nlw---at format i))
-        (cond
-         ((= c ?%) (setq pieces (cons "%" pieces)))
-         (t
-          (unless (memq c '(?s ?S ?d ?c ?e ?f ?g))
-            (nlw---decline 13))
-          (unless args
-            (signal 'error (list "Not enough arguments for format string")))
-          (setq pieces (cons (nlw---spec c (car args)) pieces))
-          (setq args (cdr args))))
-        (setq i (1+ i))
-        (setq start i))
+        (let ((minus nil) (plus nil) (space nil) (sharp nil) (zero nil)
+              (field 0) (precision nil) (number nil) (flag t))
+          ;; %N$ takes the argument N.
+          (when (nlw---digit format i 10)
+            (let ((j (nlw---skip-digits format i)))
+              (when (= (nlw---at format j) ?$)
+                (setq number (nlw--string-to-number (substring format i j)))
+                (setq n (- number 1))
+                (setq i (1+ j)))))
+          (while flag
+            (setq c (nlw---at format i))
+            (cond ((= c ?-) (setq minus t))
+                  ((= c ?+) (setq plus t))
+                  ((= c 32) (setq space t))
+                  ((= c ?#) (setq sharp t))
+                  ((= c ?0) (setq zero t))
+                  (t (setq flag nil)))
+            (if flag (setq i (1+ i))))
+          (if plus (setq space nil))
+          (if minus (setq zero nil))
+          (while (nlw---digit format i 10)
+            (setq field (+ (* field 10) (nlw---digit format i 10)))
+            (if (> field 100000) (nlw---decline 16))
+            (setq i (1+ i)))
+          (when (= (nlw---at format i) ?.)
+            (setq i (1+ i))
+            (setq precision 0)
+            (while (nlw---digit format i 10)
+              (setq precision (+ (* precision 10) (nlw---digit format i 10)))
+              (if (> precision 100000) (nlw---decline 16))
+              (setq i (1+ i))))
+          (unless (< i length)
+            (signal 'error
+                    (list "Format string ends in middle of format specifier")))
+          (setq c (aref format i))
+          (setq i (1+ i))
+          (setq start i)
+          (cond
+           ((= c ?%) (setq pieces (cons "%" pieces)))
+           (t
+            (setq n (1+ n))
+            (if (> n (length args))
+                (signal 'error (list "Not enough arguments for format string")))
+            (let ((arg (if (= n 0) format (nth (- n 1) args))))
+              (cond
+               ((or (= c ?S)
+                    (and (= c ?s) (not (stringp arg)) (not (symbolp arg))))
+                (setq arg (prin1-to-string arg (= c ?s)))
+                (setq c ?s))
+               ((and (= c ?c) (integerp arg) (>= arg 128))
+                (setq arg (make-string 1 arg))
+                (setq c ?s)))
+              (if (symbolp arg) (setq arg (symbol-name arg)))
+              (setq pieces
+                    (cons
+                     (cond
+                      ((= c ?s)
+                       (nlw---format-string arg field precision minus))
+                      ((not (memq c '(?c ?d ?e ?f ?g ?i ?o ?x ?X ?b ?B)))
+                       (signal 'error
+                               (list (concat "Invalid format operation %"
+                                             (make-string 1 c)))))
+                      ((= c ?c)
+                       (unless (integerp arg) (nlw---mismatch))
+                       (nlw---pad-field
+                        (if (eql precision 0) "" (make-string 1 arg))
+                        (if (eql precision 0) 0 1)
+                        field minus))
+                      (t (nlw---format-number c arg field precision
+                                              minus plus space sharp zero)))
+                     pieces)))))))
        ((and quoting (or (= c ?`) (= c ?')))
         (if (> i start) (setq pieces (cons (substring format start i) pieces)))
         (setq pieces (cons (if (= c ?`) "‘" "’") pieces))

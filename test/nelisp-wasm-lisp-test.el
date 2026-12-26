@@ -50,6 +50,7 @@
 (nelisp-wasm-lisp-test--deftest "host")
 (nelisp-wasm-lisp-test--deftest "edge")
 (nelisp-wasm-lisp-test--deftest "float")
+(nelisp-wasm-lisp-test--deftest "format")
 
 (ert-deftest nelisp-wasm-lisp-refuses-outside-the-subset ()
   (let ((module (make-temp-file "nlw" nil ".wasm")))
