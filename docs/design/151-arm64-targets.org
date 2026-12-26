@@ -99,9 +99,19 @@ crt0-arm64 の svc#0 規約 / `nelisp-aot-compiler--os` による syscall 規約
 | リンカ不要の静的プログラム（write/exit）  | 済   | exec（x86-64 と同じ出力）                    |
 | syscall-direct（引数 6 個、-errno）       | 済   | exec（C ライブラリと比較）                   |
 | コンパイラ自身のカーネル                  | 済   | kernels（240 objects、1517 defuns）          |
+| reader の時計（float-time 等 4 個）       | 済   | exec（C ライブラリと比較）                   |
+| 共有フォームの syscall 番号変換           | 済   | nelisp-standalone-target-test（両カーネルヘッダと比較） |
 | standalone reader                         | 済   | 手動の qemu 実行のみ                         |
 
+** 全ターゲット共有フォームの syscall 番号
+共有フォームは x86-64 の番号で書かれている（mmap 9、fork 57 など）。arm64 Linux 向けの
+変換は =nelisp-standalone--linux-aarch64-syscalls= の表 1 か所で、インライン展開の後に行う。
+新しい番号を共有フォームに書くときはこの表に行を足すこと。
+
 ** 未実装・未確認
+- 解釈実行される Lisp が渡す生の番号（=nelisp--syscall=、=syscall-direct=）は変換しない。
+  例: =emacs-time.el= の 201、=nelisp-async.el= の poll 7。
+- =thread-spawn= の clone は qemu-user が拒否する（EINVAL）ので、実カーネルでは未確認。
 - 拒否する（誤った答えは出さない）: =extern-call= の =(:f64 X)= 引数、可変長引数
   （=va-list=）。9 個以上の引数を持つ =call-ptr= も未対応。
 - カーネル試験が比べないもの: システムコールの結果に依存する 3 objects。
