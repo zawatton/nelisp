@@ -13,7 +13,9 @@
         (goto-char (match-beginning 0))
         (eval (read (current-buffer))))))
   (when (fboundp 'nl-ffi-call)
-    (dolist (entry '(("lisp/nelisp-stdlib-misc.el" "(defun princ")))
+    (dolist (entry '(("lisp/nelisp-stdlib-misc.el" "(defun princ")
+                     ("packages/emacs-lib-core/src/emacs-cc-throw-1.el"
+                      "(defun throw")))
       (let ((source (expand-file-name (car entry) root)))
         (with-temp-buffer
           (insert-file-contents source)
