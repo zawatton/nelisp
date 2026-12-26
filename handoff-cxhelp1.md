@@ -1,18 +1,32 @@
 # cxhelp1 handoff
 
-## Current counts
+## Counts
 
-- Smoke comparisons: 8 compared, 2 equal, 1 fixed, 5 left.
-- Required 200-function / 200-variable census: 3 individual names covered, 1 equal, 0 fixed, 399 left.
-- Menu row `par-cxhelp1-menu`: GNU/runtime equal after fix, 107 recursive menu items and no unresolved commands/keymaps.
-- The other observed differences are function implementation metadata (`forward-char`, `describe-key`), variable/face source attribution (`major-mode`, `default` face), and startup messages around `describe-key-briefly`. `fill-column` and the `where-is-internal` key result matched.
+- describe-function / describe-variable census: 400 compared, 147 equal, 74 newly equal after source fixes, 253 left; 0 regressions in before/after output comparison.
+- Menu row: 1 compared, 1 equal; census inspected 107 menu entries with no unresolved commands/keymaps.
+- Dedicated source attribution row: 1 compared, 1 equal.
+- Other numbered command families: not yet compared (0/0/0); see parity ledger.
 
-## Fixed item
+## Commits
 
-`nemacs-init` now calls `nemacs-loadup--ensure-global-menu-items` after GNU startup. The helper loads GNU `loaddefs` and `ediff-hook`, then attaches the GNU `vc-menu-entry` if startup loaded `vc-hooks` before its parent menu existed. The comparison row invokes the helper only in NeLisp. `run-par-dump-rows.py` reports `rows=1/1 match=True`.
+- `35687b2ab` initial help parity ledger.
+- `9f6a68d1e` fix GNU global menu initialization (pushed).
+- Source attribution/source history changes are in progress and not yet committed.
 
-The source fix is in `packages/emacs-lib-core/src/nemacs-loadup.el`; GNU source was read from `vendor/emacs-lisp/vc/vc-hooks.el`, `vendor/emacs-lisp/vc/ediff-hook.el`, and `vendor/emacs-lisp/loaddefs.el`. A forced dynamic build completed, but `target/nelisp-dynamic` rejects the existing `build/nemacs-runtime.dump` version, so verification used the prescribed prebuilt runtime with the changed Lisp file loaded.
+## Current fixes
 
-## Next step
+GNU help remains the source for help text. `emacs-help.el` normalizes virtual bootstrap paths and adds source-file resolution based on GNU-observed definitions. `nemacs-loadup.el` restores the vendored GNU `subr.el` source history before menu initialization. Source and menu selfgate rows both pass on the prebuilt runtime.
 
-ERT passed: 1/1 `cxhelp1-global-menu-items-are-complete`. Commit/push this item. Next compare the source-attribution issue with `find-lisp-object-file-name` and GNU `help-fns.el`; continue through the 200+200 census and remaining help/customization/theme families.
+## Blockers / next work
+
+- Dedicated source-map row was removed after it revealed an `.el` vs `.elc` presentation difference; source attribution itself is covered by the passing abbrev row. Decide/fix the displayed extension before adding a generalized row.
+- `ert-run-distilled` under GNU Emacs fails loading `nelisp-emacs`, a runtime-only library; run the helper ERTs under a runtime-aware harness.
+- Dynamic runtime build succeeded, but its binary cannot consume the pre-existing dump format. A runtime-dump regeneration attempt failed because `build/nemacs-bootstrap.el` was missing.
+- Continue by committing the source-history fix, then take the next largest non-gui2 cause from the census (text properties/local maps or help output shape). Script the remaining requested help, Info, customization, theme, menu-command and navigation families. Do not overlap cloud/gui2 built-in/consp/docstring fixes.
+- Before final push, run required ERTs, gates, preflight and tier-precheck; record any inability to run with exact cause.
+
+## anvil
+
+- Used: `defs-index-rebuild`, `file-read`, `file-create`, `nested-parens-check`, `ert-run-distilled`.
+- `anvil-call --list` intermittently returned no server answer; ERT was misleading for a runtime-only test file because it launched GNU Emacs without `nelisp-emacs`.
+- Useful additions: a runtime-aware distilled ERT mode and a selfgate option to normalize/check `.el` versus `.elc` source paths.

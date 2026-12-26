@@ -1,47 +1,30 @@
 # Help and customization parity: cxhelp1
 
-Base: `origin/lane/cloud-base-r188d` (`f9c2f525`). GNU reference is Emacs 31.1,
-with `LC_ALL=C.UTF-8`, `TZ=UTC`; runtime binary is `target/nelisp`.
+Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC).
 
 ## Comparison ledger
 
-“Cases” describes the required case family. `Equal`, `Fixed`, and `Left` count
-observed cases. Current smoke ledger: 8 observations, 2 equal, 1 fixed, 5 left. The observations
-include `describe-function forward-char`, three `describe-variable`/key/face
-checks, `where-is-internal`, and the menu-bar census row.
-
 | Command / family | Cases | Equal | Fixed | Left | Reason / next action |
-|---|---|---:|---:|---:|---|
-| describe-function, describe-variable | 200 functions and 200 variables, mixed kinds | 1 | 0 | 399 | Only `forward-char`, `fill-column`, and `major-mode` were compared; fill-column matched. The other two differ in implementation/source metadata. |
-| describe-key, describe-key-briefly, where-is | bound, unbound, prefix, remapped keys | 0 | 0 | 4+ | Not yet scripted or compared. |
-| describe-mode, describe-bindings, describe-keymap | major/minor/global maps | 0 | 0 | 3+ | Not yet scripted or compared. |
-| describe-face, describe-symbol, describe-char, describe-text-properties | representative symbols, faces, chars and property spans | 0 | 0 | 4+ | Not yet scripted or compared. |
-| apropos and variants | symbol/function/variable/command searches | 0 | 0 | 1+ | Not yet scripted or compared. |
-| info | generated manual from GNU Texinfo sources, if `makeinfo` exists | 0 | 0 | 1 | Not yet checked or scripted. |
-| help-go-back, view-lossage, C-h C-h | navigations and key history | 0 | 0 | 3 | Not yet scripted or compared. |
-| menu bar, tmm-menubar, easy-menu, widget-insert | global menu item/keymap census | 0 | 1 | 0 | Fixed startup ordering in `nemacs-init`: load GNU loaddefs and Ediff hooks after startup and reattach the VC menu entry if its parent map was created too late. `par-cxhelp1-menu` now passes with 107 items and no unresolved commands/keymaps. |
-| customize-variable, customize-group, customize-face, customize-save-variable | variable/group/face, scratch save | 0 | 0 | 4 | Not yet scripted or compared. |
-| custom-theme-load, load-theme | each shipped theme | 0 | 0 | 2+ | Not yet enumerated or exercised. |
+|---|---:|---:|---:|---:|---|
+| describe-function, describe-variable | 400 names (200 each; mixed definitions and variable kinds) | 147 | 74 | 253 | Captured buffer text, point, buttons, text properties/faces and local-map signature. Source attribution/bootstrap and GNU source-history fixes account for 74 net newly equal cases with no regressions. Remaining mixed causes include implementation kind, built-in classification (owned by cloud/gui2; not changed here), help properties/maps, variable values and unresolved source metadata. |
+| describe-key, describe-key-briefly, where-is | 0 | 0 | 0 | 0 | Not yet scripted as a dedicated family; initial smoke checks are in handoff. |
+| describe-mode, describe-bindings, describe-keymap | 0 | 0 | 0 | 0 | Not yet scripted. |
+| describe-face, describe-symbol, describe-char, describe-text-properties | 0 | 0 | 0 | 0 | Not yet scripted. |
+| apropos and variants | 0 | 0 | 0 | 0 | Not yet scripted. |
+| info | 0 | 0 | 0 | 0 | GNU Texinfo / makeinfo manual run not yet performed. |
+| help-go-back, view-lossage, C-h C-h | 0 | 0 | 0 | 0 | Not yet scripted. |
+| menu bar, tmm-menubar, easy-menu, widget-insert | 1 row; 107 menu entries | 1 | 1 | 0 | Fixed startup ordering in `nemacs-init`: GNU loaddefs and Ediff hooks load after startup, and VC entry is attached to the existing tools map. Menu row passes. |
+| customize-variable, customize-group, customize-face, customize-save-variable | 0 | 0 | 0 | 0 | Not yet scripted. |
+| custom-theme-load, load-theme | 0 | 0 | 0 | 0 | Shipped themes not yet enumerated or exercised. |
 
-## Runtime findings
+## Fixed causes
 
-`packages/emacs-lib-core/src/emacs-help.el` contains a short `describe-key`
-wrapper that renders through `emacs-help--render-key`. Candidate GNU sources are
-available under `vendor/emacs-lisp/` (`help.el`, `apropos.el`, `info.el`,
-`custom.el`, `cus-edit.el`, `widget.el`, `faces.el`, `keymap.el`, and
-`emacs-lisp/easymenu.el`). Whether each source loads in this runtime has not
-been established. GNU `help-fns.el` is already active in the runtime (`symbol-file` resolves to
-`vendor/emacs-lisp/help-fns.elc`), so the source of help text is GNU code.
-The forced dynamic rebuild completed, but that binary rejected the old runtime
-dump format. The corrected Lisp definition was loaded into the prebuilt runtime
-for the comparison row.
+- `nemacs-loadup--ensure-global-menu-items` loads GNU menu definitions and restores the VC tools entry after startup. `par-cxhelp1-menu` matches.
+- `emacs-help.el` normalizes virtual bootstrap paths used by `symbol-file` and supplies GNU source-file discovery for the known source-history gaps. `par-cxhelp1-source` matches; the 400-case census moved from 73/400 equal before the source fixes to 147/400 after them, without regressions.
+- GNU `subr.el` source history is restored after bootstrap so help reports GNU definitions. The helper suppresses only load-time alias warning noise.
 
-## Decisions and outstanding work
+## Evidence and status
 
-Keep help output sourced from GNU Lisp and use runtime wrappers only where needed
-for supported primitives. The 200+200 census, full buffer/point/button/face/local-map captures, help
-command families, Info, customization and theme coverage remain outstanding.
-Next: finish the dynamic build, rerun the menu row, then fix the first confirmed
-startup-load difference and continue with describe-variable output mismatches.
-Current counts: 8 smoke observations (2 equal, 1 fixed, 5 left). Required census
-and most requested families remain unmeasured.
+The 400-case raw sweep is `test/cxhelp1-census-sweep.el` and the GNU output is `test/cxhelp1-census-sweep.gnu`. Cases serialize full captured help state as base64 rows. Dedicated selfgate rows: `test/par-cxhelp1-menu.el`, `test/par-cxhelp1-source.el`.
+
+Remaining requested command families are not yet measured or fixed. The dynamic build succeeded, but its binary rejected the old runtime dump format. The prescribed runtime with changed Lisp sources was used for comparisons. ERT execution through anvil failed because the GNU Emacs subprocess cannot load runtime-only `nelisp-emacs`; this test setup needs a runtime-specific invocation before its result can be claimed.

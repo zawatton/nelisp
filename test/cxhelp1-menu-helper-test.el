@@ -12,5 +12,10 @@
   (should (keymapp menu-bar-epatch-menu))
   (should (lookup-key menu-bar-tools-menu [vc])))
 
+(ert-deftest cxhelp1-source-metadata-is-restored ()
+  (nemacs-loadup--restore-gnu-source-history)
+  (should (string-match-p "subr\\.elc?\\'"
+                          (symbol-file 'atomic-change-group 'defun))))
+
 (provide 'cxhelp1-menu-helper-test)
 ;;; cxhelp1-menu-helper-test.el ends here

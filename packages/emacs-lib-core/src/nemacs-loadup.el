@@ -89,6 +89,17 @@ standalone evaluator aborts on flagless)."
   (setq resize-mini-windows 'grow-only)
   (setq nemacs--initial-buffer (get-buffer-create "*scratch*")))
 
+(defun nemacs-loadup--restore-gnu-source-history ()
+  "Load full GNU `subr.el' after startup has established load paths."
+  (let* ((loadup-file (locate-library "nemacs-loadup"))
+         (root (and loadup-file
+                    (expand-file-name "../../../" (file-name-directory loadup-file))))
+         (source (and root (expand-file-name "vendor/emacs-lisp/subr.el" root))))
+    (when (and source (file-readable-p source))
+      (let ((warning-minimum-level :error)
+            (warning-minimum-log-level :error))
+        (load-file source)))))
+
 (defun nemacs-loadup--ensure-global-menu-items ()
   "Load GNU global menu definitions after their parent menu maps exist."
   (require 'loaddefs)
@@ -114,6 +125,7 @@ When embedded in GNU Emacs, its command loop already owns startup."
     (or (bound-and-true-p isearch-mode-map) (require 'isearch))
     (switch-to-buffer nemacs--initial-buffer)
     (nemacs-gnu-startup-run batch-p arguments frontend)
+    (nemacs-loadup--restore-gnu-source-history)
     (nemacs-loadup--ensure-global-menu-items))
   (run-hooks 'nemacs-startup-hook)
   'ready)
