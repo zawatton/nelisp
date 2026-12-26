@@ -10,3 +10,16 @@
              (l1 last-coding-system-used)
              (d (and (stringp e) (condition-case err (decode-coding-string e c) (error err)))))
         (princ (format "%S %S %S %S %S %S\n" c s e l1 d last-coding-system-used)))))))
+
+;; emacs-mule composition sequences, old and new.
+(dolist (bytes (list "\200\241\351\240\341" "a\200\241\351\241\350z" "\200\362\244\242\201\351\201\350z" "\200\377\241\351\261\241\350z"
+                     "\200\363\246\242\201\351\201\350\201\351\201\350" "\200\364\246\241\201\351\201\350z" "\200\365\247\241\201\351\261\261\201\350z"
+                     "\200" "\200a" "\200\362" "\200\241\351\200\241\350" "\200\241\351\240\341z" "\200\241\351\241\350z" "\200\241\351\240\341\n"
+                     "\200\241\351z" "\200\241\351\241\350" "a\200\241\351\241\350" "\200\362\244\242\201\351\201\350" "\200\362\244\242\201\351"
+                     "\200\362\244\242\201\351z" "\200\377\241\351\261\241\350" "\200\377\240\341\261\240\342z" "\200\364\246\241\201\351\201\350"
+                     "\200\365\251\241\201\351\041\041\201\350z" "\201\351\200\362\244\242\201\351\201\350\201\351"))
+  (let ((s (decode-coding-string (string-as-unibyte bytes) 'emacs-mule)) (i 0) (runs nil))
+    (while (< i (length s))
+      (let ((n (or (next-property-change i s) (length s))))
+        (push (list i n (text-properties-at i s)) runs) (setq i n)))
+    (princ (format "mule-composition %S %S %S\n" (append bytes nil) (append s nil) (nreverse runs)))))
