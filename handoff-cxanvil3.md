@@ -2,12 +2,13 @@
 
 Status is for the original seven anvil development-tool items.
 
-- Compared: 4 requested items checked against the anvil implementation.
+- Compared: 5 requested items checked against the anvil implementation.
 - Equal: 0 runtime comparison rows run in this work.
-- Fixed: 4 items (nested paren locations; asynchronous index rebuild; quoted-definition marks; definition winner query).
-- Left: 3 items (ERT compare; log; hang).
+- Fixed: 5 items (nested paren locations; asynchronous index rebuild; quoted-definition marks; definition winner query; ERT tree compare).
+- Left: 2 items (log; hang).
 - Item 1: anvil ERT 66/66 passed; call-list 49/49 passed.
 - Item 2: anvil defs ERT 45 passed, 11 skipped; call-list 49/49 passed.
 - Item 3: anvil defs ERT 46 passed, 11 skipped; call-list 49/49 passed.
 - Item 4: anvil defs ERT 47 passed, 11 skipped; call-list 50/50 passed.
-- Next: implement item 5, parallel ERT compare for two trees with differing-test output.
+- Item 5: comparison fixture passed; verifies state-only output, first failure condition, 13 omitted tests, and under 2,000 characters. Call-list 50/50 passed.
+- Next: implement item 6, error-context log filtering and stale running suppression.
