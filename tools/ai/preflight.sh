@@ -36,6 +36,7 @@ FAST_GATES=(
   "unsafe-inventory|make unsafe-inventory"
   "ns-inventory|make ns-inventory"
   "parens-check|make parens-check"
+  "value-word-gate|make value-word-gate"
   "reader-surface-audit|make reader-surface-audit"
   "pkg-graph|make pkg-graph"
   "pkg-load-lists|make pkg-load-lists"

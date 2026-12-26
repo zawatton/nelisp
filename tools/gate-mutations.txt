@@ -1442,3 +1442,7 @@ standalone-string-block-leak-smoke|lisp/nelisp-cc-string-blocks.el|s#(or (= tb 0
 # injected checked=3 findings=1 (subr-fixture subr -> tree), restored PASS;
 # harness checked=1 findings=0 passed=1 failed=0 skipped=0.
 tier-check-contract|test/fixtures/tier-contract-candidate.tsv|s/subr-fixture[[:space:]]subr/subr-fixture\ttree/|a native subr provider is demoted to tree
+
+# Doc 252: a native source that spells the v1 cons tag instead of a vw- form
+# compiles and passes every v1 test, and breaks only when the layout changes.
+value-word-gate|lisp/nelisp-cc-sexp-clone-into.el|s/(vw-addr cons src)/(- src 2)/|a native unit spells the cons tag directly instead of through the shared layout forms

@@ -1593,6 +1593,12 @@ ns-gate:
 	$(EMACS) --batch -Q -L packages/nl-prelude/src -L packages/nl-condition/src \
 	  -L packages/nl-ns/src -l scripts/nl-ns-gate.el
 
+# Doc 252: native sources spell the value WORD layout with the forms of
+# lisp/nelisp-value-layout.el.  Refuses new direct tag arithmetic.
+.PHONY: value-word-gate
+value-word-gate:
+	@python3 tools/value-layout/word-forms.py check tools/value-layout/word-forms-baseline.tsv
+
 parens-check:
 	$(EMACS) --batch -Q -L packages/nl-parens/src -l tools/nl-parens-check.el
 
