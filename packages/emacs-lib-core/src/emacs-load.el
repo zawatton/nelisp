@@ -1451,6 +1451,10 @@ literal."
      (t
     (if (or (not (fboundp 'nelisp--eval-source-string))
             (nelisp--load-source-large-p source)
+            ;; The whole-source evaluator keeps a non-ASCII symbol name as
+            ;; bytes; the per-form reader decodes it, as GNU's reader does.
+            (and (not (multibyte-string-p source))
+                 (string-match-p "[^[:ascii:]]" source))
             ;; Dependencies may install symbolic macro aliases after this
             ;; decision.  Native whole-source eval does not recognize those
             ;; aliases; per-form evaluation expands them at their call site.
