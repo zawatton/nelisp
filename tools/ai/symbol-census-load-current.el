@@ -12,6 +12,16 @@
           (error "null owner cleanup not found"))
         (goto-char (match-beginning 0))
         (eval (read (current-buffer))))))
+  (when (fboundp 'nl-ffi-call)
+    (dolist (entry '(("lisp/nelisp-stdlib-misc.el" "(defun princ")))
+      (let ((source (expand-file-name (car entry) root)))
+        (with-temp-buffer
+          (insert-file-contents source)
+          (goto-char (point-min))
+          (unless (search-forward (cadr entry) nil t)
+            (error "Census owner function not found: %s" (cadr entry)))
+          (goto-char (match-beginning 0))
+          (eval (read (current-buffer)))))))
   ;; Load only the corrected defaults from broad owners; loading whole files
   ;; would introduce unrelated function and interactive-form differences.
   (dolist (entry '(("packages/emacs-lib-core/src/emacs-mode-builtins.el"
