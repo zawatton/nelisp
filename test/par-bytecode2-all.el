@@ -230,3 +230,28 @@
 (b2-defc b2-swq (x) (cond ((eq x 'a) 1) ((eq x 7) 2) ((eq x 'z) 3) ((eq x 9) 4) (t 'none)))
 (b2-show 'switch (mapcar (lambda (f) (mapcar f (list 'a 'b 'c nil t 'z 1 2 3 7 9 1.5 100000000000000000000 "a" (copy-sequence "b") (list 1 2) (vector 1) 2.5 "é" "\351" (string-to-multibyte "a") -1 0.0 "" (list 1)))) '(b2-sw b2-swi b2-sws b2-swq)))
 (b2-case switch-positioned (let ((symbols-with-pos-enabled t)) (list (b2-sw (position-symbol 'b 1)) (b2-swq (position-symbol 'z 1)))))
+
+;;; 7. A `let' of a buffer-local variable with no local value binds the default.
+(defvar-local b2-lv 1)
+(defvar b2-lvlog nil)
+(defun b2-lvwatch (s n op _where) (push (list s n op) b2-lvlog))
+(b2-defc b2-lvlet (g) (let ((b2-lv 5)) (funcall g)))
+(b2-defc b2-lvlet-n (g n) (dotimes (_ n) (let ((b2-lv 7)) (funcall g))) b2-lv)
+(b2-show 'let-default (list (b2-lvlet (lambda () (list b2-lv (default-value 'b2-lv) (local-variable-p 'b2-lv)))) b2-lv))
+(add-variable-watcher 'b2-lv 'b2-lvwatch)
+(b2-show 'let-default-watched (list (b2-lvlet (lambda () b2-lv)) (mapcar #'cadr b2-lvlog) b2-lv))
+(setq b2-lvlog nil) (remove-variable-watcher 'b2-lv 'b2-lvwatch)
+(b2-show 'let-default-watch-inside (list (b2-lvlet (lambda () (add-variable-watcher 'b2-lv 'b2-lvwatch) b2-lv)) (nreverse b2-lvlog) b2-lv))
+(setq b2-lvlog nil) (remove-variable-watcher 'b2-lv 'b2-lvwatch)
+(add-variable-watcher 'b2-lv 'b2-lvwatch)
+(b2-show 'let-default-unwatch-inside (list (b2-lvlet (lambda () (remove-variable-watcher 'b2-lv 'b2-lvwatch) b2-lv)) (mapcar #'cadr b2-lvlog) b2-lv))
+(b2-show 'let-default-make-local (list (b2-lvlet (lambda () (make-local-variable 'b2-lv) (setq b2-lv 9) b2-lv)) b2-lv (default-value 'b2-lv)))
+(kill-local-variable 'b2-lv)
+(b2-show 'let-default-setq (list (b2-lvlet (lambda () (setq b2-lv 6) (list b2-lv (local-variable-p 'b2-lv)))) b2-lv (default-value 'b2-lv)))
+(b2-show 'let-default-exits (list (condition-case e (b2-lvlet (lambda () (error "x"))) (error e)) b2-lv
+                                  (catch 'b2 (b2-lvlet (lambda () (throw 'b2 b2-lv)))) b2-lv
+                                  (b2-lvlet-n (lambda () (garbage-collect)) 3) (b2-lvlet-n #'ignore 3000)))
+(let ((b (generate-new-buffer "b2loc")))
+  (b2-show 'let-default-other-buffer
+           (list (b2-lvlet (lambda () (with-current-buffer b (list b2-lv (setq b2-lv 8) (default-value 'b2-lv))))) b2-lv))
+  (b2-show 'let-default-other-kill (list (b2-lvlet (lambda () (with-current-buffer b (kill-local-variable 'b2-lv) b2-lv))) b2-lv)))

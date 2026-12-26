@@ -30741,11 +30741,25 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; saved value.  GNU's unbind of a plain SPECPDL_LET falls through to
     ;; set_default_internal, which is what `nl_ent_set' slot 0 does for a
     ;; LOCALIZED symbol (it writes the blv default).
+    ;; A watcher added under the `let' must hear the unbind.  SYM is a symbol
+    ;; or the (BUFFER . SYMBOL) record of `wf_vl_bind_default'; bits 3072 of
+    ;; the header are GNU's trapped_write.  Called before `wf_bytecode_w_lean_store'
+    ;; by the unbinders, which have ENV.
+    (defun wf_bytecode_w_lean_notify (env sym saved)
+      (let* ((cons (= (logand sym 7) 2))
+             (name (if cons (ptr-read-u64 sym 6) sym)))
+        (if (if (= (logand name 7) 6)
+                (/= (logand (ptr-read-u64 (- name 6) 0) 3072) 0)
+              0)
+            ;; GNU: a default binding is restored by `set_default_internal'
+            ;; (operation `set', no buffer), a plain one by `unlet'.
+            (nl_n3_notify env name saved (if cons 6 3))
+          0)))
     (defun wf_bytecode_w_lean_store (sym saved)
       ;; A cons is the default-value record of `wf_vl_bind_default': (BUFFER . SYMBOL).
       (if (= (logand sym 7) 2)
           (let* ((name (ptr-read-u64 sym 6)))
-            (if (= (logand (ptr-read-u64 name -6) 831) 516)
+            (if (= (logand (ptr-read-u64 name -6) 3903) 516)
                 (ptr-write-u64 (ptr-read-u64 name 10) 10 saved)
               (nl_ent_set name 0 saved)))
       (if (= (logand sym 7) 6)
@@ -30754,7 +30768,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (nl_ent_set sym 0 saved))
         (seq (nl_fx_note_binding_write (nl_word_canon sym))
              (ptr-write-u64 (+ (nl_word_payload sym) 16) 0 saved)))))
-    (defun wf_bytecode_w_pop_lean (aux)
+    (defun wf_bytecode_w_pop_lean (env aux)
       ;; w3spec: undo the newest in-place record (the caller checked the count
       ;; is at least 1): free its two slots, restore the symbol cell.
       (let* ((cnt (sar (ptr-read-u64 aux 96) 2))
@@ -30766,6 +30780,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (ptr-write-u64 slot 8 3)
          (ptr-write-u64 aux 96 (+ (shl (- cnt 1) 2) 1))
          (if (= (logand saved 1) 0) (wf_dirty_escape) 0)
+         (wf_bytecode_w_lean_notify env name saved)
          (wf_bytecode_w_lean_store name saved)
          0)))
     (defun m5_fx_general_event (env aux)
@@ -30795,7 +30810,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (if (> frames 0)
                  (seq (wf_bytecode_unbind (+ env 32) 1) 1)
                0))
-          (wf_bytecode_w_pop_lean aux))))
+          (wf_bytecode_w_pop_lean env aux))))
     (defun wf_bytecode_w_lean_bind (env name valw aux)
       ;; 0 when bound; 1 when NAME needs the general binder (nothing done).
       ;; w3spec: a shallow binding is a fixed {NAME, SAVED} record in the AUX
@@ -30854,6 +30869,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (= (nl_val_tag (nl_cons_car_word event)) 11) 0
       (if (= (logand (nl_cons_car_word event) 7) 2)
           (seq (wf_dirty_escape)
+               (wf_bytecode_w_lean_notify env (nl_cons_car_word event) (nl_cons_cdr_word event))
                (wf_bytecode_w_lean_store (nl_cons_car_word event) (nl_cons_cdr_word event)) 0)
       (let* ((name (nl_cons_car_word event))
              (saved (nl_cons_cdr_word event))
@@ -30879,7 +30895,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 ;; loop nor the pop loop. Cleanup and general events still
                 ;; decline without changing the stack.
                 (if (= (logand (ptr-read-u64 aux (+ 88 (* cnt 16))) 1) 0)
-                    (wf_bytecode_w_pop_lean aux)
+                    (wf_bytecode_w_pop_lean env aux)
                   1)
               (let* ((i 0) (lean 1))
                 (seq
@@ -30890,7 +30906,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (setq i (+ i 1)))))
                  (if (= lean 0) 1
                    (seq (while (> n 0)
-                          (seq (wf_bytecode_w_pop_lean aux) (setq n (- n 1))))
+                          (seq (wf_bytecode_w_pop_lean env aux) (setq n (- n 1))))
                         0)))))
           (if (/= cnt 0) 1
             (wf_bytecode_w_fast_unbind_list env aux n)))))
@@ -30928,6 +30944,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (if (= n 1)
                    (if (= (nl_val_tag (nl_cons_car_word ev)) 4)
                        (seq (wf_dirty_escape)
+                            (wf_bytecode_w_lean_notify env e1 (nl_cons_cdr_word ev))
                             (wf_bytecode_w_lean_store e1 (nl_cons_cdr_word ev)))
                      (if (= (logand (nl_cons_car_word ev) 7) 2) (wf_bytecode_w_lean_unbind env ev) 0))
                  (wf_bytecode_w_lean_unbind env ev))
@@ -31790,9 +31807,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (if (/= (logand name 7) 6) 1 (= (logand value 7) 0)) 1
         (if (/= (logand (ptr-read-u64 name -6) 3903) 516) 1
           (if (if (/= (ptr-read-u64 env 168) 0) 1
-                (if (/= (logand (ptr-read-u64 env 112) 1048576) 0) 1
-                  (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
-                    (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2))))
+                (if (/= (ptr-read-u64 (data-addr nl_thread_registry) 0) 0) 1
+                  (= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2)))
               1
             (let* ((blv (ptr-read-u64 name 10)) (cnt (sar (ptr-read-u64 aux 96) 2))
                    (hdr (if (= (logand blv 7) 6) (ptr-read-u64 blv -6) 0)))
@@ -31897,7 +31913,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (let* ((sp (sar (ptr-read-u64 node 32) 2)))
                  (seq
                   (while (> count 0)
-                    (seq (wf_bytecode_w_pop_lean aux) (setq count (- count 1))))
+                    (seq (wf_bytecode_w_pop_lean env aux) (setq count (- count 1))))
                   (wf_bytecode_handlers_drop_to env aux (ptr-read-u64 node 48))
                   (ptr-write-u64 (+ mem (* sp 8)) 0
                                  (if (= kind 2) (nl_exit_val_w)
