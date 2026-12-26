@@ -10,10 +10,11 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | expand-file-name | multibyte absolute path, unibyte base | 16771.1 | 102806.5 | 6.13 | 69316.8 | 4.13 | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p |
 | directory-files | 500 entries, sorted | 1,283,644 | 2,749,865 | 2.14x | — | — | `nl_readdir_sort_merge_w`, `m5_string_order_words`, `nl_bi_strptr` | open: sort and dispatch |
 | directory-files | 5,000 entries, sorted | 25,358,120 | 36,418,108 | 1.44x | — | — | `nl_readdir_sort_merge_w`, `m5_string_order_words`, `nl_bi_strptr` | open: sort |
-| directory-files-and-attributes | 500 entries | 2,186,304 | 23,186,304 | 10.61x | 8,432,763 | 3.86x | before: `wf_eqd_cons`, `wf_eqd`, `nelisp--non-remote-file-name-p`; after: `wf_bytecode_w_local_cell`, `wf_bytecode_w_fast_run`, `nl_readdir_sort_merge_w` | fixed redundant expansion and per-entry handler dispatch; remaining direct stat design |
+| directory-files-and-attributes | 500 entries | 2,186,304 | 23,186,304 | 10.61x | 8,432,763 | 3.86x | `wf_eqd_cons`, `wf_eqd`, `nelisp--non-remote-file-name-p` | `wf_bytecode_w_local_cell`, `wf_bytecode_w_fast_run`, `nl_readdir_sort_merge_w` |
+| file-name-all-completions | 500 entries, empty prefix | 1,228,726 | 2,650,508 | 2.16x | — | — | `wf_vmproto_run`, `nl_string_new`, `wf_vl_gen` | open: raw prefix filtering and dirent type support |
 | file-name-all-completions | short prefix and directory | pending | pending | pending | pending | pending | pending | pending |
-| file-truename | short ASCII path | pending | pending | pending | pending | pending | pending | pending |
-| abbreviate-file-name | short path | pending | pending | pending | pending | pending | pending | pending |
+| file-truename | short ASCII path | 163,420 | 64,640 | 0.40x | — | — | runtime top3: `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `wf_eqd_cons` | — |
+| abbreviate-file-name | short path outside home | 28,195 | 67,643 | 2.40x | 19,160 | 0.68x | `wf_eqd_cons`, `wf_eqd`, `nelisp--non-remote-file-name-p` | `wf_bytecode_w_fast_run`, `wf_eqd_cons`, `wf_eqd` |
 | locate-file | short path and load path | pending | pending | pending | pending | pending | pending | pending |
 | insert-directory, ls-lisp | 500 files | pending | pending | pending | pending | pending | pending | pending |
 | insert-directory, ls | 500 files | pending | pending | pending | pending | pending | pending | pending |

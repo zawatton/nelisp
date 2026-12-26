@@ -24,6 +24,7 @@
   (setq abbreviated-home-dir nil)
   (dolist (f '("/test-home" "/test-home/" "/test-home/a" "/test-homex/a" "/tmp/a" "a" "" "/" "~/a" "/base/dir/x" "//test-home/a" "/x/test-home" "/test-home/文"))
     (par-row (list 'abbrev f) (abbreviate-file-name f)))
+  (par-row 'abbrev-bad (abbreviate-file-name 1))
   (let ((directory-abbrev-alist '(("\\`/base" . "/b") ("\\`/tmp" . "/t"))))
     (dolist (f '("/base/dir/x" "/tmp/a" "/basex" "/test-home/x"))
       (par-row (list 'abbrev-alist f) (abbreviate-file-name f))))

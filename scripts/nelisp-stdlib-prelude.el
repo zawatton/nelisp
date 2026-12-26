@@ -29133,8 +29133,21 @@ directory as a regexp in `abbreviated-home-dir', and reuses it
 afterwards (so long as the home directory does not change;
 if you want to permanently change your home directory after having
 started Emacs, set `abbreviated-home-dir' to nil so it will be recalculated)."
-    ;; Get rid of the prefixes added by the automounter.
-    (save-match-data                      ;FIXME: Why?
+    ;; A non-home path needs no case-insensitive filesystem probe when no
+    ;; handlers or directory substitutions can affect the answer.
+    (if (and (stringp filename)
+             (not (memq system-type '(windows-nt ms-dos cygwin darwin)))
+             (not (find-file-name-handler filename 'file-name-case-insensitive-p))
+             (null directory-abbrev-alist)
+             abbreviated-home-dir
+             (get 'abbreviated-home-dir 'home)
+             (let ((home (get 'abbreviated-home-dir 'home)))
+               (not (and (>= (length filename) (length home))
+                         (eq t (compare-strings filename 0 (length home)
+                                                home 0 (length home) t))))))
+        filename
+      ;; Get rid of the prefixes added by the automounter.
+      (save-match-data                      ;FIXME: Why?
       (if-let* ((handler (find-file-name-handler filename 'abbreviate-file-name)))
           (funcall handler 'abbreviate-file-name filename)
         ;; Avoid treating /home/foo as /home/Foo during `~' substitution.
@@ -29177,7 +29190,7 @@ started Emacs, set `abbreviated-home-dir' to nil so it will be recalculated)."
                 (setq filename
                       (concat "~"
                               (substring filename mb1))))
-            filename))))))
+            filename)))))))
 (unless (fboundp 'file-relative-name)
   (defun file-relative-name (filename &optional directory)
     "Convert FILENAME to be relative to DIRECTORY (default: `default-directory').

@@ -14,6 +14,7 @@
 (explicit-local-base "/tmp/leaf")
 (before-add "/par-fnh/leaf")
 (after-add "/first")
+(abbrev-handler "/first")
 (normalized-result "/first")
 (changed-handler "/second")
 (changed-pattern "/par-fnh/leaf")
