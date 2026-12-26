@@ -48,12 +48,12 @@ at load time, so the variable must exist before net/tramp-cache.el loads."))
 (unless (boundp 'temporary-file-directory)
   (defvar temporary-file-directory "/tmp/"
     "Polyfill: NeLisp standalone fallback for Emacs' temporary-file-directory."))
-;; GNU files.el declares this with defcustom, so `standard-value' holds the
 ;; `temporary-file-directory` is a directory name, including its trailing
 ;; separator.  The runtime may initialize it from TMPDIR without that separator.
 (when (stringp temporary-file-directory)
   (setq temporary-file-directory
         (file-name-as-directory temporary-file-directory)))
+;; GNU files.el declares this with defcustom, so `standard-value` holds the
 ;; default form.  net/tramp-compat.el evaluates it at load time:
 ;; (eval (car (get 'temporary-file-directory 'standard-value)) t).
 (unless (get 'temporary-file-directory 'standard-value)
@@ -62,6 +62,17 @@ at load time, so the variable must exist before net/tramp-cache.el loads."))
           (cond ((memq system-type '(ms-dos windows-nt))
                  (or (getenv "TEMP") (getenv "TMPDIR") (getenv "TMP") "c:/temp"))
                 (t (or (getenv "TMPDIR") (getenv "TMP") (getenv "TEMP") "/tmp")))))))
+;; GNU startup derives this from the Lisp source path in load-path.
+(unless (boundp 'lisp-directory)
+  (defvar lisp-directory nil))
+(when (and (not lisp-directory)
+           (boundp 'load-path)
+           (fboundp 'locate-file)
+           (fboundp 'get-load-suffixes))
+  (let ((subr (locate-file "subr" load-path (get-load-suffixes))))
+    (when subr
+      (setq lisp-directory
+            (file-truename (file-name-directory subr))))))
 
 ;; Tramp evaluates the standard value to find a local directory even
 ;; when the live variable has been customized.
