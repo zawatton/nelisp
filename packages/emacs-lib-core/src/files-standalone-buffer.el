@@ -172,6 +172,12 @@ placeholder must not be captured as \"native\" here either.")
            (not (fboundp 'nelisp--file-name-handler-possible-p))
            (nelisp--file-name-handler-possible-p operation))))
 
+(defun files--handler (operation filename)
+  "Return the file name handler for OPERATION on FILENAME, or nil."
+  (and (files--file-name-handler-alist-active-p operation)
+       (fboundp 'find-file-name-handler)
+       (find-file-name-handler (files--expand-file-name filename) operation)))
+
 (defun files--expand-file-name (filename)
   "Expand FILENAME with the runtime's file name expander."
   (if (fboundp 'nelisp--expand-file-name-internal)
@@ -885,6 +891,66 @@ every plain insertion sets up."
     flag)
   (put 'restore-buffer-modified-p 'emacs-stub-bulk nil))
 
+(defun files--read-range-linux (path from size)
+  "Return up to SIZE bytes of PATH at offset FROM, or nil on failure."
+  (let ((fd (nelisp--syscall-path-int 2 path #o2000000)) (buffer -1) (done 0) (got 1))
+    (when (>= fd 0)
+      (unwind-protect
+          (when (> (setq buffer (syscall-direct 9 0 size 3 34 -1 0)) 0)
+            (while (and (> got 0) (< done size))
+              (setq got (syscall-direct 17 fd (+ buffer done) (- size done) (+ from done) 0 0))
+              (when (> got 0) (setq done (+ done got))))
+            (and (>= got 0) (ptr-read-bytes buffer done)))
+        (when (> buffer 0) (syscall-direct 11 buffer size 0 0 0 0))
+        (syscall-direct 3 fd 0 0 0 0 0)))))
+
+(defun files--read-range-windows (path from size)
+  "Return up to SIZE bytes of PATH at offset FROM, or nil on failure."
+  (let* ((name (nelisp-native-windows-wide (string-replace "/" "\\" path)))
+         ;; GENERIC_READ, share all, OPEN_EXISTING.
+         (handle (unwind-protect
+                     (nl-ffi-call "CreateFileW" name #x80000000 7 0 3 128 0)
+                   (nelisp-native-windows-free name)))
+         (buffer nil) (done 0) (got 1))
+    (when (and (integerp handle) (> handle 0) (/= handle #xffffffff))
+      (unwind-protect
+          (progn
+            (setq buffer (nelisp-native-windows-buffer (+ size 8)))
+            (when (/= 0 (nl-ffi-call "SetFilePointerEx" handle from 0 0))
+              (while (and (integerp got) (> got 0) (< done size))
+                (setq got (and (/= 0 (nl-ffi-call "ReadFile" handle (+ buffer 8 done)
+                                                  (- size done) buffer 0))
+                               (ptr-read-u32 buffer 0)))
+                (when got (setq done (+ done got))))
+              (and got (ptr-read-bytes (+ buffer 8) done))))
+        (when buffer (nelisp-native-windows-free buffer))
+        (nl-ffi-call "CloseHandle" handle)))))
+
+(defun files--read-file-range (filename from to)
+  "Return the bytes of FILENAME from offset FROM to TO, nil for its end.
+Read only that part where the system allows it: a part of a large file
+must not cost as much as the file."
+  (let* ((mode (files--stat-field filename files--stat-off-mode))
+         (size (and mode (= (logand mode #o170000) #o100000)
+                    (nelisp--syscall-stat-field filename files--stat-off-size)))
+         (reader (cond ((not (and size (fboundp 'ptr-read-bytes))) nil)
+                       ((eq system-type 'windows-nt)
+                        (and (fboundp 'nelisp-native-windows-wide) #'files--read-range-windows))
+                       ((and (eq system-type 'gnu/linux) (fboundp 'syscall-direct)
+                             (string-prefix-p "x86_64" system-configuration))
+                        #'files--read-range-linux)))
+         (text nil))
+    ;; Files of /proc have the size zero; read those as a whole.
+    (when (and reader (> size 0))
+      (let ((from (min from size)) (to (min (or to size) size)))
+        (setq text (if (>= from to) ""
+                     (funcall reader filename from (- to from))))))
+    (or text
+        (let ((all (files--read-file-text filename t)))
+          (when all
+            (let* ((size (length all)) (from (min from size)))
+              (substring all from (max from (min (or to size) size)))))))))
+
 (defun files--read-file-text (filename &optional raw)
   "Return FILENAME contents, or nil when no reader exists.
 With RAW, return the on-disk bytes as a unibyte string."
@@ -1091,6 +1157,18 @@ like an internal raw byte, which the size comparison finds."
   (let ((unix (files--unix-coding coding)))
     (string-equal bytes (encode-coding-string
                          (decode-coding-string bytes unix) unix))))
+
+(defun files--without-cut-character (bytes)
+  "Return BYTES without an incomplete UTF-8 sequence at their end."
+  (let* ((size (length bytes)) (index (1- size)))
+    (while (and (> index 0) (> index (- size 4)) (= (logand (aref bytes index) #xc0) #x80))
+      (setq index (1- index)))
+    (if (and (>= index 0)
+             (< (- size index) (let ((lead (aref bytes index)))
+                                 (cond ((< lead #xc2) 1) ((< lead #xe0) 2)
+                                       ((< lead #xf0) 3) ((< lead #xf5) 4) (t 1)))))
+        (substring bytes 0 index)
+      bytes)))
 
 (defun files--detect-coding (bytes filename)
   "Return the coding system of the non-ASCII BYTES read from FILENAME.
@@ -1387,7 +1465,10 @@ whole search reads the text about twice."
          ;; A whole file without a coding system comes decoded from the
          ;; native reader; everything else starts from the bytes.
          (fast (and undecided enable-multibyte-characters (null beg) (null end)))
-         (text (files--read-file-text filename (not fast)))
+         (text (if (or beg end)
+                   (files--read-file-range filename (truncate (or beg 0))
+                                           (and end (truncate end)))
+                 (files--read-file-text filename (not fast))))
          (pos (point))
          ;; Memo of the last UTF-8 decode, for this file only.
          (files--utf-8-memo nil)
@@ -1399,11 +1480,6 @@ whole search reads the text about twice."
       (when visit (files--visit-file-direct filename))
       (signal 'file-missing
               (list "Opening input file" "No such file or directory" filename)))
-    (when (or beg end)
-      (let* ((size (length text))
-             (from (min (truncate (or beg 0)) size))
-             (to (max from (min (truncate (or end size)) size))))
-        (setq text (substring text from to))))
     ;; Charset decoding only; the line ends are converted below.  Unibyte
     ;; buffers, `raw-text' and `no-conversion' keep the bytes.
     (cond
@@ -1411,9 +1487,13 @@ whole search reads the text about twice."
      ((and coding (not undecided))
       (unless (memq base '(no-conversion raw-text))
         (setq text (files--decode-file-bytes text coding))))
-     ;; A part of a file: no detection, as a character may be cut.
+     ;; A part of a file.  The end may cut a character.
      ((or beg end)
-      (setq text (files--decode-file-bytes text 'utf-8-unix)))
+      (setq detected (and (string-match-p "[^\1-\177]\\|\e\\$" text)
+                          (let ((complete (files--without-cut-character text)))
+                            (files--detect-coding (if (files--utf-8-p complete) complete text)
+                                                  filename)))
+            text (files--decode-file-bytes text (or detected 'utf-8-unix))))
      ;; A whole file without a coding system, decoded as UTF-8 by the reader.
      ;; Pure ASCII needs nothing more.  Valid UTF-8 needs no detection either.
      ;; A NUL byte (binary), ESC $ (ISO-2022-JP), bytes that are not UTF-8
@@ -2130,23 +2210,28 @@ Falls back to a read-based existence check when the reader exposes no
     "Return non-nil if FILENAME is writable, via access(2) W_OK.
 As GNU fileio.c does, a FILENAME that does not exist is writable when
 its directory exists and is writable, so a new file can be created."
-    (or (files--access-ok-p filename files--ok-write)
-        (and (not (files--access-ok-p filename files--ok-exist))
-             (let ((dir (file-name-directory
-                         (files--expand-file-name filename))))
-               (and dir
-                    (files--access-ok-p (directory-file-name dir)
-                                        files--ok-write)))))))
+    (let ((handler (files--handler 'file-writable-p filename)))
+      (if handler (funcall handler 'file-writable-p (files--expand-file-name filename))
+        (or (files--access-ok-p filename files--ok-write)
+            (and (not (files--access-ok-p filename files--ok-exist))
+                 (let ((dir (file-name-directory
+                             (files--expand-file-name filename))))
+                   (and dir
+                        (files--access-ok-p (directory-file-name dir)
+                                            files--ok-write)))))))))
 (when (files--install-fallback-function-p 'file-executable-p)
   (defun file-executable-p (filename)
     "Return non-nil if FILENAME is executable/searchable, via access(2) X_OK."
-    (files--access-ok-p filename files--ok-exec)))
+    (files--file-access-p filename 'file-executable-p files--ok-exec)))
 (when (files--install-fallback-function-p 'file-accessible-directory-p)
   (defun file-accessible-directory-p (filename)
     "Return non-nil if FILENAME is a directory that can be searched."
     (unless (stringp filename)
       (signal 'wrong-type-argument (list 'stringp filename)))
-    (and (file-directory-p filename) (file-executable-p filename))))
+    (let ((handler (files--handler 'file-accessible-directory-p filename)))
+      (if handler
+          (funcall handler 'file-accessible-directory-p (files--expand-file-name filename))
+        (and (file-directory-p filename) (file-executable-p filename))))))
 (when (files--install-fallback-function-p 'file-regular-p)
   (defun file-regular-p (filename)
     "Return non-nil if FILENAME names a regular file, following symlinks."
@@ -2523,10 +2608,12 @@ Omits the setuid/setgid/sticky special display."
     "Return the permission bits of FILENAME (st_mode masked to #o7777), or nil.
 With FLAG `nofollow', use lstat(2) -- the symbolic link's own mode -- instead
 of following the link."
-    (let ((m (if (eq flag 'nofollow)
-                 (files--lstat-field filename files--stat-off-mode)
-               (files--stat-field filename files--stat-off-mode))))
-      (and m (logand m #o7777)))))
+    (let ((handler (files--handler 'file-modes filename)))
+      (if handler (funcall handler 'file-modes (files--expand-file-name filename) flag)
+        (let ((m (if (eq flag 'nofollow)
+                     (files--lstat-field filename files--stat-off-mode)
+                   (files--stat-field filename files--stat-off-mode))))
+          (and m (logand m #o7777)))))))
 
 (unless (or (and (fboundp 'nelisp--file-attributes-reference)
                  files--native-file-attributes)
@@ -3014,20 +3101,25 @@ ignored.  Signals `file-error' on kernel failure (rc < 0)."
     nil))
 
 (when (files--install-fallback-function-p 'rename-file)
-  (defun rename-file (file newname &optional _ok-if-already-exists)
+  (defun rename-file (file newname &optional ok-if-already-exists)
     "Rename FILE to NEWNAME via the reader's `nelisp--syscall-path2' rename(2).
 Signals `file-error' on kernel failure (rc < 0).  OK-IF-ALREADY-EXISTS is
 ignored -- rename(2) overwrites an existing NEWNAME (unless it is a
 non-empty directory)."
-    (if (fboundp 'nelisp--syscall-path2)
+    (let ((handler (or (files--handler 'rename-file file)
+                       (files--handler 'rename-file newname))))
+      (cond
+       (handler (funcall handler 'rename-file (files--expand-file-name file)
+                         (files--expand-file-name newname) ok-if-already-exists))
+       ((fboundp 'nelisp--syscall-path2)
         (let* ((source (files--expand-file-name file))
                (target (files--expand-file-name newname))
                (rc (nelisp--syscall-path2 files--syscall-rename source target)))
           (when (< rc 0)
-            (files--signal-file-error "Renaming" rc (list source target))))
-      (signal 'file-error
-              (list "rename-file unavailable (no nelisp--syscall-path2)" file)))
-    nil))
+            (files--signal-file-error "Renaming" rc (list source target)))
+          nil))
+       (t (signal 'file-error
+                  (list "rename-file unavailable (no nelisp--syscall-path2)" file)))))))
 
 (declare-function nelisp--signal-file-errno "nelisp-stdlib-prelude" (operation status paths))
 
@@ -3104,21 +3196,21 @@ failure (rc < 0).  OK-IF-ALREADY-EXISTS permits replacing an existing link."
     nil))
 
 (when (files--install-fallback-function-p 'set-file-modes)
-  (defun set-file-modes (filename mode &optional _flag)
+  (defun set-file-modes (filename mode &optional flag)
     "Set the permission bits of FILENAME to MODE via the reader's
 `nelisp--syscall-path-int' chmod(2).  MODE is the integer permission bits
-\(e.g. #o644).  Signals `file-error' on kernel failure (rc < 0).  FLAG is
-ignored."
-    (if (fboundp 'nelisp--syscall-path-int)
-        (let ((rc (nelisp--syscall-path-int files--syscall-chmod
-                                            (files--expand-file-name filename)
-                                            mode)))
-          (when (< rc 0)
-            (signal 'file-error (list "Setting file modes" filename rc))))
-      (signal 'file-error
-              (list "set-file-modes unavailable (no nelisp--syscall-path-int)"
-                    filename)))
-    nil))
+\(e.g. #o644).  Signals `file-error' on kernel failure (rc < 0).  Only a
+file name handler uses FLAG."
+    (let ((handler (files--handler 'set-file-modes filename))
+          (path (files--expand-file-name filename)))
+      (cond
+       (handler (funcall handler 'set-file-modes path mode flag))
+       ((fboundp 'nelisp--syscall-path-int)
+        (let ((rc (nelisp--syscall-path-int files--syscall-chmod path mode)))
+          (when (< rc 0) (files--signal-file-error "Doing chmod" rc (list path)))))
+       (t (signal 'file-error
+                  (list "set-file-modes unavailable (no nelisp--syscall-path-int)"
+                        filename)))))))
 
 ;; Bridge the file reader to the standalone reader's `rdf' primitive (the only
 ;; file-read entry point baked into target/nelisp).  files--read-file-text
