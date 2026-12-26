@@ -5,7 +5,7 @@
 - Census: 97 marked blocks; 222 result/error/print marks; 211 marks have a candidate Lisp form and 11 are unparsed interactive/output-only marks. 968 definition directives; 960 unique names.
 - Compared: 224 rows / 800 calls over 211 names. GNU golden check from `/tmp`: 92/92 files byte-identical (four parallel workers, 120s per process). Equal: 789 calls; differences found: 73; fixed: 67; left: 6 known differences: wrong-arity error data for `make-local-variable`, `local-variable-p`, `kill-local-variable`, `single-key-description`, `kill-all-local-variables`, and `recent-auto-save-p`. GNU stores a `#<subr NAME>` object; the runtime wrapper only retains a Lisp function identity. This needs an implementation decision about retaining native primitive identities in errors. The new `recent-auto-save-p` row's no-arg and recently saved cases match; its extra-argument case is the sixth identity difference. Existing file, command, keymap, mode, help, completion, timer, process, and abbrev rows otherwise match as recorded below.
 - Keymap ERT: 80/80 passed. Command builtins ERT: 27/28 passed; the remaining test reaches EOF while seeking `suppress-keymap` in its shim source. GNU goldens are byte-identical from unrelated directories.
-- `manual-examples.py` emits 109 safe candidate calls across 8 chapters; 113 forms are excluded for interaction or unstable host state. GNU and runtime batch sweeps completed in parallel with per-file time limits: 109/109 safe candidates match. The emitted scripts are temporary sweep evidence, not stable checked-in golden rows.
+- `manual-examples.py` emits 109 safe candidate calls across 8 chapters; 113 forms are excluded for interaction or unstable host state. GNU and runtime batch sweeps completed in parallel with per-file time limits: 109/109 safe candidates match. The emitted scripts are temporary sweep evidence, not stable checked-in golden rows. Added `--include-excluded` to emit all 211 parsed forms for isolated runs; the 11 unparsed interactive/output-only marks remain unresolved. An expanded pass ran 8 chapter scripts under 20-second limits: GNU completed 7, the commands script timed out once; the corresponding 7 runtime scripts completed. Current mismatches include host-specific interface and time data, random temporary names, and keymap initialization/printer output; these require per-form isolation before triage.
 
 ## Current difference status
 
@@ -19,10 +19,10 @@ Abbrev row: 17/17 rows match GNU with normal, edge, multibyte, nil-expansion, mi
 
 
 - Process property parity is fixed at the Lisp owner: `process-put` now sets the plist returned by `process-plist`; `process-get` reads it. The new `test/par-cxman4-process-properties.el` row passes with the updated source loaded, including nil values and wrong argument errors. GNU source confirms its implementation in `lisp/subr.el` and native storage in `src/process.c`. `anvil-golden --check` confirms the golden is byte-identical.
-- Next: continue across the remaining manual forms and documented definitions, beginning with the excluded interaction and host-dependent forms; record any true window-system-only omissions.
+- Next: split the timed-out commands script to identify its blocking form, then isolate the remaining expanded-sweep differences by form and continue documented definitions.
 
 ## anvil
 
-- Used: `defs-search`, `defs-grep`, `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, and `anvil-golden --check`; these located the dispatch path and confirmed the process plist owner.
+- Used: `defs-search`, `defs-grep`, `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, and `anvil-golden`; these located the dispatch path, confirmed the process plist owner, and checked portable row goldens.
 - Failed or misleading: none. Initial `defs-grep` and `anvil-rowdiff` calls omitted required arguments; their usage errors were direct and easy to correct. The unavailable `memcheck` backend is a VM/tool installation issue, not an Anvil limitation. No Anvil patch was needed.
 - Future time savers: an `anvil-rowdiff` option to run a saved row through the runtime dump plus repeated `--load-source`; a process-property census command that reports primitive versus wrapper ownership; a golden command preset for the manual rows.

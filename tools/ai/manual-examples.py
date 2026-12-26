@@ -120,7 +120,7 @@ def inventory(source: Path, chapters: list[str]) -> dict:
     return {"examples": examples, "definitions": definitions}
 
 
-def emit_chapter_tests(data: dict, outdir: Path) -> int:
+def emit_chapter_tests(data: dict, outdir: Path, include_excluded: bool = False) -> int:
     """Emit one bounded parity row file per chapter for non-interactive forms."""
     outdir.mkdir(parents=True, exist_ok=True)
     excluded = re.compile(
@@ -146,7 +146,7 @@ def emit_chapter_tests(data: dict, outdir: Path) -> int:
         chapter = item["chapter"]
         for entry in item["forms"]:
             form = entry["form"]
-            if not form or excluded.search(form):
+            if not form or (not include_excluded and excluded.search(form)):
                 skipped += 1
                 continue
             by_chapter.setdefault(chapter, []).append(form)
@@ -186,11 +186,13 @@ def main() -> None:
     ap.add_argument("--summary", action="store_true")
     ap.add_argument("--emit-dir", type=Path,
                     help="write one generated parity file per chapter")
+    ap.add_argument("--include-excluded", action="store_true",
+                    help="emit interaction and environment dependent forms too")
     args = ap.parse_args()
     if not args.source:
         ap.error("--source or GNU_SRC is required")
     data = inventory(Path(args.source), args.chapters)
-    skipped = emit_chapter_tests(data, args.emit_dir) if args.emit_dir else None
+    skipped = emit_chapter_tests(data, args.emit_dir, args.include_excluded) if args.emit_dir else None
     if args.summary:
         summary = {"examples": len(data["examples"]),
                           "definitions": len(data["definitions"]),
