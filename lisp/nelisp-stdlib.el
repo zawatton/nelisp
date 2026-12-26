@@ -5,6 +5,10 @@
 
 (defun identity (x) x)
 (when (and (fboundp 'nelisp--make-lisp-primitive)
+;; GNU 31 preserves this buffer-local mode state across mode changes.
+(defvar major-mode--suspended nil)
+(make-variable-buffer-local 'major-mode--suspended)
+(put 'major-mode--suspended 'permanent-local t)
            (fboundp 'nelisp--lisp-primitive-p)
            (not (nelisp--lisp-primitive-p (symbol-function 'identity))))
   (fset 'identity
