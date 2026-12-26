@@ -32,6 +32,7 @@ dependencies=(
   "llama|https://github.com/tarsius/llama|v1.0.6|6850d0c91b629da14fdff2300c222289d1a0029a"
   "el-mock|https://github.com/rejeep/el-mock.el|v1.25.1|3069931de75bb6704ecf565af5390009dc4dae00"
   "undo-tree|https://github.com/emacsorphanage/undo-tree|release/0.8.1|594ed6a788c8a51ee97da071aac22ea0c12b43d4"
+  "queue|https://github.com/emacs-packages/queue.el|refs/heads/main|cbeb1b8573023a7768d8038c2d046d35210e0d81"
   "buttercup|https://github.com/jorgenschaefer/emacs-buttercup|v1.9|18a887957b0e22d3cc8873796bd27f06b2493a03"
 )
 
@@ -41,8 +42,14 @@ fetch_package() {
     git init -q "$dir"
     git -C "$dir" remote add origin "$url"
   fi
-  git -C "$dir" fetch -q --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
-  [[ $(git -C "$dir" rev-parse "$tag^{commit}") == "$commit" ]] || {
+  if [[ "$tag" == refs/heads/* ]]; then
+    git -C "$dir" fetch -q --depth=1 origin "$tag:$tag"
+    resolved=$(git -C "$dir" rev-parse "$tag^{commit}")
+  else
+    git -C "$dir" fetch -q --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+    resolved=$(git -C "$dir" rev-parse "$tag^{commit}")
+  fi
+  [[ "$resolved" == "$commit" ]] || {
     echo "ERROR $name tag $tag does not resolve to pinned $commit" >&2; return 1;
   }
   git -C "$dir" checkout -q --detach "$commit"
@@ -80,7 +87,7 @@ done
 
 path_args=(-L "${GNU_SRC:?GNU_SRC must be set}/lisp")
 for path in "${load_paths[@]}"; do [[ ! -d "$path" ]] || path_args+=("-L" "$path"); done
-for name in with-editor cond-let llama el-mock undo-tree buttercup; do
+for name in with-editor cond-let llama el-mock undo-tree queue buttercup; do
   for path in "$WORK/src/$name" "$WORK/src/$name/lisp"; do [[ ! -d "$path" ]] || path_args+=("-L" "$path"); done
 done
 run_packages=("${packages[@]}")
