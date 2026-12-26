@@ -11741,7 +11741,8 @@ reproduce of Emacs's coding-region/buffer-multibyte interaction.
 
 (fn START END CODING-SYSTEM &optional DESTINATION)"
     (nelisp--check-symbol coding-system)
-    (unless (memq coding-system nelisp--coding-region-systems)
+    (unless (or (memq coding-system nelisp--coding-region-systems)
+                (and (fboundp 'coding-system-p) (coding-system-p coding-system)))
       (signal 'coding-system-error (list coding-system)))
     (let* ((raw (buffer-substring start end))
            (bytes (if (fboundp 'string-as-unibyte) (string-as-unibyte raw) raw))
@@ -11758,7 +11759,8 @@ reproduce of Emacs's coding-region/buffer-multibyte interaction.
 
 (fn START END CODING-SYSTEM &optional DESTINATION)"
     (nelisp--check-symbol coding-system)
-    (unless (memq coding-system nelisp--coding-region-systems)
+    (unless (or (memq coding-system nelisp--coding-region-systems)
+                (and (fboundp 'coding-system-p) (coding-system-p coding-system)))
       (signal 'coding-system-error (list coding-system)))
     (let* ((text (buffer-substring start end))
            (encoded (encode-coding-string
