@@ -1,5 +1,5 @@
 Files: 206.  Tests selected: GNU 3949, here 3948.
-Passing on GNU: 3862.  Of these passing here: 3726.
+Passing on GNU: 3862.  Of these passing here: 3729.
 
 | file | GNU tests | GNU passed | GNU failed | GNU skipped | GNU xfail | GNU problem | here tests | here passed | here failed | here skipped | here xfail | here problem | GNU-passing passed here |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -164,7 +164,7 @@ Passing on GNU: 3862.  Of these passing here: 3726.
 | lisp/eshell/esh-io-tests.el | 39 | 39 | 0 | 0 | 0 |  | 39 | 39 | 0 | 0 | 0 |  | 39 |
 | lisp/eshell/esh-mode-tests.el | 7 | 7 | 0 | 0 | 0 |  | 7 | 7 | 0 | 0 | 0 |  | 7 |
 | lisp/eshell/esh-opt-tests.el | 13 | 13 | 0 | 0 | 0 |  | 13 | 13 | 0 | 0 | 0 |  | 13 |
-| lisp/eshell/esh-proc-tests.el | 26 | 26 | 0 | 0 | 0 |  | 26 | 18 | 8 | 0 | 0 |  | 18 |
+| lisp/eshell/esh-proc-tests.el | 26 | 26 | 0 | 0 | 0 |  | 26 | 21 | 5 | 0 | 0 |  | 21 |
 | lisp/eshell/esh-util-tests.el | 27 | 27 | 0 | 0 | 0 |  | 27 | 27 | 0 | 0 | 0 |  | 27 |
 | lisp/eshell/esh-var-tests.el | 114 | 114 | 0 | 0 | 0 |  | 114 | 114 | 0 | 0 | 0 |  | 114 |
 | lisp/eshell/eshell-tests-unload.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 1 | 2 | 0 | 0 |  | 1 |
