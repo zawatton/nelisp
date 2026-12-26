@@ -28456,6 +28456,14 @@ through an undecoded unibyte buffer, so every byte value survives.
   (defun make-symbolic-link (target linkname &optional ok-if-already-exists)
     (nelisp--check-string target)
     (nelisp--check-string linkname)
+    ;; fileio.c expands LINKNAME; a directory name takes TARGET's last
+    ;; component, and loses its slash when that is empty.
+    (setq linkname (expand-file-name linkname))
+    (when (directory-name-p linkname)
+      (let ((base (file-name-nondirectory target)))
+        (setq linkname (if (equal base "")
+                           (directory-file-name linkname)
+                         (concat linkname base)))))
     ;; Unlink unconditionally: a DANGLING symlink is not `file-exists-p' --
     ;; it follows the link -- so guarding on that left the old link in place
     ;; and symlink(2) came back EEXIST for a call Emacs answers nil.
