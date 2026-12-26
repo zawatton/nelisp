@@ -498,4 +498,3 @@ georgian-academy bytes 2a09b75b621c
 georgian-academy chars acce9857f814
 georgian-academy samples 5adb54161b2c
 georgian-academy text 6e3b2fead314
-
