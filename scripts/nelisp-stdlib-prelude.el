@@ -27735,13 +27735,13 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
     (if handler
         (funcall handler 'directory-files-and-attributes
                  path full match nosort id-format count)
-      (let ((names (directory-files path full match nosort count)) (out nil))
+      (let ((names (directory-files path full match nosort count))
+            (out nil)
+            (default-directory (file-name-as-directory path))
+            (file-name-handler-alist nil))
         (while names
           (let ((name (car names)))
-            (setq out (cons (cons name (file-attributes
-                                       (if full name (expand-file-name name path))
-                                       id-format))
-                            out)))
+            (setq out (cons (cons name (file-attributes name id-format)) out)))
           (setq names (cdr names)))
         (nreverse out))))))
 ;; `void-function' on the ~80-file census (5 hits: bulk-reader-test,

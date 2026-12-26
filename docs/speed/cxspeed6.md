@@ -8,9 +8,9 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | file-attributes | long ASCII path, 137 chars | 26867.4 | 23755.8 | 0.88 | 23750.1 | 0.88 | wf_eqd_cons, wf_eqd, nl_expand_clean_file_name_or_test_w | wf_eqd_cons, wf_eqd, nl_expand_clean_file_name_or_test_w |
 | file-attributes | multibyte absolute path, unibyte default directory | 26660.0 | 130396.9 | 4.89 | 98408.3 | 3.69 | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p |
 | expand-file-name | multibyte absolute path, unibyte base | 16771.1 | 102806.5 | 6.13 | 69316.8 | 4.13 | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p |
-| directory-files | short ASCII directory | pending | pending | pending | pending | pending | pending | pending |
-| directory-files | 10,000 entries | pending | pending | pending | pending | pending | pending | pending |
-| directory-files-and-attributes | short ASCII directory | pending | pending | pending | pending | pending | pending | pending |
+| directory-files | 500 entries, sorted | 1,283,644 | 2,749,865 | 2.14x | — | — | `nl_readdir_sort_merge_w`, `m5_string_order_words`, `nl_bi_strptr` | open: sort and dispatch |
+| directory-files | 5,000 entries, sorted | 25,358,120 | 36,418,108 | 1.44x | — | — | `nl_readdir_sort_merge_w`, `m5_string_order_words`, `nl_bi_strptr` | open: sort |
+| directory-files-and-attributes | 500 entries | 2,186,304 | 23,186,304 | 10.61x | 8,432,763 | 3.86x | before: `wf_eqd_cons`, `wf_eqd`, `nelisp--non-remote-file-name-p`; after: `wf_bytecode_w_local_cell`, `wf_bytecode_w_fast_run`, `nl_readdir_sort_merge_w` | fixed redundant expansion and per-entry handler dispatch; remaining direct stat design |
 | file-name-all-completions | short prefix and directory | pending | pending | pending | pending | pending | pending | pending |
 | file-truename | short ASCII path | pending | pending | pending | pending | pending | pending | pending |
 | abbreviate-file-name | short path | pending | pending | pending | pending | pending | pending | pending |
