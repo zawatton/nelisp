@@ -289,3 +289,6 @@ Additional `seq` API row: 12 calls cover `seq-doseq` normalized expansion and be
 
 
 `avl-tree` map/stack follow-up was stopped before comparison after repeated malformed top-level helper parentheses left `cxelisp-avl-run` open; `nested-parens-check` pointed to the first stack case and GNU stopped at end-of-file. Minimal failing form was a top-level `(cxelisp-avl-run name (lambda () ...))` with the stack helper closing count incomplete. Removed the incomplete row and moved to another API group. Counts remain 860 files, 846 runnable, 157,380 compared, 157,375 equal, 5 left.
+
+
+`cl-macs` binding row added: 11 cases cover `cl-progv`, `cl-flet*`, `cl-letf*`, `cl-once-only`, `cl-multiple-value-setq`, `cl-callf2`, and `cl-remf`, including evaluation and mutation. Runtime and Anvil golden check pass. Counts: 861 files, 847 runnable, 157,391 compared, 157,386 equal, 5 left.
