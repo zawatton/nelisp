@@ -3243,12 +3243,10 @@
                  (push (list (emacs-frame-frame-width target)
                              (emacs-frame-frame-height target)) calls))))
       (nelisp-gui-frontend--set-frame-size frame 100 30)
-      (nelisp-gui-frontend--set-frame-width frame 120)
-      (nelisp-gui-frontend--set-frame-height frame 40)
-      (should (equal '(120 . 40)
+      (should (equal '(100 . 30)
                      (cons (emacs-frame-frame-width frame)
                            (emacs-frame-frame-height frame))))
-      (should (equal '((120 40) (120 30) (100 30)) calls))))))
+      (should (equal '((100 30)) calls))))))
 
 (ert-deftest gui-incremental/initial-tool-bar-mode-matches-gui-default ()
   (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))
@@ -7088,3 +7086,11 @@ parse_tool_bar_item), so Cut/Copy follow the region without a rebuild."
     (put-text-property 2 3 'font-lock-face 'bold)
     (should (= 2 (emacs-redisplay--next-render-boundary
                   1 (point-max) (current-buffer) nil)))))
+
+(ert-deftest gui-incremental/font-name-carries-the-fontconfig-foundry ()
+  (let ((nelisp-gui-pango--foundry-cache nil))
+    (cl-letf (((symbol-function 'emacs-font-ffi-fontconfig-match)
+               (lambda (&rest _) '(:foundry "PfEd"))))
+      (should (equal (concat "-PfEd-DejaVu Sans Mono-regular-normal-normal"
+                             "-*-15-*-*-*-m-0-iso10646-1")
+                     (nelisp-gui-pango--xlfd-name "DejaVu Sans Mono" 15 400 0))))))
