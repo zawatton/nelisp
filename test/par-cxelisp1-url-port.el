@@ -1,0 +1,8 @@
+(require (quote url-parse))
+(let ((u (url-generic-parse-url "http://example.com:80/path")))
+  (prin1 (list (url-portspec u)
+               (url-type u)
+               (url-scheme-get-property (url-type u) (quote default-port))
+               (and (boundp (quote url-http-default-port)) url-http-default-port)
+               (url-port-if-non-default u)))
+  (terpri))

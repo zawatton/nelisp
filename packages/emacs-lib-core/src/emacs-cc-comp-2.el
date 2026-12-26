@@ -7,6 +7,9 @@
 (defvar comp-subr-list)
 (defvar comp-subr-arities-h (make-hash-table :test 'equal)
   "Primitive name to original arity, for the native compiler.")
+(unless (condition-case nil (hash-table-p comp-subr-arities-h)
+          (void-variable nil))
+  (setq comp-subr-arities-h (make-hash-table :test 'equal)))
 
 (defun emacs-cc-comp-2--snapshot-subr-arities ()
   "Fill `comp-subr-arities-h' from the primitives defined so far.

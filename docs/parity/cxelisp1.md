@@ -1,0 +1,66 @@
+# Lisp library parity census (cxelisp1)
+
+GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under guards; results, error data, and argument mutation are compared. Macro rows also record normalized expansion and interpreted versus byte-compiled behavior.
+
+## Measured rows
+
+| Library | Functions | Calls | Equal | Fixed | Left with reason |
+|---|---:|---:|---:|---:|---|
+| json (`json.el`, native) | `json-parse-string` and row-covered parser surface | 19 | 19 | 0 | No differences in `par-json-parse`; this row does not cover every public function or native entry. |
+| subr-x / compiler bridge | `comp-subr-arities-h` initialization via `nelisp-comp` | 1 | 1 | 1 | Fixed: initialize the C-declared unbound variable when its `defvar` initializer was skipped. `par-comp-subr-x-census` passes with the changed owner loaded. |
+| files / subr helper | `file-name-base` loaded into standalone bootstrap | 6 | 6 | 1 | Fixed: the standalone omitted the existing pinned GNU `files.el` definition. `par-time-date` and `par-url-expand-owners` now pass 3/3 each. |
+| buffer undo | `buffer-enable-undo` standalone bootstrap bridge | 1 | 1 | 1 | Fixed: load the existing `emacs-undo-builtins` owner after CL preload. `par-cxelisp1-buffer-enable-undo` passes; broader text-property rows now execute but still differ in undo-list and notification state. |
+| buffer / text-property substrate | `make-indirect-buffer`, after-change helpers, font-lock defaults in startup | 1 | 1 | 1 | Fixed availability of the existing core buffer owners after CL preload. `par-cxelisp1-indirect-buffer` passes; `par-text-property-direct` and `par-text-property-native-read` now pass. `live-cache`, random, mutation, notification, and fast-guard rows still differ in text-property or undo state. |
+| generator / condition-case | Uninterned error-variable binding used by `iter-do` | 3 | 3 | 1 | Fixed: native condition matching now binds uninterned symbols. `par-cxelisp1-uninterned-condition` passes on the rebuilt dynamic runtime. |
+| generator macros | Normalized `iter-yield-from` and `iter-do` macroexpansions plus compiled/interpreted execution | 5 | 3 | 0 | Both macroexpansions and compiled `iter-do` match. Interpreted and byte-compiled `iter-yield-from` still signal `void-function make-finalizer` in the default standalone runtime. Both pass when the Lisp fallback is explicitly loaded. |
+| cl-lib and seq | Selected sequence, mutation, and keyword-argument probes | 80 | 80 | 0 | These are direct edge probes, not a census of each public function. |
+| cl-generic | Generic dispatch, eql/type methods, defaults, and setf | 10 | 10 | 0 | No differences in these probes. |
+| map | Selected alist/plist/vector/hash operations and improper calls | 19 | 14 | 0 | Left: dotted forms report GNU `invalid-function (alpha . 1)` versus runtime `void-function alpha`; `par-cxelisp1-dotted-call` captures `eval` and `map-put`. |
+| pcase, ansi-color, format-spec | Selected valid patterns, color sequences, and specifiers | 32 | 32 | 0 | No differences in these probes. |
+| ring | Ring creation, mutation, traversal, and errors | 20 | 20 | 0 | No differences in these probes. |
+| rx | Long route sweeps | 34 | 34 | 0 | `par-rx-route-zero` and `par-rx-route-zero3` matched with longer time limits. |
+| iso8601 and parse-time | Date, time, zone, duration, interval, and invalid input | 15 | 15 | 0 | No differences in these probes. |
+| xml and dom | Parsing, lookup, text, and mutation | 20 | 20 | 0 | No differences in these probes. |
+| base64 | Encode/decode, whitespace, invalid input, bytes | 10 | 10 | 0 | No differences in these probes. |
+| let-alist | Selected nested, nil, and shadowing cases | 5 | 5 | 0 | No differences in these probes. |
+| button | Overlay button creation, lookup, properties, labels, and bounds | 9 | 9 | 0 | `par-cxelisp1-button` matched on GNU Emacs 31.1 and the runtime. |
+| generator / finalizer visibility | `fboundp` after requiring `generator` | 1 | 1 | 0 | `make-finalizer` is globally bound on both sides; earlier cleanup failures are not explained by a missing global definition. |
+| ewoc | Node creation, navigation, collection, deletion, buffer text | 10 | 10 | 0 | `par-cxelisp1-ewoc` matched. |
+| condition-case under lexical binding | Uninterned error variable in lexical `eval` | 1 | 1 | 1 | Fixed: tag-16 condition variables now bind through the active lexical frame. |
+| closure condition-case | Handler and unwind-protect inside lexical closure | 2 | 2 | 0 | `par-cxelisp1-closure-condition-case` passed. |
+| avl-tree | Insert, search, traversal, copy, delete, clear | 13 | 13 | 0 | `par-cxelisp1-avl-tree` matched. |
+| thunk | Delay/force caching, lazy bindings, let-star, invalid input | 10 | 10 | 0 | `par-cxelisp1-thunk` matched; the initial parallel-`let` setup was corrected using GNU output. |
+| inline | `define-inline`, argument evaluation, expansion, byte-compiled call | 4 | 4 | 0 | `par-cxelisp1-inline` matched interpreted and byte-compiled behavior. |
+| nadvice | Around, before, filter-args, member, remove | 10 | 10 | 0 | `par-cxelisp1-nadvice` matched. |
+| lexical closures | Capture, mutation, nested closure, multiple bindings | 6 | 6 | 0 | `par-cxelisp1-closure-capture` matched; ordinary closure capture passes outside generator CPS expansion. |
+| text-property-search | Forward/backward, equality, nil, predicate, not-current | 7 | 7 | 0 | `par-cxelisp1-text-property-search` matched GNU test patterns. |
+| URL parse | Authority, path/query, port, relative, IPv6, file, data; explicit HTTP backend load | 13 | 10 | 0 | `par-cxelisp1-url-parse` and `par-cxelisp1-url-port` differ on `http:80`: runtime returns `80` instead of nil because `url-http` registration falls back to port `0`. `par-cxelisp1-url-http-port` aborts because loading `url-http` reaches missing `coding-system-p`. `file-name-base` is now loaded from pinned GNU `files.el`; time/date and URL owner rows pass. |
+| text buttons | Text-button label, bounds, type, property, category | 8 | 8 | 0 | `par-cxelisp1-text-button` matched. |
+| EIEIO | Classes, slots, generic dispatch, subclass, clone | 10 | 10 | 0 | `par-cxelisp1-eieio` matched. |
+| cl-print | String/list/vector, limits, print-length and print-level | 9 | 9 | 0 | `par-cxelisp1-cl-print` matches; the row compares the propertized ellipsis value without outer-printer depth effects. |
+| cl-print properties | Returned text and ellipsis property payload | 2 | 2 | 0 | `par-cxelisp1-cl-print-properties` confirmed the underlying property data matches. |
+| generator | Resume, send, close, iteration, and delegation | 10 | 7 | 1 | Fixed `iter-do` condition binding; 3 cleanup cases remain, and a focused `iter-yield-from` case fails on an unbound generated condition variable. |
+| generator / `iter-yield-from` | Nested delegation under lexical binding | 1 | 0 | 0 | The lexical variable failure is fixed; standalone runtime still reports `void-function make-finalizer`. Loading the existing `emacs-cc-alloc-1.el` fallback makes this row match. |
+
+## Requested library inventory
+
+The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `map`, `subr-x`, `pcase`, `gv`, `generator`, `thunk`, `ring`, `avl-tree`, `rx`, `let-alist`, `inline`, `nadvice`, `eieio`, `cl-generic`, `cl-print`, `text-property-search`, `time-date`, `iso8601`, `parse-time`, `json`, `xml`, `dom`, `url-parse`, `url-util`, `base64`, `color`, `format-spec`, `ansi-color`, `ansi-osc`, comint helpers, `tabulated-list`, `ewoc`, `wid-edit`, and `button`. The measured rows below are a partial sample; they are not an exhaustive per-function census.
+
+## Difference grouping and decisions
+
+| Cause | Comparison rows | Fixed | Left with reason |
+|---|---|---:|---|
+| No observed mismatch | `par-json-parse` (19 rows) and listed probe sets | 0 | No repair needed for these inputs. |
+| Uninitialized compiler variable | `par-comp-subr-x-census` (1 row) | 1 | Fixed in `emacs-cc-comp-2.el`: a host-declared uninitialized variable can make `defvar` skip its initializer, so the owner now initializes it unless it is already a hash table. |
+| Uninterned condition variable not bound | `par-cxelisp1-uninterned-condition` (3 rows) | 1 | Fixed in `nelisp-cc-evalport-env-leaves-logic.el`: the condition matcher now accepts tag 16 uninterned symbols as binding targets. This makes generator `iter-do` resume and terminate correctly. |
+| Generator cleanup/finalizer behavior | Earlier generator lifecycle probes | 0 | Three cleanup probes still report `void-function make-finalizer`; the existing NeLisp GC registry is not equivalent to GNU finalizer object semantics. |
+| Generated lexical condition variable | `par-cxelisp1-generator-finalizer` and `par-cxelisp1-lexical-condition` | 1 | Fixed in `nelisp-cc-evalport-env-leaves-logic.el`: uninterned error variables now bind through the lexical frame; standalone lexical `eval` passes. |
+| Improper function form | `par-cxelisp1-dotted-call` (2 rows) | 0 | GNU reports `invalid-function (alpha . 1)` for both direct `eval` and `map-put`; runtime reports `void-function alpha`. Two native evaluator guard builds left behavior unchanged and were reverted. |
+| Unmeasured library surface | All listed libraries beyond the rows above | 0 | Per-function docstring/test/edge sweeps, argument mutation, macroexpansion, and compiled/interpreted comparisons remain incomplete. |
+
+## Method and session notes
+
+- Ran `python3 tools/ai/selfgate/run-par-dump-rows.py --tag x --root . --binary target/nelisp --dump build/nemacs-runtime.dump --row par-json-parse --evidence /tmp/ev`: `complete=True`, `rows=19/19`, `match=True`.
+- Rebuilt the anvil definition index over `lisp`, `packages`, and `scripts`: 1,547 files, 33,684 definitions, 1,501,267 references.
+- Anvil initially failed because its batch Emacs tried to create `/home/agent/.emacs.d` on a read-only filesystem. Setting `HOME=/tmp/nelisp-cloud/home` resolved it.
+- Fixed two measured causes: the compiler bridge's uninitialized `comp-subr-arities-h` and native condition-case's failure to bind uninterned condition variables. Other direct probes found the `map-put` error-data mismatch and missing generator finalizer support, both recorded above. Macroexpansion and byte-compiled/interpreted parity are still incomplete.
