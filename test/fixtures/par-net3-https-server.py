@@ -15,6 +15,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+import socket
 import socketserver
 import ssl
 import subprocess
@@ -92,9 +93,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
 
+    def body(self):
+        if self.headers.get("Transfer-Encoding") != "chunked":
+            return self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        parts = []
+        while True:
+            count = int(self.rfile.readline().strip() or b"0", 16)
+            parts.append(self.rfile.read(count))
+            self.rfile.readline()
+            if not count:
+                return b"".join(parts)
+
     def serve(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        data = self.rfile.read(length)
+        data = self.body()
         parts = urllib.parse.urlsplit(self.path)
         path, query = parts.path, urllib.parse.parse_qs(parts.query)
         size = int(query.get("n", ["0"])[0])
@@ -146,6 +157,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.reply(gzip.compress(body, mtime=0), Content_Encoding="gzip")
             else:
                 self.reply(body)
+        elif path == "/gzip-chunked":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            body = gzip.compress(pattern(size), mtime=0)
+            for start in range(0, len(body), 777):
+                self.chunk(body[start:start + 777])
+            self.chunk(b"")
         elif path == "/large":
             self.reply(pattern(size), kind="application/octet-stream")
         elif path == "/slow":
@@ -218,6 +239,96 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
         pass
 
 
+def note(line):
+    with lock, open(work / "requests", "a", encoding="utf-8") as log:
+        log.write(line + "\n")
+
+
+def mode():
+    try:
+        return (work / "relay-mode").read_text().strip() or "pass"
+    except OSError:
+        return "pass"
+
+
+def pump(source, sink, stalls=False):
+    try:
+        while True:
+            data = source.recv(65536)
+            if not data:
+                break
+            # A dropped network: the bytes vanish, nothing is closed.
+            if stalls and mode() == "stall":
+                continue
+            sink.sendall(data)
+        sink.shutdown(socket.SHUT_WR)
+    except OSError:
+        pass
+
+
+def tunnel(client, port, stalls=False):
+    with socket.create_connection(("127.0.0.1", port)) as server:
+        back = threading.Thread(target=pump, args=(server, client, stalls))
+        back.start()
+        pump(client, server, stalls)
+        back.join()
+
+
+class Proxy(socketserver.BaseRequestHandler):
+    """An HTTP proxy: CONNECT tunnels and plain forwarding, to ALLOWED ports."""
+
+    def handle(self):
+        head = b""
+        while b"\r\n\r\n" not in head:
+            data = self.request.recv(65536)
+            if not data:
+                return
+            head += data
+        head, rest = head.split(b"\r\n\r\n", 1)
+        lines = head.decode("latin-1").split("\r\n")
+        method, target, version = lines[0].split(" ", 2)
+        parts = urllib.parse.urlsplit(("//" if method == "CONNECT" else "") + target)
+        note(f"proxy {method} {target}")
+        if parts.port not in self.server.allowed:
+            self.request.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 3\r\n"
+                                 b"Connection: close\r\n\r\nno\n")
+            return
+        if method == "CONNECT":
+            self.request.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            tunnel(self.request, parts.port)
+            return
+        path = urllib.parse.urlunsplit(("", "", parts.path, parts.query, ""))
+        kept = [line for line in lines[1:]
+                if line.split(":")[0].lower() not in ("connection", "proxy-connection")]
+        forwarded = "\r\n".join([f"{method} {path} {version}", *kept, "Connection: close"])
+        with socket.create_connection(("127.0.0.1", parts.port)) as server:
+            server.sendall(forwarded.encode("latin-1") + b"\r\n\r\n" + rest)
+            pump(server, self.request)
+
+
+class Relay(socketserver.BaseRequestHandler):
+    """A path to the https server that relay-mode can delay, drop or refuse."""
+
+    def handle(self):
+        how = mode()
+        note(f"relay {how}")
+        if how == "refuse":
+            return
+        if how == "delay":
+            time.sleep(1.0)
+        try:
+            tunnel(self.request, self.server.port, stalls=True)
+        except OSError:
+            pass
+
+
+class Forwarder(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+
+    def handle_error(self, *_args):
+        pass
+
+
 def main():
     os.umask(0o077)
     make_certificates()
@@ -229,6 +340,13 @@ def main():
             pair = "good" if name == "https" else "other"
             context.load_cert_chain(work / f"{pair}.pem", work / f"{pair}.key")
             server.context = context
+        lines.append(f"{name} {server.server_address[1]}\n")
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    ports = dict(line.split() for line in lines)
+    for name, handler in (("proxy", Proxy), ("relay", Relay)):
+        server = Forwarder(("127.0.0.1", 0), handler)
+        server.allowed = {int(ports["https"]), int(ports["http"])}
+        server.port = int(ports["https"])
         lines.append(f"{name} {server.server_address[1]}\n")
         threading.Thread(target=server.serve_forever, daemon=True).start()
     (work / "ports.new").write_text("".join(lines))
