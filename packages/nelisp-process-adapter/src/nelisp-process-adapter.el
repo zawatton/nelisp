@@ -76,22 +76,6 @@
 (require 'nelisp-async-core)
 (require 'nelisp-process-buffer)
 
-;; Native `nelisp-socket-*' primitives (Doc 184 follow-on / Doc 194 S1.1,
-;; `feat/socket-primitives-p1', dispatch-table entries in `scripts/nelisp-
-;; standalone-build.el', linux-x86_64 raw SYSCALL, catchable
-;; `nelisp-unsupported-primitive' on every other target).  Declared, like
-;; the native process primitives above, so `make compile' byte-compiles
-;; this file cleanly; real and reachable at runtime in `target/nelisp'.
-(declare-function nelisp-socket-listen "ext:nelisp-runtime" (host port &optional nowait))
-(declare-function nelisp-socket-accept "ext:nelisp-runtime" (listen-fd &optional nowait))
-(declare-function nelisp-socket-connect "ext:nelisp-runtime" (host port &optional nowait))
-(declare-function nelisp-socket-send "ext:nelisp-runtime" (fd string))
-(declare-function nelisp-socket-recv "ext:nelisp-runtime" (fd max-bytes))
-(declare-function nelisp-socket-close "ext:nelisp-runtime" (fd))
-;; Doc 194 P3: the two nonblocking-I/O additions this file's poll loop
-;; (P4) and auto-accept branch (P5) both drive.
-(declare-function nelisp-socket-poll "ext:nelisp-runtime" (fd want-write timeout))
-(declare-function nelisp-socket-connect-error "ext:nelisp-runtime" (fd))
 ;; Byte-level string access (Doc 161 / Doc 194 P2): NOT prelude functions,
 ;; native dispatch-table entries in scripts/nelisp-standalone-build.el
 ;; (`(:lit "string-byte")'/`(:lit "string-bytes")'), same declare-function
@@ -125,8 +109,11 @@
 (declare-function process-put "ext:nelisp-stdlib-prelude" (process key value))
 (declare-function process-status "ext:nelisp-stdlib-prelude" (process))
 (declare-function process-live-p "ext:nelisp-stdlib-prelude" (process))
-;; Raw memory, system calls and the FFI allocation shim of network processes.
-(declare-function syscall-direct "ext:nelisp-runtime" (nr a b c d e f))
+(declare-function nelisp--syscall-read-file "ext:nelisp-runtime" (file))
+;; Sockets, raw memory and calls of C functions for network processes.
+(declare-function nelisp-portable-syscall "ext:nelisp-runtime" (name &rest args))
+(declare-function nelisp--errno-text "ext:nelisp-stdlib-prelude" (errno))
+(declare-function ptr-write-bytes "ext:nelisp-runtime" (address string))
 (declare-function ptr-call "ext:nelisp-runtime" (address a1 a2 a3 a4 a5 a6))
 (declare-function ptr-read-u8 "ext:nelisp-runtime" (address offset))
 (declare-function ptr-read-u32 "ext:nelisp-runtime" (address offset))
@@ -134,10 +121,10 @@
 (declare-function ptr-write-u8 "ext:nelisp-runtime" (address offset value))
 (declare-function ptr-write-u32 "ext:nelisp-runtime" (address offset value))
 (declare-function ptr-read-bytes "ext:nelisp-runtime" (address count))
-(declare-function nl-ffi-call "ext:emacs-network-syscall-shim" (library function signature &rest args))
-(declare-function nl-ffi-malloc "ext:emacs-network-syscall-shim" (size))
-(declare-function nl-ffi-free "ext:emacs-network-syscall-shim" (address))
-(declare-function nl-ffi-write-bytes "ext:emacs-network-syscall-shim" (address string))
+(declare-function nl-ffi-call "ext:nelisp-runtime" (name &rest args))
+;; TLS on a network process.
+(declare-function emacs-tls-ffi-continue "emacs-tls-ffi" (process))
+(declare-function emacs-tls-ffi-pending "emacs-tls-ffi" (process))
 
 ;;; Poll-set registry ---------------------------------------------------
 
@@ -1065,7 +1052,7 @@ continuation byte gets silently absorbed into the PRECEDING character
 and a lead byte gets decoded into a multi-byte codepoint -- reading a
 real response's flags byte 0x81 through `aref' returned 64, not 129, and
 RDATA bytes came back merged into out-of-range values like 770. Wire
-bytes arriving via `nelisp-socket-recv' are stored byte-verbatim
+bytes arriving from a socket are stored byte-verbatim
 (`nl_alloc_str', a plain memcpy, no encode/decode pass) -- it is only
 `aref'/`length' that are UTF-8-aware on top of that byte-clean storage,
 and `string-byte'/`string-bytes' read the same storage without going
@@ -1150,7 +1137,7 @@ bounds-checked walk."
       nil)))
 
 (defun nelisp--socket-recv-exact (fd n)
-  "Read exactly N bytes from FD via repeated `nelisp-socket-recv' calls --
+  "Read exactly N bytes from FD via repeated reads --
 TCP does not preserve message boundaries, so a single `recv' may return
 fewer bytes than requested (Doc 194 S3.2).  Signals a catchable
 `nelisp-dns-error' if the peer closes before N bytes arrive.  Byte
@@ -1159,7 +1146,7 @@ COUNTS throughout use `string-bytes', not `length' -- see
 count on this substrate) cannot be trusted for a raw wire buffer."
   (let ((acc "") (remaining n))
     (while (> remaining 0)
-      (let ((chunk (nelisp-socket-recv fd remaining)))
+      (let ((chunk (nelisp--dns-receive fd remaining)))
         (when (or (null chunk) (= (string-bytes chunk) 0))
           (signal 'nelisp-dns-error
                   (list "connection closed before N bytes received" n (string-bytes acc))))
@@ -1167,25 +1154,46 @@ count on this substrate) cannot be trusted for a raw wire buffer."
         (setq remaining (- remaining (string-bytes chunk)))))
     acc))
 
+(defun nelisp--dns-receive (fd n)
+  "Return at most N bytes from FD, or signal `nelisp-dns-error'.
+Wait 5 seconds, resolv.conf(5)'s default, for them."
+  (if (= (nelisp-net--poll fd 1 5000) 0)
+      (signal 'nelisp-dns-error (list "name server timed out"))
+    (let ((bytes (nelisp-net--receive fd n)))
+      (if (stringp bytes) bytes
+        (signal 'nelisp-dns-error (list "read failed" (- bytes)))))))
+
+(defun nelisp--dns-exchange (resolver query)
+  "Send QUERY to the name server RESOLVER over TCP and return its answer."
+  (let* ((sa (nelisp-net--lisp-to-sockaddr
+              (nelisp-net--literal-address resolver nelisp-dns-resolver-port)))
+         (fd (nelisp-net--os "socket" (car sa) (logior 1 524288 2048) 0)))
+    (when (< fd 0)
+      (signal 'nelisp-dns-error (list "no socket" (- fd))))
+    (unwind-protect
+        (let ((rc (nelisp-net--connect-to fd sa t)))
+          (when (and (= rc 0) (= (nelisp-net--poll fd 4 5000) 0))
+            (setq rc 110))
+          (when (= rc 0) (setq rc (nelisp-net--socket-error fd)))
+          (unless (= rc 0)
+            (signal 'nelisp-dns-error (list "name server unreachable" rc)))
+          (nelisp-net--transmit fd query)
+          (let* ((prefix (nelisp--socket-recv-exact fd 2))
+                 (size (+ (ash (aref prefix 0) 8) (aref prefix 1))))
+            (nelisp--socket-recv-exact fd size)))
+      (nelisp-net--close fd))))
+
 (defun nelisp--dns-resolve-a (name)
   "Resolve NAME's first A record over DNS-over-TCP/53 against
-`nelisp--dns-resolver-ip', built entirely on Phase 1's own
-`nelisp-socket-connect'/-send/-recv/-close (Doc 194 P2/S3.2).  Returns an
+`nelisp--dns-resolver-ip', with `nelisp--dns-exchange'.  Returns an
 IPv4 dotted-decimal string, or nil if the resolver answered with zero A
 records -- NOT an error; the CALLER (`nelisp--resolve-host') is what
 turns an overall nil (hosts file AND DNS both came up empty) into a
 signalled `nelisp-dns-error'."
   (let* ((resolver (nelisp--dns-resolver-ip))
          (query (nelisp--dns-encode-query name))
-         (fd (nelisp-socket-connect resolver nelisp-dns-resolver-port)))
-    (unwind-protect
-        (progn
-          (nelisp-socket-send fd query)
-          (let* ((len-prefix (nelisp--socket-recv-exact fd 2))
-                 (msg-len (+ (ash (string-byte len-prefix 0) 8) (string-byte len-prefix 1)))
-                 (msg (nelisp--socket-recv-exact fd msg-len)))
-            (nelisp--dns-parse-response msg)))
-      (ignore-errors (nelisp-socket-close fd)))))
+         (msg (nelisp--dns-exchange resolver query)))
+    (nelisp--dns-parse-response msg)))
 
 (defun nelisp--dns-resolve-aaaa (name)
   "Doc 194 IPv6 phase: like `nelisp--dns-resolve-a' immediately above but
@@ -1200,15 +1208,8 @@ parameterized rewrite of `nelisp--dns-resolve-a' itself, so that
 function's own control flow and A-record wire bytes stay untouched."
   (let* ((resolver (nelisp--dns-resolver-ip))
          (query (nelisp--dns-encode-query name 28))
-         (fd (nelisp-socket-connect resolver nelisp-dns-resolver-port)))
-    (unwind-protect
-        (progn
-          (nelisp-socket-send fd query)
-          (let* ((len-prefix (nelisp--socket-recv-exact fd 2))
-                 (msg-len (+ (ash (string-byte len-prefix 0) 8) (string-byte len-prefix 1)))
-                 (msg (nelisp--socket-recv-exact fd msg-len)))
-            (nelisp--dns-parse-response msg 28)))
-      (ignore-errors (nelisp-socket-close fd)))))
+         (msg (nelisp--dns-exchange resolver query)))
+    (nelisp--dns-parse-response msg 28)))
 
 (defun nelisp--resolve-host (host)
   "Return an IPv4 dotted-decimal string or \"localhost\" for HOST, ready
@@ -1286,8 +1287,11 @@ implement with only the primitives Doc 194 already has."
      (t (signal 'nelisp-dns-error (list "unresolvable host" host family))))))
 
 ;;; Network processes (GNU process.c) ---------------------------------------
-;; Sockets go through `syscall-direct' (Linux x86-64), name lookup through
-;; libc's getaddrinfo(3), resolved with dlsym.  A network process is the
+;; Sockets go through `nelisp-portable-syscall', whose socket names take
+;; Linux's families, structures, options and errno values on every target; no
+;; platform number belongs in this file.  Names are looked up with the C
+;; library's getaddrinfo(3) where the runtime can call it, and in Lisp (hosts
+;; file, then DNS) where it can't.  A network process is the
 ;; vector [network-process NAME STATUS FD PROPS], STATUS being the symbol
 ;; `process-status' answers: open, listen, connect, closed, failed or stop.
 
@@ -1301,8 +1305,26 @@ implement with only the primitives Doc 194 already has."
 (defvar nelisp-net--connect-counter 0
   "Number of accepted connections, GNU's `connect_counter'.")
 
-(defvar nelisp-net--libc nil
-  "Cons (PID . TABLE) of resolved libc addresses, valid in this process only.")
+(defvar nelisp-net--library nil
+  "List (PID . TABLE) of resolved C functions, valid in this process only.")
+
+(defvar nelisp-net--arena nil
+  "Vector [PID BASE TOP], this process's memory for system call arguments.")
+
+(defconst nelisp-net--arena-size 73728)
+
+(defconst nelisp-net--chunk 65536
+  "Most bytes handed to one read or write.")
+
+(defconst nelisp-net--zeros (make-string 512 0))
+
+(defconst nelisp-net--library-abi
+  '((gnu/linux "libc.so.6" 24 10)
+    (darwin "libSystem.B.dylib" 32 30)
+    (windows-nt "ws2_32.dll" 32 23))
+  "The C library's name lookup by `system-type'.
+Each entry is (SYSTEM LIBRARY AI-ADDR AF-INET6): the library that has
+getaddrinfo, the offset of ai_addr in struct addrinfo, and AF_INET6.")
 
 (defconst nelisp-net--keys
   '(:filter :sentinel :buffer :log :contact :noquery :decoding :encoding
@@ -1319,56 +1341,77 @@ implement with only the primitives Doc 194 already has."
       (aset proc 4 (cons (cons key value) (aref proc 4)))))
   value)
 
-(defun nelisp-net--libc (name)
-  "Return the address of libc function NAME."
-  (unless (and nelisp-net--libc (eql (car nelisp-net--libc) (emacs-pid)))
-    (setq nelisp-net--libc (cons (emacs-pid) nil)))
-  (or (cdr (assoc name (cdr nelisp-net--libc)))
-      (let* ((handle (nelisp-net--with-cstring
-                      "libc.so.6"
-                      (lambda (p) (nl-ffi-call "dlopen" p 2))))
-             (address (nelisp-net--with-cstring
-                       name
-                       (lambda (p) (nl-ffi-call "dlsym" handle p)))))
-        (when (or (not (integerp address)) (= address 0))
-          (error "Network support: libc has no %s" name))
-        (setcdr nelisp-net--libc (cons (cons name address)
-                                       (cdr nelisp-net--libc)))
-        address)))
+(defun nelisp-net--os (name &optional a b c d e)
+  "Call the socket operation NAME of `nelisp-portable-syscall'.
+Return its result, or the negated Linux errno."
+  (nelisp-portable-syscall name (or a 0) (or b 0) (or c 0) (or d 0) (or e 0)))
+
+(defun nelisp-net--find-function (name)
+  "Return the address of the C function NAME, or nil if it can't be called."
+  (let ((library (car (cdr (assq system-type nelisp-net--library-abi)))))
+    (condition-case nil
+        (let ((address
+               (if (eq system-type 'windows-nt)
+                   (let ((module
+                          (nelisp-net--with-cstring
+                           (mapconcat (lambda (c) (string c 0))
+                                      (concat library "\0") "")
+                           (lambda (p) (nl-ffi-call "GetModuleHandleW" p)))))
+                     (nelisp-net--with-cstring
+                      name (lambda (p)
+                             (nl-ffi-call "GetProcAddress" module p))))
+                 (let ((handle (nelisp-net--with-cstring
+                                library
+                                (lambda (p) (nl-ffi-call "dlopen" p 2)))))
+                   (nelisp-net--with-cstring
+                    name (lambda (p) (nl-ffi-call "dlsym" handle p)))))))
+          (and (integerp address) (/= address 0) address))
+      (error nil))))
+
+(defun nelisp-net--c-function (name)
+  "Return the address of the C library's function NAME, or nil."
+  (unless (and nelisp-net--library
+               (eql (car nelisp-net--library) (emacs-pid)))
+    (setq nelisp-net--library (list (emacs-pid))))
+  (let ((entry (assoc name (cdr nelisp-net--library))))
+    (unless entry
+      (setq entry (cons name (nelisp-net--find-function name)))
+      (setcdr nelisp-net--library (cons entry (cdr nelisp-net--library))))
+    (cdr entry)))
 
 (defun nelisp-net--map (size)
-  "Return the address of SIZE fresh zeroed bytes.
-The adapter also loads on its own, without the nl-ffi allocation
-functions; map private anonymous memory then."
-  (if (fboundp 'nl-ffi-malloc)
-      (nl-ffi-malloc size)
-    (let ((address (syscall-direct 9 0 size 3 34 -1 0)))
-      (when (< address 0)
-        (error "Cannot allocate %d bytes: errno %d" size (- address)))
-      address)))
+  "Return the address of SIZE bytes, the first 512 of them zero.
+They come from one region per process, as a stack; callers release them
+in reverse order, which `nelisp-net--with-memory' ensures."
+  (unless (and nelisp-net--arena (eql (aref nelisp-net--arena 0) (emacs-pid)))
+    (let ((base (nelisp-net--os "map" nelisp-net--arena-size)))
+      (when (< base 0)
+        (error "Cannot allocate %d bytes: errno %d"
+               nelisp-net--arena-size (- base)))
+      (setq nelisp-net--arena (vector (emacs-pid) base 0))))
+  (let* ((top (aref nelisp-net--arena 2))
+         (address (+ (aref nelisp-net--arena 1) top))
+         (next (+ top (* 16 (/ (+ size 15) 16)))))
+    ;; 512 bytes of slack take the zeros written past a small block.
+    (when (> next (- nelisp-net--arena-size 512))
+      (error "Network memory exhausted"))
+    (aset nelisp-net--arena 2 next)
+    (ptr-write-bytes address nelisp-net--zeros)
+    address))
 
-(defun nelisp-net--unmap (address size)
-  "Release the SIZE bytes that `nelisp-net--map' returned at ADDRESS."
-  (if (fboundp 'nl-ffi-malloc)
-      (nl-ffi-free address)
-    (syscall-direct 11 address size 0 0 0 0)))
+(defun nelisp-net--unmap (address _size)
+  "Release ADDRESS, the newest block of `nelisp-net--map'."
+  (aset nelisp-net--arena 2 (- address (aref nelisp-net--arena 1))))
 
 (defun nelisp-net--poke-bytes (address string)
-  "Write the bytes of STRING, in UTF-8 if it is multibyte, at ADDRESS.
-ADDRESS must come from `nelisp-net--map'."
-  (let ((octets (if (multibyte-string-p string)
-                    (encode-coding-string string 'utf-8-unix t)
-                  string)))
-    (if (fboundp 'nl-ffi-malloc)
-        (nl-ffi-write-bytes address octets)
-      (let ((n (length octets))
-            (i 0))
-        (while (< i n)
-          (ptr-write-u8 address i (aref octets i))
-          (setq i (1+ i)))))))
+  "Write the bytes of STRING, in UTF-8 if it is multibyte, at ADDRESS."
+  (ptr-write-bytes address (if (multibyte-string-p string)
+                               (encode-coding-string string 'utf-8-unix t)
+                             string)))
 
 (defmacro nelisp-net--with-memory (spec &rest body)
-  "Bind (VAR SIZE) to SIZE zeroed bytes while running BODY."
+  "Bind (VAR SIZE) to SIZE bytes while running BODY.
+BODY must not run Lisp of the user, such as a filter."
   (declare (indent 1))
   (let ((size (make-symbol "size")))
     `(let* ((,size ,(cadr spec))
@@ -1402,8 +1445,13 @@ ADDRESS must come from `nelisp-net--map'."
     (decode-coding-string (ptr-read-bytes ptr i) 'utf-8 t)))
 
 (defun nelisp-net--strerror (errno)
-  (nelisp-net--c-string
-   (ptr-call (nelisp-net--libc "strerror") errno 0 0 0 0 0)))
+  "Return the system's message for ERRNO."
+  (or (nelisp--errno-text errno)
+      (let ((function (and (eq system-type 'gnu/linux)
+                           (nelisp-net--c-function "strerror"))))
+        (if function
+            (nelisp-net--c-string (ptr-call function errno 0 0 0 0 0))
+          (format "Unknown error %d" errno)))))
 
 ;;; Socket addresses
 
@@ -1469,48 +1517,129 @@ ADDRESS must come from `nelisp-net--map'."
 
 ;;; Name lookup
 
+(defun nelisp-net--addrinfo-list (head)
+  "Return the ((PROTOCOL . ADDRESS)...) of the struct addrinfo list HEAD."
+  (let* ((abi (cdr (cdr (assq system-type nelisp-net--library-abi))))
+         (inet6 (car (cdr abi)))
+         (out nil)
+         (ai head))
+    (while (/= ai 0)
+      (let ((family (ptr-read-u32 ai 4)))
+        (when (or (= family 2) (= family inet6))
+          (let ((octets (nelisp-net--read-octets (ptr-read-u64 ai (car abi))
+                                                 (ptr-read-u32 ai 16))))
+            (when (= family inet6)
+              (setq octets (cons 10 (cons 0 (cdr (cdr octets))))))
+            (setq out (cons (cons (ptr-read-u32 ai 12)
+                                  (nelisp-net--sockaddr-to-lisp octets))
+                            out)))))
+      (setq ai (ptr-read-u64 ai 40)))
+    (nreverse out)))
+
+(defun nelisp-net--gai-message (code)
+  "Return the message of the getaddrinfo(3) error CODE, a C int."
+  (let ((function (nelisp-net--c-function "gai_strerror")))
+    (setq code (logand code #xffffffff))
+    (if function
+        (nelisp-net--c-string
+         (ptr-call function
+                   (if (>= code #x80000000) (- code #x100000000) code)
+                   0 0 0 0 0))
+      "Name or service not known")))
+
 (defun nelisp-net--getaddrinfo (host service family socktype flags)
-  "Call getaddrinfo(3).
+  "Look up HOST and SERVICE, strings or nil.
 Return (ok (PROTOCOL . ADDRESS)...) or (error . MESSAGE)."
-  (nelisp-net--with-memory (hints 48)
-    (ptr-write-u32 hints 0 flags)
-    (ptr-write-u32 hints 4 family)
-    (ptr-write-u32 hints 8 socktype)
-    (nelisp-net--with-memory (result 8)
-      (let* ((call
-              (lambda (h s)
-                (ptr-call (nelisp-net--libc "getaddrinfo")
-                          h s hints result 0 0)))
-             (rc (nelisp-net--with-cstring
-                  host
-                  (lambda (h)
-                    (if service
-                        (nelisp-net--with-cstring
-                         service (lambda (s) (funcall call h s)))
-                      (funcall call h 0))))))
-        ;; The C int comes back in the low half of the register.
-        (setq rc (logand rc #xffffffff))
-        (if (/= rc 0)
-            (cons 'error
-                  (nelisp-net--c-string
-                   (ptr-call (nelisp-net--libc "gai_strerror")
-                             (if (>= rc #x80000000) (- rc #x100000000) rc)
-                             0 0 0 0 0)))
-          (let ((head (ptr-read-u64 result 0))
-                (out nil))
-            (let ((ai head))
-              (while (/= ai 0)
-                (let ((len (ptr-read-u32 ai 16))
-                      (addr (ptr-read-u64 ai 24)))
-                  (when (memq (ptr-read-u32 ai 4) '(2 10))
-                    (setq out
-                          (cons (cons (ptr-read-u32 ai 12)
-                                      (nelisp-net--sockaddr-to-lisp
-                                       (nelisp-net--read-octets addr len)))
-                                out))))
-                (setq ai (ptr-read-u64 ai 40))))
-            (ptr-call (nelisp-net--libc "freeaddrinfo") head 0 0 0 0 0)
-            (cons 'ok (nreverse out))))))))
+  (if (not (nelisp-net--c-function "getaddrinfo"))
+      (nelisp-net--resolve-in-lisp host service family socktype flags)
+    (nelisp-net--with-memory (hints 48)
+      (ptr-write-u32 hints 0 flags)
+      (ptr-write-u32 hints 4 (if (= family 10)
+                                 (nth 3 (assq system-type
+                                              nelisp-net--library-abi))
+                               family))
+      (ptr-write-u32 hints 8 socktype)
+      (nelisp-net--with-memory (result 8)
+        (let* ((call
+                (lambda (h s)
+                  (ptr-call (nelisp-net--c-function "getaddrinfo")
+                            h s hints result 0 0)))
+               (rc (nelisp-net--with-cstring
+                    host
+                    (lambda (h)
+                      (if service
+                          (nelisp-net--with-cstring
+                           service (lambda (s) (funcall call h s)))
+                        (funcall call h 0))))))
+          ;; The C int comes back in the low half of the register.
+          (setq rc (logand rc #xffffffff))
+          (if (/= rc 0)
+              (cons 'error (nelisp-net--gai-message rc))
+            (let ((head (ptr-read-u64 result 0)))
+              (prog1 (cons 'ok (nelisp-net--addrinfo-list head))
+                (ptr-call (nelisp-net--c-function "freeaddrinfo")
+                          head 0 0 0 0 0)))))))))
+
+;; The same without a C library: a static executable, or a target whose
+;; runtime has no foreign calls.
+
+(defun nelisp-net--service-port (service socktype)
+  "Return the port number of the string SERVICE, or nil if unknown."
+  (cond
+   ((null service) 0)
+   ((string-match-p "\\`[0-9]+\\'" service)
+    (logand (string-to-number service) 65535))
+   ((not (file-readable-p "/etc/services")) nil)
+   (t
+    (let ((wanted (if (= socktype 2) "udp" "tcp"))
+          (port nil))
+      (dolist (line (split-string
+                     (nelisp--syscall-read-file "/etc/services") "\n" t))
+        (let ((words (split-string (car (split-string line "#")) nil t)))
+          (when (and (null port) (member service (cons (car words)
+                                                       (cdr (cdr words)))))
+            (let ((spec (split-string (or (car (cdr words)) "") "/")))
+              (when (equal (car (cdr spec)) wanted)
+                (setq port (string-to-number (car spec))))))))
+      port))))
+
+(defun nelisp-net--literal-address (host port)
+  "Return the socket address the numeric HOST means with PORT, or nil."
+  (cond
+   ((nelisp--ipv4-dotted-p host)
+    (let ((bytes (mapcar #'string-to-number (split-string host "\\."))))
+      (and (<= (apply #'max bytes) 255) (vconcat bytes (list port)))))
+   ((nelisp--ipv6-literal-p host)
+    (vconcat (nelisp--ipv6-parse host) (list port)))))
+
+(defun nelisp-net--resolve-in-lisp (host service family socktype flags)
+  "Do what `nelisp-net--getaddrinfo' describes without the C library."
+  (let* ((port (nelisp-net--service-port service socktype))
+         (literal (and port (nelisp-net--literal-address host port)))
+         (found nil))
+    (cond
+     ((null port)
+      (cons 'error "Servname not supported for ai_socktype"))
+     (literal
+      (if (memq family (list 0 (if (= (length literal) 5) 2 10)))
+          (list 'ok (cons 0 literal))
+        (cons 'error "Address family for hostname not supported")))
+     ((/= (logand flags 4) 0) (cons 'error "Name or service not known"))
+     (t
+      (dolist (try '((10 "::1" aaaa nelisp--dns-resolve-aaaa)
+                     (2 "127.0.0.1" a nelisp--dns-resolve-a)))
+        (when (memq family (list 0 (car try)))
+          (let ((text (or (nelisp--hosts-file-lookup-typed host (nth 2 try))
+                          (and (equal host "localhost") (nth 1 try))
+                          (condition-case nil
+                              (funcall (nth 3 try) host)
+                            (error nil)))))
+            (when text
+              (setq found (cons (cons 0 (nelisp-net--literal-address text port))
+                                found))))))
+      (if found
+          (cons 'ok (nreverse found))
+        (cons 'error "Name or service not known"))))))
 
 (defun nelisp-net--lookup-message (host service message)
   (format "%s/%s %s" host (or service "0") message))
@@ -1540,40 +1669,41 @@ address vectors, or nil if the lookup failed (the message is logged)."
               nil)
           (mapcar #'cdr (cdr res)))))))
 
-;;; System calls
-
-(defun nelisp-net--syscall (nr &optional a b c d e)
-  (syscall-direct nr (or a 0) (or b 0) (or c 0) (or d 0) (or e 0) 0))
+;;; Socket operations
 
 (defun nelisp-net--close (fd)
   (when (and (integerp fd) (>= fd 0))
-    (nelisp-net--syscall 3 fd)))
+    (nelisp-net--os "sclose" fd)))
 
-(defun nelisp-net--poll (fd events)
-  "Return the events pending on FD among EVENTS, without waiting."
-  (nelisp-net--with-memory (p 8)
-    (ptr-write-u32 p 0 fd)
-    (ptr-write-u32 p 4 events)
-    (let ((n (nelisp-net--syscall 7 p 1 0)))
-      (if (> n 0) (ash (ptr-read-u32 p 4) -16) 0))))
+(defun nelisp-net--poll (fd events &optional timeout)
+  "Return the events pending on FD among EVENTS.
+Wait TIMEOUT milliseconds for one; the default is 0."
+  (nelisp-net--with-memory (p 32)
+    (max 0 (nelisp-net--os "pollfd" fd events (or timeout 0) p))))
 
 (defun nelisp-net--socket-error (fd)
   "Return the pending SO_ERROR of FD."
   (nelisp-net--with-memory (p 8)
     (ptr-write-u32 p 4 4)
-    (let ((rc (nelisp-net--syscall 55 fd 1 4 p (+ p 4))))
+    (let ((rc (nelisp-net--os "getopt" fd 1 4 p (+ p 4))))
       (if (< rc 0) (- rc) (ptr-read-u32 p 0)))))
 
 (defun nelisp-net--setsockopt (fd level option value)
   (nelisp-net--with-memory (p 8)
     (ptr-write-u32 p 0 (logand value #xffffffff))
-    (nelisp-net--syscall 54 fd level option p 4)))
+    (nelisp-net--os "setopt" fd level option p 4)))
 
-(defun nelisp-net--name-of (fd nr)
-  "Return the address getsockname (NR 51) or getpeername (52) gives for FD."
+(defun nelisp-net--own (fd)
+  "Make the socket FD non-blocking, and free of SIGPIPE on macOS."
+  (when (eq system-type 'darwin)
+    (nelisp-net--setsockopt fd 1 4130 1))
+  (nelisp-net--os "nblock" fd))
+
+(defun nelisp-net--name-of (fd operation)
+  "Return the address OPERATION, \"lname\" or \"rname\", gives for FD."
   (nelisp-net--with-memory (p 136)
     (ptr-write-u32 p 128 128)
-    (when (= (nelisp-net--syscall nr fd p (+ p 128)) 0)
+    (when (= (nelisp-net--os operation fd p (+ p 128)) 0)
       (nelisp-net--sockaddr-to-lisp
        (nelisp-net--read-octets p (min 128 (ptr-read-u32 p 128)))))))
 
@@ -1618,7 +1748,7 @@ address vectors, or nil if the lookup failed (the message is logged)."
                       (nelisp-net--with-memory (p 8)
                         (ptr-write-u32 p 0 (if val 1 0))
                         (ptr-write-u32 p 4 (if (integerp val) val 0))
-                        (nelisp-net--syscall 54 fd 1 13 p 8))))))
+                        (nelisp-net--os "setopt" fd 1 13 p 8))))))
             (when (< rc 0)
               (nelisp-net--signal-errno "Cannot set network option" (- rc)
                                         (list key val))))
@@ -1628,25 +1758,24 @@ address vectors, or nil if the lookup failed (the message is logged)."
 
 (defun nelisp-net--wait-connect (fd)
   "Wait for the interrupted connect of FD and return its errno."
-  (while (= (nelisp-net--poll fd 4) 0)
-    (nelisp-async-core--nanosleep 0.005))
+  (while (= (nelisp-net--poll fd 4 100) 0))
   (nelisp-net--socket-error fd))
 
 (defun nelisp-net--listen-on (proc s sa address backlog)
   "Bind and listen socket S for PROC at SA.  Return the bound ADDRESS."
   (let ((rc (nelisp-net--with-sockaddr
-             sa (lambda (p n) (nelisp-net--syscall 49 s p n)))))
+             sa (lambda (p n) (nelisp-net--os "bind" s p n)))))
     (when (< rc 0)
       (nelisp-net--signal-errno "Cannot bind server socket" (- rc))))
   (when (and (/= (car sa) 1) (eql (aref address (1- (length address))) 0))
-    (let ((bound (nelisp-net--name-of s 51)))
+    (let ((bound (nelisp-net--name-of s "lname")))
       (when bound
         (setq address bound)
         (nelisp-net--set proc :contact
                          (plist-put (nelisp-net--get proc :contact)
                                     :service
                                     (aref bound (1- (length bound))))))))
-  (let ((rc (nelisp-net--syscall 50 s backlog)))
+  (let ((rc (nelisp-net--os "listen" s backlog)))
     (when (< rc 0)
       (nelisp-net--signal-errno "Cannot listen on server socket" (- rc))))
   address)
@@ -1654,7 +1783,7 @@ address vectors, or nil if the lookup failed (the message is logged)."
 (defun nelisp-net--connect-to (s sa nowait)
   "Connect socket S to SA.  Return 0 on success, else the errno."
   (let ((rc (nelisp-net--with-sockaddr
-             sa (lambda (p n) (nelisp-net--syscall 42 s p n)))))
+             sa (lambda (p n) (nelisp-net--os "connect" s p n)))))
     (cond
      ((or (= rc 0) (= rc -106)) 0)
      ((and nowait (= rc -115)) 0)
@@ -1666,9 +1795,9 @@ address vectors, or nil if the lookup failed (the message is logged)."
 Return (FD . ADDRESS), or the errno of the failure."
   (let* ((address (cdr addrinfo))
          (sa (nelisp-net--lisp-to-sockaddr address))
-         (s (nelisp-net--syscall 41 (car sa)
-                                 (logior 1 524288 (if nowait 2048 0))
-                                 (car addrinfo)))
+         (s (nelisp-net--os "socket" (car sa)
+                            (logior 1 524288 (if nowait 2048 0))
+                            (car addrinfo)))
          (result nil))
     (if (< s 0)
         (- s)
@@ -1699,11 +1828,11 @@ ADDRINFOS is a list of (PROTOCOL . ADDRESS)."
               (address (cdr result))
               (contact nil))
           (aset proc 3 fd)
-          (nelisp-net--syscall 72 fd 4 2048)
+          (nelisp-net--own fd)
           (setq contact (plist-put (nelisp-net--get proc :contact)
                                    (if server :local :remote) address))
           (unless server
-            (let ((local (nelisp-net--name-of fd 51)))
+            (let ((local (nelisp-net--name-of fd "lname")))
               (when local (setq contact (plist-put contact :local local)))))
           (nelisp-net--set proc :contact contact)
           (cond (server (aset proc 2 'listen))
@@ -1738,6 +1867,8 @@ ADDRINFOS is a list of (PROTOCOL . ADDRESS)."
 
 (defun nelisp-net--deactivate (proc)
   "Close the descriptor of PROC (GNU `deactivate_process')."
+  (when (and (nelisp-net--get proc :transport) (fboundp 'gnutls-deinit))
+    (gnutls-deinit proc))
   (nelisp-net--close (aref proc 3))
   (aset proc 3 -1)
   (setq nelisp-process-adapter--live (delq proc nelisp-process-adapter--live)))
@@ -1798,8 +1929,10 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
      (t (when (eq found t) (setq found (funcall operation)))
         (setq encoding (cond ((consp found) (cdr found))
                              (default (cdr default))))))
-    (when decoding (check-coding-system decoding))
-    (when encoding (check-coding-system encoding))
+    ;; The bare reader has no coding system table.
+    (when (fboundp 'check-coding-system)
+      (when decoding (check-coding-system decoding))
+      (when encoding (check-coding-system encoding)))
     (nelisp-net--set proc :decoding decoding)
     (nelisp-net--set proc :encoding encoding)))
 
@@ -1820,6 +1953,7 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
            (server (plist-get contact :server))
            (nowait (and (plist-get contact :nowait) t))
            (type (plist-get contact :type))
+           (tls (plist-get contact :tls-parameters))
            (family 0)
            (host nil)
            (service nil)
@@ -1830,6 +1964,7 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
       (unless (stringp name) (signal 'wrong-type-argument (list 'stringp name)))
       (when (and server nowait)
         (error "`:server' is incompatible with `:nowait'"))
+      (unless (listp tls) (signal 'wrong-type-argument (list 'listp tls)))
       (setq address (plist-get contact (if server :local :remote)))
       (if address
           (let ((sa (nelisp-net--lisp-to-sockaddr address)))
@@ -1892,6 +2027,8 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
         (when (eq (aref proc 2) 'failed)
           (setq nelisp-process-adapter--live
                 (delq proc nelisp-process-adapter--live)))
+        (when (and tls (not server))
+          (nelisp-net--start-tls proc tls))
         proc))))
 
 ;;; Status, filters and sentinels
@@ -1909,7 +2046,7 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
         "deleted\n"
       "connection broken by remote peer\n"))
    ((eq (aref proc 2) 'failed)
-    (format "failed with code %d\n" (nelisp-net--get proc :code)))
+    (format "failed with code %s\n" (nelisp-net--get proc :code)))
    ((eq (aref proc 2) 'open) "run")
    (t (symbol-name (aref proc 2)))))
 
@@ -2033,22 +2170,74 @@ system that left it open; the encoding system then defaults to Unix."
           (when (> keep 0)
             (nelisp-net--set proc :carry (substring bytes (- keep)))
             (setq bytes (substring bytes 0 (- keep))))))
-      (prog1 (decode-coding-string bytes coding t)
+      ;; A filter gets multibyte text even when it is ASCII.
+      (prog1 (string-to-multibyte (decode-coding-string bytes coding t))
         (setq last-coding-system-used
               (nelisp-net--detect-eol proc coding bytes)))))))
 
+(defun nelisp-net--receive (fd &optional limit)
+  "Read once from FD, at most LIMIT bytes.
+Return a unibyte string, or the negated errno."
+  (nelisp-net--with-memory (buffer nelisp-net--chunk)
+    (let ((n (nelisp-net--os
+              "recv" fd buffer
+              (min nelisp-net--chunk
+                   (if (and (null limit) (boundp 'read-process-output-max)
+                            (integerp read-process-output-max))
+                       (max 1 read-process-output-max)
+                     (or limit nelisp-net--chunk))))))
+      (if (< n 0) n (ptr-read-bytes buffer n)))))
+
+(defun nelisp-net-descriptor (proc)
+  "Return the descriptor of the network process PROC, -1 when it has none."
+  (aref proc 3))
+
+(defun nelisp-net-nowait-p (proc)
+  "Return non-nil if PROC was made with `:nowait'."
+  (and (plist-get (nelisp-net--get proc :contact) :nowait) t))
+
+(defun nelisp-net-set-transport (proc transport)
+  "Make all data of PROC pass through TRANSPORT, a cons (READ . WRITE).
+READ takes the most bytes wanted, and returns a unibyte string, \"\" at the
+end of the stream or nil when nothing is there.  WRITE takes a unibyte
+string and a start, and returns the number of bytes taken.  An error of
+either ends the connection; nothing goes round TRANSPORT."
+  (nelisp-net--set proc :transport transport))
+
+(defun nelisp-net-pending-p (proc)
+  "Return non-nil if PROC has data that its descriptor does not show."
+  (and (nelisp-net--get proc :transport)
+       (eq (aref proc 2) 'open)
+       (fboundp 'emacs-tls-ffi-pending)
+       (> (emacs-tls-ffi-pending proc) 0)))
+
+(defun nelisp-net--input (proc)
+  "Read once from PROC.  Return a unibyte string or the negated errno."
+  (let ((transport (nelisp-net--get proc :transport)))
+    (if (null transport)
+        (nelisp-net--receive (aref proc 3))
+      (condition-case nil
+          (or (funcall (car transport)
+                       (if (and (boundp 'read-process-output-max)
+                                (integerp read-process-output-max))
+                           (max 1 (min nelisp-net--chunk
+                                       read-process-output-max))
+                         nelisp-net--chunk))
+              -11)
+        (error "")))))
+
 (defun nelisp-net--read (proc)
   "Read once from PROC.  Return t if output was delivered, `eof' at the end."
-  (nelisp-net--with-memory (buffer 4096)
-    (let ((n (nelisp-net--syscall 45 (aref proc 3) buffer 4096 64)))
-      (cond
-       ((> n 0)
-        (let ((text (nelisp-net--decode proc (ptr-read-bytes buffer n) nil)))
-          (if (> (length text) 0)
-              (progn (nelisp-net--deliver proc text) t)
-            nil)))
-       ((or (= n -11) (= n -4)) nil)
-       (t 'eof)))))
+  (let ((bytes (nelisp-net--input proc)))
+    (cond
+     ((and (stringp bytes) (> (length bytes) 0))
+      (let ((text (nelisp-net--decode proc bytes nil)))
+        (when (> (length text) 0)
+          (nelisp-net--deliver proc text)
+          t)))
+     ;; EAGAIN, EINTR
+     ((memql bytes '(-11 -4)) nil)
+     (t 'eof))))
 
 (defun nelisp-net--peer-closed (proc)
   "Handle the end of the connection of PROC, as GNU's `status_notify'."
@@ -2070,7 +2259,8 @@ system that left it open; the encoding system then defaults to Unix."
   (let (fd peer)
     (nelisp-net--with-memory (p 136)
       (ptr-write-u32 p 128 128)
-      (setq fd (nelisp-net--syscall 288 (aref server 3) p (+ p 128) 524288))
+      (setq fd (nelisp-net--os "accept" (aref server 3) p (+ p 128)
+                               (logior 524288 2048)))
       (when (>= fd 0)
         (setq peer (nelisp-net--sockaddr-to-lisp
                     (nelisp-net--read-octets
@@ -2106,11 +2296,11 @@ system that left it open; the encoding system then defaults to Unix."
         (setq contact (plist-put contact :host host))
         (when service (setq contact (plist-put contact :service service)))
         (setq contact (plist-put contact :remote peer))
-        (let ((local (nelisp-net--name-of fd 51)))
+        (let ((local (nelisp-net--name-of fd "lname")))
           (when local (setq contact (plist-put contact :local local))))
         (let ((child (nelisp-net--new (concat (aref server 1) suffix)
                                       contact)))
-          (nelisp-net--syscall 72 fd 4 2048)
+          (nelisp-net--own fd)
           (aset child 2 'open)
           (aset child 3 fd)
           (nelisp-net--set child :plist
@@ -2134,7 +2324,9 @@ system that left it open; the encoding system then defaults to Unix."
   "Complete or fail the non-blocking connect of PROC."
   (let ((errno (nelisp-net--socket-error (aref proc 3))))
     (if (= errno 0)
-        (progn
+        (if (memq (nelisp-net--get proc :tls) '(t busy))
+            (nelisp-net--continue-tls proc)
+          (nelisp-net--set proc :tls nil)
           (aset proc 2 'open)
           (nelisp-net--notify proc "open\n"))
       (let ((pending (nelisp-net--get proc :pending)))
@@ -2150,6 +2342,58 @@ system that left it open; the encoding system then defaults to Unix."
           (nelisp-net--set proc :code errno)
           (nelisp-net--notify proc (format "failed with code %d\n" errno)))))))
 
+(defun nelisp-net--fail (proc reason)
+  "Close PROC with the status (failed REASON).
+GNU does this without telling the sentinel."
+  (nelisp-net--deactivate proc)
+  (nelisp-net--set proc :code reason)
+  (aset proc 2 'failed))
+
+(defun nelisp-net--continue-tls (proc &optional later)
+  "Start or continue the TLS handshake of the connected client PROC.
+If LATER, the next wait announces a finished one, not this call."
+  ;; The Network Security Manager may wait for an answer, and so come here
+  ;; again.
+  (unless (eq (nelisp-net--get proc :tls) 'busy)
+    (nelisp-net--set proc :tls 'busy)
+    (let ((result (unwind-protect (emacs-tls-ffi-continue proc)
+                    (nelisp-net--set proc :tls t))))
+      (cond
+       ;; nsm.el deletes a process it refuses; the reason comes on top.
+       ((consp result) (nelisp-net--fail proc (car (cdr result))))
+       ((not (eq (aref proc 2) 'connect)) nil)
+       ((not (eq result 'connected)) nil)
+       (later (nelisp-net--set proc :tls 'done))
+       (t (nelisp-net--set proc :tls nil)
+          (aset proc 2 'open)
+          (nelisp-net--notify proc "open\n"))))))
+
+(defun nelisp-net--start-tls (proc parameters)
+  "Begin TLS on the new client PROC with PARAMETERS, as GNU does.
+PARAMETERS is the value of `:tls-parameters'."
+  (unless (fboundp 'gnutls-asynchronous-parameters)
+    (nelisp-net--delete proc)
+    (error "GnuTLS not available"))
+  (gnutls-asynchronous-parameters proc parameters)
+  (cond
+   ((eq (aref proc 2) 'connect)
+    (nelisp-net--set proc :tls t)
+    (when (and (/= (nelisp-net--poll (aref proc 3) 4) 0)
+               (= (nelisp-net--socket-error (aref proc 3)) 0))
+      ;; The caller has not had the chance to set a sentinel.
+      (nelisp-net--continue-tls proc t)))
+   ((eq (aref proc 2) 'open)
+    (let ((result (condition-case err (emacs-tls-ffi-continue proc)
+                    (error (nelisp-net--deactivate proc)
+                           (aset proc 2 'closed)
+                           (nelisp-net--unregister proc)
+                           (signal (car err) (cdr err))))))
+      (cond ((eq result 'connected) (nelisp-net--notify proc "open\n"))
+            ;; GNU leaves a process whose handshake failed open.  Here its
+            ;; transport ends the stream at the first use.
+            ((and (consp result) (not (eql (gnutls-get-initstage proc) 8)))
+             (nelisp-net--fail proc (car (cdr result)))))))))
+
 (defun nelisp-net--service (proc)
   "Handle whatever is pending on PROC.  Return t if output was delivered."
   (let ((status (aref proc 2)) (fd (aref proc 3)))
@@ -2157,7 +2401,8 @@ system that left it open; the encoding system then defaults to Unix."
      ((or (< fd 0) (nelisp-net--get proc :stopped)) nil)
      ((eq status 'open)
       (and (not (eq (nelisp-net--get proc :filter) t))
-           (/= (nelisp-net--poll fd 1) 0)
+           (or (nelisp-net-pending-p proc)
+               (/= (nelisp-net--poll fd 1) 0))
            (let ((r (nelisp-net--read proc)))
              (if (eq r 'eof)
                  (progn (nelisp-net--peer-closed proc) nil)
@@ -2185,6 +2430,24 @@ system that left it open; the encoding system then defaults to Unix."
     (error "Process %s not running: %s" (aref proc 1)
            (nelisp-net--status-message proc))))
 
+(defun nelisp-net--transmit (fd bytes)
+  "Write the unibyte string BYTES to FD.
+Return the number of bytes taken, or the negated errno."
+  (let ((n (length bytes)))
+    (nelisp-net--with-memory (p (1+ n))
+      (ptr-write-bytes p bytes)
+      (nelisp-net--os "send" fd p n))))
+
+(defun nelisp-net--output (proc bytes)
+  "Offer BYTES to PROC; return the number taken or the negated errno."
+  (let ((transport (nelisp-net--get proc :transport)))
+    (if (null transport)
+        (nelisp-net--transmit (aref proc 3) bytes)
+      (condition-case nil
+          (let ((n (funcall (cdr transport) bytes 0)))
+            (if (and (integerp n) (> n 0)) n -11))
+        (error -32)))))
+
 (defun nelisp-net--send (proc string)
   (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
   (nelisp-net--require-running proc)
@@ -2208,32 +2471,54 @@ system that left it open; the encoding system then defaults to Unix."
                                              (symbol-name coding))))
                     (encode-coding-string string coding t))
                    (t string)))
-           (len (string-bytes bytes))
-           (sent 0))
+           (bytes (if (multibyte-string-p bytes) 
+                        (encode-coding-string bytes 'utf-8-unix t)
+                    bytes)))
       (when coding (setq last-coding-system-used coding))
-      (when (> len 0)
-        (nelisp-net--with-memory (p (1+ len))
-          (nelisp-net--poke-bytes p bytes)
-          (while (and (< sent len) (eq (aref proc 2) 'open))
-            (let ((n (nelisp-net--syscall 44 (aref proc 3) (+ p sent)
-                                          (- len sent) 16384)))
-              (cond
-               ((>= n 0) (setq sent (+ sent n)))
-               ((or (= n -11) (= n -4))
-                ;; The peer may be served by this very process.
-                (nelisp-process-adapter--wait nil 0 1 nil))
-               ((= n -32)
-                (aset proc 2 'closed)
-                (nelisp-net--set proc :code 256)
-                (nelisp-net--deactivate proc)
-                (error "Process %s no longer connected to pipe; closed it"
-                       (aref proc 1)))
-               (t (nelisp-net--signal-errno "Writing to process" (- n)
-                                            (list proc)))))))))))
+      (when (> (length bytes) 0)
+        (nelisp-net--set proc :queue
+                         (nconc (nelisp-net--get proc :queue)
+                                (list (cons bytes 0))))
+        (nelisp-net--flush proc)))))
+
+(defun nelisp-net--flush (proc)
+  "Write everything queued for PROC.
+A filter that runs meanwhile may send too; its text follows ours."
+  (let (entry)
+    (while (and (setq entry (car (nelisp-net--get proc :queue)))
+                (eq (aref proc 2) 'open))
+      (let* ((bytes (car entry))
+             (start (cdr entry))
+             (n (nelisp-net--output
+                 proc
+                 (if (and (= start 0) (<= (length bytes) nelisp-net--chunk))
+                     bytes
+                   (substring bytes start
+                              (min (length bytes)
+                                   (+ start nelisp-net--chunk)))))))
+        (cond
+         ((>= n 0)
+          (setcdr entry (+ start n))
+          (when (>= (+ start n) (length bytes))
+            (nelisp-net--set proc :queue
+                             (cdr (nelisp-net--get proc :queue)))))
+         ((or (= n -11) (= n -4))
+          ;; The peer may be served by this very process.
+          (nelisp-process-adapter--wait nil 0 1 nil))
+         ((= n -32)
+          (nelisp-net--set proc :queue nil)
+          (aset proc 2 'closed)
+          (nelisp-net--set proc :code 256)
+          (nelisp-net--deactivate proc)
+          (error "Process %s no longer connected to pipe; closed it"
+                 (aref proc 1)))
+         (t (nelisp-net--set proc :queue nil)
+            (nelisp-net--signal-errno "Writing to process" (- n)
+                                      (list proc))))))))
 
 (defun nelisp-net--send-eof (proc)
   (nelisp-net--require-running proc)
-  (nelisp-net--syscall 48 (aref proc 3) 1)
+  (nelisp-net--os "shut" (aref proc 3) 1)
   (nelisp-net--set proc :eof t)
   proc)
 
@@ -2269,6 +2554,16 @@ Return non-nil if PROCESS (or, when nil, any connection) delivered output."
                    (or (null process) (eq p process)))
           (setq any t))))
     any))
+
+(defun nelisp-net-wait-events (process)
+  "Return the poll(2) events that a wait on PROCESS needs, 0 for none."
+  (cond ((and (eq (aref process 2) 'connect)
+              (or (null (nelisp-net--get process :transport))
+                  (not (memq (nelisp-net--get process :tls) '(t busy)))))
+         4)
+        ((nelisp-net--get process :stopped) 0)
+        ((nelisp-net-reading-p process) 1)
+        (t 0)))
 
 (defun nelisp-net-reading-p (process)
   "Return non-nil unless the network PROCESS has its input stopped by filter t."

@@ -334,7 +334,7 @@
 # `emacs-cc-gnutls-N-', and the 20 names GNU's gnutls.c and gnutls.el fix (gnutls-boot,
 # gnutls-peer-status, libgnutls-version, ...) count as violations; the one earlier violation,
 # emacs-cc-gnutls-1--processp, is gone.  GNU owns these names, so they cannot be renamed.
-ns-collision 571
+ns-collision 565
 # 354 -> 344 on 2026-11-05 (cl-gnu P3): native pcase deleted; GNU pcase.el is the only pcase.
 # Removed only the 10 pinned rows for pcase-defmacro, pcase, pcase--flip and nelisp-pcase--*.
 # 353 -> 354 on 2026-10-20 (prim-alias): the baked explicit-local provider
@@ -480,7 +480,7 @@ ns-collision 571
 # event layer's make-network-process is gone (ns-collision-divergent 726 ->
 # 725; 728 with the hook runners above); delete-process, process-contact, process-send-eof and
 # process-send-string are re-pinned because the adapter's copies changed.
-ns-collision-divergent 728
+ns-collision-divergent 723
 # 133 -> 135 on 2026-10-20 (prim-alias): indirect-variable and
 # internal-delete-indirect-variable gain native-only standalone facades;
 # foundation retains fboundp-gated registry fallbacks. defvaralias already
@@ -877,7 +877,7 @@ ns-collision-divergent 728
 # 2026-12-26 (editmerge1): 2418 -> 2423 (+5).  The hook runner references and their aliases in the prelude, and the
 # files--undo-auto-* variables which emacs-buffer-builtins.el and emacs-edit-builtins.el declare before
 # files-standalone-buffer.el, their owner, is loaded.
-ns-prefix-violation 2452
+ns-prefix-violation 2443
 # 328 -> 329 on 2026-10-20 (prim-alias): the same GNU public built-in
 # variable is intentionally initialized in the buffer-local provider.
 # 322 -> 328 on 2026-09-21 (segment F): +6, from the `rx'/`rx-to-string'/
@@ -1127,7 +1127,7 @@ ns-prefix-violation 2452
 # state of files-standalone-buffer.el; the build names them in its tables.
 # 2026-12-26 (editmerge1): 4673 -> 4683 (+10).  The regenerated native rows of the editing lane name the private
 # builtins and helpers which their functions call.
-ns-private-escape 4691
+ns-private-escape 4685
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2680,3 +2680,7 @@ pinned-collision ns-collision	files--undo-auto-timer-definition	packages/emacs-l
 pinned-collision ns-collision-divergent	run-hook-with-args	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	caf967fba806
 pinned-collision ns-collision-divergent	run-hook-with-args-until-failure	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	9419a96efbd6
 pinned-collision ns-collision-divergent	run-hook-with-args-until-success	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	71d5d599259f
+# 2026-12-26 cloud/net3: the counts after merging cloud/network1 and cloud/tls2,
+# each now measured (571/728/2452/4691 were sums of the two branches' lines).
+# nelisp-process-adapter.el declares its shared prefix `nelisp-' in
+# tools/nl-ns-inventory.el, as it holds three groups of names.

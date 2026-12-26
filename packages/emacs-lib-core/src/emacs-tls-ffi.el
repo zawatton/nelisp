@@ -72,7 +72,12 @@
 (declare-function ptr-write-u64 "ext:nelisp-runtime" (ptr offset value))
 (declare-function ptr-read-bytes "ext:nelisp-runtime" (ptr count))
 (declare-function ptr-write-bytes "ext:nelisp-runtime" (ptr string))
-(declare-function syscall-direct "ext:nelisp-runtime" (number a b c d e f))
+(declare-function nelisp-portable-syscall "ext:nelisp-runtime"
+                  (name a b c d e))
+(declare-function nelisp-net-descriptor "nelisp-process-adapter" (proc))
+(declare-function nelisp-net-nowait-p "nelisp-process-adapter" (proc))
+(declare-function nelisp-net-set-transport "nelisp-process-adapter"
+                  (proc transport))
 (declare-function nl-ffi-memory-address "nl-ffi-memory" (owner))
 (declare-function nl-ffi-memory-cstring "nl-ffi-memory" (bytes))
 (declare-function nl-ffi-memory-release "nl-ffi-memory" (owner))
@@ -112,7 +117,7 @@ PID detects a heap image that was saved by another process.")
       emacs-tls-ffi--library
     (setq emacs-tls-ffi--library nil)
     (when (and (fboundp 'nl-ffi-call) (fboundp 'ptr-call)
-               (fboundp 'ptr-read-bytes) (fboundp 'syscall-direct)
+               (fboundp 'ptr-read-bytes) (fboundp 'nelisp-portable-syscall)
                (eq system-type 'gnu/linux)
                (string-match-p "\\`x86_64" system-configuration))
       (let ((names emacs-tls-ffi-library-names) (handle 0))
@@ -361,31 +366,38 @@ A blocking client gets a Lisp error, a non-blocking one a failed status."
 Wait at most MILLISECONDS; 0 when nothing happened."
   (emacs-tls-ffi-scope
    (lambda ()
-     (let ((entry (emacs-tls-ffi-allocate 8)))
-       (ptr-write-u64 entry 0 (logior (logand fd #xffffffff) (ash events 32)))
-       (if (> (syscall-direct 7 entry 1 milliseconds 0 0 0) 0)
-           (logand (ash (ptr-read-u32 entry 4) -16) #xffff)
-         0)))))
+     (max 0 (nelisp-portable-syscall "pollfd" fd events milliseconds
+                                     (emacs-tls-ffi-allocate 32) 0)))))
 
 (defun emacs-tls-ffi-attach (process fd &optional non-blocking contact)
   "Make PROCESS use the stream socket FD for TLS; see the Commentary.
 NON-BLOCKING means what `:nowait' of `make-network-process' does.
-CONTACT describes the connection if `process-contact' does not.  Return (READ . WRITE)."
+CONTACT describes the connection if `process-contact' does not.
+Return (READ . WRITE)."
   (unless (processp process)
     (signal 'wrong-type-argument (list 'processp process)))
   (unless (natnump fd) (signal 'wrong-type-argument (list 'natnump fd)))
   (when (gethash process emacs-tls-ffi--states)
     (emacs-tls-ffi-free process))
-  (let ((flags (syscall-direct 72 fd 3 0 0 0 0))) ; fcntl F_GETFL, F_SETFL
-    (when (or (< flags 0)
-              (< (syscall-direct 72 fd 4 (logior flags #o4000) 0 0 0) 0))
-      (error "TLS: descriptor %d is not usable" fd)))
+  (when (< (nelisp-portable-syscall "nblock" fd 0 0 0 0) 0)
+    (error "TLS: descriptor %d is not usable" fd))
   (emacs-tls-ffi-put process 'fd fd)
   (emacs-tls-ffi-put process 'non-blocking (and non-blocking t))
   (emacs-tls-ffi-put process 'contact contact)
   (cons (lambda (max) (emacs-tls-ffi-read process max))
         (lambda (string &optional start)
           (emacs-tls-ffi-write process string start))))
+
+(defun emacs-tls-ffi-adopt (process)
+  "If PROCESS is a network process, move its data into this layer.
+From here on nothing of it passes in clear text, even if TLS fails."
+  (when (and (fboundp 'nelisp--network-process-p)
+             (nelisp--network-process-p process))
+    (let ((fd (nelisp-net-descriptor process)))
+      (when (and (>= fd 0) (not (eql fd (emacs-tls-ffi-get process 'fd))))
+        (nelisp-net-set-transport
+         process (emacs-tls-ffi-attach process fd
+                                       (nelisp-net-nowait-p process)))))))
 
 ;;;; --- session --------------------------------------------------------------
 
@@ -612,17 +624,24 @@ Return `connecting', `connected' or (failed REASON)."
                     (emacs-tls-ffi--try-handshake process)))
       (when (eq result t)
         (setq result (emacs-tls-ffi-verify process nil)))))
-    (when (and result (emacs-tls-ffi-get process 'verified))
-      (emacs-tls-ffi--ask-nsm process))
     (cond
-     ((emacs-tls-ffi-get process 'verified) 'connected)
-     ((emacs-tls-ffi-get process 'status))
-     ((and (eql (emacs-tls-ffi-get process 'stage) 8)
-           (memq result '(gnutls-e-again gnutls-e-interrupted))
-           (<= (emacs-tls-ffi-get process 'tries) 6000))
-      'connecting)
-     ;; GNU would try a fatal handshake 6000 times before it says this.
-     (t (list 'failed "TLS negotiation failed")))))
+     ((and result (emacs-tls-ffi-get process 'verified))
+      (emacs-tls-ffi--ask-nsm process)
+      (if (emacs-tls-ffi-get process 'verified)
+          'connected
+        (emacs-tls-ffi-get process 'status)))
+     ((eql (emacs-tls-ffi-get process 'stage) 8)
+      (if (and (memq result '(gnutls-e-again gnutls-e-interrupted))
+               (<= (emacs-tls-ffi-get process 'tries) 6000))
+          'connecting
+        ;; GNU would try a fatal handshake 6000 times before it says this.
+        (list 'failed "TLS negotiation failed")))
+     ;; `gnutls-boot' failed before the handshake.
+     (parameters (list 'failed (or result "TLS negotiation failed")))
+     ;; The verification failed.  GNU then asks nsm.el, which refuses a
+     ;; process that is no longer alive, and this text replaces the reason.
+     (t (list 'failed
+              "The Network Security Manager stopped the connections")))))
 
 ;;;; --- data -------------------------------------------------------------------
 
