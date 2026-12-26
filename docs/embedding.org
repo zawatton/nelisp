@@ -90,3 +90,16 @@ except one registry of 256 KiB at =0x1eff00000000=, which holds the lock.
 =test/embed-test.sh= builds the libraries and runs the client (shared and
 static), the two-library and unload test =test/embed-load.c= and
 =test/embed-ctypes.py=.
+
+* Size, start time and memory
+
+Measured once in a Linux x86-64 cloud container; local evidence only.
+
+| | Files, bytes | Start, ms | Resident memory, MB |
+|-+--------------+-----------+---------------------|
+| Library =libemb.so= (core image) | 93 918 720 | 158 (init and first call) | 63 |
+| Executable of =--make-application= (editor image) | 151 370 856 | 51 | 119 |
+| Plain runtime and core image | 44 634 584 + 49 233 920 | 118 | 72 |
+
+The executable carries the editor image, so it is not the same content as the
+library. The library is no larger than the runtime plus the image it holds.
