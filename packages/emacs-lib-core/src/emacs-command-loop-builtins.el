@@ -113,6 +113,9 @@ There GNU only sleeps for SECONDS and returns t; NODISP is ignored."
 
 (defun emacs-command-loop-builtins--read-input (reader prompt inherit seconds)
   "Call READER, returning nil on timeout while preserving its no-input signal."
+  ;; keyboard.c read_filtered_event: barf before reading.
+  (when (bound-and-true-p inhibit-interaction)
+    (signal 'inhibited-interaction nil))
   (condition-case err
       (funcall reader prompt inherit seconds)
     (emacs-command-loop-no-input

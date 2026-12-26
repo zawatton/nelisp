@@ -1799,6 +1799,9 @@ If READ is non-nil, the resulting string is `read'-back into a Lisp
 object before returning (matches Emacs precedent)."
   (unless (stringp prompt)
     (signal 'wrong-type-argument (list 'stringp prompt)))
+  ;; lisp.h barf_if_interaction_inhibited.
+  (when (bound-and-true-p inhibit-interaction)
+    (signal 'inhibited-interaction nil))
   (cond
    (emacs-minibuffer-gui-backend
     (emacs-minibuffer-gui-read-from-minibuffer
@@ -1939,6 +1942,8 @@ symbol `n' / `no' as nil.  Anything else signals
   "Ask user a yes/no question (full word).
 Same plug-in as `emacs-minibuffer-y-or-n-p'; built-in reader requires
 \"yes\" or \"no\" verbatim (case-insensitive)."
+  (when (bound-and-true-p inhibit-interaction)
+    (signal 'inhibited-interaction nil))
   (let ((fn emacs-minibuffer--y-or-n-fn))
     (cond
      (fn (funcall fn prompt))
