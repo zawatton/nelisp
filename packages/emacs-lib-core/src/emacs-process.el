@@ -1642,7 +1642,9 @@ per DESTINATION at point."
                         (setq emacs-process--region-input-counter
                               (1+ emacs-process--region-input-counter)))))
          (rc nil))
-    (when (fboundp 'emacs-process-coding-encode-region-text)
+    ;; callproc.c looks up no coding system for empty input.
+    (when (and (> (length text) 0)
+               (fboundp 'emacs-process-coding-encode-region-text))
       (setq text (emacs-process-coding-encode-region-text
                   text (append (list start end program delete destination nil)
                                args))))

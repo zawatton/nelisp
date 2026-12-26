@@ -2770,7 +2770,7 @@ on a symbolic link itself.  Return t on success."
                    (t (signal 'file-error
                               (list "set-file-times unavailable" filename))))))
           (when (< rc 0)
-            (signal 'file-error (list "Setting file times" path rc)))
+            (nelisp--signal-file-errno "Setting file times" rc (list path)))
           t)))))
 
 (when (files--install-fallback-function-p 'char-before)

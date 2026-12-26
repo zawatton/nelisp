@@ -8303,11 +8303,19 @@
                       (ptr-write-u64 roots 0 (nl_cons_cdr_word (ptr-read-u64 roots 0)))))))
            (if (= rc 0) 0 1)))))
     ;; 1 when every element of the list is a symbol the leaf reads itself.
+    ;; A boxed float, bignum or string is not a symbol, and a keyword's value
+    ;; is itself: both take the Lisp path, which signals as GNU does.
+    (defun nl_hk_symbol_p (s)
+      (if (/= (logand s 7) 6) 0
+        (let* ((kind (logand (heap-read-u64 (- s 6) 0) 63)))
+          (if (if (= kind 4) 1 (= kind 16))
+              (= (nl_sym_object_keyword_p s) 0)
+            0))))
     (defun nl_hk_symbols_p (list)
       (let* ((ok 1))
         (seq (while (if (= ok 1) (= (wf_bytecode_w_consp list) 1) 0)
                (let* ((s (nl_cons_car_word list)))
-                 (seq (if (= s 3) 0 (if (= (logand s 7) 6) 0 (setq ok 0)))
+                 (seq (if (= s 3) 0 (if (= (nl_hk_symbol_p s) 1) 0 (setq ok 0)))
                       (setq list (nl_cons_cdr_word list)))))
              ok)))
     (defun nl_hk_owners (env)
@@ -8319,7 +8327,7 @@
         (seq (while (if (= ok 1) (= (wf_bytecode_w_consp list) 1) 0)
                (let* ((s (nl_cons_car_word list)))
                  (seq (if (= s 3) 0
-                        (if (/= (logand s 7) 6) (setq ok 0)
+                        (if (= (nl_hk_symbol_p s) 0) (setq ok 0)
                           (if (= (nl_hk_value env s) 3) 0 (setq ok 0))))
                       (setq list (nl_cons_cdr_word list)))))
              ok)))
@@ -8342,7 +8350,7 @@
              (if (= rc 0) 0 3))))))
     (defun nl_hk_args_w (args env mode)
       (let* ((sym (if (= (wf_bytecode_w_consp args) 1) (nl_cons_car_word args) 0)))
-        (if (if (= (logand sym 7) 6) (= (nl_hk_value env sym) 3) 0)
+        (if (if (= (nl_hk_symbol_p sym) 1) (= (nl_hk_value env sym) 3) 0)
             (if (= mode 2) 7 3)
           (nl_hk_args_run args env mode sym))))
     (defun nl_hk_args_run (args env mode sym)

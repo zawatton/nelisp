@@ -1425,8 +1425,8 @@ Compare binary digits, preserving distinctions lost by float division."
       (unless (or (null position) (integerp position) (markerp position))
         (signal 'wrong-type-argument (list 'integer-or-marker-p position))))
     (with-current-buffer object
-      (let ((first (if (markerp start) (marker-position start) start))
-            (last (if (markerp end) (marker-position end) end)))
+      (let ((first (if (markerp start) (+ start 0) start))
+            (last (if (markerp end) (+ end 0) end)))
         (setq first (or first (point-min)) last (or last (point-max)))
         (when (> first last) (let ((tmp first)) (setq first last last tmp)))
         (unless (and (<= (point-min) first) (<= last (point-max)))
@@ -32017,7 +32017,9 @@ already had this check and it never ran.  ENSURE is accepted, unused."
     "Output CHARACTER to STREAM or `standard-output' (Doc 22 A9)."
     (let ((s (or stream standard-output)))
       (if (or (null s) (eq s t))
-          (nelisp--native-princ (char-to-string character))
+          ;; print.c takes any fixnum; no character lies above #x3fffff.
+          (unless (> character #x3fffff)
+            (nelisp--native-princ (char-to-string character)))
         (nelisp--emit-to-stream (char-to-string character) s)))
     character))
 
@@ -32787,6 +32789,7 @@ START and END select the text.  BINARY requests a unibyte digest."
                      (progn
                        (write-region bytes nil tmp nil 0)
                        (with-temp-buffer
+                         (setq default-directory "/")
                          (let ((rc (apply #'call-process (car command) nil t nil
                                           (append (cdr command) (list tmp)))))
                            (unless (eq rc 0)

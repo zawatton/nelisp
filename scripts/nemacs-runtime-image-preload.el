@@ -1928,13 +1928,15 @@ image startup."
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-char-width))
     (fset 'frame-char-width
           #'(lambda (&optional frame)
-             (ignore frame)
-             (if window-system 8 1))))
+             (if (and frame (not (framep frame)))
+                 (signal 'wrong-type-argument (list 'framep frame))
+               (if window-system 8 1)))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-char-height))
     (fset 'frame-char-height
           #'(lambda (&optional frame)
-             (ignore frame)
-             (if window-system 16 1))))
+             (if (and frame (not (framep frame)))
+                 (signal 'wrong-type-argument (list 'framep frame))
+               (if window-system 16 1)))))
   (unless (and (not nemacs-runtime-image-preload--force-install) (fboundp 'frame-pixel-width))
     (fset 'frame-pixel-width
           #'(lambda (&optional frame)

@@ -60,7 +60,8 @@
     "Tell Unix to finish all pending disk updates."
     (when (and (fboundp 'executable-find) (executable-find "sync")
                (fboundp 'call-process))
-      (call-process "sync" nil nil nil))
+      (let ((default-directory "/"))
+        (call-process "sync" nil nil nil)))
     nil))
 
 (unless (fboundp 'directory-files-recursively)

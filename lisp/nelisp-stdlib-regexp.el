@@ -9008,8 +9008,12 @@ The former occupant of ROW moves to the second way."
 
 ;; What the native `search-forward' and `-backward' entries decline.
 (defun nelisp--search-forward-reference (string &optional bound noerror count)
+  (unless (stringp string)
+    (signal 'wrong-type-argument (list 'stringp string)))
   (nlre--search-literal string bound noerror count nil))
 (defun nelisp--search-backward-reference (string &optional bound noerror count)
+  (unless (stringp string)
+    (signal 'wrong-type-argument (list 'stringp string)))
   (nlre--search-literal string bound noerror count t))
 
 (defun nlre--search-boyer-moore-p (pattern)
