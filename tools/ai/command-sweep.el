@@ -3,6 +3,22 @@
 (require 'cl-lib)
 (require 'subr-x)
 
+(defun cxcmd2-add-runtime-source-paths ()
+  (let ((root (and (getenv "GNU_SRC")
+                   (expand-file-name "lisp" (getenv "GNU_SRC")))))
+    (when (and root (file-directory-p root))
+      (let ((pending (list root)) (seen nil))
+        (while pending
+          (let ((dir (pop pending)))
+            (unless (member dir seen)
+              (push dir seen)
+              (unless (member dir load-path)
+                (setq load-path (append load-path (list dir))))
+              (dolist (child (directory-files dir t "^[^.]" t))
+                (when (file-directory-p child) (push child pending))))))))))
+
+(when (featurep 'nelisp-emacs) (cxcmd2-add-runtime-source-paths))
+
 (defconst cxcmd2-excluded '("textmodes/" "org/" "progmodes/" "net/"))
 (defconst cxcmd2-known
   '(sort-lines sort-numeric-fields sort-fields sort-columns align-regexp
@@ -89,7 +105,20 @@
 
 (defun cxcmd2-run (name)
   (let* ((command (intern name)) (messages nil) (err nil)
-         (answers '("node" "needle" "replacement" "" t 1))
+         (answers
+          (cond
+           ((member name '("apropos" "apropos-command" "apropos-function"
+                           "apropos-documentation"))
+            '("sort-lines" "needle" "replacement" "" t 1))
+           ((member name '("apropos-variable" "apropos-user-option"))
+            '("fill-column" "needle" "replacement" "" t 1))
+           ((equal name "apropos-local-variable")
+            '("tab-width" "needle" "replacement" "" t 1))
+           ((equal name "apropos-local-value")
+            '("8" "needle" "replacement" "" t 1))
+           ((equal name "apropos-value")
+            '("cxcmd2-no-such-value-27e1" "needle" "replacement" "" t 1))
+           (t '("node" "needle" "replacement" "" t 1))))
          (rng-state 1))
     (cl-labels ((answer (&rest _) (if answers (pop answers) "")))
     (condition-case e

@@ -5,9 +5,9 @@ Updated: 2026-01-12
 ## Sweep status
 
 - Resolved autoload library paths before applying excluded-directory filters; eligible inventory is now 1,309 unique commands.
-- Corrected top-150 sweep: 129 commands run, 21 skipped; 95 equal, 26 differing, 8 errored/timed out.
-- Before deterministic fixture seeding: 93 equal, 28 differing, 8 errored/timed out. Fixed two nondeterministic rows (`5x5-crack`, `bubbles`) by injecting the same local PRNG sequence in both command processes.
-- Skips: all `ediff-*`/`Info-*` commands, `man`, `find-grep-dired`, and `animate-birthday-present`; reasons are window, manual, external command, or display/sound requirements.
+- Corrected top-150 sweep: 129 commands run, 21 skipped; 98 equal, 23 differing, 8 errored/timed out.
+- After deterministic seeding: 95 equal, 26 differing, 8 errored/timed out. Shared GNU source load paths and a common `apropos-command` query add three matches: `bovine-grammar-mode`, `canlock-verify`, and `apropos-command`.
+- Skipped: `ediff-buffers`, `ediff-files`, `ediff-current-file`, `ediff-revision`, `ediff-buffers3`, `ediff-files3`, `ediff-merge-buffers`, `ediff-merge-files`, `Info-index`, `Info-directory`, `Info-goto-emacs-command-node`, `Info-goto-emacs-key-command-node`, `Info-mode`, `Info-on-current-buffer`, `Info-speedbar-browser`, `Info-split`, `Info-tagify`, `Info-validate`, `man`, `find-grep-dired`, `animate-birthday-present`. Reasons: window/manual dependency, external man/grep, or display/sound.
 - Per-command evidence for this environment is in `/tmp/cxcmd2-v3/results.json`.
 
 ## Completed fix
@@ -21,7 +21,7 @@ Updated: 2026-01-12
 
 ## Next step
 
-- Next: take the `apropos*` family as the largest in-scope group, separate search-universe/setup variance from runtime behavior, and fix any shared cause. The repeated timeout/error cases are recorded below. User-visible design decision: none identified.
+- `apropos-command` now matches with common query `sort-lines`; remaining `apropos*` differences include a wider runtime symbol universe and `apropos-documentation`/`apropos-value` failures. Next: resolve or document that search-universe boundary, then continue mode/help and read-buffer differences. User-visible design decision: none identified.
 
 ## Repeated timeout/error cases
 
