@@ -141,10 +141,17 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
   process)
 
 (when (emacs-process-builtins--install-function-p 'call-process)
-  (defun call-process (program &optional infile destination display &rest args)
-    "Run PROGRAM synchronously with INFILE, DESTINATION, DISPLAY and ARGS."
+  (defun call-process (&rest arguments)
+  "Run PROGRAM synchronously with INFILE, DESTINATION, DISPLAY and ARGS."
+  (unless arguments
+    (signal 'wrong-number-of-arguments (list 'call-process 0)))
+  (let ((program (nth 0 arguments))
+        (infile (nth 1 arguments))
+        (destination (nth 2 arguments))
+        (display (nth 3 arguments))
+        (args (nthcdr 4 arguments)))
     (emacs-process-builtins-check-call-arguments program infile destination args)
-    (apply #'emacs-process-call-process program infile destination display args)))
+    (apply #'emacs-process-call-process program infile destination display args))))
 
 (when (emacs-process-builtins--install-function-p 'call-process-region)
   (defun call-process-region (start end program &optional delete buffer display
