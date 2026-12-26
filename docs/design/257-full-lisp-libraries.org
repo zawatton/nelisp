@@ -24,34 +24,32 @@ binds the application's native units or source, and publishes the context only
 after all steps succeed. A failed create releases partial resources and leaves
 the caller with an error. Use explicit create rather than constructor work.
 On Windows keep =DllMain= limited to loader-safe OS bookkeeping. The host
-supplies logging, allocation and any scheduler hooks through the create options.
+supplies logging through the create options (decision 5).
 
-Destroy closes admission, reports busy while calls or external roots remain,
-then runs Lisp shutdown hooks, drains resources and releases the context.
-It invalidates all handles and returns a status. Only after every context is
-destroyed may a host call =dlclose= or =FreeLibrary=. Test failure halfway
+Destroy reports busy while calls or external roots remain. Otherwise it closes
+admission, runs Lisp shutdown hooks, drains resources and releases the context.
+It invalidates all handles and returns a status. A host may not call =dlclose=
+or =FreeLibrary= in the first release (decision 6). Test failure halfway
 through create, duplicate destroy detection at the wrapper boundary, and
 attempted shutdown with a live root.
 
 * Calls, threads and roots
 
-Initially give each runtime an owner thread. Concurrent callers submit work
-to its queue and wait for a result. The owner attaches the evaluator context,
-stack roots and current buffer before running each call. A synchronous
-callback from Lisp may reenter on the owner when explicitly allowed.
-Cross-thread callback cycles can deadlock, so v1 callbacks should stay on
-the owner and synchronous waits in callbacks need a defined rejection.
-An application with its own event loop may opt to drive the queue from that
-thread. Parallel evaluation would require separate collector and thread-local
+The creating thread owns the runtime. Every entry point compares the calling
+thread with the owner and returns an error status when they differ
+(decision 1). The owner attaches the evaluator context, stack roots and
+current buffer before running each call. A synchronous callback from Lisp
+stays on the owner and may reenter when explicitly allowed. A host that needs
+calls from several threads does its own queueing. Parallel evaluation would require separate collector and thread-local
 state work.
 
 A host holds a Lisp value through a rooted handle table. Each slot stores a
 live collector root and a generation. Calls borrow arguments for their own
 duration, and returned handles remain rooted until the caller releases them.
 The owner serializes slot mutation with GC. Reject stale and foreign handles.
-Pin only for a documented borrowed byte span. Copy across the ABI when
-the host needs a longer lifetime. Test repeated collections with a handle
-retained across threads, then stale lookup after release and slot reuse.
+Strings are copied across the ABI (decision 4). Test repeated collections with
+a retained handle, a call from a second thread, then stale lookup after
+release and slot reuse.
 
 * Errors
 
@@ -81,7 +79,7 @@ contexts provide execution isolation. Share executable read-only pages and
 boot-image data where relocations permit. Each instance has writable
 Lisp state. An exported handle from one context is invalid in the other.
 Exercise two differently branded libraries in one host with identical Lisp
-symbol names and different values. Prove independent collection and unload
+symbol names and different values. Prove independent collection and destruction
 while the other library remains live.
 
 * Size and implementation estimate
@@ -97,11 +95,11 @@ size target after stripping, splitting debug data and measuring cold pages.
 |------+-------------------|
 | Context conversion, OS ownership and allocator plumbing | 800–1,600 |
 | Public ABI, product wrappers, lifecycle, errors | 350–650 |
-| Owner queue, thread ingress and callback policy | 300–600 |
+| Owner-thread check and callback policy | 100–200 |
 | Root table and collector integration | 200–400 |
 | Linker/export/image packaging | 350–700 |
 | C acceptance fixtures and Lisp test applications | 400–750 |
-| Total | 2,400–4,700 |
+| Total | 2,200–4,300 |
 
 These planning ranges assume the existing ELF and PE writers remain the
 backends. Fixed-arena or collector changes found during the audit can expand
@@ -109,14 +107,313 @@ the estimate.
 
 * Owner decisions
 
-- Choose whether v1 offers an owner queue, a caller-driven owner loop, or both.
-- Choose per-product private runtimes or a single shared ABI provider for
-  independently distributed libraries. Decide whether multiple contexts per
-  provider are required for the first release.
-- Set the shutdown deadline, callback reentrancy contract and behavior for
-  calling through handles retained by another thread.
-- Choose copy-only UTF-8 exchange or an explicit borrow-and-release API.
-- Choose which host capabilities the runtime receives at initialization,
-  initially including logging, filesystem and subprocess access.
-- Decide whether unloading a dynamic library is required in the first release
-  and set the installed size and per-instance RSS budgets.
+These are decided. Where an earlier section describes an alternative, this
+section wins.
+
+1. *Threads.* Only the thread that created a runtime may call it. A call from
+   any other thread returns an error status and does not touch the runtime.
+   There is no owner queue and no cross-thread submission in the first
+   release.
+2. *Runtime sharing.* Each product carries its own private runtime. There is
+   no shared ABI provider library.
+3. *Shutdown.* Destroy answers "busy" while calls or external roots remain,
+   and changes nothing in that case. It neither waits nor has a deadline.
+4. *Strings.* Strings are copied across the ABI in both directions. There is
+   no borrow API and no pinning.
+5. *Host capabilities.* The create options carry logging only at first.
+   Filesystem and subprocess access are not host-provided capabilities yet.
+6. *Unloading.* Unloading a dynamic library that contains a runtime is not
+   supported in the first release.
+
+Still open: the callback reentrancy contract, the installed-size budget and
+the per-instance RSS budget.
+
+* Step a: libraries of native functions on Linux
+
+Step a delivers a library without a Lisp runtime: single native functions on
+integers, floats, pointers and bytes, compiled by the AOT compiler. It fixes
+the container formats, the C interface files and the command that the full
+library will use later. The target is x86-64 ELF.
+
+** What the tree wrote before
+
+| Writer | Output | State |
+|--------+--------+-------|
+| =nelisp-elf-write.el=, =:e-type rel= | ET_REL object: =.text .rodata .data .bss=, =.rela.text=, =.rela.data=, =.symtab= | Written in Lisp. No =.note.GNU-stack=, so GNU ld assumed an executable stack; =objcopy= added the section. |
+| =nelisp-static-linker.el= | static ET_EXEC, PE EXE and DLL, Mach-O executable | Written in Lisp. No ET_DYN library. |
+| =nelisp-elf-build-dynamic-binary= | dynamic ET_EXEC with imports, SysV hash, PLT and GOT | Written in Lisp. Fixed address, no exports, no SONAME, no RELRO. |
+| =nelisp-library.el= | =.o=, =.a=, =.so=, =.h=, =.pc= from a build specification | Object from the writer above. The archive came from =ar=, the shared library from =ld= with a version script. Only the Emacs Lisp API, no command. |
+| =nelisp-library-windows.el= | =.obj=, =.lib=, =.dll= and import library | COFF and DLL in Lisp; archives from =ar= and =dlltool=. |
+| =nelisp-artifact.el=, =nelisp-native-load.el= | =.neln=: machine code and relocations as Lisp data | Not an object format. The loader maps it itself, so it is of no use to a C linker. |
+| =nl-ffi-loader.el=, =nelisp-eln-system-loader.el= | nothing | They read and load shared libraries. |
+
+So the compiler, the object writer and the interface generator existed. An
+archive writer, a shared library writer and a command that runs without GNU
+Emacs and binutils were missing. The AOT compiler already runs on
+=target/nelisp= and gives the same link unit as on GNU Emacs.
+
+** Formats
+
+- Object: all internal functions and data are local symbols, only exports are
+  global. =.note.GNU-stack= asks for a non-executable stack.
+- Archive: GNU format with the =/= symbol index, and dates, owners and modes
+  fixed. For equal members the file equals the output of =ar rcsD=.
+- Shared library: SONAME, =.gnu.hash= only, imports and exports only in
+  =.dynsym=. There is no =.symtab=. Segments are R, RX, R and RW. The
+  library asks for immediate binding, so =.dynamic= and =.got= are read-only
+  after relocation (full RELRO). =PT_GNU_STACK= is not executable, and
+  text relocations are impossible: the writer rejects them.
+- Symbol versions: exports carry one version, =NAME_MAJOR= in upper case. Two
+  products that export the same C name can then be linked into one program
+  and each caller reaches the library it was linked with. An import may be
+  written =symbol@VERSION=; without it the loader uses the library's base
+  version of that symbol, else its default one.
+- Imports are functions. A data import would need a GOT load from the
+  compiler and is rejected.
+
+** Decision: no =.eh_frame= yet
+
+The library has no unwind tables. The compiler emits several frame shapes
+(frame pointer, frameless leaf with pushed registers, late frame setup, code
+moved behind the return), and only the emitter knows at which instruction the
+frame changes. The Win64 path avoids this by turning those shapes off. A wrong
+table is worse than none, since an unwinder then restores wrong registers.
+The compiled functions raise no exceptions themselves.
+
+Consequences: a C++ exception thrown by an imported function cannot pass
+through the library, and the process ends in =std::terminate=. Debuggers and
+profilers that rely on tables stop at a library frame. A callback must
+therefore catch its own exceptions. Unwind tables need a hook at each frame
+change in the compiler, for all shapes, and belong to the full library, whose
+errors must cross native frames.
+
+* Step b: a runtime and an application in one executable file
+
+=bin/nelisp --make-application= writes one executable for Linux or Windows
+with the NeLisp runtime alone. [[file:../executables.org][docs/executables.org]] describes its use.
+
+** Layout
+
+#+begin_example
+runtime | zeros to 4096 | heap image | application files | file list | start form | footer
+#+end_example
+
+- The runtime is =target/nelisp= or =nelisp.exe= with eight marker bytes in
+  its header: bytes 8 to 15 of the ELF identification, or bytes 40 to 47 of
+  the DOS header. An ordinary runtime reads its header, sees no marker and
+  looks no further. A marked file without a valid footer is damaged
+  and exits with status 1. It never starts as a plain runtime, which would
+  take the user's arguments for its own options.
+- The heap image is the editor image, unchanged. It starts at a page
+  boundary, so on Linux the image inside the program is mapped like the
+  separate file.
+- The footer has 64 bytes: the magic =NLAPPEX1=, the file size, offset and
+  size of the image and of the start form, two zero words.
+- The start form is Lisp text. It defines a file name handler for
+  =/application:/=, reads the file list, sets =load-path= and
+  =command-line-args-left=, loads the application and calls its entry
+  function.
+
+The native part only finds the image and the start form
+(=nl_boot_application*= in =scripts/nelisp-boot-image.el=). It must be native,
+because the image is found before the first Lisp form can run. Everything
+about files is Lisp (=lisp/nelisp-application.el=).
+
+** Decisions
+
+- The files stay inside the program and appear through a file name handler.
+  Unpacking to a temporary directory would cost time at each start, leave
+  files after a crash and need a writable disk.
+- The program holds the editor image and not the 49 MB core image. In the core
+  image =load=, =require= and =insert-file-contents= do not ask file name
+  handlers, and an application expects the libraries of Emacs. The price is
+  the size of the file.
+- The runtime binary is used as built. The older =nelisp-project= overlay
+  (=tools/nelisp_project_payload.py=) links a runtime for each application
+  and limits its source to 16 MiB. It stays as it is.
+- Windows resources are added to the finished =nelisp.exe= as a new last
+  section (=lisp/nelisp-pe-edit.el=).
+- A signature would have to be added after the footer or cover it. The runtime
+  reads the footer at the end of the file, so signed programs need another
+  place for it. Not solved.
+
+** Start time
+
+Medians of 40 starts in a cloud container, Linux x86-64, a program that prints
+one line. Local evidence only.
+Under Wine, the plain runtime needs 209 ms and the program 264 ms, of which
+100 ms are Wine's own start.
+
+| Start | Time |
+|-------+------|
+| Plain runtime with the editor image, =--batch --load hello.el= | 33 ms |
+| The same as one program | 50 ms |
+| Plain runtime with the core image | 155 ms |
+
+The 17 ms are Lisp work: reading and defining the file name handler, the file
+list, and loading the first file through the handler. A plain start
+opens its own file once more and reads 64 bytes to look for the marker.
+
+* Step c: a library with the complete runtime
+
+This section makes the plan above concrete. Nothing of it is implemented.
+It follows the six owner decisions.
+
+** Interface
+
+One exported function per product returns a table of functions. All other
+symbols are hidden, so two products never share a symbol.
+
+#+begin_src c
+#define NL_ABI_MAJOR 1
+
+typedef struct nl_runtime nl_runtime;            /* opaque */
+typedef struct { uint64_t slot, generation; } nl_value;   /* a rooted handle */
+typedef struct { const char *bytes; size_t size; } nl_text;    /* UTF-8, NUL allowed */
+
+typedef enum {
+    NL_OK = 0,
+    NL_ERROR_SIGNAL,      /* a Lisp condition; see last_error */
+    NL_ERROR_THROW,       /* a throw without a catch */
+    NL_ERROR_EXIT,        /* Lisp called kill-emacs; the runtime is only good for destroy */
+    NL_ERROR_BUSY,        /* destroy: calls are active or handles are held */
+    NL_ERROR_THREAD,      /* the caller is not the creating thread */
+    NL_ERROR_ARGUMENT,    /* bad pointer, size, type or stale or foreign handle */
+    NL_ERROR_MEMORY,
+    NL_ERROR_IMAGE,       /* the image is damaged or does not fit the library */
+    NL_ERROR_VERSION
+} nl_status;
+
+typedef struct {
+    size_t size;                                 /* sizeof (nl_options) of the caller */
+    void (*log)(void *user, int level, nl_text message);
+    void *user;
+} nl_options;
+
+typedef struct {
+    size_t size;                                 /* of this table; it only grows */
+    nl_status (*create)(const nl_options *, nl_runtime **);
+    nl_status (*call)(nl_runtime *, const char *function,
+                      const nl_value *arguments, size_t count, nl_value *result);
+    nl_status (*destroy)(nl_runtime *);
+    nl_status (*make_integer)(nl_runtime *, int64_t, nl_value *);
+    nl_status (*make_float)(nl_runtime *, double, nl_value *);
+    nl_status (*make_string)(nl_runtime *, nl_text, nl_value *);      /* copies */
+    nl_status (*get_integer)(nl_runtime *, nl_value, int64_t *);
+    nl_status (*get_float)(nl_runtime *, nl_value, double *);
+    nl_status (*get_string)(nl_runtime *, nl_value, char *buffer, size_t *size);  /* copies */
+    nl_status (*release)(nl_runtime *, nl_value);
+    nl_status (*last_error)(nl_runtime *, char *buffer, size_t *size, nl_value *data);
+} nl_api;
+
+nl_status PRODUCT_runtime(uint32_t abi_major, const nl_api **api);
+#+end_src
+
+- Create :: Reserves memory, maps the image that lies in the library file or
+  is given by the product, checks its digest, fixes its addresses, records the
+  calling thread, and runs the start form of the product. The file parts are
+  those of step b: image, files, file list and start form. On failure it
+  releases everything, stores no pointer and logs the reason.
+- Call :: Takes the name of a function, handles as arguments and returns a
+  handle. A product adds typed wrappers in its header, made from the export
+  list of step a. Results of scalar types then need no handle.
+- Destroy :: While a call is active, as in a callback, or while the host holds
+  a handle, it answers =NL_ERROR_BUSY= and changes nothing. Otherwise it runs
+  =kill-emacs-hook=, closes files and child processes of this runtime and
+  releases the memory. After =NL_OK= the pointer is invalid. A second destroy
+  with the same pointer can't be detected safely, so the product wrapper
+  clears the pointer of the host.
+- Errors :: The status is the result of every function. =last_error= copies the
+  message and can return the error data as a handle. The next call clears it.
+  No Lisp condition, throw or exit leaves the library in any other way, and
+  the library never writes to standard error or ends the process. The log
+  function is called on the owner thread. It may not call the runtime.
+- Threads :: Each function compares the thread first and returns
+  =NL_ERROR_THREAD= without reading anything else of the runtime.
+- Strings :: =get_string= with a null buffer stores the needed size. The host
+  owns all buffers. No pointer into the Lisp heap leaves the library.
+- Unloading :: Not supported. The ELF file sets =DF_1_NODELETE=. A DLL pins
+  itself in create with =GetModuleHandleEx= (=GET_MODULE_HANDLE_EX_FLAG_PIN=),
+  because =DllMain= may not do it.
+
+*Proposal* for the open question of reentrancy: Lisp may call a host function
+given as a =pointer=, and this function may use =call= on the same runtime.
+=destroy= inside it answers busy. The depth counts against
+=max-lisp-eval-depth=. The owner decides.
+
+** What assumes one instance in the process
+
+Each row is state or behaviour that two runtimes in one process would share,
+or that a host would notice. All functions are in
+=scripts/nelisp-standalone-build.el= (SB) unless a file is named.
+
+*** Addresses and memory
+
+| Assumption | Where |
+|------------+-------|
+| One arena. =nl_arena_base= is a global word that every rewritten metadata access loads. | =nelisp-standalone--arena-base-slot-unit=, =nl_arena_init=; =nelisp-standalone--chunk-arena-rewrite= in =lisp/nelisp-standalone-arena-rewrite.el= |
+| Chunk 0 and the intern region want the fixed addresses =#x200000000000= and =#x200040000000=. The image is mapped there; a second runtime can't. | =nelisp-standalone--cold-fixed-base=, =nelisp-standalone--cold-fixed-ib=, =nl_arena_init=, =nl_intern_region_init=, =nl_cold_load_arena=, =nl_cold_read_content=, =nl_cold_map_slots= |
+| Control words at constant addresses 268435456 and up (cursors, free lists, exit code, scan limits) stand for "arena base + offset". | the =268435xxx= and =268436xxx= constants in SB, =scripts/nelisp-boot-image.el= and =lisp/nelisp-cc-*.el=; layout in =lisp/nelisp-intern-layout.el= |
+| All other runtime state is global BSS, 4 MiB of root stack included: =nl_rootstack_region=, =nl_rootstack_top=, =nl_gc_loop_ctx=, =nl_gc_stats=, =nl_gc_policy=, =nl_typed_alloc=, =nl_freelist_large_bins=, =nl_float_state=, =nl_strings_state=, =nl_aot_state=, =nl_exit_values= and about 60 more. | =nelisp-standalone--arena-base-slot-unit=, =nelisp-standalone--driver-bss-size=, =nelisp-standalone--strings-extend-bss=; all =(data-addr nl_...)= forms |
+| Caches keyed by Lisp addresses without a runtime: =nl_smd_cache=, =nl_mxcache_*=, =nl_fvcache_*=, =nl_fx_tbl_cache=, =nl_fx_pair_cache=, =nl_buf_cache=, =nl_type_of_cache=, =nl_nc_entry_cache=. | same unit; users in SB and =lisp/nelisp-cc-*.el= |
+| Shared constants with one address: =nl_empty_vector=, =nl_symbol_name_t=, =nl_symbol_name_nil=, =nl_frame_push_sym0=, =nl_frame_push_sym1=, static symbol numbers. | =nl_static_syms_init=, =nelisp-standalone--arena-base-slot-unit= |
+| The Linux runtime is linked at a fixed address (=ET_EXEC=). A library needs position-independent code and relocated tables. | =lisp/nelisp-static-linker.el=, =nelisp-elf-build-dynamic-binary= in =lisp/nelisp-elf-write.el= |
+
+*** Process and thread
+
+| Assumption | Where |
+|------------+-------|
+| Start code owns the process stack: argc, argv and environment come from the initial stack pointer. | =nl_prof_driver=, =nl_os_argv_init=, =nl_os_environ_init=, =nl_argv_list_from= |
+| The conservative scan goes from the current stack pointer up to the driver's entry (word 268436456). In a library each outermost call has its own upper end, on the host's stack. | =nl_prof_driver=, =nl_gc_conserv_maybe=, =nl_gc_scan_regs= |
+| Errors and =kill-emacs= end the process. | =nl_os_exit_process=, =nl_cold_load_fatal=, =nl_os_alloc_fail= (status 88), =nl_boot_application_fatal= in =scripts/nelisp-boot-image.el=, =nelisp--exit-process= in =nelisp-standalone--applyfn-dispatch-table=, =nelisp_frame_stack_ensure_capacity_bad_needed= in =lisp/nelisp-cc-frame-ensure-capacity.el=, =kill-emacs= in =scripts/nelisp-stdlib-prelude.el= |
+| Uncaught errors are printed and become the exit status in word 268435464. | =nl_eval_source_all=, =nl_eval_source_print_error=, =nl_bt_snapshot= |
+| SIGPIPE is changed for the whole process, and restored around =execve=. | =nl_os_sigpipe=, =nl_prof_driver=; =nelisp--n5-sigpipe-disposition= in =scripts/nelisp-stdlib-prelude.el= |
+| Worker threads register in one table, stop for one collector and are ended with the process. | =nl_thread_registry=, =nl_thread_parallel_ctx=, =nl_thread_spawn_impl_w=, =nl_gc_collect_recorded_parked= |
+| Fork copies the process with all threads of the host. | =bf_fork_spawn_w=, =nl_os_process_fork=, =nl_bi_process_start_process_w= |
+| Any child may be reaped, also one of the host. | =nl_os_process_wait4= |
+| Standard input, output and error belong to Lisp. | =nl_os_write_stdout=, =nl_os_write_stderr=, =nl_bi_write_stderr_line_w=, =nl_cold_diag= |
+| Windows: Winsock is started once and the TLS contexts hang on one list. | =nl_socket_init=, =nl_tls_registry_add=, =nl_tls_registry_remove= |
+| Windows: the buffers and handles of the image loader are globals. | =nl_win_cold_io=; =nl_boot_image_open_pinned= in =scripts/nelisp-boot-image.el= |
+| Win64 calls save the stack pointer in one global word. | =nl_dynalign_rsp_save=, =nelisp-aot-compiler--win64-rsp-save-symbol= in =lisp/nelisp-aot-compiler.el= |
+| The image is found through =/proc/self/exe= or =GetModuleFileNameW(0)=. In a library that is the host. | =nl_boot_image_companion=, =nl_boot_runtime_companion=, =nl_boot_application= in =scripts/nelisp-boot-image.el= |
+
+*** Native code and Lisp
+
+| Assumption | Where |
+|------------+-------|
+| Loaded native code calls back through one context with one lock. | =nl_eln_callback_context=, =nl_eln_callback7_context=, =nelisp_eln_callback_context_push= in =lisp/nelisp-cc-eln-callback.el=, =lisp/nelisp-cc-eln-callback7.el= |
+| Native entries of byte-code are kept by number in one table; the call gate reads =nl_arena_base=. | =nl_native_subr_state=, =nl_native_funcall_v2=, =nl_native_poll_v2=; =lisp/nelisp-native-call-v2.el=, =lisp/nelisp-native-arithmetic-v2.el= |
+| Replacing the allocator and collector at run time swaps one table. | =nl_runtime_reload_state=, =nl_runtime_reload_install=, =nl_callsite_control= |
+| =process-environment=, =getenv= and =setenv= start from the real environment. On Windows the backend writes it back. | =getenv=, =setenv= in =scripts/nelisp-stdlib-prelude.el=; =emacs-process-windows--last-environment= in =packages/emacs-lib-core/src/emacs-process-windows.el= |
+| =default-directory= comes from the process directory, and relative names of early code are resolved against it. | =nl_os_environ_init= neighbours in SB, =nl_os_syscall_path= |
+| Values that a restored image must renew assume one start per process: command line, directories, terminal, handles. | =nemacs-runtime-dump-reinit= in =scripts/nemacs-runtime-dump-reinit.el= |
+
+** Order of work
+
+1. *One context, position independent.* Collect all =(data-addr nl_...)= state
+   into one structure. In a library each product has its own copy of code and
+   data (decision 2), so the first release may keep the structure at one
+   hidden address. One product then supports one runtime at a time, and a
+   second create answers =NL_ERROR_BUSY=. Two products already work together.
+   This avoids a context register in every native function.
+2. *No fixed addresses.* The image must load with relocation when its bases
+   are taken. The code exists (=nl_cold_reloc_read=, =nl_cold_bias_slots=), but
+   it reads the whole image. Measure what the second product then costs in
+   time and private memory.
+3. *No exit.* Turn each row about ending the process into a status.
+   =nl_os_alloc_fail= is the hardest, because allocation has no failure path in
+   most callers. Unwind to the outermost call as a throw does, and mark the
+   runtime as only good for destroy.
+4. *Entry and scan limits.* Record the owner thread and set the upper end of
+   the stack scan in each outermost call.
+5. *Handles, strings and errors* as Lisp-visible tables, with the C entry
+   points compiled by step a.
+6. *Files.* The ELF writer needs =R_X86_64_RELATIVE= for the runtime's tables,
+   and the program parts of step b go into a read-only segment, page aligned.
+
+Tests in C: create fails at every stage without a leak; two products with
+equal symbol names and different values, collected and destroyed
+independently; a call from a second thread; a signal, a throw and
+=kill-emacs= followed by a good call or by destroy; destroy inside a callback
+and with a held handle; strings with NUL and invalid UTF-8; signal handlers,
+working directory, environment and child processes of the host unchanged.

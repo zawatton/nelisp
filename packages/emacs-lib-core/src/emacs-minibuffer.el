@@ -555,22 +555,27 @@ minibuffer command loop; `exit-minibuffer' ends the read."
     (prompt initial default hist keymap read)
   "Built-in line reader — pops one entry from the input queue.
 Returns the line as a string.  Accepts optional `:abort' / `:exit'
-sentinels for control-flow tests."
-  (if (and (null emacs-minibuffer--input-queue)
-           (fboundp 'emacs-command-loop-read-event)
-           (or (and (fboundp 'emacs-command-loop-pending-p)
-                    (emacs-command-loop-pending-p))
-               (bound-and-true-p emacs-command-loop-input-poll-function)))
-      (emacs-minibuffer--read-line-events prompt initial default hist read
-                                          keymap)
-    (when (null emacs-minibuffer--input-queue)
-      (signal 'emacs-minibuffer-no-input (list prompt)))
+sentinels for control-flow tests.  Without a queue, a batch run reads
+standard input, as GNU's read_minibuf_noninteractive does."
+  (cond
+   ((and (null emacs-minibuffer--input-queue)
+         (fboundp 'emacs-command-loop-read-event)
+         (or (and (fboundp 'emacs-command-loop-pending-p)
+                  (emacs-command-loop-pending-p))
+             (bound-and-true-p emacs-command-loop-input-poll-function)))
+    (emacs-minibuffer--read-line-events prompt initial default hist read
+                                        keymap))
+   (emacs-minibuffer--input-queue
     (let ((next (pop emacs-minibuffer--input-queue)))
-    (cond
-     ((eq next :abort) (signal 'quit nil))
-     ((eq next :exit)  "")
-     ((stringp next)   next)
-     (t (signal 'emacs-minibuffer-error (list "unrecognized input" next)))))))
+      (cond
+       ((eq next :abort) (signal 'quit nil))
+       ((eq next :exit)  "")
+       ((stringp next)   next)
+       (t (signal 'emacs-minibuffer-error (list "unrecognized input" next))))))
+   ((and noninteractive (fboundp 'nelisp--stdin-read-line))
+    (princ prompt t)
+    (nelisp--stdin-read-line))
+   (t (signal 'emacs-minibuffer-no-input (list prompt)))))
 
 (defun emacs-minibuffer--read-line (prompt initial default hist keymap read)
   (let ((fn (or emacs-minibuffer--read-fn

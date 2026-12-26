@@ -90,7 +90,8 @@ target-neutral stubs of the same name)."
     (should (nelisp-cold-fixed-base-test--has ld "(nl_cold_read_mapped_relocations fd tbl tlen slots-off fast)"))
     ;; 18 = MAP_PRIVATE|MAP_FIXED over whole pages of the content
     (should (nelisp-cold-fixed-base-test--has
-             rc "(syscall-direct 9 (+ base 4096) l 3 18 fd (+ fco head))"
+             rc "(syscall-direct 9 (+ base 4096) l 3 18 fd\n"
+             "(+ (nl_boot_application_origin) (+ fco head))"
              "(= sz image-end)" "(= sz (+ image-end 32))"
              "(nl_artifact_image_footer_p fd ib image-end)"))))
 

@@ -891,12 +891,121 @@ memory must be available before the first Lisp form or heap restoration."
         (defun nl_boot_image_release (path)
           (if (= path 0) 0
             (let ((scratch (- path 4672)))
-              (seq (nl_os_close_handle (heap-read-u64 scratch 4640))
-                   (nl_os_free_chunk scratch 8192))))))))
+              (seq (nl_boot_application_forget)
+                   (nl_os_close_handle (heap-read-u64 scratch 4640))
+                   (nl_os_free_chunk scratch 8192)))))
+        ,@(nelisp-boot-image--application-forms)
+        (defun nl_cold_open (path)
+          (let ((fd (nl_os_open_read path)) (origin (nl_boot_application_origin)))
+            (seq (if (or (< fd 0) (= origin 0)) 0
+                   (syscall-direct ,(if arm 62 8) fd origin 0 0 0 0))
+                 fd)))
+        (defun nl_boot_application_seek (fd offset)
+          (syscall-direct ,(if arm 62 8) fd offset 0 0 0 0))
+        ;; The marker in the ELF identification keeps an ordinary runtime
+        ;; from looking further, and tells a damaged program from one.
+        (defun nl_boot_application (_argv)
+          (let ((scratch (nl_os_alloc_chunk 8192)))
+            (if (= scratch 0) 0
+              (seq
+               ,@(nelisp-standalone--byte-write-forms 'scratch "/proc/self/exe")
+               (ptr-write-u8 scratch 14 0)
+               (let ((fd (nl_os_open_read scratch)))
+                 (if (or (< fd 0) (/= (nl_fa_read_all fd scratch 64 0) 64)
+                         (/= (heap-read-u64 scratch 8)
+                             ,(nelisp-boot-image--word nelisp-boot-image-elf-marker)))
+                     (seq (if (< fd 0) 0 (nl_os_close_handle fd))
+                          (nl_os_free_chunk scratch 8192) 0)
+                   (let ((digits (+ scratch 4672)))
+                     (seq
+                      (nl_boot_application_footer
+                       fd (+ scratch 4128)
+                       (syscall-direct ,(if arm 62 8) fd 0 2 0 0 0))
+                      (ptr-write-u64 scratch 4640 fd)
+                      ,@(nelisp-standalone--byte-write-forms 'digits "/proc/self/fd/")
+                      (let ((n (nl_boot_image_decimal (+ digits 14) fd)))
+                        (ptr-write-u8 digits (+ 14 n) 0))
+                      digits))))))))
+        (defun nl_boot_application_source (token out)
+          (nl_boot_application_text (heap-read-u64 token -32) (- token 544) out)))))
    (t '((defun nl_boot_runtime_companion () 0)
         (defun nl_boot_image_companion () 0)
         (defun nl_boot_artifact_companion () 0)
+        (defun nl_boot_application (_argv) 0)
+        (defun nl_boot_application_fatal () 0)
+        (defun nl_boot_application_source (_token _out) 0)
+        (defun nl_cold_open (path) (nl_os_open_read path))
         (defun nl_boot_image_release (_path) 0)))))
+
+(defconst nelisp-boot-image-elf-marker "\0NLAPP1\0"
+  "Bytes 8 to 15 of the ELF header of a program made by `nelisp-application'.
+Byte 8 is the ABI version zero; the others are padding that the ELF
+specification reserves and loaders ignore.")
+
+(defconst nelisp-boot-image-pe-marker "NLAPP1\0\0"
+  "Bytes 40 to 47 of the DOS header of a program made by `nelisp-application'.
+They are the first reserved words after the OEM fields.")
+
+(defconst nelisp-boot-image-footer-magic "NLAPPEX1"
+  "First eight bytes of the 64-byte footer of an application program.")
+
+(defun nelisp-boot-image--word (bytes)
+  "Return the eight BYTES as a little-endian integer."
+  (let ((word 0))
+    (dotimes (index 8 word)
+      (setq word (logior word (ash (aref bytes index) (* 8 index)))))))
+
+(defun nelisp-boot-image--application-forms ()
+  "Return the target-independent helpers of a program with an application.
+Minimal native surface clause 4: the heap image inside the program must be
+found before the first Lisp form can run.  Only the start form of the
+application is read here; the rest of the application is Lisp.
+
+The footer holds little-endian words: the magic, the size of the file, the
+offset and size of the heap image, the offset and size of the start form
+and two zero words.  See lisp/nelisp-application-make.el for the writer."
+  (let ((diagnosis "nelisp: the application data in this program is damaged\n"))
+    `((defun nl_boot_application_origin ()
+        ;; Two free words after the dump fields of the float state: the file
+        ;; offset and the size of the heap image being restored.
+        (heap-read-u64 (+ (data-addr nl_float_state) 112) 0))
+      (defun nl_boot_application_forget ()
+        (seq (ptr-write-u64 (+ (data-addr nl_float_state) 112) 0 0)
+             (ptr-write-u64 (+ (data-addr nl_float_state) 120) 0 0)))
+      (defun nl_boot_application_fatal ()
+        (let ((text (nl_os_alloc_chunk 4096)))
+          (seq
+           (if (= text 0) 0
+             (seq ,@(nelisp-standalone--byte-write-forms 'text diagnosis)
+                  (nl_cold_diag text ,(length diagnosis))))
+           (nl_os_exit_process 1))))
+      (defun nl_boot_application_footer (fd foot size)
+        (let ((ok (if (< size 4160) 0
+                    (seq (nl_boot_application_seek fd (- size 64))
+                         (= (nl_fa_read_all fd foot 64 0) 64)))))
+          (let ((image (heap-read-u64 foot 16)) (image_size (heap-read-u64 foot 24))
+                (start (heap-read-u64 foot 32)) (start_size (heap-read-u64 foot 40)))
+            (if (or (= ok 0)
+                    (/= (heap-read-u64 foot 0) ,(nelisp-boot-image--word
+                                                 nelisp-boot-image-footer-magic))
+                    (/= (heap-read-u64 foot 8) size)
+                    (< image 4096) (/= (logand image 4095) 0)
+                    (< image_size 128) (> image_size size)
+                    (> (+ image image_size) start)
+                    (< start_size 1) (> start_size 1048576)
+                    (> (+ start start_size) (- size 64)))
+                (nl_boot_application_fatal)
+              (seq (ptr-write-u64 (+ (data-addr nl_float_state) 112) 0 image)
+                   (ptr-write-u64 (+ (data-addr nl_float_state) 120) 0 image_size))))))
+      (defun nl_boot_application_text (fd foot out)
+        ;; The start form becomes a string of the permanent boot storage.
+        (let* ((size (heap-read-u64 foot 40)) (text (nl_os_alloc_chunk 1052672)))
+          (if (= text 0) (nl_os_alloc_fail)
+            (seq
+             (nl_boot_application_seek fd (heap-read-u64 foot 32))
+             (if (= (nl_fa_read_all fd text size 0) size) 0 (nl_boot_application_fatal))
+             (nl_alloc_str text size out)
+             (nl_os_free_chunk text 1052672))))))))
 
 (defun nelisp-boot-image--windows-native-forms ()
   "Return pre-heap Win32 discovery and handle-pinned cold input helpers."
@@ -989,7 +1098,7 @@ memory must be available before the first Lisp form or heap restoration."
                (process (extern-call GetCurrentProcess)))
           ;; The loaders close their input independently. Duplicate the checked
           ;; handle, rewind its shared file position, and never reopen a path.
-          (if (or (= (extern-call SetFilePointerEx image 0 0 0) 0)
+          (if (or (= (extern-call SetFilePointerEx image (nl_boot_application_origin) 0 0) 0)
                   (= (extern-call DuplicateHandle process image process copy 0 0 2) 0))
               -1 (heap-read-u64 copy 0)))))
     (defun nl_boot_image_read_header (path header fd)
@@ -1012,7 +1121,37 @@ memory must be available before the first Lisp form or heap restoration."
     (defun nl_boot_image_release (path)
       (if (>= path 0) 0
         (let ((scratch (- 0 path)))
-          (seq (nl_os_close_handle (heap-read-u64 scratch 67680))
-               (nl_os_free_chunk scratch 73728)))))))
+          (seq (nl_boot_application_forget)
+               (nl_os_close_handle (heap-read-u64 scratch 67680))
+               (nl_os_free_chunk scratch 73728)))))
+    ,@(nelisp-boot-image--application-forms)
+    (defun nl_boot_application_seek (handle offset)
+      (extern-call SetFilePointerEx handle offset 0 0))
+    (defun nl_boot_application (argv)
+      (let ((scratch (nl_os_alloc_chunk 73728)))
+        (if (= scratch 0) 0
+          (let* ((n (extern-call GetModuleFileNameW 0 scratch 32762))
+                 (image (if (or (<= n 0) (>= n 32762)) -1
+                          (extern-call CreateFileW scratch 2147483648 1 0 3 128 0)))
+                 (header (+ scratch 67712)))
+            (if (or (< image 0) (/= (nl_fa_read_all image header 64 0) 64)
+                    (/= (heap-read-u64 header 40)
+                        ,(nelisp-boot-image--word nelisp-boot-image-pe-marker)))
+                (seq (if (< image 0) 0 (nl_os_close_handle image))
+                     (nl_os_free_chunk scratch 73728) 0)
+              (let* ((size (+ scratch 67688))
+                     (path (nl_os_alloc_chunk 131072)))
+                (seq
+                 (if (or (= path 0) (= (extern-call SetFilePointerEx image 0 size 2) 0))
+                     (nl_boot_application_fatal) 0)
+                 (nl_boot_application_footer image (+ scratch 67776) (heap-read-u64 size 0))
+                 (ptr-write-u64 scratch 67680 image)
+                 ;; Like w32.c, name the program by its full path.
+                 (if (= (extern-call WideCharToMultiByte 65001 0 scratch -1 path 131072 0 0) 0)
+                     (nl_boot_application_fatal) 0)
+                 (ptr-write-u64 argv 8 path)
+                 (- 0 scratch))))))))
+    (defun nl_boot_application_source (token out)
+      (nl_boot_application_text (heap-read-u64 (- 0 token) 67680) (+ (- 0 token) 67776) out))))
 
 (provide 'nelisp-boot-image)

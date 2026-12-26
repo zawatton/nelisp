@@ -366,6 +366,17 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
 (defvar nemacs-runtime-dump-reinit--path-warning nil
   "Last missing installation root reported by this process.")
 
+(defun nemacs-runtime-dump-reinit--application-p ()
+  "Return non-nil if the running file is marked as an application."
+  (condition-case nil
+      (with-temp-buffer
+        (set-buffer-multibyte nil)
+        (insert-file-contents-literally
+         (expand-file-name invocation-name invocation-directory) nil 0 48)
+        (goto-char (point-min))
+        (search-forward "NLAPP1\0" nil t))
+    (error nil)))
+
 (defun nemacs-runtime-dump-reinit--relocate-load-path ()
   "Point `load-path' entries of another NeLisp tree at the running tree.
 The reader binary records the load path of the tree it was built in; a
@@ -388,18 +399,23 @@ paths, so a bare executable cannot silently search the current directory."
                                   '("lisp" "packages"))))
            (bake-root (car nemacs-runtime-dump-reinit--local-path))
            (pattern nemacs-runtime-dump-reinit--path-pattern))
-      (if missing
-          (progn
-            ;; GNU warns about a missing Lisp directory and keeps running.
-            ;; Do not retain a bake root: that defeats tree-free relocation.
-            (unless (equal nemacs-runtime-dump-reinit--path-warning root)
-              (princ (format "Warning: NeLisp Lisp tree %s: missing %s; set NELISP_HOME or EMACSLOADPATH\n"
-                             root (mapconcat #'identity missing ", "))
-                     'external-debugging-output)
-              (setq nemacs-runtime-dump-reinit--path-warning root))
-            (setq load-path
-                  (mapcar (lambda (path) (expand-file-name path root))
-                          (delq nil (copy-sequence load-path)))))
+      (cond
+       ;; A program with its own files (docs/executables.org) needs no tree.
+       ;; Its start form sets the path.
+       ((and missing (nemacs-runtime-dump-reinit--application-p))
+        (setq load-path nil))
+       (missing
+        ;; GNU warns about a missing Lisp directory and keeps running.
+        ;; Do not retain a bake root: that defeats tree-free relocation.
+        (unless (equal nemacs-runtime-dump-reinit--path-warning root)
+          (princ (format "Warning: NeLisp Lisp tree %s: missing %s; set NELISP_HOME or EMACSLOADPATH\n"
+                         root (mapconcat #'identity missing ", "))
+                 'external-debugging-output)
+          (setq nemacs-runtime-dump-reinit--path-warning root))
+        (setq load-path
+              (mapcar (lambda (path) (expand-file-name path root))
+                      (delq nil (copy-sequence load-path)))))
+       (t
         (setq nemacs-runtime-dump-reinit--path-warning nil)
         (nemacs-runtime-dump-reinit--package-paths root)
         (let ((baked (and bake-root
@@ -438,7 +454,7 @@ paths, so a bare executable cannot silently search the current directory."
               ;; Keep the match data from the last matching baked entry,
               ;; as when every entry goes through the regexp.
               (when last (string-match pattern last))
-              (setq load-path (nreverse result))))))
+              (setq load-path (nreverse result)))))))
       (let ((env (getenv "EMACSLOADPATH")))
         (when env
           (let ((defaults load-path) result)
@@ -463,6 +479,10 @@ the Lisp watcher registry."
                   (number-to-string (float-time))))
   (when (fboundp 'emacs-parity-misc--watcher-flag)
     (emacs-parity-misc--watcher-flag))
+  ;; Output of the process that saved the image is no reason for a newline
+  ;; before the first message of this one.
+  (when (boundp 'emacs-batch-stdio-pending-newline)
+    (setq emacs-batch-stdio-pending-newline nil))
   (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
   ;; The image holds the bake's terminal coding.  GNU takes it from the

@@ -2,6 +2,11 @@
 
 ;;; Code:
 
+(defvar nelisp--lh-file)
+(defvar nelisp--lh-parked)
+(defvar nelisp--lh-seg)
+(declare-function nelisp--lh-record "nelisp-standalone" (file entries))
+
 (defun emacs-cc-census-buffer-w202--position (position)
   "Validate POSITION and return its integer position in the current buffer."
   (unless (or (integerp position) (markerp position))
@@ -20,7 +25,8 @@
 (unless (fboundp 'eval-buffer)
   (defun eval-buffer (&optional buffer printflag filename unibyte do-allow-print)
     "Evaluate accessible Lisp in BUFFER, preserving point and returning nil.
-PRINTFLAG selects the output stream.  FILENAME identifies the loaded source.
+PRINTFLAG selects the output stream.  FILENAME identifies the loaded source,
+also in `load-history'.
 UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
     (ignore unibyte)
     (let* ((source (if buffer
@@ -45,6 +51,10 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
         (signal 'wrong-type-argument (list 'stringp filename)))
       (save-excursion
         (let ((load-file-name filename)
+              (current-load-list (if filename (list filename) current-load-list))
+              (nelisp--lh-file (or filename (bound-and-true-p nelisp--lh-file)))
+              (nelisp--lh-parked (and (not filename) (bound-and-true-p nelisp--lh-parked)))
+              (nelisp--lh-seg (and (not filename) (bound-and-true-p nelisp--lh-seg)))
               (lexical-binding lexical)
               (standard-input source)
               (standard-output (or printflag
@@ -56,7 +66,9 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
           (while (with-current-buffer source
                    (emacs-eval-region--skip-space (point-max)))
             (let ((value (eval (read source) lexical)))
-              (when printflag (print value printflag)))))))
+              (when printflag (print value printflag))))
+          (when (and filename (fboundp 'nelisp--lh-record))
+            (nelisp--lh-record filename (cdr (nreverse current-load-list)))))))
     nil))
 
 (defun emacs-cc-census-buffer-w202--field (position escape limit endp)

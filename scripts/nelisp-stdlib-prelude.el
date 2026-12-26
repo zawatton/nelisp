@@ -28354,6 +28354,49 @@ TIMES is a list of four integers: seconds and nanoseconds of each."
                 (syscall-direct 11 page room 0 0 0 0))))
       (when (< rc 0)
         (nelisp--signal-file-errno "Setting file times" rc (list path))))))
+(defun nelisp--copy-local-file (src dst ok-if-already-exists keep-time
+                                   preserve-uid-gid preserve-permissions)
+  "Copy the local file SRC to DST, both absolute; see `copy-file'."
+  (when (integerp ok-if-already-exists)
+    (error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation) is not supported"))
+  (when (and keep-time
+             (not (and (eq system-type 'gnu/linux)
+                       (string-prefix-p "x86_64" system-configuration))))
+    (error "copy-file: KEEP-TIME is not supported on this system"))
+  (when preserve-uid-gid
+    (error "copy-file: PRESERVE-UID-GID is not supported (no chown primitive)"))
+  (when preserve-permissions
+    (error "copy-file: PRESERVE-PERMISSIONS is not supported (no reliable chmod primitive)"))
+  (when (file-directory-p dst)
+    (signal 'file-error (list "File is a directory" dst)))
+  (when (and (not ok-if-already-exists) (file-exists-p dst))
+    (signal 'file-already-exists (list "File already exists" dst)))
+  (unless (file-exists-p src)
+    (let ((rc (if (fboundp 'nelisp--syscall-stat-field)
+                  (nelisp--syscall-stat-field src 24)
+                -2)))
+      (when (< rc 0)
+        (nelisp--signal-file-errno "Opening input file" rc (list src)))))
+  (when (file-directory-p src)
+    (signal 'file-error (list "Copying file" "Is a directory" src dst)))
+  (when (or (string= src dst)
+            (and (file-exists-p dst) (file-equal-p src dst)))
+    ;; report_file_errno with errno 0 (GNU fileio.c).
+    (signal 'file-error
+            (list "Input and output files are the same" "Success" src dst)))
+  ;; Like GNU, take the times before reading changes the access time.
+  (let ((times (and keep-time
+                    (mapcar (lambda (field)
+                              (nelisp--syscall-stat-field src field))
+                            '(72 80 88 96)))))
+    (with-temp-buffer
+      (set-buffer-multibyte nil)
+      (insert-file-contents-literally src)
+      (let ((coding-system-for-write 'no-conversion))
+        (write-region (point-min) (point-max) dst nil 'silent)))
+    (when times
+      (nelisp--copy-file-times times dst)))
+  nil)
 (unless (fboundp 'copy-file)
   (defun copy-file (file newname &optional ok-if-already-exists keep-time
                          preserve-uid-gid preserve-permissions)
@@ -28375,16 +28418,6 @@ through an undecoded unibyte buffer, so every byte value survives.
 (fn FILE NEWNAME &optional OK-IF-ALREADY-EXISTS KEEP-TIME PRESERVE-UID-GID PRESERVE-PERMISSIONS)"
     (nelisp--check-string file)
     (nelisp--check-string newname)
-    (when (integerp ok-if-already-exists)
-      (error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation) is not supported"))
-    (when (and keep-time
-               (not (and (eq system-type 'gnu/linux)
-                         (string-prefix-p "x86_64" system-configuration))))
-      (error "copy-file: KEEP-TIME is not supported on this system"))
-    (when preserve-uid-gid
-      (error "copy-file: PRESERVE-UID-GID is not supported (no chown primitive)"))
-    (when preserve-permissions
-      (error "copy-file: PRESERVE-PERMISSIONS is not supported (no reliable chmod primitive)"))
     (let* ((src (expand-file-name file))
            (dst (let ((n (length newname)))
                   (if (and (> n 0)
@@ -28392,37 +28425,16 @@ through an undecoded unibyte buffer, so every byte value survives.
                              (or (= c 47)
                                  (and (= c 92) (nelisp--windows-paths-p)))))
                       (expand-file-name (file-name-nondirectory file) newname)
-                    (expand-file-name newname)))))
-      (when (file-directory-p dst)
-        (signal 'file-error (list "File is a directory" dst)))
-      (when (and (not ok-if-already-exists) (file-exists-p dst))
-        (signal 'file-already-exists (list "File already exists" dst)))
-      (unless (file-exists-p src)
-        (let ((rc (if (fboundp 'nelisp--syscall-stat-field)
-                      (nelisp--syscall-stat-field src 24)
-                    -2)))
-          (when (< rc 0)
-            (nelisp--signal-file-errno "Opening input file" rc (list src)))))
-      (when (file-directory-p src)
-        (signal 'file-error (list "Copying file" "Is a directory" src dst)))
-      (when (or (string= src dst)
-                (and (file-exists-p dst) (file-equal-p src dst)))
-        ;; report_file_errno with errno 0 (GNU fileio.c).
-        (signal 'file-error
-                (list "Input and output files are the same" "Success" src dst)))
-      ;; Like GNU, take the times before reading changes the access time.
-      (let ((times (and keep-time
-                        (mapcar (lambda (field)
-                                  (nelisp--syscall-stat-field src field))
-                                '(72 80 88 96)))))
-        (with-temp-buffer
-          (set-buffer-multibyte nil)
-          (insert-file-contents-literally src)
-          (let ((coding-system-for-write 'no-conversion))
-            (write-region (point-min) (point-max) dst nil 'silent)))
-        (when times
-          (nelisp--copy-file-times times dst)))
-      nil)))
+                    (expand-file-name newname))))
+           (handler (and (boundp 'file-name-handler-alist) file-name-handler-alist
+                         (fboundp 'find-file-name-handler)
+                         (or (find-file-name-handler src 'copy-file)
+                             (find-file-name-handler dst 'copy-file)))))
+      (if handler
+          (funcall handler 'copy-file src dst ok-if-already-exists keep-time
+                   preserve-uid-gid preserve-permissions)
+        (nelisp--copy-local-file src dst ok-if-already-exists keep-time
+                                 preserve-uid-gid preserve-permissions)))))
 (unless (fboundp 'make-symbolic-link)
   (defun make-symbolic-link (target linkname &optional ok-if-already-exists)
     (nelisp--check-string target)

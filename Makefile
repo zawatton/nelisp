@@ -790,6 +790,36 @@ artifact-service:
 	python3 test/nelisp-artifact-service-test.py
 
 # Provision application templates once for the checkout acceptance targets.
+# Object, archive, shared library, header and pkg-config file of the library
+# that SPEC describes, for LIBRARY_TARGET (linux-x86_64 or windows-x86_64),
+# written by the NeLisp runtime; see docs/libraries.org.
+.PHONY: library library-test
+OUT ?= .
+LIBRARY_TARGET ?= linux-x86_64
+library:
+	@test -n "$(SPEC)" || { echo "usage: make library SPEC=FILE.el [OUT=DIRECTORY] [LIBRARY_TARGET=TARGET]" >&2; exit 2; }
+	bin/nelisp --make-library "--target=$(LIBRARY_TARGET)" "$(SPEC)" "$(OUT)"
+
+library-test:
+	bash test/binlib1/linux-relocatable.sh
+	bash test/binlib1/linux-shared.sh
+	bash test/binlib1/metadata.sh
+	bash test/binlib1/linux-make-library.sh
+	bash test/binlib1/windows-make-library.sh
+
+# One executable file with the runtime and the application that SPEC describes,
+# for APPLICATION_TARGET (linux-x86_64 or windows-x86_64); see
+# docs/executables.org.
+.PHONY: application application-test
+APPLICATION_TARGET ?= linux-x86_64
+application:
+	@test -n "$(SPEC)" || { echo "usage: make application SPEC=FILE.el [PROGRAM=FILE] [APPLICATION_TARGET=TARGET]" >&2; exit 2; }
+	bin/nelisp --make-application "--target=$(APPLICATION_TARGET)" "$(SPEC)" $(if $(PROGRAM),"$(PROGRAM)")
+
+application-test:
+	bash test/binapp1/linux.sh
+	bash test/binapp1/windows.sh
+
 .PHONY: project-runtime project-build project-profile-build project-debug
 PROJECT_RUNTIME_FILES := target/nelisp-app-runtime target/nelisp-app-runtime.sha256 \
                          target/nelisp-app-runtime-release target/nelisp-app-runtime-release.sha256
