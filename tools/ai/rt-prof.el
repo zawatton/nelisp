@@ -25,9 +25,9 @@
     (mapatoms (lambda (s)
                 (when (and (fboundp s)
                            (memq (type-of (symbol-function s)) '(byte-code-function interpreted-function))
-                           ;; The runtime's own compiler is called from every
-                           ;; byte-code call: its time counts for the caller.
-                           (not (string-match-p "\\`\\(rt-prof\\|nelisp--fx\\|nelisp-bytecode-jit\\)"
+                           ;; The runtime's own compiler and `car-safe' are called while
+                           ;; a wrapper runs: their time counts for the caller.
+                           (not (string-match-p "\\`\\(rt-prof\\|nelisp--fx\\|nelisp-bytecode-jit\\|car-safe\\'\\)"
                                                 (symbol-name s))))
                   (push s names))))
     (unwind-protect

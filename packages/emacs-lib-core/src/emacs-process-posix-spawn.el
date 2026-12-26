@@ -205,6 +205,27 @@ When STOP-AT-NONSTRING is nil, inspect every cons cell, matching GNU's
           (setq index (1+ index)))
         raw))))
 
+(defvar emacs-process-posix--initial-display nil
+  "(ENTRIES . VALUE): a copy of `initial-environment' and its DISPLAY.")
+
+(defun emacs-process-posix--initial-display (entries)
+  "Return the DISPLAY of ENTRIES, looked up once while they stay the same.
+The comparison with the copy costs far less than the search."
+  (if (and emacs-process-posix--initial-display
+           (equal entries (car emacs-process-posix--initial-display)))
+      (cdr emacs-process-posix--initial-display)
+    (let ((value (emacs-process-posix--environment-first-value
+                  entries "DISPLAY" nil))
+          (cur entries)
+          (copy nil))
+      (while (consp cur)
+        (push (if (stringp (car cur)) (copy-sequence (car cur)) (car cur)) copy)
+        (setq cur (cdr cur)))
+      (unless cur
+        (setq emacs-process-posix--initial-display
+              (cons (nreverse copy) value)))
+      value)))
+
 (defun emacs-process-posix--environment-display-fallback ()
   "Return frame DISPLAY, then `initial-environment' DISPLAY, if present."
   (let ((frame-display
@@ -214,8 +235,7 @@ When STOP-AT-NONSTRING is nil, inspect every cons cell, matching GNU's
     (if (stringp frame-display)
         frame-display
       (and (boundp 'initial-environment)
-           (emacs-process-posix--environment-first-value
-            initial-environment "DISPLAY" nil)))))
+           (emacs-process-posix--initial-display initial-environment)))))
 
 (defun emacs-process-posix--environment-snapshot (entries)
   "Copy string contents and stop state from ENTRIES."
