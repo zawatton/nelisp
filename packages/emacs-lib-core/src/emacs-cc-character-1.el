@@ -84,3 +84,26 @@ character is not ASCII nor 8-bit character, an error is signaled."
       (signal 'wrong-number-of-arguments
               (list '(1 . 1) (length arguments))))
     (apply emacs-cc-character-1--raw-char-to-name arguments)))
+
+(defvar emacs-cc-character-1--raw-get-char-code-property
+  (and (fboundp 'get-char-code-property)
+       (symbol-function 'get-char-code-property)))
+(defvar emacs-cc-character-1--raw-put-char-code-property
+  (and (fboundp 'put-char-code-property)
+       (symbol-function 'put-char-code-property)))
+
+(when emacs-cc-character-1--raw-get-char-code-property
+  (defun get-char-code-property (&rest arguments)
+    "Return the value of CHAR's PROPNAME property."
+    (unless (= (length arguments) 2)
+      (signal 'wrong-number-of-arguments
+              (list '(2 . 2) (length arguments))))
+    (apply emacs-cc-character-1--raw-get-char-code-property arguments)))
+
+(when emacs-cc-character-1--raw-put-char-code-property
+  (defun put-char-code-property (&rest arguments)
+    "Store CHAR's PROPNAME property with VALUE."
+    (unless (= (length arguments) 3)
+      (signal 'wrong-number-of-arguments
+              (list '(3 . 3) (length arguments))))
+    (apply emacs-cc-character-1--raw-put-char-code-property arguments)))
