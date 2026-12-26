@@ -3,7 +3,7 @@
 ## Progress
 
 - Census: 97 marked blocks; 222 result/error/print marks; 211 marks have a candidate Lisp form and 11 are unparsed interactive/output-only marks. 968 definition directives; 960 unique names.
-- Compared: 72 rows / 253 calls over 58 names. Equal after fixes: 253 calls; differences found: 36; fixed: 36; left: 0 known differences. Fixed `insert-special-event` sleep-event/arity behavior, abbrev table creation/property/definition/query basics, and `current-thread` wrong-arity error data.
+- Compared: 77 rows / 266 calls over 62 names. Equal after fixes: 266 calls; differences found: 36; fixed: 36; left: 0 known differences. Fixed `insert-special-event` sleep-event/arity behavior, abbrev table creation/property/definition/query basics, and `current-thread` wrong-arity error data.
 - Keymap ERT: 80/80 passed. Command builtins ERT: 27/28 passed; the remaining test reaches EOF while seeking `suppress-keymap` in its shim source. GNU goldens are byte-identical from unrelated directories.
 - `manual-examples.py` emits 109 safe candidate calls across 8 chapters; 113 forms are excluded for interaction or unstable host state. GNU and runtime batch sweeps completed in parallel with per-file time limits: 108/109 candidates match; only `make-keymap` printing differs. The emitted scripts are temporary sweep evidence, not stable checked-in golden rows.
 
