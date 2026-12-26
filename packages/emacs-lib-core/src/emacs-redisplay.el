@@ -7066,6 +7066,12 @@ full text width and leave the continuation decoration to their fringe."
                                         (car break-tail)) '(?\s ?\t))))
                   (push (car break-tail) carry)
                   (setq break-tail (cdr break-tail)))
+                ;; A space of the row's prefix is no break point: breaking
+                ;; there would repeat the prefix without advancing.
+                (when (and break-tail
+                           (emacs-redisplay-glyph-synthetic (car break-tail))
+                           (not (emacs-redisplay-glyph-buf-pos (car break-tail))))
+                  (setq break-tail nil carry nil))
                 (if break-tail
                     (progn
                       (push (list (emacs-redisplay--glyph-list-vector
