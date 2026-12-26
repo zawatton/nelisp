@@ -61376,7 +61376,11 @@ skipped and re-run once cl-preloaded has defined the base types."
      ;; cl-lib is not preloaded in GNU: forget the feature the prelude
      ;; provides natively so `require' loads GNU's.
      "\n(setq features (delq 'cl-lib features))\n"
-     "\n(require 'emacs-undo-builtins)\n")))
+     "\n(require 'emacs-buffer-builtins)\n"
+     "\n(require 'emacs-cc-census-buffer-b6601)\n"
+     "\n(require 'emacs-undo-builtins)\n"
+     "\n(require 'font-lock)\n"
+     "\n(defvar font-lock-defaults nil)\n")))
 
 ;; GNU Emacs 31.1 subr.el definitions the runtime had no provider for (a
 ;; 2026-11-23 audit of every subr.el function against the reader image:
