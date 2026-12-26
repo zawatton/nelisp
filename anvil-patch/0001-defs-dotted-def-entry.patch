@@ -1,0 +1,33 @@
+--- a/anvil-defs.el	2026-12-26 10:22:30.987962930 +0000
++++ b/anvil-defs.el	2026-12-26 10:22:31.006931883 +0000
+@@ -433,7 +433,8 @@
+ Delegates to `nelisp-defs-index--extract-docstring' when available."
+   (if (fboundp 'nelisp-defs-index--extract-docstring)
+       (nelisp-defs-index--extract-docstring sexp)
+-    (when (consp sexp)
++    ;; SEXP may be a quoted alist entry such as (defun . 21).
++    (when (and (consp sexp) (consp (cdr sexp)))
+       (let ((op (car sexp))
+             (rest (cddr sexp)))
+         (cond
+--- /dev/null	2026-12-25 04:50:32.284511110 +0000
++++ b/tests/anvil-defs-dotted-test.el	2026-12-26 10:22:31.015110313 +0000
+@@ -0,0 +1,18 @@
++;;; anvil-defs-dotted-test.el --- files with dotted def-like alists  -*- lexical-binding: t; -*-
++
++(require 'ert)
++(require 'anvil-defs)
++
++(ert-deftest anvil-defs-dotted-def-entry-does-not-drop-the-file ()
++  "A quoted (defun . 21) entry must not abort the scan of its file."
++  (let ((file (make-temp-file "anvil-dotted" nil ".el")))
++    (unwind-protect
++        (progn
++          (with-temp-file file
++            (insert "(defconst x\n  '((defun . 21)\n    (defvar . 4)))\n"
++                    "(defun anvil-dotted-after () nil)\n"))
++          (should (seq-find (lambda (d) (equal (plist-get d :name) "anvil-dotted-after"))
++                            (plist-get (anvil-defs--scan-file file) :defs))))
++      (delete-file file))))
++
++;;; anvil-defs-dotted-test.el ends here
