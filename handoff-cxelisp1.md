@@ -7,7 +7,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
-| All repository plus new `par-*.el` row files | 801 row files | 720 row files matched | 6 | 66 mismatch, 1 timed out, 14 excluded/unknown to runner. `file-name-base`, `buffer-enable-undo`, and an indirect-buffer probe now match. |
+| All repository plus new `par-*.el` row files | 801 row files | 772 runnable row files matched | 6 | 9 complete mismatches, 4 rows aborted/crashed, 16 excluded by runner. `file-name-base`, `buffer-enable-undo`, and an indirect-buffer probe now match. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
@@ -22,7 +22,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Ewoc API comparison | 10 outputs | 10 | 0 | Node creation, collect, data access, navigation, deletion, and rendered buffer text matched. |
 | Lexical condition-case comparison | 1 output | 1 | 1 | Uninterned error variable under lexical `eval` now passes on rebuilt dynamic runtime. |
 | Lexical closure handler probes | 2 outputs | 2 | 0 | Condition-case with and without unwind-protect in ordinary closures still matches. |
-| Direct generator lifecycle probes | 10 forms | 7 | 1 | `iter-do` was fixed; 3 cleanup probes still fail through `make-finalizer`. |
+| Direct generator lifecycle probes | 10 forms | 10 | 1 | Revalidated on the serialized rebuilt image; cleanup and finalizer probes now match. |
 | Focused nested generator delegation | 1 row | 0 | 0 | GNU yields `(yield-from (7))`; runtime fails with `void-variable cps-lexical-error-…`, both with and without loading `emacs-cc-alloc-1.el`. |
 | Direct map probes | 19 forms including direct `eval` and `map-put` | 14 | 0 | Improper dotted calls report GNU `invalid-function` versus runtime `void-function`; valid macroexpansion comparisons still match after both sides require `gv` and `map`. |
 | Direct cl-generic probes | 10 forms | 10 | 0 | No differences in dispatch, methods, defaults, or setf probes. |
@@ -32,7 +32,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Nadvice probes | 10 outputs | 10 | 0 | Around/before/filter-args advice, membership, removal, and final function behavior matched. |
 | Lexical closure probes | 6 outputs | 6 | 0 | Captured reads, mutation, nested closure, empty closure, and multiple bindings matched. |
 | Text-property-search probes | 7 outputs | 7 | 0 | Forward/backward test patterns, nil values, predicates, and not-current matched. |
-| URL parse probes | 11 outputs | 11 | 0 | Authority, path/query, default ports, relative/IPv6/file/data URLs matched. |
+| URL parse and port rows | 13 outputs | 13 | 1 | Revalidated after the serialized rebuild; parse, default port, and HTTP cases all match. |
 | Text-button probes | 8 outputs | 8 | 0 | make-text-button, label, properties, type, category, bounds, and text matched. |
 | EIEIO probes | 10 outputs | 10 | 0 | Class creation, slots, generic dispatch, subclass checks, clone, and identity matched. |
 | cl-print probes | 9 outputs | 9 | 0 | The first apparent difference was outer-printer serialization; returned ellipsis text and properties match when inspected under an unbounded print level. |
@@ -53,3 +53,6 @@ Generator macro row `par-cxelisp1-generator-macro` now has a GNU golden with 5 i
 
 
 JSON insertion fix: startup now requires the existing `emacs-cc-json-1` owner after buffer builtins. `par-cxelisp1-json-insert` passes 1/1 and `par-json-write` passes 643/643 on the rebuilt dynamic runtime. The latter had previously aborted at `json-insert` being undefined, before reaching the later `coding-system-p` md5 path; loading the owner resolves the entire current row. Build artifact and dump must be baked serially: a concurrent bake failed with “bake inputs changed during replay”; rerunning after the build completed succeeded.
+
+
+Current whole-suite sweep used four workers with an isolated evidence directory per row (the shared evidence directory is not concurrency-safe). Of 801 `test/par-*.el` files, 16 are excluded by the runner; 772 of the 785 runnable files fully match, 9 complete with differences, 3 abort before completion, and 1 exits with signal 11. Current listed residual mismatches include dotted-call error data, dir attributes, file names, nested environment, pbuf undo, r96 checker launch, startup, and subprocess.
