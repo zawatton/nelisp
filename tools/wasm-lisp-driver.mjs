@@ -73,7 +73,7 @@ function print(w) {
 for (let k = 0; k < Number(countText); k += 1) {
   try {
     const result = BigInt.asUintN(64, instance.exports['nlw-run'](BigInt(k)));
-    console.log(print(u64(Number(result) + 16)));
+    if (u64(Number(result) + 8) !== 0n) console.log(print(u64(Number(result) + 16)));
   } catch (e) {
     console.log(e instanceof Declined ? e.message : `trap: ${e.message}`);
   }

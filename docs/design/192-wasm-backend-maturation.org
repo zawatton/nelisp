@@ -640,3 +640,4 @@ wasm module; =make wasm-lisp-smoke=):
 | slice | contents                                                        |
 |-------+-----------------------------------------------------------------|
 | data  | fixnums, conses, vectors, symbols, strings as values, error data |
+| control | let* cond and or while prog1, macros (when dolist push ...), defun recursion, defvar, dynamic let |

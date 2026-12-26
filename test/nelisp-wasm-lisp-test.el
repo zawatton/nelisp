@@ -41,6 +41,7 @@
      (nelisp-wasm-lisp-test--check ,name)))
 
 (nelisp-wasm-lisp-test--deftest "data")
+(nelisp-wasm-lisp-test--deftest "control")
 
 (provide 'nelisp-wasm-lisp-test)
 

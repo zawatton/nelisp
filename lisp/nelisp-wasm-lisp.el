@@ -449,6 +449,8 @@
       (defun nlw-symbolp (p-x) (nlw-bool (= (nlw-type p-x) ,sym)))
       (defun nlw-need-symbol (p-x)
         (if (= (nlw-type p-x) ,sym) p-x ,(nelisp-wasm-lisp--wta 'symbolp 'p-x)))
+      (defun nlw-boundp (p-s)
+        (nlw-bool (if (= (ptr-read-u64 (nlw-need-symbol p-s) 16) 0) 0 1)))
       (defun nlw-symbol-value (p-s)
         (let ((v (ptr-read-u64 (nlw-need-symbol p-s) 16)))
           (if (= v 0) (nlw-error1 ,(nelisp-wasm-lisp--symbol 'void-variable) p-s) v)))
@@ -473,7 +475,7 @@
     (reverse 1 nlw-reverse) (nreverse 1 nlw-nreverse)
     (memq 2 nlw-memq) (member 2 nlw-member) (assq 2 nlw-assq)
     (assoc 2 nlw-assoc) (symbol-value 1 nlw-symbol-value) (set 2 nlw-set)
-    (% 2 nlw-rem) (mod 2 nlw-mod))
+    (% 2 nlw-rem) (mod 2 nlw-mod) (boundp 1 nlw-boundp))
   "Primitives with a fixed argument count: (NAME ARITY RUNTIME-FUNCTION).")
 
 (defconst nelisp-wasm-lisp--folds
@@ -490,6 +492,7 @@
 (defvar nelisp-wasm-lisp--functions nil "Alist NAME -> (MANGLED . ARGLIST).")
 (defvar nelisp-wasm-lisp--lambdas nil "Lifted DSL defuns.")
 (defvar nelisp-wasm-lisp--counter 0)
+(defvar nelisp-wasm-lisp--specials nil "Variables the program declared with `defvar'.")
 
 (defun nelisp-wasm-lisp--fresh (stem)
   (intern (format "nlw-%s%d" stem (cl-incf nelisp-wasm-lisp--counter))))
@@ -540,25 +543,71 @@ Call FUNCTION with the local names and return the resulting DSL form."
      ((null place) `(nlw-set ,(nelisp-wasm-lisp--symbol symbol) ,value))
      (t `(seq (setq ,place ,value) ,place)))))
 
+(defun nelisp-wasm-lisp--specialp (symbol)
+  (or (memq symbol nelisp-wasm-lisp--specials) (special-variable-p symbol)))
+
+(defun nelisp-wasm-lisp--dynamic-bind (symbol value body)
+  "DSL form running BODY with SYMBOL's value cell holding the word VALUE."
+  (let ((cell (+ (nelisp-wasm-lisp--symbol symbol) 16))
+        (old (nelisp-wasm-lisp--fresh "old")))
+    `(let ((,old (ptr-read-u64 ,cell 0)))
+       (seq (ptr-write-u64 ,cell 0 ,value)
+            (unwind-protect ,body (ptr-write-u64 ,cell 0 ,old))))))
+
 (defun nelisp-wasm-lisp--let (bindings body env sequential)
-  (let ((inner env) names values)
-    (dolist (binding bindings)
-      (let ((var (if (consp binding) (car binding) binding))
-            (value (if (consp binding)
-                       (nelisp-wasm-lisp--expr (cadr binding)
-                                               (if sequential inner env))
-                     nelisp-wasm-lisp--nil))
-            (name (nelisp-wasm-lisp--fresh "v")))
-        (when (special-variable-p var)
-          (nelisp-wasm-lisp--unsupported :dynamic-binding var))
-        (push name names)
-        (push value values)
-        (push (cons var name) inner)))
-    (let ((form (nelisp-wasm-lisp--body body inner)))
-      (cl-mapc (lambda (name value)
-                 (setq form `(let ((,name ,value)) ,form)))
-               names values)
-      form)))
+  (if (and sequential (cdr bindings))
+      (nelisp-wasm-lisp--let
+       (list (car bindings))
+       (list (cons 'let* (cons (cdr bindings) body))) env nil)
+    (let ((inner env) names values dynamic)
+      (dolist (binding bindings)
+        (let ((var (if (consp binding) (car binding) binding))
+              (value (if (consp binding)
+                         (nelisp-wasm-lisp--expr (cadr binding) env)
+                       nelisp-wasm-lisp--nil))
+              (name (nelisp-wasm-lisp--fresh "v")))
+          (push name names)
+          (push value values)
+          (if (nelisp-wasm-lisp--specialp var)
+              (push (cons var name) dynamic)
+            (push (cons var name) inner))))
+      ;; A dynamic variable is never read from a local of an outer scope.
+      (dolist (d dynamic)
+        (setq inner (assq-delete-all (car d) (copy-sequence inner))))
+      (let ((form (nelisp-wasm-lisp--body body inner)))
+        (dolist (d dynamic)
+          (setq form (nelisp-wasm-lisp--dynamic-bind (car d) (cdr d) form)))
+        ;; Innermost last, so that the values are evaluated left to right.
+        (cl-mapc (lambda (name value)
+                   (setq form `(let ((,name ,value)) ,form)))
+                 names values)
+        form))))
+
+(defun nelisp-wasm-lisp--cond (clauses env)
+  (if (null clauses)
+      nelisp-wasm-lisp--nil
+    (pcase-let ((`(,test . ,body) (car clauses)))
+      (if body
+          `(if ,(nelisp-wasm-lisp--truth test env)
+               ,(nelisp-wasm-lisp--body body env)
+             ,(nelisp-wasm-lisp--cond (cdr clauses) env))
+        (nelisp-wasm-lisp--or (list test (cons 'cond (cdr clauses))) env)))))
+
+(defun nelisp-wasm-lisp--or (forms env)
+  (cond ((null forms) nelisp-wasm-lisp--nil)
+        ((null (cdr forms)) (nelisp-wasm-lisp--expr (car forms) env))
+        (t (let ((value (nelisp-wasm-lisp--fresh "o")))
+             `(let ((,value ,(nelisp-wasm-lisp--expr (car forms) env)))
+                (if (= ,value ,nelisp-wasm-lisp--nil)
+                    ,(nelisp-wasm-lisp--or (cdr forms) env)
+                  ,value))))))
+
+(defun nelisp-wasm-lisp--and (forms env)
+  (cond ((null forms) nelisp-wasm-lisp--t)
+        ((null (cdr forms)) (nelisp-wasm-lisp--expr (car forms) env))
+        (t `(if ,(nelisp-wasm-lisp--truth (car forms) env)
+                ,(nelisp-wasm-lisp--and (cdr forms) env)
+              ,nelisp-wasm-lisp--nil))))
 
 (defun nelisp-wasm-lisp--call (head args env)
   "Compile a call of the named function HEAD."
@@ -683,6 +732,18 @@ Call FUNCTION with the local names and return the resulting DSL form."
                  ((null (cdr forms)) (car forms))
                  (t `(seq ,@(nreverse forms))))))
         ('let (nelisp-wasm-lisp--let (car args) (cdr args) env nil))
+        ('let* (nelisp-wasm-lisp--let (car args) (cdr args) env t))
+        ('cond (nelisp-wasm-lisp--cond args env))
+        ('and (nelisp-wasm-lisp--and args env))
+        ('or (nelisp-wasm-lisp--or args env))
+        ('prog1
+         (let ((value (nelisp-wasm-lisp--fresh "r")))
+           `(let ((,value ,(nelisp-wasm-lisp--expr (car args) env)))
+              (seq ,(nelisp-wasm-lisp--body (cdr args) env) ,value))))
+        ('while
+         `(seq (while ,(nelisp-wasm-lisp--truth (car args) env)
+                 ,(nelisp-wasm-lisp--body (cdr args) env))
+               ,nelisp-wasm-lisp--nil))
         ('if `(if ,(nelisp-wasm-lisp--truth (car args) env)
                   ,(nelisp-wasm-lisp--expr (cadr args) env)
                 ,(nelisp-wasm-lisp--body (cddr args) env)))
@@ -708,12 +769,14 @@ Call FUNCTION with the local names and return the resulting DSL form."
 ;;;###autoload
 (defun nelisp-wasm-lisp-compile (forms file)
   "Compile FORMS, a program in the Lisp subset, to the wasm module FILE.
-The program is `defun', `defvar', `defmacro' and `nlw-test' forms.  The
+The program is `defun', `defvar', `defmacro', `require' and `nlw-test'
+forms.  The
 module exports `nlw-run', taking K and returning (OK . VALUE) for the
 K-th `nlw-test' form, or (nil . CONDITION) when it signals.  Return the
 number of test forms."
   (nelisp-wasm-lisp--reset)
   (setq nelisp-wasm-lisp--functions nil
+        nelisp-wasm-lisp--specials nil
         nelisp-wasm-lisp--lambdas nil
         nelisp-wasm-lisp--counter 0)
   (let (tests defuns)
@@ -726,7 +789,16 @@ number of test forms."
          (push (cons name (cons (nelisp-wasm-lisp--fresh "u") arglist))
                nelisp-wasm-lisp--functions)
          (push (list name arglist body) defuns))
-        (`(nlw-test ,test) (push test tests))
+        (`(nlw-test ,test) (push (cons nil test) tests))
+        (`(require ,(and feature `(quote ,name))) (ignore feature) (require name))
+        (`(,(or 'defvar 'defconst) ,name . ,value)
+         (push name nelisp-wasm-lisp--specials)
+         (when value
+           ;; `defvar' leaves a bound variable alone.
+           (push (cons t (if (eq (car form) 'defvar)
+                             `(if (boundp ',name) nil (set ',name ,(car value)))
+                           `(set ',name ,(car value))))
+                 tests)))
         (_ (nelisp-wasm-lisp--unsupported :toplevel form))))
     (setq tests (nreverse tests))
     (let* ((user (mapcar (lambda (d) (apply #'nelisp-wasm-lisp--defun d))
@@ -734,9 +806,10 @@ number of test forms."
            (mains
             (cl-loop for test in tests for k from 0
                      collect `(defun ,(intern (format "nlw-form%d" k)) ()
-                                (nlw-cons ,nelisp-wasm-lisp--t
+                                ;; A head of 0 tells the host not to print.
+                                (nlw-cons ,(if (car test) 0 nelisp-wasm-lisp--t)
                                           ,(nelisp-wasm-lisp--expr
-                                            (macroexpand-all test) nil)))))
+                                            (macroexpand-all (cdr test)) nil)))))
            (dispatch `(nlw-decline 5)))
       (dotimes (k (length tests))
         (setq dispatch `(if (= p-k ,k) (,(intern (format "nlw-form%d" k)))
