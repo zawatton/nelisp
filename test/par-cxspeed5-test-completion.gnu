@@ -3,3 +3,4 @@
 (multibyte t t nil)
 (fold t t nil)
 (predicate t (error (void-variable small)) (error (void-variable small)))
+(hash t nil t t t nil nil t (error (void-variable h)))

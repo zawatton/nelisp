@@ -587,7 +587,9 @@ and t.  Matching honors the standard completion variables."
        (t (funcall collection string predicate t))))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'test-completion)
-  (defun test-completion (string collection &optional predicate)
+  (defconst emacs-minibuffer-builtins--test-missing (make-symbol "completion-missing"))
+
+(defun test-completion (string collection &optional predicate)
     "Return non-nil if STRING is an exact completion in COLLECTION."
     (unless (stringp string)
       (signal 'wrong-type-argument (list 'stringp string)))
@@ -597,7 +599,14 @@ and t.  Matching honors the standard completion variables."
      ((and (consp collection) (not (functionp collection)))
       (emacs-minibuffer-builtins--test-list string collection predicate))
      ((hash-table-p collection)
-      (nelisp--test-completion-slow string collection predicate))
+      (if (and (null predicate) (not completion-ignore-case)
+               (null completion-regexp-list))
+          (if (eq (gethash string collection
+                           emacs-minibuffer-builtins--test-missing)
+                  emacs-minibuffer-builtins--test-missing)
+              (nelisp--test-completion-slow string collection nil)
+            t)
+        (nelisp--test-completion-slow string collection predicate)))
      (t (emacs-minibuffer-test-completion string collection predicate)))))
 
 ;;;; --- minibuffer state / control --------------------------------------
