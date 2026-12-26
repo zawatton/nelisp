@@ -25,6 +25,8 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | write-region | small buffer | pending | pending | pending | pending | pending | pending | pending |
 | insert-file-contents | UTF-8 | pending | pending | pending | pending | pending | pending | pending |
 | insert-file-contents | Latin-1 explicit, 1 MB | 105,126,971 | timed out (>10 min; 100 KB also timed out) | — | — | — | runtime profile unavailable | — |
+| insert-file-contents | Latin-1 explicit, 1 KB | 1,062,559 | 184,711,930 | 173.9x | — | — | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` | open: generic Lisp decode and VM call overhead |
+| insert-file-contents | Latin-1 explicit, 10 KB | 2,006,930 | 448,555,838 | 223.6x | — | — | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` | open: generic Lisp decode and VM call overhead |
 | insert-file-contents | CRLF, 1 MB, auto EOL | 25,515,319 | 397,337,078 → 195,543,988 | 15.57 → 7.66 | m5_rx_plain_run / m5_rx_plain_scan / m5_fx_run_body → m5_fx_run_body / m5_string_search_chars / m5_fx_call_subr_resolved | 1 MB CRLF file | files--detect-eol direct LF scan removes regex cost; still >GNU due Lisp decode/replace overhead | par-file-io 174/174 |
 | insert-file-contents | 10 MB ASCII, 100-byte lines, default coding | 146,914,422 | 169,509,725 | 1.15x | — | — | `m5_string_search_chars`, `nl_alloc_str_w`, `nl_gb_put` | open: repeated full-string detection scans |
 | insert-file-contents | 1 MB ASCII, explicit UTF-8 | 11,055,591 | 290,774,031 | 26.30x | 11,840,994 | 1.07x | `m5_push_str_bytes`, `nl_bi_strptr`, `nl_string_read64` | `nl_alloc_str_w`, `nl_gb_put`, `nl_gb_insert_run` |
