@@ -31657,9 +31657,15 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
    ((nelisp-marker-p stream)
     (let ((mbuf (nelisp-marker-buffer stream)))
       (unless mbuf
-        (signal 'error (list "annotate: marker does not point anywhere" stream)))
+        (signal 'error (list "Marker does not point anywhere" stream)))
       (let* ((orig-point (nelisp-point mbuf))
-             (ins-pos (nelisp-marker-position stream)))
+             (ins-pos (nelisp-marker-position stream))
+             (lo (nelisp-point-min mbuf))
+             (hi (nelisp-point-max mbuf)))
+        (when (or (< ins-pos lo) (> ins-pos hi))
+          (signal 'error
+                  (list "Marker is outside the accessible part of the buffer"
+                        stream)))
         (nelisp-goto-char ins-pos mbuf)
         (nelisp-insert str mbuf)
         (nelisp-goto-char (if (>= orig-point ins-pos) (+ orig-point (length str)) orig-point)
