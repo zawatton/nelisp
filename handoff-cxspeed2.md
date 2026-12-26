@@ -167,3 +167,10 @@
 - Same-shape long ASCII 1M-call user time minus empty: GNU 0.064s, runtime 2.590s. This agrees with instruction counts. It conflicts with the old wall-time census row that listed the runtime faster for long/multibyte; that row is retained as historical and not treated as current evidence.
 - Design: per-buffer newline-prefix checkpoints keyed to modification tick, updated/invalidated at edit owners, binary search to a checkpoint plus a local scan; keep `nl_gb_count` fallback for unsupported states. Expected repeated query O(log checkpoints + one chunk scan), one initial build O(buffer bytes). Do not special-case repeated input position. Next: profile `make-overlay`/`move-overlay`.
 - `par-line-number-at-pos-speed3` matches 8/8; GNU golden matches 164 bytes. Totals: 32 committed rows / 477 outputs, 31 fully equal rows / 467 equal outputs plus substitution at 9/10; 7 named functions fixed in 5 groups.
+
+
+## `move-overlay` design gate
+
+- GNU `src/buffer.c` `Fmove_overlay` validates overlay/buffer, normalizes and clips endpoints, then updates overlay/tree state. GNU byte-compiled 100K-call loop was 811 instructions/op after empty-loop subtraction. Runtime short/long/multibyte: 26,890.8/26,910.8/26,815.6. Top: `m5_fx_run_body` 10,757, `m5_fx_call_subr_resolved` 3,256, `m5_fx_callout_prepared` 1,181; runtime about 33x GNU.
+- Design: native entry for integer endpoints in the overlay's existing live buffer, reuse sort/tree update, decline marker/cross-buffer/dead/evaporate/property/error cases. Target 10k–14k instructions/op by avoiding generic dispatch and keeping interval maintenance. Next: profile `overlays-at` and `overlays-in`.
+- `par-move-overlay-speed3` matches 7/7; golden matches 167 bytes. Totals: 33 committed rows / 484 outputs, 32 fully equal rows / 474 equal outputs plus substitution at 9/10. Fixed remains 7 named functions / 5 groups.
