@@ -508,7 +508,9 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
       (nemacs-runtime-image-preload--load-source-file source)))
   ;; Refresh the batch-loaded consumers after installing the derived-mode
   ;; macro, so their mode functions are expanded by the same source.
-  (dolist (library '("emacs-lisp/so-long.el"
+  (dolist (library '("emacs-lisp/emacs-lisp/syntax.el"
+                     "emacs-lisp/progmodes/cc-mode.el"
+                     "emacs-lisp/so-long.el"
                      "emacs-lisp/calc/calc.el"
                      "emacs-lisp/tab-bar.el"))
     (let ((source (concat repo-root "/vendor/" library)))

@@ -438,3 +438,14 @@ rather than files.  These modes usually use read-only buffers."
     (while (<= key ?9)
       (define-key special-mode-map (char-to-string key) 'digit-argument)
       (setq key (1+ key)))))
+
+(defun emacs-mode-builtins--ensure-cc-syntax-state ()
+  "Create the CC syntax progress slot after mode-specific setup."
+  (when (and (memq major-mode '(c-mode java-mode pike-mode c++-mode objc-mode idl-mode))
+             (boundp 'syntax-propertize--done)
+             (not (local-variable-p 'syntax-propertize--done)))
+    (make-local-variable 'syntax-propertize--done)))
+
+(when (fboundp 'add-hook)
+  (add-hook 'c-mode-common-hook
+            #'emacs-mode-builtins--ensure-cc-syntax-state))
