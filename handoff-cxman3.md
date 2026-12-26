@@ -3,7 +3,7 @@
 ## Progress
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
-- Current inventory: 155 `par-cxman3-*` rows. Latest source-loaded sweep: 154 compared, 154 equal, 0 different; the new newline-and-indent row passed its focused comparison.
+- Current inventory: 156 `par-cxman3-*` rows. Latest source-loaded sweep: 154 compared, 154 equal, 0 different; the new newline-and-indent and next-line rows passed focused comparisons.
 - GNU portability: 155 rows reproduced byte-for-byte (154 full sweep plus the focused new row) from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
 - The rows mention 269 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
 - Difference groups fixed to date: 58. No differences remain in the checked comparisons.
@@ -11,6 +11,8 @@
 - Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
 
 ## Finished
+
+- Added focused calls for `next-line` covering forward and backward movement, line-boundary behavior, and invalid argument types; GNU and runtime agree.
 
 - `char-before`: the fallback implementation now reports GNU's `integer-or-marker-p` data for wrong types, respects narrowed point bounds, and indexes the accessible substring relative to `point-min`. The original fallback used `number-or-marker-p` and could return text outside a narrowing. Covered integer boundaries, multibyte text, markers, narrowing, and wrong arguments in `test/par-cxman3-text.el`.
 - `par-cxman3-text` now matches all 3 output groups under the selfgate runner.
