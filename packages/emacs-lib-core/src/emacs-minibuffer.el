@@ -1827,6 +1827,7 @@ when `require-match' is non-nil (Phase 1 best-effort)."
             (cond
              ((null default) nil)
              ((stringp default) default)
+             ((bufferp default) (buffer-name default))
              ((nelisp-ec-buffer-p default) (nelisp-ec-buffer-name default))
              (t (signal 'emacs-minibuffer-bad-default (list default)))))
            (table (mapcar #'car nelisp-ec--buffers))

@@ -9,6 +9,6 @@
                   ((symbol-function 'emacs-minibuffer-read-from-minibuffer)
                    (lambda (prompt &rest _args) (setq seen prompt) "")))
           (let ((nelisp-ec--buffers nil))
-            (emacs-minibuffer-read-buffer "Kill buffer: " "*foo*" t)))
+            (emacs-minibuffer-read-buffer "Kill buffer: " (get-buffer-create "*foo*") t)))
         (princ (format "prompt=%S\n" seen))))
   (princ (format "prompt=%S\n" (format-prompt "Kill buffer" "*foo*"))))
