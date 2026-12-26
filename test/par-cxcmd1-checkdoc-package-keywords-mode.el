@@ -1,6 +1,8 @@
 ;; -*- lexical-binding: t; -*-
 (require 'checkdoc)
 (when (fboundp 'nelisp-ec-buffer-p)
+  (fmakunbound 'require)
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-fns.el" (file-name-directory load-file-name)))
   (fmakunbound 'called-interactively-p)
   (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-subr-extras.el" (file-name-directory load-file-name)))
   (fmakunbound 'funcall-interactively)

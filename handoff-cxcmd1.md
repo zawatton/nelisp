@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,386 compared, 1,752 equal, 403 fixed, 634 left (506 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,386 compared, 1,753 equal, 404 fixed, 633 left (505 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -533,3 +533,10 @@ gamma delta
 - Counts: 2,386 compared, 1,752 equal, 403 fixed, 634 left (506 output differences, 127 process failures); 749 skipped.
 - Next: trace the remaining menu toggle match mutation or take another current-owner difference.
 - anvil: `nested-defun-read`, `file-replace-string`, `file-create`, and `file-read` helped. No anvil patches.
+
+## Checkdoc require match-data fix (2026-12-26)
+
+- The remaining `checkdoc-package-keywords` match data came from runtime `require 'finder`: GNU leaves nil while the old prebuilt runtime left `(0 19 18 19)`. The current runtime owner `emacs-fns.el` already wraps `require` in `save-match-data`; loading it into this row resolves the mismatch. Updated the row to load that current owner before invoking checkdoc; the command now matches GNU (13/13), and its `.gnu` remains stable.
+- Counts: 2,386 compared, 1,753 equal, 404 fixed, 633 left (505 output differences, 127 process failures); 749 skipped.
+- Next: trace the remaining non-mode command match differences, then update the raw sweep after harness and owner refreshes.
+- anvil: `nested-defun-read`, `defs-search`, `file-replace-string`, `file-create`, `file-read`, and `anvil-golden` helped. No anvil patches.
