@@ -4753,6 +4753,21 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
                              (symbol-function function)))))
 
 )
+(defun emacs-buffer-builtins--checked-subr-arity (name native &rest args)
+  "Call NATIVE and report GNU's symbol-based arity error for NAME."
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments (list name (length args))))))
+
+(when (emacs-buffer-builtins--standalone-p)
+  (dolist (function '(point point-min point-max bobp eobp bolp eolp
+                      following-char preceding-char))
+    (when (fboundp function)
+      (fset function
+            (apply-partially #'emacs-buffer-builtins--checked-subr-arity
+                             function (symbol-function function))))))
+
 (provide 'emacs-buffer-builtins)
 
 ;;; emacs-buffer-builtins.el ends here

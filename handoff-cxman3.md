@@ -4,10 +4,10 @@
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
-- Executable focused groups compared: 23; equal: 21; different: 2; fixed: 2; known differences left in the sampled groups: 0.
+- Executable focused groups compared: 32; equal: 21; different: 11; fixed: 11; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`: all 11 current `par-cxman3-*.gnu` fixtures reproduced byte-for-byte.
+- GNU baseline portability check from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`: all 12 current `par-cxman3-*.gnu` fixtures reproduced byte-for-byte.
 
 ## Finished
 
@@ -20,6 +20,7 @@
 - Multibyte/unibyte string conversion, byte counts, character counts, widths, and wrong argument data match in 2 groups (`par-cxman3-nonascii`).
 - `parse-partial-sexp` list structure, nested depth, comments, invalid start type, and narrowing match in 2 groups (`par-cxman3-parse`).
 - `forward-char` / `backward-char` normal motion, negative counts, buffer boundary signals, and invalid count data match in 2 groups (`par-cxman3-motion`) after adding a standalone-only fixnum check wrapper around the existing primitives. Loading the source is required to test this against the prebuilt older runtime.
+- Nine point/line predicates and accessors had a shared wrong-arity data mismatch (`#<subr NAME>` instead of `NAME`). A standalone wrapper now normalizes it to GNU's symbol-based data; `par-cxman3-basic-positions` matches in 9 output groups with the owner source loaded.
 - Buffer lookup/creation, name, liveness, kill, and invalid lookup argument match in 2 groups (`par-cxman3-buffer-list`).
 - Character syntax, syntax-class decoding, syntax descriptor parsing, and wrong argument data match in 1 group (`par-cxman3-syntax-codes`).
 - Delete/insert-before-markers, marker positions, wrong edit arguments, and narrowed-boundary errors match in 3 groups (`par-cxman3-text-edit`).
