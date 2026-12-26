@@ -5,11 +5,11 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 137 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 124; equal: 108; different: 27; fixed: 27; known differences left: 0.
+- Executable focused groups compared: 125; equal: 109; different: 27; fixed: 27; known differences left: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 82 `par-cxman3-*` rows; all 82 pass.
+- Custom inventory: 83 `par-cxman3-*` rows; all 83 pass.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 82 fixtures reproduced byte-for-byte.
+- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 83 fixtures reproduced byte-for-byte.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
 
 ## Finished
@@ -83,6 +83,7 @@
 - `insert-before-markers` moves both insertion types, preserves contents on empty text, and matches wrong type/arity data in 1 group (`par-cxman3-insert-before-markers`).
 - `text-properties-at` now returns a fresh plist copy. A later property removal no longer changes a previously captured result; `par-cxman3-text-property-mutate` matches GNU.
 - Buffer text/character modified ticks advance after insertion; wrong buffer and wrong arity cases match (`par-cxman3-buffer-ticks`).
+- Strict forward/backward word motion handles punctuation, multibyte text, zero/negative counts, and invalid arguments (`par-cxman3-strict-word`).
 - `compare-buffer-substrings` orders multibyte buffer ranges, accepts marker endpoints, and reports symbol-based arity data (`par-cxman3-compare-buffer-substrings`).
 - `beginning-of-line` and `end-of-line` preserve movement results, use GNU's fixnum error data, and report symbol-based arity data (`par-cxman3-line-motion`).
 - Word search skips embedded word fragments, searches both directions, preserves no-error results, and matches invalid argument behavior (`par-cxman3-word-search`).
