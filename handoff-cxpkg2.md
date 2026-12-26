@@ -9,15 +9,15 @@
 - A fresh no-source suite sweep for Company, Compat, Markdown, and YASnippet had 970 GNU-passing tests and 381 runtime passes. Results are provisional because the rebuilt standalone image rejected the packed dump; Markdown also reports missing `pandoc`. An overlay sweep of the same core packages previously recorded 1,059 GNU / 915 runtime passes across nine added packages.
 - Reproduced `eq` identity mismatch for NaN: GNU prints nil for `(eq 0.0e+NaN 0.0e+NaN)`, runtime prints t. Row `par-cxpkg2-float-eq` captures it. The fast native `eq` path currently equates identical float words; fixing it needs a float identity representation decision because equal-valued boxed floats can lose whether they were separately allocated. No package code was changed.
 - Callgrind completed GNU/runtime counts for all 24 packages. The largest load-time ratios were Helm 643/118 ms, Markdown 504/107 ms, and YASnippet 592/143 ms. Their hot paths point to runtime reader escape/string handling and evaluator call dispatch. Counts and load timings are in `docs/packages/cxpkg2.md`.
-- The standard `standalone-reader` build stopped without a stamp because inputs changed during the build. `target/nelisp` and `build/nemacs-runtime.dump` are incompatible; direct runtime row execution works but the selfgate dump comparison cannot use that pair.
+- The clean standard `standalone-reader` rebuild completed and wrote its stamp, but its target still rejects `build/nemacs-runtime.dump` as an incomplete version 6 image. The dump is from a different runtime build. `run-par-dump-rows.py` consequently fails before each row; a post-build package sweep likewise produced zero eligible runtime tests because loads failed with `wrong-type-argument (consp nil)`. Do not count those results.
 - Counts at this handoff: 24 package pins compared; baseline 1,059 GNU / 915 runtime cases across nine added suites, plus 207 exact matches across LSP, Helm, f, ht, avy, which-key, and transient; five causes fixed; 589 GNU-passing cases currently fail in the provisional Company/Compat/Markdown/YASnippet sweep (970 GNU / 381 runtime). Remaining test results and causes are open.
 
 ## Left / next
 
-1. Rebuild a stable runtime image and matching dump after source edits; verify the alias, reader, and vertical-motion rows against that image.
-2. Fix remaining GNU-passing test failures by cause, prioritizing the NaN `eq` identity design, then Company, Markdown, Compat, and YASnippet. Recount all package suites after each runtime fix; the four-package 970/381 sweep is provisional.
-3. Revisit added-package suites with test setup failures, especially Magit-section, and finish Flycheck’s GNU setup before counting it.
-4. Run final gates, preflight, and tier-precheck; update the table and this handoff with final totals, then push.
+1. Identify the exact command to produce `build/nemacs-runtime.dump` for the newly built target; then rerun the row selfgate and package suite. Until that is fixed, no post-build runtime suite results are countable.
+2. Fix remaining GNU-passing package failures by cause, starting with float identity, then the Company/Markdown/Compat/YASnippet deltas.
+3. Finish Magit-section and Flycheck GNU test setup, then recount all package suites.
+4. Run final gates, preflight, and tier-precheck; update the table and handoff totals, then push.
 
 ## anvil
 
