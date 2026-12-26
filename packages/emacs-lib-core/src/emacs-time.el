@@ -251,6 +251,9 @@ not route through the standalone `float-time', which ignores its argument."
         (timer-event-handler tm)))
     fired))
 
+(defvar emacs-timer-fired-total 0
+  "Number of timers fired so far.  A frontend redisplays when it grows.")
+
 (defun emacs-timer-run-pending (&optional now)
   "Fire due regular timers (TRIGGER <= NOW); reschedule repeating ones.
 Return the number fired.
@@ -283,7 +286,9 @@ misreading its slots."
             (condition-case _ (apply (aref tm 3) (aref tm 4)) (error nil))
             (when trace-id
               (nemacs-main--startup-trace (list 'TD trace-id))))))
-      (+ fired (emacs-timer--gnu-run-pending)))))
+      (let ((count (+ fired (emacs-timer--gnu-run-pending))))
+        (setq emacs-timer-fired-total (+ emacs-timer-fired-total count))
+        count))))
 
 (defun emacs-timer-run-idle (idle-seconds)
   "Fire idle timers whose delay <= IDLE-SECONDS and not already fired this
@@ -314,7 +319,9 @@ skipped rather than indexed with our private vector layout."
               (nemacs-main--startup-trace (list 'TD trace-id))))
           (unless (aref tm 2)
             (setq timer-idle-list (delq tm timer-idle-list)))))
-      (+ fired (emacs-timer--gnu-run-idle idle-seconds)))))
+      (let ((count (+ fired (emacs-timer--gnu-run-idle idle-seconds))))
+        (setq emacs-timer-fired-total (+ emacs-timer-fired-total count))
+        count))))
 
 (defun emacs-timer-reset-idle ()
   "Clear the per-idle-period fired flag (call when input resets idle time)."

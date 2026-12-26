@@ -2163,7 +2163,8 @@ Returns non-nil when input, SIGWINCH, or SIGCONT activity occurred.
 Idle ticks intentionally skip repainting; this keeps the NeLisp TUI
 from doing a full redisplay/flush every poll interval while the user is
 not typing."
-  (let ((activity nil))
+  (let ((activity nil)
+        (fired (and (boundp 'emacs-timer-fired-total) emacs-timer-fired-total)))
     ;; Doc 51 Track P/Q — pick up signal-handler flags BEFORE polling
     ;; for input.  Resize first so the upcoming poll uses the new
     ;; geometry.
@@ -2189,7 +2190,12 @@ not typing."
       (when (and (fboundp 'emacs-timer-run-idle) (fboundp 'float-time))
         (let ((now (float-time)))
           (unless nemacs-main--idle-since (setq nemacs-main--idle-since now))
-          (emacs-timer-run-idle (- now nemacs-main--idle-since)))))
+          (emacs-timer-run-idle (- now nemacs-main--idle-since))))
+      ;; As in GNU, redisplay after a timer has run: a game or an animation
+      ;; changes its buffer with no input at all.  Most timers run inside the
+      ;; input wait above, so compare the running total, not a return value.
+      (when (and fired (/= fired emacs-timer-fired-total))
+        (nemacs-main--repaint-tui)))
     activity))
 
 (defun nemacs-main--event-loop ()
