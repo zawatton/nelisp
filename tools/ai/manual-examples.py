@@ -152,6 +152,11 @@ def emit_chapter_tests(data: dict, outdir: Path) -> int:
             by_chapter.setdefault(chapter, []).append(form)
     for chapter, forms in by_chapter.items():
         lines = [";;; generated manual candidates; one process per chapter\n"]
+        if chapter == "keymaps":
+            lines.extend([
+                "(when (fboundp 'nelisp-stdlib-sparse-keymap-install)\n",
+                "  (nelisp-stdlib-sparse-keymap-install))\n",
+            ])
         for index, form in enumerate(forms, 1):
             lines.extend([
                 "(let (value condition printed)\n",
