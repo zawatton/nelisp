@@ -49143,19 +49143,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          ((= id 222) (logior a b))
          ((= id 223) (+ (logxor a b) 1))
          (t 0))))
-    ;; string<: byte-lexicographic compare of two Str/MutStr.  Returns 1 if A
-    ;; sorts strictly before B, else 0.  Walk min(lenA,lenB) bytes; first
-    ;; differing byte decides; on common-prefix tie the shorter string is "less".
-    (defun bf_str_lt_bytes (a b i la lb)
-      (if (>= i la)
-          (if (< la lb) 1 0)               ; A exhausted: less iff strictly shorter
-        (if (>= i lb) 0                    ; B exhausted (A not): A is NOT less
-          (let* ((ca (m5_byte_at a i)) (cb (m5_byte_at b i)))
-            (if (< ca cb) 1
-              (if (> ca cb) 0
-                (bf_str_lt_bytes a b (+ i 1) la lb)))))))
+    ;; string< (GNU Fstring_lessp): 1 if A sorts strictly before B, else 0, by
+    ;; characters: a unibyte byte from 128 up and a multibyte string compare by
+    ;; character code, not by their bytes.
+    (defun bf_str_lt_name (p)
+      ;; The name string of a symbol, else P.
+      (if (= (logand p 7) 4) p
+        (if (or (= (sexp-tag p) 4) (= (sexp-tag p) 16)) (nl_str_target (nl_word_canon p)) p)))
     (defun bf_str_lt (a b)
-      (bf_str_lt_bytes a b 0 (m5_strlen a) (m5_strlen b)))
+      (if (< (m5_string_order_words (bf_str_lt_name a) (bf_str_lt_name b)) 0) 1 0))
     ;; n-ary bitwise folds (elisp logior/logand/logxor are &rest variadic;
     ;; the 2-arg primitives dropped args 3+ and SIGSEGV'd on <2 args, which
     ;; broke every (logior (ash..) (ash..) (logand..)) ModRM/REX byte = all
