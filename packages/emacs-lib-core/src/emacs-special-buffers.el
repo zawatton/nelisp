@@ -419,10 +419,9 @@ stderr output independently of `message-log-max'."
        (emacs-special-buffers--standalone-p)
        (fboundp 'nelisp--write-stdout-bytes)))
 
-(when (emacs-special-buffers--standalone-p)
-  (fset 'display-warning #'emacs-special-buffers-display-warning)
-  (fset 'lwarn #'emacs-special-buffers-lwarn)
-  (fset 'warn #'emacs-special-buffers-warn))
+;; `display-warning', `lwarn' and `warn' stay GNU's, from warnings.el as the
+;; prelude carries it; the compatibility functions above are not installed
+;; over them.
 
 (provide 'emacs-special-buffers)
 
