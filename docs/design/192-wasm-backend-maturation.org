@@ -581,3 +581,34 @@ new, harsher policy specifically for wasm with no stated reason to.
   question, unresolved for those two.  =nelisp_aot_make_closure=/
   =nelisp_env_set_value= and the ~4700-4870 call sites remain
   unmeasured for wasm — this session did not reach them.
+
+* 7. What works today (measured 2026-12-26, base r187)
+
+Method: each form wrapped in a defun, compiled with =:arch 'wasm32 :format
+'wasm=, validated and run with node 22 (imports stubbed to 0, so a silent
+host import shows as a wrong value).  "AOT input" is what
+=nelisp-aot-compile-to-object= accepts directly.  Its values are *raw i64
+machine words, not Lisp objects*: =0= is false, =nil= is =0=, there is no
+type check.
+
+| language feature                        | status on AOT input                                         | test                          |
+|-----------------------------------------+-------------------------------------------------------------+-------------------------------|
+| + - * / mod logand logior logxor, shl sar | runs (raw i64, wraps on overflow)                          | wasm-smoke (+ *); rest probed |
+| =%= =ash= =1+= =1-= =sqrt=              | compile to *host imports* (silently wrong without a host)    | probed only                   |
+| comparisons, if cond and or when unless | runs; truth is "non-zero"                                    | probed only                   |
+| let let* setq while, direct recursion   | runs                                                         | wasm-smoke (let); rest probed |
+| dotimes dolist                          | fails: =sexp-int-make= / =sexp-write-nil= unsupported         | none                          |
+| =addr-of= + =call-ptr=                  | runs only in a module with no imports (table index bug)      | probed only                   |
+| lambda without free variables           | inlined                                                      | probed only                   |
+| closures, =funcall= of a function value | host imports =nelisp_aot_make_closure= / =funcall1=          | none                          |
+| =catch= / =throw= (raw tags)            | runs (wasm legacy EH)                                        | proofs only                   |
+| =condition-case= (raw tag selectors)    | runs; a condition *name* (=error=) does not compile           | probed only                   |
+| cons list vector                        | fails: =sexp-int-make=, =sexp-write-nil=, =vector-make=       | none                          |
+| strings                                 | literal returns 0; =length= / =concat= are host imports       | wasm-smoke (symbol-lit only)  |
+| alloc-bytes, ptr-read/write, memory.grow | runs                                                        | genuine-alloc ERT             |
+| host imports (=extern-call=, =wasi-call=) | runs                                                      | wasm-smoke, p2 proofs         |
+| baked runtime image, DTW skeleton       | runs (DTW game slice needs an external checkout)             | wasm-runtime-image-smoke, wasm-dtw-skeleton-smoke |
+
+=wasm-dtw-skeleton-smoke= (and =wasm-smoke=) failed on machines with a
+=ulimit -v= cap: node could not reserve the Wasm guard region.  Fixed in the
+Makefile (=NELISP_NODE_FLAGS=).
