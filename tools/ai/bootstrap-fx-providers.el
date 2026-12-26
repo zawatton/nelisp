@@ -92,11 +92,13 @@
                                  '(:replay t)
                                (if macro (cons 'macro closure) closure)))
                        providers)))))))))
-  (with-temp-file (getenv "NELISP_BOOTSTRAP_FX_OUT")
-    (prin1 (list :version 1 :providers
-                 (sort providers (lambda (a b) (string< (symbol-name (car a))
-                                                       (symbol-name (car b)))))
-                 :owners owners :rejections rejections)
-           (current-buffer))
-    (terpri (current-buffer))))
+  ;; This image has no per-process coding setup, so `write-region' would ask.
+  (let ((coding-system-for-write 'utf-8-emacs-unix))
+    (with-temp-file (getenv "NELISP_BOOTSTRAP_FX_OUT")
+      (prin1 (list :version 1 :providers
+                   (sort providers (lambda (a b) (string< (symbol-name (car a))
+                                                         (symbol-name (car b)))))
+                   :owners owners :rejections rejections)
+             (current-buffer))
+      (terpri (current-buffer)))))
 (kill-emacs 0)
