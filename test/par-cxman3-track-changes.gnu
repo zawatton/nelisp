@@ -1,0 +1,1 @@
+((1 2 "") nil #s(track-changes--tracker nil #s(track-changes--state 1 1 nil t nil) nil nil) (error cl-assertion-failed (memq id track-changes--trackers)) (error error "Unregistering a non-registered tracker: \"bad\""))
