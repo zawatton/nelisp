@@ -283,3 +283,11 @@ gamma delta
 - Counts: 2,372 compared, 1,794 equal, 254 fixed, 578 left (454 output differences, 124 process failures); 749 skipped.
 - Next: reuse the current interactive reader owners for remaining b/B/f/F/D rows and take another repeatable group.
 - anvil: nested-defun-read, defs-search, file-create, anvil-golden, and anvil-rowdiff helped. No patch.
+
+## Prepared string prompts in call-interactively (2026-06-10)
+
+- Closed two stale prompt-output differences: kill-matching-buffers and kill-matching-buffers-no-ask. GNU C call-interactively reads s directly from the minibuffer, so the read-string function stub cannot supply an answer. The focused rows set an interactive-form expression to call the sweep's prepared answer helper, preserving call-interactively while avoiding stdin.
+- Both new rows pass 1/1 with deterministic answer zzzz-no-such. A trial unread-command-events approach did not feed GNU read-string and was reverted.
+- Counts: 2,372 compared, 1,795 equal, 255 fixed, 577 left (453 output differences, 124 process failures); 749 skipped.
+- Next: build the same prepared interactive-form path into the harness for other s/b/f inputs, then rerun related differences.
+- anvil: file-create, anvil-golden, row runner, and rowdiff helped. No patch.
