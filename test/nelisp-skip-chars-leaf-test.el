@@ -192,5 +192,55 @@
      (should (> cases 800))
      (should-not (last failures 5)))))
 
+;; `nl_skip_w' hands the caller's own argument list to the Lisp references
+;; `nelisp--motion-skip-forward' and `-backward', so a call of one argument
+;; that the native scan declines has to reach them as it is.  The references
+;; run here on the host buffer.
+(defun nsk--prelude-defuns (names)
+  "The definitions of NAMES in the standalone prelude."
+  (with-temp-buffer
+    (insert-file-contents
+     (expand-file-name "../scripts/nelisp-stdlib-prelude.el"
+                       (file-name-directory (locate-library "nelisp-skip-chars-leaf-test"))))
+    (mapcar (lambda (name)
+              (goto-char (point-min))
+              (re-search-forward (format "^(defun %s " name))
+              (goto-char (match-beginning 0))
+              (read (current-buffer)))
+            names)))
+
+(defvar nelisp--current-buffer)
+
+(defun nsk--outcome (function arguments)
+  (goto-char (point-min))
+  (list (condition-case err (apply function arguments)
+          (error (list (car err) (cdr err))))
+        (point)))
+
+(ert-deftest nsk-skip-reference-takes-one-argument ()
+  (let ((names '(nelisp--motion-parse-skip-spec nelisp--motion-charset-member-p
+                 nelisp--motion-skip-table nelisp--motion-skip-limit
+                 nelisp--motion-skip-forward nelisp--motion-skip-backward)))
+    (cl-letf (((symbol-function 'nelisp-point) (lambda (_) (point)))
+              ((symbol-function 'nelisp-point-min) (lambda (_) (point-min)))
+              ((symbol-function 'nelisp-point-max) (lambda (_) (point-max)))
+              ((symbol-function 'nelisp-goto-char) (lambda (p _) (goto-char p)))
+              ((symbol-function 'nelisp-buffer-substring)
+               (lambda (s e _) (buffer-substring-no-properties s e)))
+              ((symbol-function 'nelisp-buffer-unibyte)
+               (lambda (_) (not enable-multibyte-characters)))
+              ((symbol-function 'nelisp--check-string)
+               (lambda (x) (unless (stringp x) (signal 'wrong-type-argument (list 'stringp x))))))
+      (dolist (form (nsk--prelude-defuns names))
+        (eval form t))
+      (unwind-protect
+          (with-temp-buffer
+            (insert "abc 123")
+            (let ((nelisp--current-buffer (current-buffer)))
+              (dolist (spec (list 5 "[:foo:]" "a-c" "^ "))
+                (should (equal (nsk--outcome #'nelisp--motion-skip-forward (list spec))
+                               (nsk--outcome #'skip-chars-forward (list spec)))))))
+        (mapc #'fmakunbound names)))))
+
 (provide 'nelisp-skip-chars-leaf-test)
 ;;; nelisp-skip-chars-leaf-test.el ends here

@@ -122,3 +122,20 @@
           (unless (eobp) (forward-char 1)))
         (prin1 (list spec (nreverse out)))
         (terpri)))))
+
+;; One-argument calls the native scan declines with no error to signal: the
+;; case classes under a case table the case memo does not cover.
+(with-temp-buffer
+  (let ((table (copy-sequence (standard-case-table))))
+    (set-char-table-extra-slot table 0 nil)
+    (set-char-table-extra-slot table 1 nil)
+    (set-char-table-extra-slot table 2 nil)
+    (set-case-syntax-pair ?@ ?= table)
+    (set-case-table table))
+  (insert "@@=abC=@@ 12")
+  (dolist (spec '("[:upper:]" "[:lower:]" "[:upper:][:lower:]" "^[:upper:]"))
+    (goto-char 1)
+    (prin1 (list spec (condition-case e (skip-chars-forward spec) (error e)) (point)))
+    (goto-char (point-max))
+    (prin1 (list (condition-case e (skip-chars-backward spec) (error e)) (point)))
+    (terpri)))

@@ -18230,7 +18230,7 @@ and CLASSES contains the dynamic class names. Cache the last spec."
          (or (marker-position limit) (error "Marker does not point anywhere")))
         (t (signal 'wrong-type-argument (list 'integer-or-marker-p limit)))))
 
-(defun nelisp--motion-skip-forward (spec lim)
+(defun nelisp--motion-skip-forward (spec &optional lim)
   "Move point forward while it matches SPEC; return the distance moved
 \(0 or positive\).  LIM caps the position point may reach."
   (nelisp--check-string spec)
@@ -18272,7 +18272,7 @@ and CLASSES contains the dynamic class names. Cache the last spec."
     (nelisp-goto-char cur b)
     (- cur start)))
 
-(defun nelisp--motion-skip-backward (spec lim)
+(defun nelisp--motion-skip-backward (spec &optional lim)
   "Move point backward while the character before it matches SPEC;
 return the distance moved (0 or negative).  LIM floors the position
 point may reach."
