@@ -117,9 +117,11 @@
 (unless (fboundp 'frame-parent)
   (defun frame-parent (&optional frame)
     "Return the parent frame of FRAME, or nil if it has none."
-    (let ((f (emacs-cc-frame-1--require-live
-              (or frame (emacs-cc-frame-1--selected)))))
-      (frame-parameter f 'parent-frame))))
+    (if (assq 'frame-parent (bound-and-true-p emacs-frame-backend-alist))
+        (emacs-frame-backend-call 'frame-parent frame)
+      (let ((f (emacs-cc-frame-1--require-live
+                (or frame (emacs-cc-frame-1--selected)))))
+        (frame-parameter f 'parent-frame)))))
 
 (unless (fboundp 'frame-pointer-visible-p)
   (defun frame-pointer-visible-p (&optional frame)
@@ -130,9 +132,11 @@
 (unless (fboundp 'frame-position)
   (defun frame-position (&optional frame)
     "Return the top left corner of FRAME in pixels."
-    (let ((f (emacs-cc-frame-1--require-live
-              (or frame (emacs-cc-frame-1--selected)))))
-      (cons (or (frame-parameter f 'left) 0)
-            (or (frame-parameter f 'top) 0)))))
+    (if (assq 'frame-position (bound-and-true-p emacs-frame-backend-alist))
+        (emacs-frame-backend-call 'frame-position frame)
+      (let ((f (emacs-cc-frame-1--require-live
+                (or frame (emacs-cc-frame-1--selected)))))
+        (cons (or (frame-parameter f 'left) 0)
+              (or (frame-parameter f 'top) 0))))))
 
 (provide 'emacs-cc-frame-1)

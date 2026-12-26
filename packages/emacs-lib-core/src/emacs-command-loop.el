@@ -1583,6 +1583,9 @@ events."
          (kind (cdr inline)))
     (cond
      ((and (eq kind 'self-insert)
+           ;; The inline insertion ignores a prefix argument.
+           (not (bound-and-true-p prefix-arg))
+           (not (bound-and-true-p emacs-command-loop--prefix-arg))
            (integerp event)
            (>= event 32)
            (< event #x110000))
@@ -2214,9 +2217,13 @@ The result plist contains `:undo-boundary-p', `:cycle-reset-p', and
 (defun emacs-command-loop-printable-self-insert-p
     (binding key &optional sequence prefix-empty-p)
   "Return non-nil when BINDING/KEY is a printable self-insert dispatch.
-SEQUENCE and PREFIX-EMPTY-P are accepted for custom predicate parity."
+SEQUENCE and PREFIX-EMPTY-P are accepted for custom predicate parity.
+A pending prefix argument needs the command itself: the inline insertion
+inserts one character."
   (ignore sequence prefix-empty-p)
   (and (eq binding 'self-insert-command)
+       (not (bound-and-true-p emacs-command-loop--prefix-arg))
+       (not (bound-and-true-p prefix-arg))
        (integerp key)
        (>= key 32)
        (or (< key #x7f) (> key #x9f))

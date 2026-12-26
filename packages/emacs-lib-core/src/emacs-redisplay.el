@@ -1890,6 +1890,42 @@ the same face resolver as ordinary text faces."
           (setq best ov value invisible))))
     (emacs-redisplay--invisibility-value value spec)))
 
+(defun emacs-redisplay--ellipsis-hidden-p (pos buffer)
+  "Whether the character at POS of BUFFER is hidden behind an ellipsis."
+  (eq (emacs-redisplay--invisible-at-p
+       pos buffer (emacs-redisplay--overlays-in pos (1+ pos) buffer))
+      2))
+
+(defun emacs-redisplay--ellipsis-end (row col point buffer)
+  "Column after the ellipsis of ROW left of COL, or nil.
+That ellipsis is one for text of BUFFER hidden from before POINT."
+  (let ((glyphs (emacs-redisplay-glyph-row-glyphs row))
+        (start nil))
+    (while (and (> col 0) (not start))
+      (let ((bp (and (aref glyphs (1- col))
+                     (emacs-redisplay-glyph-buf-pos (aref glyphs (1- col))))))
+        (if (and (integerp bp) (< bp point))
+            (setq start bp)
+          (setq col (1- col)))))
+    (and start (emacs-redisplay--ellipsis-hidden-p start buffer) col)))
+
+(defun emacs-redisplay--before-ellipsis (row col point window)
+  "Column of the cursor for POINT when COL follows its ellipsis in ROW.
+As in GNU Emacs, point inside hidden text is shown on the first dot."
+  (let* ((buffer (and window (emacs-window-window-buffer window)))
+         (end (and buffer
+                   (emacs-redisplay--ellipsis-hidden-p point buffer)
+                   (emacs-redisplay--ellipsis-end row col point buffer))))
+    (if (not end)
+        col
+      (let* ((glyphs (emacs-redisplay-glyph-row-glyphs row))
+             (start (emacs-redisplay-glyph-buf-pos (aref glyphs (1- end)))))
+        (while (and (> end 0) (aref glyphs (1- end))
+                    (eql (emacs-redisplay-glyph-buf-pos (aref glyphs (1- end)))
+                         start))
+          (setq end (1- end)))
+        end))))
+
 (defvar emacs-redisplay--building-fingerprint nil
   "The fingerprint of the matrix being built, or nil.
 Fontification during layout runs before the text is read, so the ticks it
@@ -12359,6 +12395,15 @@ this also answers at the end of a line."
                           (not (and before (> (or (emacs-redisplay-glyph-width
                                                    before) 1) 1))))))
             (setq column (1- column))))
+        ;; GNU's position after hidden text is the last dot of its ellipsis,
+        ;; up to and including the first position shown again.
+        (let* ((buffer (emacs-window-window-buffer window))
+               (end (and (> position 1)
+                         (emacs-redisplay--ellipsis-hidden-p (1- position)
+                                                             buffer)
+                         (emacs-redisplay--ellipsis-end row used position
+                                                        buffer))))
+          (when end (setq column (1- end))))
         (list (aref (emacs-redisplay--row-cells row) column) (car cursor)
               (emacs-redisplay-glyph-row-pixel-offset
                row column (or emacs-redisplay--pixel-cell-width
@@ -16450,7 +16495,11 @@ decrease, so rows above one that starts before POINT cannot contain it."
                   (setq found
                         (cons r (emacs-redisplay--display-string-cursor
                                  row (emacs-redisplay--skip-overlay-strings
-                                      row col point)
+                                      row (emacs-redisplay--before-ellipsis
+                                           row col point
+                                           (emacs-redisplay-glyph-matrix-window
+                                            matrix))
+                                      point)
                                  point
                                  (emacs-redisplay-glyph-matrix-window matrix))))))))
             (throw 'done nil)))))
