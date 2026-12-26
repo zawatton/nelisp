@@ -101,3 +101,6 @@
 
 
 - Added `par-cxpkg2-executable-find-remote.el/.gnu` for the mocked Tramp executable lookup. GNU prints t; the current runtime prints nil. This row reproduces `compat-executable-find`'s failing mocked-remote case without relying on the Compat test file. It remains an open runtime difference.
+
+
+- Fixed the mocked remote executable lookup. GNU `lisp/files.el:executable-find` uses `locate-file` with `file-executable-p` after translating `exec-path`; GNU `tramp-sh.el:tramp-sh-handle-file-executable-p` performs the remote check. In the standalone runtime, `tramp` left `tramp-sh` unloaded and the native `file-executable-p` path did not dispatch the handler. The runtime provider now loads `tramp-sh` on remote lookup and passes its handler predicate directly to `locate-file`, preserving the native local path. `par-cxpkg2-executable-find-remote` is now t in the source-loaded runtime and GNU; focused `compat-executable-find` ERT passes 1/1 in each. Fixed-cause count is now 27. Next open groups: float `eq` identity (native owner prohibited by the no-Rust constraint), Markdown regexp caret semantics, then rerun Compat and Markdown suites after source overlays.

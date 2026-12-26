@@ -1146,6 +1146,34 @@ the variable `temporary-file-directory` is returned."
             default-directory
           temporary-file-directory)))))
 
+(when (emacs-files-gnu--install-provider-p 'executable-find)
+  (defvar emacs-files-gnu--native-executable-find
+    (and (fboundp 'executable-find) (symbol-function 'executable-find)))
+  (defun executable-find (command &optional remote)
+    "Search `exec-path' for COMMAND, including remote paths when REMOTE."
+    (if (and remote (file-remote-p default-directory))
+        (progn
+          ;; Loading `tramp' does not always load its shell handler in the
+          ;; standalone runtime.  Remote lookup needs that handler.
+          (unless (featurep 'tramp-sh)
+            (require 'tramp-sh nil t))
+          (let ((prefix (file-remote-p default-directory)))
+            (let ((res
+                   (locate-file command
+                                (mapcar (lambda (dir) (concat prefix dir))
+                                        (exec-path))
+                                (if (fboundp 'exec-suffixes)
+                                    (exec-suffixes)
+                                  (default-value 'exec-suffixes))
+                                (if (fboundp 'tramp-sh-handle-file-executable-p)
+                                    'tramp-sh-handle-file-executable-p
+                                  'file-executable-p))))
+              (when (stringp res) (file-local-name res)))))
+      (if emacs-files-gnu--native-executable-find
+          (funcall emacs-files-gnu--native-executable-find command remote)
+        (let ((default-directory (file-name-quote default-directory 'top)))
+          (locate-file command exec-path (default-value 'exec-suffixes) 1))))))
+
 (defun make-nearby-temp-file (prefix &optional dir-flag suffix)
   "Create a temporary file as close as possible to `default-directory'.
 Return the absolute file name of the created file.
