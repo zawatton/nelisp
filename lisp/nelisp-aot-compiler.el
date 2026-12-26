@@ -31210,7 +31210,9 @@ Doc 101 §101.B Wave 5: buffer is created with the current
         (nelisp-aot-compiler--x86-trivial-call-facts
          (nelisp-aot-compiler--x86-trivial-call-facts defuns))
         (nelisp-aot-compiler--rsp-temp-depth 0)
-        (buf (nelisp-asm-x86_64-make-buffer nelisp-aot-compiler--abi)))
+        (buf (if (eq nelisp-aot-compiler--arch 'aarch64)
+                 (nelisp-asm-arm64-make-buffer)
+               (nelisp-asm-x86_64-make-buffer nelisp-aot-compiler--abi))))
     ;; Main `_start' body first (= the program's entry point).
     (nelisp-aot-compiler--emit-stmt
      ir buf str-offsets rodata-vaddr)
@@ -31249,19 +31251,19 @@ top-level form).  The accepted grammar is documented in Doc 97
 FILE-PATH is the output binary path.  The file is written with mode
 #o755 (= +x bit set) by `nelisp-elf-write-binary'.
 
-ARCH defaults to `x86_64'.  v1 signals
-`nelisp-aot-compiler-error' for any other ARCH (= aarch64
-deferred to Doc 97.b).
+ARCH is `x86_64', the default, or `aarch64'; any other one signals
+`nelisp-aot-compiler-error'.
 
 ENTRY-SYM defaults to `_start' (= the kernel-recognised entry name).
 
 Returns FILE-PATH on success.  Signals on parse error, free symbol
 reference, out-of-range integer, or any pass-1/pass-2 byte-length
 drift (= a Doc 92 emitter invariant violation)."
-  (unless (eq arch 'x86_64)
+  (unless (memq arch '(x86_64 aarch64))
     (signal 'nelisp-aot-compiler-error
             (list :unsupported-arch arch)))
   (let* ((nelisp-aot-compiler--label-counter 0)
+         (arm64 (eq arch 'aarch64))
          (nelisp-aot-compiler--executable-local-externs t)
          (nelisp-aot-compiler--arch arch)
          (ir (nelisp-aot-compiler--parse sexp nil))
@@ -31288,7 +31290,8 @@ drift (= a Doc 92 emitter invariant violation)."
          ;; Pass 1: dry size measurement.
          (pass1 (nelisp-aot-compiler--pass
                  ir defuns str-offsets 0 pass1-table-vaddrs))
-         (text-size (nelisp-asm-x86_64-buffer-pos pass1))
+         (text-size (if arm64 (nelisp-asm-arm64-buffer-pos pass1)
+                      (nelisp-asm-x86_64-buffer-pos pass1)))
          (rodata-vaddr (+ nelisp-aot-compiler--text-vaddr text-size))
          ;; Resolve each table's absolute vaddr.  Tables live in
          ;; .rodata after the string sub-section, so each table's
@@ -31303,11 +31306,13 @@ drift (= a Doc 92 emitter invariant violation)."
          ;; Pass 2: real emit with the resolved address.
          (pass2 (nelisp-aot-compiler--pass
                  ir defuns str-offsets rodata-vaddr table-vaddrs))
-         (text-bytes (nelisp-asm-x86_64-resolve-fixups pass2)))
+         (text-bytes (if arm64 (nelisp-asm-arm64-resolve-fixups pass2)
+                       (nelisp-asm-x86_64-resolve-fixups pass2))))
     ;; Unlike relocatable objects/units, this frontend has no later linker.
     ;; Eligible local externs already became label fixups during emission.
     ;; Every remaining call or data relocation would otherwise ship as zero.
-    (when-let* ((unresolved (nelisp-asm-x86_64-extract-relocs pass2)))
+    (when-let* ((unresolved (if arm64 (nelisp-asm-arm64-buffer-relocs pass2)
+                              (nelisp-asm-x86_64-extract-relocs pass2))))
       (signal 'nelisp-aot-compiler-error
               (list :unresolved-executable-relocations unresolved)))
     ;; Pass-1's fixups remain unresolved (= we never inspect them);

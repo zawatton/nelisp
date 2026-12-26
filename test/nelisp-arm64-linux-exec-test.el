@@ -389,6 +389,43 @@ Arguments nine and later are on the stack."
         "return 0;}\n"))
       '(0 . "kept\n")))))
 
+;;;; Whole programs without a linker
+
+(ert-deftest nelisp-arm64-linux-static-programs-match-x86-64 ()
+  "`nelisp-aot-compile-sexp' writes AArch64 programs that act as the x86-64 ones.
+The x86-64 output is compared where it can run."
+  (nelisp-arm64-exec-test--with-dir dir
+    (cl-loop
+     for (source . expected) in
+     '(((seq (write "Hello from AArch64\n") (exit 0))
+        . (0 . "Hello from AArch64\n"))
+       ((seq (defun fact (n) (if (< n 2) 1 (* n (fact (- n 1)))))
+             (write "a") (write "") (write "b\n") (exit (- (fact 5) 20)))
+        . (100 . "ab\n"))
+       ((seq (defun count (n) (let ((i 0) (s 0))
+                                (seq (while (< i n)
+                                       (seq (setq i (+ i 1))
+                                            (setq s (+ s i))))
+                                     s)))
+             (exit (cond ((= (count 100) 5050) 7) (t 1))))
+        . (7 . ""))
+       ((seq (static-imm32-table-define "t" (5 77 9)) (write "table\n")
+             (exit (static-imm32-table-lookup "t" (+ 0 1))))
+        . (77 . "table\n")))
+     do (dolist (arch '(aarch64 x86_64))
+          (when (or (eq arch 'aarch64)
+                    (and (eq system-type 'gnu/linux)
+                         (string-prefix-p "x86_64" system-configuration)))
+            (let ((file (expand-file-name (symbol-name arch) dir)))
+              (nelisp-aot-compile-sexp source file :arch arch)
+              (ert-info ((format "%s: %S" arch source))
+                (should
+                 (equal expected
+                        (if (eq arch 'aarch64) (nelisp-arm64-test-run file)
+                          (with-temp-buffer
+                            (let ((status (call-process file nil t)))
+                              (cons status (buffer-string))))))))))))))
+
 ;;;; Frames
 
 (ert-deftest nelisp-arm64-linux-frame-alloc ()
