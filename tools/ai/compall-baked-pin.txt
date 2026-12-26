@@ -660,3 +660,11 @@ nelisp-module--with-cstring
 nelisp-module--word-bytes
 nelisp-module--write-bytes
 nelisp-module--write-word
+emacs-buffer-builtins--case-after-change
+emacs-buffer-builtins--casify-word
+emacs-buffer-builtins-run-first-change
+emacs-cc-fns-1--replace-region
+emacs-process--result-value
+files--lock-for-modified
+files--splice-at-offset
+emacs-edit--forward-word-perbuf

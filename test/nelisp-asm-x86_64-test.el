@@ -964,3 +964,37 @@
 (provide 'nelisp-asm-x86_64-test)
 
 ;;; nelisp-asm-x86_64-test.el ends here
+
+(ert-deftest nelisp-asm-x86_64-relax-test ()
+  "Near jumps inside one function shrink; redundant ones go; others stay."
+  (let* ((buf (nelisp-asm-x86_64-make-buffer))
+         (nelisp-asm-x86_64-align-log (list buf)))
+    (nelisp-asm-x86_64-define-label buf 'f)
+    (nelisp-asm-x86_64-jz-rel32 buf 'a)     ; to the next live instruction
+    (nelisp-asm-x86_64-jmp-rel32 buf 'b)
+    (nelisp-asm-x86_64-jmp-rel32 buf 'a)    ; unreachable
+    (nelisp-asm-x86_64-define-label buf 'a)
+    (nelisp-asm-x86_64-jmp-rel32 buf 'b)    ; to the next instruction
+    (nelisp-asm-x86_64-define-label buf 'b)
+    (nelisp-asm-x86_64-jz-rel32 buf 'far)
+    (nelisp-asm-x86_64-emit-bytes buf (apply #'unibyte-string (make-list 200 #xcc)))
+    (nelisp-asm-x86_64-define-label buf 'far)
+    (nelisp-asm-x86_64-jz-rel32 buf 'b2)
+    (nelisp-asm-x86_64-ret buf)
+    (nelisp-asm-x86_64-define-label buf 'b2)
+    (nelisp-asm-x86_64-align buf 16)
+    (nelisp-asm-x86_64-define-label buf 'g)
+    (nelisp-asm-x86_64-jmp-rel32 buf 'f)    ; into another function: stays long
+    (let* ((map (nelisp-asm-x86_64-relax buf '(f g)))
+           (bytes (nelisp-asm-x86_64-resolve-fixups buf))
+           (at (lambda (l) (cdr (assq l (nelisp-asm-x86_64-buffer-labels buf))))))
+      (should (= (funcall at 'a) 0))
+      (should (= (funcall at 'b) 0))
+      ;; jz far stays rel32 (200 bytes away), jz b2 is rel8 over the ret.
+      (should (equal (substring bytes 0 2) (unibyte-string #x0f #x84)))
+      (should (= (funcall at 'far) 206))
+      (should (equal (substring bytes 206 209) (unibyte-string #x74 1 #xc3)))
+      (should (= (funcall at 'g) 224))
+      (should (= (aref bytes 224) #xe9))
+      (should (= (length bytes) 229))
+      (should (= (funcall map 0) 0)))))

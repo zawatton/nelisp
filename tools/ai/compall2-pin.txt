@@ -486,3 +486,6 @@ nelisp--syntax-class-to-char-reference
 nelisp--syntax-after-reference
 nelisp-backtrace--note-signal
 nelisp-backtrace--records
+nelisp--cc03-word-syntax-p
+nelisp--float-mod
+nelisp--lock-user
