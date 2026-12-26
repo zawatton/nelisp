@@ -446,6 +446,17 @@ See `decode-coding-string'; NOCOPY and BUFFER are its optional arguments."
     (setq buffer (emacs-cc-coding-4--destination string coding-system buffer))
     (let ((text
            (cond ((not (stringp string)) nil)
+                 ;; The common case: no line end to detect or to convert.
+                 ((and (not nocopy) (not buffer)
+                       (or (eq coding-system 'utf-8-unix)
+                           (and (eq coding-system 'utf-8)
+                                (not (string-search "\n" string))
+                                (not (string-search "\r" string)))))
+                  (let ((text (emacs-cc-coding-4--decode-next string 'utf-8-unix)))
+                    (setq last-coding-system-used coding-system)
+                    (if (eq text string)
+                        (string-to-multibyte (copy-sequence text))
+                      text)))
                  (coding-system
                   (emacs-cc-coding-4--decode-text
                    string coding-system nocopy buffer))

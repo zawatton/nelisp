@@ -197,7 +197,6 @@ emacs-cc-z-textentry-1--install	runs once, when emacs-cc-z-textentry-1.el loads 
 emacs-cc-z-textentry-1--make-state	runs once, inside emacs-cc-z-textentry-1--install
 emacs-edit--forward-word-perbuf	one call of the native scan for the cases the native forward-word declines
 eshell-user-name	alias of user-login-name
-forward-word	now a wrapper that runs the native scan first; row fw measures it
 user-login-name	answers once per call from the environment or the user table; no loop
 user-original-login-name	alias of user-login-name
 emacs-cc-coding-4--decode-detected	new; runs once per conversion of a text, not per character; the converting loop has its own native code
