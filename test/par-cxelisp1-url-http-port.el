@@ -1,0 +1,6 @@
+(require (quote url-parse))
+(require (quote url-http))
+(let ((u (url-generic-parse-url "http://example.com:80/path")))
+  (prin1 (list (url-scheme-get-property "http" (quote default-port))
+               (url-port-if-non-default u)))
+  (terpri))

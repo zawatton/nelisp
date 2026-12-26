@@ -8,6 +8,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 |---|---:|---:|---:|---:|---|
 | json (`json.el`, native) | `json-parse-string` and row-covered parser surface | 19 | 19 | 0 | No differences in `par-json-parse`; this row does not cover every public function or native entry. |
 | subr-x / compiler bridge | `comp-subr-arities-h` initialization via `nelisp-comp` | 1 | 1 | 1 | Fixed: initialize the C-declared unbound variable when its `defvar` initializer was skipped. `par-comp-subr-x-census` passes with the changed owner loaded. |
+| files / subr helper | `file-name-base` loaded into standalone bootstrap | 6 | 6 | 1 | Fixed: the standalone omitted the existing pinned GNU `files.el` definition. `par-time-date` and `par-url-expand-owners` now pass 3/3 each. |
 | generator / condition-case | Uninterned error-variable binding used by `iter-do` | 3 | 3 | 1 | Fixed: native condition matching now binds uninterned symbols. `par-cxelisp1-uninterned-condition` passes on the rebuilt dynamic runtime. |
 | generator macros | Normalized `iter-yield-from` and `iter-do` macroexpansions plus compiled/interpreted execution | 5 | 3 | 0 | Both macroexpansions and compiled `iter-do` match. Interpreted and byte-compiled `iter-yield-from` still signal `void-function make-finalizer` in the default standalone runtime. Both pass when the Lisp fallback is explicitly loaded. |
 | cl-lib and seq | Selected sequence, mutation, and keyword-argument probes | 80 | 80 | 0 | These are direct edge probes, not a census of each public function. |
@@ -31,7 +32,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | nadvice | Around, before, filter-args, member, remove | 10 | 10 | 0 | `par-cxelisp1-nadvice` matched. |
 | lexical closures | Capture, mutation, nested closure, multiple bindings | 6 | 6 | 0 | `par-cxelisp1-closure-capture` matched; ordinary closure capture passes outside generator CPS expansion. |
 | text-property-search | Forward/backward, equality, nil, predicate, not-current | 7 | 7 | 0 | `par-cxelisp1-text-property-search` matched GNU test patterns. |
-| URL parse | Authority, path/query, port, relative, IPv6, file, data | 11 | 11 | 0 | `par-cxelisp1-url-parse` matched. |
+| URL parse | Authority, path/query, port, relative, IPv6, file, data; explicit HTTP backend load | 13 | 10 | 0 | `par-cxelisp1-url-parse` and `par-cxelisp1-url-port` differ on `http:80`: runtime returns `80` instead of nil because `url-http` registration falls back to port `0`. `par-cxelisp1-url-http-port` aborts because loading `url-http` reaches missing `coding-system-p`. `file-name-base` is now loaded from pinned GNU `files.el`; time/date and URL owner rows pass. |
 | text buttons | Text-button label, bounds, type, property, category | 8 | 8 | 0 | `par-cxelisp1-text-button` matched. |
 | EIEIO | Classes, slots, generic dispatch, subclass, clone | 10 | 10 | 0 | `par-cxelisp1-eieio` matched. |
 | cl-print | String/list/vector, limits, print-length and print-level | 9 | 9 | 0 | `par-cxelisp1-cl-print` matches; the row compares the propertized ellipsis value without outer-printer depth effects. |

@@ -59912,7 +59912,11 @@ listing it would make the load-path lie about what is reachable."
                ;; url/ (S1.1 autoload targets) and the GNU test library dir.
                ;; Last, so a NeLisp copy of the same name still wins until it
                ;; is deleted in favour of the vendored file.
-               (list (expand-file-name "vendor/emacs-lisp/url"
+               (list (expand-file-name "vendor/emacs-lisp/net"
+                                       nelisp-standalone--repo-root)
+                     (expand-file-name "vendor/emacs-lisp/gnus"
+                                       nelisp-standalone--repo-root)
+                     (expand-file-name "vendor/emacs-lisp/url"
                                        nelisp-standalone--repo-root)
                      (expand-file-name "vendor/emacs-test/lisp/emacs-lisp"
                                        nelisp-standalone--repo-root)
@@ -61868,6 +61872,8 @@ resolved fine.  Same feature, different answer per entry point."
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" 'string-pad)
    (nelisp-standalone--vendor-function-source
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" 'string-chop-newline)
+   (nelisp-standalone--vendor-function-source
+    "vendor/staged-emacs-lisp/files.el" 'file-name-base)
    (nelisp-standalone--vendor-mode-hook-section)
    "\n;; --- GNU Emacs 31.1 subr.el: remaining definitions ---\n"
    (nelisp-vendor-source-forms
