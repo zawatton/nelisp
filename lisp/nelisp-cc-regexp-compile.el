@@ -169,8 +169,11 @@
     (defun nl_rxc_piece (x seqn tail)
       (let* ((atom (nl_rxc_atom x)) (j (nl_rxc_g x 16)) (q (nl_rxc_b x j)) (more 1))
         (if (/= (nl_rxc_g x 40) 0) tail
-          (if (if (if (= atom 0) 0 (= (nl_rxc_f x atom 0) 3))
-                  (if (if (= q 42) 1 (if (= q 43) 1 (= q 63))) (= (nl_rxc_b x (- j 1)) 94) 0)
+          ;; Nothing to repeat after `^' (tag 3) or \\=` (tag 13).
+          (if (if (if (= atom 0) 0
+                    (if (= (nl_rxc_f x atom 0) 3) (= (nl_rxc_b x (- j 1)) 94)
+                      (= (nl_rxc_f x atom 0) 13)))
+                  (if (= q 42) 1 (if (= q 43) 1 (= q 63)))
                 0)
               (nl_rxc_append x seqn tail atom)
             (seq

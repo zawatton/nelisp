@@ -44,8 +44,6 @@ beginning-of-line
 end-of-line
 forward-char
 backward-char
-skip-chars-forward
-skip-chars-backward
 split-string
 mapconcat
 string-trim
@@ -474,3 +472,18 @@ nlre--nat-canon-ast
 nlre--nat-canon-others
 nlre--nat-case-owner-ensure
 nlre--nat-unspill
+nelisp--gb-move-column-reference
+nelisp--run-hooks-lisp
+nelisp--run-hook-with-args-lisp
+nelisp--run-hook-until-success-lisp
+nelisp--run-hook-until-failure-lisp
+nelisp--skip-syntax-forward
+nelisp--skip-syntax-backward
+nelisp--skip-syntaxes
+nelisp--char-syntax-reference
+nelisp--syntax-table-reference
+nelisp--syntax-class-to-char-reference
+nelisp--syntax-after-reference
+nelisp--cc03-word-syntax-p
+nelisp--float-mod
+nelisp--lock-user

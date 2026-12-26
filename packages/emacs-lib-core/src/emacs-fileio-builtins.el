@@ -378,14 +378,17 @@ standalone reader; handler dispatch remains in `emacs-fnh-wrap'."
         (and (eq first ?~)
              (or (= (1+ start) length)
                  (eq (aref name (1+ start)) ?/)
-                 (and windows-p
-                      (let ((end (1+ start)))
-                        (while (and (< end length)
-                                    (not (eq (aref name end) ?/)))
-                          (setq end (1+ end)))
-                        (and (> end (1+ start))
-                             (emacs-fileio--windows-known-home-user-p
-                             name start end)))))))))
+                 (let ((end (1+ start)))
+                   (while (and (< end length)
+                               (not (eq (aref name end) ?/)))
+                     (setq end (1+ end)))
+                   (and (> end (1+ start))
+                        (if windows-p
+                            (emacs-fileio--windows-known-home-user-p
+                             name start end)
+                          (and (member (substring name (1+ start) end)
+                                       (system-users))
+                               t)))))))))
 
 (defun emacs-fileio--first-embedded-absolute (name windows-p)
   "Return the index of the first embedded absolute path in NAME."
@@ -429,8 +432,12 @@ Unknown variables remain unchanged.  A pair of dollar signs becomes one
 literal dollar sign; substituted values are never expanded recursively."
   (unless (stringp filename)
     (signal 'wrong-type-argument (list 'stringp filename)))
+  ;; A "/:" quoted name is protected only by its handler
+  ;; (`file-name-non-special'), never unconditionally (GNU fileio.c).
   (if (and (>= (length filename) 2)
-           (eq (aref filename 0) ?/) (eq (aref filename 1) ?:))
+           (eq (aref filename 0) ?/) (eq (aref filename 1) ?:)
+           (fboundp 'find-file-name-handler)
+           (find-file-name-handler filename 'substitute-in-file-name))
       filename
     (let* ((windows-p (eq system-type 'windows-nt))
            (name (if windows-p (subst-char-in-string ?\\ ?/ filename)

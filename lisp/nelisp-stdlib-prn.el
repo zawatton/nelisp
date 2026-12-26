@@ -306,6 +306,10 @@ This affects only `prin1'.")
      (t
       ;; Would the reader take this whole name for a number?
       (let ((i 0) (seen-digit nil) (ok t))
+        ;; `1.0e+INF' and `0.0e+NaN' are floats: check only the mantissa.
+        (when (and (> n 5) (memq (aref s (1- n)) '(?F ?N))
+                   (member (substring s -5) '("e+INF" "E+INF" "e+NaN" "E+NaN")))
+          (setq n (- n 5)))
         (while (and ok (< i n))
           (let ((c (aref s i)))
             (cond

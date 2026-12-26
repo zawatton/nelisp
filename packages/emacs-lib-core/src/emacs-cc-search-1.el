@@ -199,11 +199,15 @@ identity or introducing a call wrapper."
   (defun emacs-cc-search-1--beginning-of-line (&optional n)
     "Move to the beginning of the Nth line, counting from the current one."
     (emacs-cc-search-1--with-line-cache
-     (emacs-cc-search-1--beginning-of-line-scan n)))
+     (if (nelisp--gb-motion nelisp--current-buffer 3 n nil)
+      nil
+    (emacs-cc-search-1--beginning-of-line-scan n))))
   (defun emacs-cc-search-1--end-of-line (&optional n)
     "Move to the end of the Nth line, counting from the current one."
     (emacs-cc-search-1--with-line-cache
-     (emacs-cc-search-1--end-of-line-scan n)))
+     (if (nelisp--gb-motion nelisp--current-buffer 4 n nil)
+      nil
+    (emacs-cc-search-1--end-of-line-scan n))))
   (dolist (entry '((forward-line . emacs-cc-search-1--forward-line)
                    (line-beginning-position . emacs-cc-search-1--line-beginning-position)
                    (line-end-position . emacs-cc-search-1--line-end-position)

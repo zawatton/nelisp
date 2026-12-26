@@ -96,14 +96,21 @@ Resolving searches the library directories, about 120 us a call."
     "Copy sign of X2 to value of X1, and return the result.\nCause an error if X1 or X2 is not a float.\n\n(fn X1 X2)"
     (unless (floatp x1) (signal 'wrong-type-argument (list 'floatp x1)))
     (unless (floatp x2) (signal 'wrong-type-argument (list 'floatp x2)))
-    (if (< x2 0.0) (- (abs x1)) (abs x1))))
+    ;; The sign bit decides, so -0.0 and a negative NaN count as negative.
+    (if (cond ((< x2 0.0) t)
+              ((= x2 0.0) (< (/ 1.0 x2) 0))
+              ((/= x2 x2) (eq (aref (number-to-string x2) 0) ?-))
+              (t nil))
+        (* -1.0 (abs x1))
+      (abs x1))))
 
 (unless (fboundp 'frexp)
   (defun frexp (x)
     "Get significand and exponent of a floating point number.\n\n(fn X)"
     (unless (numberp x) (signal 'wrong-type-argument (list 'numberp x)))
-    ;; Zero, the infinities and NaN are their own significand.
-    (if (or (= x 0) (/= x x) (= (abs x) 1.0e+INF)) (cons (float x) 0)
+    ;; Zero, infinity and NaN are their own significand.
+    (if (or (= x 0) (and (floatp x) (/= (- x x) 0.0)))
+        (cons (float x) 0)
       (let ((m (float x)) (e 0))
         (while (>= (abs m) 1.0) (setq m (/ m 2.0) e (1+ e)))
         (while (< (abs m) 0.5) (setq m (* m 2.0) e (1- e)))

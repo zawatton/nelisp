@@ -765,9 +765,10 @@ Stops at \\| , \\) , or end."
             (let ((q (and (< j n) (aref pat j))) (more t) zero many lazy)
               (while more
                 (cond
-                 ;; GNU regex-emacs.c: `*', `+' and `?' right after `^' are
-                 ;; ordinary characters (nothing to repeat).
+                 ;; GNU regex-emacs.c: `*', `+' and `?' right after `^' or
+                 ;; \\=` are ordinary characters (nothing to repeat).
                  ((and (memq q '(?* ?+ ??))
+                       (not (eq (car atom) :bos))
                        (not (and (eq (car atom) :bol) (eq (aref pat (1- j)) ?^))))
                   ;; It collapses a run of them into one operator: any `*' or
                   ;; `?' allows zero, any `*' or `+' many, and a `?' after
@@ -8973,7 +8974,104 @@ The former occupant of ROW moves to the second way."
   (fset 'set-match-data (symbol-function 'nlre--set-match-data-entry)))
 
 (when (fboundp 'nelisp--search-forward-literal)
-  (fset 'search-forward (symbol-function 'nlre--search-forward-entry)))
+  (fset 'search-forward
+        (symbol-function (if (fboundp 'nelisp--search-forward-words)
+                             'nelisp--search-forward-words
+                           'nlre--search-forward-entry))))
+(when (fboundp 'nelisp--search-backward-words)
+  (fset 'search-backward (symbol-function 'nelisp--search-backward-words)))
+
+;; What the native `search-forward' and `-backward' entries decline.
+(defun nelisp--search-forward-reference (string &optional bound noerror count)
+  (nlre--search-literal string bound noerror count nil))
+(defun nelisp--search-backward-reference (string &optional bound noerror count)
+  (nlre--search-literal string bound noerror count t))
+
+(defun nlre--search-boyer-moore-p (pattern)
+  "Non-nil when GNU search.c searches PATTERN with `boyer_moore' here.
+PATTERN is in the representation of the current buffer.  `boyer_moore'
+sets the match data at every occurrence it passes; `simple_search', the
+other choice, only once all COUNT of them were found."
+  (let ((eqv (and case-fold-search
+                  (char-table-extra-slot (current-case-table) 2)))
+        (multibyte enable-multibyte-characters)
+        (base nil) (ok t) (i 0) (n (length pattern)))
+    (while (and ok (< i n))
+      (let* ((c (aref pattern i))
+             (other (or (and eqv (or (< c 128) (not multibyte)
+                                     (multibyte-string-p pattern))
+                             (aref eqv c))
+                        c))
+             (group nil) (more t))
+        (cond
+         ((not multibyte)
+          ;; Every case equivalent has to be ASCII.
+          (while (and ok more)
+            (cond ((>= other 128) (setq ok nil))
+                  ((= other c) (setq more nil))
+                  (t (setq other (or (and eqv (aref eqv other)) c))))))
+         ((/= other c)
+          ;; All equivalents differ in their last byte alone.
+          (while (and ok more)
+            (cond
+             ((< other 128)
+              (if (and group (> group 0)) (setq ok nil) (setq group 0)))
+             ((>= other #x3fff80) (setq ok nil))
+             ((not group)
+              (setq group (logand other -64))
+              (if (not base) (setq base group)
+                (unless (= base group) (setq ok nil))))
+             ((/= (logand other -64) group) (setq ok nil)))
+            (if (= other c) (setq more nil)
+              (setq other (or (aref eqv other) c)))))))
+      (setq i (1+ i)))
+    ok))
+
+(defun nlre--search-literal (string bound noerror count backward)
+  "GNU `search_command' for the literal STRING, BACKWARD non-nil for that way.
+A literal search ignores `search-spaces-regexp', takes a multibyte STRING
+to a unibyte buffer by the low byte of each character, and leaves the match
+data of a failed repetition as the algorithm GNU picks does."
+  (let* ((search-spaces-regexp nil)
+         (checked (and (stringp string) (or (null count) (fixnump count))))
+         (pattern (if (and checked (not enable-multibyte-characters)
+                           (multibyte-string-p string)
+                           (/= (length string) (string-bytes string)))
+                      (apply #'unibyte-string
+                             (mapcar (lambda (c) (logand c 255)) string))
+                    string))
+         (times (if (and checked count) (abs count) 1)))
+    (cond
+     ((and (eq pattern string) (< times 2))
+      (if backward
+          (re-search-backward (if (stringp string) (regexp-quote string) string)
+                              bound noerror count)
+        (nlre--search-forward-entry string bound noerror count)))
+     ((= times 0) (search-forward pattern bound noerror 0))
+     (t
+      (when (and count (< count 0)) (setq backward (not backward)))
+      (let ((search (if backward #'search-backward #'search-forward))
+            (origin (point))
+            (data (match-data t))
+            (found t))
+        (while (and found (> times 0))
+          (setq found (funcall search pattern bound t)
+                times (1- times)))
+        (if found
+            found
+          (goto-char origin)
+          (unless (nlre--search-boyer-moore-p pattern)
+            (set-match-data data))
+          (cond
+           ((not noerror) (signal 'search-failed (list string)))
+           ((eq noerror t) nil)
+           (t (goto-char
+               (cond ((null bound) (if backward (point-min) (point-max)))
+                     (t (max (point-min)
+                             (min (point-max)
+                                  (if (markerp bound) (marker-position bound)
+                                    bound))))))
+              nil))))))))
 
 ;; ---- regexp-dependent string helpers (built on nlre-string-match) ----
 
