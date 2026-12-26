@@ -377,10 +377,9 @@ DOS enables the decoder's lookahead after a source CR byte."
              (cond ((not (eq base 'utf-8-auto)) coding)
                    ;; detect_coding keeps `utf-8-auto' for bytes that
                    ;; are not UTF-8.
-                   ((let ((i (length text)))
-                      (while (and (> i 0) (< (aref text (1- i)) #x3FFF80))
-                        (setq i (1- i)))
-                      (> i 0))
+                   ((not (car (emacs-cc-coding-2--utf-8
+                               (string-to-list (string-as-unibyte string)) 0
+                               (length (string-as-unibyte string)))))
                     coding)
                    ((not (eq bytes string)) 'utf-8-with-signature)
                    (t 'utf-8))
@@ -394,6 +393,11 @@ DOS enables the decoder's lookahead after a source CR byte."
                     (and (vectorp (coding-system-eol-type coding))
                          (emacs-cc-coding-4--detected-eol string)))))
       (if (or (memq base '(undecided prefer-utf-8))
+              ;; Seven-bit text in which ISO-2022 sees nothing stays
+              ;; `undecided', though `detect-coding-string' names one.
+              (and (not (string-match-p "[^[:ascii:]]\\|\0" string))
+                   (= 0 (car (cdr (emacs-cc-coding-2--iso-2022
+                                   (string-to-list string) 0)))))
               ;; NUL in ASCII text: coding.c reports `undecided' here.
               (and (eq base 'no-conversion)
                    (not (string-match-p "[^[:ascii:]]" string))))
@@ -405,7 +409,8 @@ DOS enables the decoder's lookahead after a source CR byte."
             (setq last-coding-system-used
                   (emacs-cc-coding-4--eol-name coding eol))
             text)
-        (emacs-cc-coding-4--decode-coding-string
+        ;; The detected system may belong to any coding unit.
+        (decode-coding-string
          string (emacs-cc-coding-4--eol-name base eol)))))
   (defun emacs-cc-coding-4--identity (string result nocopy)
     "RESULT of converting STRING, shared with it only as NOCOPY allows."
@@ -422,8 +427,11 @@ DOS enables the decoder's lookahead after a source CR byte."
        ;; code_convert_string: ASCII bytes without CR in an
        ;; ASCII-compatible system are the result, under the name given.
        ((and known (not (nth 1 rest))
-             (memq base '(utf-8 utf-8-emacs raw-text emacs-mule))
-             (not (string-match-p "[^[:ascii:]]\\|\r" string)))
+             (memq base '(utf-8 utf-8-emacs raw-text emacs-mule
+                                undecided))
+             (not (string-match-p "[^[:ascii:]]" string))
+             (or (eq (emacs-cc-coding-4--eol coding-system) 'unix)
+                 (not (string-search "\r" string))))
         (setq last-coding-system-used coding-system)
         (emacs-cc-coding-4--identity string (string-to-multibyte string)
                                      (car rest)))
