@@ -703,3 +703,10 @@ route	external process
 run-octave	external process
 timeclock-change	file mutation outside sandbox
 timeclock-out	file mutation outside sandbox
+lua-ts-inferior-lua	external process
+nslookup	external process
+org-store-agenda-views	file mutation outside sandbox
+run-lisp	external process
+run-php	external process
+run-prolog	external process
+run-scheme	external process
