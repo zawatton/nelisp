@@ -1,0 +1,16 @@
+(defun cxman3-re-search-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "aλa")
+  (goto-char (point-min))
+  (let ((forward (list (re-search-forward "λ") (point) (match-beginning 0))))
+    (goto-char (point-max))
+    (let ((backward (list (re-search-backward "a") (point))))
+      (goto-char (point-min))
+      (let ((missing (list (re-search-forward "z" nil t) (point))))
+        (prin1 (list forward backward missing
+                     (cxman3-re-search-capture (lambda () (re-search-forward 9)))
+                     (cxman3-re-search-capture (lambda () (re-search-forward "a" nil nil "x")))
+                     (cxman3-re-search-capture (lambda () (re-search-forward)))))
+        (terpri)))))
