@@ -173,7 +173,7 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
     (when (eq bake 'final)
       (mapatoms
        (lambda (name)
-         (when (and (boundp name)
+         (when (and (default-boundp name)
                     (not (memq name '(default-directory invocation-directory
                                       load-file-name buffer-file-name
                                       temporary-file-directory user-emacs-directory
@@ -196,7 +196,7 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
             root memo))
          ;; Saved originals, compiler macro environments and callback tables
          ;; can hold bytecode outside a named function cell.
-         (when (boundp name)
+         (when (default-boundp name)
            (nemacs-runtime-dump-reinit--save-nested-doc-paths (default-value name) root memo seen))
          (let ((todo (list (get name 'custom-links))))
            (while todo
