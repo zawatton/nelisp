@@ -1,0 +1,18 @@
+;;; par-cxman4-date-arithmetic.el --- calendar date helpers -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(prin1 (list
+        (date-leap-year-p 2000)
+        (date-leap-year-p 1900)
+        (cxman4-capture-call #'date-leap-year-p "year")
+        (date-days-in-month 2024 2)
+        (date-days-in-month 2023 12)
+        (cxman4-capture-call #'date-days-in-month 2024 13)
+        (date-ordinal-to-time 2024 60)
+        (date-ordinal-to-time 2024 0)
+        (cxman4-capture-call #'date-ordinal-to-time "year" 1)
+        (days-to-time 1)
+        (days-to-time 0)
+        (cxman4-capture-call #'days-to-time "days")))
+(terpri)
