@@ -395,12 +395,24 @@ conservatively reports nil, matching stock Emacs's own tty default."
 ;; while a runtime image is being baked before any frontend attaches)
 ;; conservatively as not.
 (defun emacs-display-char-displayable-p (char)
-  "MVP: assume any live display backend (`emacs-display-system' non-nil)
-can render CHAR; a nil backend (batch/headless) cannot.  See the note
-above for why this is a faithful-enough stand-in rather than a real
-font/charset capability query."
-  (ignore char)
-  (not (null emacs-display-system)))
+  "Return non-nil when CHAR can be displayed.
+A live display backend (`emacs-display-system' non-nil) is assumed to
+render CHAR.  Without one the answer follows the locale, as GNU does for
+a batch terminal: ASCII always, other characters under a UTF-8 locale."
+  (cond (emacs-display-system t)
+        ((< char 128) t)
+        ((emacs-display--utf-8-locale-p) 'unicode)))
+
+(defun emacs-display--utf-8-locale-p ()
+  "Return non-nil when the locale that sets the terminal coding is UTF-8."
+  (let ((locale nil)
+        (names '("LC_ALL" "LC_CTYPE" "LANG")))
+    (while (and names (not locale))
+      (let ((value (getenv (car names))))
+        (when (and value (/= (length value) 0))
+          (setq locale value)))
+      (setq names (cdr names)))
+    (and locale (string-match-p "[Uu][Tt][Ff]-?8" locale) t)))
 
 (when (emacs-stub--install-function-p 'char-displayable-p)
   (defalias 'char-displayable-p #'emacs-display-char-displayable-p))

@@ -5523,56 +5523,91 @@ argument error entirely."
 ;; worse than the `void-function' it replaces; the one consumer that wanted
 ;; a functionp back (nelisp-agent's trajectory test) fails honestly instead.
 
+;; `string-version-lessp' is GNU filevercmp (gnulib lib/filevercmp.c) over the
+;; UTF-8 bytes of the two names: digit runs compare as numbers, letters sort
+;; before other characters, `~' before the end of the text, a leading dot
+;; first, and file name suffixes only break ties.
 (unless (fboundp 'string-version-lessp)
-  (defun nelisp--version-rank (c)
-    "Collation weight for C in `string-version-lessp'.
+  (defun nelisp--vercmp-digit-p (c) (and (>= c ?0) (<= c ?9)))
+  (defun nelisp--vercmp-alpha-p (c)
+    (or (and (>= c ?a) (<= c ?z)) (and (>= c ?A) (<= c ?Z))))
 
-NOT the code point.  Derived by sorting 1..127 with Emacs 30.1 and reading
-the order off:
+  (defun nelisp--vercmp-order (s pos len)
+    "Weight of the byte of S at POS in a non-digit run; LEN ends the text."
+    (if (= pos len) -1
+      (let ((c (aref s pos)))
+        (cond ((nelisp--vercmp-digit-p c) 0)
+              ((nelisp--vercmp-alpha-p c) c)
+              ((= c ?~) -2)
+              (t (+ c 256))))))
 
-  .  ~  0-9  A-Z  a-z   then everything else in code-point order
+  (defun nelisp--vercmp-prefix-length (s)
+    "Length of S without its file suffix, a run like \".tar.gz\" at the end."
+    (let ((n (length s)) (i 0) (prefix 0))
+      (while (< i n)
+        (setq i (1+ i) prefix i)
+        (while (and (< (1+ i) n) (= (aref s i) ?.)
+                    (or (nelisp--vercmp-alpha-p (aref s (1+ i)))
+                        (= (aref s (1+ i)) ?~)))
+          (setq i (+ i 2))
+          (while (and (< i n)
+                      (let ((c (aref s i)))
+                        (or (nelisp--vercmp-alpha-p c) (nelisp--vercmp-digit-p c)
+                            (= c ?~))))
+            (setq i (1+ i)))))
+      prefix))
 
-So an ALPHANUMERIC sorts below a punctuation or control character --
-(string-version-lessp \"n\" \"\\t\") is t, which plain code-point order gets
-backwards.  That is the case a nil argument lands on, since nil compares as
-its name \"nil\", and it is how this rule was noticed at all."
-    (cond ((= c ?.) 0)
-          ((= c ?~) 1)
-          ((and (>= c ?0) (<= c ?9)) (+ 2 (- c ?0)))
-          ((and (>= c ?A) (<= c ?Z)) (+ 12 (- c ?A)))
-          ((and (>= c ?a) (<= c ?z)) (+ 38 (- c ?a)))
-          (t (+ 64 c))))
+  (defun nelisp--vercmp-run (a alen b blen)
+    "Debian version comparison of the first ALEN of A and BLEN of B."
+    (let ((i 0) (j 0) (result 0))
+      (while (and (= result 0) (or (< i alen) (< j blen)))
+        (while (and (= result 0)
+                    (or (and (< i alen) (not (nelisp--vercmp-digit-p (aref a i))))
+                        (and (< j blen) (not (nelisp--vercmp-digit-p (aref b j))))))
+          (setq result (- (nelisp--vercmp-order a i alen)
+                          (nelisp--vercmp-order b j blen))
+                i (1+ i) j (1+ j)))
+        (when (= result 0)
+          (let ((first 0))
+            (while (and (< i alen) (= (aref a i) ?0)) (setq i (1+ i)))
+            (while (and (< j blen) (= (aref b j) ?0)) (setq j (1+ j)))
+            (while (and (< i alen) (< j blen)
+                        (nelisp--vercmp-digit-p (aref a i))
+                        (nelisp--vercmp-digit-p (aref b j)))
+              (when (= first 0) (setq first (- (aref a i) (aref b j))))
+              (setq i (1+ i) j (1+ j)))
+            (setq result
+                  (cond ((and (< i alen) (nelisp--vercmp-digit-p (aref a i))) 1)
+                        ((and (< j blen) (nelisp--vercmp-digit-p (aref b j))) -1)
+                        (t first))))))
+      result))
+
+  (defun nelisp--vercmp (a b)
+    "Return a negative, zero or positive number as GNU filevercmp of A and B."
+    (cond
+     ((= (length a) 0) (if (= (length b) 0) 0 -1))
+     ((= (length b) 0) 1)
+     ((and (= (aref a 0) ?.) (/= (aref b 0) ?.)) -1)
+     ((and (/= (aref a 0) ?.) (= (aref b 0) ?.)) 1)
+     ((and (= (aref a 0) ?.) (or (equal a ".") (equal b ".")))
+      (cond ((equal a b) 0) ((equal a ".") -1) (t 1)))
+     ((and (= (aref a 0) ?.) (or (equal a "..") (equal b "..")))
+      (cond ((equal a b) 0) ((equal a "..") -1) (t 1)))
+     (t
+      (let* ((ap (nelisp--vercmp-prefix-length a))
+             (bp (nelisp--vercmp-prefix-length b))
+             (result (nelisp--vercmp-run a ap b bp)))
+        (if (or (/= result 0) (and (= ap (length a)) (= bp (length b))))
+            result
+          (nelisp--vercmp-run a (length a) b (length b)))))))
 
   (defun string-version-lessp (a b)
-    "Compare A and B, reading runs of digits as NUMBERS.
-Not `string-lessp': (string-version-lessp \"a2\" \"a10\") is t while
-`string-lessp' says nil, because 2 < 10 but \"2\" sorts after \"1\".
-Delegating was wrong for every pair whose digits differ in length, which is
-the only case this function exists for."
+    "Return non-nil if A is less than B as version strings."
     (unless (or (stringp a) (symbolp a)) (signal 'wrong-type-argument (list 'stringp a)))
     (unless (or (stringp b) (symbolp b)) (signal 'wrong-type-argument (list 'stringp b)))
-    (let* ((x (if (stringp a) a (symbol-name a)))
-           (y (if (stringp b) b (symbol-name b)))
-           (i 0) (j 0) (nx (length x)) (ny (length y))
-           (done nil) (result nil))
-      (while (not done)
-        (cond
-         ((and (>= i nx) (>= j ny)) (setq done t) (setq result nil))
-         ((>= i nx) (setq done t) (setq result t))
-         ((>= j ny) (setq done t) (setq result nil))
-         ((and (>= (aref x i) ?0) (<= (aref x i) ?9)
-               (>= (aref y j) ?0) (<= (aref y j) ?9))
-          (let ((vx 0) (vy 0))
-            (while (and (< i nx) (>= (aref x i) ?0) (<= (aref x i) ?9))
-              (setq vx (+ (* vx 10) (- (aref x i) ?0))) (setq i (1+ i)))
-            (while (and (< j ny) (>= (aref y j) ?0) (<= (aref y j) ?9))
-              (setq vy (+ (* vy 10) (- (aref y j) ?0))) (setq j (1+ j)))
-            (unless (= vx vy) (setq done t) (setq result (< vx vy)))))
-         ((= (aref x i) (aref y j)) (setq i (1+ i)) (setq j (1+ j)))
-         (t (setq done t)
-            (setq result (< (nelisp--version-rank (aref x i))
-                            (nelisp--version-rank (aref y j)))))))
-      result)))
+    (< (nelisp--vercmp (string-as-unibyte (if (stringp a) a (symbol-name a)))
+                       (string-as-unibyte (if (stringp b) b (symbol-name b))))
+       0)))
 ;; Doc 160 breadth round 3: control / binding macros.
 ;; `interactive' is a command-declaration marker.  When a command is called
 ;; non-interactively (the only mode on the headless standalone), Emacs skips
