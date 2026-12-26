@@ -265,3 +265,6 @@ Additional `cl-seq` public API row: after reading GNU definitions, added 14 case
 
 
 Additional `seq` API row: 12 calls cover `seq-doseq` normalized expansion and behavior, `seq-do-indexed`, `seq-map-indexed` on lists/strings/vectors/empty sequences, and `seq-sort-by`. GNU golden check and runtime row both pass. Counts: 857 files, 843 runnable, 157,330 compared, 157,325 equal, 5 left.
+
+
+`map` follow-up was stopped after two harness-construction failures, before a runtime comparison: `par-cxelisp1-map-more` had an unmatched `let` binding around the cases list (GNU reported “let bindings can have only one value-form”). Minimal failing shape: `(let ((cases (quote ((merge-alist (map-merge ...)) ...)))) (dolist ...))`. Removed the incomplete row and took the next item; counts remain 857 files, 843 runnable, 157,330 compared, 157,325 equal, 5 left.
