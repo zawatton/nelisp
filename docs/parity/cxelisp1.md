@@ -8,6 +8,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 |---|---:|---:|---:|---:|---|
 | json (`json.el`, native) | `json-parse-string` and row-covered parser surface | 19 | 19 | 0 | No differences in `par-json-parse`; this row does not cover every public function or native entry. |
 | subr-x / compiler bridge | `comp-subr-arities-h` initialization via `nelisp-comp` | 1 | 1 | 1 | Fixed: initialize the C-declared unbound variable when its `defvar` initializer was skipped. `par-comp-subr-x-census` passes with the changed owner loaded. |
+| generator / condition-case | Uninterned error-variable binding used by `iter-do` | 3 | 3 | 1 | Fixed: native condition matching now binds uninterned symbols. `par-cxelisp1-uninterned-condition` passes on the rebuilt dynamic runtime. |
 
 ## Requested library inventory
 
@@ -19,6 +20,7 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 |---|---|---:|---|
 | Unobserved mismatch | `par-json-parse` (19 rows) | 0 | No repair needed for these inputs. |
 | Uninitialized compiler variable | `par-comp-subr-x-census` (1 row) | 1 | Fixed in `emacs-cc-comp-2.el`: a host-declared uninitialized variable can make `defvar` skip its initializer, so the owner now initializes it unless it is already a hash table. |
+| Uninterned condition variable not bound | `par-cxelisp1-uninterned-condition` (3 rows) | 1 | Fixed in `nelisp-cc-evalport-env-leaves-logic.el`: the condition matcher now accepts tag 16 uninterned symbols as binding targets. This makes generator `iter-do` resume and terminate correctly. |
 | Unmeasured library surface | All listed libraries beyond the rows above | 0 | Per-function docstring/test/edge sweeps, argument mutation, macroexpansion, and compiled/interpreted comparisons remain incomplete. |
 
 ## Method and session notes

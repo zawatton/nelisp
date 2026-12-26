@@ -4,11 +4,14 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 
 | Scope | Compared | Equal | Fixed | Left |
 |---|---:|---:|---:|---:|
-| Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget) | 50,123 internal rows | 50,123 | 0 | No differences in this selection. |
+| Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
-| All repository `par-*.el` row files | 776 row files | 692 row files matched | 1 | 67 mismatch, 3 timed out, 14 excluded/unknown to runner; most failures are outside requested libraries. |
+| `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
+| All repository plus new `par-*.el` row files | 777 row files | 695 row files matched | 2 | 67 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
+| Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
+| Direct generator lifecycle probes | 10 forms | 7 | 1 | `iter-yield-from` and cleanup paths still fail because `make-finalizer` is absent; see open issue below. |
 | Direct map probes | 17 core forms plus dotted-map variants | 15 core forms | 0 | `map-put` on quoted dotted alist returns GNU `invalid-function (a . 1)`, runtime `void-function a`. Requiring both `gv` and `map` makes macroexpansion comparisons equal. |
 
 ## Failed step (skip to next)
@@ -18,5 +21,8 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 - Current setup from `origin/lane/cloud-base-r188d` still uses the cached r187 pack: `valgrind`, `anvil-golden`, and `anvil-affected` are absent. Anvil works with `HOME=/tmp/nelisp-cloud/home`; its nested reader did not find definitions embedded in the one-line native unit.
 - Valid macro expansion of `(setf (map-elt m k) v)` matches after both sides require `gv` and `map`; the earlier apparent expansion mismatch was a load-context error.
 - Updated `emacs-cc-comp-2.el` to initialize `comp-subr-arities-h` when the C-declared variable is still unbound. `par-comp-subr-x-census` passes 1/1 with `--load-source packages/emacs-lib-core/src/emacs-cc-comp-2.el`.
+- Updated `nl_cc_clause_walk` to bind tag-16 uninterned symbols. The new `par-cxelisp1-uninterned-condition` row passed 3/3 on the rebuilt `target/nelisp-dynamic` using a temporary test wrapper that supplies the no-op `nemacs-runtime-dump-reinit` expected by `run-par-dump-rows.py`.
+- RX timeouts from the 60-second sweep passed at longer limits: `par-rx-route-zero` 22/22 in 69.40 s and `par-rx-route-zero3` 12/12 in 61.47 s.
+- Generator still has unresolved cleanup paths: `iter-yield-from` and generator `unwind-protect` report missing `make-finalizer`; the `make-finalizer` dependency has no direct runtime owner yet. The existing GC finalizer registry is not equivalent to GNU's finalizer object semantics, so do not substitute a no-op.
 
-Next step: continue target-library behavior sweeps. Prioritize `cl-lib`/`seq` destructive mutation and macros, then `pcase` and `gv`; add at least one regression row for each real mismatch and keep the measured census distinct from untested functions.
+Next step: continue target-library sweeps, starting with `generator` cleanup/finalizer ownership and then `map-put` dotted-place error data. Keep the finalizer semantics issue explicit if it needs a runtime design decision; continue with unrelated fixes meanwhile.
