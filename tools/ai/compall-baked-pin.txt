@@ -1004,3 +1004,7 @@ emacs-process--image-args
 emacs-cc-signal-names-1--darwin
 files--facts-eol
 files--scan-bytes
+derived-mode-p
+provided-mode-derived-p
+derived-mode-all-parents
+nelisp--load-note-local-specials
