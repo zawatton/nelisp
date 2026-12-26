@@ -161,8 +161,9 @@
        (t -1)))
 
     (defun nelisp_reader_is_atom_term (b)
-      ;; Atom terminators: whitespace + ( ) [ ] ' ` , ; "
+      ;; Atom terminators: whitespace + ( ) [ ] ' ` , ; " #
       (cond
+       ((= b 35) 1)
        ((= b 40) 1)
        ((= b 41) 1)
        ((= b 91) 1)

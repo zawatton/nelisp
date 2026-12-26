@@ -23254,18 +23254,34 @@ about 49 us a character, a millisecond to print a 19-character name."
                (let ((next (logior (aref s 1) 32)))
                  (not (<= ?a next ?z)))))
       t)
-     (t
-      ;; Would the reader take this whole name for a number?
-      (let ((i 0) (seen-digit nil) (ok t))
-        (while (and ok (< i n))
-          (let ((c (aref s i)))
-            (cond
-             ((and (>= c ?0) (<= c ?9)) (setq seen-digit t))
-             ((and (= i 0) (or (eq c ?-) (eq c ?+))) nil)
-             ((or (eq c ?.) (eq c ?e) (eq c ?E)) nil)
-             (t (setq ok nil))))
-          (setq i (1+ i)))
-        (and ok seen-digit))))))
+     (t (nelisp--prn-number-syntax-p s)))))
+
+(defun nelisp--prn-digits-end (s i)
+  "Return the index after the run of ASCII digits of S starting at I."
+  (let ((n (length s)))
+    (while (and (< i n) (<= ?0 (aref s i) ?9)) (setq i (1+ i)))
+    i))
+
+(defun nelisp--prn-number-syntax-p (s)
+  "Return non-nil when the whole of S reads as a number (GNU string_to_number).
+No regexp: printing must leave the match data alone."
+  (let* ((n (length s))
+         (start (if (and (> n 0) (memq (aref s 0) '(?+ ?-))) 1 0))
+         (i (nelisp--prn-digits-end s start))
+         (digits (- i start)))
+    (when (and (< i n) (= (aref s i) ?.))
+      (let ((after (nelisp--prn-digits-end s (1+ i))))
+        (setq digits (+ digits (- after i 1)) i after)))
+    (and (> digits 0)
+         (or (= i n)
+             (and (memq (aref s i) '(?e ?E))
+                  (let* ((k (1+ i))
+                         (k (if (and (< k n) (memq (aref s k) '(?+ ?-))) (1+ k) k))
+                         (end (nelisp--prn-digits-end s k)))
+                    (or (and (> end k) (= end n))
+                        (and (eq (aref s (1- k)) ?+)
+                             (member (substring s k) '("INF" "NaN"))
+                             t))))))))
 
 (defun nelisp--prn-symbol-escaped-uncached (s)
   "Return S with reader atom terminators escaped for readable printing."
@@ -23341,6 +23357,9 @@ gone rather than merely made faster."
 (defvar print-charset-text-property 'default)
 (defvar print-unreadable-function nil)
 
+(defvar nelisp--prn-backquote-depth 0
+  "How many backquote forms enclose the object being printed.")
+
 (defun nelisp--prn-reader-macro-abbrev (lst escape &optional memo)
   (when (and print-quoted (consp lst) (symbolp (car lst))
              (consp (cdr lst)) (null (cdr (cdr lst))))
@@ -23349,13 +23368,19 @@ gone rather than merely made faster."
            (prefix (cond ((eq (car lst) 'quote)     "'")
                          ((eq (car lst) 'function)  "#'")
                          ((string= tag-name "`")         "`")
-                         ((string= tag-name ",")         ",")
-                         ((string= tag-name ",@")        ",@")
+                         ((and (string= tag-name ",")
+                               (> nelisp--prn-backquote-depth 0)) ",")
+                         ((and (string= tag-name ",@")
+                               (> nelisp--prn-backquote-depth 0)) ",@")
                          (t nil))))
       (when prefix
         (let ((nelisp--prn-active
                (if (and (not print-circle) (memq (car lst) '(quote function)))
-                   (cdr nelisp--prn-active) nelisp--prn-active)))
+                   (cdr nelisp--prn-active) nelisp--prn-active))
+              (nelisp--prn-backquote-depth
+               (cond ((string= prefix "`") (1+ nelisp--prn-backquote-depth))
+                     ((memq (aref prefix 0) '(?,)) (1- nelisp--prn-backquote-depth))
+                     (t nelisp--prn-backquote-depth))))
           (concat prefix (nelisp--prn-to-string arg escape)))))))
 
 ;; `print-length' and `print-level' existed nowhere, so both were ignored:
@@ -24848,7 +24873,7 @@ File-local settings order the entries by decreasing prefix length.")
           (setq i (if (< (1+ i) n) (+ i 2) (1+ i))))
          ((or (<= 0 c 32) (= c 160)
               (= c 40) (= c 41) (= c 91) (= c 93)
-              (= c 34) (= c 39) (= c 96) (= c 44) (= c 59))
+              (= c 34) (= c 35) (= c 39) (= c 96) (= c 44) (= c 59))
           (setq stop t))
          (t (setq i (1+ i))))))
     i))
@@ -24939,20 +24964,30 @@ in the final position (`1.' is the integer 1)."
       (setq end (1+ end)))
     (cons (string-to-number (substring body pos end) 8) end)))
 
+(defvar nelisp--rd-in-string nil
+  "Non-nil while the escapes of a string literal's contents are decoded.")
+
 (defun nelisp--rd-unicode-escape (body pos n digits)
   "Decode exactly DIGITS hexadecimal characters in BODY at POS.
-Return (CODE . NEXT-POS)."
-  (when (< (- n pos) digits)
-    (signal 'error (list "Short Unicode escape")))
-  (let ((end (+ pos digits)) (i pos) (valid t))
-    (while (< i end)
-      (unless (nelisp--rd-hex-digit-value (aref body i)) (setq valid nil))
-      (setq i (1+ i)))
-    (unless valid
-      (signal 'error (list "Invalid Unicode escape")))
-    (let ((code (string-to-number (substring body pos end) 16)))
-      (when (> code #x10FFFF) (error "Invalid Unicode escape"))
-      (cons code end))))
+Return (CODE . NEXT-POS).  The errors are GNU read_char_escape's."
+  (let ((i 0) (code 0))
+    (while (< i digits)
+      (let* ((at (+ pos i))
+             ;; Past the contents of a string literal comes its quote.
+             (c (cond ((< at n) (aref body at))
+                      (nelisp--rd-in-string 34)))
+             (value (and c (nelisp--rd-hex-digit-value c))))
+        (unless c
+          (signal 'error (list (format "Malformed Unicode escape: \\%c%x"
+                                       (if (= digits 4) ?u ?U) code))))
+        (unless value
+          (signal 'error
+                  (list (format "Non-hex character used for Unicode escape: %c (%d)"
+                                c c))))
+        (setq code (+ (* code 16) value) i (1+ i))))
+    (when (> code #x10FFFF)
+      (signal 'error (list (format "Non-Unicode character: 0x%x" code))))
+    (cons code (+ pos digits))))
 
 (defvar nelisp--ucs-names-text nil
   "Text of lisp/nelisp-ucs-names.txt, read on first use by `char-from-name'.
@@ -25346,10 +25381,17 @@ pending modifier resolves in `nelisp--rd-string-escape' below."
             (while (and (< i n) (nelisp--rd-hex-digit-value (aref body i)))
               (setq val (+ (* val 16) (nelisp--rd-hex-digit-value (aref body i)))
                     i (1+ i) digits (1+ digits))
-              (when (< cnt 3) (setq cnt (1+ cnt))))
+              (when (< cnt 3) (setq cnt (1+ cnt)))
+              (when (> val #xfffffff)
+                (signal 'error (list (format "Hex character out of range: \\x%x..." val)))))
             (when (= digits 0)
-              (signal 'error (list "Empty hex escape")))
-            (setq chr val byte8 (and (< cnt 3) (>= val 128) (< val 256)) done t)))
+              (signal 'error
+                      (list "Invalid escape char syntax: \\x not followed by hex digit")))
+            ;; Bits 22 and up are the modifier bits.
+            (setq modifiers (logior modifiers (logand val #xfc00000))
+                  chr (logand val #x3fffff)
+                  byte8 (and (< cnt 3) (>= val 128) (< val 256))
+                  done t)))
          ((= c 117) (let ((r (nelisp--rd-unicode-escape body i n 4)))
                       (setq chr (car r) i (cdr r) done t)))
          ((= c 85) (let ((r (nelisp--rd-unicode-escape body i n 8)))
@@ -25424,7 +25466,7 @@ line-continuation escapes, which generate nothing)."
           (cons (if byte8 (unibyte-string chr) (char-to-string chr)) next))))))))
 
 (defun nelisp--rd-unescape (body)
-  (let ((out "") (i 0) (n (length body)))
+  (let ((out "") (i 0) (n (length body)) (nelisp--rd-in-string t))
     (while (< i n)
       (let ((c (aref body i)))
         (if (and (= c 92) (< (1+ i) n))
@@ -25788,6 +25830,11 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
             (cons (logior (nth 0 r) (nth 1 r)) next))))
        ((= c 35) ; #
          (cond
+          ;; `#!' starts a line the reader ignores (an executable script).
+          ((and (< (1+ i) n) (= (aref s (1+ i)) 33))
+           (let ((j (+ i 2)))
+             (while (and (< j n) (/= (aref s j) 10)) (setq j (1+ j)))
+             (nelisp--rd-one s j n top)))
           ;; GNU read0: `#' at the end of the input or before whitespace
           ;; names nothing (the dispatch's default arm).
           ((or (>= (1+ i) n) (<= (aref s (1+ i)) 32) (= (aref s (1+ i)) 160))
@@ -25984,8 +26031,10 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                         (need (/ (+ bitn 7) 8))
                         (bv (make-bool-vector bitn nil))
                         (bi 0))
-                   (when (< (length bytes) need)
-                     (signal 'invalid-read-syntax (list "#&")))
+                   (unless (or (= (length bytes) need)
+                               ;; Emacs 19 wrote one byte too many.
+                               (= bitn (* 8 (1- (length bytes)))))
+                     (signal 'invalid-read-syntax (list "#&...")))
                    (while (< bi bitn)
                      (let* ((byte (aref bytes (/ bi 8)))
                             (boff (mod bi 8)))
@@ -26006,10 +26055,16 @@ from the top-level empty read that callers turn into `end-of-file' or nil."
                      (signal 'invalid-read-syntax
                              (list (format "integer, radix %d" base))))
                    (nelisp--rd-radix-integer s (1+ j) n base))
-                 (signal 'invalid-read-syntax (list "#"))))))))
+                 ;; The data is what was read: "#<" or "#1z".
+                 (setq nelisp--rd-error-index (min (1- n) j))
+                 (signal 'invalid-read-syntax
+                         (list (substring s i (min n (1+ j)))))))))))
        (t
         (let* ((e (nelisp--rd-atom-end s i n))
                (raw-tok (substring s i e)))
+          (when (string= raw-tok ".")
+            (setq nelisp--rd-error-index i)
+            (signal 'invalid-read-syntax (list ".")))
           (cons
            (cond
             ;; Keep the canonical sentinels.  `intern' on "nil" or "t"
@@ -26190,13 +26245,13 @@ are reported the way GNU does, and the rest takes `read-from-string'."
                   ;; A closing bracket rejected inside a form, for example
                   ;; `(a . )', has the same position rules as a stray one.
                   (invalid-read-syntax
-                   (if (and nelisp--rd-error-index
-                            (member (cadr err) '(")" "]")))
-                       (vector 'close (+ start nelisp--rd-error-index))
+                   (if (and nelisp--rd-error-index (stringp (cadr err)))
+                       (vector 'close (+ start nelisp--rd-error-index) (cadr err))
                      (signal (car err) (cdr err))))))))))))
 
-(defun nelisp--read-buffer-close-error (buf index)
-  "Return GNU's error data for the stray bracket at INDEX in BUF."
+(defun nelisp--read-buffer-close-error (buf index &optional data)
+  "Return GNU's error data for the stray bracket at INDEX in BUF.
+DATA, when given, names another invalid syntax ending at INDEX."
   (with-current-buffer buf
     (let ((text (nelisp-buffer-string buf))
           (i (1- (point-min)))
@@ -26212,7 +26267,7 @@ are reported the way GNU does, and the rest takes `read-from-string'."
            ((= char 9) (setq column (+ column (- tab (% column tab)))))
            (t (setq column (+ column (char-width char))))))
         (setq i (1+ i)))
-      (list (if (= (aref text index) 41) ")" "]") line column))))
+      (list (or data (if (= (aref text index) 41) ")" "]")) line column))))
 
 (defun nelisp--read-dispatch (stream)
   "Resolve STREAM for `read', every shape but a plain string."
@@ -26237,7 +26292,8 @@ are reported the way GNU does, and the rest takes `read-from-string'."
        ((vectorp r)
         (setf (nelisp-buffer-pend stream) (+ 2 (aref r 1)))
         (signal 'invalid-read-syntax
-                (nelisp--read-buffer-close-error stream (aref r 1))))
+                (nelisp--read-buffer-close-error
+                 stream (aref r 1) (and (> (length r) 2) (aref r 2)))))
        (t (setf (nelisp-buffer-pend stream) (1+ (cdr r)))
           (car r)))))
    ((nelisp-marker-p stream)
