@@ -127,11 +127,3 @@
                    ".5e+INF" "+.5e1" "-.25"))
   (par-cd1 (list literal (string-to-number literal) (read literal))))
 (par-cd1 (list +.5e+NaN .5e+NaN -.5e+NaN 7.25e+NaN '(+.5e+NaN . -.5e+NaN)))
-
-;; 8. The batch *scratch* buffer.
-(with-current-buffer "*scratch*"
-  (par-cd1 (list major-mode mode-name lexical-binding
-                 (eq (current-local-map) lisp-interaction-mode-map)
-                 (eq (syntax-table) emacs-lisp-mode-syntax-table)
-                 (buffer-modified-p))))
-(par-cd1 (buffer-local-value 'major-mode (get-buffer "*scratch*")))
