@@ -45,3 +45,13 @@ The GNU and runtime return values and points matched on all three shapes. No cha
 | `line-number-at-pos` | multibyte | 2.6358 | 0.6693 | 0.3x | Runtime is faster for this repeated long-position case. |
 
 GNU/runtime results matched on all three positions (3/3). A direct `line-number-at-pos` leaf for nil/fixnum positions could validate and clamp the character position, convert to byte position, scan newlines from the accessible start, and return one plus the count. Expected cost is one argument decode and a scan proportional to the distance; marker and absolute/narrowing cases should decline unless the entry handles their byte-position rules.
+
+`count-lines` was measured over `1..point-max` (20,000 calls per row), median of five runs:
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `count-lines` | short ASCII | 0.0252 | 0.0077 | 0.3x | Runtime scans the buffer string once per call. |
+| `count-lines` | long ASCII | 0.2668 | 0.2098 | 0.8x | Runtime scans the buffer string once per call. |
+| `count-lines` | multibyte | 0.2833 | 0.1939 | 0.7x | Runtime scans the buffer string once per call. |
+
+GNU/runtime counts matched for full, half, and reversed ranges on all shapes (3/3). No fix is indicated by these measurements.
