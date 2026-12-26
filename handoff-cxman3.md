@@ -5,11 +5,11 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 137 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 122; equal: 106; different: 26; fixed: 26; known differences left: 1 (buffer add-text-properties after text-properties-at).
+- Executable focused groups compared: 123; equal: 107; different: 26; fixed: 26; known differences left: 1 (buffer add-text-properties after text-properties-at).
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 80 `par-cxman3-*` rows; 79 pass and `par-cxman3-text-property-mutate` remains different.
+- Custom inventory: 81 `par-cxman3-*` rows; 80 pass and `par-cxman3-text-property-mutate` remains different.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 80 fixtures reproduced byte-for-byte.
+- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 81 fixtures reproduced byte-for-byte.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
 
 ## Finished
@@ -89,6 +89,7 @@
 - `beginning-of-defun` and `end-of-defun` move across Lisp definitions with positive/negative counts and match wrong type/arity cases (`par-cxman3-defun-motion`).
 - `delete-and-extract-region` returns removed multibyte text, handles reverse and out-of-range bounds, and matches wrong argument data (`par-cxman3-delete-extract-region`).
 - `delete-char` handles forward/backward and zero counts, buffer boundaries, and GNU wrong type/arity data (`par-cxman3-delete-char`).
+- `delete-backward-char` handles ordinary and zero deletes, buffer boundaries, wrong types, and wrong arity (`par-cxman3-delete-backward-char`).
 - Regex and literal string replacement, capture references, empty strings, multibyte text, wrong types, and arity errors match in 1 group (`par-cxman3-replace-strings`) after preserving GNU's function arity data for both Lisp implementations.
 - Custom syntax class forward/backward scans, boundary behavior, syntax descriptors, and invalid inputs match in 1 group (`par-cxman3-syntax-skip`); wrong arity from the Lisp syntax wrappers now names each function like GNU.
 - ASCII/Unicode `char-charset` and `charset-after` results, end-of-buffer, and invalid positions/types match in 1 group (`par-cxman3-charset`).
