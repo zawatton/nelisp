@@ -23,14 +23,14 @@ A 4-byte exact-ASCII prefix prefilter was tried in `m5_rx_scan_buffer` for the 1
 
 ## Next step
 
-Continue from `yank-pop` (item 21). Items 1–20 now have six measured shapes each: compared 120 / 138; at or below GNU 4; fixed 0; left 18. `count-matches` is a GNU alias for `how-many`; its six rows were measured independently with the actual alias call. For each next operation, inspect GNU source and runtime owner, then apply the measured fix or record a concrete design and move on.
+Continue from `kill-rectangle` (item 22). Items 1–21 now have six measured shapes each: compared 126 / 138; at or below GNU 5; fixed 0; left 12. `count-matches` is a GNU alias for `how-many`; its six rows were measured independently with the actual alias call. For each next operation, inspect GNU source and runtime owner, then apply the measured fix or record a concrete design and move on.
 
 Finish the census from item 3 (`query-replace` without regexp), continuing all six shapes with GNU/runtime instruction counts. Rank measured ratios; fix any owner with a focused instruction profile, comparison row, and per-item commit/push. Then update the compared/equal/fixed/left counts.
 
 
 ## Occur measurement
 
-`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `yank-pop`.
+`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `kill-rectangle`.
 
 `count-matches` (GNU alias of `how-many`) measured 5.62x, 4.13x, and 5.93x on the small shapes; 0.87x, 16.98x, and 4.89x on 10,000 lines. The long-pattern scan is the large outlier. Runtime ownership is `how-many` in the standalone prelude; GNU source is `lisp/replace.el:996` (alias) and `1268–1318` (implementation). It shares the `re-search-forward` scan path already measured under `how-many`; no safe count-only shortcut was found.
 
@@ -57,3 +57,5 @@ Finish the census from item 3 (`query-replace` without regexp), continuing all s
 `kill-line` measured 12.99–14.08x GNU on small buffers and 7.01–7.75x on 10,000 lines. GNU source is `lisp/simple.el:6725–6778`, including whitespace, whole-line, prefix, read-only and kill-ring behavior. Runtime top three are `m5_fx_run_body`, `wf_vmproto_run`, and `nc_enter`. An `emacs-edit-kill-line-direct` entry exists but only supports a single line and explicitly ignores ARG; it cannot replace GNU semantics yet. Design: extend the native entry to visible-line and prefix behavior, preserve read-only copy-to-ring behavior and then route the common command path through it.
 
 `yank` measured 27.02–30.41x GNU for 10-line payloads; for 10,000-line payloads it was 1.23–2.75x. Callgrind top three are `m5_fx_run_body`, `m5_fx_call_subr_resolved`, and `nl_directcall_invoke_id`. GNU source is `lisp/simple.el:6359–6422`; it processes kill-ring choice, text properties, handlers, transformations, mark/point and hooks. Runtime has no reviewed direct yank fast path. A safe optimization requires native string insertion plus the property/handler and mark/undo semantics; the measured large case already approaches GNU, so small dispatch overhead is first priority.
+
+`yank-pop` measured 21.19–24.27x GNU on small buffers; large shapes ranged 0.82–2.65x. It was exercised after `yank` with `last-command` set accordingly. GNU source is `lisp/simple.el:6311–6357`; it validates command context, computes replacement range from mark/point and `yank-undo-function`, cycles the ring, and runs property handlers. Runtime top-level cost shares the `yank` command path. A native replacement path must preserve those kill-ring and property semantics.
