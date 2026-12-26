@@ -1,0 +1,246 @@
+From 307f9020a588904f8a9fec9fbf3d440254e4c04c Mon Sep 17 00:00:00 2001
+From: Takahiro FUJISAWA <kurozawawo@gmail.com>
+Date: Sat, 26 Dec 2026 22:47:20 +0900
+Subject: [PATCH] Retry anvil calls and isolate Emacs user state
+
+---
+ bin/anvil-batch-stdio    |  10 +--
+ bin/anvil-call           | 130 +++++++++++++++++++++++++++++----------
+ tests/anvil-call-test.py |  73 ++++++++++++++++++++++
+ 3 files changed, 178 insertions(+), 35 deletions(-)
+ create mode 100755 tests/anvil-call-test.py
+
+diff --git a/bin/anvil-batch-stdio b/bin/anvil-batch-stdio
+index a39b8e2..4d051f2 100755
+--- a/bin/anvil-batch-stdio
++++ b/bin/anvil-batch-stdio
+@@ -1,5 +1,7 @@
+-#!/bin/bash
+-# anvil-batch-stdio: the edit, search and Elisp tools as an MCP server over stdio in a batch Emacs (no daemon).
+-# ANVIL_EMACS: the emacs to run.  ANVIL_BATCH_MODULES: space-separated modules.
++#!/usr/bin/env bash
++# anvil-batch-stdio: the edit, search and Elisp tools as an MCP server over stdio (no daemon).
++# ANVIL_EMACS: the Emacs-compatible runtime. ANVIL_BATCH_MODULES: enabled modules.
+ D=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+-exec "${ANVIL_EMACS:-emacs}" -Q --batch -L "$D" --eval "(progn (setq load-prefer-newer t make-backup-files nil create-lockfiles nil) (require (quote anvil-server-commands)) (dolist (m (quote (${ANVIL_BATCH_MODULES:-file defs sexp elisp}))) (require (intern (format \"anvil-%s\" m))) (funcall (intern (format \"anvil-%s-enable\" m)))))" --eval "(anvil-server-run-batch-stdio \"emacs-eval\")" 2>>"${TMPDIR:-/tmp}/anvil-batch-stdio.err"
++exec "${ANVIL_EMACS:-emacs}" -Q --batch -L "$D" \
++  --eval "(progn (setq user-emacs-directory (or (getenv \"ANVIL_USER_EMACS_DIRECTORY\") user-emacs-directory) load-prefer-newer t make-backup-files nil create-lockfiles nil) (make-directory user-emacs-directory t) (require (quote anvil-server-commands)) (dolist (m (quote (${ANVIL_BATCH_MODULES:-file defs sexp elisp}))) (require (intern (format \"anvil-%s\" m))) (funcall (intern (format \"anvil-%s-enable\" m)))))" \
++  --eval "(anvil-server-run-batch-stdio \"emacs-eval\")" 2>>"${TMPDIR:-/tmp}/anvil-batch-stdio.err"
+diff --git a/bin/anvil-call b/bin/anvil-call
+index cb28a0b..650ed42 100755
+--- a/bin/anvil-call
++++ b/bin/anvil-call
+@@ -1,32 +1,100 @@
+ #!/usr/bin/env python3
+-"""anvil-call TOOL [key=value ... | key=@FILE | '{JSON}']   one anvil tool from a shell; key=- reads standard input.
+-anvil-call --list [TOOL]   names, or one tool's description and parameters."""
+-import json, os, subprocess, sys
+-def rpc(m, p):
+-    here = os.path.dirname(os.path.realpath(__file__))
+-    q = [dict(jsonrpc='2.0', id=1, method='initialize', params=dict(protocolVersion='2025-03-26', capabilities={}, clientInfo=dict(name='anvil-call', version='1'))),
+-         dict(jsonrpc='2.0', id=2, method=m, params=p)]
+-    r = subprocess.run([here + '/anvil-batch-stdio'], input='\n'.join(map(json.dumps, q)) + '\n', stdout=subprocess.PIPE, text=True)
+-    for l in r.stdout.splitlines():
+-        try: o = json.loads(l)
+-        except ValueError: continue
+-        if o.get('id') == 2: return o
+-    sys.exit('anvil-call: no answer from the server (see /tmp/anvil-batch-stdio.err)')
+-a = sys.argv[1:]
+-if not a or a[0] in ('-h', '--help'): sys.exit(__doc__)
+-if a[0] == '--list':
+-    for t in rpc('tools/list', {})['result']['tools']:
+-        if len(a) == 1: print(t['name'])
+-        elif t['name'] == a[1]: print(t['description'], json.dumps(t['inputSchema'], indent=1), sep='\n')
+-    sys.exit(0)
+-if len(a) == 2 and a[1].startswith('{'): args = json.loads(a[1])
+-else:
+-    args = {}
+-    for x in a[1:]:
+-        k, s, v = x.partition('=')
+-        if not s: sys.exit(f'anvil-call: {x}: want key=value')
+-        args[k] = sys.stdin.read() if v == '-' else open(v[1:], encoding='utf-8').read() if v.startswith('@') else v
+-o = rpc('tools/call', dict(name=a[0], arguments=args))
+-if 'error' in o: sys.exit('anvil-call: ' + o['error'].get('message', '?'))
+-print('\n'.join(c.get('text', '') for c in o['result'].get('content', [])))
+-sys.exit(1 if o['result'].get('isError') else 0)
++"""anvil-call TOOL [key=value ... | key=@FILE | '{JSON}'] one anvil tool from a shell.
++anvil-call --list [TOOL] prints tool names or one tool's description and parameters."""
++from __future__ import annotations
++
++import json
++import os
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++
++
++def rpc(method: str, params: dict) -> dict:
++    here = Path(__file__).resolve().parent
++    requests = [
++        dict(jsonrpc="2.0", id=1, method="initialize",
++             params=dict(protocolVersion="2025-03-26", capabilities={},
++                         clientInfo=dict(name="anvil-call", version="1"))),
++        dict(jsonrpc="2.0", id=2, method=method, params=params),
++    ]
++    tmp_parent = os.environ.get("TMPDIR", "/tmp")
++    log_path = Path(tmp_parent) / "anvil-batch-stdio.err"
++    reasons = []
++    for attempt in range(2):
++        try:
++            log_offset = log_path.stat().st_size if log_path.exists() else 0
++        except OSError:
++            log_offset = 0
++        with tempfile.TemporaryDirectory(prefix="anvil-user-emacs-", dir=tmp_parent) as user_dir:
++            env = dict(os.environ, ANVIL_USER_EMACS_DIRECTORY=user_dir)
++            try:
++                result = subprocess.run(
++                    [str(here / "anvil-batch-stdio")],
++                    input="\n".join(map(json.dumps, requests)) + "\n",
++                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
++                    env=env, timeout=60, check=False)
++            except (OSError, subprocess.TimeoutExpired) as exc:
++                reasons.append(f"attempt {attempt + 1}: {exc}")
++                continue
++        for line in result.stdout.splitlines():
++            try:
++                response = json.loads(line)
++            except ValueError:
++                continue
++            if response.get("id") == 2:
++                return response
++        detail = result.stderr.strip()
++        try:
++            if log_path.exists():
++                with log_path.open("rb") as stream:
++                    stream.seek(min(log_offset, log_path.stat().st_size))
++                    detail = (stream.read().decode("utf-8", "replace").strip() or detail)
++        except OSError:
++            pass
++        tail = " | ".join(detail.splitlines()[-8:])
++        reasons.append(f"attempt {attempt + 1}: exit {result.returncode}; {tail or 'no stderr'}")
++    raise RuntimeError("anvil-call: server gave no response after one retry: " + " || ".join(reasons))
++
++
++def main(argv: list[str] | None = None) -> int:
++    args = list(sys.argv[1:] if argv is None else argv)
++    usage = "anvil-call TOOL [key=value ... | '{JSON}'] | anvil-call --list [TOOL]"
++    if not args or args[0] in ("-h", "--help"):
++        print(usage)
++        return 0
++    try:
++        if args[0] == "--list":
++            result = rpc("tools/list", {}).get("result", {}).get("tools", [])
++            for tool in result:
++                if len(args) == 1:
++                    print(tool["name"])
++                elif tool["name"] == args[1]:
++                    print(tool["description"], json.dumps(tool["inputSchema"], indent=1), sep="\n")
++            return 0
++        if len(args) == 2 and args[1].startswith("{"):
++            params = json.loads(args[1])
++        else:
++            params = {}
++            for item in args[1:]:
++                key, sep, value = item.partition("=")
++                if not sep:
++                    print(f"anvil-call: {item}: want key=value", file=sys.stderr)
++                    return 2
++                params[key] = (sys.stdin.read() if value == "-" else
++                               open(value[1:], encoding="utf-8").read() if value.startswith("@") else value)
++        response = rpc("tools/call", dict(name=args[0], arguments=params))
++    except (RuntimeError, ValueError) as exc:
++        print(str(exc), file=sys.stderr)
++        return 1
++    if "error" in response:
++        print("anvil-call: " + response["error"].get("message", "unknown RPC error"), file=sys.stderr)
++        return 1
++    result = response.get("result", {})
++    print("\n".join(content.get("text", "") for content in result.get("content", [])))
++    return 1 if result.get("isError") else 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/tests/anvil-call-test.py b/tests/anvil-call-test.py
+new file mode 100755
+index 0000000..644b2e1
+--- /dev/null
++++ b/tests/anvil-call-test.py
+@@ -0,0 +1,73 @@
++#!/usr/bin/env python3
++import json
++import os
++from pathlib import Path
++import subprocess
++import tempfile
++import unittest
++
++SOURCE = Path(__file__).resolve().parents[1] / "bin" / "anvil-call"
++
++
++class AnvilCallTest(unittest.TestCase):
++    def setUp(self):
++        self.temp = tempfile.TemporaryDirectory()
++        self.root = Path(self.temp.name)
++        self.bin = self.root / "bin"
++        self.bin.mkdir()
++        self.client = self.bin / "anvil-call"
++        self.client.write_bytes(SOURCE.read_bytes())
++        self.client.chmod(0o755)
++        self.backend = self.bin / "anvil-batch-stdio"
++        self.backend.write_text("""#!/usr/bin/env python3
++import json, os, sys
++from pathlib import Path
++userdir = os.environ.get('ANVIL_USER_EMACS_DIRECTORY')
++if not userdir or not Path(userdir).is_dir():
++ print('temporary user-emacs-directory missing', file=sys.stderr)
++ raise SystemExit(3)
++count = Path(os.environ['COUNT_FILE'])
++count.write_text(str(int(count.read_text()) + 1 if count.exists() else 1))
++mode = os.environ['MODE']
++if mode == 'fail' or (mode == 'retry' and count.read_text() == '1'):
++ print('runtime startup failed: sample diagnostic', file=sys.stderr)
++ raise SystemExit(2)
++print(json.dumps({'jsonrpc':'2.0','id':2,'result':{'content':[{'type':'text','text':'ok'}]}}))
++""")
++        self.backend.chmod(0o755)
++        self.home = self.root / "readonly-home"
++        self.home.mkdir()
++        self.home.chmod(0o555)
++
++    def tearDown(self):
++        self.home.chmod(0o755)
++        self.temp.cleanup()
++
++    def run_call(self, mode):
++        count = self.root / "calls"
++        env = dict(os.environ, HOME=str(self.home), MODE=mode, COUNT_FILE=str(count))
++        result = subprocess.run([str(self.client), "demo"], env=env,
++                                text=True, capture_output=True, check=False)
++        return result, count
++
++    def test_read_only_home_uses_temporary_emacs_directory(self):
++        result, _ = self.run_call("ok")
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertEqual(result.stdout.strip(), "ok")
++        self.assertEqual(list(self.home.iterdir()), [])
++
++    def test_retries_once_after_no_response(self):
++        result, count = self.run_call("retry")
++        self.assertEqual(result.returncode, 0, result.stderr)
++        self.assertEqual(count.read_text(), "2")
++
++    def test_no_answer_reports_startup_reason(self):
++        result, count = self.run_call("fail")
++        self.assertEqual(result.returncode, 1)
++        self.assertEqual(count.read_text(), "2")
++        self.assertIn("after one retry", result.stderr)
++        self.assertIn("sample diagnostic", result.stderr)
++
++
++if __name__ == "__main__":
++    unittest.main()
+-- 
+2.56.1
+

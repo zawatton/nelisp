@@ -72,3 +72,9 @@ Next: item 5, make indentation warnings opt-in for nested-parens-check.
 
 Counts: compared 10 targeted cases/runs, equal 10, fixed 5, left 3. Item 5 patch: `anvil-patch/0012-Make-nested-indentation-warnings-opt-in.patch` (develop commit b372203). `nested-parens-check` now returns `balanced` by default for balanced files and reports indentation warnings only with `indentation=t`. ERT all new feature files: 7/7 passed; ERT-one Python tests: 2/2 passed; call-list: 51/51 passed.
 Next: item 6, HOME-independent anvil-call, explain no-answer cause, retry once.
+
+### Item 6 complete
+
+Counts: compared 14 targeted cases/runs, equal 14, fixed 6, left 2. Item 6 patch: `anvil-patch/0013-Retry-anvil-calls-and-isolate-Emacs-user-state.patch` (develop commit 307f902). `anvil-call` creates a temporary `user-emacs-directory`, retries once when the server gives no response, and reports exit/error log cause. Tests: three fake-server cases passed; real `anvil-call --list` passed under a chmod 555 HOME; call-list 51/51.
+Anvil section: `file-read`, `file-replace-string`, `file-create`, `anvil-call --list`, and `anvil-call` were used. No-answer diagnostics are bounded to the last eight appended log lines per attempt.
+Next: item 7, snapshot-source job helper with completion notification and memory-limited queue.
