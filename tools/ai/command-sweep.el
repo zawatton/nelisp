@@ -135,7 +135,7 @@
       (goto-char (point-min)) (forward-char 2) (set-mark (+ (point) 8)))))
 
 (defun cxcmd2-run (name)
-  (let* ((command (intern name)) (messages nil) (err nil)
+  (let* ((command (intern name)) (messages nil) (err nil) (command-match-data nil)
          (add-log-full-name "Cxcmd2 User")
          (add-log-mailing-address "cxcmd2@example.invalid")
          (ring-bell-function #'ignore)
@@ -223,13 +223,15 @@
                                                     (push (apply #'format fmt args) messages)))))
             (set-match-data nil)
             (let ((this-command command) (last-command nil))
-              (call-interactively command))))
+              (unwind-protect
+                  (call-interactively command)
+                (setq command-match-data (match-data t))))))
       (error (setq err (error-message-string e))))
     (let ((buf (current-buffer)))
       (prin1 (list :command name :text (with-current-buffer buf
                                        (buffer-substring-no-properties (point-min) (point-max)))
                    :point (point) :mark (mark t) :kill (and kill-ring (car kill-ring))
-                   :messages (nreverse messages) :match-data (match-data t)
+                   :messages (nreverse messages) :match-data command-match-data
                    :mode major-mode :mode-vars
                    (list indent-tabs-mode tab-width fill-column case-fold-search
                          (and (boundp 'overwrite-mode) overwrite-mode))
