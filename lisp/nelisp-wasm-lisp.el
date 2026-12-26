@@ -23,6 +23,8 @@
 
 (require 'cl-lib)
 (require 'gv)
+(require 'macroexp)
+(defvar macroexp--dynvars)
 (require 'nelisp-aot-compiler)
 
 (define-error 'nelisp-wasm-lisp-unsupported "Not in the wasm Lisp subset")
@@ -348,8 +350,6 @@
          (cell nelisp-wasm-lisp--catches)
          (success (assq :success handlers))
          (dispatch `(throw 0 ,result)))
-    (when (and var (nelisp-wasm-lisp--specialp var))
-      (nelisp-wasm-lisp--unsupported :dynamic-handler-variable var))
     (cl-flet ((handle (word forms)
                 (if var
                     (nelisp-wasm-lisp--bind-params
@@ -1386,10 +1386,10 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
 
 (defun nelisp-wasm-lisp--bind-params (params names body env)
   "Compile BODY with each of PARAMS bound to the local in NAMES."
+  ;; As in GNU's evaluator, a parameter is bound lexically even when a
+  ;; `defvar' declares its name.
   (let (boxes)
     (cl-mapc (lambda (param name)
-               (when (nelisp-wasm-lisp--specialp param)
-                 (nelisp-wasm-lisp--unsupported :dynamic-parameter param))
                (if (nelisp-wasm-lisp--captured-p param body)
                    (let ((box (nelisp-wasm-lisp--fresh "b")))
                      (push (list box `(nlw-cons ,name ,nelisp-wasm-lisp--nil)) boxes)
@@ -1728,9 +1728,6 @@ Their `setf' methods are defined in the host, for `macroexpand-all'."
             (setcar values `(nlw-cons ,value ,nelisp-wasm-lisp--nil))
             (push (cons var (cons 'box name)) inner))
            (t (push (cons var name) inner)))))
-      ;; A dynamic variable is never read from a local of an outer scope.
-      (dolist (d dynamic)
-        (setq inner (assq-delete-all (car d) (copy-sequence inner))))
       (let ((form (nelisp-wasm-lisp--body body inner)))
         (dolist (d dynamic)
           (setq form (nelisp-wasm-lisp--dynamic-bind (car d) (cdr d) form)))
@@ -2014,7 +2011,15 @@ number of test forms."
         nelisp-wasm-lisp--lambdas nil
         nelisp-wasm-lisp--counter 0)
   (setq forms (nelisp-wasm-lisp--expand-structs forms))
-  (let (tests defuns imports)
+  (dolist (form forms)
+    (when (memq (car-safe form) '(defvar defconst))
+      (push (nth 1 form) nelisp-wasm-lisp--specials)))
+  (let (tests defuns imports
+        ;; The expander must not turn a call binding one of these into `let'.
+        (lexical-binding t)
+        (macroexp--dynvars
+         (append nelisp-wasm-lisp--specials
+                 (bound-and-true-p macroexp--dynvars))))
     (dolist (form (append forms (nelisp-wasm-lisp--library forms)))
       (pcase form
         (`(defmacro . ,_) nil)
@@ -2040,7 +2045,6 @@ number of test forms."
         (`(nlw-test ,test) (push (cons nil test) tests))
         (`(require ,(and feature `(quote ,name))) (ignore feature) (require name))
         (`(,(or 'defvar 'defconst) ,name . ,value)
-         (push name nelisp-wasm-lisp--specials)
          (when value
            ;; `defvar' leaves a bound variable alone.
            (push (cons t (if (eq (car form) 'defvar)
