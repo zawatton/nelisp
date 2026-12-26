@@ -203,9 +203,9 @@ Runs the real bake digest (no memo bound), so a broken accessor fails here."
         (progn
           (with-temp-file tmp
             (insert-file-contents nl-kw--src)
-            (let ((n (search-forward "(message \"[standalone-reader] cold image skipped\")" nil t)))
+            (let ((n (search-forward "(message \"[standalone-reader] cold image skipped%s\"" nil t)))
               (should n)
-              (replace-match "(message \"[standalone-reader] cold image skipped!\")" t t)))
+              (replace-match "(message \"[standalone-reader] cold image skipped!%s\"" t t)))
           (setq before (nelisp-standalone--cold-dump-body-text))
           (let ((nelisp-standalone--this-file tmp))
             (setq after (nelisp-standalone--cold-dump-body-text)))

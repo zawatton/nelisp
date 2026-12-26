@@ -127,7 +127,7 @@
         (unwind-protect
             (progn
               (dolist (n '(nl_copy_words nl_thread_startup_name nl_thread_capture_buffer nl_thread_startup_form nl_make_thread_env
-                           nl_thread_run nl_thread_spawn_rollback nl_thread_spawn_dispatch nl_thread_spawn_start bf_thread_spawn_w
+                           nl_thread_run nl_thread_spawn_rollback nl_thread_spawn_after_clone nl_thread_spawn_dispatch nl_thread_spawn_start bf_thread_spawn_w
                            nl_root_frame_at nl_thread_registry_entry nl_thread_registry_store_top nl_thread_registry_add
                            nl_thread_registry_add_at nl_thread_registry_add_startup_at nl_thread_registry_add_startup
                            nl_thread_registry_rollback_startup nl_exit_signal_w nl_exit_raise_w))
@@ -149,7 +149,7 @@
                     (when (and (eq mutant 'early-count) (eq n 'nl_thread_registry_add_startup_at))
                       (setq f (cl-subst '(seq (ptr-write-u64 (data-addr nl_thread_registry) 0 (+ i 1)) (ptr-write-u64 entry 0 env))
                                        '(ptr-write-u64 entry 0 env) f :test #'equal)))
-                    (when (and (eq mutant 'clone) (eq n 'nl_thread_spawn_dispatch))
+                    (when (and (eq mutant 'clone) (eq n 'nl_thread_spawn_after_clone))
                       (setq f (cl-subst '(> tid 0) '(< tid 0) f :test #'equal)))
                     (when (and (eq mutant 'buffer) (eq n 'nl_thread_capture_buffer))
                       (setq f (cl-subst '(setq word 900014)

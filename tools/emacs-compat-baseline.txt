@@ -176,11 +176,18 @@
 #       deliberate wrappers around the existing native/definition
 # 2026-12-26 (r188): 719 -> 722.  user-uid, user-real-uid and group-gid in emacs-subr-extras.el replace, on the standalone
 #   only, stubs that answered 1000 for every user; on a host they stay behind (not (fboundp ...)).
-# 722 -> 733 (r189 merge of the intake1 lanes): eight coding.c functions
-# (emacs-cc-coding-5/6), inotify add/rm/valid-p, module-load, time-to-seconds and
-# verify-visited-file-modtime are real definitions that must replace the
-# standalone's stubs or partial ones, so an `unless (fboundp ...)' guard would
-# keep the stub.  set-frame-width/height, frame-parent and frame-position left.
+# 722 -> 733 (r189 merge of the intake1 lanes): 15 names added, 4 removed.
+# Each added one is a real definition replacing the standalone's stub or partial
+# one, so an `unless (fboundp ...)' guard would keep the stub.
+#   coding.c (emacs-cc-coding-5/6): check-coding-systems-region,
+#     detect-coding-region, detect-coding-string, decode-big5-char,
+#     decode-sjis-char, encode-big5-char, encode-sjis-char,
+#     find-coding-systems-region-internal, unencodable-char-position
+#   inotify.c, live watches: inotify-add-watch, inotify-rm-watch, inotify-valid-p
+#   module-load: loads a real module (emacs-cc-emacs-module-1)
+#   time-to-seconds: the GNU alias of float-time, over a partial definition
+#   verify-visited-file-modtime: compares the recorded time (census-files-w301)
+# Removed: frame-parent, frame-position, set-frame-height, set-frame-width.
 shared-shadowing 733
 # 270 -> 269 on 2026-11-05 (cl-gnu P3): the native prelude `pcase' is deleted.
 

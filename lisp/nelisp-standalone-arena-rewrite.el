@@ -131,6 +131,11 @@ confused with a fixed base immediate."
         (let ((max-lisp-eval-depth (max max-lisp-eval-depth 10000)))
           (walk source))))))
 
+(defun nelisp-standalone-arena-rewrite-call-with-target (target function)
+  "Call FUNCTION with the build target bound to TARGET."
+  (let ((nelisp-standalone--target target))
+    (funcall function)))
+
 (defun nelisp-standalone-arena-rewrite-target ()
   "Return the current dynamically scoped standalone target."
   nelisp-standalone--target)

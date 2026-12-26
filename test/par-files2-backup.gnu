@@ -3,7 +3,7 @@ backup-on-save: (t "v1
 " t)
 find-backup: ("a.txt~")
 numbered: ("n.txt" "n.txt.~1~" "n.txt.~4~" "n.txt.~5~")
-latest: "n.txt.~4~"
+latest: "n.txt.~5~"
 versions: 8
 sans: ("n.txt" "a" t)
 backup-dir: "ROOT/bk/ROOT!a.txt~"

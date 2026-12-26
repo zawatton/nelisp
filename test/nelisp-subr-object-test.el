@@ -220,7 +220,8 @@
       (should (= (funcall cached 8 0) 7002)))))
 
 (ert-deftest w2s-windows-forms-still-carry-no-data-blob ()
-  (dolist (target '(windows-x86_64 macos-aarch64 linux-aarch64))
+  ;; linux-aarch64 reads the blob like x86-64 since the arm64 lane (631b2941f).
+  (dolist (target '(windows-x86_64 macos-aarch64))
     (let* ((nelisp-standalone--target target)
            (forms (nelisp-standalone--directcall-defuns)))
       (should-not (cl-find-if (lambda (f) (eq (car f) 'data-blob)) forms))

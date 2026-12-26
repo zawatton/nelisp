@@ -317,6 +317,8 @@
                 ((symbol-function 'nl_cons_car_word) (lambda (_) 29))
                 ((symbol-function 'nl_cons_cdr_word) (lambda (_) 3))
                 ((symbol-function 'wf_word_view) #'identity)
+                ;; Not a primitive with an argument-array entry: the general way.
+                ((symbol-function 'wf_cb_subr_argv) (lambda (&rest _) 2))
                 ((symbol-function 'wf_cb_kind) (lambda (&rest _) 3))
                 ((symbol-function 'wf_cb_call_words)
                  (lambda (_ roots argc slot kind)
@@ -333,7 +335,8 @@
         (should (= conses (if (= status 1) 0 (if (= status 2) 2 1))))))))
 
 (ert-deftest npc-mapcar-keeps-original-symbol-and-six-root-slots ()
-  (let ((f (hf--definition 'wf_mapcar_w)))
+  ;; The rooting moved from `wf_mapcar_w' into `wf_mapcar_walk_w'.
+  (let ((f (hf--definition 'wf_mapcar_walk_w)))
     ;; Recursive structural checks below inspect exact forms, not substrings.
     (cl-labels ((has (needle x) (or (equal needle x)
                                   (and (consp x) (or (has needle (car x)) (has needle (cdr x)))))))
