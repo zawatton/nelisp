@@ -470,7 +470,6 @@ touch-screen-hold	12	"ERROR \touch-screen-hold must be bound to an event with pa
 traceroute	1	Target: NAME traceroute	NAME traceroute
 treesit-install-language-grammar	2	Cloning repository	NAME treesit-install-language-grammar
 tumme	1	Marking matching files...	NAME tumme
-type-break-mode	10	MATCH (0 2)	MATCH (0 19 18 19)
 undefined	2	\u0007NAME undefined	NAME undefined
 update-directory-autoloads	1	Package autoload is deprecated	NAME update-directory-autoloads
 vc-apply-root-to-other-working-tree	9	MATCH (51 52 #<killed buffer>)	MATCH (0 0)
