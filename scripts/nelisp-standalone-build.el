@@ -15729,6 +15729,7 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "match-end") :word . (nl_rxentry_match_position_w args env 149))
     ((:lit "nelisp--gb-overwrite") :word . (nl_gb_wprim_w 78 args env))
     ((:lit "nelisp--gb-insert-file") :word . (nl_gb_wprim_w 81 args env))
+    ((:lit "nelisp--gb-move-column") :word . (nl_gb_wprim_w 82 args env))
     ;; Private fixture for the opaque byte-code object storage tests. This
     ;; clones a RecordBox-backed value and changes only its public tag.
     ((:lit "nelisp--byte-code-wrap-test") :word .
@@ -51374,7 +51375,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((4 . many)
       make-byte-code)
     ((5 . 5)
-      nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file)
+      nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file
+      nelisp--gb-move-column)
     ((7 . 7)
       nelisp--rx-exec ptr-call syscall-direct nelisp--tp-seek)
     ((6 . 6)
@@ -58768,7 +58770,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "line-end-position" "bolp" "eolp" "insert" "pos-bol" "pos-eol" "delete-region"
     "buffer-substring" "buffer-substring-no-properties" "forward-line" "forward-word" "skip-chars-forward" "skip-chars-backward" "nelisp--gb-count-lines" "nelisp--gb-column" "insert-char" "delete-char"
     "nelisp--gb-char" "nelisp--gb-move" "nelisp--gb-reserve" "nelisp--gb-insert" "nelisp--gb-delete"
-    "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file"
+    "nelisp--gb-substring" "nelisp--gb-find-char" "nelisp--gb-count-nl" "nelisp--gb-overwrite" "nelisp--gb-insert-file" "nelisp--gb-move-column"
     "nelisp--gb-find-nonascii"
     "nelisp--var-probe"
     "nelisp--syntax-parse-run"

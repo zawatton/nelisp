@@ -2808,13 +2808,26 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
     (unless (and (integerp column) (>= column 0))
       (signal 'wrong-type-argument (list 'wholenump column)))
     (if (files--native-buffer-p)
-        (let ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev 0) ch
+        (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch
+              ;; The native scan moves point itself, or answers nil when a
+              ;; character or setting is one only the loop below handles.
+              (native
+               (and (fboundp 'nelisp--gb-move-column)
+                    (not (and (boundp 'selective-display) selective-display))
+                    (nelisp--gb-move-column
+                     nelisp--current-buffer column
+                     (if (and (boundp 'ctl-arrow) (not ctl-arrow)) (- tw) tw)
+                     (or (and (boundp 'buffer-display-table) buffer-display-table)
+                         (and (boundp 'standard-display-table)
+                              standard-display-table))
+                     (and (boundp 'cjk-char-width-table-list)
+                          char-width-table))))
               ;; Without display-table glyphs for ASCII, every printable character
               ;; is one column wide, so runs of them can be skipped with
               ;; the native `skip-chars-forward' instead of per-character
               ;; `char-width' calls.
               (ascii-runs
-               (and (> column 0)
+               (and (not native) (> column 0)
                     (if (fboundp 'nelisp--display-table-ascii-plain-p)
                         (let ((table (nelisp--active-display-table)))
                           (or (null table)
@@ -2823,36 +2836,42 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                                     buffer-display-table)
                                (and (boundp 'standard-display-table)
                                     standard-display-table)))))))
-          (while (and (< col column)
-                      (setq ch (char-after p))
-                      (not (eq ch ?\n)))
-            (if (and ascii-runs (<= 32 ch 126))
-                (let* ((remaining (- column col))
-                       (run
-                        (cond
-                         ((eq remaining 1) remaining)
-                         ((eq remaining 2)
-                          ;; CH already accounts for the first column.
-                          (let ((next (char-after (1+ p))))
-                            (if (and next (<= 32 next 126)) remaining 1)))
-                         (t
-                          (save-excursion
-                            (goto-char p)
-                            (skip-chars-forward
-                             " -~" (min (point-max) (+ p remaining))))))))
-                  (setq prev (+ col run -1)
-                        col (+ col run)
-                        p (+ p run)))
-              (setq prev col
-                    col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (if (and (>= ch 128) (not enable-multibyte-characters))
-                                          4 (char-width ch))))
-                    p (1+ p))))
-          (files--native-goto-char-fn p)
+          (if native
+              (setq col native
+                    p (point))
+            (setq prev 0)
+            (while (and (< col column)
+                        (setq ch (char-after p))
+                        (not (eq ch ?\n)))
+              (if (and ascii-runs (<= 32 ch 126))
+                  (let* ((remaining (- column col))
+                         (run
+                          (cond
+                           ((eq remaining 1) remaining)
+                           ((eq remaining 2)
+                            ;; CH already accounts for the first column.
+                            (let ((next (char-after (1+ p))))
+                              (if (and next (<= 32 next 126)) remaining 1)))
+                           (t
+                            (save-excursion
+                              (goto-char p)
+                              (skip-chars-forward
+                               " -~" (min (point-max) (+ p remaining))))))))
+                    (setq prev (+ col run -1)
+                          col (+ col run)
+                          p (+ p run)))
+                (setq prev col
+                      col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (if (and (>= ch 128) (not enable-multibyte-characters))
+                                            4 (char-width ch))))
+                      p (1+ p))))
+            (files--native-goto-char-fn p))
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
           ;; COLUMN becomes spaces up to COLUMN followed by indentation to
           ;; the tab's old end, and point stays at COLUMN.
-          (when (and force (> col column) (eq (char-before p) ?\t) (< prev column))
+          (when (and force (> col column) (eq (char-before p) ?\t))
             (goto-char (1- p))
+            ;; The column before the tab, below COLUMN since the scan went on.
+            (unless prev (setq prev (current-column)))
             (insert-char ?\s (- column prev) t)
             (delete-char 1)
             (let ((goal (point)))

@@ -1804,6 +1804,88 @@
                            (seq (setq col (+ col 2)) (setq i (+ i 3)))
                          (seq (setq ok 0) (setq i e))))))
                  (if (= ok 1) (+ (shl col 2) 1) 0))))))))
+    ;; The width GNU scan_for_column gives the non-ASCII character C of a multibyte buffer:
+    ;; its entry in `char-width-table' CWT, or without one (nil) 2 for the kana and ideograph
+    ;; bytes of `nl_gb_wide3' (here WIDE).  -1 when this cannot say.
+    (defun nl_gb_char_width (cwt c wide env)
+      (if (= cwt 3) (if (= wide 1) 2 -1)
+        (let* ((entry (nk_chars_table_ref cwt c env)))
+          (if (= entry 0) -1
+            (if (= (nl_val_tag entry) 2) (nl_word_payload entry) -1)))))
+    ;; (nelisp--gb-move-column B GOAL WIDTH DISPLAY CWT): GNU indent.c scan_for_column.  Move
+    ;; the point of B from the start of its line until the column reaches GOAL or the line or
+    ;; the narrowing ends, and answer the column.  A tab advances to a multiple of |WIDTH|; a
+    ;; control character takes 2 columns, or 4 when WIDTH is negative (`ctl-arrow' nil); a
+    ;; unibyte byte from 128 takes 4.  DISPLAY is the active display table or nil: a character
+    ;; it has an entry for declines, as does any state not read here: 0, nothing moved.
+    (defun nl_gb_move_column (args env)
+      (if (/= (m5_list_len args 0) 5) 0
+        (let* ((b (nl_gb_record (wf_arg_word args 0))))
+          (if (= b 0) 0
+            (let* ((r (- b 6)) (h (nl_gb_ok r))
+                   (gw (wf_arg_word args 1)) (ww (wf_arg_word args 2)))
+              (if (or (= h 0) (/= (logand gw 3) 1) (/= (logand ww 3) 1)) 0
+                (let* ((goal (sar gw 2)) (wv (sar ww 2))
+                       (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
+                       (pend (ptr-read-u64 r 104)))
+                  (if (or (< goal 0) (= wv 0)
+                          (if (= ns 3) 0 (/= (logand ns 3) 1))
+                          (if (= ne 3) 0 (/= (logand ne 3) 1))
+                          (if (= pend 3) 0 (/= (logand pend 3) 1)))
+                      0
+                    (let* ((len (sar (ptr-read-u64 r 120) 2))
+                           (gap (sar (ptr-read-u64 r 112) 2))
+                           (pt (if (= pend 3) gap (- (sar pend 2) 1)))
+                           (lo (if (= ns 3) 1 (sar ns 2)))
+                           (zv (if (= ne 3) len (- (sar ne 2) 1))))
+                      (if (or (< pt 0) (> pt len) (< lo 1) (> zv len) (< pt (- lo 1))) 0
+                        (nl_gb_move_column_scan
+                         r (ptr-read-u64 h 24) goal wv
+                         (- (nl_gb_bol r (ptr-read-u64 h 24) (+ pt 1) lo) 1)
+                         zv pt (wf_arg_word args 3) (wf_arg_word args 4) env)))))))))))
+    (defun nl_gb_move_column_scan (r d goal wv bol zv pt table cwt env)
+      (let* ((width (if (< wv 0) (- 0 wv) wv))
+             (ctl (if (< wv 0) 4 2))
+             (i (nl_gb_c2b r d bol)) (e (nl_gb_c2b r d zv))
+             (gb (sar (ptr-read-u64 r 144) 2))
+             (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807)
+                      (sar (ptr-read-u64 r 152) 2)))
+             (uni (if (= (ptr-read-u64 r 32) 3) 0 1))
+             (col 0) (n 0) (go 1))
+        (seq
+         (while (if (= go 1) (if (< i e) (< col goal) 0) 0)
+           (let* ((p (if (< i gb) i (+ i gapb)))
+                  (x (ptr-read-u8 d p))
+                  (c x) (size 1) (w 1))
+             (if (= x 10) (setq go 0)
+               (seq
+                (if (if (>= x 128) (= uni 0) 0)
+                    (let* ((dec (nl_gb_dec d p (+ p 8))))
+                      (seq (setq c (sar dec 3)) (setq size (logand dec 7))))
+                  0)
+                (if (/= table 3)
+                    (let* ((entry (nk_chars_table_ref table c env)))
+                      (if (= entry 0) (setq go -1)
+                        (if (/= (nl_val_tag entry) 0) (setq go -1) 0)))
+                  0)
+                (if (= x 9) (setq w (- (* width (+ 1 (/ col width))) col))
+                  (if (< x 128)
+                      (if (or (< x 32) (= x 127)) (setq w ctl) 0)
+                    (if (= uni 1) (setq w 4)
+                      (seq
+                       (setq w (nl_gb_char_width cwt c (if (= size 3) (nl_gb_wide3 d i gb gapb x e) 0) env))
+                       (if (< w 0) (setq go -1) 0)))))
+                (if (= go 1)
+                    (seq (setq col (+ col w)) (setq n (+ n 1)) (setq i (+ i size)))
+                  0)))))
+         (if (< go 0) 0
+           (let* ((new (+ bol n)))
+             (seq
+              (if (/= new pt)
+                  (seq (wf_dirty_escape)
+                       (ptr-write-u64 r 104 (if (= new (sar (ptr-read-u64 r 112) 2)) 3 (+ (shl (+ new 1) 2) 1))))
+                0)
+              (+ (shl col 2) 1)))))))
     ;; The record word V when it is a record of the 20 slots of `nelisp-buffer', else 0.
     (defun nl_gb_record (v)
       (if (= (logand v 7) 6)
@@ -2220,6 +2302,9 @@
     ;; The reference route of the ids 50-60, 70-78 and 82: the Lisp reference defun of the prelude on ARGS.
     (defun nl_gb_slow_w (id args env)
       (let* ((buf (alloc-bytes 72 8)))
+        (if (= id 82)
+            (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 3271150925299671655) (ptr-write-u64 (+ buf 16) 0 8227353510676295523) (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
+                 (nl_buf_delegate args env buf 32))
         (if (= id 50)
                 (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 8387498203844536419) (ptr-write-u64 (+ buf 16) 0 8243107278864872037) (ptr-write-u64 (+ buf 24) 0 1701015141)
                  (nl_buf_delegate args env buf 28))
@@ -2308,7 +2393,7 @@
                 (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 8243121611019739751) (ptr-write-u64 (+ buf 16) 0 8227343610574941556) (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
                  (nl_buf_delegate args env buf 32))
               (seq (ptr-write-u64 (+ buf 0) 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 7887329548070380135) (ptr-write-u64 (+ buf 16) 0 7310016635638787438) (ptr-write-u64 (+ buf 24) 0 6644590)
-                 (nl_buf_delegate args env buf 27)))))))))))))))))))))))))))))))))
+                 (nl_buf_delegate args env buf 27))))))))))))))))))))))))))))))))))
     ;; The leaf bodies as builtins (ids 50-61), ARGS a list of any length.
     (defun nl_gb_prim_w (id args env)
       (let* ((argc (m5_list_len args 0)) (stk (alloc-bytes (+ 8 (* argc 8)) 8)) (res (alloc-bytes 8 8)) (i 0))
@@ -2344,7 +2429,7 @@
                                 (if (= w 0) (nl_gb_slow_w id args env) w)))))))))))))))
     ;; The store operations as builtins (ids 70-80).
     (defun nl_gb_wprim_w (id args env)
-      (let* ((v (nl_gb_wprim id args env)))
+      (let* ((v (if (= id 82) (nl_gb_move_column args env) (nl_gb_wprim id args env))))
         (if (= v 0) (nl_gb_slow_w id args env) v)))
     ;; (nelisp--var-probe OP SYMBOL MARK): read one fact about a variable
     ;; without the operation-name dispatch of `nelisp--env-globals-op'.
