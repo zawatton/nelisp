@@ -40,16 +40,16 @@ These rows use short exact key `item-0`, present at the start of the list/alist 
 | list / 20,000 | 807.1 | 18,554.0 | 22.99 | `m5_fx_callout_resolve`, `m5_fx_run_body`, `m5_fx_prepare_rec` |
 | alist / 100 | 901.7 | 11,540.9 | 12.80 | `emacs-minibuffer-builtins--test-list`, `test-completion`, `m5_fx_run_body` |
 | alist / 20,000 | 807.1 | 25,489.0 | 31.59 | `m5_fx_callout_resolve`, `m5_fx_run_body`, `nc_call` |
-| obarray / 100, before | 705.4 | 46,772.8 | 66.31 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` |
-| obarray / 100, after | 705.4 | 35,579.4 | 50.44 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` |
-| obarray / 20,000, before | 676.3 | 46,946.1 | 69.41 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` |
-| obarray / 20,000, after | 676.3 | 35,460.8 | 52.43 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` |
+| obarray / 100, before | 705.4 | 46,822.7 | 66.37 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` |
+| obarray / 100, after | 705.4 | 29,288.5 | 41.52 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` |
+| obarray / 20,000, before | 676.3 | 46,309.7 | 68.47 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` |
+| obarray / 20,000, after | 676.3 | 29,541.7 | 43.68 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` |
 | hash / 100 | 833.8 | 77,442.1 | 92.89 | `nl_lex_walk_s`, `nl_lex_walk`, `nl_eval_inner_w` |
 | hash / 20,000 | 630.5 | 72,943.0 | 115.69 | `nl_lex_walk_s`, `nl_lex_walk`, `nl_eval_inner_w` |
 
 For the default exact string-key hash path, `test-completion` now uses `gethash` with a stable private missing-key marker. It declines when predicates, case folding, or completion regexps are active, and falls back to the full scan when the string key is absent so symbol keys and non-`equal` table tests keep GNU behavior. The direct path profile on a 20,000-entry hash fell from 72,943 to 765 instructions (115.69x GNU to 1.21x); the 100-entry case fell from 77,442 to 1,619 instructions (92.89x to 1.94x). The focused comparison row checks nil-valued keys, missing keys, symbol keys, an `eq` hash table, case folding, regexps, predicates, and predicate errors.
 
-For a custom obarray with no predicate, case folding, or regexps, the runtime now returns the direct table lookup result as a boolean instead of routing through the helper that builds a one-element list. GNU's `Ftest_completion` calls `check_obarray` and `oblookup` directly. Paired warmed profiles fell from 46,773 to 35,579 instructions at 100 symbols and from 46,946 to 35,461 at 20,000 (24.0% and 24.5% lower). Filtered, predicate, invalid-vector, and type-error behavior remains on the comparison-tested paths.
+For a custom obarray with no predicate, case folding, or regexps, the runtime now returns the direct table lookup result as a boolean instead of routing through the helper that builds a one-element list. GNU's `Ftest_completion` calls `check_obarray` and `oblookup` directly. Paired warmed profiles fell from 46,823 to 29,289 instructions at 100 symbols and from 46,310 to 29,542 at 20,000 (37.4% and 36.2% lower). Filtered, predicate, invalid-vector, and type-error behavior remains on the comparison-tested paths.
 
 For a long match at the end of the 20,000-item list (`item-19999`), GNU used 7,429,865 instructions and the prebuilt runtime used 43,063,110 (5.79x). Its profile charged 8.8M instructions to repeated `emacs-minibuffer-builtins--completion-name` calls. In a paired source-defined control, inlining that key extraction changed 153,486,323 to 131,129,063 instructions per call (14.6% lower); those absolute counts include interpreted call overhead, so the delta is the local before/after evidence. The change passed the focused list/alist test row for both sizes, multibyte names, case folding, regexps, predicates, and errors.
 
