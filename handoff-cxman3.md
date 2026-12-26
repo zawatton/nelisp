@@ -4,12 +4,13 @@
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
-- Current custom rows reference 104 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
+- Current custom rows reference 128 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
 - Executable focused groups compared: 92; equal: 78; different: 14; fixed: 14; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom row sweep: all 41 `par-cxman3-*` rows passed under `run-par-dump-rows.py`.
+- Custom row sweep: all 52 `par-cxman3-*` rows passed under `run-par-dump-rows.py`.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`: all 41 current `par-cxman3-*.gnu` fixtures reproduced byte-for-byte.
+- GNU baseline portability check from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`: all 52 current `par-cxman3-*.gnu` fixtures reproduced byte-for-byte.
+- Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
 
 ## Finished
 
@@ -30,7 +31,7 @@
 - Text properties at multibyte positions, property changes, removal, and invalid positions match in 2 groups (`par-cxman3-text-properties`).
 - Mark position, mark marker/buffer, active state, wrong mark arity, and invalid set-mark position match in 1 group (`par-cxman3-mark`).
 - Narrowing status/bounds, multibyte region contents, invalid region arguments, `widen`, and `save-restriction` restoration match in 2 groups (`par-cxman3-narrowing`).
-- `buffer-string` wrong-arity data now uses its symbol name at the owner definition; its normal, empty, and invalid-arity cases pass when the updated definition is loaded. `delete-and-extract-region` normal, empty, and invalid-position cases match in 2 groups.
+- `buffer-string` wrong-arity data now uses its symbol name through the standalone arity wrapper, preserving the fallback definition shape. Its normal, empty, and invalid-arity cases pass when the wrapper is loaded. `delete-and-extract-region` normal, empty, and invalid-position cases match in 2 groups.
 - `insert-char` repeats multibyte characters, handles zero count, rejects non-integer count data, and preserves point in 3 groups (`par-cxman3-insert-char`).
 - Current-buffer identity, set-buffer return/selection, invalid buffer type, and current-buffer arity match in 1 group (`par-cxman3-current-buffer`).
 - Modified-state transitions, character/text ticks, clearing the modified flag, and invalid arguments match in 1 group (`par-cxman3-modified`).
