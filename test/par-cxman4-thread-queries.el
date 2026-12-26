@@ -1,4 +1,20 @@
 ;;; par-cxman4-thread-queries.el --- Stable thread queries -*- lexical-binding: t; -*-
+(let ((test-file (or load-file-name buffer-file-name)))
+  (when (and test-file (fboundp 'nelisp--syscall-path-int))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "../packages/emacs-lib-core/src/emacs-cc-thread-2.el" (file-name-directory test-file)))
+      (dolist (definition '("(defun thread-yield (&rest arguments)" "(defun thread-last-error (&rest arguments)"))
+        (goto-char (point-min))
+        (search-forward definition)
+        (backward-char (length definition))
+        (eval (read (current-buffer)))))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "../packages/emacs-lib-core/src/emacs-cc-thread-1.el" (file-name-directory test-file)))
+      (search-forward "(defun all-threads (&rest arguments)")
+      (backward-char (length "(defun all-threads (&rest arguments)"))
+      (eval (read (current-buffer))))))
+
+
 
 (prin1 (list (thread-yield) (thread-yield)))
 (terpri)
