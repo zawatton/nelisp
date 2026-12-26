@@ -743,6 +743,8 @@ Menu filters can edit the remaining vector while a prefix is resolved."
   "Validate KEYS and return its events, decoding unibyte meta characters."
   (unless (or (listp keys) (vectorp keys) (stringp keys))
     (signal 'wrong-type-argument (list 'sequencep keys)))
+  ;; keymap.c measures a list first, which names GNU's cell of a cycle.
+  (when (consp keys) (length keys))
   (let ((events (append keys nil)))
     (when (and (stringp keys) (not (multibyte-string-p keys)))
       (setq events (mapcar (lambda (event)

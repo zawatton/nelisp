@@ -1589,11 +1589,15 @@ Such a file has no size, so reading it whole would not end."
                               ((>= pos hi) (+ lo newlen (- pos hi)))
                               (t (+ lo (/ (* (- pos lo) newlen)
                                           (- hi lo))))))
-          (delete-region lo hi)
+          ;; fileio.c: re-reading the visited file neither locks it nor asks
+          ;; whether it changed on disk.
+          (let ((buffer-file-truename (and (not visit) buffer-file-truename)))
+            (delete-region lo hi))
           (goto-char lo)
           (setq text (if (= newlen 0) "" (substring text p (- (length text) s))))))
       (setq start (point))
-      (insert text)
+      (let ((buffer-file-truename (and (not visit) buffer-file-truename)))
+        (insert text))
       (let ((length (- (point) start)))
         (goto-char (min new-pos (point-max)))
         (when visit
