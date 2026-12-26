@@ -2228,7 +2228,7 @@ Falls back to a read-based existence check when the reader exposes no
   (files--file-access-p (car arguments) 'file-readable-p files--ok-read)))
 (when (files--install-fallback-function-p 'file-writable-p)
   (defun file-writable-p (&rest arguments)
-  "Return non-nil if FILENAME is writable, via access(2) W_OK."
+  "Return non-nil if FILENAME is writable, via access(2) W_OK.\nAs GNU fileio.c does, a FILENAME that does not exist is writable when\nits directory exists and is writable, so a new file can be created."
   (unless (= (length arguments) 1)
     (signal 'wrong-number-of-arguments
             (list 'file-writable-p (length arguments))))
