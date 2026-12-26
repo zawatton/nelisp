@@ -141,7 +141,9 @@ def prove(metadata, directory, roots, data_owner, claimed=None, max_functions=12
                     or position in relocations):
                 raise ValueError(f"Unknown, overlapping or crossing prelink relocation: owner={name} "
                                  f"offset={position} size={size} type={relocation['type']} "
-                                 f"symbol={relocation['symbol']} known={relocation['symbol'] in known}")
+                                 f"symbol={relocation['symbol']} known={relocation['symbol'] in known} "
+                                 f"roots={roots[:3]} units={len(units)} last={[u['name'] for u in units][-6:]} "
+                                 f"near={sorted(k for k in owners if k.startswith('nl_library'))}")
             relocations[position] = relocation
             normalized[position:position + 4] = bytes(4)
         direct, decoded = [], 0

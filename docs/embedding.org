@@ -1,0 +1,89 @@
+#+TITLE: Libraries that contain the complete runtime
+
+A program written in C can load or link a library that contains the NeLisp
+runtime, its heap image and your Lisp files, and call any Lisp function in
+it. Doc 257 step c. This exists for Linux x86-64 only so far.
+
+* Building
+
+The library needs its own build of the runtime, linked at an address that
+programs do not use, and a heap image baked with exactly that runtime:
+
+#+begin_src sh
+NELISP_STANDALONE_LIBRARY=1 NELISP_STANDALONE_READER_OUTPUT=target/nelisp-lib \
+  make standalone-reader
+#+end_src
+
+Then, in GNU Emacs or NeLisp with =lisp/= on the load path, call
+=(nelisp-embed-make "words.spec" "out" "target/nelisp-lib" IMAGE)=. The
+specification holds =(:name "words" :version "1.0.0" :lisp ("words.el"))=.
+The result is =lib/libwords.so.1.0.0= with the links of its SONAME,
+=lib/libwords.a=, =include/words.h= and =lib/pkgconfig/words.pc=. The writer
+runs no compiler or binutils.
+
+* Interface
+
+The header declares, with =words= as the prefix:
+
+| Function | Meaning |
+|----------+---------|
+| =int words_init (const words_options *)= | Start the runtime, or join the one that runs, and load the Lisp files. =NULL= options are the defaults. |
+| =int words_call (const char *name, const words_value *args, size_t n, words_value *result)= | Call the Lisp function NAME. |
+| =int words_free (words_value *)= | Free the strings, bytes and vectors of a result. |
+| =int words_release (words_value *)= | Release the handle of a result. |
+| =const char *words_last_error (void)= | Text of the last failed call of the calling thread. |
+| =int words_shutdown (void)= | Run =kill-emacs-hook= and release the runtime. |
+
+Every function but =last_error= returns a status: =OK=, =SIGNAL= (a Lisp
+error), =THROW=, =EXIT= (=kill-emacs= was called), =STATE= (not initialized,
+shutting down, or shutdown inside a callback), =ARGUMENT=, =MEMORY=,
+=IMAGE= or =VERSION=. No Lisp error, throw or =kill-emacs= leaves the
+library in another way. Running out of memory ends the runtime, not the
+program: calls then answer =STATE=.
+
+** Values
+
+=words_value= holds a type, an integer or double, a data pointer and a size.
+Types are nil, t, integer (64 bits), float, string (UTF-8), bytes, vector,
+handle and callback. Lists and all other objects are returned as handles.
+
+Arguments are read only during the call: the caller keeps their memory.
+Results belong to the caller, who passes them to =words_free=, and handles to
+=words_release=.
+
+A callback is a C function that Lisp calls, as a function value:
+=words_function (f, user)=. It may call =words_call=. It returns 0, or a
+number that Lisp signals as an error. Memory of its result stays its own and
+must remain valid until the outer call returns.
+
+* Threads
+
+There is one runtime for all these libraries in a process. Every thread may
+call it; calls are serialized by a recursive lock. Lisp always runs on the
+stack of the runtime, so the collector finds all values, whichever thread
+calls. A callback runs on the stack of the calling thread.
+
+* Two libraries
+
+The first library that is initialized starts the runtime. Another one built
+from the same runtime and image joins it and loads its Lisp files into it: it
+sees the symbols of the first. A library of another build answers =VERSION=.
+The runtime ends when the last library shuts down.
+
+* What the host program keeps
+
+The runtime changes no signal handler, locale, working directory or
+environment, and reads standard input only when Lisp asks for it. Lisp output
+goes to the standard output and error of the program. The runtime occupies
+the range at =0x1e0000000000= and the heap at =0x200000000000=; if they are
+taken, =words_init= answers =IMAGE= with the reason. The heap image is
+relocated when only its own range is taken.
+
+After =dlclose= without =words_shutdown= the runtime stays. After
+=words_shutdown= of the last library all mappings of the runtime are removed
+except one registry of 256 KiB at =0x1eff00000000=, which holds the lock.
+
+* Test
+
+=test/embed-client.c= and =test/embed-lib.el= are a client and a library.
+=test/embed-lib.gnu= holds what GNU Emacs prints for the same calls.

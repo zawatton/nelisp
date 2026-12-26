@@ -658,80 +658,88 @@ RUNTIME and IMAGE are file contents, SERVE and APPLICATION Lisp text."
 (defun nelisp-embed--header (name prefix version)
   "Return the C header of the library NAME."
   (let ((guard (upcase (replace-regexp-in-string "[^A-Za-z0-9]" "_" name)))
-        (u (upcase prefix)))
-    (concat
-     (format "/* %s %s, written by NeLisp. */\n#ifndef %s_H\n#define %s_H\n" name version guard guard)
-     "#include <stddef.h>\n#include <stdint.h>\n#include <string.h>\n\n"
-     "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n"
-     (mapconcat (lambda (s) (format "#define %s_%s %d\n" u (upcase (symbol-name (car s))) (cdr s)))
-                nelisp-embed--status "")
-     "\n/* Types of a value. */\n"
-     (let ((n -1))
-       (mapconcat (lambda (type) (format "#define %s_TYPE_%s %d\n" u type (setq n (1+ n))))
-                  '("NIL" "T" "INTEGER" "FLOAT" "STRING" "BYTES" "VECTOR" "HANDLE" "CALLBACK") ""))
-     (format "
-typedef struct %s_value {
+        (upper (upcase prefix)))
+    (replace-regexp-in-string
+     "@[pPGNVS]"
+     (lambda (mark)
+       (pcase (aref mark 1)
+         (?p prefix) (?P upper) (?G guard) (?N name) (?V version)
+         (?S (concat
+              (mapconcat (lambda (s) (format "#define %s_%s %d" upper (upcase (symbol-name (car s))) (cdr s)))
+                         nelisp-embed--status "\n")
+              "\n\n/* Types of a value. */"
+              (let ((n -1))
+                (mapconcat (lambda (type) (format "\n#define %s_TYPE_%s %d" upper type (setq n (1+ n))))
+                           '("NIL" "T" "INTEGER" "FLOAT" "STRING" "BYTES" "VECTOR" "HANDLE" "CALLBACK")
+                           ""))))))
+     "/* @N @V, written by NeLisp. */
+#ifndef @G_H
+#define @G_H
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#ifdef __cplusplus
+extern \"C\" {
+#endif
+
+@S
+
+typedef struct @p_value {
     int64_t type;
     union { int64_t integer; double real; } u;  /* handle number, callback */
     void *data;       /* string, bytes, vector items, callback user data */
     size_t size;      /* bytes of a string, items of a vector */
-} %s_value;
+} @p_value;
 
-typedef struct %s_options {
-    size_t size;            /* sizeof (%s_options) */
+typedef struct @p_options {
+    size_t size;            /* sizeof (@p_options) */
     const char *image;      /* a heap image file, or NULL for the built-in one */
     size_t heap_limit;      /* bytes that the runtime may map, or 0 */
-} %s_options;
+} @p_options;
 
 /* A function of the program that Lisp calls.  It returns 0, or another
    number, which Lisp signals as an error.  RESULT is nil at entry; memory
    that it points to stays the property of the callback and must remain
    valid until the outer call returns.  ARGUMENTS belong to the library. */
-typedef int (*%s_callback) (void *user, const %s_value *arguments,
-                            size_t count, %s_value *result);
+typedef int (*@p_callback) (void *user, const @p_value *arguments,
+                           size_t count, @p_value *result);
 
-int %s_init (const %s_options *options);      /* options may be NULL */
+int @p_init (const @p_options *options);      /* options may be NULL */
 /* Call the Lisp function NAME.  The arguments are read only during the
-   call.  Free the result with %s_free. */
-int %s_call (const char *name, const %s_value *arguments, size_t count,
-             %s_value *result);
-int %s_shutdown (void);
-const char *%s_last_error (void);   /* of this thread, valid until its next call */
-int %s_free (%s_value *value);      /* strings, bytes and vectors of a result */
-int %s_release (%s_value *value);   /* a handle of a result */
+   call.  Free the result with @p_free. */
+int @p_call (const char *name, const @p_value *arguments, size_t count,
+            @p_value *result);
+int @p_shutdown (void);
+const char *@p_last_error (void);   /* of this thread, valid until its next call */
+int @p_free (@p_value *value);      /* strings, bytes and vectors of a result */
+int @p_release (@p_value *value);   /* a handle of a result */
 
-static inline %s_value %s_nil (void)
-{ %s_value v; memset (&v, 0, sizeof v); return v; }
-static inline %s_value %s_integer (int64_t i)
-{ %s_value v = %s_nil (); v.type = %s_TYPE_INTEGER; v.u.integer = i; return v; }
-static inline %s_value %s_float (double d)
-{ %s_value v = %s_nil (); v.type = %s_TYPE_FLOAT; v.u.real = d; return v; }
+static inline @p_value @p_nil (void)
+{ @p_value v; memset (&v, 0, sizeof v); return v; }
+static inline @p_value @p_integer (int64_t i)
+{ @p_value v = @p_nil (); v.type = @P_TYPE_INTEGER; v.u.integer = i; return v; }
+static inline @p_value @p_float (double d)
+{ @p_value v = @p_nil (); v.type = @P_TYPE_FLOAT; v.u.real = d; return v; }
 /* The bytes are borrowed: they must outlive the call. */
-static inline %s_value %s_string_n (const char *s, size_t n)
-{ %s_value v = %s_nil (); v.type = %s_TYPE_STRING; v.data = (void *) s; v.size = n; return v; }
-static inline %s_value %s_string (const char *s)
-{ return %s_string_n (s, strlen (s)); }
-static inline %s_value %s_bytes (const void *p, size_t n)
-{ %s_value v = %s_nil (); v.type = %s_TYPE_BYTES; v.data = (void *) p; v.size = n; return v; }
-static inline %s_value %s_vector (%s_value *items, size_t n)
-{ %s_value v = %s_nil (); v.type = %s_TYPE_VECTOR; v.data = items; v.size = n; return v; }
-static inline %s_value %s_function (%s_callback f, void *user)
-{ %s_value v = %s_nil (); v.type = %s_TYPE_CALLBACK;
+static inline @p_value @p_string_n (const char *s, size_t n)
+{ @p_value v = @p_nil (); v.type = @P_TYPE_STRING; v.data = (void *) s; v.size = n; return v; }
+static inline @p_value @p_string (const char *s)
+{ return @p_string_n (s, strlen (s)); }
+static inline @p_value @p_bytes (const void *p, size_t n)
+{ @p_value v = @p_nil (); v.type = @P_TYPE_BYTES; v.data = (void *) p; v.size = n; return v; }
+static inline @p_value @p_vector (@p_value *items, size_t n)
+{ @p_value v = @p_nil (); v.type = @P_TYPE_VECTOR; v.data = items; v.size = n; return v; }
+static inline @p_value @p_function (@p_callback f, void *user)
+{ @p_value v = @p_nil (); v.type = @P_TYPE_CALLBACK;
   v.u.integer = (int64_t) (intptr_t) f; v.data = user; return v; }
+
+#ifdef __cplusplus
+}
+#endif
+#endif
 "
-             prefix prefix prefix prefix prefix
-             prefix prefix prefix
-             prefix prefix prefix prefix prefix prefix prefix prefix
-             prefix prefix prefix prefix prefix
-             prefix prefix prefix
-             prefix prefix prefix prefix u
-             prefix prefix prefix prefix u
-             prefix prefix prefix prefix u
-             prefix prefix prefix
-             prefix prefix prefix prefix u
-             prefix prefix prefix prefix prefix u
-             prefix prefix prefix prefix prefix u)
-     "\n#ifdef __cplusplus\n}\n#endif\n#endif\n")))
+     t t)))
 
 (defun nelisp-embed--pc (name version)
   (concat "prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include\n\n"

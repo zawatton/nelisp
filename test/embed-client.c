@@ -79,7 +79,7 @@ static int failing (void *user, const emb_value *a, size_t n, emb_value *result)
 
 static void *worker (void *data)
 {
-  long *total = data;
+  long *total = (long *) data;
   for (int i = 0; i < 200; i++)
     {
       emb_value args[2] = { emb_integer (i), emb_integer (1) }, r = emb_nil ();
@@ -107,7 +107,7 @@ static long resident (void)
 static volatile sig_atomic_t signalled;
 static void on_signal (int n) { signalled = n; }
 
-int main (int argc, char **argv)
+int main (void)
 {
   emb_value args[4], r = emb_nil (), table = emb_nil ();
   signal (SIGPIPE, on_signal);

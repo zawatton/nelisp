@@ -36,6 +36,14 @@ Neither address space randomization nor the usual allocators use it.")
     nl_library_munmap nl_library_exit)
   "Functions that keep their own system calls.")
 
+(defun nelisp-library-runtime-bss-unit ()
+  "Return the unit that owns the word `nl_library_registry'."
+  (nelisp-link-unit-make
+   "library-bss.o" (list (cons 'bss 8))
+   (list (nelisp-link-symbol "nl_library_registry" 0
+                             :section 'bss :bind 'global :type 'object))
+   nil))
+
 (defun nelisp-library-runtime-forms ()
   "Return the helper unit of the library runtime."
   (let ((count nelisp-library-runtime-map-count)
@@ -43,7 +51,6 @@ Neither address space randomization nor the usual allocators use it.")
         (limit nelisp-library-runtime-map-limit)
         (registry '(ptr-read-u64 (data-addr nl_library_registry) 0)))
     `(seq
-      (data-blob nl_library_registry ,(make-string 8 0) bss :global t)
       (defun nl_library_record (r addr len)
         (let ((n (ptr-read-u64 r ,count)) (i 0))
           (seq

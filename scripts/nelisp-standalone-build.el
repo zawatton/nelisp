@@ -81805,6 +81805,7 @@ is unchanged by this argument."
          (library (when (featurep 'nelisp-library-runtime)
                     (nelisp-standalone--compile-to-unit
                      "library.o" (nelisp-library-runtime-forms))))
+         (library-bss (when library (nelisp-library-runtime-bss-unit)))
          (nelisp-standalone--rooted-protocol-startup-source
           (nelisp-standalone--build-trace-phase "proof-prepare"
             (let ((nelisp-standalone--native-startup-eval-p eval-p))
@@ -81815,7 +81816,7 @@ is unchanged by this argument."
                    (list sf-cc capture errstub fileio catch-throw boundary)
                    (delq nil (list eval-source neln-demo))
                    (list gc arena)
-                   (delq nil (list arena-base callsite (nelisp-nk-chars-unicode-unit (nelisp-standalone--target-object-name "nk-chars.o")) library)))))))
+                   (delq nil (list arena-base callsite (nelisp-nk-chars-unicode-unit (nelisp-standalone--target-object-name "nk-chars.o")) library library-bss)))))))
          ;; Compile the driver after its selected helper units, allowing
          ;; protocol data generation before startup forms are embedded.
          ;; The final link order below remains unchanged.
@@ -81833,7 +81834,7 @@ is unchanged by this argument."
             (delq nil (list eval-source neln-demo))
             (list gc arena)
             (delq nil (list arena-base callsite (nelisp-nk-chars-unicode-unit (nelisp-standalone--target-object-name "nk-chars.o"))
-                            library))))))
+                            library library-bss)))))
 
 (defun nelisp-standalone--codesign-macos-adhoc (out)
   "Apply an ad-hoc code signature to OUT for the macos-aarch64 target.
