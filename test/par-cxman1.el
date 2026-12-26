@@ -1,0 +1,18 @@
+;;; par-cxman1.el --- manual chapter core behavior rows -*- lexical-binding: t; -*-
+
+(prin1 (length nil)) (terpri)
+(prin1 (length "λa")) (terpri)
+(prin1 (condition-case e (length 7) (error (cons (car e) (cdr e))))) (terpri)
+(prin1 (reverse nil)) (terpri)
+(prin1 (reverse '(a b c))) (terpri)
+(prin1 (condition-case e (reverse 7) (error (cons (car e) (cdr e))))) (terpri)
+(prin1 (string-to-number "  -4.5x")) (terpri)
+(prin1 (number-to-string -12)) (terpri)
+(prin1 (string-to-number "")) (terpri)
+(prin1 (string-equal "λ" (string-make-unibyte (encode-coding-string "λ" 'utf-8)))) (terpri)
+(prin1 (condition-case e (string-equal "a" 7) (error (cons (car e) (cdr e))))) (terpri)
+(prin1 (symbol-name 'alpha)) (terpri)
+(put 'alpha 'cxman1-prop 19)
+(prin1 (get 'alpha 'cxman1-prop)) (terpri)
+(prin1 (get 'alpha 'missing)) (terpri)
+(prin1 (condition-case e (symbol-name 7) (error (cons (car e) (cdr e))))) (terpri)
