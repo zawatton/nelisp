@@ -1,0 +1,22 @@
+;;; -*- lexical-binding: t; -*-
+(require 'subr-x)
+(require 'macroexp)
+(defconst cx-subrx-inputs '(nil "" "abc" " abc " "\tabc\n" " x　" "x" (unibyte-string 32 ?a 10) [] 0 bad))
+(dolist (x cx-subrx-inputs)
+  (dolist (op '(empty trim))
+    (prin1 (list op x (condition-case err (if (eq op 'empty) (string-empty-p x) (string-trim x)) (error (list 'error err))))) (terpri)))
+(defun cx-subrx-normalize (x table)
+  (cond ((symbolp x) (let ((name (symbol-name x))) (if (or (intern-soft name) (gethash x table)) x (let ((g (intern (format "cx-g%u" (hash-table-count table))))) (puthash x g table) g))))
+        ((consp x) (cons (cx-subrx-normalize (car x) table) (cx-subrx-normalize (cdr x) table)))
+        ((vectorp x) (mapcar (lambda (e) (cx-subrx-normalize e table)) (append x nil))) (t x)))
+(defconst cx-subrx-forms '((if-let* ((x (car '(a)))) x 'no) (if-let* ((x (car '(a))) (y x)) y 'no) (when-let* ((x (car '(a)))) x) (when-let* ((x (car '(a))) (y x)) y) (and-let* ((x (car '(a))) (y x)) y)))
+(dolist (form cx-subrx-forms) (prin1 (list 'expand form (condition-case err (cx-subrx-normalize (macroexpand-all form) (make-hash-table :test #'eq)) (error (list 'error err))))) (terpri))
+
+(dolist (form cx-subrx-forms)
+  (let* ((lambda-form `(lambda () ,form))
+         (interpreted (eval lambda-form t))
+         (compiled (byte-compile (eval lambda-form t))))
+    (prin1 (list 'behavior form
+      (condition-case err (funcall interpreted) (error (list 'error err)))
+      (condition-case err (funcall compiled) (error (list 'error err)))))
+    (terpri)))

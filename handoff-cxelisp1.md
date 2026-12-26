@@ -191,3 +191,6 @@ Macro/compiled parity added: `par-cxelisp1-pcase` covers ten normalized macroexp
 
 
 `map` edge row added: `mapcar`, `mapc`, and `mapconcat` over 11 shapes each (33 outputs), including post-call argument state, all match. Counts now: 842 `par-*.el` files, 828 runnable rows, 157,035 expected/actual outputs, 157,029 equal, 6 left.
+
+
+`subr-x` coverage added: `string-empty-p`, `string-trim`, five normalized `if-let*`/`when-let*`/`and-let*` expansions, and interpreted/byte-compiled behavior (34 outputs), all match. Counts now: 843 `par-*.el` files, 829 runnable rows, 157,069 expected/actual outputs, 157,063 equal, 6 left.
