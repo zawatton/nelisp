@@ -284,7 +284,9 @@ On failure signal GNU's loader condition with actual dlerror diagnostics."
     (unless (symbolp language) (signal 'wrong-type-argument (list 'symbolp language)))
     (condition-case data
         (progn (emacs-cc-treesit-load-language language) (if detail '(t) t))
-      (treesit-load-language-error (if detail (cons nil (cdr data)) nil)))))
+      (treesit-load-language-error (if detail (cons nil (cdr data)) nil))
+      ;; No tree-sitter library at all: no language is available either.
+      (treesit-error (if detail (cons nil (cdr data)) nil)))))
 
 (unless (fboundp 'treesit-library-abi-version)
   (defun treesit-library-abi-version (&optional min-compatible)
