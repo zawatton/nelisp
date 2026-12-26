@@ -28390,15 +28390,12 @@ is read or written, never ignored: a non-nil KEEP-TIME outside
 x86_64 GNU/Linux, or PRESERVE-PERMISSIONS
 (`set-file-modes' fails on the Windows standalone binary, and probing it
 would chmod FILE).  An integer
-OK-IF-ALREADY-EXISTS asks GNU to prompt, which has no answerer in this
-headless runtime, and is refused the same way.  Contents travel
+OK-IF-ALREADY-EXISTS asks before replacing an existing NEWNAME.  Contents travel
 through an undecoded unibyte buffer, so every byte value survives.
 
 (fn FILE NEWNAME &optional OK-IF-ALREADY-EXISTS KEEP-TIME PRESERVE-UID-GID PRESERVE-PERMISSIONS)"
     (nelisp--check-string file)
     (nelisp--check-string newname)
-    (when (integerp ok-if-already-exists)
-      (error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation) is not supported"))
     (when (and keep-time
                (not (and (eq system-type 'gnu/linux)
                          (string-prefix-p "x86_64" system-configuration))))
@@ -28415,7 +28412,14 @@ through an undecoded unibyte buffer, so every byte value survives.
                     (expand-file-name newname)))))
       (when (file-directory-p dst)
         (signal 'file-error (list "File is a directory" dst)))
-      (when (and (not ok-if-already-exists) (file-exists-p dst))
+      ;; barf_or_query_if_file_exists (fileio.c): an integer asks.
+      (when (and (or (not ok-if-already-exists)
+                     (integerp ok-if-already-exists))
+                 (file-exists-p dst)
+                 (not (and (integerp ok-if-already-exists)
+                           (yes-or-no-p
+                            (format "File %s already exists; copy to it anyway? "
+                                    dst)))))
         (signal 'file-already-exists (list "File already exists" dst)))
       (unless (file-exists-p src)
         (let ((rc (if (fboundp 'nelisp--syscall-stat-field)
