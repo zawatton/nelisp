@@ -31745,14 +31745,25 @@ already had this check and it never ran.  ENSURE is accepted, unused."
 
 (unless (fboundp 'print)
   (defun print (object &optional stream)
-    (when (and stream (not (nelisp--valid-print-stream-p stream)))
-      (signal (if (symbolp stream) 'void-function 'invalid-function)
-              (list stream)))
-    "Output OBJECT in read syntax, surrounded by newlines (Doc 22 A9)."
-    (terpri stream)
-    (prin1 object stream)
-    (terpri stream)
-    object))
+  "Output OBJECT in read syntax, surrounded by newlines (Doc 22 A9)."
+  (when (and stream (not (nelisp--valid-print-stream-p stream)))
+    (signal (if (symbolp stream) 'void-function 'invalid-function)
+            (list stream)))
+  (let* ((buffer (cond ((nelisp-buffer-p stream) stream)
+                       ((nelisp-marker-p stream) (nelisp-marker-buffer stream))))
+         (unibyte-output
+          (and buffer (not (with-current-buffer buffer
+                             enable-multibyte-characters)))))
+    (if buffer
+        (let ((print-escape-multibyte
+               (or print-escape-multibyte unibyte-output))
+              (nelisp--prn-stdout unibyte-output))
+          (nelisp--emit-to-stream
+           (concat "\n" (nelisp--prn-to-string object t) "\n") stream))
+      (terpri stream)
+      (prin1 object stream)
+      (terpri stream)))
+  object))
 
 (unless (fboundp 'write-char)
   (defun write-char (character &optional stream)
