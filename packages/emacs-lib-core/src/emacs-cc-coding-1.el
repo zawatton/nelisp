@@ -691,3 +691,13 @@ With HIGHEST non-nil, return only the most likely one."
     (detect-coding-string (buffer-substring-no-properties start end) highest)))
 
 (provide 'emacs-cc-coding-1)
+(defun emacs-cc-coding--textsec-scripts-around (original string)
+  "Read textsec script values from the runtime char-table representation."
+  (if (stringp string)
+      (mapcar (lambda (char) (char-table-range textsec--char-scripts char))
+              (string-to-list string))
+    (funcall original string)))
+
+(eval-after-load 'textsec
+  '(advice-add 'textsec-scripts :around
+                (function emacs-cc-coding--textsec-scripts-around)))
