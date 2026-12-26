@@ -266,6 +266,10 @@
                                   (aref input 0))
                                  ((consp input) (car input))
                                  (t ?a))))))
+                (when (and (stringp spec)
+                           (string-match-p "\\`[*@^]*[kK]" spec))
+                  (setq unread-command-events
+                        (or (append input nil) (list ?a))))
                 (command-sweep--prepare-interactive-input sym)
                 (set-match-data initial-match-data)
                 (call-interactively sym)
