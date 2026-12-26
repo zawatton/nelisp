@@ -351,11 +351,16 @@ only fall through to `substring' on the rare partial-write retry."
                                         errno))))))))))
       nil))
 
-  (defun process-send-region (process start end)
-    "Send the current buffer's region to PROCESS."
+  (defun process-send-region (&rest arguments)
+  "Send the current buffer\s region to PROCESS."
+  (unless (= (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list 'process-send-region (length arguments))))
+  (let ((process (nth 0 arguments))
+        (start (nth 1 arguments))
+        (end (nth 2 arguments)))
     (setq process (emacs-process-events--resolve-process process))
-    (process-send-string
-     process (buffer-substring-no-properties start end)))
+    (process-send-string process (buffer-substring-no-properties start end))))
 
   (defun delete-process (&optional process)
     "Polyfill: close the underlying fd, fire the sentinel, drop from registry."
