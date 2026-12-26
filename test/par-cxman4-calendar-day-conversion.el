@@ -1,0 +1,15 @@
+;;; par-cxman4-calendar-day-conversion.el --- calendar day parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(prin1 (list
+        (date-to-day "2024-02-29")
+        (date-to-day "0001-01-01")
+        (cxman4-capture-call #'date-to-day 17)
+        (time-to-days '(0 0))
+        (time-to-days '(0 86400))
+        (cxman4-capture-call #'time-to-days "time")
+        (time-to-day-in-year '(0 0))
+        (time-to-day-in-year (encode-time 0 0 0 29 2 2024 t))
+        (cxman4-capture-call #'time-to-day-in-year "time")))
+(terpri)
