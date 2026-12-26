@@ -52,9 +52,8 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
         ;; (loadhist_initialize, build_load_history).
         (let* ((file (or filename (buffer-local-value 'buffer-file-name source)))
                (entire (with-current-buffer source (not (buffer-narrowed-p))))
-               (current-load-list nil)
+               (current-load-list (and file (list file)))
                (nelisp--lh-file file)
-               (load-file-name file)
                (lexical-binding lexical)
               (standard-input source)
               (standard-output (or printflag
@@ -74,7 +73,7 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
                                lexical)))
               (when printflag (print value printflag))))
           (when (and file (fboundp 'nelisp--lh-record))
-            (let ((entries (nreverse current-load-list)))
+            (let ((entries (cdr (nreverse current-load-list))))
               (nelisp--lh-record
                file (if entire
                         entries
