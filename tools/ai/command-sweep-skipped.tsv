@@ -725,3 +725,26 @@ smerge-ediff	window-system command
 vc-resolve-conflicts	window-system command
 vc-version-ediff	window-system command
 ebuffers	window-system command
+bash-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+c-or-c++-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+c-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+cmake-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+css-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+dockerfile-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+elixir-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+go-mod-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+go-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+go-work-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+heex-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+html-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+java-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+js-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+json-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+lua-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+mhtml-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+python-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+ruby-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+rust-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+toml-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+treesit-install-language-grammar	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+yaml-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
