@@ -283,3 +283,5 @@ nelisp-nadvice-substrate--stage-cl-macs
 nelisp-nadvice-substrate--stage-classes
 nelisp-nadvice-substrate--stage-forms
 nemacs-main--handle-hangup
+xor
+define-derived-mode
