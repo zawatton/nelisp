@@ -32,7 +32,7 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | insert-file-contents | 1 MB ASCII, explicit UTF-8 | 11,055,591 | 290,774,031 | 26.30x | 11,840,994 | 1.07x | `m5_push_str_bytes`, `nl_bi_strptr`, `nl_string_read64` | `nl_alloc_str_w`, `nl_gb_put`, `nl_gb_insert_run` |
 | insert-file-contents | 10 MB ASCII, explicit UTF-8 | 101,900,230 | >10 min (no count) | — | 107,005,173 | 1.05x | — | `nl_alloc_str_w`, `nl_gb_put`, `nl_gb_insert_run` |
 | write-region | 3-byte buffer, no visit/hooks | 395,216 | 1,118,797 | 2.83x | 992,026 | 2.51x | `m5_fx_run_body`, `wf_vmproto_run`, `wf_bytecode_execute_frame` | `m5_fx_run_body`, `wf_vmproto_run`, `wf_bytecode_execute_frame` |
-| revert-buffer | small buffer | pending | pending | pending | pending | pending | pending | pending |
+| revert-buffer | 1-byte file in temp buffer | 1,982,128 | 3,064,053 | 1.55x | — | — | runtime top: `m5_fx_run_body`, `wf_vmproto_run`, `m5_fx_call_subr_resolved` | runtime faster path candidate; no profile-driven fix justified yet |
 | save-buffer with backup | small buffer | pending | pending | pending | pending | pending | pending | pending | pending |
 | find-file | 1 MB source file | pending | pending | pending | pending | pending | pending | pending |
 | vc-git state and mode line | 10,000-line source buffer | pending | pending | pending | pending | pending | pending | pending |
