@@ -1,0 +1,12 @@
+;;; par-cxhelp1-key.el --- Key help comparison row -*- lexical-binding: t; -*-
+
+(defun cxhelp1-key-command () (interactive))
+(define-key global-map (kbd "C-c z") 'cxhelp1-key-command)
+(describe-key (kbd "C-c z"))
+(with-current-buffer "*Help*"
+  (princ (format "%s\nPOINT=%d\n"
+                 (buffer-substring-no-properties (point-min) (point-max))
+                 (point))))
+(princ (format "WHERE=%S\n" (where-is-internal 'cxhelp1-key-command nil t)))
+(describe-key-briefly (kbd "C-c z"))
+(princ (format "BRIEF=%s\n" (current-message)))

@@ -7,7 +7,7 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 | Command / family | Cases | Equal | Fixed | Left | Reason / next action |
 |---|---:|---:|---:|---:|---|
 | describe-function, describe-variable | 400 names (200 each; mixed definitions and variable kinds) | 162 | 89 | 238 | Captured buffer text, point, buttons, text properties/faces and local-map signature. Source attribution/bootstrap and GNU source-history fixes account for 74 net newly equal cases with no regressions. Remaining mixed causes include implementation kind, built-in classification (owned by cloud/gui2; not changed here), help properties/maps, variable values and unresolved source metadata. |
-| describe-key, describe-key-briefly, where-is | 0 | 0 | 0 | 0 | Not yet scripted as a dedicated family; initial smoke checks are in handoff. |
+| describe-key, describe-key-briefly, where-is | 1 bound key + key lookup | 1 | 0 | 0 | `C-c z` bound to a local interactive command; help buffer text/point, brief message and `where-is-internal` result all match. |
 | describe-mode, describe-bindings, describe-keymap | 0 | 0 | 0 | 0 | Not yet scripted. |
 | describe-face, describe-symbol, describe-char, describe-text-properties | 0 | 0 | 0 | 0 | Not yet scripted. |
 | apropos and variants | 0 | 0 | 0 | 0 | Not yet scripted. |
