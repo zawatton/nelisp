@@ -1,6 +1,0 @@
-(require 'nelisp-standalone-build)
-(let ((fs (nelisp-standalone--socket-impl-forms)) l) (cl-labels ((w (x) (when (consp x) (when (eq (car x) 'syscall-direct) (push x l)) (while (consp x) (w (car x)) (setq x (cdr x)))))) (w fs)) (princ (length fs)) (dolist (x (delete-dups l)) (princ (format "%S\n" x))))
-(princ (length (nelisp-standalone--socket-forms)))
-(princ (mapcar (lambda (u) (length (nelisp-standalone--vmproto-units nil))) '(1)))
-(nelisp-standalone--source-loop-scan-unit)
-(princ (format "%S" (nelisp-standalone--vmproto-fast-run-form)))
