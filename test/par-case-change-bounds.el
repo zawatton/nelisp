@@ -1,0 +1,18 @@
+;;; par-case-change-bounds.el --- change hooks when a case conversion lengthens text -*- lexical-binding: t; -*-
+
+(defvar log nil)
+(defmacro tr (f) `(princ (format "%S => %S\n" (quote x) (condition-case e ,f (error e)))))
+(with-temp-buffer (insert "straße ǆ ŉa ﬁx") 
+ (tr (upcase-region 1 (point-max))) (tr (buffer-string)) (tr (point-max)))
+(defvar log nil)
+(dolist (f '(upcase-region capitalize-region upcase-initials-region downcase-region))
+ (dolist (s '("straße x" "ŉa" "xx ﬁ yy" "ß" "ßa" "aß" "aßbßc" "İx" "abc" "ABC" "ﬃﬃ q"))
+ (with-temp-buffer (insert s) (setq log nil)
+  (add-hook 'before-change-functions (lambda (b e) (push (list 'b b e) log)) nil t)
+  (add-hook 'after-change-functions (lambda (b e l) (push (list 'a b e l) log)) nil t)
+  (goto-char 3) (condition-case e (funcall f 1 (point-max)) (error (push e log)))
+  (princ (format "%s %S %S %S %S\n" f s (buffer-string) (point) (nreverse log))))))
+(dolist (f '(upcase-word capitalize-word downcase-word upcase-initials-region)) 
+ (with-temp-buffer (insert "aß bß ﬁ") (goto-char 1) (setq log nil) (setq buffer-undo-list nil)
+  (add-hook 'after-change-functions (lambda (b e l) (push (list 'a b e l) log)) nil t)
+  (tr (if (eq f 'upcase-initials-region) (funcall f 1 5) (funcall f 2))) (princ (format "%s %S %S %S %S\n" f (buffer-string) (point) (nreverse log) buffer-undo-list))))
