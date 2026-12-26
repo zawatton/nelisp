@@ -33003,13 +33003,15 @@ Setting `init-file-user' does not prevent Emacs from loading
 ;; porting the dead Windows/DOS/Cygwin character-replacement branches
 ;; would add real complexity for code that can never run here.
 (unless (fboundp 'convert-standard-filename)
-  (defun convert-standard-filename (filename)
+  (defun convert-standard-filename (&rest arguments)
     "Convert a standard file's name to something suitable for the OS.
 This substrate's `system-type' is always `gnu/linux', so this function's
 own real-Emacs definition is trivial here: it just returns FILENAME.
 
 (fn FILENAME)"
-    filename))
+    (unless (= (length arguments) 1)
+      (signal 'wrong-number-of-arguments (list '(1 . 1) (length arguments))))
+    (car arguments)))
 
 ;; Reduced from GNU Emacs 31.1 lisp/files.el's `abbreviate-file-name'
 ;; (preloaded, not autoloaded): stages only the home-directory
