@@ -109,3 +109,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 - Anvil initially failed because its batch Emacs tried to create `/home/agent/.emacs.d` on a read-only filesystem. Setting `HOME=/tmp/nelisp-cloud/home` resolved it.
 - Fixed two measured causes: the compiler bridge's uninitialized `comp-subr-arities-h` and native condition-case's failure to bind uninterned condition variables. Other direct probes found the `map-put` error-data mismatch and missing generator finalizer support, both recorded above. Macroexpansion and byte-compiled/interpreted parity are still incomplete.
 | Text-property search table | `text-property-search-forward`, `text-property-search-backward` | 23 | 23 | 0 | Match bounds, values, point movement, nil/equal/custom predicates, not-current, and no-match behavior match. |
+
+| base64 | encode/decode strings and regions | 31 | 31 | 0 | Covers empty, padding, whitespace, unibyte/binary, multibyte errors, invalid input and region mutation; GNU/runtime match. |

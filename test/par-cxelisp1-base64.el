@@ -25,7 +25,9 @@
   )))
   (dolist (case cases)
     (condition-case err
-        (princ (format "%S %S\n" (car case) (eval (cdr case))))
+        (princ (format "%S %S\n" (car case) (eval (cadr case))))
       (error (princ (format "%S (error %S %S)\n"
                             (car case) (car err) (cdr err))))))
+)
+(let ((cases (quote ((encode (base64-encode-string "Emacs Lisp")) (decode (base64-decode-string "YWJj")) (padding (base64-decode-string "YQ==")) (empty (base64-decode-string "")) (invalid (base64-decode-string "?")) (whitespace (base64-decode-string "Y W J j\n")) (unibyte (base64-decode-string (base64-encode-string (string-as-unibyte "\0\377")))) (multibyte (base64-decode-string (base64-encode-string "λ🌲"))) (region (with-temp-buffer (insert "YWJj") (base64-decode-region (point-min) (point-max)) (buffer-string))))))) (dolist (case cases) (condition-case err (princ (format "%S %S\n" (car case) (eval (cadr case)))) (error (princ (format "%S (error %S %S)\n" (car case) (car err) (cdr err))))))
 )
