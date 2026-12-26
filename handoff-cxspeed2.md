@@ -101,3 +101,22 @@
 - Same-binary before/after profiles around the insert-char change: short 34,549 → 34,614 (+0.19%); long 63,977 → 63,926 (-0.08%); multibyte 55,440 → 55,472 (+0.06%). No shape crosses the 0.3% limit. Existing path already uses native `nl_ec_insert` and `nl_gb_put`.
 - Design needed for an additional win: add a public direct entry only for property-free strings and a buffer with no inheritable text-property intervals, preserving hook/undo wrapping and declining markers, properties, and errors to current code. Expected long ASCII target about 50,000 instructions/op by removing most of the 13,079-instruction `nl_ec_insert` path while retaining native byte copy. This is not a measured-input special case.
 - Corrected totals after `insert-char`: 26 committed rows / 431 outputs. Adding this row gives 27 / 438. Fixed operations remain 4; remaining includes this design, make-overlay design, other slower functions, and final gates. Next: `subst-char-in-region`.
+
+
+## Resumed work: count-lines / `nl_gb_count`
+
+- Rebuilt `target/nelisp-dynamic` from this branch and made a matching runtime dump after the setup script refreshed the environment. The setup-provided `target/nelisp` and `build/nemacs-runtime.dump` pair is stale for this branch: it first profiled `nl_gb_count` at 24,691 instructions/op, and pairing it with the rebuilt binary rejected the dump.
+- Matching rebuilt binary/dump Callgrind profile: 14,477 instructions/op in `nl_gb_count` for a 4,096-byte ASCII `count-lines` region; total 32,757 instructions/op. The branch's already committed 64-bit lane scan is 0.586x the stale baseline count. This confirms the prior fix; no additional count implementation was justified. GNU `count_lines` is called by `Fcount_lines` in `src/fns.c`.
+- Rechecked `par-count-lines-speed3`: 8/8 matched. Also rechecked `par-gap-newline-count`, `par-line-motion`, `par-buffer-base-and-line-motion`, `par-multibyte-line-end`, and `par-dedup-line-number`: all matched.
+
+## `subst-char-in-region` unresolved
+
+- Uncommitted comparison row `par-subst-char-in-region-speed3` was run against the rebuilt runtime: 9/10 rows matched GNU. The same-byte-width multibyte case (`é` to `á`) errors with `Attempt to store non-ASCII char into multibyte string` from `aset`; GNU returns `(nil 64 128 225)`. Golden generation is stable by direct GNU batch output; `anvil-golden --check` exited 255 without details, so stability through that wrapper is not checked.
+- Profiling long ASCII alternating substitutions was 54,120,216 instructions/op; top work was `m5_fx_run_body` (27,577,337), `m5_fx_call_subr_resolved` (7,709,505), and `nl_directcall_invoke_id` (2,673,369). Both multibyte profile attempts fail on the same `aset` semantic error.
+- Remaining design: implement a direct native equal-byte-width in-place scan at the `subst-char-in-region` owner, preserving GNU read-only checks, point/marker/property/undo behavior, with exact fallback for unsupported property and error cases. Expected cost is one decoded-byte scan plus mutation and changed-character bookkeeping, instead of region copy, per-character Lisp dispatch, full-buffer concat, and whole-buffer set-text. Do not merge the current failing row until its multibyte case is fixed.
+
+## Current counts and next step
+
+- Compared: 27 committed rows / 438 outputs, all matched. Equal: 27 / 438. Fixed operations: 4. Left: the 9/10 uncommitted substitution row and implementation, make-overlay and insert-and-inherit designs, other slower census functions, and final gates.
+- Next: implement and profile `subst-char-in-region` or record a complete native design if safety/cost work fails twice; then the largest remaining measured ratio.
+- Anvil: `nested-defun-read`, `file-read`, `defs-search`, `file-append`, `file-create`, and `nested-parens-check` were used. `defs-search` remains unhelpful because the index reports zero files/defs/refs. `anvil-golden --check` returned 255 without diagnostic detail. No Anvil patch written.
