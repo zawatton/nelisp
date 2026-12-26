@@ -156,3 +156,4 @@ nelisp--lock-file-name	runs once per process start, file lock or overridden prin
 nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 emacs-shell-command--replace-region	Deleted by the files2 merge: shell-command inserts as simple.el does and no caller of this helper is left.
 nelisp--memory-full	robust1: runs only to signal GNU's memory_full error, never on a normal path; no native row or byte code.
+emacs-cc-dired-1--attributes-lessp	Deleted by the robust1 merge: file-attributes-lessp compares the names itself, as dired.c does; no caller is left.
