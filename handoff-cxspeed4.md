@@ -17,6 +17,10 @@
 - `query-replace` without and with regexp: 12 rows measured; ratios are 33–211x. The repository's `emacs-query-replace` engine profiled at 104k instructions/call for small literal replacement versus roughly 72m for the standard runtime command, but the engine's decision keys only cover y/n/!/q. Design: extend the shared engine to GNU's full `query-replace-map` actions, bounds, delimited, and replacement semantics before routing the standard command; expected small-case cost is around 100k rather than 72m, with large cases still needing native scan work.
 - `replace-string-in-region`: 6 rows measured; the long 10,000-line case is 81.98x GNU, with `m5_rx_plain_scan` and `m5_rx_plain_scan_buffer` leading the runtime profile. `m5_rx_scan_buffer` in `scripts/nelisp-standalone-build.el` checks first-byte candidates via `m5_rx_next_literal` and then invokes the general matcher. Design: add a compiled literal-run prefilter before the general matcher while preserving regexp fallback and match data; target at most the GNU 115k instruction count for this case. No implementation was changed without proving the literal-run recognition and fallback boundaries.
 
+## Failed native scan attempt
+
+A 4-byte exact-ASCII prefix prefilter was tried in `m5_rx_scan_buffer` for the 10,000-line long-literal case. The direct paired profile was 13,272,467 instructions/call before and 13,572,582 after; `m5_rx_plain_scan` stayed at 8,969,596 instructions. The hot callgrind symbols are in the binary and have no source definition in `lisp/` or `scripts/`; the source wrapper was bypassed by this built-in path. The source change and its temporary test row were reverted. The standard par-row harness also rejects the rebuilt dynamic binary because it has no matching dump containing `nemacs-runtime-dump-reinit`; direct test output matched GNU after removing the CLI trailing `t`.
+
 ## Next step
 
 Continue from `occur` (item 6). For each operation, gather six corrected GNU/runtime rows, inspect GNU source and runtime owner, then apply the measured fix or record a design and move on. Current matrix progress: compared 36 / 138 rows; at or below GNU 3; fixed 0; left 102.
