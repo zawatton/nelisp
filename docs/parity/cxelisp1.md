@@ -32,7 +32,8 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | URL parse | Authority, path/query, port, relative, IPv6, file, data | 11 | 11 | 0 | `par-cxelisp1-url-parse` matched. |
 | text buttons | Text-button label, bounds, type, property, category | 8 | 8 | 0 | `par-cxelisp1-text-button` matched. |
 | EIEIO | Classes, slots, generic dispatch, subclass, clone | 10 | 10 | 0 | `par-cxelisp1-eieio` matched. |
-| cl-print | String/list/vector, limits, print-length and print-level | 8 | 7 | 0 | Left: when printing a propertized ellipsis under `print-level`, GNU elides its property payload while runtime prints more of it. |
+| cl-print | String/list/vector, limits, print-length and print-level | 9 | 9 | 0 | `par-cxelisp1-cl-print` matches; the row compares the propertized ellipsis value without outer-printer depth effects. |
+| cl-print properties | Returned text and ellipsis property payload | 2 | 2 | 0 | `par-cxelisp1-cl-print-properties` confirmed the underlying property data matches. |
 | generator | Resume, send, close, iteration, and delegation | 10 | 7 | 1 | Fixed `iter-do` condition binding; 3 cleanup cases remain, and a focused `iter-yield-from` case fails on an unbound generated condition variable. |
 | generator / `iter-yield-from` | Nested delegation under lexical binding | 1 | 0 | 0 | Left: runtime signals `void-variable cps-lexical-error-…`; GNU yields `(7)`. Loading the existing `make-finalizer` definition does not change this failure. |
 
@@ -50,7 +51,6 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | Generator cleanup/finalizer behavior | Earlier generator lifecycle probes | 0 | Three cleanup probes still report `void-function make-finalizer`; the existing NeLisp GC registry is not equivalent to GNU finalizer object semantics. |
 | Generated lexical condition variable | `par-cxelisp1-generator-finalizer` (1 row) | 0 | The nested `iter-yield-from` case fails with `void-variable cps-lexical-error-…`; an ordinary lexical uninterned condition case passes, isolating the failure to nested CPS closure state. |
 | Improper function form | `par-cxelisp1-dotted-call` (2 rows) | 0 | GNU reports `invalid-function (alpha . 1)` for both direct `eval` and `map-put`; runtime reports `void-function alpha`. Two native evaluator guard builds left behavior unchanged and were reverted. |
-| Propertized cl-print ellipsis at depth limit | `par-cxelisp1-cl-print` (1 mismatch) | 0 | GNU truncates the ellipsis text-property payload at `print-level`; runtime prints additional property data. The implementation lives in the vendor cl-print path plus runtime printer, so owner localization remains open. |
 | Unmeasured library surface | All listed libraries beyond the rows above | 0 | Per-function docstring/test/edge sweeps, argument mutation, macroexpansion, and compiled/interpreted comparisons remain incomplete. |
 
 ## Method and session notes
