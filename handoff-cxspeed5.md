@@ -60,3 +60,6 @@ With 20,000 matching ASCII list entries and 100 measured calls (200 warmups; set
 
 
 A 20,000-entry no-match ASCII list query (`qq` against `zzNNNNN` keys), 100 measured calls with 200 warmups and empty-loop subtraction, costs 1,303,941 instructions/call in the rebuilt runtime. Top three: `wf_cmpl_run_w` 1,300,194, `nl_alloc_symbol` 422, `wf_cmpl_w` 367. GNU Callgrind body-minus-empty is 14,702,192 instructions/call, ratio 0.089. This no-match list shape is also comfortably faster in the runtime. The official profiler's reinit call was bypassed only in an untracked `/tmp` script copy; the branch profiler remains unchanged.
+
+
+A 20,000-entry multibyte no-match list query (`日x` against `日本NNNNN`), measured with the same 100 calls/200 warmups/empty-loop subtraction, costs 5,663,875 instructions/call in the runtime. Top three are `wf_cmpl_run_w` 5,660,162, `nl_alloc_symbol` 422, and `wf_cmpl_w` 353. GNU Callgrind measured 20,762,190 instructions/call; ratio 0.273. Three 20,000-entry list shapes are now compared directly and each is faster than GNU.
