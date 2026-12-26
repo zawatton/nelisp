@@ -2,8 +2,8 @@
 
 ## Progress
 
-- Current-branch baseline coverage: 27 / 39 functions (11 call/control functions with 30 shapes; 16 time/collection/hash functions with 42 valid shapes). Remaining: 10 file/environment functions, `split-line`, and `read`. File results are only partial on the older runtime.
-- Comparison rows exercised: 19; stable equal rows: 16; runtime optimizations: 1; 3 rows still differ (stale or host-specific file-name/time/hook cases). `par-char-table-walk-reverse` matches 22 / 22 rows; `par-varref1-buffer-cell` matches 23 / 23, including direct `set-default` ordinary, unbound, local, watcher, and error cases.
+- Census progress: 27 / 39 functions measured (11 call/control, 16 time/collection/hash); 12 functions still need measurement (10 file/environment, `split-line`, `read`). The file group is partial on the older runtime.
+- Comparison progress: 19 rows exercised, 16 equal; 1 runtime function fixed; 38 / 39 functions remain without a performance fix. Three rows have known pre-existing or host-specific mismatches. `par-char-table-walk-reverse` matches 22 / 22 rows; `par-varref1-buffer-cell` matches 23 / 23, including direct `set-default` ordinary, unbound, local, watcher, and error cases.
 - The embedded substitution comparison remains 11 / 11. The native `set-default` path reuses its already-resolved symbol entry; current runtime cost fell from 10,168.1 to 10,070.1 Ir/call (GNU 304.0; 33.45x to 33.12x).
 - The current-branch standalone build completed at `target/nelisp-dynamic`; its cold image is `target/nelisp-dynamic.cold`. The current-branch pre-fix table is in `docs/speed/cxspeed3.md`; the final after table is pending runtime fixes.
 
@@ -22,6 +22,13 @@ Callgrind 3.24 is extracted under `/tmp/cxspeed3-valgrind`; use `VALGRIND_LIB=/t
 
 ## Next
 
-`char-table-range` remains 26.44x (ASCII/long) and 24.59x (multibyte). The Lisp attempts did not yield an improvement: helper bypass had no effect and routing owned vectors through generic `aref` raised matched-loop cost from about 6,835 to 71,756 Ir/call; both were reverted. A tag-8 native topology read needs one shape/tag check plus bounded topology loads, and must preserve cache, parent/default, Unicode decompression, mutation visibility, and errors.
+Measured designs still open:
 
-`run-hooks` remains 6.13x. The nil-value shortcut was ineffective; a one-hook branch raised matched-loop cost from 3,691 to 9,430 Ir/call and was reverted. A native leaf should iterate the hook argument list without `run-hooks` rest-list bytecode, while retaining bound/default value lookup, local/global `t` handling, redefinition, mutation during execution, and errors. Next, profile `format-time-string` (6.48x); skipping its format-string copy only for property-free strings fixed the property row but changed the wrong-arity error representation in the comparison, so that attempt was reverted.
+- `setq-default` is 33.12x after reusing its resolved entry. A broad default-cell leaf needs an O(1) local-binding index that stays correct for aliasing, watchers, constants, dynamic binding, localized defaults, buffer creation/destruction. Expected common cost: one index check and direct default write, instead of hash/cons/local lookup/map update.
+- `char-table-range` is 26.44x (ASCII/long) and 24.59x (multibyte). Lisp helper bypass had no effect; generic `aref` raised matched-loop cost from about 6,835 to 71,756 Ir/call. A tag-8 native topology read needs one shape/tag check plus bounded topology loads; preserve cache, parent/default, Unicode decompression, mutation, and errors.
+- `format-time-string` is 6.48x long / 6.36x short. Its profile is dominated by `m5_fx_builtin_name`, `nl_symcell_entry`, and `nl_string_read64`. The current plan cache still pays format-copy and repeated interpreter calls; a native formatter needs a plan ABI with safe invalidation and exact timezone/locale/property/error semantics. Expected cost: O(format length + directive count) native operations, with no per-directive Lisp dispatch.
+- `run-hooks` is 6.13x. Nil shortcut had no effect; a one-hook branch raised matched-loop cost from 3,691 to 9,430 Ir/call. A native leaf should iterate arguments directly and preserve bound/default lookup, local/global `t`, mutation during execution, redefinition, and errors; expected cost is GNU-like O(hooks + callbacks) after one entry dispatch.
+- `aref` is 5.42x short/long; `aset` is 4.97x. Both existing vector entries already accept the benchmarked tag-8 vector. Profiles show `nl_directcall_invoke_id`, then watch/entry resolution frames. A version-checked callsite target cache should remove repeated direct-call resolution and leave O(argc) argument work, preserving redefinition, advice, arity, errors, and backtraces.
+- Generic `funcall` / `apply` (0-6 args), `catch` / `throw`, and unwind/control paths share the same `nl_directcall_invoke_id` / interpreter overhead. A callsite cache must be designed once and validated across the full arity/error matrix before reuse.
+
+The 12 unmeasured functions still need a valid byte-compiled harness; `read` currently reads stdin and `base64-encode-string` needs an explicit conversion argument. File sweeps timed out at 20,000 loops for `directory-files` and `locate-library`; those require smaller bounded batches and independent profiles.

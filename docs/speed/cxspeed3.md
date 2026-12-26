@@ -145,3 +145,13 @@ One runtime function (`set-default` / `setq-default`) has a measured native impr
 | setq-default / set-default | one existing global symbol | 304.0 | 10,168.1 | 33.45 | 10,070.1 | 33.12 | m5_fx_callout_resolve, nc_call, nc_run |
 
 The change reuses the already-resolved symbol entry in the native default setter instead of repeating mirror lookup and mutation-guard work. The current call/control sweep found no other measured row above a 0.3% increase. The par-varref1-buffer-cell row matched 23 / 23 rows against GNU after the rebuild.
+
+
+## Reverted profile-guided experiments
+
+| Function | Shape | GNU Ir/call | Runtime before | Ratio before | Trial runtime | Trial ratio | Top profile functions |
+|---|---|---:|---:|---:|---:|---:|---|
+| char-table-range | owned vector, ASCII/long | 258.5 | 6,835 | 26.44 | 71,756 | 277.6 | m5_fx_watch_shape, m5_fx_watch_spine, nl_env_lookup_val_w |
+| run-hooks | one hook with one callback | 602.0 | 3,691 | 6.13 | 9,430 | 15.66 | m5_fx_callout_resolve, nc_call, nc_run |
+
+Both trials were reverted after Callgrind showed a regression. `par-char-table-walk-reverse` remains 22 / 22 rows against GNU. `par-hooks` emits 45 / 45 rows; its one existing mismatch is the wrong-arity function object text for `run-hook-with-args`.
