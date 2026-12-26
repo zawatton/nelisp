@@ -1068,7 +1068,7 @@ exact, Emacs-31.1-verified DESTINATION contract."
       (let* ((text (if (nelisp--buffer-multibyte-p nelisp--current-buffer)
                        converted
                      (with-suppressed-warnings ((obsolete string-as-unibyte))
-                        (string-as-unibyte converted))))
+                       (string-as-unibyte converted))))
              (point (point)) (from (min start end)) (to (max start end)))
         (delete-region from to)
         (goto-char from)
