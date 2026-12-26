@@ -9565,7 +9565,9 @@
     ;; priority a value (tree shape is not observable).
     (defun nl_tpw_node (len plist)
       (let* ((pl (nl_tpw_copy plist)) (box (nl_alloc_vector_uninit 6))
-             (prio (logand (* (logand (shr box 3) 2147483647) 48271) 2147483647)))
+             (h1 (logand (* (logand (shr box 4) 2147483647) 2654435761) 2147483647))
+             (h2 (logand (* (logxor h1 (shr h1 15)) 2246822519) 2147483647))
+             (prio (logxor h2 (shr h2 13))))
         (seq (ptr-write-u64 box 8 3)
              (ptr-write-u64 box 16 3)
              (ptr-write-u64 box 24 (+ (shl len 2) 1))

@@ -386,7 +386,7 @@ emacs-cc-dired-1--read-batch
 nelisp--rris-expand
 cl-typep
 nelisp--rris
-add-face-text-property
+nelisp--tpw-fac
 emacs-cc-face-text-1--combine
 nelisp--tp-get-intervals
 nelisp--tp-set-intervals
