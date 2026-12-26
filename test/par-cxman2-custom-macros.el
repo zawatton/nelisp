@@ -1,0 +1,10 @@
+;;; cxman2 customization macro calls -*- lexical-binding: t; -*-
+(require 'custom)
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'ERR (car err) (cdr err)))))
+(prin1 (list 'defgroup-normal (eval '(defgroup cxman2-group-one nil "Group one.")))) (terpri)
+(prin1 (list 'defgroup-edge (eval '(defgroup cxman2-group-two nil nil)))) (terpri)
+(prin1 (list 'defgroup-wrong (cxman2-capture (lambda () (eval '(defgroup cxman2-group-bad nil "Bad." :unknown t)))))) (terpri)
+(prin1 (list 'defcustom-normal (eval '(defcustom cxman2-custom-one 3 "One." :type 'integer)))) (terpri)
+(prin1 (list 'defcustom-edge (eval '(defcustom cxman2-custom-two nil "Two." :type 'boolean)))) (terpri)
+(prin1 (list 'defcustom-wrong (cxman2-capture (lambda () (eval '(defcustom cxman2-custom-bad 0 "Bad." :type 'cxman2-unknown-widget)))))) (terpri)
