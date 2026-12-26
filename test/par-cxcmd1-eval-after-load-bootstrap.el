@@ -5,9 +5,8 @@
     (insert-file-contents
      (expand-file-name "../scripts/nelisp-stdlib-prelude.el"
                        (file-name-directory load-file-name)))
-    (re-search-forward "^(unless (boundp 'after-load-alist)")
+    (re-search-forward "^(progn[ \t\n]+(fset 'provide")
     (goto-char (match-beginning 0))
-    (eval (read (current-buffer)) t)
     (eval (read (current-buffer)) t)))
 (defvar cxcmd1-after-load-result nil)
 (provide 'cxcmd1-after-load-feature)

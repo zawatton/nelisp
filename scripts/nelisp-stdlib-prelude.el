@@ -1,21 +1,5 @@
 ;;; nelisp-stdlib-prelude.el --- stdlib prelude for the standalone NeLisp reader  -*- lexical-binding: nil; -*-
 (defvar features nil "List of provided features.")
-;; The standalone prelude uses `eval-after-load' before emacs-eval.el loads.
-;; Keep this small bootstrap definition here; emacs-eval.el installs the full
-;; runtime implementation later.
-(unless (boundp 'after-load-alist)
-  (defvar after-load-alist nil "Pending `eval-after-load' registrations."))
-(unless (fboundp 'eval-after-load)
-  (defun eval-after-load (file form)
-    "Evaluate FORM now for a provided feature, otherwise remember it."
-    (if (and (symbolp file) (featurep file))
-        (eval form)
-      (let ((entry (assoc file after-load-alist)))
-        (if entry
-            (setcdr entry (cons form (cdr entry)))
-          (setq after-load-alist
-                (cons (cons file (list form)) after-load-alist))))
-      form)))
 ;; These raw-fset helpers precede every `defun' in the prelude.  The standalone
 ;; special-form handlers call them so explicit autoload loads can log history;
 ;; direct calls to raw `fset' remain untracked.
@@ -44,15 +28,30 @@
               (funcall hook symbol definition)
             (fset symbol definition)))
         symbol))
-(fset 'provide
-      (lambda (feature)
-        (unless (memq feature features)
-          (when nelisp--autoload-queue
-            (setq nelisp--autoload-queue
-                  (cons (list 'features features)
-                        nelisp--autoload-queue)))
-          (setq features (cons feature features)))
-        feature))
+(progn
+  (fset 'provide
+        (lambda (feature)
+          (unless (memq feature features)
+            (when nelisp--autoload-queue
+              (setq nelisp--autoload-queue
+                    (cons (list 'features features)
+                          nelisp--autoload-queue)))
+            (setq features (cons feature features)))
+          feature))
+  ;; The standalone prelude uses `eval-after-load' before emacs-eval.el loads.
+  (unless (boundp 'after-load-alist)
+    (defvar after-load-alist nil "Pending `eval-after-load' registrations."))
+  (unless (fboundp 'eval-after-load)
+    (defun eval-after-load (file form)
+      "Evaluate FORM now for a provided feature, otherwise remember it."
+      (if (and (symbolp file) (featurep file))
+          (eval form)
+        (let ((entry (assoc file after-load-alist)))
+          (if entry
+              (setcdr entry (cons form (cdr entry)))
+            (setq after-load-alist
+                  (cons (cons file (list form)) after-load-alist))))
+        form))))
 ;; Doc 216 S4.2: the evaluator caches this special variable's mirror entry.
 ;; Define it early so bootstrap does not repeatedly search an absent name.
 (unless (boundp 'max-lisp-eval-depth)
