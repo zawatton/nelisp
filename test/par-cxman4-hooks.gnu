@@ -1,6 +1,6 @@
 ((ignore) (ignore) (ignore))
 ((forward-char) (forward-char) (forward-char))
-((wrong-number-of-arguments (add-hook 1)) (wrong-number-of-arguments (remove-hook 1)))
+((wrong-number-of-arguments ((2 . 4) 1)) (wrong-number-of-arguments ((2 . 3) 1)))
 (mark)
 (nil (7) nil (wrong-number-of-arguments (run-hook-with-args 0)))
 (passed nil (wrong-number-of-arguments (run-hook-with-args-until-success 0)))

@@ -1,3 +1,3 @@
 ("cxman4
-" "" (wrong-number-of-arguments (shell-command-to-string 0)))
-(("cxman4") nil (wrong-number-of-arguments (process-lines 0)))
+" "" (wrong-number-of-arguments ((1 . 1) 0)))
+(("cxman4") nil (wrong-number-of-arguments ((1 . many) 0)))

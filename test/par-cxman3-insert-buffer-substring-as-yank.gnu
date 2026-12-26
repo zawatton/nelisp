@@ -1,3 +1,3 @@
 (t "abc" nil)
 (nil "")
-(error wrong-number-of-arguments (insert-buffer-substring-as-yank 4))
+(error wrong-number-of-arguments ((1 . 3) 4))
