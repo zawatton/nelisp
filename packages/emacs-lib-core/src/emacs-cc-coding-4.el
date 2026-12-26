@@ -109,15 +109,24 @@ list of IDs sorted by dimension (smaller first)."
       (setq chars (cdr chars)))
     eol))
 
-(defun emacs-cc-coding-4--decode-bytes (bytes attrs dos)
+(defun emacs-cc-coding-4--decode-bytes (bytes attrs dos &optional size)
   "decode_coding_charset over the units BYTES (see emacs-cc-coding-5.el).
 Return (CHARS . RUNS): the decoded characters and the charset runs
 \\((FROM TO . CHARSET-ID) ...) produce_charset turns into properties.
-DOS enables the decoder's lookahead after a source CR byte."
+DOS enables the decoder's lookahead after a source CR byte.  SIZE is the
+number of source bytes, more than the units for multibyte text."
   (let* ((valids (emacs-cc-coding-4--charset-valids attrs))
          (n (length bytes)) (i 0) (pending nil) (chars nil) (runs nil)
-         (offset 0) (last-id emacs-cc-charset--id-ascii) (last-offset 0))
+         (offset 0) (last-id emacs-cc-charset--id-ascii) (last-offset 0)
+         ;; The decoder works through a buffer of this many entries, and ends
+         ;; an annotation where the buffer is full.
+         (limit (- (min (+ (or size n) 16) #x4000) 10)) (used 0))
     (while (or pending (< i n))
+      (when (>= used limit)
+        (unless (= last-id emacs-cc-charset--id-ascii)
+          (push (cons last-offset (cons offset last-id)) runs))
+        (when pending (setq i (1- i) pending nil))
+        (setq used 0 last-offset offset last-id emacs-cc-charset--id-ascii))
       (let* ((start i)
              (b (or pending (prog1 (aref bytes i) (setq i (1+ i)))))
              (val (and (>= b 0) (aref valids b))) (c -1) (charset nil) (len 1)
@@ -152,14 +161,16 @@ DOS enables the decoder's lookahead after a source CR byte."
           (let ((id (emacs-cc-coding-4--cs charset 'id)))
             (when (and (/= id emacs-cc-charset--id-ascii) (/= last-id id))
               (unless (= last-id emacs-cc-charset--id-ascii)
-                (push (cons last-offset (cons offset last-id)) runs))
+                (push (cons last-offset (cons offset last-id)) runs)
+                (setq used (+ used 4)))
               (setq last-id id last-offset offset)))
           (push c chars)
-          (setq i (+ i (1- len)) offset (1+ offset)))
+          (setq i (+ i (1- len)) offset (1+ offset) used (1+ used)))
          ((< start n)
           ;; invalid_code rewinds the source cursor and reads a raw byte.
           (setq b (aref bytes start) i (1+ start))
           (push (emacs-cc-coding-5--raw b) chars)
+          (setq used (1+ used))
           (unless short (setq offset (1+ offset)))))))
     (unless (= last-id emacs-cc-charset--id-ascii)
       (push (cons last-offset (cons offset last-id)) runs))
@@ -185,7 +196,8 @@ DOS enables the decoder's lookahead after a source CR byte."
         ;; code_convert_string's ASCII identity path bypasses annotations
         ;; and EOL detection.
         (cons (if nocopy string (string-to-multibyte bytes)) nil)
-      (let* ((res (emacs-cc-coding-4--decode-bytes bytes attrs (eq fixed-eol 'dos)))
+      (let* ((res (emacs-cc-coding-4--decode-bytes bytes attrs (eq fixed-eol 'dos)
+                                                    (string-bytes string)))
              (chars (car res))
              (runs (cdr res))
              (eol (or fixed-eol (emacs-cc-coding-4--detect-eol chars)))

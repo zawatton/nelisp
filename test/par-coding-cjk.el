@@ -23,3 +23,63 @@
       (let ((n (or (next-property-change i s) (length s))))
         (push (list i n (text-properties-at i s)) runs) (setq i n)))
     (princ (format "mule-composition %S %S %S\n" (append bytes nil) (append s nil) (nreverse runs)))))
+
+;; The decoder ends a `charset' run where its work area is full.
+(dolist (s (list "¥～¥漢a" "アaＡ漢～①" "¥㈱Ａ～Ａ aa" "Ａ
+¥漢 ～㈱漢～①¥
+アアaＡＡあ¥～a¥" "① ¥¥～ あ①①
+ｱあ漢" "アｱ①ｱ
+ｱｱ①～
+①～あ①¥①あ ～" "
+ ｱ㈱①aあｱ漢Ａア～¥Ａaア" "ｱaあア～あ
+a漢Ａ¥a①アa " "～ｱ漢Ａ㈱漢～Ａ①ｱア
+①㈱Ａ漢aあ" "漢あｱaあa" "¥ア①ｱ①漢あ㈱Ａ" "①漢 
+漢①① ㈱①" "ア㈱
+漢あaＡ～あＡアあ aア" "漢㈱㈱①漢 ～aＡ ～ｱ
+
+" "¥ ¥ア～ｱ Ａ¥a a" "
+～～a ｱアｱ¥①①アア漢ｱ㈱～①漢" "～¥①㈱ アｱ
+漢Ａ～ｱ～ｱ漢 漢a①¥ｱ" "～～アアｱｱ
+①㈱アアＡ ア漢あＡ" "漢①¥
+
+あ 漢漢漢あ～ 漢アｱｱ
+～ ア¥漢ア" "ｱa①ｱa～アあ  ¥" "ｱ漢①ｱアアＡ aｱ
+①
+
+①ｱ漢あ～あ㈱aＡ" "①ｱaあ
+①ア¥Ａ 漢
+ ㈱ ｱ¥ ¥ア
+" "㈱㈱
+
+漢アaa
+漢¥漢" "～あｱＡ漢¥ア～
+あ㈱aｱ～㈱Ａ㈱①㈱漢Ａ" "ｱ～aa ｱ～ＡあＡ㈱漢あ
+①a漢¥¥㈱Ａあ" "Ａ漢ｱ～" "ｱｱ㈱㈱aaアＡa～
+あ漢㈱あ～㈱" "～¥aアa
+あアあｱ～～¥¥
+①アＡ～㈱ｱ
+aＡ" "①①あｱ
+" "アＡ
+あ漢ｱ¥
+" " ①aア漢漢¥ｱ漢アア～Ａｱ" "a①㈱Ａ～ 漢  ①ア漢a" "ｱ
+ｱＡ ¥aＡ㈱" "あ①¥漢" "①アあ
+Ａア㈱¥a
+あア" "①" " 漢aア" "①¥ ～" "㈱㈱¥¥①Ａ漢①①Ａa漢aＡ㈱あ" "a ア～①㈱あ～¥ア漢㈱～アあ①" "¥¥ ア" "¥あｱ ～①ｱ～" " ㈱①ｱa¥ｱあ①漢①ア
+¥" "Ａaｱ①あa漢ア" "Ａア漢
+" "
+a①ｱa¥ ①①あ～あ " "a㈱" "漢aa ア～
+あアＡＡア㈱～" "漢あ" "Ａｱ①
+
+ 
+" "漢a～
+ｱ漢Ａ
+あアa" "¥㈱漢㈱①ｱｱＡ" "～Ａ㈱漢aあ
+¥
+①" "ｱｱＡ" "①～㈱
+～ア" " ¥
+   ア～～ア" "ｱアＡ¥アaああ" "ア①¥漢aaあ①aＡ①①¥①" " 
+ a" "¥アa Ａアｱ漢～ aaa㈱Ａ①
+あ¥①¥"))
+  (let ((b (encode-coding-string s 'cp932)) (i 0))
+    (princ (format "cp932-runs %S %S\n" (object-intervals (decode-coding-string b 'cp932))
+                   (with-temp-buffer (insert (string-to-multibyte b)) (decode-coding-region (point-min) (point-max) 'cp932) (object-intervals (buffer-string)))))))

@@ -11945,6 +11945,28 @@ the flag as t or nil."
 ;; multibyte, byte sequences that form characters become them and the other bytes raw-byte
 ;; characters (`string-as-unibyte' / `string-as-multibyte').  Positions follow the bytes they
 ;; were at.  The store holds internal bytes, so a text beyond ASCII is converted here.
+(defun nelisp-buffer--convert-intervals (root text conv)
+  "Return the interval tree ROOT of TEXT moved to the positions of TEXT under CONV."
+  (let ((old 0) (new 0) (size (length (funcall conv text))) (nodes nil))
+    (nelisp--tp-walk
+     root 0 0
+     (lambda (start node)
+       (let* ((end (min (length text) (+ start (aref node 2))))
+              (next nil))
+         ;; A boundary inside a character moves to its end.
+         (while (and (< old end) (< end (length text))
+                     (let ((stop (min (length text) (+ end 5))))
+                       (/= (+ (length (funcall conv (substring text old end)))
+                              (length (funcall conv (substring text end stop))))
+                           (length (funcall conv (substring text old stop))))))
+           (setq end (1+ end)))
+         (setq next (min size (+ new (length (funcall conv (substring text old end))))))
+         (when (> next new)
+           (push (nelisp--tp-node (- next new) (aref node 3)) nodes))
+         (setq old (max old end) new next))
+       nil))
+    (nelisp--tp-build (nreverse nodes))))
+
 (defun nelisp-buffer--convert-multibyte (b flag)
   "Set the multibyteness of buffer record B to FLAG, converting its text as GNU does."
   (let* ((len (nelisp-buffer-len b))
@@ -11961,17 +11983,23 @@ the flag as t or nil."
       (let* ((conv (if flag #'string-as-multibyte #'string-as-unibyte))
              (map (lambda (pos) (1+ (length (funcall conv (substring text 0 (1- pos)))))))
              (pt (funcall map (or (nelisp-buffer-pend b) (1+ (nelisp-buffer-blen b)))))
-             (new (funcall conv text)))
+             (new (funcall conv text))
+             (modified (buffer-modified-p)))
         (when (nelisp-buffer-markers b)
           (maphash (lambda (m _v)
                      (when (and (nelisp-marker-p m) (integerp (nelisp-marker-position m)))
                        (setf (nelisp-marker-position m)
                              (funcall map (min (max (nelisp-marker-position m) 1) (1+ len))))))
                    (nelisp-buffer-markers b)))
+        (when (nelisp-buffer-text-properties b)
+          (nelisp--tp-set-intervals
+           b (nelisp-buffer--convert-intervals (nelisp-buffer-text-properties b) text conv)))
         (setf (nelisp-buffer-unibyte b) (not flag))
         (nelisp-buffer--set-text b new (1- pt))
         (setf (nelisp-buffer-pend b) nil)
-        (nelisp-buffer--bump-tick b)))))
+        (nelisp-buffer--bump-tick b)
+        ;; The conversion is not a change of the text.
+        (unless modified (set-buffer-modified-p nil))))))
 
 (unless (fboundp 'set-buffer-multibyte)
   (defun set-buffer-multibyte (flag)
