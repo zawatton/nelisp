@@ -497,6 +497,12 @@ which is the implementation aliased by `count-matches'."
 (unless (fboundp 'count-matches)
   (defalias 'count-matches #'emacs-textmodes-count-matches))
 
+;; GNU indent.el uses this default.  The early image already bound the
+;; variable to nil, so also repair that preloaded value on source reload.
+(when (and (boundp 'indent-region-function)
+           (null (default-value 'indent-region-function)))
+  (setq-default indent-region-function #'indent-region-line-by-line))
 (provide 'emacs-textmodes-stub)
 
 ;;; emacs-textmodes-stub.el ends here
+
