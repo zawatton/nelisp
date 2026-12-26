@@ -23,14 +23,14 @@ A 4-byte exact-ASCII prefix prefilter was tried in `m5_rx_scan_buffer` for the 1
 
 ## Next step
 
-Continue from `delete-duplicate-lines` (item 13). Items 1–12 now have six measured shapes each: compared 72 / 138; at or below GNU 4; fixed 0; left 66. `count-matches` is a GNU alias for `how-many`; its six rows were measured independently with the actual alias call. For each next operation, inspect GNU source and runtime owner, then apply the measured fix or record a concrete design and move on.
+Continue from `reverse-region` (item 14). Items 1–13 now have six measured shapes each: compared 78 / 138; at or below GNU 4; fixed 0; left 60. `count-matches` is a GNU alias for `how-many`; its six rows were measured independently with the actual alias call. For each next operation, inspect GNU source and runtime owner, then apply the measured fix or record a concrete design and move on.
 
 Finish the census from item 3 (`query-replace` without regexp), continuing all six shapes with GNU/runtime instruction counts. Rank measured ratios; fix any owner with a focused instruction profile, comparison row, and per-item commit/push. Then update the compared/equal/fixed/left counts.
 
 
 ## Occur measurement
 
-`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `delete-duplicate-lines`.
+`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `reverse-region`.
 
 `count-matches` (GNU alias of `how-many`) measured 5.62x, 4.13x, and 5.93x on the small shapes; 0.87x, 16.98x, and 4.89x on 10,000 lines. The long-pattern scan is the large outlier. Runtime ownership is `how-many` in the standalone prelude; GNU source is `lisp/replace.el:996` (alias) and `1268–1318` (implementation). It shares the `re-search-forward` scan path already measured under `how-many`; no safe count-only shortcut was found.
 
@@ -41,3 +41,5 @@ Finish the census from item 3 (`query-replace` without regexp), continuing all s
 `sort-lines` measured 8.25–8.57x GNU on small buffers, 4.25–4.29x on 10,000 ASCII lines, and 10.77x on 10,000 multibyte lines. GNU source delegates to `sort-subr`. Runtime owner `emacs-edit-sort-lines-direct` splits the entire region into strings, copies and sorts the list, then rejoins and rewrites it; this allocates heavily and scales badly with multibyte lines. A native sort design should collect line boundaries as buffer positions, compare buffer slices, and reorder line chunks once. The short/long repeated benchmark exceeded 240 seconds for each large case; retrying with one measured operation and no warm loop succeeded for all three large shapes.
 
 `sort-subr` measured 563–4,065x GNU on small buffers and 4.19–4.22x on 10,000 ASCII lines, 10.71x on multibyte. GNU source is `lisp/sort.el:45–119`; the generic routine repeatedly calls record-boundary callbacks and Lisp `sort` comparators, then reorders buffer records. The runtime has no standalone Lisp owner in the inspected edit-builtins file; its callbacks go through VM/direct-call dispatch, which dominates the small cases. Design: add a native sort-subr core that collects record/key spans, compares numeric/string/buffer-substring keys with the same predicate semantics, and performs one reorder; callback semantics and errors require explicit coverage.
+
+`delete-duplicate-lines` measured 22.65–23.40x GNU on small buffers and 5.96–6.01x on 10,000 lines. GNU source is `lisp/sort.el:590–649`. The standard runtime call is the standalone polyfill loaded from GNU Lisp; Callgrind top three are `m5_fx_run_body`, `m5_fx_call_subr_resolved`, and `nl_n4_push_words`, confirming repeated interpreted call overhead. The command supports nonadjacent duplicates through an equal hash table and deletes each repeated line separately. A native loop can reduce dispatch and buffer substring allocations, but must retain reverse, adjacent, keep-blanks and interactive semantics. Small cases used ten calls because a single-call GNU subtraction rounded to zero.
