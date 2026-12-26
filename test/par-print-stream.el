@@ -1,4 +1,5 @@
 ;;; par-print-stream.el --- Output stream parity -*- lexical-binding: t; -*-
+(when (boundp 'nelisp--current-buffer) (require 'emacs-buffer-builtins))
 
 (defun par-print-stream--case (name printer object)
   (let ((origin (current-buffer)))
