@@ -13,7 +13,7 @@
 - Customize variable/group/face/save row: 1 compared, 1 equal; GNU `custom-file` also needs non-nil `user-init-file` under `-Q`.
 - Themes: all 24 staged GNU Emacs 31.1 themes load in both runtimes, 1 sweep row equal.
 - Info: `makeinfo` absent, conditional manual build unavailable.
-- Remaining: `apropos-documentation` runtime nil-string error; `describe-bindings` line differences; mode help differences; tmm-menubar, view-lossage, help-go-back batch simulation, other `describe-*` cases and non-covered apropos variants remain.
+- Current dedicated rows: 17 total, 13 pass and 4 left (`apropos-library`, `describe-bindings`, `describe-key` C-h C-h metadata, `describe-mode`). `tmm-menubar` runtime prompt, Info without makeinfo, and `custom-theme-load` absent in GNU 31.1 are documented environment/API limitations.
 
 ## Commits
 
