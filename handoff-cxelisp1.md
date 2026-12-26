@@ -7,7 +7,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
-| All repository plus new `par-*.el` row files | 782 row files | 699 row files matched | 2 | 68 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
+| All repository plus new `par-*.el` row files | 783 row files | 699 row files matched | 2 | 69 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
@@ -20,14 +20,15 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Finalizer visibility probe | 1 output | 1 | 0 | `fboundp` for `make-finalizer` is true after requiring `generator` in GNU and runtime. |
 | Ewoc API comparison | 10 outputs | 10 | 0 | Node creation, collect, data access, navigation, deletion, and rendered buffer text matched. |
 | Lexical condition-case isolation | 1 output | 1 | 0 | Uninterned condition variable works in ordinary lexical scope; nested generator CPS closure remains the boundary. |
-| Direct generator lifecycle probes | 10 forms | 7 | 1 | `iter-do` was fixed; 3 cleanup probes still fail through `make-finalizer`. |\n| Focused nested generator delegation | 1 row | 0 | 0 | GNU yields `(yield-from (7))`; runtime fails with `void-variable cps-lexical-error-…`, both with and without loading `emacs-cc-alloc-1.el`. |
-| Direct map probes | 17 core forms plus dotted-map variants | 14 core forms | 0 | Three quoted dotted alist cases report GNU `invalid-function (a . 1)`, runtime `void-function a`. Requiring both `gv` and `map` makes valid macroexpansion comparisons equal. |
+| Direct generator lifecycle probes | 10 forms | 7 | 1 | `iter-do` was fixed; 3 cleanup probes still fail through `make-finalizer`. |
+| Focused nested generator delegation | 1 row | 0 | 0 | GNU yields `(yield-from (7))`; runtime fails with `void-variable cps-lexical-error-…`, both with and without loading `emacs-cc-alloc-1.el`. |
+| Direct map probes | 19 forms including direct `eval` and `map-put` | 14 | 0 | Improper dotted calls report GNU `invalid-function` versus runtime `void-function`; valid macroexpansion comparisons still match after both sides require `gv` and `map`. |
 | Direct cl-generic probes | 10 forms | 10 | 0 | No differences in dispatch, methods, defaults, or setf probes. |
 
 ## Failed step (skip to next)
 
 - Minimal example: `(eval '((alpha . 1)))`; GNU reports `(invalid-function (alpha . 1))`, runtime reports `(void-function alpha)`. The same error-data mismatch appears in `(map-put '((alpha . 1)) 'alpha 2)`.
-- Read GNU `map.el` and runtime `lisp/nelisp-cc-evalport-combiner-cons.el`. Tried an AOT guard plus an invalid-function signal helper, regenerated native pins, and rebuilt `target/nelisp-dynamic` twice. The new binary still reported `void-function alpha`; attempts to run the parity-row runner against the dynamic binary also failed because that binary does not provide `nemacs-runtime-dump-reinit`. Reverted the unverified native edit and removed the temporary failing row.
+- Read GNU `map.el` and traced the runtime evaluator through Anvil. Two candidate guards in `lisp/nelisp-cc-eval-inner.el` were built and tested; both left the row unchanged (`void-function alpha`). Reverted the unverified edit, regenerated pins, and rebuilt the restored runtime successfully. The minimal `par-cxelisp1-dotted-call` row now records `(eval '((alpha . 1)))` and the `map-put` form; runtime still reports `void-function alpha` while GNU reports `invalid-function (alpha . 1)`.
 - Current setup from `origin/lane/cloud-base-r188d` still uses the cached r187 pack: `valgrind`, `anvil-golden`, and `anvil-affected` are absent. Anvil works with `HOME=/tmp/nelisp-cloud/home`; its nested reader did not find definitions embedded in the one-line native unit.
 - Valid macro expansion of `(setf (map-elt m k) v)` matches after both sides require `gv` and `map`; the earlier apparent expansion mismatch was a load-context error.
 - Updated `emacs-cc-comp-2.el` to initialize `comp-subr-arities-h` when the C-declared variable is still unbound. `par-comp-subr-x-census` passes 1/1 with `--load-source packages/emacs-lib-core/src/emacs-cc-comp-2.el`.
@@ -35,4 +36,4 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 - RX timeouts from the 60-second sweep passed at longer limits: `par-rx-route-zero` 22/22 in 69.40 s and `par-rx-route-zero3` 12/12 in 61.47 s.
 - Generator cleanup remains unresolved: earlier probes report missing `make-finalizer`; the existing GC finalizer registry is not equivalent to GNU finalizer object semantics. A new minimal `iter-yield-from` row fails with `void-variable cps-lexical-error-…` even after loading `emacs-cc-alloc-1.el`; generated lexical variable/closure handling is a separate cause.
 
-Next step: keep the generator lexical-variable failure and map dotted-place error data as separate open causes; continue with the next small target-library mismatch while avoiding another speculative finalizer change.
+Next step: take the next small target library sweep in `avl-tree` and `thunk`; return to the evaluator dotted-call and nested CPS closure causes after that, with exact rows retained.

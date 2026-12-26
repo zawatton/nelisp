@@ -11,7 +11,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | generator / condition-case | Uninterned error-variable binding used by `iter-do` | 3 | 3 | 1 | Fixed: native condition matching now binds uninterned symbols. `par-cxelisp1-uninterned-condition` passes on the rebuilt dynamic runtime. |
 | cl-lib and seq | Selected sequence, mutation, and keyword-argument probes | 80 | 80 | 0 | These are direct edge probes, not a census of each public function. |
 | cl-generic | Generic dispatch, eql/type methods, defaults, and setf | 10 | 10 | 0 | No differences in these probes. |
-| map | Selected alist/plist/vector/hash operations | 17 | 14 | 0 | Left: 3 quoted dotted alist cases report different error data (`invalid-function` vs `void-function`). |
+| map | Selected alist/plist/vector/hash operations and improper calls | 19 | 14 | 0 | Left: dotted forms report GNU `invalid-function (alpha . 1)` versus runtime `void-function alpha`; `par-cxelisp1-dotted-call` captures `eval` and `map-put`. |
 | pcase, ansi-color, format-spec | Selected valid patterns, color sequences, and specifiers | 32 | 32 | 0 | No differences in these probes. |
 | ring | Ring creation, mutation, traversal, and errors | 20 | 20 | 0 | No differences in these probes. |
 | rx | Long route sweeps | 34 | 34 | 0 | `par-rx-route-zero` and `par-rx-route-zero3` matched with longer time limits. |
@@ -38,7 +38,8 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | Uninitialized compiler variable | `par-comp-subr-x-census` (1 row) | 1 | Fixed in `emacs-cc-comp-2.el`: a host-declared uninitialized variable can make `defvar` skip its initializer, so the owner now initializes it unless it is already a hash table. |
 | Uninterned condition variable not bound | `par-cxelisp1-uninterned-condition` (3 rows) | 1 | Fixed in `nelisp-cc-evalport-env-leaves-logic.el`: the condition matcher now accepts tag 16 uninterned symbols as binding targets. This makes generator `iter-do` resume and terminate correctly. |
 | Generator cleanup/finalizer behavior | Earlier generator lifecycle probes | 0 | Three cleanup probes still report `void-function make-finalizer`; the existing NeLisp GC registry is not equivalent to GNU finalizer object semantics. |
-| Generated lexical condition variable | `par-cxelisp1-generator-finalizer` (1 row) | 0 | The nested `iter-yield-from` case fails with `void-variable cps-lexical-error-…`, with and without loading the existing `make-finalizer` Lisp fallback. This points to generated lexical binding/closure handling. |
+| Generated lexical condition variable | `par-cxelisp1-generator-finalizer` (1 row) | 0 | The nested `iter-yield-from` case fails with `void-variable cps-lexical-error-…`; an ordinary lexical uninterned condition case passes, isolating the failure to nested CPS closure state. |
+| Improper function form | `par-cxelisp1-dotted-call` (2 rows) | 0 | GNU reports `invalid-function (alpha . 1)` for both direct `eval` and `map-put`; runtime reports `void-function alpha`. Two native evaluator guard builds left behavior unchanged and were reverted. |
 | Unmeasured library surface | All listed libraries beyond the rows above | 0 | Per-function docstring/test/edge sweeps, argument mutation, macroexpansion, and compiled/interpreted comparisons remain incomplete. |
 
 ## Method and session notes
