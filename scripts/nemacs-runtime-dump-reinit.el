@@ -959,7 +959,13 @@ REQUIRED means the package policy selected this source over bytecode."
       (when (and (stringp (car entry))
                  ;; An earlier stage may already have made it tree-relative.
                  (string-match "\\(\\`\\|/\\)build/[^/]+\\.el\\.bytecode/vendor/"
-                               (car entry)))
+                               (car entry))
+                 ;; Only GNU's core ELPA libraries, which packages load with
+                 ;; `require-with-check'.  Other entries must keep naming the
+                 ;; compiled file, which `load' can open again.
+                 (string-match-p
+                  "/\\(xref\\|project\\|eldoc\\|seq\\|flymake\\|jsonrpc\\|external-completion\\)\\.elc?\\'"
+                  (car entry)))
         (setcar entry (replace-match "\\1vendor/" t nil (car entry))))))
   (nemacs-runtime-dump-reinit--package-paths (file-name-as-directory root) t)
   (setq load-path
