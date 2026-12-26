@@ -9,6 +9,7 @@
 
 ## Environment and tool notes
 
+- Package checker now sets runtime `emacs-version` to 31.1 and includes GNU `lisp/net`; prebuilt compat tests complete, while the dynamic image still fails in `xdg.el`.
 - Refreshed setup was run from `origin/lane/cloud-base-r188d`; `. /tmp/nelisp-cloud/env` is required in every shell.
 - Valgrind is unavailable in this image: setup and `valgrind --version` both report missing `memcheck` for `amd64-linux`. Instruction-count profiling is not checked yet.
 - `anvil-affected` works after fetching the base into `refs/remotes/origin/lane/cloud-base-r188d`; before that it reports a git command failure.
