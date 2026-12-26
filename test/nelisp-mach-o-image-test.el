@@ -540,6 +540,100 @@ current version 3.2.1)")
       :entry "main")
      :type 'nelisp-link-error)))
 
+(ert-deftest nelisp-mach-o-variadic-calls-match-clang ()
+  "Variable arguments go where a C callee for Apple arm64 looks for them.
+The callees are compiled by clang; every number of fixed arguments from 1 to 9
+is combined with 0 to 5 variable ones."
+  (nelisp-mach-o-image-test--in-directory
+    (let ((c "") (defuns nil) (cases nil))
+      (cl-loop
+       for fixed from 1 to 9 do
+       (let ((names (cl-loop for i below fixed collect (format "f%d" i))))
+         (setq c (concat
+                  c (format "long c%d(%s, ...) {\n long s = 0, i;"
+                            fixed (mapconcat (lambda (n) (concat "long " n))
+                                             names ", "))
+                  (mapconcat (lambda (n) (format " s = s * 3 + %s;" n)) names "")
+                  (format " __builtin_va_list v; __builtin_va_start(v, f%d);"
+                          (1- fixed))
+                  " for (i = 0; i < f0; i++) s = s * 7 + __builtin_va_arg(v, long);"
+                  " __builtin_va_end(v); return s; }\n"))
+         (cl-loop
+          for more from 0 to 5 do
+          (push `(defun ,(intern (format "l%d_%d" fixed more)) (seed)
+                   (+ 1 (extern-call ,(intern (format "c%d" fixed))
+                                     ,more
+                                     ,@(cl-loop for i from 1 below fixed
+                                                collect `(+ seed ,(* i i)))
+                                     (:varargs
+                                      ,@(cl-loop for i below more
+                                                 collect `(- ,(* 11 i) seed))))))
+                defuns)
+          (let ((sum 0))
+            (dotimes (i fixed)
+              (setq sum (+ (* sum 3) (if (= i 0) more (+ 5 (* i i))))))
+            (dotimes (i more) (setq sum (+ (* sum 7) (- (* 11 i) 5))))
+            (push (cons (format "_l%d_%d" fixed more) (1+ sum)) cases)))))
+      (nelisp-mach-o-image-test--write "c.c" c)
+      (nelisp-mach-o-image-test--call
+       (nelisp-mach-o-image-test--tool "clang") "-target" "arm64-apple-macos12"
+       "-O1" "-ffreestanding" "-c" "c.c" "-o" "c.o")
+      (nelisp-mach-o-image-test--object "l.o" `(seq ,@(nreverse defuns)))
+      (nelisp-mach-o-image-test--lld "v.dylib" "-dylib" "c.o" "l.o")
+      (dolist (case cases)
+        (should (equal (cons (car case)
+                             (string-to-number
+                              (nelisp-mach-o-image-test--emulate
+                               "run" (car case) "v.dylib" "--" "5")))
+                       case))))))
+
+(ert-deftest nelisp-mach-o-calls-through-a-pointer-match-clang ()
+  "`extern-call-ptr' reaches clang's callees: 0 to 10 arguments, and variadic."
+  (nelisp-mach-o-image-test--in-directory
+    (let ((c "") (defuns nil) (cases nil))
+      (dotimes (n 11)
+        (let ((names (cl-loop for i below n collect (format "a%d" i))))
+          (setq c (concat
+                   c (format "static long t%d(%s) { return 0%s; }\nvoid *p%d(void) { return t%d; }\n"
+                             n (if names (mapconcat (lambda (a) (concat "long " a))
+                                                    names ",")
+                                 "void")
+                             (let ((i 0))
+                               (mapconcat (lambda (a) (setq i (1+ i))
+                                            (format "+%d*%s" (* i i) a))
+                                          names ""))
+                             n n)))
+          (push `(defun ,(intern (format "l%d" n)) (seed)
+                   (let ((p (extern-call ,(intern (format "p%d" n)))))
+                     (+ 1 (extern-call-ptr
+                           p ,@(cl-loop for i below n collect `(+ seed ,i))))))
+                defuns)
+          (push (cons (format "_l%d" n)
+                      (1+ (cl-loop for i below n
+                                   sum (* (1+ i) (1+ i) (+ 5 i)))))
+                cases)))
+      (setq c (concat c "static long tv(long n, ...) { __builtin_va_list v; long s = n;"
+                      " __builtin_va_start(v, n);"
+                      " while (n--) s = s * 7 + __builtin_va_arg(v, long);"
+                      " return s; }\nvoid *pv(void) { return tv; }\n"))
+      (push '(defun lv (seed)
+               (let ((p (extern-call pv)))
+                 (extern-call-ptr p 2 (:varargs seed (* seed 2)))))
+            defuns)
+      (push '("_lv" . 143) cases)       ; ((2 * 7) + 5) * 7 + 10
+      (nelisp-mach-o-image-test--write "c.c" c)
+      (nelisp-mach-o-image-test--call
+       (nelisp-mach-o-image-test--tool "clang") "-target" "arm64-apple-macos12"
+       "-O1" "-ffreestanding" "-c" "c.c" "-o" "c.o")
+      (nelisp-mach-o-image-test--object "l.o" `(seq ,@(nreverse defuns)))
+      (nelisp-mach-o-image-test--lld "v.dylib" "-dylib" "c.o" "l.o")
+      (dolist (case cases)
+        (should (equal (cons (car case)
+                             (string-to-number
+                              (nelisp-mach-o-image-test--emulate
+                               "run" (car case) "v.dylib" "--" "5")))
+                       case))))))
+
 (provide 'nelisp-mach-o-image-test)
 
 ;;; nelisp-mach-o-image-test.el ends here
