@@ -29,6 +29,14 @@ packages=(
   "markdown-mode|https://github.com/jrblevin/markdown-mode|v2.8|f5d520b3ee7722dd2231ab586ba51d8eb166e49b|markdown-mode.el"
   "projectile|https://github.com/bbatsov/projectile|v3.5.0|e9d39804f7ec142c103e8a7a48e146c8f08a091c|projectile.el"
 )
+if (($#)); then
+  selected=()
+  for package in "${packages[@]}"; do
+    [[ "${package%%|*}" == "$1" ]] && selected+=("$package")
+  done
+  ((${#selected[@]})) || { echo "unknown package: $1" >&2; exit 2; }
+  packages=("${selected[@]}")
+fi
 
 dependencies=(
   "with-editor|https://github.com/magit/with-editor|v3.7.0|160c8cfe18caf162b766ce178259dc99609a567c"
