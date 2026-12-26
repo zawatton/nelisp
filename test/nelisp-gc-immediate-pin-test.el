@@ -1,4 +1,5 @@
 ;;; nelisp-gc-immediate-pin-test.el --- Immediate root boundaries -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (defun gc-immediate-pin--sar (value bits) (ash value (- bits)))

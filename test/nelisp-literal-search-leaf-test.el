@@ -5,6 +5,7 @@
 ;; match data are compared with the host `search-forward' and `-backward' over
 ;; the strings and texts of test/par-literal-search-all.el.
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-move-to-column-leaf-test)

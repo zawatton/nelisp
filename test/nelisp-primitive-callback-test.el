@@ -1,4 +1,5 @@
 ;;; nelisp-primitive-callback-test.el --- Rooted primitive callbacks -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'nelisp-directcall-test)
 (require 'nelisp-hashfast-test)
 

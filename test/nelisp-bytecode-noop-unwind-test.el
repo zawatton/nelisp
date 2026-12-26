@@ -1,5 +1,6 @@
 ;;; nelisp-bytecode-noop-unwind-test.el --- Empty unwind boundary -*- lexical-binding: t; -*-
 ;; SPDX-License-Identifier: GPL-3.0-or-later
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (defvar nelisp-bytecode-noop-unwind-test--function nil)

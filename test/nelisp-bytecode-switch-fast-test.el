@@ -1,4 +1,5 @@
 ;;; nelisp-bytecode-switch-fast-test.el --- Switch production IR -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 

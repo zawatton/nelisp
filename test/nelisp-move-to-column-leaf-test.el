@@ -5,6 +5,7 @@
 ;; compared with the host `move-to-column' over the texts of
 ;; test/par-move-to-column-all.el.
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-skip-chars-leaf-test)

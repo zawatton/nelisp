@@ -1,6 +1,6 @@
 #+TITLE: 252. One tagged Lisp value word
 #+STATUS: PROPOSED
-#+BASE: origin/lane/speed-base-r178 (82acc15d173bacb182c4224993a3d6b549076c66)
+#+BASE: origin/lane/speed-base-r178 (82acc15d173bacb182c4224993a3d6b549076c66); state section: origin/lane/cloud-base-r188d
 
 * Decision
 
@@ -288,6 +288,86 @@ Win64 after each backend proves its own relocation, roots, unwind and
 FFI contracts. Roll back a switched target with its coherent v1 release
 set. The scratch profile must keep rejecting standalone builds until
 all preparation and atomic acceptance gates are ready.
+
+* State at r188d (cloud/value1-s)
+
+Measured on =origin/lane/cloud-base-r188d= and the preparation on this
+branch. The switch is the environment variable
+=NELISP_VALUE_LAYOUT_SCRATCH= at build time; unset means the published
+layout v1.
+
+** What owns the layout now
+
+=lisp/nelisp-value-layout.el= owns the WORD. Native units spell it with the
+=vw-= forms: =vw-is=, =vw-isnt=, =vw-tag=, =vw-bits=, =vw-addr=, =vw-ref=,
+=vw-retag=, =vw-off CLASS FIELD=, =vw-fixnum=, =vw-fixnum-shl=, =vw-nil=,
+=vw-t= and =vw-slot=. =nelisp-value-layout-lower= turns them into primitive
+forms where a unit enters the compiler:
+=nelisp-standalone--abi-box-split-source= (runtime) and
+=nelisp-aot-compiler--prepare-source= (the rest); also
+=nelisp-standalone--box-census-record=, so the box census and unit dump read
+what the compiler gets. The x86_64 and arm64 emitters take their immediates
+from =nelisp-value-layout-constant=, =nelisp-heap-accessors= from the same
+profile. =tools/value-layout/word-forms.py= made the rewrite and lists what
+is left; =make value-word-gate= refuses new direct uses (69 baselined: header
+mark bits, octal and UTF-8 byte masks, alignment, bind states). Tests that
+read unit source require =test/nelisp-test-lowered-source.el=.
+
+With the switch off the unit sources of all 119 units equal the base
+(=tools/value-layout/unit-sources.el=), and =target/nelisp-dynamic= equals the
+base binary except the three recorded source hashes (156 of 45,409,592
+bytes; =tools/value-layout/same-runtime.py=).
+
+** Stages: done and left
+
+| Stage | Done | Left |
+|-------+------+------|
+| 0 | Profiles =v1= and =doc252=, their kinds and the C oracle in =test/nelisp-value-layout-test.el=. Reserved results =:exit=, =:decline=. | The runtime still returns raw 0 for an exit and raw 2 for a decline (=nl_apply_builtin_w=, =nl_env_lookup_val_done_w=, =wf_bytecode_call_enter=; contracts in =bench/census/valrep-activation-audit.md=). Both numbers are values under Doc 252 (0 is nil, 2 is fixnum 0). The =swap= trial showed the hazard already with tags: see "Trial". |
+| 1–2 | WORD call edges: =test/abi-apply-word-test.py=, =abi-fx-result-word-test.py=, =abi-definer-word-test.py=, =abi-reader-word-test.py=, =abi-reader-control-word-test.py=. | =nl_val_clone_into= and =nl_sexp_clone_into= (=lisp/nelisp-cc-val-load.el= and the builder) are still called: 219 clone sites in the box census. |
+| 3 | Direct words in =nl_record_slot_ptr= and =nl_vector_slot_ptr= (census: 0 textual callers). =abi-slot-producer-census-test.py= passes. | 1,372 static 32-byte allocations, 169 + 145 calls of =nl_cons_car_ptr= and =nl_cons_cdr_ptr=, 30 + 84 record and vector =ref-ptr= calls, 64 =wf_copy32=, and the root =nl_gc_pin_imm_word= (an integer may carry an address). |
+| 4 / 9 | One edit (a profile) changes the class numbers in every native unit and both emitters. | Everything in "Order of the remaining edits". |
+| 5 | =nelisp-value-layout-word-kind= names the classifier results, used by =nl_val_tag= (=lisp/nelisp-cc-val-load.el=). Class tests, addresses, field offsets and fixnum encodings use the shared forms. | Tests for a view (=vw-is view=), slots of 32 bytes (=vw-slot=), and the literal results in "What the check cannot see". |
+| 6 | =nl_cold_reloc_pack_write= takes the string class from the profile. =bf_arena_walk_verify_w=, =bf_arena_swizzle_verify_w=, =bf_arena_load_relocate_verify_w= classify edges. | The image records no layout number: a dump of another profile is refused only because the binary digest differs. nil is 3 in every image field and must become 0, today the same as an empty field. |
+| 7 | =nelisp-value-layout-version= 1 is an input of the native ABI hash. The GNU codec (=nelisp-eln-abi.el=, =nelisp-eln-objects.el=) already uses the target tags. | Rows of =nelisp-fxir-native-data.el= name constants by pool index and hold no WORD. =nelisp-eln-registration.el= tests classes 6 and 2 in Lisp at 4 places. |
+| 8 | =abi-ffi-word-test.py= passes. | No change here: =wf_argval=, =wf_write_int_w= and =nelisp-standalone--build-ffi-dispatch= still see v1 words. |
+
+** Census
+
+=tools/ai/valrep-encoding-census.py --counts=:
+
+| Family | r188d | with the forms |
+|--------+-------+----------------|
+| literal | 5,620 | 5,163 |
+| ambiguous | 10,674 | 6,201 |
+| named | 5,311 | 5,449 |
+| of these: masked tag tests | 2,224 | 588 |
+| 32-byte allocations (lexical) | 1,223 | 95 |
+| word arithmetic | 232 | 62 |
+
+The lexical census does not know the =vw-= forms; the remaining masked tests
+compare an object kind (mask 63), not a WORD class.
+
+=NELISP_BOX_CENSUS= / =tools/ai/box-census.py summary= is identical to the base
+(it reads lowered source): 119 units, 9,049 definitions, 1,372 32-byte
+allocations, 314 cons slot adapters, 114 vector and record ones, 219 clones,
+64 slot copies, 119,759 raw header reads.
+
+** What the check cannot see
+
+- A result written as 3 or 7 outside a two-armed =if=, for example
+  =(if (<= pt lo) 7 (if ...))=, and =ptr-write-u64= stores of 3 or 7. Some are
+  counts or states. They need the owner's reading before nil can move to 0.
+- Comparisons =(= X 3)= where nothing in the definition proves that X is a
+  WORD.
+- Symbols. They share the class of vectorlike objects, so =vw-is vectorlike=
+  says nothing about them; definitions that then test the symbol kinds 4, 16
+  or 19 must each say which they mean when Doc 252 gives symbols class 0 and a
+  base.
+- The reverse direction: =word-forms.py= can mistake a byte pointer advanced by
+  2, 4 or 6 for a WORD offset or reference (found in the JSON reader and
+  writer after the r188d merge; =POSITIONS= in the tool lists those
+  definitions). Such a false form builds identical v1 code, so only review or
+  a trial layout catches it.
 
 * Instruction evidence and savings model
 

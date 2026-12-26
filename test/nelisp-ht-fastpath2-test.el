@@ -9,6 +9,7 @@
 
 ;;; Code:
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 
 (defconst nelisp-ht-fastpath2-test--dir
@@ -40,7 +41,7 @@ d72b0b373 moved the raw byte hashing defuns to scripts/native/nk-hash.el."
         (h (nelisp-ht-fastpath2-test--defun "nl_ht_str_hash")))
     (should (string-match-p "2166136261" raw))
     (should (string-match-p "(<= n 128)" raw))
-    (should (string-match-p "(= (logand str_ptr 7) 4)" h))
+    (should (string-match-p "(vw-is string str_ptr)" h))
     (should (string-match-p "(\\(?:heap\\|ptr\\)-read-u64 hd 24)" h))
     (should (string-match-p "9223372036854775807" h))
     (should (= 2 (1- (length (split-string h "(nl_ht_str_hash_raw " nil)))))
@@ -49,7 +50,7 @@ d72b0b373 moved the raw byte hashing defuns to scripts/native/nk-hash.el."
 (ert-deftest nelisp-ht-fastpath2-key-hash-shortcut ()
   "A direct string key skips the tag dispatch chain."
   (let ((b (nelisp-ht-fastpath2-test--defun "nl_ht_key_hash")))
-    (should (string-match-p "(if (= (logand key_ptr 7) 4) (nl_ht_str_hash key_ptr)" b))))
+    (should (string-match-p "(if (vw-is string key_ptr) (nl_ht_str_hash key_ptr)" b))))
 
 (ert-deftest nelisp-ht-fastpath2-dstr-eq-same-representation-only ()
   "Direct strings compare by bytes only when both are unibyte or both multibyte."
@@ -65,7 +66,7 @@ d72b0b373 moved the raw byte hashing defuns to scripts/native/nk-hash.el."
 (ert-deftest nelisp-ht-fastpath2-fast-find-uses-header-compare ()
   "The probe loop tries the header compare before the generic key match."
   (let* ((b (nelisp-ht-fastpath2-test--defun "nl_ht_fast_find"))
-         (dstr (string-match "nl_ht_dstr_eq (- key 4) (- other 4)" b))
+         (dstr (string-match "nl_ht_dstr_eq (vw-addr string key) (vw-addr string other)" b))
          (gen (string-match "(nl_ht_key_match key other mode)" b)))
     (should dstr)
     (should gen)

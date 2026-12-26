@@ -1,4 +1,5 @@
 ;;; nelisp-variable-notify-filter-test.el --- Notification ownership -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (defvar nl_thread_registry 1000)

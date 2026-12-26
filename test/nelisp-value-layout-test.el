@@ -137,7 +137,7 @@ Only the emitted DSL is selected by the generator profile.")
     (`(,op . ,args)
      (let ((v (mapcar (lambda (a) (nelisp-value-layout-test--eval a word)) args)))
        (pcase op
-         ('= (if (= (car v) (cadr v)) 1 0)) ('/= (if (/= (car v) (cadr v)) 1 0))
+         ('= (if (= (car v) (cadr v)) 1 0)) ('< (if (< (car v) (cadr v)) 1 0)) ('/= (if (/= (car v) (cadr v)) 1 0))
          ('+ (apply #'+ v)) ('- (apply #'- v)) ('* (apply #'* v))
          ('logand (apply #'logand v)) ('logior (apply #'logior v))
          ('shl (ash (car v) (cadr v)))
