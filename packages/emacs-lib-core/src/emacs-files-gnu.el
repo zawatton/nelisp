@@ -5436,10 +5436,11 @@ If START is a string, then output that string to the file
 instead of any buffer contents; END is ignored.
 
 This does character code conversion and applies annotations
-like `write-region' does."
+like `write-region\x27 does."
   (interactive "r\nFAppend to file: ")
-  (prog1 (write-region start end filename t)
-    (when save-silently (message nil))))
+  (save-match-data
+    (prog1 (write-region start end filename t)
+      (when save-silently (message nil)))))
 
 (defun file-newest-backup (filename)
   "Return most recent backup file for FILENAME or nil if no backups exist."
