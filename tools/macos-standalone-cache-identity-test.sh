@@ -50,7 +50,17 @@ case "$TARGET" in
 esac
 CACHE_DIR="$REPO_ROOT/target/standalone-units/$TARGET"
 
-rm -rf "$CACHE_DIR"
+# The build adds mode suffixes to the directory name (`-tco' by default,
+# `-dyn', `-reload'): clear every variant, or the "fresh" build is a cached one.
+clear_unit_cache() {
+  rm -rf "$CACHE_DIR" "$CACHE_DIR"-*
+}
+# Units in any variant directory; 0 after a clear, more after a real build.
+count_units() {
+  find "$CACHE_DIR" "$CACHE_DIR"-* -name '*.unit' 2>/dev/null | wc -l | tr -d ' '
+}
+
+clear_unit_cache
 rm -f "$EXE"
 
 sha256_file() {
@@ -76,6 +86,10 @@ build_eval() {
 }
 
 build_eval fresh
+if [ "$(count_units)" -eq 0 ]; then
+  echo "[macos-standalone-cache] FAIL: the fresh build left no unit under $CACHE_DIR*; this test clears the wrong directory"
+  exit 1
+fi
 FRESH_HASH="$(sha256_file "$EXE")"
 
 build_eval cached

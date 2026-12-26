@@ -1674,7 +1674,7 @@ GNU subr.el: `defvar' followed by `make-variable-buffer-local'.
   (if (consp object) (cdr object) nil))
 
 ;; Doc 143 worklist A (WRITE): delq/delete were void in the reader runtime
-;; (not in source).  List forms (the dominant use); rebuild semantics.
+;; (not in source).  List forms (the dominant use).
 (defun nelisp--circular-error (list)
   "Signal `circular-list' for a circular LIST, naming GNU's cell; or return.
 GNU FOR_EACH_TAIL finds the cycle with the same walk."
@@ -1699,26 +1699,31 @@ The elements before the error are removed first, as there."
           (setq power (* power 2) left power slow tail)
         (if (eq tail slow) (signal 'circular-list (list tail)))))
     (signal 'wrong-type-argument (list 'listp seq))))
+;; As in Emacs, `delq' unlinks matches from LIST itself.
 (defun nelisp--delq-improper (elt list)
-  "Signal GNU's error of `delq' for a circular or dotted LIST."
-  (nelisp--circular-error list)
-  (let ((acc nil) (tail list))
+  "Signal GNU's error of `delq' for a circular or dotted LIST.
+The elements before the error are removed first, as there."
+  (let ((prev nil) (tail list) (slow list) (power 2) (left 2))
     (while (consp tail)
-      (if (not (eq (car tail) elt))
-          (setq acc (cons (car tail) acc)))
-      (setq tail (cdr tail)))
-    ;; GNU names the list without the elements deleted so far.
-    (while acc (setq tail (cons (car acc) tail) acc (cdr acc)))
-    (signal 'wrong-type-argument (list 'listp tail))))
+      (if (eq (car tail) elt)
+          (if prev (setcdr prev (cdr tail)) (setq list (cdr tail)))
+        (setq prev tail))
+      (setq tail (cdr tail))
+      (setq left (1- left))
+      (if (= left 0)
+          (setq power (* power 2) left power slow tail)
+        (if (eq tail slow) (signal 'circular-list (list tail)))))
+    (signal 'wrong-type-argument (list 'listp list))))
 (defun delq (elt list)
   (unless (listp list) (signal 'wrong-type-argument (list 'listp list)))
   (unless (proper-list-p list) (nelisp--delq-improper elt list))
-  (let ((acc nil))
-    (while list
-      (if (not (eq (car list) elt))
-          (setq acc (cons (car list) acc)))
-      (setq list (cdr list)))
-    (nreverse acc)))
+  (let ((prev nil) (tail list))
+    (while tail
+      (if (eq (car tail) elt)
+          (if prev (setcdr prev (cdr tail)) (setq list (cdr tail)))
+        (setq prev tail))
+      (setq tail (cdr tail)))
+    list))
 
 ;; `delete' is destructive in Emacs: it rewrites the list in place and the
 ;; caller's variable sees the removal.  This built a fresh list, so
@@ -4401,10 +4406,12 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
       (signal 'args-out-of-range (list radix))))
   (let* ((r (or radix 10))
          (n (length s))
-         (i 0))
+         (i 0)
+         (start 0))
     ;; Skip leading whitespace.
     (while (and (< i n) (nelisp-stdlib--whitespace-p (aref s i)))
       (setq i (1+ i)))
+    (setq start i)
     (let ((sign 1))
       (cond
        ((and (< i n) (eq (aref s i) ?-))
@@ -4462,8 +4469,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                 (frac-digits 0)
                 (exp-sign 1)
                 (exp-val 0)
-                (has-exp nil)
-                (special nil))
+                (has-exp nil))
             ;; Optional fractional part.
             (when (and (< i n) (eq (aref s i) ?.))
               (setq i (1+ i))
@@ -4481,17 +4487,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                       (setq i (1+ i)))
                      (t (setq continue nil)))))))
             ;; Optional exponent.
-            ;; lread.c string_to_number: "e+INF" and "e+NaN" after a digit.
-            (when (and (< (+ i 4) n)
-                       (> (+ int-digits frac-digits) 0)
-                       (memq (aref s i) '(?e ?E))
-                       (eq (aref s (1+ i)) ?+))
-              (let ((word (substring s (+ i 2) (+ i 5))))
-                (cond
-                 ((string= word "INF") (setq special (/ 1.0 0.0)))
-                 ((string= word "NaN") (setq special (- (/ 0.0 0.0)))))))
-            (when (and (not special)
-                       (< i n)
+            (when (and (< i n)
                        (or (eq (aref s i) ?e) (eq (aref s i) ?E)))
               (setq i (1+ i))
               (cond
@@ -4510,13 +4506,21 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                       (setq has-exp t))
                      (t (setq continue nil)))))))
             ;; Compute value: (sign * (int-part + frac-num/frac-denom)) * 10^exp.
+            ;; `e+INF' / `e+NaN' (nothing consumed after `+') go to the
+            ;; reader, which keeps the sign and the NaN payload.
             ;; A trailing `.' with nothing after it does NOT make a float:
             ;; Emacs reads "1." as the integer 1 and "-2." as -2.  Entering
             ;; the float branch on the `.' alone returned 1.0, which is a
             ;; different type flowing into whatever the caller does next.
             (cond
-             (special (if (< sign 0) (- special) special))
-             ((and (= frac-digits 0) (not has-exp)) int-part)
+             ((and (not has-exp) (> (+ int-digits frac-digits) 0)
+                   (<= (+ i 3) n) (>= i 2) (eq (aref s (1- i)) ?+)
+                   (memq (aref s (- i 2)) '(?e ?E))
+                   (member (substring s i (+ i 3)) '("INF" "NaN")))
+              (let ((nelisp--rd-positioning nil))
+                (car (read-from-string (substring s start (+ i 3))))))
+             ((and (= frac-digits 0) (not has-exp))
+              int-part)
              (t
               ;; Scaling by repeated multiplication by 10.0 or 0.1 drifted --
               ;; 0.1 is not representable, so "1e300" came back
@@ -23257,6 +23261,10 @@ about 49 us a character, a millisecond to print a 19-character name."
      (t
       ;; Would the reader take this whole name for a number?
       (let ((i 0) (seen-digit nil) (ok t))
+        ;; `1.0e+INF' and `0.0e+NaN' are floats: check only the mantissa.
+        (when (and (> n 5) (memq (aref s (1- n)) '(?F ?N))
+                   (member (substring s -5) '("e+INF" "E+INF" "e+NaN" "E+NaN")))
+          (setq n (- n 5)))
         (while (and ok (< i n))
           (let ((c (aref s i)))
             (cond
@@ -24832,7 +24840,11 @@ against `read-from-string' on a host, 2026-08-19 -- 7.1.4, 1e2e3, 1e2.3,
 12e, 1+, 1-, 0x10 and ... are all symbols there; 1.2e3, 1e+2, .5, 1.5e-3
 are numbers; `1.' is the integer 1."
   (let ((n (length tok)) (i 0) (seen-digit nil) (dots 0) (es 0)
-        (exp-digits 0) (in-exp nil) (prev-e nil) (ok t))
+        (exp-digits 0) (in-exp nil) (prev-e nil) (ok t) (special nil))
+    ;; `e+INF' / `e+NaN' take the place of the exponent: check the mantissa.
+    (when (and (> n 5) (memq (aref tok (1- n)) '(?F ?N))
+               (member (substring tok -5) '("e+INF" "E+INF" "e+NaN" "E+NaN")))
+      (setq n (- n 5) special t))
     (when (and (> n 0) (let ((c (aref tok 0))) (or (= c 43) (= c 45))))
       (setq i 1))
     (when (= i n) (setq ok nil))
@@ -24859,7 +24871,8 @@ are numbers; `1.' is the integer 1."
           (setq prev-e nil))
          (t (setq ok nil))))
       (setq i (1+ i)))
-    (and ok seen-digit (or (not in-exp) (> exp-digits 0)))))
+    (and ok seen-digit (or (not in-exp) (> exp-digits 0))
+         (not (and special (> es 0))))))
 
 ;; Doc 190 Phase A: non-nil when TOK (already confirmed numeric syntax by
 ;; `nelisp--rd-numeric-token-p') is a PLAIN decimal integer -- no `.'/`e'/
