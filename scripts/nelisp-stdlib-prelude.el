@@ -24539,31 +24539,28 @@ Keep the change result for `put' too; public callers mask its return value."
               (emacs-buffer-builtins--mirror-string-mutation operation object lo hi payload value))
             result))))))
 
-(unless (fboundp 'put-text-property)
-  (defun put-text-property (start end property value &optional object)
-    "Set PROPERTY to VALUE over START..END in OBJECT."
-    (nelisp--tp-mutate 'put start end property value object)
-    nil))
+;; The public functions are native (`nl_tpw_run').  These are their Lisp
+;; references, which the native writer calls for every case it declines.
+(defun nelisp--tpw-put (start end property value &optional object)
+  "Set PROPERTY to VALUE over START..END in OBJECT."
+  (nelisp--tp-mutate 'put start end property value object)
+  nil)
 
-(unless (fboundp 'add-text-properties)
-  (defun add-text-properties (start end properties &optional object)
-    "Merge PROPERTIES over START..END in OBJECT.  Return t on change."
-    (nelisp--tp-mutate 'add start end properties nil object)))
+(defun nelisp--tpw-add (start end properties &optional object)
+  "Merge PROPERTIES over START..END in OBJECT.  Return t on change."
+  (nelisp--tp-mutate 'add start end properties nil object))
 
-(unless (fboundp 'set-text-properties)
-  (defun set-text-properties (start end properties &optional object)
-    "Replace the properties over START..END in OBJECT with PROPERTIES."
-    (nelisp--tp-mutate 'set start end properties nil object)))
+(defun nelisp--tpw-set (start end properties &optional object)
+  "Replace the properties over START..END in OBJECT with PROPERTIES."
+  (nelisp--tp-mutate 'set start end properties nil object))
 
-(unless (fboundp 'remove-text-properties)
-  (defun remove-text-properties (start end properties &optional object)
-    "Remove the keys in PROPERTIES over START..END in OBJECT."
-    (nelisp--tp-mutate 'remove start end properties nil object)))
+(defun nelisp--tpw-rem (start end properties &optional object)
+  "Remove the keys in PROPERTIES over START..END in OBJECT."
+  (nelisp--tp-mutate 'remove start end properties nil object))
 
-(unless (fboundp 'remove-list-of-text-properties)
-  (defun remove-list-of-text-properties (start end list-of-properties &optional object)
-    "Remove the keys in LIST-OF-PROPERTIES over START..END in OBJECT."
-    (nelisp--tp-mutate 'remove-list start end list-of-properties nil object)))
+(defun nelisp--tpw-rml (start end list-of-properties &optional object)
+  "Remove the keys in LIST-OF-PROPERTIES over START..END in OBJECT."
+  (nelisp--tp-mutate 'remove-list start end list-of-properties nil object))
 
 (defun nelisp--w202-position (position)
   "Return POSITION as an integer, checking integer and marker arguments."

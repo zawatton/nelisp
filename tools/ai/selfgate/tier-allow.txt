@@ -135,3 +135,9 @@ emacs-cc-census-buffer-w204--skip-syntax	deleted; it was the inert guarded copy 
 emacs-syntax-table--skip-fastmap	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-prop-entry	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-syntaxes	deleted; skip-syntax-forward and -backward are builtins, and nelisp--skip-syntaxes answers what they decline
+put-text-property	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-put, which the native entry calls when it declines.
+add-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-add, which the native entry calls when it declines.
+set-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-set, which the native entry calls when it declines.
+remove-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rem, which the native entry calls when it declines.
+remove-list-of-text-properties	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-rml, which the native entry calls when it declines.
+add-face-text-property	Now native (nl_tpw_prim_w); the former Lisp body is kept as nelisp--tpw-fac, which the native entry calls when it declines.

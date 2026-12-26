@@ -16007,6 +16007,12 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--gb-delete-interval") :word . (nl_gb_delete_interval_prim_w args env))
     ((:lit "nelisp--tp-span") :word . (nl_tp_span_prim_w args env))
     ((:lit "nelisp--tp-seek") :word . (nl_tp_seek_prim_w args env))
+    ((:lit "put-text-property") :word . (nl_tpw_prim_w 0 args env))
+    ((:lit "add-text-properties") :word . (nl_tpw_prim_w 1 args env))
+    ((:lit "set-text-properties") :word . (nl_tpw_prim_w 2 args env))
+    ((:lit "remove-text-properties") :word . (nl_tpw_prim_w 3 args env))
+    ((:lit "remove-list-of-text-properties") :word . (nl_tpw_prim_w 4 args env))
+    ((:lit "add-face-text-property") :word . (nl_tpw_prim_w 5 args env))
     ;; bufedit: the gap buffer text (see `nl_gb_leaf_run' and `nl_gb_wprim').
     ((:lit "char-after") :word . (nl_buf_prim_w 50 args env))
     ((:lit "char-before") :word . (nl_buf_prim_w 51 args env))
@@ -52119,6 +52125,13 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--native-subr-create)
     ((4 . 4)
       nelisp--gb-motion nelisp--syntax-scan-run nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain nelisp--self-insert-usual)
+    ((3 . 4)
+      add-text-properties set-text-properties remove-text-properties
+      remove-list-of-text-properties)
+    ((3 . 5)
+      add-face-text-property)
+    ((4 . 5)
+      put-text-property)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
@@ -59527,6 +59540,8 @@ value (matches the binary's M8 read+eval-loop driver)."
     "point" "point-min" "point-max" "goto-char" "buffer-size" "bobp" "eobp"
     "narrow-to-region" "widen"
     "nelisp--tp-find" "nelisp--tp-attach" "nelisp--tp-span" "nelisp--tp-seek"
+    "put-text-property" "add-text-properties" "set-text-properties" "remove-text-properties"
+    "remove-list-of-text-properties" "add-face-text-property"
     "nelisp--gb-insert-node" "nelisp--gb-delete-interval"
     ;; bufedit: the gap buffer text
     "char-after" "char-before" "following-char" "preceding-char" "line-beginning-position"

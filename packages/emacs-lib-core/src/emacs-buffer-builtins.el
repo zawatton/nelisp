@@ -487,6 +487,18 @@ must be no overlays, text property intervals or pending insert hooks."
      undo-auto-current-boundary-timer files--buffer-save-ticks
      files--buffer-initial-tick emacs-buffer--state])
 
+;; The variables, symbols and keys the native text-property writer
+;; (`nl_tpw_run') reads, by the slot numbers documented there.
+(defconst nelisp--tp-gate
+  (vconcat emacs-buffer-builtins--edit-gate
+           [nelisp--tp-string-properties emacs-buffer--string-state
+            inhibit-read-only char-property-alias-alist default-text-properties
+            emacs-buffer--native-char-tick-snapshots emacs-buffer--char-props-seen
+            buffer-file-truename files--undo-auto-change-definition
+            files--undo-auto-timer-definition undo-auto--undoable-change
+            undo-auto--boundary-ensure-timer plain modification-hooks read-only
+            category syntax-table field face]))
+
 (defvar files--undo-auto-change-definition nil)
 (defvar files--undo-auto-timer-definition nil)
 
