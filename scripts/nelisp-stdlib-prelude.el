@@ -4621,20 +4621,38 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
 ;; cannot do this" rather than "nobody has written it yet".  The length
 ;; predicates walk only as far as they must, which is the reason they exist
 ;; instead of `(= (length x) n)'.
+;; GNU checks LENGTH first; a non-list goes to `length' for its predicate.
+(unless (fboundp 'nelisp--check-fixnum)
+  (defun nelisp--check-fixnum (n)
+    ;; `fixnump' and `bignump' are from subr.el, which loads after this file.
+    (unless (and (integerp n) (<= -2305843009213693952 n 2305843009213693951))
+      (signal 'wrong-type-argument (list 'fixnump n)))))
 (unless (fboundp 'length=)
   (defun length= (seq n)
+    (nelisp--check-fixnum n)
     (if (listp seq)
-        (let ((k 0)) (while (and seq (<= k n)) (setq k (1+ k) seq (cdr seq))) (= k n))
+        (let ((k 0))
+          (when (> n 65535) (nelisp--check-seq-list seq))
+          (while (and (consp seq) (<= k n)) (setq k (1+ k) seq (cdr seq)))
+          (= k n))
       (= (length seq) n))))
 (unless (fboundp 'length<)
   (defun length< (seq n)
+    (nelisp--check-fixnum n)
     (if (listp seq)
-        (let ((k 0)) (while (and seq (< k n)) (setq k (1+ k) seq (cdr seq))) (and (null seq) (< k n)))
+        (let ((k 0))
+          (when (> n 65535) (nelisp--check-seq-list seq))
+          (while (and (consp seq) (< k n)) (setq k (1+ k) seq (cdr seq)))
+          (< k n))
       (< (length seq) n))))
 (unless (fboundp 'length>)
   (defun length> (seq n)
+    (nelisp--check-fixnum n)
     (if (listp seq)
-        (let ((k 0)) (while (and seq (<= k n)) (setq k (1+ k) seq (cdr seq))) (> k n))
+        (let ((k 0))
+          (when (> n 65535) (nelisp--check-seq-list seq))
+          (while (and (consp seq) (<= k n)) (setq k (1+ k) seq (cdr seq)))
+          (> k n))
       (> (length seq) n))))
 (defun nelisp--message-quoting-style ()
   "Return the effective quoting style for messages: the function
@@ -4786,6 +4804,9 @@ When BYTECOMPARE is non-nil, compare their stored bytes."
   (unless (stringp b) (signal 'wrong-type-argument (list 'stringp b)))
   (when bytecompare
     (setq a (string-as-unibyte a) b (string-as-unibyte b)))
+  ;; 1e8 cells already take minutes; GNU's C loop is what could afford more.
+  (when (> (* (length a) (length b)) 100000000)
+    (nelisp--memory-full))
   ;; The shorter string determines the two working rows.
   (when (< (length a) (length b))
     (let ((tmp a)) (setq a b b tmp)))
@@ -4838,6 +4859,8 @@ When BYTECOMPARE is non-nil, compare their stored bytes."
 ;; from its handler) reads a global binding that survives this gap.
 (unless (fboundp 'handler-bind-1)
   (defun handler-bind-1 (body-thunk &rest cond-handler-plist)
+    (when (= (% (length cond-handler-plist) 2) 1)
+      (error "Trailing CONDITIONS without HANDLER in `handler-bind`"))
     ;; `quit' is signaled like any other condition and GNU's `handler-bind'
     ;; sees it too (Doc 210 S9.6 needs a `quit' handler to run in order).
     (condition-case err
@@ -7919,7 +7942,7 @@ quotes in OBJECTS are preserved.
 ;; character-by-character uppercase conversion as `compare-strings'.
 (defun nelisp--assoc-string-slow (key alist &optional case-fold)
   (when (symbolp key) (setq key (symbol-name key)))
-  (let (match)
+  (let ((match nil) (tortoise alist) (limit 2) (left 2))
     (while (consp alist)
       (let* ((entry (car alist))
              (name (if (consp entry) (car entry) entry)))
@@ -7927,7 +7950,12 @@ quotes in OBJECTS are preserved.
         (if (and (stringp name)
                  (eq (compare-strings name nil nil key nil nil case-fold) t))
             (setq match entry alist nil)
-          (setq alist (cdr alist)))))
+          (setq alist (cdr alist) left (1- left))
+          ;; GNU never returns from a circular ALIST without a match.
+          (if (= left 0)
+              (setq limit (* limit 2) left limit tortoise alist)
+            (when (eq alist tortoise)
+              (signal 'circular-list (list alist)))))))
     match))
 ;; The native `assoc-string' delegates unsupported shapes here.
 (unless (fboundp 'assoc-string)
@@ -7985,9 +8013,21 @@ quotes in OBJECTS are preserved.
 
 ;; A negative LENGTH answered nil, silently.  Emacs signals: asking for a
 ;; list of minus one thing is a caller bug, not an empty list.
+(defun nelisp--memory-full ()
+  "Signal as GNU does for a request that cannot be allocated."
+  (let ((key (copy-sequence "C-x s")))
+    (put-text-property 0 5 'face 'help-key-binding key)
+    (put-text-property 0 5 'font-lock-face 'help-key-binding key)
+    (signal 'error (list (concat "Memory exhausted--use " key
+                                 " then exit and restart Emacs")))))
+(defun nelisp--record-too-big (_type length &rest _)
+  (error "Attempt to allocate a record of %d slots; max is %d" (1+ length) 4095))
 (defun make-list (length object)
-  (unless (and (integerp length) (>= length 0))
+  (unless (and (integerp length) (<= 0 length 2305843009213693951))
     (signal 'wrong-type-argument (list 'wholenump length)))
+  ;; The arena cannot hold more; running out of it ends the process.
+  (when (> length 67108864)
+    (nelisp--memory-full))
   (if (or (not (integerp length)) (< length 0))
       (signal 'wrong-type-argument (list 'natnump length))
     (let ((acc nil))
@@ -8148,7 +8188,8 @@ quotes in OBJECTS are preserved.
     ;; values; mixing unibyte and multibyte inputs needs no representation change.
     (let ((probe args) (fast t))
       (while (and fast (cdr probe))
-        (unless (let ((a (car probe))) (or (null a) (consp a)))
+        ;; A circular or dotted list goes to the checking walk below.
+        (unless (let ((a (car probe))) (or (null a) (proper-list-p a)))
           (setq fast nil))
         (setq probe (cdr probe)))
       (if fast
@@ -8462,12 +8503,18 @@ Doc 22 A6: arrays are iterated by index."
   ;; and signals `plistp' naming the whole plist.
   ;; Keep the last pair visited, as in GNU's plist_put. A missing key
   ;; can then be appended without walking the plist again.
-  (let ((cur plist) (tail nil) previous)
+  (let ((cur plist) (tail nil) previous
+        (tortoise plist) (limit 2) (left 2))
     (while (and (consp cur) (consp (cdr cur)) (not tail))
       (if (if predicate (funcall predicate (car cur) key) (eq (car cur) key))
           (setq tail cur)
         (setq previous cur
-              cur (cdr (cdr cur)))))
+              cur (cdr (cdr cur))
+              left (1- left))
+        (if (= left 0)
+            (setq limit (* limit 2) left limit tortoise cur)
+          (when (eq cur tortoise)
+            (signal 'circular-list (list cur))))))
     (cond
      (tail (setcar (cdr tail) value) plist)
      ((not (null cur)) (signal 'wrong-type-argument (list 'plistp plist)))
@@ -34092,6 +34139,10 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
 (defun backtrace-eval (expression nframes &optional base)
   "Evaluate EXPRESSION at the selected activation's binding boundary."
   (let ((frame (nelisp-backtrace--require-frame nframes base)))
+    ;; A circular form would never finish evaluating; reject it as `eval' does.
+    (when (and (consp expression) (not (proper-list-p expression))
+               (not (symbolp (car expression))) (not (consp (car expression))))
+      (signal 'invalid-function (list (car expression))))
     (nelisp--env-globals-op 'backtrace 3 (list (aref frame 0) expression))))
 
 (defun backtrace--frames-from-thread (thread)

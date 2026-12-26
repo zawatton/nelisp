@@ -1138,7 +1138,11 @@ ns-prefix-violation 2433
 # 2026-12-26 r189: 4692 + 40, the lib2 merge adds its reviewed +33 and +7 above.
 
 # 2026-12-26 r189: 4732 + 61, the macos1 merge (reason above).
-ns-private-escape 4793
+# 2026-12-26: 4650 -> 4651 (+1), robust1.  Size checks outside the prelude
+# signal through its private `nelisp--memory-full' (no public name exists for
+# GNU's memory_full, and a new one would not be a GNU name).
+# 2026-12-26 r189: 4793 + 1, the robust1 merge.
+ns-private-escape 4794
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2583,7 +2587,7 @@ pinned-collision ns-collision-divergent	overlay-recenter	packages/emacs-lib-core
 pinned-collision ns-collision-divergent	overriding-local-map	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-keymap-builtins.el	b967cc87bdd3
 pinned-collision ns-collision-divergent	parse-colon-path	packages/emacs-lib-core/src/emacs-files-gnu.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	5ac0c760e145
 pinned-collision ns-collision-divergent	plist-member	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	caea96ff01bb
-pinned-collision ns-collision-divergent	plist-put	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	2eb841b2b07e
+pinned-collision ns-collision-divergent	plist-put	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	9d039723320e
 pinned-collision ns-collision-divergent	point-max	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	89d4e5bc8745
 pinned-collision ns-collision-divergent	point-max-marker	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	a507dd0dad1b
 pinned-collision ns-collision-divergent	point-min	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	b04e508620be

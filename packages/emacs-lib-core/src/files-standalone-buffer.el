@@ -3122,6 +3122,8 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
            (tw (if (and (boundp 'tab-width) (integerp tab-width)
                         (> tab-width 0))
                    tab-width 8)))
+      (when (> (- target cur) 67108864)
+        (nelisp--memory-full))
       (when (and (> target cur) (boundp 'indent-tabs-mode) indent-tabs-mode)
         (let ((tabs (- (/ target tw) (/ cur tw))))
           (when (> tabs 0)
