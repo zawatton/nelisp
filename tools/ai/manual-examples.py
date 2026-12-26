@@ -18,6 +18,15 @@ def clean_texi(s: str) -> str:
     s = re.sub(r"@c(?:omment)?\b[^\n]*", "", s)
     s = re.sub(r"@(?:group|end group)\b", "", s)
     s = re.sub(r"@(?:noindent|smallformat|end smallformat)\b", "", s)
+    s = s.replace("@minus{}", "-").replace("@dots{}", "...")
+    s = s.replace("@ss{}", "ẞ").replace("@ae{}", "æ").replace("@AE{}", "Æ")
+    # Formatting commands around Lisp tokens are presentation only.  Iterate
+    # because Texinfo often nests @r{...} around @code{...}.
+    wrappers = r"@(?:r|code|samp|var|emph|dfn|kbd|key|w|sc|b|i|t)"
+    for _ in range(8):
+        s, n = re.subn(wrappers + r"\{([^{}]*)\}", r"\1", s)
+        if not n:
+            break
     return s
 
 
