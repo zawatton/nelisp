@@ -1,8 +1,20 @@
-# GNU tests
+# GNU tests, part gnutest4
+
+GNU Emacs 31.1 `test/lisp/{progmodes,textmodes,org,vc,net,gnus,cedet,erc}`,
+run with `tools/ai/gnu-test-run.py`: one process per file, GNU's own ert.el,
+no network but loopback, `:expensive-test`, `:unstable` and `:nativecomp`
+left out. A test counts only if it passes on GNU batch on the same machine.
+
+Passing on GNU: 1571. Passing here before the fixes of this branch: 1335
+(base `lane/cloud-base-r188c` with the runner). After: 1509.
+
+The runtime side also gets GNU's `lisp/` directory at the end of
+`load-path`, since `vendor/emacs-lisp` holds only part of it; libraries the
+runtime ships are still found first.
 
 <!-- table -->
 
-Tests passing on GNU: 1571; of these passing on NeLisp: 1504.
+Tests passing on GNU: 1571; of these passing on NeLisp: 1509.
 
 | file | GNU tests | pass | fail | skip | xfail | GNU crash/timeout | NeLisp tests | pass | fail | skip | xfail | NeLisp crash/timeout | GNU pass, pass here |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -22,7 +34,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1504.
 | lisp/erc/erc-fill-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/erc/erc-goodies-tests | 12 | 8 | 4 | 0 | 0 |  | 12 | 8 | 4 | 0 | 0 |  | 8 |
 | lisp/erc/erc-join-tests | 15 | 15 | 0 | 0 | 0 |  | 15 | 15 | 0 | 0 | 0 |  | 15 |
-| lisp/erc/erc-match-tests | 17 | 17 | 0 | 0 | 0 |  | 17 | 15 | 2 | 0 | 0 |  | 15 |
+| lisp/erc/erc-match-tests | 17 | 17 | 0 | 0 | 0 |  | 17 | 17 | 0 | 0 | 0 |  | 17 |
 | lisp/erc/erc-networks-tests | 44 | 44 | 0 | 0 | 0 |  | 44 | 44 | 0 | 0 | 0 |  | 44 |
 | lisp/erc/erc-nicks-tests | 16 | 16 | 0 | 0 | 0 |  | 16 | 16 | 0 | 0 | 0 |  | 16 |
 | lisp/erc/erc-notify-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
@@ -86,7 +98,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1504.
 | lisp/erc/erc-scenarios-status-sidebar | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/erc/erc-services-tests | 17 | 14 | 0 | 3 | 0 |  | 17 | 14 | 0 | 3 | 0 |  | 14 |
 | lisp/erc/erc-stamp-tests | 12 | 12 | 0 | 0 | 0 |  | 12 | 12 | 0 | 0 | 0 |  | 12 |
-| lisp/erc/erc-tests | 102 | 97 | 5 | 0 | 0 |  | 102 | 86 | 16 | 0 | 0 |  | 86 |
+| lisp/erc/erc-tests | 102 | 97 | 5 | 0 | 0 |  | 102 | 87 | 15 | 0 | 0 |  | 87 |
 | lisp/erc/erc-track-tests | 16 | 16 | 0 | 0 | 0 |  | 16 | 16 | 0 | 0 | 0 |  | 16 |
 | lisp/gnus/gnus-group-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/gnus/gnus-icalendar-tests | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
@@ -106,7 +118,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1504.
 | lisp/net/gnutls-tests | 6 | 6 | 0 | 0 | 0 |  | 6 | 0 | 0 | 6 | 0 |  | 0 |
 | lisp/net/hmac-md5-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/net/mailcap-tests | 15 | 14 | 0 | 0 | 1 |  | 15 | 14 | 0 | 0 | 1 |  | 14 |
-| lisp/net/network-stream-tests | 27 | 11 | 0 | 16 | 0 |  | 27 | 6 | 3 | 18 | 0 |  | 6 |
+| lisp/net/network-stream-tests | 27 | 11 | 0 | 16 | 0 |  | 27 | 8 | 1 | 18 | 0 |  | 8 |
 | lisp/net/newsticker-tests | 7 | 7 | 0 | 0 | 0 |  | 7 | 7 | 0 | 0 | 0 |  | 7 |
 | lisp/net/nsm-tests | 2 | 1 | 0 | 1 | 0 |  | 2 | 0 | 1 | 1 | 0 |  | 0 |
 | lisp/net/ntlm-tests | 3 | 1 | 0 | 2 | 0 |  | 3 | 1 | 0 | 2 | 0 |  | 1 |
@@ -205,4 +217,4 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1504.
 | lisp/vc/vc-hg-tests | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
 | lisp/vc/vc-tests/vc-test-misc | 15 | 15 | 0 | 0 | 0 |  | 15 | 14 | 1 | 0 | 0 |  | 14 |
 | lisp/vc/vc-tests/vc-tests | 11 | 11 | 0 | 0 | 0 |  | 11 | 6 | 1 | 2 | 0 | timeout | 6 |
-| total (199 files) | 1862 | 1571 | 31 | 232 | 27 |  | 1862 | 1504 | 81 | 248 | 27 |  | 1504 |
+| total (199 files) | 1862 | 1571 | 31 | 232 | 27 |  | 1862 | 1509 | 76 | 248 | 27 |  | 1509 |

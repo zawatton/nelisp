@@ -121,3 +121,7 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 ### gnutls-missing
 
 `(gnutls-available-p)` is nil and there is no TLS or symmetric cipher backend: `open-gnutls-stream` and `gnutls-symmetric-encrypt` cannot work.
+
+### public-suffix-list-missing
+
+`(url-domsuf-cookie-allowed-p "fsf.org")` reads `publicsuffix.txt.gz` from `data-directory`, which `vendor/emacs-etc` does not carry; NeLisp signals `(wrong-type-argument stringp nil)` unless the system has its own list.
