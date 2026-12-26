@@ -1,0 +1,1 @@
+(20 (:name unicode :dimension 3 :code-space [0 255 0 255 0 16 0 0] :iso-final-char nil :emacs-mule-id nil :ascii-compatible-p t :code-offset 0 :docstring "Unicode (ISO10646)" :short-name "Unicode" :long-name "Unicode (ISO10646)") (error wrong-type-argument charsetp no-such-charset) (error wrong-type-argument charsetp 1))
