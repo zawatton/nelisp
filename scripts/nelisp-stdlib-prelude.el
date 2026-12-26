@@ -822,9 +822,22 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
   ;; compare per position, seconds on a 700 KB SVG).  It answers t for what
   ;; it leaves to `nelisp--string-search-walk', errors included.
   (defun string-search (needle haystack &optional start)
-    (let ((r (if (fboundp 'nelisp--string-search-chars)
-                 (nelisp--string-search-chars needle haystack start)
-               t)))
+    (let* ((native-unsafe
+            (and (stringp needle) (stringp haystack)
+                 (multibyte-string-p haystack)
+                 (not (multibyte-string-p needle))
+                 (let ((i 0) (ascii t))
+                   (while (and ascii (< i (length needle)))
+                     (when (> (aref needle i) 127) (setq ascii nil))
+                     (setq i (1+ i)))
+                   (not ascii))))
+           (r (if (and (fboundp 'nelisp--string-search-chars)
+                       (not native-unsafe))
+                  (nelisp--string-search-chars needle haystack start)
+                t)))
+      ;; GNU converts an unibyte non-ASCII needle for a multibyte haystack.
+      ;; The native character scanner declines this encoding combination by
+      ;; using the Lisp walk, which performs the conversion first.
       (if (eq r t) (nelisp--string-search-walk needle haystack start) r)))
   (defun nelisp--string-search-walk (needle haystack &optional start)
     (nelisp--check-string needle)
