@@ -6300,6 +6300,11 @@ OVERLAYS are the window's layout overlays; COL is the current column."
       (setf (emacs-redisplay-glyph-buf-pos glyph) pos))
     laid))
 
+(defun emacs-redisplay--escapes-p ()
+  "Non-nil if control characters and raw bytes show as escapes.
+A terminal shows them as XCB windows do (xdisp.c get_next_display_element)."
+  (or emacs-redisplay--xcb-window-p (not (display-graphic-p))))
+
 (defun emacs-redisplay--control-escape (char caret &optional unibyte)
   "Return CHAR's GUI escape using CARET notation for C0 and DEL.
 UNIBYTE means character codes 128 through 255 are raw bytes."
@@ -6333,9 +6338,9 @@ changes.  Source positions remain absolute even when display text shrinks."
          (n (length text))
          (limit (+ start (length text)))
          (display-table (emacs-redisplay--effective-display-table buffer))
-         (caret (and emacs-redisplay--xcb-window-p
+         (caret (and (emacs-redisplay--escapes-p)
                      (emacs-redisplay--ml-local 'ctl-arrow buffer t)))
-         (unibyte (and emacs-redisplay--xcb-window-p
+         (unibyte (and (emacs-redisplay--escapes-p)
                        (not (emacs-redisplay--ml-local
                              'enable-multibyte-characters buffer t))))
          (events (emacs-redisplay--overlay-string-events overlays))
@@ -6537,7 +6542,7 @@ changes.  Source positions remain absolute even when display text shrinks."
                                 previous nil hidden-before nil)))
                        ((and (or (< char 32) (= char 127) (>= char #x3fff80)
                                  (and unibyte (>= char 128)))
-                             emacs-redisplay--xcb-window-p
+                             (emacs-redisplay--escapes-p)
                              (setq escaped (emacs-redisplay--control-escape
                                             char caret unibyte)))
                         (let* ((emacs-redisplay--glyph-run-state nil)
@@ -14280,7 +14285,7 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
           ;; them live so a changed default face invalidates cached glyphs.
           (display-style (and emacs-redisplay--xcb-window-p
                               (emacs-redisplay--display-table-style buffer)))
-          (caret (and emacs-redisplay--xcb-window-p
+          (caret (and (emacs-redisplay--escapes-p)
                       (emacs-redisplay--ml-local 'ctl-arrow buffer t)))
           (font-face-signature
            (emacs-redisplay--trace-source-build-time 1

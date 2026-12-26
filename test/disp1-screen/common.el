@@ -5,6 +5,9 @@
 (add-hook 'window-setup-hook
           (lambda ()
             (redisplay)
+            ;; DISP1_PATCH tries new definitions without a new runtime dump.
+            (let ((patch (getenv "DISP1_PATCH")))
+              (unless (member patch '(nil "")) (load patch nil t)))
             (load (getenv "DISP1_SCENARIO") nil t)))
 (defun s-buffer (&rest text)
   (switch-to-buffer (get-buffer-create "scene"))

@@ -63,9 +63,11 @@ def main():
             home = keep / f'home-{tag}'
             home.mkdir(exist_ok=True)
             env = dict(HOME=str(home), LANG='C.UTF-8', LC_ALL='C.UTF-8', TERM='screen-256color',
-                       DISP1_SCENARIO=str(HERE / (name + '.el')))
-            if tag == 'rt' and 'NEMACS_NELISP' in os.environ:
-                env['NEMACS_NELISP'] = os.environ['NEMACS_NELISP']
+                       DISP1_SCENARIO=str(HERE / (name + '.el')),
+                       DISP1_PATCH='')
+            if tag == 'rt':
+                env.update({k: os.environ[k] for k in ('NEMACS_NELISP', 'DISP1_PATCH')
+                            if k in os.environ})
             results[tag] = screen(command, env, 90, a.settle)
             (keep / f'{name}.{tag}').write_text('\n'.join(results[tag]) + '\n')
         gnu, rt = results['gnu'], results['rt']
