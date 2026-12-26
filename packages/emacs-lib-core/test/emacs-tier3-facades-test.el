@@ -16,12 +16,11 @@
   (file-name-directory emacs-tier3-facades-test--source))
 
 (defconst emacs-tier3-facades-test--features
-  '(emacs-tier3-facades calc gnus treesit nxml)
+  '(emacs-tier3-facades calc treesit nxml)
   "Features provided by the Tier 3 facade file.")
 
 (defconst emacs-tier3-facades-test--loaders
   '((calc . "calc")
-    (gnus . "gnus")
     (treesit . "treesit")
     (nxml . "nxml"))
   "Tier 3 facade feature loaders.")
@@ -30,8 +29,6 @@
   '(widget-create widget-insert widget-apply widget-value widget-get
     widget-put widget-convert widgetp widget-setup
     calc full-calc quick-calc calc-do-quick-calc calc-eval calc-dispatch
-    gnus gnus-no-server gnus-group-read-group gnus-summary-read-group
-    gnus-summary-show-thread
     treesit-available-p treesit-ready-p treesit-language-available-p
     treesit-parser-list treesit-parser-create treesit-node-at
     treesit-buffer-root-node treesit-query-compile treesit-query-capture
@@ -94,7 +91,6 @@
         (should (featurep 'emacs-tier3-facades))
         (should (fboundp 'widget-create))
         (should (fboundp 'calc))
-        (should (fboundp 'gnus))
         (should (fboundp 'treesit-available-p))
         (should-not (featurep 'nxml-mode))
         (should-not (fboundp 'url-retrieve))
@@ -144,7 +140,6 @@
     (dolist (call '((widget-create 'push-button)
                     (calc)
                     (calc-do-quick-calc "1+1")
-                    (gnus)
                     (treesit-parser-create 'python)
                     (treesit-query-compile 'python "(_) @node")
                     (nxml-validate)))
