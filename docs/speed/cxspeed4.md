@@ -158,3 +158,11 @@ A second post-census probe changed `emacs-query-replace--search` to search the a
 | replace-string-in-region | long literal, 10,000 lines (100 matches) | 21,242,168 | 15,696,703 | 1.35x | wf_vmproto_run, nc_enter, nl_gv_fast_s | m5_fx_run_body, m5_fx_call_subr_resolved, nl_directcall_invoke_id |
 
 The focused Callgrind pair uses the same 10,000-line input and empty-loop subtraction. GNU Emacs 31.1's census row remains the comparison in the main table; this local profile reduced the runtime cost but it is still above GNU. The native Lisp path already batched ASCII; this change extends its single-splice path to long multibyte uppercase and lowercase regions when the converted output keeps the same character count. Short inputs and width-changing mappings such as `ß` to `SS` retain the prior path.
+
+### Follow-up literal replacement profile
+
+| item | shape | runtime before (instructions/call) | runtime after | reduction | top three before | top three after |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| replace-string-in-region | long literal, 10,000 lines (100 matches) | 17,356,028 | 16,999,201 | 1.021x | m5_rx_g_plain_scan, m5_rx_g_plain_scan_buffer, nl_capture_filter_contains | m5_rx_g_plain_scan, m5_rx_g_plain_scan_buffer, nl_capture_filter_contains |
+
+The same replacement loop now saves the final match data once after the loop instead of resetting it after every match. `par-replace-string-region-fast` still matches GNU in all 11 rows, including match-data and read-only errors. The focused Callgrind runs used the same 10,000-line, 100-match literal input with an empty loop subtracted; this is a small additional reduction beyond the earlier table row.

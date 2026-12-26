@@ -533,12 +533,14 @@ Return the number of replacements, or nil if none were made."
     (save-restriction
       (narrow-to-region start end)
       (let ((matches 0)
+            (last-match-data nil)
             (case-fold-search nil))
         (while (search-forward string nil t)
-          (let ((old-match-data (match-data t)))
-            (replace-match replacement t t)
-            (set-match-data old-match-data))
+          (setq last-match-data (match-data t))
+          (replace-match replacement t t)
           (setq matches (1+ matches)))
+        (when last-match-data
+          (set-match-data last-match-data))
         (and (not (zerop matches)) matches)))))
 (provide 'emacs-replace)
 
