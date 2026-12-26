@@ -19775,11 +19775,11 @@ CHAR_TABLE_REF and `syntax_code_spec'."
           (if (consp entry) (logand (car entry) 255) 0))))
 
 (unless (fboundp 'char-syntax)
-  (defun char-syntax (character)
-    "Return the syntax code of CHARACTER, described by a character.
-For example, if CHARACTER is a word constituent, the
-character `w' (119) is returned."
-    (nelisp--char-syntax-reference character))
+  (defun char-syntax (&rest args)
+  "Return the syntax code of one character in the current syntax table."
+  (unless (= (length args) 1)
+    (signal 'wrong-number-of-arguments (list 'char-syntax (length args))))
+  (nelisp--char-syntax-reference (car args)))
   ;; Remember the prelude definition so `nelisp--case-string-ascii' can
   ;; tell when it may inline the same table lookup.
   (setq nelisp--char-syntax-prelude-def (symbol-function 'char-syntax)))

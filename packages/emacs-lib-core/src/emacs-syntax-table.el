@@ -427,6 +427,13 @@ Like GNU `char-syntax' this ignores `syntax-table' text properties."
                      (t 0))))
     (aref emacs-syntax-table--code-spec (logand code 255))))
 
+(when (emacs-syntax-table--install-function-p 'char-syntax)
+  (defun char-syntax (&rest args)
+    "Return the syntax code of one character in the current syntax table."
+    (unless (= (length args) 1)
+      (signal 'wrong-number-of-arguments (list 'char-syntax (length args))))
+    (emacs-syntax-table-char-syntax (car args))))
+
 (declare-function nelisp-buffer-p "nelisp-stdlib-prelude" (object))
 (declare-function nelisp-buffer-tcache "nelisp-stdlib-prelude" (buffer))
 (declare-function nelisp-buffer-tick "nelisp-stdlib-prelude" (buffer))
