@@ -53,6 +53,7 @@
              (ran nil)
              (marker (lambda () (setq ran t))))
         (add-hook hook marker)
+        (when (eq mode 'org-mode) (require 'imenu nil t))
         (condition-case err
             (progn
               (funcall mode)
