@@ -42,6 +42,14 @@ the commentary above for what the reduced compatibility layer omits."))
       '(keymap))
     "Keymap attached to buttons made by the reduced compatibility layer."))
 
+;; GNU button.el installs navigation keys on this parent map.  The runtime
+;; previously supplied only an empty keymap object, which broke help-mode's
+;; composed parent map.
+(when (keymapp button-buffer-map)
+  (define-key button-buffer-map (kbd "TAB") #'forward-button)
+  (define-key button-buffer-map (kbd "ESC TAB") #'backward-button)
+  (define-key button-buffer-map (kbd "<backtab>") #'backward-button))
+
 (defun emacs-button-builtins--properties (callback data help-echo)
   "Return reduced button properties for CALLBACK, DATA, and HELP-ECHO."
   (list 'font-lock-face 'button
@@ -86,3 +94,4 @@ buffer substrate supports `add-text-properties'."
 (provide 'emacs-button-builtins)
 
 ;;; emacs-button-builtins.el ends here
+
