@@ -80,8 +80,6 @@ cvs-checkout	2	Running cvs checkout ...	NAME cvs-checkout
 cycle-spacing	9	MATCH nil	MATCH (0 4)
 dbus-handle-event	1	NAME dbus-handle-event	DBus-Event nil
 dbx	9	MODE comint-mode	MODE gud-mode
-define-global-abbrev	1	Define global abbrev: NAME define-global-abbrev	NAME define-global-abbrev
-define-mode-abbrev	1	Define mode abbrev: NAME define-mode-abbrev	NAME define-mode-abbrev
 delete-selection-mode	10	MATCH nil	MATCH (0 19 18 19)
 delimit-columns-customize	18	Parent groups: [Text] [Convenience]	Parent groups: [Convenience] [Text]
 describe-buffer-case-table	9	MATCH (73647 73647 #<buffer *Help*>)	MATCH (73651 73651 #<buffer *Help*>)

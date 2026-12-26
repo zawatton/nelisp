@@ -2955,8 +2955,13 @@ SPEC is the body of `(interactive ...)':
           (rs (lambda (p) (if (fboundp 'read-string) (read-string p) ""))))
       (dolist (line lines)
         (when (> (length line) 0)
-          (let ((code (aref line 0))
-                (prompt (substring line 1)))
+          (let* ((code (aref line 0))
+                 (raw-prompt (substring line 1))
+                 (prompt (save-match-data
+                           (if (and args (string-match "%s" raw-prompt))
+                               (apply #'format raw-prompt
+                                      (nreverse (copy-sequence args)))
+                             raw-prompt))))
             (cond
              ((eq code ?P)
               (push emacs-command-loop--current-prefix-arg args))
