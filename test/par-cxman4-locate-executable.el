@@ -1,0 +1,20 @@
+;;; par-cxman4-locate-executable.el --- file lookup parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let* ((dir (make-temp-file "cxman4-locate-" t))
+       (file (expand-file-name "tool" dir)))
+  (unwind-protect
+      (progn
+        (write-region "#!/bin/sh\nexit 0\n" nil file nil 'silent)
+        (set-file-modes file #o755)
+        (let ((exec-path (list dir)))
+          (prin1 (list (list (and (locate-file "tool" (list dir)) t)
+                             (locate-file "missing" (list dir))
+                             (cxman4-capture-call #'locate-file 17 (list dir)))
+                       (list (file-name-nondirectory (executable-find "tool"))
+                             (executable-find "missing")
+                             (cxman4-capture-call #'executable-find 17)))))
+)
+    (delete-directory dir t)))
+(terpri)
