@@ -1088,6 +1088,7 @@ buffer is declared unibyte, this is a no-op on the buffer's bytes
 decoded length.
 
 (fn START END CODING-SYSTEM &optional DESTINATION)"
+    (interactive "r\nzCoding system: ")
     (nelisp--check-symbol coding-system)
     (unless (or (memq coding-system nelisp--coding-region-systems)
                 (and (fboundp 'coding-system-p) (coding-system-p coding-system)))
@@ -1106,6 +1107,7 @@ decoded length.
     "Same as the prelude's copy.
 
 (fn START END CODING-SYSTEM &optional DESTINATION)"
+    (interactive "r\nzCoding system: ")
     (nelisp--check-symbol coding-system)
     (unless (or (memq coding-system nelisp--coding-region-systems)
                 (and (fboundp 'coding-system-p) (coding-system-p coding-system)))

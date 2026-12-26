@@ -343,24 +343,30 @@
          (first (car lines))
          (rest (cdr lines))
          (code (and first (> (length first) 0) (aref first 0)))
-         (prompt (and first (substring first 1))))
-    (when (and (memq code '(?s ?M ?b ?B ?v))
-               (cl-every (lambda (line) (equal line "P")) rest))
-      (let ((answer-form
-             (cond ((memq code '(?s ?M))
-                    `(command-sweep--prompt-answer (list ,prompt) "a"))
-                   ((eq code ?v)
-                    `(read-variable ,prompt))
-                   ((eq code ?b)
-                    `(command-sweep--prepared-buffer-read ,prompt (current-buffer)))
-                   ((eq code ?B)
-                    `(command-sweep--prepared-buffer-read ,prompt
-                                                          (other-buffer (current-buffer))))))
-            (arguments nil))
-        (setq arguments (list answer-form))
-        (dolist (line rest)
-          (when (equal line "P")
-            (setq arguments (append arguments '(current-prefix-arg)))))
+         (prompt (and first (substring first 1)))
+         (region-coding (and (eq code ?r) (= (length rest) 1)
+                             (string-prefix-p "z" (car rest)))))
+    (when (or (and (memq code '(?s ?M ?b ?B ?v))
+                   (cl-every (lambda (line) (equal line "P")) rest))
+              region-coding)
+      (let ((arguments
+             (if region-coding
+                 (list '(region-beginning) '(region-end)
+                       `(command-sweep--prompt-answer
+                         (list ,(substring (car rest) 1)) "utf-8"))
+               (let ((answer-form
+                      (cond ((memq code '(?s ?M))
+                             `(command-sweep--prompt-answer (list ,prompt) "a"))
+                            ((eq code ?v) `(read-variable ,prompt))
+                            ((eq code ?b)
+                             `(command-sweep--prepared-buffer-read ,prompt (current-buffer)))
+                            ((eq code ?B)
+                             `(command-sweep--prepared-buffer-read ,prompt
+                                                                   (other-buffer (current-buffer)))))))
+                 (cons answer-form
+                       (mapcan (lambda (line)
+                                 (when (equal line "P") (list 'current-prefix-arg)))
+                               rest))))))
         (put sym 'interactive-form `(interactive (list ,@arguments)))))))
 
 (provide 'command-sweep)

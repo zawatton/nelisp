@@ -11968,6 +11968,7 @@ full, measured account of what this substrate does and does not
 reproduce of Emacs's coding-region/buffer-multibyte interaction.
 
 (fn START END CODING-SYSTEM &optional DESTINATION)"
+    (interactive "r\nzCoding system: ")
     (nelisp--check-symbol coding-system)
     (unless (or (memq coding-system nelisp--coding-region-systems)
                 (and (fboundp 'coding-system-p) (coding-system-p coding-system)))
