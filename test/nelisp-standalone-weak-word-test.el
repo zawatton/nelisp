@@ -1,5 +1,6 @@
 ;;; nelisp-standalone-weak-word-test.el --- Focused weak WORD checks -*- lexical-binding: t; -*-
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-standalone-build)

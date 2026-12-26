@@ -2,6 +2,7 @@
 ;; Guarded so that a `require' from another test plus the Makefile `-l' define
 ;; the tests only once.
 (unless (featurep 'nelisp-checked-promotion-env-test)
+(require 'nelisp-test-lowered-source)
 (require 'nelisp-checked-promotion-test)
 (require 'nelisp-value-width (expand-file-name "../lisp/nelisp-value-width"
                                                (file-name-directory load-file-name)))
@@ -12,7 +13,7 @@
     (goto-char 1)
     (catch 'found
       (while t
-        (let ((todo (list (read (current-buffer)))))
+        (let ((todo (list (nelisp-value-layout-lower (read (current-buffer))))))
           (while todo (let ((x (pop todo)))
             (when (consp x) (if (eq (car x) 'defun)
                 (when (eq (cadr x) 'nl_record_type_intern_own) (throw 'found x))
@@ -45,7 +46,7 @@
         (insert-file-contents (expand-file-name file cp--root)) (goto-char 1)
         (condition-case nil
             (while t
-              (let ((todo (list (read (current-buffer)))))
+              (let ((todo (list (nelisp-value-layout-lower (read (current-buffer))))))
                 (while todo (let ((x (pop todo)))
                   (when (consp x) (if (eq (car x) 'defun) (puthash (cadr x) x ce--catalog)
                     (push (car x) todo) (push (cdr x) todo)))))))

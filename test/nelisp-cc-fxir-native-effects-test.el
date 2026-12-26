@@ -9,6 +9,7 @@
 
 ;;; Code:
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (defvar nelisp-cc-fxir-native-windows)

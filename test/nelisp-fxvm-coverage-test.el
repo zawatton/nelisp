@@ -1,5 +1,6 @@
 ;;; nelisp-fxvm-coverage-test.el --- Execute production FX forms -*- lexical-binding: t -*-
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-cc-fx-call-primitives)
@@ -78,9 +79,10 @@
       (should (= (fxvm--read 20000 0) 999)))))
 
 (ert-deftest fxvm-fresh-vector-argument ()
-  (let* ((defs (cons 'seq (nelisp-fx-vector--extract
+  (let* ((defs (cons 'seq (nelisp-value-layout-lower
+                         (nelisp-fx-vector--extract
                          (expand-file-name "scripts/nelisp-standalone-build.el" fxvm--root)
-                         '(m5_fx_run_body nl_word_canon))))
+                         '(m5_fx_run_body nl_word_canon)))))
          (run (fxvm--function 'm5_fx_run_body defs))
          (canon (fxvm--function 'nl_word_canon defs))
          (fxvm--memory (make-hash-table :test 'eql)))
@@ -124,7 +126,7 @@ is a private-memory stand-in; this does not qualify the live collector."
       (let* ((root (if (eq variant 'seed) (expand-file-name "target/fxvm/seed/" fxvm--root) fxvm--root))
              (fx (with-temp-buffer
                    (insert-file-contents (expand-file-name "lisp/nelisp-cc-fx-call-primitives.el" root))
-                   (cadr (nth 2 (read (current-buffer))))))
+                   (cadr (nth 2 (nelisp-value-layout-lower (read (current-buffer)))))))
              (body (nelisp-fx-vector--extract (expand-file-name "scripts/nelisp-standalone-build.el" root) '(m5_fx_run_body)))
              (source `(seq ,@kernels ,@body
                            ,@(cl-remove-if-not (lambda (d) (memq (cadr d) '(m5_fx_primitive_id m5_fx_primitive_run))) (cdr fx))

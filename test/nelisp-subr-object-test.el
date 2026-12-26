@@ -5,6 +5,7 @@
 ;; in its one child slot).  `nl_directcall_id' recognises it with a header
 ;; compare and a descriptor load; every other reader gets the legacy list.
 
+(require 'nelisp-test-lowered-source)
 (require 'nelisp-directcall-test)
 
 (defun w2s--src ()
@@ -235,7 +236,7 @@
     ;; interp2: the header is read once; the list is its second word and the
     ;; interpreter's descriptor its bits 33-62.
     (should (string-match-p "(subr (= (logand hdr 63) 20))" src))
-    (should (string-match-p "(w (if subr (ptr-read-u64 (- c 6) 8) c))" src))
+    (should (string-match-p "(w (if subr (ptr-read-u64 (vw-addr vectorlike c) 8) c))" src))
     (should (string-match-p "(dsc (if subr (shr hdr 33) 0))" src))
     (should (string-match-p "(nl_eic_subr_call_w w dsc tail_ptr env head_ptr)" src))))
 

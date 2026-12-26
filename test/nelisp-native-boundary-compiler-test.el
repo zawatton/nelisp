@@ -1,4 +1,5 @@
 ;;; Native boundary compiler regressions -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'bytecomp)
 (require 'nelisp-bytecode-native-rooted-cfg-shared-emit)

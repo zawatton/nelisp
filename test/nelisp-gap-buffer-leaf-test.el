@@ -7,6 +7,7 @@
 ;; checks them against a plain Lisp model of the text, point and narrowing, on fixed cases and on
 ;; a seeded random walk of edits.
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-standalone-build)

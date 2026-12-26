@@ -1,4 +1,5 @@
 ;;; nelisp-thread-startup-test.el --- Genuine launch source models -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-bytecode-stackset-fast-test)
@@ -13,7 +14,7 @@
     (with-temp-buffer
       (insert-file-contents path) (goto-char (point-min))
       (when (search-forward (format "(defun %s " name) nil t)
-        (goto-char (match-beginning 0)) (read (current-buffer))))))
+        (goto-char (match-beginning 0)) (nelisp-value-layout-lower (read (current-buffer)))))))
 (defun tb--host (tree)
   (cond ((atom tree) tree)
         ((eq (car tree) 'data-addr) (pcase (cadr tree) ('nl_thread_registry 800000) ('nl_rootstack_top 800008) ('nl_rootstack_region 100000) ('nl_exit_values 700000)
@@ -136,12 +137,12 @@
                     (setq f (with-temp-buffer
                               (insert-file-contents (expand-file-name "target/typed-save/thread-birth/private-capture/before/builder.el" tb--root))
                               (search-forward "(defun nl_thread_capture_buffer ")
-                              (goto-char (match-beginning 0)) (read (current-buffer)))))
+                              (goto-char (match-beginning 0)) (nelisp-value-layout-lower (read (current-buffer))))))
                   (when (and (eq n 'nl_thread_capture_buffer) (plist-get config :kind-before))
                     (setq f (with-temp-buffer
                               (insert-file-contents (expand-file-name "target/typed-save/thread-birth/pending-kind/before/builder.el" tb--root))
                               (search-forward "(defun nl_thread_capture_buffer ")
-                              (goto-char (match-beginning 0)) (read (current-buffer)))))
+                              (goto-char (match-beginning 0)) (nelisp-value-layout-lower (read (current-buffer))))))
                   (when f
                     (push (cons n (and (fboundp n) (symbol-function n))) saved)
                     (when (and (eq mutant 'unrooted) (eq n 'nl_thread_registry_add_startup_at))

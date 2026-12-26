@@ -25,6 +25,7 @@
 
 ;;; Code:
 
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 

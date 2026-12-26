@@ -1,4 +1,5 @@
 ;;; nelisp-bytecode-equal-gateway-test.el --- Opcode154 route -*- lexical-binding: t; -*-
+(require 'nelisp-test-lowered-source)
 (require 'ert)
 (require 'cl-lib)
 (require 'nelisp-standalone-build)
