@@ -2,12 +2,18 @@
 
 ## Current counts
 
-- Current reader and dump: rebuilt from the checked out branch. `make standalone-reader NELISP_BUILD_EMACS=emacs NELISP_STANDALONE_FORCE_REBUILD=1` passed; `build-nelisp-bootstrap` and a forced runtime-dump bake passed.
-- Full GNU comparison baseline: 762 eligible rows compared, 727 equal, 35 left, 0 fixed at baseline. The 35 comprise 22 incomplete/error rows and 13 output mismatches.
-- Fix 1, dynamic child environment: added `par-process-environment-dynamic`; the focused row passes 1/1. `par-subprocess` passes 117/117 and `par-process-spawn` 22/22.
-- Fix 2, child PWD correction: `emacs-process--call-process-command` now passes `cwd` to `emacs-process-posix--resolved-environment` and applies the wrapper when child cwd differs from startup PWD. New `par-process-environment-pwd` passes 1/1; `par-process-environment` passes 11/11, `par-process-spawn` 22/22, and `par-subprocess` 117/117. The two original fixed rows plus environment behavior are now verified; the whole 762-row census is still being refreshed.
-- Native comparison group: rebuilt `target/nelisp-dynamic` and a matching `build/nemacs-runtime-dynamic.dump`; 26 eligible native-comp/FFI rows pass 26/26. The previous apparent failures were caused by pairing a dynamic executable with a stale static runtime dump.
-- GNU source check: `src/callproc.c` constructs child `envp` from `Vprocess_environment`, preserving first-wins entries and lone-name tombstones. The runtime fallback had only inherited the OS environment.
+- Current dynamic reader and matching dump: `target/nelisp-dynamic` and `build/nemacs-runtime-dynamic.dump`, built from this branch. The standard reader and dump were also rebuilt.
+- Full dynamic GNU comparison: 764 rows compared, 758 equal, 6 left. The remaining rows are `par-dir-attrs`, `par-file-names2`, `par-nested-env`, `par-nested-env2`, `par-r5-identity`, and `par-startup`.
+- Runtime fixes: 2 causes fixed in `emacs-process--call-process-command`: child processes now receive dynamic `process-environment`, and child `PWD` is corrected for a changed cwd. The five focused/related environment rows pass: dynamic env 1/1, PWD 1/1, process environment 11/11, process spawn 22/22, subprocess 117/117.
+- Feature-complete native comparison: the 22 rows that failed with the static binary all pass with the dynamic binary and matching dump. Overall native-focused sets passed 42/42 invocations (26 + 14 + 2; some rows overlap).
+- GNU source check: `src/callproc.c` builds child `envp` from `Vprocess_environment`, preserving first-wins entries and lone-name tombstones. `src/dired.c` applies `directory-files` count while reading directory entries; the `par-dir-attrs` leftover has filesystem-order sensitivity and needs an order-independent test/fix before changing behavior.
+
+## Next work
+
+1. Fix the remaining six differences, starting with `par-file-names2` (`make-auto-save-file-name` fails under the runner's `/test-home` path) and `par-r5-identity` (all child invocations exit 1). Minimize each and inspect GNU source before editing the owner.
+2. Resolve the two nested environment rows and `par-startup` at their closure/startup owners.
+3. Make `par-dir-attrs` deterministic while retaining GNU `directory-files` count semantics; its current first-three listing differs by filesystem order, so do not hardcode the observed names.
+4. After the next behavior change, rerun its focused comparisons and update the 764-row census counts.
 
 ## Setup and tool notes
 
