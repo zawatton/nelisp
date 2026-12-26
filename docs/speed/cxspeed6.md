@@ -21,7 +21,7 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | dired | 500 files, ls-lisp | 71,986 | 87,978,002 | 1,222.2x | — | — | `m5_rx_g_plain_run`, `nl_bi_strptr`, `nl_string_read64` | open: per-line regexp/property work |
 | dired | 5,000 files | — | failed (>31B Ir, stack overflow twice) | — | — | — | profile failed; see handoff | — |
 | dired-mark-files-regexp | 500 files, matching regexp | 75,102 | failed (callgrind segfault twice) | — | — | — | runtime profile unavailable | — |
-| wdired | 500 files | pending | pending | pending | pending | pending | pending | pending |
+| wdired | enter wdired on 500-file ls-lisp Dired buffer | 9,459,429 | 54,604,948 | 5.77x | — | — | `nelisp--tp-build-range`, `nc_boxed_subr_call`, `nc_call` | open: bulk text-property range conversion |
 | write-region | small buffer | pending | pending | pending | pending | pending | pending | pending |
 | insert-file-contents | UTF-8 | pending | pending | pending | pending | pending | pending | pending |
 | insert-file-contents | Latin-1 explicit, 1 MB | 105,126,971 | timed out (>10 min; 100 KB also timed out) | — | — | — | runtime profile unavailable | — |
@@ -38,9 +38,9 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | vc-git state | tracked Lisp file | 890,600 | 27,087,783 | 30.4x | — | — | runtime top: `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` | open: generic VC/Git process path |
 | vc-git mode line | tracked Lisp file, Git backend | 3,987,278 | 64,223,772 | 16.1x | — | — | runtime top: `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` | open: generic VC/Git process path |
 | recentf | save list of 500 local files | 202,163,551 | 31,365,100 | 0.16x | — | — | runtime top: `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` | runtime faster |
-| save-place | 10,000-line source buffer | pending | pending | pending | pending | pending | pending | pending |
-| desktop save | 500 buffers/files | pending | pending | pending | pending | pending | pending | pending |
-| desktop restore | 500 buffers/files | pending | pending | pending | pending | pending | pending | pending |
+| save-place | save position at end of 10,000-line file buffer | 19,301 | 74,309 | 3.85x | — | — | runtime top: bytecode verify, `m5_fx_run_body`, `m5_fx_call_subr_resolved` | open: small absolute gap; no hot operation isolated |
+| desktop save | 500 buffers/files | — | failed (first timed out >180s; retry errored in desktop-claim-lock) | — | — | — | failure details in handoff | — |
+| desktop restore | 500 buffers/files, forced interactive load | 27,923 | failed (>180s twice under runtime callgrind) | — | — | — | runtime profile unavailable | design note in handoff |
 
 ## Evidence notes
 
