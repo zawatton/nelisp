@@ -780,4 +780,14 @@ and nil means "don’t use".  There’s an implicit nil at the end of the list."
 
 (put 'emacs-edit-sort-lines-direct 'apropos-inhibit t)
 
+
+(put 'tab-width 'variable-documentation
+     "Distance between tab stops (for display of tab characters), in columns.
+This controls the width of a TAB character on display.
+The value should be a positive integer.
+Note that this variable doesn’t necessarily affect the size of the
+indentation step.  However, if the major mode’s indentation facility
+inserts one or more TAB characters, this variable will affect the
+indentation step as well, even if ‘indent-tabs-mode’ is non-nil.")
+(put 'tab-width 'standard-value '(8))
 ;;; emacs-subr-extras.el ends here
