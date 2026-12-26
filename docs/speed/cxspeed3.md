@@ -135,7 +135,7 @@ The rebuilt standalone runtime was measured with Callgrind after subtracting an 
 
 Current worst ratios are `setq-default` (33.45x), `char-table-range` (26.44x ASCII / 24.59x multibyte), and zero-argument `funcall` / `apply` (4.50x). `format-time-string` is 6.48x for the long format, `run-hooks` is 6.13x, `aref` is 5.42x, and `aset` is 4.97x. The hook implementation already has a native entry; a Lisp nil-value shortcut did not change this compiled call path and was reverted.
 
-No runtime function is fixed yet. The expanded char-table range comparison is in `par-char-table-walk-reverse` and matches 22 / 22 output rows.
+One runtime function (`set-default` / `setq-default`) has a measured native improvement. The expanded char-table range comparison is in `par-char-table-walk-reverse` and matches 22 / 22 output rows. A Lisp-only attempt to route owned vectors through generic `aref` regressed the matched loop and was reverted; a tag-8 native topology lookup is the remaining design.
 
 
 ## After table: set-default native entry
