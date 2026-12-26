@@ -13634,6 +13634,23 @@ new text.  Point ends after TEXT."
   (nelisp-ov--adjust-replace b from (- to from) (length text))
   (nelisp-ov--after-change b from (- to from) (length text)))
 
+(defun nelisp--markers-over (b e)
+  "The markers of the current buffer in [B, E], each with non-nil at E.
+An empty range answers nil: an insertion moves markers by their type."
+  (let ((moves nil) (buffer nelisp--current-buffer))
+    (when (and (< b e) (nelisp-buffer-markers buffer))
+      (nelisp-buffer--do-markers (marker buffer)
+        (let ((pos (aref marker 2)))
+          (when (and (<= b pos) (<= pos e))
+            (push (cons marker (>= pos e)) moves)))))
+    moves))
+
+(defun nelisp--markers-place (moves b end)
+  "Put MOVES, from `nelisp--markers-over', at B or END (insdel.c replace_range)."
+  (while moves
+    (aset (car (car moves)) 2 (if (cdr (car moves)) end b))
+    (setq moves (cdr moves))))
+
 (defun nelisp--replace-match-region (b e replacement)
   "Replace the buffer text [B, E) with REPLACEMENT for `replace-match'.
 The replacement leaves point at the end of REPLACEMENT.
