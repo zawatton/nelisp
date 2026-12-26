@@ -49442,10 +49442,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (if (and (<= (+ pos 8) end)
                     (= (logand (ptr-read-u64 data pos) -9187201950435737472) 0))
                (setq pos (+ pos 8))
-             (seq
-              (setq width (if (< (heap-read-u8 data pos) 128)
-                              1 (bf_external_sequence_width src pos end)))
-              (setq pos (+ pos width)))))
+             ;; Well-formed two- and three-byte characters are taken here:
+             ;; the general test calls out several times for each character,
+             ;; and a Japanese file is nearly all three-byte ones.
+             (let ((b (heap-read-u8 data pos)))
+               (if (< b 128)
+                   (setq pos (+ pos 1))
+                 (if (and (> b 224) (< b 240) (<= (+ pos 3) end)
+                          (= (logand (heap-read-u8 data (+ pos 1)) 192) 128)
+                          (= (logand (heap-read-u8 data (+ pos 2)) 192) 128))
+                     (setq pos (+ pos 3))
+                   (if (and (>= b 194) (< b 224) (<= (+ pos 2) end)
+                            (= (logand (heap-read-u8 data (+ pos 1)) 192) 128))
+                       (setq pos (+ pos 2))
+                     (seq
+                      (setq width (bf_external_sequence_width src pos end))
+                      (setq pos (+ pos width)))))))))
          (> width 0))))
     (defun bf_load_external_utf8_p_w (args _pad)
       (let* ((src (wf_arg_ptr args 0)))
