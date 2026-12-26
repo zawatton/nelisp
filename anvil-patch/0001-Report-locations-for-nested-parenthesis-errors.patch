@@ -1,4 +1,4 @@
-From 3c109e609baf30270265d7ec23afff7959f8df4c Mon Sep 17 00:00:00 2001
+From b25d976c084b6cea7cc87bffd223a2e27c90c93a Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sat, 26 Dec 2026 16:43:22 +0900
 Subject: [PATCH] Report locations for nested parenthesis errors
