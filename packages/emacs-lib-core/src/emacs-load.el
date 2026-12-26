@@ -1432,12 +1432,23 @@ per-form evaluator; names containing `load' are not dependency tokens."
               (setq start end)))))
       found))
 
+  (defun nelisp--load-eval-source-read (source)
+    "Evaluate SOURCE form by form as `read-from-string' reads it.
+`nelisp--eval-source-string' drops the text properties of a `#(...)'
+literal."
+    (nelisp--load-map-source-forms
+     source (lambda (form) (eval form lexical-binding))))
+
   (defun nelisp--load-source-loader (source)
     "Return the preferred source evaluator for SOURCE."
     ;; A source with a `defalias' rewrite target goes through the incremental
     ;; loader too: the one-shot path re-serializes every form with the
     ;; Lisp-level `prin1-to-string' (~20ms per form), which made loading e.g.
     ;; regexp-opt.el take 1.5s instead of 0.09s.
+    (cond
+     ((emacs-load--artifact-string-search "#(\"" source 0)
+      #'nelisp--load-eval-source-read)
+     (t
     (if (or (not (fboundp 'nelisp--eval-source-string))
             (nelisp--load-source-large-p source)
             ;; Dependencies may install symbolic macro aliases after this
@@ -1449,7 +1460,7 @@ per-form evaluator; names containing `load' are not dependency tokens."
             (emacs-load--macro-alias-source-p source)
             (nelisp--load-rewrite-target-present-p source))
         #'nelisp--load-eval-source-incremental
-      #'nelisp--load-eval-source-hybrid))
+      #'nelisp--load-eval-source-hybrid))))
 
   (defun nelisp--load-artifact-source-transform (source _path)
     "Return SOURCE normalized for artifact-first loading."
