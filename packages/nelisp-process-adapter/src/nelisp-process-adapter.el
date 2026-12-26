@@ -2927,8 +2927,9 @@ No descriptor shows its end, so a wait must look again soon."
     (cond ((nelisp--network-process-p process)
            (nelisp-net--op 'process-contact (list process key)))
           ;; A subprocess answers t to any key (GNU process.c).
-          ((and (fboundp 'emacs-process-events--child-process-p)
-                (emacs-process-events--child-process-p process))
+          ((and (processp process)
+                (not (and (vectorp process)
+                          (eq (aref process 0) 'pipe-process))))
            t)
           (nelisp-net--process-contact-base
            (funcall nelisp-net--process-contact-base process key no-block))
