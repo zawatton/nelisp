@@ -395,3 +395,10 @@ gamma delta
 - Counts: 2,372 compared, 1,731 equal, 388 fixed, 641 left (514 output differences, 127 process failures); 749 skipped.
 - Next: take the next large repeated match-data group and identify specific owner calls beyond faces and mode dispatch.
 - anvil: `nested-defun-read`, `file-create`, `file-replace-string`, `nested-parens-check`, `anvil-golden`, and `anvil-rowdiff` helped. No patches.
+
+## List and button movement match-data group (2026-06-10)
+- Rechecked `up-list`, `backward-up-list`, `backward-button`, and `forward-button` from the raw `(3 4)` versus nil group with the current command-loop owners. All four focused rows match GNU and their goldens are stable from `/tmp`.
+- Counts: 2,372 compared, 1,735 equal, 392 fixed, 637 left (510 output differences, 127 process failures); 749 skipped.
+- `cycle-spacing` is another reproducible match-data difference: in the prepared `alpha beta` fixture, GNU leaves nil and runtime leaves `(0 4)`. GNU's current definition is in `simple.el`; the runtime has no indexed source owner, and `just-one-space` already matches. Keep the minimal case open while taking the button/region group next.
+- Next: resolve the remaining `merge-tabs`, `tab-bar-merge-tabs`, and `table-recognize-cell` entries, then return to `cycle-spacing`.
+- anvil: `nested-defun-read`, `defs-search`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patches.
