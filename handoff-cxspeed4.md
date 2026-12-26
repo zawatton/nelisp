@@ -10,7 +10,7 @@
 
 ## Attempts and next steps
 
-- Upcase comparison: `run-par-dump-rows.py --row par-upcase-region-fast --load-source packages/emacs-lib-core/src/emacs-cc-case-region-1.el`: 20/20 rows, match.
+- Upcase comparison: `run-par-dump-rows.py --row par-upcase-region-fast --load-source packages/emacs-lib-core/src/emacs-cc-case-region-1.el`: 26/26 rows, match. This also covers `upcase-initials-region`.
 - `case-table-test.el`: 5 ERT tests, 0 unexpected.
 - `anvil-golden --check`: matches, 1808 bytes. `anvil-affected`: one direct affected test row.
 - Callgrind attempt 1: `native-profile.py` could not find `valgrind`. Retried with `/tmp/cxspeed4-vg/usr/bin` from the earlier extraction; that package lacks the callgrind tool (`failed to start tool 'callgrind'`). The prescribed setup was rerun and still did not provide `valgrind` or `perf`. Keep the optimization; remeasure once instrumentation is present.

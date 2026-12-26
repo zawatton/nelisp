@@ -12,7 +12,7 @@
                 ('long (make-string 64 ?a))
                 ('multibyte (concat "ßΣé中" (make-string 200 ?ä))))))
     (dolist (count '(1 10000))
-      (dolist (command '(upcase-region downcase-region capitalize-region))
+      (dolist (command '(upcase-region downcase-region capitalize-region upcase-initials-region))
         (prin1 (list shape count command
                      (par-upcase-region-fast--summary text count command)))
         (terpri)))))

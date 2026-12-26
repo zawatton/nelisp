@@ -88,9 +88,9 @@
                                       (eq case-table (standard-case-table))))
                      (replacement-char
                       (and ascii-fast
-                           (if (or initials (not in-word))
+                           (if (not in-word)
                                (upcase character)
-                             (downcase character))))
+                             (if initials character (downcase character)))))
                      (old (and (not ascii-fast) (char-to-string character)))
                      (replacement
                       (and (not ascii-fast)
