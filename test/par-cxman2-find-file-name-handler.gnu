@@ -1,0 +1,8 @@
+(normal cxman2-handler)
+(empty cxman2-empty-handler)
+(search-spaces cxman2-spaced-handler)
+(search-spaces cxman2-spaced-handler)
+(manual-whitespace nil cxman2-whitespace nil (10 20))
+(manual-syntax cxman2-word 0 (10 20))
+(category cxman2-category-handler (10 20))
+(wrong-type wrong-type-argument (stringp 17))
