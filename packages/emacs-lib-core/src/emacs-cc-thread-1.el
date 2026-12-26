@@ -35,14 +35,25 @@
       (setq emacs-cc-thread-1--current-thread
             (record 'thread nil nil)))))
 (unless (fboundp 'condition-mutex)
-  (defun condition-mutex (cond) "Return the mutex associated with condition variable COND."
+  (defun condition-mutex (&rest arguments)
+  "Return the mutex associated with condition variable COND."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'condition-mutex (length arguments))))
+  (let ((cond (car arguments)))
     (unless (emacs-cc-thread-1--condition-p cond)
       (emacs-cc-thread-1--type-error 'condition-variable-p cond))
-    (aref cond 1)))
+    (aref cond 1))))
 (unless (fboundp 'condition-name)
-  (defun condition-name (cond) "Return the name of condition variable COND. If no name was given when COND was created, return nil."
-    (unless (emacs-cc-thread-1--condition-p cond) (emacs-cc-thread-1--type-error 'condition-variable-p cond))
-    (aref cond 2)))
+  (defun condition-name (&rest arguments)
+  "Return the name of condition variable COND."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'condition-name (length arguments))))
+  (let ((cond (car arguments)))
+    (unless (emacs-cc-thread-1--condition-p cond)
+      (emacs-cc-thread-1--type-error 'condition-variable-p cond))
+    (aref cond 2))))
 (unless (fboundp 'condition-notify)
   (defun condition-notify (cond &optional all) "Notify COND, a condition variable."
     (ignore all) (unless (emacs-cc-thread-1--condition-p cond) (emacs-cc-thread-1--type-error 'condition-variable-p cond))
@@ -52,9 +63,15 @@
     (unless (emacs-cc-thread-1--condition-p cond) (emacs-cc-thread-1--type-error 'condition-variable-p cond))
     (signal 'error (list "Condition variable’s mutex is not held by current thread"))))
 (unless (fboundp 'make-condition-variable)
-  (defun make-condition-variable (mutex &optional name) "Make a condition variable associated with MUTEX."
-    (unless (emacs-cc-thread-1--mutex-p mutex) (emacs-cc-thread-1--type-error 'mutexp mutex))
-    (record 'condition-variable mutex name)))
+  (defun make-condition-variable (&rest arguments)
+  "Make a condition variable associated with MUTEX."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments
+            (list 'make-condition-variable (length arguments))))
+  (let ((mutex (car arguments)) (name (cadr arguments)))
+    (unless (emacs-cc-thread-1--mutex-p mutex)
+      (emacs-cc-thread-1--type-error 'mutexp mutex))
+    (record 'condition-variable mutex name))))
 (unless (fboundp 'make-mutex)
   (defun make-mutex (&rest arguments) "Create a mutex."
   (unless (<= (length arguments) 1)
