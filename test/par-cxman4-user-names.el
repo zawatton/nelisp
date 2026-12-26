@@ -1,0 +1,11 @@
+;;; par-cxman4-user-names.el --- account name parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(prin1 (list (list (stringp (user-login-name))
+                   (null (user-login-name 9999999))
+                   (cxman4-capture-call #'user-login-name "bad-uid"))
+             (list (stringp (user-full-name))
+                   (null (user-full-name 9999999))
+                   (cxman4-capture-call #'user-full-name "bad-uid"))))
+(terpri)
