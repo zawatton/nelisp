@@ -24189,6 +24189,17 @@ As in print.c: the named escapes, else characters of a graphic base category."
           (puthash obj (vector 2 nelisp--prn-circle-next nil)
                    nelisp--prn-circle-table))
         (cond
+         ((stringp obj)
+          ;; print.c print_preprocess_string: the property values are shared too.
+          (let ((i 0) (end (length obj)) values)
+            (while (< i end)
+              (let ((plist (text-properties-at i obj)))
+                (while plist
+                  (setq values (cons (car (cdr plist)) values)
+                        plist (cdr (cdr plist)))))
+              (setq i (next-property-change i obj end)))
+            (while values
+              (setq work (cons (car values) work) values (cdr values)))))
          ((or (nelisp--prn-interpreted-p obj) (byte-code-function-p obj))
           (let* ((slots (nelisp--prn-function-slots obj)) (i (length slots)))
             (while (> i 0)
