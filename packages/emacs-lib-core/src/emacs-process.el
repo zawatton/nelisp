@@ -392,8 +392,10 @@ buffer and name live on the core plist, never in this layer's metadata."
   "Start native NeLisp COMMAND and attach Emacs metadata."
   (let* ((name (emacs-process--unique-name name))
          (command (and command
-                       (cons (emacs-process--resolve-program (car command))
-                             (cdr command))))
+                       (let ((program (emacs-process--resolve-program
+                                       (car command))))
+                         (cons program (emacs-process--image-args
+                                        program (cdr command))))))
          (launcher (cond
                     ((fboundp 'nelisp-process-start-process)
                      'nelisp-process-start-process)
@@ -1500,6 +1502,41 @@ per DESTINATION at point."
         (delete-file file)))
     rc))
 
+(defun emacs-process--image-args (program args)
+  "Return ARGS for starting PROGRAM, with this session's runtime image.
+When PROGRAM is the running executable, the session was started from an
+image with `--cold-load-from' and ARGS ask for `--batch', the child starts
+from the same image, as GNU's dumped Emacs does."
+  (let ((self nil) (dump nil) (flags nil))
+    (when (and (stringp program) (string-search "/" program)
+               (member "--batch" args)
+               (not (member "--cold-load-from" args))
+               (fboundp 'nelisp--syscall-readlink))
+      (setq self (nelisp--syscall-readlink "/proc/self/exe"))
+      (when (and self (equal (file-truename program) (file-truename self)))
+        (setq dump (cadr (member "--cold-load-from"
+                                 (split-string
+                                  (or (nelisp--syscall-read-file
+                                       "/proc/self/cmdline" t)
+                                      "")
+                                  "\0" t))))))
+    (if (not dump)
+        args
+      ;; The reinitialization is an action: it follows the options and
+      ;; `-L', and comes before the first action of ARGS.
+      (while (and args (string-prefix-p "-" (car args))
+                  (not (member (car args) '("--eval" "--load" "-l" "-f" "--"))))
+        (when (and (member (car args) '("-L" "--directory")) (cdr args))
+          (push (car args) flags)
+          (setq args (cdr args)))
+        (push (car args) flags)
+        (setq args (cdr args)))
+      (append (list "--cold-load-from"
+                    (expand-file-name
+                     dump (nelisp--syscall-readlink "/proc/self/cwd")))
+              (nreverse flags)
+              (list "--eval" "(nemacs-runtime-dump-reinit)")
+              args))))
 (defun emacs-process-call-process (program &optional infile destination
                                            display &rest args)
   "Synchronous program execution.  See `call-process' for semantics.
@@ -1519,7 +1556,8 @@ external tools via `(eq 0 (call-process ...))') then treats the tool as
 unavailable and proceeds, rather than aborting the whole load."
   (if (and (emacs-standalone-mode-p)
            (emacs-process--standalone-capture-available-p))
-      (emacs-process--standalone-call-process program infile destination args)
+      (emacs-process--standalone-call-process
+       program infile destination (emacs-process--image-args program args))
     (condition-case nil
         (emacs-process--delegate 'call-process
                                  (cons program (cons infile (cons destination

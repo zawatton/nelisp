@@ -71370,6 +71370,11 @@ correctly."
              (nl_cli_set_clal ctx clal_sym argc sp0 (+ i 2))
              (nl_cli_action_run_eval sp0 argc i dd_value fbuf src cursor
                                       result pool out ctx builtin_sym clal_sym)))
+           ;; A file name after the actions: GNU `command-line-1' visits it
+           ;; and goes on.  Nothing is visited here; it is not an error.
+           ((/= (ptr-read-u8 tok 0) 45)
+            (nl_cli_action_loop sp0 argc (+ i 1) dd_value fbuf src cursor
+                                result pool out ctx builtin_sym clal_sym))
            (t 2)))))
     (defun nl_cli_action_run_load (sp0 argc i dd_value fbuf src cursor result
                                         pool out ctx builtin_sym clal_sym)
