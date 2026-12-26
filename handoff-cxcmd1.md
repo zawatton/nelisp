@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,387 compared, 1,754 equal, 404 fixed, 633 left (505 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,391 compared, 1,758 equal, 408 fixed, 633 left (501 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -554,3 +554,10 @@ gamma delta
 - Counts: 2,387 compared, 1,754 equal, 404 fixed, 633 left (505 output differences, 127 process failures); 749 skipped.
 - Next: keep taking safe source-owner refreshes and then rerun the broad sweep with selected-window context.
 - anvil: `nested-defun-read`, `defs-search`, `file-replace-string`, and `file-read` helped; no anvil patches.
+
+## Menu toggle command group (2026-12-26)
+
+- Added current-owner rows for `toggle-case-fold-search`, `toggle-debug-on-quit`, `toggle-indicate-empty-lines`, and `toggle-uniquify-buffer-names`. All four match GNU (13/13 each) when the current `require` owner from `emacs-fns.el` is loaded; they share the `custom-load-symbol` dependency seen in `toggle-debug-on-error`.
+- Counts: 2,391 compared, 1,758 equal, 408 fixed, 633 left (501 output differences, 127 process failures); 749 skipped.
+- Next: take another repeated cause from the raw TSV and refresh after the remaining owner rows.
+- anvil: `nested-defun-read`, `file-create`, `file-replace-string`, and `file-read` helped; `xargs -P 4` ran the four comparisons. No anvil patches.
