@@ -2,7 +2,7 @@
 
 <!-- table -->
 
-Tests passing on GNU: 1571; of these passing on NeLisp: 1382.
+Tests passing on GNU: 1571; of these passing on NeLisp: 1439.
 
 | file | GNU tests | pass | fail | skip | xfail | GNU crash/timeout | NeLisp tests | pass | fail | skip | xfail | NeLisp crash/timeout | GNU pass, pass here |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -26,7 +26,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1382.
 | lisp/erc/erc-networks-tests | 44 | 44 | 0 | 0 | 0 |  | 44 | 44 | 0 | 0 | 0 |  | 44 |
 | lisp/erc/erc-nicks-tests | 16 | 16 | 0 | 0 | 0 |  | 16 | 14 | 2 | 0 | 0 |  | 14 |
 | lisp/erc/erc-notify-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
-| lisp/erc/erc-sasl-tests | 9 | 9 | 0 | 0 | 0 |  | 9 | 8 | 1 | 0 | 0 |  | 8 |
+| lisp/erc/erc-sasl-tests | 9 | 9 | 0 | 0 | 0 |  | 9 | 9 | 0 | 0 | 0 |  | 9 |
 | lisp/erc/erc-scenarios-auth-source | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/erc/erc-scenarios-base-association | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/erc/erc-scenarios-base-association-nick | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
@@ -84,7 +84,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1382.
 | lisp/erc/erc-scenarios-spelling | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/erc/erc-scenarios-stamp | 3 | 3 | 0 | 0 | 0 |  | 3 | 0 | 3 | 0 | 0 |  | 0 |
 | lisp/erc/erc-scenarios-status-sidebar | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
-| lisp/erc/erc-services-tests | 17 | 14 | 0 | 3 | 0 |  | 17 | 7 | 7 | 3 | 0 |  | 7 |
+| lisp/erc/erc-services-tests | 17 | 14 | 0 | 3 | 0 |  | 17 | 14 | 0 | 3 | 0 |  | 14 |
 | lisp/erc/erc-stamp-tests | 12 | 12 | 0 | 0 | 0 |  | 12 | 12 | 0 | 0 | 0 |  | 12 |
 | lisp/erc/erc-tests | 102 | 97 | 5 | 0 | 0 |  | 102 | 73 | 29 | 0 | 0 |  | 73 |
 | lisp/erc/erc-track-tests | 16 | 16 | 0 | 0 | 0 |  | 16 | 15 | 1 | 0 | 0 |  | 15 |
@@ -96,17 +96,17 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1382.
 | lisp/gnus/gnus-util-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/gnus/message-tests | 7 | 6 | 0 | 1 | 0 |  | 7 | 5 | 1 | 1 | 0 |  | 5 |
 | lisp/gnus/mm-decode-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
-| lisp/gnus/mml-sec-tests | 16 | 13 | 0 | 2 | 1 |  | 16 | 1 | 12 | 2 | 1 |  | 1 |
+| lisp/gnus/mml-sec-tests | 16 | 13 | 0 | 2 | 1 |  | 16 | 13 | 0 | 2 | 1 |  | 13 |
 | lisp/gnus/nnrss-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/net/browse-url-tests | 13 | 13 | 0 | 0 | 0 |  | 13 | 13 | 0 | 0 | 0 |  | 13 |
 | lisp/net/dbus-tests | 18 | 0 | 0 | 16 | 2 |  | 18 | 0 | 0 | 16 | 2 |  | 0 |
 | lisp/net/dig-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/net/eudc-tests | 11 | 9 | 0 | 2 | 0 |  | 11 | 8 | 1 | 2 | 0 |  | 8 |
 | lisp/net/eww-tests | 13 | 13 | 0 | 0 | 0 |  | 13 | 6 | 0 | 7 | 0 |  | 6 |
-| lisp/net/gnutls-tests | 6 | 6 | 0 | 0 | 0 |  | 6 | 0 | 6 | 0 | 0 |  | 0 |
+| lisp/net/gnutls-tests | 6 | 6 | 0 | 0 | 0 |  | 6 | 0 | 0 | 6 | 0 |  | 0 |
 | lisp/net/hmac-md5-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/net/mailcap-tests | 15 | 14 | 0 | 0 | 1 |  | 15 | 14 | 0 | 0 | 1 |  | 14 |
-| lisp/net/network-stream-tests | 27 | 11 | 0 | 16 | 0 |  | 27 | 1 | 9 | 17 | 0 |  | 1 |
+| lisp/net/network-stream-tests | 27 | 11 | 0 | 16 | 0 |  | 27 | 0 | 9 | 18 | 0 |  | 0 |
 | lisp/net/newsticker-tests | 7 | 7 | 0 | 0 | 0 |  | 7 | 7 | 0 | 0 | 0 |  | 7 |
 | lisp/net/nsm-tests | 2 | 1 | 0 | 1 | 0 |  | 2 | 0 | 1 | 1 | 0 |  | 0 |
 | lisp/net/ntlm-tests | 3 | 1 | 0 | 2 | 0 |  | 3 | 1 | 0 | 2 | 0 |  | 1 |
@@ -124,7 +124,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1382.
 | lisp/net/webjump-tests | 7 | 7 | 0 | 0 | 0 |  | 7 | 7 | 0 | 0 | 0 |  | 7 |
 | lisp/org/org-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 0 | 1 | 0 | 0 |  | 0 |
 | lisp/progmodes/asm-mode-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
-| lisp/progmodes/autoconf-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 3 | 1 | 0 | 0 |  | 3 |
+| lisp/progmodes/autoconf-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/progmodes/bat-mode-tests | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/progmodes/bug-reference-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/progmodes/c-ts-mode-tests | 4 | 0 | 0 | 4 | 0 |  | 4 | 0 | 0 | 4 | 0 |  | 0 |
@@ -132,7 +132,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1382.
 | lisp/progmodes/compile-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/progmodes/cperl-mode-tests | 64 | 64 | 0 | 0 | 0 |  | 64 | 58 | 6 | 0 | 0 |  | 58 |
 | lisp/progmodes/csharp-mode-tests | 2 | 1 | 0 | 1 | 0 |  | 2 | 1 | 0 | 1 | 0 |  | 1 |
-| lisp/progmodes/eglot-tests | 56 | 17 | 4 | 35 | 0 |  | 0 | 0 | 0 | 0 | 0 | load error | 0 |
+| lisp/progmodes/eglot-tests | 56 | 17 | 4 | 35 | 0 |  | 56 | 17 | 4 | 35 | 0 |  | 17 |
 | lisp/progmodes/elisp-mode-tests | 65 | 47 | 13 | 4 | 1 |  | 65 | 43 | 17 | 4 | 1 |  | 43 |
 | lisp/progmodes/elixir-ts-mode-tests | 1 | 0 | 0 | 1 | 0 |  | 1 | 0 | 0 | 1 | 0 |  | 0 |
 | lisp/progmodes/etags-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 2 | 1 | 0 | 0 |  | 2 |
@@ -150,7 +150,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1382.
 | lisp/progmodes/json-ts-mode-tests | 4 | 2 | 0 | 2 | 0 |  | 4 | 2 | 0 | 2 | 0 |  | 2 |
 | lisp/progmodes/lua-mode-tests | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/progmodes/lua-ts-mode-tests | 6 | 0 | 0 | 6 | 0 |  | 6 | 0 | 0 | 6 | 0 |  | 0 |
-| lisp/progmodes/m4-mode-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 2 | 1 | 0 | 0 |  | 2 |
+| lisp/progmodes/m4-mode-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/progmodes/make-mode-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/progmodes/octave-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/progmodes/opascal-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
@@ -159,13 +159,13 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1382.
 | lisp/progmodes/perl-mode-tests | 66 | 34 | 0 | 32 | 0 |  | 66 | 34 | 0 | 32 | 0 |  | 34 |
 | lisp/progmodes/project-tests | 15 | 11 | 4 | 0 | 0 |  | 15 | 11 | 4 | 0 | 0 |  | 11 |
 | lisp/progmodes/ps-mode-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
-| lisp/progmodes/python-tests | 373 | 346 | 0 | 23 | 3 | crash (exit 255) | 373 | 328 | 19 | 23 | 3 |  | 328 |
+| lisp/progmodes/python-tests | 373 | 346 | 0 | 23 | 3 | crash (exit 255) | 373 | 338 | 9 | 23 | 3 |  | 338 |
 | lisp/progmodes/ruby-mode-tests | 108 | 106 | 0 | 0 | 2 |  | 108 | 106 | 0 | 0 | 2 |  | 106 |
 | lisp/progmodes/ruby-ts-mode-tests | 22 | 0 | 0 | 22 | 0 |  | 22 | 0 | 0 | 22 | 0 |  | 0 |
 | lisp/progmodes/rust-ts-mode-tests | 3 | 0 | 0 | 3 | 0 |  | 3 | 0 | 0 | 3 | 0 |  | 0 |
 | lisp/progmodes/scheme-tests | 1 | 0 | 0 | 0 | 1 |  | 1 | 0 | 0 | 0 | 1 |  | 0 |
 | lisp/progmodes/sh-script-tests | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
-| lisp/progmodes/sql-tests | 32 | 27 | 0 | 5 | 0 |  | 32 | 24 | 3 | 5 | 0 |  | 24 |
+| lisp/progmodes/sql-tests | 32 | 27 | 0 | 5 | 0 |  | 32 | 27 | 0 | 5 | 0 |  | 27 |
 | lisp/progmodes/subword-tests | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/progmodes/tcl-tests | 7 | 7 | 0 | 0 | 0 |  | 7 | 7 | 0 | 0 | 0 |  | 7 |
 | lisp/progmodes/typescript-ts-mode-tests | 2 | 0 | 0 | 2 | 0 |  | 2 | 0 | 0 | 2 | 0 |  | 0 |
@@ -204,5 +204,5 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1382.
 | lisp/vc/vc-git-tests | 10 | 10 | 0 | 0 | 0 |  | 10 | 7 | 3 | 0 | 0 |  | 7 |
 | lisp/vc/vc-hg-tests | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
 | lisp/vc/vc-tests/vc-test-misc | 15 | 15 | 0 | 0 | 0 |  | 15 | 14 | 1 | 0 | 0 |  | 14 |
-| lisp/vc/vc-tests/vc-tests | 11 | 11 | 0 | 0 | 0 |  | 11 | 0 | 1 | 10 | 0 |  | 0 |
-| total (199 files) | 1862 | 1571 | 31 | 232 | 27 |  | 1806 | 1382 | 183 | 214 | 27 |  | 1382 |
+| lisp/vc/vc-tests/vc-tests | 11 | 11 | 0 | 0 | 0 |  | 11 | 6 | 5 | 0 | 0 |  | 6 |
+| total (199 files) | 1862 | 1571 | 31 | 232 | 27 |  | 1862 | 1439 | 150 | 246 | 27 |  | 1439 |
