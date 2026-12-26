@@ -79,6 +79,10 @@ Keep the bit declaration here and return the same literal test everywhere."
 (defconst nelisp-rx-case-class-flag 1048576
   "The program's ASCII maps depend on the case table: [:lower:] or [:upper:].
 A cached program compiled without folding expires with the buffer or table.")
+(defconst nelisp-rx-line-start-flag 4194304
+  "The program begins with the lazy `.*?' of any character but newline.
+A forward search that fails at one position fails at every later position
+of the same line, so it goes on after the next newline.")
 (defconst nelisp-rx-program-flags
   (list nelisp-rx-anchored-flag nelisp-rx-first-map-flag nelisp-rx-fold-flag
         nelisp-rx-wide-literal-flag nelisp-rx-syntax-assert-flag
@@ -88,7 +92,8 @@ A cached program compiled without folding expires with the buffer or table.")
         nelisp-rx-exact-literal-flag nelisp-rx-category-flag
         nelisp-rx-category-first-flag nelisp-rx-category-suffix-flag
         nelisp-rx-category-union-flag nelisp-rx-property-free-flag
-        nelisp-rx-canonical-flag nelisp-rx-case-class-flag)
+        nelisp-rx-canonical-flag nelisp-rx-case-class-flag
+        nelisp-rx-line-start-flag)
   "Every bit of the program flags word.")
 (let ((seen 0))
   (dolist (flag nelisp-rx-program-flags)
@@ -96,6 +101,7 @@ A cached program compiled without folding expires with the buffer or table.")
       (error "Regexp program flags overlap: %d" flag))
     (setq seen (logior seen flag))))
 (defconst nelisp-rx-execution-flags-mask
-  (logior (1- nelisp-rx-property-free-flag) nelisp-rx-canonical-flag)
+  (logior (1- nelisp-rx-property-free-flag) nelisp-rx-canonical-flag
+          nelisp-rx-line-start-flag)
   "Execution flags only; compiler proofs must not select VM setup paths.")
 (provide 'nelisp-regexp-native-layout)

@@ -1,0 +1,22 @@
+;;; -*- lexical-binding: t; -*-
+(require 'cl-lib)
+(defun row (&rest args)
+  (condition-case e (apply #'compare-strings args) (error (list 'error e))))
+(let ((strings (list "" "a" "A" "abc" "ABC" "abd" "aBcD" "ab" "b" "[" "_x" "éa" "ÉA" "straße" "STRASSE" "İ" "i" "ǅ" "ǆ" "Σσ" "σΣ" "日本a" "日本A" (unibyte-string 200 97) (string-to-multibyte (unibyte-string 200 65)) "\xc8a" 'sym 5 nil))
+      (bounds '((0 nil) (1 nil) (0 2) (nil 1) (-1 nil) (0 -1) (-2 -1) (2 1) (0 99) (5 nil) (-9 nil) (x nil) (0 y) (1.0 nil) (99999999999999999999 nil))))
+  (dolist (s1 strings)
+    (dolist (s2 strings)
+      (princ (format "%S %S %S\n" s1 s2 (list (row s1 0 nil s2 0 nil t) (row s1 0 nil s2 0 nil nil))))))
+  (dolist (b1 bounds)
+    (dolist (b2 bounds)
+      (dolist (p '(("abCd" "ABcE") ("xAbc" "abcd") ("éAbc" "Éabd")))
+        (princ (format "%S %S %S %S %S %S\n" (car p) b1 (cadr p) b2
+                       (row (car p) (car b1) (cadr b1) (cadr p) (car b2) (cadr b2) t)
+                       (row (car p) (car b1) (cadr b1) (cadr p) (car b2) (cadr b2) nil))))))
+  (let ((tbl (copy-case-table (standard-case-table))))
+    (set-case-syntax-pair ?Q ?z tbl)
+    (with-temp-buffer
+      (set-case-table tbl)
+      (dolist (s1 '("z" "Q" "q" "zz" "aZ"))
+        (dolist (s2 '("Q" "z" "Z" "qq" "AQ"))
+          (princ (format "table %S %S %S\n" s1 s2 (row s1 0 nil s2 0 nil t))))))))

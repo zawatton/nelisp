@@ -1640,6 +1640,11 @@
              (setq flags (logior flags ,nelisp-rx-property-free-flag)) 0)
          (if (if (= top 0) 0 (= (nl_rxc_f x top 0) 13))
              (setq flags (logior flags ,nelisp-rx-anchored-flag)) 0)
+         ;; Tag 20 is the lazy star, tag 2 the any-but-newline atom.
+         (if (if (= top 0) 0
+               (if (= (nl_rxc_f x top 0) 20)
+                   (= (nl_rxc_f x (nl_rxc_f x top 8) 0) 2) 0))
+             (setq flags (logior flags ,nelisp-rx-line-start-flag)) 0)
          (nl_rxc_word out 0 (+ (* 2 (nl_rxc_g x 120)) (nl_rxc_g x 64)))
          (nl_rxc_word out 1 (nl_rxc_g x 120))
          (nl_rxc_word out 2 flags)

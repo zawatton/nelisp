@@ -88440,7 +88440,11 @@ retains the checkout default. Application outputs still go to OUTPUT."
                              (if (>= rr 0)
                                  (seq (setq found i) (setq endb rr) (setq done 1))
                                (if (= rr -2) (seq (setq found -2) (setq done 1))
-                                 (if (= anch 1) (setq done 1) (setq i (+ i (if (or (= huni 1) (>= i lb)) 1 (nl_u8_clen_at (heap-read-u8 tp i)))))))))))))))))
+                                 (if (= anch 1) (setq done 1)
+                                   ;; See `nelisp-rx-line-start-flag'.
+                                   (if (/= (logand pflags ,nelisp-rx-line-start-flag) 0)
+                                       (setq i (m5_rx_next_bol tp i lb))
+                                     (setq i (+ i (if (or (= huni 1) (>= i lb)) 1 (nl_u8_clen_at (heap-read-u8 tp i))))))))))))))))))
          (if (< found 0) found
            (let* ((cs (if (= back 1)
                            (if (< backward-byte 0) c
