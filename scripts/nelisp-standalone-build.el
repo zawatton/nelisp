@@ -4297,9 +4297,128 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
                    (if (stringp nm) nm (symbol-name nm))))
                defuns)))))
 
+(defconst nelisp-standalone--extern-stub-units '("fxir-native.o")
+  "Units whose repeated extern calls go through one unit-local `jmp' stub each.
+The native unit's metadata has a size ceiling and every call site of an extern
+costs one relocation entry there; with a stub the entry exists once.  The call
+reaches the extern through one more unconditional jump.")
+
+(defconst nelisp-standalone--extern-stub-hot '("nl_sym_sid")
+  "Externs that keep direct calls: the added jump costs over 0.1% of a row.
+Instructions of the jumps, counted with callgrind on a built runtime: nl_sym_sid
+0.11% of a `regexp-opt' call; every other extern of the native unit is at most
+0.07% of any row measured.")
+
+(defun nelisp-standalone--extern-stub-label (name)
+  "Return the label of the stub for extern NAME."
+  (make-symbol (concat "__xstub$" name)))
+
+(defun nelisp-standalone--extern-stub-names (names)
+  "Return the members of NAMES (one string per call site) that get a stub.
+That is every extern with two sites or more, except the hot ones.  The result
+is sorted, so the unit's bytes do not depend on the order of the sites."
+  (let ((count (make-hash-table :test 'equal))
+        (out nil))
+    (dolist (n names)
+      (puthash n (1+ (gethash n count 0)) count))
+    (maphash (lambda (n c)
+               (when (and (> c 1)
+                          (not (member n nelisp-standalone--extern-stub-hot)))
+                 (push n out)))
+             count)
+    (sort out #'string<)))
+
+(defun nelisp-standalone--x86-extern-site (reloc text)
+  "Return the extern name when RELOC is a `call' or `jmp' rel32 in TEXT.
+The assembler records such a site as `plt32' with addend -4."
+  (let ((off (plist-get reloc :offset)))
+    (and (eq (plist-get reloc :type) 'plt32)
+         (eq (or (plist-get reloc :section) 'text) 'text)
+         (eql (plist-get reloc :addend) -4)
+         (> off 0)
+         (memq (aref text (1- off)) '(#xE8 #xE9))
+         (format "%s" (or (plist-get reloc :symbol) (plist-get reloc :sym))))))
+
+(defun nelisp-standalone--x86-extern-stubs (buf)
+  "Send the repeated extern calls of the x86-64 assembler BUF through stubs.
+A `call' or `jmp' rel32 with a relocation against a repeated extern loses the
+relocation and gets a fixup to a `jmp' stub at the end of the text, which
+carries the only relocation.  Return BUF."
+  (let ((text (nelisp-asm-x86_64-buffer-bytes buf))
+        (stubbed (make-hash-table :test 'equal))
+        (symbols (make-hash-table :test 'equal))
+        (names nil) (wanted nil) (keep nil) (fixups nil))
+    (dolist (r (aref buf 4))
+      (let ((n (nelisp-standalone--x86-extern-site r text)))
+        (when n
+          (push n names)
+          (puthash n (or (plist-get r :sym) (plist-get r :symbol)) symbols))))
+    (setq wanted (nelisp-standalone--extern-stub-names names))
+    (dolist (n wanted)
+      (puthash n (nelisp-standalone--extern-stub-label n) stubbed))
+    (when wanted
+      (dolist (r (aref buf 4))
+        (let* ((n (nelisp-standalone--x86-extern-site r text))
+               (label (and n (gethash n stubbed))))
+          (if label
+              (push (cons (plist-get r :offset) label) fixups)
+            (push r keep))))
+      (aset buf 4 (nreverse keep))
+      (aset buf 3 (nconc fixups (aref buf 3)))
+      (dolist (n wanted)
+        (nelisp-asm-x86_64-define-label buf (gethash n stubbed))
+        (nelisp-asm-x86_64--append-bytes buf (unibyte-string #xE9))
+        (nelisp-asm-x86_64-emit-reloc buf 'plt32 (gethash n symbols) -4)
+        (nelisp-asm-x86_64--append-bytes buf (unibyte-string 0 0 0 0))))
+    buf))
+
+(defun nelisp-standalone--arm64-extern-site (fixup defined)
+  "Return the extern name when FIXUP is a `bl' or `b' to a label not in DEFINED."
+  (and (memq (nth 2 fixup) '(bl26 b26))
+       (let ((n (format "%s" (nth 1 fixup))))
+         (and (not (gethash n defined)) n))))
+
+(defun nelisp-standalone--arm64-extern-stubs (buf)
+  "Send the repeated extern calls of the arm64 assembler BUF through stubs.
+An extern call is a `bl26' or `b26' fixup against a label BUF does not define.
+Repeated ones are retargeted to a `b' stub at the end of the text, the one
+unresolved branch left for that extern.  `bl' and `b' reach 128 MiB, far more
+than one unit, and the stub leaves every register alone.  Return BUF."
+  (let ((defined (make-hash-table :test 'equal))
+        (stubbed (make-hash-table :test 'equal))
+        (targets (make-hash-table :test 'equal))
+        (names nil) (wanted nil) (fixups nil))
+    (dolist (cell (nelisp-asm-arm64-buffer-labels buf))
+      (puthash (format "%s" (car cell)) t defined))
+    (dolist (f (nelisp-asm-arm64-buffer-fixups buf))
+      (let ((n (nelisp-standalone--arm64-extern-site f defined)))
+        (when n (push n names))))
+    (setq wanted (nelisp-standalone--extern-stub-names names))
+    (dolist (n wanted)
+      (puthash n (nelisp-standalone--extern-stub-label n) stubbed))
+    (when wanted
+      (dolist (f (nelisp-asm-arm64-buffer-fixups buf))
+        (let* ((n (nelisp-standalone--arm64-extern-site f defined))
+               (label (and n (gethash n stubbed))))
+          (if (not label)
+              (push f fixups)
+            (puthash n (nth 1 f) targets)
+            (push (list (nth 0 f) label (nth 2 f)) fixups))))
+      (let ((plist (nelisp-asm-arm64--unwrap buf)))
+        (setq buf (nelisp-asm-arm64--rewrap
+                   buf (plist-put plist :fixups (nreverse fixups)))))
+      (dolist (n wanted)
+        (setq buf (nelisp-asm-arm64-define-label buf (gethash n stubbed)))
+        (nelisp-asm-arm64-b buf (gethash n targets))))
+    buf))
+
 (defun nelisp-standalone--unit-from-buffer (name buf arch smap-cell unit-data exported)
   "Turn the emitted assembler BUF of unit NAME into its link unit.
 EXPORTED lists the defun names (strings) of the unit."
+    (when (member name nelisp-standalone--extern-stub-units)
+      (if (eq arch 'aarch64)
+          (nelisp-standalone--arm64-extern-stubs buf)
+        (nelisp-standalone--x86-extern-stubs buf)))
     (let* ((arm64-linked (when (eq arch 'aarch64)
                            (nelisp-standalone--arm64-link-unit-text+relocs buf)))
            ;; The arm64 records find their calls in the text.
