@@ -90,6 +90,10 @@ In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, Ne
 
 Four corners of the conversions differ. Decoding `emacs-mule` text with the old composition sequences (byte 0x80) keeps the bytes. Decoding a multibyte string that has characters above 255 with `raw-text` keeps the characters, where GNU Emacs takes the low byte of each. The `charset` text property that `in-is13194-devanagari` leaves after its post-read conversion differs, and so does the last `charset` interval of cp932 text with six or more intervals.
 
+### process-argument-coding
+
+`call-process` and `make-process` pass the program arguments to the child as UTF-8. GNU Emacs encodes them with the coding system chosen for the output of the process, so `(let ((coding-system-for-write 'shift_jis)) (call-process "printf" nil t nil "%s" "あ"))` hands the child the bytes 82 A0, and NeLisp hands it E3 81 82.
+
 ### debugger-not-called-on-errors
 
 `(let ((debug-on-error t) (debugger (lambda (&rest a) (push a log)))) (condition-case-unless-debug nil (car 1) (error nil)))` calls `debugger` with `(error DATA)` in GNU Emacs; NeLisp never calls it from the evaluator (only the native-code handler port does, `lisp/nelisp-eln-handler-port.el`). GNU calls it where the error is signalled, with the bindings of that place, so the native `signal` path has to look for the handler clause before it unwinds; matching the clause after unwinding would run the debugger with the wrong bindings.
