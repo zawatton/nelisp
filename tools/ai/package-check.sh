@@ -137,10 +137,20 @@ for spec in "${run_packages[@]}"; do
   tg=0; tb=0
   failed_tests=()
   mapfile -t test_files < <(find "$dir" -type f \( -name '*-test.el' -o -name '*-tests.el' -o -name 'test-*.el' \) ! -path '*/dev/examples-to-tests.el' ! -name 'test-helper.el' ! -name '*-test-helpers.el' | sort)
+  if [[ "$name" == dash || "$name" == s ]]; then test_files=("$dir/dev/examples.el"); fi
   for file in "${test_files[@]}"; do
     key=$(printf '%s' "${file#"$dir"/}" | tr '/.' '__')
     wrapper="$WORK/wrappers/$name.$key.el"
-    cat >"$wrapper" <<EOF
+    if [[ "$name" == dash || "$name" == s ]]; then
+      cat >"$wrapper" <<EOF
+(load "$dir/$main" nil t)
+$(if [[ "$name" == dash ]]; then printf '(load "%s/dash-functional.el" nil t)\n' "$dir"; else printf '(provide '\''assoc)\n'; fi)
+(load "$dir/dev/examples-to-tests.el" nil t)
+(load "$dir/dev/examples.el" nil nil)
+(ert-run-tests-batch-and-exit t)
+EOF
+    else
+      cat >"$wrapper" <<EOF
 (let ((test-file "$file"))
   (load "$dir/$main" nil t)
   (when (equal "$name" "f") (load "$dir/test/test-helper.el" nil t))
@@ -150,6 +160,7 @@ for spec in "${run_packages[@]}"; do
         ((featurep 'ert) (ert-run-tests-batch-and-exit t))
         (t (error "No ERT or Buttercup tests registered in %s" test-file))))
 EOF
+    fi
     if [[ "$name" == magit ]]; then
       (cd "$magit_sandbox" && timeout --kill-after=5s "$TIME_LIMIT" emacs -Q --batch "${path_args[@]}" -l "$wrapper") >"$WORK/logs/$name.test.gnu.$key" 2>&1 || true
       (cd "$magit_sandbox" && timeout --kill-after=5s "$TIME_LIMIT" "$RUNTIME" -Q --batch "${path_args[@]}" "${runtime_setup[@]}" -l "$wrapper") >"$WORK/logs/$name.test.runtime.$key" 2>&1 || true
