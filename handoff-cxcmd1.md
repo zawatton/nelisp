@@ -291,3 +291,11 @@ gamma delta
 - Counts: 2,372 compared, 1,795 equal, 255 fixed, 577 left (453 output differences, 124 process failures); 749 skipped.
 - Next: build the same prepared interactive-form path into the harness for other s/b/f inputs, then rerun related differences.
 - anvil: file-create, anvil-golden, row runner, and rowdiff helped. No patch.
+
+## Prepared string and buffer specs (2026-06-10)
+
+- Generalized command-sweep--prepare-interactive-input for simple s, b, and B interactive specs with optional P. It installs a prepared Lisp interactive-form expression before call-interactively, so GNU's C callint reads the scripted answer and never blocks on stdin. Buffer prompts include GNU's default-buffer display.
+- Simplified and reran kill-buffer, kill-matching-buffers, and kill-matching-buffers-no-ask rows against the generalized harness. All three pass 1/1; their focused rows no longer carry per-command prompt overrides or source-loaded callint definitions.
+- Counts remain 2,372 compared, 1,795 equal, 255 fixed, 577 left (453 output differences, 124 process failures); 749 skipped.
+- Next: extend prepared input to the next read codes only when a concrete row needs them, then take another repeated command group.
+- anvil: nested-defun-replace, file-create, file-batch, nested-parens-check, anvil-golden, and row runner helped. No patch.

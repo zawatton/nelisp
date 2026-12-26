@@ -241,6 +241,7 @@
                                   (aref input 0))
                                  ((consp input) (car input))
                                  (t ?a))))))
+                (command-sweep--prepare-interactive-input sym)
                 (set-match-data initial-match-data)
                 (call-interactively sym)
                 (when (null messages)
@@ -275,6 +276,43 @@
       (princ (format "commands=%d\n" (length commands)))
       (dolist (sym commands)
         (princ (format "%s\n" sym))))))
+
+
+(defun command-sweep--prepared-buffer-read (prompt default)
+  "Print a GNU-style buffer prompt and return its prepared answer."
+  (let* ((name (cond ((bufferp default) (buffer-name default))
+                     ((stringp default) default)))
+         (shown (if (and name (stringp prompt))
+                    (concat (string-remove-suffix ": " prompt)
+                            " (default " name "): ")
+                  prompt)))
+    (command-sweep--prompt-answer (list shown) (or name "a"))))
+
+(defun command-sweep--prepare-interactive-input (sym)
+  "Install deterministic answers for simple string and buffer prompts."
+  (let* ((form (interactive-form sym))
+         (spec (cadr form))
+         (lines (and (stringp spec) (split-string spec "\n")))
+         (first (car lines))
+         (rest (cdr lines))
+         (code (and first (> (length first) 0) (aref first 0)))
+         (prompt (and first (substring first 1))))
+    (when (and (memq code '(?s ?b ?B))
+               (cl-every (lambda (line) (equal line "P")) rest))
+      (let ((answer-form
+             (cond ((eq code ?s)
+                    `(command-sweep--prompt-answer (list ,prompt) "a"))
+                   ((eq code ?b)
+                    `(command-sweep--prepared-buffer-read ,prompt (current-buffer)))
+                   ((eq code ?B)
+                    `(command-sweep--prepared-buffer-read ,prompt
+                                                          (other-buffer (current-buffer))))))
+            (arguments nil))
+        (setq arguments (list answer-form))
+        (dolist (line rest)
+          (when (equal line "P")
+            (setq arguments (append arguments '(current-prefix-arg)))))
+        (put sym 'interactive-form `(interactive (list ,@arguments)))))))
 
 (provide 'command-sweep)
 ;;; command-sweep.el ends here
