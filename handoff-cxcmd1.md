@@ -44,6 +44,7 @@ Each row passes when its changed Lisp definition is loaded over the prebuilt run
 ## Sweep fixture follow-up
 
 - `command-sweep--prepare-scratch` now matches GNU batch startup by switching the runtime's pre-created `*scratch*` buffer from `fundamental-mode` to `lisp-interaction-mode`. A parallel 15-command rerun found 14 exact matches; `merge-frames` is now in the window-system skip list because GNU errors on the sole batch frame while the runtime no-ops.
+- `string-match-p` now wraps the runtime matcher in `save-match-data`; the direct predicate and `custom-load-symbol` regression row passes. Some mode commands still leak match data while autoloading implementation files. A trace found the final write during `autoload-do-load` of `jka-compr.el`, `cus-load.el`, and `cus-start.el`; inspect the native load queue before choosing a runtime owner fix.
 - Apropos benchmark correction: with GNU `apropos.el` loaded and the sweep answer used, runtime finishes in about 14.6 seconds while GNU finishes in about 0.58 seconds. This is a performance difference, not a persistent hang at 20 seconds; the 2-second sweep limit still classifies it as a process failure.
 
 ## Twice-failed step
