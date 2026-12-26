@@ -2,11 +2,11 @@
 
 ## Progress
 
-- Package census: 10 pinned packages, 1,349 upstream tests passed by GNU. Compat run with current runtime Lisp loaded: 210/222 GNU-passing tests pass. Combining the prior results for the other nine packages gives 642/1,349 and 707 measured differences. The dynamic suite stops in vendored `xdg.el` while loading GNU `tramp`.
+- Package census: 10 pinned packages, 1,349 upstream tests passed by GNU. Latest compat run with runtime core fixes loaded: 211/222 GNU-passing tests pass. The other nine packages retain 432 passing tests from the prior census, giving 643/1,349 and 706 measured differences. The package suite cannot run on the rebuilt dynamic image because loading GNU `tramp` stops in vendored `xdg.el`.
 - Comparison rows: 12 run, 12 equal. Runtime causes fixed with rows: 12 (`hash-table-contains-p`, `loop` alias, bootstrap `fill-region`, regexp `$` context, byte8 `string-search`, primitive tagging for `identity`, exponent-form `rgbi` parsing, `executable-find`, scratch initialization and variables, `major-mode--suspended` permanence, and custom completing-read dispatch).
-- Dynamic runtime rebuilt successfully. Direct smoke checks passed for byte8 search, executable lookup, scratch initialization, and major-mode permanence. The par-dump runner uses `target/nelisp` with its repository dump; all 12 rows pass there.
-- Remaining compat differences in the latest run: color-blend NaN, color parser, executable-find remote mock, scratch initialization, mock remote temp files, minibuffer history state, regexp-opt, glyph compose/decompose, string replace/search, and temporary-file-directory remote behavior. `trusted-content-p` fails under GNU too, so it is outside the GNU-passing denominator. Source fixes already covered by rows may remain in the prebuilt count if the package setup reaches a separate remote-only path.
-- Next: inspect why current setup still leaves the executable-find remote mock red; then isolate `minibuffer-history-value` and glyph normalization. Remote temp-file behavior and float NaN identity need a design decision if they require adding remote filesystem support or changing float representation.
+- The dynamic runtime rebuilt successfully. Direct checks passed for byte8 search, executable lookup, scratch initialization, and major-mode permanence. The repository dump used by par-dump only pairs with `target/nelisp`; all 12 rows pass there.
+- Remaining compat differences in the latest run: color-blend NaN, color parser, executable-find with a mock remote directory, mock remote temp files, minibuffer-history state, regexp-opt, glyph compose/decompose, string replace/search, and temporary-file-directory remote behavior. `trusted-content-p` fails under GNU too and is outside the denominator.
+- Next: isolate `minibuffer-history-value` and glyph normalization. Reassess mock remote behaviors and float NaN identity as design boundaries. Loading the full startup prelude in the package checker was tried once and broke compat tests with a frame-state error; that run counted zero tests and the extra load was removed.
 
 ## Environment
 
