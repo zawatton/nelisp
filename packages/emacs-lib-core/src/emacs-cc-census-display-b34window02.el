@@ -36,6 +36,8 @@
 (unless (fboundp 'set-window-display-table)
   (defun set-window-display-table (window table)
     "Set WINDOW's display TABLE and return TABLE."
+    (unless (or (null window) (window-live-p window))
+      (signal 'wrong-type-argument (list 'window-live-p window)))
     (unless (or (null table) (char-table-p table))
       (signal 'wrong-type-argument (list 'char-table-p table)))
     (emacs-cc-census-display-b34window02--set

@@ -73,7 +73,7 @@
   (defun set-window-vscroll (window vscroll &optional pixels-p preserve-vscroll-p)
     "Set amount by which WINDOW should be scrolled vertically to VSCROLL."
     (let ((w (emacs-cc-window-2--selected window)))
-      (emacs-cc-window-2--check w 'window-valid-p)
+      (emacs-cc-window-2--check w 'window-live-p)
       (unless (numberp vscroll) (signal 'wrong-type-argument (list 'numberp vscroll)))
       (ignore preserve-vscroll-p)
       (ignore pixels-p)

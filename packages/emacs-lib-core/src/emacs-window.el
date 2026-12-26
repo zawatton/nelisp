@@ -212,7 +212,7 @@ Test-only convenience; not part of the public Emacs API surface."
 
 (defsubst emacs-window--check-live (win)
   (unless (emacs-window-p win)
-    (signal 'wrong-type-argument (list 'emacs-window-p win)))
+    (signal 'wrong-type-argument (list 'window-live-p win)))
   (when (emacs-window-deleted-p win)
     (signal 'emacs-window-deleted (list win)))
   win)
