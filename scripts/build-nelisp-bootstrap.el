@@ -494,6 +494,8 @@ is relative to `nelisp-bootstrap-repo-root'."
     "emacs-parity-regex-charclass.el"
     "emacs-parity-makunbound.el"
     "emacs-parity-skk.el"
+    ;; TLS sessions; the gnutls.c primitives in emacs-cc-gnutls-*.el call it.
+    "emacs-tls-ffi.el"
     ;; GNU C-core coverage (tools/ai/c-core-progress.org): every
     ;; src/emacs-cc-*.el unit, in name order.
     ,@(nelisp-bootstrap--c-core-unit-files)
