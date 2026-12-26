@@ -190,3 +190,21 @@ Profiles use a 20,000-entry list of `item-NNNNN` strings or `字-NNNNN` strings.
 | list / 20,000, `item-0` | 8,289,036 | 8,405,313 | 1.01 | `wf_cmpl_run_w`, `wf_cmpl_nreverse`, `nl_cons_alloc` |
 | list / 20,000, `item-19999` | 8,017,674 | 2,971,301 | 0.37 | `wf_cmpl_run_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
 | list / 20,000, `字-0` | 7,848,961 | 8,021,618 | 1.02 | `wf_cmpl_run_w`, `wf_cmpl_nreverse`, `nl_cons_alloc` |
+
+## List-prefix reuse result (after)
+
+The native completion loop now carries the successful list-prefix check through to the predicate/result step in the unused list index scratch word. Hash-table traversal keeps its index semantics. `test-completion` uses a separate native path and is included below as a census control. Callgrind counts subtract the empty loop. Ratios are runtime/GNU.
+
+| Operation | Shape | GNU | Runtime after | Ratio | Top three runtime functions |
+|---|---|---:|---:|---:|---|
+| `all-completions` | list / 20,000 / short | 8,289,036 | 6,855,960 | 0.83 | `wf_cmpl_run_w`, `wf_cmpl_nreverse`, `nl_cons_alloc` |
+| `all-completions` | list / 20,000 / long | 8,017,674 | 2,971,088 | 0.37 | `wf_cmpl_run_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
+| `all-completions` | list / 20,000 / multibyte | 7,848,961 | 8,115,755 | 1.03 | `wf_cmpl_run_w`, `wf_cmpl_nreverse`, `nl_cons_alloc` |
+| `try-completion` | list / 20,000 / short | 816,797 | 904,653 | 1.11 | `wf_cmpl_run_w`, `wf_cmpl_try_update`, `nl_bi_strlen` |
+| `try-completion` | list / 20,000 / long | 7,818,422 | 2,971,377 | 0.38 | `wf_cmpl_run_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
+| `try-completion` | list / 20,000 / multibyte | 773,902 | 835,601 | 1.08 | `wf_cmpl_run_w`, `wf_cmpl_try_update`, `nl_bi_strlen` |
+| `test-completion` | list / 20,000 / short | 7,087,026 | 4,963,773 | 0.70 | `wf_cmpl_find_w`, `nl_bi_strlen`, `wf_cmpl_w` |
+| `test-completion` | list / 20,000 / long | 7,398,571 | 10,230,472 | 1.38 | `wf_cmpl_find_w`, `nl_bi_strlen`, `nl_bi_strptr` |
+| `test-completion` | list / 20,000 / multibyte | 6,646,378 | 4,763,713 | 0.72 | `wf_cmpl_find_w`, `nl_bi_strlen`, `wf_cmpl_w` |
+
+Before/after for the directly optimized `all-completions` list shapes: short 8,405,313 → 6,855,960 (0.82x before); long 2,971,301 → 2,971,088 (effectively unchanged); multibyte 8,021,618 → 8,115,755 (1.01x before). The short shape improved 18.4%. The multibyte shape remains slower than GNU and is a next optimization target. Earlier `try-completion` short baseline was 2,459,819; after is 904,653 (0.37x before).
