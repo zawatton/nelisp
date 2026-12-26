@@ -52,7 +52,6 @@ checkdoc-package-keywords	10	MATCH nil	MATCH (0 19 18 19)
 cl-font-lock-built-in-mode	10	MATCH nil	MATCH (0 19 18 19)
 cl-old-struct-compat-mode	10	MATCH nil	MATCH (0 19 18 19)
 clean-buffer-list	1	[2026-12-26 16:42:24] \u2018*scratch*\u2019 [0 259200]	[2026-12-26 16:44:02] \u2018*scratch*\u2019 [0 259200]
-clone-indirect-buffer	6	MARK 6	MARK nil
 close-display-connection	12	"ERROR \Symbol\u2019s function definition is void: x-close-connection\"""""	"ERROR \Wrong type argument: frame-live-p, \\\""a\\\""\"""""
 cmake-ts-mode	1	NAME cmake-ts-mode	Cloning repository
 column-number-mode	10	MATCH nil	MATCH (0 19 18 19)

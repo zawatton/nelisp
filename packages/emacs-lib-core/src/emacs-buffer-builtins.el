@@ -1982,6 +1982,10 @@ buffer creation and killing hooks in the new buffer."
           (setf (nelisp-buffer-tick buffer) (nelisp-buffer-tick base))
           (nelisp-goto-char (nelisp-point root) buffer)
           (when clone
+            (let ((base-mark (with-current-buffer base (mark t))))
+              (when base-mark
+                (with-current-buffer buffer
+                  (set-mark base-mark))))
             (nelisp-buffer-local--clone root buffer)
             ;; GNU 31.1 buffer.c:944-955 constructor reset policy.
             (emacs-buffer-set-buffer-local-toplevel-value 'buffer-file-name nil buffer)

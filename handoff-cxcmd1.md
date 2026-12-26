@@ -3,9 +3,9 @@
 ## Counts
 
 - Bounded text batch: 41 compared, 41 equal
-- Filtered census: 2,478 compared, 1,548 equal, 930 left
-- Left = 806 output differences plus 124 process failures
-- Fixed commands: 12 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system, encode-coding-region, decode-coding-region, make-symbolic-link, add-change-log-entry, base64-encode-region)
+- Filtered census: 2,478 compared, 1,549 equal, 929 left
+- Left = 805 output differences plus 124 process failures
+- Fixed commands: 12 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system, encode-coding-region, decode-coding-region, make-symbolic-link, add-change-log-entry, base64-encode-region, clone-indirect-buffer)
 - GNU command universe discovered: 3,121
 - Safety-skipped commands: 643, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
@@ -22,6 +22,7 @@
 ## Confirmed fixes and rows
 
 - Interactive argument parsing preserves match data: par-cxcmd1-interactive-match-data (2 rows)
+- Indirect clones retain the source buffer mark: par-cxcmd1-clone-indirect-mark (1 row).
 - Word transposition preserves match data: par-cxcmd1-transpose-match-data (1 row)
 - Interactive code G reads an optionally new file name (covers add-name-to-file and make-symbolic-link): par-cxcmd1-interactive-code-G (1 row)
 - Interactive code z reads a coding-system name: par-cxcmd1-interactive-code-z (1 row); six of eight affected safe commands now match, ; encode/decode-coding-region point/mark regression row passes with the owner definition loaded from the prelude source.
