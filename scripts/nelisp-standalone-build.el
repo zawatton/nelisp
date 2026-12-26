@@ -44044,8 +44044,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              rest (nelisp_cons_construct_w value_word acc_word 0) 0))))
     acc_word))
     ;; Doc 215 builtin word ABI: bf_closure_env_view_w returns the result WORD (0 = signal stashed).
+(defun bf_closure_env_marker_w (node _pad)
+  (if (= (nl_val_tag node) 7)
+      (nelisp_cons_construct_w
+       (nl_cons_car_word node)
+       (bf_closure_env_marker_w (nl_cons_cdr_word node) 0) 0)
+    (if (= (nl_val_tag node) 1) node
+      (nelisp_cons_construct_w 't node 0))))
     (defun bf_closure_env_view_w (env _pad)
-  (bf_closure_env_view_rev_w env 3 0))
+  (bf_closure_env_marker_w (bf_closure_env_view_rev_w env 3 0) 0))
     ;; The same view in capture order (the order `make-interpreted-closure'
     ;; was given, or first-mention order for a `lambda' evaluated here), for
     ;; a closure carrying a `(:documentation 'TYPE)' marker.  This runtime
@@ -44061,7 +44068,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; earlier `(defvar X)' declarations in front, and `oclosure--copy'
     ;; then took `(caar env)' of a symbol (REPL bootstrap failure).
     (defun bf_closure_env_view_fwd_w (node _pad)
-      (bf_closure_env_view_fwd_part_w node 1 (bf_closure_env_view_fwd_part_w node 0 3)))
+  (bf_closure_env_marker_w
+   (bf_closure_env_view_fwd_part_w node 1
+    (bf_closure_env_view_fwd_part_w node 0 3)) 0))
     ;; NODE's entries of one kind in capture order, ahead of TAIL: the
     ;; (NAME . VALUE) bindings when PAIRS is 1, the bare symbols when 0.
     (defun bf_closure_env_view_fwd_part_w (node pairs tail)
