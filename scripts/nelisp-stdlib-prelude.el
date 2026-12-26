@@ -43,15 +43,15 @@
     (defvar after-load-alist nil "Pending `eval-after-load' registrations."))
   (unless (fboundp 'eval-after-load)
     (defun eval-after-load (file form)
-      "Evaluate FORM now for a provided feature, otherwise remember it."
-      (if (and (symbolp file) (featurep file))
-          (eval form)
-        (let ((entry (assoc file after-load-alist)))
-          (if entry
-              (setcdr entry (cons form (cdr entry)))
-            (setq after-load-alist
-                  (cons (cons file (list form)) after-load-alist))))
-        form))))
+  "Evaluate FORM now for a provided feature, otherwise remember it."
+  (if (and (symbolp file) (featurep file))
+      (if (functionp form) (funcall form) (eval form))
+    (let ((entry (assoc file after-load-alist)))
+      (if entry
+          (setcdr entry (cons form (cdr entry)))
+        (setq after-load-alist
+              (cons (cons file (list form)) after-load-alist))))
+    form))))
 ;; Doc 216 S4.2: the evaluator caches this special variable's mirror entry.
 ;; Define it early so bootstrap does not repeatedly search an absent name.
 (unless (boundp 'max-lisp-eval-depth)
@@ -1293,8 +1293,9 @@ incremental and non-transactional."
   (save-match-data (apply original args)))
 
 (eval-after-load 'nadvice
-  '(advice-add 'read-color :around
-               #'nelisp--read-color-preserve-match-data))
+  (lambda ()
+    (advice-add 'read-color :around
+                #'nelisp--read-color-preserve-match-data)))
 
 (defun nelisp--file-command-preserve-match-data (original &rest args)
   "Run a file command without exposing its internal regexp matches."

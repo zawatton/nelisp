@@ -104,17 +104,17 @@ effect."
   (unless (and (fboundp 'eval-after-load)
                (not (get 'eval-after-load 'emacs-stub-bulk)))
     (defun eval-after-load (file form)
-      "Standalone polyfill: defer FORM until FILE loads.
+  "Standalone polyfill: defer FORM until FILE loads.
 This early bootstrap variant records the request in `after-load-alist'.
 When FILE is already present in `features' the FORM runs immediately."
-      (if (and (symbolp file) (featurep file))
-          (eval form)
-	(let ((cell (assoc file after-load-alist)))
-          (if cell
-              (setcdr cell (cons form (cdr cell)))
-            (setq after-load-alist
-                  (cons (cons file (list form)) after-load-alist)))))
-      form)
+  (if (and (symbolp file) (featurep file))
+      (if (functionp form) (funcall form) (eval form))
+    (let ((cell (assoc file after-load-alist)))
+      (if cell
+          (setcdr cell (cons form (cdr cell)))
+        (setq after-load-alist
+              (cons (cons file (list form)) after-load-alist))))
+    form))
     (put 'eval-after-load 'emacs-stub-bulk nil)))
 
 (when (fboundp 'nl-ffi-call)

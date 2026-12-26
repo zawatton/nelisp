@@ -11,5 +11,5 @@
 (defvar cxcmd1-after-load-result nil)
 (provide 'cxcmd1-after-load-feature)
 (eval-after-load 'cxcmd1-after-load-feature
-  '(setq cxcmd1-after-load-result t))
+  (lambda () (setq cxcmd1-after-load-result t)))
 (princ (format "ran=%S\n" cxcmd1-after-load-result))
