@@ -153,7 +153,8 @@ def run_file(side, path, a):
                GTR_SKIP=str(work / 'skip'))
     if side == 'nelisp':
         env.update(LC_ALL='C.UTF-8', NELISP_HOME=str(ROOT),
-                   NELISP_GNU_LISP=str(ROOT / 'vendor/emacs-lisp'))
+                   NELISP_GNU_LISP=str(ROOT / 'vendor/emacs-lisp'),
+                   GTR_GNU_LISP=str(a.gnu_lisp))
     state = {'tests': 0, 'loaded': False, 'load_error': None, 'results': {},
              'why': {}, 'running': None, 'done': False}
     idle = a.idle_timeout * (1 if side == 'gnu' else a.scale)
@@ -248,6 +249,8 @@ def main():
     ap.add_argument('--tests', type=Path, default=Path('/opt/emacs-test/test'))
     ap.add_argument('--out', type=Path, default=ROOT / 'target/gnu-test')
     ap.add_argument('--gnu', default=os.environ.get('GNU_EMACS', 'emacs'))
+    ap.add_argument('--gnu-lisp', type=Path, default=Path('/opt/emacs-src/lisp'),
+                    help="GNU's lisp/ tree, the runtime's last resort for libraries vendor/ lacks")
     ap.add_argument('--binary', type=Path, default=ROOT / 'target/nelisp-dynamic')
     ap.add_argument('--dump', type=Path, default=ROOT / 'build/nemacs-runtime.dump')
     ap.add_argument('--side', choices=('gnu', 'nelisp', 'both'), default='both')

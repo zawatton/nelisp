@@ -6,6 +6,9 @@
 ;; Environment:
 ;;   GTR_FILE  absolute path of the test file
 ;;   GTR_SKIP  optional file of test names (one per line) already reported
+;;   GTR_GNU_LISP  runtime side only: GNU's lisp/ tree, searched after
+;;             everything else for libraries vendor/emacs-lisp leaves out
+;;             (GNU finds them in its installed lisp directory)
 ;;
 ;; Protocol, one line each on stdout:
 ;;   GT|LOAD-ERROR|SEXP     loading signalled
@@ -46,6 +49,7 @@
          (skip-file (getenv "GTR_SKIP"))
          (skip nil)
          (names nil)
+         (gnu-lisp (getenv "GTR_GNU_LISP"))
          (orig-set (symbol-function 'ert-set-test)))
     (when (and skip-file (file-readable-p skip-file))
       (with-temp-buffer
@@ -59,6 +63,14 @@
     (setq load-path
           (append load-path
                   (list (substring (getenv "EMACS_TEST_DIRECTORY") 0))))
+    (when (and gnu-lisp (file-directory-p gnu-lisp))
+      (setq load-path
+            (append load-path
+                    (list gnu-lisp)
+                    (let (dirs)
+                      (dolist (f (directory-files gnu-lisp t "\\`[^.]"))
+                        (when (file-directory-p f) (push f dirs)))
+                      (nreverse dirs)))))
     (condition-case err
         (load file nil t)
       (error (gtr-emit "LOAD-ERROR" (gtr-short err))))
