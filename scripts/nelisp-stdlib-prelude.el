@@ -18477,8 +18477,40 @@ Interactively, you can set the buffer local value using \\[set-fill-column]."))
     "Return point's 0-based column on its line, expanding tabs by
 `tab-width' (probed against Emacs 30.1, including the tab-expansion
 case)."
-    (nelisp--gb-column nelisp--current-buffer
-                       (if (and (integerp tab-width) (> tab-width 0)) tab-width 8))))
+    (if (nelisp--line-invisible-p (point))
+        (aref (nelisp--visible-column-walk (point) most-positive-fixnum) 0)
+      (nelisp--gb-column nelisp--current-buffer
+                         (if (and (integerp tab-width) (> tab-width 0))
+                             tab-width
+                           8)))))
+
+(defun nelisp--line-invisible-p (limit)
+  "Non-nil if text is invisible between the line's start and LIMIT."
+  (and (or (nelisp-buffer-text-properties nelisp--current-buffer)
+           (nelisp-buffer-overlays nelisp--current-buffer))
+       (fboundp 'invisible-p)
+       (let ((p (pos-bol)) found)
+         (while (and (not found) (< p limit))
+           (if (invisible-p p)
+               (setq found t)
+             (setq p (next-char-property-change p limit))))
+         found)))
+
+(defun nelisp--visible-column-walk (limit column)
+  "Walk the line to LIMIT or COLUMN, giving invisible text no width.
+Return [COL POINT PREVIOUS-COL], as indent.c scans."
+  (let ((p (pos-bol)) (col 0) (prev 0) (more t)
+        (tw (if (and (integerp tab-width) (> tab-width 0)) tab-width 8)))
+    (while (and more (< p limit))
+      (if (invisible-p p)
+          (setq p (next-char-property-change p limit))
+        (let ((ch (char-after p)))
+          (if (or (>= col column) (eq ch ?\n))
+              (setq more nil)
+            (setq prev col
+                  col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (char-width ch)))
+                  p (1+ p))))))
+    (vector col p prev)))
 
 (defun nelisp--following-char-reference ()
   "Return the character after point, or 0 at `point-max' (probed 30.1)."

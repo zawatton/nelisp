@@ -2965,10 +2965,13 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
       (signal 'wrong-type-argument (list 'wholenump column)))
     (if (files--native-buffer-p)
         (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch
+              (hidden (and (fboundp 'nelisp--line-invisible-p)
+                           (nelisp--line-invisible-p (pos-eol))))
               ;; The native scan moves point itself, or answers nil when a
               ;; character or setting is one only the loop below handles.
               (native
                (and (fboundp 'nelisp--gb-move-column)
+                    (not hidden)
                     (not (and (boundp 'selective-display) selective-display))
                     (nelisp--gb-move-column
                      nelisp--current-buffer column
@@ -2992,9 +2995,13 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                                     buffer-display-table)
                                (and (boundp 'standard-display-table)
                                     standard-display-table)))))))
-          (if native
-              (setq col native
-                    p (point))
+          (cond
+           (native (setq col native p (point)))
+           (hidden
+            (let ((walk (nelisp--visible-column-walk (pos-eol) column)))
+              (setq col (aref walk 0) p (aref walk 1) prev (aref walk 2)))
+            (files--native-goto-char-fn p))
+           (t
             (setq prev 0)
             (while (and (< col column)
                         (setq ch (char-after p))
@@ -3020,7 +3027,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                       col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (if (and (>= ch 128) (not enable-multibyte-characters))
                                             4 (char-width ch))))
                       p (1+ p))))
-            (files--native-goto-char-fn p))
+            (files--native-goto-char-fn p)))
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
           ;; COLUMN becomes spaces up to COLUMN followed by indentation to
           ;; the tab's old end, and point stays at COLUMN.
