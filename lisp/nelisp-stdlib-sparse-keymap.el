@@ -191,19 +191,21 @@ Follow actual function cells without loading or calling their definitions."
 (defun nelisp-stdlib-sparse-keymap--lookup (map key &optional accept-default)
   "Resolve scalar events, prefixes and parent bindings in actual sparse maps."
   (nelisp-stdlib-sparse-keymap--live-p)
-  (setq map (nelisp-stdlib-sparse-keymap--map map))
-  (let ((events (nelisp-stdlib-sparse-keymap--events key)) (index 0) binding done)
-    (if (= (length events) 0) map
-      (while (and (not done) (< index (length events)))
-        (setq binding (nelisp-stdlib-sparse-keymap--raw map (aref events index) nil))
-        (when (and (null binding) accept-default)
-          (setq binding (nelisp-stdlib-sparse-keymap--raw map t nil)))
-        (setq binding (nelisp-stdlib-sparse-keymap--get-keyelt binding) index (1+ index))
-        (if (= index (length events)) (setq done t)
-          (if (nelisp-stdlib-sparse-keymap--prefix binding)
-              (setq map (nelisp-stdlib-sparse-keymap--prefix binding))
-            (setq binding index done t))))
-      binding)))
+  (if (null map) nil
+    (progn
+      (setq map (nelisp-stdlib-sparse-keymap--map map))
+      (let ((events (nelisp-stdlib-sparse-keymap--events key)) (index 0) binding done)
+        (if (= (length events) 0) map
+          (while (and (not done) (< index (length events)))
+            (setq binding (nelisp-stdlib-sparse-keymap--raw map (aref events index) nil))
+            (when (and (null binding) accept-default)
+              (setq binding (nelisp-stdlib-sparse-keymap--raw map t nil)))
+            (setq binding (nelisp-stdlib-sparse-keymap--get-keyelt binding) index (1+ index))
+            (if (= index (length events)) (setq done t)
+              (if (nelisp-stdlib-sparse-keymap--prefix binding)
+                  (setq map (nelisp-stdlib-sparse-keymap--prefix binding))
+                (setq binding index done t))))
+          binding)))))
 (defun nelisp-stdlib-sparse-keymap--enumerate (function keymap &optional sort-first)
   "Enumerate actual event bindings after adapting legacy vector-key storage.
 Visit real character-table ranges and inherited bindings without flattening
@@ -234,6 +236,13 @@ Visit real character-table ranges and inherited bindings without flattening
             (setq tail (cdr tail))))
         (setq map (nelisp-stdlib-sparse-keymap--parent map))))
     nil))
+(defun nelisp-stdlib-sparse-keymap--lookup-dispatch (&rest arguments)
+  "Dispatch the public `lookup-key' arguments with GNU-compatible arity data."
+  (let ((count (length arguments)))
+    (unless (and (<= 2 count) (<= count 3))
+      (signal 'wrong-number-of-arguments (list 'lookup-key count)))
+    (apply #'nelisp-stdlib-sparse-keymap--lookup arguments)))
+
 (defun nelisp-stdlib-sparse-keymap-install ()
   "Install source-owned sparse key semantics without changing GNU hosts."
   (unless (eq (symbol-function 'nelisp-bytecode-compiler-input-dialect)
@@ -257,7 +266,7 @@ Visit real character-table ranges and inherited bindings without flattening
                         nelisp-stdlib-sparse-keymap--finite-list))))
       (nelisp-stdlib-sparse-keymap--live-p)
       (fset 'define-key #'nelisp-stdlib-sparse-keymap--define)
-      (fset 'lookup-key #'nelisp-stdlib-sparse-keymap--lookup)
+      (fset 'lookup-key #'nelisp-stdlib-sparse-keymap--lookup-dispatch)
       (fset 'map-keymap #'nelisp-stdlib-sparse-keymap--enumerate)
       'installed)))
 (provide 'nelisp-stdlib-sparse-keymap)
