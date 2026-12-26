@@ -292,3 +292,13 @@ A native integer-endpoint entry should check a live buffer, normalize and clip i
 | multibyte U+00E9, count 4,096 | 752,760 | 233,779 | 0.3106x | `nl_gb_insert_char` 161,059; `m5_fx_run_body` 9,038; `wf_bytecode_w_local_cell` 7,014. |
 
 Both profiles used 100 byte-compiled calls, 10 warmups, empty-loop subtraction, and the same saved dynamic executable and dump before/after. The short path is +0.07%; long ASCII is -85.92%; multibyte is -68.94%. Before, the long path spent 48,177 instructions/op in `wf_concat_strings_w` and 47,311 in `m5_fx_call_subr_resolved`; the native insert-char leaf itself counted only 5,117. After, `nl_gb_insert_char` grows the gap through the existing `nl_gb_grow` helper and retries with the refreshed buffer pointer, so a capacity miss no longer falls back to building and inserting a repeated string.
+
+## `insert-and-inherit` profile and design
+
+| Shape | Before instructions/op | After instructions/op | Ratio | Top functions after |
+|---|---:|---:|---:|---|
+| short ASCII, one string | 34,549 | 34,614 | 1.0019x | `m5_fx_run_body` 8,747; `wf_bytecode_w_local_cell` 3,047; `m5_fx_call_subr_resolved` 2,374. |
+| long ASCII, 4,096 bytes | 63,977 | 63,926 | 0.9992x | `nl_ec_insert` 13,079; `nl_gb_put` 9,769; `m5_fx_run_body` 8,747. |
+| multibyte U+00E9, 4,096 chars | 55,440 | 55,472 | 1.0006x | `nl_ec_insert` 13,554; `m5_fx_run_body` 8,747; `nl_gb_put` 5,436. |
+
+The before and after use the same saved dynamic executable/dump; 100 byte-compiled calls, 10 warmups, and empty-loop subtraction. No shape rises by 0.3%. This call already reaches the native `nl_ec_insert` / `nl_gb_put` path. A separate inherited-insert direct entry needs a property-free gate: only when input has no text properties, the buffer has no inheritable text-property intervals, and change hooks/undo publication remain handled by the public wrapper can it reuse `nl_gb_insert_run`. Marker, property-bearing, and error cases must decline to the current path. Expected target for 4,096-byte ASCII is about 50,000 instructions/op by removing most of the 13,079-instruction `nl_ec_insert` wrapper path while retaining byte copy work; this is a design only.

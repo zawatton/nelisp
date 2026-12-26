@@ -1,0 +1,7 @@
+short ascii (nil "axb" 3)
+long ascii (nil 4097 4098 120)
+multibyte (nil 4096 8192 233)
+multiple args (nil "Abcé" 5)
+property inheritance (#("ab" 0 2 (face bold)) bold)
+no args (nil "a")
+type error (ERR wrong-type-argument (char-or-string-p (1 2)))

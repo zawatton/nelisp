@@ -94,3 +94,10 @@
 - Same-binary before/after Callgrind: short 41,292 → 41,322 (+0.07%); long ASCII 591,497 → 83,297 (-85.92%); multibyte U+00E9 752,760 → 233,779 (-68.94%). Long before top work included `wf_concat_strings_w` 48,177 and `m5_fx_call_subr_resolved` 47,311; after the leaf is 12,112 instructions/op for ASCII and 161,059 for multibyte.
 - Adjacent rows `par-insert-speed2`, `par-insert-char-stickiness`, `par-pbuf-insert-errors`, `par-gap-newline-count`, and `par-line-motion` matched. `par-selfinsert-hooks` has 2/44 mismatches on both the saved base runtime and after runtime, so those are pre-existing and not a regression.
 - Correction to the preceding row totals: the earlier handoff counted re-runs as new rows. There were 24 committed rows/416 outputs before the two new rows; now there are 26 committed rows/431 outputs. Fixed operations: 4; remaining: make-overlay design/implementation, other slower operations, and final gates. Next: `insert-and-inherit`.
+
+## `insert-and-inherit` design gate
+
+- Added `par-insert-and-inherit-speed3`; GNU golden is 249 bytes and runtime matched 7/7 for short, long, multibyte, multiple args, inherited properties, no args, and exact type error.
+- Same-binary before/after profiles around the insert-char change: short 34,549 → 34,614 (+0.19%); long 63,977 → 63,926 (-0.08%); multibyte 55,440 → 55,472 (+0.06%). No shape crosses the 0.3% limit. Existing path already uses native `nl_ec_insert` and `nl_gb_put`.
+- Design needed for an additional win: add a public direct entry only for property-free strings and a buffer with no inheritable text-property intervals, preserving hook/undo wrapping and declining markers, properties, and errors to current code. Expected long ASCII target about 50,000 instructions/op by removing most of the 13,079-instruction `nl_ec_insert` path while retaining native byte copy. This is not a measured-input special case.
+- Corrected totals after `insert-char`: 26 committed rows / 431 outputs. Adding this row gives 27 / 438. Fixed operations remain 4; remaining includes this design, make-overlay design, other slower functions, and final gates. Next: `subst-char-in-region`.
