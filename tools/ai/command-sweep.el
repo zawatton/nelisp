@@ -82,18 +82,18 @@
     (when (string-prefix-p "ebnf-" name)
       (setq command-sweep-text
             (command-sweep--command-text name command-sweep-text))
-      (with-temp-file "/tmp/cxcmd-file"
+      (with-temp-file (format "/tmp/cxcmd-file-%s" name)
         (insert command-sweep-text))
       (cond
        ((member name '("ebnf-apply-style" "ebnf-delete-style" "ebnf-find-style"
                        "ebnf-push-style" "ebnf-reset-style"))
-        (setq command-sweep-input (append (string-to-list "default\n") nil)
+        (setq command-sweep-input nil
               command-sweep-minibuffer-answers '("default")))
        ((equal name "ebnf-insert-style")
-        (setq command-sweep-input (append (string-to-list "cx-style\ndefault\nnil\n") nil)
+        (setq command-sweep-input nil
               command-sweep-minibuffer-answers '("cx-style" "default" "nil")))
        ((equal name "ebnf-merge-style")
-        (setq command-sweep-input (append (string-to-list "default\nnil\n") nil)
+        (setq command-sweep-input nil
               command-sweep-minibuffer-answers '("default" "nil")))))
     (with-current-buffer target (erase-buffer))
     (command-sweep--prepare-scratch)
@@ -136,11 +136,14 @@
                          (lambda (&rest args)
                            (command-sweep--prompt-answer args 1)))
                         ((symbol-function 'read-from-minibuffer)
-                         (lambda (&rest args)
-                           (command-sweep--prompt-answer args "a")))
+                         (if (fboundp 'nelisp-ec-buffer-p)
+                             (lambda (&rest args)
+                               (command-sweep--prompt-answer args "a"))
+                           (symbol-function 'read-from-minibuffer)))
                         ((symbol-function 'read-file-name)
                          (lambda (&rest args)
-                           (command-sweep--prompt-answer args "/tmp/cxcmd-file")))
+                           (command-sweep--prompt-answer
+                            args (format "/tmp/cxcmd-file-%s" name))))
                         ((symbol-function 'read-directory-name)
                          (lambda (&rest args)
                            (command-sweep--prompt-answer args "/tmp/")))
