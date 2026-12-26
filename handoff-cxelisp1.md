@@ -7,7 +7,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
-| All repository plus new `par-*.el` row files | 778 row files | 695 row files matched | 2 | 68 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
+| All repository plus new `par-*.el` row files | 780 row files | 697 row files matched | 2 | 68 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
@@ -16,6 +16,8 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Direct XML/DOM probes | 20 forms | 20 | 0 | No differences in the selected parse and traversal cases. |
 | Direct base64 probes | 10 forms | 10 | 0 | No differences in encoding, decoding, unibyte, or invalid-input cases. |
 | Direct let-alist probes | 5 forms | 5 | 0 | No differences in the selected nested and nil cases. |
+| Button API comparison | 9 outputs | 9 | 0 | Overlay creation, label, get/put, type, at-position lookup, and bounds matched. |
+| Finalizer visibility probe | 1 output | 1 | 0 | `fboundp` for `make-finalizer` is true after requiring `generator` in GNU and runtime. |
 | Direct generator lifecycle probes | 10 forms | 7 | 1 | `iter-do` was fixed; 3 cleanup probes still fail through `make-finalizer`. |\n| Focused nested generator delegation | 1 row | 0 | 0 | GNU yields `(yield-from (7))`; runtime fails with `void-variable cps-lexical-error-…`, both with and without loading `emacs-cc-alloc-1.el`. |
 | Direct map probes | 17 core forms plus dotted-map variants | 14 core forms | 0 | Three quoted dotted alist cases report GNU `invalid-function (a . 1)`, runtime `void-function a`. Requiring both `gv` and `map` makes valid macroexpansion comparisons equal. |
 | Direct cl-generic probes | 10 forms | 10 | 0 | No differences in dispatch, methods, defaults, or setf probes. |
