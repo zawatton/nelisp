@@ -17,8 +17,12 @@ Updated: 2026-01-12
 - Minimal row: `test/par-cxcmd2-interactive-spec.el` / `.gnu`; rowdiff and ERT pass. GNU baseline reproduced byte-identically from `/tmp`.
 - Landed and pushed interactive-spec fix as `5c078efc6`.
 - Process-region fix: add a directory separator to the runtime input temp path. GNU `sort.el` uses `call-process-region`; its runtime path previously became `/tmpemacs-process-region-*`. Minimal row `test/par-cxcmd2-process-region-temp.el` and ERT pass; `sort-columns` now matches too. Landed as `905c7b810`.
-- Harness determinism: override `random` with a fixed local sequence; the 5x5 and bubbles GNU rows now match in separate processes. ERT and both rows pass; harness commit pending.
+- Harness determinism: override `random` with a fixed local sequence; `5x5-crack` and `bubbles` rows now match in separate processes. ERT and both rows pass; landed as `d9b4f0f68`.
 
 ## Next step
 
-- Next: take the 10 `apropos*` differences as the largest in-scope family, separate search-universe/setup variance from runtime behavior, and fix any shared cause. Then investigate the mode/help rows and the 8 timeouts/errors. User-visible design decision: none identified.
+- Next: take the `apropos*` family as the largest in-scope group, separate search-universe/setup variance from runtime behavior, and fix any shared cause. The repeated timeout/error cases are recorded below. User-visible design decision: none identified.
+
+## Repeated timeout/error cases
+
+After 5-second and 30-second limits, minimal invocation `(cxcmd2-run "NAME")` still times out on these sides: GNU `calc-dispatch`, `Helper-describe-bindings`, `Helper-help`, `apropos-value`; GNU and runtime `5x5-crack-mutating-best`, `5x5-crack-mutating-current`, `5x5-crack-randomly`, `5x5-crack-xor-mutate`. Runtime completes `calc-dispatch`, both Helper commands; GNU completes `apropos-value`. These need command-specific prompts/fixtures before further parity conclusions.
