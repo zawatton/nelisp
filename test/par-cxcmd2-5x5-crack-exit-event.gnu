@@ -1,72 +1,10 @@
-(:command "5x5-crack-mutating-best" :text "+--------------------------+ 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... #### #### #### .... | 
-| .... #### #### #### .... | 
-| .... #### #### #### .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-+--------------------------+ 
-On: 5  Moves: 0" :point 223 :mark nil :kill nil :messages nil :match-data nil :mode 5x5-mode :mode-vars (t 8 70 t nil) :error nil)
-(:command "5x5-crack-mutating-current" :text "+--------------------------+ 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... #### #### #### .... | 
-| .... #### #### #### .... | 
-| .... #### #### #### .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-+--------------------------+ 
-On: 5  Moves: 0" :point 223 :mark nil :kill nil :messages nil :match-data nil :mode fundamental-mode :mode-vars (t 8 70 t nil) :error "Buffer is read-only: #<buffer *5x5*>")
-(:command "5x5-crack-randomly" :text "+--------------------------+ 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... #### #### #### .... | 
-| .... #### #### #### .... | 
-| .... #### #### #### .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-+--------------------------+ 
-On: 5  Moves: 0" :point 223 :mark nil :kill nil :messages nil :match-data nil :mode fundamental-mode :mode-vars (t 8 70 t nil) :error "Buffer is read-only: #<buffer *5x5*>")
-(:command "5x5-crack-xor-mutate" :text "+--------------------------+ 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... #### #### #### .... | 
-| .... #### #### #### .... | 
-| .... #### #### #### .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... #### .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-| .... .... .... .... .... | 
-+--------------------------+ 
-On: 5  Moves: 0" :point 223 :mark nil :kill nil :messages nil :match-data nil :mode fundamental-mode :mode-vars (t 8 70 t nil) :error "Buffer is read-only: #<buffer *5x5*>")
+
+Error: void-function (cxcmd2-run)
+  (cxcmd2-run command)
+  (let ((command (car tail))) (cxcmd2-run command) (setq tail (cdr tail)))
+  (while tail (let ((command (car tail))) (cxcmd2-run command) (setq tail (cdr tail))))
+  (let ((tail '("5x5-crack-mutating-best" "5x5-crack-mutating-current" "5x5-crack-randomly" "5x5-crack-xor-mutate"))) (while tail (let ((command (car tail))) (cxcmd2-run command) (setq tail (cdr tail)))))
+  load-with-code-conversion("/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-5x5-crack-exit-event.el" "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-5x5-crack-exit-event.el" nil t)
+  command-line-1(("-l" "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-5x5-crack-exit-event.el"))
+  command-line()
+  normal-top-level()
