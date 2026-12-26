@@ -35524,6 +35524,9 @@ frames that were unwound since are put back; their handle is nil."
     xw-color-defined-p xw-color-values xw-display-color-p yes-or-no-p zlib-available-p
     zlib-decompress-region))
     (let ((nelisp--fn (and (fboundp nelisp--name) (symbol-function nelisp--name))))
+      ;; A primitive aliased to a Lisp function is a primitive too.
+      (when (and nelisp--fn (symbolp nelisp--fn))
+        (setq nelisp--fn (indirect-function nelisp--fn)))
       (when (and nelisp--fn
                  (or (nelisp--closure-p nelisp--fn)
                      (and (fboundp 'byte-code-function-p)
