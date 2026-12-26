@@ -1,7 +1,7 @@
 #!/bin/bash
-# codex-start.sh: first command of a Codex cloud task (in the clone).  Installs below $HOME/.nelisp-cloud: GNU Emacs 31.1 on
-# PATH, anvil's tools, a prebuilt runtime of the base, GNU's sources.  Afterwards every shell runs: . ~/.nelisp-cloud/env
-set -uo pipefail; W=$HOME/.nelisp-cloud; R=https://github.com/zawatton/nelisp/releases/download/cloud-pack-r187; mkdir -p $W/bin $W/dl
+# codex-start.sh: first command of a Codex cloud task (in the clone).  Installs below /tmp/nelisp-cloud: GNU Emacs 31.1 on
+# PATH, anvil's tools, a prebuilt runtime of the base, GNU's sources.  Afterwards every shell runs: . /tmp/nelisp-cloud/env
+set -uo pipefail; W=/tmp/nelisp-cloud; R=https://github.com/zawatton/nelisp/releases/download/cloud-pack-r187; mkdir -p $W/bin $W/dl
 get(){ [ -s $W/dl/$1 ] || curl -fsSL --retry 3 $R/$1 -o $W/dl/$1; echo "$2  $W/dl/$1" | sha256sum -c --quiet || { rm -f $W/dl/$1; echo "codex-start: bad download $1"; exit 1; }; }
 e=${CODEX_EMACS:-$(command -v emacs-31.1 || find / -xdev -type f -name 'emacs-31.1' -perm -u+x -not -path '/proc/*' 2>/dev/null | head -1)}
 [ -n "$e" ] || e=$(find / -xdev -type f -name emacs -path '*31.1*' -perm -u+x 2>/dev/null | head -1)
@@ -16,4 +16,4 @@ b=$(cat $W/pack/COMMIT); git cat-file -e $b^{commit} 2>/dev/null || git fetch -q
 [ "$(git rev-parse --is-shallow-repository)" = false ] || timeout 200 git fetch -q --unshallow origin 2>/dev/null
 [ -d $W/emacs-src/src ] || timeout 280 git clone -q --depth 1 --branch emacs-31.1 https://github.com/emacs-mirror/emacs $W/emacs-src 2>$W/dl/src.log || echo "codex-start: no GNU sources ($(tail -1 $W/dl/src.log | cut -c1-120))"
 emacs -Q --batch --eval '(princ (format "GNU Emacs %s\n" emacs-version))'; echo "anvil tools: $(anvil-call --list | wc -l)"; ls -d $W/emacs-src/{src,lisp,test,doc/lispref} 2>/dev/null | tr '\n' ' '; echo; cloud-start
-echo "Every new shell: . ~/.nelisp-cloud/env"
+echo "Every new shell: . /tmp/nelisp-cloud/env"
