@@ -11976,15 +11976,21 @@ the flag as t or nil."
 (unless (fboundp 'set-buffer-multibyte)
   (defun set-buffer-multibyte (flag)
   "Set the current buffer's multibyte flag and return FLAG."
-  (let ((old (nelisp--buffer-multibyte-p (current-buffer))))
+  (let ((old (nelisp--buffer-multibyte-p (current-buffer)))
+        (old-undo buffer-undo-list))
     (unless (eq old (and flag t))
       ;; GNU Fset_buffer_multibyte returns before touching buffer slots
       ;; when the flag is unchanged (buffer.c:2753).
+      ;; buffer.c does not record the conversion itself.
+      (set (make-local-variable 'buffer-undo-list) t)
       (puthash (current-buffer) (and flag t) nelisp--buffer-multibyte-table)
       (when (nelisp-buffer-p (current-buffer))
         (nelisp-buffer--convert-multibyte (current-buffer) flag))
       (nelisp--bset-enable-multibyte-characters flag)
-      (set (make-local-variable 'buffer-undo-list) nil)))
+      (setq buffer-undo-list
+            (if (eq old-undo t) t
+              (cons (list 'apply 'set-buffer-multibyte (if flag nil t))
+                    old-undo)))))
   flag))
 ;; Doc 200 string representation primitives are native standalone builtins.
 ;; Do not install Elisp fallbacks for them here: a fallback binding shadows
