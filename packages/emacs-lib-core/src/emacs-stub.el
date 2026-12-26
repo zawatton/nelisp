@@ -2324,12 +2324,21 @@ which covers ASCII plus any cased letter in the runtime case table."
                   b))
               bindings))))
 
-(unless (fboundp 'ignore-error)
-  (defmacro ignore-error (condition &rest body)
+(defmacro ignore-error (condition &rest body)
     "Execute BODY; if the error CONDITION occurs, return nil.
 CONDITION is a (list of) error symbol(s) and is not evaluated."
     (declare (debug t) (indent 1))
-    `(condition-case nil (progn ,@body) (,condition nil))))
+    (when body
+      (let ((conditions (if (symbolp condition) (list condition) condition)))
+	(unless (and (consp conditions)
+                     (listp conditions)
+                     (let ((valid t))
+                       (while (and conditions valid)
+			 (setq valid (symbolp (car conditions))
+                               conditions (cdr conditions)))
+                       valid))
+          (error "Invalid condition handler: %S" (list condition nil)))))
+    `(condition-case nil (progn ,@body) (,condition nil)))
 
 (unless (fboundp 'while-let)
   (defmacro while-let (spec &rest body)
