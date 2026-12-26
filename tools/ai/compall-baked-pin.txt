@@ -880,3 +880,10 @@ emacs-command-loop--auto-save-delay
 emacs-command-loop--maybe-auto-save
 files--modified-answer
 files--note-saved-size
+emacs-cc-buffer-1--put-text
+emacs-cc-buffer-1--take-text
+emacs-cc-census-process-w301--number
+emacs-cc-census-process-w301--ttyname
+emacs-command-loop--input-decode
+emacs-process--connection-pty
+files--file-name-handler
