@@ -319,8 +319,9 @@ Use the GUI row matrix when available, and skip hidden runs when requested."
       (setq moved (emacs-cc-indent-1--gui-vertical-motion lines window)
             display-motion-p t
             start (point)))
+     ;; GNU's vmotion counts screen lines in batch too.
      ((and noninteractive (emacs-window-p window)
-           (emacs-window--margins window))
+           (not (and (boundp 'selective-display) (integerp selective-display))))
       (let ((motion (emacs-window-builtins--batch-motion-scan
                      (point) n (emacs-window-builtins--batch-scroll-width window))))
         (setq start (car motion) moved (cdr motion))))
