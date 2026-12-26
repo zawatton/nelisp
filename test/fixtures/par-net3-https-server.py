@@ -10,7 +10,9 @@ are served under /elpa/.  Ends after 200 seconds, or when DIRECTORY/stop
 exists.  DIRECTORY/requests has one line for each request: the number of the
 connection, the method, the path.
 """
+import base64
 import gzip
+import hashlib
 import http.server
 import json
 import os
@@ -104,6 +106,55 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not count:
                 return b"".join(parts)
 
+    def frame(self, opcode, payload, fin=True):
+        head = bytes([(0x80 if fin else 0) | opcode])
+        if len(payload) < 126:
+            head += bytes([len(payload)])
+        elif len(payload) < 65536:
+            head += bytes([126]) + len(payload).to_bytes(2, "big")
+        else:
+            head += bytes([127]) + len(payload).to_bytes(8, "big")
+        self.wfile.write(head + payload)
+        self.wfile.flush()
+
+    def websocket(self):
+        """RFC 6455: echo, ping, a fragmented reply and the closing handshake."""
+        key = self.headers.get("Sec-WebSocket-Key", "")
+        digest = hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+                              .encode()).digest()
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept",
+                         base64.b64encode(digest).decode())
+        self.end_headers()
+        self.wfile.flush()
+        self.close_connection = True
+        while True:
+            head = self.rfile.read(2)
+            if len(head) < 2:
+                return
+            opcode, length = head[0] & 15, head[1] & 127
+            if length == 126:
+                length = int.from_bytes(self.rfile.read(2), "big")
+            elif length == 127:
+                length = int.from_bytes(self.rfile.read(8), "big")
+            mask = self.rfile.read(4) if head[1] & 128 else bytes(4)
+            data = bytes(b ^ mask[i % 4]
+                         for i, b in enumerate(self.rfile.read(length)))
+            if opcode == 8:
+                self.frame(8, data)
+                return
+            if opcode == 9:
+                self.frame(10, data)
+            elif data == b"fragments":
+                self.frame(1, b"one ", fin=False)
+                self.frame(9, b"in between")
+                self.frame(0, b"two ", fin=False)
+                self.frame(0, b"three")
+            elif opcode in (1, 2):
+                self.frame(opcode, data)
+
     def serve(self):
         data = self.body()
         parts = urllib.parse.urlsplit(self.path)
@@ -111,7 +162,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         size = int(query.get("n", ["0"])[0])
         with lock, open(work / "requests", "a", encoding="utf-8") as log:
             log.write(f"{self.number} {self.command} {self.path}\n")
-        if path == "/hello":
+        if path == "/ws":
+            self.websocket()
+        elif path == "/hello":
             self.reply(b"hello\n")
         elif path == "/utf8":
             self.reply("h\u00e9 \u65e5\u672c\n".encode(),
