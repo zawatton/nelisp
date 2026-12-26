@@ -2037,12 +2037,13 @@ global map) sets this: `completing-read' then calls
 RET and `minibuffer-complete-and-exit' behave as in GNU Emacs.")
 
 (defun emacs-minibuffer--gnu-completion-p ()
-  "Return non-nil when GNU's completion layer should handle the read."
-  (and emacs-minibuffer-use-gnu-completion
-       (boundp 'completing-read-function)
+  "Return non-nil when GNU completion or an explicit override handles reads."
+  (and (boundp 'completing-read-function)
        (functionp completing-read-function)
        (not (eq completing-read-function #'emacs-minibuffer-completing-read))
-       (not (eq completing-read-function #'completing-read))))
+       (not (eq completing-read-function #'completing-read))
+       (or (bound-and-true-p emacs-minibuffer-use-gnu-completion)
+           (not (eq completing-read-function #'completing-read-default)))))
 
 (defun emacs-minibuffer-completing-read
     (prompt collection &optional predicate require-match initial-input
