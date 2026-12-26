@@ -80,18 +80,19 @@ A definition found there goes to `nelisp--fl-state' first."
       (let* ((private (intern (concat "nelisp--fl-" (symbol-name name))))
              (entry (symbol-function private))
              (old (symbol-function name))
-             (spec (interactive-form name))
              (provider (assq name nelisp--bytecode-lisp-providers)))
-        (unless (eq old entry)
-          (aset state slot old)
-          (when spec
-            (puthash entry (vector (list (cons name spec)) (list private))
-                     nelisp--command-implementation-specs))
-          (fset name entry)
-          ;; The buffer operations of GNU byte code call their own copy.
-          (when provider
-            (setcdr provider entry)
-            (fset (intern (concat "nelisp--bytecode-" (symbol-name name))) entry))))
+        ;; Loaded again, the entry may already be there under advice.
+        (unless (eq (if (fboundp 'advice--cd*r) (advice--cd*r old) old) entry)
+          (let ((spec (interactive-form name)))
+            (aset state slot old)
+            (when spec
+              (puthash entry (vector (list (cons name spec)) (list private))
+                       nelisp--command-implementation-specs))
+            (fset name entry)
+            ;; The buffer operations of GNU byte code call their own copy.
+            (when provider
+              (setcdr provider entry)
+              (fset (intern (concat "nelisp--bytecode-" (symbol-name name))) entry)))))
       (setq slot (1+ slot)))
     (setq nelisp--fl-state state)))
 
