@@ -3053,38 +3053,27 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
     (signal 'wrong-number-of-arguments
             (list 'file-directory-p (length arguments))))
   (let ((filename (car arguments)))
-    (let ((local (if (and (eq system-type 'gnu/linux)
-                         (fboundp 'nelisp--local-file-test)
-                         (or (null file-name-handler-alist)
-                             (and (fboundp 'nelisp--local-file-name-operation-p)
-                                  (nelisp--local-file-name-operation-p
-                                   filename default-directory 'file-directory-p
-                                   'directory-file-name))))
-                    (nelisp--local-file-test filename default-directory t)
-                  1)))
-      (and
-       (if (eq local 1)
-           (let* ((stat-field (and (eq system-type 'gnu/linux)
-                                   (fboundp 'nelisp--syscall-stat-field)))
-                  (path (if (and stat-field (null file-name-handler-alist))
-                            (files--expand-file-name filename)
-                          (files--expanded-directory-file-name filename)))
-                  (handler (and file-name-handler-alist
-                                (find-file-name-handler path 'file-directory-p))))
-             (cond
-              (handler (funcall handler 'file-directory-p path))
-              (stat-field
-               (= (logand (nelisp--syscall-stat-field path 24) #o170000) #o040000))
-              (files--native-file-directory-p
-               (funcall files--native-file-directory-p path))
-              ((fboundp 'nelisp--syscall-path-int)
-               (= 0 (nelisp--syscall-path-int files--syscall-access
-                                              (concat path "/.") files--ok-exist)))
-              (t (let ((length (length filename)))
-                   (and (> length 0) (eq (aref filename (1- length)) ?/)))))
-         local)
-       t))))
-))
+    (unless (stringp filename)
+      (signal 'wrong-type-argument (list 'stringp filename)))
+    (if (equal filename "")
+        t
+      (let* ((path (files--expanded-directory-file-name filename))
+             (handler (and file-name-handler-alist
+                           (find-file-name-handler path 'file-directory-p))))
+        (cond
+         (handler (funcall handler 'file-directory-p path))
+         ((and (eq system-type 'gnu/linux)
+               (fboundp 'nelisp--syscall-stat-field))
+          (let ((mode (nelisp--syscall-stat-field path 24)))
+            (and mode
+                 (= (logand mode #o170000) #o040000))))
+         (files--native-file-directory-p
+          (funcall files--native-file-directory-p path))
+         ((fboundp 'nelisp--syscall-path-int)
+          (= 0 (nelisp--syscall-path-int files--syscall-access
+                                         (concat path "/.") files--ok-exist)))
+         (t (let ((length (length filename)))
+              (and (> length 0) (eq (aref filename (1- length)) ?/))))))))))
 ;; Only fill when the runtime has no `make-directory': current NeLisp ships a
 ;; real one, and the old no-op broke `make-directory' with PARENTS and
 ;; `make-temp-file' DIR-FLAG (audit 2026-09-29).
