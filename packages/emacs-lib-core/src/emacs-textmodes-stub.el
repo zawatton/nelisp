@@ -497,6 +497,24 @@ which is the implementation aliased by `count-matches'."
 (unless (fboundp 'count-matches)
   (defalias 'count-matches #'emacs-textmodes-count-matches))
 
+(defun unfill-paragraph (arg &optional beg end)
+  "Join lines of this paragraph and fix up whitespace at joins.
+Interactively, if the region is active, join lines of each paragraph in
+it.  A numeric prefix argument means join the following ARG paragraphs."
+  (interactive "P\nR")
+  (when (or arg (not beg))
+    (let ((arg (prefix-numeric-value arg)))
+      (when (zerop arg)
+        (user-error "Invalid numeric argument to `unfill-paragraph'"))
+      (save-excursion
+        (fill-forward-paragraph 1)
+        (fill-forward-paragraph -1)
+        (setq beg (point))
+        (fill-forward-paragraph arg)
+        (setq end (point)))))
+  (let ((fill-column most-positive-fixnum))
+    (fill-region beg end)))
+
 (provide 'emacs-textmodes-stub)
 
 ;;; emacs-textmodes-stub.el ends here

@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,378 compared, 1,744 equal, 397 fixed, 634 left (507 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,379 compared, 1,745 equal, 398 fixed, 634 left (507 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -467,3 +467,10 @@ gamma delta
 - The `interactive` mode arguments are command-completion metadata, not a buffer mode switch; explicit fixture selection is needed for this row. Next: trace the runtime checkdoc loop or take another source-backed group.
 - Counts: 2,378 compared, 1,744 equal, 397 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
 - anvil: `nested-defun-read`, `nested-defun-list`, `defs-search`, `file-create`, `file-replace-string`, and `file-read` helped. The command-mode metadata probe via `interactive-form` omitted the mode list; GNU stores the old autoload mode list in `function-history`. No anvil patches.
+
+## Unfill paragraph owner refresh (2026-12-26)
+
+- GNU 31.1 `lisp/textmodes/fill.el` defines `unfill-paragraph` using `fill-forward-paragraph` and `fill-region`. The old prebuilt runtime's implementation left the default `alpha beta\ngamma delta` fixture wrapped. Added the current command behavior to `emacs-textmodes-stub.el`, where the runtime's text-mode fill support lives.
+- Added `par-cxcmd1-unfill-paragraph`, which loads the updated owner into the prebuilt runtime. GNU and runtime match (11/11 output lines). Counts: 2,379 compared, 1,745 equal, 398 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
+- Next: take another repeatable text-mode difference. `checkdoc-message-interactive` remains the minimal unresolved buffer-clear/mode mismatch documented above.
+- anvil: `nested-defun-read`, `defs-search`, `file-replace-string`, `file-create`, `nested-parens-check`, and `anvil-golden` helped. No patches.
