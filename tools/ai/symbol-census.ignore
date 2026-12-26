@@ -35,3 +35,5 @@ default-value	^abbreviated-home-dir$	abbreviated home directory is derived from 
 default-value	^emacs-lisp-mode-syntax-table$	GNU and runtime syntax table char classifications match across the ASCII set; their internal char table representations print differently
 default-value	^(mode-line-major-mode-keymap|mode-line-mode-menu)$	mode-line binding output matches after normalizing GNU byte-code and runtime interpreted menu filters
 default-value	^local-abbrev-table$	GNU and runtime default tables are empty abbrev obarrays with the same symbol set but different obarray print representations
+default-value	^ignored-local-variables$	the runtime keeps connection-local-variable bookkeeping ignored; GNU -Q does not load that optional connection-local feature
+default-value	^interpreter-mode-alist$	the runtime adds php-ts-mode-maybe while GNU -Q does not enable that optional tree-sitter mode
