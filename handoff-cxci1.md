@@ -2,8 +2,8 @@
 
 ## Current counts
 
-- Previous full census: 765 rows, 763 matched; two files had 5 differing rows. Latest focused run: 55 rows checked, 52 matched, 3 remain. The two `par-startup` rows now match (26/26); `par-nested-env2` is 9/12; `par-nested-env` is 17/17 and `par-r5-identity` is 4/4.
-- Remaining closure differences: `par-nested-env2` B1/B3/B4 still retain unused names; 3 differing rows remain in that file. The two `par-startup` empty-filter rows were fixed.
+- Full sweep after the fix: 765 par files compared, 764 equal, 1 differs (`par-nested-env2`) with 3 printed rows still off (B1/B3/B4). The previous sweep had 763 equal files and 2 differing files (`par-nested-env2`, `par-startup`); the `par-startup` file now matches. Focused checks covered 55 printed rows, 52 matching and 3 remaining.
+- Remaining closure differences: `par-nested-env2` B1/B3/B4 retain `nv-s1`/`nv-ns1` (and `nv-s2` in B4) where GNU keeps only used bindings. `par-startup` now matches 26/26; `par-nested-env` 17/17; `par-r5-identity` 4/4.
 - Runtime changes in `emacs-process--call-process-command`: child commands now receive dynamically bound `process-environment`, and child `PWD` is corrected for changed cwd. Focused rows pass: dynamic env 1/1, PWD 1/1, process environment 11/11, process spawn 22/22, subprocess 117/117.
 - Native feature comparisons pass 42/42 invocations using `target/nelisp-dynamic` with its matching `build/nemacs-runtime-dynamic.dump`. `par-r5-identity` passes 4/4 when its child runtime uses that matching dump.
 - Minimal closure example: `(progn (defvar nv-s1 1) (let ((o (eval '(lambda () (lambda () 1)) '(nv-s1 nv-ns1 t)))) (funcall o) (funcall o) (prin1 (aref o 2))))`. GNU and NeLisp now both print `(nv-s1 nv-ns1 t)`. GNU `src/eval.c` `Feval` binds the explicit lexical alist; NeLisp closure storage reverses its internal environment list, so placing the marker at the internal head preserves GNU's visible tail order.
@@ -19,7 +19,7 @@
 ## Next work
 
 1. Trace the `par-nested-env2` B1/B3/B4 filter and each local-name source. GNU `cconv-make-interpreted-closure` trims ENV only when `lexvars` is non-empty; symbol-only ENV is preserved, while lexical-pair ENV uses `cconv-fv` and retains used lexical and dynamic vars.
-2. Filter unused local declarations only for frames whose lexical pair bindings put GNU on the trimming path; preserve all symbol-only declarations. Recheck the existing 55 focused rows, then rerun the full 765-row sweep.
+2. Trace the B1 capture filter and its source frame/slot, make a filter change at that owning path, then rerun the 55 focused printed rows and 765-file sweep.
 
 ## anvil
 
