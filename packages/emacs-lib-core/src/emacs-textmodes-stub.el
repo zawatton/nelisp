@@ -136,25 +136,13 @@ nil means infer each paragraph's direction from its own content."))
   (defvar buffer-face-mode-face nil
     "Face used by `buffer-face-mode'."))
 
-(unless (boundp 'pcomplete-command-completion-function)
-  (defvar pcomplete-command-completion-function nil
-    "Function used by pcomplete to complete command names."))
-
-(unless (boundp 'pcomplete-command-name-function)
-  (defvar pcomplete-command-name-function nil
-    "Function used by pcomplete to find the command name at point."))
-
-(unless (boundp 'pcomplete-default-completion-function)
-  (defvar pcomplete-default-completion-function nil
-    "Default pcomplete completion function."))
-
-(unless (boundp 'pcomplete-parse-arguments-function)
-  (defvar pcomplete-parse-arguments-function nil
-    "Function used by pcomplete to parse arguments."))
-
-(unless (boundp 'pcomplete-termination-string)
-  (defvar pcomplete-termination-string nil
-    "String inserted by pcomplete after a completion."))
+;; pcomplete.el's own `defcustom's give these their values when it loads;
+;; binding them to nil here would leave shell completion calling nil.
+(defvar pcomplete-command-completion-function)
+(defvar pcomplete-command-name-function)
+(defvar pcomplete-default-completion-function)
+(defvar pcomplete-parse-arguments-function)
+(defvar pcomplete-termination-string)
 
 (unless (boundp 'minor-mode-overriding-map-alist)
   (defvar minor-mode-overriding-map-alist nil
