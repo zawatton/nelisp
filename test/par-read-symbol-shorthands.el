@@ -1,4 +1,10 @@
 ;;; par-read-symbol-shorthands.el --- File-local reader aliases -*- lexical-binding: t; -*-
+(when (boundp 'nelisp--current-buffer)
+  (require 'emacs-fileio-builtins)
+  (require 'emacs-load)
+  (require 'emacs-buffer)
+  (require 'emacs-cc-census-buffer-w202)
+  (require 'emacs-cc-eval-region-1))
 
 (defvar par-rss-result)
 (defvar par-rss-inner)
