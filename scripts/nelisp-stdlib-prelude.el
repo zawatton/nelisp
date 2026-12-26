@@ -34280,6 +34280,9 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
 ;; here because the prelude cannot read a data file while the image is built.
 (defun nelisp--mark-lisp-primitives ()
   "Mark every plain closure bound to a GNU primitive name as a Lisp primitive."
+  (when (and (fboundp 'identity)
+             (not (subrp (symbol-function 'identity))))
+    (fset 'identity (eval '(lambda (object) object) t)))
   (dolist (nelisp--name
            '(
     % * + - / /= 1+ 1- < <= = > >= Snarf-documentation abort-minibuffers abort-recursive-edit abs

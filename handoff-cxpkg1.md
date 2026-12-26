@@ -2,10 +2,10 @@
 
 ## Progress
 
-- Package census: 10 pinned packages, 1,349 upstream tests passed by GNU, 608 passed by the last full prebuilt-runtime run; 741 GNU-passing tests still differed there. The fresh build contains the byte8 string-search fix, but a fresh full census has not completed.
-- Comparison rows: 5 run, 5 equal. Runtime causes fixed with rows: 5 (`hash-table-contains-p`, `loop` alias, bootstrap `fill-region`, regexp `$` context, byte8 `string-search`). The rebuilt runtime directly returns `(1 1 1)` for the new mixed-byte row.
-- The targeted compat package suite could not complete on the rebuilt dynamic runtime in two launch configurations: without GNU `lisp/net`, it stops at missing `tramp`; with that path and `emacs-version` initialized, it stops during load with `(stringp nil)`. This remains an environment/runtime-load-path blocker, so string-search and string-replace package-suite deltas are not counted yet.
-- Next difference group: inspect `compat-closurep` and `compat-primitive-function-p`, where GNU treats `identity` as a primitive and the runtime exposes a byte-code function; then resume the compat failures and other packages.
+- Package census: 10 pinned packages, 1,349 upstream tests passed by GNU, 611 passed by the latest prebuilt-runtime compat run plus unchanged results for the other nine packages; 738 GNU-passing tests still differ. The fresh runtime has the byte8 string-search fix; the new identity primitive fix is in source but not yet in a rebuilt image.
+- Comparison rows: 6 run, 6 equal. Runtime causes fixed with rows: 6 (`hash-table-contains-p`, `loop` alias, bootstrap `fill-region`, regexp `$` context, byte8 `string-search`, primitive tagging for `identity`). The primitive row directly returns GNU's `(nil t t)` after loading the updated marker.
+- Dynamic compat suite still stops while loading GNU's `tramp` dependency from vendored `xdg.el` with `(stringp nil)`; no package-suite delta is counted for the new string-search or identity fixes yet. The prebuilt compat run completes with 179 GNU-passing cases also passing in Nelisp.
+- Next difference: `compat-color-values-from-color-spec` rejects exponent-form `rgbi` components (`1e-3`, `1.0e-2`, `1e0`) because the runtime regexp only allows digits and dots. Read GNU `src/xfaces.c` and fix this runtime parser; then continue with color blending and other compat failures.
 
 ## Environment and tool notes
 
