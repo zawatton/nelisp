@@ -2,7 +2,7 @@
 
 ## Current counts
 
-- Latest full sweep with the special-aware filter: 765 par files compared; 764 pass and one file (`par-fxenv`) failed only its timing ratio row `P2 equal env ratio`. A focused rerun of `par-fxenv` passed 21/21. Focused closure checks in five files passed 80/80, including `par-nested-env2` 12/12 and startup 26/26.
+- Latest full sweep with the special-aware filter: 765/765 par files match GNU. The previous sweep had one `par-fxenv` timing-ratio failure (`P2 equal env ratio`); its focused rerun passed 21/21 and the next full sweep passed. Focused closure checks in five files passed 80/80, including `par-nested-env2` 12/12 and startup 26/26.
 - Remaining closure differences: `par-nested-env2` B1/B3/B4 retain `nv-s1`/`nv-ns1` (and `nv-s2` in B4) where GNU keeps only used bindings. `par-startup` now matches 26/26; `par-nested-env` 17/17; `par-r5-identity` 4/4.
 - Runtime changes in `emacs-process--call-process-command`: child commands now receive dynamically bound `process-environment`, and child `PWD` is corrected for changed cwd. Focused rows pass: dynamic env 1/1, PWD 1/1, process environment 11/11, process spawn 22/22, subprocess 117/117.
 - Native feature comparisons pass 42/42 invocations using `target/nelisp-dynamic` with its matching `build/nemacs-runtime-dynamic.dump`. `par-r5-identity` passes 4/4 when its child runtime uses that matching dump.
@@ -58,3 +58,9 @@
 ## Anvil update
 
 - This turn attempted `anvil-call nested-defun-read file=... name=...`; the server repeatedly returned `no answer from the server` (`/tmp/anvil-batch-stdio.err`). Used Anvil definitions/search in earlier work; changed this Lisp by small textual replacement only after the server failure and ran Emacs `check-parens`, pin regeneration, and the native comparison gates. No Anvil feature patch was added for a dead server process; existing `0001` and `0002` patches remain the code-level improvements with their ERT evidence recorded above.
+
+
+## Final comparison status for this pass
+
+- Re-ran the complete dynamic runtime comparison after the global-special filter fix: `ROWS=765 MATCH=765`. The transient `par-fxenv` P2 timing-ratio discrepancy did not recur. All previously identified closure rows now match GNU, including B4.
+- Remaining work for this pass is validation of native/Lisp inventory gates and tier-precheck, then record their results. No known behavioral difference remains in the 765-file comparison.
