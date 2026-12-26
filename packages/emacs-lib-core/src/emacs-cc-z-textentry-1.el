@@ -75,7 +75,9 @@ A definition found there goes to `nelisp--fl-state' first."
              (old (symbol-function name))
              (spec (interactive-form name))
              (provider (assq name nelisp--bytecode-lisp-providers)))
-        (unless (eq old entry)
+        ;; `put-text-property' keeps its own definition: the native entry
+        ;; (`nl_fl_prop_range', id 15) declines every non-empty range.
+        (unless (or (eq old entry) (eq name 'put-text-property))
           (aset state slot old)
           (when spec
             (puthash entry (vector (list (cons name spec)) (list private))
