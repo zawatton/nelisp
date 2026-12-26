@@ -134,9 +134,9 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 
 `(multibyte-string-p (with-temp-buffer (insert "a") (buffer-string)))` is t in GNU and nil here, as is `(multibyte-string-p (string-to-multibyte "a"))`: a string has no flag of its own. So `(concat (buffer-string) (unibyte-string 195))` gives the character 195 where GNU gives the raw byte 4194243.
 
-### iso-2022-missing
+### iso-2022-partial
 
-`(decode-coding-string "a" 'iso-2022-7bit)` signals `coding-system-error` here; ecomplete reads its database with that coding system.
+`(decode-coding-string "\e-Ai" 'iso-2022-7bit)` signals `coding-system-error` here: only the ASCII, JIS X 0201 Roman and JIS X 0208 designations are decoded, and only ASCII is encoded. The other ISO 2022 charsets and variants are not coded.
 
 ### invocation-name-not-emacs
 

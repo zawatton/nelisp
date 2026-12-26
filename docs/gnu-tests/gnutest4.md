@@ -13,7 +13,7 @@ The runtime side also gets GNU's `lisp/` directory at the end of
 `load-path`, since `vendor/emacs-lisp` holds only part of it; libraries the
 runtime ships are still found first.
 
-## The 32 that still fail
+## The 27 that still fail
 
 Each of them passes on GNU batch and not here.
 
@@ -28,10 +28,13 @@ Each of them passes on GNU batch and not here.
 | shr use-cookies | 1 | `public-suffix-list-missing` |
 | srecode-utest-project, -template-output | 2 | `vendor/emacs-etc` has no `srecode/` templates (`srecode-templates-missing`) |
 | erc essential-hook-ordering, find-mode, find-group/realistic, update-modules/realistic | 4 | they start `invocation-name` as a second Emacs; the bare binary takes no `-Q -batch -l` with the editor loaded (`invocation-name-not-emacs`) |
-| eudcb-ecomplete | 1 | no ISO-2022 coding systems (`iso-2022-missing`) |
 | gdb-mi-parse-value | 1 | an ASCII-only multibyte string cannot be told from a unibyte one (`ascii-strings-are-unibyte`) |
-| vc-test-git07, git08 | 2 | hang in `vc-dir-status-files` under `vc-delete-working-tree`: no process is running, the status callback never reported the end. Cause not found: a lost sentinel is the likely one, but no small reproduction |
-| vc-test-git09, git10 | 2 | skipped only because the file is restarted after that hang, so git01 has not run |
+
+Since that list: git07 and git08 hung because a synchronous child (`call-process` with a
+changed environment or an error file) left a process record that stayed a wait source for ever
+(`par-silent-child-wait`); git09 failed behind them because reselecting the selected window from
+another buffer moved point (`par-reselect-window-point`); ecomplete needed iso-2022-7bit, of which
+the ASCII and Japanese parts are now coded (`par-iso-2022-7bit`).
 
 ## Cost of eager expansion on source loads (not recovered)
 
@@ -247,3 +250,10 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1539.
 | lisp/vc/vc-tests/vc-test-misc | 15 | 15 | 0 | 0 | 0 |  | 15 | 15 | 0 | 0 | 0 |  | 15 |
 | lisp/vc/vc-tests/vc-tests | 11 | 11 | 0 | 0 | 0 |  | 11 | 7 | 0 | 2 | 0 | timeout | 7 |
 | total (199 files) | 1862 | 1571 | 31 | 232 | 27 |  | 1862 | 1539 | 46 | 248 | 27 |  | 1539 |
+
+Profile of the walk alone (`tools/ai/native-profile.py`, `macroexp--expand-all` over the 
+defuns of bytecomp.el, 141 M instructions a pass): the two byte-code engine loops are 60 M of
+it, dynamic binding 9 M, the leaf fast path 3 M.  The primitives it calls are already cheap
+(`macroexpand` of a plain call 900 instructions, `function-get` 1800).  What would help is a
+native tier for `macroexp--expand-all` itself; `tools/ai/compall-gen.el` skips it as
+`bytecode-no-source`, since its source is the vendored `macroexp.el`.  Not done.
