@@ -127,3 +127,62 @@ section wins.
 
 Still open: the callback reentrancy contract, the installed-size budget and
 the per-instance RSS budget.
+
+* Step a: libraries of native functions on Linux
+
+Step a delivers a library without a Lisp runtime: single native functions on
+integers, floats, pointers and bytes, compiled by the AOT compiler. It fixes
+the container formats, the C interface files and the command that the full
+library will use later. The target is x86-64 ELF.
+
+** What the tree wrote before
+
+| Writer | Output | State |
+|--------+--------+-------|
+| =nelisp-elf-write.el=, =:e-type rel= | ET_REL object: =.text .rodata .data .bss=, =.rela.text=, =.rela.data=, =.symtab= | Written in Lisp. No =.note.GNU-stack=, so GNU ld assumed an executable stack; =objcopy= added the section. |
+| =nelisp-static-linker.el= | static ET_EXEC, PE EXE and DLL, Mach-O executable | Written in Lisp. No ET_DYN library. |
+| =nelisp-elf-build-dynamic-binary= | dynamic ET_EXEC with imports, SysV hash, PLT and GOT | Written in Lisp. Fixed address, no exports, no SONAME, no RELRO. |
+| =nelisp-library.el= | =.o=, =.a=, =.so=, =.h=, =.pc= from a build specification | Object from the writer above. The archive came from =ar=, the shared library from =ld= with a version script. Only the Emacs Lisp API, no command. |
+| =nelisp-library-windows.el= | =.obj=, =.lib=, =.dll= and import library | COFF and DLL in Lisp; archives from =ar= and =dlltool=. |
+| =nelisp-artifact.el=, =nelisp-native-load.el= | =.neln=: machine code and relocations as Lisp data | Not an object format. The loader maps it itself, so it is of no use to a C linker. |
+| =nl-ffi-loader.el=, =nelisp-eln-system-loader.el= | nothing | They read and load shared libraries. |
+
+So the compiler, the object writer and the interface generator existed. An
+archive writer, a shared library writer and a command that runs without GNU
+Emacs and binutils were missing. The AOT compiler already runs on
+=target/nelisp= and gives the same link unit as on GNU Emacs.
+
+** Formats
+
+- Object: all internal functions and data are local symbols, only exports are
+  global. =.note.GNU-stack= asks for a non-executable stack.
+- Archive: GNU format with the =/= symbol index, and dates, owners and modes
+  fixed. For equal members the file equals the output of =ar rcsD=.
+- Shared library: SONAME, =.gnu.hash= only, imports and exports only in
+  =.dynsym=. There is no =.symtab=. Segments are R, RX, R and RW. The
+  library asks for immediate binding, so =.dynamic= and =.got= are read-only
+  after relocation (full RELRO). =PT_GNU_STACK= is not executable, and
+  text relocations are impossible: the writer rejects them.
+- Symbol versions: exports carry one version, =NAME_MAJOR= in upper case. Two
+  products that export the same C name can then be linked into one program
+  and each caller reaches the library it was linked with. An import may be
+  written =symbol@VERSION=; without it the loader uses the library's base
+  version of that symbol, else its default one.
+- Imports are functions. A data import would need a GOT load from the
+  compiler and is rejected.
+
+** Decision: no =.eh_frame= yet
+
+The library has no unwind tables. The compiler emits several frame shapes
+(frame pointer, frameless leaf with pushed registers, late frame setup, code
+moved behind the return), and only the emitter knows at which instruction the
+frame changes. The Win64 path avoids this by turning those shapes off. A wrong
+table is worse than none, since an unwinder then restores wrong registers.
+The compiled functions raise no exceptions themselves.
+
+Consequences: a C++ exception thrown by an imported function cannot pass
+through the library, and the process ends in =std::terminate=. Debuggers and
+profilers that rely on tables stop at a library frame. A callback must
+therefore catch its own exceptions. Unwind tables need a hook at each frame
+change in the compiler, for all shapes, and belong to the full library, whose
+errors must cross native frames.
