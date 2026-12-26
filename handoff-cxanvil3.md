@@ -36,3 +36,9 @@ Anvil tools used: `file-replace-string`, `file-read`, `nested-defun-read`, `anvi
 Minimal repro: `emacs -Q --batch -L . -L tests -l anvil-sexp.el -l anvil-file.el -l tests/anvil-sexp-test.el ...` reports eager macro-expansion failure: `Keyword argument 'anvil-server-tool-error not one of (:type :exclude-subtypes)`. The same legacy `should-error FORM 'CONDITION` form occurs in the existing test file, so standalone loading is not the correct harness or the test suite has a compatibility issue. The balance guard itself reached the edit refusal before this invocation issue. Item 1 remains open; do not count it fixed.
 Counts remain compared 1, equal 0, fixed 0, left 8. Next: use the project ERT harness (`ert-run-distilled`) to isolate item 1, then either finish it or record the specific unresolved design/compatibility decision and proceed to item 2.
 Anvil section: tools used include `file-read`, `file-replace-string`, `nested-defun-read`, and `anvil-call --list`; the direct ERT invocation failed twice due the test harness syntax mismatch. No new anvil patches written.
+
+### Latest item 1 check
+
+The supplied `ert-run-distilled` harness is the correct runner. It confirmed the old test file fails to load because of legacy `should-error FORM 'CONDITION` syntax. A separate test file was added under `/tmp/anvil.el/tests/`, but its expanded three-tool form has an unmatched parenthesis (check-parens points to line 8); therefore item 1 remains open. A minimal direct `file-replace-string` ERT case did pass once, but it did not cover `file-batch` and `nested-defun-replace`.
+Counts: compared 2 focused harness attempts, equal 1 minimal direct case, fixed 0 items, left 8. Next: repair the standalone test fixture and cover all three tools; then item 2. No item commit or patch artifact yet.
+Anvil: `ert-run-distilled` worked and correctly surfaced concise failures. `anvil-log` was missing (tool not found); `file-read` read its log. Patches written: none.
