@@ -4988,15 +4988,18 @@
     ;; Match PROGRAM at point of the whole buffer.  7, nil (3), or 0.
     (defun nl_la_match (inhibit env buffer program)
       (let* ((caps (nl_la_value env 1))
-             (scratch (nl_la_value env 2))
-             (r (- buffer 6))
+             (scratch (nl_la_value env 2)))
+        (if (/= (nl_la_vector_p caps) 1) 0
+          (if (/= (m5_string_tag_p (nl_val_tag scratch)) 1) 0
+            (nl_la_match_at inhibit env buffer program (nl_bi_strptr program) caps scratch)))))
+    ;; The same for a caller which has checked CAPS and SCRATCH and holds the
+    ;; bytes of PROGRAM.
+    (defun nl_la_match_at (inhibit env buffer program program-data caps scratch)
+      (let* ((r (- buffer 6))
              (chars (sar (ptr-read-u64 r 120) 2))
              (pend (ptr-read-u64 r 104))
              (start (if (= pend 3) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1))))
-        (if (/= (nl_la_vector_p caps) 1) 0
-          (if (/= (m5_string_tag_p (nl_val_tag scratch)) 1) 0
-            (let* ((program-data (nl_bi_strptr program))
-                   (quick (if (= (m5_rx_w program-data (m5_rx_w program-data 3)) 15)
+            (let* ((quick (if (= (m5_rx_w program-data (m5_rx_w program-data 3)) 15)
                               (m5_rx_buffer_ascii_class program-data buffer start chars 2 caps) -2))
                    (found (if (= quick -2)
                               (m5_rx_buffer_search program buffer start chars
@@ -5006,7 +5009,7 @@
                   (if (if (= inhibit 3) (= (nl_la_value env 6) 3) 0)
                       (nl_la_publish env found (m5_rx_w program-data 1)
                                      chars caps buffer)
-                    7))))))))
+                    7))))))
     ;; The same in a narrowed buffer: the accessible portion is the subject,
     ;; so positions move back by BEGV - 1 before they are stored.
     (defun nl_la_narrow (inhibit env buffer program)
@@ -5320,17 +5323,17 @@
                           (nl_rx_table_program regexp (if (= fold 3) 3 7) (nl_la_value env 44) env)
                         3))
              (buffer (nl_la_value env 3))
-             (caps (nl_la_value env 1)))
+             (caps (nl_la_value env 1)) (scratch (nl_la_value env 2)))
         (if (or (= program 0) (= program 7) (= program 3) (= (nl_gb_record buffer) 0) (= (nl_la_vector_p caps) 0)
                 (< (sar (ptr-read-u64 (- caps 6) 0) 8) 472)
-                (/= (m5_string_tag_p (nl_val_tag (nl_la_value env 2))) 1)) 0
+                (/= (m5_string_tag_p (nl_val_tag scratch)) 1)) 0
           (let* ((data (nl_bi_strptr program))
                  (r (- buffer 6))
                  (narrow (if (= (ptr-read-u64 r 64) 3) (/= (ptr-read-u64 r 72) 3) 1)))
             (if (= (nl_rx_tables_ready env data caps) 0) 0
               (if (= (logand (m5_rx_w data 2) 48) 0)
                   (if (= narrow 1) (nl_la_narrow inhibit env buffer program)
-                    (nl_la_match inhibit env buffer program))
+                    (nl_la_match_at inhibit env buffer program data caps scratch))
                 (let* ((table (nl_la_maps_current env)))
                   (if (= table 0) 0
                     (if (= narrow 1)
@@ -5804,10 +5807,7 @@
              (spaces (nl_rx_spaces env regexp))
              (buffer (if (= folded 3) 3 (nl_la_value env 3)))
              (case-epoch (if (= folded 3) 3 (nl_la_value env 12)))
-             (functions (if (= folded 3) 3 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0))))
-             (tables (if (= folded 3) 3
-                       (nl_imm_int (+ (logand (heap-read-u64 268436312 0) 1099511627775)
-                                      (sar (nl_la_value env 33) 2))))))
+             (functions (if (= folded 3) 3 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0)))))
         (while (and (< k limit) (= answer 0))
           (let* ((slot (if (< k 2) (+ base k) (nl_rxsm_content_slot regexp folded)))
                  (row (ptr-read-u64 ring (+ 2 (* slot 8)))))
@@ -5821,7 +5821,11 @@
                                     (= (ptr-read-u64 row 50) (nl_la_value env 12))))
                            (and (= (ptr-read-u64 row 42) buffer) (= (ptr-read-u64 row 50) case-epoch)
                                 (= (ptr-read-u64 row 58) functions)
-                                (or (= (ptr-read-u64 row 66) 3) (= (ptr-read-u64 row 66) tables))))
+                                (or (= (ptr-read-u64 row 66) 3)
+                                    ;; Only a program that reads tables expires with them.
+                                    (= (ptr-read-u64 row 66)
+                                       (nl_imm_int (+ (logand (heap-read-u64 268436312 0) 1099511627775)
+                                                      (sar (nl_la_value env 33) 2)))))))
                          (= (nl_rx_syntax_live env row) 1)
                          (= (ptr-read-u64 row 98) spaces))
                     (if (= snapshot 0)
