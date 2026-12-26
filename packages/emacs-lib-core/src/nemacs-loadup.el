@@ -89,6 +89,16 @@ standalone evaluator aborts on flagless)."
   (setq resize-mini-windows 'grow-only)
   (setq nemacs--initial-buffer (get-buffer-create "*scratch*")))
 
+(defun nemacs-loadup--ensure-global-menu-items ()
+  "Load GNU global menu definitions after their parent menu maps exist."
+  (require 'loaddefs)
+  (require 'ediff-hook)
+  (require 'vc-hooks)
+  (when (and (boundp 'menu-bar-tools-menu)
+             (boundp 'vc-menu-entry)
+             (not (lookup-key menu-bar-tools-menu [vc])))
+    (define-key menu-bar-tools-menu [vc] vc-menu-entry)))
+
 (defun nemacs-init (&optional batch-p arguments frontend)
   "Initialize NeLisp and run GNU startup with ARGUMENTS.
 BATCH-P selects GNU batch startup, and FRONTEND identifies the display.
@@ -103,7 +113,8 @@ When embedded in GNU Emacs, its command loop already owns startup."
     ;; available when site-start.el and the user's init files execute.
     (or (bound-and-true-p isearch-mode-map) (require 'isearch))
     (switch-to-buffer nemacs--initial-buffer)
-    (nemacs-gnu-startup-run batch-p arguments frontend))
+    (nemacs-gnu-startup-run batch-p arguments frontend)
+    (nemacs-loadup--ensure-global-menu-items))
   (run-hooks 'nemacs-startup-hook)
   'ready)
 

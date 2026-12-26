@@ -1,0 +1,16 @@
+;;; cxhelp1-menu-helper-test.el --- Startup menu tests -*- lexical-binding: t; -*-
+
+(require 'ert)
+(load-file (expand-file-name "../packages/emacs-lib-core/src/nemacs-loadup.el"
+                             (file-name-directory load-file-name)))
+
+(ert-deftest cxhelp1-global-menu-items-are-complete ()
+  (nemacs-loadup--ensure-global-menu-items)
+  (should (keymapp ispell-menu-map))
+  (should (keymapp menu-bar-ediff-menu))
+  (should (keymapp menu-bar-ediff-merge-menu))
+  (should (keymapp menu-bar-epatch-menu))
+  (should (lookup-key menu-bar-tools-menu [vc])))
+
+(provide 'cxhelp1-menu-helper-test)
+;;; cxhelp1-menu-helper-test.el ends here
