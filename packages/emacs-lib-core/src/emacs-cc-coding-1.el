@@ -689,6 +689,8 @@ character."
     "Decode a Big5 character which has CODE in BIG5 coding system."
     (unless (and (integerp code) (>= code 0)) (signal 'wrong-type-argument (list 'wholenump code)))
     (if (= code #xa440) #x4e00 (decode-char 'chinese-big5-1 code))))
+(autoload 'emacs-coding-systems--encodable-p "emacs-coding-systems")
+
 (unless (fboundp 'check-coding-systems-region)
   (defun check-coding-systems-region (start end coding-system-list)
     "Check if text between START and END is encodable by CODING-SYSTEM-LIST.
