@@ -2450,7 +2450,7 @@ pinned-collision ns-collision-divergent	inhibit-x-resources	packages/emacs-lib-c
 pinned-collision ns-collision-divergent	input-method-function	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-command-loop.el packages/emacs-lib-core/src/emacs-parity-core-vars.el	dbf883bc21a8
 pinned-collision ns-collision-divergent	insert	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-buffer.el packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	ebaa9c2f1070
 pinned-collision ns-collision-divergent	insert-before-markers	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	cb2b7029ce96
-pinned-collision ns-collision-divergent	insert-char	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el	93d47e1e96e1
+pinned-collision ns-collision-divergent	insert-char	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el	36086519c80d
 pinned-collision ns-collision-divergent	insert-file-contents	packages/emacs-lib-core/src/emacs-server-client-polyfills.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	5694199655a1
 pinned-collision ns-collision-divergent	intern-soft	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	55db1a7bf978
 pinned-collision ns-collision-divergent	internal--define-uninitialized-variable	packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	3cdc05702efa
