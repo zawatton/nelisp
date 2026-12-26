@@ -857,7 +857,12 @@ the interval and parse the opening brace as a literal."
     (cond
      ((eq c ?.) (cons (list :any) (1+ i)))
      ((eq c ?^) (cons (list :bol) (1+ i)))
-     ((eq c ?$) (cons (list :eol) (1+ i)))
+     ((eq c ?$)
+      (cons (if (or (= (1+ i) n)
+                    (eq (aref pat (1+ i)) ?\n))
+                (list :eol)
+              (list :lit c))
+            (1+ i)))
      ((eq c ?\[) (nlre--parse-set pat (1+ i) n))
      ((eq c ?\\)
       (when (= (1+ i) n)
@@ -8957,7 +8962,8 @@ The former occupant of ROW moves to the second way."
 (unless (fboundp 'looking-at-p)
   (fset 'looking-at-p (symbol-function 'nlre--looking-at-p-entry)))
 
-(unless (fboundp 're-search-forward)
+(when (or (not (fboundp 're-search-forward))
+          (fboundp 'nelisp--search-forward-literal))
   (fset 're-search-forward (symbol-function 'nlre--re-search-forward-cls)))
 
 (unless (fboundp 're-search-backward)
