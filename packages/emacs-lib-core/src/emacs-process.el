@@ -1478,9 +1478,9 @@ per DESTINATION at point."
                      ((null start) (buffer-substring-no-properties
                                     (point-min) (point-max)))
                      (t (buffer-substring-no-properties start end))))
-         (file (concat (or (and (boundp 'temporary-file-directory)
+         (file (concat (file-name-as-directory (or (and (boundp 'temporary-file-directory)
                                 temporary-file-directory)
-                           "/tmp/")
+                           "/tmp/"))
                        "emacs-process-region-"
                        (number-to-string (emacs-process--region-pid))
                        "-"
