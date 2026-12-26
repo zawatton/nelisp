@@ -624,3 +624,7 @@ files--modified-answer
 files--note-saved-size
 files--inserted-chars
 files--decode-inserted
+emacs-command-loop--auto-save-idle-delay
+emacs-command-loop-auto-save-interval-check
+emacs-command-loop--auto-save-ready-p
+emacs-command-loop-builtins--shut-down

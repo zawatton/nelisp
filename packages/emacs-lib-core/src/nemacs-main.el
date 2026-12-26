@@ -1377,7 +1377,7 @@ abstraction's resize, which expects an `emacs-frame')."
 (defvar nemacs-main--hangup-fd nil
   "Descriptor that reports SIGHUP, or nil when the signal keeps its default.")
 
-(defvar emacs-process-posix--blocked-signals)
+(defvar emacs-process-posix-blocked-signals)
 
 (defun nemacs-main--watch-hangup ()
   "Read SIGHUP from a descriptor, so that the session can end as GNU does."
@@ -1396,7 +1396,7 @@ abstraction's resize, which expects an `emacs-frame')."
         (if (< fd 0)
             (syscall-direct sigprocmask 1 set 0 8 0 0)
           (setq nemacs-main--hangup-fd (cons fd (alloc-bytes 128 8))
-                emacs-process-posix--blocked-signals (cons sigprocmask set)))))))
+                emacs-process-posix-blocked-signals (cons sigprocmask set)))))))
 
 (defun nemacs-main--handle-hangup ()
   "After SIGHUP, auto-save, unlock the files and end the session.

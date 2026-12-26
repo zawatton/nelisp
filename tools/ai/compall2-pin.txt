@@ -491,3 +491,4 @@ nelisp--copy-file-owner
 nelisp--lock-boot-time
 nelisp-process-buffer-deliver
 nelisp-process-buffer-finish
+nelisp--lock-attacker
