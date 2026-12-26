@@ -109,20 +109,29 @@
           (define-key global-map (car binding) nil t)))
       (setq mouse-wheel--installed-bindings-alist nil))
     (dolist (key '([left-fringe] [right-fringe] [left-margin] [right-margin]
-                   [tool-bar]
-                   [tab-line down-mouse-3] [tab-line drag-mouse-1]
-                   [tab-line mouse-4] [tab-line mouse-5]
-                   [tab-line wheel-down] [tab-line wheel-left]
-                   [tab-line wheel-right] [tab-line wheel-up]
-                   [tab-line S-mouse-4] [tab-line S-mouse-5]
-                   [tab-line S-wheel-down] [tab-line S-wheel-left]
-                   [tab-line S-wheel-right] [tab-line S-wheel-up]
                    [touchscreen-drag] [touchscreen-hold] [touchscreen-pinch]
                    [touchscreen-restart-drag] [touchscreen-scroll]
                    [horizontal-scroll-bar mouse-1]
                    [vertical-scroll-bar mouse-1]))
       (when (lookup-key global-map key)
         (define-key global-map key nil t)))
+    ;; The GUI startup map installs wheel events in global and window chrome.
+    ;; Batch GNU has none of these map entries, including modified wheel keys.
+    (dolist (zone '(left-fringe left-margin right-fringe right-margin))
+      (when (lookup-key global-map (vector zone))
+        (define-key global-map (vector zone) nil t)))
+    (dolist (zone '(header-line horizontal-scroll-bar mode-line vertical-scroll-bar))
+      (dolist (event '("<mouse-4>" "<mouse-5>" "<mouse-6>" "<mouse-7>"
+                          "<wheel-down>" "<wheel-left>" "<wheel-right>" "<wheel-up>"))
+        (let ((key (vconcat (vector zone) (kbd event))))
+          (when (lookup-key global-map key)
+            (define-key global-map key nil t)))))
+    (dolist (modifier '("" "C-" "C-M-" "M-" "S-"))
+      (dolist (event '("<mouse-4>" "<mouse-5>" "<mouse-6>" "<mouse-7>"
+                          "<wheel-down>" "<wheel-left>" "<wheel-right>" "<wheel-up>"))
+        (let ((key (kbd (concat modifier event))))
+          (when (lookup-key global-map key)
+            (define-key global-map key nil t)))))
     (when (null (lookup-key global-map (kbd "C-c ^")))
       (define-key global-map (kbd "C-c ^") (make-sparse-keymap)))))
 
@@ -687,6 +696,23 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
   (define-key global-map [tab-line S-wheel-down] 'tab-line-switch-to-next-tab)
   (define-key global-map [tab-line S-wheel-left] 'tab-line-switch-to-prev-tab)
   (define-key global-map [tab-line S-wheel-right] 'tab-line-switch-to-next-tab))
+
+(defun emacs-parity-misc--align-calendar-scroll-map ()
+  (when (and noninteractive (boundp 'calendar-mode-map)
+             (keymapp calendar-mode-map))
+    (define-key calendar-mode-map [vertical-scroll-bar mouse-1]
+      'calendar-scroll-left)
+    (define-key calendar-mode-map [vertical-scroll-bar drag-mouse-1]
+      'calendar-scroll-left)
+    (define-key calendar-mode-map [vertical-scroll-bar mouse-3]
+      'calendar-scroll-right)
+    (define-key calendar-mode-map [vertical-scroll-bar drag-mouse-3]
+      'calendar-scroll-right)))
+(eval-after-load 'calendar
+  '(emacs-parity-misc--align-calendar-scroll-map))
+(when (featurep 'calendar)
+  (emacs-parity-misc--align-calendar-scroll-map))
+
 (provide 'emacs-parity-misc)
 
 ;;; emacs-parity-misc.el ends here

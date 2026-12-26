@@ -1,0 +1,11 @@
+<wheel-down> => nil
+<wheel-up> => nil
+C-<wheel-down> => nil
+M-<wheel-up> => nil
+S-<wheel-left> => nil
+<header-line> <wheel-up> => nil
+<mode-line> <mouse-4> => nil
+<left-fringe> <wheel-down> => 1
+<horizontal-scroll-bar> <wheel-up> => nil
+<vertical-scroll-bar> <mouse-1> => nil
+<touchscreen-pinch> => nil
