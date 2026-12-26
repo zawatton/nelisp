@@ -49259,8 +49259,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (nl_bf_err_arity_write_wna_sym tag)
          (if (= (symbol-eq tag (nl_exit_tag_w)) 1)
              (let* ((name (bf_subr_arity_name body env)))
-               (if (= (sexp-tag name) 4)
-                   (cons-set-car (nl_exit_val_w) name)
+               (if (or (= (sexp-tag name) 4) (and (= (nl_val_tag name) 7) (= (nl_val_tag (nl_cons_car_word name)) 7)))
+                   (cons-set-car (nl_exit_val_w) (if (= (sexp-tag name) 4) name (nl_cons_car_word name)))
                  ;; The binder has not entered the body. Its activation still
                  ;; identifies the actual closure, including anonymous calls.
                  ;; GNU reports that closure, rather than the symbol lambda.
@@ -62404,56 +62404,32 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
     (nelisp-boot-image-expand-composed-prelude (buffer-string))))
 
 (defun nelisp-standalone--prelude-subr-arity-metadata ()
-  "Register Lisp replacements of GNU subrs after prelude installation.
-GNU Emacs is already the build-time compiler.  Exclude native-compiled
-Lisp functions: subrp also accepts them, but they are not C subrs.
-Use canonical C subr
-names rather than the native bridge inventory: demoting a subr to Lisp
-must not change its arity error identity.  Store the actual installed
-objects, so aliases and calls through symbol-function retain the name,
-while later user definitions and ordinary lambdas stay ordinary lambdas.
-The registry is consulted only after argument binding has failed."
-  (let (names)
-    (mapatoms (lambda (symbol)
-                (when (and (fboundp symbol)
-                           (subrp (symbol-function symbol))
-                           (not (native-comp-function-p (symbol-function symbol))))
-                  (cl-pushnew (intern (subr-name (symbol-function symbol))) names))))
+  "Register GNU C-subr and byte-code arity data after provider installation.
+The source GNU build supplies each byte-code function's exact min and max.
+Native-compiled Lisp and ordinary runtime lambdas are not byte-code entries."
+  (require 'cl-lib nil t)
+  (require 'seq nil t)
+  (let (entries)
+
+    (mapatoms
+     (lambda (symbol)
+       (when (fboundp symbol)
+         (let ((fn (symbol-function symbol)))
+           (cond
+            ((and (subr-primitive-p fn)
+                  (not (native-comp-function-p fn)))
+             (let ((name (intern (subr-name fn))))
+               (unless (assq name entries)
+                 (push (cons name nil) entries))))
+            ((and (byte-code-function-p fn)
+                  (not (native-comp-function-p fn)))
+             (let ((arity (func-arity fn)))
+               (when (and (integerp (car arity)) (or (integerp (cdr arity)) (eq (cdr arity) 'many)))
+                 (push (cons symbol (cons (car arity) (cdr arity))) entries)))))))))
     (format
-     "\n(defvar nelisp--subr-arity-names nil)
-(defun nelisp-subr-arity-finalize-trusted-providers ()
-  \"Register GNU subr replacements after trusted providers are installed.
-Call only during bootstrap or image finalization, before user code runs.\"
-  (dolist (name '%S)
-    (when (fboundp name)
-      (let ((fn (symbol-function name)) (hops 0))
-        ;; A trusted provider may install an alias, e.g. map-char-table.
-        (while (and fn (symbolp fn) (fboundp fn) (< hops 8))
-          (setq fn (symbol-function fn) hops (1+ hops)))
-        (let ((key
-               (cond
-                ((and (fboundp 'nelisp--closure-p)
-                      (fboundp 'nelisp--closure-cons)
-                      (nelisp--closure-p fn))
-                 (let ((raw (nelisp--closure-cons fn)))
-                   (when (consp raw)
-                     (cond
-                      ((eq (car raw) 'closure) (cdddr raw))
-                      ((eq (car raw) 'lambda) (cddr raw))))))
-                ((and (fboundp 'interpreted-function-p)
-                      (interpreted-function-p fn))
-                 (aref fn 1))
-                ((and (consp fn) (memq (car fn) '(lambda closure)))
-                 (if (eq (car fn) 'closure) (cdddr fn) (cddr fn)))
-                ((byte-code-function-p fn) fn))))
-          ;; Preserve the first captured object/name pair: aliases and callers
-          ;; holding a genuine old provider object remain attributable after
-          ;; later trusted providers or user code replace the symbol function.
-          (when (and key (not (assq key nelisp--subr-arity-names)))
-            (push (cons key name) nelisp--subr-arity-names))))))
-  (length nelisp--subr-arity-names))
-(nelisp-subr-arity-finalize-trusted-providers)\n"
-     (sort names (lambda (a b) (string< (symbol-name a) (symbol-name b)))))))
+     "\n(defvar nelisp--subr-arity-names nil)\n(defun nelisp-subr-arity-finalize-trusted-providers ()\n  \"Register GNU callable identities after trusted providers are installed.\nCall only during bootstrap or image finalization, before user code runs.\"\n  (dolist (entry '%S)\n    (let ((name (car entry)) (arity (cdr entry)))\n      (when (fboundp name)\n        (let ((fn (symbol-function name)) (hops 0))\n          ;; A trusted provider may install an alias, e.g. map-char-table.\n          (while (and fn (symbolp fn) (fboundp fn) (< hops 8))\n            (setq fn (symbol-function fn) hops (1+ hops)))\n          (let ((key\n                 (cond ((and (fboundp 'nelisp--closure-p)\n                        (fboundp 'nelisp--closure-cons)\n                        (nelisp--closure-p fn))\n                   (let ((raw (nelisp--closure-cons fn)))\n                     (when (consp raw)\n                       (cond\n                        ((eq (car raw) 'closure) (cdddr raw))\n                        ((eq (car raw) 'lambda) (cddr raw))))))\n                  ((and (fboundp 'interpreted-function-p)\n                        (interpreted-function-p fn))\n                   (aref fn 1))\n                  ((and (consp fn) (memq (car fn) '(lambda closure)))\n                   (if (eq (car fn) 'closure) (cdddr fn) (cddr fn)))\n                  ((byte-code-function-p fn) fn))))\n            ;; Preserve the first captured key; later user definitions stay ordinary.\n            (when (and key (not (assq key nelisp--subr-arity-names)))\n              (push (cons key (if arity (cons arity 'byte-code-arity) name))\n                  nelisp--subr-arity-names))))))\n  (length nelisp--subr-arity-names))\n(nelisp-subr-arity-finalize-trusted-providers)\n"
+     (sort entries (lambda (a b) (string< (symbol-name (car a))
+                                          (symbol-name (car b))))))))
 
 ;; The stripped prelude text is copied byte-for-byte into the driver's raw
 ;; `fbuf' by the generated `nl_repl_prelude_source' (a straight-line store
