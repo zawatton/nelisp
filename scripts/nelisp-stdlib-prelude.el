@@ -1237,6 +1237,14 @@ incremental and non-transactional."
         (nelisp--autoload-do-load-1 autoload name macro-only))
     autoload))
 
+(defun nelisp--package-initialize-preserve-match-data (original &rest args)
+  "Call package initialization without exposing compiler match data."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'package
+  '(advice-add 'package-initialize :around
+               #'nelisp--package-initialize-preserve-match-data))
+
 (unless (fboundp 'cl-ldiff)
   (defun cl-ldiff (list sublist)
     "NeLisp standalone stub for cl-lib's `cl-ldiff'.

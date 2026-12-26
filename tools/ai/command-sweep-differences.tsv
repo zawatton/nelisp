@@ -424,7 +424,6 @@ package-autoremove	1	"Setting \u2018package-selected-packages\u2019 temporarily 
 package-autosuggest	9	MATCH nil	MATCH (69 70 69 70)
 package-delete	9	MATCH nil	MATCH (69 70 69 70)
 package-import-keyring	13	"ERROR \GPG error: \\\""Import keys failed\\\"", \\\""No data (no armored data)\\\""\"""""	"ERROR \Invalid coding system: raw-text\"""""
-package-initialize	9	MATCH nil	MATCH (0 19 18 19)
 package-report-bug	9	MATCH nil	MATCH (69 70 69 70)
 package-upgrade	1	Importing package-keyring.gpg...	Using a proxy for https...
 package-vc-install-selected-packages	9	MATCH nil	MATCH (69 70 69 70)
