@@ -1,6 +1,0 @@
-#!/bin/bash
-# pt NAME [sources...]: compare test/par-NAME.el on GNU and runtime
-cd /home/user/nelisp; n=$1; shift
-emacs --batch -Q -l test/par-$n.el > /tmp/w/$n.g 2>/tmp/w/$n.gerr
-rt $PWD/test/par-$n.el "$@" > /tmp/w/$n.r
-sed -i '${/^t$/d}' /tmp/w/$n.r; diff /tmp/w/$n.g /tmp/w/$n.r | cut -c1-${W:-260} | head -${N:-30}; wc -l < /tmp/w/$n.g

@@ -1,5 +1,0 @@
-#!/bin/bash
-# rt FILE.el [load-source...] : run FILE on runtime (RTBIN/RTDUMP), stdout+stderr
-cd /home/user/nelisp; ulimit -v 8388608
-f=$1; shift; L=; for s in "$@"; do L="$L (load \"$s\" nil t t)"; done
-HOME=/nonexistent LANG=C LC_ALL=C.UTF-8 EMACS_TEST_DIRECTORY=/opt/emacs-test NELISP_HOME=$PWD NELISP_GNU_LISP=$PWD/vendor/emacs-lisp timeout ${T:-30} ${RTBIN:-/tmp/pre/nelisp} --cold-load-from ${RTDUMP:-/tmp/pre/nemacs-runtime.dump} --eval "(progn (nemacs-runtime-dump-reinit) $L (load \"$f\" nil t t))" 2>&1 | tr -d "\000"

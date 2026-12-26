@@ -1,4 +1,0 @@
-#!/bin/bash
-# rr FORM : like the runner, on the base build
-B=${B:-/home/user/nelisp-build}; cd /tmp/w/tt/src; ulimit -v 8388608
-HOME=/nonexistent LANG=C LC_ALL=C.UTF-8 EMACS_TEST_DIRECTORY=/tmp/w/tt NELISP_HOME=$B NELISP_GNU_LISP=$B/vendor/emacs-lisp timeout ${T:-50} $B/target/nelisp --cold-load-from $B/build/nemacs-runtime.dump --eval "$1" </dev/null 2>&1 | tr -d '\000'

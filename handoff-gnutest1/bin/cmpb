@@ -1,6 +1,0 @@
-#!/bin/bash
-# cmpb FILE [sources]: GNU stdout vs base build
-f=$1; shift
-timeout 20 emacs --batch -Q -l $f </dev/null 2>/dev/null | tr -d "\000" >${O:-/tmp/w/cmp}1
-RTBIN=${RTBIN:-/home/user/nelisp-build/target/nelisp} RTDUMP=${RTDUMP:-/home/user/nelisp-build/build/nemacs-runtime.dump} rt $f "$@" </dev/null > ${O:-/tmp/w/cmp}2
-diff -a ${O:-/tmp/w/cmp}1 ${O:-/tmp/w/cmp}2 | cut -c1-${W:-220}
