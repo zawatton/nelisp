@@ -1,9 +1,10 @@
 # cloud/intake1: r189 integration (base lane/cloud-base-r188d, 72049330)
 
 ## State
-Merged (local commits, each `check-merges.py` 0 findings): org2 b8639592, lib2 b5d411c5, arm64 ea85e113,
-macos1 0438d322, files2 e53e1669, gui1 ac67ab4b, tier pins dcef484c.
-Builds and comparison rows: running.
+All lanes are merged, plus lane/r188-next up to 75173ca0 (see INTAKE.md).  `check-merges.py`: 16 merges, 0
+findings.  On the tip: unsafe-inventory, ns-gate, lisp-byte-compile, emacs-compat, reader-surface-audit,
+native-inventory, ns-inventory, tier-precheck and the 12 preflight gates pass.  The final build, rows and ERT
+were running when this was written.
 
 ## Conflicts
 - org2: emacs-stub.el `ding`: org2's removal kept (emacs-cc-census-display-w301 has the GNU-shaped one).
@@ -17,5 +18,24 @@ Builds and comparison rows: running.
 - gui1: none.
 - .mcp.json and tools/ai/cloud-anvil.sh of the lanes dropped.
 
+- robust1: insert-byte, frexp and set-file-modes kept from the branch (closer to editfns.c/floatfns.c/fileio.c).
+- langs2: eval-region honours both `load-read-function` and load-history recording.
+- native1-s: its coding.c structure, with the branch's no-conversion-multibyte, `auto-save-coding', partial
+  reads (cut character) and :stderr pipe delivery.
+- net3-s: `buffer-swap-text' of the branch kept (also swaps multibyteness).
+- gnutest4: net3-s's make-network-process and gnutls.c replace the lane's stubs; the branch's window
+  configuration (point kept) and subprocess environment kept.
+- libsweep1: `ding' stays census-display-w301's; `warn' and friends autoload GNU warnings.el.
+- gnutest2: eval-buffer, eval-region and keyboard macros combine both; one eager-expansion variable
+  (`emacs-load-eager-expansion'); killed buffers replaced on configuration restore; its test runner is
+  tools/ai/gnu-test-run-single.py (gnutest4 owns gnu-test-run.py).
+- fill2-s: indent-to takes the lane's condition and keeps the memory_full check of robust1.
+- display1: one column scan (fill2-s's `files--column-scan') with display1's image and slice case.
+- Ledger counts are the measured ones, each with its reason in the baseline file.
+
 ## Next step
-Rows of base, org2 and the full tip; fix new failures; gates; ERT of the touched files; push.
+Compare the final rows with the base rows, fix merge breakages, push.
+
+## Open (not repaired)
+- par-files2-backup, -compile, -eshell, -xref: the same output on the files2 lane tip.
+- par-org2-export, -schedule-refile: the same output on the org2 lane tip.
