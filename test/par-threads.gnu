@@ -6,7 +6,7 @@
 (joined (no-catch nowhere 1))
 (error (error "Cannot join current thread"))
 (error "Cannot join current thread")
-global ((main main) (thread thread) (main main))
+global ((main main) (main main) (thread thread))
 set
 (t "x" "yy") ((t))
 (outer inner)
