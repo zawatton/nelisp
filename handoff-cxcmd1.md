@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,391 compared, 1,758 equal, 408 fixed, 633 left (501 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,395 compared, 1,762 equal, 412 fixed, 633 left (497 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -561,3 +561,10 @@ gamma delta
 - Counts: 2,391 compared, 1,758 equal, 408 fixed, 633 left (501 output differences, 127 process failures); 749 skipped.
 - Next: take another repeated cause from the raw TSV and refresh after the remaining owner rows.
 - anvil: `nested-defun-read`, `file-create`, `file-replace-string`, and `file-read` helped; `xargs -P 4` ran the four comparisons. No anvil patches.
+
+## Additional safe mode commands (2026-12-26)
+
+- Added and ran focused rows for `blink-cursor-mode`, `global-display-line-numbers-mode`, `global-prettify-symbols-mode`, and `size-indication-mode`. All four pass (13/13 each) after loading the current command-loop owner. A parallel rerun of the 23 existing mode rows also passed throughout.
+- Counts: 2,395 compared, 1,762 equal, 412 fixed, 633 left (497 output differences, 127 process failures); 749 skipped.
+- Next: continue the remaining mode/toggle group and refresh the broad sweep with current selected-window setup.
+- anvil: `file-create`, `file-replace-string`, `file-read`, and `nested-parens-check` helped; `xargs -P 4` ran the new rows. No anvil patches.
