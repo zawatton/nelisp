@@ -84,3 +84,15 @@ Next: item 7, snapshot-source job helper with completion notification and memory
 Counts: compared 16 targeted cases/runs, equal 16, fixed 7, left 1. Item 7 patch: `anvil-patch/0014-Add-memory-aware-jobs-from-source-snapshots.patch` (develop commit 4a01af7). Added `bin/anvil-job`: each queued command runs from an immediate source copy, writes queued/running/completed notification JSON, and launches only when estimated memory fits available memory minus reserve. Tests: snapshot isolation and memory queue behavior, 2/2 passed; call-list 51/51.
 Anvil section: tools used include `file-create`, `file-replace-string`, `file-read`, and `anvil-call --list`. Job output is retained in a per-job log beside its queue descriptor.
 Next: item 8, binary function-level difference with normalized addresses, changed/new/lost functions.
+
+### Item 8 complete
+
+Counts: compared 18 targeted cases/runs, equal 18, fixed 8, left 0. Item 8 patch: `anvil-patch/0015-Add-function-level-binary-comparison-tool.patch` (develop commit eeb6ee6). Added `bin/anvil-binary-diff`: compares defined function sizes from `nm` and normalized instruction streams from `objdump`; reports changed/new/lost functions with a bounded output and omitted count. Tests: 2/2 passed.
+
+## anvil
+
+Tools that helped: `defs-search`, `defs-index-rebuild`, `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-read`, `file-create`, `file-replace-string`, `file-batch`, `ert-run-distilled`, `anvil-call --list`, and `tests/anvil-call-list-test.sh`.
+Failed/misleading: direct nested tool-function ERT calls run outside MCP context and returned nil; use actual `anvil-call` for that path. The first module copy went to `/tmp/nelisp-cloud/bin`, but the actual load path is `/tmp/nelisp-cloud/anvil.el`. A nested-form scan initially looped because `syntax-ppss` moved point; wrapped it in `save-excursion`. Background defs index status remained stale for the isolated fixture HOME; direct synchronous index and search ERT passed.
+Patches written in this round: `0011` through `0015` (items 4–8); items 1–3 are patches `0008` through `0010`.
+
+All eight requested items are implemented in anvil patches and pushed to `cloud/cxanvil3`. Remaining: none.
