@@ -55,3 +55,9 @@ Next: item 2, quoted/nested/one-line definitions.
 Counts: compared 5 targeted ERT cases, equal 5, fixed 2, left 6. Item 2 patch: `anvil-patch/0009-Find-definitions-inside-quoted-and-nested-Lisp-forms.patch` (develop commit de742c1). `nested-defun-read` now finds quoted and one-line nested forms; nested replacement uses the same locator; defs indexing traverses nested forms and retains the quoted marker. ERT: item 1 plus item 2, 5/5 passed. Call-list: 50/50 passed.
 Item 1 patch is `anvil-patch/0008-Guard-Lisp-edit-tools-against-unbalanced-writes.patch`. The background `defs-index-rebuild` CLI returned a job name while status remained at prior counts in the isolated test HOME, so item 2 end-to-end CLI search was not verified; direct scanner and database search ERT passed.
 Next: item 3, search hits with enclosing definition metadata and a bounded result.
+
+### Item 3 complete
+
+Counts: compared 6 targeted ERT cases, equal 6, fixed 3, left 5. Item 3 patch: `anvil-patch/0010-Add-bounded-search-with-enclosing-definition-results.patch` (develop commit dd460aa). Added `defs-search-hits`, with file/name/line/column per hit and a default 1800 character cap plus omitted count. ERT all touched cases: 6/6 passed. Call-list: 51/51 passed.
+Anvil section: tools used include `defs-index-rebuild`, `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-create`, `file-read`, `file-replace-string`, and `ert-run-distilled`. `defs-index-rebuild` background status did not reflect a fixture-only job in the isolated HOME; direct ERT indexing/search verified the definitions. No new tool failure for item 3.
+Next: item 4, anvil-ert-one with GNU/runtime selection and a maximum 40-line traceback.

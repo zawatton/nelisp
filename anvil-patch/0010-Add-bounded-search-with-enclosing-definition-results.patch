@@ -1,0 +1,123 @@
+From dd460aa4b45ab6233dbf8d602a8bbf97c3888f94 Mon Sep 17 00:00:00 2001
+From: Takahiro FUJISAWA <kurozawawo@gmail.com>
+Date: Sat, 26 Dec 2026 22:40:09 +0900
+Subject: [PATCH] Add bounded search with enclosing definition results
+
+---
+ anvil-defs.el                        | 56 +++++++++++++++++++++++++++-
+ tests/anvil-defs-search-hits-test.el | 22 +++++++++++
+ 2 files changed, 77 insertions(+), 1 deletion(-)
+ create mode 100644 tests/anvil-defs-search-hits-test.el
+
+diff --git a/anvil-defs.el b/anvil-defs.el
+index 4465cf1..9196ff2 100644
+--- a/anvil-defs.el
++++ b/anvil-defs.el
+@@ -2204,6 +2204,49 @@ MCP Parameters: (none)"
+ 
+ ;;;; --- module lifecycle ------------------------------------------------
+ 
++(defun anvil-defs--tool-search-hits (query &optional path max-chars)
++  "Search indexed source and return each hit with its enclosing definition.
++
++MCP Parameters:
++  query     - Literal text to search for.
++  path      - Optional exact file or directory to restrict the search.
++  max-chars - Maximum output length; default 1800. Omitted rows are counted."
++  (let* ((db (anvil-defs--ensure-db))
++         (cap (max 80 (anvil-defs--coerce-int max-chars 1800)))
++         (prefix (and path (file-name-as-directory (expand-file-name path))))
++         (files (anvil-defs--select db "SELECT path FROM file ORDER BY path"))
++         (rows nil) (used 80) (total 0) (omitted 0))
++    (when (string-empty-p query) (error "query must not be empty"))
++    (dolist (file-row files)
++      (let ((file (car file-row)))
++        (when (or (null path) (equal file (expand-file-name path))
++                  (string-prefix-p prefix file))
++          (let ((defs (anvil-defs--select
++                       db
++                       "SELECT d.name,d.line,d.end_line FROM defs d JOIN file f ON f.id=d.file_id WHERE f.path=? AND d.end_line IS NOT NULL"
++                       (list file))))
++            (with-temp-buffer
++              (insert-file-contents file)
++              (goto-char (point-min))
++              (while (search-forward query nil t)
++                (cl-incf total)
++                (let* ((line (line-number-at-pos (match-beginning 0)))
++                       (column (save-excursion (goto-char (match-beginning 0)) (current-column)))
++                       (covering (cl-remove-if-not
++                                  (lambda (d) (and (<= (or (nth 1 d) 0) line)
++                                                   (>= (or (nth 2 d) 0) line))) defs))
++                       (owner (car (sort covering
++                                         (lambda (a b)
++                                           (< (- (or (nth 2 a) 0) (or (nth 1 a) 0))
++                                              (- (or (nth 2 b) 0) (or (nth 1 b) 0)))))))
++                       (piece (format "(:file %S :name %S :line %d :column %d)"
++                                      file (nth 0 owner) line column)))
++                  (if (<= (+ used (length piece)) cap)
++                      (progn (push piece rows) (setq used (+ used (length piece))))
++                    (cl-incf omitted)))))))))
++    (format "(:hits (%s) :total %d :omitted %d)"
++            (mapconcat #'identity (nreverse rows) " ") total omitted)))
++
+ (defun anvil-defs--register-tools ()
+   "Register defs-* MCP tools."
+   (anvil-server-register-tool
+@@ -2350,6 +2393,16 @@ count and the largest clusters.  A fast orient-yourself snapshot."
+    "Update the defs index in a background process; unchanged files are
+ skipped.  Poll `defs-index-status' for :state finished.")
+ 
++  (anvil-server-register-tool
++   #'anvil-defs--tool-search-hits
++   :id "defs-search-hits"
++   :intent '(elisp-read)
++   :layer 'core
++   :server-id anvil-defs--server-id
++   :description
++   "Search indexed source for literal text and report each hit with its enclosing definition, file, line, and column. Output is capped; omitted hits are counted."
++   :read-only t)
++
+   (anvil-server-register-tool
+    #'anvil-defs--tool-index-status
+    :id "defs-index-status"
+@@ -2374,7 +2427,8 @@ feature counts.  Fast."
+                 "defs-clusters"
+                 "defs-architecture"
+                 "defs-index-rebuild"
+-                "defs-index-status"))
++                "defs-index-status"
++                "defs-search-hits"))
+     (anvil-server-unregister-tool id anvil-defs--server-id)))
+ 
+ ;;;###autoload
+diff --git a/tests/anvil-defs-search-hits-test.el b/tests/anvil-defs-search-hits-test.el
+new file mode 100644
+index 0000000..cd12bf3
+--- /dev/null
++++ b/tests/anvil-defs-search-hits-test.el
+@@ -0,0 +1,22 @@
++(require 'ert)
++(require 'anvil-defs)
++
++(ert-deftest defs-search-hits-reports-owner-and-bounds-output ()
++  (let* ((dir (make-temp-file "anvil-hit-search-" t))
++         (file (expand-file-name "fixture.el" dir))
++         (anvil-defs-index-db-path (expand-file-name "defs.sqlite" dir))
++         (anvil-defs--db nil))
++    (unwind-protect
++        (progn
++          (with-temp-file file
++            (insert "(defun alpha () (concat \\\"needle\\\" \\\"needle\\\"))\n"
++                    "(defun beta () \\\"needle\\\")\n"))
++          (anvil-defs-index-rebuild (list dir))
++          (let ((result (anvil-defs--tool-search-hits "needle" dir)))
++            (should (string-match-p ":name \\\"alpha\\\"" result))
++            (should (string-match-p ":name \\\"beta\\\"" result))
++            (should (string-match-p ":total 3" result)))
++          (let ((short (anvil-defs--tool-search-hits "needle" dir "100")))
++            (should (<= (length short) 100))
++            (should (string-match-p ":omitted [1-9]" short))))
++      (delete-directory dir t))))
+-- 
+2.56.1
+
