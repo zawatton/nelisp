@@ -54,6 +54,30 @@
       (61 (list (min (length string) (+ i 3))
                 (if (< (+ i 2) (length string))
                     (substring string (+ i 2) (+ i 3)) "") map explicit-map))
+      (96
+       (let* (match
+             (field
+              (with-temp-buffer
+                (insert string)
+                (goto-char (+ i 3))
+                (unless (search-forward "'" nil t)
+                  (error "Unterminated substitute-command-keys escape"))
+                (setq match (match-data t))
+                (cons (buffer-substring-no-properties (+ i 3) (match-beginning 0))
+                      (1- (point)))))
+             (text (car field))
+             (valid (save-match-data
+                      (or (key-valid-p text)
+                          (string-match-p "\\`mouse-[1-9]" text)
+                          (string-match-p "\\`M-x " text)))))
+         (set-match-data match)
+         (list (cdr field)
+               (if valid
+                   (if no-face text
+                     (propertize text 'face 'help-key-binding
+                                 'font-lock-face 'help-key-binding))
+                 (substring string i (cdr field)))
+               map explicit-map)))
       (60 (let* ((field (nl-substitute-command-keys--delimited
                          string (+ i 2) 62))
                  (name (intern (car field))))
@@ -73,7 +97,7 @@
                     (propertize text 'face 'help-key-binding
                                 'font-lock-face 'help-key-binding))
                   map explicit-map)))
-      (otherwise (error "Unsupported substitute-command-keys escape: \\%c" kind)))))
+      (otherwise (error "Unsupported substitute-command-keys escape: \%c" kind)))))
 
 (defun nl-substitute-command-keys (string &optional no-face _include-menus)
   "Expand explicit-map `\\<MAPVAR>' and `\\[COMMAND]' escapes in STRING.

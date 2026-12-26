@@ -309,3 +309,21 @@ gamma delta
 
 - Corrected the cumulative totals: the kill-buffer row and both kill-matching rows each close one command difference. Latest totals are 2,372 compared, 1,796 equal, 256 fixed, 576 left (452 output differences, 124 process failures); 749 skipped.
 - The earlier kill-matching entry undercounted the three just-closed rows by one. No new code or comparison rerun.
+
+
+## Isearch edit prompt output remains open (2026-06-10)
+
+- Retried par-cxcmd1-isearch-edit-string twice; both runs are 17/18 rows. GNU emits two I-search prompt rows, an empty row when clearing the echo area, then another prompt. Runtime concatenates the clear and next prompt as I-search: I-search: .
+- Minimal example: run the focused row with prepared answer alpha. GNU source lisp/isearch.el runs isearch-done (which clears the echo area) before the next isearch display; C message1 forwards nil to message3. Changing the runtime nil-message output writer did not change the mismatch and was reverted. This points to the batch sweep mixed/deferred prompt stream ordering, not a confirmed runtime message semantic error.
+- Counts unchanged: 2,372 compared, 1,796 equal, 256 fixed, 576 left (452 output differences, 124 process failures); 749 skipped.
+- Next: take the repeated Helper-help row and inspect its match-data capture before touching the runtime.
+- anvil: nested-defun-read, nested-defun-replace, and file-read helped. No tool failure or patch.
+
+
+## Helper-help quoted key match data fixed (2026-06-10)
+
+- Added `par-cxcmd1-helper-help.el/.gnu`; it compares the real command with the deterministic `a` event.
+- GNU `lisp/help.el` handles `\`KEY' by searching for the closing quote in a temporary buffer, then removes the delimiters when the key is valid. The runtime owner `lisp/nelisp-substitute-command-keys.el` previously rejected this documented form and did not leave GNU's final quote match data. Added quoted-key expansion, preserving the temporary buffer match data after validation. The row also loads current runtime `ding` and `substitute-command-keys` definitions into the older prebuilt runtime; row passes 1/1 including bell and `(15 16 #<killed buffer>)`.
+- Counts: 2,372 compared, 1,797 equal, 257 fixed, 575 left (451 output differences, 124 process failures); 749 skipped.
+- Next: investigate the repeated `invert-face`/`modify-face` match-data group at its reader owner.
+- anvil: `nested-defun-read`, `nested-defun-replace`, `file-replace-string`, `file-read`, and `nested-parens-check` helped. An initial edit hit the bridge fallback rather than the actual `lisp/nelisp-substitute-command-keys.el` owner; it was reverted. No anvil patch.
