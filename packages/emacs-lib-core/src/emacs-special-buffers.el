@@ -435,3 +435,14 @@ stderr output independently of `message-log-max'."
 (provide 'emacs-special-buffers)
 
 ;;; emacs-special-buffers.el ends here
+(when (and (get-buffer "*scratch*") (boundp 'initial-major-mode) (fboundp initial-major-mode))
+  (with-current-buffer "*scratch*"
+    (when (and (boundp 'initial-scratch-message) initial-scratch-message
+               (= (buffer-size) 0))
+      (insert (substitute-command-keys initial-scratch-message))
+      (set-buffer-modified-p nil))
+    (when (and (eq major-mode 'fundamental-mode)
+               (not (eq initial-major-mode 'fundamental-mode)))
+      (funcall initial-major-mode))
+    (when (eq major-mode 'lisp-interaction-mode)
+      (setq-local trusted-content :all))))
