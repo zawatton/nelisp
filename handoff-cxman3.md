@@ -3,10 +3,10 @@
 ## Progress
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
-- Current inventory: 148 `par-cxman3-*` rows. Latest source-loaded sweep: 148 compared, 148 equal, 0 different.
-- GNU portability: 148 rows reproduced byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
-- The rows mention 264 of 541 callable or command definitions; three-call coverage for all names remains incomplete. The 74 manual examples have not all been run individually.
-- Difference groups fixed to date: 54. No differences remain in the checked comparisons.
+- Current inventory: 154 `par-cxman3-*` rows. Latest source-loaded sweep: 154 compared, 154 equal, 0 different.
+- GNU portability: 154 rows reproduced byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
+- The rows mention 269 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks were run; 66 matched and 8 remain context or tree-sitter dependent.
+- Difference groups fixed to date: 58. No differences remain in the checked comparisons.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
 - Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
 
@@ -106,8 +106,8 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 154 `par-cxman3-*` rows. `get-buffer`, `get-buffer-create`, compare-buffer-substrings, ensure-empty-lines, and backward-delete-char-untabify pass focused comparisons and portable baselines; the last complete sweep remains 148 rows.
-- Distinct documented names referenced by current rows: 264. Of 541 callable/command definition forms, 264 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. All 74 example blocks (150 result marks) have been executed in GNU and NeLisp. 66 blocks match; 8 remain: 5 tree-sitter setup blocks and 3 context-dependent buffer/search blocks. The manual harness is temporary under `/tmp/cxman3-examples`.
+- Current test inventory: 154 `par-cxman3-*` rows. Latest source-loaded sweep: 154 compared, 154 equal. Latest GNU portable sweep from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`: 154 compared, 154 byte-identical.
+- Distinct documented names referenced by current rows: 264. Of 541 callable/command definition forms, 269 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. All 74 example blocks (150 result marks) have been executed in GNU and NeLisp. 66 blocks match; 8 remain: 5 tree-sitter setup blocks and 3 context-dependent buffer/search blocks. The manual harness is temporary under `/tmp/cxman3-examples`.
 - Difference fixes recorded through this checkpoint: 58 mismatch groups fixed, 0 open in the checked focused rows. `buffer-swap-text` now returns GNU’s `nil` and rejects direct swaps involving indirect buffers or bases with indirect children. `insert-buffer-substring-as-yank` now reports GNU’s `(1 . 3)` arity range. `get-buffer` now rejects nil and other non-buffer, non-string values with GNU’s `stringp` type error.
 - Skipped only commands that require a window system. Tree-sitter examples that need a grammar or node setup are not yet covered.
 
