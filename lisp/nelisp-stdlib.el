@@ -4,6 +4,12 @@
   "Standalone default: evaluated source is treated as lexical.")
 
 (defun identity (x) x)
+(when (and (fboundp 'nelisp--make-lisp-primitive)
+           (fboundp 'nelisp--lisp-primitive-p)
+           (not (nelisp--lisp-primitive-p (symbol-function 'identity))))
+  (fset 'identity
+        (nelisp--make-lisp-primitive (symbol-function 'identity) 'identity)))
+
 (defun null (x) (eq x nil))
 (defun not (x) (eq x nil))
 
