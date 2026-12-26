@@ -6,7 +6,7 @@ usage: par-net3-https-server.py DIRECTORY [ARCHIVE-ROOT]
 Makes a private CA and a certificate for localhost in DIRECTORY, listens, and
 writes DIRECTORY/ports ("NAME PORT" lines): `https', `http', and `other', an
 HTTPS port whose certificate is for another host.  Files below ARCHIVE-ROOT
-are served under /elpa/.  Ends after 200 seconds, or when DIRECTORY/stop
+are served under /elpa/.  Ends after 400 seconds, or when DIRECTORY/stop
 exists.  DIRECTORY/requests has one line for each request: the number of the
 connection, the method, the path.
 """
@@ -275,6 +275,11 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
         # In the thread, so that a slow handshake stops nobody else.
         if self.context:
             request.settimeout(60)
+            # url.el connects without blocking, and GNU can finish such a
+            # handshake before it has seen the TCP connection complete; the
+            # process then stays in `connect' for good.  A late answer keeps
+            # the client out of that race.
+            time.sleep(0.3)
             try:
                 request = self.context.wrap_socket(request, server_side=True)
             except (OSError, ssl.SSLError):
@@ -431,7 +436,7 @@ def main():
         serve6(int(line.split()[1]))
     (work / "ports.new").write_text("".join(lines))
     (work / "ports.new").rename(work / "ports")
-    end = time.monotonic() + 200
+    end = time.monotonic() + 400
     while time.monotonic() < end and work.exists() and not (work / "stop").exists():
         time.sleep(0.1)
 
