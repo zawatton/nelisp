@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,377 compared, 1,744 equal, 397 fixed, 633 left (506 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,378 compared, 1,744 equal, 397 fixed, 634 left (507 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -460,3 +460,10 @@ gamma delta
 - Read GNU's `define-globalized-minor-mode` in `easy-mmode.el`: its enable helper uses ordinary `funcall` for the buffer-local mode. Two attempts to change the command marker owner did not fix the nested message behavior, so both experiments were reverted. This needs a stack-aware interactive marker or a generated global-mode wrapper; take another text/mode command group while keeping the failing row for later.
 - Counts: 2,377 compared, 1,744 equal, 397 fixed, 633 left (506 output differences, 127 process failures); 749 skipped.
 - anvil: `nested-defun-read`, `nested-defun-replace`, `file-create`, `file-replace-string`, and `nested-parens-check` helped. The direct mode marker experiment and disabling the marker shortcut each failed to resolve the repro; no anvil patches.
+
+## Checkdoc buffer fixture repro (2026-12-26)
+
+- Added `par-cxcmd1-checkdoc-message-mode` with an explicit `emacs-lisp-mode` fixture, then compared it (11/13 fields match). GNU retains `alpha beta\ngamma delta`, point 1, and mark 6. Runtime empties the buffer, clears the mark, and reports `lisp-interaction-mode`. GNU's `checkdoc-message-interactive` definition in `lisp/emacs-lisp/checkdoc.el` is a small dispatcher to `checkdoc-interactive-loop`; no runtime owner for that loop is indexed.
+- The `interactive` mode arguments are command-completion metadata, not a buffer mode switch; explicit fixture selection is needed for this row. Next: trace the runtime checkdoc loop or take another source-backed group.
+- Counts: 2,378 compared, 1,744 equal, 397 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
+- anvil: `nested-defun-read`, `nested-defun-list`, `defs-search`, `file-create`, `file-replace-string`, and `file-read` helped. The command-mode metadata probe via `interactive-form` omitted the mode list; GNU stores the old autoload mode list in `function-history`. No anvil patches.
