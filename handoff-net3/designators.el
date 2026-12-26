@@ -1,5 +1,0 @@
-(dolist (f '(process-status process-send-string process-send-region process-send-eof delete-process stop-process continue-process))
-  (dolist (a (list nil "nosuch" (get-buffer-create "zz") 'x 3 "zz"))
-    (prin1 (list f a (condition-case e (apply f a (cond ((eq f 'process-send-string) '("x")) ((eq f 'process-send-region) '(1 1)))) (error e))))
-    (terpri)))
-(terpri)
