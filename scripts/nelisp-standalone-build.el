@@ -35782,15 +35782,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (= (m5_unibyte_tag_p tag) 1)
             (if (= (m5_ascii_bytes_p str 0 (m5_strlen str)) 1) 0 1)
           0)))
+    ;; GNU concat_to_string: a list or vector makes the result multibyte only
+    ;; for a character that is neither ASCII nor a raw byte.
+    (defun m5_char_unibyte_p (c)
+      (if (< c 128) 1 (if (>= c 4194176) 1 0)))
     (defun m5_char_list_ascii_p (node)
       (if (= (heap-sexp-tag-word node) 7)
-          (if (< (nl_word_payload (nl_cons_car_word node)) 128)
+          (if (= (m5_char_unibyte_p (nl_word_payload (nl_cons_car_word node))) 1)
               (m5_char_list_ascii_p (nl_cons_cdr_ptr node))
             0)
         1))
     (defun m5_char_vec_ascii_p (vec i n)
       (if (>= i n) 1
-        (if (< (nl_word_payload (nl_vector_slot_word vec i)) 128)
+        (if (= (m5_char_unibyte_p (nl_word_payload (nl_vector_slot_word vec i))) 1)
             (m5_char_vec_ascii_p vec (+ i 1) n)
           0)))
     (defun m5_concat_all_unibyte_p (cur)
@@ -40461,14 +40465,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Emacs answers "ab" for (concat '(97 98)) and for (concat [97 98]).
     ;; `m5_emit_value' fell through to prin1 for both tags, so those answered
     ;; "(97 98)" and "[97 98]" -- a string, so no error, just the wrong text.
+    ;; A raw byte is one byte of a unibyte builder (tag 15).
+    (defun m5_concat_push_char (ms c)
+      (if (and (>= c 4194176) (= (sexp-tag ms) 15))
+          (mut-str-push-byte ms (- c 4194048))
+        (m5_push_char ms c)))
     (defun m5_concat_chars_list (ms cur)
       (if (= (heap-sexp-tag-word cur) 7)
-          (seq (m5_push_char ms (nl_word_payload (nl_cons_car_word cur)))
+          (seq (m5_concat_push_char ms (nl_word_payload (nl_cons_car_word cur)))
                (m5_concat_chars_list ms (nl_cons_cdr_ptr cur)))
         1))
     (defun m5_concat_chars_vec (ms v i n)
       (if (>= i n) 1
-        (seq (m5_push_char ms (nl_word_payload (nl_vector_slot_word v i)))
+        (seq (m5_concat_push_char ms (nl_word_payload (nl_vector_slot_word v i)))
              (m5_concat_chars_vec ms v (+ i 1) n))))
     ;; `concat' takes SEQUENCES.  Anything else fell through to prin1 and came
     ;; back as its printed form -- (concat t) answered "t" -- which is a
@@ -79412,7 +79421,9 @@ remains the reference. No production hit/fallback counters are emitted."
          ((and (>= value 4096) (= (logand value 7) 6)
                (= (logand (ptr-read-u8 value -6) 63) 8))
           (let* ((length (vector-len value)))
-            (if (and (>= length 0) (/= length 7)) (+ (shl length 2) 1) 0)))
+            ;; A tagged-vector char-table has 7 or 8 slots; leave those
+            ;; lengths to the checked walk, which tells them apart.
+            (if (and (>= length 0) (/= length 7) (/= length 8)) (+ (shl length 2) 1) 0)))
          (t 0)))
       (defun nl_directcall_looking_at (id base argc result env)
         (let* ((regexp (ptr-read-u64 base 0))

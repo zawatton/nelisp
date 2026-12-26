@@ -3757,6 +3757,9 @@ unequal element or allocating a visited-element table."
   "Return -1, 0 or 1 for A and B in standard value order."
   (when (> depth 200)
     (error "Maximum depth exceeded in comparison"))
+  ;; A symbol with position compares as its symbol, enabled or not.
+  (when (symbol-with-pos-p a) (setq a (bare-symbol a)))
+  (when (symbol-with-pos-p b) (setq b (bare-symbol b)))
   (if (eq a b) 0
     (let ((ka (nelisp--value-order-kind a))
           (kb (nelisp--value-order-kind b)))
@@ -4661,20 +4664,40 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
 ;; cannot do this" rather than "nobody has written it yet".  The length
 ;; predicates walk only as far as they must, which is the reason they exist
 ;; instead of `(= (length x) n)'.
+(defun nelisp--length-walk (seq len)
+  "fns.c length_internal on the list SEQ: -1 once LEN cells were seen, else
+LEN less the number of cells.  A cycle is only an error for a large LEN."
+  (catch 'nelisp--length-walk
+    (if (< len 65535)
+        (while (consp seq)
+          (setq len (1- len))
+          (when (<= len 0) (throw 'nelisp--length-walk -1))
+          (setq seq (cdr seq)))
+      (let ((slow seq) (span 2) (left 2))
+        (while (consp seq)
+          (setq len (1- len))
+          (when (<= len 0) (throw 'nelisp--length-walk -1))
+          (setq seq (cdr seq) left (1- left))
+          (cond ((= left 0) (setq span (* span 2) left span slow seq))
+                ((eq seq slow) (signal 'circular-list (list seq)))))))
+    len))
 (unless (fboundp 'length=)
   (defun length= (seq n)
-    (if (listp seq)
-        (let ((k 0)) (while (and seq (<= k n)) (setq k (1+ k) seq (cdr seq))) (= k n))
-      (= (length seq) n))))
+    (unless (fixnump n) (signal 'wrong-type-argument (list 'fixnump n)))
+    (cond ((< n 0) nil)
+          ((consp seq) (= (nelisp--length-walk seq (1+ n)) 1))
+          (t (= (length seq) n)))))
 (unless (fboundp 'length<)
   (defun length< (seq n)
-    (if (listp seq)
-        (let ((k 0)) (while (and seq (< k n)) (setq k (1+ k) seq (cdr seq))) (and (null seq) (< k n)))
+    (unless (fixnump n) (signal 'wrong-type-argument (list 'fixnump n)))
+    (if (consp seq)
+        (not (= (nelisp--length-walk seq n) -1))
       (< (length seq) n))))
 (unless (fboundp 'length>)
   (defun length> (seq n)
-    (if (listp seq)
-        (let ((k 0)) (while (and seq (<= k n)) (setq k (1+ k) seq (cdr seq))) (> k n))
+    (unless (fixnump n) (signal 'wrong-type-argument (list 'fixnump n)))
+    (if (consp seq)
+        (= (nelisp--length-walk seq (1+ n)) -1)
       (> (length seq) n))))
 (defun nelisp--message-quoting-style ()
   "Return the effective quoting style for messages: the function

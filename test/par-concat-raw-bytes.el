@@ -1,0 +1,12 @@
+;;; -*- lexical-binding: t -*-
+(defun p (x) (prin1 x) (terpri))
+(dolist (x (list (concat '(#x3fffff) [#x3fff80] "xy") (concat '(#x3fffff)) (concat [200]) (concat "ab" '(#x3fff80)) (concat (string-to-multibyte "\200") "a") (concat "\200" "é") (concat [97] "\200")))
+  (p (list x (multibyte-string-p x))))
+(dolist (tb (list (make-char-table 'foo) (standard-case-table) (standard-syntax-table)))
+  (p (length tb)))
+(p (value< (position-symbol 'a 1) (position-symbol 'b 1)))
+(p (let ((symbols-with-pos-enabled t)) (value< (position-symbol 'a 1) (position-symbol 'b 1))))
+(dolist (f (list #'length< #'length> #'length=))
+  (dolist (n '(0 1 2 3 5 131070 -1))
+    (let ((l (list 1 2 3))) (setcdr (cddr l) l)
+      (p (list n (condition-case e (funcall f l n) (error (car e))))))))
