@@ -263,6 +263,16 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
       (dolist (history (list load-history
                              (and (boundp 'nelisp--lh-parked) nelisp--lh-parked)))
         (dolist (entry history)
+          ;; The bundle loads vendor files from its bytecode mirror under
+          ;; build/; the file they provide is the vendor one.  Recording the
+          ;; mirror makes `require-with-check' (eglot) see two providers.
+          (when (and (stringp (car entry))
+                     (string-match "\\`\\(\\(?:.*/\\)?\\)build/[^/]+\\.bytecode/\\(vendor/.+\\)\\'"
+                                   (car entry)))
+            (let ((logical (concat (match-string 1 (car entry))
+                                   (match-string 2 (car entry)))))
+              (when (file-exists-p (expand-file-name logical root))
+                (setcar entry logical))))
           (when (and (stringp (car entry))
                      (if bake (string-prefix-p root (car entry))
                        (not (file-name-absolute-p (car entry)))))
