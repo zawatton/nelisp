@@ -100,7 +100,8 @@ properties, so the result is the live list and not a copy."
   "Create a buffer pipe channel accepting queued writes and metadata.
 This channel has no child pid or externally usable OS descriptor."
   (let* (;; process.c Fmake_pipe_process: the buffer defaults to NAME.
-         (buffer (or (plist-get options :buffer) (plist-get options :name)))
+         (buffer (if (plist-member options :buffer) (plist-get options :buffer)
+                   (plist-get options :name)))
          (buffer (if (stringp buffer) (get-buffer-create buffer) buffer))
          (channel (vector 'nelisp-buffer-pipe
                           (or (plist-get options :name) "pipe")

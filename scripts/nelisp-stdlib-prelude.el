@@ -3757,9 +3757,10 @@ unequal element or allocating a visited-element table."
   "Return -1, 0 or 1 for A and B in standard value order."
   (when (> depth 200)
     (error "Maximum depth exceeded in comparison"))
-  ;; A symbol with position compares as its symbol, enabled or not.
-  (when (symbol-with-pos-p a) (setq a (bare-symbol a)))
-  (when (symbol-with-pos-p b) (setq b (bare-symbol b)))
+  ;; Two symbols with position compare as their symbols even when
+  ;; `symbols-with-pos-enabled' is nil; one does not compare with a symbol.
+  (when (and (symbol-with-pos-p a) (symbol-with-pos-p b))
+    (setq a (bare-symbol a) b (bare-symbol b)))
   (if (eq a b) 0
     (let ((ka (nelisp--value-order-kind a))
           (kb (nelisp--value-order-kind b)))

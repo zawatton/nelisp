@@ -9564,11 +9564,12 @@
                                 (= (m5_fx_string_argument_p (nl_word_tag64 b)) 1))
                            (if (= (m5_fx_sort_string_lessp a b) 1) 7 3) -1))
              ((or (= id 10) (= id 11))
+              ;; A long walk may go round a cycle: APPLY's `nthcdr' detects
+              ;; that and reduces the count, so only short walks run here.
               (if (= (logand a 3) 1)
-                  (if (< a 0) -1
+                  (if (if (< a 0) 1 (> (sar a 2) 65536)) -1
                     (m5_fx_primitive_nth b (sar a 2) (if (= id 11) 1 0)))
-                (if (and (= (m5_fx_int_p a) 1) (>= (wf_bytecode_w_int a) 0))
-                    (m5_fx_primitive_nth b (wf_bytecode_w_int a) (if (= id 11) 1 0)) -1)))
+                -1))
              ;; Tagged arithmetic (native-surface clause 5), not new Lisp
              ;; builtins. Nonfixnums and nonbinary calls keep ordinary APPLY.
              ((= id -17)
