@@ -2714,8 +2714,6 @@ FACES limits the pass when the first visible viewport is being prepared."
     (when (and (not batch-p)
                (eq (nemacs-main-option :frontend) 'tty))
       (nemacs-main--publish-nelisp-tui-providers))
-    (when (and (not batch-p) (eq (nemacs-main-option :frontend) 'tty))
-      (nemacs-main--setup-tty-colors))
     ;; GNU loadup clears this bootstrap-only inhibition after Unicode
     ;; character properties are ready.  The cold NeLisp image keeps the C
     ;; default, so perform the same one-time transition before user startup.
@@ -2744,6 +2742,9 @@ FACES limits the pass when the first visible viewport is being prepared."
     (nemacs-init batch-p (nemacs-main--startup-arguments)
                  (nemacs-main-option :frontend))
     (nemacs-main--startup-trace 'I)
+    ;; After GNU startup, which sets the environment up afresh.
+    (when (and (not batch-p) (eq (nemacs-main-option :frontend) 'tty))
+      (nemacs-main--setup-tty-colors))
     ;; Face specs loaded by init or command-line loads were not present during
     ;; the preflight. Re-select only faces visible in the first viewport before
     ;; its paint; the full display-conditioned face pass can follow that paint.
