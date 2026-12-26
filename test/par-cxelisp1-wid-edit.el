@@ -1,0 +1,16 @@
+;;; -*- lexical-binding: t; -*-
+(require 'wid-edit)
+(defun cx-widget (name thunk)
+  (condition-case err
+      (princ (format "%s %S\n" name (funcall thunk)))
+    (error (princ (format "%s (error %S %S)\n" name (car err) (cdr err))))))
+(cx-widget "get-put" (lambda () (with-temp-buffer (let ((w (widget-create 'editable-field :size 13 :format "Name: %v " "My Name"))) (list (widget-get w :size) (widget-get w :format) (widget-put w :size 1) (widget-get w :size))))))
+(cx-widget "link value" (lambda () (with-temp-buffer (let ((w (widget-create 'link "link widget"))) (widget-value w)))))
+(cx-widget "widget-at" (lambda () (with-temp-buffer (let ((w (widget-create 'link "link widget"))) (eq w (widget-at (1- (point))))))))
+(cx-widget "character" (lambda () (with-temp-buffer (let ((w (widget-create '(character :value ?\n)))) (widget-apply w :value-get)))))
+(cx-widget "editable value" (lambda () (with-temp-buffer (let ((w (widget-create '(editable-field :value "")))) (widget-insert "after") (widget-apply w :value-get)))))
+(cx-widget "choice match" (lambda () (let* ((spec '(choice (const nil) (const t) string function)) (w (widget-convert spec))) (widget-apply w :match nil))))
+(cx-widget "put inherited" (lambda () (with-temp-buffer (let ((w (widget-create 'editable-field "x"))) (list (widget-get w :validate) (widget-put w :validate 'my-validator) (widget-get w :validate))))))
+(cx-widget "value set" (lambda () (with-temp-buffer (let ((w (widget-create '(editable-field :value "x")))) (widget-value-set w "y") (widget-value w)))))
+(cx-widget "delete" (lambda () (with-temp-buffer (let ((w (widget-create 'link "x"))) (widget-delete w) (buffer-string)))))
+(cx-widget "invalid type" (lambda () (with-temp-buffer (widget-create 'no-such-widget))))

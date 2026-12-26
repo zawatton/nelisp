@@ -202,10 +202,13 @@ Macro/compiled parity added: `par-cxelisp1-pcase` covers ten normalized macroexp
 `let-alist` row added: ten normalized macroexpansions plus interpreted and byte-compiled results, including nested/missing values, alist input and invalid type; all outputs match. Counts now: 845 `par-*.el` files, 831 runnable rows, 157,094 expected/actual outputs, 157,088 equal, 6 left.
 
 
-The `wid-edit` probe attempts did not reach valid widget behavior: a tool argument passed a literal backslash-n where a source newline was intended, producing `void-variable n` on both sides. The invalid temporary row was removed. This was command quoting, not a wid-edit difference or an anvil defect. Use GNU test `widget-test-editable-field-widget-get/put` as the next fixture source.
+The first `wid-edit` probe attempts had malformed source: an extra close was missing in the helper and one form had an unquoted widget spec. After correcting the test from GNU `widget-test-editable-field-widget-get/put`, `par-cxelisp1-wid-edit` passes 11/11 with no runtime difference.
 
 
 `cl-extra` row added: ten guarded calls cover `cl-pairlis`, `cl-subst`, `cl-tree-equal`, and `cl-delete-duplicates`, including sequence forms, dotted trees and destructive state; all match. Counts now: 846 `par-*.el` files, 832 runnable rows, 157,104 expected/actual outputs, 157,098 equal, 6 left. Next: continue library coverage; the six remaining outputs are closure free-variable trimming and still require an active evaluator construction design.
 
 
 `cl-macs` loop coverage added: ten normalized `cl-loop` expansions and ten interpreted/byte-compiled behavior outputs (20 total), all match. An initial invalid `return-from` test was corrected to GNU's `cl-return-from`. Counts now: 847 `par-*.el` files, 833 runnable rows, 157,124 expected/actual outputs, 157,118 equal, 6 left.
+
+
+`wid-edit` coverage completed with the corrected test fixture: 11 guarded widget operations pass, including get/put, widget-at, character/editable values, mutation, deletion and bad type. Counts now: 848 `par-*.el` files, 834 runnable rows, 157,135 expected/actual outputs, 157,129 equal, 6 left.
