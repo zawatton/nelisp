@@ -15,18 +15,39 @@ Counts are local instruction evidence from Callgrind. GNU profiles subtract the 
 | obarray / 20,000 | 8,938,191.0 | 87,144,013.0 | 9.75 | 28,968,952.0 | 3.24 | `wf_map_intern_table_w`, `wf_cb_lean_call`, `nl_bi_strlen` |
 | hash / 20,000 | 8,392,998.0 | 596,917,479.0 | 71.13 | 69,361,918.0 | 8.26 | `emacs-minibuffer-builtins--plain-list-completions`, `wf_cb_lean_call`, `wf_vmproto_run` |
 
-## `try-completion` and `test-completion` on lists
+## `try-completion` by collection kind
 
 These rows use short prefix `item-0`. Runtime profiles use the prebuilt runtime and subtract an empty loop. GNU profiles use the same generated list setup and empty loop.
 
 | Operation / shape | GNU | Runtime | Ratio | Top three runtime functions |
 |---|---:|---:|---:|---|
-| try / 100 | 38,198.3 | 249,395.8 | 6.53 | `emacs-minibuffer-builtins--try-plain`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
-| try / 20,000 | 7,525,961.0 | 48,958,435.0 | 6.51 | `emacs-minibuffer-builtins--try-plain`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
-| test / 100 | 937.9 | 9,772.9 | 10.42 | `emacs-minibuffer-builtins--test-list`, `test-completion`, `m5_fx_run_body` |
-| test / 20,000 | 19,393.0 | 18,554.0 | 0.96 | `m5_fx_callout_resolve`, `m5_fx_run_body`, `m5_fx_prepare_rec` |
+| list / 100 | 38,198.3 | 249,395.8 | 6.53 | `emacs-minibuffer-builtins--try-plain`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| list / 20,000 | 7,525,961.0 | 48,958,435.0 | 6.51 | `emacs-minibuffer-builtins--try-plain`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| alist / 100 | 38,385.1 | 250,943.9 | 6.54 | `emacs-minibuffer-builtins--try-plain`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| alist / 20,000 | 7,560,603.5 | 49,096,948.0 | 6.49 | `emacs-minibuffer-builtins--try-plain`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| obarray / 100 | 41,037.9 | 168,658.3 | 4.11 | `wf_map_intern_table_w`, `m5_fx_run_body`, `nl_bi_strlen` |
+| obarray / 20,000 | 8,149,583.0 | 16,127,717.0 | 1.98 | `wf_map_intern_table_w`, `nl_bi_strlen`, `nl_bi_strptr` |
+| hash / 100 | 39,322.5 | 1,025,632.4 | 26.08 | `m5_fx_run_body`, `m5_fx_run_cap_cells_w`, `m5_fx_cap_env_match` |
+| hash / 20,000 | 7,617,130.4 | 193,261,664.0 | 25.38 | `m5_fx_run_cap_cells_w`, `m5_fx_run_body`, `m5_fx_cap_env_match` |
 
-`test-completion` uses a fast membership path at 20,000 entries and is slightly below GNU's count there. Its 100-entry call is dominated by runtime call overhead. `try-completion` follows the same repeated prefix comparison path as list `all-completions` and remains 6.5x slower in this short-prefix case.
+## `test-completion` by collection kind
+
+These rows use short exact key `item-0`, present at the start of the list/alist and in the hash table. Obarray entries are symbols with matching names. GNU uses 50 calls per profile to reduce setup noise; runtime rows use the native profiler's empty-loop subtraction.
+
+| Shape | GNU | Runtime | Ratio | Top three runtime functions |
+|---|---:|---:|---:|---|
+| list / 100 | 901.7 | 9,772.9 | 10.84 | `emacs-minibuffer-builtins--test-list`, `test-completion`, `m5_fx_run_body` |
+| list / 20,000 | 807.1 | 18,554.0 | 22.99 | `m5_fx_callout_resolve`, `m5_fx_run_body`, `m5_fx_prepare_rec` |
+| alist / 100 | 901.7 | 11,540.9 | 12.80 | `emacs-minibuffer-builtins--test-list`, `test-completion`, `m5_fx_run_body` |
+| alist / 20,000 | 807.1 | 25,489.0 | 31.59 | `m5_fx_callout_resolve`, `m5_fx_run_body`, `nc_call` |
+| obarray / 100 | 705.4 | 45,850.4 | 65.00 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` |
+| obarray / 20,000 | 676.3 | 47,113.0 | 69.66 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` |
+| hash / 100 | 833.8 | 77,442.1 | 92.89 | `nl_lex_walk_s`, `nl_lex_walk`, `nl_eval_inner_w` |
+| hash / 20,000 | 630.5 | 72,943.0 | 115.69 | `nl_lex_walk_s`, `nl_lex_walk`, `nl_eval_inner_w` |
+
+For a long match at the end of the 20,000-item list (`item-19999`), GNU used 7,429,865 instructions and the prebuilt runtime used 43,063,110 (5.79x). Its profile charged 8.8M instructions to repeated `emacs-minibuffer-builtins--completion-name` calls. In a paired source-defined control, inlining that key extraction changed 153,486,323 to 131,129,063 instructions per call (14.6% lower); those absolute counts include interpreted call overhead, so the delta is the local before/after evidence. The change passed the focused list/alist test row for both sizes, multibyte names, case folding, regexps, predicates, and errors.
+
+`try-completion` follows repeated prefix comparison on lists and alists (about 6.5x slower); the existing obarray walk is 1.98x slower at 20,000; hash is 25x slower. `test-completion` has large dispatch costs across all collections. Its focused list helper now extracts the key inline to remove a per-element Lisp helper call.
 
 ## Change made
 

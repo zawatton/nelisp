@@ -1,0 +1,35 @@
+;;; -*- lexical-binding: t; -*-
+(defun cxspeed5-tc-capture (form)
+  (condition-case err (eval form) (error (list 'error err))))
+(let* ((small (mapcar (lambda (i) (format "item-%d" i)) (number-sequence 0 99)))
+       (large (mapcar (lambda (i) (format "item-%d" i)) (number-sequence 0 19999)))
+       (small-alist (mapcar (lambda (s) (cons s t)) small))
+       (large-alist (mapcar (lambda (s) (cons s t)) large))
+       (multi '("éclair" "日本語" "λambda" "λ-x")))
+  (prin1 (list 'list
+               (test-completion "item-0" small)
+               (test-completion "item-99" small)
+               (test-completion "item-19999" large)
+               (test-completion "item-20000" large)))
+  (terpri)
+  (prin1 (list 'alist
+               (test-completion "item-0" small-alist)
+               (test-completion "item-99" small-alist)
+               (test-completion "item-19999" large-alist)
+               (test-completion "item-20000" large-alist)))
+  (terpri)
+  (prin1 (list 'multibyte
+               (test-completion "λambda" multi)
+               (test-completion "λ-x" multi)
+               (test-completion "λ" multi)))
+  (terpri)
+  (prin1 (list 'fold
+               (let ((completion-ignore-case t)) (test-completion "ITEM-99" small))
+               (let ((completion-regexp-list '("99\\'"))) (test-completion "item-99" small))
+               (let ((completion-regexp-list '("98\\'"))) (test-completion "item-99" small))))
+  (terpri)
+  (prin1 (list 'predicate
+               (test-completion "item-99" small (lambda (_item) t))
+               (cxspeed5-tc-capture '(test-completion "item-99" small (lambda (_item) (error "predicate-error"))))
+               (cxspeed5-tc-capture '(test-completion 1 small))))
+  (terpri))

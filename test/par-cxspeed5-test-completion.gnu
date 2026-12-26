@@ -1,0 +1,5 @@
+(list t t t nil)
+(alist t t t nil)
+(multibyte t t nil)
+(fold t t nil)
+(predicate t (error (void-variable small)) (error (void-variable small)))

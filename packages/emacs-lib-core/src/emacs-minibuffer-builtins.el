@@ -530,8 +530,10 @@ With no predicate, use the native key extraction and list completion paths."
   (let ((fold completion-ignore-case) item found)
     (while (and (consp collection) (not found))
       (setq item (car collection))
-      (let ((name (emacs-minibuffer-builtins--completion-name item)))
-        (setq found (and name (eq t (compare-strings string 0 nil name 0 nil fold)))))
+      (let* ((key (if (consp item) (car item) item))
+             (name (cond ((stringp key) key)
+                         ((symbolp key) (symbol-name key)))))
+        (setq found (and name (eq t (compare-strings string 0 nil name 0 nil fold)))) )
       (setq collection (cdr collection)))
     (when (and found item
                (or (null completion-regexp-list)
