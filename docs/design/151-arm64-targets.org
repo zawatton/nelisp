@@ -101,34 +101,51 @@ crt0-arm64 の svc#0 規約 / `nelisp-aot-compiler--os` による syscall 規約
 | コンパイラ自身のカーネル                  | 済   | kernels（240 objects、1517 defuns）          |
 | reader の時計（float-time 等 4 個）       | 済   | exec（C ライブラリと比較）                   |
 | 共有フォームの syscall 番号変換           | 済   | nelisp-standalone-target-test（両カーネルヘッダと比較） |
-| standalone reader                         | 済   | 手動: x86-64 で通る test/par-*.el 56 本中 53 本が GNU と一致 |
+| standalone reader                         | 済   | 下の「起動と thread」を参照                  |
 
 ** 全ターゲット共有フォームの syscall 番号
 共有フォームは x86-64 の番号で書かれている（mmap 9、fork 57 など）。arm64 Linux 向けの
 変換は =nelisp-standalone--linux-aarch64-syscalls= の表 1 か所で、インライン展開の後に行う。
 新しい番号を共有フォームに書くときはこの表に行を足すこと。
 
+** 起動と thread（2026-12-26、すべて qemu-aarch64 上）
+- cold image: x86-64 上の cross build が =target/nelisp-aarch64.cold= と
+  =.artifact.cold= を作る。固定番地は =#x2000000000= （39 bit の番地空間内）、
+  区画は 64 KiB 単位なので 4/16/64 KiB のページで同じ image が使える。検査は
+  x86-64 と同じ。起動は約 2.6 秒（無しでは約 80 秒）。
+- runtime dump（nemacs）: =make -f mk/emacs-lib.mk bake-runtime-dump=
+  に =NELISP_BIN=target/nelisp-aarch64= と別の =BUILD_DIR= を渡す。他の機械では
+  baker が qemu を前に置く。焼くのに約 47 分、107 MB、読み込みは約 1.4 秒。
+- thread: =thread-spawn= は C ライブラリと同じ clone flags (331520) を使うので
+  qemu-user でも動く。atomics は LDAXR/STLXR、コード生成の後は命令 cache を同期し、
+  signal の restorer も持つ。thread の検査 5 本が通る。
+- GC: arm64 にも stack map がある。これで par-hashsort1 の弱いキーが残る不一致は
+  消えた（原因は保守的走査が拾う死んだ slot と、書かれない 16 byte slot の上半分）。
+- 既定 target: AArch64 の Linux ホストでは =linux-aarch64= （出力は
+  =target/nelisp-aarch64= ）。
+- =make arm64-qemu-sample= が比較 row 16 本と thread の検査 5 本を走らせる。
+  qemu が無ければ「何も試していない」と表示して飛ばす。
+- dump 無しで x86-64 が GNU と一致する =test/par-*.el= 303 本のうち arm64 でも 301 本が
+  一致する。残り 2 本は時間の判定（par-json-motion）と qemu での時間切れ
+  （par-regexp-narrowed-long、200 秒）。
+
 ** 未実装・未確認
+- dynamic FFI は x86-64 だけ。そのため arm64 の静的 reader は libm を呼べず、
+  =expt= や =exp= は Lisp の級数で、最後の桁が GNU と違うことがある。最小例:
+  =(expt 10.0 -23)= は GNU と x86-64 で =1e-23=、arm64 で =1.0000000000000001e-23=。
+  dump を使う par-json-floats はこれで不一致。
+- par-natcall-varref は両機械で "Cannot initialize the NeLisp native compiler"。
+- x86-64 だけの最適化: fx の dense dispatch（arm64 の compiler に jump table が要る）、
+  =--nelisp-context= の特殊化版、register 昇格、型付き ptr call、=nl_gc_linux_vsize=。
 - 解釈実行される Lisp が渡す生の番号（=nelisp--syscall=、=syscall-direct=）は変換しない。
   例: =emacs-time.el= の 201、=nelisp-async.el= の poll 7。
-- =thread-spawn= の clone は qemu-user が拒否する（EINVAL）ので、実カーネルでは未確認。
 - 拒否する（誤った答えは出さない）: =extern-call= の =(:f64 X)= 引数、可変長引数
   （=va-list=）。9 個以上の引数を持つ =call-ptr= も未対応。
 - カーネル試験が比べないもの: システムコールの結果に依存する 3 objects。
 - LSE の無い ARMv8.0（例: Cortex-A72）では動かない。
-- prelude の既知の誤り 2 件（直すと x86-64 の出力も変わるので、ここでは直していない）:
-  =(string-to-number "0.0e+NaN")= の符号が arm64 で逆になる（=(- (/ 0.0 0.0))= が
-  x86 の既定 NaN の符号を前提にしている）。libm の無い静的 reader では =(expt 10.0 0)= が
-  1.0 でなく 1 を返す（機械に依らない）。
-- 一致しない 3 本: 上の 2 件による par-json-floats と par-json-random、および
-  par-hashsort1（弱いハッシュ表のキーが 1 個だけ GC 後に残る。保守的な stack 走査に
-  残った語と見られるが未確定。500 個で試すと正しく消える）。
-- cold image / boot image を aarch64 では作らないので、起動が遅い。
-- 4 KiB を超えるページの実カーネルと arm64 実機では未確認。
-- =scripts/compile-elisp-objects.el= の =:requires-arch x86_64= は 208 行残っているが、
-  全 243 objects が aarch64 でもコンパイルできる。
-- arm64 の Linux ホストでも =make standalone-reader= の既定は linux-x86_64。
-  =NELISP_STANDALONE_TARGET=linux-aarch64= を付けること。
+- prelude の既知の誤り（直すと x86-64 の出力も変わるので、ここでは直していない）:
+  =(string-to-number "0.0e+NaN")= の符号が arm64 で逆になる。
+- 実カーネル（4 KiB 超のページを含む）と arm64 実機では未確認。
 
 * §2 windows-aarch64（構造検証まで。実機は Windows 11 arm64 が必要）
 
