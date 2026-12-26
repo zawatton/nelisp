@@ -717,7 +717,13 @@
 (if (boundp 'user-init-file) (internal--define-uninitialized-variable 'user-init-file) (condition-case nil (defvar user-init-file nil) (error nil)))
 (if (boundp 'user-login-name) (internal--define-uninitialized-variable 'user-login-name) (condition-case nil (defvar user-login-name nil) (error nil)))
 (if (boundp 'user-real-login-name) (internal--define-uninitialized-variable 'user-real-login-name) (condition-case nil (defvar user-real-login-name nil) (error nil)))
-(if (boundp 'values) (internal--define-uninitialized-variable 'values) (condition-case nil (defvar values nil) (error nil)))
+(unless (boundp 'values)
+  (setq-default values nil))
+(when (boundp 'nelisp--special-variables)
+  (remhash 'values nelisp--special-variables))
+(put 'values 'variable-documentation
+     "List of values of all expressions which were read, evaluated and printed.\nOrder is reverse chronological.\nThis variable is obsolete as of Emacs 28.1 and should not be used.")
+
 (if (boundp 'vector-cells-consed) (internal--define-uninitialized-variable 'vector-cells-consed) (condition-case nil (defvar vector-cells-consed 0) (error nil)))
 (if (boundp 'vertical-centering-font-regexp) (internal--define-uninitialized-variable 'vertical-centering-font-regexp) (condition-case nil (defvar vertical-centering-font-regexp nil) (error nil)))
 (if (boundp 'vertical-scroll-bar) (internal--define-uninitialized-variable 'vertical-scroll-bar) (condition-case nil (defvar vertical-scroll-bar t) (error nil)))

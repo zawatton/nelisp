@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 ) > "$tmp/gnu.jsonl"
 (
   cd /tmp
-  LC_ALL=C.UTF-8 TZ=UTC "$repo/target/nelisp" -Q --batch -l "$repo/tools/ai/symbol-census.el"
+  LC_ALL=C.UTF-8 TZ=UTC "$repo/target/nelisp" -Q --batch -l "$repo/packages/emacs-lib-core/src/emacs-c-vars-gnu.el" -l "$repo/tools/ai/symbol-census.el"
 ) > "$tmp/runtime.jsonl"
 python3 "$repo/tools/ai/symbol-census-compare.py" \
   --gnu "$tmp/gnu.jsonl" --runtime "$tmp/runtime.jsonl" \
