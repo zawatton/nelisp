@@ -41,7 +41,7 @@
              (let ((unit (nelisp-aot-compile-to-link-unit
                           (cons 'seq (mapcar (lambda (name) (list 'defun name nil 1)) (cdr entry)))
                           :format 'elf)))
-               (list (car entry) (nelisp-library--elf-object-bytes unit)
+               (list (car entry) (nelisp-library-elf-object-bytes unit)
                      (mapcar #'symbol-name (cdr entry)))))
            '(("a.o" one three) ("a-rather-long-name.o" four) ("fifteen-chars.o" sixth)
              ("another-long-name.o" b)))))
@@ -64,12 +64,12 @@
                                            :soname "libf.so.2" :version "F_2"))))))
     (unwind-protect
         (progn
-          (nelisp-library--write-bytes file (funcall build) #o644)
+          (nelisp-library-write-bytes file (funcall build) #o644)
           (should (equal (nelisp-elf-shared-read file) '("libf.so.2" "f")))
           (should-error (funcall build :exports '("absent")))
           (should-error (funcall build :imports nil))
           (should-error (funcall build :imports '(("libg.so.1" "g" "f"))))
-          (nelisp-library--write-bytes file "not a library" #o644)
+          (nelisp-library-write-bytes file "not a library" #o644)
           (should-error (nelisp-elf-shared-read file)))
       (delete-file file))))
 

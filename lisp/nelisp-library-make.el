@@ -19,7 +19,7 @@
 
 (defun nelisp-library-make--read-spec (file)
   "Return the build specification, one unevaluated property list, in FILE."
-  (let ((forms (nelisp-library--read-forms file)))
+  (let ((forms (nelisp-library-read-forms file)))
     (unless (= (length forms) 1) (error "Expected one property list in %s" file))
     (nelisp-library--plist (car forms) '(:name :version :sources :exports :imports))
     (car forms)))
@@ -42,23 +42,23 @@
          (header (concat "include/" name ".h"))
          (pc (concat "lib/pkgconfig/" name ".pc"))
          (imports (nelisp-library--imports (plist-get plan :imports) t))
-         (sonames (mapcar #'car (nelisp-library--elf-imports
+         (sonames (mapcar #'car (nelisp-library-elf-imports
                                  imports (plist-get plan :source-directory))))
          (unit (nelisp-library--compile (plist-get plan :forms) (plist-get plan :exports) 'elf)))
     (make-directory (expand-file-name "lib/pkgconfig") t)
     (make-directory (expand-file-name "include") t)
     ;; The shared library checks :imports against the undefined symbols, which
     ;; also protects the object and the archive from misspelled names.
-    (nelisp-library--write-bytes
-     shared (nelisp-library--elf-shared-bytes plan unit imports soname) #o755)
-    (nelisp-library--write-bytes object (nelisp-library--elf-object-bytes unit) #o644)
-    (nelisp-library--write-bytes archive (nelisp-library--elf-archive-bytes name unit) #o644)
-    (nelisp-library--write-bytes
-     header (encode-coding-string (nelisp-library--header-text name (plist-get plan :exports)) 'utf-8)
+    (nelisp-library-write-bytes
+     shared (nelisp-library-elf-shared-bytes plan unit imports soname) #o755)
+    (nelisp-library-write-bytes object (nelisp-library-elf-object-bytes unit) #o644)
+    (nelisp-library-write-bytes archive (nelisp-library-elf-archive-bytes name unit) #o644)
+    (nelisp-library-write-bytes
+     header (encode-coding-string (nelisp-library-header-text name (plist-get plan :exports)) 'utf-8)
      #o644)
-    (nelisp-library--write-bytes
+    (nelisp-library-write-bytes
      pc (encode-coding-string
-         (nelisp-library--pkg-config-text
+         (nelisp-library-pkg-config-text
           name version '("${pcfiledir}/../.." "${prefix}/lib" "${prefix}/include")
           (concat "-L${libdir} -l" name)
           (and sonames (mapconcat #'nelisp-library-make--link-flag sonames " ")))
@@ -72,7 +72,7 @@
       files)))
 
 ;;;###autoload
-(defun nelisp-library-make (spec-file directory)
+(defun nelisp-library-make-write (spec-file directory)
   "Write the library described by SPEC-FILE below DIRECTORY.
 SPEC-FILE holds a property list with :name, :version, :sources, :exports
 and :imports, see docs/libraries.org.  Its relative paths start at the
@@ -88,13 +88,13 @@ directory of SPEC-FILE.  Return the names of the files, relative to DIRECTORY."
     (dolist (hook '(nelisp-library-init nelisp-library-fini))
       (when (cl-find hook (plist-get plan :forms) :key #'cadr)
         (error "%S has no effect in a static archive; build only a shared library" hook)))
-    (nelisp-library--call-staged
+    (nelisp-library-call-staged
      (plist-get plan :name) directory
      (lambda () (setq files (nelisp-library-make--files plan))))
     files))
 
 (defun nelisp-library-make-batch ()
-  "Run `nelisp-library-make' on the remaining command line and exit.
+  "Run `nelisp-library-make-write' on the remaining command line and exit.
 The exit status is 0 on success, 1 for a failed build and 2 for wrong usage."
   (let ((arguments (if (equal (car command-line-args-left) "--")
                        (cdr command-line-args-left)
@@ -106,7 +106,7 @@ The exit status is 0 on success, 1 for a failed build and 2 for wrong usage."
                (kill-emacs 2))
       (condition-case failure
           (let ((directory (or (cadr arguments) ".")))
-            (dolist (file (nelisp-library-make (car arguments) directory))
+            (dolist (file (nelisp-library-make-write (car arguments) directory))
               (princ (concat (file-name-as-directory directory) file "\n"))))
         (error
          (message "nelisp --make-library: %s" (error-message-string failure))

@@ -77,7 +77,7 @@
          (list :name public :function function :args args :return result)))
      entries)))
 
-(defun nelisp-library--import-name (symbol)
+(defun nelisp-library-import-name (symbol)
   "Return SYMBOL without its optional \"@VERSION\" suffix."
   (car (split-string symbol "@")))
 
@@ -107,7 +107,7 @@ VERSIONS allows ELF symbol versions, see `nelisp-library--import-symbol'."
                               (cdr entry))))
          (when (gethash library libraries) (error "Duplicate import library: %s" library))
          (puthash library t libraries)
-         (dolist (name (mapcar #'nelisp-library--import-name names))
+         (dolist (name (mapcar #'nelisp-library-import-name names))
            (when (gethash name symbols) (error "Duplicate imported symbol: %s" name))
            (puthash name t symbols))
          (cons library names)))
@@ -122,7 +122,7 @@ VERSIONS allows ELF symbol versions, see `nelisp-library--import-symbol'."
             (plist-get export :name) "("
             (if args (mapconcat #'identity args ", ") "void") ");")))
 
-(defun nelisp-library--header-text (name exports)
+(defun nelisp-library-header-text (name exports)
   "Return the text of the C and C++ header of library NAME with EXPORTS."
   (let ((guard (concat "NELISP_LIBRARY_"
                        (upcase (replace-regexp-in-string "[^A-Za-z0-9]" "_" name))
@@ -133,7 +133,7 @@ VERSIONS allows ELF symbol versions, see `nelisp-library--import-symbol'."
                        exports "")
             "\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* " guard " */\n")))
 
-(defun nelisp-library--pkg-config-text (name version directories libs &optional private)
+(defun nelisp-library-pkg-config-text (name version directories libs &optional private)
   "Return the pkg-config text of library NAME at VERSION.
 DIRECTORIES is (PREFIX LIBDIR INCLUDEDIR), LIBS the text of the Libs field
 and PRIVATE that of Libs.private, which only a static link uses.
@@ -153,9 +153,9 @@ A PREFIX based on ${pcfiledir} keeps the file free of build paths."
          (header (concat name ".h"))
          (pc (concat name ".pc")))
     (with-temp-file header
-      (insert (nelisp-library--header-text name (plist-get plan :exports))))
+      (insert (nelisp-library-header-text name (plist-get plan :exports))))
     (with-temp-file pc
-      (insert (nelisp-library--pkg-config-text
+      (insert (nelisp-library-pkg-config-text
                name (plist-get plan :version) '("${pcfiledir}" "${prefix}" "${prefix}")
                (concat "${libdir}/" (or link-filename filename)))))
     (list header pc)))

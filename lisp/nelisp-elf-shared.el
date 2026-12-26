@@ -27,8 +27,9 @@
 (defun nelisp-elf-shared--gnu-hash (name)
   "Return the GNU hash of the ASCII string NAME."
   (let ((hash 5381))
-    (dotimes (i (length name) hash)
-      (setq hash (logand (+ (* hash 33) (aref name i)) #xffffffff)))))
+    (dolist (byte (append name nil))
+      (setq hash (logand (+ (* hash 33) byte) #xffffffff)))
+    hash))
 
 (defun nelisp-elf-shared--symbol (name-offset section value size)
   "Return a global function Elf64_Sym; SECTION zero is an undefined one."

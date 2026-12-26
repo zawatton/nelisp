@@ -1086,7 +1086,13 @@ ns-prefix-violation 2416
 # 2026-12-26: 4528 -> 4650 (+122).  89 were already present on the r186 line.
 # The 33 of r187 are the standalone build and its checks naming the private
 # regexp and match-data entries which now have native bodies.
-ns-private-escape 4650
+# 2026-12-26: 4650 -> 4683 (+33), Doc 257 step a.  24 are lisp/nelisp-elf-shared.el
+# using the ELF constants, integer encoders and section reader of
+# lisp/nelisp-elf-write.el: the shared library writer is the same ELF code in a
+# second file, kept apart so that the compiler does not load it.  The other 9
+# are the split of nelisp-library.el into interface, build and command; its
+# existing private names stay, since lisp/nelisp-library-windows.el uses them.
+ns-private-escape 4683
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'

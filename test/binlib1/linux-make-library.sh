@@ -35,7 +35,7 @@ cp vec.el vec-lib.el "other place"
 make_library vec-lib.el out > /dev/null
 (cd "other place" && diff -r lib ../out/lib && diff -r include ../out/include)
 "${EMACS:-emacs}" -Q --batch -L "$root/lisp" -L "$root/src" -l nelisp-library-make \
-    --eval '(nelisp-library-make "vec-lib.el" "host")'
+    --eval '(nelisp-library-make-write "vec-lib.el" "host")'
 diff -r host out
 NELISP_NO_RUNTIME_DUMP=1 NELISP_BIN="$runtime" "$root/bin/nelisp" --make-library vec-lib.el bare > /dev/null
 diff -r bare out

@@ -11,7 +11,7 @@
 (declare-function nelisp-library--windows-shared "nelisp-library-windows" (plan output))
 (declare-function nelisp-library--import-lib-name "nelisp-library-windows" (output))
 
-(defun nelisp-library--read-forms (path)
+(defun nelisp-library-read-forms (path)
   "Return the list of Lisp forms in the file PATH."
   (with-temp-buffer
     (insert-file-contents path)
@@ -27,7 +27,7 @@
 
 (defun nelisp-library--read-source (path)
   "Read restricted AOT definitions from PATH."
-  (let ((forms (nelisp-library--read-forms path)))
+  (let ((forms (nelisp-library-read-forms path)))
     (dolist (form forms forms)
       (unless (and (proper-list-p form)
                    (or (and (eq (car form) 'defun) (= (length form) 4)
@@ -160,7 +160,7 @@
       (unless (eql status 0)
         (error "%s failed (%s): %s" tool status (buffer-string))))))
 
-(defun nelisp-library--write-bytes (path bytes mode)
+(defun nelisp-library-write-bytes (path bytes mode)
   "Write the unibyte string BYTES to PATH and set its file MODE."
   ;; Before its editor image is loaded, the runtime resolves relative names
   ;; against the process directory and not against `default-directory'.
@@ -169,14 +169,14 @@
     (write-region bytes nil path nil 'silent)
     (set-file-modes path mode)))
 
-(defun nelisp-library--elf-object-bytes (unit)
+(defun nelisp-library-elf-object-bytes (unit)
   "Return UNIT as a Linux object that asks for a non-executable stack."
   (nelisp-elf--build-rel (append (list :gnu-stack t) unit)))
 
-(defun nelisp-library--elf-archive-bytes (name unit)
+(defun nelisp-library-elf-archive-bytes (name unit)
   "Return the static archive of the library NAME made from UNIT."
   (nelisp-ar-bytes
-   (list (list (concat name ".o") (nelisp-library--elf-object-bytes unit)
+   (list (list (concat name ".o") (nelisp-library-elf-object-bytes unit)
                (cl-loop for symbol in (plist-get unit :symbols)
                         when (and (eq (plist-get symbol :bind) 'global)
                                   (not (eq (plist-get symbol :section) 'undef)))
@@ -186,24 +186,24 @@
   "Write the Linux object or archive in PLAN to staged OUTPUT."
   (let ((unit (nelisp-library--compile (plist-get plan :forms)
                                        (plist-get plan :exports) 'elf)))
-    (nelisp-library--write-bytes
+    (nelisp-library-write-bytes
      output
      (if (eq (plist-get plan :kind) 'static)
-         (nelisp-library--elf-archive-bytes (plist-get plan :name) unit)
-       (nelisp-library--elf-object-bytes unit))
+         (nelisp-library-elf-archive-bytes (plist-get plan :name) unit)
+       (nelisp-library-elf-object-bytes unit))
      #o644)))
 
 (defun nelisp-library--check-imports (unit imports)
   "Check that the shared UNIT's undefined symbols match declared IMPORTS."
   (let* ((undefined (plist-get unit :extern-symbols))
-         (declared (mapcar #'nelisp-library--import-name
+         (declared (mapcar #'nelisp-library-import-name
                            (apply #'append (mapcar #'cdr imports))))
          (missing (cl-set-difference undefined declared :test #'equal))
          (unused (cl-set-difference declared undefined :test #'equal)))
     (when missing (error "Undeclared shared library imports: %S" missing))
     (when unused (error "Unused shared library imports: %S" unused))))
 
-(defun nelisp-library--elf-imports (imports search-root)
+(defun nelisp-library-elf-imports (imports search-root)
   "Resolve the library names of the normalized IMPORTS to SONAMEs.
 A name with a slash is a file below SEARCH-ROOT, which must define the
 imported symbols.  Any other name is taken as the SONAME itself, so the
@@ -216,7 +216,7 @@ result does not depend on the libraries of the build machine."
               (let* ((file (expand-file-name (car entry) search-root))
                      (library (nelisp-elf-shared-read file)))
                 (dolist (symbol (cdr entry))
-                  (unless (member (nelisp-library--import-name symbol) (cdr library))
+                  (unless (member (nelisp-library-import-name symbol) (cdr library))
                     (error "%s does not define %s" file symbol)))
                 (cons (or (car library) (file-name-nondirectory file)) (cdr entry)))))
           imports)))
@@ -229,7 +229,7 @@ result does not depend on the libraries of the build machine."
   (concat (upcase (replace-regexp-in-string "[^A-Za-z0-9]" "_" (plist-get plan :name)))
           "_" (car (split-string (plist-get plan :version) "\\."))))
 
-(defun nelisp-library--elf-shared-bytes (plan unit imports soname)
+(defun nelisp-library-elf-shared-bytes (plan unit imports soname)
   "Return the shared library SONAME of PLAN from UNIT and normalized IMPORTS."
   (nelisp-library--check-imports unit imports)
   (let ((hooks (mapcar (lambda (hook)
@@ -242,7 +242,7 @@ result does not depend on the libraries of the build machine."
     (nelisp-elf-shared-bytes
      unit
      :exports (mapcar (lambda (export) (plist-get export :name)) (plist-get plan :exports))
-     :imports (nelisp-library--elf-imports imports (plist-get plan :source-directory))
+     :imports (nelisp-library-elf-imports imports (plist-get plan :source-directory))
      :soname soname
      :version (nelisp-library--symbol-version plan)
      :init (nth 0 hooks) :fini (nth 1 hooks))))
@@ -250,9 +250,9 @@ result does not depend on the libraries of the build machine."
 (defun nelisp-library--linux-shared (plan output)
   "Write the Linux shared library in PLAN to staged OUTPUT."
   (let ((unit (nelisp-library--compile (plist-get plan :forms) (plist-get plan :exports) 'elf)))
-    (nelisp-library--write-bytes
+    (nelisp-library-write-bytes
      output
-     (nelisp-library--elf-shared-bytes plan unit (nelisp-library--imports (plist-get plan :imports) t)
+     (nelisp-library-elf-shared-bytes plan unit (nelisp-library--imports (plist-get plan :imports) t)
                                        (file-name-nondirectory output))
      #o755)))
 
@@ -286,12 +286,12 @@ grammar and examples. Return the absolute path of the primary artifact."
          (kind (plist-get plan :kind)))
     (when (and (plist-get plan :imports) (not (eq kind 'shared)))
       (error "Only shared library builds accept :imports"))
-    (nelisp-library--call-staged
+    (nelisp-library-call-staged
      (plist-get plan :name) destination
      (lambda () (nelisp-library--build-files plan filename)))
     (expand-file-name filename destination)))
 
-(defun nelisp-library--call-staged (name destination function)
+(defun nelisp-library-call-staged (name destination function)
   "Call FUNCTION in a staging directory and publish its files in DESTINATION.
 FUNCTION returns the relative names of the files that it wrote for library
 NAME.  An error leaves the previous files of DESTINATION in place."
