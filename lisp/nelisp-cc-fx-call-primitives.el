@@ -1419,7 +1419,8 @@
                    (setq go 0)))))
            (+ (shl col 2) 1)))))
     ;; (nelisp--gb-edit BUFFER GATE FROM TO STRING [HOOKS-HANDLED]): one edit as insdel.c
-    ;; does it, with its undo record.  t, or nil with nothing changed.  GATE is a vector of
+    ;; does it, with its undo record.  t, or nil with nothing changed.  FROM and TO nil mean
+    ;; point.  GATE is a vector of
     ;; the values and variable symbols listed at `emacs-buffer-builtins--edit-gate'.
     ;; The value word of the variable in GATE slot I is stored in OUT; 0 when read.
     (defun nl_ec_read (env gate i out)
@@ -1430,30 +1431,51 @@
       (if (= (nl_ec_read env gate i out) 0) (ptr-read-u64 out 0) 0))
     (defun nl_ec_nil (env gate i out) (if (= (nl_ec_val env gate i out) 3) 1 0))
     (defun nl_ec_consp (w) (if (= (nl_val_tag w) 7) 1 0))
-    (defun nl_ec_quiet (env gate hooked out b)
-      (if (if (= (nl_ec_nil env gate 1 out) 1)
-              (if (= (nl_ec_nil env gate 2 out) 1)
-                  (if (= (nl_ec_nil env gate 3 out) 1)
-                      (if (= (nl_ec_nil env gate 4 out) 1) (= (nl_ec_nil env gate 7 out) 1) 0)
-                    0)
-                0)
-            0)
-          (if (= hooked 1) 1
-            (let* ((ih (nl_ec_val env gate 8 out)))
-              (if (= ih 0) 0
-                (if (/= ih 3) 1
-                  ;; HOOKED 2: the caller runs the two change hooks itself.
-                  (if (if (= hooked 2) 1
-                        (if (= (nl_ec_nil env gate 9 out) 1) (= (nl_ec_nil env gate 10 out) 1) 0))
-                      (if (= (nl_ec_nil env gate 5 out) 1)
-                          (if (= (nl_ec_nil env gate 6 out) 1)
-                              ;; `first-change-hook' matters on an unmodified buffer only
-                              (if (= (nl_ec_nil env gate 11 out) 1) 1
-                                (nl_ec_modified env gate out b (- b 6)))
-                            0)
-                        0)
-                    0)))))
+    ;; 1 when a plain symbol's value cell may be read in place (the state tests of
+    ;; `nl_gv_fast_s', once for all the variables of an edit).
+    (defun nl_ec_plain_env (env)
+      (if (= (logior (ptr-read-u64 env 168)
+                     (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
+          (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1 0)
         0))
+    ;; `nl_ec_nil', the value nil of a plain untrapped symbol seen in place.  Q is the
+    ;; address of slot 0 of GATE.
+    (defun nl_ec_nilq (env gate i out q plain)
+      (let* ((sym (ptr-read-u64 q (* i 8))))
+        (if (if (= plain 1)
+                (if (= (logand sym 7) 6)
+                    (if (= (logand (ptr-read-u64 (- sym 6) 0) 831) 4)
+                        (= (ptr-read-u64 (- sym 6) 16) 3)
+                      0)
+                  0)
+              0)
+            1
+          (nl_ec_nil env gate i out))))
+    (defun nl_ec_quiet (env gate hooked out b)
+      (let* ((q (+ (nl_word_payload gate) 8)) (p (nl_ec_plain_env env)))
+        (if (if (= (nl_ec_nilq env gate 1 out q p) 1)
+                (if (= (nl_ec_nilq env gate 2 out q p) 1)
+                    (if (= (nl_ec_nilq env gate 3 out q p) 1)
+                        (if (= (nl_ec_nilq env gate 4 out q p) 1) (= (nl_ec_nilq env gate 7 out q p) 1) 0)
+                      0)
+                  0)
+              0)
+            (if (= hooked 1) 1
+              (if (= (nl_ec_nilq env gate 8 out q p) 0)
+                  ;; bound to non-nil: no hook runs; 0 when it can't be read
+                  (if (= (nl_ec_val env gate 8 out) 0) 0 1)
+                ;; HOOKED 2: the caller runs the two change hooks itself.
+                (if (if (= hooked 2) 1
+                      (if (= (nl_ec_nilq env gate 9 out q p) 1) (= (nl_ec_nilq env gate 10 out q p) 1) 0))
+                    (if (= (nl_ec_nilq env gate 5 out q p) 1)
+                        (if (= (nl_ec_nilq env gate 6 out q p) 1)
+                            ;; `first-change-hook' matters on an unmodified buffer only
+                            (if (= (nl_ec_nilq env gate 11 out q p) 1) 1
+                              (nl_ec_modified env gate out b (- b 6)))
+                          0)
+                      0)
+                  0)))
+          0)))
     ;; The cdr of the entry of KEY in the alist LIST, or 0.
     (defun nl_ec_assq (list key)
       (let* ((found 0))
@@ -1609,12 +1631,19 @@
          (ptr-write-u64 r 96 (+ tick (nl_gb_modiff delta)))
          (ptr-write-u64 r 104 (if (= np (+ (sar (ptr-read-u64 r 112) 2) 1)) 3 (+ (shl np 2) 1)))
          0)))
+    ;; The position word W, where nil means point of buffer B.
+    (defun nl_ec_at (b w)
+      (if (if (= w 3) (/= b 0) 0)
+          (let* ((p (ptr-read-u64 (- b 6) 104)))
+            (if (= p 3) (+ (ptr-read-u64 (- b 6) 112) 4) p))
+        w))
     (defun nl_ec_prim_w (args env)
       (let* ((argc (m5_list_len args 0)))
         (if (if (< argc 5) 1 (> argc 6)) 3
           (let* ((b (nl_gb_record (wf_arg_word args 0)))
                  (gate (wf_arg_word args 1))
-                 (from (wf_arg_word args 2)) (to (wf_arg_word args 3))
+                 (from (nl_ec_at b (wf_arg_word args 2)))
+                 (to (nl_ec_at b (wf_arg_word args 3)))
                  (str (wf_arg_word args 4))
                  (hooked (if (= argc 6) (if (= (wf_arg_word args 5) 3) 0 1) 0))
                  (out (alloc-bytes 8 8)))
@@ -1666,14 +1695,13 @@
                     (if (> hi (+ len 1)) 1
                       (if (< pt lo) 1 (if (> pt hi) 1 (/= (logand (ptr-read-u64 r 96) 3) 1))))))))
             0
-          (if (= (nl_ec_markers_ok (ptr-read-u64 r 48)) 0) 0
-            (let* ((list (nl_ec_val env gate 12 out)))
-              (if (= list 0) 0
-                (if (= list (ptr-read-u64 (+ (nl_word_payload gate) 8) 0)) pt
-                  (if (= (nl_ec_cell env (nl_vector_slot_word gate 12)) 0) 0
-                    (if (= (nl_ec_modified env gate out b r) 0) 0
-                      (if (if (= (nl_ec_nil env gate 17 out) 1) 1 (= (nl_ec_val env gate 17 out) 0)) 0
-                        (if (= (nl_ec_memq (nl_ec_val env gate 16 out) b) 0) 0 pt)))))))))))
+          (let* ((list (nl_ec_val env gate 12 out)))
+            (if (= list 0) 0
+              (if (= list (ptr-read-u64 (+ (nl_word_payload gate) 8) 0)) pt
+                (if (= (nl_ec_cell env (nl_vector_slot_word gate 12)) 0) 0
+                  (if (= (nl_ec_modified env gate out b r) 0) 0
+                    (if (if (= (nl_ec_nil env gate 17 out) 1) 1 (= (nl_ec_val env gate 17 out) 0)) 0
+                      (if (= (nl_ec_memq (nl_ec_val env gate 16 out) b) 0) 0 pt))))))))))
     ;; What simple.el `undo-auto-amalgamate' has to do: 0 decline, 1 only set
     ;; the flag, 2 also drop the boundary of this buffer, 3 also set the cause
     ;; to 0.
@@ -1875,7 +1903,8 @@
                   (if (< lo 1) 1
                     (if (> hi (+ len 1)) 1
                       (if (< s lo) 1 (if (> e hi) 1 (if (> s e) 1 (/= (logand (ptr-read-u64 r 96) 3) 1))))))))) 3
-          (if (= (nl_ec_markers_ok (ptr-read-u64 r 48)) 0) 3
+          ;; A pure insertion only shifts the markers; it does not read them.
+          (if (if (= s e) 0 (= (nl_ec_markers_ok (ptr-read-u64 r 48)) 0)) 3
             (if (if (= str 3) (= s e) 0) 7
               (let* ((list (nl_ec_val env gate 12 out))
                      (tsym (ptr-read-u64 (+ (nl_word_payload gate) 8) 0))
@@ -7656,9 +7685,19 @@
              (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807)
                       (sar (ptr-read-u64 r 152) 2)))
              (b (if (= back 1) (- hi n) lo))
+             ;; The byte to look for: the lead byte of a non-ASCII character is
+             ;; common in its script, so take the last byte of such a string.
+             (a (if (>= (ptr-read-u8 p 0) 128) (- n 1) 0))
+             (c (ptr-read-u8 p a))
              (found -1) (go 1))
         (seq
-         (while (if (= go 1) (if (>= b lo) (<= (+ b n) hi) 0) 0)
+         (while (if (= go 1)
+                    (if (if (= fold 1) 0 (if (>= b lo) (<= (+ b n) hi) 0))
+                        (let* ((q (if (= back 1) (nl_gb_rfindb d gb gapb (+ b a) (+ lo a) c)
+                                    (nl_gb_ffindb d gb gapb (+ b a) (+ (- hi n) a) c))))
+                          (if (< q 0) 0 (seq (setq b (- q a)) 1)))
+                      (if (>= b lo) (<= (+ b n) hi) 0))
+                  0)
            (let* ((k 0) (same 1))
              (seq
               (while (if (= same 1) (< k n) 0)
@@ -7685,6 +7724,24 @@
              (seq (if (if (>= l 97) (<= l 122) 0) (setq found 1) 0)
                   (setq i (+ i 1)))))
          found)))
+    ;; 1 when every non-ASCII character of P is kana or an ideograph, which
+    ;; have no case.
+    (defun nl_ls_caseless_p (p n)
+      (let* ((i 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (< i n) 0)
+           (let* ((x (ptr-read-u8 p i)))
+             (if (< x 128) (setq i (+ i 1))
+               (if (if (>= x 224) (if (< x 240) (<= (+ i 3) n) 0) 0)
+                   (let* ((c (+ (shl (logand x 15) 12)
+                                (+ (shl (logand (ptr-read-u8 p (+ i 1)) 63) 6)
+                                   (logand (ptr-read-u8 p (+ i 2)) 63)))))
+                     (if (if (>= c 12353) (<= c 12438) 0) (setq i (+ i 3))
+                       (if (if (>= c 12449) (<= c 12538) 0) (setq i (+ i 3))
+                         (if (if (>= c 19968) (<= c 40959) 0) (setq i (+ i 3))
+                           (setq ok 0)))))
+                 (setq ok 0)))))
+         ok)))
     ;; The literal scan: the answer word, or 0 with nothing done when this
     ;; cannot say, or when the failed search has to be signalled.
     (defun nl_ls_scan (string bound noerror count backward env)
@@ -7693,7 +7750,7 @@
              (p (nl_bi_strptr string)) (n (m5_strlen string))
              (caps (nl_la_value env 1)) (quiet (nl_la_value env 6))
              (fold-symbol (nl_la_value env 4)))
-        (if (or (= record 0) (if (= word 3) 0 (/= (logand word 3) 1)) (< n 1)
+        (if (or (< n 1) (= record 0) (if (= word 3) 0 (/= (logand word 3) 1))
                 (= (nl_la_vector_p caps) 0) (= (nl_la_bound env quiet) 0)
                 (= (nl_la_bound env fold-symbol) 0)) 0
           (let* ((r (- record 6)) (pend (ptr-read-u64 r 104))
@@ -7713,11 +7770,14 @@
                     (if (= times 0)
                         (if (= word 3) 0 (> limit start))
                       (if (= back 1) (> limit start) (< limit start)))
-                    ;; Beyond ASCII the bytes compare only without folding,
-                    ;; in one representation.
+                    ;; Beyond ASCII the bytes compare only without folding or
+                    ;; when the characters have no case, in one representation.
                     (and (= ascii 0)
-                         (or (/= fold-symbol 3) (= uni 1)
-                             (= (m5_unibyte_tag_p (nl_val_tag string)) 1)))
+                         (or (= uni 1)
+                             (= (m5_unibyte_tag_p (nl_val_tag string)) 1)
+                             (if (= fold-symbol 3) 0
+                               (or (= (nl_ls_caseless_p p n) 0)
+                                   (/= (nl_la_fold_ok env (nl_la_value env 3)) 1)))))
                     (and (= fold 1) (/= (nl_la_fold_ok env (nl_la_value env 3)) 1))) 0
               (if (= times 0) (nl_rxbuf_empty r start env)
                 (let* ((d (ptr-read-u64 h 24))
@@ -7771,13 +7831,20 @@
          (if (or (/= (nl_la_value env 34) 3) (/= (nl_la_value env 8) 7)) 0
            (let* ((spaces (nl_rx_spaces env string)))
              (if (= (nl_ls_foreign_p string env) 1) 0
-               (if (if (= (nl_ls_plain_p (nl_bi_strptr string) (m5_strlen string)
-                                         (if (= spaces 3) 0 1))
-                          1)
-                       (= (nl_ls_repeats_p count) 0)
-                     0)
-                   (nl_rxbuf_leaf string bound noerror count backward env)
-                 (nl_ls_scan string bound noerror count backward env))))))))
+               (let* ((special (if (= (nl_ls_plain_p (nl_bi_strptr string) (m5_strlen string)
+                                                    (if (= spaces 3) 0 1))
+                                     1)
+                                  (nl_ls_repeats_p count)
+                                1))
+                      ;; The scan is faster beyond ASCII, where the leaf runs a
+                      ;; general program.
+                      (answer (if (if (= special 1) 1
+                                    (= (nl_gb_ascii_p (nl_bi_strptr string) 0 (m5_strlen string)) 0))
+                                  (nl_ls_scan string bound noerror count backward env)
+                                0)))
+                 (if (if (= special 0) (= answer 0) 0)
+                     (nl_rxbuf_leaf string bound noerror count backward env)
+                   answer))))))))
     (defun nl_ls_delegate (args env backward)
       (let* ((buf (alloc-bytes 40 8))
              (at (+ (data-addr nl_smd_cache) 712)))
