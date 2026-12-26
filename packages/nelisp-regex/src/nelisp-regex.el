@@ -1,4 +1,5 @@
 ;;; nelisp-regex.el --- subset POSIX/Emacs regex engine on NeLisp  -*- lexical-binding: t; -*-
+(declare-function nlre-string-match "nelisp-stdlib-regexp" (pattern string &optional start))
 
 ;; Phase 9a/9b prerequisite for `looking-at' / `search-forward' (regex mode).
 ;; Layer: extension package.
@@ -1000,17 +1001,6 @@ Return the public match-data plist on success, or nil on failure."
          (nelisp-rx--make-match-data anchor slen nil))))
 
 ;;;###autoload
-(defun nelisp-rx--native-match-data (start)
-  "Build a `nelisp-rx' match plist from NLRE's capture vector."
-  (let ((caps (and (boundp 'nlre--last-caps) nlre--last-caps)))
-    (when (and (vectorp caps) (> (length caps) 0))
-      (let ((groups (make-vector (length caps) nil)) (i 1))
-        (while (< i (length caps))
-          (aset groups i (aref caps i))
-          (setq i (1+ i)))
-        (let ((whole (aref caps 0)))
-          (when (consp whole)
-            (nelisp-rx--make-match-data start (cdr whole) groups)))))))
 (defun nelisp-rx-string-match (pattern string &optional start)
   "Search STRING for PATTERN starting at START (default 0).
 Return match data, or nil if no match.  Use NLRE when the runtime has it."
@@ -1018,8 +1008,16 @@ Return match data, or nil if no match.  Use NLRE when the runtime has it."
          (native-p (and (stringp pattern) (stringp string)
                         (fboundp 'nlre-string-match))))
     (if native-p
-        (let ((position (nlre-string-match pattern string s)))
-          (and (integerp position) (nelisp-rx--native-match-data position)))
+        (let* ((position (nlre-string-match pattern string s))
+               (caps (and (boundp 'nlre--last-caps) nlre--last-caps)))
+          (when (and (integerp position) (vectorp caps) (> (length caps) 0))
+            (let ((groups (make-vector (length caps) nil)) (i 1))
+              (while (< i (length caps))
+                (aset groups i (aref caps i))
+                (setq i (1+ i)))
+              (let ((whole (aref caps 0)))
+                (when (consp whole)
+                  (nelisp-rx--make-match-data position (cdr whole) groups))))))
       (let* ((pat (nelisp-rx--compile-cached pattern))
              (hit (if (and (consp pat) (eq (car pat) :rx-suffix))
                       (nelisp-rx--suffix-string-match (cdr pat) string s)
