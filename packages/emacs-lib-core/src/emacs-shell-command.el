@@ -617,6 +617,24 @@ MVP because the host process bridge does not yet split stderr."
      :sentinel #'emacs-shell-command--async-sentinel-fn)))
 
 ;;;###autoload
+(defun emacs-shell-command--start-async (command output-buffer error-buffer)
+  "Run COMMAND asynchronously for `shell-command' and `async-shell-command'."
+  (let* ((buffer (emacs-shell-command--prepare-buffer
+                  (emacs-shell-command--get-buffer
+                   output-buffer
+                   emacs-shell-command-async-buffer-name)
+                  nil))
+         (process (progn
+                    (when (fboundp 'shell-command-mode)
+                      (with-current-buffer buffer
+                        (shell-command-mode)))
+                    (emacs-shell-command--make-process
+                     command buffer error-buffer))))
+    (setq emacs-shell-command-last-async-process process)
+    (when (called-interactively-p 'interactive)
+      (display-buffer buffer))
+    process))
+
 (defun shell-command (command &optional output-buffer error-buffer)
   "Execute COMMAND synchronously and display its output.
 
@@ -647,6 +665,11 @@ leave the output in the destination buffer."
       (emacs-shell-command--call-shell command (current-buffer) error-buffer)
       (set-marker (mark-marker) (point) (current-buffer))
       (goto-char start)))
+   ((string-match "[ \t]*&[ \t]*\\'" command)
+    ;; A trailing `&' means asynchronous, as in simple.el; GNU's
+    ;; `async-shell-command' relies on this.
+    (emacs-shell-command--start-async
+     (substring command 0 (match-beginning 0)) output-buffer error-buffer))
    (t
     (let* ((buffer (emacs-shell-command--prepare-buffer
                     (emacs-shell-command--get-buffer
@@ -721,21 +744,7 @@ Output is appended to `*Async Shell Command*' unless OUTPUT-BUFFER is
 supplied."
   (interactive
    (list (emacs-shell-command--read-command "Async shell command: ")))
-  (let* ((buffer (emacs-shell-command--prepare-buffer
-                  (emacs-shell-command--get-buffer
-                   output-buffer
-                   emacs-shell-command-async-buffer-name)
-                  nil))
-         (process (progn
-                    (when (fboundp 'shell-command-mode)
-                      (with-current-buffer buffer
-                        (shell-command-mode)))
-                    (emacs-shell-command--make-process
-                     command buffer error-buffer))))
-    (setq emacs-shell-command-last-async-process process)
-    (when (called-interactively-p 'interactive)
-      (display-buffer buffer))
-    process))
+  (emacs-shell-command--start-async command output-buffer error-buffer))
 
 (defun emacs-shell-command--install-bindings ()
   "Install M-! / M-| / M-& into `current-global-map'."
