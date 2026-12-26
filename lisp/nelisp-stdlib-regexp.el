@@ -8962,9 +8962,20 @@ The former occupant of ROW moves to the second way."
 (unless (fboundp 'looking-at-p)
   (fset 'looking-at-p (symbol-function 'nlre--looking-at-p-entry)))
 
-(when (or (not (fboundp 're-search-forward))
-          (fboundp 'nelisp--search-forward-literal))
-  (fset 're-search-forward (symbol-function 'nlre--re-search-forward-cls)))
+(defvar nlre--native-re-search-forward-function
+  (and (fboundp 're-search-forward)
+       (symbol-function 're-search-forward)))
+
+(defun nlre--re-search-forward-dispatch (regexp &optional bound noerror count)
+  "Use the native searcher except for regexps with an interior dollar."
+  (if (and (stringp regexp) (string-match-p "\\$." regexp))
+      (nlre--re-search-forward-cls regexp bound noerror count)
+    (funcall nlre--native-re-search-forward-function
+             regexp bound noerror count)))
+
+(when (fboundp 'nelisp--search-forward-literal)
+  (fset 're-search-forward
+        (symbol-function 'nlre--re-search-forward-dispatch)))
 
 (unless (fboundp 're-search-backward)
   (fset 're-search-backward (symbol-function 'nlre--re-search-backward)))
