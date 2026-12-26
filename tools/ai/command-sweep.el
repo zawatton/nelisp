@@ -170,7 +170,7 @@
          (answers
           (cond
            ((equal name "apropos-documentation")
-            '("sort-lines" "needle" "replacement" "" t 1))
+            '("cxcmd2-no-such-doc-27e1" "needle" "replacement" "" t 1))
            ((member name '("apropos" "apropos-command" "apropos-function"))
             '("sort-lines" "needle" "replacement" "" t 1))
            ((member name '("apropos-variable" "apropos-user-option"))
@@ -228,6 +228,8 @@
             (with-current-buffer "*Messages*" (let ((inhibit-read-only t)) (erase-buffer))))
           (unless (commandp command) (error "Not a command: %s" name))
           (cxcmd2-prepare command)
+          (when (equal name "apropos-value") (require 'apropos))
+          (when (equal name "authinfo-mode") (require 'auth-source))
           (when (featurep 'nelisp-emacs)
             (load-file (expand-file-name
                         "packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el"
@@ -256,7 +258,14 @@
             (set-match-data nil)
             (let ((this-command command) (last-command nil))
               (unwind-protect
-                  (call-interactively command)
+                  (let ((obarray
+                         (if (equal name "apropos-value")
+                             (let ((table (make-vector 127 0)))
+                               (set (intern "cxcmd2-value-probe" table) '(probe))
+                               table)
+                           obarray)))
+                    (call-interactively command))
+
                 (setq command-match-data (match-data t))))))
       (error (setq err (error-message-string e))))
     (let ((buf (current-buffer)))

@@ -802,6 +802,15 @@ indentation step as well, even if ‘indent-tabs-mode’ is non-nil.")
   (advice-add 'substitute-command-keys :around
               #'nelisp-emacs-subr-extras--substitute-command-keys-match-data))
 
+(defun nelisp-emacs-subr-extras--authinfo-mode-match-data
+    (original &rest args)
+  "Preserve GNU match data while starting Authinfo mode."
+  (save-match-data (apply original args)))
+
+(with-eval-after-load 'auth-source
+  (advice-add 'authinfo-mode :around
+              #'nelisp-emacs-subr-extras--authinfo-mode-match-data))
+
 
 
 ;;; emacs-subr-extras.el ends here
