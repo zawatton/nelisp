@@ -98,15 +98,12 @@ A line whose preceding newline is invisible continues the line before it."
 
 (defun emacs-window-builtins--batch-shown-p (start end)
   "Non-nil if START..END holds invisible text or overlay strings."
-  (let ((pos start) found)
-    (while (and (not found) (< pos end))
-      (let ((plist (text-properties-at pos)))
-        (setq found (and plist (or (plist-get plist 'invisible)
-                                   (plist-get plist 'category)))))
-      (unless found
-        (setq pos (or (next-property-change pos nil end) end))))
-    (or found
-        (let ((overlays (overlays-in start (min (point-max) (1+ end)))))
+  (let ((root (and (< start end) (aref nelisp--current-buffer 9))))
+    (or (and root
+             (nelisp--tp-seek root (1- start) (1- end)
+                              'invisible nil t 'category))
+        (let ((overlays (overlays-in start (min (point-max) (1+ end))))
+              (found nil))
           (while (and overlays (not found))
             (let ((overlay (car overlays)))
               (setq found (or (overlay-get overlay 'invisible)
