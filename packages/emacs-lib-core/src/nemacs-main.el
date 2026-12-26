@@ -1967,31 +1967,34 @@ and `after-save-hook' exactly as in GNU Emacs."
 
 (defun nemacs-main--run-mx (command)
   "Run COMMAND selected by the TUI `M-x' prompt."
-  (emacs-command-loop-dispatch-command-with-handlers
-   command nemacs-main--mx-handlers
-   :ensure-command
-   (lambda (cmd)
-     (emacs-command-loop-ensure-command
-      cmd
-      :feature-alist nemacs-main--mx-command-feature-hints
-      :message-function #'message))
-   :call-command
-   (lambda (cmd)
-     ;; simple.el `execute-extended-command': the chosen command sees
-     ;; the prefix argument typed before M-x.
-     (when nemacs-main--mx-prefix-arg
-       (emacs-command-loop--set-prefix-arg nemacs-main--mx-prefix-arg))
-     (if (and (eq (or (nemacs-main-option :driver) 'host) 'host)
-              (boundp 'noninteractive)
-              (not noninteractive))
-         (let ((overriding-terminal-local-map nil))
-           (command-execute cmd))
-       (command-execute cmd)))
-   :after-command
-   (lambda (_cmd _result)
-     (when (nemacs-main--sync-selected-window-buffer)
-       (setq nemacs-main--repaint-hint nil)))
-   :message-function #'message))
+  (let ((shown (nemacs-main--selected-window-buffer)))
+    (emacs-command-loop-dispatch-command-with-handlers
+     command nemacs-main--mx-handlers
+     :ensure-command
+     (lambda (cmd)
+       (emacs-command-loop-ensure-command
+        cmd
+        :feature-alist nemacs-main--mx-command-feature-hints
+        :message-function #'message))
+     :call-command
+     (lambda (cmd)
+       ;; simple.el `execute-extended-command': the chosen command sees
+       ;; the prefix argument typed before M-x.
+       (when nemacs-main--mx-prefix-arg
+         (emacs-command-loop--set-prefix-arg nemacs-main--mx-prefix-arg))
+       (if (and (eq (or (nemacs-main-option :driver) 'host) 'host)
+                (boundp 'noninteractive)
+                (not noninteractive))
+           (let ((overriding-terminal-local-map nil))
+             (command-execute cmd))
+         (command-execute cmd)))
+     :after-command
+     (lambda (_cmd _result)
+       ;; As after a key: a buffer the command only made current is not
+       ;; displayed.
+       (unless (eq shown (nemacs-main--selected-window-buffer))
+         (setq nemacs-main--repaint-hint nil)))
+     :message-function #'message)))
 
 (defun nemacs-main-execute-extended-command (&optional prefixarg)
   "Doc 51 Track C — read and run an extended command via the TUI prompt.
