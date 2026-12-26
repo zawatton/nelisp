@@ -59,6 +59,8 @@
       (set-match-data nil)
       (let ((current-prefix-arg command-sweep-prefix)
             (prefix-arg command-sweep-prefix)
+            (user-full-name "Command Sweep")
+            (user-mail-address "command-sweep@example.invalid")
             (command-sweep--answer-queue
              (copy-sequence command-sweep-minibuffer-answers))
             (inhibit-message nil))
