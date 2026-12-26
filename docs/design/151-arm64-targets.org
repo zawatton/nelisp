@@ -159,13 +159,13 @@ crt0-arm64 の svc#0 規約 / `nelisp-aot-compiler--os` による syscall 規約
 * §4 macOS（Apple silicon）の Mach-O（2026-12-26）
 
 *この節の成果物は、実機の Mac では一度も動かしていない。* Linux 上で LLVM の道具と
-比較し、dyld の代役（=test/fixtures/macho-emulate.py=、Unicorn 使用）で実行しただけである。
-カーネルと dyld が受け入れるかどうかは未確認。実機では次を実行する:
+比較し、dyld の代役（=test/fixtures/macho-emulate.py=、=test/fixtures/macho-run.c=）で
+実行しただけである。カーネルと dyld が受け入れるかどうかは未確認。実機では次を実行する
+（Mac に Emacs、Homebrew、root は要らない。4.5）:
 
 #+begin_src sh
-emacs --batch -Q -L lisp -L src -L scripts \
-  -l nelisp-macho-image-acceptance -f nelisp-macho-image-acceptance-emit
-sh scripts/macho-image-acceptance.sh
+make standalone-reader-macos        # どの OS でもよい
+sh scripts/macho-image-acceptance.sh  # Mac で
 #+end_src
 
 ファイルの役割:
@@ -235,7 +235,7 @@ reader の件数は 4.4 を見よ。=nelisp-mach-o-image-link= は rebase にす
 | 命令キャッシュ | x86-64 は自動、arm64 は dc cvau / ic ivau | =sys_icache_invalidate= | どこにも無い。arm64 で実行時にコードを書く前に必要 |
 | x18 | arm64 Linux では一時レジスタ | OS の予約。値は割り込みで壊れうる | 符号化表に名前があるだけで、コード生成は使わない |
 | x29 | 任意 | 常に正しい frame record を指すこと | x29 を push するが、frame record の並び（x29、x30 が隣接）ではない。backtrace は途切れる |
-| 可変長引数 | 固定引数の続きのレジスタ | 可変部分は必ずスタック、8 バイトずつ | *誤りがある*: =(extern-call F X (:varargs ...))= は =darwin= でもレジスタで渡す。printf、open(O_CREAT)、fcntl、ioctl が該当する。直す場所はコンパイラで、cloud/arm64 の担当 |
+| 可変長引数 | 固定引数の続きのレジスタ | 可変部分は必ずスタック、8 バイトずつ | 直した: =darwin= では固定引数だけをレジスタで渡し、=(extern-call F X (:varargs ...))= の残りはスタックに置く。=extern-call-ptr= も同じ |
 | スタック渡しの引数 | 8 バイト単位に広げる | 本来の大きさと境界に詰める | 引数はすべて 64 bit なので、9 個目以降に int などを取る C 関数だけが問題 |
 | 小さい引数と戻り値 | 上位は不定 | 呼ぶ側が 32 bit まで拡張する | int を返す関数の上位 32 bit は不定。呼ぶ側で符号拡張すること |
 | システムコール | 番号は安定した約束 | 番号は約束されていない。正式な入口は libSystem だけ。svc #0x80、番号は x16、誤りは carry と正の errno | svc を直接使う。4.3 |
@@ -243,39 +243,21 @@ reader の件数は 4.4 を見よ。=nelisp-mach-o-image-link= は rebase にす
 | 起動 | スタックに argc/argv/envp | LC_MAIN: main(argc, argv, envp, apple) を dyld が呼ぶ | 固定の reader は対応済み |
 | 名前 | そのまま | C の名前の前に =_= が付く | =_= で始まらない名前に付ける。C の =_exit= は =__exit= と書く |
 
-** 4.3 生のシステムコールを使う部分
+** 4.3 システムコールは libSystem の呼び出し
 
-*Darwin の番号に対応済み*（それでも svc を直接使うので、正式な入口ではない）:
-=scripts/nelisp-standalone-build.el= の per-target 部分（mmap 197、munmap 73、stat64 338、
-getdirentries64 344 など、=nl_os_*=）、=nelisp-aot-compiler.el= の =syscall-direct= /
-=write= / =exit=、=emacs-process-posix-signals.el=、=emacs-cc-census-files-w401.el=。
+macOS 向けの reader は =svc= を一つも含まない。Lisp と native unit は Linux x86-64 の
+番号、フラグ、errno、構造体の配置で書き、次の二つがそれを libSystem に移す。
 
-=syscall-direct= を Lisp から呼ぶと、*番号は翻訳されない*（=nl_os_interpreted_syscall= が
-特別扱いするのは execve だけ）。Linux x86-64 の番号は Darwin では別の呼び出しになる。
-例: 1 は write ではなく *exit*、9 は mmap ではなく link、2 は open ではなく fork。
+- =lisp/nelisp-darwin-libsystem.el=: 層そのもの。=nl_sys_NAME= と、番号が実行時にしか
+  決まらないときの =nl_os_linux_syscall=（未知の番号は =-ENOSYS=）。=lisp/nelisp-darwin-abi.el=
+  の表（Apple の header から作り、=test/fixtures/darwin-abi-table.c= で検査）で変換する。
+- =nelisp-standalone--target-syscalls=: =(syscall-direct N ..)= を層の呼び出しに書き換える。
+  定数の番号が層に無ければビルドが止まる。
 
-| Linux x86-64 の番号のまま | 用途 | OS の検査 |
-|---------------------------+------+-----------|
-| =nelisp-x11.el=、=nelisp-gui-xcb.el= | write 1、read 0、poll 7、socket 41 | 無し。write が exit になる |
-| =nelisp-dired.el=、=emacs-cc-dired-1.el= | open 2、getdents64 217、stat 4 | 無し |
-| =nelisp-async.el= | poll 7、read 0、ioctl 16 | 無し |
-| =emacs-fns.el=（端末の raw mode、大きさ） | open 2、ioctl 16、poll 7 | 無し |
-| =emacs-cc-print-1.el=（標準エラー 1 文字） | mmap 9、write 1 | 無し。先の 9 が失敗して止まる |
-| =nelisp-stdlib-prelude.el=（=nelisp--copy-file-times=） | mmap 9、utimensat 280 | 無し |
-| =nemacs-runtime-cdb.el= | open 2、pread64 17、close 3 | 無し |
-| =nelisp-native-raw-file.el= | mmap 9、open 2、pread64 17 | 無し |
-| =emacs-process.el= の drain/close | read 0、close 3 | 一部だけ |
-| =emacs-process-posix-spawn.el= | fork 57、execve 59、dup2 33、wait4 61 | pty と discard だけ |
-| =emacs-load.el=、=nelisp-stdlib-filesystem-access.el=、=nelisp-native-cache.el= | access 21、faccessat2 439、openat 257 | あり |
-| =nelisp-write-tracker*.el=、=nelisp-pagemap-scan.el=、=nelisp-eln-*.el=、=nl-ffi-loader.el= | mprotect 10、gettid 186、sigaction 13 | Linux x86-64 専用の機能 |
-| =nelisp-cc-alloc-mem.el=、=nelisp-cc-eln-callback*.el=、=nelisp-cc-mirror-lookup-entry.el= | mmap 9、munmap 11、gettid 186、exit_group 231 | native unit に番号が直書き |
-
-「検査」は定義の中に =system-type= などの条件があるかを読んで判断した。呼び出し元が
-先に止める場合までは追っていない。macOS での実行では確かめていない。
-
-*勧める順*: (1) 「無し」の行を =nl_os_*= か名前付きの =nelisp--syscall= に移す。
-(2) reader を =nelisp-mach-o-image-link= でリンクし、=nl_os_*= の中身を libSystem の
-=extern-call= に替える。(3) 可変長引数を直す。open、fcntl、ioctl は (2) の前に必要。
+シグナル番号だけは macOS の値のままである。=/proc/self/exe=、=cwd=、=fd/N= の readlink は
+層が答える。他の =/proc= と Linux だけの番号は =make raw-syscall-gate= が全部名前を挙げ、
+理由が =tools/raw-syscall-linux-only.txt= に無いものは失敗にする。=load-average= は macOS
+ではまだ使えない（=memory-info=、=process-attributes= は nil、=num-processors= は 1）。
 
 ** 4.4 確かめたこと
 
@@ -302,3 +284,31 @@ Lisp で付けた署名の 18,317 ページのハッシュは全部一致。区�
 =rcodesign= は pip にも apt にも無く、使っていない。=codesign=、dyld、macOS のカーネルでは
 何も確かめていない。
 
+** 4.5 実機での受け入れ（=scripts/macho-image-acceptance.sh=）
+
+署名の検査と =codesign= での署名し直し、起動、評価、GC、ファイル、時刻、プロセス、
+loopback socket、=scripts/macho-acceptance-tests.txt= の比較テストを順に実行し、一つの log
+（既定は =nelisp-macos-acceptance.log=）に、機械の版、ファイルの hash、各段の出力と
+状態、crash report（=~/Library/Logs/DiagnosticReports=）を書く。reader が起動しなければ
+後の段は飛ばす。Linux では代役の下で同じ script を回せる:
+
+#+begin_src sh
+MACHO_ACCEPTANCE_RUNNER="qemu-aarch64-static macho-run" MACHO_ACCEPTANCE_SCALE=8 \
+  sh scripts/macho-image-acceptance.sh
+#+end_src
+
+*** 代役の下で分かっていること（実機では未確認）
+
+- 直した: =mmap(PROT_NONE)= で予約した範囲を後から埋めると落ちた（dump の image-preload）。
+  layer は埋める前にページを =mprotect= する。
+- 直した: =m5_mod32= の定数 2^35 が macOS の arena base と同じで、arena の書き換えに
+  実行時の番地へ変えられ、raw の SHA-256 と PBKDF2 が誤っていた（Mach-O の LC_UUID も）。
+  窓に入る定数は ERT が検査する。
+- 無い: =sin= =cos= =atan= =pow=。aarch64 の =extern-call-f64= が引数を受けないため。
+  最小例 =(sin 1.0)= は =nelisp-unsupported-primitive=。
+- 違う: byte code の =backtrace-debug= は退出時の debugger を呼ばない
+  （=test/par-bytecode-lean-return.el= の 2 番目。x86-64 Linux では合う）。
+  linux-aarch64 では未確認。
+- 無い: =load-average=、=process-attributes=、=memory-info=。=num-processors= は 1。
+- signal の名前は GNU/macOS と比べていない。
+- runtime dump の焼き込みは代役の下で最後まで通った（約 720 秒）。
