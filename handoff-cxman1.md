@@ -43,3 +43,9 @@ Final gate suite passed (`unsafe-inventory`, `ns-gate`, `lisp-byte-compile`, `em
 ### Anvil follow-up
 
 `nested-defun-read` and `nested-defun-replace` failed for definitions inline inside the quoted native-unit source (they are on a line after the quote, while the finder requires line start). `file-read` and `file-replace-string` still worked. Wrote `anvil-patch/0001-read-inline-quoted-defuns.patch` against develop; it removes the line-start restriction and adds an ERT regression. Anvil ERT: 2 / 2 passed.
+
+## Wrong-arity sweep after r188d merge
+
+Merged `origin/lane/cloud-base-r188d`; tier-precheck now passes with 0 callees. GNU 31.1 source: `src/bytecode.c:539` signals the bytecode arity descriptor `(MIN . MAX)` with actual count; `src/eval.c:2648,3311,3429,3447` signals a subr identity and actual count on dispatch; `src/data.c:4147` declares the condition data. The 85 grid mismatches occur before argument predicates or `CHECK_*` can run: each wrong call has zero arguments, so arity takes precedence and no argument value is examined. This groups them by reporting path: bytecode/lambda arity range vs named subr identity/arity.
+
+The first 51-case bytecode-range group was attempted in `scripts/nelisp-standalone-build.el`. Unwrapping the bytecode form at `bf_wrong_number_of_args` built but did not change the captured error. A second repair in `bf_subr_arity_repair` caused `target/nelisp-dynamic` to segfault after 5 string rows; both edits are reverted. This group remains open after two attempts. Next: fix named-subr identity/reporting (23 recorded mismatches), then return to the bytecode path using the binder repair without the unsafe descriptor construction. Latest dynamic grid after base merge: 72 arity differences plus two stale hash-table-contains-p void-function rows; the older 85 count overlaps the string subset and is not the current unique row count.
