@@ -403,11 +403,16 @@ nil by default or the empty string when PERIOD is non-nil."
                 (tick (buffer-modified-tick key)))
             (and (< (if saved (cdr saved) (files--buffer-initial-tick-value))
                     tick)
-                 (files--modified-kind key tick)))
+                 (if files--auto-save-recorded (files--modified-kind key tick) t)))
         (let ((cell (and key (assq key files--buffer-modified-flags))))
           (if cell (cdr cell) files--buffer-modified-p))))))
 
 (defvar emacs-cc-fileio-2--auto-saved-tick)
+
+;; `buffer-modified-p' is one comparison in GNU: look for the tick of an
+;; auto-save only after some buffer has recorded one.
+(defvar files--auto-save-recorded nil
+  "Non-nil once some buffer has recorded the tick of an auto-save.")
 
 (defun files--modified-kind (buffer tick)
   "Return what `buffer-modified-p' answers for the modified BUFFER at TICK.
@@ -448,7 +453,8 @@ That is `autosaved' if TICK is the one of its last auto-save."
                 (push (cons key saved) files--buffer-save-ticks)))
             (when (eq flag 'autosaved)
               (with-current-buffer key
-                (setq emacs-cc-fileio-2--auto-saved-tick tick))))))
+                (setq emacs-cc-fileio-2--auto-saved-tick tick
+                      files--auto-save-recorded t))))))
       (setq files--buffer-modified-p flag)
       (when key
         (let ((cell (assq key files--buffer-modified-flags)))
@@ -907,7 +913,9 @@ every plain insertion sets up."
               (and (< (or (cdr (assq current files--buffer-save-ticks))
                           files--buffer-initial-tick)
                       tick)
-                   (files--modified-kind current tick)))))))))
+                   (if files--auto-save-recorded
+                       (files--modified-kind current tick)
+                     t)))))))))
 
 (defun files--lock-for-modified (flag)
   "Lock or unlock the visited file when the modified flag becomes FLAG.

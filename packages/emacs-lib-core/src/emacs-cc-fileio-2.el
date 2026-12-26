@@ -36,7 +36,8 @@
 (unless (fboundp 'set-buffer-auto-saved)
   (defun set-buffer-auto-saved ()
     "Mark current buffer as auto-saved with its current text."
-    (setq emacs-cc-fileio-2--auto-saved-tick (emacs-cc-fileio-2--tick))
+    (setq emacs-cc-fileio-2--auto-saved-tick (emacs-cc-fileio-2--tick)
+          files--auto-save-recorded t)
     (when (boundp 'buffer-saved-size)
       (setq buffer-saved-size (save-restriction (widen) (buffer-size))))
     (setq emacs-cc-fileio-1--auto-save-failure-time nil)
