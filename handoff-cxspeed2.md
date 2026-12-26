@@ -261,3 +261,10 @@
 - Matching Callgrind no-movement short/long/multibyte counts: 2,590.3/2,480.0/2,466.6 before; 2,451.8/2,452.3/2,451.7 after. This is a partial speed improvement, still above GNU's ~357 instructions/call; do not count the function closed yet.
 - `anvil-affected HEAD test` reported 3 changed definitions and 0 affected test files; no unrelated comparison rows were identified by that tool. Next: profile and optimize `forward-line`, whose census long/multibyte cases were 0.6271s/1.0513s against GNU 0.0091s/0.0107s, with its comparison corners already present.
 - anvil: `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-read`, and `anvil-affected` used. No tool patch needed.
+
+## `forward-line` native implementation step
+
+- Read GNU `cmds.c` `Fforward_line` (`scan_newline_from_point`) and runtime native owner `nl_gb_forward_line`. Hoisted buffer byte/gap layout and called the byte finder directly for single-byte buffers; multibyte retains the character-aware fallback.
+- Same Callgrind driver, 4,096 newlines and 100 lines per call: 18,946.1 → 11,250.1 instructions/op (-40.6%). `par-line-motion` 68/68; `par-beginning-of-line-speed3` 7/7; `par-count-lines-speed3` 8/8; `par-line-number-at-pos-speed3` 8/8.
+- Still slower than GNU, so `forward-line` remains open. Next: batch the nth-newline search in `nl_gb_forward_line` for the one-byte representation; preserve multibyte fallback, clamping, and non-newline final-line shortfall. No direct row named `par-forward-line-speed3` exists; the first selection failed and the shared `par-line-motion` row is the comparison.
+- anvil: `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, and `file-read` used. `defs-search` index remains empty. Native pins regenerated; dynamic build and dump passed.

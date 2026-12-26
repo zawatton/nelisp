@@ -2282,6 +2282,8 @@
       (let* ((h (nl_gb_ok r)))
         (if (= h 0) -3
           (let* ((blen (sar (ptr-read-u64 r 112) 2)) (len (sar (ptr-read-u64 r 120) 2))
+                 (zb (sar (ptr-read-u64 r 152) 2)) (gb (sar (ptr-read-u64 r 144) 2))
+                 (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807) zb))
                  (pend (ptr-read-u64 r 104)) (ns (ptr-read-u64 r 64)) (ne (ptr-read-u64 r 72))
                  (pt (if (= pend 3) (+ blen 1) (if (= (logand pend 3) 1) (sar pend 2) -9)))
                  (lo (if (= ns 3) 1 (if (= (logand ns 3) 1) (sar ns 2) -9)))
@@ -2303,7 +2305,10 @@
                                    (seq
                                     (while (if (> rem 0) (= ran 0) 0)
                                       (if (>= cur hi) (setq ran 1)
-                                        (let* ((nl (nl_gb_eol r d cur hi)))
+                                        (let* ((nl (if (= zb len)
+                                                       (let* ((j (nl_gb_ffindb d gb gapb (- cur 1) (- hi 2) 10)))
+                                                         (if (>= j 0) (+ j 1) hi))
+                                                     (nl_gb_eol r d cur hi))))
                                           (if (< nl hi)
                                               (seq (setq cur (+ nl 1)) (setq rem (- rem 1)))
                                             (seq (setq cur hi) (setq ran 1))))))

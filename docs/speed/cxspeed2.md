@@ -406,3 +406,9 @@ GNU `src/editfns.c` checks point against BEGV/ZV and reads the adjacent byte. I 
 Read GNU `src/cmds.c` `Fbeginning_of_line`: it normalizes the optional line count, computes `Fline_beginning_position`, and sets point. At the runtime owner, the nil and `1` cases now compute the current line start through `nelisp--motion-bol` and update the buffer point directly, avoiding the extra `line-beginning-position` and `nelisp-goto-char` wrapper calls. Other counts and type errors keep the prior path.
 
 `par-beginning-of-line-speed3` matched 7/7. On the matching rebuilt runtime, Callgrind no-movement short/long/multibyte counts changed from 2,590.3/2,480.0/2,466.6 to 2,451.8/2,452.3/2,451.7 instructions/op (5.3%/1.1%/0.6% lower). GNU's byte-compiled case was about 357 instructions/call, so this is a measured partial reduction and the operation remains open. Candidate top costs: `wf_bytecode_w_local_cell` 302, `emacs-cc-search-1--beginning-of-line` 286, `wf_bytecode_w_varref` 254.
+
+## `forward-line` byte-gap search step
+
+GNU `src/cmds.c` calls `scan_newline_from_point` once for `Fforward_line`; the runtime native owner previously called `nl_gb_eol` once for every newline. In `nl_gb_forward_line`, hoisted byte/gap layout and used `nl_gb_ffindb` directly for single-byte buffers, keeping the multibyte path on the existing character-aware search.
+
+For a 4,096-newline buffer, byte-compiled `(forward-line 100)` with a point reset, Callgrind changed from 18,946.1 to 11,250.1 instructions/op (-40.6%). `par-line-motion` matched 68/68; beginning-of-line 7/7, count-lines 8/8, and line-number-at-pos 8/8 also matched. This reduces cost but remains above GNU; continue toward a batched nth-newline scan. The initial attempt to select nonexistent `par-forward-line-speed3` failed; `par-line-motion` is the existing comparison row.
