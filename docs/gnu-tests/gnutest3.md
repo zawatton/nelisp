@@ -1,5 +1,5 @@
 Files: 206.  Tests selected: GNU 3949, here 3948.
-Passing on GNU: 3862.  Of these passing here: 3707.
+Passing on GNU: 3862.  Of these passing here: 3710.
 
 | file | GNU tests | GNU passed | GNU failed | GNU skipped | GNU xfail | GNU problem | here tests | here passed | here failed | here skipped | here xfail | here problem | GNU-passing passed here |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -68,7 +68,7 @@ Passing on GNU: 3862.  Of these passing here: 3707.
 | lisp/isearch-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/jit-lock-tests.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/json-tests.el | 59 | 59 | 0 | 0 | 0 |  | 59 | 58 | 1 | 0 | 0 |  | 58 |
-| lisp/jsonrpc-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 8 | 0 | 0 | 0 |  | 8 |
+| lisp/jsonrpc-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 7 | 1 | 0 | 0 |  | 7 |
 | lisp/kmacro-tests.el | 58 | 50 | 0 | 1 | 7 |  | 58 | 40 | 10 | 1 | 7 |  | 40 |
 | lisp/loadhist-tests.el | 10 | 10 | 0 | 0 | 0 |  | 10 | 9 | 1 | 0 | 0 |  | 9 |
 | lisp/lpr-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
@@ -164,7 +164,7 @@ Passing on GNU: 3862.  Of these passing here: 3707.
 | lisp/eshell/esh-io-tests.el | 39 | 39 | 0 | 0 | 0 |  | 39 | 39 | 0 | 0 | 0 |  | 39 |
 | lisp/eshell/esh-mode-tests.el | 7 | 7 | 0 | 0 | 0 |  | 7 | 7 | 0 | 0 | 0 |  | 7 |
 | lisp/eshell/esh-opt-tests.el | 13 | 13 | 0 | 0 | 0 |  | 13 | 13 | 0 | 0 | 0 |  | 13 |
-| lisp/eshell/esh-proc-tests.el | 26 | 26 | 0 | 0 | 0 |  | 26 | 17 | 9 | 0 | 0 |  | 17 |
+| lisp/eshell/esh-proc-tests.el | 26 | 26 | 0 | 0 | 0 |  | 26 | 21 | 5 | 0 | 0 |  | 21 |
 | lisp/eshell/esh-util-tests.el | 27 | 27 | 0 | 0 | 0 |  | 27 | 27 | 0 | 0 | 0 |  | 27 |
 | lisp/eshell/esh-var-tests.el | 114 | 114 | 0 | 0 | 0 |  | 114 | 114 | 0 | 0 | 0 |  | 114 |
 | lisp/eshell/eshell-tests-unload.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 1 | 2 | 0 | 0 |  | 1 |
