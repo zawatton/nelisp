@@ -755,6 +755,8 @@ static inline @p_value @p_function (@p_callback f, void *user)
     (unless (member (plist-get unit :rodata) '(nil ""))
       (error "The loader may not have read-only data of its own"))
     (plist-put unit :rodata payload)
+    ;; The loader maps the runtime from the file, so the data needs pages.
+    (setq unit (plist-put unit :rodata-align 4096))
     (setf (plist-get unit :symbols)
           (cons (list :name "nle_payload" :value 0 :size (length payload)
                       :section 'rodata :bind 'local :type 'object)

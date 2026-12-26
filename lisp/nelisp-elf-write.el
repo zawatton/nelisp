@@ -2746,7 +2746,7 @@ the linker that the object does not need an executable stack."
       (nelisp-elf--build-rel-shdr
        cbuf sh-name-rodata nelisp-elf--sht-progbits
        nelisp-elf--shf-alloc
-       0 rodata-off rodata-size 0 0 8 0))
+       0 rodata-off rodata-size 0 0 (or (plist-get plist :rodata-align) 8) 0))
     (when have-data
       (nelisp-elf--build-rel-shdr
        cbuf sh-name-data nelisp-elf--sht-progbits
