@@ -10,15 +10,15 @@ Info-goto-emacs-key-command-node	2	"TEXT #(\File: emacs.info,  Node: Concept Ind
 abbrev-suggest-show-report	8	"\ 188 204 (font-lock-face help-key-binding face help-key-binding))"""	"\ 188 192 (font-lock-face help-key-binding face help-key-binding) 192 204 (font-lock-face help-key-binding face help-key-binding))"""
 about-emacs	2	"TEXT \This is GNU Emacs, one component of the GNU/Linux operating system."""	"TEXT \alpha beta"""
 activate-transient-input-method	9	MATCH nil	MATCH (0 19 18 19)
-add-file-local-variable	13	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 50 (font-lock-face help-key-binding face help-key-binding)))"""	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 39 (font-lock-face help-key-binding face help-key-binding) 39 50 (font-lock-face help-key-binding face help-key-binding)))"""
-add-file-local-variable-prop-line	10	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 50 (font-lock-face help-key-binding face help-key-binding)))"""	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 39 (font-lock-face help-key-binding face help-key-binding) 39 50 (font-lock-face help-key-binding face help-key-binding)))"""
+add-file-local-variable	14	MATCH (49 50 #<killed buffer>)	MATCH (45 52 #<buffer *command-sweep*>)
+add-file-local-variable-prop-line	11	MATCH (49 50 #<killed buffer>)	MATCH (1 1 #<buffer *command-sweep*>)
 allout-outlinify-sticky	15	MATCH (0 0)	MATCH nil
 analyze-text-conversion	12	"ERROR \Symbol\u2019s value as variable is void: text-conversion-edits\"""""	ERROR nil
 antlr-show-makefile-rules	9	MATCH (21 22 #<killed buffer>)	MATCH nil
 apropos-local-variable	12	  Non-nil if Abbrev mode is enabled.	  Non-nil if Abbrev mode is enabled (parity fallback).
 apropos-variable	1	Type C-x 1 to remove help window.  	NAME apropos-variable
 arp	9	MATCH nil	MATCH (6 8)
-artist-mode	12	"MESSAGES (\\"" #(\""Type M-x picture-mode-exit in this buffer to return it to Text mode.\"" 5 26 (face help-key-binding font-lock-face help-key-binding)) \""\"" \""Artist mode enabled in current buffer\"")"""	"MESSAGES (\\"" #(\""Type M-x picture-mode-exit in this buffer to return it to Text mode.\"" 5 9 (font-lock-face help-key-binding face help-key-binding) 9 26 (font-lock-face help-key-binding face help-key-binding)) \""\"" \""Artist mode enabled in current buffer\"")"""
+artist-mode	13	MATCH (20 21 #<killed buffer>)	MATCH nil
 authinfo-mode	9	MATCH nil	MATCH (69 70 69 70)
 auto-compression-mode	10	MATCH nil	MATCH (0 19 18 19)
 auto-encryption-mode	10	MATCH nil	MATCH (0 19 18 19)
@@ -62,7 +62,6 @@ compose-last-chars	12	"ERROR \compose-last-chars must be bound to an event with 
 conf-space-keywords	1	Conf Space keyword regexp: NAME conf-space-keywords	NAME conf-space-keywords
 context-menu-mode	10	MATCH nil	MATCH (0 19 18 19)
 context-menu-open	9	MATCH (17 18 #<killed buffer>)	MATCH (1 6 #<buffer *command-sweep*>)
-copy-to-buffer	2	"TEXT \alpha beta"""	"TEXT \\"""""
 cperl-mode	9	MATCH nil	MATCH (8 13 10 13)
 css-lookup-symbol	9	MATCH (0 5)	MATCH (5 10 6 10)
 css-mode	9	MATCH nil	MATCH (0 0 0 0)
@@ -157,7 +156,7 @@ ediff-windows-wordwise	1		NAME ediff-windows-wordwise
 edit-abbrevs	2	"TEXT \(elisp-byte-code-mode-abbrev-table)"""	"TEXT \(calc-trail-mode-abbrev-table)"""
 edit-kbd-macro	9	MATCH (51 52 #<killed buffer>)	MATCH nil
 edit-last-kbd-macro	18	MATCH (70 71 #<killed buffer>)	MATCH (0 19 18 19)
-edit-picture	10	"MESSAGES (\\"" #(\""Type C-c C-c in this buffer to return it to Text mode.\"" 5 12 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (\\"" #(\""Type C-c C-c in this buffer to return it to Text mode.\"" 5 12 (font-lock-face help-key-binding face help-key-binding)))"""
+edit-picture	11	MATCH (20 21 #<killed buffer>)	MATCH nil
 edit-tab-stops	10	MATCH (56 57 #<killed buffer>)	MATCH nil
 edit-tab-stops-note-changes	3	"TEXT \Tab stops installed"""	"TEXT \Package cdl is deprecated"""
 editorconfig-mode	10	MATCH nil	MATCH (0 19 18 19)
@@ -537,7 +536,7 @@ pcomplete-reverse	1	Hit space to flush	NAME pcomplete-reverse
 pdb	9	MODE comint-mode	MODE gud-mode
 pending-delete-mode	10	MATCH nil	MATCH (0 19 18 19)
 php-ts-mode-run-php-webserver	10	MATCH nil	MATCH (0 7 0 3)
-picture-mode	10	"MESSAGES (\\"" #(\""Type C-c C-c in this buffer to return it to Text mode.\"" 5 12 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (\\"" #(\""Type C-c C-c in this buffer to return it to Text mode.\"" 5 12 (font-lock-face help-key-binding face help-key-binding)))"""
+picture-mode	11	MATCH (20 21 #<killed buffer>)	MATCH nil
 ping	11	"ERROR \Searching for program: No such file or directory, ping\"""""	ERROR nil
 posix-search-backward	1	Posix search backward: NAME posix-search-backward	NAME posix-search-backward
 posix-search-forward	1	Posix search: NAME posix-search-forward	NAME posix-search-forward
@@ -671,10 +670,10 @@ smerge-ediff	1		NAME smerge-ediff
 smiley-buffer	12	"ERROR \Wrong type argument: stringp, nil\"""""	"ERROR \Cannot open load file: No such file or directory, smiley\"""""
 smiley-region	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, smiley\"""""
 snake	3	\u0003\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0003	\u0003\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0002\u0000\u0000\u0003
-so-long	9	"MESSAGES (#(\Changed to so-long-mode (from text-mode) on account of line length.  C-c C-c to revert.\"" 69 76 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (#(\Changed to so-long-mode (from text-mode) on account of line length.  C-c C-c to revert.\"" 69 76 (font-lock-face help-key-binding face help-key-binding)))"""
+so-long	10	MATCH (17 18 #<killed buffer>)	MATCH nil
 so-long-commentary	1	uncompressing so-long.el.gz...	NAME so-long-commentary
 so-long-customize	4	Creating group entries...done	Creating group entries...94%
-so-long-mode	9	"MESSAGES (#(\Changed to so-long-mode (from text-mode) on account of line length.  C-c C-c to revert.\"" 69 76 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (#(\Changed to so-long-mode (from text-mode) on account of line length.  C-c C-c to revert.\"" 69 76 (font-lock-face help-key-binding face help-key-binding)))"""
+so-long-mode	10	MATCH (17 18 #<killed buffer>)	MATCH nil
 sort-columns	2	"TEXT \alpha beta"""	"TEXT \emacs-process-call-process: 1: cannot open /tmpemacs-process-region-199747-1: No such file"""
 sort-regexp-fields	1	Regexp specifying records to sort: NAME sort-regexp-fields	NAME sort-regexp-fields
 spam-initialize	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, spam\"""""
