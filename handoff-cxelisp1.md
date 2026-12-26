@@ -301,3 +301,8 @@ Additional `url-util` row: 12 guarded calls cover `url-insert-entities-in-string
 
 
 Latest focused requested-library sweep: all 88 `par-cxelisp1-*.el` rows completed under `xargs -P4`; 0 runner errors and 0 mismatches. This includes the new cl-seq, cl-extra, cl-macs, subr-x, URL and encoding rows. Overall census remains 863 `par-*.el` files, 849 runnable, 157,415 compared, 157,410 equal, 5 left.
+
+
+Latest full repository sweep after all additions: 864 row files; 850 completed; 14 excluded. There are 5 mismatching rows: `par-nested-env2` (3 real closure output diffs), `par-startup` (2 real closure output diffs), `par-r96-checker-launch` (environment override false positive), `par-cxelisp1-kill-process` (one parallel timing row missing), and `par-subprocess` (one parallel timing row missing). Aggregate expected/actual counts are 157,392/157,390; the two-row shortfall is from those parallel timing differences. `par-cxelisp1-*` focused sweep: 88/88 rows complete, 0 differences.
+
+The prior handoff arithmetic was off by one file and overcounted output totals. Use the latest totals above as authoritative.
