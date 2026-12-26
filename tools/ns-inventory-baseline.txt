@@ -1086,7 +1086,7 @@ ns-prefix-violation 2417
 # 2026-12-26: 4528 -> 4650 (+122).  89 were already present on the r186 line.
 # The 33 of r187 are the standalone build and its checks naming the private
 # regexp and match-data entries which now have native bodies.
-ns-private-escape 4649
+ns-private-escape 4650
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2641,4 +2641,6 @@ pinned-collision ns-collision-divergent	write-region	lisp/nelisp-stdlib-misc.el 
 # each pair was already different and is not on the standalone path.
 # 2026-12-26 cloud/paritytext1: ns-prefix-violation 2416 -> 2417 is the GNU 31.1
 # name `hash-table-contains-p', defined in the standalone prelude, so it cannot
-# carry the file's `nelisp-' prefix.  ns-private-escape 4650 -> 4649 captured.
+# carry the file's `nelisp-' prefix.  ns-private-escape stays 4650: two base64
+# helpers went away, and the dump reinit now calls the existing
+# `emacs-display--utf-8-locale-p' rather than copy the locale test.
