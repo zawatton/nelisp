@@ -622,8 +622,8 @@ overflow the standalone arena on upstream-sized package files."
                            (error nil)))
              (res (if (or (not (consp native-res))
                          (<= (cdr native-res) pos)
-                         (let ((prop-pos (string-search "#(" source pos)))
-                           (and prop-pos (< prop-pos (cdr native-res)))))
+                         (string-search "#("
+                                       (substring source pos (cdr native-res))))
                      (nelisp--read-from-string-impl source pos)
                    native-res)))
         (when (or (not (consp res)) (<= (cdr res) pos))
