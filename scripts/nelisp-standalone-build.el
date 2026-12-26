@@ -71277,6 +71277,8 @@ correctly."
     ,(nelisp-standalone--copy-lit-defun 'nl_cli_funcall_prefix
                                         "(funcall (intern ")
     ,(nelisp-standalone--copy-lit-defun 'nl_cli_funcall_suffix "))")
+    ,(nelisp-standalone--copy-lit-defun 'nl_cli_rest_source
+                                        "(nelisp--cli-rest)")
     ;; `command-line-args': measured against host Emacs 31.1, the C
     ;; startup layer strips `-Q'/`-q'/`--batch'/`--no-site-file'/
     ;; `--no-init-file' before Lisp ever sees `command-line-args' (they
@@ -71365,11 +71367,17 @@ correctly."
              (nl_cli_set_clal ctx clal_sym argc sp0 (+ i 2))
              (nl_cli_action_run_eval sp0 argc i dd_value fbuf src cursor
                                       result pool out ctx builtin_sym clal_sym)))
-           ;; A file name after the actions: GNU `command-line-1' visits it
-           ;; and goes on.  Nothing is visited here; it is not an error.
+           ;; A file name after the actions.  The rest of the command line is
+           ;; what the actions left in `command-line-args-left' (a `-f'
+           ;; function may have consumed it); Lisp handles it as GNU's
+           ;; `command-line-1' does.
            ((/= (ptr-read-u8 tok 0) 45)
-            (nl_cli_action_loop sp0 argc (+ i 1) dd_value fbuf src cursor
-                                result pool out ctx builtin_sym clal_sym))
+            (seq
+             (nl_alloc_str fbuf (nl_cli_rest_source fbuf 0) src)
+             (nl_eval_source_all src cursor result pool out ctx builtin_sym 1
+                                  tok (nl_cstr_len tok))
+             (if (= (heap-read-u64 268435464 0) 0) 0
+               (- (heap-read-u64 268435464 0) 1))))
            (t 2)))))
     (defun nl_cli_action_run_load (sp0 argc i dd_value fbuf src cursor result
                                         pool out ctx builtin_sym clal_sym)

@@ -27196,6 +27196,28 @@ start (Doc 243).  Keep the formulas in sync with the defvars of
 ;; overwrite this default, exactly like any other `setq' would.
 (unless (boundp 'command-line-args-left)
   (defvar command-line-args-left nil))
+
+(defun nelisp--cli-rest ()
+  "Process what is left of `command-line-args-left', as `command-line-1' does.
+The command line calls this from its first file name argument on."
+  (let ((options t))
+    (while command-line-args-left
+      (let ((arg (pop command-line-args-left)))
+        (cond
+         ((and options (equal arg "--")) (setq options nil))
+         ((and options (member arg '("-l" "--load")) command-line-args-left)
+          (let* ((name (pop command-line-args-left))
+                 (file (expand-file-name name)))
+            (load (if (file-exists-p file) file name) nil t)))
+         ((and options (member arg '("-f" "--funcall")) command-line-args-left)
+          (funcall (intern (pop command-line-args-left))))
+         ((and options (member arg '("--eval" "--execute"))
+               command-line-args-left)
+          (eval (car (read-from-string (pop command-line-args-left))) t))
+         ((and options (string-prefix-p "-" arg))
+          (error "Unknown option `%s'" arg))
+         ((string-match-p "\\`\\+[0-9]+\\(:[0-9]+\\)?\\'" arg))
+         ((fboundp 'find-file) (find-file (expand-file-name arg))))))))
 ;; `void-variable' on the ~80-file census (1 hit).  Real Emacs derives
 ;; this from `$ESHELL'/`$SHELL' at C startup, falling back to "/bin/sh"
 ;; on POSIX.  This runtime does not read either variable for it (the
