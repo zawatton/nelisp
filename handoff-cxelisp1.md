@@ -298,3 +298,6 @@ Additional `url-util` row: 12 guarded calls cover `url-insert-entities-in-string
 
 
 `cl-seq` membership/tree row added: 12 guarded cases cover predicate membership and association variants, destructive/non-destructive substitution and `cl-merge`; GNU golden check and runtime comparison pass. Counts: 863 files, 849 runnable, 157,415 compared, 157,410 equal, 5 left.
+
+
+Latest focused requested-library sweep: all 88 `par-cxelisp1-*.el` rows completed under `xargs -P4`; 0 runner errors and 0 mismatches. This includes the new cl-seq, cl-extra, cl-macs, subr-x, URL and encoding rows. Overall census remains 863 `par-*.el` files, 849 runnable, 157,415 compared, 157,410 equal, 5 left.
