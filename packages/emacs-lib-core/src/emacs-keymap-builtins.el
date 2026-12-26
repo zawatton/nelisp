@@ -1634,25 +1634,24 @@ left to frontends."
   (defun easy-menu-do-define (symbol maps doc menu)
     "Define easymenu MENU in MAPS.
 In standalone/batch this preserves the menu keymap and installs menu-bar
-bindings.  Popup display is intentionally represented by a no-display
-interactive command because no GUI menu adapter is active here."
+bindings. Popup display is represented by a no-display interactive command."
     (let ((keymap (easy-menu-create-menu (car menu) (cdr menu))))
       (when symbol
-        (set symbol keymap)
-        (defalias symbol
-          (lambda (&optional _event)
+	(set symbol keymap)
+	(defalias symbol
+          (lambda (&optional event)
             (:documentation doc)
-            (interactive)
+            (interactive "@e")
+            (unless event
+              (error "%s must be bound to an event with parameters" symbol))
             nil))
-        ;; GNU keeps menu commands out of M-x completion while preserving
-        ;; their command identity for key bindings and direct invocation.
-        (function-put symbol 'completion-predicate #'ignore))
+	(function-put symbol 'completion-predicate #'ignore))
       (dolist (map (if (keymapp maps) (list maps) maps))
-        (define-key map
-          (vector 'menu-bar (if (symbolp (car menu))
-                                (car menu)
-                              (intern (downcase (car menu)))))
-          (easy-menu-binding keymap (car menu)))))))
+	(define-key map
+		    (vector 'menu-bar (if (symbolp (car menu))
+					  (car menu)
+					(intern (downcase (car menu)))))
+		    (easy-menu-binding keymap (car menu)))))))
 
 (when (emacs-keymap-builtins--easy-menu-install-p 'easy-menu-define)
   (defmacro easy-menu-define (symbol maps doc menu)

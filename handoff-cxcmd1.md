@@ -236,3 +236,11 @@ gamma delta
 - Info-goto-emacs-command-node with prepared answer find-file still fails: GNU reads stdin; runtime reports it cannot find the Info directory node. GNU info files are absent from the supplied source tree. Trial row removed; no count change. Treat as a data-fixture blocker unless a deterministic Info fixture becomes available.
 - Counts remain 2,372 compared, 1,791 equal, 251 fixed, 581 left (457 output differences, 124 process failures); 749 skipped.
 - anvil: nested-defun-read and rowdiff identified the mismatch; attempted formatter source loading was misleading, and was reverted. No Anvil patch.
+
+## Menu event requirement (2026-06-10)
+
+- Closed the earlier Buffer-menu-mode-menu blocker. GNU easymenu defines menu commands with interactive @e, so call-interactively errors when no invoking event is supplied. Runtime easy-menu-do-define had created a no-argument no-op; the command completed instead of reporting the missing event.
+- Updated the menu command at easy-menu-do-define to retain the @e interactive form and report GNU's exact missing-event error in the no-display batch command. Added a loader-safe focused row that evaluates the current owner in the older runtime, recreates the menu command, and compares it. par-cxcmd1-Buffer-menu-mode-menu passes 1/1.
+- Counts: 2,372 compared, 1,792 equal, 252 fixed, 580 left (456 output differences, 124 process failures); 749 skipped.
+- Next: return to isearch-edit-string input routing, then inspect more repeated process failures.
+- anvil: nested-defun-read, nested-defun-replace, nested-parens-check, file-create, anvil-golden, and rowdiff helped. No patch.
