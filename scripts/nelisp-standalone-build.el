@@ -16078,6 +16078,7 @@ argument (reachability + in-arena bounds checks).")
                                        (wf_write_int_w 0 (nl_ht_meta_count h))
                                      (nl_abi_fail (bf_wrong_type_hash_table (wf_arg_ptr args 0)) 0))))
     ((:lit "maphash")          :word . (wf_maphash_w args env))
+    ((:lit "nelisp--maphash-step") :word . (nl_mh_step_w args env))
     ;; --- M5 strings + format ---
     ((:lit "length")           :word . (bf_length_checked_w (wf_arg_ptr args 0) 0))
     ;; Doc 161: byte-level access + count for byte-IO (length is now chars).
@@ -25089,35 +25090,179 @@ eval applyfn.")
                                  (ptr-write-u64 mem 8 (ptr-read-u64 roots 40)) 0)
                              (while (<= k depth)
                                (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
-                             (let* ((mark (nl_root_mark env))
-                                    ;; The starter set of `wf_bytecode_execute_frame' (keep in step).
-                                    (state (if (= (if (< first-op 64)
-                                                      (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
-                                                    (if (< first-op 128)
-                                                        (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
-                                                      (if (< first-op 192)
-                                                          (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
-                                                        1))) 1)
-                                               (let* ((curfp pre) (pre target) (pc 0) (sp slots)
-                                                      (cdata (+ (nl_word_payload constants) 8))
-                                                      (nconst (vector-len constants)))
-                                                 (wf_vl_gate_inline))
-                                             slots))
-                                    (pc (if (< state 0) code-len (sar state 17)))
-                                    (sp (logand state 131071)))
-                               (if (and (>= state 0)
-                                        (= (sar (ptr-read-u64 pre 8) 2) mem)
-                                        (< (sar (ptr-read-u64 pre 0) 2) 255)
-                                        (< pc code-len) (>= sp 1)
-                                        (= (ptr-read-u8 code-data pc) 135)
-                                        (= (ptr-read-u64 foot 40) 3))
-                                   (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- sp 1) 8)))
-                                        (ptr-write-u64 pre 16 3)
-                                        (nl_root_release env mark)
-                                        0)
-                                 (wf_bytecode_execute_frame code constants depth env 0 mark argc
-                                                            maxargs rest (- -2 state) (+ roots 32)
-                                                            (+ roots 24) 0 pre))))))))))))))))
+                             (wf_cb_lean_run pre target code constants depth slots code-len first-op
+                                             argc maxargs rest roots env (nl_root_mark env)))))))))))))))
+    ;; The part of a lean activation which runs a set-up PRE frame: the fast loop, the
+    ;; completion of a return of the outermost frame, else the resume entry.  MARK is the
+    ;; root mark taken before the loop runs.  Shared by `wf_cb_lean_call' and
+    ;; `nl_prepcall_step'.
+    (defun wf_cb_lean_run (pre target code constants depth slots code-len first-op argc maxargs rest roots env mark)
+      (let* ((mem (+ pre 64))
+             (foot (+ mem (* (+ depth 1) 8)))
+             (code-data (ptr-read-u64 (- code 4) 24)))
+      (let* (             ;; The starter set of `wf_bytecode_execute_frame' (keep in step).
+             (state (if (= (if (< first-op 64)
+                               (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
+                             (if (< first-op 128)
+                                 (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
+                               (if (< first-op 192)
+                                   (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
+                                 1))) 1)
+                        (let* ((curfp pre) (pre target) (pc 0) (sp slots)
+                               (cdata (+ (nl_word_payload constants) 8))
+                               (nconst (vector-len constants)))
+                          (wf_vl_gate_inline))
+                      slots))
+             (pc (if (< state 0) code-len (sar state 17)))
+             (sp (logand state 131071)))
+        (if (and (>= state 0)
+                 (= (sar (ptr-read-u64 pre 8) 2) mem)
+                 (< (sar (ptr-read-u64 pre 0) 2) 255)
+                 (< pc code-len) (>= sp 1)
+                 (= (ptr-read-u8 code-data pc) 135)
+                 (= (ptr-read-u64 foot 40) 3))
+            (seq (ptr-write-u64 roots 24 (heap-read-u64 mem (* (- sp 1) 8)))
+                 (ptr-write-u64 pre 16 3)
+                 (nl_root_release env mark)
+                 0)
+          (wf_bytecode_execute_frame code constants depth env 0 mark argc
+                                     maxargs rest (- -2 state) (+ roots 32)
+                                     (+ roots 24) 0 pre)))))
+    ;; Prepared call: one byte-code TARGET called many times from a native walk, as
+    ;; GNU's sort calls its predicate through `funcall' into `exec_byte_code'.  ROOTS
+    ;; is the walk's nine-word callback frame (`wf_cb_call_words') with the PRE frames of
+    ;; `wf_cb_reserve'.  `nl_prepcall_begin' makes the checks of `wf_cb_lean_call' once
+    ;; and pushes one backtrace record whose argument words are ROOTS+32 (read lazily, so
+    ;; it shows the arguments of the current call).  ROOTS+56 holds the decoded shape and
+    ;; ROOTS+64 the record address, both fixnum-coded; 3 = not prepared.  A record must be
+    ;; released with `nl_prepcall_end'.  A native walk may only use ROOTS through these
+    ;; functions while a record is live.  1 prepared, 0 the general call applies.
+    (defun nl_prepcall_begin (env roots tslot argc)
+      (let* ((pc (ptr-read-u64 roots 48))
+             (pre (if (= (logand pc 3) 1) (sar pc 2) 0))
+             (target (heap-read-u64 roots tslot)))
+        (seq
+         (ptr-write-u64 roots 64 3)
+        (if (or (= pre 0) (< argc 1) (> argc 2)
+                (/= (logand (heap-read-u64 env 112) 4) 0))
+            0
+          (let* ((payload (nl_word_payload target)))
+            (if (< (sar (ptr-read-u64 payload 0) 8) 4) 0
+              (let* ((rp (+ payload 16))
+                     (dw (ptr-read-u64 rp 0))
+                     (code (ptr-read-u64 rp 8))
+                     (sw (ptr-read-u64 rp 24)))
+                (if (or (/= (logand dw 3) 1) (/= (logand sw 3) 1)
+                        (/= (logand code 7) 4))
+                    0
+                  (let* ((template (sar dw 2))
+                         (rest (logand (shr template 7) 1))
+                         (maxargs (sar template 8))
+                         (depth (sar sw 2))
+                         (slots (+ maxargs rest)))
+                    (if (or (< template 0) (> maxargs 127)
+                            (< argc (logand template 127)) (> argc maxargs)
+                            (> slots depth) (> depth 131063)
+                            (/= (ptr-read-u64 pre 40) (+ depth 7)))
+                        0
+                      (let* ((cb-n (ptr-read-u64 (- code 4) 8))
+                             (code-len (if (< cb-n 0)
+                                           (logand (ptr-read-u64 (- code 4) 0) 9223372036854775807)
+                                         cb-n)))
+                        (if (or (< code-len 1) (> code-len 2147483647)) 0
+                          (let* ((first-op (ptr-read-u8 (ptr-read-u64 (- code 4) 24) 0)))
+                            (if (or (= first-op 135)
+                                    (= (if (< first-op 64)
+                                           (if (/= (logand -1943304068122279937 (shl 1 first-op)) 0) 1 0)
+                                         (if (< first-op 128)
+                                             (if (/= (logand 2146960515 (shl 1 (- first-op 64))) 0) 1 0)
+                                           (if (< first-op 192)
+                                               (if (/= (logand 55169526056108926 (shl 1 (- first-op 128))) 0) 1 0)
+                                             1))) 0))
+                                0
+                              (let* ((i 0))
+                                (seq
+                                 (while (< i argc)
+                                   (seq (ptr-write-u64 roots (+ 32 (* i 8)) 3) (setq i (+ i 1))))
+                                 (let* ((frame (nl_n4_push_words env (heap-read-u64 roots 0)
+                                                                 (+ roots 32) argc)))
+                                   (if (= frame 0) 0
+                                     (seq
+                                      ;; Slots beyond the arguments are valid words from
+                                      ;; here on; optional ones are reset by each step.
+                                      (setq i 0)
+                                      (while (<= i depth)
+                                        (seq (ptr-write-u64 (+ pre 64) (* i 8) 3) (setq i (+ i 1))))
+                                      (ptr-write-u64 roots 56
+                                        (+ (shl (+ (+ (shl code-len 24) (shl depth 8)) (+ (shl maxargs 1) rest)) 2) 1))
+                                      (ptr-write-u64 roots 64 (+ (shl frame 2) 1))
+                                      1)))))))))))))))))))
+    (defun nl_prepcall_end (env roots)
+      ;; Release the record of a prepared walk, if one is live.
+      (if (= (ptr-read-u64 roots 64) 3) 0
+        (let* ((state (ptr-read-u64 env 176)))
+          (seq (ptr-write-u64 state 0 (- (ptr-read-u64 state 0) 1))
+               (ptr-write-u64 roots 64 3)
+               0))))
+    (defun nl_prepcall_step (env roots tslot argc)
+      ;; One call with the arguments in ROOTS+32..; the value goes to ROOTS+24.  0 done,
+      ;; 1 a signal is stashed (the record is gone), 2 nothing ran: the record is released
+      ;; and the caller takes the general call from now on.
+      (let* ((fw64 (ptr-read-u64 roots 64)))
+        (if (= fw64 3) 2
+          (if (/= (logand (heap-read-u64 env 112) 4) 0)
+              (seq (nl_prepcall_end env roots) 2)
+            (let* ((pre (sar (ptr-read-u64 roots 48) 2))
+                   (frame (sar fw64 2))
+                   (info (sar (ptr-read-u64 roots 56) 2))
+                   (code-len (shr info 24))
+                   (depth (logand (shr info 8) 65535))
+                   (maxargs (logand (shr info 1) 127))
+                   (rest (logand info 1))
+                   (slots (+ maxargs rest))
+                   (target (heap-read-u64 roots tslot))
+                   (rp (+ (nl_word_payload target) 16))
+                   (code (ptr-read-u64 rp 8))
+                   (constants (ptr-read-u64 rp 16))
+                   (mem (+ pre 64))
+                   (foot (+ mem (* (+ depth 1) 8)))
+                   (first-op (ptr-read-u8 (ptr-read-u64 (- code 4) 24) 0))
+                   (k argc))
+              (seq
+              (ptr-write-u64 pre 0 3) (ptr-write-u64 pre 8 3)
+              (ptr-write-u64 pre 16 3) (ptr-write-u64 pre 24 3)
+              (ptr-write-u64 foot 0 3) (ptr-write-u64 foot 8 target)
+              (ptr-write-u64 foot 16 3) (ptr-write-u64 foot 24 code)
+              (ptr-write-u64 foot 32 constants) (ptr-write-u64 foot 40 3)
+              (ptr-write-u64 mem 0 (ptr-read-u64 roots 32))
+              (if (= argc 2) (ptr-write-u64 mem 8 (ptr-read-u64 roots 40)) 0)
+              (while (< k slots)
+                (seq (ptr-write-u64 mem (* k 8) 3) (setq k (+ k 1))))
+              (let* ((st (wf_cb_lean_run pre target code constants depth slots code-len first-op
+                                         argc maxargs rest roots env (nl_root_mark env))))
+                (if (= st 0)
+                    ;; The callee may have asked for the debugger on exit of its
+                    ;; own frame: then the record is finished as after any call
+                    ;; and the walk goes on with the general call.
+                    (if (= (ptr-read-u8 frame 18) 0) 0
+                      (seq (ptr-write-u64 roots 64 3)
+                           (let* ((w (nl_n4_finish_w (heap-read-u64 roots 24) env 0 frame)))
+                             (if (= w 0) 1 (seq (ptr-write-u64 roots 24 w) 0)))))
+                  (seq (ptr-write-u64 roots 64 3)
+                       (nl_n4_finish_w 0 env 0 frame)
+                       1)))))))))
+    ;; One walk callback: the prepared call when `nl_prepcall_begin' made one, else
+    ;; `wf_cb_call_words'.  A symbol callback (KIND 1) whose cell changed leaves it.
+    (defun nl_prepcall_call (env roots argc tslot kind)
+      ;; A primitive KIND keeps its own words at ROOTS+56/64.
+      (if (if (>= kind 1000) 1 (= (ptr-read-u64 roots 64) 3))
+          (wf_cb_call_words env roots argc tslot kind)
+        (if (and (= kind 1)
+                 (/= (wf_cb_target env (heap-read-u64 roots 0)) (heap-read-u64 roots tslot)))
+            (seq (nl_prepcall_end env roots)
+                 (wf_cb_call_words env roots argc tslot kind))
+          (let* ((st (nl_prepcall_step env roots tslot argc)))
+            (if (= st 2) (wf_cb_call_words env roots argc tslot kind) st)))))
     (defun wf_maphash_w (args env)
       ;; GNU DOHASH_SAFE (fns.c): per trip read the current size and the
       ;; key_and_value / index vectors, skip an unused index, call.  maphx:
@@ -25135,6 +25280,7 @@ eval applyfn.")
              (ptr-write-u64 roots 0 (nl_cl_unwrap (nl_word_canon (wf_arg_word args 0))))
              (ptr-write-u64 roots 8 (nl_word_canon table))
              (setq kind (wf_cb_kind env roots 16 2))
+             (if (if (= kind 1) 1 (= kind 2)) (nl_prepcall_begin env roots 16 2) 0)
              (while (= go 1)
                (let* ((tw (heap-read-u64 roots 8))
                       (m (if (= (logand tw 7) 6) (ptr-read-u64 (- tw 6) 8) 0))
@@ -25161,7 +25307,7 @@ eval applyfn.")
                           0))))
                   (if (= ent 1)
                       (seq
-                       (setq rc (if (= kind 0) 2 (wf_cb_call_words env roots 2 16 kind)))
+                       (setq rc (if (= kind 0) 2 (nl_prepcall_call env roots 2 16 kind)))
                        (if (= rc 2)
                            (seq
                             (ptr-write-u64 roots 24
@@ -25178,7 +25324,50 @@ eval applyfn.")
                            (seq (setq result 0) (setq go 0)) 0))
                     0)
                   (if (= go 1) (setq i (+ i 1)) 0))))
+             (if (if (= kind 1) 1 (= kind 2)) (nl_prepcall_end env roots) 0)
              (nl_root_release env mark) result)))))
+    ;; `maphash' over byte code runs as a byte-code loop (`nelisp--vm-mapc').
+    ;; One step: the first used entry of TABLE at index I or later (GNU
+    ;; DOHASH_SAFE: size and vectors are read again on every call, so the loop
+    ;; keeps only the index).  Its key and value go into the car and cdr of
+    ;; CELL and the answer is the next index; nil when the walk is over.
+    (defun nl_mh_put (cell key value next)
+      (seq (wf_dirty_fx_object cell)
+           (ptr-write-u64 (- cell 2) 0 key)
+           (wf_dirty_fx_cdr cell)
+           (ptr-write-u64 (+ cell 6) 0 value)
+           (+ (shl next 2) 1)))
+    (defun nl_mh_next (tw i cell)
+      (let* ((m (if (= (logand tw 7) 6) (ptr-read-u64 (- tw 6) 8) 0))
+             (v12 (if (= (logand m 7) 6) (ptr-read-u64 (- m 6) 104) 0))
+             (v11 (if (= (logand m 7) 6) (ptr-read-u64 (- m 6) 96) 0))
+             (result 0))
+        (seq
+         (while (= result 0)
+           (if (and (= (logand v12 7) 6) (= (logand v11 7) 6))
+               (if (>= i (sar (ptr-read-u64 (- m 6) 32) 2)) (setq result 3)
+                 (if (>= (sar (ptr-read-u64 (+ (- v12 6) (+ 8 (* i 8))) 0) 2) 0)
+                     (setq result (nl_mh_put cell
+                                             (ptr-read-u64 (+ (- v11 6) (+ 8 (* i 16))) 0)
+                                             (ptr-read-u64 (+ (- v11 6) (+ 16 (* i 16))) 0)
+                                             (+ i 1)))
+                   (setq i (+ i 1))))
+             (let ((meta (nl_ht_meta_slot tw)))
+               (if (>= i (nl_ht_int meta 3)) (setq result 3)
+                 (if (>= (nl_ht_int (nl_ht_marker_word meta 12) i) 0)
+                     (let ((kv (nl_ht_marker_word meta 11)))
+                       (setq result (nl_mh_put cell (nl_vector_slot_word kv (* i 2))
+                                               (nl_vector_slot_word kv (+ (* i 2) 1))
+                                               (+ i 1))))
+                   (setq i (+ i 1)))))))
+         result)))
+    (defun nl_mh_step_w (args env)
+      (let ((table (wf_arg_word args 0)) (iw (wf_arg_word args 1)) (cell (wf_arg_word args 2)))
+        (if (= (bf_hash_table_p_raw table) 0)
+            (nl_abi_fail (bf_wrong_type_hash_table table) 0)
+          (if (if (/= (logand iw 3) 1) 1 (if (< (sar iw 2) 0) 1 (/= (logand cell 7) 2)))
+              (nl_abi_fail (bf_wrong_type_hash_table iw) 0)
+            (nl_mh_next table (sar iw 2) cell)))))
     (defun wf_mapc_length_w (seqw)
       ;; GNU Fmapc calls length before the first callback. Brent's walk also
       ;; rejects dotted/circular lists even when FUNCTION is invalid.
@@ -31980,6 +32169,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (if (= table (ptr-read-u64 (data-addr nl_fx_watched_table) 0)) 1 (= (logand key 7) 2)))
             1
           (seq (ptr-write-u64 (- base 8) 0 (wf_vl_ht_store h table key value)) 0))))
+    ;; (nelisp--maphash-step TABLE INDEX CELL) from the VM; token 164.
+    (defun wf_vl_mh (base)
+      (let ((table (ptr-read-u64 base 0)) (iw (ptr-read-u64 base 8)) (cell (ptr-read-u64 base 16)))
+        (if (if (/= (logand iw 3) 1) 1
+              (if (< (sar iw 2) 0) 1
+                (if (/= (logand cell 7) 2) 1
+                  (if (/= (wf_vl_ht_hdr table) 0) 0 (= (bf_hash_table_p_raw table) 0)))))
+            1
+          (seq (ptr-write-u64 (- base 8) 0 (nl_mh_next table (sar iw 2) cell)) 0))))
     (defun wf_vl_ht (env base argc id)
       ;; The mode bits `wf_bytecode_call_leaf' tests for these three read-only ids, and bit 2 as
       ;; `wf_vl_call20'.  Bit 20 (watched variables) does not matter: none of them assigns a variable.
@@ -31988,7 +32186,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (if (= state 0) 1 (>= (ptr-read-u64 state 0) 32768)) 1
             (let* ((rc (if (= id 118) (wf_vl_ht_get base argc)
                          (if (= id 119) (wf_vl_ht_put base)
-                           (if (= (nl_ht_rem_leaf base (- base 8)) 0) 0 1)))))
+                           (if (= id 164) (wf_vl_mh base)
+                             (if (= (nl_ht_rem_leaf base (- base 8)) 0) 0 1))))))
               (seq
                (if (= rc 0)
                    (seq (ptr-write-u64 base 0 3)
@@ -32025,6 +32224,18 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (let* ((vec (if (= (logand sym 7) 6) (ptr-read-u64 sym 18) 0)))
              (if (/= (nl_la_vector_p vec) 1) 0
                (wf_vl_loop_at vec f 0 (nl_vector_length vec))))))))
+    ;; The loop for a call of FW whose second argument is A2: the `maphash' loop
+    ;; (slot 5) takes a hash table, the others a cons.
+    (defun wf_vl_loopfn2 (fw a2)
+      (let ((fn (wf_vl_loopfn fw)))
+        (if (= fn 0) 0
+          (let* ((sym (ptr-read-u64 (+ (data-addr nl_vmproto_mode) 5888) 0))
+                 (vec (ptr-read-u64 sym 18))
+                 (mh (if (> (nl_vector_length vec) 5) (= fn (nl_vector_slot_word vec 5)) 0)))
+            (if (= (logand a2 7) 2)
+                (if (= mh 1) 0 fn)
+              (if (= mh 0) 0
+                (if (= (wf_vl_ht_hdr a2) 0) 0 fn)))))))
     (defun wf_vl_frame_fn (foot verify)
       (let* ((f0 (ptr-read-u64 foot 0)) (f8 (ptr-read-u64 foot 8)))
         (if (if (/= (logand f0 3) 1) 1 (/= (logand f8 3) 1)) 0
@@ -51677,6 +51888,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--syscall-path-int nelisp--syscall-path2 nelisp--syscall-utimes
       nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
       nelisp--var-probe nelisp--gb-find-nonascii nelisp--tp-find nelisp--tp-attach
+      nelisp--maphash-step
       nelisp--gb-insert-node
       nelisp--json-reader nelisp--json-writer
       nelisp-socket-poll ptr-write-u32 ptr-write-u64 ptr-write-u8 puthash
@@ -59069,6 +59281,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--env-globals-op"
     ;; M4 hash tables
     "make-hash-table" "puthash" "gethash" "remhash" "hash-table-count" "maphash"
+    "nelisp--maphash-step"
     "nelisp--hash-table-make-raw" "hash-table-p" "nelisp--hash-table-p" "nelisp--hash-meta" "nelisp--hash-index" "nelisp--hash-set-index" "nelisp--hash-make" "nelisp--closure-p" "nelisp--closure-cons" "nelisp--closure-make" "nelisp--make-lisp-primitive" "nelisp--lisp-primitive-p" "nelisp--lisp-primitive-name" "nelisp--cell-value" "nelisp--assoc-raw"
     "nelisp--make-native-sub-char-table" "nelisp--native-sub-char-table-p" "nelisp--native-sub-char-table-slot"
     "nelisp--byte-code-wrap-test"
@@ -78070,6 +78283,7 @@ cell (an alias, save-excursion ...), by the name of the special-form object."
     (unless nelisp-standalone--callpath-disabled '(("symbol-name" 87)))
     '(("car" 1) ("nth" 10) ("length" -16) ("aset" -15) ("logand" 27)
       ("remhash" 103) ("hash-table-count" 104)
+      ("nelisp--maphash-step" 147)
     ("ash" 221) ("logior" 222) ("logxor" 223) ("lognot" 224)
     ("nelisp--logcount-fixnum" 225)
     ("1+" 105) ("1-" 106) ("+" 107) ("-" 108)
@@ -78798,6 +79012,8 @@ remains the reference. No production hit/fallback counters are emitted."
             (if (= word 0) -3 (seq (ptr-write-u64 result 0 word) 0)))))
       (defun nl_directcall_run (id base argc result env)
         (cond
+         ;; The VM loop steps have no body here: the ordinary entry runs them.
+         ((if (>= id 147) (<= id 148) 0) -3)
          ;; Ids up to 131 pass with one test.  Match state from 144 on; for
          ;; 132 and 133 reuse the file helpers' word bodies.  A zero result
          ;; declines to the ordinary entry, which owns allocation failure and

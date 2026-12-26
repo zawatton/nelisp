@@ -84,7 +84,7 @@
              (called (if (= roots 0) (nl_sort_fx_call state a b)
                        (seq (ptr-write-u64 roots 32 a)
                             (ptr-write-u64 roots 40 b)
-                            (wf_cb_call_words env roots 2 8 2)))))
+                            (nl_prepcall_call env roots 2 8 2)))))
         (let* ((r (if (= called 0)
                       (if (= roots 0) (ptr-read-u64 (ptr-read-u64 state 112) 16)
                         (ptr-read-u64 roots 24))
@@ -347,7 +347,9 @@
            ;; bytecode execution frame once, as the other native walkers do.
            (ptr-write-u64 roots 0 pred)
            (ptr-write-u64 roots 8 pred)
-           (wf_cb_reserve env roots pred))
+           (wf_cb_reserve env roots pred)
+           (ptr-write-u64 roots 64 3)
+           (when (> n 1) (nl_prepcall_begin env roots 8 2)))
          (while (>= minimum 64)
            (setq carry (logior carry (logand minimum 1)) minimum (shr minimum 1)))
          (setq minimum (+ minimum carry))
@@ -381,6 +383,7 @@
                              (- penultimate 1) penultimate)))
              (setq ok (nl_sort_merge_pending state data stack count index)
                    count (- count 1))))
+         (when (/= roots 0) (nl_prepcall_end env roots))
          ok)))
 
     (defun nl_sort_list_result (sequence values n inplace env)

@@ -18,3 +18,13 @@
 (dolist (w '(nil t))
   (mw-out (condition-case e (let ((h (make-hash-table))) (puthash 1 2 h) (maphash (if w (lambda (k) k) 'no-such-fn) h)) (error (car e))))
   (mw-out (catch 'k (let ((h (make-hash-table))) (puthash 1 2 h) (maphash (lambda (_ _) (garbage-collect) (throw 'k w)) h)))))
+;; Nesting, collections and errors inside the byte-code loop.
+(defun mw-try (f) (mw-out (condition-case e (funcall f) (error (list 'err (car e) (cdr e))))))
+(mw-try (byte-compile (lambda () (let ((h (make-hash-table :test 'equal)) r) (dotimes (i 30) (puthash (list i) (number-to-string i) h))
+  (maphash (lambda (k v) (garbage-collect) (maphash (lambda (k2 _) (when (equal k k2) (push (cons k v) r))) h)) h) r))))
+(mw-try (byte-compile (lambda () (let ((h (make-hash-table :weakness 'key)) (n 0)) (dotimes (i 8) (puthash i i h)) (list (maphash (lambda (k _) (setq n (+ n k))) h) n)))))
+(mw-try (byte-compile (lambda () (let ((h (make-hash-table))) (puthash 1 2 h) (maphash (lambda (x) x) h)))))
+(mw-try (byte-compile (lambda () (let ((h (make-hash-table))) (dotimes (i 5) (puthash i i h)) (maphash (lambda (k _) (when (= k 3) (signal 'error (list k)))) h)))))
+(mw-try (byte-compile (lambda () (maphash (lambda (_ _) 1) 7))))
+(mw-try (byte-compile (lambda () (maphash (lambda (_ _) 1) '(1 . 2)))))
+(mw-try (byte-compile (lambda () (maphash (lambda (_ _) (error "no")) (make-hash-table)))))
