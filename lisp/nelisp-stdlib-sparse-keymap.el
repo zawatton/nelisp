@@ -79,6 +79,11 @@ Follow actual function cells without loading or calling their definitions."
   (let ((events (nelisp-stdlib-sparse-keymap--normalize-sequence key)) (index 0) decoded)
     (while (< index (length events))
       (let ((event (aref events index)))
+        ;; GNU converts Lucid event lists before validating map events.
+        (when (and (consp event)
+                   (not (and (integerp (car event)) (integerp (cdr event))))
+                   (fboundp 'event-convert-list))
+          (setq event (event-convert-list event)))
         (unless (or (symbolp event) (and (integerp event) (>= event 0)))
           (error "Unsupported sparse key event: %S" event))
         ;; GNU keymap lookup canonicalizes event symbols, including fresh
