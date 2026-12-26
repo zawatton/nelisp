@@ -1168,6 +1168,27 @@ does, the directory is expanded first, so ~/... works."
                         default-directory))))
       directory)))
 
+(defun emacs-process--environment-command (command)
+  "Return COMMAND wrapped so the child gets `process-environment'.
+The native process start passes on the startup environment, so a
+different one is spelled out to env(1).  As in GNU callproc.c the first
+entry for a variable wins and an entry without `=' unsets it."
+  (if (or (eq system-type 'windows-nt)
+          (not (boundp 'nelisp--initial-environment))
+          (equal process-environment nelisp--initial-environment))
+      command
+    (let ((entries process-environment)
+          (seen nil)
+          (result nil))
+      (while (and (consp entries) (stringp (car entries)))
+        (let* ((entry (pop entries))
+               (equals (string-search "=" entry))
+               (name (if equals (substring entry 0 equals) entry)))
+          (unless (or (equal name "") (member name seen))
+            (push name seen)
+            (when equals (push entry result)))))
+      (append (list "/usr/bin/env" "-i") (nreverse result) command))))
+
 (defun emacs-process--call-process-command (program infile destination args cwd)
   "Build the synchronous child argv, using one shell for fd setup and CWD.
 The process-start pipe already merges stderr into stdout.  Directory and
@@ -1181,7 +1202,7 @@ redirection paths are positional parameters, so the shell does not parse them."
                    (not (eq (car destination) :file))
                    (null stderr))))
          (discard (eq destination 0))
-         (command (cons program args)))
+         (command (emacs-process--environment-command (cons program args))))
     (if (or cwd infile redirect-error discard)
         (append
          (list emacs-process-shell-file-name
