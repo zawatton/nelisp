@@ -102,61 +102,129 @@ The list and each association are copied, protecting the registry."
         (setq index (1+ index)))
       (apply #'concat (nreverse pieces)))))
 
+(defun emacs-cc-census-process-w301--ttyname (rdev)
+  "Name the terminal with device number RDEV, after sysdep.c procfs_ttyname."
+  (let ((major (logand (ash rdev -8) #xfff))
+        (minor (logior (logand rdev #xff) (logand (ash rdev -12) #xfff00)))
+        (lines (split-string (or (emacs-cc-census-process-w301--read-file
+                                  "/proc/tty/drivers")
+                                 "")
+                             "\n" t))
+        (name ""))
+    (while lines
+      (let ((fields (split-string (car lines) "[ \t]+" t)))
+        (setq lines (cdr lines))
+        (when (and (>= (length fields) 4)
+                   (= (string-to-number (nth 2 fields)) major))
+          (let* ((range (split-string (nth 3 fields) "-"))
+                 (low (string-to-number (car range)))
+                 (high (if (cdr range) (string-to-number (nth 1 range)) low)))
+            (when (and (>= minor low) (<= minor high))
+              (setq name (concat (nth 1 fields) (number-to-string minor))
+                    lines nil))))))
+    name))
+
+(defun emacs-cc-census-process-w301--number (file regexp default)
+  "Return the number REGEXP captures in FILE, or DEFAULT."
+  (let ((text (emacs-cc-census-process-w301--read-file file)))
+    (if (and text (string-match regexp text))
+        (string-to-number (match-string 1 text))
+      default)))
+
 (defun emacs-cc-census-process-w301--linux-attributes (pid)
-  "Read Linux procfs attributes of PID.
-Unavailable fields are omitted, as with GNU's platform-dependent alist."
+  "Read Linux procfs attributes of PID, after sysdep.c system_process_attributes."
   (let* ((directory (concat "/proc/" (number-to-string pid)))
-         (stat (emacs-cc-census-process-w301--read-file
-                (concat directory "/stat")))
-         (attributes nil))
-    (when stat
-      ;; A command name can contain spaces and parentheses.  The final
-      ;; closing parenthesis separates it from the numeric fields.
-      (let ((open (string-match "(" stat)) (close (1- (length stat))))
-        (while (and (> close 0) (/= (aref stat close) 41))
-          (setq close (1- close)))
-        (when (and open (> close open))
-          (let* ((comm (substring stat (1+ open) close))
-                 (fields (split-string (substring stat (+ close 2)) "[ \t\n]+" t))
-                 (indices '((ppid . 1) (pgrp . 2) (sess . 3) (tpgid . 5)
-                            (minflt . 7) (cminflt . 8) (majflt . 9)
-                            (cmajflt . 10) (pri . 15) (nice . 16)
-                            (thcount . 17)))
-                 (status (emacs-cc-census-process-w301--read-file
-                          (concat directory "/status")))
-                 (command (emacs-cc-census-process-w301--read-file
-                           (concat directory "/cmdline"))))
-            (setq attributes (list (cons 'comm comm)))
-            (when (>= (length fields) 22)
-              (setq attributes (cons (cons 'state (car fields)) attributes))
-              (dolist (entry indices)
-                (setq attributes
-                      (cons (cons (car entry)
-                                  (string-to-number (nth (cdr entry) fields)))
-                            attributes)))
-              (setq attributes
-                    (cons (cons 'vsize (/ (string-to-number (nth 20 fields)) 1024))
-                          attributes)))
-            (when status
-              (dolist (entry '((euid . "Uid") (egid . "Gid") (rss . "VmRSS")))
-                (when (string-match
-                       (concat "^" (cdr entry) ":[ \t]+\\([0-9]+\\)"
-                               (if (eq (car entry) 'rss) ""
-                                 "[ \t]+\\([0-9]+\\)"))
-                       status)
-                  (setq attributes
-                        (cons (cons (car entry)
-                                    (string-to-number
-                                     (match-string (if (eq (car entry) 'rss) 1 2)
-                                                   status)))
-                              attributes)))))
-            (when command
-              (setq attributes
-                    (cons (cons 'args
-                                (emacs-cc-census-process-w301--command-line
-                                 command comm))
-                          attributes)))))))
-    attributes))
+         (owner (file-attributes directory 'integer))
+         (attrs nil))
+    (when owner
+      (let* ((uid (file-attribute-user-id owner))
+             (gid (file-attribute-group-id owner))
+             (user (user-login-name uid))
+             (group (and (fboundp 'group-name) (group-name gid)))
+             (stat (emacs-cc-census-process-w301--read-file
+                    (concat directory "/stat")))
+             (comm "???"))
+        (push (cons 'euid uid) attrs)
+        (when user (push (cons 'user user) attrs))
+        (push (cons 'egid gid) attrs)
+        (when group (push (cons 'group group) attrs))
+        ;; A command name can contain spaces and parentheses.  The final
+        ;; closing parenthesis separates it from the numeric fields.
+        (when stat
+          (let ((open (string-match "(" stat))
+                (close (1- (length stat))))
+            (while (and (> close 0) (/= (aref stat close) 41))
+              (setq close (1- close)))
+            (when (and open (> close open))
+              (setq comm (substring stat (1+ open) close))
+              (push (cons 'comm (decode-coding-string comm 'utf-8)) attrs)
+              (let ((fields (vconcat (split-string
+                                      (substring stat (+ close 2))
+                                      "[ \t\n]+" t))))
+                (when (>= (length fields) 22)
+                  (let* ((field (lambda (i) (string-to-number (aref fields i))))
+                         (hz 100)
+                         (utime (funcall field 11))
+                         (stime (funcall field 12))
+                         (cutime (funcall field 13))
+                         (cstime (funcall field 14))
+                         (start (funcall field 19))
+                         (jiffies (lambda (ticks)
+                                    (time-convert (cons ticks hz) 'list)))
+                         (rss (* 4 (funcall field 21))))
+                    (push (cons 'state (aref fields 0)) attrs)
+                    (push (cons 'ppid (funcall field 1)) attrs)
+                    (push (cons 'pgrp (funcall field 2)) attrs)
+                    (push (cons 'sess (funcall field 3)) attrs)
+                    (push (cons 'ttname (emacs-cc-census-process-w301--ttyname
+                                         (funcall field 4)))
+                          attrs)
+                    (push (cons 'tpgid (funcall field 5)) attrs)
+                    (push (cons 'minflt (funcall field 7)) attrs)
+                    (push (cons 'majflt (funcall field 9)) attrs)
+                    (push (cons 'cminflt (funcall field 8)) attrs)
+                    (push (cons 'cmajflt (funcall field 10)) attrs)
+                    (push (cons 'utime (funcall jiffies utime)) attrs)
+                    (push (cons 'stime (funcall jiffies stime)) attrs)
+                    (push (cons 'time (funcall jiffies (+ utime stime))) attrs)
+                    (push (cons 'cutime (funcall jiffies cutime)) attrs)
+                    (push (cons 'cstime (funcall jiffies cstime)) attrs)
+                    (push (cons 'ctime (funcall jiffies (+ cutime cstime))) attrs)
+                    (let ((uptime (emacs-cc-census-process-w301--number
+                                   "/proc/uptime" "\\`\\([0-9.]+\\)" nil)))
+                      (when uptime
+                        (let* ((elapsed (- uptime (/ (float start) hz)))
+                               (now (float-time)))
+                          (push (cons 'start (time-convert (- now elapsed) 'list))
+                                attrs)
+                          (push (cons 'etime (time-convert elapsed 'list)) attrs)
+                          (push (cons 'pcpu (if (> elapsed 0)
+                                                (/ (* 100.0 (+ utime stime))
+                                                   (* hz elapsed))
+                                              0.0))
+                                attrs))))
+                    (push (cons 'pri (funcall field 15)) attrs)
+                    (push (cons 'nice (funcall field 16)) attrs)
+                    (push (cons 'thcount (funcall field 17)) attrs)
+                    (push (cons 'vsize (/ (funcall field 20) 1024)) attrs)
+                    (push (cons 'rss rss) attrs)
+                    (push (cons 'pmem
+                                (min 100.0
+                                     (/ (* 100.0 rss)
+                                        (emacs-cc-census-process-w301--number
+                                         "/proc/meminfo"
+                                         "MemTotal:[ \t]*\\([0-9]+\\)"
+                                         (* 2 1024 1024)))))
+                          attrs)))))))
+        (let ((command (emacs-cc-census-process-w301--read-file
+                        (concat directory "/cmdline"))))
+          (when command
+            (push (cons 'args
+                        (decode-coding-string
+                         (emacs-cc-census-process-w301--command-line command comm)
+                         'utf-8))
+                  attrs)))))
+    attrs))
 
 (unless (fboundp 'process-attributes)
   (defun process-attributes (pid)

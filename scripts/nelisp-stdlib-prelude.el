@@ -13728,12 +13728,9 @@ constructor if they ever disagree."
 
 (defun nelisp-generate-new-buffer (name)
   "Return a fresh `nelisp-buffer', uniquifying NAME via `<N>' suffix."
-  (let* ((base name)
-         (final name)
-         (count 1))
-    (while (gethash final nelisp-buffer--registry)
-      (setq count (1+ count))
-      (setq final (format "%s<%d>" base count)))
+  (let ((final (if (gethash name nelisp-buffer--registry)
+                   (generate-new-buffer-name name)
+                 name)))
     (let ((buf (nelisp-buffer--new final)))
       (puthash final buf nelisp-buffer--registry)
       (setq nelisp-buffer--order (cons buf nelisp-buffer--order))
@@ -16498,12 +16495,16 @@ under `narrow-to-region' both answer the narrowed bound)."
   (defun generate-new-buffer-name (name &optional ignore)
     (nelisp--check-string name)
     (if (and (get-buffer name) (not (and ignore (string= name ignore))))
-        (let ((n 2) candidate)
-          (while (progn
-                   (setq candidate (format "%s<%d>" name n))
-                   (and (get-buffer candidate)
-                        (not (and ignore (string= candidate ignore)))))
-            (setq n (1+ n)))
+        ;; A hidden buffer's name takes a random number first (buffer.c).
+        (let* ((hidden (and (> (length name) 0) (= (aref name 0) ?\s)))
+               (base (if hidden (format "%s-%d" name (random 1000000)) name))
+               (n 1)
+               (candidate base))
+          (while (and (or (not hidden) (> n 1) (get-buffer candidate))
+                      (or (= n 1) (get-buffer candidate))
+                      (not (and ignore (string= candidate ignore))))
+            (setq n (1+ n))
+            (setq candidate (format "%s<%d>" base n)))
           candidate)
       name)))
 (defun nelisp--narrow-to-region-reference (start end)
@@ -19693,9 +19694,12 @@ lookup, so a change also reaches buffers that already exist.")
 (defun nelisp--syntax-current-table ()
   "The active syntax table for `nelisp--current-buffer': its own table if
 `set-syntax-table' has been called on it, else
-`nelisp--buffer-defaults-syntax-table'."
-  (or (gethash nelisp--current-buffer nelisp--syntax-buffer-tables)
-      nelisp--buffer-defaults-syntax-table))
+`nelisp--buffer-defaults-syntax-table'.  The library's syntax tables own
+the current table once they are loaded."
+  (if (fboundp 'emacs-syntax-table-current)
+      (emacs-syntax-table-current)
+    (or (gethash nelisp--current-buffer nelisp--syntax-buffer-tables)
+        nelisp--buffer-defaults-syntax-table)))
 
 ;; Seeded below with the standard table's child; search for "Doc 204 P3
 ;; table seed".  Guarded so host Emacs's own value is never touched.
@@ -19782,9 +19786,7 @@ from `standard-syntax-table' otherwise."
 (defun nelisp--syntax-table-reference ()
   "Lisp reference of `syntax-table'.
 The library's syntax tables own the current table once they are loaded."
-  (if (fboundp 'emacs-syntax-table-current)
-      (emacs-syntax-table-current)
-    (nelisp--syntax-current-table)))
+  (nelisp--syntax-current-table))
 
 (unless (fboundp 'syntax-table)
   (defun syntax-table ()

@@ -52,15 +52,52 @@ and modification state."
 
 (unless (fboundp 'buffer-swap-text)
   (defun buffer-swap-text (buffer)
-    "Swap the text between current buffer and BUFFER."
+    "Swap the text between current buffer and BUFFER.
+As GNU, the whole text moves, not just the accessible part; point, the
+narrowing and the markers go with it, and both buffers count as modified afterwards."
     (let ((other (emacs-cc-buffer-1--buffer buffer))
           (here (current-buffer)))
       (unless (eq other here)
-        (let ((a (emacs-cc-buffer-1--text-state here))
-              (b (emacs-cc-buffer-1--text-state other)))
-          (emacs-cc-buffer-1--restore-text-state here b)
-          (emacs-cc-buffer-1--restore-text-state other a)))
+        (let ((a (emacs-cc-buffer-1--take-text here))
+              (b (emacs-cc-buffer-1--take-text other)))
+          (emacs-cc-buffer-1--put-text here b)
+          (emacs-cc-buffer-1--put-text other a)))
       nil)))
+
+(defun emacs-cc-buffer-1--take-text (buffer)
+  "Return (TEXT POINT MIN MAX MARKERS) describing all of BUFFER's text."
+  (with-current-buffer buffer
+    (let ((point (point))
+          (min (point-min))
+          (max (point-max))
+          (table (and (fboundp 'nelisp-buffer-markers)
+                      (nelisp-buffer-markers buffer)))
+          (markers nil))
+      (when table
+        (maphash (lambda (marker _)
+                   (when (marker-position marker)
+                     (push (cons marker (marker-position marker)) markers)))
+                 table))
+      (save-restriction
+        (widen)
+        (list (buffer-substring (point-min) (point-max))
+              point min max markers enable-multibyte-characters
+              (buffer-modified-p))))))
+
+(defun emacs-cc-buffer-1--put-text (buffer state)
+  "Make BUFFER hold the text STATE, from `emacs-cc-buffer-1--take-text'."
+  (with-current-buffer buffer
+    (let ((inhibit-read-only t)
+          (inhibit-modification-hooks t))
+      (widen)
+      (erase-buffer)
+      (set-buffer-multibyte (nth 5 state))
+      (insert (nth 0 state))
+      (dolist (marker (nth 4 state))
+        (set-marker (car marker) (cdr marker) buffer))
+      (narrow-to-region (nth 2 state) (nth 3 state))
+      (goto-char (nth 1 state))
+      (set-buffer-modified-p (nth 6 state)))))
 
 (unless (fboundp 'bury-buffer-internal)
   (defun bury-buffer-internal (buffer)

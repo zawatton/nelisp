@@ -1800,7 +1800,8 @@ Slots:
   (emacs-window--ensure-root)
   (emacs-window-configuration--make
    :root     (emacs-window--copy-tree emacs-window--root nil)
-   :selected (emacs-window-id emacs-window--selected)))
+   :selected (emacs-window-id emacs-window--selected)
+   :buffer   (current-buffer)))
 
 (defun emacs-window-set-window-configuration (config)
   "Restore the window tree from CONFIG.

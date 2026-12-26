@@ -2954,6 +2954,29 @@ idle seconds pass."
                                                          auto-save-timeout)
                     'peek))
         (do-auto-save auto-save-no-message)))))
+(defun emacs-command-loop--input-decode (vec prompt)
+  "Apply `input-decode-map' to the end of VEC while its events arrive.
+Return (PREFIX . VEC): PREFIX is non-nil when the end of VEC starts a
+sequence of the map, VEC has a completed sequence replaced, calling its
+definition with PROMPT if that is a function."
+  (let ((map (and (boundp 'input-decode-map) input-decode-map))
+        (start 0) (prefix nil))
+    (when (and (fboundp 'emacs-keymap-lookup-key) (keymapp map))
+      (while (< start (length vec))
+        (let ((def (ignore-errors
+                     (emacs-keymap-lookup-key map (substring vec start)))))
+          (cond
+           ((or (null def) (numberp def))
+            (setq start (1+ start)))
+           ((keymapp def)
+            (setq prefix t start (length vec)))
+           (t
+            (when (functionp def)
+              (setq def (funcall def prompt)))
+            (when (or (vectorp def) (stringp def))
+              (setq vec (vconcat (substring vec 0 start) def)))
+            (setq start (length vec)))))))
+    (cons prefix vec)))
 
 (defun emacs-command-loop--read-keys-vec (prompt)
   "Read one complete key sequence as a vector of events.
@@ -2984,13 +3007,19 @@ vector."
                 emacs-command-loop--last-read-position position))
         (setq vec next)
         (emacs-command-loop-record-key ev)
-        (let ((binding
+        (let* ((decoded (emacs-command-loop--input-decode vec prompt))
+               (_ (setq vec (cdr decoded)))
+               (binding
                (cond
                 ((fboundp 'emacs-keymap-key-binding)
                  (emacs-keymap-key-binding vec nil nil position))
                 ((fboundp 'key-binding) (key-binding vec))
                 (t nil))))
           (cond
+           ;; A decoding sequence under way, with more input to come.
+           ((and (car decoded) (emacs-command-loop-pending-p)) nil)
+           ;; A decoder that produced nothing read a whole other event.
+           ((= (length vec) 0) nil)
            ;; Prefix: a keymap binding means more events expected.
            ((and binding
                  (or (and (fboundp 'emacs-keymap-keymapp)

@@ -44703,17 +44703,24 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; (elt 0 '(1 2)) names `sequencep' even though the index is also wrong.
     ;; Checking the index first named `fixnump' and sent the reader to the
     ;; wrong argument.
-    (defun bf_elt_w (args _pad)
+    (defun bf_elt_w (args env)
       (let* ((seqp (wf_arg_word args 0)) (tg (nl_word_tag64 seqp)))
         (if (if (= tg 0) 1 (if (= tg 7) 1 (if (= tg 8) 1 (if (= tg 10) 1 (if (= tg 12) 1 (if (= tg 5) 1 (if (= tg 6) 1 (if (= tg 14) 1 (if (= tg 15) 1 0)))))))))
             (if (= (nl_word_tag64 (wf_arg_word args 1)) 2)
-                (bf_elt_checked_w args 0)
+                ;; A Lisp-layout char-table is a tagged vector here; `elt'
+                ;; reads it as `aref' does, not as its physical slots.
+                (if (if (= tg 8)
+                        (if (= (bf_nemacs_char_table_owned_vector_p seqp) 1) 1
+                          (bf_nemacs_char_table_vector_p (wf_arg_ptr args 0)))
+                      0)
+                    (bf_aref_nemacs_bridge_w args env 0)
+                  (bf_elt_checked_w args 0))
               (if (if (= tg 0) 1 (if (= tg 7) 1 0))
                   (nl_abi_fail (bf_wrong_type_integerp (wf_arg_word args 1)) 0)
                 (nl_abi_fail (bf_wrong_type_fixnump (wf_arg_word args 1)) 0)))
           (nl_abi_fail (bf_wrong_type_sequencep seqp) 0))))
     (defun bf_elt (args out)
-      (nl_abi_word_to_rc (bf_elt_w args 0) out))
+      (nl_abi_word_to_rc (bf_elt_checked_w args 0) out))
     (defun bf_elt_checked_w (args _pad)
       (let* ((seqp (wf_arg_ptr args 0))
              (tg (heap-sexp-tag-word seqp)))
@@ -45761,7 +45768,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_strsym_raw (p)
       (let* ((tg (sexp-tag p)))
         (if (or (= tg 5) (= tg 6) (= tg 14) (= tg 15)
-                (= tg 4) (= tg 0) (= tg 1))
+                ;; 16: a symbol interned in an obarray of its own; its
+                ;; name sits where a plain symbol's does.
+                (= tg 4) (= tg 16) (= tg 0) (= tg 1))
             1
           0)))
     ;; A list search that runs off the end of an IMPROPER list is an error in
@@ -50609,7 +50618,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "recordp")     :word . (bf_recordp_w args 0))
     ((:lit "byte-code-function-p") :word . (bf_byte_code_function_p_w args 0))
     ((:lit "aref")        :word . (bf_aref_nemacs_bridge_w args env 0))
-    ((:lit "elt")         :word . (bf_elt_w args 0))
+    ((:lit "elt")         :word . (bf_elt_w args env))
     ((:lit "aset")        :word . (bf_aset_nemacs_bridge_w args env 0))
     ((:lit "nelisp--copy-reversed-string") :word . (bf_copy_reversed_string_w args 0))
     ((:lit "nelisp--raw-aref") :word . (bf_aref_w args 0))

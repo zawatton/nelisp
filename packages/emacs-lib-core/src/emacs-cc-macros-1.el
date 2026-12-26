@@ -1,6 +1,5 @@
 ;;; emacs-cc-macros-1.el --- Keyboard macro C primitive compatibility -*- lexical-binding: t; -*-
 
-(defvar emacs-cc-macros-1--recording nil)
 (defvar emacs-cc-macros-1--events nil)
 (defvar last-kbd-macro nil)
 (defvar defining-kbd-macro nil)
@@ -236,15 +235,15 @@ The selected-window buffer is made current before execution."
                 (emacs-cc-macros-1--execute-events macro)
                 (setq i (1+ i))))
           (setq real-this-command real)
-          (run-hooks 'kbd-macro-termination-hook)))
+          (run-hooks 'kbd-macro-termination-hook))
+        (when (> i 0) (setq this-command nil)))
       nil)))
 
 (unless (fboundp 'start-kbd-macro)
   (defun start-kbd-macro (append &optional no-exec)
     "Record subsequent keyboard input, defining a keyboard macro."
-    (when emacs-cc-macros-1--recording (error "Already defining kbd macro"))
-    (setq emacs-cc-macros-1--recording t
-          defining-kbd-macro t
+    (when defining-kbd-macro (error "Already defining kbd macro"))
+    (setq defining-kbd-macro t
           emacs-cc-macros-1--events (if append (append last-kbd-macro nil) nil))
     (message (if append "Appending to kbd macro..." "Defining kbd macro..."))
     t))
@@ -252,7 +251,7 @@ The selected-window buffer is made current before execution."
 (unless (fboundp 'store-kbd-macro-event)
   (defun store-kbd-macro-event (event)
     "Store EVENT into the keyboard macro being defined."
-    (when emacs-cc-macros-1--recording
+    (when defining-kbd-macro
       (setq emacs-cc-macros-1--events (append emacs-cc-macros-1--events (list event))))
     nil))
 
@@ -265,8 +264,8 @@ The selected-window buffer is made current before execution."
 (unless (fboundp 'end-kbd-macro)
   (defun end-kbd-macro (&optional repeat loopfunc)
     "Finish defining a keyboard macro."
-    (unless emacs-cc-macros-1--recording (error "Not defining kbd macro"))
-    (setq emacs-cc-macros-1--recording nil defining-kbd-macro nil)
+    (unless defining-kbd-macro (error "Not defining kbd macro"))
+    (setq defining-kbd-macro nil)
     (message "Keyboard macro defined")
     (if (and repeat (> repeat 1))
         (execute-kbd-macro last-kbd-macro (1- repeat) loopfunc)

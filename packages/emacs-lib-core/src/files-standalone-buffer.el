@@ -2200,6 +2200,14 @@ Falls back to a read-based existence check when the reader exposes no
   "Return non-nil when access(2) on FILENAME with MODE succeeds."
   (files--access-ok-p filename mode))
 
+(defun files--file-name-handler (operation &rest names)
+  "Return the handler for OPERATION of the first of NAMES that has one."
+  (let ((handler nil))
+    (while (and names (not handler) file-name-handler-alist)
+      (setq handler (find-file-name-handler (car names) operation)
+            names (cdr names)))
+    handler))
+
 (defun files--file-access-p (filename operation mode)
   (let* ((path (files--expand-file-name filename))
          (handler (and file-name-handler-alist
@@ -2995,7 +3003,9 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
   ;; The byte-code current-column opcode calls the captured provider.
   (let ((cell (and (boundp 'nelisp--bytecode-lisp-providers)
                    (assq 'current-column nelisp--bytecode-lisp-providers))))
-    (when cell (setcdr cell #'files--current-column))))
+    (when cell
+      (setcdr cell #'files--current-column)
+      (fset 'nelisp--bytecode-current-column #'files--current-column))))
 
 (when (files--install-fallback-function-p 'current-indentation)
   (defun current-indentation ()
@@ -3340,14 +3350,18 @@ link(2).  OK-IF-ALREADY-EXISTS permits replacing an existing NEWNAME."
           newname (files--expand-file-name newname))
     (when (eq (aref newname (1- (length newname))) ?/)
       (setq newname (concat newname (file-name-nondirectory oldname))))
-    (if (fboundp 'nelisp--syscall-path2)
-        (files--create-link files--syscall-link oldname newname
-                            ok-if-already-exists "Adding new name"
-                            "make it a new name")
-      (signal 'file-error
-              (list "add-name-to-file unavailable (no nelisp--syscall-path2)"
-                    oldname)))
-    nil))
+    (let ((handler (files--file-name-handler 'add-name-to-file oldname newname)))
+      (if handler
+          (funcall handler 'add-name-to-file oldname newname
+                   ok-if-already-exists)
+        (if (fboundp 'nelisp--syscall-path2)
+            (files--create-link files--syscall-link oldname newname
+                                ok-if-already-exists "Adding new name"
+                                "make it a new name")
+          (signal 'file-error
+                  (list "add-name-to-file unavailable (no nelisp--syscall-path2)"
+                        oldname)))
+        nil))))
 
 (when (files--install-fallback-function-p 'make-symbolic-link)
   (defun make-symbolic-link (target linkname &optional ok-if-already-exists)
@@ -3370,14 +3384,19 @@ failure (rc < 0).  OK-IF-ALREADY-EXISTS permits replacing an existing link."
     (when (eq (aref linkname (1- (length linkname))) ?/)
       (setq linkname (concat linkname
                              (file-name-nondirectory (directory-file-name target)))))
-    (if (fboundp 'nelisp--syscall-path2)
-        (files--create-link files--syscall-symlink target linkname
-                            ok-if-already-exists "Making symbolic link"
-                            "make it a link")
-      (signal 'file-error
-              (list "make-symbolic-link unavailable (no nelisp--syscall-path2)"
-                    linkname)))
-    nil))
+    (let ((handler (files--file-name-handler 'make-symbolic-link
+                                             target linkname)))
+      (if handler
+          (funcall handler 'make-symbolic-link target linkname
+                   ok-if-already-exists)
+        (if (fboundp 'nelisp--syscall-path2)
+            (files--create-link files--syscall-symlink target linkname
+                                ok-if-already-exists "Making symbolic link"
+                                "make it a link")
+          (signal 'file-error
+                  (list "make-symbolic-link unavailable (no nelisp--syscall-path2)"
+                        linkname)))
+        nil))))
 
 (when (files--install-fallback-function-p 'set-file-modes)
   (defun set-file-modes (filename mode &optional flag)
