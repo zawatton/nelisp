@@ -1,4 +1,15 @@
 ;;; par-cxman4-file-access.el --- File access predicate parity -*- lexical-binding: t; -*-
+(let ((test-file (or load-file-name buffer-file-name)))
+  (when (and test-file (fboundp 'nelisp--syscall-path-int))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "../packages/emacs-lib-core/src/files-standalone-buffer.el" (file-name-directory test-file)))
+      (dolist (definition '("(defun file-exists-p (&rest arguments)" "(defun file-readable-p (&rest arguments)" "(defun file-writable-p (&rest arguments)" "(defun file-directory-p (&rest arguments)"))
+        (goto-char (point-min))
+        (search-forward definition)
+        (backward-char (length definition))
+        (eval (read (current-buffer)))))))
+
+
 
 (prin1 (list (file-exists-p "/dev/null")
              (file-readable-p "/dev/null")
