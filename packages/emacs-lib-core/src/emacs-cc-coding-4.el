@@ -366,8 +366,10 @@ DOS enables the decoder's lookahead after a source CR byte."
       (setq last-coding-system-used
             (emacs-cc-coding-4--eol-name
              (cond ((not (eq base 'utf-8-auto)) coding)
-                   ((eq bytes string) 'utf-8)
-                   (t 'utf-8-with-signature))
+                   ((not (eq bytes string)) 'utf-8-with-signature)
+                   ;; Bytes that are not UTF-8 are not detected as it.
+                   ((string-match-p "[\x3fff80-\x3fffff]" text) coding)
+                   (t 'utf-8))
              eol))
       text))
   (defun emacs-cc-coding-4--decode-detected (string coding)
@@ -396,8 +398,31 @@ DOS enables the decoder's lookahead after a source CR byte."
     (cond ((and nocopy (not (eq result string)) (equal result string)) string)
           ((and (not nocopy) (eq result string)) (copy-sequence result))
           (t result)))
+  (defun emacs-cc-coding-4--ascii-identity-p (string coding newline)
+    "Non-nil if CODING maps the ASCII-only STRING to itself.
+This is the fast path of coding.c code_convert_string; NEWLINE is the
+character that stands for a line end in STRING."
+    (and (or inhibit-eol-conversion
+             (eq (coding-system-eol-type coding) 0)
+             (not (string-search newline string)))
+         (not (string-match-p "[^[:ascii:]]" string))
+         (coding-system-get coding :ascii-compatible-p)))
   (defun emacs-cc-coding-4--decode-coding-string (string coding-system &rest rest)
     "`decode-coding-string' with the charset-type systems of coding.c."
+    (cond
+     ((and (null coding-system) (stringp string) (null (nth 1 rest)))
+      (unless (nth 2 rest) (setq last-coding-system-used 'no-conversion))
+      (if (car rest) string (copy-sequence string)))
+     ((and (stringp string) coding-system (symbolp coding-system)
+           (null (nth 1 rest)) (coding-system-p coding-system)
+           (emacs-cc-coding-4--ascii-identity-p string coding-system "\r"))
+      (setq last-coding-system-used coding-system)
+      (if (car rest) string
+        (string-to-multibyte
+         (string-as-unibyte (substring-no-properties string)))))
+     (t (apply #'emacs-cc-coding-4--decode-any string coding-system rest))))
+  (defun emacs-cc-coding-4--decode-any (string coding-system &rest rest)
+    "Decode a STRING that CODING-SYSTEM may change."
     (let* ((known (and (stringp string) coding-system (symbolp coding-system)
                        (coding-system-p coding-system)))
            (base (and known (coding-system-base coding-system)))
@@ -457,6 +482,16 @@ line-end type becomes Unix once STRING holds a newline."
         coding)))
   (defun emacs-cc-coding-4--encode-coding-string (string coding-system &rest rest)
     "`encode-coding-string' with the charset-type systems of coding.c."
+    (if (and (stringp string) coding-system (symbolp coding-system)
+             (null (nth 1 rest)) (coding-system-p coding-system)
+             (emacs-cc-coding-4--ascii-identity-p string coding-system "\n"))
+        (progn
+          (setq last-coding-system-used coding-system)
+          (if (car rest) string
+            (string-as-unibyte (substring-no-properties string))))
+      (apply #'emacs-cc-coding-4--encode-any string coding-system rest)))
+  (defun emacs-cc-coding-4--encode-any (string coding-system &rest rest)
+    "Encode a STRING that CODING-SYSTEM may change."
     (let* ((known (and (stringp string) coding-system (symbolp coding-system)
                        (coding-system-p coding-system)))
            (base (and known (coding-system-base coding-system)))

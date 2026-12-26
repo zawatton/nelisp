@@ -1447,8 +1447,11 @@
                         (if (= (nl_ec_nil env gate 9 out) 1) (= (nl_ec_nil env gate 10 out) 1) 0))
                       (if (= (nl_ec_nil env gate 5 out) 1)
                           (if (= (nl_ec_nil env gate 6 out) 1)
-                              ;; `first-change-hook' matters on an unmodified buffer only
-                              (if (= (nl_ec_nil env gate 11 out) 1) 1
+                              ;; `first-change-hook' and the lock of a visited file
+                              ;; (`buffer-file-truename') matter on an unmodified buffer only
+                              (if (if (= (nl_ec_nil env gate 11 out) 1)
+                                      (= (nl_ec_nil env gate 21 out) 1) 0)
+                                  1
                                 (nl_ec_modified env gate out b (- b 6)))
                             0)
                         0)
@@ -3548,7 +3551,8 @@
     ;; `nelisp--cc03-scan' (prelude).  CODES is a 640-slot cache like the one
     ;; of `nelisp--syntax-parse-run'.  STATE is [FROM COUNT DEPTH MIN-DEPTH
     ;; LAST-GOOD MATHEXIT LO HI STATUS CHAR RUNS]; FLAGS bit 0 sexpflag, bit 1
-    ;; ignore comments, bit 2 LO is not the start of the accessible text.
+    ;; ignore comments, bit 2 LO is not the start of the accessible text, bit 3
+    ;; `comment-end-can-be-escaped'.
     ;; RUNS is nil or a sorted vector of the `syntax-table' property runs of
     ;; LO..HI, four fixnums each: start, end, raw code, 0.  STATUS: 0 FROM is the answer, 1 the answer is nil,
     ;; 2 or 3 the caller looks for the comment ending at FROM (1 or 2
@@ -3683,7 +3687,11 @@
                (let* ((start (if (= nested 1) (nl_sc_nest_start p q style) 0)))
                  (if (> start 0)
                      (seq (setq depth (+ depth 1)) (setq q (+ q start)))
-                   (setq q (+ q 1)))))))
+                   (setq q (+ q (if (if (/= (logand (ptr-read-u64 p 40) 8) 0)
+                                        (= (nl_sc_quote_p p q) 1)
+                                      0)
+                                    2
+                                  1))))))))
          end)))
 ;; GNU back_comment for a one-character, non-nested end of STYLE at FROM:
     ;; the comment's start, 0 when nothing there starts one, or -1 when only a

@@ -745,7 +745,7 @@ The result is [AST GROUP-COUNT FAST-PLAN]."
 (defun nlre--parse-seq (pat i n)
   "Parse a sequence of pieces from I; return (LIST-OF-NODES . newpos).
 Stops at \\| , \\) , or end."
-  (let ((nodes nil) (cont t))
+  (let ((nodes nil) (cont t) (start i))
     (while (and cont (< i n))
       (let ((c (aref pat i)) (next (1+ i)))
         (cond
@@ -758,17 +758,28 @@ Stops at \\| , \\) , or end."
                (or (= next n) (not (memq (aref pat next) '(?* ?+ ?? ?\\)))))
           (setq nodes (cons (list :lit c) nodes) i next))
          (t
-          (let* ((ar (nlre--parse-atom pat i n))
+          (let* ((ar
+                  ;; GNU regex-emacs.c at_begline_loc_p, at_endline_loc_p:
+                  ;; `^' and `$' are ordinary characters except at the
+                  ;; start or the end of an alternative.
+                  (if (cond ((eq c ?^) (> i start))
+                            ((eq c ?$)
+                             (not (or (= next n)
+                                      (and (< (1+ next) n) (eq (aref pat next) ?\\)
+                                           (memq (aref pat (1+ next)) '(?\) ?|)))))))
+                      (cons (list :lit c) next)
+                    (nlre--parse-atom pat i n)))
                  (atom (car ar)) (j (cdr ar)))
             ;; Operators, each applied to all before it.
             (let ((q (and (< j n) (aref pat j))) (more t) zero many lazy)
               (while more
                 (cond
-                 ;; GNU regex-emacs.c: `*', `+' and `?' right after `^' or
-                 ;; \\=` are ordinary characters (nothing to repeat).
-                 ((and (memq q '(?* ?+ ??))
-                       (not (eq (car atom) :bos))
-                       (not (and (eq (car atom) :bol) (eq (aref pat (1- j)) ?^))))
+                 ;; GNU regex-emacs.c: an operator right after `^' or \\=` has
+                 ;; nothing to repeat and is made of ordinary characters.
+                 ((or (eq (car atom) :bos)
+                      (and (eq (car atom) :bol) (eq (aref pat (1- j)) ?^)))
+                  (setq nodes (cons atom nodes) more nil))
+                 ((memq q '(?* ?+ ??))
                   ;; It collapses a run of them into one operator: any `*' or
                   ;; `?' allows zero, any `*' or `+' many, and a `?' after
                   ;; another operator only makes the loop non-greedy.
@@ -954,15 +965,11 @@ the interval and parse the opening brace as a literal."
   (let ((neg nil) (ranges nil) (classes nil))
     (when (and (< i n) (eq (aref pat i) ?^)) (setq neg t i (1+ i)))
     ;; A leading ] is an ordinary member, and it can start a range ("[]-a]").
-    (when (and (< i n) (eq (aref pat i) ?\]))
-      (if (and (< (+ i 2) n) (eq (aref pat (1+ i)) ?-) (not (eq (aref pat (+ i 2)) ?\])))
-          (setq ranges (cons (cons ?\] (aref pat (+ i 2))) ranges) i (+ i 3))
-        (setq ranges (cons (cons ?\] ?\]) ranges) i (1+ i))))
-    (let ((cont t) class-end)
+    (let ((cont t) (first i) class-end)
       (while (and cont (< i n))
         (let ((c (aref pat i)))
           (cond
-           ((eq c ?\]) (setq i (1+ i) cont nil))
+           ((and (eq c ?\]) (> i first)) (setq i (1+ i) cont nil))
            ;; POSIX class [:name:] -> expand to (lo . hi) ranges.
            ;; regex-emacs.c re_wctype_parse: without a later ":]" the `['
            ;; is an ordinary member; with one, NAME must be a known class.
@@ -989,7 +996,16 @@ the interval and parse the opening brace as a literal."
                  (= (+ i 2) n))
             (signal 'invalid-regexp '("Premature end of regular expression")))
            ((and (< (+ i 2) n) (eq (aref pat (1+ i)) ?-) (not (eq (aref pat (+ i 2)) ?\])))
-            (setq ranges (cons (cons c (aref pat (+ i 2))) ranges) i (+ i 3)))
+            (let ((end (aref pat (+ i 2))))
+              (cond
+               ;; GNU regex-emacs.c: a range from a character to a raw byte
+               ;; holds the ASCII part and the raw bytes, nothing between.
+               ((and (>= end #x3fff80) (< c #x3fff80))
+                (when (< c 128)
+                  (setq ranges (cons (cons #x3fff80 end)
+                                     (cons (cons c 127) ranges)))))
+               (t (setq ranges (cons (cons c end) ranges)))))
+            (setq i (+ i 3)))
            (t (setq ranges (cons (cons c c) ranges) i (1+ i))))))
       (when cont
         (signal 'invalid-regexp (list "Unmatched [ or [^"))))

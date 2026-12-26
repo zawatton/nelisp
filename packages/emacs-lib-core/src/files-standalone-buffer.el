@@ -1155,6 +1155,10 @@ Whatever the answer, encoding the decoded text gives BYTES again."
     (cond
      ;; A byte order mark alone does not prove that the rest is UTF-16.
      ((and utf-16 (files--round-trip-p bytes utf-16)) utf-16)
+     ;; `utf-8-auto' says which of the two UTF-8 forms it found.
+     ((and (eq base 'utf-8-auto) (files--utf-8-p bytes))
+      (if (string-prefix-p files--utf-8-bom bytes) 'utf-8-with-signature
+        'utf-8))
      ((and asked (not utf-16) (not (memq base '(undecided prefer-utf-8))))
       asked)
      ((string-prefix-p files--utf-8-bom bytes) 'utf-8-with-signature)

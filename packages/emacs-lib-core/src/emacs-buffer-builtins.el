@@ -451,14 +451,12 @@ The aggregate itself is stored in that buffer's event side table.")
 (defmacro emacs-buffer-builtins--first-change-p ()
   "Non-nil when an uninhibited change needs to run `first-change-hook'.
 It also does when the buffer visits a file to lock."
-  '(and (or first-change-hook
-            (and (bound-and-true-p buffer-file-truename)
-                 (bound-and-true-p create-lockfiles)))
+  '(and (or first-change-hook (bound-and-true-p buffer-file-truename))
         (not (files--current-native-buffer-modified-p))))
 
 (defun emacs-buffer-builtins-run-first-change ()
   "Lock the visited file, then run `first-change-hook' (insdel.c)."
-  (when (bound-and-true-p buffer-file-truename)
+  (when (and (bound-and-true-p buffer-file-truename) buffer-file-name)
     (lock-file buffer-file-truename))
   (run-hooks 'first-change-hook))
 
@@ -485,7 +483,7 @@ must be no overlays, text property intervals or pending insert hooks."
      buffer-undo-list undo-inhibit-record-point emacs-command-loop--undo-point
      files--undo-boundary-point undo-auto--undoably-changed-buffers
      undo-auto-current-boundary-timer files--buffer-save-ticks
-     files--buffer-initial-tick emacs-buffer--state])
+     files--buffer-initial-tick emacs-buffer--state buffer-file-truename])
 
 (defvar files--undo-auto-change-definition nil)
 (defvar files--undo-auto-timer-definition nil)

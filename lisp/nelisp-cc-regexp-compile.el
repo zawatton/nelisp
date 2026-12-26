@@ -117,6 +117,31 @@
                            (setq count (+ count 1)))))
              (setq more 0)))
          (if (= count 1) first (nl_rxc_node x 18 first 0)))))
+    ;; GNU at_begline_loc_p: 1 when a `^' at I is an anchor, not a character:
+    ;; first of all, or after \\( , \\(?N: or \\| .
+    (defun nl_rxc_begline_p (x i)
+      (if (= i 0) 1
+        (let* ((j (- i 1)) (c (nl_rxc_b x j)) (n 0))
+          (seq
+           (if (= c 58)
+               (seq (setq j (- j 1))
+                    (while (if (> j 0)
+                               (if (>= (nl_rxc_b x j) 48) (<= (nl_rxc_b x j) 57) 0)
+                             0)
+                      (setq j (- j 1)))
+                    (if (if (> j 0) (= (nl_rxc_b x j) 63) 0)
+                        (seq (setq j (- j 1))
+                             (if (= (nl_rxc_b x j) 40) 0 (setq n -1)))
+                      (setq n -1)))
+             (if (if (= c 40) 1 (= c 124)) 0 (setq n -1)))
+           (if (< n 0) 0
+             (seq (while (if (> j 0) (= (nl_rxc_b x (- j 1)) 92) 0)
+                    (seq (setq j (- j 1)) (setq n (+ n 1))))
+                  (logand n 1)))))))
+    ;; GNU at_endline_loc_p for a `$' at I.
+    (defun nl_rxc_endline_p (x i)
+      (let* ((d (nl_rxc_b x (+ i 1))) (e (nl_rxc_b x (+ i 2))))
+        (if (< d 0) 1 (if (= d 92) (if (= e 41) 1 (= e 124)) 0))))
     ;; A seq node whose children are chained through their next word.
     (defun nl_rxc_parse_seq (x)
       (let* ((seqn (nl_rxc_node x 17 0 0)) (tail 0) (more 1))
@@ -126,8 +151,10 @@
                   (d (nl_rxc_b x (+ i 1))))
              (if (if (= c 92) (if (= d 124) 1 (= d 41)) 0)
                  (setq more 0)
-               (let* ((special (if (= c 46) 1 (if (= c 94) 1 (if (= c 36) 1
-                                (if (= c 91) 1 (= c 92))))))
+               (let* ((special (if (= c 46) 1
+                                (if (= c 94) (nl_rxc_begline_p x i)
+                                  (if (= c 36) (nl_rxc_endline_p x i)
+                                    (if (= c 91) 1 (= c 92))))))
                       (dec (if (= special 0) (nl_rxc_dec x i) 0))
                       (next (+ i (logand dec 7)))
                       (q (nl_rxc_b x next))
@@ -173,7 +200,8 @@
           (if (if (if (= atom 0) 0
                     (if (= (nl_rxc_f x atom 0) 3) (= (nl_rxc_b x (- j 1)) 94)
                       (= (nl_rxc_f x atom 0) 13)))
-                  (if (= q 42) 1 (if (= q 43) 1 (= q 63)))
+                  (if (if (= q 42) 1 (if (= q 43) 1 (= q 63))) 1
+                    (nl_rxc_at2 x 92 123))
                 0)
               (nl_rxc_append x seqn tail atom)
             (seq
@@ -244,8 +272,8 @@
         (seq
          (nl_rxc_p x 16 (+ i 1))
          (if (= c 46) (nl_rxc_node x 2 0 0)
-           (if (= c 94) (nl_rxc_node x 3 0 0)
-             (if (= c 36) (nl_rxc_node x 4 0 0)
+           (if (if (= c 94) (nl_rxc_begline_p x i) 0) (nl_rxc_node x 3 0 0)
+             (if (if (= c 36) (nl_rxc_endline_p x i) 0) (nl_rxc_node x 4 0 0)
                (if (= c 91) (nl_rxc_set x)
                  (if (= c 92)
                      (if (< d 0) (nl_rxc_fail x 1)
@@ -355,32 +383,31 @@
     ;; Record the member range LO..HI of the set with membership map MAP.
     ;; Upper bytes of a unibyte pattern keep their raw-byte identity
     ;; (`nlre--set-kind-ranges').
+    ;; GNU splits a range from ASCII to a raw byte: the ASCII part, then the
+    ;; raw bytes.  One from another character to a raw byte is empty.
     (defun nl_rxc_member_range (x map lo hi)
-      (seq
-       (nl_rxc_range map lo hi)
-       (if (< hi 128) (nl_rxc_addr x lo hi)
-         (seq
-          (ptr-write-u64 map 144 (+ (ptr-read-u64 map 144) 1))
-          (if (/= (logand (nl_rxc_g x 48) 1) 0)
-              (seq
-               ;; GNU splits a unibyte pattern's range from ASCII to a raw
-               ;; byte: the ASCII part, then the raw bytes.
-               (if (if (/= (logand (nl_rxc_g x 48) 16) 0)
-                       (if (< lo 128) (>= hi 4194176) 0)
-                     0)
-                   (seq (nl_rxc_addr x lo 127) (setq lo 4194176))
-                 0)
-               (nl_rxc_addr x lo hi))
-            (seq (if (< lo 128) (seq (nl_rxc_addr x lo 127) (setq lo 128)) 0)
-                 (nl_rxc_addr x (+ lo 4194048) (+ hi 4194048))))))
-       (ptr-write-u64 map 136 (- (nl_rxc_g x 208) (ptr-read-u64 map 128)))))
+      (if (if (>= hi 4194176) (if (>= lo 128) (< lo 4194176) 0) 0) 0
+        (seq
+         (nl_rxc_range map lo hi)
+         (if (< hi 128) (nl_rxc_addr x lo hi)
+           (seq
+            (ptr-write-u64 map 144 (+ (ptr-read-u64 map 144) 1))
+            (if (/= (logand (nl_rxc_g x 48) 1) 0)
+                (seq
+                 (if (if (< lo 128) (>= hi 4194176) 0)
+                     (seq (nl_rxc_addr x lo 127) (setq lo 4194176))
+                   0)
+                 (nl_rxc_addr x lo hi))
+              (seq (if (< lo 128) (seq (nl_rxc_addr x lo 127) (setq lo 128)) 0)
+                   (nl_rxc_addr x (+ lo 4194048) (+ hi 4194048))))))
+         (ptr-write-u64 map 136 (- (nl_rxc_g x 208) (ptr-read-u64 map 128))))))
     ;; A set after [.  The node holds the ASCII membership map of the ranges
     ;; and, in the B word, neg + 2*class bits + 64*ranges.  The map block also
     ;; holds the first range (128), the range count (136) and the number of
     ;; members reaching past ASCII (144).
     (defun nl_rxc_set (x)
       (let* ((map (+ x (+ (nl_rxc_g x 104) (* (nl_rxc_g x 112) 256))))
-             (i (nl_rxc_g x 16)) (neg 0) (classes 0) (more 1) (k 0) (nr 0))
+             (i (nl_rxc_g x 16)) (neg 0) (classes 0) (more 1) (k 0))
         (seq
          (nl_rxc_p x 112 (+ (nl_rxc_g x 112) 1))
          (while (< k 32) (seq (ptr-write-u64 map (* k 8) 0) (setq k (+ k 1))))
@@ -392,10 +419,9 @@
                    0)
                  (let* ((de (nl_rxc_dec x (+ i 2))))
                    (seq (nl_rxc_member_range x map 93 (sar de 3))
-                        (setq nr (+ nr 1))
                         (setq i (+ i (+ 2 (logand de 7))))))
                (seq (nl_rxc_member_range x map 93 93)
-                    (setq nr (+ nr 1)) (setq i (+ i 1))))
+                    (setq i (+ i 1))))
            0)
          (while (if (= more 1) (< i (nl_rxc_g x 8)) 0)
            (let* ((c (nl_rxc_b x i)) (d (nl_rxc_b x (+ i 1))) (end -1))
@@ -434,16 +460,14 @@
                       (if (if (= d2 45) (if (>= e2 0) (/= e2 93) 0) 0)
                           (let* ((de (nl_rxc_dec x (+ i (+ cw 1)))))
                             (seq (nl_rxc_member_range x map (sar dc 3) (sar de 3))
-                                 (setq nr (+ nr 1))
                                  (setq i (+ i (+ cw (+ 1 (logand de 7)))))))
                         (seq (nl_rxc_member_range x map (sar dc 3) (sar dc 3))
-                             (setq nr (+ nr 1))
                              (setq i (+ i cw)))))))))))
          (if (= (nl_rxc_g x 40) 0)
              (if (= more 1) (nl_rxc_fail x 6)
                (seq (nl_rxc_p x 16 i)
                     (if (/= (logand classes 24) 0) (nl_rxc_p x 224 1) 0)
-                    (nl_rxc_node x 5 map (+ neg (+ (* classes 2) (* nr 16777216))))))
+                    (nl_rxc_node x 5 map (+ neg (+ (* classes 2) (* (ptr-read-u64 map 136) 16777216))))))
            0))))
     ;; Members past ASCII in set node K.
     (defun nl_rxc_hasw (x k) (ptr-read-u64 (nl_rxc_f x k 8) 144))

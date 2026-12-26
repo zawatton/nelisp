@@ -1,0 +1,389 @@
+runtime src/alloc-tests.el                   4 4 0 0 0 - 0.8s
+runtime src/callproc-tests.el                3 1 0 1 0 1 crash 1.2s
+runtime src/character-tests.el               1 1 0 0 0 - 0.6s
+runtime src/charset-tests.el                 2 2 0 0 0 - 0.7s
+runtime src/chartab-tests.el                 5 5 0 0 0 - 1.0s
+runtime src/cmds-tests.el                    2 2 0 0 0 - 0.7s
+runtime src/callint-tests.el                 4 0 2 0 0 2 crash 10.9s
+runtime src/coding-tests.el                  9 0 5 0 0 4 crash 29.2s
+runtime src/comp-tests.el                    0 0 0 0 0 does not load (exit 1) 29.1s
+runtime src/decompress-tests.el              1 1 0 0 0 - 0.8s
+runtime src/doc-tests.el                     5 5 0 0 0 - 0.9s
+runtime src/casefiddle-tests.el              11 9 0 1 0 1 timeout 62.5s
+runtime src/emacs-module-tests.el            0 0 0 0 0 does not load (exit 1) 0.4s
+runtime src/emacs-tests.el                   7 0 0 4 0 3 crash 3.5s
+runtime src/editfns-tests.el                 32 26 4 0 0 2 crash 33.2s
+runtime src/buffer-tests.el                  407 393 13 1 0 - 89.9s
+runtime src/fileio-tests.el                  19 8 2 3 0 6 crash 30.3s
+runtime src/filelock-tests.el                6 0 3 0 0 3 crash 17.7s
+runtime src/fns-tests.el                     0 0 0 0 0 does not load (exit 1) 0.5s
+runtime src/floatfns-tests.el                29 27 1 0 0 1 crash 7.8s
+runtime src/font-tests.el                    2 0 1 0 0 1 crash 6.6s
+runtime src/data-tests.el                    62 51 8 0 1 2 crash 82.3s
+runtime src/inotify-tests.el                 3 0 0 2 0 1 crash 1.6s
+runtime src/json-tests.el                    25 25 0 0 0 - 0.8s
+runtime src/image-tests.el                   5 1 1 1 0 2 crash 6.7s
+runtime src/indent-tests.el                  3 2 1 0 0 - 6.1s
+runtime src/lcms-tests.el                    6 0 0 3 0 3 crash 3.5s
+runtime src/lread-tests.el                   55 52 3 0 0 - 23.8s
+runtime src/marker-tests.el                  3 3 0 0 0 - 1.2s
+runtime src/minibuf-tests.el                 65 64 1 0 0 - 8.4s
+runtime src/keymap-tests.el                  47 40 7 0 0 - 42.9s
+runtime src/eval-tests.el                    27 14 8 0 0 4 crash 1 timeout 96.8s
+runtime src/keyboard-tests.el                25 10 10 0 0 5 crash 49.2s
+runtime src/profiler-tests.el                2 0 1 0 0 1 crash 5.4s
+runtime src/search-tests.el                  1 1 0 0 0 - 0.6s
+runtime src/sqlite-tests.el                  13 7 3 0 0 3 crash 18.7s
+runtime src/regex-emacs-tests.el             34 31 3 0 0 - 21.9s
+runtime src/terminal-tests.el                1 0 1 0 0 - 4.8s
+runtime src/textprop-tests.el                3 3 0 0 0 - 0.6s
+runtime src/thread-tests.el                  38 2 0 18 0 18 crash 17.3s
+runtime src/timefns-tests.el                 16 16 0 0 0 - 3.6s
+runtime src/syntax-tests.el                  100 95 5 0 0 - 26.8s
+runtime src/print-tests.el                   0 0 0 0 0 timeout while loading 60.1s
+runtime src/xdisp-tests.el                   11 9 0 1 0 1 crash 1.7s
+runtime src/xfaces-tests.el                  3 1 1 0 0 1 crash 7.2s
+runtime src/undo-tests.el                    19 17 2 0 0 - 15.7s
+runtime src/xml-tests.el                     1 0 1 0 0 - 5.6s
+runtime src/treesit-tests.el                 40 4 1 17 0 18 crash 22.5s
+runtime src/process-tests.el                 39 9 9 6 0 14 crash 1 timeout 136.7s
+src/buffer-tests.el	buffer-tests--overlays-indirect-bug58928	fail	(ert-test-failed ((should (equal (overlay-end ol1) (overlay-end ol2))) :form (equal 8 6) :value nil :explanation (different-atoms (8 "#x8" "?\10") (6 "#x6" "?\6"))))
+src/buffer-tests.el	overlay-modification-hooks	fail	(ert-test-failed ((should (equal .expected-calls (overlay-tests-get-recorded-modification-hooks overlay))) :form (equal ((modification-hooks ...) (modification-hooks ...)) nil) :value nil :explanation (different-types ((modification-hooks ...) (modification-hooks ...)) nil)))
+src/buffer-tests.el	test-buffer-modifications	fail	(ert-test-failed ((should (eq (buffer-modified-p) 'autosaved)) :form (eq t autosaved) :value nil))
+src/buffer-tests.el	test-buffer-swap-text-1	fail	(ert-test-failed ((should-not (overlays-in 1 1)) :form (overlays-in 1 1) :value (#<overlay in no buffer>)))
+src/buffer-tests.el	test-buffer-swap-text-2	fail	(ert-test-failed ((should (eq (overlay-get ... ...) 'other)) :form (eq buffer other) :value nil))
+src/buffer-tests.el	test-kill-buffer-auto-save-default	fail	(wrong-type-argument stringp nil)
+src/buffer-tests.el	test-kill-buffer-auto-save-delete-no	fail	(wrong-type-argument stringp nil)
+src/buffer-tests.el	test-kill-buffer-auto-save-delete-yes	fail	(wrong-type-argument stringp nil)
+src/buffer-tests.el	test-labeled-narrowing	fail	(ert-test-failed ((should (= (point-min) 100)) :form (= 1 100) :value nil))
+src/buffer-tests.el	test-make-indirect-buffer-1	fail	(ert-test-failed ((should (= 10 (length ...))) :form (= 10 0) :value nil))
+src/buffer-tests.el	test-overlay-multibyte-transition-1	fail	(ert-test-failed ((should (equal (list ... ...) (list 1 3))) :form (equal (1 2) (1 3)) :value nil :explanation (list-elt 1 (different-atoms (2 "#x2" "?\2") (3 "#x3" "?\3")))))
+src/buffer-tests.el	test-overlay-multibyte-transition-2	fail	(ert-test-failed ((should (equal (list ... ...) (list 1 2))) :form (equal (1 3) (1 2)) :value nil :explanation (list-elt 1 (different-atoms (3 "#x3" "?\3") (2 "#x2" "?\2")))))
+src/buffer-tests.el	test-restore-buffer-modified-p	fail	(ert-test-failed ((should (eq (buffer-modified-p) 'autosaved)) :form (eq t autosaved) :value nil))
+src/callint-tests.el	call-interactively-prune-command-history	fail	(ert-test-failed ((should (= (length command-history) history-length)) :form (= 2 1) :value nil))
+src/callint-tests.el	call-interactively/embedded-nulls	crash 2	
+src/callint-tests.el	call-interactively/incomplete-multibyte-sequence	fail	(ert-test-failed ((should (equal (cdr data) '("Invalid control letter `ÿ' (#o377, #x00ff) in interactive calling string"))) :form (equal (unsupported-interactive-code 255) ("Invalid control letter `ÿ' (#o377, #x00ff) in interactive calling string")) :value nil :explanation (proper-lists-of-different-length 2 1 (unsupported-interactive-code 255) ("Invalid control letter `ÿ' (#o377, #x00ff) in inter
+src/callint-tests.el	test-interactive-args	crash 2	
+src/casefiddle-tests.el	casefiddle-invalid-region-extract-function	timeout	
+src/coding-tests.el	coding-check-coding-systems-region	fail	(ert-test-failed ((should (equal (check-coding-systems-region "aåbγc" nil ...) '((iso-latin-1 3) (us-ascii 1 3)))) :form (equal ((iso-latin-1 0)) ((iso-latin-1 3) (us-ascii 1 3))) :value nil :explanation (proper-lists-of-different-length 1 2 ((iso-latin-1 0)) ((iso-latin-1 3) (us-ascii 1 3)) first-mismatch-at 0)))
+src/coding-tests.el	coding-nocopy-ascii	crash 2	
+src/coding-tests.el	coding-nocopy-trivial	fail	(ert-test-failed ((should (eq (decode-coding-string s nil t) s)) :form (eq "abc" "abc") :value nil))
+src/coding-tests.el	ert-test-coding-ascii	crash 2	
+src/coding-tests.el	ert-test-coding-binary	fail	(ert-test-failed ((should-not (coding-tests 'binary 'raw-text-unix 'undecided 'raw-text-unix)) :form (coding-tests binary raw-text-unix undecided raw-text-unix) :value (utf-8-unix (65 66 67 68 69 70 71 72 73 74 ...) (65 66 67 68 69 70 71 72 73 74 ...))))
+src/coding-tests.el	ert-test-coding-bogus-coding-systems	crash 2	
+src/coding-tests.el	ert-test-coding-latin	fail	(ert-test-failed ((should-not (coding-tests 'latin 'utf-8-with-signature-unix 'utf-8-auto 'utf-8-with-signature-unix)) :form (coding-tests latin utf-8-with-signature-unix utf-8-auto utf-8-with-signature-unix) :value (utf-8-auto-unix (65 66 67 68 69 70 71 72 73 74 ...) (65 66 67 68 69 70 71 72 73 74 ...))))
+src/coding-tests.el	ert-test-coding-prefer-utf-8	crash 2	
+src/coding-tests.el	ert-test-unibyte-buffer-dos-eol-decode	fail	(ert-test-failed ((should-not (string-search "\15" (buffer-string))) :form (string-search "\15" "\244\242\15\n") :value 2))
+src/data-tests.el	binding-test-defvar-bool	fail	(ert-test-failed ((should (eq display-hourglass t)) :form (eq 5 t) :value nil))
+src/data-tests.el	binding-test-defvar-in-let	crash 2	
+src/data-tests.el	binding-test-makunbound-built-in	fail	(ert-test-failed ((should-error (makunbound 'initial-window-system)) :form (makunbound initial-window-system) :value initial-window-system :fail-reason "did not signal an error"))
+src/data-tests.el	binding-test-manual	crash 2	
+src/data-tests.el	binding-test-toplevel-values	fail	(ert-test-failed ((should (eq (default-toplevel-value ...) 'foo)) :form (eq bar foo) :value nil))
+src/data-tests.el	data-tests--cl-type-of	fail	(ert-test-failed ((should (cl-typep val parent)) :form (cl-typep #<subr car> atom) :value nil))
+src/data-tests.el	data-tests--set-default-per-buffer	xfail	
+src/data-tests.el	data-tests-ash-lsh	fail	(wrong-type-argument integerp 4611686018427387902)
+src/data-tests.el	data-tests-local-variable-watchers	fail	(ert-test-failed ((should (equal (pop watch-data) data)) :form (equal (data-tests-lvar 1 set nil) (data-tests-lvar 1 set #<killed buffer>)) :value nil :explanation (list-elt 3 (different-types nil #<killed buffer>))))
+src/data-tests.el	data-tests-make-local-forwarded-var	fail	(ert-test-failed ((should (equal (list last-coding-system-used ...) '(no-conversion bug34318))) :form (equal (bug34318 bug34318) (no-conversion bug34318)) :value nil :explanation (list-elt 0 (different-atoms bug34318 no-conversion))))
+src/data-tests.el	data-tests-per-buffer-var-predicates	fail	(ert-test-failed ((should-error (setq scroll-up-aggressively 'abc) :type 'wrong-type-argument) :form (setq scroll-up-aggressively 'abc) :value abc :fail-reason "did not signal an error"))
+src/editfns-tests.el	delete-region-undo-markers-2	fail	(ert-test-failed ((should (eq (type-of ...) 'marker)) :form (eq symbol marker) :value nil))
+src/editfns-tests.el	editfns-tests--before/after-change-functions	crash 2	
+src/editfns-tests.el	editfns-tests--insert-via-replace	fail	(ert-test-failed ((should (= (point-min) m1)) :form (= 1 #<marker in no buffer>) :value nil))
+src/editfns-tests.el	editfns-tests--replace-region	crash 2	
+src/editfns-tests.el	format-bignum	fail	(ert-test-failed ((should (equal (format "%#50.40x" v3) " -0x000000003ffffffffffffffe000000000000000")) :form (equal " -0x0000000003ffffffffffffffe000000000000000" " -0x000000003ffffffffffffffe000000000000000") :value nil :explanation (array-elt 7 (different-atoms (45 "#x2d" "?-") (32 "#x20" "? ")))))
+src/editfns-tests.el	format-properties	fail	(ert-test-failed ((should (equal-including-properties (format ... 1) "1")) :form (equal-including-properties #("1" 0 1 (face (:background "red"))) "1") :value nil :explanation (char 0 "1" (different-properties-for-key face (different-types ... nil)) context-before "" context-after "")))
+src/emacs-tests.el	emacs-tests/seccomp/absent-file	crash 2	
+src/emacs-tests.el	emacs-tests/seccomp/empty-file	crash 2	
+src/emacs-tests.el	emacs-tests/seccomp/file-too-large	skip	
+src/emacs-tests.el	emacs-tests/seccomp/invalid-file-size	skip	
+src/eval-tests.el	eval-bad-specbind	fail	(ert-test-failed ((should-error (eval '(condition-case (a b) (+ 1 2) (:success 'ok))) :type 'wrong-type-argument) :form (eval (condition-case (a b) (+ 1 2) (:success ...))) :value ok :fail-reason "did not signal an error"))
+src/eval-tests.el	eval-test--bug62419	crash 2	
+src/eval-tests.el	eval-tests--bug24673	fail	
+src/eval-tests.el	eval-tests--bugs-24912-and-24913	crash 2	
+src/eval-tests.el	eval-tests--error-id	fail	(ert-test-failed ((should (eq inner-error outer-error)) :form (eq (wrong-type-argument listp 1) (wrong-type-argument listp 1)) :value nil))
+src/eval-tests.el	eval-tests--handler-bind	crash 2	
+src/eval-tests.el	eval-tests--internal-delete-indirect-variable	fail	(ert-test-failed ((should-not (get 'eval-tests--i-d-i-v-var1 'variable-documentation)) :form (get eval-tests--i-d-i-v-var1 variable-documentation) :value "Doc string."))
+src/eval-tests.el	eval-tests--let*--integer	crash 2	
+src/eval-tests.el	eval-tests--let-with-circular-defs	timeout	
+src/eval-tests.el	eval-tests/backtrace-in-batch-mode	fail	(search-failed " foo()")
+src/eval-tests.el	eval-tests/backtrace-in-batch-mode/demoted-errors	fail	(ert-test-failed ((should (eql 0 (call-process emacs nil t nil "--quick" "--batch" ...))) :form (eql 0 2) :value nil))
+src/eval-tests.el	eval-tests/backtrace-in-batch-mode/inhibit	fail	(ert-test-failed ((should (equal (string-trim ...) "Boo")) :form (equal "Usage: nelisp [-L DIR]... [-Q|-q|--batch|--no-site-file|--no-init-file|--no-splash]... [--help|--version] [--repl [--no-prompt] [--no-print]] [(--eval EXPR|--load FILE|-l FILE|-f FUNCTION)... [-- ARG...]] [--neln-selftest] [FILE]\nArguments:\n -L DIR, --directory DIR Prepend DIR to load-path (repeatable); must precede any act
+src/eval-tests.el	eval-tests/funcall-with-delayed-message	fail	(ert-test-failed ((should (equal (string-trim ...) expected-messages)) :form (equal "finished" "timed out\nfinished") :value nil :explanation (arrays-of-different-length 8 18 "finished" "timed out\nfinished" first-mismatch-at 0)))
+src/fileio-tests.el	fileio-tests--circular-after-insert-file-functions	fail	(ert-test-failed ((should-error (insert-file-contents f) :type 'circular-list) :form (insert-file-contents "/tmp/gt-base/runtime/work/src__fileio-tests/tmp/emacs-test-9116-1fileio") :value ("/tmp/gt-base/runtime/work/src__fileio-tests/tmp/emacs-test-9116-1fileio" 6) :fail-reason "did not signal an error"))
+src/fileio-tests.el	fileio-tests--directory-file-name	crash 2	
+src/fileio-tests.el	fileio-tests--expand-file-name-null-bytes	crash 2	
+src/fileio-tests.el	fileio-tests--insert-file-contents-supersession	crash 2	
+src/fileio-tests.el	fileio-tests--non-regular-insert	crash 88	
+src/fileio-tests.el	fileio-tests--odd-symlink-chars	fail	(wrong-type-argument stringp nil)
+src/fileio-tests.el	fileio-tests--read-directory	crash 2	
+src/filelock-tests.el	filelock-tests-detect-external-change	fail	(ert-test-failed ((should (file-locked-p buffer-file-truename)) :form (file-locked-p "/tmp/gt-base/runtime/work/src__filelock-tests/tmp/emacs-test-9176-1-filelock/userfile") :value nil))
+src/filelock-tests.el	filelock-tests-file-locked-p-spoiled	crash 2	
+src/filelock-tests.el	filelock-tests-kill-buffer-spoiled	fail	(ert-test-failed ((should-error (kill-buffer)) :form (kill-buffer) :value t :fail-reason "did not signal an error"))
+src/filelock-tests.el	filelock-tests-lock-spoiled	crash 2	
+src/filelock-tests.el	filelock-tests-lock-unlock-no-errors	fail	(ert-test-failed ((should (file-locked-p buffer-file-truename)) :form (file-locked-p "/tmp/gt-base/runtime/work/src__filelock-tests/tmp/emacs-test-9224-1-filelock/userfile") :value nil))
+src/filelock-tests.el	filelock-tests-unlock-spoiled	crash 2	
+src/floatfns-tests.el	big-round	fail	(ert-test-failed ((should (= (floor 54043195528445955 3) (floor 54043195528445955 3.0))) :form (= 18014398509481985 18014398509481984) :value nil))
+src/floatfns-tests.el	bignum-abs	crash 2	
+src/fns-tests.el	fns--copy-alist	file not loaded	
+src/fns-tests.el	fns--define-hash-table-test	file not loaded	
+src/fns-tests.el	fns--string-to-unibyte-multibyte	file not loaded	
+src/fns-tests.el	fns--take-ntake	file not loaded	
+src/fns-tests.el	fns-append	file not loaded	
+src/fns-tests.el	fns-concat	file not loaded	
+src/fns-tests.el	fns-test-base64url-encode-region	file not loaded	
+src/fns-tests.el	fns-test-base64url-encode-string	file not loaded	
+src/fns-tests.el	fns-tests-base64-decode-string	file not loaded	
+src/fns-tests.el	fns-tests-base64-encode-region	file not loaded	
+src/fns-tests.el	fns-tests-base64-encode-string	file not loaded	
+src/fns-tests.el	fns-tests-compare-strings	file not loaded	
+src/fns-tests.el	fns-tests-equal-including-properties	file not loaded	
+src/fns-tests.el	fns-tests-equal-including-properties/string-prop-vals	file not loaded	
+src/fns-tests.el	fns-tests-equal-symbols-with-position	file not loaded	
+src/fns-tests.el	fns-tests-equality-nan	file not loaded	
+src/fns-tests.el	fns-tests-func-arity	file not loaded	
+src/fns-tests.el	fns-tests-hash-buffer	file not loaded	
+src/fns-tests.el	fns-tests-hash-table-weakness	file not loaded	
+src/fns-tests.el	fns-tests-identity	file not loaded	
+src/fns-tests.el	fns-tests-length	file not loaded	
+src/fns-tests.el	fns-tests-mapcan	file not loaded	
+src/fns-tests.el	fns-tests-mapconcat	file not loaded	
+src/fns-tests.el	fns-tests-nreverse	file not loaded	
+src/fns-tests.el	fns-tests-nreverse-bool-vector	file not loaded	
+src/fns-tests.el	fns-tests-puthash-weak	file not loaded	
+src/fns-tests.el	fns-tests-random	file not loaded	
+src/fns-tests.el	fns-tests-reverse	file not loaded	
+src/fns-tests.el	fns-tests-reverse-bool-vector	file not loaded	
+src/fns-tests.el	fns-tests-safe-length	file not loaded	
+src/fns-tests.el	fns-tests-sort	file not loaded	
+src/fns-tests.el	fns-tests-sort-gc	file not loaded	
+src/fns-tests.el	fns-tests-sort-kw	file not loaded	
+src/fns-tests.el	fns-tests-string-bytes	file not loaded	
+src/fns-tests.el	fns-tests-string-lessp	file not loaded	
+src/fns-tests.el	fns-tests-string-version-lessp	file not loaded	
+src/fns-tests.el	fns-tests-weak-and-removal	file not loaded	
+src/fns-tests.el	fns-tests-weak-key-removal	file not loaded	
+src/fns-tests.el	fns-tests-weak-or-removal	file not loaded	
+src/fns-tests.el	fns-tests-weak-value-removal	file not loaded	
+src/fns-tests.el	fns-value<-bool-vector	file not loaded	
+src/fns-tests.el	fns-value<-circle	file not loaded	
+src/fns-tests.el	fns-value<-ordered	file not loaded	
+src/fns-tests.el	fns-value<-symbol-with-pos	file not loaded	
+src/fns-tests.el	fns-value<-type-mismatch	file not loaded	
+src/fns-tests.el	fns-value<-unordered	file not loaded	
+src/fns-tests.el	fns-vconcat	file not loaded	
+src/fns-tests.el	length-equals-tests	file not loaded	
+src/fns-tests.el	object-intervals	file not loaded	
+src/fns-tests.el	plist-get/odd-number-of-elements	file not loaded	
+src/fns-tests.el	plist-member/improper-list	file not loaded	
+src/fns-tests.el	plist-put/odd-number-of-elements	file not loaded	
+src/fns-tests.el	string-search	file not loaded	
+src/fns-tests.el	test-assoc-testfn	file not loaded	
+src/fns-tests.el	test-bignum-eql	file not loaded	
+src/fns-tests.el	test-bignum-hash	file not loaded	
+src/fns-tests.el	test-buffer-line-stats-gap	file not loaded	
+src/fns-tests.el	test-buffer-line-stats-nogap	file not loaded	
+src/fns-tests.el	test-clrhash	file not loaded	
+src/fns-tests.el	test-copy-hash-table	file not loaded	
+src/fns-tests.el	test-cycle-assoc	file not loaded	
+src/fns-tests.el	test-cycle-assq	file not loaded	
+src/fns-tests.el	test-cycle-delete	file not loaded	
+src/fns-tests.el	test-cycle-delq	file not loaded	
+src/fns-tests.el	test-cycle-equal	file not loaded	
+src/fns-tests.el	test-cycle-length	file not loaded	
+src/fns-tests.el	test-cycle-member	file not loaded	
+src/fns-tests.el	test-cycle-memq	file not loaded	
+src/fns-tests.el	test-cycle-memql	file not loaded	
+src/fns-tests.el	test-cycle-nconc	file not loaded	
+src/fns-tests.el	test-cycle-plist-get	file not loaded	
+src/fns-tests.el	test-cycle-plist-member	file not loaded	
+src/fns-tests.el	test-cycle-plist-put	file not loaded	
+src/fns-tests.el	test-cycle-rassoc	file not loaded	
+src/fns-tests.el	test-cycle-rassq	file not loaded	
+src/fns-tests.el	test-cycle-reverse	file not loaded	
+src/fns-tests.el	test-cycle-safe-length	file not loaded	
+src/fns-tests.el	test-hash-function-that-mutates-hash-table	file not loaded	
+src/fns-tests.el	test-hash-table	file not loaded	
+src/fns-tests.el	test-hash-table-count	file not loaded	
+src/fns-tests.el	test-hash-table-p	file not loaded	
+src/fns-tests.el	test-hash-table-wrong-keywords	file not loaded	
+src/fns-tests.el	test-line-number-at-position	file not loaded	
+src/fns-tests.el	test-maphash	file not loaded	
+src/fns-tests.el	test-nthcdr-circular	file not loaded	
+src/fns-tests.el	test-nthcdr-simple	file not loaded	
+src/fns-tests.el	test-plist	file not loaded	
+src/fns-tests.el	test-proper-list-p	file not loaded	
+src/fns-tests.el	test-remhash	file not loaded	
+src/fns-tests.el	test-secure-hash	file not loaded	
+src/fns-tests.el	test-string-distance	file not loaded	
+src/fns-tests.el	test-sxhash-equal	file not loaded	
+src/fns-tests.el	test-vector-delete	file not loaded	
+src/font-tests.el	font-parse-tests	fail	(ert-test-failed ((should (font-parse-check name :family (nth 1 test))) :form (font-parse-check " " :family \ ) :value nil :explanation "Parsing ` ': expected family ` ', got `nil'."))
+src/font-tests.el	font-parse-xlfd-test	crash 2	
+src/image-tests.el	image-tests-image-metadata/error-on-nongraphical-display	fail	(ert-test-failed ((should-error (image-metadata (cdr ...))) :form (image-metadata nil) :value nil :fail-reason "did not signal an error"))
+src/image-tests.el	image-tests-image-size/error-on-nongraphical-display	crash 2	
+src/indent-tests.el	indent-tests-move-to-column-invis-between-tabs	fail	(ert-test-failed ((should (string= (with-temp-buffer ... ... ... ... ... ...) "\11xxx \11Line")) :form (string= "\11xxx \11Line st" "\11xxx \11Line") :value nil :explanation (array-elt 5 (different-atoms (9 "#x9" "?\11") (32 "#x20" "? ")))))
+src/inotify-tests.el	inotify-file-watch-simple	skip	
+src/inotify-tests.el	inotify-file-watch-stop-delivery	crash 2	
+src/inotify-tests.el	inotify-valid-p-simple	skip	
+src/keyboard-tests.el	keyboard-sigint-to-quit	fail	(ert-test-failed ((should (re-search-forward exit-msg nil t)) :form (re-search-forward "Exit via Quit" nil t) :value nil))
+src/keyboard-tests.el	keyboard-tests-rks-bound-sequence-ends-read	crash 2	
+src/keyboard-tests.el	keyboard-tests-rks-clicked-buffer-switch	fail	(ert-test-failed ((should (eq 'b called)) :form (eq b a) :value nil))
+src/keyboard-tests.el	keyboard-tests-rks-decode-fires-without-binding	crash 2	
+src/keyboard-tests.el	keyboard-tests-rks-function-key-map	fail	(ert-test-failed ((should (equal [3 98] (plist-get obs :sequence))) :form (equal [3 98] [3 97]) :value nil :explanation (array-elt 1 (different-atoms (98 "#x62" "?b") (97 "#x61" "?a")))))
+src/keyboard-tests.el	keyboard-tests-rks-function-key-map-on-undefined	crash 2	
+src/keyboard-tests.el	keyboard-tests-rks-help-char	fail	(ert-test-failed ((should called) :form called :value nil))
+src/keyboard-tests.el	keyboard-tests-rks-input-decode-before-function-key	crash 2	
+src/keyboard-tests.el	keyboard-tests-rks-key-translation-after-function-key	fail	(ert-test-failed ((should (equal [3 99] (plist-get obs :sequence))) :form (equal [3 99] [3 97]) :value nil :explanation (array-elt 1 (different-atoms (99 "#x63" "?c") (97 "#x61" "?a")))))
+src/keyboard-tests.el	keyboard-tests-rks-key-translation-overrides-bound-sequence	crash 2	
+src/keyboard-tests.el	keyboard-tests-rks-shifted-function-key-fallback	fail	(ert-test-failed ((should (equal [f2] (plist-get obs :sequence))) :form (equal [f2] [S-f2]) :value nil :explanation (array-elt 0 (different-atoms f2 S-f2))))
+src/keyboard-tests.el	keyboard-tests-rks-switch-frame-delayed	fail	(ert-test-failed ((should (equal [3 98] (plist-get obs :sequence))) :form (equal [3 98] [3 (switch-frame ...)]) :value nil :explanation (array-elt 1 (different-types 98 (switch-frame ...)))))
+src/keyboard-tests.el	keyboard-tests-rks-unbound-down-mouse-dropped	fail	(ert-test-failed ((should (equal [97] (plist-get obs :sequence))) :form (equal [97] [(down-mouse-9 ...)]) :value nil :explanation (array-elt 0 (different-types 97 (down-mouse-9 ...)))))
+src/keyboard-tests.el	keyboard-tests-rks-upcase-fallback	fail	(ert-test-failed ((should (equal [3 97] (plist-get obs :sequence))) :form (equal [3 97] [3 65]) :value nil :explanation (array-elt 1 (different-atoms (97 "#x61" "?a") (65 "#x41" "?A")))))
+src/keyboard-tests.el	keyboard-unread-command-events	fail	(ert-test-failed ((should (equal (progn ... ...) 2)) :form (equal nil 2) :value nil :explanation (different-types nil 2)))
+src/keymap-tests.el	keymap---get-keyelt/runs-menu-item-filter	fail	(ert-test-failed ((should menu-item-filter-ran) :form menu-item-filter-ran :value nil))
+src/keymap-tests.el	keymap-lookup-key/mixed-case	fail	(ert-test-failed ((should (eq (lookup-key map [menu-bar Foo Bar]) 'foo)) :form (eq 2 foo) :value nil))
+src/keymap-tests.el	keymap-lookup-key/mixed-case-multibyte	fail	(ert-test-failed ((should (eq (lookup-key map [menu-bar Ã Ã¤Ã¶ Bar]) 'foo)) :form (eq 2 foo) :value nil))
+src/keymap-tests.el	keymap-lookup-keymap/with-spaces	fail	(ert-test-failed ((should (eq (lookup-key map [menu-bar Foo\ Bar]) 'foo)) :form (eq nil foo) :value nil))
+src/keymap-tests.el	keymap-lookup-keymap/with-spaces-multibyte	fail	(ert-test-failed ((should (eq (lookup-key map [menu-bar Ã Ã¤Ã¶\ Bar]) 'foo)) :form (eq nil foo) :value nil))
+src/keymap-tests.el	keymap-lookup-keymap/with-spaces-multibyte-lang-env	fail	(ert-test-failed ((should (eq (lookup-key map [menu-bar I-bar]) 'foo)) :form (eq nil foo) :value nil))
+src/keymap-tests.el	keymap-test-keymaps-for-non-buffer-positions	fail	(ert-test-failed ((should (memq keymap (keymap-test--get-maps nil))) :form (memq (keymap "keymap-at-point") ((keymap "buffer-local-map") (keymap #^[nil nil keymap #^^[3 0 set-mark-command move-beginning-of-line backward-char mode-specific-command-prefix delete-char move-end-of-line forward-char keyboard-quit help-command indent-for-tab-command ...] #^^[1 0 #^^[2 0 #^^[3 0 set-mark-command move-beg
+src/lread-tests.el	lread-force-load-doc-strings	fail	(ert-test-failed ((should (equal (aref f 4) "My little\ndoc string\nhere")) :form (equal ("/opt/emacs-test/src/lread-resources/lazydoc.el" . 87) "My little\ndoc string\nhere") :value nil :explanation (different-types ("/opt/emacs-test/src/lread-resources/lazydoc.el" . 87) "My little\ndoc string\nhere")))
+src/lread-tests.el	lread-misc	fail	(ert-test-failed ((should (equal (read-from-string "(a . b)") '((a . b) . 7))) :form (equal ((a \.\ b) . 7) ((a . b) . 7)) :value nil :explanation (car (one-list-proper-one-improper (a \.\ b) (a . b)))))
+src/lread-tests.el	lread-tests--unescaped-char-literals	fail	(ert-test-failed ((should (equal (lread-tests--last-message) (format-message ... file-name))) :form (equal " passed 52/55 lread-test-bug70702 (0.002352 sec)" "Loading ‘/tmp/gt-base/runtime/work/src__lread-tests/tmp/emacs-test-9313-1-lread’: unescaped character literals ‘?\"’, ‘?(’, ‘?)’, ‘?;’, ‘?[’, ‘?]’ detected, ‘?\\\"’, ‘?\\(’, ‘?\\)’, ‘?\\;’, ‘?\\[’, ‘?\\]’ expected!") :value nil :explanation 
+src/minibuf-tests.el	test-inhibit-interaction	fail	(ert-test-failed ((should-error (read-from-minibuffer "foo: ") :type 'inhibited-interaction) :form (read-from-minibuffer "foo: ") :condition (emacs-minibuffer-no-input "foo: ") :fail-reason "the error signaled did not have the expected type"))
+src/print-tests.el	error-message-string-circular	file not loaded	
+src/print-tests.el	error-message-string-circular-cl-print	file not loaded	
+src/print-tests.el	print-bignum	file not loaded	
+src/print-tests.el	print-bignum-cl-print	file not loaded	
+src/print-tests.el	print-charset-text-property-default	file not loaded	
+src/print-tests.el	print-charset-text-property-nil	file not loaded	
+src/print-tests.el	print-charset-text-property-t	file not loaded	
+src/print-tests.el	print-charset-text-property-t-cl-print	file not loaded	
+src/print-tests.el	print-circle	file not loaded	
+src/print-tests.el	print-circle-2	file not loaded	
+src/print-tests.el	print-circle-2-cl-print	file not loaded	
+src/print-tests.el	print-circle-cl-print	file not loaded	
+src/print-tests.el	print-circular	file not loaded	
+src/print-tests.el	print-deeply-nested	file not loaded	
+src/print-tests.el	print-hash-table-test	file not loaded	
+src/print-tests.el	print-hash-table-test-cl-print	file not loaded	
+src/print-tests.el	print-hex-backslash	file not loaded	
+src/print-tests.el	print-hex-backslash-cl-print	file not loaded	
+src/print-tests.el	print-integers-as-characters	file not loaded	
+src/print-tests.el	print-integers-as-characters-cl-print	file not loaded	
+src/print-tests.el	print-read-roundtrip	file not loaded	
+src/print-tests.el	print-read-roundtrip-cl-print	file not loaded	
+src/print-tests.el	print-tests-1	file not loaded	
+src/print-tests.el	print-tests-1-cl-print	file not loaded	
+src/print-tests.el	print-tests-2	file not loaded	
+src/print-tests.el	print-tests-2-cl-print	file not loaded	
+src/print-tests.el	print-tests-3	file not loaded	
+src/print-tests.el	print-tests-3-cl-print	file not loaded	
+src/print-tests.el	print-tests-4	file not loaded	
+src/print-tests.el	print-tests-4-cl-print	file not loaded	
+src/print-tests.el	print-tests-5	file not loaded	
+src/print-tests.el	print-tests-5-cl-print	file not loaded	
+src/print-tests.el	print-tests-continuous-numbering	file not loaded	
+src/print-tests.el	print-tests-print-gensym	file not loaded	
+src/print-tests.el	print-tests-print-gensym-cl-print	file not loaded	
+src/print-tests.el	print-tests-strings	file not loaded	
+src/print-tests.el	print-tests-strings-cl-print	file not loaded	
+src/print-tests.el	print-unibyte-symbols	file not loaded	
+src/print-tests.el	terpri	file not loaded	
+src/print-tests.el	test-dots	file not loaded	
+src/print-tests.el	test-prin1-overrides	file not loaded	
+src/print-tests.el	test-prin1-to-string-overrides	file not loaded	
+src/print-tests.el	test-print-number-realloc	file not loaded	
+src/print-tests.el	test-print-unreadable-function-buffer	file not loaded	
+src/print-tests.el	test-unreadable	file not loaded	
+src/process-tests.el	lookup-hints-specification	fail	(ert-test-failed ((should (network-lookup-address-info "1.1.1.1" nil 'numeric)) :form (network-lookup-address-info "1.1.1.1" nil numeric) :value nil))
+src/process-tests.el	lookup-hints-values	crash 2	
+src/process-tests.el	make-process/connection-type/in-pty	fail	(ert-test-failed ((should (eq (and ... t) (nth 0 ttys))) :form (eq nil t) :value nil))
+src/process-tests.el	make-process/connection-type/out-pty	crash 2	
+src/process-tests.el	make-process/connection-type/out-pty-with-stderr-buffer	fail	(ert-test-failed ((should (eq (and ... t) (nth 1 ttys))) :form (eq nil t) :value nil))
+src/process-tests.el	make-process/connection-type/pipe	crash 2	
+src/process-tests.el	make-process/connection-type/pipe-2	fail	(ert-test-failed ((should (equal (with-current-buffer stdout-buffer ...) expected-output)) :form (equal "stdin\nstdout\nstderr\n" "") :value nil :explanation (arrays-of-different-length 20 0 "stdin\nstdout\nstderr\n" "" first-mismatch-at 0)))
+src/process-tests.el	make-process/connection-type/pty	crash 2	
+src/process-tests.el	make-process/connection-type/pty-2	fail	(ert-test-failed ((should (eq (and ... t) (nth 0 ttys))) :form (eq nil t) :value nil))
+src/process-tests.el	make-process/connection-type/pty-with-stderr-buffer	crash 2	
+src/process-tests.el	make-process/file-handler/found	fail	(ert-test-failed ((should (eq (make-process :name "name" :command ... :file-handler t) 'fake-process)) :form (eq [1886547811 9542 6 0 0 7] fake-process) :value nil))
+src/process-tests.el	make-process/file-handler/not-found	crash 2	
+src/process-tests.el	make-process/stop	fail	(ert-test-failed ((should-error (make-process :name "test" :command (list ...) :stop t)) :form (make-process :name "test" :command ("/home/user/nelisp-build/target/nelisp") :stop t) :value [1886547811 9580 6 0 0 7] :fail-reason "did not signal an error"))
+src/process-tests.el	process-test-make-pipe-process-no-buffer	crash 2	
+src/process-tests.el	process-test-stderr-filter	fail	(ert-test-failed ((should stderr-sentinel-called) :form stderr-sentinel-called :value nil))
+src/process-tests.el	process-tests-check-bug-74907	crash 2	
+src/process-tests.el	process-tests/fd-setsize-no-crash/make-network-process	skip	
+src/process-tests.el	process-tests/fd-setsize-no-crash/make-pipe-process	crash 2	
+src/process-tests.el	process-tests/fd-setsize-no-crash/make-serial-process	fail	(ert-test-failed ((should tty-name) :form tty-name :value nil))
+src/process-tests.el	process-tests/multiple-threads-waiting	crash 2	
+src/process-tests.el	process-tests/sentinel-called	skip	
+src/process-tests.el	process-tests/sentinel-with-multiple-processes	crash 2	
+src/process-tests.el	set-process-filter-t	timeout	
+src/profiler-tests.el	profiler-tests-cpu-profiler	fail	(ert-test-failed ((should-not (profiler-cpu-log)) :form (profiler-cpu-log) :value #s(hash-table test equal)))
+src/profiler-tests.el	profiler-tests-memory-profiler	crash 2	
+src/regex-emacs-tests.el	regex-tests-PTESTS	fail	(ert-test-failed ((should-not (regex-tests-PTESTS)) :form (regex-tests-PTESTS) :value ("line number 322: Regex '$$': Expected no match; but match" "line number 321: Regex '$$': Have expected match, but mismatch in group 0: beginning/end positions: 3/2 and 3/3" "line number 307: Regex '\\(^^\\)': Have expected match, but mismatch in group 0: beginning/end positions: 0/0 and 0/1" "line number 306: R
+src/regex-emacs-tests.el	regexp-multibyte-multibyte	fail	(ert-test-failed ((should-not (string-match (string-to-multibyte "[f-\323]") "Å")) :form (string-match "[f-\323]" "Å") :value 0))
+src/regex-emacs-tests.el	regexp-multibyte-unibyte	fail	(ert-test-failed ((should-not (string-match "[å-\323]" "\323")) :form (string-match "[å-\323]" "\323") :value 0))
+src/sqlite-tests.el	sqlite-blob	fail	(ert-test-failed ((should (multibyte-string-p c1)) :form (multibyte-string-p "\0\1\2") :value nil))
+src/sqlite-tests.el	sqlite-chars	crash 2	
+src/sqlite-tests.el	sqlite-load-extension	fail	(sqlite-error "Module name not on allowlist")
+src/sqlite-tests.el	sqlite-multiple-statements	crash 2	
+src/sqlite-tests.el	sqlite-returning	fail	(ert-test-failed ((should (equal (sqlite-execute db "INSERT INTO people1 (first, last) values (?, ?) RETURNING people_id, first" ...) '((1 "Joe")))) :form (equal 1 ((1 "Joe"))) :value nil :explanation (different-types 1 ((1 "Joe")))))
+src/sqlite-tests.el	sqlite-select	crash 2	
+src/syntax-tests.el	syntax-br-comments-c-f54	fail	(ert-test-failed ((should (eq (scan-lists start-pos 1 0) stop-pos)) :form (eq 453 566) :value nil))
+src/syntax-tests.el	syntax-br-comments-c-f56	fail	(ert-test-failed ((should (eq (scan-lists start-pos 1 0) stop-pos)) :form (eq 482 495) :value nil))
+src/syntax-tests.el	syntax-comments-c-f11	fail	(ert-test-failed ((should (eq (point) stop)) :form (eq 299 302) :value nil))
+src/syntax-tests.el	syntax-comments-c-f7	fail	(ert-test-failed ((should (eq (point) stop)) :form (eq 267 272) :value nil))
+src/syntax-tests.el	test-from-to-parse-partial-sexp	fail	(ert-test-failed ((should-error (parse-partial-sexp 2 1)) :form (parse-partial-sexp 2 1) :value (0 nil nil nil nil nil 0 nil nil nil ...) :fail-reason "did not signal an error"))
+src/terminal-tests.el	frame-initial-p	fail	(ert-test-failed ((should-not (xor (equal ... "initial_terminal") (frame-initial-p ft))) :form (xor t nil) :value t))
+src/thread-tests.el	thread-buffer-disposition-nil	skip	
+src/thread-tests.el	thread-buffer-disposition-silently	crash 2	
+src/thread-tests.el	thread-buffer-disposition-t	skip	
+src/thread-tests.el	thread-set-buffer-disposition	crash 2	
+src/thread-tests.el	thread-set-buffer-disposition-main-thread	skip	
+src/thread-tests.el	threads-all-threads	crash 2	
+src/thread-tests.el	threads-basic	skip	
+src/thread-tests.el	threads-condvar-mutex	crash 2	
+src/thread-tests.el	threads-condvar-name	skip	
+src/thread-tests.el	threads-condvar-name-2	crash 2	
+src/thread-tests.el	threads-condvar-type	skip	
+src/thread-tests.el	threads-condvar-wait	crash 2	
+src/thread-tests.el	threads-condvarp	skip	
+src/thread-tests.el	threads-condvarp-2	crash 2	
+src/thread-tests.el	threads-errors	skip	
+src/thread-tests.el	threads-io-switch	crash 2	
+src/thread-tests.el	threads-is-one	skip	
+src/thread-tests.el	threads-join	crash 2	
+src/thread-tests.el	threads-join-error	skip	
+src/thread-tests.el	threads-join-self	crash 2	
+src/thread-tests.el	threads-let-binding	skip	
+src/thread-tests.el	threads-live	crash 2	
+src/thread-tests.el	threads-main-thread	skip	
+src/thread-tests.el	threads-mutex-contention	crash 2	
+src/thread-tests.el	threads-mutex-lock-unlock	skip	
+src/thread-tests.el	threads-mutex-recursive	crash 2	
+src/thread-tests.el	threads-mutex-signal	skip	
+src/thread-tests.el	threads-mutex-type	crash 2	
+src/thread-tests.el	threads-mutexp	skip	
+src/thread-tests.el	threads-mutexp-2	crash 2	
+src/thread-tests.el	threads-name	skip	
+src/thread-tests.el	threads-signal-early	crash 2	
+src/thread-tests.el	threads-signal-main-thread	skip	
+src/thread-tests.el	threads-sticky-point	crash 2	
+src/thread-tests.el	threads-threadp	skip	
+src/thread-tests.el	threads-type	crash 2	
+src/treesit-tests.el	treesit-intersect-ranges	crash 2	
+src/undo-tests.el	undo-test0	fail	(user-error "No further undo information")
+src/undo-tests.el	undo-test1	fail	(user-error "No further undo information")
+src/xdisp-tests.el	xdisp-tests--find-directional-overrides-case-1	crash 2	
+src/xfaces-tests.el	xfaces-internal-color-values-from-color-spec	fail	(ert-test-failed ((should (equal (color-values-from-color-spec "rgbi:1e-3/1.0e-2/1e0") '(66 655 65535))) :form (equal nil (66 655 65535)) :value nil :explanation (different-types nil (66 655 65535))))
+src/xfaces-tests.el	xfaces-test-circular-inheritance	crash 2	
+src/xml-tests.el	libxml-tests	fail	(ert-test-failed ((should (equal (cdr test) (libxml-parse-xml-region ... ...))) :form (equal (foo (...) "bar") nil) :value nil :explanation (different-types (foo (...) "bar") nil)))
+src/comp-tests.el	NOTE	does not load (exit 1):   0: let
+src/emacs-module-tests.el	NOTE	does not load (exit 1):   0: let
+src/fns-tests.el	NOTE	does not load (exit 1):   0: read-from-string
+src/print-tests.el	NOTE	timeout while loading: 
+TOTAL counted (pass on GNU)=1272 pass here=941
+
+real	4m59.663s
+user	15m25.441s
+sys	0m36.960s

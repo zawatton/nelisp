@@ -24189,7 +24189,7 @@ eval applyfn.")
             (bf_nthcdr_walk_w (nl_word_payload np) (wf_arg_word args 1) 0)
           (if (= tag 13)
               (if (= (nl_big_sign np) 0)
-                  (bf_nthcdr_walk_w 4611686018427387903 (wf_arg_word args 1) 0)
+                  (bf_nthcdr_walk_w 4611686018427387903 (wf_arg_word args 1) np)
                 (wf_arg_word args 1))
             (nl_abi_fail (bf_wrong_type_integerp np) 0)))))
     (defun wf_nthcdr (args out)
@@ -24380,30 +24380,40 @@ eval applyfn.")
                 (wf_append_fast_p (nl_cons_cdr_word cur))
               0))
         1))
-    ;; `bf_wrong_type_listp' (like every `bf_wrong_type_*' helper) returns
-    ;; the fixed sentinel 1 to mean "a signal is already stashed; unwind"
-    ;; -- it is not a slot address.  `wf_append_prepend' builds a cons
-    ;; spine bottom-up and feeds each level's result into
-    ;; `nelisp_cons_construct' as the next level's cdr, so a caller that
-    ;; treated that 1 as if it were a real 32-byte slot pointer (reading
-    ;; from address 1) would silently splice garbage into the result
-    ;; instead of raising -- measured: `(append '(1 2 . 3) nil)' answered
-    ;; `(1 2 . 0)' instead of signalling `wrong-type-argument listp 3'.
-    ;; Every level that might receive the sentinel (both the recursive
-    ;; result here and, at the top, `wf_append_walk''s own eventual
-    ;; TAIL_SLOT) now checks for it before treating it as a pointer.
-    (defun wf_append_prepend (s tail_word)
-  (if (= tail_word 0) 0
-    (if (= (nl_val_tag s) 7)
-        (let* ((rest_word (wf_append_prepend (nl_cons_cdr_word s) tail_word)))
-          (if (= rest_word 0) 0
-            (nelisp_cons_construct_w (nl_cons_car_word s) rest_word 0)))
-      (if (= (nl_val_tag s) 0) tail_word
-        (seq (bf_wrong_type_listp (wf_word_view s)) 0)))))
-    (defun wf_append_walk (cur)
-  (if (= (nl_val_tag (nl_cons_cdr_word cur)) 7)
-      (wf_append_prepend (nl_cons_car_word cur) (wf_append_walk (nl_cons_cdr_word cur)))
-    (nl_cons_car_word cur)))
+    ;; Store WORD in the cdr of the fresh cons NODE.
+    (defun wf_append_link (node word)
+      (seq (ptr-write-u64 (+ (nl_word_payload node) 8) 0 word) 1))
+    ;; GNU concat_to_list: copy each argument but the last, front to back,
+    ;; with FOR_EACH_TAIL's Brent walk from the argument's second cell.  A
+    ;; cycle signals circular-list with the cell where it was found.
+    (defun wf_append_walk (args)
+      (let* ((cur args) (head 0) (last 0) (st 0))
+        (seq
+         (while (if (= st 0) (= (nl_val_tag (nl_cons_cdr_word cur)) 7) 0)
+           (let* ((arg (nl_cons_car_word cur)) (slow 0) (span 2) (left 2))
+             (seq
+              (while (if (= st 0) (= (nl_val_tag arg) 7) 0)
+                (let* ((node (nelisp_cons_construct_w (nl_cons_car_word arg) 3 0)))
+                  (seq
+                   (if (= last 0) (setq head node) (wf_append_link last node))
+                   (setq last node)
+                   (setq arg (nl_cons_cdr_word arg))
+                   (if (= slow 0) (setq slow arg)
+                     (seq
+                      (setq left (- left 1))
+                      (if (= left 0)
+                          (seq (setq span (* span 2)) (setq left span) (setq slow arg))
+                        (if (if (= (nl_val_tag arg) 7)
+                                (= (nl_word_canon arg) (nl_word_canon slow)) 0)
+                            (seq (bf_signal_circular_list (wf_word_view arg)) (setq st 1))
+                          0)))))))
+              (if (if (= st 0) (/= (nl_val_tag arg) 0) 0)
+                  (seq (bf_wrong_type_listp (wf_word_view arg)) (setq st 1))
+                0)
+              (setq cur (nl_cons_cdr_word cur)))))
+         (if (= st 1) (nl_abi_fail 1 0)
+           (if (= last 0) (nl_cons_car_word cur)
+             (seq (wf_append_link last (nl_word_canon (nl_cons_car_word cur))) head))))))
     ;; The delegate call resolves the target symbol itself, via
     ;; `nelisp_env_lookup_function', THEN calls `nl_apply_function' with
     ;; the resolved value -- the same two-step `bf_nemacs_char_table_
@@ -44461,13 +44471,33 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; one native frame per element; that is the shape which made `length'
     ;; die silently at a few million elements before `m5_list_len' was made
     ;; a loop.
-    (defun bf_nthcdr_walk_w (n node _pad)
-      (let* ((p node) (i n) (stop 0))
+    ;; GNU Fnthcdr: a long walk looks for a cycle (Brent), and a count that
+    ;; goes round it is reduced modulo the cycle's length.  BIG is 0, or the
+    ;; positive Bignum count that N, a number larger than any list in memory,
+    ;; stands for.
+    (defun bf_nthcdr_walk_w (n node big)
+      (let* ((p node) (i n) (stop 0) (slow node) (slow-i n) (pw 128) (lm 128))
         (seq
          (while (= stop 0)
            (if (> i 0)
                (if (= (nl_val_tag p) 7)
-                   (seq (setq p (nl_cons_cdr_word p)) (setq i (- i 1)))
+                   (seq (setq p (nl_cons_cdr_word p)) (setq i (- i 1))
+                        (setq lm (- lm 1))
+                        (if (= lm 0)
+                            (seq (setq pw (* pw 2)) (setq lm pw)
+                                 (setq slow p) (setq slow-i i))
+                          (if (if (= (nl_val_tag p) 7) (= (nl_word_canon p) (nl_word_canon slow)) 0)
+                              (let* ((len (- slow-i i)))
+                                (seq
+                                 ;; P is on the cycle after N - I steps; what
+                                 ;; remains matters only modulo LEN.
+                                 (setq i (if (= big 0) (mod i len)
+                                           (mod (+ (- (nl_bignum_rem_small (wf_word_view big) len)
+                                                      (mod (- n i) len))
+                                                   len)
+                                                len)))
+                                 (setq lm 4611686018427387903)))
+                            0)))
                  (setq stop 1))
              (setq stop 1)))
          (if (> i 0)
@@ -45734,7 +45764,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
               (nl_imm_int (nl_closure_length p))
             (bf_length_list_w p 0 0)))
          ((= tag 23) (nl_imm_int (nl_closure_length (nl_cl_unwrap p))))
-         ((= tag 8) (nl_imm_int (vector-len p)))
+         ((= tag 8)
+          ;; A char-table can be a tagged vector.
+          (if (= (nl_char_table_p_word p) 7) (nl_imm_int 4194304)
+            (nl_imm_int (vector-len p))))
          ((= tag 5) (nl_imm_int (nl_str_charlen_c p)))
          ((= tag 6) (nl_imm_int (nl_str_charlen p)))
          ((or (= tag 14) (= tag 15)) (nl_imm_int (m5_strlen p)))
@@ -70216,6 +70249,7 @@ correctly."
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_dash_f "-f")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_dash_Q "-Q")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_dash_q "-q")
+    ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_quick "--quick")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_batch "--batch")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_runtime_dump "--no-runtime-dump")
     ,(nelisp-standalone--cstr-eq-defun 'nl_cstr_eq_no_site_file "--no-site-file")
@@ -70484,7 +70518,7 @@ correctly."
       ;; exact spelling a consumer that spawns Emacs also uses to spawn
       ;; this runtime) reaches the first real action instead of falling
       ;; through to the unrecognized-flag usage error.
-      (if (= (nl_cstr_eq_dash_Q ptr) 1) 1
+      (if (or (= (nl_cstr_eq_dash_Q ptr) 1) (= (nl_cstr_eq_quick ptr) 1)) 1
         (if (= (nl_cstr_eq_dash_q ptr) 1) 1
           (if (= (nl_cstr_eq_batch ptr) 1) 1
             (if (= (nl_cstr_eq_no_site_file ptr) 1) 1
@@ -70556,6 +70590,78 @@ correctly."
             (nl_cstr_eq_bare_help ptr)))))
     ;; GNU sort_args promotes --version ahead of actions. Scan options without
     ;; inspecting their operands, and stop at the application-argument separator.
+    ;; GNU emacs.c argmatch takes the argument of a long option from the same
+    ;; word: `--eval=EXPR', `--load=FILE', `--directory=DIR'.  Length of the
+    ;; option name in PTR when it is written so, else 0.
+    (defun nl_cli_joined_option_length (ptr)
+      (cond ((= ptr 0) 0)
+            ,@(mapcar
+               (lambda (name)
+                 (let ((i 0) tests)
+                   (dolist (byte (append (concat name "=") nil))
+                     (push `(= (heap-read-u8 ptr ,i) ,byte) tests)
+                     (setq i (1+ i)))
+                   `((and ,@(nreverse tests)) ,(length name))))
+               '("--eval" "--load" "--directory"))
+            (t 0)))
+    ;; 1 when the word after PTR is the argument of the option PTR.
+    (defun nl_cli_operand_option_p (ptr)
+      (if (or (= (nl_cli_ldir_flag_p ptr) 1) (= (nl_cstr_eq_eval ptr) 1)
+              (= (nl_cstr_eq_load ptr) 1) (= (nl_cstr_eq_dash_l ptr) 1)
+              (= (nl_cstr_eq_dash_f ptr) 1)
+              (= (nl_cstr_eq_cold_load_from ptr) 1))
+          1 0))
+    ;; Count the joined options (DST 0), or copy the argument words of SP0 to
+    ;; DST with each of them written as two words.
+    (defun nl_cli_split_options_walk (sp0 argc dst _pad)
+      (let* ((i 0) (n 0) (joined 0) (plain 0))
+        (seq
+         (while (< i argc)
+           (let* ((ptr (nl_argv_word sp0 i))
+                  (len (if (= plain 0) (nl_cli_joined_option_length ptr) 0)))
+             (seq
+              (if (= dst 0) 0 (ptr-write-u64 dst (* (+ n 1) 8) ptr))
+              (setq n (+ n 1))
+              (if (= len 0)
+                  (setq plain
+                        (if (= plain 2) 2
+                          (if (= plain 1) 0
+                            (if (= (nl_cstr_eq_source_separator ptr) 1) 2
+                              (nl_cli_operand_option_p ptr)))))
+                (seq
+                 (setq joined (+ joined 1))
+                 (if (= dst 0) 0
+                   (seq (ptr-write-u8 (+ ptr len) 0 0)
+                        (ptr-write-u64 dst (* (+ n 1) 8) (+ ptr (+ len 1)))))
+                 (setq n (+ n 1))))
+              (setq i (+ i 1)))))
+         joined)))
+    ;; SP0, or a copy of the argument block (and, where the environment
+    ;; follows it, the environment) with the joined options split.
+    (defun nl_cli_split_options (sp0)
+      (if (= sp0 0) 0
+        (let* ((argc (logand (heap-read-u64 sp0 0) 4294967295))
+               (joined (nl_cli_split_options_walk sp0 argc 0 0)))
+          (if (= joined 0) sp0
+            (let* ((env (+ sp0 (* (+ argc 2) 8))) (envc 0))
+              (seq
+               ,@(unless (eq (nelisp-standalone--target-os) 'windows)
+                   '((while (/= (heap-read-u64 env (* envc 8)) 0)
+                       (setq envc (+ envc 1)))))
+               (let* ((n (+ argc joined)) (i 0)
+                      (dst (nl_os_alloc_chunk (* (+ (+ n envc) 4) 8))))
+                 (if (< dst 4096) sp0
+                   (seq
+                    (nl_cli_split_options_walk sp0 argc dst 0)
+                    (ptr-write-u64 dst 0 n)
+                    (ptr-write-u64 dst (* (+ n 1) 8) 0)
+                    (while (< i envc)
+                      (seq
+                       (ptr-write-u64 dst (* (+ (+ n 2) i) 8)
+                                      (heap-read-u64 env (* i 8)))
+                       (setq i (+ i 1))))
+                    (ptr-write-u64 dst (* (+ (+ n 2) envc) 8) 0)
+                    dst)))))))))
     (defun nl_cli_version_option_p (sp0 argc idx)
       (if (>= idx argc) 0
         (let* ((arg (nl_argv_word sp0 idx)))
@@ -71246,7 +71352,7 @@ correctly."
     ;; flag/argument are left untouched, verbatim, in argv order.
     (defun nl_cli_cla_omit_p (ptr)
       (if (= (nl_cstr_eq_no_runtime_dump ptr) 1) 1
-      (if (= (nl_cstr_eq_dash_Q ptr) 1) 1
+      (if (or (= (nl_cstr_eq_dash_Q ptr) 1) (= (nl_cstr_eq_quick ptr) 1)) 1
         (if (= (nl_cstr_eq_dash_q ptr) 1) 1
           (if (= (nl_cstr_eq_batch ptr) 1) 1
             (if (= (nl_cstr_eq_no_site_file ptr) 1) 1
@@ -71460,7 +71566,7 @@ correctly."
             ;; file).  Nothing here depends on the arena beyond `nl_arena_init'
             ;; already having run (`nl_os_argv_init' is the identity on
             ;; Linux/`sp'-passthrough, no allocation).
-            (sp0 (nl_os_argv_init sp))
+            (sp0 (nl_cli_split_options (nl_os_argv_init sp)))
             (argc (if (= sp0 0) 1 (logand (heap-read-u64 sp0 0) 4294967295)))
             (slot0 (if (= sp0 0) 0 (heap-read-u64 sp0 8)))
             (slot1 (if (= sp0 0) 0 (heap-read-u64 sp0 16)))
@@ -72617,7 +72723,7 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
 ;; standalone capture walks the backing frames directly. Depth 0 yields nil.
 ;; Replaces the sf-capture-lexical.o unit in the reader build.
 (defconst nelisp-standalone--reader-capture-source
-  '(seq
+  `(seq
     (defun nl_clx_write_nil (slot)
       (seq (ptr-write-u64 slot 0 0) (ptr-write-u64 (+ slot 8) 0 0)
            (ptr-write-u64 (+ slot 16) 0 0) (ptr-write-u64 (+ slot 24) 0 0) 0))
@@ -72663,9 +72769,76 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                 (nl_capture_root_set_word roots 0 word)
                 word))
           (if (= tag 7)
-              (nl_clx_symbol_filter_walk_w formals (nl_cons_cdr_word node)
-                (nl_clx_symbol_filter_walk_w formals (nl_cons_car_word node) acc roots) roots)
+              (if (= (nl_clx_quote_form_p node) 1)
+                  (nl_clx_quoted_filter_walk_w formals (nl_cons_cdr_word node) acc roots 12 0)
+                (nl_clx_symbol_filter_walk_w formals (nl_cons_cdr_word node)
+                  (nl_clx_symbol_filter_walk_w formals (nl_cons_car_word node) acc roots) roots))
             acc))))
+    ;; 1 for a cons whose car is the symbol `quote'.
+    (defun nl_clx_quote_form_p (node)
+      (let* ((head (nl_cons_car_word node)))
+        (if (= (nl_val_tag head) 4) (symbol-name-eq head "quote") 0)))
+    ;; Quoted data reads no variable, but a macro may still unquote its
+    ;; argument, so symbols near the top are kept.  The data can be circular
+    ;; or share structure: FUEL bounds the depth in either direction.
+    (defun nl_clx_quoted_filter_walk_w (formals node acc roots fuel _pad)
+      (let* ((tag (nl_val_tag node)))
+        (if (or (= tag 4) (= tag 16))
+            (nl_clx_symbol_filter_walk_w formals node acc roots)
+          (if (if (= tag 7) (> fuel 0) 0)
+              (nl_clx_quoted_filter_walk_w formals (nl_cons_cdr_word node)
+                (nl_clx_quoted_filter_walk_w formals (nl_cons_car_word node) acc roots (- fuel 1) 0)
+                roots (- fuel 1) 0)
+            acc))))
+    ;; GNU cconv.el cconv-make-interpreted-closure expands the macros of the
+    ;; body before it looks for free variables, because an expansion can name
+    ;; a variable that the body does not (`cl-return-from').  The expansion is
+    ;; lazy here, so a call of a macro that is not known to be closed keeps
+    ;; every binding.  Returns 1 when NODE has such a call.
+    (defun nl_clx_open_macro_p (env node)
+      (let* ((found 0) (rest node))
+        (seq
+         (while (if (= found 0) (if (= (nl_val_tag rest) 7) 1 0) 0)
+           (let* ((head (nl_cons_car_word rest)) (tag (nl_val_tag head)))
+             (seq
+              (if (= tag 4)
+                  (if (= (symbol-name-eq head "quote") 1) (setq rest 3)
+                    (setq found (nl_clx_open_macro_name_p env head 8 0)))
+                (if (= tag 7) (setq found (nl_clx_open_macro_p env head)) 0))
+              (if (= (nl_val_tag rest) 7)
+                  (setq rest (nl_cons_cdr_word rest)) 0))))
+         found)))
+    (defun nl_clx_open_macro_name_p (env name fuel _pad)
+      (if (= fuel 0) 0
+        (let* ((fw (nelisp_env_lookup_function_w (+ env 0) (+ env 64)
+                                                 (wf_word_view name) 0)))
+          (if (or (= fw 0) (= fw 2)) 0
+            (let* ((tag (nl_val_tag fw)))
+              (if (= tag 4) (nl_clx_open_macro_name_p env fw (- fuel 1) 0)
+                (if (= tag 7)
+                    (let* ((kind (nl_cons_car_word fw)))
+                      (if (= (nl_val_tag kind) 4)
+                          (if (or (= (symbol-name-eq kind "macro") 1)
+                                  (= (symbol-name-eq kind "autoload") 1))
+                              (if (= (nl_clx_closed_macro_p name 0) 1) 0 1)
+                            0)
+                        0))
+                  0)))))))
+    ;; Macros whose expansion names no variable of its caller but those in
+    ;; the arguments.
+    (defun nl_clx_closed_macro_p (name _pad)
+      (if (or ,@(mapcar
+                 (lambda (macro) `(= (symbol-name-eq name ,macro) 1))
+                 '("when" "unless" "cond" "push" "pop" "dolist" "dotimes"
+                   "lambda" "setf" "setq-local" "incf" "decf" "cl-incf"
+                   "cl-decf" "if-let" "if-let*" "when-let" "when-let*"
+                   "and-let*" "pcase" "pcase-let" "pcase-let*" "cl-case"
+                   "ignore-errors" "with-current-buffer" "with-temp-buffer"
+                   "save-match-data" "with-demoted-errors" "prog1" "prog2"
+                   "save-excursion" "save-restriction" "save-current-buffer"
+                   "condition-case" "unwind-protect" "with-suppressed-warnings"
+                   "let*" "while" "and" "or" "declare" "function")))
+          1 0))
     (defun nl_clx_build_symbol_filter_w (lambda-args roots)
       (if (= (nl_val_tag lambda-args) 7)
           (nl_clx_symbol_filter_walk_w (nl_cons_car_word lambda-args)
@@ -72718,7 +72891,10 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
                      (nl_clx_symbol_filter_walk_raw_w lambda-args 3 roots)
                    (let* ((cached (nl_fvcache_lookup lambda-args)))
                      (if (= cached 0)
-                         (let* ((word (nl_clx_build_symbol_filter_w lambda-args roots)))
+                         ;; T as an element of the filter selects everything.
+                         (let* ((word (if (= (nl_clx_open_macro_p env (nl_cons_cdr_word lambda-args)) 1)
+                                          (nelisp_cons_construct_w 7 3 0)
+                                        (nl_clx_build_symbol_filter_w lambda-args roots))))
                            (if (= (nl_val_tag word) 7) (nl_fvcache_store lambda-args word) 0)
                            word)
                        cached)))))
@@ -73663,11 +73839,19 @@ signalled abort it builds err_out=(TAG . VAL) from the M6 arena stash so
           ;; GNU list_length (fns.c): the number of conses, (wrong-type-argument listp
           ;; TAIL) when the list ends in an atom other than nil; -1 for the signal.
           (push '(defun nl_let_list_length (varlist)
-                   (let* ((n 0) (cur varlist))
-                     (seq (while (= (nl_val_tag cur) 7)
-                            (seq (setq n (+ n 1)) (setq cur (nl_cons_cdr_word cur))))
-                          (if (= (nl_val_tag cur) 0) n
-                            (seq (bf_wrong_type_listp (wf_word_view cur)) -1))))) out)
+                   ;; GNU Flet: list_length (varlist), whose Brent walk signals
+                   ;; circular-list with the cell where the cycle was found.
+                   (let* ((n 0) (cur varlist) (slow varlist) (pw 2) (lm 2) (cyc 0))
+                     (seq (while (if (= cyc 0) (= (nl_val_tag cur) 7) 0)
+                            (seq (setq n (+ n 1)) (setq cur (nl_cons_cdr_word cur))
+                                 (setq lm (- lm 1))
+                                 (if (= lm 0)
+                                     (seq (setq pw (* pw 2)) (setq lm pw) (setq slow cur))
+                                   (if (= (nl_word_canon cur) (nl_word_canon slow)) (setq cyc 1) 0))))
+                          (if (= cyc 1)
+                              (seq (bf_signal_circular_list (wf_word_view cur)) -1)
+                            (if (= (nl_val_tag cur) 0) n
+                              (seq (bf_wrong_type_listp (wf_word_view cur)) -1)))))) out)
           (push '(defun nl_let_eval_values (varlist env base)
                    (let* ((cur varlist) (i 0) (rc 0))
                      (seq
@@ -77404,13 +77588,14 @@ of DEFUN-NAMES in the unit's source (for persistent-install escape sites)."
                     (nl_n4_frame_eval env frame (nl_apply_list_nth payload 1) out))))))))))
     (defun nl_n4_reflection_filter_p (filter)
       (if (= (sexp-tag filter) 7)
+          (if (= (nl_cons_car_word filter) 7) 1
           (let* ((name (nl_cons_car_ptr filter)))
             (if (or (= (nl_n4_veneer_p name) 1)
                     (= (nl_n4_internal_p name) 1)
                     (= (sexp-name-eq name "backtrace") 1)
                     (= (sexp-name-eq name "backtrace-frame") 1)
                     (= (sexp-name-eq name "backtrace-frames") 1))
-                1 (nl_n4_reflection_filter_p (nl_cons_cdr_word filter)))) 0))
+                1 (nl_n4_reflection_filter_p (nl_cons_cdr_word filter))))) 0))
     (defun nl_n4_capture_filtered_w (env filter _pad)
   (nl_env_capture_lexical_with_filter_w env filter
     (if (= (nl_n4_reflection_filter_p filter) 1) 0 1) 0))

@@ -9,6 +9,17 @@
 (declare-function emacs-cc-charset--translate "emacs-cc-charset-3")
 
 ;;;###autoload
+(defun emacs-coding-systems--encodable-p (char attrs)
+  "coding.c char_encodable_p: whether the system of ATTRS can encode CHAR."
+  (let ((table (emacs-cc-coding-4--attr attrs 'encode-tbl)))
+    (when (symbolp table)
+      (setq table (get table 'translation-table)))
+    (and (emacs-cc-charset--char-charset
+          (emacs-cc-charset--translate table char)
+          (emacs-cc-coding-4--attr attrs 'charset-list))
+         t)))
+
+;;;###autoload
 (defun emacs-coding-systems--find-for-text (text exclude)
   "Return coding systems for multibyte TEXT, skipping systems in EXCLUDE."
   (let ((seen (make-char-table nil))

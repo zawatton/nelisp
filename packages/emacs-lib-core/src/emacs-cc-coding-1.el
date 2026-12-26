@@ -691,14 +691,55 @@ character."
     (if (= code #xa440) #x4e00 (decode-char 'chinese-big5-1 code))))
 (unless (fboundp 'check-coding-systems-region)
   (defun check-coding-systems-region (start end coding-system-list)
-    "Check if text between START and END is encodable by CODING-SYSTEM-LIST."
-    (catch 'emacs-cc-coding-1--unencodable
-      (dolist (coding coding-system-list)
-        (unless (coding-system-p coding) (signal 'coding-system-error (list coding)))
-        (let ((text (if (stringp start) start (buffer-substring-no-properties start end))))
-          (when (and (multibyte-string-p text)
-                     (condition-case nil (not (equal text (decode-coding-string (encode-coding-string text coding) coding))) (error t)))
-            (throw 'emacs-cc-coding-1--unencodable (list (list coding 0)))))))))
+    "Check if text between START and END is encodable by CODING-SYSTEM-LIST.
+
+START and END are buffer positions specifying the region.
+CODING-SYSTEM-LIST is a list of coding systems to check.
+
+If all coding systems in CODING-SYSTEM-LIST can encode the region, the
+function returns nil.
+
+If some of the coding systems cannot encode the whole region, value is
+an alist, each element of which has the form (CODING-SYSTEM POS1 POS2 ...),
+which means that CODING-SYSTEM cannot encode the text at buffer positions
+POS1, POS2, ...
+
+START may be a string.  In that case, check if the string is
+encodable, and the value contains character indices into the string
+instead of buffer positions.  END is ignored in this case.
+
+If the current buffer (or START if it is a string) is unibyte, the value
+is nil."
+    (let* ((text (if (stringp start) start
+                   ;; validate the positions in the whole buffer, as GNU does
+                   (save-restriction (widen)
+                     (buffer-substring-no-properties start end))))
+           (pos (if (stringp start) 0
+                  (if (markerp start) (marker-position start) start)))
+           (last (length text)) (result nil))
+      (when (and (multibyte-string-p text)
+                 (string-match-p "[^[:ascii:]]" text))
+        (let ((systems nil) (tail coding-system-list) (i 0))
+          (while (consp tail)
+            (let ((attrs (and (symbolp (car tail)) (coding-system-p (car tail))
+                              (aref (gethash (car tail) emacs-cc-coding--hash)
+                                    0))))
+              (unless attrs
+                (signal 'coding-system-error (car tail)))
+              (setq systems (cons (list (car tail) attrs) systems)
+                    tail (cdr tail))))
+          (while (< i last)
+            (let ((char (aref text i)))
+              (when (>= char #x80)
+                (dolist (entry systems)
+                  (unless (emacs-coding-systems--encodable-p char (cadr entry))
+                    (setcdr (cdr entry) (cons (+ pos i) (cddr entry)))))))
+            (setq i (1+ i)))
+          (dolist (entry systems)
+            (when (cddr entry)
+              (setq result (cons (cons (car entry) (nreverse (cddr entry)))
+                                 result))))))
+      result)))
 (unless (fboundp 'detect-coding-region)
   (defun detect-coding-region (start end &optional highest)
     "Detect coding system of the text in the region between START and END.

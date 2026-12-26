@@ -1,0 +1,10 @@
+;; -*- lexical-binding: t -*-
+(defmacro s (&rest b) `(princ (format "%S\n" (condition-case e (progn ,@b) (error (list 'ERR e))))))
+(s (read-string "s: ")) (s (read-string "s: " nil nil "def")) (s (read-string "s: " "init" nil '("d1" "d2")))
+(s (read-from-minibuffer "m: " nil nil nil nil "def")) (s (read-from-minibuffer "m: " nil nil t nil "(def)"))
+(s (read-from-minibuffer "m: " nil nil t)) (s (read-from-minibuffer "m: " nil nil t)) (s (read-from-minibuffer "m: " nil nil t))
+(s (read-number "n: ")) (s (read-number "n: " 5)) (s (completing-read "c: " '("alpha" "beta") nil t)) (s (completing-read "c: " '("alpha" "beta") nil t nil nil "beta"))
+(s (read-buffer "b: ")) (s (read-buffer "b: " "dflt")) (s (yes-or-no-p "x? ")) (s (y-or-n-p "y? ")) (s (read-minibuffer "s: ")) (s (eval-minibuffer "s: "))
+(s (read-file-name "f: " "/tmp/")) (s (read-regexp "r: ")) (s (read-variable "v: ")) (s (read-command "v: ")) (s (read-passwd "p: "))
+(s minibuffer-history) (s (list (current-buffer) (minibuffer-depth)))
+(s (read-string "s: ")) (s (read-string "eof: ")) 

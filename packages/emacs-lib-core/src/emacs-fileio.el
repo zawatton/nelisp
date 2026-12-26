@@ -473,6 +473,25 @@ NEWNAME must be a nonempty string."
       (signal 'error '("rename-buffer is unavailable"))))))
 
 ;;;###autoload
+(defun emacs-fileio--kill-modified-p (buffer)
+  "Ask buffer.c Fkill_buffer's questions about the modified file BUFFER.
+Return nil when the user wants to keep BUFFER."
+  (or (not (emacs-fileio--buffer-live-p buffer))
+      (null buffer-file-name)
+      (not (buffer-modified-p buffer))
+      (when (or noninteractive executing-kbd-macro
+                (kill-buffer--possibly-save buffer))
+        (when (and (buffer-modified-p buffer)
+                   kill-buffer-delete-auto-save-files delete-auto-save-files
+                   (recent-auto-save-p)
+                   (stringp buffer-auto-save-file-name)
+                   (file-exists-p buffer-auto-save-file-name)
+                   (not (string-equal buffer-auto-save-file-name
+                                      buffer-file-name))
+                   (yes-or-no-p "Delete auto-save file? "))
+          (delete-auto-save-file-if-necessary))
+        t)))
+
 (defun kill-buffer (&optional buffer-or-name)
   "Kill BUFFER-OR-NAME, defaulting to the current buffer."
   ;; buffer.c: Fkill_buffer's spec reads an existing buffer.
@@ -506,8 +525,9 @@ NEWNAME must be a nonempty string."
                 (unless inhibit-hooks (set-buffer target))
                 (setq result
                       (if (and (not inhibit-hooks)
-                               (not (run-hook-with-args-until-failure
-                                     'kill-buffer-query-functions)))
+                               (not (and (run-hook-with-args-until-failure
+                                          'kill-buffer-query-functions)
+                                         (emacs-fileio--kill-modified-p target))))
                           nil
                         (if (not (emacs-fileio--buffer-live-p target))
                             t

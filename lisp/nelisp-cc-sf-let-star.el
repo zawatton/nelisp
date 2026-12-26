@@ -130,11 +130,28 @@
            (seq (bf_wrong_type_listp (wf_word_view (nl_cons_car_word args))) 1))
          args env 0)))
 
+    ;; GNU FletX walks VARLIST with FOR_EACH_TAIL: a circular list signals
+    ;; circular-list with the cell where Brent's walk meets itself.  Each
+    ;; binding here recurses, so look before the first one is evaluated.
+    (defun nl_sf_let_star_circular (varlist _pad)
+      (let* ((cur varlist) (slow varlist) (pw 2) (lm 2) (cyc 0))
+        (seq
+         (while (if (= cyc 0) (= (nl_val_tag cur) 7) 0)
+           (seq (setq cur (nl_cons_cdr_word cur))
+                (setq lm (- lm 1))
+                (if (= lm 0)
+                    (seq (setq pw (* pw 2)) (setq lm pw) (setq slow cur))
+                  (if (= (nl_word_canon cur) (nl_word_canon slow)) (setq cyc 1) 0))))
+         (if (= cyc 1) (bf_signal_circular_list (wf_word_view cur)) 0)
+         cyc)))
+
     ;; `(let*)' with no binding list fails the form.
     (defun nl_sf_let_star_w (args env _pad _pad1)
       (if (= (sexp-tag args) 0)
           (nl_abi_fail 1 0)
-        (nl_sf_let_star_got_bindings_w (extern-call nl_cons_car_ptr args) args env 0)))
+        (if (= (nl_sf_let_star_circular (nl_cons_car_word args) 0) 1)
+            (nl_abi_fail 1 0)
+          (nl_sf_let_star_got_bindings_w (extern-call nl_cons_car_ptr args) args env 0))))
 
     ;; (rc, OUT) adapter.
     (defun nl_sf_let_star (args env out _pad)
