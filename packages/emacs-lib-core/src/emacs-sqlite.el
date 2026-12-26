@@ -164,7 +164,8 @@ RETURN-TYPE controls column names; EXECUTEP enables change counts."
               (when (and executep (/= code 101))
                 (signal 'sqlite-error (list (emacs-sqlite--errmsg handle))))
               (cond
-               ((and executep (= columns 0)) (nl-ffi-call "sqlite3_changes" handle))
+               ;; sqlite.c: execute answers rows only when there are some.
+               ((and executep (null rows)) (nl-ffi-call "sqlite3_changes" handle))
                ((eq return-type 'full) (cons names (nreverse rows)))
                (t (nreverse rows))))))
       (unless (= statement 0) (nl-ffi-call "sqlite3_finalize" statement)))))
