@@ -19596,9 +19596,12 @@ lookup, so a change also reaches buffers that already exist.")
 (defun nelisp--syntax-current-table ()
   "The active syntax table for `nelisp--current-buffer': its own table if
 `set-syntax-table' has been called on it, else
-`nelisp--buffer-defaults-syntax-table'."
-  (or (gethash nelisp--current-buffer nelisp--syntax-buffer-tables)
-      nelisp--buffer-defaults-syntax-table))
+`nelisp--buffer-defaults-syntax-table'.  The library's syntax tables own
+the current table once they are loaded."
+  (if (fboundp 'emacs-syntax-table-current)
+      (emacs-syntax-table-current)
+    (or (gethash nelisp--current-buffer nelisp--syntax-buffer-tables)
+        nelisp--buffer-defaults-syntax-table)))
 
 ;; Seeded below with the standard table's child; search for "Doc 204 P3
 ;; table seed".  Guarded so host Emacs's own value is never touched.
@@ -19685,9 +19688,7 @@ from `standard-syntax-table' otherwise."
 (defun nelisp--syntax-table-reference ()
   "Lisp reference of `syntax-table'.
 The library's syntax tables own the current table once they are loaded."
-  (if (fboundp 'emacs-syntax-table-current)
-      (emacs-syntax-table-current)
-    (nelisp--syntax-current-table)))
+  (nelisp--syntax-current-table))
 
 (unless (fboundp 'syntax-table)
   (defun syntax-table ()
