@@ -57,3 +57,10 @@
 ## anvil update
 
 - `anvil-log` is a shell command, not an `anvil-call` tool. Calling `anvil-call anvil-log` misleadingly returned “Tool not found”; `anvil-log FILE` works. `anvil-golden` and `anvil-affected` also work. No Anvil patch is needed because the log command already exists upstream.
+
+## nl_gb_count progress
+
+- Count-lines regression row passed on the rebuilt runtime: 8/8 outputs, including short, long, multibyte, reversed and marker bounds, narrowing, and both error cases.
+- The previous 64-bit-load / two-32-bit-count scan showed `nl_gb_count` at 24,719 instructions/op versus 24,691 in the saved pre-change runtime. This is +0.11%, so it did not establish an improvement; aggregate totals came from different runtime binaries and are not compared. That scan was replaced with a 64-bit byte-lane detector and one count reduction.
+- The replacement native build and runtime-dump bake are still running. It has passed through `fxir-native.o`; no result is claimed yet. Next: finish build, rerun the count-lines row, profile short/long/multibyte before and after, and keep/revert based on counts.
+- Current comparison totals: 24 committed rows, 416 outputs; all matched. Two operations fixed to date. Remaining operations and no-regression gates are open.
