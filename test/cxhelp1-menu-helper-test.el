@@ -3,6 +3,8 @@
 (require 'ert)
 (load-file (expand-file-name "../packages/emacs-lib-core/src/nemacs-loadup.el"
                              (file-name-directory load-file-name)))
+(load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-help.el"
+                             (file-name-directory load-file-name)))
 
 (ert-deftest cxhelp1-global-menu-items-are-complete ()
   (nemacs-loadup--ensure-global-menu-items)
@@ -16,6 +18,9 @@
   (nemacs-loadup--restore-gnu-source-history)
   (should (string-match-p "subr\\.elc?\\'"
                           (symbol-file 'atomic-change-group 'defun))))
+
+(ert-deftest cxhelp1-emacs-internal-coding-compatibility ()
+  (should (equal (encode-coding-string "x" 'emacs-internal) "x")))
 
 (provide 'cxhelp1-menu-helper-test)
 ;;; cxhelp1-menu-helper-test.el ends here

@@ -1484,6 +1484,15 @@ STATIC-COMMAND, when non-nil, is rendered through
                   help-fns-describe-variable-functions))
     (advice-add 'help-fns--first-release-override
                 :after-until #'emacs-help--first-release)))
+(when (fboundp 'nelisp--write-stdout-bytes)
+  (defun emacs-help--encode-emacs-internal (original string coding &rest args)
+    "Use the runtime's no-conversion encoder for GNU's internal coding name."
+    (apply original string
+           (if (eq coding 'emacs-internal) 'no-conversion coding)
+           args))
+  (advice-add 'encode-coding-string :around
+              #'emacs-help--encode-emacs-internal))
+
 
 (provide 'emacs-help)
 
