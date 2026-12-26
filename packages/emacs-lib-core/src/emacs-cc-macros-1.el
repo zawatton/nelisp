@@ -95,9 +95,11 @@ ordinary reader, which may load them while resolving the binding."
                 (when (consp binding) (throw 'complex-binding nil)))))))
       t)))
 
+(defvar executing-kbd-macro-index)
+
 (defun emacs-cc-macros-1--execute-events (macro)
   "Dispatch MACRO through the shared key reader and command primitives."
-  (let* ((unread-command-events (append macro nil))
+  (let* ((executing-kbd-macro-index 0)
          (prefix-arg nil)
          (bindings (make-vector 95 nil))
          saved-context read-keys read-event read-binding reader-function before-only
@@ -105,7 +107,11 @@ ordinary reader, which may load them while resolving the binding."
           (when (fboundp 'nelisp--function-epoch)
             (lambda (continue)
               (setq read-event nil read-binding nil)
-              (let ((event (car unread-command-events)))
+              (let ((event (cond
+                            (unread-command-events (car unread-command-events))
+                            ((emacs-command-loop--macro-pending-p)
+                             (aref executing-kbd-macro
+                                   executing-kbd-macro-index)))))
                 (when (and (integerp event) (<= 32 event 126)
                            (not unread-post-input-method-events)
                            (not emacs-command-loop--unread-events))
@@ -126,7 +132,11 @@ ordinary reader, which may load them while resolving the binding."
                             (vector event)))
                       (emacs-command-loop-read-key-sequence-vector nil continue)))))))
     (set-buffer (window-buffer (selected-window)))
-    (while unread-command-events
+    ;; keyboard.c command_loop_1 runs the hook once on entry.
+    (when (bound-and-true-p post-command-hook)
+      (with-demoted-errors "Error in post-command-hook: %S"
+        (run-hooks 'post-command-hook)))
+    (while (or unread-command-events (emacs-command-loop--macro-pending-p))
       (let ((buffer (window-buffer (selected-window))))
         (unless (eq buffer (current-buffer)) (set-buffer buffer)))
       ;; Clear recorded keys before the reader's advice and command hooks.
