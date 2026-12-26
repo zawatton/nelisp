@@ -197,9 +197,38 @@ message line to stderr, whatever the text is."
         ;; transpose_regions notifies once for START1..END2.
         (when (fboundp 'emacs-buffer-builtins--run-change-hook)
           (emacs-buffer-builtins--run-change-hook 'before-change-functions a d))
-        (let ((inhibit-modification-hooks t))
-          (delete-region c d) (goto-char c) (insert x)
-          (delete-region a b) (goto-char a) (insert y))
+        ;; Undo records are whole replacements, not the deletions and
+        ;; insertions used to make them: two for regions of one length,
+        ;; else one for START1..END2 (record_change).
+        (let* ((record (and (boundp 'buffer-undo-list)
+                            (not (eq buffer-undo-list t))
+                            (fboundp 'files--record-delete)
+                            (< a d)))
+               (unmodified (and record (not (buffer-modified-p))))
+               (two (and record (= (- b a) (- d c)) (< b c)))
+               (old (and record (not two) (buffer-substring a d)))
+               (list nil))
+          (when record
+            (unless (local-variable-p 'buffer-undo-list)
+              (make-local-variable 'buffer-undo-list))
+            (setq list buffer-undo-list)
+            (setq buffer-undo-list t))
+          (unwind-protect
+              (let ((inhibit-modification-hooks t))
+                (delete-region c d) (goto-char c) (insert x)
+                (delete-region a b) (goto-char a) (insert y))
+            (when record
+              (setq buffer-undo-list list)))
+          (when record
+            (cond
+             (two
+              (files--record-delete a x pt unmodified nil)
+              (files--record-insert a b nil)
+              (files--record-delete c y pt nil nil)
+              (files--record-insert c d nil))
+             (t
+              (files--record-delete a old pt unmodified nil)
+              (files--record-insert a d nil)))))
         (when (fboundp 'emacs-buffer-builtins--run-change-hook)
           (emacs-buffer-builtins--run-change-hook 'after-change-functions a d (- d a)))
         (dolist (entry markers)
