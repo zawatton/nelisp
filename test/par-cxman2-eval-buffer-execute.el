@@ -1,0 +1,13 @@
+;;; par-cxman2-eval-buffer-execute.el --- eval-buffer calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'ERR (car err) (cdr err)))))
+(defun cxman2-eb (text)
+  (let ((b (get-buffer-create " *cxman2-eval-buffer*")))
+    (with-current-buffer b (erase-buffer) (insert text))
+    (let ((out (get-buffer-create " *cxman2-eval*")))
+      (with-current-buffer out (erase-buffer))
+      (let ((v (eval-buffer b out)))
+        (list v (with-current-buffer out (buffer-string)))))))
+(prin1 (list 'eval-buffer-normal (cxman2-eb "(princ \"ok\")"))) (terpri)
+(prin1 (list 'eval-buffer-edge (cxman2-eb ""))) (terpri)
+(prin1 (list 'eval-buffer-wrong (cxman2-capture (lambda () (eval-buffer 17))))) (terpri)
