@@ -6,7 +6,7 @@
 (defvar nelisp--autoload-queue nil
   "Dynamic transaction log used only by explicit `autoload-do-load'.")
 (fset 'nl-afset
-      (lambda (symbol definition)
+      (lambda (symbol definition &optional documentation)
         ;; Names defined before the word VM's registration hooks, newest
         ;; first, for `nelisp--fx-register-prelude'.  No `defvar' here: the
         ;; build splices GNU forms after the first four forms of this file.
@@ -27,6 +27,9 @@
           (if hook
               (funcall hook symbol definition)
             (fset symbol definition)))
+        ;; GNU Fdefalias puts an explicit docstring on the name.
+        (if documentation
+            (put symbol 'function-documentation documentation))
         symbol))
 (fset 'provide
       (lambda (feature)

@@ -56242,18 +56242,14 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
                            2
                          (bf_compiled_defalias_w nf_ptr rest_ptr env))))
                  (if (/= compiled-result 2) compiled-result
-                   (let* ((df_ptr (nl_cons_car_word rest_ptr))
-                          (pbuf (alloc-bytes 8 1)) (helper_sym (alloc-bytes 32 8))
-                          (nil_ptr (alloc-bytes 32 8))
-                          (args_tail (alloc-bytes 32 8))
+                   ;; The whole tail goes on, so the docstring reaches `nl-afset'.
+                   (let* ((pbuf (alloc-bytes 8 1)) (helper_sym (alloc-bytes 32 8))
                           (call_args (alloc-bytes 32 8))
                           (form (alloc-bytes 32 8)))
                      (seq
                       (ptr-write-u64 pbuf 0 8387236764601642094)
                       (nl_alloc_symbol pbuf 8 helper_sym)
-                      (nl_cons_write_nil nil_ptr)
-                      (nelisp_cons_construct df_ptr nil_ptr args_tail)
-                      (nelisp_cons_construct nf_ptr args_tail call_args)
+                      (nelisp_cons_construct nf_ptr rest_ptr call_args)
                       (nelisp_cons_construct helper_sym call_args form)
                       (nelisp_eval_call_w form env 0)))))
              0))
