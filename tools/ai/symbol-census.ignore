@@ -15,5 +15,8 @@ default-value	^(char-script-table|interprogram-paste-function)$	character tables
 default-value	^(interprogram-cut-function)$	GNU's GUI backend installs gui-select-text; the runtime has no clipboard backend in this build
 default-value	^(minor-mode-alist)$	the runtime loads optional modes whose indicator entries are not present in GNU -Q
 default-value	^(tool-bar-mode)$	the runtime's optional GUI frontend initializes toolbar state; GNU batch startup has no active toolbar
+default-value	^(ctl-x-4-map|minibuffer-local-map)$	keymap bindings match after sorting events; printed keymap entry order differs by runtime representation
+default-value	^(pre-command-hook)$	optional runtime tooltip support installs tooltip-hide before command dispatch
+default-value	^(function-key-map)$	optional GUI and terminal frontends install different key translation bindings
 default-value	^(current-load-list|after-load-alist)$	load bookkeeping reflects the optional files loaded by each runtime
 default-value	^features$	GNU -Q and the runtime preload different optional Lisp packages, so their feature lists differ by build configuration.
