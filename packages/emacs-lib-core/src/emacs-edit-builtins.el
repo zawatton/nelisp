@@ -200,7 +200,8 @@ N defaults to 1.  The result contains `:beg', `:end', `:text',
 `:delete-len', `:delete-text', and `:deleted-newline'.  `:beg' and
 `:end' describe the deleted range in the pre-edit buffer.  When point
 is at `point-min', the range and text are nil."
-  (let* ((count (or n 1))
+  (save-match-data
+    (let* ((count (or n 1))
          (end (nelisp-ec-point))
          (start (max (nelisp-ec-point-min) (- end count))))
     (cond
@@ -223,7 +224,7 @@ is at `point-min', the range and text are nil."
               :delete-text text
               :deleted-newline (and (stringp text)
                                     (string-match-p "\n" text)
-                                    t)))))))
+                                    t))))))))
 
 (defun emacs-edit-run-quoted-insert-command (char)
   "Insert literal CHAR and return a command-result plist.
