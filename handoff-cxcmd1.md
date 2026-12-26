@@ -654,3 +654,6 @@ gamma delta
 
 - 2026-12-27: Prepared `cancel-function-timers` with inert callback `ignore` instead of calling it without the required function argument. Both runtimes now complete the command and match 12/12. Counts: 2,437 compared, 1,810 equal, 459 fixed, 581 left (457 output differences, 114 process failures); 754 skipped. Next: continue through safe source-backed command differences.
 - anvil: `nested-defun-read`, `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-rowdiff`, and `anvil-golden` helped. The callback fixture stays inert and does not create or cancel user timers.
+
+- 2026-12-27: Fixed `self-insert-command`'s runtime interactive spec to pass the numeric prefix and `last-command-event`, matching GNU's `cmds.c` declaration. The sweep now seeds a fitting `a` event, and the source-loaded comparison inserts it identically; row passes 12/12. Counts: 2,438 compared, 1,811 equal, 460 fixed, 580 left (456 output differences, 114 process failures); 754 skipped. Next: continue through safe source-backed commands.
+- anvil: `defs-search`, `nested-defun-read`, `file-read`, `file-replace-string`, `file-create`, and `anvil-golden` helped. No patches written.

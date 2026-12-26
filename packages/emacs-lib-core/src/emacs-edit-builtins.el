@@ -406,7 +406,8 @@ does not handle; the rest of the change is done here."
 N must be a nonnegative integer.  Honor `overwrite-mode', expand abbrevs
 before inserting a non-word character, and run Auto Fill when appropriate.
 Run `post-self-insert-hook' once after the insertion, even when N is zero."
-    (interactive "p")
+    (interactive (list (prefix-numeric-value current-prefix-arg)
+                       last-command-event))
     (emacs-edit--self-insert-command n char)))
 
 (defvar emacs-edit--newline-margin-functions nil

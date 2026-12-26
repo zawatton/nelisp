@@ -299,6 +299,8 @@
                 (command-sweep--prepare-timer-input sym)
                 (command-sweep--prepare-numeric-prefix-input sym)
                 (command-sweep--prepare-cancel-function-timers sym)
+                (when (eq sym 'self-insert-command)
+                  (setq last-command-event ?a))
                 (set-match-data initial-match-data)
                 (call-interactively sym)
                 (when (null messages)
