@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,386 compared, 1,753 equal, 404 fixed, 633 left (505 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,387 compared, 1,754 equal, 404 fixed, 633 left (505 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -540,3 +540,17 @@ gamma delta
 - Counts: 2,386 compared, 1,753 equal, 404 fixed, 633 left (505 output differences, 127 process failures); 749 skipped.
 - Next: trace the remaining non-mode command match differences, then update the raw sweep after harness and owner refreshes.
 - anvil: `nested-defun-read`, `defs-search`, `file-replace-string`, `file-create`, `file-read`, and `anvil-golden` helped. No anvil patches.
+
+## Current require owner supersedes customization wrapper (2026-12-26)
+
+- A direct probe showed the match mutation occurs in `custom-load-symbol` when it calls old runtime `require` for `cus-load`/`cus-start`. Loading the current `emacs-fns.el` owner makes both `customize-mark-as-set` and `toggle-debug-on-error` preserve match data. Removed the temporary `customize-mark-as-set` advice and its direct row; it duplicated the current `require` fix.
+- Added `par-cxcmd1-toggle-debug-on-error` loading current `emacs-fns.el`; it now matches GNU (13/13). Counts remain 2,386 compared, 1,753 equal, 404 fixed, 633 left (505 output differences, 127 process failures); 749 skipped.
+- Next: take another current-owner command group and refresh raw sweep evidence after enough focused fixes.
+- anvil: `nested-defun-read`, `defs-search`, `file-replace-string`, `file-create`, and `file-read` helped. The earlier customize wrapper was removed after the require owner pinpointed the cause. No anvil patches.
+
+## Require owner row rerun (2026-12-26)
+
+- Reran the focused toggle, checkdoc, and command-sweep message rows after removing the redundant customization wrapper. All three pass: `toggle-debug-on-error` 13/13, `checkdoc-package-keywords` 13/13, and the sweep-message control 13/13. The current `require` owner is the only load needed for the first two.
+- Counts: 2,387 compared, 1,754 equal, 404 fixed, 633 left (505 output differences, 127 process failures); 749 skipped.
+- Next: keep taking safe source-owner refreshes and then rerun the broad sweep with selected-window context.
+- anvil: `nested-defun-read`, `defs-search`, `file-replace-string`, and `file-read` helped; no anvil patches.
