@@ -4772,7 +4772,7 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
         (apply-partially #'emacs-buffer-builtins--checked-function-arity
                          (symbol-function 'string-replace))))
   (dolist (function '(point point-min point-max bobp eobp bolp eolp
-                      following-char preceding-char current-column buffer-string get-buffer rename-buffer buffer-modified-p set-buffer-modified-p skip-syntax-forward skip-syntax-backward forward-line))
+                      following-char preceding-char current-column buffer-string get-buffer rename-buffer buffer-modified-p set-buffer-modified-p skip-syntax-forward skip-syntax-backward forward-line delete-char))
     (when (fboundp function)
       (fset function
             (apply-partially #'emacs-buffer-builtins--checked-subr-arity
