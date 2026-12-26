@@ -107,7 +107,7 @@
 
 ## Next
 
-- Decide and implement a portable comparison contract for default entries in `buffer-local-variables`, then continue per-name cases and manual examples across the remaining definitions.
+- `buffer-local-variables` default names now match under a normalized portable contract. Continue the 693-name per-name call sweep; next focus: character-code properties and parser utilities.
 
 - Latest item: field boundary and string functions match marked and unmarked field positions, constrained movement, and invalid argument behavior.
 - Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.
