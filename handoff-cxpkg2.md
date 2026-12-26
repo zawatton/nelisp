@@ -16,7 +16,7 @@
 
 1. Minimize Company’s `define-key` load failure (`C - g` is reported although a standalone literal `\C-g` binds successfully), then fix at the runtime key/reader owner and add a row. Re-run Company one file per process with strict timeouts; current overlay runtime count is 0/130.
 2. Fix Markdown fill semantics; the 50 font-lock tests pass alone but fail after filling tests in the complete package suite. Isolate the two fill-case and three live-preview causes.
-3. Address the float NaN identity mismatch and Compat/YASnippet failures.
+3. YASnippet has an isolated GNU-pass/runtime-fail case: `yas-indent-first-line` (1/1 GNU, 0/1 runtime) leaves `$0` literal and places `#not indented` after `end`; inspect runtime string/position handling in the snippet dollar-region path and add a minimal row. Compat still has 18 failures. Address the float NaN identity mismatch.
 4. Finish Magit-section and Flycheck GNU test setup, then recount all packages and run final gates, preflight, and tier-precheck. The additional package count and load/instruction census are still open.
 
 ## anvil
