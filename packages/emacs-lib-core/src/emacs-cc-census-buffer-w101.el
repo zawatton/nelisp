@@ -37,25 +37,42 @@ SYMBOL has no local binding or its local binding has no value."
         (buffer-local-value symbol buffer))
        (t (signal 'void-variable (list symbol)))))))
 
-(unless (fboundp 'buffer-local-variables)
-  (defun buffer-local-variables (&optional buffer)
-    "Return a fresh alist of BUFFER's buffer-local variables.
+(progn
+  (defconst emacs-cc-census-buffer-w101--standard-local-symbols
+  '(buffer-auto-save-file-format buffer-auto-save-file-name buffer-backed-up
+    buffer-display-count buffer-display-time buffer-file-format buffer-file-name
+    buffer-file-truename buffer-invisibility-spec buffer-read-only buffer-saved-size
+    buffer-undo-list default-directory enable-multibyte-characters local-minor-modes
+    major-mode mark-active mode-name point-before-scroll))
+
+(defconst emacs-cc-census-buffer-w101--standard-local-symbols
+  '(buffer-auto-save-file-format buffer-auto-save-file-name buffer-backed-up
+    buffer-display-count buffer-display-time buffer-file-format buffer-file-name
+    buffer-file-truename buffer-invisibility-spec buffer-read-only buffer-saved-size
+    buffer-undo-list default-directory enable-multibyte-characters local-minor-modes
+    major-mode mark-active mode-name point-before-scroll))
+
+(defun buffer-local-variables (&rest arguments)
+  "Return a fresh alist of BUFFER's buffer-local variables.
 A locally unbound variable appears as a symbol rather than a cons.
 BUFFER defaults to the current buffer.  Changing the returned conses
 does not change any variable value."
-    (let* ((buffer (emacs-cc-census-buffer-w101--buffer buffer))
-           (current (eq buffer (current-buffer)))
-           (cells (emacs-cc-census-buffer-w101--locals buffer))
-           result)
-      (dolist (cell cells)
-        (let ((symbol (car cell)))
-          (push (if current
-                    (if (boundp symbol)
-                        (cons symbol (symbol-value symbol))
-                      symbol)
-                  (cons symbol (cdr cell)))
-                result)))
-      (nreverse result))))
+  (when (> (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'buffer-local-variables (length arguments))))
+  (let ((buffer (emacs-cc-census-buffer-w101--buffer (car arguments)))
+        symbols result)
+    (mapatoms (lambda (symbol)
+                (when (local-variable-p symbol buffer)
+                  (push symbol symbols))))
+    (dolist (symbol emacs-cc-census-buffer-w101--standard-local-symbols)
+      (cl-pushnew symbol symbols))
+    (dolist (symbol symbols)
+      (push (condition-case nil
+                (cons symbol (buffer-local-value symbol buffer))
+              (void-variable symbol))
+            result))
+    result)))
 
 (unless (fboundp 'capitalize-word)
   (defun capitalize-word (arg)

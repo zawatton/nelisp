@@ -1,13 +1,21 @@
+;; -*- lexical-binding: t; -*-
 (defvar cxman3-local-enumeration nil)
 (defun cxman3-buffer-local-variables-capture (thunk)
   (condition-case err (funcall thunk)
     (error (list 'error (car err) (cdr err)))))
+(defun cxman3-buffer-local-names ()
+  (sort (mapcar (lambda (entry)
+                  (symbol-name (if (consp entry) (car entry) entry)))
+                (buffer-local-variables))
+        #'string<))
 (with-temp-buffer
   (setq-local cxman3-local-enumeration 'local-value)
   (let ((entry (assq 'cxman3-local-enumeration (buffer-local-variables))))
     (kill-local-variable 'cxman3-local-enumeration)
     (prin1 (list entry
-                 (assq 'cxman3-local-enumeration (buffer-local-variables))
+                 (member "buffer-file-name" (cxman3-buffer-local-names))
+                 (member "enable-multibyte-characters" (cxman3-buffer-local-names))
+                 (cxman3-buffer-local-names)
                  (cxman3-buffer-local-variables-capture (lambda () (buffer-local-variables 9)))
                  (cxman3-buffer-local-variables-capture (lambda () (buffer-local-variables nil t)))))
     (terpri)))
