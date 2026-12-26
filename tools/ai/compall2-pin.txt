@@ -193,6 +193,7 @@ nelisp-cl-generic--value-tag
 type-of
 nelisp--type-of-reference
 hash-table-p
+hash-table-contains-p
 plist-put
 nelisp--w202-property-change
 nelisp--native-functionp

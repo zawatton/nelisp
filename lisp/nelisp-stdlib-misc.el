@@ -257,7 +257,7 @@ obarray returned by `obarray-make' for supported removal."
 (defun mapatoms (function &optional obarray)
   "Call FUNCTION for each symbol interned in OBARRAY.
 The standalone global intern table has no iteration operation yet; pass an
-obarray returned by obarray-make for supported iteration."
+obarray returned by `obarray-make' for supported iteration."
   (unless obarray
     (signal 'unsupported-feature '(global-mapatoms)))
   (maphash (lambda (_name symbol) (funcall function symbol))
@@ -272,9 +272,9 @@ obarray returned by obarray-make for supported iteration."
   "Return symbol named NAME from OB, creating it if it does not exist."
   (intern name ob))
 
-(defun obarray-map (function obarray)
+(defun obarray-map (fn ob)
   "Call FUNCTION on every symbol in OBARRAY and return nil."
-  (mapatoms function obarray))
+  (mapatoms fn ob))
 
 
 ;; Rust-min batch 6m (2026-05-06): `error' migrated from Rust to
@@ -1000,10 +1000,10 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
       (unless (symbolp x) (signal 'wrong-type-argument (list 'symbolp x)))
       x))
 
-  (defun encode-coding-string (str coding &optional _nocopy)
+  (defun encode-coding-string (str coding &optional nocopy)
     (if nelisp--stdlib-misc--orig-encode-coding-string
         (let ((result (funcall nelisp--stdlib-misc--orig-encode-coding-string
-                              str coding _nocopy)))
+                              str coding nocopy)))
           (when (memq coding '(utf-8 utf-8-unix))
             (setq last-coding-system-used coding))
           result)
@@ -1024,10 +1024,10 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
 
 (when (or (not (fboundp 'decode-coding-string))
            (fboundp 'nelisp--env-globals-op))
-  (defun decode-coding-string (str coding &optional _nocopy)
-    (if nelisp--stdlib-misc--orig-decode-coding-string
+  (defun decode-coding-string (str coding &optional nocopy)
+    (if (bound-and-true-p nelisp--stdlib-misc--orig-decode-coding-string)
         (let ((result (funcall nelisp--stdlib-misc--orig-decode-coding-string
-                              str coding _nocopy)))
+                              str coding nocopy)))
           (when (memq coding '(utf-8 utf-8-unix))
             (setq last-coding-system-used coding))
           result)
