@@ -212,3 +212,6 @@ The first `wid-edit` probe attempts had malformed source: an extra close was mis
 
 
 `wid-edit` coverage completed with the corrected test fixture: 11 guarded widget operations pass, including get/put, widget-at, character/editable values, mutation, deletion and bad type. Counts now: 848 `par-*.el` files, 834 runnable rows, 157,135 expected/actual outputs, 157,129 equal, 6 left.
+
+
+Native JSON parse options added: ten guarded cases cover scalar types, object/array option variants, null/false sentinels, duplicate keys, whitespace, invalid and truncated input; all match. Counts now: 849 `par-*.el` files, 835 runnable rows, 157,145 expected/actual outputs, 157,139 equal, 6 left.
