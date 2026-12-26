@@ -3329,7 +3329,6 @@ has one; otherwise fall back to `emacs-buffer-builtins--native-get-buffer'
 (covers native-only buffers such as *Messages*, and host Emacs's own
 buffers when this polyfill is active there)."
       (cond
-       ((null buffer-or-name) nil)
        ((nelisp-ec-buffer-p buffer-or-name)
 	(if (nelisp-ec-buffer-killed-p buffer-or-name)
             nil
@@ -3342,7 +3341,7 @@ buffers when this polyfill is active there)."
               (funcall emacs-buffer-builtins--native-get-buffer buffer-or-name)))))
        (emacs-buffer-builtins--native-get-buffer
 	(funcall emacs-buffer-builtins--native-get-buffer buffer-or-name))
-       (t nil)))))
+       (t (signal 'wrong-type-argument (list 'stringp buffer-or-name)))))))
 
 (when (emacs-buffer-builtins--install-function-p 'get-buffer-create)
   (defun get-buffer-create (buffer-or-name &optional inhibit-buffer-hooks)

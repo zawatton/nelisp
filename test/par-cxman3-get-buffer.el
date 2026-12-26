@@ -1,0 +1,15 @@
+;;; -*- lexical-binding: t; -*-
+(defun cxman3-getbuf-capture (fn)
+  (condition-case err (funcall fn)
+    (error (list 'error (car err) (cdr err)))))
+(let ((buf (get-buffer-create "*cxman3-get-buffer*")))
+  (unwind-protect
+      (prin1 (list (buffer-name (get-buffer buf))
+                   (buffer-name (get-buffer "*cxman3-get-buffer*"))
+                   (get-buffer "*cxman3-absent*")))
+    (when (buffer-live-p buf) (kill-buffer buf))))
+(terpri)
+(prin1 (cxman3-getbuf-capture (lambda () (get-buffer nil))))
+(terpri)
+(prin1 (cxman3-getbuf-capture (lambda () (get-buffer))))
+(terpri)
