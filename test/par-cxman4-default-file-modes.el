@@ -1,0 +1,15 @@
+;;; par-cxman4-default-file-modes.el --- default mode parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let ((before (default-file-modes)))
+  (unwind-protect
+      (prin1 (list (integerp before)
+                   (progn (set-default-file-modes #o600)
+                          (= (default-file-modes) #o600))
+                   (cxman4-capture-call #'default-file-modes t)
+                   (progn (set-default-file-modes #o640)
+                          (= (default-file-modes) #o640))
+                   (cxman4-capture-call #'set-default-file-modes "bad")))
+    (set-default-file-modes before)))
+(terpri)
