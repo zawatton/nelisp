@@ -3047,9 +3047,10 @@ This is indent.c check_display_width."
 
 (defun files--column-scan (goal end)
   "Scan the line of point to column GOAL or position END, whichever is first.
-Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
+Return (COLUMN POSITION PREVIOUS-COLUMN LAST), point unmoved.  LAST is
+where the last character counted starts, or nil when none was."
   (let* ((width (files--tab-width)) (pos (pos-bol)) (next pos)
-         (col 0) (previous 0) (table (nelisp--active-display-table))
+         (col 0) (previous 0) (last nil) (table (nelisp--active-display-table))
          (stop nil) shown)
     (while (and (not stop) (< pos end))
       (while (and (not stop) (= pos next))
@@ -3062,6 +3063,7 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
        ((>= col goal) (setq stop t))
        (t
         (setq previous col
+              last pos
               shown (files--column-display-width pos col))
         (when shown (setq col (+ col (car shown))))
         (if (and shown (> (cdr shown) pos))
@@ -3088,7 +3090,7 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
              ((= char ?\t) (setq col (* (1+ (/ col width)) width)))
              (t (setq col (+ col (files--column-char-width char)))))
             (unless stop (setq pos (1+ pos))))))))
-    (list col pos previous)))
+    (list col pos previous last)))
 
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
@@ -3160,7 +3162,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
     (unless (and (integerp column) (>= column 0))
       (signal 'wrong-type-argument (list 'wholenump column)))
     (if (files--native-buffer-p)
-        (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch
+        (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch (tab nil)
               ;; Properties can hide text or show something else.
               (scanned
                (and (files--column-scan-needed-p p (pos-eol))
@@ -3194,7 +3196,8 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                                     standard-display-table)))))))
           (cond
            (scanned
-            (setq col (car scanned) p (nth 1 scanned) prev (nth 2 scanned))
+            (setq col (car scanned) p (nth 1 scanned) prev (nth 2 scanned)
+                  tab (nth 3 scanned))
             (goto-char p))
            (native
               (setq col native
@@ -3229,9 +3232,10 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
           ;; COLUMN becomes spaces up to COLUMN followed by indentation to
           ;; the tab's old end, and point stays at COLUMN.
-          ;; The last character scanned, which invisible text may follow.
+          ;; TAB is the last character scanned, which invisible text may
+          ;; follow.
           (when (and force (> col column)
-                     (eq (char-after (or tab (setq tab (1- (point))))) ?\t))
+                     (eq (char-after (or tab (setq tab (1- p)))) ?\t))
             (goto-char tab)
             ;; The column before the tab, below COLUMN since the scan went on.
             (unless prev (setq prev (current-column)))

@@ -103,9 +103,14 @@ message line to stderr, whatever the text is."
               start (+ start pre)
               finish (- finish suf))))
     (goto-char start)
-    (delete-region start finish)
-    (goto-char start)
-    (if inherit (insert-before-markers-and-inherit text) (insert text))
+    ;; insdel.c replace_range: a marker inside the replaced text goes to
+    ;; its start, one at its end stays after the new text.
+    (let ((moves (and (not inherit) (fboundp 'nelisp--markers-over)
+                      (nelisp--markers-over start finish))))
+      (delete-region start finish)
+      (goto-char start)
+      (if inherit (insert-before-markers-and-inherit text) (insert text))
+      (when moves (nelisp--markers-place moves start (+ start (length text)))))
     (goto-char (cond ((<= opoint start) opoint)
                      ((<= opoint finish) (+ start (length text)))
                      (t (+ opoint (- (length text) (- finish start))))))
