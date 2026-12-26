@@ -1092,6 +1092,7 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
       coding-system)))
 
 (unless (fboundp 'nelisp--coding-region-emit)
+  (defvar nelisp--current-buffer)
   (defun nelisp--coding-region-emit (converted start end destination)
     "Common DESTINATION handling for `decode-coding-region'/`encode-
 coding-region', once CONVERTED (the decoded or encoded text) is known.
@@ -1110,7 +1111,8 @@ exact, Emacs-31.1-verified DESTINATION contract."
       ;; Point outside the region stays at its text (coding.c).
       (let* ((text (if (nelisp--buffer-multibyte-p nelisp--current-buffer)
                        converted
-                     (string-as-unibyte converted)))
+                     (with-suppressed-warnings ((obsolete string-as-unibyte))
+                        (string-as-unibyte converted))))
              (point (point)) (from (min start end)) (to (max start end)))
         (delete-region from to)
         (goto-char from)
