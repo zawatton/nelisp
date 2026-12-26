@@ -1,4 +1,7 @@
 ;;; par-cxman4-file-notify-rm-all.el --- remove all watches -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
 (require 'filenotify)
 (let ((test-file (or load-file-name buffer-file-name)))
   (when (symbol-file 'insert-special-event 'defun)
@@ -17,7 +20,8 @@
                    (progn (file-notify-rm-all-watches)
                           (and (not (file-notify-valid-p watch-a))
                                (not (file-notify-valid-p watch-b))))
-                   (progn (file-notify-rm-all-watches) t)))
+                   (progn (file-notify-rm-all-watches) t)
+                   (cxman4-capture-call #'file-notify-rm-all-watches t)))
     (delete-directory dir-a t)
     (delete-directory dir-b t)))
 (terpri)
