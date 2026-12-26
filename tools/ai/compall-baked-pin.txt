@@ -1002,3 +1002,5 @@ emacs-syntax-table--forward-comment-lisp
 emacs-syntax-table--nothing-to-skip-p
 emacs-process--image-args
 emacs-cc-signal-names-1--darwin
+files--facts-eol
+files--scan-bytes

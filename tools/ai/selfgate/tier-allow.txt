@@ -270,3 +270,4 @@ nelisp-net-live-processes	r189: the baked harvest cannot make a row (its recompi
 nelisp-process-adapter--targets	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
 process-send-eof	r189: the baked harvest cannot make a row (its recompile differs from the live record, or there is no FX record); new in this release, so no tier is lost. The row sweep measures its callers.
 emacs-syntax-table--forward-comment-lisp	r189: reference path of the native comment motion; no native row because the native unit's metadata is at its approved ceiling. It runs as byte code.
+files--scan-bytes-by-search	r189: fallback of files--scan-bytes for a runtime without nelisp--scan-file-bytes; the built runtime never calls it

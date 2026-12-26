@@ -278,6 +278,8 @@ nelisp--write-stdout-bytes	native-review	No classification row; review against D
 nelisp--write-stderr-line	native-review	No classification row; review against Doc 211 §6.
 nelisp--read-all-from-string-native	native-review	R2 existing reader escape fix: Minimal native surface clause 4, reader needed before the first Lisp form; Lisp fallback/reference in scripts/nelisp-stdlib-prelude.el. No new builtin entry.
 nelisp--load-external-utf8-p	native-review	No classification row; review against Doc 211 §6.
+nelisp--scan-file-bytes	native-must-stay	R2 clause 1: one pass over the raw bytes of a unibyte string, 8 bytes at a time; Lisp reference files--scan-bytes-by-search and test/par-file-scan.el
+nelisp--string-multibyte-in-place	native-must-stay	R2 clause 1: rewrites the header words of a string object; Lisp reference (decode-coding-string bytes 'utf-8-unix) and test/par-file-scan.el
 nl-current-unix-time	native-review	No classification row; review against Doc 211 §6.
 nl-unix-time-usec	native-review	No classification row; review against Doc 211 §6.
 float-time	native-must-stay	clock syscall
