@@ -1307,6 +1307,16 @@ buffer supplies the remaining maps."
 
 ;;; D. lookup helpers
 
+(defun emacs-keymap--may-remap-p (map)
+  "Return nil when the keymap MAP cannot hold a [remap CMD] binding.
+A `remap' entry or a composed sub-keymap, here or in a parent, makes the
+full lookup necessary, as does any other shape."
+  (or (not (proper-list-p map))
+      (assq 'remap map)
+      (assq 'keymap map)
+      (let ((parent (assq :emacs-keymap-parent map)))
+        (and parent (emacs-keymap--may-remap-p (cdr parent))))))
+
 (defun emacs-keymap--remapped (binding chain)
   "Return the remapping of command BINDING in the maps of CHAIN, else BINDING.
 GNU keymap.c Fkey_binding remaps a command symbol once through [remap CMD]."
@@ -1315,7 +1325,8 @@ GNU keymap.c Fkey_binding remaps a command symbol once through [remap CMD]."
            (catch 'remapped
              (let ((key (vector 'remap binding)))
                (dolist (km chain)
-                 (let ((other (emacs-keymap-lookup-key km key)))
+                 (let ((other (and (emacs-keymap--may-remap-p km)
+                                   (emacs-keymap-lookup-key km key))))
                    (when (and other (not (numberp other)))
                      (throw 'remapped other)))))
              nil))
