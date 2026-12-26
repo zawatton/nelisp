@@ -7,5 +7,5 @@
 (dropped (t (nil)))
 (reconnect (t 4 ("open\n" "connection broken by remote peer\n" "open\n" "connection broken by remote peer\n" "open\n" "connection broken by remote peer\n" "open\n")))
 (server-restart ("Connection refused" "you are back"))
-((events "http") ((t 3000) (t 12000) 12 steady))
-((events "https") ((t 3000) (t 12000) 12 steady))
+((events "http") ((t 24000) (t 12000) 12 steady))
+((events "https") ((t 24000) (t 12000) 12 steady))

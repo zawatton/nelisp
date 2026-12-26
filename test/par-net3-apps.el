@@ -212,9 +212,11 @@
             (list down (par-n3a--body (url-retrieve-synchronously
                                        (par-n3a--url "/id/back") t t 10))))))
       ;; Events for a long time: the memory does not grow.
+      ;; The first run is the warm-up, long enough for a heap to reach the
+      ;; size it works with.
       (dolist (name '("http" "https"))
         (par-n3--row (list 'events name)
-          (let* ((first (par-n3a--stream name 3000))
+          (let* ((first (par-n3a--stream name 24000))
                  (before (par-n3a--memory))
                  (second (par-n3a--stream name 12000))
                  (growth (- (par-n3a--memory) before)))
