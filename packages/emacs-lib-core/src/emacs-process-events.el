@@ -619,6 +619,56 @@ Returns t if dispatch happened, nil if peer closed."
 ;; getters/setters above).  Under host Emacs this whole module never
 ;; loads (it is only added to load-path by the standalone driver).
 
+(defun emacs-process-events--listen-any-port (host backlog)
+  "Listen on HOST at a free port; return (FD . PORT) or (:error STRING).
+This is GNU's `:service t'.  The runtime's socket layer has no
+getsockname(2), so try ports of the ephemeral range until one binds."
+  (let ((start (mod (+ (* (emacs-pid) 7919) (truncate (* 1000 (float-time))))
+                    16384))
+        (i 0)
+        (fd nil)
+        (port nil))
+    (while (and (< i 64) (or (null fd) (consp fd)))
+      (setq port (+ 49152 (mod (+ start (* i 4099)) 16384))
+            fd (emacs-network-ffi-server-tcp host port backlog)
+            i (1+ i)))
+    (if (consp fd) fd (cons fd port))))
+
+(defvar emacs-process-events--contacts
+  (make-hash-table :test 'eq :weakness 'key)
+  "Arguments of each network process made by `make-network-process'.")
+
+(defun emacs-process-events--contact-plist (args service server)
+  "Return the contact information of a process made with ARGS.
+SERVICE is the port or socket name used; SERVER non-nil for a listener."
+  (let ((contact (plist-put (copy-sequence args) :service service)))
+    (when (eq (plist-get args :family) 'ipv4)
+      (let ((host (plist-get args :host)))
+        (when (memq host '(nil local))
+          (setq host "127.0.0.1"))
+        (when (integerp service)
+          (let ((address (and (stringp host)
+                              (string-match
+                               "\\`\\([0-9]+\\)\\.\\([0-9]+\\)\\.\\([0-9]+\\)\\.\\([0-9]+\\)\\'"
+                               host)
+                              (vector (string-to-number (match-string 1 host))
+                                      (string-to-number (match-string 2 host))
+                                      (string-to-number (match-string 3 host))
+                                      (string-to-number (match-string 4 host))
+                                      service))))
+            (when address
+              (setq contact (plist-put contact (if server :local :remote)
+                                       address)))))))
+    contact))
+
+(defun emacs-process-events--network-contact (_next process &optional key _no-block)
+  "`process-contact' of a network PROCESS of this provider, per KEY."
+  (let ((contact (gethash process emacs-process-events--contacts)))
+    (cond ((null key) (list (plist-get contact :host)
+                            (plist-get contact :service)))
+          ((eq key t) (copy-sequence contact))
+          (t (plist-get contact key)))))
+
 (when emacs-process-events--standalone-p
   (defun make-network-process (&rest args)
     "Polyfill: open a network socket process described by keyword ARGS.
@@ -672,9 +722,15 @@ Returns the process vector on success, signals `file-error' on failure."
              (host-key (plist-get args :host))
              (fd (cond
                   ((and server (eq family 'ipv4))
-                   (emacs-network-ffi-server-tcp
-                    (or host-key 'local) service
-                    (if (numberp server) server 16)))
+                   (if (memq service '(t 0))
+                       (let ((pick (emacs-process-events--listen-any-port
+                                    (or host-key 'local)
+                                    (if (numberp server) server 16))))
+                         (setq service (cdr pick))
+                         (car pick))
+                     (emacs-network-ffi-server-tcp
+                      (or host-key 'local) service
+                      (if (numberp server) server 16))))
                   ((eq family 'ipv4)
                    (emacs-network-ffi-client-tcp
                     (or host-key 'local) service))
@@ -692,6 +748,9 @@ Returns the process vector on success, signals `file-error' on failure."
                      (if server 'listen 'open)
                      filter sentinel buffer plist coding nil id)))
           (emacs-process-events--register proc)
+          ;; `:service t' has become the port actually bound.
+          (puthash proc (emacs-process-events--contact-plist args service server)
+                   emacs-process-events--contacts)
           proc)))))
 
 
@@ -959,6 +1018,10 @@ handles (nil selects every call).  FUNCTION is called as
     (put 'process-contact 'emacs-process-events--base
          (symbol-function 'process-contact))
     (advice-add 'process-contact :around #'emacs-process-events--contact-around))
+  (emacs-process-events-register-handler
+   'process-contact
+   (lambda (object) (gethash object emacs-process-events--contacts))
+   #'emacs-process-events--network-contact)
   ;; The provider's own behavior is a handler of the core registry too.
   (when (fboundp 'nelisp-process-kind-register)
     (dolist (row emacs-process-events--owner-table)
