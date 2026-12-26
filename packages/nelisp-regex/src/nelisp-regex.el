@@ -1000,18 +1000,33 @@ Return the public match-data plist on success, or nil on failure."
          (nelisp-rx--make-match-data anchor slen nil))))
 
 ;;;###autoload
+(defun nelisp-rx--native-match-data (start)
+  "Build a `nelisp-rx' match plist from NLRE's capture vector."
+  (let ((caps (and (boundp 'nlre--last-caps) nlre--last-caps)))
+    (when (and (vectorp caps) (> (length caps) 0))
+      (let ((groups (make-vector (length caps) nil)) (i 1))
+        (while (< i (length caps))
+          (aset groups i (aref caps i))
+          (setq i (1+ i)))
+        (let ((whole (aref caps 0)))
+          (when (consp whole)
+            (nelisp-rx--make-match-data start (cdr whole) groups)))))))
 (defun nelisp-rx-string-match (pattern string &optional start)
   "Search STRING for PATTERN starting at START (default 0).
-Return a match-data plist with keys :start :end :groups, or nil if
-no match.  PATTERN can be a string (compiled + cached on the fly) or a
-pre-compiled `nelisp-rx-pattern' object."
-  (let* ((pat (nelisp-rx--compile-cached pattern))
-         (s   (or start 0)))
-    (if (and (consp pat) (eq (car pat) :rx-suffix))
-        (nelisp-rx--suffix-string-match (cdr pat) string s)
-      (let ((hit (nelisp-rx--scan pat string s)))
-        (and hit
-             (nelisp-rx--make-match-data (nth 0 hit) (nth 1 hit) (nth 2 hit)))))))
+Return match data, or nil if no match.  Use NLRE when the runtime has it."
+  (let* ((s (or start 0))
+         (native-p (and (stringp pattern) (stringp string)
+                        (fboundp 'nlre-string-match))))
+    (if native-p
+        (let ((position (nlre-string-match pattern string s)))
+          (and (integerp position) (nelisp-rx--native-match-data position)))
+      (let* ((pat (nelisp-rx--compile-cached pattern))
+             (hit (if (and (consp pat) (eq (car pat) :rx-suffix))
+                      (nelisp-rx--suffix-string-match (cdr pat) string s)
+                    (let ((m (nelisp-rx--scan pat string s)))
+                      (and m (nelisp-rx--make-match-data
+                              (nth 0 m) (nth 1 m) (nth 2 m)))))))
+        hit))))
 
 ;;;###autoload
 (defun nelisp-rx-string-match-all (pattern string &optional start)

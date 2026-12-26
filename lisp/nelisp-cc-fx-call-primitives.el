@@ -6880,36 +6880,49 @@
              (caps-sym (ptr-read-u64 (data-addr nl_smd_cache) 0))
              (buf-sym (ptr-read-u64 (data-addr nl_smd_cache) 8))
              (program-data (nl_bi_strptr program))
-             ;; Syntax (48, 64), category (16384) and canon (524288) programs
-             ;; need the capture vector whether or not a result is published.
+             ;; A string subject may carry live syntax properties that this
+             ;; leaf's snapshot cannot prove equivalent. Let Lisp's NLRE route
+             ;; resolve those properties instead of returning a false miss.
+             (property-root
+              (if (or (= (logand (m5_rx_w program-data 2) 48) 0)
+                      (= (nl_la_value env 18) 3))
+                  3
+                (nl_rx_subject_root env subject)))
+             (property-sensitive (/= property-root 3))
+             ;; Syntax, category (16384) and canon (524288) programs need the
+             ;; capture vector whether or not a result is published.
              (tabled (if (= (logand (m5_rx_w program-data 2) 671856) 0) 0 1))
              (work (if (= tabled 1) (nl_la_value env 1) caps)))
-        (if (and (if (= publish 1)
-                     (= (nl_la_vector_p caps) 1)
-                   1)
-                 (if (= tabled 0) 1 (= (nl_rxsm_tables env program-data work subject) 1)))
-            (let* ((found (if (= tabled 0)
-                              (m5_rx_short_string program program-data subject start n caps scratch env)
-                            (m5_rx_search program subject start n
-                                          (if (= (logand (m5_rx_w program-data 2) 16384) 0)
-                                              (* 2 n) (- -1 (* 2 n)))
-                                          work scratch env))))
-              (if (< found -1) 0
-                (if (= (if (= publish 1)
-                     (if (= (if (if (= (nl_smd_plain_p buf-sym) 1) (= (ptr-read-u64 buf-sym 10) 3) 0) 1
-                              (nl_smd_set env buf-sym 3)) 0) 0
-                      (if (>= found 0)
-                          (let* ((ng (m5_rx_w program-data 1))
-                                 (old (if (= (nl_smd_plain_p caps-sym) 1) (ptr-read-u64 caps-sym 10) -1))
-                                 (value (if (= ng 1) (nl_imm_int found)
-                                          (if (= (nl_rxsm_reuse_registers old caps ng) 1)
-                                              old (nl_la_caps caps ng 0)))))
-                            (if (= old value) 1 (nl_smd_set env caps-sym value)))
-                        1))
-                   1) 0) 0
-                 (if (< found 0) 3
-                   (nl_imm_int (if (= work 3) found (shr found 31)))))))
-          0)))
+        (if property-sensitive
+            0
+          (if (and (if (= publish 1)
+                       (= (nl_la_vector_p caps) 1)
+                     1)
+                   (if (= tabled 0) 1 (= (nl_rxsm_tables env program-data work subject) 1)))
+              (let* ((found (if (= tabled 0)
+                                (m5_rx_short_string program program-data subject start n caps scratch env)
+                              (m5_rx_search program subject start n
+                                            (if (= (logand (m5_rx_w program-data 2) 16384) 0)
+                                                (* 2 n) (- -1 (* 2 n)))
+                                            work scratch env))))
+                (if (< found -1) 0
+                  (if (= (if (= publish 1)
+                             (if (= (if (if (= (nl_smd_plain_p buf-sym) 1)
+                                               (= (ptr-read-u64 buf-sym 10) 3) 0) 1
+                                      (nl_smd_set env buf-sym 3)) 0) 0
+                               (if (>= found 0)
+                                   (let* ((ng (m5_rx_w program-data 1))
+                                          (old (if (= (nl_smd_plain_p caps-sym) 1)
+                                                   (ptr-read-u64 caps-sym 10) -1))
+                                          (value (if (= ng 1) (nl_imm_int found)
+                                                   (if (= (nl_rxsm_reuse_registers old caps ng) 1)
+                                                       old (nl_la_caps caps ng 0)))))
+                                     (if (= old value) 1 (nl_smd_set env caps-sym value)))
+                                 1))
+                         1) 0) 0
+                    (if (< found 0) 3
+                      (nl_imm_int (if (= work 3) found (shr found 31)))))))
+            0))))
     (defun nl_rxentry_no_literal_spaces (regexp)
       (if (= (m5_string_tag_p (nl_val_tag regexp)) 0) 0
         (let* ((bytes (m5_strlen regexp)) (data (nl_bi_strptr regexp)) (i 0))
