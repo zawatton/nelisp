@@ -424,9 +424,14 @@ With no predicate, use the native key extraction and list completion paths."
                (setq matches (cons name matches)))))
          collection)
         (nreverse matches))
-    (emacs-minibuffer-builtins--plain-list-completions
-     string (mapcar (lambda (key) (if (consp key) 0 key))
-             (hash-table-keys collection)) nil)))
+    (let ((keys (hash-table-keys collection))
+          (rest nil))
+      (setq rest keys)
+      (while (consp rest)
+        (when (consp (car rest)) (setcar rest 0))
+        (setq rest (cdr rest)))
+      (emacs-minibuffer-builtins--plain-list-completions
+       string keys nil))))
 
 (defun emacs-minibuffer-builtins--completion-result (string matches)
   "Return GNU's common prefix or unique exact-match result for MATCHES."
