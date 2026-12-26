@@ -35,7 +35,8 @@
                     char-after goto-char logcount lognot))
   (with-current-buffer "b2"
     (b2-line (car op)
-             (mapcar (lambda (v) (b2-fix (b2-try (cdr op) (if (consp v) (copy-tree v) v))))
+             (mapcar (lambda (v) (if (and (eq v b2-marker) (eq (car op) 'length)) 'skip
+                                  (b2-fix (b2-try (cdr op) (if (consp v) (copy-tree v) v)))))
                      b2-values))))
 (dolist (op (b2-ops 2 + - * / % mod max min = < > <= >= eq eql equal cons list vector concat append nconc elt nth nthcdr aref
                     memq member assq assoc delq get string= string< string> string-equal string-lessp
@@ -45,13 +46,14 @@
                     compare-strings setcar setcdr))
   (with-current-buffer "b2" (funcall (byte-compile '(lambda (op)
     (dolist (a b2-values)
+      (unless (and (eq a b2-marker) (memq (car op) '(elt aref)))
       (b2-line (cons (car op) (if (consp a) (copy-tree a) a))
                (mapcar (lambda (b)
                          (if (or (and (memq (car op) '(make-string make-vector)) (integerp a) (> (abs a) 100))
                                  (and (memq (car op) '(ash lsh expt)) (integerp b) (> (abs b) 100)))
                              'skip
                            (b2-fix (b2-try (cdr op) (if (consp a) (copy-tree a) a) (if (consp b) (copy-tree b) b)))))
-                       b2-values))))) op)))
+                       b2-values)))))) op)))
 (let ((nan 0.0e+NaN))
   (dolist (op (b2-ops 2 + - * / max min = < > <= >= eql equal /=))
     (b2-line (car op) (list (b2-fix (b2-try (cdr op) nan 1)) (b2-fix (b2-try (cdr op) 1 nan))

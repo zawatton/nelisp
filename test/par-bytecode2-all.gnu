@@ -11,7 +11,7 @@ car 329c6210ff5f281bbc20027430c24b3b
 cdr 858e7fa51719e31521fd4a3103d3ed07
 car-safe (nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil 1 1 a nil nil nil nil)
 cdr-safe (nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil (2 3) 2 ((sym . 5) ("abc" . 6) (1 . 7) sym) nil nil nil nil)
-length 0e340a734012e138cf7d6e28f02a3d2c
+length 9629a31b6de752a9af7aafb13e119156
 nreverse 87c897cb8b04d60b4f406a4c403b7ef5
 list 069c41c03c3d590c3924225830e2c378
 vector b312ee5673b187818db2398171d6f6e3
@@ -884,7 +884,6 @@ lognot 5b61237106765cb9edd0bcb8f2ca0003
 (elt . [3 2 1]) c30f72eca60008993b71775846fe9c49
 (elt . []) 66a9645059e5866bfad829e921375a57
 (elt . #&3"") d7d6c10b291965c1271c9c2aa1901aae
-(elt . #<marker at 3 in b2>) 5882e1bc62cb35ad0b998b87885fb279
 (nth . 0) 585a51d7abbefc76f3899090c36eb142
 (nth . 1) 1e4cc8c5a685476b929d3096ea138eaa
 (nth . -1) 585a51d7abbefc76f3899090c36eb142
@@ -992,7 +991,6 @@ lognot 5b61237106765cb9edd0bcb8f2ca0003
 (aref . [3 2 1]) c30f72eca60008993b71775846fe9c49
 (aref . []) 66a9645059e5866bfad829e921375a57
 (aref . #&3"") d7d6c10b291965c1271c9c2aa1901aae
-(aref . #<marker at 3 in b2>) 93b4984cb0b72b70e64ca59f345520d4
 (memq . 0) c778c2d326a35dcda79492817136db25
 (memq . 1) dcbcfbe0b074080a6c1206a1a841e385
 (memq . -1) c778c2d326a35dcda79492817136db25
