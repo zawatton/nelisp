@@ -1,0 +1,21 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-space-probe (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "a \t b  c")
+  (goto-char 5)
+  (let ((deleted (list (delete-horizontal-space) (buffer-string) (point))))
+    (erase-buffer)
+    (insert "a b")
+    (goto-char 2)
+    (let ((edge (list (delete-horizontal-space) (buffer-string))))
+      (erase-buffer)
+      (insert "a   b")
+      (narrow-to-region 2 5)
+      (goto-char 3)
+      (let ((narrowed (list (delete-horizontal-space) (buffer-string)
+                            (point-min) (point-max))))
+        (prin1 (list deleted edge narrowed
+                     (cxman3-space-probe (lambda () (delete-horizontal-space 1)))))
+        (terpri)))))
