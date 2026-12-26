@@ -67349,8 +67349,8 @@ signaller receives their negative form; and one reader-startup
   (pcase (nelisp-standalone-arena-rewrite-target)
     ('linux-aarch64
      (mapcar #'nelisp-standalone--linux-aarch64-socket-form
-             (let ((nelisp-standalone--target 'linux-x86_64))
-               (nelisp-standalone--socket-impl-forms))))
+             (nelisp-standalone-arena-rewrite-call-with-target
+              'linux-x86_64 #'nelisp-standalone--socket-impl-forms)))
     ((or 'linux-x86_64 'macos-aarch64)
      (list
       ;; nelisp-socket-listen HOST PORT &optional NOWAIT -> listen-fd.

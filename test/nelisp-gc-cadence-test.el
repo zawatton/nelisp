@@ -300,6 +300,8 @@
        (defun nl_gc_debt_due () 1)
        ;; `nl_gc_midform_collect' asks `nl_gc_midform_due' (debt or policy).
        (defun nl_gc_midform_due () 1)
+       ;; Single thread here: the worker-stack question has one answer.
+       (defun nl_gc_on_worker_stack_p () 0)
        (defun nl_gc_collect_from_recorded_roots (_mode)
          (ptr-write-u64 ,(+ state 128) 24
                         (+ (ptr-read-u64 ,(+ state 128) 24)
