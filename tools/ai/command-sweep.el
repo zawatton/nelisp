@@ -3,6 +3,9 @@
 (require 'cl-lib)
 (require 'subr-x)
 
+(defconst cxcmd2-root
+  (expand-file-name "../.." (file-name-directory load-file-name)))
+
 (defun cxcmd2-add-runtime-source-paths ()
   (let ((root (and (getenv "GNU_SRC")
                    (expand-file-name "lisp" (getenv "GNU_SRC")))))
@@ -25,7 +28,9 @@
                         "packages/emacs-lib-core/src/emacs-command-loop-builtins.el"
                         "packages/emacs-lib-core/src/emacs-subr-extras.el"
                         "packages/emacs-lib-core/src/emacs-cc-coding-3.el"
-                        "packages/emacs-lib-core/src/emacs-minibuffer.el"))
+                        "packages/emacs-lib-core/src/emacs-minibuffer.el"
+                        "packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el"))
+
       (let ((source (expand-file-name relative root)))
         (when (file-readable-p source) (load-file source))))))
 
@@ -222,7 +227,12 @@
             (with-current-buffer "*Messages*" (let ((inhibit-read-only t)) (erase-buffer))))
           (unless (commandp command) (error "Not a command: %s" name))
           (cxcmd2-prepare command)
-          (cl-letf (((symbol-function 'read-string) #'answer)
+          (when (featurep 'nelisp-emacs)
+            (load-file (expand-file-name
+                        "packages/emacs-lib-bridges/src/nelisp-emacs-org-bridge.el"
+                        cxcmd2-root)))
+          (cl-letf
+ (((symbol-function 'read-string) #'answer)
                     ((symbol-function 'read-from-minibuffer) #'answer)
                     ((symbol-function 'read-file-name)
                      (lambda (&rest _)

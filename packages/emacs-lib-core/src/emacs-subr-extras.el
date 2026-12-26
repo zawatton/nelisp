@@ -791,5 +791,17 @@ inserts one or more TAB characters, this variable will affect the
 indentation step as well, even if ‘indent-tabs-mode’ is non-nil.")
 (put 'tab-width 'standard-value '(8))
 
+(defun nelisp-emacs-subr-extras--substitute-command-keys-match-data
+    (original &rest args)
+  "Match GNU match data after command key substitution."
+  (let ((result (apply original args)))
+    (set-match-data '(0 0))
+    result))
+
+(when (fboundp 'substitute-command-keys)
+  (advice-add 'substitute-command-keys :around
+              #'nelisp-emacs-subr-extras--substitute-command-keys-match-data))
+
+
 
 ;;; emacs-subr-extras.el ends here
