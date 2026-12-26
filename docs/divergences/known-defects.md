@@ -140,3 +140,18 @@ VM (`nelisp--fx-table`, `nl_apply_lambda_inner`), and the compiled tier pushes n
 special-form frames. Seen in backtrace-tests.el (the frame after
 `backtrace-tests--setup-buffer` in 8 tests). It needs frames from the compiled
 tier, or that tier off while the frames are observable.
+
+### eager-expansion-load-time
+
+Loading a source file expands each top-level form first, as GNU does. Measured
+(local, `load` of the source): gnus.el 0.11 s without the full expansion, 0.22 s
+with it; org.el 6.44 s without, 6.55-6.60 s with. The difference is the time in
+`internal-macroexpand-for-load` itself (about 0.13 s for gnus.el, about 6 us per
+form node); `macroexp` is byte-compiled. Recovering it needs `macroexp` in
+native code, which the general compiler would have to do. Not fixed.
+
+### negative-zero-addition
+
+`(+ -0.0)` and `(let ((a -0.0)) (+ a))` give `0.0` here and `-0.0` on GNU
+(native arithmetic starts the sum from 0). Seen in bytecomp-tests.el
+(`bytecomp-tests-dynbind`, `bytecomp-tests-lexbind`).
