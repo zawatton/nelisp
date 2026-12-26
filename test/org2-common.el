@@ -31,11 +31,14 @@
   (setq org2--dir (file-name-as-directory (make-temp-file "org2-" t))))
 
 (defun org2-clean (text)
-  "Replace the scratch directory in TEXT, which differs on every run, by DIR/."
-  (if org2--dir
-      (dolist (dir (list org2--dir (abbreviate-file-name org2--dir)) text)
-        (setq text (replace-regexp-in-string (regexp-quote dir) "DIR/" text t t)))
-    text))
+  "Replace what differs on every run in TEXT: the scratch directory and ids."
+  (when org2--dir
+    (dolist (dir (list org2--dir (abbreviate-file-name org2--dir)))
+      (setq text (replace-regexp-in-string (regexp-quote dir) "DIR/" text t t))))
+  (let ((case-fold-search nil))
+    (replace-regexp-in-string
+     "[0-9a-f]\\{8\\}-[0-9a-f]\\{4\\}-[0-9a-f]\\{4\\}-[0-9a-f]\\{4\\}-[0-9a-f]\\{12\\}" "UUID"
+     (replace-regexp-in-string "org[0-9a-f]\\{7\\}" "orgX" text t t) t t)))
 
 (defun org2-buffer (label buffer)
   "Print the text of BUFFER under LABEL."
