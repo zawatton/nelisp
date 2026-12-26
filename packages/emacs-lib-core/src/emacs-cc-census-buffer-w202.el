@@ -13,6 +13,8 @@
       (signal 'args-out-of-range (list position)))
     value))
 
+(defvar nelisp--lh-file)
+
 (defun emacs-cc-census-buffer-w202--buffer (buffer)
   "Resolve BUFFER, signaling the error used by buffer evaluation and copying."
   (or (get-buffer buffer) (signal 'error '("No such buffer"))))
@@ -44,8 +46,15 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
       (when (and filename (not (stringp filename)))
         (signal 'wrong-type-argument (list 'stringp filename)))
       (save-excursion
-        (let ((load-file-name filename)
-              (lexical-binding lexical)
+        ;; GNU lread.c: definitions made while evaluating a buffer that
+        ;; names a file are filed under that file in `load-history'
+        ;; (loadhist_initialize, build_load_history).
+        (let* ((file (or filename (buffer-local-value 'buffer-file-name source)))
+               (entire (with-current-buffer source (not (buffer-narrowed-p))))
+               (current-load-list nil)
+               (nelisp--lh-file file)
+               (load-file-name file)
+               (lexical-binding lexical)
               (standard-input source)
               (standard-output (or printflag
                                    (and do-allow-print standard-output)
@@ -56,7 +65,16 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
           (while (with-current-buffer source
                    (emacs-eval-region--skip-space (point-max)))
             (let ((value (eval (read source) lexical)))
-              (when printflag (print value printflag)))))))
+              (when printflag (print value printflag))))
+          (when (and file (fboundp 'nelisp--lh-record))
+            (let ((entries (nreverse current-load-list)))
+              (nelisp--lh-record
+               file (if entire
+                        entries
+                      (let ((old (cdr (assoc file load-history))))
+                        (dolist (entry entries old)
+                          (unless (member entry old)
+                            (setq old (cons entry old))))))))))))
     nil))
 
 (defun emacs-cc-census-buffer-w202--field (position escape limit endp)
