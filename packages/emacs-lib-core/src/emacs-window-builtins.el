@@ -944,34 +944,40 @@ Batch windows have an initial end distance of zero from the buffer end."
 
 (when (emacs-window-builtins--install-function-p 'set-window-configuration)
   (defun set-window-configuration (configuration &optional _dont-set-frame
-                                                   _dont-set-miniwindow)
+                                                 _dont-set-miniwindow)
     "Restore windows from CONFIGURATION and return t for a live frame."
     (unless (window-configuration-p configuration)
       (signal 'wrong-type-argument (list 'window-configuration-p configuration)))
     (emacs-window--layout-changed)
-    (setq emacs-window--root
-          (emacs-window-builtins--restore
-           (emacs-window-configuration-root configuration) nil))
-    (setq emacs-window--selected
-          (or (emacs-window--find-by-id
-               emacs-window--root
-               (emacs-window-configuration-selected configuration))
-              (car (emacs-window--all-leaves))))
-    ;; Restoring a configuration realizes terminal decorations even when
-    ;; the saved tree is unchanged.  Its text height excludes the menu bar.
-    (let ((frame (selected-frame)))
-      (when (and noninteractive (emacs-frame-p frame)
-                 (emacs-frame-builtins--terminal-p frame))
-        (emacs-frame-builtins-layout-terminal
-         frame (emacs-frame-builtins--frame-pixel-width frame)
-         (- (emacs-frame-builtins--frame-pixel-height frame)
-            (max 0 (or (frame-parameter frame 'menu-bar-lines) 1))))))
-    (emacs-window-select-window emacs-window--selected)
-    ;; window.c: the configuration also holds the current buffer.
-    (let ((current (emacs-window-configuration-current configuration)))
-      (when (buffer-live-p current)
-        (set-buffer current)))
-    t))
+    ;; window.c: the configuration also holds the current buffer, and point
+    ;; in it is not restored (`old_point' in Fset_window_configuration).
+    (let* ((saved (emacs-window-configuration-current configuration))
+           (current (and (buffer-live-p saved) saved))
+           (old-point (and current (with-current-buffer current (point)))))
+      (setq emacs-window--root
+            (emacs-window-builtins--restore
+             (emacs-window-configuration-root configuration) nil))
+      (setq emacs-window--selected
+            (or (emacs-window--find-by-id
+                 emacs-window--root
+                 (emacs-window-configuration-selected configuration))
+                (car (emacs-window--all-leaves))))
+      ;; Restoring a configuration realizes terminal decorations even when
+      ;; the saved tree is unchanged.  Its text height excludes the menu bar.
+      (let ((frame (selected-frame)))
+        (when (and noninteractive (emacs-frame-p frame)
+                   (emacs-frame-builtins--terminal-p frame))
+          (emacs-frame-builtins-layout-terminal
+           frame (emacs-frame-builtins--frame-pixel-width frame)
+           (- (emacs-frame-builtins--frame-pixel-height frame)
+              (max 0 (or (frame-parameter frame 'menu-bar-lines) 1))))))
+      (emacs-window-select-window emacs-window--selected)
+      (when current
+        (when (eq (emacs-window-window-buffer emacs-window--selected) current)
+          (set-window-point emacs-window--selected old-point))
+        (set-buffer current)
+        (goto-char old-point))
+      t)))
 
 (when (emacs-window-builtins--install-function-p 'set-window-prev-buffers)
   (defun set-window-prev-buffers (window prev-buffers)
