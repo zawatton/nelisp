@@ -24,6 +24,13 @@
 
 (require 'ert)
 (require 'cl-lib)
+;; The evaluator and the module under test are not on the default `load-path'.
+(let ((root (expand-file-name "../../../" (file-name-directory
+                                           (or load-file-name buffer-file-name)))))
+  (dolist (dir (list (concat root "src") (concat root "lisp")))
+    (add-to-list 'load-path dir))
+  (dolist (dir (file-expand-wildcards (concat root "packages/*/src")))
+    (add-to-list 'load-path dir)))
 (require 'nelisp-network)
 
 ;;; In-process loopback servers --------------------------------------

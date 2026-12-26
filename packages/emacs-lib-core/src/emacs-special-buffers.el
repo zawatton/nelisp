@@ -352,7 +352,12 @@ stderr output independently of `message-log-max'."
   (ignore level)
   (let ((line (format "Warning [%s]: %s" type message))
         (destination (or buffer-name emacs-special-buffers-warnings-name)))
-    (if (emacs-special-buffers-special-buffer-p destination)
+    (if (and (emacs-special-buffers-special-buffer-p destination)
+             ;; With native buffers *Warnings* is an ordinary one, so that
+             ;; `get-buffer', `kill-buffer' and the rest take it.
+             (not (and (equal destination emacs-special-buffers-warnings-name)
+                       (fboundp 'nelisp--native-env)
+                       (not (plist-get emacs-special-buffers-backend :append)))))
         (emacs-special-buffers-append-to-buffer destination (concat line "\n"))
       ;; GNU warnings.el creates a normal buffer for an explicit destination,
       ;; such as *Compile-Log*, and disables undo when it creates the buffer.
@@ -419,10 +424,12 @@ stderr output independently of `message-log-max'."
        (emacs-special-buffers--standalone-p)
        (fboundp 'nelisp--write-stdout-bytes)))
 
+;; `warn', `lwarn' and `display-warning' are GNU's: autoloaded from
+;; warnings.el, which prints to stderr in batch and fills *Warnings*.
 (when (emacs-special-buffers--standalone-p)
-  (fset 'display-warning #'emacs-special-buffers-display-warning)
-  (fset 'lwarn #'emacs-special-buffers-lwarn)
-  (fset 'warn #'emacs-special-buffers-warn))
+  (dolist (function '(display-warning lwarn warn))
+    (fmakunbound function)
+    (autoload function "warnings")))
 
 (provide 'emacs-special-buffers)
 

@@ -7,7 +7,9 @@ EMACS = emacs --batch
 # NeLisp is driven through the pure-Elisp standalone reader.
 DEFAULT_NELISP_ROOT := .
 NELISP_ROOT  ?= $(DEFAULT_NELISP_ROOT)
-DEFAULT_NELISP_BIN := $(firstword $(wildcard $(NELISP_ROOT)/target/nelisp $(NELISP_ROOT)/target/nelisp-dynamic $(NELISP_ROOT)/target/nelisp-standalone-reader build/nelisp-experiment))
+# On an AArch64 Linux host the reader is target/nelisp-aarch64.
+NELISP_HOST_READER := $(if $(filter Linux-aarch64 Linux-arm64,$(shell uname -s)-$(shell uname -m)),$(NELISP_ROOT)/target/nelisp-aarch64)
+DEFAULT_NELISP_BIN := $(firstword $(wildcard $(NELISP_HOST_READER) $(NELISP_ROOT)/target/nelisp $(NELISP_ROOT)/target/nelisp-dynamic $(NELISP_ROOT)/target/nelisp-standalone-reader build/nelisp-experiment))
 NELISP_BIN   ?= $(if $(DEFAULT_NELISP_BIN),$(DEFAULT_NELISP_BIN),$(NELISP_ROOT)/target/nelisp)
 NELISP_BOOT_TIMEOUT ?= 420s
 NEMACS_NELISP_ERT_TIMEOUT ?= 420s
@@ -774,6 +776,7 @@ TEST_INTEGRATION_FILES = \
 	$(NEMACS_TEST_DIR)/emacs-pipe-process-binary-verify.el \
 	$(NEMACS_TEST_DIR)/emacs-pty-ffi-binary-verify.el \
 	$(NEMACS_TEST_DIR)/emacs-sqlite-ffi-binary-verify.el \
+	$(NEMACS_TEST_DIR)/emacs-tls-ffi-binary-verify.el \
 	$(NEMACS_TEST_DIR)/emacs-sigchld-reap-binary-verify.el \
 	$(NEMACS_TEST_DIR)/nemacs-process-sync-smoke.el \
 	$(NEMACS_TEST_DIR)/nemacs-process-bidi-smoke.el

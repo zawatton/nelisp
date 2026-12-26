@@ -129,11 +129,13 @@ NOERROR permits falling back to raw text for an invalid coding system."
                     (t (encode-coding-string text coding)))))))
 
 (defun emacs-subr-extras--process-id-syscall (x86-64 aarch64)
-  "Return the Linux id from syscall number X86-64 or AARCH64, else 1000."
-  (if (and (eq system-type 'gnu/linux) (fboundp 'syscall-direct)
+  "Return the id from syscall number X86-64 or Linux AARCH64, else 1000.
+macOS takes the numbers of Linux x86-64."
+  (if (and (memq system-type '(gnu/linux darwin)) (fboundp 'syscall-direct)
            (boundp 'system-configuration))
-      (let ((id (syscall-direct (if (string-prefix-p "aarch64"
-                                                     system-configuration)
+      (let ((id (syscall-direct (if (and (eq system-type 'gnu/linux)
+                                         (string-prefix-p "aarch64"
+                                                          system-configuration))
                                     aarch64
                                   x86-64)
                                 0 0 0 0 0 0)))

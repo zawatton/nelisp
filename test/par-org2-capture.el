@@ -1,0 +1,28 @@
+;;; par-org2-capture.el --- capture into every target type -*- lexical-binding: t; -*-
+
+(load (expand-file-name "org2-common.el" (file-name-directory load-file-name)) nil t t)
+(require 'org) (require 'org-capture)
+(setq text-quoting-style 'grave)
+(org2-frozen
+ (let* ((d (org2-dir)) (f (concat d "a.org")))
+   (org2-write f "#+TITLE: cap\n* Inbox\n** old\n* Journal\n* Table\n| a | b |\n|---+---|\n| 1 | 2 |\n* 日本語の見出し\n")
+   (setq org-capture-templates
+         `(("t" "todo" entry (file+headline ,f "Inbox") "* TODO %?task %U\n  %i\n  %a")
+           ("j" "journal" entry (file+olp+datetree ,f) "* %<%H:%M> 日記 %?")
+           ("i" "item" item (file+headline ,f "Inbox") "- item %t")
+           ("c" "check" checkitem (file+headline ,f "Journal") "- [ ] %^{Name}")
+           ("l" "table" table-line (file+headline ,f "Table") "| x | %<%Y> |")
+           ("p" "plain" plain (file+olp ,f "日本語の見出し") "本文 %(concat \"式\" \"ok\") %%")
+           ("f" "file" entry (file ,(concat d "new.org")) "* New %T\n")
+           ("g" "regexp" entry (file+regexp ,f "^\\* Inbox") "* after regexp")
+           ("h" "function" entry (file+function ,f ,(lambda () (goto-char (point-max)))) "* from function")))
+   (dolist (k '("t" "j" "i" "c" "l" "p" "f" "g" "h"))
+     (org2-try (concat "capture " k)
+       (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "名前"))
+                 ((symbol-function 'completing-read) (lambda (&rest _) "名前")))
+         (let ((org-capture-bookmark nil))
+           (org-capture nil k)
+           (org-capture-finalize)
+           t))))
+   (org2-dump "a" f)
+   (org2-dump "new" (concat d "new.org"))))

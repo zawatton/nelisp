@@ -598,6 +598,22 @@ return 0, never nil, when C-SYMBOL is not found."
       (nl-ffi-loader-symbol handle c-symbol)
     (nl-ffi--dlsym handle c-symbol)))
 
+(defun nl-ffi--open-declared-known-libraries ()
+  "`dlopen' the declared known-table libraries that have no handle yet.
+The build-time table carries only some of such a library's symbols; the
+others resolve through `dlsym' like any other library's."
+  (maphash (lambda (soname entry)
+             (unless (plist-get entry :handle)
+               (let ((handle (condition-case nil (nl-ffi--dlopen soname)
+                               (nl-ffi-error nil))))
+                 (when handle
+                   (puthash soname (list :soname soname :handle handle)
+                            nl-ffi--libraries)
+                   (unless (member soname nl-ffi--library-order)
+                     (setq nl-ffi--library-order
+                           (append nl-ffi--library-order (list soname))))))))
+           nl-ffi--libraries))
+
 (defun nl-ffi--resolve-via-dlsym (c-symbol)
   "Return the address of C-SYMBOL in some declared library, or 0.
 Walks `nl-ffi--library-order', returning the first non-zero resolved
@@ -606,6 +622,7 @@ result (via `nl-ffi--symbol-address-in-library') and caching it in
 same \"not found\" sentinel `dlsym' itself would return -- when no
 declared library exports C-SYMBOL, including when zero libraries have
 been declared at all."
+  (nl-ffi--open-declared-known-libraries)
   (let ((sonames nl-ffi--library-order)
         (found 0))
     (while (and sonames (zerop found))

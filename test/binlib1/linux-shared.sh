@@ -31,10 +31,10 @@ grep -q '(GNU_HASH)' elf-info
 grep -q '(INIT)' elf-info
 grep -q '(FINI)' elf-info
 grep -q 'R_X86_64_RELATIVE' elf-info
-grep -q 'R_X86_64_JUMP_SLOT.*host_add' elf-info
+grep -q 'R_X86_64_GLOB_DAT.*host_add' elf-info
 reject grep -q TEXTREL elf-info
 nm -D --defined-only --format=posix libarith.so > exports
-test "$(cut -d' ' -f1 exports)" = evaluate
+test "$(cut -d' ' -f1 exports)" = evaluate@@ARITH_1
 
 "$cc" -Wall -Werror "$here/dlopen.c" -L. -l:libevents.so.1 -ldl -o dlopen-client
 ./dlopen-client ./libarith.so ./libsecond.so

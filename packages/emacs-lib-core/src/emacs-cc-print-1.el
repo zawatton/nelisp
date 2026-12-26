@@ -276,10 +276,50 @@ This can be useful after using `princ' and the like in scripts."
     "Extract sharing info from OBJECT needed to print it.
 Fills `print-number-table' if `print-circle' is non-nil.  Does nothing
 if `print-circle' is nil."
+    ;; As print_preprocess in print.c: an object seen once maps to t, one
+    ;; seen again maps to the negative of its number.  Char-table contents
+    ;; are not traversed.
     (when print-circle
-      ;; The standalone printer owns its sharing table.  Calling it for its
-      ;; side effect also handles circular structures without retaining state.
-      (prin1-to-string object))
+      (let ((stack nil)
+            (index 0)
+            (more t))
+        (while more
+          (when (or (consp object) (stringp object) (vectorp object)
+                    (recordp object) (hash-table-p object)
+                    (char-table-p object) (byte-code-function-p object)
+                    (and print-gensym (symbolp object)
+                         (not (eq (intern-soft object) object))))
+            (unless (hash-table-p print-number-table)
+              (setq print-number-table (make-hash-table :test 'eq)))
+            (let ((num (gethash object print-number-table)))
+              (if (or num
+                      (and print-continuous-numbering (symbolp object)
+                           (not (eq (intern-soft object) object))))
+                  (when (symbolp num)
+                    (setq index (1+ index))
+                    (puthash object (- index) print-number-table))
+                (puthash object t print-number-table)
+                (cond
+                 ((consp object)
+                  (when (cdr object) (push (cdr object) stack))
+                  (push (car object) stack))
+                 ((stringp object)
+                  (let ((pos 0) (end (length object)))
+                    (while (< pos end)
+                      (let ((props (text-properties-at pos object)))
+                        (when props (push props stack)))
+                      (setq pos (next-property-change pos object end)))))
+                 ((hash-table-p object)
+                  (maphash (lambda (k v) (push v stack) (push k stack)) object))
+                 ((or (vectorp object) (recordp object)
+                      (byte-code-function-p object))
+                  (let ((i (length object)))
+                    (while (> i 0)
+                      (setq i (1- i))
+                      (push (aref object i) stack))))))))
+          (if stack
+              (setq object (pop stack))
+            (setq more nil)))))
     nil))
 
 (defun emacs-cc-print-1--collect-strings (object)

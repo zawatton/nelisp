@@ -5,10 +5,11 @@
 (require 'nelisp-standalone-build)
 (defvar nelisp-arm64-address-test--selected 0)
 (defvar nelisp-arm64-address-test--enabled t)
-(defconst nelisp-arm64-address-test--qemu
-  (or (executable-find "qemu-aarch64")
-      (let ((local (expand-file-name "~/bin/qemu-aarch64")))
-        (and (file-executable-p local) local))))
+(require 'nelisp-arm64-test-support
+         (expand-file-name "nelisp-arm64-test-support"
+                           (file-name-directory
+                            (or load-file-name buffer-file-name))))
+(defconst nelisp-arm64-address-test--qemu nelisp-arm64-test-qemu)
 (defun nelisp-arm64-address-test--record (fn &rest args)
   (let ((v (apply fn args))) (when v (cl-incf nelisp-arm64-address-test--selected)) v))
 (defun nelisp-arm64-address-test--node (form)

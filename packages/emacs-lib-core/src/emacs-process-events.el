@@ -90,7 +90,9 @@ elisp do not have a kernel pid; we hand out ids from this counter.")
                                             buffer plist coding child-of id)
   (vector emacs-process-events--vec-tag
           name fd kind status filter sentinel
-          buffer plist coding child-of id "" t))
+          buffer plist coding child-of id "" t
+          ;; 14 = `process-contact' plist of a TCP process.
+          nil))
 
 (defsubst emacs-process-events--processp (x)
   (and (vectorp x)
@@ -533,6 +535,9 @@ returns the new process or nil on EAGAIN / error."
                     (emacs-process-events--get server 9) ; coding
                     sfd
                     id)))
+        (when (aref server 14)
+          (aset proc 14 (plist-put (copy-sequence (aref server 14))
+                                   :server nil)))
         (emacs-process-events--register proc)
         (let ((sent (emacs-process-events--get server 6)))
           (when (functionp sent)
@@ -596,7 +601,12 @@ Returns t if dispatch happened, nil if peer closed."
                 (funcall sent proc "connection broken by remote peer\n"))))))
       t)
      ((stringp chunk)
-      (let ((filt (emacs-process-events--get proc 5))
+      (let ((filt (or (emacs-process-events--get proc 5)
+                      ;; As GNU, output goes to the process buffer when
+                      ;; no filter was given.
+                      (and (emacs-process-events--get proc 7)
+                           (fboundp 'internal-default-process-filter)
+                           'internal-default-process-filter)))
             ;; C4: decode the raw bytes per the process's decoding
             ;; coding-system before the filter sees them.
             (text (emacs-process-events--decode-output
@@ -610,89 +620,6 @@ Returns t if dispatch happened, nil if peer closed."
                 (format "[emacs-process-events] filter ERR: %S" err)))))))
       t)
      (t nil))))
-
-
-;;;; --- public API: make-network-process --------------------------------
-;;
-;; `make-network-process' has a no-op stub in `emacs-stub-bulk.el', so
-;; we override unconditionally on standalone (= same gate as the
-;; getters/setters above).  Under host Emacs this whole module never
-;; loads (it is only added to load-path by the standalone driver).
-
-(when emacs-process-events--standalone-p
-  (defun make-network-process (&rest args)
-    "Polyfill: open a network socket process described by keyword ARGS.
-
-Supported keywords (subset of host Emacs):
-  :name NAME              — required, used for diagnostic identity
-  :family local            — only AF_UNIX is supported in Phase 7
-  :service PATH            — required: socket path (UNIX domain)
-  :server BACKLOG-OR-T     — non-nil → bind+listen; nil/missing → connect
-  :sentinel FN             — process-status change callback
-  :filter FN               — incoming-data callback (server CHILD only)
-  :buffer BUFFER           — process buffer (passed back to filter)
-  :coding CODING           — decoding for incoming bytes (informational)
-  :plist PLIST             — initial property list
-
-Unsupported keywords (= AF_INET / TLS / etc) are silently ignored.
-Returns the process vector on success, signals `file-error' on failure."
-    (let ((name nil) (family nil) (service nil) (server nil)
-          (sentinel nil) (filter nil) (buffer nil)
-          (coding nil) (plist nil))
-      (let ((tail args))
-        (while tail
-          (let ((k (car tail)) (v (cadr tail)))
-            (cond
-             ((eq k :name) (setq name v))
-             ((eq k :family) (setq family v))
-             ((eq k :service) (setq service v))
-             ((eq k :server) (setq server v))
-             ((eq k :sentinel) (setq sentinel v))
-             ((eq k :filter) (setq filter v))
-             ((eq k :buffer) (setq buffer v))
-             ((eq k :coding) (setq coding v))
-             ((eq k :plist) (setq plist v)))
-            (setq tail (cddr tail)))))
-      (unless (stringp name)
-        (error ":name value not a string"))
-      (unless (or (null family) (integerp family)
-                  (memq family '(local ipv4 ipv6)))
-        (error "Unknown address family"))
-      (when (or (null family) (eq family 'local))
-        (unless (stringp service)
-          (signal 'wrong-type-argument (list 'stringp service))))
-      (unless (or (null family) (eq family 'local) (eq family 'ipv4))
-        (signal 'file-error
-                (list (format "make-network-process: only :family local / ipv4 supported in Phase 7b, got %S"
-                              family))))
-      ;; Pick the right ffi entry per family.  For `local' the
-      ;; `service' is the socket-file path; for `ipv4' it is the
-      ;; port number (= integer), plus the optional `:host' arg.
-      (let* ((id (cl-incf emacs-process-events--id-counter))
-             (host-key (plist-get args :host))
-             (fd (cond
-                  ((and server (eq family 'ipv4))
-                   (emacs-network-ffi-server-tcp
-                    (or host-key 'local) service
-                    (if (numberp server) server 16)))
-                  ((eq family 'ipv4)
-                   (emacs-network-ffi-client-tcp
-                    (or host-key 'local) service))
-                  (server
-                   (emacs-network-ffi-server-unix
-                    service
-                    (if (numberp server) server 16)))
-                  (t
-                   (emacs-network-ffi-client-unix service)))))
-        (when (and (consp fd) (eq (car fd) :error))
-          (emacs-process-events--signal-network-error fd))
-        (let ((proc (emacs-process-events--make-vec
-                     name fd
-                     (if server 'network-server 'network-connection)
-                     (if server 'listen 'open)
-                     filter sentinel buffer plist coding nil id)))
-          (emacs-process-events--register proc)
-          proc)))))
 
 
 (defun emacs-process-events--child-process-p (process)
@@ -959,6 +886,9 @@ handles (nil selects every call).  FUNCTION is called as
     (put 'process-contact 'emacs-process-events--base
          (symbol-function 'process-contact))
     (advice-add 'process-contact :around #'emacs-process-events--contact-around))
+  (emacs-process-events-register-handler
+   'process-contact #'emacs-process-events--tcp-process-p
+   #'emacs-process-events--tcp-process-contact)
   ;; The provider's own behavior is a handler of the core registry too.
   (when (fboundp 'nelisp-process-kind-register)
     (dolist (row emacs-process-events--owner-table)

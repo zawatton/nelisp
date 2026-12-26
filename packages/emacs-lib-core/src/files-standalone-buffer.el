@@ -172,6 +172,12 @@ placeholder must not be captured as \"native\" here either.")
            (not (fboundp 'nelisp--file-name-handler-possible-p))
            (nelisp--file-name-handler-possible-p operation))))
 
+(defun files--handler (operation filename)
+  "Return the file name handler for OPERATION on FILENAME, or nil."
+  (and (files--file-name-handler-alist-active-p operation)
+       (fboundp 'find-file-name-handler)
+       (find-file-name-handler (files--expand-file-name filename) operation)))
+
 (defun files--expand-file-name (filename)
   "Expand FILENAME with the runtime's file name expander."
   (if (fboundp 'nelisp--expand-file-name-internal)
@@ -393,11 +399,22 @@ nil by default or the empty string when PERIOD is non-nil."
     (let ((key (files--buffer-key buffer)))
       (if (and key (not files--native-buffer-modified-p)
                (fboundp 'buffer-modified-tick))
-          (let ((saved (assq key files--buffer-save-ticks)))
-            (< (if saved (cdr saved) (files--buffer-initial-tick-value))
-               (buffer-modified-tick key)))
+          (let ((saved (assq key files--buffer-save-ticks))
+                (tick (buffer-modified-tick key)))
+            (and (< (if saved (cdr saved) (files--buffer-initial-tick-value))
+                    tick)
+                 (files--modified-kind key tick)))
         (let ((cell (and key (assq key files--buffer-modified-flags))))
           (if cell (cdr cell) files--buffer-modified-p))))))
+
+(defvar emacs-cc-fileio-2--auto-saved-tick)
+
+(defun files--modified-kind (buffer tick)
+  "Return what `buffer-modified-p' answers for the modified BUFFER at TICK.
+That is `autosaved' if TICK is the one of its last auto-save."
+  (if (eql (buffer-local-value 'emacs-cc-fileio-2--auto-saved-tick buffer) tick)
+      'autosaved
+    t))
 
 (defun files--set-buffer-modified-value (flag &optional buffer)
   "Set BUFFER's fallback modified flag to FLAG."
@@ -415,15 +432,23 @@ nil by default or the empty string when PERIOD is non-nil."
                  (fboundp 'buffer-modified-tick))
         (let* ((tick (buffer-modified-tick key))
                (cell (assq key files--buffer-save-ticks))
-               (next (cond ((not flag) tick)
-                           ((>= (if cell (cdr cell) (files--buffer-initial-tick-value))
-                                tick)
-                            (1- tick)))))
-          (when next
-            (if cell
-                (unless (= (cdr cell) next)
-                  (setcdr cell next))
-              (push (cons key next) files--buffer-save-ticks)))))
+               (saved (if cell (cdr cell) (files--buffer-initial-tick-value))))
+          (if (not flag)
+              (if cell
+                  (unless (= saved tick) (setcdr cell tick))
+                (push (cons key tick) files--buffer-save-ticks))
+            ;; GNU buffer.c increments MODIFF to mark an unmodified buffer.
+            (when (>= saved tick)
+              (internal--set-buffer-modified-tick (1+ tick) key)
+              (setq saved tick tick (buffer-modified-tick key))
+              ;; Without a tick that can be set, move the save tick instead.
+              (when (>= saved tick) (setq saved (1- tick)))
+              (if cell
+                  (setcdr cell saved)
+                (push (cons key saved) files--buffer-save-ticks)))
+            (when (eq flag 'autosaved)
+              (with-current-buffer key
+                (setq emacs-cc-fileio-2--auto-saved-tick tick))))))
       (setq files--buffer-modified-p flag)
       (when key
         (let ((cell (assq key files--buffer-modified-flags)))
@@ -643,6 +668,10 @@ overhead, so the fallback is skipped while the native subr is in place.")
           ;; tracker too. Otherwise `save-buffer' reports "(No changes need
           ;; to be saved)" after real edits (S6.4 usable-progress regression).
           (files--set-buffer-modified-value t))))
+    ;; buffer.c: the next text is unrelated, so auto-save must not take it
+    ;; for a shrunk buffer.
+    (when (boundp 'buffer-saved-size)
+      (setq buffer-saved-size 0))
     nil))
 
 (defun files--fallback-insert-strings (strings)
@@ -873,10 +902,12 @@ every plain insertion sets up."
         (let ((ext (gethash current emacs-buffer--state)))
           (if (and ext (aref ext 7))
               (files--buffer-modified-value buffer)
-            (< (or (cdr (assq current files--buffer-save-ticks))
-                   files--buffer-initial-tick)
-               (+ 1 (nelisp-buffer-tick current)
-                  (if ext (aref ext 9) 0)))))))))
+            (let ((tick (+ 1 (nelisp-buffer-tick current)
+                           (if ext (aref ext 9) 0))))
+              (and (< (or (cdr (assq current files--buffer-save-ticks))
+                          files--buffer-initial-tick)
+                      tick)
+                   (files--modified-kind current tick)))))))))
 
 (defun files--lock-for-modified (flag)
   "Lock or unlock the visited file when the modified flag becomes FLAG.
@@ -901,6 +932,66 @@ This is GNU buffer.c's `restore_buffer_modified_p'."
     (files--set-buffer-modified-value flag)
     flag)
   (put 'restore-buffer-modified-p 'emacs-stub-bulk nil))
+
+(defun files--read-range-linux (path from size)
+  "Return up to SIZE bytes of PATH at offset FROM, or nil on failure."
+  (let ((fd (nelisp--syscall-path-int 2 path #o2000000)) (buffer -1) (done 0) (got 1))
+    (when (>= fd 0)
+      (unwind-protect
+          (when (> (setq buffer (syscall-direct 9 0 size 3 34 -1 0)) 0)
+            (while (and (> got 0) (< done size))
+              (setq got (syscall-direct 17 fd (+ buffer done) (- size done) (+ from done) 0 0))
+              (when (> got 0) (setq done (+ done got))))
+            (and (>= got 0) (ptr-read-bytes buffer done)))
+        (when (> buffer 0) (syscall-direct 11 buffer size 0 0 0 0))
+        (syscall-direct 3 fd 0 0 0 0 0)))))
+
+(defun files--read-range-windows (path from size)
+  "Return up to SIZE bytes of PATH at offset FROM, or nil on failure."
+  (let* ((name (nelisp-native-windows-wide (string-replace "/" "\\" path)))
+         ;; GENERIC_READ, share all, OPEN_EXISTING.
+         (handle (unwind-protect
+                     (nl-ffi-call "CreateFileW" name #x80000000 7 0 3 128 0)
+                   (nelisp-native-windows-free name)))
+         (buffer nil) (done 0) (got 1))
+    (when (and (integerp handle) (> handle 0) (/= handle #xffffffff))
+      (unwind-protect
+          (progn
+            (setq buffer (nelisp-native-windows-buffer (+ size 8)))
+            (when (/= 0 (nl-ffi-call "SetFilePointerEx" handle from 0 0))
+              (while (and (integerp got) (> got 0) (< done size))
+                (setq got (and (/= 0 (nl-ffi-call "ReadFile" handle (+ buffer 8 done)
+                                                  (- size done) buffer 0))
+                               (ptr-read-u32 buffer 0)))
+                (when got (setq done (+ done got))))
+              (and got (ptr-read-bytes (+ buffer 8) done))))
+        (when buffer (nelisp-native-windows-free buffer))
+        (nl-ffi-call "CloseHandle" handle)))))
+
+(defun files--read-file-range (filename from to)
+  "Return the bytes of FILENAME from offset FROM to TO, nil for its end.
+Read only that part where the system allows it: a part of a large file
+must not cost as much as the file."
+  (let* ((mode (files--stat-field filename files--stat-off-mode))
+         (size (and mode (= (logand mode #o170000) #o100000)
+                    (nelisp--syscall-stat-field filename files--stat-off-size)))
+         (reader (cond ((not (and size (fboundp 'ptr-read-bytes))) nil)
+                       ((eq system-type 'windows-nt)
+                        (and (fboundp 'nelisp-native-windows-wide) #'files--read-range-windows))
+                       ((and (eq system-type 'gnu/linux) (fboundp 'syscall-direct)
+                             (string-prefix-p "x86_64" system-configuration))
+                        #'files--read-range-linux)))
+         (text nil))
+    ;; Files of /proc have the size zero; read those as a whole.
+    (when (and reader (> size 0))
+      (let ((from (min from size)) (to (min (or to size) size)))
+        (setq text (if (>= from to) ""
+                     (funcall reader filename from (- to from))))))
+    (or text
+        (let ((all (files--read-file-text filename t)))
+          (when all
+            (let* ((size (length all)) (from (min from size)))
+              (substring all from (max from (min (or to size) size)))))))))
 
 (defun files--read-file-text (filename &optional raw)
   "Return FILENAME contents, or nil when no reader exists.
@@ -944,7 +1035,14 @@ The file functions convert the line ends themselves."
                                  (or (string-search "coding" lower)
                                      (string-search "charset" lower)
                                      (string-search "unibyte" lower)
-                                     (string-prefix-p "babyl" lower))))))
+                                     (string-prefix-p "babyl" lower)))))
+                     (not (let ((tail (bound-and-true-p
+                                       auto-coding-regexp-alist))
+                                (found nil))
+                            (while (and tail (not found))
+                              (setq found (string-match-p (caar tail) text)
+                                    tail (cdr tail)))
+                            found)))
                 ;; Nothing in the text names a coding system.  Opening an
                 ;; ordinary file need not pay for a temporary buffer.
                 (auto-coding-alist-lookup filename)
@@ -966,91 +1064,23 @@ A coding cookie comes before `file-coding-system-alist', as in fileio.c."
 
 (defconst files--utf-8-bom (unibyte-string #xef #xbb #xbf))
 
-(defvar files--utf-8-memo nil
-  "Cons of the last bytes and their text while a file is being read.")
-
-(defun files--decode-utf-8-strictly (bytes)
-  "Decode all of BYTES as UTF-8 and compare the result with BYTES."
-  (let ((text (decode-coding-string bytes 'utf-8-unix)))
-    ;; Bytes that look like Emacs's internal form of a raw byte or of a
-    ;; character beyond Unicode would not come back as they were.
-    (if (string-equal (string-as-unibyte text) bytes) text
-      (string-to-multibyte bytes))))
-
-(defun files--decode-sparse-utf-8 (bytes)
-  "Decode BYTES if it is valid UTF-8 with few non-ASCII runs, or return nil.
-This handles mostly ASCII text without decoding all of it."
-  (let ((position 0) (runs 0) (valid t) (pieces nil) start)
-    (while (and valid
-                (setq start (string-match-p "[^[:ascii:]]" bytes position)))
-      (let* ((end (or (string-match-p "[[:ascii:]]" bytes start)
-                      (length bytes)))
-             (run (substring bytes start end))
-             (text (files--decode-utf-8-strictly run)))
-        (setq runs (1+ runs))
-        ;; A raw byte takes two bytes in the multibyte representation.
-        (if (or (> runs 200) (/= (string-bytes text) (length run)))
-            (setq valid nil)
-          (push (substring bytes position start) pieces)
-          (push text pieces)
-          (setq position end))))
-    (when (and valid pieces)
-      (push (substring bytes position) pieces)
-      (apply #'concat (nreverse pieces)))))
-
-(defun files--decode-utf-8 (bytes)
-  "Decode BYTES as UTF-8, keeping every invalid byte as a raw byte."
-  (if (and files--utf-8-memo (eq (car files--utf-8-memo) bytes))
-      (cdr files--utf-8-memo)
-    (let ((text (or (files--decode-sparse-utf-8 bytes)
-                    (files--decode-utf-8-strictly bytes))))
-      (setq files--utf-8-memo (cons bytes text))
-      text)))
-
 (defun files--utf-8-p (bytes)
   "Return non-nil if BYTES is valid UTF-8."
-  ;; A raw byte takes two bytes in the multibyte representation.
-  (= (string-bytes (files--decode-utf-8 bytes)) (length bytes)))
+  (if (fboundp 'nelisp--load-external-utf8-p)
+      (nelisp--load-external-utf8-p bytes)
+    ;; A raw byte takes two bytes in the multibyte representation.
+    (= (string-bytes (decode-coding-string bytes 'utf-8-unix))
+       (length bytes))))
 
-;; A whole file read natively comes decoded as UTF-8 (a byte that is not part
-;; of a valid sequence becomes a raw-byte character).  Checking all of a text
-;; costs several times the read: a character position in a multibyte string
-;; costs a walk from its start, and validating dense non-ASCII text runs at
-;; about 100 instructions a byte.  So only the characters that decide the
-;; matter in practice are checked: the first `files--utf-8-window' ones from
-;; the first non-ASCII character, when that is near the start.  A file whose
-;; first non-ASCII character comes later, or that turns invalid after the
-;; window, stays UTF-8 with raw-byte characters, which write back byte for byte.
-(defconst files--utf-8-window 6144
-  "Number of bytes checked from the first non-ASCII one of a text.")
-
-(defconst files--utf-8-check-limit 32768
-  "A text whose first non-ASCII character is further out is not checked.")
-
-(defun files--utf-8-text-p (text first)
-  "Return non-nil if TEXT, whose first non-ASCII character is at FIRST, is UTF-8.
-TEXT holds the bytes of the file as they are, so it may be malformed: look at
-it as bytes only.  `string-as-unibyte' shortens an overlong form that looks
-like an internal raw byte, which the size comparison finds."
-  (let* ((small (<= (string-bytes text) 65536))
-         ;; Cutting a malformed text near its end can fail; far from it, it is
-         ;; safe, and copying only the head keeps a large file cheap.
-         (head (if small text
-                 (substring text 0 (min (length text)
-                                        (+ (min first files--utf-8-check-limit)
-                                           files--utf-8-window)))))
-         (bytes (string-as-unibyte head))
-         (size (length bytes)))
-    (and (= size (string-bytes head))
-         (or (> first files--utf-8-check-limit)
-             (let ((end (min size (+ first files--utf-8-window))))
-               ;; End the window before a character, not inside one.
-               (while (and (< end size) (= (logand (aref bytes end) #xc0) #x80))
-                 (setq end (1+ end)))
-               (let ((window (substring bytes first end)))
-                 (if (fboundp 'nelisp--load-external-utf8-p)
-                     (nelisp--load-external-utf8-p window)
-                   (files--utf-8-p window))))))))
+(defun files--utf-8-text (filename bytes)
+  "Return the text of FILENAME, whose contents BYTES are valid UTF-8."
+  ;; The native reader makes multibyte text of a file several times faster
+  ;; than the decoder does.  A small file is not worth another read.
+  (or (and (> (length bytes) 4096)
+           (file-regular-p filename)
+           (let ((text (files--read-file-text filename)))
+             (and text (= (string-bytes text) (length bytes)) text)))
+      (decode-coding-string bytes 'utf-8-unix)))
 
 (defun files--japanese-p ()
   "Return non-nil if legacy text is likely to be Japanese here."
@@ -1097,95 +1127,54 @@ like an internal raw byte, which the size comparison finds."
          (t (setq ok nil)))))
     ok))
 
-(defun files--char-in-range-p (text low high)
-  "Return non-nil if TEXT has a character from LOW to HIGH."
-  (catch 'found
-    (mapc (lambda (char) (when (<= low char high) (throw 'found t))) text)
-    nil))
+(defun files--japanese-guess (bytes)
+  "Return the Japanese coding system that BYTES look written in, or nil.
+GNU sets the Japanese language environment from the locale when it starts,
+which puts these coding systems first.  This is for a Japanese locale (or
+Windows code page) where nothing has set the language environment."
+  (and (not (equal (bound-and-true-p current-language-environment) "Japanese"))
+       (files--japanese-p)
+       (not (files--utf-8-p bytes))
+       (not (string-search "\0" bytes))
+       (let ((euc (files--euc-jp-kind bytes)))
+         (cond
+          ((and euc (or (eq euc 'kana) (not (files--sjis-p bytes))))
+           'japanese-iso-8bit)
+          ((files--sjis-p bytes) 'japanese-cp932)))))
 
-(defun files--round-trip-p (bytes coding)
-  "Return non-nil if decoding BYTES with CODING loses nothing."
-  (let ((unix (files--unix-coding coding)))
-    (string-equal bytes (encode-coding-string
-                         (decode-coding-string bytes unix) unix))))
+(defun files--detect-coding (bytes asked)
+  "Return the coding system to decode BYTES read from a file with.
+ASKED is the one that the caller, a cookie or the name of the file asks for,
+or nil.  This does what coding.c `detect_coding' does for ASKED, or for
+`undecided'; the text may go on after BYTES."
+  (or (and (or (null asked) (eq (coding-system-type asked) 'undecided))
+           (let ((guess (files--japanese-guess bytes)))
+             (and guess
+                  (files--coding-with-eol guess (files--coding-eol asked)))))
+      (emacs-cc-coding-6--detect-for-decoding bytes (or asked 'undecided) t)))
 
-(defun files--detect-coding (bytes filename)
-  "Return the coding system of the non-ASCII BYTES read from FILENAME.
-Whatever the answer, encoding the decoded text gives BYTES again."
-  (let* ((asked (files--file-read-coding filename bytes))
-         (base (and asked (coding-system-base asked)))
-         (utf-16 (cond
-                  ((and base (string-prefix-p "utf-16" (symbol-name base)))
-                   asked)
-                  ((string-prefix-p (unibyte-string #xff #xfe) bytes)
-                   'utf-16le-with-signature)
-                  ((string-prefix-p (unibyte-string #xfe #xff) bytes)
-                   'utf-16be-with-signature)))
-         (euc nil))
-    (cond
-     ;; A byte order mark alone does not prove that the rest is UTF-16.
-     ((and utf-16 (files--round-trip-p bytes utf-16)) utf-16)
-     ((and asked (not utf-16) (not (memq base '(undecided prefer-utf-8))))
-      asked)
-     ((string-prefix-p files--utf-8-bom bytes) 'utf-8-with-signature)
-     ((and (not (bound-and-true-p inhibit-null-byte-detection))
-           (string-search "\0" bytes))
-      'no-conversion)
-     ((and (string-search "\e$" bytes)
-           (files--round-trip-p bytes 'iso-2022-jp))
-      'iso-2022-jp)
-     ((files--utf-8-p bytes) 'utf-8)
-     ((and (files--japanese-p)
-           (or (and (setq euc (files--euc-jp-kind bytes))
-                    (or (eq euc 'kana) (not (files--sjis-p bytes)))
-                    'japanese-iso-8bit)
-               (and (files--sjis-p bytes) 'japanese-cp932))))
-     ;; Mostly UTF-8 with damaged bytes.
-     ((files--char-in-range-p (files--decode-utf-8 bytes) #x80 #x10ffff)
-      'utf-8)
-     ((files--char-in-range-p bytes #xa0 #xff) 'iso-latin-1)
-     (t 'raw-text))))
+(defun files--without-cut-character (bytes)
+  "Return BYTES without an incomplete UTF-8 sequence at their end."
+  (let* ((size (length bytes)) (index (1- size)))
+    (while (and (> index 0) (> index (- size 4)) (= (logand (aref bytes index) #xc0) #x80))
+      (setq index (1- index)))
+    (if (and (>= index 0)
+             (< (- size index) (let ((lead (aref bytes index)))
+                                 (cond ((< lead #xc2) 1) ((< lead #xe0) 2)
+                                       ((< lead #xf0) 3) ((< lead #xf5) 4) (t 1)))))
+        (substring bytes 0 index)
+      bytes)))
 
-(defun files--decode-file-bytes (bytes coding)
-  "Decode the unibyte BYTES of a file according to CODING, except line ends."
-  (pcase (coding-system-base coding)
-    ((or 'utf-8 'undecided 'prefer-utf-8 'us-ascii) (files--decode-utf-8 bytes))
-    ((or 'utf-8-with-signature 'utf-8-auto)
-     (files--decode-utf-8 (if (string-prefix-p files--utf-8-bom bytes)
-                              (substring bytes 3) bytes)))
-    ('no-conversion bytes)
-    ('raw-text (string-to-multibyte bytes))
-    ;; Emacs's internal UTF-8 representation.
-    ((or 'utf-8-emacs 'emacs-internal) (decode-coding-string bytes 'utf-8-unix))
-    (_ (decode-coding-string bytes (files--unix-coding coding)))))
+(defun files--utf-8-first-p ()
+  "Return non-nil if detection takes valid UTF-8 for UTF-8.
+That is so when no other coding system for bytes above 127 comes before it in
+`coding-system-priority-list'."
+  (let ((tail emacs-cc-coding--priorities))
+    ;; Neither 7-bit ISO-2022 nor UTF-8 with a signature is found in it.
+    (while (memq (car tail) '(0 1 4 8)) (setq tail (cdr tail)))
+    (memq (car tail) '(6 7))))
 
-(defvar files--encodable-cache nil
-  "Alist of a base coding system and a hash table of encodable characters.")
-
-(defun files--encodable-p (text coding)
-  "Non-nil if CODING can represent all characters of TEXT.
-Raw bytes count as encodable: they are written back as they are."
-  (let ((base (coding-system-base coding)))
-    (or (not (multibyte-string-p text))
-        (memq base '(utf-8 utf-8-emacs emacs-internal utf-8-with-signature
-                     utf-8-auto undecided prefer-utf-8 raw-text no-conversion))
-        (string-prefix-p "utf-16" (symbol-name base))
-        (not (string-match-p "[^[:ascii:]]" text))
-        (let ((cache (or (cdr (assq base files--encodable-cache))
-                         (let ((table (make-hash-table :test 'eql)))
-                           (push (cons base table) files--encodable-cache)
-                           table)))
-              (unix (files--unix-coding coding)))
-          (catch 'files--unencodable
-            (mapc (lambda (char)
-                    (unless (or (< char 128) (gethash char cache))
-                      (when (and (< char #x3fff80)
-                                 (or (eq base 'us-ascii)
-                                     (emacs-cc-coding-3--unencodable-p char unix)))
-                        (throw 'files--unencodable nil))
-                      (puthash char t cache)))
-                  text)
-            t)))))
+(defvar emacs-cc-coding-5--more)
 
 (defun files--encode-file-text (text coding &optional force)
   "Encode TEXT for a file with CODING, except line ends.
@@ -1194,10 +1183,14 @@ lacks are replaced; otherwise `files--resolve-write-coding' chose one that fits.
 Raw-byte characters (the eight-bit chars an invalid UTF-8 byte decodes to)
 must be written back as the single byte they stand for; `string-as-unibyte'
 does that, and the test first avoids the copy for text without any."
-  (let ((base (coding-system-base coding)))
+  (let ((base (coding-system-base coding))
+        (emacs-cc-coding-5--more t))
     (cond
+     ;; Not even a signature is written for no text.
+     ((equal text "") text)
      ;; Emacs's internal form is what the writer stores for a multibyte string.
-     ((memq base '(utf-8-emacs emacs-internal)) text)
+     ((memq base '(utf-8-emacs emacs-internal))
+      (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
      ((eq base 'utf-8-with-signature)
       (if (multibyte-string-p text)
           ;; U+FEFF encodes as the three BOM bytes.
@@ -1206,26 +1199,15 @@ does that, and the test first avoids the copy for text without any."
         (concat files--utf-8-bom text)))
      ((memq base '(raw-text no-conversion))
       (if (multibyte-string-p text) (string-as-unibyte text) text))
-     ((and force (eq base 'us-ascii) (multibyte-string-p text))
-      (replace-regexp-in-string "[^[:ascii:]]" "?" text t t))
-     ((memq base '(utf-8 undecided prefer-utf-8 utf-8-auto us-ascii))
+     ((or (memq base '(utf-8 undecided prefer-utf-8 utf-8-auto))
+          (and (eq base 'us-ascii) (not force)))
       (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
      ;; Bytes in a unibyte string are written as they are.
      ((and (not force) (not (multibyte-string-p text))
            (string-match-p "[^[:ascii:]]" text))
       text)
      (t
-      (setq coding (files--unix-coding coding))
-      (if (not (memq (coding-system-type coding) '(charset shift-jis)))
-          (encode-coding-string text coding)
-        ;; Stateless codings: convert each distinct character once.
-        (let ((seen (make-hash-table :test 'eql)))
-          (mapconcat (lambda (char)
-                       (or (gethash char seen)
-                           (puthash char
-                                    (encode-coding-string (string char) coding)
-                                    seen)))
-                     text "")))))))
+      (encode-coding-string text (files--unix-coding coding))))))
 
 (defun files--read-eol (text coding filename &optional nul-checked)
   "Return the end-of-line type for decoding TEXT read from FILENAME.
@@ -1255,6 +1237,11 @@ NUL-CHECKED non-nil says the caller has looked for a NUL byte already."
                  (string-search "\0" text))
             'unix)
            (t detected))))))))
+
+(defun files--note-saved-size ()
+  "Record the size of the text just read from or written to the visited file."
+  (when (boundp 'buffer-saved-size)
+    (setq buffer-saved-size (save-restriction (widen) (buffer-size)))))
 
 (defun files--visit-file-direct (filename)
   "Make the current buffer visit FILENAME as fileio.c's VISIT argument does.
@@ -1394,26 +1381,25 @@ whole search reads the text about twice."
   (when (file-directory-p filename)
     (signal 'file-error (list "Read error" "Is a directory" filename)))
   (let* ((coding (and (boundp 'coding-system-for-read) coding-system-for-read))
-         (base (and coding (symbolp coding) (coding-system-base coding)))
+         ;; fileio.c: `auto-save-coding' is not a coding system; it asks
+         ;; for the format auto-save files are written in.
+         (coding (if (eq coding 'auto-save-coding) 'utf-8-emacs-unix coding))
          ;; `undecided' and `prefer-utf-8' detect the coding like no coding
          ;; system at all; their line-end suffix is still honoured.
-         (undecided (or (null coding) (memq base '(undecided prefer-utf-8))))
+         (undecided (or (null coding)
+                        (memq (coding-system-type coding) '(undecided utf-8))))
          ;; fileio.c `empty_undo_list_p': visiting into an empty buffer with
          ;; no undo history leaves no undo record for the inserted contents.
          (empty-undo (and visit
                           (null (and (boundp 'buffer-undo-list) buffer-undo-list))
                           (= (point-min) (point-max))
                           (= (buffer-size) 0)))
-         ;; A whole file without a coding system comes decoded from the
-         ;; native reader; everything else starts from the bytes.
-         (fast (and undecided enable-multibyte-characters (null beg) (null end)))
-         (text (files--read-file-text filename (not fast)))
+         (text (if (or beg end)
+                   (files--read-file-range filename (truncate (or beg 0))
+                                           (and end (truncate end)))
+                 (files--read-file-text filename t)))
          (pos (point))
-         ;; Memo of the last UTF-8 decode, for this file only.
-         (files--utf-8-memo nil)
          (eol nil)
-         (bom nil)
-         (detected nil)
          (used nil))
     (unless text
       (when visit
@@ -1422,87 +1408,86 @@ whole search reads the text about twice."
         (set-buffer-modified-p nil))
       (signal 'file-missing
               (list "Opening input file" "No such file or directory" filename)))
-    (when (or beg end)
-      (let* ((size (length text))
-             (from (min (truncate (or beg 0)) size))
-             (to (max from (min (truncate (or end size)) size))))
-        (setq text (substring text from to))))
-    ;; Charset decoding only; the line ends are converted below.  Unibyte
-    ;; buffers, `raw-text' and `no-conversion' keep the bytes.
     (cond
-     ((not enable-multibyte-characters))
-     ((and coding (not undecided))
-      (unless (memq base '(no-conversion raw-text))
-        (setq text (files--decode-file-bytes text coding))))
-     ;; A part of a file: no detection, as a character may be cut.
-     ((or beg end)
-      (setq text (files--decode-file-bytes text 'utf-8-unix)))
-     ;; A whole file without a coding system, decoded as UTF-8 by the reader.
-     ;; Pure ASCII needs nothing more.  Valid UTF-8 needs no detection either.
-     ;; A NUL byte (binary), ESC $ (ISO-2022-JP), bytes that are not UTF-8
-     ;; (cp932, EUC-JP, UTF-16, Latin-1, ...) send it to the byte route,
-     ;; which looks at a coding cookie and `file-coding-system-alist' too.
+     ;; A unibyte buffer reads `raw-text': the line ends are detected even in
+     ;; a file with a NUL byte.
+     ((not enable-multibyte-characters)
+      (if coding (setq used coding)
+        (let ((asked (files--file-read-coding filename text)))
+          (setq eol (and (not (bound-and-true-p inhibit-eol-conversion))
+                         (or (files--coding-eol asked)
+                             (files--detect-eol text)))
+                text (files--eol-decode text eol)
+                used (files--coding-with-eol
+                      (if (and asked (eq (coding-system-type asked) 'raw-text))
+                          asked
+                        'raw-text)
+                      eol)))))
      (t
-      (let ((odd (or (string-match-p "[^[:ascii:]]" text)
-                     ;; A stray continuation byte can hide from the search.
-                     (and (/= (string-bytes text) (length text)) 0)))
-            (nul (and (not (bound-and-true-p inhibit-null-byte-detection))
-                      (string-search "\0" text))))
+      (let* ((asked (or coding (files--file-read-coding filename text)))
+             (type (and asked (coding-system-type asked)))
+             (odd (string-match-p "[^[:ascii:]]" text)))
+        ;; Visiting a file in raw text makes the buffer unibyte.
+        (when (and visit (not replace) (eq type 'raw-text))
+          (set-buffer-multibyte nil))
         (cond
-         ((and (null odd) nul) (setq detected 'no-conversion))
-         ((null odd)
-          (when (string-search "\e$" text)
-            (setq text (files--read-file-text filename t)
-                  detected (files--detect-coding text filename)
-                  text (files--decode-file-bytes text detected))))
-         ((or nul (not (files--utf-8-text-p text odd)))
-          (setq text (files--read-file-text filename t)
-                detected (files--detect-coding text filename)
-                text (files--decode-file-bytes text detected)))
-         ((eq (aref text 0) #xfeff)
-          (setq text (substring text 1)
-                detected 'utf-8-with-signature))
-         (t (setq detected 'utf-8))))))
-    ;; GNU coding.c: `undecided' on text with a NUL byte is binary
-    ;; (`no-conversion', nothing converted); otherwise the line-end type is
-    ;; detected unless the coding system or `inhibit-eol-conversion' fixes it.
-    (cond
-     ((and (not enable-multibyte-characters) coding)
-      (setq used coding))
-     (t
-      (when (and undecided (null detected) (not fast) enable-multibyte-characters
-                 (not (bound-and-true-p inhibit-null-byte-detection))
-                 (string-search "\0" text))
-        (setq detected 'no-conversion))
-      ;; A byte order mark leads the part read when reading from the start:
-      ;; detection finds it in a whole file; this is for a part of one.
-      (when (and (or beg end) (not coding) enable-multibyte-characters
-                 (> (length text) 0) (eq (aref text 0) #xfeff)
-                 (or (null beg) (<= (truncate beg) 0)))
-        (setq text (substring text 1)
-              bom t))
-      (setq eol (cond
-                 ((or (eq detected 'no-conversion) (eq base 'no-conversion))
-                  'unix)
-                 ;; A unibyte buffer reads `raw-text': the line ends are
-                 ;; detected even in a file with a NUL byte.
-                 ((not enable-multibyte-characters)
-                  (unless (bound-and-true-p inhibit-eol-conversion)
-                    (files--detect-eol text)))
-                 (t
-                  (files--read-eol
-                   text
-                   (if (memq detected '(nil utf-8)) coding detected)
-                   filename fast)))
-            text (files--eol-decode text eol)
-            used (files--coding-with-eol
-                  (cond ((not enable-multibyte-characters) (or coding 'raw-text))
-                        (detected)
-                        (bom 'utf-8-with-signature)
-                        ((and coding (not undecided)) coding)
-                        ((and (or beg end) (string-match-p "[^[:ascii:]]" text)) 'utf-8)
-                        (t 'undecided))
-                  eol))))
+         ;; Plain text in ASCII or UTF-8 needs no detector: the only question
+         ;; is whether all of it is valid.
+         ((and undecided
+               (or (eq type 'utf-8)
+                   (and (memq type '(nil undecided))
+                        ;; One search each is far faster than a regexp.
+                        (not (or (string-search "\0" text)
+                                 (string-search "\e" text)
+                                 (string-search "\016" text)
+                                 (string-search "\017" text)))))
+               (or (null odd)
+                   (and (if (eq type 'utf-8)
+                            (memq (coding-system-base asked) '(utf-8 utf-8-auto))
+                          (files--utf-8-first-p))
+                        ;; Not a signature, and not surrogates.
+                        (not (string-prefix-p files--utf-8-bom text))
+                        (files--utf-8-p text)
+                        (not (and (string-search "\355" text)
+                                  (string-match-p "\355[\240-\277]" text))))))
+          (when odd
+            (setq text (if (or beg end) (decode-coding-string text 'utf-8-unix)
+                         (files--utf-8-text filename text))))
+          ;; Having found `utf-8-auto' to be valid UTF-8, coding.c takes the
+          ;; text as it is: only its ASCII head says which line ends it has.
+          (setq eol (if (and odd (eq (coding-system-base asked) 'utf-8-auto))
+                        (files--read-eol (substring text 0 odd)
+                                         asked filename t)
+                      (files--read-eol text asked filename t))
+                text (files--eol-decode text eol)
+                used (files--coding-with-eol
+                      (cond ;; There is no signature.
+                            ((and asked
+                                  (eq (coding-system-base asked) 'utf-8-auto)
+                                  (not (equal text "")))
+                             (files--coding-with-eol
+                              'utf-8 (files--coding-eol asked)))
+                            ((or (eq type 'utf-8) (null odd))
+                             (or asked 'undecided))
+                            (t 'utf-8))
+                      eol)))
+         ;; Everything else goes through the detectors and decoders.
+         (t
+          (setq text (decode-coding-string
+                      text (files--detect-coding
+                            ;; A part of a file may end inside a character.
+                            (if (or beg end)
+                                (let ((complete (files--without-cut-character text)))
+                                  (if (files--utf-8-p complete) complete text))
+                              text)
+                            asked))
+                used last-coding-system-used)
+          ;; `decode-coding-string' leaves alone what needs no conversion;
+          ;; decode_coding_object always says which line ends it found.
+          (when (string-match-p "\n" text)
+            (setq used (files--coding-with-eol
+                        used (if (bound-and-true-p inhibit-eol-conversion) nil
+                               'unix)))))))))
     (setq last-coding-system-used used)
     (let ((start (point)) (new-pos pos))
       (when replace
@@ -1574,7 +1559,10 @@ REPLACE replaces the accessible contents; VISIT records the visited file."
                          (setq filename (files--expand-file-name filename))
                          'insert-file-contents))))
       (if (not handler)
-          (files--insert-file-contents-1 filename visit beg end replace)
+          (let ((value (files--insert-file-contents-1
+                        filename visit beg end replace)))
+            (when visit (files--note-saved-size))
+            value)
         ;; fileio.c still marks the buffer unmodified when a handler
         ;; visited the file.
         (let ((no-undo (null buffer-undo-list))
@@ -1582,7 +1570,8 @@ REPLACE replaces the accessible contents; VISIT records the visited file."
                               filename visit beg end replace)))
           (when visit
             (when no-undo (setq buffer-undo-list nil))
-            (set-buffer-modified-p nil))
+            (set-buffer-modified-p nil)
+            (files--note-saved-size))
           value)))))
 
 
@@ -1656,22 +1645,6 @@ path is resolved component by component the way open(2) does."
         (funcall fail 'permission-denied "Permission denied"))
        (t (funcall fail 'file-error "Input/output error"))))))
 
-(defun files--buffer-cookie-coding (filename)
-  "Return the coding system a cookie in this buffer names, or nil."
-  (save-restriction
-    (widen)
-    (let* ((end (point-max))
-           (head (buffer-substring-no-properties
-                  (point-min) (min end (+ (point-min) 1024))))
-           (tail (buffer-substring-no-properties
-                  (max (point-min) (- end 3072)) end)))
-      (when (or (string-search "coding" head) (string-search "coding" tail))
-        (let ((coding (files--auto-coding filename (concat head "\n" tail))))
-          (and coding
-               (not (memq (coding-system-base coding)
-                          '(undecided prefer-utf-8 raw-text no-conversion)))
-               coding))))))
-
 (defun files--splice-at-offset (filename offset text)
   "Return the bytes of FILENAME with TEXT written over them at OFFSET."
   (when (< offset 0)
@@ -1730,54 +1703,71 @@ path is resolved component by component the way open(2) does."
    (t
     (signal 'file-error (list "Cannot write file" filename)))))
 
+(defun files--safe-coding-p (coding text)
+  "Non-nil if `select-safe-coding-system' would take CODING for TEXT unchanged.
+The answer nil means only that the function has to be asked."
+  (and (eq select-safe-coding-system-function 'select-safe-coding-system)
+       (let ((odd (string-match-p "[^[:ascii:]]" text)))
+         (if (eq (coding-system-base coding) 'utf-8)
+             ;; Raw bytes and surrogates are not UTF-8.
+             (or (not odd) (and (multibyte-string-p text)
+                                (nelisp--load-external-utf8-p
+                                 (string-as-unibyte text))))
+           (and (not odd)
+                (memq (coding-system-base coding) '(undecided prefer-utf-8)))))
+       ;; A coding cookie decides instead.  "unibyte" is one too.
+       (not (string-search "coding" text))
+       (not (string-search "unibyte" text))))
+
 (defun files--resolve-write-coding (text start end filename append visit lockname)
   "Return the coding system `write-region' encodes TEXT with.
-This follows fileio.c `choose_write_coding_system': a bound
-`coding-system-for-write'; else, for a visiting save, the coding system a
-cookie in the buffer names (the next visit will obey it too); else the
-buffer-local `buffer-file-coding-system'; else `file-coding-system-alist';
-else the default value.  Unless the user bound `coding-system-for-write', an
-`undecided' or `prefer-utf-8' system becomes UTF-8 for non-ASCII TEXT (what
-`select-safe-coding-system' picks).  A system without a line-end suffix takes
-the type of the buffer's (or the default) coding system, and LF where there
-is none, but CRLF on Windows.  The result always carries a suffix."
-  (let* ((windows (eq system-type 'windows-nt))
-         (explicit (bound-and-true-p coding-system-for-write))
-         (default (default-value 'buffer-file-coding-system))
-         (visiting (and (not explicit)
-                        (or (eq visit t) (stringp visit))
-                        enable-multibyte-characters
-                        (not (memq (coding-system-base buffer-file-coding-system)
-                                   '(raw-text no-conversion)))))
-         (coding
-          (or explicit
-              (and visiting (files--buffer-cookie-coding filename))
-              (and (local-variable-p 'buffer-file-coding-system)
-                   buffer-file-coding-system)
-              (and (boundp 'file-coding-system-alist)
-                   file-coding-system-alist
-                   (fboundp 'find-operation-coding-system)
-                   (let ((found (find-operation-coding-system
-                                 'write-region start end filename append visit
-                                 lockname)))
-                     (and (consp found) (cdr found))))
-              default
-              'utf-8-unix)))
-    (when (and (not explicit)
-               (memq (coding-system-base coding) '(undecided prefer-utf-8))
-               (string-match-p "[^[:ascii:]]" text))
-      (setq coding (files--coding-with-eol 'utf-8 (files--coding-eol coding))))
-    ;; GNU batch saves text the chosen system lacks as UTF-8, without a question.
-    (unless (or explicit (files--encodable-p text coding))
-      (setq coding (files--coding-with-eol 'utf-8 (files--coding-eol coding))))
-    (if (memq coding '(utf-8-unix undecided-unix no-conversion))
-        coding
-      (let ((eol (and (not explicit)
-                      (files--coding-eol
-                       (if (and visiting buffer-file-coding-system)
-                           buffer-file-coding-system
-                         default)))))
-        (files--coding-with-eol coding (or eol (if windows 'dos 'unix)))))))
+This is fileio.c `choose_write_coding_system'; START and the other arguments
+are those of `write-region'."
+  (let ((explicit (bound-and-true-p coding-system-for-write))
+        (safe (and (fboundp select-safe-coding-system-function)
+                   select-safe-coding-system-function))
+        (from (or start (point-min)))
+        (to (if start end (point-max)))
+        (coding nil))
+    (if explicit
+        (setq coding (if (and coding-system-require-warning safe)
+                         (funcall safe from to (list t explicit) nil filename)
+                       explicit))
+      (let ((default nil) (raw nil))
+        (setq coding (and (local-variable-p 'buffer-file-coding-system)
+                          buffer-file-coding-system))
+        (unless coding
+          (setq raw (not enable-multibyte-characters))
+          (let ((found (find-operation-coding-system
+                        'write-region from to filename append visit lockname)))
+            (setq coding (and (consp found) (cdr found)))))
+        (unless coding
+          (setq coding buffer-file-coding-system default t))
+        (when (and coding (not raw))
+          (check-coding-system coding)
+          (setq raw (eq (coding-system-type coding) 'raw-text)))
+        (when (and (not raw) safe)
+          (if (and coding (files--safe-coding-p coding text))
+              ;; The function takes missing line ends from these.
+              (dolist (other (list buffer-file-coding-system
+                                   (default-value 'buffer-file-coding-system)))
+                (setq coding (files--coding-with-eol
+                              coding (files--coding-eol other))))
+            (setq coding (save-restriction
+                           (unless start (widen))
+                           (funcall safe from to coding nil filename))))
+          (when coding (check-coding-system coding)))
+        (unless default
+          (setq coding (files--coding-with-eol
+                        coding (files--coding-eol
+                                (default-value 'buffer-file-coding-system)))))
+        (when raw
+          (setq coding (cond ((null coding) 'no-conversion)
+                             ((eq (coding-system-type coding) 'raw-text) coding)
+                             (t (files--coding-with-eol
+                                 'raw-text (files--coding-eol coding))))))))
+    (files--coding-with-eol
+     coding (if (eq system-type 'windows-nt) 'dos 'unix))))
 
 (defun files--encode-write-text (text coding)
   "Encode TEXT for CODING: convert the line ends, then the characters."
@@ -1812,18 +1802,29 @@ One system call does both, so two processes cannot create the same file."
   "Return the text of START..END as `write-region' writes it (fileio.c).
 Each of `write-region-annotate-functions' may return (POSITION . STRING)
 pairs to splice in; one that switches buffers replaces the whole text with
-that buffer's."
-  (let ((annotations nil))
+that buffer's.  A nil START, the whole buffer, reaches them as nil:
+`tar-write-region-annotate' tells a save from a region write by it."
+  (let ((annotations nil)
+        (functions write-region-annotate-functions)
+        (used-global nil))
+    (while (consp functions)
+      (let ((function (car functions))
+            (buffer (current-buffer)))
+        (if (and (eq function t) (not used-global))
+            ;; A buffer-local hook ending in t runs the global value too.
+            (setq used-global t
+                  functions (append (default-value
+                                      'write-region-annotate-functions)
+                                    (cdr functions)))
+          (let ((result (funcall function start end)))
+            (unless (eq buffer (current-buffer))
+              (setq start (point-min) end (point-max) annotations nil))
+            (setq annotations (append annotations result)))
+          (setq functions (cdr functions)))))
     (unless start
       (save-restriction
         (widen)
         (setq start (point-min) end (point-max))))
-    (dolist (function write-region-annotate-functions)
-      (let* ((buffer (current-buffer))
-             (result (funcall function start end)))
-        (unless (eq buffer (current-buffer))
-          (setq start (point-min) end (point-max) annotations nil))
-        (setq annotations (append annotations result))))
     (when (markerp start) (setq start (marker-position start)))
     (when (markerp end) (setq end (marker-position end)))
     (when (> start end) (setq start (prog1 end (setq end start))))
@@ -1881,8 +1882,13 @@ that buffer's."
         (setq buffer-file-name
               (files--expand-file-name (if (stringp visit) visit filename)))
         (when (fboundp 'set-visited-file-modtime)
-          (set-visited-file-modtime))
-        (set-buffer-modified-p nil))
+          ;; The time is the written file's, also when VISIT names another.
+          (if (stringp visit)
+              (set-visited-file-modtime
+               (file-attribute-modification-time (file-attributes filename)))
+            (set-visited-file-modtime)))
+        (set-buffer-modified-p nil)
+        (files--note-saved-size))
       (when (bound-and-true-p write-region-post-annotation-function)
         (with-current-buffer (if (buffer-live-p used) used original)
           (funcall write-region-post-annotation-function)))
@@ -1916,7 +1922,10 @@ that buffer's."
               (funcall unlock-handler 'unlock-file lockname))))))
     (when (or (eq visit t) (stringp visit))
       (setq buffer-file-name visit-file)
-      (set-visited-file-modtime)
+      (if (stringp visit)
+          (set-visited-file-modtime
+           (file-attribute-modification-time (file-attributes filename)))
+        (set-visited-file-modtime))
       (set-buffer-modified-p nil))
     nil))
 
@@ -2191,6 +2200,14 @@ Falls back to a read-based existence check when the reader exposes no
   "Return non-nil when access(2) on FILENAME with MODE succeeds."
   (files--access-ok-p filename mode))
 
+(defun files--file-name-handler (operation &rest names)
+  "Return the handler for OPERATION of the first of NAMES that has one."
+  (let ((handler nil))
+    (while (and names (not handler) file-name-handler-alist)
+      (setq handler (find-file-name-handler (car names) operation)
+            names (cdr names)))
+    handler))
+
 (defun files--file-access-p (filename operation mode)
   (let* ((path (files--expand-file-name filename))
          (handler (and file-name-handler-alist
@@ -2224,24 +2241,29 @@ Falls back to a read-based existence check when the reader exposes no
     "Return non-nil if FILENAME is writable, via access(2) W_OK.
 As GNU fileio.c does, a FILENAME that does not exist is writable when
 its directory exists and is writable, so a new file can be created."
-    (or (files--access-ok-p filename files--ok-write)
-        (and (not (files--access-ok-p filename files--ok-exist))
-             ;; Keep DIR's slash: access(2) then fails on a non-directory
-             ;; parent (ENOTDIR), where GNU answers nil.
-             (let ((dir (file-name-directory
-                         (files--expand-file-name filename))))
-               (and dir
-                    (files--access-ok-p dir files--ok-write)))))))
+    (let ((handler (files--handler 'file-writable-p filename)))
+      (if handler (funcall handler 'file-writable-p (files--expand-file-name filename))
+        (or (files--access-ok-p filename files--ok-write)
+            (and (not (files--access-ok-p filename files--ok-exist))
+                 ;; Keep DIR's slash: access(2) then fails on a non-directory
+                 ;; parent (ENOTDIR), where GNU answers nil.
+                 (let ((dir (file-name-directory
+                             (files--expand-file-name filename))))
+                   (and dir
+                        (files--access-ok-p dir files--ok-write)))))))))
 (when (files--install-fallback-function-p 'file-executable-p)
   (defun file-executable-p (filename)
     "Return non-nil if FILENAME is executable/searchable, via access(2) X_OK."
-    (files--access-ok-p filename files--ok-exec)))
+    (files--file-access-p filename 'file-executable-p files--ok-exec)))
 (when (files--install-fallback-function-p 'file-accessible-directory-p)
   (defun file-accessible-directory-p (filename)
     "Return non-nil if FILENAME is a directory that can be searched."
     (unless (stringp filename)
       (signal 'wrong-type-argument (list 'stringp filename)))
-    (and (file-directory-p filename) (file-executable-p filename))))
+    (let ((handler (files--handler 'file-accessible-directory-p filename)))
+      (if handler
+          (funcall handler 'file-accessible-directory-p (files--expand-file-name filename))
+        (and (file-directory-p filename) (file-executable-p filename))))))
 (when (files--install-fallback-function-p 'file-regular-p)
   (defun file-regular-p (filename)
     "Return non-nil if FILENAME names a regular file, following symlinks."
@@ -2618,12 +2640,15 @@ Omits the setuid/setgid/sticky special display."
     "Return the permission bits of FILENAME (st_mode masked to #o7777), or nil.
 With FLAG `nofollow', use lstat(2) -- the symbolic link's own mode -- instead
 of following the link."
-    ;; GNU fileio.c expand_and_dir_to_file drops a trailing slash.
+    ;; GNU fileio.c expand_and_dir_to_file drops a trailing slash, and the
+    ;; handler gets that absolute name.
     (let* ((filename (files--expanded-directory-file-name filename))
-           (m (if (eq flag 'nofollow)
-                  (files--lstat-field filename files--stat-off-mode)
-                (files--stat-field filename files--stat-off-mode))))
-      (and m (logand m #o7777)))))
+           (handler (files--handler 'file-modes filename)))
+      (if handler (funcall handler 'file-modes filename flag)
+        (let ((m (if (eq flag 'nofollow)
+                     (files--lstat-field filename files--stat-off-mode)
+                   (files--stat-field filename files--stat-off-mode))))
+          (and m (logand m #o7777)))))))
 
 (unless (or (and (fboundp 'nelisp--file-attributes-reference)
                  files--native-file-attributes)
@@ -2727,9 +2752,10 @@ on a symbolic link itself.  Return t on success."
     (let* ((path (files--expand-file-name filename))
            (handler (find-file-name-handler path 'set-file-times))
            ;; Linux uses different raw syscall numbers on the two targets.
-           (syscall (and (eq system-type 'gnu/linux)
+           (syscall (and (memq system-type '(gnu/linux darwin))
                          (fboundp 'syscall-direct)
-                         (cond ((string-prefix-p "x86_64" system-configuration) 280)
+                         (cond ((eq system-type 'darwin) 280)
+                               ((string-prefix-p "x86_64" system-configuration) 280)
                                ((string-prefix-p "aarch64" system-configuration) 88)))))
       (if handler
           (funcall handler 'set-file-times path time flag)
@@ -2845,8 +2871,115 @@ which broke `fill-region-as-paragraph' under narrowing."
 
 ;; Snapshot the line prefix once. `string-width' accounts for display
 ;; widths within each tab-delimited span, and tabs advance to the next stop.
+;; indent.c scan_for_column over text with `invisible' or `display'
+;; properties.  Static compositions and images count as their characters.
+(defun files--column-scan-needed-p (from to)
+  "Return non-nil when a property may change the columns of FROM..TO."
+  (and (or (nelisp-buffer-overlays nelisp--current-buffer)
+           (nelisp-buffer-text-properties nelisp--current-buffer)
+           default-text-properties)
+       (let ((found nil))
+         (dolist (prop '(invisible display) found)
+           (let ((pos from))
+             (while (and (not found) (< pos to))
+               (if (get-char-property pos prop) (setq found t)
+                 (setq pos (next-single-char-property-change pos prop nil to)))))))))
+
+(defun files--column-display-width (pos col)
+  "Return (WIDTH . END) of the `display' property at POS in column COL, or nil.
+This is indent.c check_display_width."
+  (let* ((entry (get-char-property-and-overlay pos 'display))
+         (val (car entry)) (width nil) (relative nil))
+    (cond
+     ((eq (car-safe val) 'space)
+      (let* ((plist (cdr val)) (prop (plist-get plist :width))
+             (small (lambda (n) (and (integerp n) (<= 0 n 2147483647)))))
+        (setq relative (plist-get plist :relative-width))
+        (cond
+         ((funcall small prop) (setq width prop))
+         ((funcall small relative) (setq width relative))
+         ((and (floatp relative) (<= 0 relative 2147483647))
+          (setq width (truncate (+ relative 0.5))))
+         (t (setq prop (plist-get plist :align-to))
+            (if (and (numberp prop) (<= col prop (+ col 2147483647)))
+                (setq width (- (if (integerp prop) prop (truncate (+ prop 0.5)))
+                               col)))))))
+     ((stringp val) (setq width (string-width val)))
+     ;; A terminal shows no image: GNU measures the character under it and
+     ;; still skips the whole property.
+     ((and (or (memq (car-safe val) '(image slice))
+               (eq (car-safe (car-safe val)) 'slice))
+           (not (and (fboundp 'display-graphic-p) (display-graphic-p))))
+      (setq width (files--column-char-width (char-after pos)))))
+    (when width
+      (when (and relative enable-multibyte-characters)
+        (setq width (* width (files--column-char-width (char-after pos)))))
+      (cons width
+            (if (overlayp (cdr entry)) (overlay-end (cdr entry))
+              (or (next-single-property-change pos 'display) (point-max)))))))
+
+(defun files--column-char-width (char)
+  "Return the columns of CHAR, neither a tab nor a newline."
+  (let ((glyphs (nelisp--display-table-glyphs (nelisp--active-display-table) char)))
+    (cond ((vectorp glyphs) (length glyphs))
+          ((or (< char 32) (= char 127)) (if ctl-arrow 2 4))
+          ((< char 127) 1)
+          ((or (not enable-multibyte-characters) (>= char #x3fff80)) 4)
+          (t (char-width char)))))
+
+(defun files--column-scan (goal end)
+  "Scan the line of point to column GOAL or position END, whichever is first.
+Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
+  (let* ((width (files--tab-width)) (pos (pos-bol)) (next pos)
+         (col 0) (previous 0) (table (nelisp--active-display-table))
+         (stop nil) shown)
+    (while (and (not stop) (< pos end))
+      (while (and (not stop) (= pos next))
+        (setq next (next-single-char-property-change pos 'invisible nil end))
+        ;; Text shown as an ellipsis still counts.
+        (when (eq (invisible-p pos) t) (setq pos next))
+        (when (>= pos end) (setq stop t)))
+      (cond
+       (stop)
+       ((>= col goal) (setq stop t))
+       (t
+        (setq previous col
+              shown (files--column-display-width pos col))
+        (when shown (setq col (+ col (car shown))))
+        (if (and shown (> (cdr shown) pos))
+            ;; As in GNU, a boundary jumped over is not looked at again.
+            (setq pos (cdr shown))
+          (let* ((char (char-after pos))
+                 (glyphs (nelisp--display-table-glyphs table char)))
+            (cond
+             ((and (vectorp glyphs) (< char 128))
+              ;; A glyph for a newline or a tab acts as that character.
+              (let ((i 0))
+                (while (and (not stop) (< i (length glyphs)))
+                  (let* ((glyph (aref glyphs i))
+                         (c (cond ((integerp glyph) (logand glyph #x3fffff))
+                                  ((integerp (car-safe glyph)) (car glyph))
+                                  (t ?\s))))
+                    (cond ((or (= c ?\n) (and (= c ?\r) (eq selective-display t)))
+                           (setq stop t))
+                          ((= c ?\t) (setq col (* (1+ (/ col width)) width)))
+                          (t (setq col (1+ col)))))
+                  (setq i (1+ i)))))
+             ((or (= char ?\n) (and (= char ?\r) (eq selective-display t)))
+              (setq stop t))
+             ((= char ?\t) (setq col (* (1+ (/ col width)) width)))
+             (t (setq col (+ col (files--column-char-width char)))))
+            (unless stop (setq pos (1+ pos))))))))
+    (list col pos previous)))
+
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
+  (if (files--column-scan-needed-p (pos-bol) (point))
+      (car (files--column-scan most-positive-fixnum (point)))
+    (files--plain-current-column)))
+
+(defun files--plain-current-column ()
+  "Return point's column when no property changes the width of the line."
   (let* ((end (point))
          (start (pos-bol))
          (text (buffer-substring-no-properties start end))
@@ -2871,7 +3004,9 @@ which broke `fill-region-as-paragraph' under narrowing."
   ;; The byte-code current-column opcode calls the captured provider.
   (let ((cell (and (boundp 'nelisp--bytecode-lisp-providers)
                    (assq 'current-column nelisp--bytecode-lisp-providers))))
-    (when cell (setcdr cell #'files--current-column))))
+    (when cell
+      (setcdr cell #'files--current-column)
+      (fset 'nelisp--bytecode-current-column #'files--current-column))))
 
 (when (files--install-fallback-function-p 'current-indentation)
   (defun current-indentation ()
@@ -2908,10 +3043,14 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
       (signal 'wrong-type-argument (list 'wholenump column)))
     (if (files--native-buffer-p)
         (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch
+              ;; Properties can hide text or show something else.
+              (scanned
+               (and (files--column-scan-needed-p p (pos-eol))
+                    (files--column-scan column (point-max))))
               ;; The native scan moves point itself, or answers nil when a
               ;; character or setting is one only the loop below handles.
               (native
-               (and (fboundp 'nelisp--gb-move-column)
+               (and (not scanned) (fboundp 'nelisp--gb-move-column)
                     (not (and (boundp 'selective-display) selective-display))
                     (nelisp--gb-move-column
                      nelisp--current-buffer column
@@ -2926,7 +3065,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
               ;; the native `skip-chars-forward' instead of per-character
               ;; `char-width' calls.
               (ascii-runs
-               (and (not native) (> column 0)
+               (and (not native) (not scanned) (> column 0)
                     (if (fboundp 'nelisp--display-table-ascii-plain-p)
                         (let ((table (nelisp--active-display-table)))
                           (or (null table)
@@ -2935,9 +3074,14 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                                     buffer-display-table)
                                (and (boundp 'standard-display-table)
                                     standard-display-table)))))))
-          (if native
+          (cond
+           (scanned
+            (setq col (car scanned) p (nth 1 scanned) prev (nth 2 scanned))
+            (goto-char p))
+           (native
               (setq col native
-                    p (point))
+                    p (point)))
+           (t
             (setq prev 0)
             (while (and (< col column)
                         (setq ch (char-after p))
@@ -2963,7 +3107,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                       col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (if (and (>= ch 128) (not enable-multibyte-characters))
                                             4 (char-width ch))))
                       p (1+ p))))
-            (files--native-goto-char-fn p))
+            (files--native-goto-char-fn p)))
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
           ;; COLUMN becomes spaces up to COLUMN followed by indentation to
           ;; the tab's old end, and point stays at COLUMN.
@@ -3008,17 +3152,24 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
     "Indent from point to COLUMN, at least MINIMUM (default 0) columns.
 Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
 `indent-to'.  Return the column reached."
-    (let* ((cur (files--column-at (files--buffer-point-value)))
-           (target (max column (+ cur (max 0 (or minimum 0)))))
+    (unless (fixnump column) (signal 'wrong-type-argument (list 'fixnump column)))
+    (unless (or (null minimum) (fixnump minimum))
+      (signal 'wrong-type-argument (list 'fixnump minimum)))
+    (let* ((cur (if (files--native-buffer-p) (files--current-column)
+                  (files--column-at (files--buffer-point-value))))
+           ;; A negative MINIMUM can answer less than the current column.
+           (target (max column (+ cur (or minimum 0))))
            (tw (if (and (boundp 'tab-width) (integerp tab-width)
                         (> tab-width 0))
                    tab-width 8)))
-      (when (and (> target cur) (boundp 'indent-tabs-mode) indent-tabs-mode)
+      (when (> (- target cur) 67108864)
+        (nelisp--memory-full))
+      (when (and (/= target cur) (boundp 'indent-tabs-mode) indent-tabs-mode)
         (let ((tabs (- (/ target tw) (/ cur tw))))
-          (when (> tabs 0)
+          (when (/= tabs 0)
             ;; indent.c Findent_to: Finsert_char (..., Qt) inherits the
             ;; sticky properties of the neighbouring text.
-            (insert-char ?\t tabs t)
+            (when (> tabs 0) (insert-char ?\t tabs t))
             (setq cur (* (/ target tw) tw)))))
       (when (> target cur)
         (insert-char ?\s (- target cur) t))
@@ -3137,29 +3288,33 @@ ignored.  Signals `file-error' on kernel failure (rc < 0)."
 A NEWNAME that is a directory name names a directory to move into.
 Without OK-IF-ALREADY-EXISTS an existing NEWNAME signals
 `file-already-exists'; an integer asks first, as GNU does."
-    (if (fboundp 'nelisp--syscall-path2)
-        (let* ((source (files--expand-file-name file))
-               (target (files--expand-file-name
-                        (if (directory-name-p newname)
-                            (concat newname
-                                    (file-name-nondirectory
-                                     (directory-file-name file)))
-                          newname))))
-          (when (and (or (not ok-if-already-exists)
-                         (integerp ok-if-already-exists))
-                     (files--access-ok-p target files--ok-exist)
-                     (not (and ok-if-already-exists
-                               (yes-or-no-p
-                                (format "File %s already exists; rename to it anyway? "
-                                        target)))))
-            (signal 'file-already-exists
-                    (list "File already exists" target)))
-          (let ((rc (nelisp--syscall-path2 files--syscall-rename source target)))
-            (when (< rc 0)
-              (files--signal-file-error "Renaming" rc (list source target)))))
-      (signal 'file-error
-              (list "rename-file unavailable (no nelisp--syscall-path2)" file)))
-    nil))
+    (let* ((source (files--expand-file-name file))
+           (target (files--expand-file-name
+                    (if (directory-name-p newname)
+                        (concat newname
+                                (file-name-nondirectory
+                                 (directory-file-name file)))
+                      newname)))
+           (handler (or (files--handler 'rename-file source)
+                        (files--handler 'rename-file target))))
+      (cond
+       (handler (funcall handler 'rename-file source target ok-if-already-exists))
+       ((fboundp 'nelisp--syscall-path2)
+        (when (and (or (not ok-if-already-exists)
+                       (integerp ok-if-already-exists))
+                   (files--access-ok-p target files--ok-exist)
+                   (not (and ok-if-already-exists
+                             (yes-or-no-p
+                              (format "File %s already exists; rename to it anyway? "
+                                      target)))))
+          (signal 'file-already-exists
+                  (list "File already exists" target)))
+        (let ((rc (nelisp--syscall-path2 files--syscall-rename source target)))
+          (when (< rc 0)
+            (files--signal-file-error "Renaming" rc (list source target))))
+        nil)
+       (t (signal 'file-error
+                  (list "rename-file unavailable (no nelisp--syscall-path2)" file)))))))
 
 (declare-function nelisp--signal-file-errno "nelisp-stdlib-prelude" (operation status paths))
 
@@ -3196,14 +3351,18 @@ link(2).  OK-IF-ALREADY-EXISTS permits replacing an existing NEWNAME."
           newname (files--expand-file-name newname))
     (when (eq (aref newname (1- (length newname))) ?/)
       (setq newname (concat newname (file-name-nondirectory oldname))))
-    (if (fboundp 'nelisp--syscall-path2)
-        (files--create-link files--syscall-link oldname newname
-                            ok-if-already-exists "Adding new name"
-                            "make it a new name")
-      (signal 'file-error
-              (list "add-name-to-file unavailable (no nelisp--syscall-path2)"
-                    oldname)))
-    nil))
+    (let ((handler (files--file-name-handler 'add-name-to-file oldname newname)))
+      (if handler
+          (funcall handler 'add-name-to-file oldname newname
+                   ok-if-already-exists)
+        (if (fboundp 'nelisp--syscall-path2)
+            (files--create-link files--syscall-link oldname newname
+                                ok-if-already-exists "Adding new name"
+                                "make it a new name")
+          (signal 'file-error
+                  (list "add-name-to-file unavailable (no nelisp--syscall-path2)"
+                        oldname)))
+        nil))))
 
 (when (files--install-fallback-function-p 'make-symbolic-link)
   (defun make-symbolic-link (target linkname &optional ok-if-already-exists)
@@ -3223,36 +3382,48 @@ failure (rc < 0).  OK-IF-ALREADY-EXISTS permits replacing an existing link."
        ((and (> (length target) 1) (equal (substring target 0 2) "/:"))
         (setq target (substring target 2)))))
     (setq linkname (files--expand-file-name linkname))
+    ;; fileio.c: a directory name takes TARGET's last component, and
+    ;; loses its slash when that is empty.
     (when (eq (aref linkname (1- (length linkname))) ?/)
-      (setq linkname (concat linkname
-                             (file-name-nondirectory (directory-file-name target)))))
-    (if (fboundp 'nelisp--syscall-path2)
-        (files--create-link files--syscall-symlink target linkname
-                            ok-if-already-exists "Making symbolic link"
-                            "make it a link")
-      (signal 'file-error
-              (list "make-symbolic-link unavailable (no nelisp--syscall-path2)"
-                    linkname)))
-    nil))
+      (let ((base (file-name-nondirectory target)))
+        (setq linkname (if (equal base "")
+                           (directory-file-name linkname)
+                         (concat linkname base)))))
+    (let ((handler (files--file-name-handler 'make-symbolic-link
+                                             target linkname)))
+      (if handler
+          (funcall handler 'make-symbolic-link target linkname
+                   ok-if-already-exists)
+        (if (fboundp 'nelisp--syscall-path2)
+            (files--create-link files--syscall-symlink target linkname
+                                ok-if-already-exists "Making symbolic link"
+                                "make it a link")
+          (signal 'file-error
+                  (list "make-symbolic-link unavailable (no nelisp--syscall-path2)"
+                        linkname)))
+        nil))))
 
 (when (files--install-fallback-function-p 'set-file-modes)
-  (defun set-file-modes (filename mode &optional _flag)
+  (defun set-file-modes (filename mode &optional flag)
     "Set the permission bits of FILENAME to MODE via the reader's
 `nelisp--syscall-path-int' chmod(2).  MODE is the integer permission bits
-\(e.g. #o644).  Signals a file error on kernel failure.  FLAG is ignored."
-    (unless (stringp filename)
-      (signal 'wrong-type-argument (list 'stringp filename)))
+\(e.g. #o644).  Signals a file error on kernel failure.  Only a file name
+handler uses FLAG."
+    ;; GNU fileio.c Fset_file_modes checks MODE, then FILENAME.
     (unless (fixnump mode)
       (signal 'wrong-type-argument (list 'fixnump mode)))
-    (if (fboundp 'nelisp--syscall-path-int)
-        (let* ((path (files--expand-file-name filename))
-               (rc (nelisp--syscall-path-int files--syscall-chmod path mode)))
-          (when (< rc 0)
-            (files--signal-file-error "Doing chmod" rc (list path))))
-      (signal 'file-error
-              (list "set-file-modes unavailable (no nelisp--syscall-path-int)"
-                    filename)))
-    nil))
+    (unless (stringp filename)
+      (signal 'wrong-type-argument (list 'stringp filename)))
+    (let ((handler (files--handler 'set-file-modes filename))
+          (path (files--expand-file-name filename)))
+      (cond
+       (handler (funcall handler 'set-file-modes path mode flag))
+       ((fboundp 'nelisp--syscall-path-int)
+        (let ((rc (nelisp--syscall-path-int files--syscall-chmod path mode)))
+          (when (< rc 0) (files--signal-file-error "Doing chmod" rc (list path)))))
+       (t (signal 'file-error
+                  (list "set-file-modes unavailable (no nelisp--syscall-path-int)"
+                        filename)))))))
 
 ;; Bridge the file reader to the standalone reader's `rdf' primitive (the only
 ;; file-read entry point baked into target/nelisp).  files--read-file-text

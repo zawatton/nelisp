@@ -1,0 +1,44 @@
+((sync "/hello") (("HTTP/1.1 200 OK" 200 nil "hello\n") ("GET /hello")))
+((sync "/utf8") (("HTTP/1.1 200 OK" 200 nil "hÁƒÀ© Á¦À—À¥Á¦ÀœÀ¬\n") ("GET /utf8")))
+((sync "/close") (("HTTP/1.1 200 OK" 200 nil "closing\n") ("GET /close")))
+((sync "/until-end") (("HTTP/1.1 200 OK" 200 nil "until the end\n") ("GET /until-end")))
+((sync "/missing") (("HTTP/1.1 404 Not Found" 404 nil "none\n") ("GET /missing")))
+((sync "/chunked?n=0") (("HTTP/1.1 200 OK" 200 nil "") ("GET /chunked?n=0")))
+((sync "/chunked?n=5000") (("HTTP/1.1 200 OK" 200 nil (5000 "e586576595b5a3037512f1bb1523a77e5a7273e5")) ("GET /chunked?n=5000")))
+((sync "/chunked-slow") (("HTTP/1.1 200 OK" 200 nil "1st 2nd 3rd") ("GET /chunked-slow")))
+((sync "/moved") (("HTTP/1.1 200 OK" 200 nil "hello\n") ("GET /moved" "GET /hello")))
+((sync "/moved-chain?n=4") (("HTTP/1.1 200 OK" 200 nil "hello\n") ("GET /moved-chain?n=4" "GET /moved-chain?n=3" "GET /moved-chain?n=2" "GET /moved-chain?n=1" "GET /moved-chain?n=0" "GET /hello")))
+((sync "/cut") (("HTTP/1.1 200 OK" 200 nil "only this") ("GET /cut")))
+((moved ("https" "http")) (("HTTP/1.1 200 OK" 200 nil "hello\n") ("GET /moved-host?to=http%3A%2F%2Flocalhost%3APORT%2Fhello" "GET /hello")))
+((moved ("http" "https")) (("HTTP/1.1 200 OK" 200 nil "hello\n") ("GET /moved-host?to=https%3A%2F%2Flocalhost%3APORT%2Fhello" "GET /hello")))
+(moved-loop (((:error (error http-redirect-limit "https://localhost:PORT/moved-loop") :redirect "https://localhost:PORT/moved-loop" :redirect "https://localhost:PORT/moved-loop" :redirect "https://localhost:PORT/moved-loop" :peer t) (extra) ("HTTP/1.1 302 Found" 302 nil "")) ("GET /moved-loop" "GET /moved-loop" "GET /moved-loop" "GET /moved-loop")))
+((gzip 0) ("HTTP/1.1 200 OK" 200 nil ""))
+((gzip 100) ("HTTP/1.1 200 OK" 200 nil " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz !\"#$%&'("))
+((gzip 200000) ("HTTP/1.1 200 OK" 200 nil (200000 "7be89a5ea02eb833941b03b145527b4c7bb202c0")))
+(no-gzip ("HTTP/1.1 200 OK" 200 nil (5000 "e586576595b5a3037512f1bb1523a77e5a7273e5")))
+((large 16384) ("HTTP/1.1 200 OK" 200 nil (16384 "0bd20cc14ee47dabbb07efbd2852915bacc1907e")))
+((large 16385) ("HTTP/1.1 200 OK" 200 nil (16385 "9e891078d4021a9d5d49ccf6c20e437421f4a532")))
+((large 1000000) ("HTTP/1.1 200 OK" 200 nil (1000000 "5264cd82ed53d5a57fa5af45d1fb3217ac258c78")))
+((large 5000000) ("HTTP/1.1 200 OK" 200 nil (5000000 "cb3f8fd84106d2a2340c85dd1b508680d17af7ab")))
+(large-chunked ("HTTP/1.1 200 OK" 200 nil (300000 "37d0199d94bdf9b3e551e243c40a23a63d8bfea7")))
+(keep-alive (1 1))
+(no-keep-alive 3)
+((json "POST") #s(hash-table test equal data ("method" "POST" "type" "application/json; charset=utf-8" "length" 36 "text" "{\"text\":\"hÃ© æ—¥æœ¬ ðŸ˜€\",\"n\":[1,2]}")))
+((json "PUT") #s(hash-table test equal data ("method" "PUT" "type" "application/json; charset=utf-8" "length" 36 "text" "{\"text\":\"hÃ© æ—¥æœ¬ ðŸ˜€\",\"n\":[1,2]}")))
+(multibyte-data (signalled error "Multibyte text in HTTP request: POST /echo HTTP/1.1\nMIME-Version: 1.0\nConnection: keep-alive\nHost: localhost:PORT\nAccept-encoding: gzip\nAccept: */*\nUser-Agent: par-n3\nContent-length: 2\n\næ—¥æœ¬"))
+(delete ("HTTP/1.1 200 OK" 200 nil "{\"method\": \"DELETE\", \"type\": null, \"length\": 0, \"text\": \"\"}"))
+(post-large ("HTTP/1.1 200 OK" 200 nil "1500000\n"))
+(post-moved (("HTTP/1.1 200 OK" 200 nil "hello\n") ("POST /post-moved" "GET /hello")))
+((async "/hello") ((:peer t) (extra) ("HTTP/1.1 200 OK" 200 nil "hello\n")))
+((async "/moved") ((:redirect "https://localhost:PORT/hello" :peer t) (extra) ("HTTP/1.1 200 OK" 200 nil "hello\n")))
+((async "/missing") ((:error (error http 404) :peer t) (extra) ("HTTP/1.1 404 Not Found" 404 nil "none\n")))
+((async "/chunked-slow") ((:peer t) (extra) ("HTTP/1.1 200 OK" 200 nil "1st 2nd 3rd")))
+((async "/gzip?n=3000") ((:peer t) (extra) ("HTTP/1.1 200 OK" 200 nil (3000 "50bb67f0e080e136948c189f16583043ba87b6b2"))))
+(concurrent (t ("slow 120\n" "slow 160\n" "slow 200\n" "slow 240\n" "slow 280\n" "slow 320\n" "slow 40\n" "slow 80\n")))
+(cancelled (t t t nil closed t ("HTTP/1.1 200 OK" 200 nil "hello\n")))
+(timed-out ((no-buffer nil) t))
+(other-host ("" nil nil no-body))
+(other-host-async (nil (extra) ("HTTP/1.1 200 OK" 200 nil "hello\n")))
+(untrusted ("" nil nil no-body))
+(insert-file-contents (11 "hÃ© æ—¥æœ¬\n" t))
+(copy-file 70000)

@@ -1,0 +1,48 @@
+library	kinds	first difference
+dired.el	iform:5,arity:5	iform: f:dired-mode-subdir-menu gnu=(interactive "@e") nl=(interactive nil)
+emacs-lisp/eieio-datadebug.el	load:1,unbound:3	load: gnu=ok nl=(file-missing "Cannot open load file" "No such file or directory" "data-debug")
+emacs-lisp/lisp-mode.el	iform:1,arity:1	iform: f:lisp-mode-menu gnu=(interactive "@e") nl=(interactive nil)
+eshell/esh-util.el	extra:2	extra: v:eshell-host-names
+ielm.el	iform:1,arity:1	iform: f:ielm-menu gnu=(interactive "@e") nl=(interactive nil)
+isearch.el	iform:1,arity:1	iform: f:isearch-menu-bar-map gnu=(interactive "@e") nl=(interactive nil)
+isearchb.el	load:1,unbound:10,iform:1,arity:1	load: gnu=ok nl=(file-missing "Cannot open load file" "No such file or directory" "iswitchb")
+ldefs-boot.el	iform:3,arity:3	iform: f:eglot-update gnu=(interactive nil) nl=@@C f:eglot-update error=error
+loaddefs.el	iform:3,arity:3	iform: f:eglot-update gnu=(interactive nil) nl=@@C f:eglot-update error=error
+loadup.el	load:1,messages:1,unbound:3	load: gnu=(error "Category ‘a’ is already defined") nl=(args-out-of-range 147 147)
+mh-e/mh-folder.el	iform:1,arity:1	iform: f:mh-alt-show gnu=(interactive (list nil t)) nl=@@C f:mh-alt-show error=file-missing
+mh-e/mh-letter.el	load:1,unbound:23,iform:4,arity:4	load: gnu=ok nl=(file-missing "Cannot open load file" "No such file or directory" "gnus-cite")
+mh-e/mh-search.el	load:1,unbound:71,iform:7,arity:7	load: gnu=ok nl=(file-missing "Cannot open load file" "No such file or directory" "gnus-cite")
+mh-e/mh-show.el	load:1,unbound:22,iform:5,arity:5	load: gnu=ok nl=(file-missing "Cannot open load file" "No such file or directory" "gnus-cite")
+org/ol-gnus.el	load:1,unbound:10	load: gnu=ok nl=(file-missing "Cannot open load file" "No such file or directory" "gnus-sum")
+org/org-lint.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/org-loaddefs.el	iform:1	iform: f:org-publish-project gnu=(interactive (byte-code "\302\303\304\305\306$\" D\207" [org-publish-project-alist current-prefix-arg assoc completing-read "Publish project: " nil t] 6)) nl=
+org/ox-ascii.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox-beamer.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox-html.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox-icalendar.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox-koma-letter.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox-latex.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox-man.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox-md.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox-odt.el	load:1,messages:1,unbound:141,iform:4,arity:4	load: gnu=ok nl=(error "Error (ox-odt): Cannot find factory styles files, aborting")
+org/ox-org.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox-publish.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox-texinfo.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+org/ox.el	messages:1	messages: gnu=[] nl=['Problems while trying to load export backend ‘odt’']
+progmodes/eglot.el	load:1,unbound:300,iform:4,arity:4	load: gnu=ok nl=(error "Feature ‘xref’ loaded from \"/home/user/nelisp/build/nemacs-bootstrap.el.bytecode/vendor/emacs-lisp/progmodes/xref.elc\" is now provided by \"<lisp>/progmodes/xref.elc\"")
+progmodes/elisp-mode.el	iform:2,arity:2	iform: f:emacs-lisp-mode-menu gnu=(interactive "@e") nl=(interactive nil)
+progmodes/rust-ts-mode.el	extra:1	extra: f:rust-ts-mode--fontify-pattern
+replace.el	iform:1,arity:1	iform: f:occur-menu-map gnu=(interactive "@e") nl=(interactive nil)
+subr.el	load:1,extra:2,unbound:5,not-command:2,arity:1	load: gnu=ok nl=(args-out-of-range 147 147)
+term/common-win.el	extra:16	extra: v:x-alternatives-map
+term/haiku-win.el	extra:2	extra: f:x-file-dialog
+term/ns-win.el	extra:1	extra: f:x-file-dialog
+term/pc-win.el	extra:13	extra: f:x-list-fonts
+term/pgtk-win.el	extra:1	extra: v:x-gtk-use-system-tooltips
+term/x-win.el	extra:1	extra: v:x-gtk-use-system-tooltips
+term/xterm.el	extra:1	extra: f:terminal-init-xterm
+textmodes/reftex-index.el	load:1,unbound:89,iform:4,arity:4	load: gnu=ok nl=(wrong-type-argument characterp nil)
+textmodes/reftex-sel.el	load:1,unbound:30,iform:2,arity:2	load: gnu=ok nl=(wrong-type-argument characterp nil)
+textmodes/text-mode.el	iform:1,arity:1	iform: f:text-mode-menu gnu=(interactive "@e") nl=(interactive nil)
+url/url-imap.el	load:1,unbound:3	load: gnu=ok nl=(file-missing "Cannot open load file" "No such file or directory" "nnimap")
+url/url-news.el	load:1,unbound:3	load: gnu=ok nl=(file-missing "Cannot open load file" "No such file or directory" "nntp")

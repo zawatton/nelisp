@@ -24,14 +24,7 @@
 Equivalent to `error' under NeLisp standalone."
     (signal 'user-error (list (apply #'format format-string args)))))
 
-;; `display-warning' — Emacs warning surface (= shows in *Warnings*).
-;; Standalone has no buffer; route to `message' so the warning goes to
-;; stderr at minimum.  TYPE / MESSAGE / LEVEL accepted for arglist parity.
-(unless (fboundp 'display-warning)
-  (defun display-warning (type message &optional level buffer-name)
-    "Polyfill: print warning to message-stream (= stderr in batch)."
-    (ignore level buffer-name)
-    (message "Warning [%s]: %s" type message)))
+;; `display-warning' is GNU's, from the standalone prelude (warnings.el).
 
 ;; `define-error' — Emacs 24.4+ builtin for declaring custom error
 ;; symbols.  Sets `error-conditions' / `error-message' on NAME.

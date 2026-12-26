@@ -1232,12 +1232,38 @@ When EXACT is non-nil, check for a comment ending immediately before POS."
 
 (declare-function nelisp--forward-comment-1 nil (buf hi pos &optional table))
 
+(defun emacs-syntax-table--nothing-to-skip-p (count)
+  "Non-nil when `forward-comment' COUNT cannot move from point.
+That is so when the character next to point, in the direction of COUNT,
+is neither whitespace nor part of a comment delimiter."
+  (let ((pos (if (> count 0) (point) (1- (point)))))
+    (and (/= count 0) (>= pos (point-min)) (< pos (point-max))
+         (or (not parse-sexp-lookup-properties)
+             ;; A property not written yet could give it another syntax.
+             (and (or (not (bound-and-true-p syntax-propertize-function))
+                      (< pos syntax-propertize--done))
+                  (not (get-text-property pos 'syntax-table))))
+         (let* ((entry (aref (syntax-table) (char-after pos)))
+                (raw (if (consp entry) (car entry) 0)))
+           (and (memq (logand raw 255) '(1 2 3 4 5 6 7 8 9 10))
+                (= 0 (logand raw (if (> count 0) 65536 524288))))))))
+
 (defun emacs-syntax-table-forward-comment (count)
   "Skip COUNT comments in the current buffer, returning t on completion.
 Use the current syntax table, including paired, fenced, styled and nested
 comments.  Whitespace is skipped only while looking for the next comment."
   (unless (integerp count)
     (signal 'wrong-type-argument (list 'fixnump count)))
+  (if (emacs-syntax-table--nothing-to-skip-p count)
+      nil
+    (let ((fast (and (fboundp 'nelisp--forward-comment-fast)
+                     (nelisp--forward-comment-fast count))))
+      (if fast
+          (progn (goto-char (car fast)) (cdr fast))
+        (emacs-syntax-table--forward-comment-lisp count)))))
+
+(defun emacs-syntax-table--forward-comment-lisp (count)
+  "The Lisp form of `emacs-syntax-table-forward-comment' with COUNT."
   (let* ((remaining (abs count)) (pos (point)) (lo (point-min))
          (hi (point-max)) (done nil)
          (buffer (and (> count 0) (fboundp 'nelisp--forward-comment-1)

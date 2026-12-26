@@ -1,0 +1,26 @@
+;;; vec.el --- Library functions for the --make-library test -*- lexical-binding: t; -*-
+
+(data-blob factor (3 0 0 0 0 0 0 0) rodata)
+(data-blob factor_pointer (0 0 0 0 0 0 0 0) data ((0 factor 0)))
+(data-blob calls (0 0 0 0 0 0 0 0) bss)
+
+(defun sum-bytes (p n)
+  (let ((i 0) (s 0))
+    (seq (while (< i n)
+           (seq (setq s (+ s (ptr-read-u8 p i)))
+                (setq i (+ i 1))))
+         s)))
+(defun fill-bytes (p n value)
+  (let ((i 0))
+    (seq (while (< i n)
+           (seq (ptr-write-u8 p i value)
+                (setq i (+ i 1))))
+         n)))
+;; Counts its calls in .bss and reads .rodata through a relocated pointer.
+(defun scale (a)
+  (seq (ptr-write-u64 (data-addr calls) 0 (+ 1 (ptr-read-u64 (data-addr calls) 0)))
+       (* a (ptr-read-u64 (ptr-read-u64 (data-addr factor_pointer) 0) 0))))
+(defun answer () (+ 41 (ptr-read-u64 (data-addr calls) 0)))
+(defun root ((x :type f64)) (extern-call sqrt x))
+(defun half ((x :type f64)) (f64-div x 2.0))
+(defun via-callback (f a) (call-ptr f a))

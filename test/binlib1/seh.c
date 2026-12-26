@@ -26,7 +26,7 @@ static LONG filter(EXCEPTION_POINTERS *exception, void *frame) {
 }
 
 void start(void) {
-    if (evaluate(42) != 42 + (int64_t)GetCurrentProcessId())
+    if (evaluate(42) != 42 + (int64_t)GetCurrentProcessId() || answer() != 42)
         ExitProcess(2);
     __try1(filter)
     (void)fault(NULL);

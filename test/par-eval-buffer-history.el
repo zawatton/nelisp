@@ -1,0 +1,11 @@
+;;; -*- lexical-binding: t -*-
+(require 'loadhist)
+(let ((file (make-temp-file "evb" nil ".el" "(defvar par-evb-v 1)\n(defun par-evb-f () 1)\n(provide 'par-evb)\n")))
+  (with-current-buffer (find-file-noselect file)
+    (eval-buffer))
+  (let ((entry (assoc file load-history)))
+    (prin1 (cdr entry)) (terpri))
+  (prin1 (equal file (feature-file 'par-evb))) (terpri)
+  (unload-feature 'par-evb)
+  (prin1 (list (featurep 'par-evb) (fboundp 'par-evb-f) (boundp 'par-evb-v))) (terpri)
+  (delete-file file))

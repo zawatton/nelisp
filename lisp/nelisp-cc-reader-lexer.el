@@ -1309,27 +1309,61 @@
                  (nelisp_reader_scan_atom_p dp cursor n scratch)
                  payload-slot cursor-out-slot scratch)))))))
 
+    ;; Whether the atom whose `.' is at DOT is wholly a float, as lread.c
+    ;; string_to_number decides: digits, an optional exponent (digits, INF
+    ;; or NaN), and nothing else.  `.0.a' is a symbol.
+    (defun nelisp_reader_dot_float_p (dp dot n)
+      (let* ((e (nelisp_reader_atom_span_end dp dot n)) (i (+ dot 1)))
+        (seq
+         (while (if (< i e) (= (nelisp_reader_is_digit (ptr-byte-at dp i)) 1) 0)
+           (setq i (+ i 1)))
+         (if (>= i e) 1
+           (if (if (= (ptr-byte-at dp i) 101) 1 (= (ptr-byte-at dp i) 69))
+               (seq
+                (setq i (+ i 1))
+                (if (< i e)
+                    (if (if (= (ptr-byte-at dp i) 43) 1
+                          (= (ptr-byte-at dp i) 45))
+                        (setq i (+ i 1))
+                      0)
+                  0)
+                (nelisp_reader_exponent_p dp i e))
+             0)))))
+
+    (defun nelisp_reader_exponent_p (dp start e)
+      (let* ((i start))
+        (seq
+         (while (if (< i e) (= (nelisp_reader_is_digit (ptr-byte-at dp i)) 1) 0)
+           (setq i (+ i 1)))
+         (if (> i start) (= i e)
+           (if (= (- e i) 3)
+               (if (= (ptr-byte-at dp i) 73)
+                   (if (= (ptr-byte-at dp (+ i 1)) 78)
+                       (= (ptr-byte-at dp (+ i 2)) 70)
+                     0)
+                 (if (= (ptr-byte-at dp i) 78)
+                     (if (= (ptr-byte-at dp (+ i 1)) 97)
+                         (= (ptr-byte-at dp (+ i 2)) 78)
+                       0)
+                   0))
+             0)))))
+
     (defun nelisp_reader_leading_dot_float_p (str-ptr cursor n)
       (if (>= (+ cursor 1) n)
           0
         (if (= (str-byte-at str-ptr cursor) 46)
-            (= (nelisp_reader_is_digit (str-byte-at str-ptr (+ cursor 1))) 1)
+            (if (= (nelisp_reader_is_digit (str-byte-at str-ptr (+ cursor 1))) 1)
+                (nelisp_reader_dot_float_p (str-data-ptr str-ptr) cursor n)
+              0)
           0)))
 
     (defun nelisp_reader_signed_leading_dot_float_p (str-ptr cursor n)
       (if (>= (+ cursor 2) n)
           0
-        (if (= (str-byte-at str-ptr cursor) 43)
-            (if (= (str-byte-at str-ptr (+ cursor 1)) 46)
-                (= (nelisp_reader_is_digit
-                    (str-byte-at str-ptr (+ cursor 2))) 1)
-              0)
-          (if (= (str-byte-at str-ptr cursor) 45)
-              (if (= (str-byte-at str-ptr (+ cursor 1)) 46)
-                  (= (nelisp_reader_is_digit
-                      (str-byte-at str-ptr (+ cursor 2))) 1)
-                0)
-            0))))
+        (if (if (= (str-byte-at str-ptr cursor) 43) 1
+              (= (str-byte-at str-ptr cursor) 45))
+            (nelisp_reader_leading_dot_float_p str-ptr (+ cursor 1) n)
+          0)))
 
     ;; ===========================================================
     ;; String lex driver.

@@ -290,8 +290,9 @@ by `nelisp-comp-async--queue-late'."
                            nil #'nelisp-comp-async--done nil stderr)))
           (unless process (error "Native asynchronous process start is unavailable"))
           ;; Lower the child's priority during startup as well as compilation.
-          (when (and (eq system-type 'gnu/linux)
-                     (string-prefix-p "x86_64" system-configuration))
+          (when (or (eq system-type 'darwin)
+                    (and (eq system-type 'gnu/linux)
+                         (string-prefix-p "x86_64" system-configuration)))
             (syscall-direct 141 0 (process-id process) 10 0 0 0))
           (set-process-query-on-exit-flag process nil)
           (puthash file process comp-async-compilations)

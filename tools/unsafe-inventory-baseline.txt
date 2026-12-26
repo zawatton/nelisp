@@ -395,7 +395,35 @@
 # genuine user-id functions); the total had not been raised with them.
 # 2026-12-26 (json2/strings2): 8582 -> 8583, reviewed: madvise (MADV_POPULATE_WRITE) in `nl_os_prefault', on a range
 # the allocator has just mapped itself; an older kernel refuses it without effect.
-unsafe-call 8583
+# 8526 -> 8535 on 2026-12-26 (Doc 257 step b): the application start in
+# scripts/nelisp-boot-image.el; see its `pinned-kernel-call' line.
+# 2026-12-26 r189: 8583 + 12, the lib2 merge (scripts/nelisp-boot-image.el 29 -> 41, the application start above;
+# the merge base of the lane held 8523 calls, three under its baseline, so the lane itself raised the baseline by 9 only).
+# 8595 -> 8596, the arm64 Linux clock (see `nelisp-standalone-build.el' below).
+# 2026-12-26 (files2): 8582 -> 8586, the four chown(2) calls of copy-file's PRESERVE-UID-GID in
+# scripts/nelisp-stdlib-prelude.el (see its `pinned-kernel-call' line).
+# 2026-12-26 r189: 8596 + 4, the files2 merge (the chown calls above).
+# 2026-12-26: 8582 -> 8590, the eight reads of `bf_string_own_word' (see its
+# `pinned-kernel-call' line).
+# 2026-12-26 r189: 8600 + 8, the native1 merge (the reads above).
+# 2026-12-26 (fill2): 8582 -> 8585, the marker-as-position arm of the byte-code comparison and arithmetic opcodes
+# (`wf_bytecode_w_boxed' reads the marker) and the Subr-provider call of a buffer opcode
+# (`wf_bytecode_call_subr_at'): three reads of boxed words the evaluator owns.
+# 2026-12-26 r189: 8608 + 3, the fill2-s merge.
+# 2026-12-26 integration: bytecode2 adds the byte-code loop calls described at the
+# `scripts/nelisp-standalone-build.el' pin.
+# 2026-12-26 integration: 8705 -> 8719, arm64img thread and image paths (standalone-build +13).
+unsafe-call 8719
+# 2026-12-26 (merge of r188d into cloud/native1-s): 8591, both sets of calls above.
+# 2026-12-26 (net3 merge of native1): 8583 + 8 = 8591, both reviewed above.
+# 2026-12-26 (langs2): 8583 -> 8584, the argv byte read described at the pinned-kernel-call line.
+# 2026-12-26 (bytecode2): 8582 -> 8677, the 95 calls of the byte-code loop described at the
+# `scripts/nelisp-standalone-build.el' pin below.
+# 2026-12-26 (arm64 image lane): 8582 -> 8596.  13 in
+# `scripts/nelisp-standalone-build.el' are the arm64 Linux mapped cold image
+# (page trim before madvise) and the thread spawn that reads the clone result
+# from a private slot; 1 in `lisp/nelisp-signal-compiler.el' is the arm64
+# lowering of the same handler calls.  Same kinds as those already present.
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -692,7 +720,27 @@ pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 # 2026-12-26 (r188): 7157 -> 7194, the prepared call and the hash-table entries described at the total.
 # 2026-12-26 (editmerge1): 7157 -> 7169, the twelve reads and stores of the native editing lane described at the total.
 # 2026-12-26 (r188): 7206 -> 7209, `nl_bi_process_wait_sync_code': one reserved status word, written, passed to wait4 and read.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7210
+# 2026-12-26 r189 (arm64 merge): 7210 -> 7211, the gettimeofday call of `nl_os_unix_usec' for arm64 Linux,
+# which numbers it 169 and has no time(2).
+# 2026-12-26: 7209 -> 7217, `bf_string_own_word' compares the four words of two
+# string views, so that string-to-multibyte and its kin answer the argument itself.
+# 2026-12-26 r189: 7211 + 8, the native1 merge.
+# 2026-12-26 (fill2): 7209 -> 7212, the marker-as-position arm of the byte-code comparison and arithmetic opcodes
+# (`wf_bytecode_w_boxed' reads the marker) and the Subr-provider call of a buffer opcode
+# (`wf_bytecode_call_subr_at'): three reads of boxed words the evaluator owns.
+# 2026-12-26 r189: 7219 + 3, the fill2-s merge.
+# 2026-12-26 integration: 7222 -> 7316, the bytecode2 loop operations described below.
+# 2026-12-26 integration: 7316 -> 7329, arm64img.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7329
+# 2026-12-26 (merge of r188d into cloud/native1-s): 7218, both changes.
+# 2026-12-26 (net3 merge of native1): 7210 + 8 = 7218.
+# 2026-12-26 (langs2): 7210 -> 7211, the command line reads the first byte of a trailing argument to tell a
+# file name from an unknown option.
+# 2026-12-26 (bytecode2): 7209 -> 7304, reviewed.  Byte-code loop in-place operations (default-let record of a
+# buffer-local variable, its unbind and watcher notification, switch, handlers, cons/float cells, short primitive
+# calls, the vector walk of mapcar): operand words after their tag and header checks, and writes to the frame's
+# own aux record block (count bounded at 24), to fresh cells and to the variable's value cell.
+# 2026-12-26 (arm64 image lane): 7209 -> 7222, arm64 cold image and thread spawn.
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1
@@ -774,7 +822,10 @@ pinned-kernel-call lisp/nelisp-stdlib-filesystem-access.el 5
 
 # 2026-11-12 (user-approved): 8 -> 13, boot-image integrity check: length and
 # checksum reads of the artifact heap image (3742b98e6).
-pinned-kernel-call scripts/nelisp-boot-image.el 29
+# 2026-12-26: 29 -> 41 (+12), Doc 257 step b.  An executable that contains its
+# application is recognized, checked and opened before the first Lisp form can
+# run: marker and footer reads, file positions and the damage message.
+pinned-kernel-call scripts/nelisp-boot-image.el 41
 
 pinned-kernel-call scripts/nelisp-startup-trace.el 6
 # Same commit, kernel files whose measured count had outgrown their pin:
@@ -801,7 +852,8 @@ pinned-kernel-call lisp/nelisp-value-layout.el 1
 # unsafe-kernel.txt. See Doc 255 for every operation's ownership justification.
 # No aggregate baseline is raised; pre-existing aggregate drift stays visible.
 pinned-kernel-call lisp/nelisp-write-tracker.el 52
-pinned-kernel-call lisp/nelisp-signal-compiler.el 3
+# 2026-12-26 (arm64 image lane): 3 -> 4, the arm64 signal lowering.
+pinned-kernel-call lisp/nelisp-signal-compiler.el 4
 pinned-kernel-call lisp/nelisp-pagemap-scan.el 29
 pinned-kernel-call lisp/nelisp-cc-env-lookup-function.el 10
 pinned-kernel-call lisp/nelisp-cc-nlstr-direct-ops.el 72
@@ -814,7 +866,10 @@ pinned-kernel-call scripts/nelisp-standalone-profiler.el 109
 # prelude from the emacs-lib-core census files, so that the bare reader has
 # them; their three `syscall-direct' calls moved with them, none is new.
 # 2026-12-26 r188: 22 -> 23, kill(2) with signal 0 for the owner of a lock file (cloud/parityfile1).
-pinned-kernel-call scripts/nelisp-stdlib-prelude.el 23
+# 2026-12-26 files2: 23 -> 27, copy-file's PRESERVE-UID-GID calls chown(2)
+# (mmap, path bytes, chown, munmap), which has no other Lisp form.
+# 2026-12-26 integration: 27 -> 28, one call each from the branch and cloud/macos2-s.
+pinned-kernel-call scripts/nelisp-stdlib-prelude.el 28
 pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 
 # 2026-12-24, merge of the r181 line into main: catch-up, conceded, not reviewed
@@ -835,3 +890,7 @@ pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 #   scripts/nelisp-boot-image.el 13 -> 29
 #   scripts/nelisp-standalone-build.el 1978 -> 6856
 #   unsafe-call 2656 -> 8137
+
+# macOS arm64 (Doc 151 section 4.3): the libSystem layer's native source, and
+# one `syscall-direct' (getpid) in the prelude where Linux reads /proc.
+pinned-kernel-call lisp/nelisp-darwin-libsystem.el 8

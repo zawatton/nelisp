@@ -56,7 +56,7 @@
              w "(nl_cold_reloc_pack_write fd tbl tlen ctotal)"
              "(nl_fa_write_all fd tbl (* tlen 8) 0)"
              "(ptr-write-u64 trl 8 (if (= dense 1) 2 ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4)))"
-             "(+ ,(if (nelisp-standalone--cold-mapped-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48))))"))))
+             "(+ ,(if (nelisp-standalone--cold-mapped-p) `(if (= dense 1) 64 ,(nelisp-standalone--cold-content-off)) 64) (+ rw (+ ctotal (+ esz 48))))"))))
 
 (ert-deftest nelisp-cold-reloc-pack-loader-decodes-with-bounds-checks ()
   (let ((u (nelisp-cold-reloc-pack-test--defun "nl_cold_reloc_unpack"))

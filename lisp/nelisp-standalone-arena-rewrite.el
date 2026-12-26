@@ -24,10 +24,16 @@ Normalising here beats adding a fourth spelling: the canonical names stay
 the ones the `pcase' arms already use, and a caller may write either.")
 
 (defconst nelisp-standalone--target
-  (intern (let ((raw (or (getenv "NELISP_STANDALONE_TARGET") "linux-x86_64")))
+  (intern (let ((raw (or (getenv "NELISP_STANDALONE_TARGET")
+                         (if (and (eq system-type 'gnu/linux)
+                                  (string-match-p "\\`\\(?:aarch64\\|arm64\\)"
+                                                  (or system-configuration "")))
+                             "linux-aarch64"
+                           "linux-x86_64"))))
             (or (cdr (assoc raw nelisp-standalone--target-aliases)) raw)))
   "Standalone output target.
-Defaults to `linux-x86_64' for backwards compatibility.  Windows-native builds
+Defaults to `linux-aarch64' on an AArch64 Linux host and to `linux-x86_64'
+elsewhere, for backwards compatibility.  Windows-native builds
 must opt in with NELISP_STANDALONE_TARGET=windows-x86_64 so Windows-hosted ELF
 cache builds do not accidentally mix Win64 units into the SysV cache.
 Spellings listed in `nelisp-standalone--target-aliases' are normalised to

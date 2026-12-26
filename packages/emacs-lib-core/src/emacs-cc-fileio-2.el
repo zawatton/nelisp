@@ -2,6 +2,8 @@
 
 ;;; Code:
 
+(defvar emacs-cc-fileio-1--auto-save-failure-time)
+
 (defvar-local emacs-cc-fileio-2--auto-saved-tick nil
   "Modification tick at this buffer's last auto-save.")
 (put 'emacs-cc-fileio-2--auto-saved-tick 'permanent-local t)
@@ -35,6 +37,9 @@
   (defun set-buffer-auto-saved ()
     "Mark current buffer as auto-saved with its current text."
     (setq emacs-cc-fileio-2--auto-saved-tick (emacs-cc-fileio-2--tick))
+    (when (boundp 'buffer-saved-size)
+      (setq buffer-saved-size (save-restriction (widen) (buffer-size))))
+    (setq emacs-cc-fileio-1--auto-save-failure-time nil)
     nil))
 
 (unless (fboundp 'set-file-acl)

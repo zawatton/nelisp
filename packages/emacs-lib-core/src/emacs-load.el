@@ -955,6 +955,11 @@ scripts/build-nelisp-bootstrap.el writes `;;; >>> FILE' before and
       (mapc #'nelisp--load-note-local-specials (cdr form)))))
 
   (defvar emacs-load--eager-loops nil)
+
+  (defvar emacs-load-eager-expansion nil
+    "Non-nil means macroexpand every form of a source file as it loads.
+GNU does, so a macro in a function body sees the file's `load-file-name'.
+A session turns this on; the image bake expands loops only.")
   (defvar macroexp--pending-eager-loads)
 
   (defun nelisp--load-eval-one-form (form &optional eager)
@@ -973,7 +978,8 @@ In a lexical file, FORM sees the file's earlier initializer-free
     ;; Function bodies need this too: the native function compiler otherwise
     ;; retains nested aliases such as `cl-flet*' as ordinary calls.
     (setq eager (or eager (and emacs-load--eager-loops
-                               (nelisp--load-loop-form-p form))))
+                               (or emacs-load-eager-expansion
+                                   (nelisp--load-loop-form-p form)))))
     (when eager
       (setq form (internal-macroexpand-for-load form nil)))
     (if (and eager (eq (car-safe form) 'progn))
@@ -1206,6 +1212,9 @@ scan unchanged."
           (last nil)
           (count 0)
           (nelisp--load-file-local-specials nil)
+          ;; The native reader drops the text properties of a `#("...")'
+          ;; literal.  Start of the next one, or nil.
+          (propertized (string-search "#(\"" source))
           (native-probe-available (fboundp 'nelisp--read-all-from-string-native))
           (byte-source (not (multibyte-string-p source)))
           ;; The source is private to this load. Check the byte encoding and
@@ -1225,7 +1234,12 @@ scan unchanged."
         (let ((probe (and native-probe-available
                            (emacs-load--native-read-one
                             source pos len byte-source validated))))
+          (when (and propertized (< propertized pos))
+            (setq propertized (string-search "#(\"" source pos)))
           (cond
+           ((and probe propertized (< propertized (cdr probe)))
+            (setq last (nelisp--load-eval-lisp-read-slice source pos (cdr probe))
+                  pos (cdr probe)))
            (probe
             (setq last
                   (nelisp--load-eval-one-form
@@ -1242,8 +1256,12 @@ scan unchanged."
                        (> form-end pos)
                        (<= form-end len))
                   (let ((fallback
-                         (nelisp--load-eval-source-declined-form
-                          source pos form-end)))
+                         (if (and propertized (< propertized form-end))
+                             (cons (nelisp--load-eval-lisp-read-slice
+                                    source pos form-end)
+                                   form-end)
+                           (nelisp--load-eval-source-declined-form
+                            source pos form-end))))
                     (setq last (car fallback)
                           pos (cdr fallback)))
                 (setq last (nelisp--load-eval-source-tail source pos len)
@@ -1438,7 +1456,14 @@ per-form evaluator; names containing `load' are not dependency tokens."
     ;; loader too: the one-shot path re-serializes every form with the
     ;; Lisp-level `prin1-to-string' (~20ms per form), which made loading e.g.
     ;; regexp-opt.el take 1.5s instead of 0.09s.
-    (if (or (not (fboundp 'nelisp--eval-source-string))
+    (cond
+     ;; A propertized string literal: the native reader used by the other
+     ;; loaders drops its text properties, `read-from-string' keeps them.
+     ((emacs-load--artifact-string-search "#(\"" source 0)
+      #'emacs-load--eval-source-with-shorthands)
+     ((or (not (fboundp 'nelisp--eval-source-string))
+            ;; The whole-source native path expands loop forms only.
+            (and emacs-load-eager-expansion emacs-load--eager-loops)
             (nelisp--load-source-large-p source)
             ;; Dependencies may install symbolic macro aliases after this
             ;; decision.  Native whole-source eval does not recognize those
@@ -1448,8 +1473,8 @@ per-form evaluator; names containing `load' are not dependency tokens."
             (emacs-load--dependency-source-p source)
             (emacs-load--macro-alias-source-p source)
             (nelisp--load-rewrite-target-present-p source))
-        #'nelisp--load-eval-source-incremental
-      #'nelisp--load-eval-source-hybrid))
+      #'nelisp--load-eval-source-incremental)
+     (t #'nelisp--load-eval-source-hybrid)))
 
   (defun nelisp--load-artifact-source-transform (source _path)
     "Return SOURCE normalized for artifact-first loading."
@@ -4284,7 +4309,8 @@ loader's defalias rewrites or native artifact compilation.  Top-level
                 (condition-case nil (nelisp--native-loader-p)
                   (error nil)))))))
 
-  (defun emacs-load--remember-deferred (symbol definition)
+  (defun emacs-load--remember-deferred (symbol definition &rest _)
+    ;; `nl-afset' takes a third argument, which advice passes along.
     ;; Record the defalias input. Advice or another top-level form can
     ;; change the function cell before the native result is ready.
     (when (and nelisp--jit-definitions
@@ -4415,10 +4441,16 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
         (signal 'file-error (list "Cannot open load file" resolved))))
      (t
       (let ((elc-path (string-suffix-p ".elc" resolved)))
-        (if (and (not elc-path)
-                 (eq (aref resolved (1- (length resolved))) ?n)
-                 (string-suffix-p ".eln" resolved))
-            (emacs-load--load-eln resolved nil)
+        (cond
+         ((and (not elc-path)
+               (eq (aref resolved (1- (length resolved))) ?n)
+               (string-suffix-p ".eln" resolved))
+          (emacs-load--load-eln resolved nil))
+         ((and (not elc-path)
+               (eq (aref resolved (1- (length resolved))) ?o)
+               (string-suffix-p ".so" resolved))
+          (emacs-load--load-module resolved))
+         (t
           (let* (;; GNU can recognize a compiled header in a file of any name.
                  ;; Read the bytes once before deciding how to decode them.
                  (source (if (and elc-path (fboundp 'nelisp--syscall-read-file))
@@ -4449,7 +4481,7 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                        (not (and requested (string-suffix-p ".elc" requested))))
                   (emacs-load--eval-jit-elc source resolved version)
                 (emacs-load--eval-elc source resolved version)))
-             (t (nelisp--load-resolved-source source resolved)))))))))
+             (t (nelisp--load-resolved-source source resolved))))))))))
 
   (defun nelisp--load-resolved-source (source resolved)
     "Prepare and evaluate Lisp source read from RESOLVED."
@@ -4565,7 +4597,7 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                 (and (fboundp 'nelisp--load-loop-form-p)
                      (fboundp 'internal-macroexpand-for-load)
                      ;; Shorthands can change the parsed head's spelling.
-                     (if read-symbol-shorthands t
+                     (if (or emacs-load-eager-expansion read-symbol-shorthands) t
                        (nelisp--load-loop-form-p source t))))
                (loader (if read-symbol-shorthands
                           #'emacs-load--eval-source-with-shorthands
@@ -4602,13 +4634,18 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                            load-suffixes '(".elc" ".el")))
           ;; GNU recognizes an explicitly supplied .el/.elc even if the
           ;; configured load-suffixes do not contain that extension.
-          (dolist (representation representations)
+          ;; lread.c: a module has no compressed representation.
+          (dolist (representation (if (and (boundp 'module-file-suffix)
+                                           (equal suffix module-file-suffix))
+                                      '("")
+                                    representations))
             (push (concat suffix representation) suffixes)))
         (setq suffixes (nreverse suffixes))
         (if (and must-suffix
                  (not (or (file-name-directory file)
                           (string-suffix-p ".el" file)
-                          (string-suffix-p ".elc" file))))
+                          (string-suffix-p ".elc" file)
+                          (string-suffix-p ".so" file))))
             suffixes
           (append suffixes representations)))))
 
@@ -4773,6 +4810,21 @@ Return the artifact path, its cache name, and its source."
                                 (setq eln candidate)))))
                         (and eln (list eln name source)))))
                 (file-error nil)))))))))
+
+  (defun emacs-load--load-module (file)
+    "Load the dynamic module FILE (lread.c Fload)."
+    (when (eq user-init-file t) (setq user-init-file file))
+    (let ((load-file-name file)
+          (load-true-file-name file)
+          (inhibit-file-name-operation nil)
+          (load-in-progress t)
+          (current-load-list (list file))
+          (nelisp--lh-file file)
+          (nelisp--lh-parked nil)
+          (nelisp--lh-seg nil))
+      (module-load file)
+      (nelisp--lh-record file (cdr (nreverse current-load-list)))
+      :compiled))
 
   (defun emacs-load--load-eln (eln elc)
     "Load ELN under ELC's history key, or under its own key for a direct load."
@@ -5296,6 +5348,20 @@ access modes."
                                                          (if (equal file resolved) 'load t)))))
               (if handler
                   (funcall handler 'load resolved noerror nomessage t)
+                ;; lread.c announces the load; a source file is named in
+                ;; full (`load-source-file-function' gets the path).  C's
+                ;; own messages are not logged in a batch session.
+                (when (or (not nomessage) (bound-and-true-p force-load-messages))
+                  (if (not (or (string-suffix-p ".elc" resolved)
+                               (string-suffix-p ".elc.gz" resolved)))
+                      (message "Loading %s (source)..." resolved)
+                    (let ((message-log-max (and (not noninteractive) message-log-max)))
+                      (message (if (and (string-suffix-p ".elc" resolved)
+                                        (file-newer-than-file-p
+                                         (substring resolved 0 -1) resolved))
+                                   "Loading %s (compiled; note, source file is newer)..."
+                                 "Loading %s...")
+                               file))))
                 (or (and nelisp-load-eln-swap (not magic)
                          (emacs-load--try-eln file resolved nosuffix))
                     (nelisp--load-resolved-file resolved noerror file)))))
@@ -5313,6 +5379,10 @@ Unlike `load', this never searches `load-path' or adds a suffix."
   ;; emacs-fns selected source-only defaults before this loader existed.
   (when (equal load-suffixes '(".el"))
     (setq load-suffixes '(".elc" ".el")))
+  ;; lread.c syms_of_lread, HAVE_MODULES.
+  (setq module-file-suffix ".so")
+  (unless (member module-file-suffix load-suffixes)
+    (setq load-suffixes (cons module-file-suffix load-suffixes)))
   (provide 'nelisp-elc-load)
 
 )

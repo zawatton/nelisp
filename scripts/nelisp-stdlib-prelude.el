@@ -6,7 +6,7 @@
 (defvar nelisp--autoload-queue nil
   "Dynamic transaction log used only by explicit `autoload-do-load'.")
 (fset 'nl-afset
-      (lambda (symbol definition)
+      (lambda (symbol definition &optional documentation)
         ;; Names defined before the word VM's registration hooks, newest
         ;; first, for `nelisp--fx-register-prelude'.  No `defvar' here: the
         ;; build splices GNU forms after the first four forms of this file.
@@ -27,6 +27,9 @@
           (if hook
               (funcall hook symbol definition)
             (fset symbol definition)))
+        ;; GNU Fdefalias puts an explicit docstring on the name.
+        (if documentation
+            (put symbol 'function-documentation documentation))
         symbol))
 (fset 'provide
       (lambda (feature)
@@ -769,7 +772,11 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
     "Return the ordered combinations of load and representation suffixes."
     (let ((suffixes load-suffixes) result)
       (while (consp suffixes)
-        (let ((representations load-file-rep-suffixes))
+        ;; lread.c: a module has no compressed representation.
+        (let ((representations (if (and (boundp 'module-file-suffix)
+                                        (equal (car suffixes) module-file-suffix))
+                                   '("")
+                                 load-file-rep-suffixes)))
           (while (consp representations)
             (setq result (cons (concat (car suffixes) (car representations))
                                result)
@@ -1202,7 +1209,8 @@ function the prelude byte-code adoption can compile."
         (let ((nelisp--autoload-queue t)
               (load-error nil))
           (condition-case err
-              (load (nth 1 autoload))
+              ;; eval.c Fautoload_do_load: NOMESSAGE and MUST-SUFFIX.
+              (load (nth 1 autoload) nil t nil t)
             (error (setq load-error err)))
           (if load-error
               (progn
@@ -4192,9 +4200,12 @@ Keywords supported:  :test :test-not :key
 ;; copy.  Since the second `defun' always wins (unconditional, later in
 ;; the file), the first was pure dead code; removed rather than kept as
 ;; a fallback nothing can reach.
-(defun nelisp--intern-soft-slow (name &optional obarray)
-  (if (not (nelisp--global-obarray-p obarray))
-      (let* ((table (nelisp--obarray-table obarray))
+(defun nelisp--intern-soft-slow (name &optional ob)
+  ;; The parameter is not called `obarray': binding that name would hide the
+  ;; value GNU reads when no OBARRAY is given.
+  (unless ob (setq ob (and (boundp 'obarray) obarray)))
+  (if (not (nelisp--global-obarray-p ob))
+      (let* ((table (nelisp--obarray-table ob))
              (found (gethash (nelisp--obarray-name name) table)))
         (if (and (symbolp name) (not (eq found name))) nil found))
     (cond ((symbolp name)
@@ -4621,20 +4632,38 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
 ;; cannot do this" rather than "nobody has written it yet".  The length
 ;; predicates walk only as far as they must, which is the reason they exist
 ;; instead of `(= (length x) n)'.
+;; GNU checks LENGTH first; a non-list goes to `length' for its predicate.
+(unless (fboundp 'nelisp--check-fixnum)
+  (defun nelisp--check-fixnum (n)
+    ;; `fixnump' and `bignump' are from subr.el, which loads after this file.
+    (unless (and (integerp n) (<= -2305843009213693952 n 2305843009213693951))
+      (signal 'wrong-type-argument (list 'fixnump n)))))
 (unless (fboundp 'length=)
   (defun length= (seq n)
+    (nelisp--check-fixnum n)
     (if (listp seq)
-        (let ((k 0)) (while (and seq (<= k n)) (setq k (1+ k) seq (cdr seq))) (= k n))
+        (let ((k 0))
+          (when (> n 65535) (nelisp--check-seq-list seq))
+          (while (and (consp seq) (<= k n)) (setq k (1+ k) seq (cdr seq)))
+          (= k n))
       (= (length seq) n))))
 (unless (fboundp 'length<)
   (defun length< (seq n)
+    (nelisp--check-fixnum n)
     (if (listp seq)
-        (let ((k 0)) (while (and seq (< k n)) (setq k (1+ k) seq (cdr seq))) (and (null seq) (< k n)))
+        (let ((k 0))
+          (when (> n 65535) (nelisp--check-seq-list seq))
+          (while (and (consp seq) (< k n)) (setq k (1+ k) seq (cdr seq)))
+          (< k n))
       (< (length seq) n))))
 (unless (fboundp 'length>)
   (defun length> (seq n)
+    (nelisp--check-fixnum n)
     (if (listp seq)
-        (let ((k 0)) (while (and seq (<= k n)) (setq k (1+ k) seq (cdr seq))) (> k n))
+        (let ((k 0))
+          (when (> n 65535) (nelisp--check-seq-list seq))
+          (while (and (consp seq) (<= k n)) (setq k (1+ k) seq (cdr seq)))
+          (> k n))
       (> (length seq) n))))
 (defun nelisp--message-quoting-style ()
   "Return the effective quoting style for messages: the function
@@ -4786,6 +4815,9 @@ When BYTECOMPARE is non-nil, compare their stored bytes."
   (unless (stringp b) (signal 'wrong-type-argument (list 'stringp b)))
   (when bytecompare
     (setq a (string-as-unibyte a) b (string-as-unibyte b)))
+  ;; 1e8 cells already take minutes; GNU's C loop is what could afford more.
+  (when (> (* (length a) (length b)) 100000000)
+    (nelisp--memory-full))
   ;; The shorter string determines the two working rows.
   (when (< (length a) (length b))
     (let ((tmp a)) (setq a b b tmp)))
@@ -4838,6 +4870,8 @@ When BYTECOMPARE is non-nil, compare their stored bytes."
 ;; from its handler) reads a global binding that survives this gap.
 (unless (fboundp 'handler-bind-1)
   (defun handler-bind-1 (body-thunk &rest cond-handler-plist)
+    (when (= (% (length cond-handler-plist) 2) 1)
+      (error "Trailing CONDITIONS without HANDLER in `handler-bind`"))
     ;; `quit' is signaled like any other condition and GNU's `handler-bind'
     ;; sees it too (Doc 210 S9.6 needs a `quit' handler to run in order).
     (condition-case err
@@ -5503,7 +5537,7 @@ GNU fileio.c keeps the mask in `realumask' as well; the C runtime's starts at 0.
         nelisp--windows-file-modes
       (let* ((os (nelisp--target-os-code))
              (arch (nelisp--target-arch-code))
-             (number (cond ((= os 1) #x200003c)
+             (number (cond ((= os 1) 95)
                            ((= os 0) (if (= arch 1) 166 95))
                            (t (error "The process creation mask is unavailable"))))
              (mask (syscall-direct number 0 0 0 0 0 0)))
@@ -5520,7 +5554,7 @@ GNU fileio.c keeps the mask in `realumask' as well; the C runtime's starts at 0.
         (setq nelisp--windows-file-modes (logand mode #o777))
       (let* ((os (nelisp--target-os-code))
              (arch (nelisp--target-arch-code))
-             (number (cond ((= os 1) #x200003c)
+             (number (cond ((= os 1) 95)
                            ((= os 0) (if (= arch 1) 166 95))
                            (t (error "The process creation mask is unavailable")))))
         (syscall-direct number (logand (lognot mode) #o777) 0 0 0 0 0)))
@@ -6819,6 +6853,91 @@ it, as the Lisp scanner does on reading there, a few times at most."
            (t (setq width (* width 30)))))))
     result))
 
+(defun nelisp--forward-comment-run (from count lo hi runs)
+  "Run the runtime's `forward-comment' from FROM over LO..HI with RUNS.
+Return (POSITION . DONE), or nil when the Lisp scanner must do it."
+  (let* ((table (syntax-table))
+         (codes (nelisp--cc03-codes table))
+         (state (vector from count 0 0 from 0 lo hi 5 0 runs))
+         (flags (+ 8 (if (> lo (point-min)) 4 0)
+                   (if (and (boundp 'comment-end-can-be-escaped)
+                            comment-end-can-be-escaped)
+                       16 0)))
+         (result 'run) (misses 0))
+    (while (eq result 'run)
+      (aset state 8 5)
+      (nelisp--syntax-scan-run nelisp--current-buffer codes state flags)
+      (let ((status (aref state 8)))
+        (cond
+         ((< status 2)
+          (let ((pos (aref state 0)))
+            (setq result
+                  (and (not (and (> lo (point-min)) (< count 0) (< pos (+ lo 3))))
+                       (not (and (< hi (point-max)) (> count 0) (> pos (- hi 3))))
+                       (cons pos (= status 0))))))
+         ((= status 4)
+          (setq misses (1+ misses))
+          (if (> misses 32) (setq result nil)
+            (let* ((c (aref state 9)) (e (aref table c))
+                   (slot (+ 128 (logand c 255))))
+              (aset codes slot c)
+              (aset codes (+ slot 256) (if (consp e) (car e) 0)))))
+         ((< status 4)
+          ;; A two-character or nested comment end at FROM, going back.
+          (let ((start (nelisp--syntax-comment-before
+                        table (nelisp--syntax-buffer-subject nelisp--current-buffer t)
+                        (point-min) (point-max)
+                        (+ (aref state 0) (if (= status 3) 2 1)))))
+            (cond ((or (null start) (< start (+ lo 3))) (setq result nil))
+                  ((= (aref state 1) -1) (setq result (cons start t)))
+                  (t (aset state 0 start) (aset state 1 (1+ (aref state 1)))))))
+         (t (setq result nil)))))
+    result))
+
+(defun nelisp--forward-comment-fast (count)
+  "`forward-comment' COUNT from point by the runtime: (POSITION . DONE).
+Return nil when the Lisp scanner must do it.  The text is read in growing
+windows, as for the list scans."
+  (and (integerp count) (/= count 0) (fboundp 'nelisp--syntax-scan-run)
+       (let* ((nelisp--syntax-propertize-limit
+               (and parse-sexp-lookup-properties
+                    (nelisp--syntax-pending-propertize)))
+              (from (point)) (width 64) (result nil) (going t) (more 3)
+              (min (point-min)) (max (point-max)))
+         (cond
+          ((= from (if (> count 0) max min)) (cons from nil))
+          (t
+           (when nelisp--syntax-propertize-limit
+             (when (>= (if (> count 0) from (1- from))
+                       nelisp--syntax-propertize-limit)
+               (nelisp--syntax-propertize-at (if (> count 0) from (1- from))))
+             (setq max (min (point-max)
+                            (or nelisp--syntax-propertize-limit (point-max)))))
+           (while going
+             (let ((lo from) (hi from) (runs nil))
+               (if (> count 0) (setq hi (min max (+ from width)))
+                 (setq lo (max min (- from width)))
+                 (when (> lo min)
+                   (setq lo (save-excursion (goto-char lo) (forward-line 1) (point)))))
+               (if (or (>= lo hi) (> hi max)
+                       (eq (setq runs (and parse-sexp-lookup-properties
+                                           (nelisp--cc03-scan-runs lo hi)))
+                           t))
+                   (setq going nil)
+                 (setq result (nelisp--forward-comment-run from count lo hi runs))
+                 (cond
+                  (result (setq going nil))
+                  ((and (> count 0) (= hi max) (< max (point-max)) (> more 0))
+                   (setq more (1- more))
+                   (nelisp--syntax-propertize-at max)
+                   (setq max (min (point-max)
+                                  (or nelisp--syntax-propertize-limit (point-max)))))
+                  ((or (> width 20000)
+                       (= (if (> count 0) hi lo) (if (> count 0) max min)))
+                   (setq going nil))
+                  (t (setq width (* width 30)))))))
+           result)))))
+
 (defun nelisp--cc03-scan (from count depth sexpflag)
   "GNU `scan_lists': scan COUNT lists (or sexps when SEXPFLAG) from FROM."
   (let ((fast (cond
@@ -6913,10 +7032,10 @@ it, as the Lisp scanner does on reading there, a few times at most."
                                       (signal 'scan-error (list "Containing expression ends prematurely" last-good from)))))
                       (setq mathexit t)
                       (setq depth (1+ depth))
-                      (if (= depth 0) (setq found t) (setq mathexit nil)))))
+                      (when (= depth 0) (setq found t)))))
                  ((= code 4)
                   (setq depth (1+ depth))
-                  (if (= depth 0) (setq found t) (setq mathexit nil)))
+                  (when (= depth 0) (setq found t)))
                  ((= code 5)
                   (setq depth (1- depth))
                   (cond ((= depth 0) (setq found t))
@@ -7919,7 +8038,7 @@ quotes in OBJECTS are preserved.
 ;; character-by-character uppercase conversion as `compare-strings'.
 (defun nelisp--assoc-string-slow (key alist &optional case-fold)
   (when (symbolp key) (setq key (symbol-name key)))
-  (let (match)
+  (let ((match nil) (tortoise alist) (limit 2) (left 2))
     (while (consp alist)
       (let* ((entry (car alist))
              (name (if (consp entry) (car entry) entry)))
@@ -7927,7 +8046,12 @@ quotes in OBJECTS are preserved.
         (if (and (stringp name)
                  (eq (compare-strings name nil nil key nil nil case-fold) t))
             (setq match entry alist nil)
-          (setq alist (cdr alist)))))
+          (setq alist (cdr alist) left (1- left))
+          ;; GNU never returns from a circular ALIST without a match.
+          (if (= left 0)
+              (setq limit (* limit 2) left limit tortoise alist)
+            (when (eq alist tortoise)
+              (signal 'circular-list (list alist)))))))
     match))
 ;; The native `assoc-string' delegates unsupported shapes here.
 (unless (fboundp 'assoc-string)
@@ -7985,9 +8109,21 @@ quotes in OBJECTS are preserved.
 
 ;; A negative LENGTH answered nil, silently.  Emacs signals: asking for a
 ;; list of minus one thing is a caller bug, not an empty list.
+(defun nelisp--memory-full ()
+  "Signal as GNU does for a request that cannot be allocated."
+  (let ((key (copy-sequence "C-x s")))
+    (put-text-property 0 5 'face 'help-key-binding key)
+    (put-text-property 0 5 'font-lock-face 'help-key-binding key)
+    (signal 'error (list (concat "Memory exhausted--use " key
+                                 " then exit and restart Emacs")))))
+(defun nelisp--record-too-big (_type length &rest _)
+  (error "Attempt to allocate a record of %d slots; max is %d" (1+ length) 4095))
 (defun make-list (length object)
-  (unless (and (integerp length) (>= length 0))
+  (unless (and (integerp length) (<= 0 length 2305843009213693951))
     (signal 'wrong-type-argument (list 'wholenump length)))
+  ;; The arena cannot hold more; running out of it ends the process.
+  (when (> length 67108864)
+    (nelisp--memory-full))
   (if (or (not (integerp length)) (< length 0))
       (signal 'wrong-type-argument (list 'natnump length))
     (let ((acc nil))
@@ -8148,7 +8284,8 @@ quotes in OBJECTS are preserved.
     ;; values; mixing unibyte and multibyte inputs needs no representation change.
     (let ((probe args) (fast t))
       (while (and fast (cdr probe))
-        (unless (let ((a (car probe))) (or (null a) (consp a)))
+        ;; A circular or dotted list goes to the checking walk below.
+        (unless (let ((a (car probe))) (or (null a) (proper-list-p a)))
           (setq fast nil))
         (setq probe (cdr probe)))
       (if fast
@@ -8462,12 +8599,18 @@ Doc 22 A6: arrays are iterated by index."
   ;; and signals `plistp' naming the whole plist.
   ;; Keep the last pair visited, as in GNU's plist_put. A missing key
   ;; can then be appended without walking the plist again.
-  (let ((cur plist) (tail nil) previous)
+  (let ((cur plist) (tail nil) previous
+        (tortoise plist) (limit 2) (left 2))
     (while (and (consp cur) (consp (cdr cur)) (not tail))
       (if (if predicate (funcall predicate (car cur) key) (eq (car cur) key))
           (setq tail cur)
         (setq previous cur
-              cur (cdr (cdr cur)))))
+              cur (cdr (cdr cur))
+              left (1- left))
+        (if (= left 0)
+            (setq limit (* limit 2) left limit tortoise cur)
+          (when (eq cur tortoise)
+            (signal 'circular-list (list cur))))))
     (cond
      (tail (setcar (cdr tail) value) plist)
      ((not (null cur)) (signal 'wrong-type-argument (list 'plistp plist)))
@@ -10901,7 +11044,7 @@ If t, the next warning begins a series (and stores a marker here).
 A symbol with a function definition is like t, except
 also call that function before the next warning."))
 ;; File locks, as GNU filelock.c: a `.#NAME' symlink whose target is
-;; "USER@HOST.PID".  `file-locked-p' answers nil, t (ours) or the user.
+;; "USER@HOST.PID:BOOT".  `file-locked-p' answers nil, t (ours) or the user.
 ;; `create-lockfiles' belongs to the C-variable unit; unbound means t.
 (defun nelisp--lock-file-name (filename)
   (if (fboundp 'make-lock-file-name)
@@ -10914,6 +11057,13 @@ also call that function before the next warning."))
 (defun nelisp--lock-user ()
   (or (and (fboundp 'user-login-name) (user-login-name))
       (getenv "LOGNAME") (getenv "USER") ""))
+(defun nelisp--lock-boot-time ()
+  "Seconds since the epoch at which the system booted, or 0 if unknown."
+  (let ((stat (and (fboundp 'nelisp--syscall-read-file)
+                   (nelisp--syscall-read-file "/proc/stat"))))
+    (if (and stat (string-match "^btime \\([0-9]+\\)" stat))
+        (string-to-number (match-string 1 stat))
+      0)))
 (defun nelisp--lock-owner (lfname)
   "Who holds the lock file LFNAME: nil (nobody), t (this process) or a user.
 A lock of a dead process on this host is removed."
@@ -10921,17 +11071,22 @@ A lock of a dead process on this host is removed."
     (cond
      ((null info) nil)
      ((not (string-match
-            "\\`\\(.*\\)@\\([^@]*\\)\\.\\([0-9]+\\)\\(?::-?[0-9]+\\)?\\'" info))
+            "\\`\\(.*\\)@\\([^@]*\\)\\.\\([0-9]+\\)\\(?::\\(-?[0-9]+\\)\\)?\\'" info))
       nil)
      (t
       (let ((user (match-string 1 info))
             (host (match-string 2 info))
-            (pid (string-to-number (match-string 3 info))))
+            (pid (string-to-number (match-string 3 info)))
+            (boot (string-to-number (or (match-string 4 info) "0"))))
         (cond
          ((not (equal host (nelisp--lock-host))) user)
          ((= pid (emacs-pid)) t)
          ;; kill(2) with signal 0: ESRCH (-3) means the owner is gone.
-         ((and (> pid 0) (/= (syscall-direct 62 pid 0 0 0 0 0) -3)) user)
+         ;; A lock written before the last boot is stale too.
+         ((and (> pid 0) (/= (syscall-direct 62 pid 0 0 0 0 0) -3)
+               (or (= boot 0)
+                   (<= (abs (- boot (nelisp--lock-boot-time))) 1)))
+          user)
          (t (nelisp--syscall-path 87 lfname) nil)))))))
 (unless (fboundp 'lock-file)
   (defun lock-file (filename)
@@ -10939,23 +11094,29 @@ A lock of a dead process on this host is removed."
     (nelisp--check-string filename)
     (let ((handler (and (fboundp 'find-file-name-handler)
                         (find-file-name-handler filename 'lock-file))))
-      (if handler
-          (funcall handler 'lock-file filename)
-        (when (or (not (boundp 'create-lockfiles))
-                  (symbol-value 'create-lockfiles))
-          (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
-                 (owner (and lfname (nelisp--lock-owner lfname)))
-                 (info (and lfname
-                            (format "%s@%s.%d" (nelisp--lock-user)
-                                    (nelisp--lock-host) (emacs-pid)))))
-            (cond
-             ((null lfname))
-             ;; Errors such as a missing directory are ignored, as in GNU.
-             ((null owner) (nelisp--syscall-path2 88 info lfname))
-             ((stringp owner)
-              (when (ask-user-about-lock (expand-file-name filename) owner)
-                (nelisp--syscall-path 87 lfname)
-                (nelisp--syscall-path2 88 info lfname)))))))
+      ;; filelock.c is C and leaves the match data alone; the caller may be
+      ;; between a search and its use when a change locks the file.
+      (save-match-data
+        (if handler
+            (funcall handler 'lock-file filename)
+          (when (or (not (boundp 'create-lockfiles))
+                    (symbol-value 'create-lockfiles))
+            (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
+                   (owner (and lfname (nelisp--lock-owner lfname)))
+                   (info (and lfname
+                              (let ((boot (nelisp--lock-boot-time)))
+                                (concat
+                                 (format "%s@%s.%d" (nelisp--lock-user)
+                                         (nelisp--lock-host) (emacs-pid))
+                                 (if (= boot 0) "" (format ":%d" boot)))))))
+              (cond
+               ((null lfname))
+               ;; Errors such as a missing directory are ignored, as in GNU.
+               ((null owner) (nelisp--syscall-path2 88 info lfname))
+               ((stringp owner)
+                (when (ask-user-about-lock (expand-file-name filename) owner)
+                  (nelisp--syscall-path 87 lfname)
+                  (nelisp--syscall-path2 88 info lfname))))))))
       nil)))
 (unless (fboundp 'unlock-file)
   (defun unlock-file (filename)
@@ -10963,11 +11124,14 @@ A lock of a dead process on this host is removed."
     (nelisp--check-string filename)
     (let ((handler (and (fboundp 'find-file-name-handler)
                         (find-file-name-handler filename 'unlock-file))))
-      (if handler
-          (funcall handler 'unlock-file filename)
-        (let ((lfname (nelisp--lock-file-name (expand-file-name filename))))
-          (when (and lfname (eq (nelisp--lock-owner lfname) t))
-            (nelisp--syscall-path 87 lfname))))
+      ;; filelock.c is C and leaves the match data alone; the caller may be
+      ;; between a search and its use when a change locks the file.
+      (save-match-data
+        (if handler
+            (funcall handler 'unlock-file filename)
+          (let ((lfname (nelisp--lock-file-name (expand-file-name filename))))
+            (when (and lfname (eq (nelisp--lock-owner lfname) t))
+              (nelisp--syscall-path 87 lfname)))))
       nil)))
 (unless (fboundp 'file-locked-p)
   (defun file-locked-p (filename)
@@ -11358,6 +11522,9 @@ replacing the elements in the beginning of the constant-vector."
                  ((and (nelisp--command-oclosure-p fun)
                        (fboundp 'oclosure-interactive-form))
                   (oclosure-interactive-form fun))))
+               ((and (recordp fun) (fboundp 'module-function-p)
+                     (module-function-p fun))
+                (nelisp-module--interactive-form fun))
                ((eq (car-safe fun) 'autoload)
                 (interactive-form (autoload-do-load fun cmd nil)))
                ((eq (car-safe fun) 'lambda)
@@ -11583,14 +11750,16 @@ NeLisp uses `intern' (= the standalone runtime has no
 ;; validation, rejected that exception and hid the entry from the word VM.
 (fset 'set '(builtin set))
 (unless (fboundp 'defalias)
-  (defun defalias (sym def &rest _)
+  (defun defalias (sym def &optional docstring)
     (when (and (null sym) def) (signal 'setting-constant (list sym)))
     ;; A symbol aliased to ITSELF would loop at call time; Emacs refuses it
     ;; up front, and storing it left a definition nothing could call.
     (when (and (symbolp def) def (eq def sym))
       (signal 'cyclic-function-indirection (list sym)))
     (nelisp--check-symbol sym)
-    (fset sym def)
+    ;; The function `defalias' records the load history like the form does.
+    (nl-afset sym def)
+    (when docstring (put sym 'function-documentation docstring))
     sym))
 (defvar nelisp--load-vendor-defalias-base nil)
 
@@ -11945,6 +12114,28 @@ the flag as t or nil."
 ;; multibyte, byte sequences that form characters become them and the other bytes raw-byte
 ;; characters (`string-as-unibyte' / `string-as-multibyte').  Positions follow the bytes they
 ;; were at.  The store holds internal bytes, so a text beyond ASCII is converted here.
+(defun nelisp-buffer--convert-intervals (root text conv)
+  "Return the interval tree ROOT of TEXT moved to the positions of TEXT under CONV."
+  (let ((old 0) (new 0) (size (length (funcall conv text))) (nodes nil))
+    (nelisp--tp-walk
+     root 0 0
+     (lambda (start node)
+       (let* ((end (min (length text) (+ start (aref node 2))))
+              (next nil))
+         ;; A boundary inside a character moves to its end.
+         (while (and (< old end) (< end (length text))
+                     (let ((stop (min (length text) (+ end 5))))
+                       (/= (+ (length (funcall conv (substring text old end)))
+                              (length (funcall conv (substring text end stop))))
+                           (length (funcall conv (substring text old stop))))))
+           (setq end (1+ end)))
+         (setq next (min size (+ new (length (funcall conv (substring text old end))))))
+         (when (> next new)
+           (push (nelisp--tp-node (- next new) (aref node 3)) nodes))
+         (setq old (max old end) new next))
+       nil))
+    (nelisp--tp-build (nreverse nodes))))
+
 (defun nelisp-buffer--convert-multibyte (b flag)
   "Set the multibyteness of buffer record B to FLAG, converting its text as GNU does."
   (let* ((len (nelisp-buffer-len b))
@@ -11961,17 +12152,23 @@ the flag as t or nil."
       (let* ((conv (if flag #'string-as-multibyte #'string-as-unibyte))
              (map (lambda (pos) (1+ (length (funcall conv (substring text 0 (1- pos)))))))
              (pt (funcall map (or (nelisp-buffer-pend b) (1+ (nelisp-buffer-blen b)))))
-             (new (funcall conv text)))
+             (new (funcall conv text))
+             (modified (buffer-modified-p)))
         (when (nelisp-buffer-markers b)
           (maphash (lambda (m _v)
                      (when (and (nelisp-marker-p m) (integerp (nelisp-marker-position m)))
                        (setf (nelisp-marker-position m)
                              (funcall map (min (max (nelisp-marker-position m) 1) (1+ len))))))
                    (nelisp-buffer-markers b)))
+        (when (nelisp-buffer-text-properties b)
+          (nelisp--tp-set-intervals
+           b (nelisp-buffer--convert-intervals (nelisp-buffer-text-properties b) text conv)))
         (setf (nelisp-buffer-unibyte b) (not flag))
         (nelisp-buffer--set-text b new (1- pt))
         (setf (nelisp-buffer-pend b) nil)
-        (nelisp-buffer--bump-tick b)))))
+        (nelisp-buffer--bump-tick b)
+        ;; The conversion is not a change of the text.
+        (unless modified (set-buffer-modified-p nil))))))
 
 (unless (fboundp 'set-buffer-multibyte)
   (defun set-buffer-multibyte (flag)
@@ -13656,12 +13853,9 @@ constructor if they ever disagree."
 
 (defun nelisp-generate-new-buffer (name)
   "Return a fresh `nelisp-buffer', uniquifying NAME via `<N>' suffix."
-  (let* ((base name)
-         (final name)
-         (count 1))
-    (while (gethash final nelisp-buffer--registry)
-      (setq count (1+ count))
-      (setq final (format "%s<%d>" base count)))
+  (let ((final (if (gethash name nelisp-buffer--registry)
+                   (generate-new-buffer-name name)
+                 name)))
     (let ((buf (nelisp-buffer--new final)))
       (puthash final buf nelisp-buffer--registry)
       (setq nelisp-buffer--order (cons buf nelisp-buffer--order))
@@ -16430,12 +16624,16 @@ under `narrow-to-region' both answer the narrowed bound)."
   (defun generate-new-buffer-name (name &optional ignore)
     (nelisp--check-string name)
     (if (and (get-buffer name) (not (and ignore (string= name ignore))))
-        (let ((n 2) candidate)
-          (while (progn
-                   (setq candidate (format "%s<%d>" name n))
-                   (and (get-buffer candidate)
-                        (not (and ignore (string= candidate ignore)))))
-            (setq n (1+ n)))
+        ;; A hidden buffer's name takes a random number first (buffer.c).
+        (let* ((hidden (and (> (length name) 0) (= (aref name 0) ?\s)))
+               (base (if hidden (format "%s-%d" name (random 1000000)) name))
+               (n 1)
+               (candidate base))
+          (while (and (or (not hidden) (> n 1) (get-buffer candidate))
+                      (or (= n 1) (get-buffer candidate))
+                      (not (and ignore (string= candidate ignore))))
+            (setq n (1+ n))
+            (setq candidate (format "%s<%d>" base n)))
           candidate)
       name)))
 (defun nelisp--narrow-to-region-reference (start end)
@@ -17058,7 +17256,10 @@ both must lie in the accessible portion, else `args-out-of-range'."
 (unless (fboundp 'backward-char)
   (defun backward-char (&optional n)
     "Move point N characters backward (forward if N is negative)."
-    (nelisp--motion-forward-char n t)))
+    ;; The smallest fixnum has no fixnum negation; GNU moves to the end.
+    (if (eql n most-negative-fixnum)
+        (nelisp--motion-forward-char most-positive-fixnum)
+      (nelisp--motion-forward-char n t))))
 (unless (fboundp 'backward-word)
   (defun backward-word (&optional arg)
     "Move backward until encountering the beginning of a word."
@@ -17069,6 +17270,9 @@ both must lie in the accessible portion, else `args-out-of-range'."
     (let* ((s (nelisp--w201-position start 'integer-or-marker-p))
            (e (nelisp--w201-position end 'integer-or-marker-p))
            (lo (min s e)) (hi (max s e)))
+      ;; validate_region reports the positions in the order given.
+      (unless (and (<= (point-min) lo) (<= hi (point-max)))
+        (signal 'args-out-of-range (list (current-buffer) start end)))
       (if (= lo hi)
           (progn (delete-region lo hi) "")
         (prog1 (buffer-substring lo hi) (delete-region lo hi))))))
@@ -19619,9 +19823,12 @@ lookup, so a change also reaches buffers that already exist.")
 (defun nelisp--syntax-current-table ()
   "The active syntax table for `nelisp--current-buffer': its own table if
 `set-syntax-table' has been called on it, else
-`nelisp--buffer-defaults-syntax-table'."
-  (or (gethash nelisp--current-buffer nelisp--syntax-buffer-tables)
-      nelisp--buffer-defaults-syntax-table))
+`nelisp--buffer-defaults-syntax-table'.  The library's syntax tables own
+the current table once they are loaded."
+  (if (fboundp 'emacs-syntax-table-current)
+      (emacs-syntax-table-current)
+    (or (gethash nelisp--current-buffer nelisp--syntax-buffer-tables)
+        nelisp--buffer-defaults-syntax-table)))
 
 ;; Seeded below with the standard table's child; search for "Doc 204 P3
 ;; table seed".  Guarded so host Emacs's own value is never touched.
@@ -19708,9 +19915,7 @@ from `standard-syntax-table' otherwise."
 (defun nelisp--syntax-table-reference ()
   "Lisp reference of `syntax-table'.
 The library's syntax tables own the current table once they are loaded."
-  (if (fboundp 'emacs-syntax-table-current)
-      (emacs-syntax-table-current)
-    (nelisp--syntax-current-table)))
+  (nelisp--syntax-current-table))
 
 (unless (fboundp 'syntax-table)
   (defun syntax-table ()
@@ -19799,9 +20004,10 @@ character `w' (119) is returned."
 (unless (fboundp 'matching-paren)
   (defun matching-paren (character)
     "Return the matching parenthesis of CHARACTER, or nil if none."
-    ;; GNU syntax.c:1136-1149.
+    ;; GNU syntax.c:1136-1149.  `syntax-table' reads the buffer's table,
+    ;; which an editor package may store apart from the prelude's.
     (nelisp--syntax-check-character character)
-    (let* ((entry (aref (nelisp--syntax-current-table) character))
+    (let* ((entry (aref (syntax-table) character))
            (code (if (consp entry) (logand (car entry) 255) 0)))
       (and (memq code '(4 5)) (cdr entry)))))
 
@@ -20446,16 +20652,20 @@ and leaves point unmoved, answering nil."
     (nelisp--check-integer count)
     (let* ((buf nelisp--current-buffer) (hi (nelisp-point-max buf))
            (pos (nelisp-point buf))
-           (parse-sexp-lookup-properties parse-sexp-lookup-properties))
-      (if (< count 0)
-          (progn (nelisp-goto-char pos buf) nil)
+           (parse-sexp-lookup-properties parse-sexp-lookup-properties)
+           (fast (nelisp--forward-comment-fast count)))
+      (cond
+       (fast (nelisp-goto-char (car fast) buf) (cdr fast))
+       ((< count 0)
+        (nelisp-goto-char pos buf) nil)
+       (t
         (let ((remaining count) (done nil))
           (while (and (> remaining 0) (not done))
             (let ((r (nelisp--forward-comment-1 buf hi pos)))
               (setq pos (car r))
               (if (cdr r) (setq remaining (1- remaining)) (setq done t))))
           (nelisp-goto-char pos buf)
-          (= remaining 0))))))
+          (= remaining 0)))))))
 
 ;; ---- Doc 204 P5: emacs-lisp-mode / check-parens / save-excursion /
 ;; line-number-at-pos --------------------------------------------------
@@ -24041,7 +24251,11 @@ without the `charset' property, `plain' to print the string without intervals."
                  (unless (and (eq cs pl) (null (cdr (cdr cs)))) (setq non t))
                  (let ((i st) (e (+ st (aref n 2))))
                    (while (and (not unsafe) (< i e))
-                     (when (> (aref obj i) 127) (setq unsafe t))
+                     (when (and (> (aref obj i) 127)
+                                (not (and (fboundp 'emacs-cc-charset--char-charset)
+                                          (eq (char-charset (aref obj i))
+                                              (car (cdr cs))))))
+                       (setq unsafe t))
                      (setq i (1+ i))))))))
          nil))
       (if (or (null var) (not unsafe))
@@ -24065,6 +24279,11 @@ without the `charset' property, `plain' to print the string without intervals."
            nil))
         (concat out ")")))))
 (defun nelisp--prn-to-string (obj escape &optional depth)
+  ;; print.c: without `print-circle' an object 200 levels down is an error
+  ;; (PRINT_CIRCLE).  `nelisp--prn-active' holds the objects around this one.
+  (when (and nelisp--prn-active (not print-circle)
+             (nthcdr 199 nelisp--prn-active))
+    (error "Apparently circular structure being printed"))
   (if (not (nelisp--prn-graph-p obj))
       (nelisp--prn-object obj escape depth)
     (if (not nelisp--prn-active)
@@ -24180,7 +24399,9 @@ without the `charset' property, `plain' to print the string without intervals."
    ;; them readable Lisp that means something else.
    ((nelisp--prn-hash-table-p obj) (nelisp--prn-hash-table obj escape cache))
    ((and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
-    (concat "#<subr " (symbol-name (car (cdr obj))) ">"))
+    ;; A `nelisp--fl-' entry stands in the function cell of the primitive it names.
+    (let ((name (symbol-name (car (cdr obj)))))
+      (concat "#<subr " (if (string-prefix-p "nelisp--fl-" name) (substring name 11) name) ">")))
    ((nelisp--lisp-primitive-p obj)
     (concat "#<subr " (symbol-name (nelisp--lisp-primitive-name obj)) ">"))
    ((nelisp--closure-p obj)
@@ -24262,6 +24483,17 @@ without the `charset' property, `plain' to print the string without intervals."
                 " to " (number-to-string (nelisp-overlay-end obj))
                 " in " (nelisp-buffer-name (nelisp-overlay-buffer obj)) ">")
       "#<overlay in no buffer>"))
+   ;; A window is a record of the whole tree; print.c prints it opaquely,
+   ;; with the buffer of a live one.
+   ((and (fboundp 'emacs-window-p) (emacs-window-p obj))
+    (concat "#<window " (number-to-string (emacs-window-id obj))
+            (let ((buffer (and (emacs-window-leaf-p obj)
+                               (emacs-window-buffer obj))))
+              (if (and buffer (buffer-name buffer)
+                       (not (emacs-window-deleted-p obj)))
+                  (concat " on " (buffer-name buffer))
+                ""))
+            ">"))
    ((and (fboundp 'bool-vector-p) (bool-vector-p obj))
     (nelisp--prn-bool-vector obj))
    ((and (fboundp 'nelisp--native-sub-char-table-p)
@@ -24274,6 +24506,10 @@ without the `charset' property, `plain' to print the string without intervals."
          (vectorp (nelisp--char-table-slots obj)))
     (nelisp--prn-char-table obj escape (1+ depth)))
    ((vectorp obj) (nelisp--prn-vector obj escape (1+ depth) cache))
+   ((and (recordp obj) (memq (type-of obj) '(module-function user-ptr))
+         (fboundp 'module-function-p)
+         (or (module-function-p obj) (user-ptrp obj)))
+    (nelisp-module--print obj))
    ((recordp obj) (nelisp--prn-record obj escape cache))
    ;; NOT (format "#<unprintable %S>" obj): `%S' re-enters this function on
    ;; the same object, and for a lexical binding CELL -- which is what a
@@ -27198,10 +27434,14 @@ Linux publishes it as the first field of /proc/self/stat.  Separated from
 `nelisp--temp-name-process-token\=' so `emacs-pid\=' can answer the real number
 without inheriting that function's clock fallback, which is a uniqueness
 token rather than a process id and must never be reported as one."
-  (let* ((stat (and (fboundp 'nelisp--syscall-read-file)
-                    (nelisp--syscall-read-file "/proc/self/stat")))
-         (pid (and (stringp stat) (> (length stat) 0)
-                   (string-to-number stat))))
+  (let ((pid (if (eq system-type 'darwin)
+                 ;; No /proc: ask for it, getpid in the Linux vocabulary.
+                 (and (fboundp 'syscall-direct)
+                      (syscall-direct 39 0 0 0 0 0 0))
+               (let ((stat (and (fboundp 'nelisp--syscall-read-file)
+                                (nelisp--syscall-read-file "/proc/self/stat"))))
+                 (and (stringp stat) (> (length stat) 0)
+                      (string-to-number stat))))))
     (and (integerp pid) (> pid 0) pid)))
 
 (unless (fboundp 'emacs-pid)
@@ -27810,90 +28050,96 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
               21 (or (file-name-directory full) ".") 2))))))
 (unless (fboundp 'delete-file)
   (defun delete-file (filename &optional _trash) (nelisp--syscall-path 87 filename) nil))
+(defun nelisp--errno-text (errno)
+  "Return glibc's message for the Linux error number ERRNO, or nil.
+The file and socket layers of every target report Linux numbers."
+  (and (<= 0 errno 133)
+       (aref '[
+     "Success" "Operation not permitted"
+     "No such file or directory" "No such process"
+     "Interrupted system call" "Input/output error"
+     "No such device or address" "Argument list too long"
+     "Exec format error" "Bad file descriptor"
+     "No child processes" "Resource temporarily unavailable"
+     "Cannot allocate memory" "Permission denied"
+     "Bad address" "Block device required"
+     "Device or resource busy" "File exists"
+     "Invalid cross-device link" "No such device"
+     "Not a directory" "Is a directory"
+     "Invalid argument" "Too many open files in system"
+     "Too many open files" "Inappropriate ioctl for device"
+     "Text file busy" "File too large"
+     "No space left on device" "Illegal seek"
+     "Read-only file system" "Too many links"
+     "Broken pipe" "Numerical argument out of domain"
+     "Numerical result out of range" "Resource deadlock avoided"
+     "File name too long" "No locks available"
+     "Function not implemented" "Directory not empty"
+     "Too many levels of symbolic links" nil
+     "No message of desired type" "Identifier removed"
+     "Channel number out of range" "Level 2 not synchronized"
+     "Level 3 halted" "Level 3 reset"
+     "Link number out of range" "Protocol driver not attached"
+     "No CSI structure available" "Level 2 halted"
+     "Invalid exchange" "Invalid request descriptor"
+     "Exchange full" "No anode"
+     "Invalid request code" "Invalid slot"
+     nil "Bad font file format"
+     "Device not a stream" "No data available"
+     "Timer expired" "Out of streams resources"
+     "Machine is not on the network" "Package not installed"
+     "Object is remote" "Link has been severed"
+     "Advertise error" "Srmount error"
+     "Communication error on send" "Protocol error"
+     "Multihop attempted" "RFS specific error"
+     "Bad message" "Value too large for defined data type"
+     "Name not unique on network" "File descriptor in bad state"
+     "Remote address changed" "Can not access a needed shared library"
+     "Accessing a corrupted shared library" ".lib section in a.out corrupted"
+     "Attempting to link in too many shared libraries" "Cannot exec a shared library directly"
+     "Invalid or incomplete multibyte or wide character" "Interrupted system call should be restarted"
+     "Streams pipe error" "Too many users"
+     "Socket operation on non-socket" "Destination address required"
+     "Message too long" "Protocol wrong type for socket"
+     "Protocol not available" "Protocol not supported"
+     "Socket type not supported" "Operation not supported"
+     "Protocol family not supported" "Address family not supported by protocol"
+     "Address already in use" "Cannot assign requested address"
+     "Network is down" "Network is unreachable"
+     "Network dropped connection on reset" "Software caused connection abort"
+     "Connection reset by peer" "No buffer space available"
+     "Transport endpoint is already connected" "Transport endpoint is not connected"
+     "Cannot send after transport endpoint shutdown" "Too many references: cannot splice"
+     "Connection timed out" "Connection refused"
+     "Host is down" "No route to host"
+     "Operation already in progress" "Operation now in progress"
+     "Stale file handle" "Structure needs cleaning"
+     "Not a XENIX named type file" "No XENIX semaphores available"
+     "Is a named type file" "Remote I/O error"
+     "Disk quota exceeded" "No medium found"
+     "Wrong medium type" "Operation canceled"
+     "Required key not available" "Key has expired"
+     "Key has been revoked" "Key was rejected by service"
+     "Owner died" "State not recoverable"
+     "Operation not possible due to RF-kill" "Memory page has hardware error"]
+             errno)))
 (defun nelisp--file-errno-message (errno)
   "Return the OS message for ERRNO, including during early bootstrap."
+  ;; System calls answer the numbers of Linux on macOS as well, which its C
+  ;; library does not know.
   (or (and (fboundp 'ptr-call) (fboundp 'require)
+           (not (eq system-type 'darwin))
            (ignore-errors
              (require 'nl-ffi)
              (let ((handle (nl-ffi--dlopen
-                            (if (eq system-type 'darwin) "libSystem.B.dylib" "libc.so.6"))))
+                            "libc.so.6")))
                (unwind-protect
                    (let ((address (nl-ffi--dlsym handle "strerror")))
                      (when (> address 0)
                        (nl-ffi-get-string (ptr-call address errno 0 0 0 0 0))))
                  (nl-ffi--call-checked 'nelisp--file-errno-message "dlclose" handle)))))
-      ;; A static Linux reader may have no dynamic loader.  These are the
-      ;; C-locale glibc strerror strings indexed by Linux errno.
-      (and (eq system-type 'gnu/linux) (<= 0 errno 133)
-           (aref '[
-            "Success" "Operation not permitted"
-            "No such file or directory" "No such process"
-            "Interrupted system call" "Input/output error"
-            "No such device or address" "Argument list too long"
-            "Exec format error" "Bad file descriptor"
-            "No child processes" "Resource temporarily unavailable"
-            "Cannot allocate memory" "Permission denied"
-            "Bad address" "Block device required"
-            "Device or resource busy" "File exists"
-            "Invalid cross-device link" "No such device"
-            "Not a directory" "Is a directory"
-            "Invalid argument" "Too many open files in system"
-            "Too many open files" "Inappropriate ioctl for device"
-            "Text file busy" "File too large"
-            "No space left on device" "Illegal seek"
-            "Read-only file system" "Too many links"
-            "Broken pipe" "Numerical argument out of domain"
-            "Numerical result out of range" "Resource deadlock avoided"
-            "File name too long" "No locks available"
-            "Function not implemented" "Directory not empty"
-            "Too many levels of symbolic links" nil
-            "No message of desired type" "Identifier removed"
-            "Channel number out of range" "Level 2 not synchronized"
-            "Level 3 halted" "Level 3 reset"
-            "Link number out of range" "Protocol driver not attached"
-            "No CSI structure available" "Level 2 halted"
-            "Invalid exchange" "Invalid request descriptor"
-            "Exchange full" "No anode"
-            "Invalid request code" "Invalid slot"
-            nil "Bad font file format"
-            "Device not a stream" "No data available"
-            "Timer expired" "Out of streams resources"
-            "Machine is not on the network" "Package not installed"
-            "Object is remote" "Link has been severed"
-            "Advertise error" "Srmount error"
-            "Communication error on send" "Protocol error"
-            "Multihop attempted" "RFS specific error"
-            "Bad message" "Value too large for defined data type"
-            "Name not unique on network" "File descriptor in bad state"
-            "Remote address changed" "Can not access a needed shared library"
-            "Accessing a corrupted shared library" ".lib section in a.out corrupted"
-            "Attempting to link in too many shared libraries" "Cannot exec a shared library directly"
-            "Invalid or incomplete multibyte or wide character" "Interrupted system call should be restarted"
-            "Streams pipe error" "Too many users"
-            "Socket operation on non-socket" "Destination address required"
-            "Message too long" "Protocol wrong type for socket"
-            "Protocol not available" "Protocol not supported"
-            "Socket type not supported" "Operation not supported"
-            "Protocol family not supported" "Address family not supported by protocol"
-            "Address already in use" "Cannot assign requested address"
-            "Network is down" "Network is unreachable"
-            "Network dropped connection on reset" "Software caused connection abort"
-            "Connection reset by peer" "No buffer space available"
-            "Transport endpoint is already connected" "Transport endpoint is not connected"
-            "Cannot send after transport endpoint shutdown" "Too many references: cannot splice"
-            "Connection timed out" "Connection refused"
-            "Host is down" "No route to host"
-            "Operation already in progress" "Operation now in progress"
-            "Stale file handle" "Structure needs cleaning"
-            "Not a XENIX named type file" "No XENIX semaphores available"
-            "Is a named type file" "Remote I/O error"
-            "Disk quota exceeded" "No medium found"
-            "Wrong medium type" "Operation canceled"
-            "Required key not available" "Key has expired"
-            "Key has been revoked" "Key was rejected by service"
-            "Owner died" "State not recoverable"
-            "Operation not possible due to RF-kill" "Memory page has hardware error"]
-                 errno))
+      ;; A static Linux reader may have no dynamic loader.
+      (and (memq system-type '(gnu/linux darwin)) (nelisp--errno-text errno))
       (or (cdr (assq errno '((1 . "Operation not permitted")
                             (2 . "No such file or directory")
                             (5 . "Input/output error")
@@ -27907,9 +28153,9 @@ See the Doc-comment above for the dropped file-name-handler dispatch."
                             (30 . "Read-only file system")
                             (31 . "Too many links"))))
           (cond
-           ((= errno (if (eq system-type 'darwin) 66 39)) "Directory not empty")
-           ((= errno (if (eq system-type 'darwin) 63 36)) "File name too long")
-           ((= errno (if (eq system-type 'darwin) 62 40)) "Too many levels of symbolic links")
+           ((= errno 39) "Directory not empty")
+           ((= errno 36) "File name too long")
+           ((= errno 40) "Too many levels of symbolic links")
            (t (format "Unknown error %d" errno))))))
 
 (defun nelisp--signal-file-errno (operation status paths)
@@ -28172,7 +28418,6 @@ Keep the original precision rather than reducing a timestamp's frequency."
           (sort names #'string-lessp))))
     (defun nelisp--directory-files-error (status path)
       (let* ((errno (abs status))
-             (darwin (eq system-type 'darwin))
              (message
               (or (cdr (assq errno
                              '((1 . "Operation not permitted")
@@ -28187,10 +28432,10 @@ Keep the original precision rather than reducing a timestamp's frequency."
                                (23 . "Too many open files in system")
                                (24 . "Too many open files"))))
                   (cond
-                   ((= errno (if darwin 63 36)) "File name too long")
-                   ((= errno (if darwin 62 40)) "Too many levels of symbolic links")
-                   ((= errno (if darwin 70 116)) "Stale file handle")
-                   ((= errno (if darwin 84 75)) "Value too large for defined data type")
+                   ((= errno 36) "File name too long")
+                   ((= errno 40) "Too many levels of symbolic links")
+                   ((= errno 116) "Stale file handle")
+                   ((= errno 75) "Value too large for defined data type")
                    (t (format "Unknown error %d" errno))))))
         (signal (cond ((= errno 2) 'file-missing)
                       ((= errno 13) 'permission-denied)
@@ -28381,6 +28626,76 @@ TIMES is a list of four integers: seconds and nanoseconds of each."
                 (syscall-direct 11 page room 0 0 0 0))))
       (when (< rc 0)
         (nelisp--signal-file-errno "Setting file times" rc (list path))))))
+(defun nelisp--copy-file-owner (source path)
+  "Give PATH the owner and group of SOURCE where the system lets us.
+fileio.c ignores a failing fchown, so a system without the call, or a
+caller without the privilege, keeps the new file's owner."
+  (let ((attributes (file-attributes source)))
+    (when (and attributes
+               (eq system-type 'gnu/linux)
+               (string-prefix-p "x86_64" system-configuration))
+      (let* ((bytes (string-as-unibyte path))
+             (size (length bytes))
+             (room (+ size 1))
+             (page (syscall-direct 9 0 room 3 34 -1 0)))
+        (when (>= page 0)
+          (unwind-protect
+              (progn
+                (ptr-write-bytes page bytes)
+                (ptr-write-u8 page size 0)
+                ;; chown(2)
+                (syscall-direct 92 page (nth 2 attributes) (nth 3 attributes)
+                                0 0 0))
+            (syscall-direct 11 page room 0 0 0 0)))))))
+
+(defun nelisp--copy-local-file (src dst ok-if-already-exists keep-time
+                                   preserve-uid-gid preserve-permissions)
+  "Copy the local file SRC to DST, both absolute; see `copy-file'."
+  (when (and keep-time
+             (not (and (eq system-type 'gnu/linux)
+                       (string-prefix-p "x86_64" system-configuration))))
+    (error "copy-file: KEEP-TIME is not supported on this system"))
+  (when preserve-permissions
+    (error "copy-file: PRESERVE-PERMISSIONS is not supported (no reliable chmod primitive)"))
+  (when (file-directory-p dst)
+    (signal 'file-error (list "File is a directory" dst)))
+  ;; barf_or_query_if_file_exists (fileio.c): an integer asks.
+  (when (and (or (not ok-if-already-exists)
+                 (integerp ok-if-already-exists))
+             (file-exists-p dst)
+             (not (and (integerp ok-if-already-exists)
+                       (yes-or-no-p
+                        (format "File %s already exists; copy to it anyway? "
+                                dst)))))
+    (signal 'file-already-exists (list "File already exists" dst)))
+  (unless (file-exists-p src)
+    (let ((rc (if (fboundp 'nelisp--syscall-stat-field)
+                  (nelisp--syscall-stat-field src 24)
+                -2)))
+      (when (< rc 0)
+        (nelisp--signal-file-errno "Opening input file" rc (list src)))))
+  (when (file-directory-p src)
+    (signal 'file-error (list "Copying file" "Is a directory" src dst)))
+  (when (or (string= src dst)
+            (and (file-exists-p dst) (file-equal-p src dst)))
+    ;; report_file_errno with errno 0 (GNU fileio.c).
+    (signal 'file-error
+            (list "Input and output files are the same" "Success" src dst)))
+  ;; Like GNU, take the times before reading changes the access time.
+  (let ((times (and keep-time
+                    (mapcar (lambda (field)
+                              (nelisp--syscall-stat-field src field))
+                            '(72 80 88 96)))))
+    (with-temp-buffer
+      (set-buffer-multibyte nil)
+      (insert-file-contents-literally src)
+      (let ((coding-system-for-write 'no-conversion))
+        (write-region (point-min) (point-max) dst nil 'silent)))
+    (when times
+      (nelisp--copy-file-times times dst)))
+  (when preserve-uid-gid
+    (nelisp--copy-file-owner src dst))
+  nil)
 (unless (fboundp 'copy-file)
   (defun copy-file (file newname &optional ok-if-already-exists keep-time
                          preserve-uid-gid preserve-permissions)
@@ -28392,26 +28707,15 @@ NEWNAME is never replaced.  Copying a file onto itself signals
 `file-error' before anything is written.
 Unsupported options are refused with a plain `error' before anything
 is read or written, never ignored: a non-nil KEEP-TIME outside
-x86_64 GNU/Linux, PRESERVE-UID-GID (no chown) or PRESERVE-PERMISSIONS
+x86_64 GNU/Linux, or PRESERVE-PERMISSIONS
 (`set-file-modes' fails on the Windows standalone binary, and probing it
 would chmod FILE).  An integer
-OK-IF-ALREADY-EXISTS asks GNU to prompt, which has no answerer in this
-headless runtime, and is refused the same way.  Contents travel
+OK-IF-ALREADY-EXISTS asks before replacing an existing NEWNAME.  Contents travel
 through an undecoded unibyte buffer, so every byte value survives.
 
 (fn FILE NEWNAME &optional OK-IF-ALREADY-EXISTS KEEP-TIME PRESERVE-UID-GID PRESERVE-PERMISSIONS)"
     (nelisp--check-string file)
     (nelisp--check-string newname)
-    (when (integerp ok-if-already-exists)
-      (error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation) is not supported"))
-    (when (and keep-time
-               (not (and (eq system-type 'gnu/linux)
-                         (string-prefix-p "x86_64" system-configuration))))
-      (error "copy-file: KEEP-TIME is not supported on this system"))
-    (when preserve-uid-gid
-      (error "copy-file: PRESERVE-UID-GID is not supported (no chown primitive)"))
-    (when preserve-permissions
-      (error "copy-file: PRESERVE-PERMISSIONS is not supported (no reliable chmod primitive)"))
     (let* ((src (expand-file-name file))
            (dst (let ((n (length newname)))
                   (if (and (> n 0)
@@ -28419,41 +28723,28 @@ through an undecoded unibyte buffer, so every byte value survives.
                              (or (= c 47)
                                  (and (= c 92) (nelisp--windows-paths-p)))))
                       (expand-file-name (file-name-nondirectory file) newname)
-                    (expand-file-name newname)))))
-      (when (file-directory-p dst)
-        (signal 'file-error (list "File is a directory" dst)))
-      (when (and (not ok-if-already-exists) (file-exists-p dst))
-        (signal 'file-already-exists (list "File already exists" dst)))
-      (unless (file-exists-p src)
-        (let ((rc (if (fboundp 'nelisp--syscall-stat-field)
-                      (nelisp--syscall-stat-field src 24)
-                    -2)))
-          (when (< rc 0)
-            (nelisp--signal-file-errno "Opening input file" rc (list src)))))
-      (when (file-directory-p src)
-        (signal 'file-error (list "Copying file" "Is a directory" src dst)))
-      (when (or (string= src dst)
-                (and (file-exists-p dst) (file-equal-p src dst)))
-        ;; report_file_errno with errno 0 (GNU fileio.c).
-        (signal 'file-error
-                (list "Input and output files are the same" "Success" src dst)))
-      ;; Like GNU, take the times before reading changes the access time.
-      (let ((times (and keep-time
-                        (mapcar (lambda (field)
-                                  (nelisp--syscall-stat-field src field))
-                                '(72 80 88 96)))))
-        (with-temp-buffer
-          (set-buffer-multibyte nil)
-          (insert-file-contents-literally src)
-          (let ((coding-system-for-write 'no-conversion))
-            (write-region (point-min) (point-max) dst nil 'silent)))
-        (when times
-          (nelisp--copy-file-times times dst)))
-      nil)))
+                    (expand-file-name newname))))
+           (handler (and (boundp 'file-name-handler-alist) file-name-handler-alist
+                         (fboundp 'find-file-name-handler)
+                         (or (find-file-name-handler src 'copy-file)
+                             (find-file-name-handler dst 'copy-file)))))
+      (if handler
+          (funcall handler 'copy-file src dst ok-if-already-exists keep-time
+                   preserve-uid-gid preserve-permissions)
+        (nelisp--copy-local-file src dst ok-if-already-exists keep-time
+                                 preserve-uid-gid preserve-permissions)))))
 (unless (fboundp 'make-symbolic-link)
   (defun make-symbolic-link (target linkname &optional ok-if-already-exists)
     (nelisp--check-string target)
     (nelisp--check-string linkname)
+    ;; fileio.c expands LINKNAME; a directory name takes TARGET's last
+    ;; component, and loses its slash when that is empty.
+    (setq linkname (expand-file-name linkname))
+    (when (directory-name-p linkname)
+      (let ((base (file-name-nondirectory target)))
+        (setq linkname (if (equal base "")
+                           (directory-file-name linkname)
+                         (concat linkname base)))))
     ;; Unlink unconditionally: a DANGLING symlink is not `file-exists-p' --
     ;; it follows the link -- so guarding on that left the old link in place
     ;; and symlink(2) came back EEXIST for a call Emacs answers nil.
@@ -29299,6 +29590,9 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
             (setq sep ", ")
             (setq tail (cdr tail)))
           out)))))
+;; time-date.el:168, which GNU autoloads.
+(defalias 'time-to-seconds 'float-time)
+
 ;; `decode-time' `encode-time' `format-time-string' `current-time-string'
 ;; `current-time-zone' `time-add' `time-subtract' `time-convert' `time-less-p'
 ;; `time-equal-p' `set-time-zone-rule' and `float-time' for big/exact timestamps:
@@ -31246,7 +31540,12 @@ argument end extends over right padding (textprop.c:2123)."
                       (setq out (concat out (nelisp--format-field-properties body template field-start source-body leading-pad)))))))))
           ;; Preserve the template's byte representation until concat decides
           ;; whether this literal fragment needs raw-byte promotion.
-          (setq out (concat out (substring template i (1+ i))) i (1+ i)))))
+          ;; A whole literal run at once: one `concat' per character made
+          ;; a long template quadratic.
+          (let ((j (1+ i)))
+            (while (and (< j n) (/= (aref template j) 37))
+              (setq j (1+ j)))
+            (setq out (concat out (substring template i j)) i j)))))
     (if multibyte (string-to-multibyte out) out))))
 
 ;; Keep the private native handle used by the late-prelude optimizer and
@@ -31519,6 +31818,8 @@ unlisted OS-specific entry point."
         (nelisp--func-arity-builtin (car (cdr fn))))
        ((nelisp--closure-p fn)
         (nelisp--func-arity-formals (aref fn 0)))
+       ((and (recordp fn) (fboundp 'module-function-p) (module-function-p fn))
+        (nelisp-module--arity fn))
        ((and (consp fn) (eq (car fn) 'closure))
         (nelisp--func-arity-formals (car (cdr (cdr fn)))))
        ((and (consp fn) (eq (car fn) 'lambda))
@@ -31567,7 +31868,10 @@ function with `&rest' args, or `unevalled' for a special form."
      ((eq (car-safe fun) 'autoload)
       (or (and (nth 3 fun) t)
           (nelisp--commandp-no-slot function fun nil)))
-     ((subrp fun) (nelisp--commandp-no-slot function fun nil)))))
+     ((subrp fun) (nelisp--commandp-no-slot function fun nil))
+     ((and (recordp fun) (fboundp 'module-function-p) (module-function-p fun))
+      (or (and (nelisp-module--interactive-form fun) t)
+          (nelisp--commandp-no-slot function fun nil))))))
 
 (defun nelisp--commandp-advice-part (function)
   "Non-nil when nadvice.el `advice--interactive-form' is non-nil for FUNCTION.
@@ -33842,7 +34146,13 @@ With ENSURE, print only when the stream is not at the start of a line."
 ;; class (library objects are already counted as vectors/records).
 (defvar nelisp--gc-last-snapshot nil
   "Typed logical-object census from the most recent explicit collection.")
+(defvar nelisp-module--finalizers)
 (defun nelisp--gc-statistics (snapshot)
+  "Return the result of `garbage-collect' for the census SNAPSHOT.
+The collector calls this after every explicit collection."
+  (when (and (not (eq snapshot nelisp--gc-last-snapshot))
+             (boundp 'nelisp-module--finalizers) nelisp-module--finalizers)
+    (nelisp-module--run-finalizers))
   (setq nelisp--gc-last-snapshot snapshot)
   (list (list 'conses 16 (aref snapshot 0) 0)
         (list 'symbols 32 (aref snapshot 1) 0)
@@ -33940,18 +34250,68 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   "Non-nil when FRAME belongs to the backtrace functions themselves."
   (or (= (aref frame 5) 1)
       (let ((function (aref frame 2)))
-        (and function (symbolp function)
-             (get function 'nelisp-backtrace--hidden)))))
+        (if (symbolp function)
+            (and function (get function 'nelisp-backtrace--hidden))
+          ;; The evaluator calls these two by their definitions.
+          (and (fboundp 'nelisp-module--funcall)
+               (or (eq function (symbol-function 'nelisp-module--funcall))
+                   (eq function (symbol-function 'nelisp-module--callback))))))))
 (dolist (function '(nelisp--env-globals-op nelisp-backtrace--hidden-p
                     nelisp-backtrace--snapshot nelisp-backtrace--index
                     nelisp-backtrace--base nelisp-backtrace--select
                     nelisp-backtrace--require-frame nelisp-backtrace--flags
-                    nelisp-backtrace--apply))
+                    nelisp-backtrace--apply nelisp-backtrace--records
+                    nelisp-backtrace--note-signal))
   (put function 'nelisp-backtrace--hidden t))
+
+(defvar nelisp-backtrace--signal nil
+  "Frames of a signal that a dynamic module raised, or nil.
+The value is (SYMBOL DATA . FRAMES).")
+
+(defun nelisp-backtrace--note-signal (symbol data)
+  "Remember the current frames if a `handler-bind' may want to see them.
+`handler-bind-1' runs its handlers after the stack was unwound, where GNU
+runs them on top of the signaling frames."
+  (let* ((frames (nelisp--env-globals-op 'backtrace 0 nil)) (tail frames))
+    (while (and tail (not (eq (aref (car tail) 2) 'handler-bind-1)))
+      (setq tail (cdr tail)))
+    (setq nelisp-backtrace--signal (and tail (cons symbol (cons data frames))))))
+
+(defun nelisp-backtrace--records ()
+  "Return the activation frames, innermost first.
+In a handler that `handler-bind-1' called for a remembered signal, the
+frames that were unwound since are put back; their handle is nil."
+  (let ((frames (nelisp--env-globals-op 'backtrace 0 nil)))
+    (when nelisp-backtrace--signal
+      (let ((symbol (car nelisp-backtrace--signal))
+            (data (cadr nelisp-backtrace--signal))
+            (above nil) (tail frames) (found nil))
+        (while (and tail (not found))
+          (let ((arguments (aref (car tail) 3)))
+            (setq found (and (aref (car tail) 1) (consp arguments) (null (cdr arguments))
+                             (consp (car arguments))
+                             (eq (car (car arguments)) symbol)
+                             (eq (cdr (car arguments)) data)))
+            (push (car tail) above)
+            (setq tail (cdr tail))))
+        ;; Below the handler is `handler-bind-1', maybe after `funcall'.
+        (when (and found tail (eq (aref (car tail) 2) 'funcall)) (setq tail (cdr tail)))
+        (when (and found tail (eq (aref (car tail) 2) 'handler-bind-1))
+          (let ((live (aref (car tail) 0)) (old (cddr nelisp-backtrace--signal))
+                (dead nil))
+            (while (and old (not (and (eq (aref (car old) 0) live)
+                                      (eq (aref (car old) 2) 'handler-bind-1))))
+              (let ((frame (copy-sequence (car old))))
+                (aset frame 0 nil)
+                (push frame dead))
+              (setq old (cdr old)))
+            (when old
+              (setq frames (nconc (nreverse above) (nreverse dead) tail)))))))
+    frames))
 
 (defun nelisp-backtrace--snapshot ()
   (let ((frames nil))
-    (dolist (frame (nelisp--env-globals-op 'backtrace 0 nil))
+    (dolist (frame (nelisp-backtrace--records))
       (unless (nelisp-backtrace--hidden-p frame)
         (push frame frames)))
     (nreverse frames)))
@@ -33977,7 +34337,7 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   (if (consp base)
       (nth level (nelisp-backtrace--base (nelisp-backtrace--snapshot) base))
     ;; Look only at the frames up to the selected one.
-    (let ((frames (nelisp--env-globals-op 'backtrace 0 nil))
+    (let ((frames (nelisp-backtrace--records))
           (target (and base (indirect-function base t)))
           (searching base) (found nil))
       (while (and frames (not found))
@@ -34015,7 +34375,8 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   ;; frames and may collect; these copied frame values are ordinary GC roots.
   (let ((frames (nelisp-backtrace--base (nelisp-backtrace--snapshot) base)))
     (dolist (frame frames)
-      (aset frame 4 (nelisp--env-globals-op 'backtrace 4 (list (aref frame 0))))
+      (when (aref frame 0)
+        (aset frame 4 (nelisp--env-globals-op 'backtrace 4 (list (aref frame 0)))))
       (funcall function (aref frame 1) (aref frame 2) (aref frame 3)
                (nelisp-backtrace--flags frame))))
   nil)
@@ -34026,19 +34387,26 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   (when (= nframes 0)
     (signal 'wrong-type-argument '(wholenump -1)))
   (let ((frame (nelisp-backtrace--require-frame nframes base)))
-    (nelisp--env-globals-op 'backtrace 1 (list (aref frame 0)))))
+    (and (aref frame 0)
+         (nelisp--env-globals-op 'backtrace 1 (list (aref frame 0))))))
 
 (defun backtrace-debug (level flag &optional base)
   "Set the selected activation's exit-debug flag and return FLAG."
   (let ((frame (nelisp-backtrace--select level base)))
-    (when frame
+    (when (and frame (aref frame 0))
       (nelisp--env-globals-op 'backtrace 2 (list (aref frame 0) flag))))
   flag)
 
 (defun backtrace-eval (expression nframes &optional base)
   "Evaluate EXPRESSION at the selected activation's binding boundary."
   (let ((frame (nelisp-backtrace--require-frame nframes base)))
-    (nelisp--env-globals-op 'backtrace 3 (list (aref frame 0) expression))))
+    ;; A circular form would never finish evaluating; reject it as `eval' does.
+    (when (and (consp expression) (not (proper-list-p expression))
+               (not (symbolp (car expression))) (not (consp (car expression))))
+      (signal 'invalid-function (list (car expression))))
+    (if (aref frame 0)
+          (nelisp--env-globals-op 'backtrace 3 (list (aref frame 0) expression))
+      (eval expression lexical-binding))))
 
 (defun backtrace--frames-from-thread (thread)
   "Return frame lists for THREAD, innermost first."
@@ -34118,7 +34486,7 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   "Set SIGPIPE to HANDLER (0 default, 1 ignore) through the existing OS bridge."
   (if (eq system-type 'windows-nt) 0
     (nelisp-sigaction-set
-     (cond ((eq system-type 'darwin) #x200002e)
+     (cond ((eq system-type 'darwin) 13)
            ((= (nelisp--target-arch-code) 1) 134)
            (t 13))
      13 handler)))

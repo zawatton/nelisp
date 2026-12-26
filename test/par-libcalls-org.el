@@ -1,0 +1,21 @@
+;;; par-libcalls-org.el --- main functions of org, org-macs, ol, ox, ob -*- lexical-binding: t; -*-
+
+(defmacro par-try (form)
+  `(progn (prin1 (condition-case err ,form (error (list 'error (car err))))) (terpri)))
+
+(require 'org) (require 'ox-md) (require 'ob-emacs-lisp) (require 'ol)
+(defmacro par-org (text &rest body)
+  `(with-temp-buffer (insert ,text) (org-mode) (goto-char (point-min)) ,@body))
+(defvar par-doc "#+title: T\n* TODO [#A] One :a:b:\n:PROPERTIES:\n:X: 1\n:END:\ntext [[https://example.org][link]]\n** Two\n- item\n\n| a | b |\n|---+---|\n| 1 | 2 |\n| 3 | 4 |\n")
+(par-try (par-org par-doc (search-forward "One") (list (org-get-heading) (org-get-todo-state) (org-get-tags) (org-entry-get nil "X") (org-outline-level))))
+(par-try (par-org par-doc (org-map-entries (lambda () (org-get-heading t t t t)))))
+(par-try (par-org par-doc (search-forward "One") (org-todo 'done) (org-get-todo-state)))
+(par-try (par-org par-doc (search-forward "Two") (org-demote-subtree) (buffer-substring-no-properties (line-beginning-position) (line-end-position))))
+(par-try (par-org par-doc (search-forward "| 1") (org-table-next-field) (list (org-table-get-field) (org-table-current-column) (org-at-table-p))))
+(par-try (par-org par-doc (org-element-map (org-element-parse-buffer) '(headline link) (lambda (e) (list (org-element-type e) (org-element-property :raw-value e) (org-element-property :path e))))))
+(par-try (org-export-string-as "* H\nsome *bold* text\n" 'md t '(:with-toc nil)))
+(par-try (list (org-trim "  x  ") (org-string-nw-p "  ") (org-split-string "a:b::c" ":") (org-uniquify '(a b a)) (org-remove-tabs "a\tb")))
+(par-try (list (org-link-escape "a[b]") (org-link-unescape "a\\[b\\]") (org-link-make-string "file:x" "d")))
+(par-try (org-babel-read "(+ 1 2)"))
+(par-try (par-org "#+begin_src emacs-lisp :results value\n(list 1 (* 2 3))\n#+end_src\n" (let ((org-confirm-babel-evaluate nil)) (org-babel-execute-src-block)) (buffer-substring-no-properties (point-min) (point-max))))
+(par-try (list (org-time-string-to-absolute "<2026-03-04>") (org-read-date nil nil "2026-03-04")))

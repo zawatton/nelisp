@@ -189,13 +189,15 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
          ((and unibyte (>= event 128))
           (setq event (logior (- event 128) #x8000000)))
          ((consp event)
+          ;; keymap.c order: a list such as (?a) or (control ?a) is an
+          ;; event description, and only another cons is a (FROM . TO) range.
           (cond
-           ((and allow-range (characterp (car event)))
-            (unless (characterp (cdr event))
-              (signal 'wrong-type-argument (list 'characterp (cdr event)))))
            ((and (fboundp 'nelisp--event-lucid-list-p)
                  (nelisp--event-lucid-list-p event))
             (setq event (event-convert-list event)))
+           ((and allow-range (characterp (car event)))
+            (unless (characterp (cdr event))
+              (signal 'wrong-type-argument (list 'characterp (cdr event)))))
            (t (setq event (car event))))))
         (unless (or (integerp event) (symbolp event) (stringp event)
                     (and allow-range (consp event)))
@@ -785,20 +787,22 @@ Resolve keymap-valued function symbols and reject cyclic inheritance."
   (defalias 'lookup-key #'emacs-keymap-builtins--lookup-key))
 
 (defun emacs-keymap-builtins--key-binding
-    (key &optional accept-default _no-remap position)
+    (key &optional accept-default no-remap position)
   "Return KEY's binding in the active keymaps (GNU keymap.c Fkey_binding).
 Each active map is searched with the same lookup as `lookup-key', so a
 prefix bound to a symbol (`Control-X-prefix') and char-table slots are
 followed as in GNU.  POSITION may be a mouse position, whose clicked
-string and window buffer supply the maps as in `current-active-maps'."
-  (let ((result nil))
+string and window buffer supply the maps as in `current-active-maps'.
+A command symbol is replaced by its remapping unless NO-REMAP is non-nil."
+  (let ((chain (emacs-keymap-active-maps-at position))
+        (result nil))
     (catch 'found
-      (dolist (km (emacs-keymap-active-maps-at position))
+      (dolist (km chain)
         (let ((b (emacs-keymap-builtins--lookup-key km key accept-default)))
           (when (and b (not (numberp b)))
             (setq result b)
             (throw 'found t)))))
-    result))
+    (if no-remap result (emacs-keymap--remapped result chain))))
 
 (when (emacs-keymap-builtins--install-function-p 'key-binding)
   (defalias 'key-binding #'emacs-keymap-builtins--key-binding))
@@ -1633,17 +1637,22 @@ left to frontends."
 (when (emacs-keymap-builtins--easy-menu-install-p 'easy-menu-do-define)
   (defun easy-menu-do-define (symbol maps doc menu)
     "Define easymenu MENU in MAPS.
-In standalone/batch this preserves the menu keymap and installs menu-bar
-bindings.  Popup display is intentionally represented by a no-display
-interactive command because no GUI menu adapter is active here."
+The command is GNU's: `x-popup-menu' decides what a session without a
+menu adapter can show."
     (let ((keymap (easy-menu-create-menu (car menu) (cdr menu))))
       (when symbol
         (set symbol keymap)
         (defalias symbol
-          (lambda (&optional _event)
+          (lambda (event)
             (:documentation doc)
-            (interactive)
-            nil))
+            (interactive "@e")
+            (x-popup-menu event
+                          (or (and (symbolp keymap)
+                                   (funcall (or (plist-get (get keymap 'menu-prop)
+                                                           :filter)
+                                                #'identity)
+                                            (symbol-function keymap)))
+                              keymap))))
         ;; GNU keeps menu commands out of M-x completion while preserving
         ;; their command identity for key bindings and direct invocation.
         (function-put symbol 'completion-predicate #'ignore))

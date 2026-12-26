@@ -140,7 +140,16 @@ This is minibuf.c's notion: the minibuffer stack lives in
     "Perform completion on buffer names."
     (let ((collection (emacs-cc-minibuf-1--buffer-names)))
       (cond ((null flag) (try-completion string collection predicate))
-            ((eq flag t) (all-completions string collection predicate))
+            ;; minibuf.c: empty input does not offer the internal
+            ;; buffers, whose names start with a space.
+            ((eq flag t)
+             (let ((names (all-completions string collection predicate)))
+               (if (> (length string) 0)
+                   names
+                 (let (shown)
+                   (dolist (name names (nreverse shown))
+                     (unless (and (> (length name) 0) (eq (aref name 0) ?\s))
+                       (push name shown)))))))
             (t (test-completion string collection predicate))))))
 
 (unless (fboundp 'minibuffer-contents-no-properties)

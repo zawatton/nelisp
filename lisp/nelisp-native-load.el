@@ -185,7 +185,9 @@ equality test and the port-count test both check it.")
    '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
      "nl_native_limple_subr_v2" "nl_subr_argv_call")
    ;; LIMPLE borrows the evaluator's existing catch chain and EQ service.
-   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
+   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"
+     ;; C code of a dynamic module enters Lisp here.
+     "nelisp_module_callback_entry"))
   "Runtime symbols a stub can be pointed at, in `nelisp--native-symbol-addr' order.
 
 The index is the contract: the builtin selects from a chain of
@@ -777,7 +779,7 @@ so a new switch cannot be forgotten.")
   (nelisp-aot-compiler-buffer-leaves)
   (nelisp-aot-compiler-buffer-leaves-inline))
  :compiler-sha256
- "c790d61952030ee0b04bf68edc6a25281fee378efda7b58ab445296830bc97ec")
+ "7bc3a0baa452732835f68ce687f17a6dbf31608d5c4db6e792562bb942c8b85f")
   "Codegen settings and source hash that a compilerless loader enforces.
 Generated from the default session of `nelisp-aot-compiler'.  A host test fails
 when this drifts from the compiler (regenerate with

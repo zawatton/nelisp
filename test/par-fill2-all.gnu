@@ -1,0 +1,12229 @@
+((plain paragraph 20) 1 307 "83eb592663845a5b9d51681c7fa9e618" 103 206 nil nil t 1 308 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain paragraph 41) 1 306 "The quick brown fox jumps over the lazy
+dog near the river bank.  Pack my box
+with five dozen liquor jugs, said the
+wizard to the crowd.  Then he left.
+Nobody spoke for a while; the rest is a
+very long line that no width in this test
+leaves alone at all, never.
+
+A second paragraph.  It has two sentences.
+" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain paragraph 70) 1 306 "fc1b7e208a9f5c55a3d96f81d8a7ff37" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain paragraph-end 20) 307 306 "6c67110c46d718916a6ea1406ea77852" 103 205 103 205 nil 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain paragraph-end 41) 307 306 "6c67110c46d718916a6ea1406ea77852" 103 205 nil nil nil 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain paragraph-end 70) 307 306 "6c67110c46d718916a6ea1406ea77852" 103 205 103 205 nil 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain paragraph-full 20) 178 338 "f3deb94ad9f7e6466b1f91ad788f8b92" 116 234 nil nil t 1 339 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain paragraph-full 41) 170 324 "d11e49609e01030df721cbe5502f0216" 112 223 112 223 t 1 325 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain paragraph-full 70) 159 312 "2a73e6612c42f6f1fa27de6ffe057a8c" 106 211 nil nil t 1 313 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain region 20) 307 306 "55d94364e7240a5b2811b47e6eca3d9e" 103 206 103 206 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain region 41) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain region 70) 307 306 "fc1b7e208a9f5c55a3d96f81d8a7ff37" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain region-full 20) 349 348 "094bb2af15c6a5b724bfda54a72697e2" 116 234 nil nil t 1 349 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain region-full 41) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 112 223 t 1 335 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain region-full 70) 313 312 "2a73e6612c42f6f1fa27de6ffe057a8c" 106 211 nil nil t 1 313 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain as-paragraph 20) 306 305 "08d7767a87fc538bc1db93306d5f9d5f" 103 206 103 206 t 1 306 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain as-paragraph 41) 307 306 "4c43c01787be80e32f2aaaf4db540cb8" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain as-paragraph 70) 307 306 "802c42e6e84eafd565b68b678fcba376" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain as-nosqueeze 20) 306 305 "08d7767a87fc538bc1db93306d5f9d5f" 103 206 nil nil t 1 306 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain as-nosqueeze 41) 308 307 "c614326cb0d5d211beb74f2305157f4c" 103 205 103 205 t 1 308 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain as-nosqueeze 70) 308 307 "64d244428b735ab3953648257bf417c7" 103 205 nil nil t 1 308 "852438d026c018c4307b916406f98c62" (ok ""))
+((plain individual 20) 307 306 "55d94364e7240a5b2811b47e6eca3d9e" 103 206 103 206 t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((plain individual 41) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((plain individual 70) 307 306 "fc1b7e208a9f5c55a3d96f81d8a7ff37" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((plain nonuniform 20) 307 306 "55d94364e7240a5b2811b47e6eca3d9e" 103 206 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((plain nonuniform 41) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((plain nonuniform 70) 307 306 "fc1b7e208a9f5c55a3d96f81d8a7ff37" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((single paragraph 20) 1 125 "7b83fd602947e2a47085e53978cbced9" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single paragraph 41) 1 125 "One. Two. Three words here. And e.g. this
+one? Yes! \"Quoted.\" (Paren.) End.  More
+text. Another sentence that runs
+on. Short." 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single paragraph 70) 1 125 "44c94c0ef62fe4d213e0d7d61f8891f5" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single paragraph-end 20) 126 125 "7b83fd602947e2a47085e53978cbced9" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single paragraph-end 41) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single paragraph-end 70) 126 125 "44c94c0ef62fe4d213e0d7d61f8891f5" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single paragraph-full 20) 74 157 "8ae1609bade2ff42a744b3f032494169" 52 107 52 107 t 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((single paragraph-full 41) 64 136 "dc9c0425729c2195635c103a84ae1f7a" 42 86 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((single paragraph-full 70) 63 125 "44c94c0ef62fe4d213e0d7d61f8891f5" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single region 20) 126 125 "7b83fd602947e2a47085e53978cbced9" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single region 41) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single region 70) 126 125 "44c94c0ef62fe4d213e0d7d61f8891f5" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single region-full 20) 158 157 "8ae1609bade2ff42a744b3f032494169" 52 107 52 107 t 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((single region-full 41) 137 136 "dc9c0425729c2195635c103a84ae1f7a" 42 86 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((single region-full 70) 126 125 "44c94c0ef62fe4d213e0d7d61f8891f5" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single as-paragraph 20) 126 125 "7b83fd602947e2a47085e53978cbced9" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single as-paragraph 41) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single as-paragraph 70) 126 125 "44c94c0ef62fe4d213e0d7d61f8891f5" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single as-nosqueeze 20) 126 125 "7b83fd602947e2a47085e53978cbced9" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single as-nosqueeze 41) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single as-nosqueeze 70) 126 125 "44c94c0ef62fe4d213e0d7d61f8891f5" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((single individual 20) 126 125 "7b83fd602947e2a47085e53978cbced9" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((single individual 41) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((single individual 70) 126 125 "44c94c0ef62fe4d213e0d7d61f8891f5" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((single nonuniform 20) 126 125 "7b83fd602947e2a47085e53978cbced9" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((single nonuniform 41) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((single nonuniform 70) 126 125 "44c94c0ef62fe4d213e0d7d61f8891f5" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((spaces paragraph 20) 1 110 "73eb1882a281b31fb185c15096efa12a" 39 75 nil nil t 1 111 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces paragraph 41) 1 100 "Words with many spaces.  And more.  Two
+   lines that start with blanks.
+   trailing blanks here end" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces paragraph 70) 1 97 "bfd957da44256e2c2558d4a2e64fae21" 33 62 nil nil t 1 98 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces paragraph-end 20) 111 110 "73eb1882a281b31fb185c15096efa12a" 39 75 39 71 t 1 111 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces paragraph-end 41) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces paragraph-end 70) 98 97 "bfd957da44256e2c2558d4a2e64fae21" 33 62 33 62 t 1 98 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces paragraph-full 20) 67 123 "4c128278822070b0a46ac06f7e5d68bf" 49 88 nil nil t 1 124 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces paragraph-full 41) 52 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces paragraph-full 70) 48 98 "a0d59edb04b47dfb1b48de0816c873ec" 33 63 nil nil t 1 99 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces region 20) 111 110 "73eb1882a281b31fb185c15096efa12a" 39 75 39 71 t 1 111 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces region 41) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces region 70) 98 97 "bfd957da44256e2c2558d4a2e64fae21" 33 62 33 62 t 1 98 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces region-full 20) 124 123 "4c128278822070b0a46ac06f7e5d68bf" 49 88 nil nil t 1 124 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces region-full 41) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces region-full 70) 99 98 "a0d59edb04b47dfb1b48de0816c873ec" 33 63 nil nil t 1 99 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces as-paragraph 20) 111 110 "73eb1882a281b31fb185c15096efa12a" 39 75 39 71 t 1 111 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces as-paragraph 41) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces as-paragraph 70) 98 97 "bfd957da44256e2c2558d4a2e64fae21" 33 62 33 62 t 1 98 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces as-nosqueeze 20) 132 131 "c841491cff387f2bc2fc7b5cac9176f7" 45 91 nil nil t 1 132 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces as-nosqueeze 41) 122 121 "4cd20eb3aad8f617fdbcc8fe3cb38827" 43 82 43 82 t 1 122 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces as-nosqueeze 70) 121 120 "8e6a9c68749215c700157b44a3f3bbb3" 42 81 nil nil t 1 121 "852438d026c018c4307b916406f98c62" (ok "   "))
+((spaces individual 20) 103 102 "245ede2dca38a7b866d408338e83c5bb" 33 66 33 66 t 1 103 "852438d026c018c4307b916406f98c62" (ok nil))
+((spaces individual 41) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((spaces individual 70) 99 98 "1820c42ebd6adaede3a934792fd92178" 33 65 33 65 t 1 99 "852438d026c018c4307b916406f98c62" (ok nil))
+((spaces nonuniform 20) 111 110 "73eb1882a281b31fb185c15096efa12a" 39 75 nil nil t 1 111 "852438d026c018c4307b916406f98c62" (ok nil))
+((spaces nonuniform 41) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok nil))
+((spaces nonuniform 70) 98 97 "bfd957da44256e2c2558d4a2e64fae21" 33 62 nil nil t 1 98 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs paragraph 20) 1 139 "bc220b6e2d6f2890786dad21fe0991e8" 47 95 47 93 t 1 140 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs paragraph 41) 1 133 "	First line after a tab and a tab
+	inside the line here.  Second
+	line after a tab. More words
+	after tabs, enough to need a
+	break.
+" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs paragraph 70) 1 131 "b892ede241a775dcd9aa9b43a4aa08e0" 44 88 44 88 t 1 132 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs paragraph-end 20) 130 129 "2c537bee4837f8b821a8650b784930e8" 44 87 nil nil nil 1 130 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs paragraph-end 41) 130 129 "2c537bee4837f8b821a8650b784930e8" 44 87 44 87 nil 1 130 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs paragraph-end 70) 130 129 "2c537bee4837f8b821a8650b784930e8" 44 87 nil nil nil 1 130 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs paragraph-full 20) 79 162 "c4e234b8c7e39f14693460ea2bf16d4a" 55 114 55 112 t 1 163 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs paragraph-full 41) 72 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs paragraph-full 70) 66 136 "afe52d1c0076162aa2a66908fa072521" 44 90 44 90 t 1 137 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs region 20) 140 139 "bc220b6e2d6f2890786dad21fe0991e8" 47 95 nil nil t 1 140 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs region 41) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs region 70) 132 131 "b892ede241a775dcd9aa9b43a4aa08e0" 44 88 nil nil t 1 132 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs region-full 20) 163 162 "c4e234b8c7e39f14693460ea2bf16d4a" 55 114 55 112 t 1 163 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs region-full 41) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs region-full 70) 137 136 "afe52d1c0076162aa2a66908fa072521" 44 90 44 90 t 1 137 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs as-paragraph 20) 140 139 "bc220b6e2d6f2890786dad21fe0991e8" 47 95 nil nil t 1 140 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs as-paragraph 41) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs as-paragraph 70) 132 131 "b892ede241a775dcd9aa9b43a4aa08e0" 44 88 nil nil t 1 132 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs as-nosqueeze 20) 141 140 "48c3f7c9f7cf2291057beed4d1842fd5" 48 96 48 94 t 1 141 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs as-nosqueeze 41) 133 132 "d984c6685905baf1cf0102618d7378b2" 45 89 nil nil t 1 133 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs as-nosqueeze 70) 131 130 "94d9a9678f939cb9f7e8e9a2c5e8e35e" 44 87 44 87 t 1 131 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs individual 20) 140 139 "bc220b6e2d6f2890786dad21fe0991e8" 47 95 nil nil t 1 140 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs individual 41) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs individual 70) 132 131 "b892ede241a775dcd9aa9b43a4aa08e0" 44 88 nil nil t 1 132 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs nonuniform 20) 140 139 "bc220b6e2d6f2890786dad21fe0991e8" 47 95 47 93 t 1 140 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs nonuniform 41) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs nonuniform 70) 132 131 "b892ede241a775dcd9aa9b43a4aa08e0" 44 88 44 88 t 1 132 "852438d026c018c4307b916406f98c62" (ok nil))
+((quoted paragraph 20) 1 141 "795a9e14332a8efbb53ab1eda71ede7b" 48 94 nil nil t 1 142 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted paragraph 41) 1 135 "> Quoted text that is long enough to need
+> a second line at any width.  More of
+> the same quote, with words.  > Nested
+> quote here.
+" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted paragraph 70) 1 130 "cefe25daea7e839610f7e5e7a45bbd75" 44 88 nil nil t 1 131 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted paragraph-end 20) 132 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 44 88 nil 1 132 "852438d026c018c4307b916406f98c62" (ok ""))
+((quoted paragraph-end 41) 132 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 nil nil nil 1 132 "852438d026c018c4307b916406f98c62" (ok ""))
+((quoted paragraph-end 70) 132 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 44 88 nil 1 132 "852438d026c018c4307b916406f98c62" (ok ""))
+((quoted paragraph-full 20) 80 155 "c3e0071d3125a30fc5c5168afc87cb0a" 51 104 nil nil t 1 156 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted paragraph-full 41) 70 140 "a6766460ad13186fe29a3ca6b984a603" 46 94 46 94 t 1 141 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted paragraph-full 70) 67 131 "cf864b66ee915e765563dac687484542" 45 89 nil nil t 1 132 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted region 20) 142 141 "795a9e14332a8efbb53ab1eda71ede7b" 48 94 48 94 t 1 142 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted region 41) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted region 70) 131 130 "cefe25daea7e839610f7e5e7a45bbd75" 44 88 44 88 t 1 131 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted region-full 20) 156 155 "c3e0071d3125a30fc5c5168afc87cb0a" 51 104 nil nil t 1 156 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted region-full 41) 141 140 "a6766460ad13186fe29a3ca6b984a603" 46 94 46 94 t 1 141 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted region-full 70) 132 131 "cf864b66ee915e765563dac687484542" 45 89 nil nil t 1 132 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted as-paragraph 20) 142 141 "795a9e14332a8efbb53ab1eda71ede7b" 48 94 48 94 t 1 142 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted as-paragraph 41) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted as-paragraph 70) 131 130 "cefe25daea7e839610f7e5e7a45bbd75" 44 88 44 88 t 1 131 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted as-nosqueeze 20) 142 141 "795a9e14332a8efbb53ab1eda71ede7b" 48 94 nil nil t 1 142 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted as-nosqueeze 41) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted as-nosqueeze 70) 131 130 "cefe25daea7e839610f7e5e7a45bbd75" 44 88 nil nil t 1 131 "852438d026c018c4307b916406f98c62" (ok "> "))
+((quoted individual 20) 144 143 "1fe9c5049387f4e1683e774f6077bed0" 48 94 48 94 t 1 144 "852438d026c018c4307b916406f98c62" (ok nil))
+((quoted individual 41) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((quoted individual 70) 132 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 44 88 t 1 132 "852438d026c018c4307b916406f98c62" (ok nil))
+((quoted nonuniform 20) 142 141 "795a9e14332a8efbb53ab1eda71ede7b" 48 94 nil nil t 1 142 "852438d026c018c4307b916406f98c62" (ok nil))
+((quoted nonuniform 41) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok nil))
+((quoted nonuniform 70) 131 130 "cefe25daea7e839610f7e5e7a45bbd75" 44 88 nil nil t 1 131 "852438d026c018c4307b916406f98c62" (ok nil))
+((hanging paragraph 20) 1 183 "259dc2504e5906d4b39da6291af99c56" 64 124 64 124 t 1 184 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging paragraph 41) 1 152 "   * An item whose first line is indented
+     less than the others, as in a list.
+     The rest of it is here and goes on
+     for a while.  And here.
+" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging paragraph 70) 1 148 "c906da6179a38a47dae521caae0d0e71" 49 99 49 99 t 1 149 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging paragraph-end 20) 147 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((hanging paragraph-end 41) 147 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((hanging paragraph-end 70) 147 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((hanging paragraph-full 20) 112 200 "54486b1edce1ddb990ada7fc09a4ec5f" 70 138 70 138 t 1 201 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging paragraph-full 41) 80 155 "5854a08ee34341e0e0f15f95dc89eed8" 54 105 nil nil t 1 156 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging paragraph-full 70) 80 153 "31346d83490fff6c26c95f7879318f40" 50 101 50 101 t 1 154 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging region 20) 184 183 "259dc2504e5906d4b39da6291af99c56" 64 124 nil nil t 1 184 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging region 41) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging region 70) 149 148 "c906da6179a38a47dae521caae0d0e71" 49 99 nil nil t 1 149 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging region-full 20) 201 200 "54486b1edce1ddb990ada7fc09a4ec5f" 70 138 70 138 t 1 201 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging region-full 41) 156 155 "5854a08ee34341e0e0f15f95dc89eed8" 54 105 nil nil t 1 156 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging region-full 70) 154 153 "31346d83490fff6c26c95f7879318f40" 50 101 50 101 t 1 154 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging as-paragraph 20) 184 183 "259dc2504e5906d4b39da6291af99c56" 64 124 nil nil t 1 184 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging as-paragraph 41) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging as-paragraph 70) 149 148 "c906da6179a38a47dae521caae0d0e71" 49 99 nil nil t 1 149 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging as-nosqueeze 20) 184 183 "259dc2504e5906d4b39da6291af99c56" 64 124 64 124 t 1 184 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging as-nosqueeze 41) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging as-nosqueeze 70) 149 148 "c906da6179a38a47dae521caae0d0e71" 49 99 49 99 t 1 149 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hanging individual 20) 188 187 "e09fbdc80e42642133b23cdea5e564bc" 64 129 nil nil t 1 188 "852438d026c018c4307b916406f98c62" (ok nil))
+((hanging individual 41) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((hanging individual 70) 148 147 "aef511bc00bc8e7f75a8e9cbac736d84" 49 103 nil nil t 1 148 "852438d026c018c4307b916406f98c62" (ok nil))
+((hanging nonuniform 20) 184 183 "259dc2504e5906d4b39da6291af99c56" 64 124 64 124 t 1 184 "852438d026c018c4307b916406f98c62" (ok nil))
+((hanging nonuniform 41) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((hanging nonuniform 70) 149 148 "c906da6179a38a47dae521caae0d0e71" 49 99 49 99 t 1 149 "852438d026c018c4307b916406f98c62" (ok nil))
+((longword paragraph 20) 1 146 "16df1491936bd93f6a91cabccb25834b" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword paragraph 41) 1 146 "a
+supercalifragilisticexpialidocioussupercalifragilisticexpialidocious
+b
+x--------------------------------------------------------------------y
+z
+" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword paragraph 70) 1 146 "2e48ff6632dfca2863f1a5e36a66a663" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword paragraph-end 20) 147 146 "0eb73c11a9c83c045ac521e5fa51684e" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword paragraph-end 41) 147 146 "0eb73c11a9c83c045ac521e5fa51684e" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword paragraph-end 70) 147 146 "0eb73c11a9c83c045ac521e5fa51684e" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword paragraph-full 20) 74 146 "16df1491936bd93f6a91cabccb25834b" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword paragraph-full 41) 74 146 "16df1491936bd93f6a91cabccb25834b" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword paragraph-full 70) 74 146 "2e48ff6632dfca2863f1a5e36a66a663" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword region 20) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword region 41) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword region 70) 147 146 "2e48ff6632dfca2863f1a5e36a66a663" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword region-full 20) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword region-full 41) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword region-full 70) 147 146 "2e48ff6632dfca2863f1a5e36a66a663" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword as-paragraph 20) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword as-paragraph 41) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword as-paragraph 70) 147 146 "2e48ff6632dfca2863f1a5e36a66a663" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword as-nosqueeze 20) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword as-nosqueeze 41) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword as-nosqueeze 70) 147 146 "2e48ff6632dfca2863f1a5e36a66a663" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((longword individual 20) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((longword individual 41) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((longword individual 70) 147 146 "2e48ff6632dfca2863f1a5e36a66a663" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((longword nonuniform 20) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((longword nonuniform 41) 147 146 "16df1491936bd93f6a91cabccb25834b" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((longword nonuniform 70) 147 146 "2e48ff6632dfca2863f1a5e36a66a663" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((hyphen paragraph 20) 1 106 "2b165059d585e3be9f2207155231342d" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen paragraph 41) 1 106 "well-known state-of-the-art
+words-with-hyphens and self-evident
+twenty-one-year-old things here-and-there
+" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen paragraph 70) 1 106 "f9b105b3936192043db8ca330c677dfc" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen paragraph-end 20) 107 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen paragraph-end 41) 107 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 36 71 nil 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen paragraph-end 70) 107 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen paragraph-full 20) 58 110 "a8e9aff6183bc69608f195d1d81d1b55" 36 75 36 75 t 1 111 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen paragraph-full 41) 74 126 "a33f39eb85157ef183b431ae62bc51fe" 50 91 nil nil t 1 127 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen paragraph-full 70) 61 113 "298b4bd78e4022447c954e7217478536" 40 78 40 78 t 1 114 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen region 20) 107 106 "2b165059d585e3be9f2207155231342d" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen region 41) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen region 70) 107 106 "f9b105b3936192043db8ca330c677dfc" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen region-full 20) 111 110 "a8e9aff6183bc69608f195d1d81d1b55" 36 75 36 75 t 1 111 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen region-full 41) 127 126 "a33f39eb85157ef183b431ae62bc51fe" 50 91 nil nil t 1 127 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen region-full 70) 114 113 "298b4bd78e4022447c954e7217478536" 40 78 40 78 t 1 114 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen as-paragraph 20) 107 106 "2b165059d585e3be9f2207155231342d" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen as-paragraph 41) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen as-paragraph 70) 107 106 "f9b105b3936192043db8ca330c677dfc" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen as-nosqueeze 20) 107 106 "2b165059d585e3be9f2207155231342d" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen as-nosqueeze 41) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen as-nosqueeze 70) 107 106 "f9b105b3936192043db8ca330c677dfc" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hyphen individual 20) 107 106 "2b165059d585e3be9f2207155231342d" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((hyphen individual 41) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((hyphen individual 70) 107 106 "f9b105b3936192043db8ca330c677dfc" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((hyphen nonuniform 20) 107 106 "2b165059d585e3be9f2207155231342d" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((hyphen nonuniform 41) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((hyphen nonuniform 70) 107 106 "f9b105b3936192043db8ca330c677dfc" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((kinsoku paragraph 20) 1 110 "aadd1a8d8a1052fbccbd650ce93584a3" 38 74 nil nil t 1 111 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku paragraph 41) 1 106 "日本語の文章です。「括弧」の前後で改行し
+ない、という規則があります。長い行を折り
+返すときに使います。次の行。ｶﾅも混ぜる
+（例）。English words と日本語が混在する
+行も、ここにあります！終わり
+" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku paragraph 70) 1 103 "8f09cbde5167f2348d9bfee735b4c5e9" 35 69 nil nil t 1 104 "07fa2b3867d9ccbf17281423fa73bcf5" (ok ""))
+((kinsoku paragraph-end 20) 104 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku paragraph-end 41) 104 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 nil nil nil 1 104 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku paragraph-end 70) 104 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku paragraph-full 20) 55 110 "aadd1a8d8a1052fbccbd650ce93584a3" 38 74 nil nil t 1 111 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku paragraph-full 41) 53 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku paragraph-full 70) 52 104 "05ae68d2f3338abd37c60bda83b65bce" 35 69 nil nil t 1 105 "41ae5e9757b87d0edcc39d8946322dd1" (ok ""))
+((kinsoku region 20) 111 110 "aadd1a8d8a1052fbccbd650ce93584a3" 38 74 38 74 t 1 111 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku region 41) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku region 70) 104 103 "8f09cbde5167f2348d9bfee735b4c5e9" 35 69 35 69 t 1 104 "07fa2b3867d9ccbf17281423fa73bcf5" (ok ""))
+((kinsoku region-full 20) 111 110 "aadd1a8d8a1052fbccbd650ce93584a3" 38 74 nil nil t 1 111 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku region-full 41) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku region-full 70) 105 104 "05ae68d2f3338abd37c60bda83b65bce" 35 69 nil nil t 1 105 "41ae5e9757b87d0edcc39d8946322dd1" (ok ""))
+((kinsoku as-paragraph 20) 111 110 "aadd1a8d8a1052fbccbd650ce93584a3" 38 74 38 74 t 1 111 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku as-paragraph 41) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku as-paragraph 70) 104 103 "8f09cbde5167f2348d9bfee735b4c5e9" 35 69 35 69 t 1 104 "07fa2b3867d9ccbf17281423fa73bcf5" (ok ""))
+((kinsoku as-nosqueeze 20) 111 110 "aadd1a8d8a1052fbccbd650ce93584a3" 38 74 nil nil t 1 111 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku as-nosqueeze 41) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((kinsoku as-nosqueeze 70) 104 103 "8f09cbde5167f2348d9bfee735b4c5e9" 35 69 nil nil t 1 104 "07fa2b3867d9ccbf17281423fa73bcf5" (ok ""))
+((kinsoku individual 20) 111 110 "aadd1a8d8a1052fbccbd650ce93584a3" 38 74 38 74 t 1 111 "852438d026c018c4307b916406f98c62" (ok nil))
+((kinsoku individual 41) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((kinsoku individual 70) 104 103 "8f09cbde5167f2348d9bfee735b4c5e9" 35 69 35 69 t 1 104 "07fa2b3867d9ccbf17281423fa73bcf5" (ok nil))
+((kinsoku nonuniform 20) 111 110 "aadd1a8d8a1052fbccbd650ce93584a3" 38 74 nil nil t 1 111 "852438d026c018c4307b916406f98c62" (ok nil))
+((kinsoku nonuniform 41) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((kinsoku nonuniform 70) 104 103 "8f09cbde5167f2348d9bfee735b4c5e9" 35 69 nil nil t 1 104 "07fa2b3867d9ccbf17281423fa73bcf5" (ok nil))
+((hangul paragraph 20) 1 54 "6fd1dc89d8a0c0fb5cfe87f73f40a6c4" 19 37 19 37 t 1 55 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul paragraph 41) 1 55 "한국어 문장입니다. 낱말 사이에는 빈칸이
+있습니다. 긴 줄을 나누는 데 씁니다.  다음
+줄입니다.
+" 19 37 nil nil t 1 56 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul paragraph 70) 1 55 "083609c48612d948fa968552dae4e241" 19 37 19 37 t 1 56 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul paragraph-end 20) 55 54 "d50b78ca22d40271ab1fe529d6868762" 19 37 nil nil nil 1 55 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul paragraph-end 41) 55 54 "d50b78ca22d40271ab1fe529d6868762" 19 37 19 37 nil 1 55 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul paragraph-end 70) 55 54 "d50b78ca22d40271ab1fe529d6868762" 19 37 nil nil nil 1 55 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul paragraph-full 20) 37 69 "ef7d804d111ef02459cbf0b42673bf66" 23 49 23 49 t 1 70 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul paragraph-full 41) 30 57 "524daad8476d60aecc151220804b626c" 21 39 nil nil t 1 58 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul paragraph-full 70) 30 58 "642e99d74101d80c86dbea6304dfb94c" 20 40 20 40 t 1 59 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul region 20) 55 54 "6fd1dc89d8a0c0fb5cfe87f73f40a6c4" 19 37 nil nil t 1 55 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul region 41) 56 55 "1e0e3e4c60b5db3aebddf9c94a5b85d9" 19 37 19 37 t 1 56 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul region 70) 56 55 "083609c48612d948fa968552dae4e241" 19 37 nil nil t 1 56 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul region-full 20) 70 69 "ef7d804d111ef02459cbf0b42673bf66" 23 49 23 49 t 1 70 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul region-full 41) 58 57 "524daad8476d60aecc151220804b626c" 21 39 nil nil t 1 58 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul region-full 70) 59 58 "642e99d74101d80c86dbea6304dfb94c" 20 40 20 40 t 1 59 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul as-paragraph 20) 55 54 "6fd1dc89d8a0c0fb5cfe87f73f40a6c4" 19 37 nil nil t 1 55 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul as-paragraph 41) 56 55 "1e0e3e4c60b5db3aebddf9c94a5b85d9" 19 37 19 37 t 1 56 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul as-paragraph 70) 56 55 "083609c48612d948fa968552dae4e241" 19 37 nil nil t 1 56 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul as-nosqueeze 20) 55 54 "6fd1dc89d8a0c0fb5cfe87f73f40a6c4" 19 37 19 37 t 1 55 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul as-nosqueeze 41) 56 55 "1e0e3e4c60b5db3aebddf9c94a5b85d9" 19 37 nil nil t 1 56 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul as-nosqueeze 70) 56 55 "083609c48612d948fa968552dae4e241" 19 37 19 37 t 1 56 "852438d026c018c4307b916406f98c62" (ok ""))
+((hangul individual 20) 55 54 "6fd1dc89d8a0c0fb5cfe87f73f40a6c4" 19 37 nil nil t 1 55 "852438d026c018c4307b916406f98c62" (ok nil))
+((hangul individual 41) 56 55 "1e0e3e4c60b5db3aebddf9c94a5b85d9" 19 37 19 37 t 1 56 "852438d026c018c4307b916406f98c62" (ok nil))
+((hangul individual 70) 56 55 "083609c48612d948fa968552dae4e241" 19 37 nil nil t 1 56 "852438d026c018c4307b916406f98c62" (ok nil))
+((hangul nonuniform 20) 55 54 "6fd1dc89d8a0c0fb5cfe87f73f40a6c4" 19 37 19 37 t 1 55 "852438d026c018c4307b916406f98c62" (ok nil))
+((hangul nonuniform 41) 56 55 "1e0e3e4c60b5db3aebddf9c94a5b85d9" 19 37 nil nil t 1 56 "852438d026c018c4307b916406f98c62" (ok nil))
+((hangul nonuniform 70) 56 55 "083609c48612d948fa968552dae4e241" 19 37 19 37 t 1 56 "852438d026c018c4307b916406f98c62" (ok nil))
+((accents paragraph 20) 1 137 "dbf506fc66722d92fe75e84ddb427242" 46 93 nil nil t 1 138 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents paragraph 41) 1 136 "Élan vital naïve façade coöperate — an em
+dash… “curly quotes” and ‘single’ ones.
+Ελληνικά γράμματα και κείμενο που
+συνεχίζει. Ünïcödé.
+" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents paragraph 70) 1 137 "0b0b555a73c64e5916c746237bbf0a59" 46 92 nil nil t 1 138 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents paragraph-end 20) 137 136 "acd59e905635aedbb8969d7bae100e08" 46 91 46 91 nil 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents paragraph-end 41) 137 136 "acd59e905635aedbb8969d7bae100e08" 46 91 nil nil nil 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents paragraph-end 70) 137 136 "acd59e905635aedbb8969d7bae100e08" 46 91 46 91 nil 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents paragraph-full 20) 77 150 "f7a4076c30b4cd53abbcef487a4a0ccb" 53 106 nil nil t 1 151 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents paragraph-full 41) 71 146 "f11b1afb949960cd5a6a47baef173b5f" 46 93 46 93 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents paragraph-full 70) 73 141 "1c91558859e77cdb1dfd71cdc1bb3c89" 49 96 nil nil t 1 142 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents region 20) 138 137 "dbf506fc66722d92fe75e84ddb427242" 46 93 46 92 t 1 138 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents region 41) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents region 70) 138 137 "0b0b555a73c64e5916c746237bbf0a59" 46 92 46 92 t 1 138 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents region-full 20) 151 150 "f7a4076c30b4cd53abbcef487a4a0ccb" 53 106 nil nil t 1 151 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents region-full 41) 147 146 "f11b1afb949960cd5a6a47baef173b5f" 46 93 46 93 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents region-full 70) 142 141 "1c91558859e77cdb1dfd71cdc1bb3c89" 49 96 nil nil t 1 142 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents as-paragraph 20) 138 137 "dbf506fc66722d92fe75e84ddb427242" 46 93 46 92 t 1 138 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents as-paragraph 41) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents as-paragraph 70) 138 137 "0b0b555a73c64e5916c746237bbf0a59" 46 92 46 92 t 1 138 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents as-nosqueeze 20) 138 137 "dbf506fc66722d92fe75e84ddb427242" 46 93 nil nil t 1 138 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents as-nosqueeze 41) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents as-nosqueeze 70) 138 137 "0b0b555a73c64e5916c746237bbf0a59" 46 92 nil nil t 1 138 "852438d026c018c4307b916406f98c62" (ok ""))
+((accents individual 20) 138 137 "dbf506fc66722d92fe75e84ddb427242" 46 93 46 92 t 1 138 "852438d026c018c4307b916406f98c62" (ok nil))
+((accents individual 41) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((accents individual 70) 138 137 "0b0b555a73c64e5916c746237bbf0a59" 46 92 46 92 t 1 138 "852438d026c018c4307b916406f98c62" (ok nil))
+((accents nonuniform 20) 138 137 "dbf506fc66722d92fe75e84ddb427242" 46 93 nil nil t 1 138 "852438d026c018c4307b916406f98c62" (ok nil))
+((accents nonuniform 41) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((accents nonuniform 70) 138 137 "0b0b555a73c64e5916c746237bbf0a59" 46 92 nil nil t 1 138 "852438d026c018c4307b916406f98c62" (ok nil))
+((combining paragraph 20) 1 71 "9a6f9636fc0ac0941e607b81277bbeb8" 24 48 24 48 t 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining paragraph 41) 1 71 "élan über ñandú a​b zero​width 👩‍👩‍👧
+family and 🙂 emoji words here
+" 24 48 nil nil t 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining paragraph 70) 1 71 "824129c42a5cf8f77821042fd19bb144" 24 48 24 48 nil 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining paragraph-end 20) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 nil nil nil 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining paragraph-end 41) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 24 48 nil 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining paragraph-end 70) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 nil nil nil 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining paragraph-full 20) 38 78 "b5c08e477c3ee10059867043dc1fd0f9" 26 54 26 54 t 1 79 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining paragraph-full 41) 41 77 "d971cc0d382a75f1efe432012be96298" 28 54 nil nil t 1 78 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining paragraph-full 70) 36 71 "824129c42a5cf8f77821042fd19bb144" 24 48 24 48 nil 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining region 20) 72 71 "9a6f9636fc0ac0941e607b81277bbeb8" 24 48 nil nil t 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining region 41) 72 71 "b08ae11e6124fe131bcd474a7c21e5d0" 24 48 24 48 t 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining region 70) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 nil nil nil 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining region-full 20) 79 78 "b5c08e477c3ee10059867043dc1fd0f9" 26 54 26 54 t 1 79 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining region-full 41) 78 77 "d971cc0d382a75f1efe432012be96298" 28 54 nil nil t 1 78 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining region-full 70) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 24 48 nil 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining as-paragraph 20) 72 71 "9a6f9636fc0ac0941e607b81277bbeb8" 24 48 nil nil t 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining as-paragraph 41) 72 71 "b08ae11e6124fe131bcd474a7c21e5d0" 24 48 24 48 t 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining as-paragraph 70) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 nil nil nil 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining as-nosqueeze 20) 72 71 "9a6f9636fc0ac0941e607b81277bbeb8" 24 48 24 48 t 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining as-nosqueeze 41) 72 71 "b08ae11e6124fe131bcd474a7c21e5d0" 24 48 nil nil t 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining as-nosqueeze 70) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 24 48 nil 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((combining individual 20) 72 71 "9a6f9636fc0ac0941e607b81277bbeb8" 24 48 nil nil t 1 72 "852438d026c018c4307b916406f98c62" (ok nil))
+((combining individual 41) 72 71 "b08ae11e6124fe131bcd474a7c21e5d0" 24 48 24 48 t 1 72 "852438d026c018c4307b916406f98c62" (ok nil))
+((combining individual 70) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 nil nil nil 1 72 "852438d026c018c4307b916406f98c62" (ok nil))
+((combining nonuniform 20) 72 71 "9a6f9636fc0ac0941e607b81277bbeb8" 24 48 24 48 t 1 72 "852438d026c018c4307b916406f98c62" (ok nil))
+((combining nonuniform 41) 72 71 "b08ae11e6124fe131bcd474a7c21e5d0" 24 48 nil nil t 1 72 "852438d026c018c4307b916406f98c62" (ok nil))
+((combining nonuniform 70) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 24 48 nil 1 72 "852438d026c018c4307b916406f98c62" (ok nil))
+((nbsp paragraph 20) 1 81 "0e96974e4f3470dc39b00cc8561749a9" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp paragraph 41) 1 81 "Figure 1 shows Mr. Smith and 10 km of
+road with nobreak words all over the
+line.
+" 28 55 28 55 t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp paragraph 70) 1 81 "fcea7055871773be15da62e0d29d3fc9" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp paragraph-end 20) 82 81 "4e199a7b7ab898e5d0c894bb30283d9f" 28 55 28 55 nil 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp paragraph-end 41) 82 81 "4e199a7b7ab898e5d0c894bb30283d9f" 28 55 nil nil nil 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp paragraph-end 70) 82 81 "4e199a7b7ab898e5d0c894bb30283d9f" 28 55 28 55 nil 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp paragraph-full 20) 48 90 "c39a3fed9170e78e7ff88536c5d02ce7" 35 62 nil nil t 1 91 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp paragraph-full 41) 45 90 "b6162ab0680b112d50de3efcf20f46bb" 30 60 30 60 t 1 91 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp paragraph-full 70) 41 81 "fcea7055871773be15da62e0d29d3fc9" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp region 20) 82 81 "0e96974e4f3470dc39b00cc8561749a9" 28 55 28 55 t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp region 41) 82 81 "4f3725e7e0d331d92380ccdf0de8b54d" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp region 70) 82 81 "fcea7055871773be15da62e0d29d3fc9" 28 55 28 55 t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp region-full 20) 91 90 "c39a3fed9170e78e7ff88536c5d02ce7" 35 62 nil nil t 1 91 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp region-full 41) 91 90 "b6162ab0680b112d50de3efcf20f46bb" 30 60 30 60 t 1 91 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp region-full 70) 82 81 "fcea7055871773be15da62e0d29d3fc9" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp as-paragraph 20) 82 81 "0e96974e4f3470dc39b00cc8561749a9" 28 55 28 55 t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp as-paragraph 41) 82 81 "4f3725e7e0d331d92380ccdf0de8b54d" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp as-paragraph 70) 82 81 "fcea7055871773be15da62e0d29d3fc9" 28 55 28 55 t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp as-nosqueeze 20) 82 81 "0e96974e4f3470dc39b00cc8561749a9" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp as-nosqueeze 41) 82 81 "4f3725e7e0d331d92380ccdf0de8b54d" 28 55 28 55 t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp as-nosqueeze 70) 82 81 "fcea7055871773be15da62e0d29d3fc9" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((nbsp individual 20) 82 81 "0e96974e4f3470dc39b00cc8561749a9" 28 55 28 55 t 1 82 "852438d026c018c4307b916406f98c62" (ok nil))
+((nbsp individual 41) 82 81 "4f3725e7e0d331d92380ccdf0de8b54d" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok nil))
+((nbsp individual 70) 82 81 "fcea7055871773be15da62e0d29d3fc9" 28 55 28 55 t 1 82 "852438d026c018c4307b916406f98c62" (ok nil))
+((nbsp nonuniform 20) 82 81 "0e96974e4f3470dc39b00cc8561749a9" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok nil))
+((nbsp nonuniform 41) 82 81 "4f3725e7e0d331d92380ccdf0de8b54d" 28 55 28 55 t 1 82 "852438d026c018c4307b916406f98c62" (ok nil))
+((nbsp nonuniform 70) 82 81 "fcea7055871773be15da62e0d29d3fc9" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank paragraph 20) 1 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok ""))
+((blank paragraph 41) 1 6 "
+
+   
+" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok ""))
+((blank paragraph 70) 1 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok ""))
+((blank paragraph-end 20) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok ""))
+((blank paragraph-end 41) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok ""))
+((blank paragraph-end 70) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok ""))
+((blank paragraph-full 20) 4 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok ""))
+((blank paragraph-full 41) 4 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok ""))
+((blank paragraph-full 70) 4 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok ""))
+((blank region 20) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank region 41) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank region 70) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank region-full 20) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank region-full 41) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank region-full 70) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank as-paragraph 20) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank as-paragraph 41) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank as-paragraph 70) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank as-nosqueeze 20) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank as-nosqueeze 41) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank as-nosqueeze 70) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank individual 20) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank individual 41) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank individual 70) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank nonuniform 20) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank nonuniform 41) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((blank nonuniform 70) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty paragraph 20) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok ""))
+((empty paragraph 41) 1 0 "" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok ""))
+((empty paragraph 70) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok ""))
+((empty paragraph-end 20) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok ""))
+((empty paragraph-end 41) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok ""))
+((empty paragraph-end 70) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok ""))
+((empty paragraph-full 20) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok ""))
+((empty paragraph-full 41) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok ""))
+((empty paragraph-full 70) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok ""))
+((empty region 20) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty region 41) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty region 70) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty region-full 20) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty region-full 41) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty region-full 70) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty as-paragraph 20) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty as-paragraph 41) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty as-paragraph 70) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty as-nosqueeze 20) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty as-nosqueeze 41) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty as-nosqueeze 70) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty individual 20) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty individual 41) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty individual 70) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty nonuniform 20) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty nonuniform 41) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((empty nonuniform 70) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((oneword paragraph 20) 1 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword paragraph 41) 1 4 "word" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword paragraph 70) 1 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword paragraph-end 20) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword paragraph-end 41) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword paragraph-end 70) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword paragraph-full 20) 3 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword paragraph-full 41) 3 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword paragraph-full 70) 3 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword region 20) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword region 41) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword region 70) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword region-full 20) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword region-full 41) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword region-full 70) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword as-paragraph 20) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword as-paragraph 41) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword as-paragraph 70) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword as-nosqueeze 20) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword as-nosqueeze 41) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword as-nosqueeze 70) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((oneword individual 20) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((oneword individual 41) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((oneword individual 70) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((oneword nonuniform 20) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((oneword nonuniform 41) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((oneword nonuniform 70) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctrl paragraph 20) 1 76 "92040c8a7939a85a8fa698895610c0ef" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl paragraph 41) 1 76 "text with  control  chars and a 
+form feed inside it and more words here
+" 26 51 26 51 t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl paragraph 70) 1 76 "96f3e4b7e60abf5b49f23d945cdf6238" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl paragraph-end 20) 77 76 "aad7977b00bb81c9331b0916a58bbe00" 26 51 26 51 nil 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl paragraph-end 41) 77 76 "aad7977b00bb81c9331b0916a58bbe00" 26 51 nil nil nil 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl paragraph-end 70) 77 76 "aad7977b00bb81c9331b0916a58bbe00" 26 51 26 51 nil 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl paragraph-full 20) 42 80 "882b2f6631db5d54b55e20a1293f3253" 27 55 nil nil t 1 81 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl paragraph-full 41) 42 79 "f0d3109f264faeceb7e9830ac79718af" 28 54 28 54 t 1 80 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl paragraph-full 70) 41 79 "2c5ee18202a906d7941ea6df2c04f538" 27 53 nil nil t 1 80 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl region 20) 77 76 "92040c8a7939a85a8fa698895610c0ef" 26 51 26 51 t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl region 41) 77 76 "6667b458baccc9c0c981cfb305f0ecd0" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl region 70) 77 76 "96f3e4b7e60abf5b49f23d945cdf6238" 26 51 26 51 t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl region-full 20) 81 80 "882b2f6631db5d54b55e20a1293f3253" 27 55 nil nil t 1 81 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl region-full 41) 80 79 "f0d3109f264faeceb7e9830ac79718af" 28 54 28 54 t 1 80 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl region-full 70) 80 79 "2c5ee18202a906d7941ea6df2c04f538" 27 53 nil nil t 1 80 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl as-paragraph 20) 77 76 "92040c8a7939a85a8fa698895610c0ef" 26 51 26 51 t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl as-paragraph 41) 77 76 "6667b458baccc9c0c981cfb305f0ecd0" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl as-paragraph 70) 77 76 "96f3e4b7e60abf5b49f23d945cdf6238" 26 51 26 51 t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl as-nosqueeze 20) 77 76 "92040c8a7939a85a8fa698895610c0ef" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl as-nosqueeze 41) 77 76 "6667b458baccc9c0c981cfb305f0ecd0" 26 51 26 51 t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl as-nosqueeze 70) 77 76 "96f3e4b7e60abf5b49f23d945cdf6238" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctrl individual 20) 77 76 "92040c8a7939a85a8fa698895610c0ef" 26 51 26 51 t 1 77 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctrl individual 41) 77 76 "6667b458baccc9c0c981cfb305f0ecd0" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctrl individual 70) 77 76 "96f3e4b7e60abf5b49f23d945cdf6238" 26 51 26 51 t 1 77 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctrl nonuniform 20) 77 76 "92040c8a7939a85a8fa698895610c0ef" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctrl nonuniform 41) 77 76 "6667b458baccc9c0c981cfb305f0ecd0" 26 51 26 51 t 1 77 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctrl nonuniform 70) 77 76 "96f3e4b7e60abf5b49f23d945cdf6238" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok nil))
+((many paragraph 20) 1 157 "c86fb37a1db3d97fe496ea3538e37c64" 53 105 53 105 t 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((many paragraph 41) 1 157 "One paragraph here with some words in it.
+
+  Indented one, also with some words in it.
+  Its second line.
+
+
+- dash list item goes here and is long
+- another
+" 53 105 nil nil nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((many paragraph 70) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((many paragraph-end 20) 158 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 nil nil nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((many paragraph-end 41) 158 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((many paragraph-end 70) 158 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 nil nil nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((many paragraph-full 20) 81 165 "713e1afc44b0b204169982d8fca5be51" 53 113 53 113 t 1 166 "852438d026c018c4307b916406f98c62" (ok "  "))
+((many paragraph-full 41) 81 160 "8fc7e1a9e1f501f5453709bf596d20ec" 53 108 nil nil t 1 161 "852438d026c018c4307b916406f98c62" (ok "  "))
+((many paragraph-full 70) 79 156 "90fecb363928e3877b5dfe60b0d234b9" 53 104 53 104 t 1 157 "852438d026c018c4307b916406f98c62" (ok "  "))
+((many region 20) 165 164 "437f92b651e03ab1566cc6abc0c012df" 53 110 nil nil t 1 165 "852438d026c018c4307b916406f98c62" (ok "- "))
+((many region 41) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((many region 70) 155 154 "51e5fe39dfe4ae6e0d00fca85fcad1d0" 53 104 nil nil t 1 155 "852438d026c018c4307b916406f98c62" (ok "- "))
+((many region-full 20) 178 177 "3db09c384073f91c140b42dcba5b8dbf" 57 117 57 117 t 1 178 "852438d026c018c4307b916406f98c62" (ok "- "))
+((many region-full 41) 164 163 "9d279a895d0c2bec594d27c3f92c049d" 53 108 nil nil t 1 164 "852438d026c018c4307b916406f98c62" (ok "- "))
+((many region-full 70) 155 154 "51e5fe39dfe4ae6e0d00fca85fcad1d0" 53 104 53 104 t 1 155 "852438d026c018c4307b916406f98c62" (ok "- "))
+((many as-paragraph 20) 154 153 "616a0c09cc7e051de87ad85e4570f61a" 51 102 nil nil t 1 154 "852438d026c018c4307b916406f98c62" (ok nil))
+((many as-paragraph 41) 152 151 "773463e41589a67bf27805b5981a6589" 50 100 50 100 t 1 152 "852438d026c018c4307b916406f98c62" (ok nil))
+((many as-paragraph 70) 154 153 "1863aff924188abfa07b125434041a91" 51 102 nil nil t 1 154 "852438d026c018c4307b916406f98c62" (ok nil))
+((many as-nosqueeze 20) 157 156 "e537720a8884ca389e6390c761232252" 52 103 52 103 t 1 157 "852438d026c018c4307b916406f98c62" (ok nil))
+((many as-nosqueeze 41) 154 153 "b684cdd4e558109d50cbda28ea705e8a" 50 100 nil nil t 1 154 "852438d026c018c4307b916406f98c62" (ok nil))
+((many as-nosqueeze 70) 157 156 "147bcc4eda108da556ef20571e9531f1" 52 103 52 103 t 1 157 "852438d026c018c4307b916406f98c62" (ok nil))
+((many individual 20) 165 164 "437f92b651e03ab1566cc6abc0c012df" 53 110 nil nil t 1 165 "852438d026c018c4307b916406f98c62" (ok nil))
+((many individual 41) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((many individual 70) 155 154 "51e5fe39dfe4ae6e0d00fca85fcad1d0" 53 104 nil nil t 1 155 "852438d026c018c4307b916406f98c62" (ok nil))
+((many nonuniform 20) 165 164 "437f92b651e03ab1566cc6abc0c012df" 53 110 53 110 t 1 165 "852438d026c018c4307b916406f98c62" (ok nil))
+((many nonuniform 41) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((many nonuniform 70) 155 154 "51e5fe39dfe4ae6e0d00fca85fcad1d0" 53 104 53 104 t 1 155 "852438d026c018c4307b916406f98c62" (ok nil))
+((double-off plain paragraph) 1 304 "9b52a9059992b9268fcadd978cc610a7" 102 203 nil nil t 1 305 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off plain region) 304 303 "bb03c61a785a55a2827b203980be7812" 102 203 102 203 t 1 304 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off plain individual) 304 303 "bb03c61a785a55a2827b203980be7812" 102 203 nil nil t 1 304 "852438d026c018c4307b916406f98c62" (ok nil))
+((double-off single paragraph) 1 124 "889b01ec1ca69f3e12fa4ad1838d2474" 42 83 42 83 t 1 125 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off single region) 125 124 "889b01ec1ca69f3e12fa4ad1838d2474" 42 83 nil nil t 1 125 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off single individual) 125 124 "889b01ec1ca69f3e12fa4ad1838d2474" 42 83 42 83 t 1 125 "852438d026c018c4307b916406f98c62" (ok nil))
+((double-off spaces paragraph) 1 98 "886c39dfa7d711126c9126aeab1bde19" 32 63 nil nil t 1 99 "852438d026c018c4307b916406f98c62" (ok "   "))
+((double-off spaces region) 99 98 "886c39dfa7d711126c9126aeab1bde19" 32 63 32 63 t 1 99 "852438d026c018c4307b916406f98c62" (ok "   "))
+((double-off spaces individual) 98 97 "8d2e2cf708f9bc1828d70db552cfded2" 32 63 nil nil t 1 98 "852438d026c018c4307b916406f98c62" (ok nil))
+((double-off tabs paragraph) 1 131 "14cb2c5814d2500e037eea78494c6ae5" 45 88 45 88 t 1 132 "852438d026c018c4307b916406f98c62" (ok "	"))
+((double-off tabs region) 132 131 "14cb2c5814d2500e037eea78494c6ae5" 45 88 nil nil t 1 132 "852438d026c018c4307b916406f98c62" (ok "	"))
+((double-off tabs individual) 132 131 "14cb2c5814d2500e037eea78494c6ae5" 45 88 45 88 t 1 132 "852438d026c018c4307b916406f98c62" (ok nil))
+((double-off quoted paragraph) 1 133 "3421955166adf8203c0fc50f550de904" 46 90 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "> "))
+((double-off quoted region) 134 133 "3421955166adf8203c0fc50f550de904" 46 90 46 90 t 1 134 "852438d026c018c4307b916406f98c62" (ok "> "))
+((double-off quoted individual) 134 133 "ea218164af1b8e04cf21089e1711d67d" 46 90 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((double-off hanging paragraph) 1 151 "6198ea64f9945b9e2d77fa42bda02542" 54 103 54 103 t 1 152 "852438d026c018c4307b916406f98c62" (ok "     "))
+((double-off hanging region) 152 151 "6198ea64f9945b9e2d77fa42bda02542" 54 103 nil nil t 1 152 "852438d026c018c4307b916406f98c62" (ok "     "))
+((double-off hanging individual) 152 151 "07910acd1e49542eb248c987d318bf8c" 54 103 54 103 t 1 152 "852438d026c018c4307b916406f98c62" (ok nil))
+((double-off hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((double-off kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((double-off accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((double-off many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((double-off many region) 158 157 "fe9bb1f3e785439fe9cf5543d06c1d94" 53 105 nil nil t 1 158 "852438d026c018c4307b916406f98c62" (ok "- "))
+((double-off many individual) 158 157 "fe9bb1f3e785439fe9cf5543d06c1d94" 53 105 53 105 t 1 158 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-period plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-period single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-period spaces paragraph) 1 108 "a5018140a387711d334930780b462ddb" 37 71 nil nil t 1 109 "852438d026c018c4307b916406f98c62" (ok "   "))
+((without-period spaces region) 109 108 "a5018140a387711d334930780b462ddb" 37 71 37 71 t 1 109 "852438d026c018c4307b916406f98c62" (ok "   "))
+((without-period spaces individual) 107 106 "b138c6bae36d23f3cb2ad3b8faeac84d" 37 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-period tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((without-period tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((without-period tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-period quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((without-period quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((without-period quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-period hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((without-period hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((without-period hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-period hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-period kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-period accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-period many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-period many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((without-period many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-space plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-space single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-space spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((without-space spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((without-space spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-space tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((without-space tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((without-space tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-space quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((without-space quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((without-space quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-space hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((without-space hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((without-space hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-space hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-space kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-space accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((without-space many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((without-space many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((without-space many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((colon plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((colon single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((colon spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((colon spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((colon spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((colon tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((colon tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((colon tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((colon quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((colon quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((colon quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((colon hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((colon hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((colon hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((colon hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((colon kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((colon accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((colon many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((colon many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((colon many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix plain paragraph) 1 316 "a3316d718943dec31bf6767bb77e0130" 113 215 nil nil t 1 317 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix plain region) 337 336 "b80cc35af92b149d140a2ca3277fa51d" 113 225 113 225 t 1 337 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix single paragraph) 1 129 "9e75a4bd664a3c9e04882f7d52561dbd" 42 88 42 88 t 1 130 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix single region) 135 134 "9e4463459023b42a82776e1fddb6aea2" 42 88 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix spaces paragraph) 1 114 "2b612da3daaaf7098abb68cbc220283d" 33 73 nil nil t 1 115 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix spaces region) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 33 65 t 1 100 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix tabs paragraph) 1 134 "9e645d887ce9c239e9f35004813082c4" 49 92 49 92 t 1 135 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix tabs region) 145 144 "4f16bb14eb48672a043f046ecb82e186" 49 98 nil nil t 1 145 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix quoted paragraph) 1 136 "834d4dc38e5f7eb3289cbb3797cf484e" 49 93 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix quoted region) 137 136 "834d4dc38e5f7eb3289cbb3797cf484e" 49 93 49 93 t 1 137 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix hanging paragraph) 1 151 "a6913b4eaef4c7e69b5dcf125291ad5b" 54 103 54 103 t 1 152 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix hanging region) 157 156 "a4cc5de042aee2c89a7885fd03b807f1" 54 103 nil nil t 1 157 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix hyphen paragraph) 1 121 "c0ad2192589767d2bb317d5ce2789652" 41 81 nil nil t 1 122 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix hyphen region) 122 121 "c0ad2192589767d2bb317d5ce2789652" 41 81 41 81 t 1 122 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix kinsoku paragraph) 1 115 "84c0eb48e61aa206f483d969fb9908ed" 41 81 41 81 t 1 116 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix kinsoku region) 127 126 "453be1f10c422992875c8c5d58b2db5b" 41 81 nil nil t 1 127 "ac5b81e73365e674d8d408a35d9f6b26" (ok "  >> "))
+((prefix kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix accents paragraph) 1 146 "65d3efa8c8d619ccf6434b93ffc1d2c8" 51 101 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix accents region) 152 151 "225ebe8a0e082e30a1cb7e617b413912" 51 101 51 101 t 1 152 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix many region) 163 162 "c52b5b8e9ae9c9b5481794dad72c0b9c" 53 110 nil nil t 1 163 "852438d026c018c4307b916406f98c62" (ok "  >> "))
+((prefix many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-quote plain paragraph) 1 308 "6712412393ac8265f77cd6acb15049b0" 105 207 nil nil t 1 309 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote plain region) 317 316 "b733f906f93625e33d03d81ee86a4962" 105 211 105 211 t 1 317 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-quote single paragraph) 1 126 "c8b8028d3093b292a432b914ada860f3" 42 85 42 85 t 1 127 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote single region) 129 128 "e1b61bbb7459618183a20dd2c679c26e" 42 85 nil nil t 1 129 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-quote spaces paragraph) 1 114 "2b612da3daaaf7098abb68cbc220283d" 33 73 nil nil t 1 115 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote spaces region) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 33 65 t 1 100 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-quote tabs paragraph) 1 131 "dfd077ccacef75b62da57a115d7bfa62" 46 89 46 89 t 1 132 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote tabs region) 136 135 "6ac05e50fd6148427b1a106ccb7c5767" 46 92 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-quote quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-quote hanging paragraph) 1 148 "e95f61ee6be95a65f7a424abe7f59204" 51 100 51 100 t 1 149 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote hanging region) 151 150 "5575633d29da04de5ef434b0cb3a70d2" 51 100 nil nil t 1 151 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-quote hyphen paragraph) 1 112 "ba5d7f90f84dddebac3df2b5820a3c20" 38 75 nil nil t 1 113 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote hyphen region) 113 112 "ba5d7f90f84dddebac3df2b5820a3c20" 38 75 38 75 t 1 113 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-quote kinsoku paragraph) 1 109 "575e5d9d16e482c533012d7f461146fa" 38 75 38 75 t 1 110 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote kinsoku region) 115 114 "bb4d288e328355eedbf1b2abc8c812c2" 38 75 nil nil t 1 115 "e638b0293c9948ba0f9208924d44169a" (ok "> "))
+((prefix-quote kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-quote accents paragraph) 1 138 "5f183961d815077ce55af9301ab9cb7d" 48 93 nil nil t 1 139 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote accents region) 141 140 "a3faf01b72b7f48ecca5526ccc1da53f" 48 93 48 93 t 1 141 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-quote many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote many region) 160 159 "bb5c69718ca08d6b7fcf639fc0a08d20" 53 107 nil nil t 1 160 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-quote many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-tab plain paragraph) 1 308 "34f55eebdf4fde8d820345a550e58e14" 105 207 nil nil t 1 309 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab plain region) 315 314 "8f71e62b0764c9d8191e6e524daae689" 105 210 105 210 t 1 315 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-tab single paragraph) 1 125 "c752c303f276958bad54e4264749b7c5" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab single region) 127 126 "51c7433c7cbb5136a98373de38fa14ca" 42 84 nil nil t 1 127 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-tab spaces paragraph) 1 114 "2b612da3daaaf7098abb68cbc220283d" 33 73 nil nil t 1 115 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab spaces region) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 33 65 t 1 100 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-tab tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-tab quoted paragraph) 1 132 "159b9f8148c2752be26b8ce9e2e32d0e" 45 89 nil nil t 1 133 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab quoted region) 133 132 "159b9f8148c2752be26b8ce9e2e32d0e" 45 89 45 89 t 1 133 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-tab hanging paragraph) 1 148 "3f979b3b0ab5ed1e02ff50a65e1994f2" 50 100 50 100 t 1 149 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab hanging region) 150 149 "acd95caa7bb77439a10c3c05f5de2d6d" 50 100 nil nil t 1 150 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-tab hyphen paragraph) 1 109 "53e2ee44f9320aa040581139b396ac54" 37 73 nil nil t 1 110 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab hyphen region) 110 109 "53e2ee44f9320aa040581139b396ac54" 37 73 37 73 t 1 110 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-tab kinsoku paragraph) 1 107 "e37bdbcca7665f76cc61f0e6e5952410" 37 73 37 73 t 1 108 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab kinsoku region) 111 110 "a9556ef4e925daad9a81eacfa5a2f38f" 37 73 nil nil t 1 111 "e3328cc5311328d837f6c011d23ce2e8" (ok "	"))
+((prefix-tab kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-tab accents paragraph) 1 138 "2d889d3d977bc13e410380cd138f9bcd" 47 93 nil nil t 1 139 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab accents region) 140 139 "6522a59256096e661fdd18638b8cb651" 47 93 47 93 t 1 140 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-tab many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab many region) 159 158 "3103b50a34f81d8baa1e03d35eb18e11" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-tab many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-long plain paragraph) 1 460 "314d8d4a764d59d88483b0ebc9e067f1" 257 359 nil nil t 1 461 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long plain region) 894 893 "a70390b125a632bdd261d23e50766f31" 257 544 257 544 t 1 894 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-long single paragraph) 1 248 "457c8690c2f3dfe83d6694ce8eaa5056" 42 207 42 207 t 1 249 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long single region) 280 279 "0090cffe9536b2cf7c98f1b1139336c6" 42 207 nil nil t 1 280 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-long spaces paragraph) 1 114 "2b612da3daaaf7098abb68cbc220283d" 33 73 nil nil t 1 115 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long spaces region) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 33 65 t 1 100 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-long tabs paragraph) 1 191 "4d8c527e6272d84afdee7b8329452bd1" 75 149 75 149 t 1 192 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long tabs region) 378 377 "ab05a71b53211ee26713c4cf84c98469" 75 181 nil nil t 1 378 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-long quoted paragraph) 1 224 "b3c46483b217ab3348ee7ccd5b59e856" 75 181 nil nil t 1 225 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long quoted region) 225 224 "b3c46483b217ab3348ee7ccd5b59e856" 75 181 75 181 t 1 225 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-long hanging paragraph) 1 270 "337e00edf5785e73b9efe414f9f1d333" 80 222 80 222 t 1 271 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long hanging region) 333 332 "297632c4ff10d998199a58ca9d4d9b9f" 80 222 nil nil t 1 333 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-long hyphen paragraph) 1 292 "e60d1d2003c06dc87f4f2c1fd9d94f3d" 67 195 nil nil t 1 293 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long hyphen region) 293 292 "e60d1d2003c06dc87f4f2c1fd9d94f3d" 67 195 67 195 t 1 293 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-long kinsoku paragraph) 1 295 "3cf7e827d15aa22fa002615c3b9b81a8" 131 261 131 261 t 1 296 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long kinsoku region) 455 454 "153aef23860a9fbabd7f9f0f77c2463e" 131 261 nil nil t 1 455 "7583b78b65667e62ebbc6a9aa3fdca1e" (ok "a prefix wider than the width: "))
+((prefix-long kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-long accents paragraph) 1 322 "6ee674a56c27932f2abfac3d8d37de5c" 77 277 nil nil t 1 323 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long accents region) 354 353 "b29798ed0b7f1d3f6a4cbc4cd4193783" 77 277 77 277 t 1 354 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-long many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long many region) 189 188 "f60618d0d1924a020e098c1fe6ac1d36" 53 136 nil nil t 1 189 "852438d026c018c4307b916406f98c62" (ok "a prefix wider than the width: "))
+((prefix-long many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-regexp plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-regexp single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-regexp spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((prefix-regexp spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((prefix-regexp spaces individual) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-regexp tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-regexp tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((prefix-regexp tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-regexp quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-regexp quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((prefix-regexp quoted individual) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-regexp hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((prefix-regexp hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((prefix-regexp hanging individual) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-regexp hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-regexp kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-regexp accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((prefix-regexp many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((prefix-regexp many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((prefix-regexp many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive spaces paragraph) 1 95 "6e2f32dfdc4503ec107b2f3475e99add" 33 62 nil nil t 1 96 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive spaces region) 96 95 "6e2f32dfdc4503ec107b2f3475e99add" 33 62 33 62 t 1 96 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive tabs paragraph) 1 129 "0504ba9b0c84e02a8635ded7f809aae8" 44 87 44 87 t 1 130 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive tabs region) 130 129 "0504ba9b0c84e02a8635ded7f809aae8" 44 87 nil nil t 1 130 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive quoted paragraph) 1 133 "f7222b1fe9f75335e7763f46f02479f2" 44 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive quoted region) 134 133 "f7222b1fe9f75335e7763f46f02479f2" 44 89 44 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive hanging paragraph) 1 138 "3c8c98902162724d8e35b413da459b10" 49 94 49 94 t 1 139 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive hanging region) 139 138 "3c8c98902162724d8e35b413da459b10" 49 94 nil nil t 1 139 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive many region) 157 156 "7a883baea2b53e618b3ab54351550ca0" 53 104 nil nil t 1 157 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-adaptive many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((adaptive-function plain paragraph) 1 324 "7aa53d20e75407ae1f75461b4989007d" 109 220 nil nil t 1 325 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function plain region) 328 327 "14006fd3a118fd5cd8b0a1ab5e6f32e0" 109 220 109 220 t 1 328 "852438d026c018c4307b916406f98c62" (ok "   "))
+((adaptive-function plain individual) 322 321 "14a6070bc308e218d1ece11a12d18459" 106 214 nil nil t 1 322 "852438d026c018c4307b916406f98c62" (ok nil))
+((adaptive-function single paragraph) 1 133 "9990f342aadca0483eb1cb6fe4ec0353" 42 89 42 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function single region) 134 133 "9990f342aadca0483eb1cb6fe4ec0353" 42 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function single individual) 131 130 "d5ad6479afc29ec216d618c18700e19c" 42 86 42 86 t 1 131 "852438d026c018c4307b916406f98c62" (ok nil))
+((adaptive-function spaces paragraph) 1 100 "0663beecbb5bce567ea6807d6c8d161f" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function spaces region) 101 100 "0663beecbb5bce567ea6807d6c8d161f" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((adaptive-function tabs paragraph) 1 138 "ea26402841b178d926cdda1312442342" 47 93 47 93 t 1 139 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function tabs region) 139 138 "ea26402841b178d926cdda1312442342" 47 93 nil nil t 1 139 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function tabs individual) 139 138 "3c98fadf3cd608ca0a0007a399fbb416" 47 94 47 90 t 1 139 "852438d026c018c4307b916406f98c62" (ok nil))
+((adaptive-function quoted paragraph) 1 142 "2afe95336599eccd5c4f0f34ec961236" 47 95 nil nil t 1 143 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function quoted region) 143 142 "2afe95336599eccd5c4f0f34ec961236" 47 95 47 95 t 1 143 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function quoted individual) 135 134 "d41226065a34c5b786f2309d36166a97" 47 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((adaptive-function hanging paragraph) 1 146 "d2cb9109355c31519f5ed86cc3054c46" 52 99 52 99 t 1 147 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function hanging region) 147 146 "d2cb9109355c31519f5ed86cc3054c46" 52 99 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function hanging individual) 153 152 "37a8f7d0fb03e415056ce8ad6d0524dc" 52 101 52 101 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((adaptive-function hyphen paragraph) 1 115 "262fcdc7d1b6fd2dc48dca4b0e3260dd" 39 77 nil nil t 1 116 "852438d026c018c4307b916406f98c62" (ok "   "))
+((adaptive-function hyphen region) 116 115 "262fcdc7d1b6fd2dc48dca4b0e3260dd" 39 77 39 77 t 1 116 "852438d026c018c4307b916406f98c62" (ok "   "))
+((adaptive-function hyphen individual) 116 115 "f858c089800e2e38b267fa3bcbd9366f" 39 77 nil nil t 1 116 "852438d026c018c4307b916406f98c62" (ok nil))
+((adaptive-function kinsoku paragraph) 1 118 "f8fa9d018089aaadf4164c730a12cce6" 39 80 39 80 t 1 119 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function kinsoku region) 119 118 "f8fa9d018089aaadf4164c730a12cce6" 39 80 nil nil t 1 119 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function kinsoku individual) 119 118 "9861ba6135b149e4373596353fbd5a34" 39 77 39 77 t 1 119 "2f374f62f603e6f2025a68bbc4ef25d9" (ok nil))
+((adaptive-function accents paragraph) 1 146 "8082f0854b25fde44baaba2be4c9c149" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function accents region) 147 146 "8082f0854b25fde44baaba2be4c9c149" 49 98 49 98 t 1 147 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function accents individual) 146 145 "cd0ee18d3e795850c0d4e62b37038b9d" 49 97 nil nil t 1 146 "852438d026c018c4307b916406f98c62" (ok nil))
+((adaptive-function many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok "   "))
+((adaptive-function many region) 163 162 "cc84245ebfcb5d251449854de56d1e14" 53 107 nil nil t 1 163 "852438d026c018c4307b916406f98c62" (ok "## "))
+((adaptive-function many individual) 161 160 "0cb6367b57807c6a81ccff902e754eb5" 53 108 53 108 t 1 161 "852438d026c018c4307b916406f98c62" (ok nil))
+((tab-3 plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((tab-3 single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((tab-3 spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((tab-3 spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((tab-3 spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((tab-3 tabs paragraph) 1 132 "856c9099773cbc60813e151861b7dbdc" 45 89 45 89 t 1 133 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tab-3 tabs region) 133 132 "856c9099773cbc60813e151861b7dbdc" 45 89 nil nil t 1 133 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tab-3 tabs individual) 133 132 "856c9099773cbc60813e151861b7dbdc" 45 89 45 89 t 1 133 "852438d026c018c4307b916406f98c62" (ok nil))
+((tab-3 quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((tab-3 quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((tab-3 quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((tab-3 hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((tab-3 hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((tab-3 hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((tab-3 hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((tab-3 kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((tab-3 accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((tab-3 many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((tab-3 many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((tab-3 many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((tabs spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((tabs spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((tabs tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((tabs quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((tabs quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((tabs hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((tabs hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((tabs many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((tabs many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((tabs many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-kinsoku plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-kinsoku single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-kinsoku spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((no-kinsoku spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((no-kinsoku spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-kinsoku tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((no-kinsoku tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((no-kinsoku tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-kinsoku quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((no-kinsoku quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((no-kinsoku quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-kinsoku hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((no-kinsoku hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((no-kinsoku hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-kinsoku hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-kinsoku kinsoku paragraph) 1 106 "16b8ec25fa70c44fdeb8af8bed744b19" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku kinsoku region) 107 106 "16b8ec25fa70c44fdeb8af8bed744b19" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku kinsoku individual) 107 106 "16b8ec25fa70c44fdeb8af8bed744b19" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-kinsoku accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((no-kinsoku many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((no-kinsoku many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((no-kinsoku many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((margin plain paragraph) 1 355 "f51c22cdc6527216d131e7615efaea28" 121 242 nil nil t 1 356 "ac187b6d53d1edc4913dc76fead7e187" (ok ""))
+((margin plain region) 368 367 "458e2a9a949e016480981ab3d38c8434" 121 242 121 242 t 1 368 "be6f0e591eab4bbc99b41a58c88a3e14" (ok ""))
+((margin plain individual) 368 367 "458e2a9a949e016480981ab3d38c8434" 121 242 nil nil t 1 368 "be6f0e591eab4bbc99b41a58c88a3e14" (ok nil))
+((margin single paragraph) 1 149 "da7c26f975c90d5a4b6ef986e4843da9" 54 102 54 102 t 1 150 "022666e1dd4ae5410bf5d9ded2d675a2" (ok ""))
+((margin single region) 150 149 "da7c26f975c90d5a4b6ef986e4843da9" 54 102 nil nil t 1 150 "022666e1dd4ae5410bf5d9ded2d675a2" (ok ""))
+((margin single individual) 150 149 "da7c26f975c90d5a4b6ef986e4843da9" 54 102 54 102 t 1 150 "022666e1dd4ae5410bf5d9ded2d675a2" (ok nil))
+((margin spaces paragraph) 1 111 "70759bd153649de2a66526ff69491d52" 39 73 nil nil t 1 112 "b7106c8ac9f17696cc4f109f0f5a636d" (ok ""))
+((margin spaces region) 112 111 "70759bd153649de2a66526ff69491d52" 39 73 39 73 t 1 112 "b7106c8ac9f17696cc4f109f0f5a636d" (ok ""))
+((margin spaces individual) 112 111 "70759bd153649de2a66526ff69491d52" 39 73 nil nil t 1 112 "b7106c8ac9f17696cc4f109f0f5a636d" (ok nil))
+((margin tabs paragraph) 1 157 "42dca8851c56969b47bea07d428e9146" 51 101 51 101 t 1 158 "df0798aab1ae7250732428647d84812c" (ok "	"))
+((margin tabs region) 158 157 "42dca8851c56969b47bea07d428e9146" 51 101 nil nil t 1 158 "df0798aab1ae7250732428647d84812c" (ok "	"))
+((margin tabs individual) 158 157 "42dca8851c56969b47bea07d428e9146" 51 101 51 101 t 1 158 "df0798aab1ae7250732428647d84812c" (ok nil))
+((margin quoted paragraph) 1 159 "69ad5f42088bcb65dda2db9c36c29981" 58 109 nil nil t 1 160 "c83c7d35e96e1e600008ab631eb45502" (ok "> "))
+((margin quoted region) 160 159 "69ad5f42088bcb65dda2db9c36c29981" 58 109 58 109 t 1 160 "c83c7d35e96e1e600008ab631eb45502" (ok "> "))
+((margin quoted individual) 167 166 "92e5fa77f3cd04f40c2d083e7d80de6e" 58 109 nil nil t 1 167 "13a82274625dbd60049a69200ab87b4f" (ok nil))
+((margin hanging paragraph) 1 159 "c7f6f4757b8a0ec112a6cabe49881fdb" 58 109 58 109 t 1 160 "f71b2d50cf21683185fb6e64ce854bf4" (ok ""))
+((margin hanging region) 160 159 "c7f6f4757b8a0ec112a6cabe49881fdb" 58 109 nil nil t 1 160 "f71b2d50cf21683185fb6e64ce854bf4" (ok ""))
+((margin hanging individual) 162 161 "3e0ca1ab8dc83a12aaa1714c5b829837" 60 111 60 111 t 1 162 "405d15a27632415f0722f30cda9af331" (ok nil))
+((margin hyphen paragraph) 1 130 "8d89254db8b61699f42320db20000d93" 48 89 nil nil t 1 131 "32adcb3cc34be4802fedc3566426d3f0" (ok ""))
+((margin hyphen region) 131 130 "8d89254db8b61699f42320db20000d93" 48 89 48 89 t 1 131 "32adcb3cc34be4802fedc3566426d3f0" (ok ""))
+((margin hyphen individual) 131 130 "8d89254db8b61699f42320db20000d93" 48 89 nil nil t 1 131 "32adcb3cc34be4802fedc3566426d3f0" (ok nil))
+((margin kinsoku paragraph) 1 142 "9241b76ac033ed813a1c534ed7c3efb1" 48 95 48 95 t 1 143 "7beb2284f0fccf37f8aed63baf74cf9e" (ok ""))
+((margin kinsoku region) 143 142 "9241b76ac033ed813a1c534ed7c3efb1" 48 95 nil nil t 1 143 "7beb2284f0fccf37f8aed63baf74cf9e" (ok ""))
+((margin kinsoku individual) 143 142 "9241b76ac033ed813a1c534ed7c3efb1" 48 95 48 95 t 1 143 "7beb2284f0fccf37f8aed63baf74cf9e" (ok nil))
+((margin accents paragraph) 1 161 "67ac3c60c67cb726f6f87044ddbbd016" 58 110 nil nil t 1 162 "5bd062625c4697775c4b82fb51ba3d7a" (ok ""))
+((margin accents region) 162 161 "67ac3c60c67cb726f6f87044ddbbd016" 58 110 58 110 t 1 162 "5bd062625c4697775c4b82fb51ba3d7a" (ok ""))
+((margin accents individual) 162 161 "67ac3c60c67cb726f6f87044ddbbd016" 58 110 nil nil t 1 162 "5bd062625c4697775c4b82fb51ba3d7a" (ok nil))
+((margin many paragraph) 1 169 "85f5c424dc5d66665f403fec47dc1a2a" 65 117 65 117 t 1 170 "3228c8560be75005c7c1c2e8b8cc3a16" (ok ""))
+((margin many region) 191 190 "089661793736b0c79f6bef67a99de052" 69 126 nil nil t 1 191 "7b97f8dc6e15439542ee262b5e922bb1" (ok "- "))
+((margin many individual) 191 190 "089661793736b0c79f6bef67a99de052" 69 126 69 126 t 1 191 "7b97f8dc6e15439542ee262b5e922bb1" (ok nil))
+((default-full plain paragraph) 1 324 "d11e49609e01030df721cbe5502f0216" 112 223 nil nil t 1 325 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full plain region) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 112 223 t 1 335 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full plain individual) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-full single paragraph) 1 136 "dc9c0425729c2195635c103a84ae1f7a" 42 86 42 86 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full single region) 137 136 "dc9c0425729c2195635c103a84ae1f7a" 42 86 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full single individual) 137 136 "dc9c0425729c2195635c103a84ae1f7a" 42 86 42 86 t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-full spaces paragraph) 1 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 nil nil t 1 112 "852438d026c018c4307b916406f98c62" (ok "   "))
+((default-full spaces region) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "852438d026c018c4307b916406f98c62" (ok "   "))
+((default-full spaces individual) 109 108 "b94b7108f823656378db30f1089db385" 33 72 nil nil t 1 109 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-full tabs paragraph) 1 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 47 98 t 1 149 "852438d026c018c4307b916406f98c62" (ok "	"))
+((default-full tabs region) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "852438d026c018c4307b916406f98c62" (ok "	"))
+((default-full tabs individual) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 47 98 t 1 149 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-full quoted paragraph) 1 140 "a6766460ad13186fe29a3ca6b984a603" 46 94 nil nil t 1 141 "852438d026c018c4307b916406f98c62" (ok "> "))
+((default-full quoted region) 141 140 "a6766460ad13186fe29a3ca6b984a603" 46 94 46 94 t 1 141 "852438d026c018c4307b916406f98c62" (ok "> "))
+((default-full quoted individual) 138 137 "44b78e5def6cdc0f14417d6f5029e087" 46 94 nil nil t 1 138 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-full hanging paragraph) 1 155 "5854a08ee34341e0e0f15f95dc89eed8" 54 105 54 105 t 1 156 "852438d026c018c4307b916406f98c62" (ok "     "))
+((default-full hanging region) 156 155 "5854a08ee34341e0e0f15f95dc89eed8" 54 105 nil nil t 1 156 "852438d026c018c4307b916406f98c62" (ok "     "))
+((default-full hanging individual) 155 154 "fb2adffb8023b7b03e3a726cda200fbb" 54 104 54 104 t 1 155 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-full hyphen paragraph) 1 126 "a33f39eb85157ef183b431ae62bc51fe" 50 91 nil nil t 1 127 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full hyphen region) 127 126 "a33f39eb85157ef183b431ae62bc51fe" 50 91 50 91 t 1 127 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full hyphen individual) 127 126 "a33f39eb85157ef183b431ae62bc51fe" 50 91 nil nil t 1 127 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-full kinsoku paragraph) 1 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full kinsoku region) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 nil nil t 1 108 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full kinsoku individual) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-full accents paragraph) 1 146 "f11b1afb949960cd5a6a47baef173b5f" 46 93 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full accents region) 147 146 "f11b1afb949960cd5a6a47baef173b5f" 46 93 46 93 t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full accents individual) 147 146 "f11b1afb949960cd5a6a47baef173b5f" 46 93 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-full many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-full many region) 164 163 "9d279a895d0c2bec594d27c3f92c049d" 53 108 nil nil t 1 164 "852438d026c018c4307b916406f98c62" (ok "- "))
+((default-full many individual) 164 163 "9d279a895d0c2bec594d27c3f92c049d" 53 108 53 108 t 1 164 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-center plain paragraph) 1 322 "7540ace210540d1b2afb1d015031c5ca" 108 214 nil nil t 1 323 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center plain region) 343 342 "6e5c698f36dfa3bb657fc78fa94760fb" 108 214 108 214 t 1 343 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center plain individual) 343 342 "6e5c698f36dfa3bb657fc78fa94760fb" 108 214 nil nil t 1 343 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-center single paragraph) 1 145 "69692057d4f3c6fe523ed6fdadb12682" 42 89 42 89 t 1 146 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center single region) 146 145 "69692057d4f3c6fe523ed6fdadb12682" 42 89 nil nil t 1 146 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center single individual) 146 145 "69692057d4f3c6fe523ed6fdadb12682" 42 89 42 89 t 1 146 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-center spaces paragraph) 1 109 "59561fd01512780f63e96741852dbe9e" 34 69 nil nil t 1 110 "852438d026c018c4307b916406f98c62" (ok "   "))
+((default-center spaces region) 110 109 "59561fd01512780f63e96741852dbe9e" 34 69 34 69 t 1 110 "852438d026c018c4307b916406f98c62" (ok "   "))
+((default-center spaces individual) 132 131 "c9f1aae47659cf909c68a053f6cdd2db" 34 64 nil nil t 1 132 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-center tabs paragraph) 1 133 "3aa03a7da41f1c9b3e3dc39fd03ac6f1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((default-center tabs region) 134 133 "3aa03a7da41f1c9b3e3dc39fd03ac6f1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((default-center tabs individual) 134 133 "3aa03a7da41f1c9b3e3dc39fd03ac6f1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-center quoted paragraph) 1 148 "2e7205247147306914d791397a186962" 46 91 nil nil t 1 149 "852438d026c018c4307b916406f98c62" (ok "> "))
+((default-center quoted region) 149 148 "2e7205247147306914d791397a186962" 46 91 46 91 t 1 149 "852438d026c018c4307b916406f98c62" (ok "> "))
+((default-center quoted individual) 147 146 "4d2203ef8f79aafaf90b90634f0b66e5" 46 96 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-center hanging paragraph) 1 153 "c1687df3e2f12d5e2bdf2128c68a229c" 51 100 51 100 t 1 154 "852438d026c018c4307b916406f98c62" (ok "     "))
+((default-center hanging region) 154 153 "c1687df3e2f12d5e2bdf2128c68a229c" 51 100 nil nil t 1 154 "852438d026c018c4307b916406f98c62" (ok "     "))
+((default-center hanging individual) 152 151 "b80fd68e688586392f22d9e3e7bbcc79" 51 95 51 95 t 1 152 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-center hyphen paragraph) 1 116 "b83b37f15d1ef3879e75ee99f98ede11" 46 81 nil nil t 1 117 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center hyphen region) 117 116 "b83b37f15d1ef3879e75ee99f98ede11" 46 81 46 81 t 1 117 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center hyphen individual) 117 116 "b83b37f15d1ef3879e75ee99f98ede11" 46 81 nil nil t 1 117 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-center kinsoku paragraph) 1 113 "5d0dcb6cacebbad54f3211b651e54675" 36 72 36 72 t 1 114 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center kinsoku region) 114 113 "5d0dcb6cacebbad54f3211b651e54675" 36 72 nil nil t 1 114 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center kinsoku individual) 114 113 "5d0dcb6cacebbad54f3211b651e54675" 36 72 36 72 t 1 114 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-center accents paragraph) 1 152 "54cab1c4950a0a127f5452cedc570b09" 47 96 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center accents region) 153 152 "54cab1c4950a0a127f5452cedc570b09" 47 96 47 96 t 1 153 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center accents individual) 153 152 "54cab1c4950a0a127f5452cedc570b09" 47 96 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-center many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-center many region) 181 180 "d3cbf05e82ffa7199eeb971524b1ab90" 51 113 nil nil t 1 181 "852438d026c018c4307b916406f98c62" (ok "- "))
+((default-center many individual) 181 180 "d3cbf05e82ffa7199eeb971524b1ab90" 51 113 51 113 t 1 181 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-right plain paragraph) 1 338 "ffbd5a69ef1ca7dd965b0005ffd71918" 113 223 nil nil t 1 339 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right plain region) 380 379 "11b86289755d47883055952544002653" 113 223 113 223 t 1 380 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right plain individual) 380 379 "11b86289755d47883055952544002653" 113 223 nil nil t 1 380 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-right single paragraph) 1 167 "b4c3cdacc78a7ef92c58f3c3ec3e90ef" 42 95 42 95 t 1 168 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right single region) 168 167 "b4c3cdacc78a7ef92c58f3c3ec3e90ef" 42 95 nil nil t 1 168 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right single individual) 168 167 "b4c3cdacc78a7ef92c58f3c3ec3e90ef" 42 95 42 95 t 1 168 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-right spaces paragraph) 1 125 "ed194be670489c2fede31a049dcdc349" 35 76 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok "   "))
+((default-right spaces region) 126 125 "ed194be670489c2fede31a049dcdc349" 35 76 35 76 t 1 126 "852438d026c018c4307b916406f98c62" (ok "   "))
+((default-right spaces individual) 168 167 "0b040b81e0843dcd1f522c05dedc29c0" 35 66 nil nil t 1 168 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-right tabs paragraph) 1 147 "bce12c4e7e68c559adbbdc42bb0a96b7" 46 94 46 94 t 1 148 "852438d026c018c4307b916406f98c62" (ok "	"))
+((default-right tabs region) 148 147 "bce12c4e7e68c559adbbdc42bb0a96b7" 46 94 nil nil t 1 148 "852438d026c018c4307b916406f98c62" (ok "	"))
+((default-right tabs individual) 148 147 "bce12c4e7e68c559adbbdc42bb0a96b7" 46 94 46 94 t 1 148 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-right quoted paragraph) 1 168 "edd817133f19d02143a9b0f569c0e6ab" 49 96 nil nil t 1 169 "852438d026c018c4307b916406f98c62" (ok "> "))
+((default-right quoted region) 169 168 "edd817133f19d02143a9b0f569c0e6ab" 49 96 49 96 t 1 169 "852438d026c018c4307b916406f98c62" (ok "> "))
+((default-right quoted individual) 169 168 "e8b2b8da5d1aaf8015bcc98e2fc1720d" 49 106 nil nil t 1 169 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-right hanging paragraph) 1 168 "2431f7a7a14d91f6e65da796fd8328cc" 55 106 55 106 t 1 169 "852438d026c018c4307b916406f98c62" (ok "     "))
+((default-right hanging region) 169 168 "2431f7a7a14d91f6e65da796fd8328cc" 55 106 nil nil t 1 169 "852438d026c018c4307b916406f98c62" (ok "     "))
+((default-right hanging individual) 169 168 "448f365241282afdb93692ba66287b10" 55 100 55 100 t 1 169 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-right hyphen paragraph) 1 126 "987719cb47b704e14768c31d8a9133df" 56 91 nil nil t 1 127 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right hyphen region) 127 126 "987719cb47b704e14768c31d8a9133df" 56 91 56 91 t 1 127 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right hyphen individual) 127 126 "987719cb47b704e14768c31d8a9133df" 56 91 nil nil t 1 127 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-right kinsoku paragraph) 1 125 "eac560afe0dcabf9512dae7ad3bc2079" 38 77 38 77 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right kinsoku region) 126 125 "eac560afe0dcabf9512dae7ad3bc2079" 38 77 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right kinsoku individual) 126 125 "eac560afe0dcabf9512dae7ad3bc2079" 38 77 38 77 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-right accents paragraph) 1 168 "c041dd45418c14036c2b01a73d009a83" 48 101 nil nil t 1 169 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right accents region) 169 168 "c041dd45418c14036c2b01a73d009a83" 48 101 48 101 t 1 169 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right accents individual) 169 168 "c041dd45418c14036c2b01a73d009a83" 48 101 nil nil t 1 169 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-right many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-right many region) 214 213 "ad6a6e771366cf6eb75b265cd5de49d0" 51 126 nil nil t 1 214 "852438d026c018c4307b916406f98c62" (ok "- "))
+((default-right many individual) 214 213 "ad6a6e771366cf6eb75b265cd5de49d0" 51 126 51 126 t 1 214 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-none plain paragraph) 1 306 "6c67110c46d718916a6ea1406ea77852" 103 205 nil nil nil 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none plain region) 307 306 "6c67110c46d718916a6ea1406ea77852" 103 205 103 205 nil 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none plain individual) 307 306 "6c67110c46d718916a6ea1406ea77852" 103 205 nil nil nil 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-none single paragraph) 1 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 42 83 nil 1 125 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none single region) 125 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 nil nil nil 1 125 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none single individual) 125 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 42 83 nil 1 125 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-none spaces paragraph) 1 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 nil nil nil 1 126 "852438d026c018c4307b916406f98c62" (ok "   "))
+((default-none spaces region) 126 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 42 84 nil 1 126 "852438d026c018c4307b916406f98c62" (ok "   "))
+((default-none spaces individual) 126 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 nil nil nil 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-none tabs paragraph) 1 129 "2c537bee4837f8b821a8650b784930e8" 44 87 44 87 nil 1 130 "852438d026c018c4307b916406f98c62" (ok "	"))
+((default-none tabs region) 130 129 "2c537bee4837f8b821a8650b784930e8" 44 87 nil nil nil 1 130 "852438d026c018c4307b916406f98c62" (ok "	"))
+((default-none tabs individual) 130 129 "2c537bee4837f8b821a8650b784930e8" 44 87 44 87 nil 1 130 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-none quoted paragraph) 1 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 nil nil nil 1 132 "852438d026c018c4307b916406f98c62" (ok "> "))
+((default-none quoted region) 132 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 44 88 nil 1 132 "852438d026c018c4307b916406f98c62" (ok "> "))
+((default-none quoted individual) 132 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 nil nil nil 1 132 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-none hanging paragraph) 1 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (ok "     "))
+((default-none hanging region) 147 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok "     "))
+((default-none hanging individual) 147 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-none hyphen paragraph) 1 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none hyphen region) 107 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 36 71 nil 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none hyphen individual) 107 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-none kinsoku paragraph) 1 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none kinsoku region) 104 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 nil nil nil 1 104 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none kinsoku individual) 104 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-none accents paragraph) 1 136 "acd59e905635aedbb8969d7bae100e08" 46 91 nil nil nil 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none accents region) 137 136 "acd59e905635aedbb8969d7bae100e08" 46 91 46 91 nil 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none accents individual) 137 136 "acd59e905635aedbb8969d7bae100e08" 46 91 nil nil nil 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((default-none many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((default-none many region) 158 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 nil nil nil 1 158 "852438d026c018c4307b916406f98c62" (ok "- "))
+((default-none many individual) 158 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard plain region) 307 306 "4c43c01787be80e32f2aaaf4db540cb8" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((hard spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((hard spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((hard tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((hard tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((hard quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((hard quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hard hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hard hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((hard many region) 152 151 "773463e41589a67bf27805b5981a6589" 50 100 nil nil t 1 152 "852438d026c018c4307b916406f98c62" (ok nil))
+((hard many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak plain paragraph) 1 306 "703b68a6fff752752836ec57e32c1de7" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak plain region) 307 306 "95332e3b1f7174f164a67e71844a2fc8" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak plain individual) 307 306 "95332e3b1f7174f164a67e71844a2fc8" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak single paragraph) 1 124 "761fd6b3e5dc4d9c1d5a5069b275272c" 42 83 42 83 t 1 125 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak single region) 125 124 "761fd6b3e5dc4d9c1d5a5069b275272c" 42 83 nil nil t 1 125 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak single individual) 125 124 "761fd6b3e5dc4d9c1d5a5069b275272c" 42 83 42 83 t 1 125 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak spaces paragraph) 1 99 "536784dab1b28ba956eae58ab3edf1bb" 33 64 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok "   "))
+((nobreak spaces region) 100 99 "536784dab1b28ba956eae58ab3edf1bb" 33 64 33 64 t 1 100 "852438d026c018c4307b916406f98c62" (ok "   "))
+((nobreak spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak tabs paragraph) 1 132 "544cbb358e05f99018d26d945c959c33" 45 90 45 88 t 1 133 "852438d026c018c4307b916406f98c62" (ok "	"))
+((nobreak tabs region) 133 132 "544cbb358e05f99018d26d945c959c33" 45 90 nil nil t 1 133 "852438d026c018c4307b916406f98c62" (ok "	"))
+((nobreak tabs individual) 133 132 "544cbb358e05f99018d26d945c959c33" 45 90 45 88 t 1 133 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((nobreak quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((nobreak quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((nobreak hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((nobreak hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((nobreak many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-char plain paragraph) 1 306 "703b68a6fff752752836ec57e32c1de7" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char plain region) 307 306 "ba73d032bb39f347184b03556157d8cd" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char plain individual) 307 306 "ba73d032bb39f347184b03556157d8cd" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-char single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-char spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((nobreak-char spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((nobreak-char spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-char tabs paragraph) 1 133 "c35edd87efdabb1bc9bcf8397a585c0b" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((nobreak-char tabs region) 134 133 "c35edd87efdabb1bc9bcf8397a585c0b" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((nobreak-char tabs individual) 134 133 "c35edd87efdabb1bc9bcf8397a585c0b" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-char quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((nobreak-char quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((nobreak-char quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-char hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((nobreak-char hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((nobreak-char hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-char hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-char kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-char accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-char many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-char many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((nobreak-char many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-invisible plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-invisible single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-invisible spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((nobreak-invisible spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((nobreak-invisible spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-invisible tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((nobreak-invisible tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((nobreak-invisible tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-invisible quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((nobreak-invisible quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((nobreak-invisible quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-invisible hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((nobreak-invisible hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((nobreak-invisible hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-invisible hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-invisible kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-invisible accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((nobreak-invisible many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((nobreak-invisible many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((nobreak-invisible many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((invisible plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((invisible single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((invisible spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((invisible spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((invisible spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((invisible tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((invisible tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((invisible tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((invisible quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((invisible quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((invisible quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((invisible hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((invisible hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((invisible hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((invisible hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((invisible kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((invisible accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((invisible many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((invisible many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((invisible many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((separator plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((separator single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((separator spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((separator spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((separator spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((separator tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((separator tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((separator tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((separator quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((separator quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((separator quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((separator hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((separator hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((separator hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((separator hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((separator kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((separator accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((separator many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((separator many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((separator many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctl plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctl single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctl spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((ctl spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((ctl spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctl tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((ctl tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((ctl tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctl quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((ctl quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((ctl quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctl hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((ctl hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((ctl hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctl hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctl kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctl accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((ctl many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((ctl many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((ctl many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((inhibit plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((inhibit single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((inhibit spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((inhibit spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((inhibit spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((inhibit tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((inhibit tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((inhibit tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((inhibit quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((inhibit quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((inhibit quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((inhibit hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((inhibit hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((inhibit hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((inhibit hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((inhibit kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((inhibit accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((inhibit many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((inhibit many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((inhibit many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((read-only plain paragraph) 1 306 "6c67110c46d718916a6ea1406ea77852" 103 205 nil nil nil 1 307 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only plain region) 152 306 "6c67110c46d718916a6ea1406ea77852" 103 205 103 205 nil 1 307 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only plain individual) 307 306 "6c67110c46d718916a6ea1406ea77852" 103 205 nil nil nil 1 307 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only single paragraph) 1 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 42 83 nil 1 125 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only single region) 76 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 nil nil nil 1 125 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only single individual) 125 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 42 83 nil 1 125 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only spaces paragraph) 1 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 nil nil nil 1 126 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only spaces region) 52 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 42 84 nil 1 126 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only spaces individual) 126 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 nil nil nil 1 126 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only tabs paragraph) 1 129 "2c537bee4837f8b821a8650b784930e8" 44 87 44 87 nil 1 130 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only tabs region) 57 129 "2c537bee4837f8b821a8650b784930e8" 44 87 nil nil nil 1 130 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only tabs individual) 130 129 "2c537bee4837f8b821a8650b784930e8" 44 87 44 87 nil 1 130 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only quoted paragraph) 1 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 nil nil nil 1 132 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only quoted region) 71 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 44 88 nil 1 132 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only quoted individual) 132 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 nil nil nil 1 132 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only hanging paragraph) 1 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only hanging region) 79 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only hanging individual) 147 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only hyphen paragraph) 1 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only hyphen region) 28 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 36 71 nil 1 107 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only hyphen individual) 107 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only kinsoku paragraph) 1 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only kinsoku region) 52 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 nil nil nil 1 104 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only kinsoku individual) 104 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only accents paragraph) 1 136 "acd59e905635aedbb8969d7bae100e08" 46 91 nil nil nil 1 137 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only accents region) 82 136 "acd59e905635aedbb8969d7bae100e08" 46 91 46 91 nil 1 137 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only accents individual) 137 136 "acd59e905635aedbb8969d7bae100e08" 46 91 nil nil nil 1 137 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((read-only many region) 88 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 nil nil nil 1 158 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((read-only many individual) 158 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (error (buffer-read-only #<buffer  *temp*>)))
+((hidden-mod plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((hidden-mod single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((hidden-mod spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((hidden-mod spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((hidden-mod spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((hidden-mod tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((hidden-mod tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((hidden-mod tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((hidden-mod quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((hidden-mod quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((hidden-mod quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((hidden-mod hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hidden-mod hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((hidden-mod hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((hidden-mod hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((hidden-mod kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((hidden-mod accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((hidden-mod many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((hidden-mod many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((hidden-mod many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+((undo plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo plain individual) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((undo single paragraph) 1 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo single region) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo single individual) 126 125 "64baa69229eec47d1e9b299ad2b05f1e" 42 84 42 84 t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((undo spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((undo spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((undo spaces individual) 100 99 "8ea232208974b2c87b99f88419c61672" 33 65 nil nil t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((undo tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((undo tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((undo tabs individual) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((undo quoted paragraph) 1 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((undo quoted region) 136 135 "c9c4f185fc5b265efe742bf5e54e6aa6" 46 91 46 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "> "))
+((undo quoted individual) 135 134 "dda44ee124a885524c6e1a4100a2d300" 46 91 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((undo hanging paragraph) 1 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((undo hanging region) 153 152 "ca9d796c5e9e6dc83c3e3d286124b431" 54 103 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok "     "))
+((undo hanging individual) 153 152 "2b533d1109d90953e52d0fe81ef061e4" 54 103 54 103 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((undo hyphen paragraph) 1 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo hyphen region) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo hyphen individual) 107 106 "a22b81981698f6bf3d0e4fadc40b15f5" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((undo kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo kinsoku individual) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((undo accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo accents individual) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((undo many paragraph) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok ""))
+((undo many region) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "- "))
+((undo many individual) 159 158 "8603ff8450c427d2d541f98929a61bab" 53 106 53 106 t 1 159 "852438d026c018c4307b916406f98c62" (ok nil))
+(((face bold) (1 . 40) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "85ba0c2ddd3eb8204443a6e9fdf2c0cb" (ok ""))
+(((face bold) (1 . 40) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "85ba0c2ddd3eb8204443a6e9fdf2c0cb" (ok ""))
+(((face bold) (1 . 40) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "6d20ec825914359982a66dabc371614a" (ok ""))
+(((face bold) (1 . 40) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "f5237e3731b608d996f2019beb5def1e" (ok "   "))
+(((face bold) (1 . 40) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "f5237e3731b608d996f2019beb5def1e" (ok "   "))
+(((face bold) (1 . 40) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "9dcb3b08dbca2589ab699db4a486f5e3" (ok "   "))
+(((face bold) (1 . 40) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "847f37b043201eeaa338dd6f29de4e9b" (ok "	"))
+(((face bold) (1 . 40) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "847f37b043201eeaa338dd6f29de4e9b" (ok "	"))
+(((face bold) (1 . 40) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "6d20ec825914359982a66dabc371614a" (ok "	"))
+(((face bold) (1 . 40) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "847f37b043201eeaa338dd6f29de4e9b" (ok ""))
+(((face bold) (1 . 40) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "847f37b043201eeaa338dd6f29de4e9b" (ok ""))
+(((face bold) (1 . 40) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "847f37b043201eeaa338dd6f29de4e9b" (ok ""))
+(((face bold) (30 . 90) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "8b023e0f4e6817b1fb9544eaa822bcf3" (ok ""))
+(((face bold) (30 . 90) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "8b023e0f4e6817b1fb9544eaa822bcf3" (ok ""))
+(((face bold) (30 . 90) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "8e5e4896cd9485a8829927edfa6769da" (ok ""))
+(((face bold) (30 . 90) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "778f5a65ef8a1c38a4a4dcd2ed7beda4" (ok #("   " 0 3 (face bold))))
+(((face bold) (30 . 90) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "778f5a65ef8a1c38a4a4dcd2ed7beda4" (ok #("   " 0 3 (face bold))))
+(((face bold) (30 . 90) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "869404138233458602a010a923ca3f32" (ok #("   " 0 3 (face bold))))
+(((face bold) (30 . 90) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "5b2a184da79837f4569866dd8d8983cd" (ok #("	" 0 1 (face bold))))
+(((face bold) (30 . 90) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "5b2a184da79837f4569866dd8d8983cd" (ok #("	" 0 1 (face bold))))
+(((face bold) (30 . 90) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "cb0bd7c32efdf9038081ec70f6795a26" (ok #("	" 0 1 (face bold))))
+(((face bold) (30 . 90) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "3444f9ff5f8d4485b06706073d863d46" (ok ""))
+(((face bold) (30 . 90) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "3444f9ff5f8d4485b06706073d863d46" (ok ""))
+(((face bold) (30 . 90) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "10ee10202519e1c6bcd5ccffb895b768" (ok ""))
+(((face bold) (60 . 85) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "03c9644a0621908dac9ac9731a1b1f84" (ok ""))
+(((face bold) (60 . 85) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "03c9644a0621908dac9ac9731a1b1f84" (ok ""))
+(((face bold) (60 . 85) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "07ad8d5caaffc55af618c2cbd636c42c" (ok ""))
+(((face bold) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "55e1efc736e5f4c9efabfd73cd8d4420" (ok "   "))
+(((face bold) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "55e1efc736e5f4c9efabfd73cd8d4420" (ok "   "))
+(((face bold) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "d3f2e9a268540f46592f52b0200919f7" (ok "   "))
+(((face bold) (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "5d8d799929881d4bfa8aa51293d02631" (ok "	"))
+(((face bold) (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "5d8d799929881d4bfa8aa51293d02631" (ok "	"))
+(((face bold) (60 . 85) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "54e33aca2dd576da2a8cd7749abca6d3" (ok "	"))
+(((face bold) (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "5d8d799929881d4bfa8aa51293d02631" (ok ""))
+(((face bold) (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "5d8d799929881d4bfa8aa51293d02631" (ok ""))
+(((face bold) (60 . 85) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "fc6c79bfcac7fb0acf495403730f887f" (ok ""))
+(((invisible t) (1 . 40) plain paragraph) 1 306 "6fca0d0c298e20975c666f1314170b56" 103 205 nil nil t 1 307 "5de965027ac323b742e3fd17ab231e03" (ok ""))
+(((invisible t) (1 . 40) plain region) 307 306 "17d75db698bbaa19651bc10356c82187" 103 205 103 205 t 1 307 "5de965027ac323b742e3fd17ab231e03" (ok ""))
+(((invisible t) (1 . 40) plain region-full) 332 331 "06b32fe061205c5fcb36cde8c0c363e8" 109 220 nil nil t 1 332 "7f50ae03fb2aabcc8d9ea6d5a8b53617" (ok ""))
+(((invisible t) (1 . 40) spaces paragraph) 1 97 "bfd957da44256e2c2558d4a2e64fae21" 33 62 33 62 t 1 98 "a8823933c6b71cf3ec7a23d5a03c7429" (ok "   "))
+(((invisible t) (1 . 40) spaces region) 98 97 "bfd957da44256e2c2558d4a2e64fae21" 33 62 nil nil t 1 98 "a8823933c6b71cf3ec7a23d5a03c7429" (ok "   "))
+(((invisible t) (1 . 40) spaces region-full) 100 99 "2d049668826a779b661d7e3b737250d8" 34 64 34 64 t 1 100 "f23fda9e62981419b4dc37d0836010b0" (ok "   "))
+(((invisible t) (1 . 40) tabs paragraph) 1 131 "87bd856b052181649a8ed664162e34d6" 44 88 nil nil t 1 132 "5de965027ac323b742e3fd17ab231e03" (ok "	"))
+(((invisible t) (1 . 40) tabs region) 132 131 "87bd856b052181649a8ed664162e34d6" 44 88 44 88 t 1 132 "5de965027ac323b742e3fd17ab231e03" (ok "	"))
+(((invisible t) (1 . 40) tabs region-full) 142 141 "fbf9598c36d1ece3c6e8fe03e1b79762" 46 94 nil nil t 1 142 "c5dece91821a30bf096d57d49233d9e3" (ok "	"))
+(((invisible t) (1 . 40) kinsoku paragraph) 1 104 "3d59994e3922aa195d470ee05e9f0738" 35 69 35 69 t 1 105 "5de965027ac323b742e3fd17ab231e03" (ok ""))
+(((invisible t) (1 . 40) kinsoku region) 105 104 "3d59994e3922aa195d470ee05e9f0738" 35 69 nil nil t 1 105 "5de965027ac323b742e3fd17ab231e03" (ok ""))
+(((invisible t) (1 . 40) kinsoku region-full) 106 105 "bca94ddeaafa18bdbd039d91914658c5" 35 69 35 69 t 1 106 "5de965027ac323b742e3fd17ab231e03" (ok ""))
+(((invisible t) (30 . 90) plain paragraph) 1 307 "93637481c1d73677c4a683f3db75d2ce" 103 206 nil nil t 1 308 "c9a483fa3c11599f4540f182221f56ef" (ok ""))
+(((invisible t) (30 . 90) plain region) 308 307 "0fd5773b4834f2d1bbd0897407b5ba12" 103 206 103 206 t 1 308 "c9a483fa3c11599f4540f182221f56ef" (ok ""))
+(((invisible t) (30 . 90) plain region-full) 321 320 "0a4fddbd6c1237f035d1367be27347ac" 104 209 nil nil t 1 321 "ed883c6bcaa84f707f10ce1aee7755ab" (ok ""))
+(((invisible t) (30 . 90) spaces paragraph) 1 95 "999d495b2ed28d1033dce32c9fda34ee" 33 62 33 62 t 1 96 "a0981e991dfbfabfeb9f28caec5bdce9" (ok ""))
+(((invisible t) (30 . 90) spaces region) 96 95 "999d495b2ed28d1033dce32c9fda34ee" 33 62 nil nil t 1 96 "a0981e991dfbfabfeb9f28caec5bdce9" (ok ""))
+(((invisible t) (30 . 90) spaces region-full) 100 99 "37c3ed015919319f5e2648c646014fc7" 35 65 35 65 t 1 100 "556b79bc57dd722da217f35a110a1453" (ok ""))
+(((invisible t) (30 . 90) tabs paragraph) 1 129 "5631e6c4f4b677a08f23c79467b87e2a" 44 87 nil nil t 1 130 "c9a483fa3c11599f4540f182221f56ef" (ok ""))
+(((invisible t) (30 . 90) tabs region) 130 129 "5631e6c4f4b677a08f23c79467b87e2a" 44 87 44 87 t 1 130 "c9a483fa3c11599f4540f182221f56ef" (ok ""))
+(((invisible t) (30 . 90) tabs region-full) 132 131 "eb85862c5859ed88a68f62f3bbbaff81" 45 89 nil nil t 1 132 "90a61a9e327c8040d34a03ec8b0d9e23" (ok ""))
+(((invisible t) (30 . 90) kinsoku paragraph) 1 104 "0dece8efbf4b086107f8ca5b0e93df1a" 36 69 36 69 t 1 105 "c34b059a70c00cb349aed5ef2f3c2581" (ok ""))
+(((invisible t) (30 . 90) kinsoku region) 105 104 "0dece8efbf4b086107f8ca5b0e93df1a" 36 69 nil nil t 1 105 "c34b059a70c00cb349aed5ef2f3c2581" (ok ""))
+(((invisible t) (30 . 90) kinsoku region-full) 106 105 "4c7a2d98e76c1b81436ce870b5b7d4ed" 36 69 36 69 t 1 106 "9b6b8935993ac5541ef89577690a1df1" (ok ""))
+(((invisible t) (60 . 85) plain paragraph) 1 307 "aab98795094e0a5205d1d8cd4d2745e8" 103 206 nil nil t 1 308 "1eaadbd04127783aa15d12250e96b5e2" (ok ""))
+(((invisible t) (60 . 85) plain region) 308 307 "67dfb856690b3c582728fed8c75fb5a7" 103 206 103 206 t 1 308 "1eaadbd04127783aa15d12250e96b5e2" (ok ""))
+(((invisible t) (60 . 85) plain region-full) 323 322 "67d1cecb7fc4c47c013665d2b0a04b88" 105 211 nil nil t 1 323 "9747977050b1f8471543d1c94c65726f" (ok ""))
+(((invisible t) (60 . 85) spaces paragraph) 1 98 "6fe50458f3d9f35c38e3d316911832c2" 33 65 33 65 t 1 99 "8b757a803bd622301ee41d354bd8881f" (ok "   "))
+(((invisible t) (60 . 85) spaces region) 99 98 "6fe50458f3d9f35c38e3d316911832c2" 33 65 nil nil t 1 99 "8b757a803bd622301ee41d354bd8881f" (ok "   "))
+(((invisible t) (60 . 85) spaces region-full) 101 100 "b2fccf49546d695e1be5f7f3558e0652" 35 67 35 67 t 1 101 "dd85b0f0242227db631015568ea3785c" (ok "   "))
+(((invisible t) (60 . 85) tabs paragraph) 1 132 "9d2a3768b1a1698cab1f0c922a6c582b" 45 88 nil nil t 1 133 "eac6d09dab905e8bf974764e5ac95b3c" (ok "	"))
+(((invisible t) (60 . 85) tabs region) 133 132 "9d2a3768b1a1698cab1f0c922a6c582b" 45 88 45 88 t 1 133 "eac6d09dab905e8bf974764e5ac95b3c" (ok "	"))
+(((invisible t) (60 . 85) tabs region-full) 139 138 "c93e690c93383c9cac3fecf9b2fa2589" 46 89 nil nil t 1 139 "9747977050b1f8471543d1c94c65726f" (ok "	"))
+(((invisible t) (60 . 85) kinsoku paragraph) 1 105 "7255295715649b83d6a48462a6dd6948" 36 70 36 70 t 1 106 "eac6d09dab905e8bf974764e5ac95b3c" (ok ""))
+(((invisible t) (60 . 85) kinsoku region) 106 105 "7255295715649b83d6a48462a6dd6948" 36 70 nil nil t 1 106 "eac6d09dab905e8bf974764e5ac95b3c" (ok ""))
+(((invisible t) (60 . 85) kinsoku region-full) 107 106 "99201e7eda5f9d5b4f7ff816a9263bdc" 36 70 36 70 t 1 107 "fccc5fab7d9916a56ee8825bad6c5dd2" (ok ""))
+(((intangible-x 1) (1 . 40) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "d64f17f520562e7c0dafa16f7adbf13b" (ok ""))
+(((intangible-x 1) (1 . 40) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "d64f17f520562e7c0dafa16f7adbf13b" (ok ""))
+(((intangible-x 1) (1 . 40) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "87e601bfb40a8488423e5ed929514ce6" (ok ""))
+(((intangible-x 1) (1 . 40) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "2bd0a00d34c8708081c8029c6323a8ba" (ok "   "))
+(((intangible-x 1) (1 . 40) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "2bd0a00d34c8708081c8029c6323a8ba" (ok "   "))
+(((intangible-x 1) (1 . 40) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "98943ed700140bfae358a3c561aebccc" (ok "   "))
+(((intangible-x 1) (1 . 40) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "b91fc8319dddc5b6ca1be956c41da10f" (ok "	"))
+(((intangible-x 1) (1 . 40) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "b91fc8319dddc5b6ca1be956c41da10f" (ok "	"))
+(((intangible-x 1) (1 . 40) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "87e601bfb40a8488423e5ed929514ce6" (ok "	"))
+(((intangible-x 1) (1 . 40) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "b91fc8319dddc5b6ca1be956c41da10f" (ok ""))
+(((intangible-x 1) (1 . 40) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "b91fc8319dddc5b6ca1be956c41da10f" (ok ""))
+(((intangible-x 1) (1 . 40) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "b91fc8319dddc5b6ca1be956c41da10f" (ok ""))
+(((intangible-x 1) (30 . 90) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "131eb65e7bbf6b59f3b7e01079350c34" (ok ""))
+(((intangible-x 1) (30 . 90) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "131eb65e7bbf6b59f3b7e01079350c34" (ok ""))
+(((intangible-x 1) (30 . 90) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "8f901f04ceb279c935417edaad09a703" (ok ""))
+(((intangible-x 1) (30 . 90) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "66968076bdcb82da73b0519718a798c9" (ok #("   " 0 3 (intangible-x 1))))
+(((intangible-x 1) (30 . 90) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "66968076bdcb82da73b0519718a798c9" (ok #("   " 0 3 (intangible-x 1))))
+(((intangible-x 1) (30 . 90) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "d0852f0e61bbe55d4a177404a2c630e8" (ok #("   " 0 3 (intangible-x 1))))
+(((intangible-x 1) (30 . 90) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "eb8c97d44a1753fe672066dceb6a1235" (ok #("	" 0 1 (intangible-x 1))))
+(((intangible-x 1) (30 . 90) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "eb8c97d44a1753fe672066dceb6a1235" (ok #("	" 0 1 (intangible-x 1))))
+(((intangible-x 1) (30 . 90) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "d9312363f2756a3ae6188b37de65248e" (ok #("	" 0 1 (intangible-x 1))))
+(((intangible-x 1) (30 . 90) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "e1be06f52da904c66143df736990db89" (ok ""))
+(((intangible-x 1) (30 . 90) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "e1be06f52da904c66143df736990db89" (ok ""))
+(((intangible-x 1) (30 . 90) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "1113f5922ea9fb59094073450b107e1b" (ok ""))
+(((intangible-x 1) (60 . 85) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "0dce15be9341b2b0964c8f8f303a5bf2" (ok ""))
+(((intangible-x 1) (60 . 85) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "0dce15be9341b2b0964c8f8f303a5bf2" (ok ""))
+(((intangible-x 1) (60 . 85) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "cb2ebe5dc1cc8fef740a0d7d0b15d3a1" (ok ""))
+(((intangible-x 1) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "32e7e40729e993c890c8a238f09032b0" (ok "   "))
+(((intangible-x 1) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "32e7e40729e993c890c8a238f09032b0" (ok "   "))
+(((intangible-x 1) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "b9221200ad23a027ed8208b6b3843a6b" (ok "   "))
+(((intangible-x 1) (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "d7d4ddb2605c3631447009b596398d8e" (ok "	"))
+(((intangible-x 1) (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "d7d4ddb2605c3631447009b596398d8e" (ok "	"))
+(((intangible-x 1) (60 . 85) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "3fb5e8a8a90e5ed36bdf5c4602f67fba" (ok "	"))
+(((intangible-x 1) (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "d7d4ddb2605c3631447009b596398d8e" (ok ""))
+(((intangible-x 1) (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "d7d4ddb2605c3631447009b596398d8e" (ok ""))
+(((intangible-x 1) (60 . 85) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "81ed4897f927c91f3f6bdfb0a8f9392f" (ok ""))
+(((fill-space "@") (1 . 40) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "888a4f1a63866c9bbf211dc833ec8177" (ok ""))
+(((fill-space "@") (1 . 40) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "888a4f1a63866c9bbf211dc833ec8177" (ok ""))
+(((fill-space "@") (1 . 40) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "9ed9c6a67c14ec9df16bd5958d43b627" (ok ""))
+(((fill-space "@") (1 . 40) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "656a218e3326a9abdc5302aaab197929" (ok "   "))
+(((fill-space "@") (1 . 40) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "656a218e3326a9abdc5302aaab197929" (ok "   "))
+(((fill-space "@") (1 . 40) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "7414bd77e8b78af5a5769b70ca7204f2" (ok "   "))
+(((fill-space "@") (1 . 40) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "8c2ed4149e3f492a4743736d8b91164f" (ok "	"))
+(((fill-space "@") (1 . 40) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "8c2ed4149e3f492a4743736d8b91164f" (ok "	"))
+(((fill-space "@") (1 . 40) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "9ed9c6a67c14ec9df16bd5958d43b627" (ok "	"))
+(((fill-space "@") (1 . 40) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "8c2ed4149e3f492a4743736d8b91164f" (ok ""))
+(((fill-space "@") (1 . 40) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "8c2ed4149e3f492a4743736d8b91164f" (ok ""))
+(((fill-space "@") (1 . 40) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "8c2ed4149e3f492a4743736d8b91164f" (ok ""))
+(((fill-space "@") (30 . 90) plain paragraph) 1 306 "a3a233ec642a6d52cdc6eef275a8286d" 103 205 nil nil t 1 307 "25f566cf074ed0622e39ccfc6fc8f7fc" (ok ""))
+(((fill-space "@") (30 . 90) plain region) 307 306 "f9de9a756e2437f6fcc9f0ded37acfbb" 103 205 103 205 t 1 307 "25f566cf074ed0622e39ccfc6fc8f7fc" (ok ""))
+(((fill-space "@") (30 . 90) plain region-full) 335 334 "ffa5f7159ac2738abbf8af97458775f0" 113 223 nil nil t 1 335 "1920892b74d7db27198c550a068c1f96" (ok ""))
+(((fill-space "@") (30 . 90) spaces paragraph) 1 99 "c37944299de07c46acb00d03b38a7bb9" 33 64 33 64 t 1 100 "4d080f846cafcec582014d3fb8fba94f" (ok #("   " 0 3 (fill-space "@"))))
+(((fill-space "@") (30 . 90) spaces region) 100 99 "c37944299de07c46acb00d03b38a7bb9" 33 64 nil nil t 1 100 "4d080f846cafcec582014d3fb8fba94f" (ok #("   " 0 3 (fill-space "@"))))
+(((fill-space "@") (30 . 90) spaces region-full) 112 111 "ca2c365e5418bbee9279cb2aa1050440" 40 75 40 75 t 1 112 "12a3cec425283759df02ac2062488744" (ok #("   " 0 3 (fill-space "@"))))
+(((fill-space "@") (30 . 90) tabs paragraph) 1 133 "6071e738ce11b60aa6b8096a74221e1e" 45 89 nil nil t 1 134 "c57583c55e9f4fb1478612060c7233ac" (ok #("	" 0 1 (fill-space "@"))))
+(((fill-space "@") (30 . 90) tabs region) 134 133 "6071e738ce11b60aa6b8096a74221e1e" 45 89 45 89 t 1 134 "c57583c55e9f4fb1478612060c7233ac" (ok #("	" 0 1 (fill-space "@"))))
+(((fill-space "@") (30 . 90) tabs region-full) 149 148 "db133683da2481648459607f4d2908ca" 47 98 nil nil t 1 149 "e4637a2eae53bf7adaaa84cca5643eae" (ok #("	" 0 1 (fill-space "@"))))
+(((fill-space "@") (30 . 90) kinsoku paragraph) 1 107 "a8243fe837032c1309d816d9503fdd41" 36 72 36 72 t 1 108 "631cd529055feeebb7b087dd468c52d5" (ok ""))
+(((fill-space "@") (30 . 90) kinsoku region) 108 107 "a8243fe837032c1309d816d9503fdd41" 36 72 nil nil t 1 108 "631cd529055feeebb7b087dd468c52d5" (ok ""))
+(((fill-space "@") (30 . 90) kinsoku region-full) 109 108 "016e3a99191588493b013a429be7d44f" 36 72 36 72 t 1 109 "978b687d5ae0cbaac88b477cc8a5af1d" (ok ""))
+(((fill-space "@") (60 . 85) plain paragraph) 1 306 "a3a233ec642a6d52cdc6eef275a8286d" 103 205 nil nil t 1 307 "0b80a62c3398b3ab8b6e1305d7435c26" (ok ""))
+(((fill-space "@") (60 . 85) plain region) 307 306 "f9de9a756e2437f6fcc9f0ded37acfbb" 103 205 103 205 t 1 307 "0b80a62c3398b3ab8b6e1305d7435c26" (ok ""))
+(((fill-space "@") (60 . 85) plain region-full) 335 334 "ffa5f7159ac2738abbf8af97458775f0" 113 223 nil nil t 1 335 "018370556188f005279f74c6d45df319" (ok ""))
+(((fill-space "@") (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "8cbccc0530594a928f6f625da47c707a" (ok "   "))
+(((fill-space "@") (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "8cbccc0530594a928f6f625da47c707a" (ok "   "))
+(((fill-space "@") (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "eb55c0c944deaf47cbb6db089ce2aa01" (ok "   "))
+(((fill-space "@") (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "079b5e884689b7bd5aeb639fbf1d2583" (ok "	"))
+(((fill-space "@") (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "079b5e884689b7bd5aeb639fbf1d2583" (ok "	"))
+(((fill-space "@") (60 . 85) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "8fad0a418ac637ca19ccb42e933f35e1" (ok "	"))
+(((fill-space "@") (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "079b5e884689b7bd5aeb639fbf1d2583" (ok ""))
+(((fill-space "@") (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "079b5e884689b7bd5aeb639fbf1d2583" (ok ""))
+(((fill-space "@") (60 . 85) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "a066c3c9c35c33aa8a453ba8909e82f2" (ok ""))
+(((display "D") (1 . 40) plain paragraph) 1 306 "6fca0d0c298e20975c666f1314170b56" 103 205 nil nil t 1 307 "70614ce925af5872dac9b3ec25fe697f" (ok ""))
+(((display "D") (1 . 40) plain region) 307 306 "17d75db698bbaa19651bc10356c82187" 103 205 103 205 t 1 307 "70614ce925af5872dac9b3ec25fe697f" (ok ""))
+(((display "D") (1 . 40) plain region-full) 331 330 "5e421bbcc6768d390fa0e994e3b8f6c4" 108 219 nil nil t 1 331 "d46f48980a6caf16a36010a834357b8b" (ok ""))
+(((display "D") (1 . 40) spaces paragraph) 1 97 "bfd957da44256e2c2558d4a2e64fae21" 33 62 33 62 t 1 98 "2c5f1f40bd00a6c7f52b4e33b47b79dc" (ok "   "))
+(((display "D") (1 . 40) spaces region) 98 97 "bfd957da44256e2c2558d4a2e64fae21" 33 62 nil nil t 1 98 "2c5f1f40bd00a6c7f52b4e33b47b79dc" (ok "   "))
+(((display "D") (1 . 40) spaces region-full) 99 98 "a0d59edb04b47dfb1b48de0816c873ec" 33 63 33 63 t 1 99 "2c5f1f40bd00a6c7f52b4e33b47b79dc" (ok "   "))
+(((display "D") (1 . 40) tabs paragraph) 1 131 "87bd856b052181649a8ed664162e34d6" 44 88 nil nil t 1 132 "70614ce925af5872dac9b3ec25fe697f" (ok "	"))
+(((display "D") (1 . 40) tabs region) 132 131 "87bd856b052181649a8ed664162e34d6" 44 88 44 88 t 1 132 "70614ce925af5872dac9b3ec25fe697f" (ok "	"))
+(((display "D") (1 . 40) tabs region-full) 141 140 "b29913c1488c2b383063034522662143" 46 93 nil nil t 1 141 "760be4ccc0c9f3ce051c51be4d846276" (ok "	"))
+(((display "D") (1 . 40) kinsoku paragraph) 1 104 "3d59994e3922aa195d470ee05e9f0738" 35 69 35 69 t 1 105 "70614ce925af5872dac9b3ec25fe697f" (ok ""))
+(((display "D") (1 . 40) kinsoku region) 105 104 "3d59994e3922aa195d470ee05e9f0738" 35 69 nil nil t 1 105 "70614ce925af5872dac9b3ec25fe697f" (ok ""))
+(((display "D") (1 . 40) kinsoku region-full) 106 105 "bca94ddeaafa18bdbd039d91914658c5" 35 69 35 69 t 1 106 "70614ce925af5872dac9b3ec25fe697f" (ok ""))
+(((display "D") (30 . 90) plain paragraph) 1 307 "93637481c1d73677c4a683f3db75d2ce" 103 206 nil nil t 1 308 "9c7351fb0315f7d85e9f4c05e68e0b54" (ok ""))
+(((display "D") (30 . 90) plain region) 308 307 "0fd5773b4834f2d1bbd0897407b5ba12" 103 206 103 206 t 1 308 "9c7351fb0315f7d85e9f4c05e68e0b54" (ok ""))
+(((display "D") (30 . 90) plain region-full) 320 319 "012f84d25f3ef219076fcca6287b4564" 103 208 nil nil t 1 320 "9c7351fb0315f7d85e9f4c05e68e0b54" (ok ""))
+(((display "D") (30 . 90) spaces paragraph) 1 98 "682e4790bc4c36e24ef05117defcc4a2" 33 62 33 62 t 1 99 "65aef29859cbfc5807fed79ba53c7a2e" (ok #("   " 0 3 (display "D"))))
+(((display "D") (30 . 90) spaces region) 99 98 "682e4790bc4c36e24ef05117defcc4a2" 33 62 nil nil t 1 99 "65aef29859cbfc5807fed79ba53c7a2e" (ok #("   " 0 3 (display "D"))))
+(((display "D") (30 . 90) spaces region-full) 102 101 "f0fee53f839d169d00c2b255c39feaed" 34 65 34 65 t 1 102 "e47ec80eda434e76c444ce68b5091774" (ok #("   " 0 3 (display "D"))))
+(((display "D") (30 . 90) tabs paragraph) 1 130 "62d2d61a59be28e2c7ea1af1986582d7" 44 89 nil nil t 1 131 "72d3c5dd897bc208caced3a55fbb9c94" (ok #("	" 0 1 (display "D"))))
+(((display "D") (30 . 90) tabs region) 131 130 "62d2d61a59be28e2c7ea1af1986582d7" 44 89 44 87 t 1 131 "72d3c5dd897bc208caced3a55fbb9c94" (ok #("	" 0 1 (display "D"))))
+(((display "D") (30 . 90) tabs region-full) 133 132 "6363b373223efbb1edf17c9eb7d6d9a7" 45 91 nil nil t 1 133 "0664961b4d593257e4d7ef924cc95527" (ok #("	" 0 1 (display "D"))))
+(((display "D") (30 . 90) kinsoku paragraph) 1 104 "0dece8efbf4b086107f8ca5b0e93df1a" 36 69 36 69 t 1 105 "5b9fc5e17c963e5e884672b9f2ae79dd" (ok ""))
+(((display "D") (30 . 90) kinsoku region) 105 104 "0dece8efbf4b086107f8ca5b0e93df1a" 36 69 nil nil t 1 105 "5b9fc5e17c963e5e884672b9f2ae79dd" (ok ""))
+(((display "D") (30 . 90) kinsoku region-full) 105 104 "0dece8efbf4b086107f8ca5b0e93df1a" 36 69 36 69 t 1 105 "5b9fc5e17c963e5e884672b9f2ae79dd" (ok ""))
+(((display "D") (60 . 85) plain paragraph) 1 307 "a35005e4224238976a825e16b8fadf80" 103 206 nil nil t 1 308 "acf037d17035262a99be13e05a79cd16" (ok ""))
+(((display "D") (60 . 85) plain region) 308 307 "b00e594f1f735f0960f162e4cb14c177" 103 206 103 206 t 1 308 "acf037d17035262a99be13e05a79cd16" (ok ""))
+(((display "D") (60 . 85) plain region-full) 327 326 "5b055f565ef261c5fb8e413ac76d3294" 110 215 nil nil t 1 327 "8625ad09ff2696b0bd482aca17271aa6" (ok ""))
+(((display "D") (60 . 85) spaces paragraph) 1 101 "7809ef1456edc7ee78253beb330498b8" 33 65 33 65 t 1 102 "6b8604d3a1e5aeb69853a2c13b5c08de" (ok "   "))
+(((display "D") (60 . 85) spaces region) 102 101 "7809ef1456edc7ee78253beb330498b8" 33 65 nil nil t 1 102 "6b8604d3a1e5aeb69853a2c13b5c08de" (ok "   "))
+(((display "D") (60 . 85) spaces region-full) 107 106 "3ea02e7d44cca9148b36d1bfd2c5f12d" 35 68 35 68 t 1 107 "e4b4d560fb4a9692decb918aaf878fee" (ok "   "))
+(((display "D") (60 . 85) tabs paragraph) 1 132 "e9b47205742110a41c88ad95eba0b42e" 45 90 nil nil t 1 133 "d30eab26b0d2c64ddbaa8c886e3bbf35" (ok "	"))
+(((display "D") (60 . 85) tabs region) 133 132 "e9b47205742110a41c88ad95eba0b42e" 45 90 45 88 t 1 133 "d30eab26b0d2c64ddbaa8c886e3bbf35" (ok "	"))
+(((display "D") (60 . 85) tabs region-full) 140 139 "54457b41225bd8ba074a496f23a1337e" 47 96 nil nil t 1 140 "e840dfd842d36ad297cac4880a2f98cc" (ok "	"))
+(((display "D") (60 . 85) kinsoku paragraph) 1 105 "7255295715649b83d6a48462a6dd6948" 36 70 36 70 t 1 106 "d30eab26b0d2c64ddbaa8c886e3bbf35" (ok ""))
+(((display "D") (60 . 85) kinsoku region) 106 105 "7255295715649b83d6a48462a6dd6948" 36 70 nil nil t 1 106 "d30eab26b0d2c64ddbaa8c886e3bbf35" (ok ""))
+(((display "D") (60 . 85) kinsoku region-full) 106 105 "7255295715649b83d6a48462a6dd6948" 36 70 36 70 t 1 106 "d30eab26b0d2c64ddbaa8c886e3bbf35" (ok ""))
+(((justification full) (1 . 40) plain paragraph) 1 324 "d11e49609e01030df721cbe5502f0216" 112 223 nil nil t 1 325 "10d09903e9ed40e54e933d14424141c5" (ok ""))
+(((justification full) (1 . 40) plain region) 325 324 "b6ade5f1edd3982e3f82be022cd9da8c" 112 223 112 223 t 1 325 "10d09903e9ed40e54e933d14424141c5" (ok ""))
+(((justification full) (1 . 40) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "10d09903e9ed40e54e933d14424141c5" (ok ""))
+(((justification full) (1 . 40) spaces paragraph) 1 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "5c3fd415f1969e5992bc3f1528bc0cfc" (ok "   "))
+(((justification full) (1 . 40) spaces region) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 nil nil t 1 112 "5c3fd415f1969e5992bc3f1528bc0cfc" (ok "   "))
+(((justification full) (1 . 40) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "5c3fd415f1969e5992bc3f1528bc0cfc" (ok "   "))
+(((justification full) (1 . 40) tabs paragraph) 1 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "10d09903e9ed40e54e933d14424141c5" (ok "	"))
+(((justification full) (1 . 40) tabs region) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 47 98 t 1 149 "10d09903e9ed40e54e933d14424141c5" (ok "	"))
+(((justification full) (1 . 40) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "10d09903e9ed40e54e933d14424141c5" (ok "	"))
+(((justification full) (1 . 40) kinsoku paragraph) 1 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "b90bfc2cd4db982c251c223fb260c9c1" (ok ""))
+(((justification full) (1 . 40) kinsoku region) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 nil nil t 1 108 "b90bfc2cd4db982c251c223fb260c9c1" (ok ""))
+(((justification full) (1 . 40) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "b90bfc2cd4db982c251c223fb260c9c1" (ok ""))
+(((justification full) (30 . 90) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "e304255292ff976402a9d516292ab8ca" (ok ""))
+(((justification full) (30 . 90) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "e304255292ff976402a9d516292ab8ca" (ok ""))
+(((justification full) (30 . 90) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "d8a4113895bdd3d976d99e503afbea73" (ok ""))
+(((justification full) (30 . 90) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "9e75f16ba671b0c6a2a1588c19eda57d" (ok #("   " 0 3 (justification full))))
+(((justification full) (30 . 90) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "9e75f16ba671b0c6a2a1588c19eda57d" (ok #("   " 0 3 (justification full))))
+(((justification full) (30 . 90) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "8e3440c607d3c02b80773bcabb4d8d7d" (ok #("   " 0 3 (justification full))))
+(((justification full) (30 . 90) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "86fe99cbdf2147cd319bff50889cf2e6" (ok #("	" 0 1 (justification full))))
+(((justification full) (30 . 90) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "86fe99cbdf2147cd319bff50889cf2e6" (ok #("	" 0 1 (justification full))))
+(((justification full) (30 . 90) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "a03afce59d6027b4d22c392b5f6c76dc" (ok #("	" 0 1 (justification full))))
+(((justification full) (30 . 90) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "c6af0d87c82cdbdea4bdc664f576b256" (ok ""))
+(((justification full) (30 . 90) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "c6af0d87c82cdbdea4bdc664f576b256" (ok ""))
+(((justification full) (30 . 90) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "f92551ecbc813927eda40bbe128de688" (ok ""))
+(((justification full) (60 . 85) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "d795db9f35cc656f0ce5514e2e165c1c" (ok ""))
+(((justification full) (60 . 85) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "d795db9f35cc656f0ce5514e2e165c1c" (ok ""))
+(((justification full) (60 . 85) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "305e7337adc2e7817b7dd2b988de2e43" (ok ""))
+(((justification full) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "23065ba2ca1670102c6f60f6672efc88" (ok "   "))
+(((justification full) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "23065ba2ca1670102c6f60f6672efc88" (ok "   "))
+(((justification full) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "004830bbea8b9153fa9f07fdfd2a1014" (ok "   "))
+(((justification full) (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "8d63fe959e18117ccfa06176e7e7ef75" (ok "	"))
+(((justification full) (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "8d63fe959e18117ccfa06176e7e7ef75" (ok "	"))
+(((justification full) (60 . 85) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "d823c46abe632970e1a5cc9c7e4eb6ef" (ok "	"))
+(((justification full) (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "8d63fe959e18117ccfa06176e7e7ef75" (ok ""))
+(((justification full) (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "8d63fe959e18117ccfa06176e7e7ef75" (ok ""))
+(((justification full) (60 . 85) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "0605c98c7c4848783fd70398a502ed90" (ok ""))
+(((left-margin 4) (1 . 40) plain paragraph) 1 314 "d026c23a53519f31ca0da6ec9030f132" 111 213 nil nil t 1 315 "3887200a9552141523ec03949ebd1bf1" (ok ""))
+(((left-margin 4) (1 . 40) plain region) 315 314 "ad13c51acf5f3f7ce812c8d16da35cb1" 111 213 111 213 t 1 315 "3887200a9552141523ec03949ebd1bf1" (ok ""))
+(((left-margin 4) (1 . 40) plain region-full) 335 334 "be61790d6fd482f35842478b8a70c26d" 117 223 nil nil t 1 335 "bbc31ecdbe975b20b902204f9c19203a" (ok ""))
+(((left-margin 4) (1 . 40) spaces paragraph) 1 103 "692946af4fb9289a2f9868d834be2a1b" 37 68 37 68 t 1 104 "6a9481e0651d044c48c279e27dabaff3" (ok "   "))
+(((left-margin 4) (1 . 40) spaces region) 104 103 "692946af4fb9289a2f9868d834be2a1b" 37 68 nil nil t 1 104 "6a9481e0651d044c48c279e27dabaff3" (ok "   "))
+(((left-margin 4) (1 . 40) spaces region-full) 112 111 "8fff5dcccf7251aad68407ef9aca37a7" 40 75 40 75 t 1 112 "e961430b060954f7029d1b940b344058" (ok "   "))
+(((left-margin 4) (1 . 40) tabs paragraph) 1 137 "df06bdf7a11dcc2abaaa48cd841c1d88" 49 93 nil nil t 1 138 "665e012a859c13d490013cd6261b16da" (ok "	"))
+(((left-margin 4) (1 . 40) tabs region) 138 137 "df06bdf7a11dcc2abaaa48cd841c1d88" 49 93 49 93 t 1 138 "665e012a859c13d490013cd6261b16da" (ok "	"))
+(((left-margin 4) (1 . 40) tabs region-full) 153 152 "0e34d2605e39581c7160159cc9cc5ac2" 51 102 nil nil t 1 153 "f5cd82bba2b7d55e0a0093fea1031277" (ok "	"))
+(((left-margin 4) (1 . 40) kinsoku paragraph) 1 118 "095461b9e9945db69c3b23d6b137c95c" 44 83 44 83 t 1 119 "8b193da6e5236f3b5233f64db1c6dda7" (ok ""))
+(((left-margin 4) (1 . 40) kinsoku region) 119 118 "095461b9e9945db69c3b23d6b137c95c" 44 83 nil nil t 1 119 "8b193da6e5236f3b5233f64db1c6dda7" (ok ""))
+(((left-margin 4) (1 . 40) kinsoku region-full) 119 118 "095461b9e9945db69c3b23d6b137c95c" 44 83 44 83 t 1 119 "8b193da6e5236f3b5233f64db1c6dda7" (ok ""))
+(((left-margin 4) (30 . 90) plain paragraph) 1 314 "a7ca23e2e2670f5c7a9d0187056a2032" 111 213 nil nil t 1 315 "ac95ceb06c13841c76c8afb61f5879c8" (ok ""))
+(((left-margin 4) (30 . 90) plain region) 315 314 "3cbd554f9daf76de8ae2fe85265f5be1" 111 213 111 213 t 1 315 "ac95ceb06c13841c76c8afb61f5879c8" (ok ""))
+(((left-margin 4) (30 . 90) plain region-full) 335 334 "c4c82fce7f99ec98f531ad76cfea4546" 113 223 nil nil t 1 335 "f47ea99af5fa8226ba0a629789ea0306" (ok ""))
+(((left-margin 4) (30 . 90) spaces paragraph) 1 98 "d8b24b8cfa3d8f09856b80eb5504fd14" 33 66 33 66 t 1 99 "16dff7ecbce3f69c2c2df3089e991a5a" (ok ""))
+(((left-margin 4) (30 . 90) spaces region) 99 98 "d8b24b8cfa3d8f09856b80eb5504fd14" 33 66 nil nil t 1 99 "16dff7ecbce3f69c2c2df3089e991a5a" (ok ""))
+(((left-margin 4) (30 . 90) spaces region-full) 109 108 "1d9d9d1fa8c6167862200c26528e82fe" 35 74 35 74 t 1 109 "48c6a43c7e8d66fd8ffbd61ce7a1e44b" (ok ""))
+(((left-margin 4) (30 . 90) tabs paragraph) 1 141 "e43e40bf568eec1275ef0579980c1957" 49 97 nil nil t 1 142 "626fd6c9426eec334c26dd6992bd5223" (ok #("	" 0 1 (left-margin 4))))
+(((left-margin 4) (30 . 90) tabs region) 142 141 "e43e40bf568eec1275ef0579980c1957" 49 97 49 97 t 1 142 "626fd6c9426eec334c26dd6992bd5223" (ok #("	" 0 1 (left-margin 4))))
+(((left-margin 4) (30 . 90) tabs region-full) 157 156 "62d5497ef4dd362bcbe63588cf9657ee" 51 106 nil nil t 1 157 "f3526abbbca41ad113c464deeeda68da" (ok #("	" 0 1 (left-margin 4))))
+(((left-margin 4) (30 . 90) kinsoku paragraph) 1 118 "3fdadc27c5f856630491efc1b6c925bc" 36 79 36 79 t 1 119 "806287fe30537b6903210f232b53377d" (ok ""))
+(((left-margin 4) (30 . 90) kinsoku region) 119 118 "3fdadc27c5f856630491efc1b6c925bc" 36 79 nil nil t 1 119 "806287fe30537b6903210f232b53377d" (ok ""))
+(((left-margin 4) (30 . 90) kinsoku region-full) 120 119 "585c2cf3e93de32a5ecb9849945f202a" 36 79 36 79 t 1 120 "37c72682bd0bbf254d56aebe417e323c" (ok ""))
+(((left-margin 4) (60 . 85) plain paragraph) 1 310 "c8d355e20988a9b2e3609e8b36ef4f65" 107 209 nil nil t 1 311 "f749cc65700cb898590209bd053d4b10" (ok ""))
+(((left-margin 4) (60 . 85) plain region) 311 310 "697d57e82bbbfd9f62e7a8deb9532268" 107 209 107 209 t 1 311 "f749cc65700cb898590209bd053d4b10" (ok ""))
+(((left-margin 4) (60 . 85) plain region-full) 335 334 "9c6e90360bcce22de5034a7865d99486" 113 223 nil nil t 1 335 "6d66b4dcd97b78950fac88b0d4abf1a7" (ok ""))
+(((left-margin 4) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "cd32020f2962f87d8dd83f4a416ba35e" (ok "   "))
+(((left-margin 4) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "cd32020f2962f87d8dd83f4a416ba35e" (ok "   "))
+(((left-margin 4) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "588a802e9bfb92a2ca37847de45b7588" (ok "   "))
+(((left-margin 4) (60 . 85) tabs paragraph) 1 137 "99c7fe186d71b1e355cd77cd5ef2af67" 45 93 nil nil t 1 138 "1462b2f29d5e0e8110fba33d4c14062d" (ok "	"))
+(((left-margin 4) (60 . 85) tabs region) 138 137 "99c7fe186d71b1e355cd77cd5ef2af67" 45 93 45 93 t 1 138 "1462b2f29d5e0e8110fba33d4c14062d" (ok "	"))
+(((left-margin 4) (60 . 85) tabs region-full) 153 152 "999db4913e27c7aa2a3436500ecd334e" 47 102 nil nil t 1 153 "975c9c71c98cfefa96282be9c3655aa5" (ok "	"))
+(((left-margin 4) (60 . 85) kinsoku paragraph) 1 110 "e02eac285b5411edbe9066ff3dcdaf07" 36 75 36 75 t 1 111 "c909bd464c9b7ffddb669d141149c7c1" (ok ""))
+(((left-margin 4) (60 . 85) kinsoku region) 111 110 "e02eac285b5411edbe9066ff3dcdaf07" 36 75 nil nil t 1 111 "c909bd464c9b7ffddb669d141149c7c1" (ok ""))
+(((left-margin 4) (60 . 85) kinsoku region-full) 112 111 "df09201404e09f286b0df75f30ef7889" 36 75 36 75 t 1 112 "afb98460f07dc1849ec6ae876e195277" (ok ""))
+(((fill-column 30) (1 . 40) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "a15c250cb111082b9831f037b34019ee" (ok ""))
+(((fill-column 30) (1 . 40) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "a15c250cb111082b9831f037b34019ee" (ok ""))
+(((fill-column 30) (1 . 40) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "ff4a59f663ea4e6df79cf66422dc0c12" (ok ""))
+(((fill-column 30) (1 . 40) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "38a7c9bb370708d118646d6a1d72573f" (ok "   "))
+(((fill-column 30) (1 . 40) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "38a7c9bb370708d118646d6a1d72573f" (ok "   "))
+(((fill-column 30) (1 . 40) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "51073bdc979dd96295a279b589985968" (ok "   "))
+(((fill-column 30) (1 . 40) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "c1e3870d2910602c30bffe1013af9f7d" (ok "	"))
+(((fill-column 30) (1 . 40) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "c1e3870d2910602c30bffe1013af9f7d" (ok "	"))
+(((fill-column 30) (1 . 40) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "ff4a59f663ea4e6df79cf66422dc0c12" (ok "	"))
+(((fill-column 30) (1 . 40) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "c1e3870d2910602c30bffe1013af9f7d" (ok ""))
+(((fill-column 30) (1 . 40) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "c1e3870d2910602c30bffe1013af9f7d" (ok ""))
+(((fill-column 30) (1 . 40) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "c1e3870d2910602c30bffe1013af9f7d" (ok ""))
+(((fill-column 30) (30 . 90) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "8370c8c552ecfec7daa7264fe42c0765" (ok ""))
+(((fill-column 30) (30 . 90) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "8370c8c552ecfec7daa7264fe42c0765" (ok ""))
+(((fill-column 30) (30 . 90) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "ebef9274c06b28a316134a1edc27bf2d" (ok ""))
+(((fill-column 30) (30 . 90) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "c589457f63ded25e986d4b72b855ed65" (ok #("   " 0 3 (fill-column 30))))
+(((fill-column 30) (30 . 90) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "c589457f63ded25e986d4b72b855ed65" (ok #("   " 0 3 (fill-column 30))))
+(((fill-column 30) (30 . 90) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "291dcdbc7e0e383fcdb3d424806d0803" (ok #("   " 0 3 (fill-column 30))))
+(((fill-column 30) (30 . 90) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "cd343a628121e55931223f25eec2ab50" (ok #("	" 0 1 (fill-column 30))))
+(((fill-column 30) (30 . 90) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "cd343a628121e55931223f25eec2ab50" (ok #("	" 0 1 (fill-column 30))))
+(((fill-column 30) (30 . 90) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "c385ac41e6912d34afa3c13fdaa17fbe" (ok #("	" 0 1 (fill-column 30))))
+(((fill-column 30) (30 . 90) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "c84af0ece2ab17340f91e4d4770bb296" (ok ""))
+(((fill-column 30) (30 . 90) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "c84af0ece2ab17340f91e4d4770bb296" (ok ""))
+(((fill-column 30) (30 . 90) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "5c03b9af5edc96edacfafd2f6dd1fc5b" (ok ""))
+(((fill-column 30) (60 . 85) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "b25f37d2c778c82f80da5767d1f42daa" (ok ""))
+(((fill-column 30) (60 . 85) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "b25f37d2c778c82f80da5767d1f42daa" (ok ""))
+(((fill-column 30) (60 . 85) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "55d428631bb3ffe62de301c5c47d5b82" (ok ""))
+(((fill-column 30) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "b2dd44a988c1eb33cf3125fe30369ad2" (ok "   "))
+(((fill-column 30) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "b2dd44a988c1eb33cf3125fe30369ad2" (ok "   "))
+(((fill-column 30) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "5d6609cddb620b6fbc79a31a1ca65725" (ok "   "))
+(((fill-column 30) (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "2cfdb9641348dc27aba7e94550a5fa82" (ok "	"))
+(((fill-column 30) (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "2cfdb9641348dc27aba7e94550a5fa82" (ok "	"))
+(((fill-column 30) (60 . 85) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "5efc7f6646baefb637bd60114193a751" (ok "	"))
+(((fill-column 30) (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "2cfdb9641348dc27aba7e94550a5fa82" (ok ""))
+(((fill-column 30) (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "2cfdb9641348dc27aba7e94550a5fa82" (ok ""))
+(((fill-column 30) (60 . 85) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "acf7846513aa99b5f1cd6ea29a3daeb9" (ok ""))
+(((rear-nonsticky t face italic) (1 . 40) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "dde7c91fd4fa63cf7419a4deea86c8fd" (ok ""))
+(((rear-nonsticky t face italic) (1 . 40) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "dde7c91fd4fa63cf7419a4deea86c8fd" (ok ""))
+(((rear-nonsticky t face italic) (1 . 40) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "705a84931e665db439e396bb659f1bc6" (ok ""))
+(((rear-nonsticky t face italic) (1 . 40) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "75b2c1ff3efe7bdf79b8abc6780d7f18" (ok "   "))
+(((rear-nonsticky t face italic) (1 . 40) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "75b2c1ff3efe7bdf79b8abc6780d7f18" (ok "   "))
+(((rear-nonsticky t face italic) (1 . 40) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "f36e49bd15045f1401ea07290514f7d4" (ok "   "))
+(((rear-nonsticky t face italic) (1 . 40) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "f5d6121bf82299d7b2c1c369b87b1b94" (ok "	"))
+(((rear-nonsticky t face italic) (1 . 40) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "f5d6121bf82299d7b2c1c369b87b1b94" (ok "	"))
+(((rear-nonsticky t face italic) (1 . 40) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "6502b4e6376ca6222f9d1c9a252797e3" (ok "	"))
+(((rear-nonsticky t face italic) (1 . 40) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "ed4727e3b5102b94669ee05a284bbb23" (ok ""))
+(((rear-nonsticky t face italic) (1 . 40) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "ed4727e3b5102b94669ee05a284bbb23" (ok ""))
+(((rear-nonsticky t face italic) (1 . 40) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "ed4727e3b5102b94669ee05a284bbb23" (ok ""))
+(((rear-nonsticky t face italic) (30 . 90) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "db3d94a5b174f6366c45dabd46f5977b" (ok ""))
+(((rear-nonsticky t face italic) (30 . 90) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "db3d94a5b174f6366c45dabd46f5977b" (ok ""))
+(((rear-nonsticky t face italic) (30 . 90) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "24475afe14a5f27d32a423c5bf83d75a" (ok ""))
+(((rear-nonsticky t face italic) (30 . 90) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "1d48b965f94fa889da237a62f437ad74" (ok #("   " 0 3 (face italic rear-nonsticky t))))
+(((rear-nonsticky t face italic) (30 . 90) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "1d48b965f94fa889da237a62f437ad74" (ok #("   " 0 3 (face italic rear-nonsticky t))))
+(((rear-nonsticky t face italic) (30 . 90) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "5809f6cfacda76a63330b4c2896b72ac" (ok #("   " 0 3 (face italic rear-nonsticky t))))
+(((rear-nonsticky t face italic) (30 . 90) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "b602c10dc198fe2627f4c41d62acfefd" (ok #("	" 0 1 (face italic rear-nonsticky t))))
+(((rear-nonsticky t face italic) (30 . 90) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "b602c10dc198fe2627f4c41d62acfefd" (ok #("	" 0 1 (face italic rear-nonsticky t))))
+(((rear-nonsticky t face italic) (30 . 90) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "8ea96bb94494f413ca5659eeb47f3a10" (ok #("	" 0 1 (face italic rear-nonsticky t))))
+(((rear-nonsticky t face italic) (30 . 90) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "e337c59222afc0142d274d2de934f46a" (ok ""))
+(((rear-nonsticky t face italic) (30 . 90) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "e337c59222afc0142d274d2de934f46a" (ok ""))
+(((rear-nonsticky t face italic) (30 . 90) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "1e43997d85eb11a1bb00f637b8f8a790" (ok ""))
+(((rear-nonsticky t face italic) (60 . 85) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "f3a7627673aaf656d0c07fc297b2b6c2" (ok ""))
+(((rear-nonsticky t face italic) (60 . 85) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "f3a7627673aaf656d0c07fc297b2b6c2" (ok ""))
+(((rear-nonsticky t face italic) (60 . 85) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "b767c3f2db7b7c3e63bd0cfe238b753b" (ok ""))
+(((rear-nonsticky t face italic) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "586cb5a3257aee111268b3129c857170" (ok "   "))
+(((rear-nonsticky t face italic) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "586cb5a3257aee111268b3129c857170" (ok "   "))
+(((rear-nonsticky t face italic) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "4feac80b532a2ea453dd92a6a5534403" (ok "   "))
+(((rear-nonsticky t face italic) (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "ca8c741e99b24877f3937323323a7da3" (ok "	"))
+(((rear-nonsticky t face italic) (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "ca8c741e99b24877f3937323323a7da3" (ok "	"))
+(((rear-nonsticky t face italic) (60 . 85) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "b692da9117320818505ab2036cc5118c" (ok "	"))
+(((rear-nonsticky t face italic) (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "59ab307cae4345b687a1915c1263a321" (ok ""))
+(((rear-nonsticky t face italic) (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "59ab307cae4345b687a1915c1263a321" (ok ""))
+(((rear-nonsticky t face italic) (60 . 85) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "0d48c1cf76f42afdf18833d5ff175d58" (ok ""))
+(((front-sticky t face italic) (1 . 40) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "b937be52d59463da5592722d5db963ca" (ok ""))
+(((front-sticky t face italic) (1 . 40) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "b937be52d59463da5592722d5db963ca" (ok ""))
+(((front-sticky t face italic) (1 . 40) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "97873c1b82a24cde5a15e485f17a430e" (ok ""))
+(((front-sticky t face italic) (1 . 40) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "de97ab6e2255152092b3da4e69a139b1" (ok "   "))
+(((front-sticky t face italic) (1 . 40) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "de97ab6e2255152092b3da4e69a139b1" (ok "   "))
+(((front-sticky t face italic) (1 . 40) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "5b2c3983ae77701e09d8b6286f68df60" (ok "   "))
+(((front-sticky t face italic) (1 . 40) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "fa54fc98ed2a54fe2f1f018fc6e11b56" (ok "	"))
+(((front-sticky t face italic) (1 . 40) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "fa54fc98ed2a54fe2f1f018fc6e11b56" (ok "	"))
+(((front-sticky t face italic) (1 . 40) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "424d81ad4e8a98a2e5d840ae767a8693" (ok "	"))
+(((front-sticky t face italic) (1 . 40) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "8140edd6ce5e332129c13b76866ba6a1" (ok ""))
+(((front-sticky t face italic) (1 . 40) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "8140edd6ce5e332129c13b76866ba6a1" (ok ""))
+(((front-sticky t face italic) (1 . 40) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "8140edd6ce5e332129c13b76866ba6a1" (ok ""))
+(((front-sticky t face italic) (30 . 90) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "db5868e9b6e3ec7f3afebe94ebbab776" (ok ""))
+(((front-sticky t face italic) (30 . 90) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "db5868e9b6e3ec7f3afebe94ebbab776" (ok ""))
+(((front-sticky t face italic) (30 . 90) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "a90e85f4aef4e75a8ff36b225e9ef73c" (ok ""))
+(((front-sticky t face italic) (30 . 90) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "b40e8e6d02d2e89718d8a2034ffe32a0" (ok #("   " 0 3 (face italic front-sticky t))))
+(((front-sticky t face italic) (30 . 90) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "b40e8e6d02d2e89718d8a2034ffe32a0" (ok #("   " 0 3 (face italic front-sticky t))))
+(((front-sticky t face italic) (30 . 90) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "02bc870c4403b43ff0727d481a6469f4" (ok #("   " 0 3 (face italic front-sticky t))))
+(((front-sticky t face italic) (30 . 90) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "be61c7763eb899fd8254b7899e79a913" (ok #("	" 0 1 (face italic front-sticky t))))
+(((front-sticky t face italic) (30 . 90) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "be61c7763eb899fd8254b7899e79a913" (ok #("	" 0 1 (face italic front-sticky t))))
+(((front-sticky t face italic) (30 . 90) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "154e5814b163d9540c6e24226db0a2d0" (ok #("	" 0 1 (face italic front-sticky t))))
+(((front-sticky t face italic) (30 . 90) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "880324f3fcbec1c7fbbd0f913701ded0" (ok ""))
+(((front-sticky t face italic) (30 . 90) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "880324f3fcbec1c7fbbd0f913701ded0" (ok ""))
+(((front-sticky t face italic) (30 . 90) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "1af73748d137b00153c28ffb7f95eec2" (ok ""))
+(((front-sticky t face italic) (60 . 85) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "7b3c3a23a7a62d144f25f1d80ba575ea" (ok ""))
+(((front-sticky t face italic) (60 . 85) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "7b3c3a23a7a62d144f25f1d80ba575ea" (ok ""))
+(((front-sticky t face italic) (60 . 85) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "9964ecb08d34fd34b9a79e01300ef2a3" (ok ""))
+(((front-sticky t face italic) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "3471a5a1ce252df47b9430c8e76a8814" (ok "   "))
+(((front-sticky t face italic) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "3471a5a1ce252df47b9430c8e76a8814" (ok "   "))
+(((front-sticky t face italic) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "d72a0c7b651451c8f4ff03e309370fda" (ok "   "))
+(((front-sticky t face italic) (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "69f7f9c8fd355eb43fe3b4992797b85f" (ok "	"))
+(((front-sticky t face italic) (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "69f7f9c8fd355eb43fe3b4992797b85f" (ok "	"))
+(((front-sticky t face italic) (60 . 85) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "ad2f9db314155712b1c0cdf59cb6ab4b" (ok "	"))
+(((front-sticky t face italic) (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "1386c42b903bf488103f2f108165c0ad" (ok ""))
+(((front-sticky t face italic) (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "1386c42b903bf488103f2f108165c0ad" (ok ""))
+(((front-sticky t face italic) (60 . 85) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "055b760244d4fb1c81ec97ed93f0bd4d" (ok ""))
+(((read-only t) (1 . 40) plain paragraph) 1 307 "e4929e05228eae14656eb34f7337ced1" 103 206 nil nil t 1 308 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) plain region) 40 307 "e4929e05228eae14656eb34f7337ced1" 103 206 103 206 t 1 308 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) plain region-full) 40 307 "e4929e05228eae14656eb34f7337ced1" 103 206 nil nil t 1 308 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) spaces paragraph) 1 120 "4a80c9f428a3830253aaa8ae757dc1bc" 42 81 42 81 t 1 121 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) spaces region) 1 120 "4a80c9f428a3830253aaa8ae757dc1bc" 42 81 nil nil t 1 121 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) spaces region-full) 1 120 "4a80c9f428a3830253aaa8ae757dc1bc" 42 81 42 81 t 1 121 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) tabs paragraph) 1 129 "14487b358f9c5888786a3bb47ceada25" 44 87 nil nil t 1 130 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) tabs region) 2 129 "14487b358f9c5888786a3bb47ceada25" 44 87 44 87 t 1 130 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) tabs region-full) 2 129 "14487b358f9c5888786a3bb47ceada25" 44 87 nil nil t 1 130 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) kinsoku paragraph) 1 102 "c8a8cfa263dd9a0ca15e5ad3c119b317" 35 68 35 68 t 1 103 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) kinsoku region) 21 102 "c8a8cfa263dd9a0ca15e5ad3c119b317" 35 68 nil nil t 1 103 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (1 . 40) kinsoku region-full) 21 102 "c8a8cfa263dd9a0ca15e5ad3c119b317" 35 68 35 68 t 1 103 "ad438bd959a6842dd2f9ec8cdfe50e6e" (error (text-read-only)))
+(((read-only t) (30 . 90) plain paragraph) 1 307 "9eb03b3531309b4cdafad7dec240a478" 103 206 nil nil t 1 308 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) plain region) 1 307 "9eb03b3531309b4cdafad7dec240a478" 103 206 103 206 t 1 308 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) plain region-full) 1 307 "9eb03b3531309b4cdafad7dec240a478" 103 206 nil nil t 1 308 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) spaces paragraph) 1 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 42 84 nil 1 126 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) spaces region) 52 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 nil nil nil 1 126 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) spaces region-full) 52 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 42 84 nil 1 126 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) tabs paragraph) 1 129 "2c537bee4837f8b821a8650b784930e8" 44 87 nil nil nil 1 130 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) tabs region) 57 129 "2c537bee4837f8b821a8650b784930e8" 44 87 44 87 nil 1 130 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) tabs region-full) 57 129 "2c537bee4837f8b821a8650b784930e8" 44 87 nil nil nil 1 130 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) kinsoku paragraph) 1 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) kinsoku region) 52 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 nil nil nil 1 104 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (30 . 90) kinsoku region-full) 52 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "ab5f78f56c9ab714ec161c53d80eddb2" (error (text-read-only)))
+(((read-only t) (60 . 85) plain paragraph) 1 307 "9eb03b3531309b4cdafad7dec240a478" 103 206 nil nil t 1 308 "83d6cf43df5d4803a96e1b005e6bf373" (error (text-read-only)))
+(((read-only t) (60 . 85) plain region) 1 307 "9eb03b3531309b4cdafad7dec240a478" 103 206 103 206 t 1 308 "83d6cf43df5d4803a96e1b005e6bf373" (error (text-read-only)))
+(((read-only t) (60 . 85) plain region-full) 1 307 "9eb03b3531309b4cdafad7dec240a478" 103 206 nil nil t 1 308 "83d6cf43df5d4803a96e1b005e6bf373" (error (text-read-only)))
+(((read-only t) (60 . 85) spaces paragraph) 1 120 "de3e5a835f67592a344c186a6cf61d2f" 42 81 42 81 t 1 121 "d6f2fbc8b9318ad15adb9a6a52c65cbb" (error (text-read-only)))
+(((read-only t) (60 . 85) spaces region) 1 120 "de3e5a835f67592a344c186a6cf61d2f" 42 81 nil nil t 1 121 "d6f2fbc8b9318ad15adb9a6a52c65cbb" (error (text-read-only)))
+(((read-only t) (60 . 85) spaces region-full) 1 120 "de3e5a835f67592a344c186a6cf61d2f" 42 81 42 81 t 1 121 "d6f2fbc8b9318ad15adb9a6a52c65cbb" (error (text-read-only)))
+(((read-only t) (60 . 85) tabs paragraph) 1 129 "661319af26d5cf9e4e4c445925710a77" 44 87 nil nil t 1 130 "83d6cf43df5d4803a96e1b005e6bf373" (error (text-read-only)))
+(((read-only t) (60 . 85) tabs region) 2 129 "661319af26d5cf9e4e4c445925710a77" 44 87 44 87 t 1 130 "83d6cf43df5d4803a96e1b005e6bf373" (error (text-read-only)))
+(((read-only t) (60 . 85) tabs region-full) 2 129 "661319af26d5cf9e4e4c445925710a77" 44 87 nil nil t 1 130 "83d6cf43df5d4803a96e1b005e6bf373" (error (text-read-only)))
+(((read-only t) (60 . 85) kinsoku paragraph) 1 104 "dfd81100934ecc8969c002d132e6dd96" 36 70 36 70 t 1 105 "cd11423980a117747845b5284a136626" (error (text-read-only)))
+(((read-only t) (60 . 85) kinsoku region) 63 104 "dfd81100934ecc8969c002d132e6dd96" 36 70 nil nil t 1 105 "cd11423980a117747845b5284a136626" (error (text-read-only)))
+(((read-only t) (60 . 85) kinsoku region-full) 63 104 "dfd81100934ecc8969c002d132e6dd96" 36 70 36 70 t 1 105 "cd11423980a117747845b5284a136626" (error (text-read-only)))
+(((hard t) (1 . 40) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "8584bfb89dd69d006b710c4a269e11d8" (ok ""))
+(((hard t) (1 . 40) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "8584bfb89dd69d006b710c4a269e11d8" (ok ""))
+(((hard t) (1 . 40) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "a57e34f708b658e81464e6d64edffa46" (ok ""))
+(((hard t) (1 . 40) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "09edffa9d0e77eb118322c4f4256faf1" (ok "   "))
+(((hard t) (1 . 40) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "09edffa9d0e77eb118322c4f4256faf1" (ok "   "))
+(((hard t) (1 . 40) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "b7bccac4f0f93d872e38698bbecdc69a" (ok "   "))
+(((hard t) (1 . 40) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "0bace3c80d5d9cb6dfda952a7418f0ad" (ok "	"))
+(((hard t) (1 . 40) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "0bace3c80d5d9cb6dfda952a7418f0ad" (ok "	"))
+(((hard t) (1 . 40) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "a57e34f708b658e81464e6d64edffa46" (ok "	"))
+(((hard t) (1 . 40) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "0bace3c80d5d9cb6dfda952a7418f0ad" (ok ""))
+(((hard t) (1 . 40) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "0bace3c80d5d9cb6dfda952a7418f0ad" (ok ""))
+(((hard t) (1 . 40) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "0bace3c80d5d9cb6dfda952a7418f0ad" (ok ""))
+(((hard t) (30 . 90) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "bc5d38609a28d3cd378e20f3d6d88712" (ok ""))
+(((hard t) (30 . 90) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "bc5d38609a28d3cd378e20f3d6d88712" (ok ""))
+(((hard t) (30 . 90) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "469fab624cdb78feb3d49c4e74cd09da" (ok ""))
+(((hard t) (30 . 90) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "ff1bf388b926abf2ccbc38c20742ed71" (ok #("   " 0 3 (hard t))))
+(((hard t) (30 . 90) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "ff1bf388b926abf2ccbc38c20742ed71" (ok #("   " 0 3 (hard t))))
+(((hard t) (30 . 90) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "55f753a115884eba73d2604326025b04" (ok #("   " 0 3 (hard t))))
+(((hard t) (30 . 90) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "f39980706900b7987dbf41e87470635a" (ok #("	" 0 1 (hard t))))
+(((hard t) (30 . 90) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "f39980706900b7987dbf41e87470635a" (ok #("	" 0 1 (hard t))))
+(((hard t) (30 . 90) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "747cfdc167065a37e2b24d1467d2217d" (ok #("	" 0 1 (hard t))))
+(((hard t) (30 . 90) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "895d6ad99d4e81cc412b02857f4fe432" (ok ""))
+(((hard t) (30 . 90) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "895d6ad99d4e81cc412b02857f4fe432" (ok ""))
+(((hard t) (30 . 90) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "53fcc31875741496f0ddb97a28dd69ef" (ok ""))
+(((hard t) (60 . 85) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "ed290c7b5a7979b39181eccf150e20c8" (ok ""))
+(((hard t) (60 . 85) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "ed290c7b5a7979b39181eccf150e20c8" (ok ""))
+(((hard t) (60 . 85) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "4efa8cb80317f22c64f755be1db4ee53" (ok ""))
+(((hard t) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "e12989078bd1d3d5228fdfa157fc6ecc" (ok "   "))
+(((hard t) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "e12989078bd1d3d5228fdfa157fc6ecc" (ok "   "))
+(((hard t) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "b97da695f31c8a0a645aa8ff98bf9bc8" (ok "   "))
+(((hard t) (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "2cb2f0cdbb72c67b6773215e91927945" (ok "	"))
+(((hard t) (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "2cb2f0cdbb72c67b6773215e91927945" (ok "	"))
+(((hard t) (60 . 85) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "e533e5709fdbf9e4c4ff2288e03e8668" (ok "	"))
+(((hard t) (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "2cb2f0cdbb72c67b6773215e91927945" (ok ""))
+(((hard t) (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "2cb2f0cdbb72c67b6773215e91927945" (ok ""))
+(((hard t) (60 . 85) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "55b61318dd6be129df514bcf0bb83d5a" (ok ""))
+(((field f) (1 . 40) plain paragraph) 1 306 "6c67110c46d718916a6ea1406ea77852" 103 205 nil nil nil 1 307 "1ccdbaa5318d355bd99c3e1cf62c5f8a" (ok ""))
+(((field f) (1 . 40) plain region) 307 306 "659828be4a3fb968b866b7baf09b1f42" 103 205 103 205 t 1 307 "1ccdbaa5318d355bd99c3e1cf62c5f8a" (ok ""))
+(((field f) (1 . 40) plain region-full) 317 316 "1b032fcdb2f7ab76e92ad0737c358e81" 103 205 nil nil t 1 317 "1ccdbaa5318d355bd99c3e1cf62c5f8a" (ok ""))
+(((field f) (1 . 40) spaces paragraph) 1 116 "cc8e7de00dfe8f014a2396362b2d1199" 33 75 33 75 t 1 117 "21d9bfd0b3357902233e934612c24f09" (ok ""))
+(((field f) (1 . 40) spaces region) 117 116 "cc8e7de00dfe8f014a2396362b2d1199" 33 75 nil nil t 1 117 "21d9bfd0b3357902233e934612c24f09" (ok ""))
+(((field f) (1 . 40) spaces region-full) 117 116 "cc8e7de00dfe8f014a2396362b2d1199" 33 75 33 75 t 1 117 "21d9bfd0b3357902233e934612c24f09" (ok ""))
+(((field f) (1 . 40) tabs paragraph) 1 130 "bd436c3bcb3498ebe8b3c84a81ac8e57" 45 88 nil nil t 1 131 "5e10cf9f38c0ae5cdc8455e929b08e30" (ok #("	" 0 1 (field f))))
+(((field f) (1 . 40) tabs region) 131 130 "bd436c3bcb3498ebe8b3c84a81ac8e57" 45 88 45 88 t 1 131 "5e10cf9f38c0ae5cdc8455e929b08e30" (ok #("	" 0 1 (field f))))
+(((field f) (1 . 40) tabs region-full) 132 131 "63f93f7a65d4216df413fa922e1676ab" 46 89 nil nil t 1 132 "8191114361e3588447244db5357b0b79" (ok #("	" 0 1 (field f))))
+(((field f) (1 . 40) kinsoku paragraph) 1 104 "0915f8275ab80c1ae43f4ba4e457ec84" 36 70 36 70 t 1 105 "5e10cf9f38c0ae5cdc8455e929b08e30" (ok ""))
+(((field f) (1 . 40) kinsoku region) 105 104 "0915f8275ab80c1ae43f4ba4e457ec84" 36 70 nil nil t 1 105 "5e10cf9f38c0ae5cdc8455e929b08e30" (ok ""))
+(((field f) (1 . 40) kinsoku region-full) 105 104 "0915f8275ab80c1ae43f4ba4e457ec84" 36 70 36 70 t 1 105 "5e10cf9f38c0ae5cdc8455e929b08e30" (ok ""))
+(((field f) (30 . 90) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "f685badd9de8834ec801d051beb2ac80" (ok ""))
+(((field f) (30 . 90) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "f685badd9de8834ec801d051beb2ac80" (ok ""))
+(((field f) (30 . 90) plain region-full) 371 370 "ce5c551213223d1ed9e6984658ec5078" 149 259 nil nil t 1 371 "51f3b83a551287d2567fbe021f0c36af" (ok ""))
+(((field f) (30 . 90) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "59632a619b08fa275c65705aff48cf4b" (ok #("   " 0 3 (field f))))
+(((field f) (30 . 90) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "59632a619b08fa275c65705aff48cf4b" (ok #("   " 0 3 (field f))))
+(((field f) (30 . 90) spaces region-full) 132 131 "a035b88dce92f61d66b9f2ba597fc148" 51 93 51 93 t 1 132 "452c8521998f59cd211a492c1ee06255" (ok #("   " 0 3 (field f))))
+(((field f) (30 . 90) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "456a1f2e2c8090f218157d4298eb052b" (ok #("	" 0 1 (field f))))
+(((field f) (30 . 90) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "456a1f2e2c8090f218157d4298eb052b" (ok #("	" 0 1 (field f))))
+(((field f) (30 . 90) tabs region-full) 151 150 "5428cd7ac9ac4c8c5943e156cbbf1ca5" 51 104 nil nil t 1 151 "bbbca77d46544dc572752e51d438def7" (ok #("	" 0 1 (field f))))
+(((field f) (30 . 90) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "739820dadbf8131c8f59f6c913136b15" (ok ""))
+(((field f) (30 . 90) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "739820dadbf8131c8f59f6c913136b15" (ok ""))
+(((field f) (30 . 90) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "5403a4e51eb3c703eba0f04a0acd92b1" (ok ""))
+(((field f) (60 . 85) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "4c5e1e905354010546a08a154faee450" (ok ""))
+(((field f) (60 . 85) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "4c5e1e905354010546a08a154faee450" (ok ""))
+(((field f) (60 . 85) plain region-full) 385 384 "35a538a66b68d8cfc074ce232d1af974" 163 273 nil nil t 1 385 "397eb647523797c2d2a78e75ba09f7b4" (ok ""))
+(((field f) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "1ad37407a6493bca021107b0875727c6" (ok "   "))
+(((field f) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "1ad37407a6493bca021107b0875727c6" (ok "   "))
+(((field f) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "8ac7dda2a4344c44541f55e09c317df1" (ok "   "))
+(((field f) (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "20c44988708fd34c48660932d59957c1" (ok "	"))
+(((field f) (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "20c44988708fd34c48660932d59957c1" (ok "	"))
+(((field f) (60 . 85) tabs region-full) 161 160 "298dda0da660985acc7a9c768ed518b1" 48 111 nil nil t 1 161 "c9065867eed0e1b0d9ada2d36be1a17c" (ok "	"))
+(((field f) (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "20c44988708fd34c48660932d59957c1" (ok ""))
+(((field f) (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "20c44988708fd34c48660932d59957c1" (ok ""))
+(((field f) (60 . 85) kinsoku region-full) 116 115 "40023e65d5c496c50bef9c3d1cd5beb1" 36 71 36 71 t 1 116 "a9605eecad95b5236d1fe90f3cef8f9b" (ok ""))
+(((composition-x 2) (1 . 40) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "dcefc1fa49632704aa621424cf812207" (ok ""))
+(((composition-x 2) (1 . 40) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "dcefc1fa49632704aa621424cf812207" (ok ""))
+(((composition-x 2) (1 . 40) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "0a53a9af928b12f78a619d8474990a2e" (ok ""))
+(((composition-x 2) (1 . 40) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "0dd804b6183c646ff11325246ed36ba2" (ok "   "))
+(((composition-x 2) (1 . 40) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "0dd804b6183c646ff11325246ed36ba2" (ok "   "))
+(((composition-x 2) (1 . 40) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "e8251c4b3e011e12d83561f701581881" (ok "   "))
+(((composition-x 2) (1 . 40) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "82347c85d397c0c5d5fb496226ea4bcb" (ok "	"))
+(((composition-x 2) (1 . 40) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "82347c85d397c0c5d5fb496226ea4bcb" (ok "	"))
+(((composition-x 2) (1 . 40) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "0a53a9af928b12f78a619d8474990a2e" (ok "	"))
+(((composition-x 2) (1 . 40) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "82347c85d397c0c5d5fb496226ea4bcb" (ok ""))
+(((composition-x 2) (1 . 40) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "82347c85d397c0c5d5fb496226ea4bcb" (ok ""))
+(((composition-x 2) (1 . 40) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "82347c85d397c0c5d5fb496226ea4bcb" (ok ""))
+(((composition-x 2) (30 . 90) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "b3fe2f4a950f81259044ca63c653343a" (ok ""))
+(((composition-x 2) (30 . 90) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "b3fe2f4a950f81259044ca63c653343a" (ok ""))
+(((composition-x 2) (30 . 90) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "780f32cbb1bd0422398567b7c2d01a68" (ok ""))
+(((composition-x 2) (30 . 90) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "5a85e661a538f88198e58a1edfc5b306" (ok #("   " 0 3 (composition-x 2))))
+(((composition-x 2) (30 . 90) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "5a85e661a538f88198e58a1edfc5b306" (ok #("   " 0 3 (composition-x 2))))
+(((composition-x 2) (30 . 90) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "e35fc1acc1cd3bbe10f2622f31b49c52" (ok #("   " 0 3 (composition-x 2))))
+(((composition-x 2) (30 . 90) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "862d0dbf1442ac570547a297556a0aea" (ok #("	" 0 1 (composition-x 2))))
+(((composition-x 2) (30 . 90) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "862d0dbf1442ac570547a297556a0aea" (ok #("	" 0 1 (composition-x 2))))
+(((composition-x 2) (30 . 90) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "4b039193d90ba4cb4e6c51b955a3983f" (ok #("	" 0 1 (composition-x 2))))
+(((composition-x 2) (30 . 90) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "69275753f252a315bb669baa42c5853f" (ok ""))
+(((composition-x 2) (30 . 90) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "69275753f252a315bb669baa42c5853f" (ok ""))
+(((composition-x 2) (30 . 90) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "9940099ccc7c95d888baf82f07ac9e45" (ok ""))
+(((composition-x 2) (60 . 85) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "4d1a17922b7f02c28b0af2b571aebf81" (ok ""))
+(((composition-x 2) (60 . 85) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "4d1a17922b7f02c28b0af2b571aebf81" (ok ""))
+(((composition-x 2) (60 . 85) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "3ff849a4549810abe692ef3515d6d08b" (ok ""))
+(((composition-x 2) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "b96bee04e0851f4961f2ba3fa2e7990b" (ok "   "))
+(((composition-x 2) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "b96bee04e0851f4961f2ba3fa2e7990b" (ok "   "))
+(((composition-x 2) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "622a7221a6fd570bcc2b9fd6b238d6b5" (ok "   "))
+(((composition-x 2) (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "e9c13e4e9f6a054c91b059abcdc8f447" (ok "	"))
+(((composition-x 2) (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "e9c13e4e9f6a054c91b059abcdc8f447" (ok "	"))
+(((composition-x 2) (60 . 85) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "0247f465e98db0b121a15d9d2021c702" (ok "	"))
+(((composition-x 2) (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "e9c13e4e9f6a054c91b059abcdc8f447" (ok ""))
+(((composition-x 2) (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "e9c13e4e9f6a054c91b059abcdc8f447" (ok ""))
+(((composition-x 2) (60 . 85) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "453b218963581e040a302090fe25618c" (ok ""))
+(((category par-fill2-category) (1 . 40) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "287f4407ccc674726ecb41439d241b4f" (ok ""))
+(((category par-fill2-category) (1 . 40) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "287f4407ccc674726ecb41439d241b4f" (ok ""))
+(((category par-fill2-category) (1 . 40) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "b82c1d5ffb052625dc804abbcbef301c" (ok ""))
+(((category par-fill2-category) (1 . 40) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "a7f6351f3f4c4891ed6e00f06d2618b6" (ok "   "))
+(((category par-fill2-category) (1 . 40) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "a7f6351f3f4c4891ed6e00f06d2618b6" (ok "   "))
+(((category par-fill2-category) (1 . 40) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "9d09f099ce8f4a3f5ba4e33c76d79872" (ok "   "))
+(((category par-fill2-category) (1 . 40) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "df650c2c3d2d59b0ac068b9ad6001c86" (ok "	"))
+(((category par-fill2-category) (1 . 40) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "df650c2c3d2d59b0ac068b9ad6001c86" (ok "	"))
+(((category par-fill2-category) (1 . 40) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "b82c1d5ffb052625dc804abbcbef301c" (ok "	"))
+(((category par-fill2-category) (1 . 40) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "df650c2c3d2d59b0ac068b9ad6001c86" (ok ""))
+(((category par-fill2-category) (1 . 40) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "df650c2c3d2d59b0ac068b9ad6001c86" (ok ""))
+(((category par-fill2-category) (1 . 40) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "df650c2c3d2d59b0ac068b9ad6001c86" (ok ""))
+(((category par-fill2-category) (30 . 90) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "855bcd37079b13fdb5e6d1df3b8fc54a" (ok ""))
+(((category par-fill2-category) (30 . 90) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "855bcd37079b13fdb5e6d1df3b8fc54a" (ok ""))
+(((category par-fill2-category) (30 . 90) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "d56a7d31e7b6ab3d0c0b5a462478f047" (ok ""))
+(((category par-fill2-category) (30 . 90) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "e7a7b4886704adb68aca04eae6cba77b" (ok #("   " 0 3 (category par-fill2-category))))
+(((category par-fill2-category) (30 . 90) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "e7a7b4886704adb68aca04eae6cba77b" (ok #("   " 0 3 (category par-fill2-category))))
+(((category par-fill2-category) (30 . 90) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "1e32afcaab0c02f30544d83c24c0a44f" (ok #("   " 0 3 (category par-fill2-category))))
+(((category par-fill2-category) (30 . 90) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "d58022bc25574bd4d90bde513e99d81a" (ok #("	" 0 1 (category par-fill2-category))))
+(((category par-fill2-category) (30 . 90) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "d58022bc25574bd4d90bde513e99d81a" (ok #("	" 0 1 (category par-fill2-category))))
+(((category par-fill2-category) (30 . 90) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "1f0c885e9055b524e1b27f498b873c81" (ok #("	" 0 1 (category par-fill2-category))))
+(((category par-fill2-category) (30 . 90) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "7bcc61c24f1586ffdfc72c3d7257b0e7" (ok ""))
+(((category par-fill2-category) (30 . 90) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "7bcc61c24f1586ffdfc72c3d7257b0e7" (ok ""))
+(((category par-fill2-category) (30 . 90) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "489de95f5f2f3fefe36554abb71997bd" (ok ""))
+(((category par-fill2-category) (60 . 85) plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "b8acc816a8c9cbde11d4a95fddc0dfe5" (ok ""))
+(((category par-fill2-category) (60 . 85) plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "b8acc816a8c9cbde11d4a95fddc0dfe5" (ok ""))
+(((category par-fill2-category) (60 . 85) plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "705a179e381e245b8f5bf83b138f16f0" (ok ""))
+(((category par-fill2-category) (60 . 85) spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "479ab9960bbbbd45e610fc0c0ff8a37f" (ok "   "))
+(((category par-fill2-category) (60 . 85) spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "479ab9960bbbbd45e610fc0c0ff8a37f" (ok "   "))
+(((category par-fill2-category) (60 . 85) spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 35 74 t 1 112 "cb539dd2d8639c6aa7be511056269883" (ok "   "))
+(((category par-fill2-category) (60 . 85) tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "aba7b2633dbb6919954fda6845ad51e9" (ok "	"))
+(((category par-fill2-category) (60 . 85) tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "aba7b2633dbb6919954fda6845ad51e9" (ok "	"))
+(((category par-fill2-category) (60 . 85) tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "292e97e35e46c314051f4e9ee307579b" (ok "	"))
+(((category par-fill2-category) (60 . 85) kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "aba7b2633dbb6919954fda6845ad51e9" (ok ""))
+(((category par-fill2-category) (60 . 85) kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "aba7b2633dbb6919954fda6845ad51e9" (ok ""))
+(((category par-fill2-category) (60 . 85) kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 36 71 t 1 108 "6e935201694565d1a9abdee0d008b597" (ok ""))
+((narrow plain paragraph 1) 9 308 "e5223e5580cd5dcc157f68d054cec985" 106 205 nil nil t 9 302 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain paragraph 20) 9 308 "60075e6a4af48f87c5659552a4b56dbc" 106 205 106 204 t 9 302 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain paragraph 60) 9 309 "00fa038fe53971b498a01951b46857cf" 106 205 nil nil t 9 303 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte plain paragraph) 1 306 "b6fde610cad31e749967a41325f7f029" 102 205 102 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain paragraph-end 1) 302 308 "ea8c38baa0e4d35686a412c6298166fd" 106 204 nil nil t 9 302 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain paragraph-end 20) 302 308 "e614b527ba67ef6fa8e09c22f50b8167" 106 204 106 204 t 9 302 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain paragraph-end 60) 302 308 "dbb3f98a7fe3c061a045a4234246bd18" 106 204 nil nil t 9 302 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte plain paragraph-end) 307 306 "6c67110c46d718916a6ea1406ea77852" 103 205 103 205 nil 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain paragraph-full 1) 160 318 "019186fb08605305f3ed86098bc1839d" 107 213 nil nil t 9 312 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain paragraph-full 20) 160 318 "29238ca70a7d9b02ad3f5398bdb038a6" 107 213 107 212 t 9 312 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain paragraph-full 60) 171 331 "3e29b584592c93b5ca2645ff45ddf02d" 113 222 nil nil t 9 325 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte plain paragraph-full) 165 323 "5a5f53b4e68458bb9923e1f2ea619776" 111 218 111 218 t 1 324 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain region 1) 9 308 "322b5d6c1d2f164c0d1a858f1a896826" 106 205 nil nil t 9 302 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain region 20) 22 308 "c51f10affb6c1666ec2e84303758f862" 106 205 106 204 t 9 302 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain region 60) 62 309 "182a503b3f052209119fb9017b3cb405" 106 205 nil nil t 9 303 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte plain region) 307 306 "6603cf32e8ca27f6b59dbee2c639a79e" 102 205 102 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain region-full 1) 9 320 "f3d71f399bc5f1710657d08a3f761065" 107 213 nil nil t 9 314 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain region-full 20) 22 320 "9f86b8fd4ddfe4cec54a75e332274612" 107 213 107 212 t 9 314 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain region-full 60) 65 333 "acc0a0594c3705c7e3d88f096cee9449" 113 222 nil nil t 9 327 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte plain region-full) 326 325 "11446c0ef9d99bc6afd05cad32c53b75" 111 218 111 218 t 1 326 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain as-paragraph 1) 302 308 "2046babd51b9e7eceab1c98fa89d1663" 106 205 nil nil t 9 302 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain as-paragraph 20) 302 308 "3966576287345c2d4276ba6b15e883db" 106 205 106 204 t 9 302 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain as-paragraph 60) 303 309 "9fe7e79e863457b564c76770c209537e" 106 205 nil nil t 9 303 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte plain as-paragraph) 307 306 "989e4803c816d01a1de4025e9c7e45e4" 102 205 102 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain as-nosqueeze 1) 303 309 "4ec80d2403e9a3397edd5549f71bd09a" 106 205 nil nil t 9 303 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain as-nosqueeze 20) 303 309 "5dca0ac50b71e7f69db56306e4ff62c2" 106 205 106 204 t 9 303 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain as-nosqueeze 60) 304 310 "c51ed8f354ce23dd372bac0512d48f79" 106 205 nil nil t 9 304 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte plain as-nosqueeze) 308 307 "4782da6a8e5a93f589c294e4130030f1" 102 205 102 205 t 1 308 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow plain individual 1) 9 308 "322b5d6c1d2f164c0d1a858f1a896826" 106 205 nil nil t 9 302 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow plain individual 20) 22 308 "c51f10affb6c1666ec2e84303758f862" 106 205 106 204 t 9 302 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow plain individual 60) 62 309 "182a503b3f052209119fb9017b3cb405" 106 205 nil nil t 9 303 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte plain individual) 307 306 "6603cf32e8ca27f6b59dbee2c639a79e" 102 205 102 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow plain nonuniform 1) 9 308 "322b5d6c1d2f164c0d1a858f1a896826" 106 205 nil nil t 9 302 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow plain nonuniform 20) 22 308 "c51f10affb6c1666ec2e84303758f862" 106 205 106 204 t 9 302 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow plain nonuniform 60) 62 309 "182a503b3f052209119fb9017b3cb405" 106 205 nil nil t 9 303 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte plain nonuniform) 307 306 "6603cf32e8ca27f6b59dbee2c639a79e" 102 205 102 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow spaces paragraph 1) 9 107 "29a5e88c691a7b79f39b0b998dd234d5" 39 65 nil nil t 9 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces paragraph 20) 9 107 "0746f40c9258c0be477c6dadddd08251" 39 65 39 65 t 9 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces paragraph 60) 9 108 "629fcc8090a7a7692bd555950b62e7e6" 39 66 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok "   "))
+((unibyte spaces paragraph) 1 104 "f40ca1175053cf05750f7eddfd743d98" 36 68 36 68 t 1 105 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces paragraph-end 1) 101 107 "29a5e88c691a7b79f39b0b998dd234d5" 39 65 nil nil t 9 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces paragraph-end 20) 101 107 "0746f40c9258c0be477c6dadddd08251" 39 65 39 65 t 9 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces paragraph-end 60) 102 108 "629fcc8090a7a7692bd555950b62e7e6" 39 66 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok "   "))
+((unibyte spaces paragraph-end) 105 104 "f40ca1175053cf05750f7eddfd743d98" 36 68 36 68 t 1 105 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces paragraph-full 1) 57 115 "75a99ce3b4a410ffd91183bf268de3da" 42 73 nil nil t 9 109 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces paragraph-full 20) 57 115 "85529cdb60981685fa59b98cb84de40b" 42 73 42 73 t 9 109 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces paragraph-full 60) 54 115 "cbf3123c4eec1eed5443edfd5eeb8b24" 39 73 nil nil t 9 109 "852438d026c018c4307b916406f98c62" (ok "   "))
+((unibyte spaces paragraph-full) 57 113 "0b9195746a368cecb78d17e5d716eb54" 41 76 41 76 t 1 114 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces region 1) 9 107 "29a5e88c691a7b79f39b0b998dd234d5" 39 65 nil nil t 9 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces region 20) 19 107 "0746f40c9258c0be477c6dadddd08251" 39 65 39 65 t 9 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces region 60) 53 108 "629fcc8090a7a7692bd555950b62e7e6" 39 66 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok "   "))
+((unibyte spaces region) 105 104 "f40ca1175053cf05750f7eddfd743d98" 36 68 36 68 t 1 105 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces region-full 1) 9 115 "75a99ce3b4a410ffd91183bf268de3da" 42 73 nil nil t 9 109 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces region-full 20) 20 115 "85529cdb60981685fa59b98cb84de40b" 42 73 42 73 t 9 109 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces region-full 60) 53 115 "cbf3123c4eec1eed5443edfd5eeb8b24" 39 73 nil nil t 9 109 "852438d026c018c4307b916406f98c62" (ok "   "))
+((unibyte spaces region-full) 114 113 "0b9195746a368cecb78d17e5d716eb54" 41 76 41 76 t 1 114 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces as-paragraph 1) 101 107 "29a5e88c691a7b79f39b0b998dd234d5" 39 65 nil nil t 9 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces as-paragraph 20) 101 107 "0746f40c9258c0be477c6dadddd08251" 39 65 39 65 t 9 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces as-paragraph 60) 102 108 "629fcc8090a7a7692bd555950b62e7e6" 39 66 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok "   "))
+((unibyte spaces as-paragraph) 105 104 "f40ca1175053cf05750f7eddfd743d98" 36 68 36 68 t 1 105 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces as-nosqueeze 1) 118 124 "f429792d49e83d96bab3aad99f5e7dde" 47 81 nil nil t 9 118 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces as-nosqueeze 20) 118 124 "1985858c2773b984ffa88b2fef4bd3fd" 47 81 47 81 t 9 118 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces as-nosqueeze 60) 118 124 "bb2977b28023b49a175937d8eeaa70fe" 47 81 nil nil t 9 118 "852438d026c018c4307b916406f98c62" (ok "   "))
+((unibyte spaces as-nosqueeze) 124 123 "6d437a35af288d715e2c53ff7f4f8702" 43 87 43 83 t 1 124 "852438d026c018c4307b916406f98c62" (ok "   "))
+((narrow spaces individual 1) 9 107 "f9f0511534881ad094c7fa19cbfd6727" 39 67 nil nil t 9 101 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow spaces individual 20) 19 105 "92f5b1af27d28d280527a63136f756a2" 39 65 39 65 t 9 99 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow spaces individual 60) 53 107 "fcdcd918df5920f000bc35545f3a57aa" 39 66 nil nil t 9 101 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte spaces individual) 100 99 "c04ddb7248267c499ddcef35aa7020df" 33 65 33 65 t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow spaces nonuniform 1) 9 105 "b13d2fd6a00f2b5d6fde7406c7aed43d" 39 64 nil nil t 9 99 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow spaces nonuniform 20) 19 107 "0746f40c9258c0be477c6dadddd08251" 39 65 39 65 t 9 101 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow spaces nonuniform 60) 53 108 "629fcc8090a7a7692bd555950b62e7e6" 39 66 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte spaces nonuniform) 105 104 "f40ca1175053cf05750f7eddfd743d98" 36 68 36 68 t 1 105 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow tabs paragraph 1) 9 133 "6f7a55df2190699cc8a9ccd251ca1ad6" 48 88 nil nil t 9 127 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs paragraph 20) 9 133 "fe86e5f8469421d728a870acea065c6b" 48 88 48 88 t 9 127 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs paragraph 60) 9 134 "840c25682836a8111b094b954b8bc914" 48 88 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok "	"))
+((unibyte tabs paragraph) 1 134 "8501c8de7b6fc2d30c44c1389408db05" 45 90 45 90 t 1 135 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs paragraph-end 1) 127 133 "6f7a55df2190699cc8a9ccd251ca1ad6" 48 88 nil nil t 9 127 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs paragraph-end 20) 127 133 "fe86e5f8469421d728a870acea065c6b" 48 88 48 88 t 9 127 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs paragraph-end 60) 128 134 "840c25682836a8111b094b954b8bc914" 48 88 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok "	"))
+((unibyte tabs paragraph-end) 130 129 "2c537bee4837f8b821a8650b784930e8" 44 87 44 87 nil 1 130 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow tabs paragraph-full 1) 78 153 "bac6fb3253521165263e36a6cd08e26b" 55 105 nil nil t 9 147 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs paragraph-full 20) 78 153 "5550d08205a0866e5eef809dc14c15bb" 55 105 55 105 t 9 147 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs paragraph-full 60) 71 140 "222af4bd180eb685c29872a375869358" 49 93 nil nil t 9 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((unibyte tabs paragraph-full) 70 143 "ac95cca5198f5e3defaa1880f872bf37" 48 95 48 95 t 1 144 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs region 1) 9 133 "6f7a55df2190699cc8a9ccd251ca1ad6" 48 88 nil nil t 9 127 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs region 20) 22 133 "fe86e5f8469421d728a870acea065c6b" 48 88 48 88 t 9 127 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs region 60) 63 134 "840c25682836a8111b094b954b8bc914" 48 88 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok "	"))
+((unibyte tabs region) 135 134 "8501c8de7b6fc2d30c44c1389408db05" 45 90 45 90 t 1 135 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs region-full 1) 9 153 "bac6fb3253521165263e36a6cd08e26b" 55 105 nil nil t 9 147 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs region-full 20) 24 153 "5550d08205a0866e5eef809dc14c15bb" 55 105 55 105 t 9 147 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs region-full 60) 65 140 "222af4bd180eb685c29872a375869358" 49 93 nil nil t 9 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((unibyte tabs region-full) 144 143 "ac95cca5198f5e3defaa1880f872bf37" 48 95 48 95 t 1 144 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs as-paragraph 1) 127 133 "6f7a55df2190699cc8a9ccd251ca1ad6" 48 88 nil nil t 9 127 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs as-paragraph 20) 127 133 "fe86e5f8469421d728a870acea065c6b" 48 88 48 88 t 9 127 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs as-paragraph 60) 128 134 "840c25682836a8111b094b954b8bc914" 48 88 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok "	"))
+((unibyte tabs as-paragraph) 135 134 "8501c8de7b6fc2d30c44c1389408db05" 45 90 45 90 t 1 135 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs as-nosqueeze 1) 128 134 "4caeab9c922bef4ba84d55c768a1ddc7" 48 88 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs as-nosqueeze 20) 128 134 "97ce2f1f74d0a4e24443c6b8c3b23a80" 48 88 48 88 t 9 128 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs as-nosqueeze 60) 129 135 "9a190a14891a84feb55f1c012fc42b97" 48 88 nil nil t 9 129 "852438d026c018c4307b916406f98c62" (ok "	"))
+((unibyte tabs as-nosqueeze) 136 135 "0e51d33b76b1aeb8c88c088081be0dbb" 45 91 45 91 t 1 136 "852438d026c018c4307b916406f98c62" (ok "	"))
+((narrow tabs individual 1) 9 133 "88aa84b77f842fd7f2c404472cdcec77" 48 88 nil nil t 9 127 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow tabs individual 20) 22 132 "93a1824af442d4618e9a86bf7b6bf734" 47 87 47 87 t 9 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow tabs individual 60) 62 132 "3eaac41c84f56d091c65d4ba5a0c6688" 47 87 nil nil t 9 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte tabs individual) 135 134 "8501c8de7b6fc2d30c44c1389408db05" 45 90 45 90 t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow tabs nonuniform 1) 9 133 "6f7a55df2190699cc8a9ccd251ca1ad6" 48 88 nil nil t 9 127 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow tabs nonuniform 20) 22 133 "fe86e5f8469421d728a870acea065c6b" 48 88 48 88 t 9 127 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow tabs nonuniform 60) 63 134 "840c25682836a8111b094b954b8bc914" 48 88 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte tabs nonuniform) 135 134 "8501c8de7b6fc2d30c44c1389408db05" 45 90 45 90 t 1 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted paragraph 1) 9 134 "91d6f10ec22031c0b51087561af708cc" 48 87 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted paragraph 20) 9 134 "44cea63a9bdd6090c40f75e3fbf61cdd" 48 87 48 87 t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted paragraph 60) 9 135 "153efba5c5316042a0265df060bf45f4" 48 88 nil nil t 9 129 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte quoted paragraph) 1 137 "8d26197d7f95a8d4f887a1ba7656fe84" 46 91 46 91 t 1 138 "852438d026c018c4307b916406f98c62" (ok "> "))
+((narrow quoted paragraph-end 1) 128 134 "91d6f10ec22031c0b51087561af708cc" 48 87 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted paragraph-end 20) 128 134 "44cea63a9bdd6090c40f75e3fbf61cdd" 48 87 48 87 t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted paragraph-end 60) 129 135 "153efba5c5316042a0265df060bf45f4" 48 88 nil nil t 9 129 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte quoted paragraph-end) 132 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 44 88 nil 1 132 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow quoted paragraph-full 1) 72 141 "b6392c08fe10a0622c6def3665ddfab8" 51 93 nil nil t 9 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted paragraph-full 20) 72 141 "217c93f4741f0cea3fe7d559eeaa2cf8" 51 93 51 92 t 9 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted paragraph-full 60) 69 141 "cbc28d4f9d3ae3bbcf80c3aa568dd925" 48 92 nil nil t 9 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte quoted paragraph-full) 73 144 "749226f1c1facfecbc59f1107fcca7aa" 47 94 47 94 t 1 145 "852438d026c018c4307b916406f98c62" (ok "> "))
+((narrow quoted region 1) 9 134 "91d6f10ec22031c0b51087561af708cc" 48 87 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted region 20) 22 134 "44cea63a9bdd6090c40f75e3fbf61cdd" 48 87 48 87 t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted region 60) 62 135 "153efba5c5316042a0265df060bf45f4" 48 88 nil nil t 9 129 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte quoted region) 138 137 "8d26197d7f95a8d4f887a1ba7656fe84" 46 91 46 91 t 1 138 "852438d026c018c4307b916406f98c62" (ok "> "))
+((narrow quoted region-full 1) 9 141 "b6392c08fe10a0622c6def3665ddfab8" 51 93 nil nil t 9 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted region-full 20) 23 141 "217c93f4741f0cea3fe7d559eeaa2cf8" 51 93 51 92 t 9 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted region-full 60) 63 141 "cbc28d4f9d3ae3bbcf80c3aa568dd925" 48 92 nil nil t 9 135 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte quoted region-full) 145 144 "749226f1c1facfecbc59f1107fcca7aa" 47 94 47 94 t 1 145 "852438d026c018c4307b916406f98c62" (ok "> "))
+((narrow quoted as-paragraph 1) 128 134 "91d6f10ec22031c0b51087561af708cc" 48 87 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted as-paragraph 20) 128 134 "44cea63a9bdd6090c40f75e3fbf61cdd" 48 87 48 87 t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted as-paragraph 60) 129 135 "153efba5c5316042a0265df060bf45f4" 48 88 nil nil t 9 129 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte quoted as-paragraph) 138 137 "8d26197d7f95a8d4f887a1ba7656fe84" 46 91 46 91 t 1 138 "852438d026c018c4307b916406f98c62" (ok "> "))
+((narrow quoted as-nosqueeze 1) 128 134 "91d6f10ec22031c0b51087561af708cc" 48 87 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted as-nosqueeze 20) 128 134 "44cea63a9bdd6090c40f75e3fbf61cdd" 48 87 48 87 t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted as-nosqueeze 60) 129 135 "153efba5c5316042a0265df060bf45f4" 48 88 nil nil t 9 129 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte quoted as-nosqueeze) 138 137 "8d26197d7f95a8d4f887a1ba7656fe84" 46 91 46 91 t 1 138 "852438d026c018c4307b916406f98c62" (ok "> "))
+((narrow quoted individual 1) 9 135 "7d4e08b1f3f843bc70ea099573cfeb81" 48 87 nil nil t 9 129 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted individual 20) 22 136 "01f5fd685ec38b39991133029c82e509" 49 88 49 88 t 9 130 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted individual 60) 63 136 "6d12a3190567b8545ca0f519da484c97" 49 88 nil nil t 9 130 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte quoted individual) 137 136 "d08614529f48c325ae0d2436830f1316" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted nonuniform 1) 9 134 "91d6f10ec22031c0b51087561af708cc" 48 87 nil nil t 9 128 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted nonuniform 20) 22 137 "0e6d985abbb82e82de77779fe65115be" 50 90 50 90 t 9 131 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow quoted nonuniform 60) 64 136 "27c4de57a902ac1f6bd96e33b4d8c097" 50 89 nil nil t 9 130 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte quoted nonuniform) 138 137 "8d26197d7f95a8d4f887a1ba7656fe84" 46 91 46 91 t 1 138 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow kinsoku paragraph 1) 9 108 "bf986bfd336f75fe6e14dfce484ad299" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku paragraph 20) 9 108 "421f1c2892aee4facc9b65f4d43e2315" 40 71 40 71 t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku paragraph 60) 9 108 "21c1961482d2f75d49967cb30cd352d6" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte kinsoku paragraph) 1 277 "43e7a70c7114ff34c5cc0ab3bdc3b032" 93 185 93 185 t 1 278 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku paragraph-end 1) 102 108 "bf986bfd336f75fe6e14dfce484ad299" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku paragraph-end 20) 102 108 "421f1c2892aee4facc9b65f4d43e2315" 40 71 40 71 t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku paragraph-end 60) 102 108 "21c1961482d2f75d49967cb30cd352d6" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte kinsoku paragraph-end) 278 277 "4df856c5efc9d5dd1b87f4fb72f305af" 93 185 93 185 nil 1 278 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku paragraph-full 1) 55 109 "5a015b4ab7b3c697f9237b2ebad978cc" 40 71 nil nil t 9 103 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku paragraph-full 20) 55 109 "f2a5567b759f900e066f52308aae0b4d" 40 71 40 71 t 9 103 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku paragraph-full 60) 55 109 "3c05c985ab8ea73449e9446aa5b91be7" 40 71 nil nil t 9 103 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte kinsoku paragraph-full) 139 277 "43e7a70c7114ff34c5cc0ab3bdc3b032" 93 185 93 185 t 1 278 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku region 1) 9 108 "bf986bfd336f75fe6e14dfce484ad299" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku region 20) 22 108 "421f1c2892aee4facc9b65f4d43e2315" 40 71 40 71 t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku region 60) 64 108 "21c1961482d2f75d49967cb30cd352d6" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte kinsoku region) 278 277 "43e7a70c7114ff34c5cc0ab3bdc3b032" 93 185 93 185 t 1 278 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku region-full 1) 9 109 "5a015b4ab7b3c697f9237b2ebad978cc" 40 71 nil nil t 9 103 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku region-full 20) 22 109 "f2a5567b759f900e066f52308aae0b4d" 40 71 40 71 t 9 103 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku region-full 60) 64 109 "3c05c985ab8ea73449e9446aa5b91be7" 40 71 nil nil t 9 103 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte kinsoku region-full) 278 277 "43e7a70c7114ff34c5cc0ab3bdc3b032" 93 185 93 185 t 1 278 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku as-paragraph 1) 102 108 "bf986bfd336f75fe6e14dfce484ad299" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku as-paragraph 20) 102 108 "421f1c2892aee4facc9b65f4d43e2315" 40 71 40 71 t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku as-paragraph 60) 102 108 "21c1961482d2f75d49967cb30cd352d6" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte kinsoku as-paragraph) 278 277 "43e7a70c7114ff34c5cc0ab3bdc3b032" 93 185 93 185 t 1 278 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku as-nosqueeze 1) 102 108 "bf986bfd336f75fe6e14dfce484ad299" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku as-nosqueeze 20) 102 108 "421f1c2892aee4facc9b65f4d43e2315" 40 71 40 71 t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku as-nosqueeze 60) 102 108 "21c1961482d2f75d49967cb30cd352d6" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte kinsoku as-nosqueeze) 278 277 "43e7a70c7114ff34c5cc0ab3bdc3b032" 93 185 93 185 t 1 278 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow kinsoku individual 1) 9 108 "bf986bfd336f75fe6e14dfce484ad299" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow kinsoku individual 20) 22 108 "421f1c2892aee4facc9b65f4d43e2315" 40 71 40 71 t 9 102 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow kinsoku individual 60) 64 108 "21c1961482d2f75d49967cb30cd352d6" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte kinsoku individual) 278 277 "43e7a70c7114ff34c5cc0ab3bdc3b032" 93 185 93 185 t 1 278 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow kinsoku nonuniform 1) 9 108 "bf986bfd336f75fe6e14dfce484ad299" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow kinsoku nonuniform 20) 22 108 "421f1c2892aee4facc9b65f4d43e2315" 40 71 40 71 t 9 102 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow kinsoku nonuniform 60) 64 108 "21c1961482d2f75d49967cb30cd352d6" 40 71 nil nil t 9 102 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte kinsoku nonuniform) 278 277 "43e7a70c7114ff34c5cc0ab3bdc3b032" 93 185 93 185 t 1 278 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow accents paragraph 1) 9 139 "ec76ef574d7a23a604aca4cfc358eb6d" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents paragraph 20) 9 139 "6abca5f78c81df0b3997712427b8d1d2" 50 92 50 92 t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents paragraph 60) 9 139 "9cde70461888b2139101811848ac34c8" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte accents paragraph) 1 194 "76b4a64e1535a0bc60ba50bce37da574" 65 130 65 130 t 1 195 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents paragraph-end 1) 133 139 "ec76ef574d7a23a604aca4cfc358eb6d" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents paragraph-end 20) 133 139 "6abca5f78c81df0b3997712427b8d1d2" 50 92 50 92 t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents paragraph-end 60) 133 139 "9cde70461888b2139101811848ac34c8" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte accents paragraph-end) 195 194 "acd59e905635aedbb8969d7bae100e08" 65 130 65 130 nil 1 195 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents paragraph-full 1) 77 146 "7fad1e2e27759596c35ca95c84c84546" 53 99 nil nil t 9 140 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents paragraph-full 20) 77 146 "0e0dfecff6c10c5583971319fa0d1a24" 53 99 53 99 t 9 140 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents paragraph-full 60) 77 146 "668449ae08e711cb4d826a3507fafe97" 52 99 nil nil t 9 140 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte accents paragraph-full) 130 226 "9f0dec7645011b7c49166ea7586d6955" 86 162 86 162 t 1 227 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents region 1) 9 139 "ec76ef574d7a23a604aca4cfc358eb6d" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents region 20) 22 139 "6abca5f78c81df0b3997712427b8d1d2" 50 92 50 92 t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents region 60) 62 139 "9cde70461888b2139101811848ac34c8" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte accents region) 195 194 "76b4a64e1535a0bc60ba50bce37da574" 65 130 65 130 t 1 195 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents region-full 1) 9 146 "7fad1e2e27759596c35ca95c84c84546" 53 99 nil nil t 9 140 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents region-full 20) 22 146 "0e0dfecff6c10c5583971319fa0d1a24" 53 99 53 99 t 9 140 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents region-full 60) 67 146 "668449ae08e711cb4d826a3507fafe97" 52 99 nil nil t 9 140 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte accents region-full) 227 226 "9f0dec7645011b7c49166ea7586d6955" 86 162 86 162 t 1 227 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents as-paragraph 1) 133 139 "ec76ef574d7a23a604aca4cfc358eb6d" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents as-paragraph 20) 133 139 "6abca5f78c81df0b3997712427b8d1d2" 50 92 50 92 t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents as-paragraph 60) 133 139 "9cde70461888b2139101811848ac34c8" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte accents as-paragraph) 195 194 "76b4a64e1535a0bc60ba50bce37da574" 65 130 65 130 t 1 195 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents as-nosqueeze 1) 133 139 "ec76ef574d7a23a604aca4cfc358eb6d" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents as-nosqueeze 20) 133 139 "6abca5f78c81df0b3997712427b8d1d2" 50 92 50 92 t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents as-nosqueeze 60) 133 139 "9cde70461888b2139101811848ac34c8" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok ""))
+((unibyte accents as-nosqueeze) 195 194 "76b4a64e1535a0bc60ba50bce37da574" 65 130 65 130 t 1 195 "852438d026c018c4307b916406f98c62" (ok ""))
+((narrow accents individual 1) 9 139 "ec76ef574d7a23a604aca4cfc358eb6d" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow accents individual 20) 22 139 "6abca5f78c81df0b3997712427b8d1d2" 50 92 50 92 t 9 133 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow accents individual 60) 62 139 "9cde70461888b2139101811848ac34c8" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte accents individual) 195 194 "76b4a64e1535a0bc60ba50bce37da574" 65 130 65 130 t 1 195 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow accents nonuniform 1) 9 139 "ec76ef574d7a23a604aca4cfc358eb6d" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow accents nonuniform 20) 22 139 "6abca5f78c81df0b3997712427b8d1d2" 50 92 50 92 t 9 133 "852438d026c018c4307b916406f98c62" (ok nil))
+((narrow accents nonuniform 60) 62 139 "9cde70461888b2139101811848ac34c8" 50 92 nil nil t 9 133 "852438d026c018c4307b916406f98c62" (ok nil))
+((unibyte accents nonuniform) 195 194 "76b4a64e1535a0bc60ba50bce37da574" 65 130 65 130 t 1 195 "852438d026c018c4307b916406f98c62" (ok nil))
+((justify plain left) 1 306 "6c67110c46d718916a6ea1406ea77852" 103 205 nil nil nil 1 307 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify plain full) 1 319 "cd29cedcedf366b3be530e28bca4652d" 116 218 116 218 t 1 320 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify plain center) 7 312 "fa2ea1fc5e16c35d413829fddcdc60f5" 109 211 nil nil t 1 313 "852438d026c018c4307b916406f98c62" (ok 6))
+((justify plain right) 14 319 "7558d6e1753cacefb28fc0037f59a669" 116 218 116 218 t 1 320 "852438d026c018c4307b916406f98c62" (ok 13))
+((justify plain none) 1 306 "6c67110c46d718916a6ea1406ea77852" 103 205 nil nil nil 1 307 "852438d026c018c4307b916406f98c62" (ok 0))
+((space plain) 307 306 "6c67110c46d718916a6ea1406ea77852" 103 205 103 205 nil 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((context plain) 307 306 "6c67110c46d718916a6ea1406ea77852" 103 205 nil nil nil 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((break plain 5) 4 306 "6c67110c46d718916a6ea1406ea77852" 103 205 103 205 nil 1 307 "852438d026c018c4307b916406f98c62" (ok (4 nil 3)))
+((break plain 20) 20 306 "6c67110c46d718916a6ea1406ea77852" 103 205 nil nil nil 1 307 "852438d026c018c4307b916406f98c62" (ok (20 nil 19)))
+((break plain 41) 40 306 "6c67110c46d718916a6ea1406ea77852" 103 205 103 205 nil 1 307 "852438d026c018c4307b916406f98c62" (ok (40 nil 39)))
+((justify single left) 1 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 nil nil nil 1 125 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify single full) 1 139 "17c177206b5f24c72ece3007335a78b1" 51 98 51 98 t 1 140 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify single center) 8 131 "65667463a17775c2ada00e2b35b75b30" 49 90 nil nil t 1 132 "852438d026c018c4307b916406f98c62" (ok 7))
+((justify single right) 16 139 "1edebe4e395f7f9049c76f60b4061e28" 57 98 57 98 t 1 140 "852438d026c018c4307b916406f98c62" (ok 15))
+((justify single none) 1 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 nil nil nil 1 125 "852438d026c018c4307b916406f98c62" (ok 0))
+((space single) 125 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 42 83 nil 1 125 "852438d026c018c4307b916406f98c62" (ok nil))
+((context single) 125 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 nil nil nil 1 125 "852438d026c018c4307b916406f98c62" (ok ""))
+((break single 5) 16 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 42 83 nil 1 125 "852438d026c018c4307b916406f98c62" (ok (16 nil 15)))
+((break single 20) 16 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 nil nil nil 1 125 "852438d026c018c4307b916406f98c62" (ok (16 nil 15)))
+((break single 41) 32 124 "c6d2baa51c452758e28784d141f1de2d" 42 83 42 83 nil 1 125 "852438d026c018c4307b916406f98c62" (ok (32 nil 31)))
+((justify spaces left) 1 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 nil nil nil 1 126 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify spaces full) 1 165 "07db574fb8716e0321ba70ce7724d418" 75 124 75 124 t 1 166 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify spaces center) 21 145 "f1f6c1baa6cd78f18dc208a8219aa302" 62 104 nil nil t 1 146 "852438d026c018c4307b916406f98c62" (ok 20))
+((justify spaces right) 41 165 "2d387c79522e845b18b6a7c88b5ed11c" 82 124 82 124 t 1 166 "852438d026c018c4307b916406f98c62" (ok 40))
+((justify spaces none) 1 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 nil nil nil 1 126 "852438d026c018c4307b916406f98c62" (ok 0))
+((space spaces) 100 99 "25c54f02c943b5fff4cf55206cebc2f8" 33 62 33 62 t 1 100 "852438d026c018c4307b916406f98c62" (ok nil))
+((context spaces) 126 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 nil nil nil 1 126 "852438d026c018c4307b916406f98c62" (ok "   "))
+((break spaces 5) 6 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 42 84 nil 1 126 "852438d026c018c4307b916406f98c62" (ok (6 nil 5)))
+((break spaces 20) 13 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 nil nil nil 1 126 "852438d026c018c4307b916406f98c62" (ok (13 nil 12)))
+((break spaces 41) 36 125 "4da626097c2b2bdb1c4ab8b5c1f0fc55" 42 84 42 84 nil 1 126 "852438d026c018c4307b916406f98c62" (ok (36 nil 35)))
+((justify tabs left) 1 129 "2c537bee4837f8b821a8650b784930e8" 44 87 nil nil nil 1 130 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify tabs full) 1 150 "a8e7470fa2663d108769eb5b26b6a92a" 63 108 63 108 t 1 151 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify tabs center) 1 135 "9f738a2fddfdb7bbfb64c9793efcb19e" 50 93 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify tabs right) 1 150 "c3a4301e67dfcac55e3c47f1c50f2951" 65 108 65 108 t 1 151 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify tabs none) 1 129 "2c537bee4837f8b821a8650b784930e8" 44 87 nil nil nil 1 130 "852438d026c018c4307b916406f98c62" (ok 0))
+((space tabs) 130 129 "ad56bf0f229f9840d895ed188623e796" 44 87 44 87 t 1 130 "852438d026c018c4307b916406f98c62" (ok nil))
+((context tabs) 130 129 "2c537bee4837f8b821a8650b784930e8" 44 87 nil nil nil 1 130 "852438d026c018c4307b916406f98c62" (ok "	"))
+((break tabs 5) 7 129 "2c537bee4837f8b821a8650b784930e8" 44 87 44 87 nil 1 130 "852438d026c018c4307b916406f98c62" (ok (7 nil 13)))
+((break tabs 20) 12 129 "2c537bee4837f8b821a8650b784930e8" 44 87 nil nil nil 1 130 "852438d026c018c4307b916406f98c62" (ok (12 nil 18)))
+((break tabs 41) 28 129 "2c537bee4837f8b821a8650b784930e8" 44 87 44 87 nil 1 130 "852438d026c018c4307b916406f98c62" (ok (28 nil 34)))
+((justify quoted left) 1 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 nil nil nil 1 132 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify quoted full) 1 152 "ccf1788fed7823a79fd4697033eaf39d" 57 109 57 109 t 1 153 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify quoted center) 1 140 "1adddd9763c4570175a933be046be49b" 53 97 nil nil t 1 141 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify quoted right) 1 152 "699035344543dacf272a2722807320a7" 65 109 65 109 t 1 153 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify quoted none) 1 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 nil nil nil 1 132 "852438d026c018c4307b916406f98c62" (ok 0))
+((space quoted) 132 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 44 88 nil 1 132 "852438d026c018c4307b916406f98c62" (ok nil))
+((context quoted) 132 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 nil nil nil 1 132 "852438d026c018c4307b916406f98c62" (ok "> "))
+((break quoted 5) 2 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 44 88 nil 1 132 "852438d026c018c4307b916406f98c62" (ok (2 nil 1)))
+((break quoted 20) 19 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 nil nil nil 1 132 "852438d026c018c4307b916406f98c62" (ok (19 nil 18)))
+((break quoted 41) 37 131 "0c1dfd365caf2f05fbb7deb3b689487f" 44 88 44 88 nil 1 132 "852438d026c018c4307b916406f98c62" (ok (37 nil 36)))
+((justify hanging left) 1 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify hanging full) 1 159 "81679b507ea1f9bf5180a5bccd8f3245" 56 111 56 111 t 1 160 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify hanging center) 1 150 "c9f968bf4678e43541efefe595e210a5" 53 102 nil nil t 1 151 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify hanging right) 1 159 "5be59d9313c01fce12da618cab0fe62e" 62 111 62 111 t 1 160 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify hanging none) 1 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok 0))
+((space hanging) 139 138 "44a04623bfbafd20d595a99bf2f29c9c" 47 93 47 93 t 1 139 "852438d026c018c4307b916406f98c62" (ok nil))
+((context hanging) 147 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok "     "))
+((break hanging 5) 5 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (ok (5 nil 4)))
+((break hanging 20) 19 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok (19 nil 18)))
+((break hanging 41) 33 146 "a5deaca486c3268b529704c22e2b2a0d" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (ok (33 nil 32)))
+((justify longword left) 1 146 "0eb73c11a9c83c045ac521e5fa51684e" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify longword full) 1 164 "b34ea5ea8c79fe1d9c6880ae14c7187b" 58 116 58 116 t 1 165 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify longword center) 10 155 "7f79c7dd062ec9b80d8c336b8a9e2c55" 58 107 nil nil t 1 156 "852438d026c018c4307b916406f98c62" (ok 9))
+((justify longword right) 19 164 "45e009b49c73d73582e92fe35c78a527" 67 116 67 116 t 1 165 "852438d026c018c4307b916406f98c62" (ok 18))
+((justify longword none) 1 146 "0eb73c11a9c83c045ac521e5fa51684e" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok 0))
+((space longword) 147 146 "0eb73c11a9c83c045ac521e5fa51684e" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((context longword) 147 146 "0eb73c11a9c83c045ac521e5fa51684e" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((break longword 5) 2 146 "0eb73c11a9c83c045ac521e5fa51684e" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (ok (2 nil 1)))
+((break longword 20) 2 146 "0eb73c11a9c83c045ac521e5fa51684e" 49 98 nil nil nil 1 147 "852438d026c018c4307b916406f98c62" (ok (2 nil 1)))
+((break longword 41) 2 146 "0eb73c11a9c83c045ac521e5fa51684e" 49 98 49 98 nil 1 147 "852438d026c018c4307b916406f98c62" (ok (2 nil 1)))
+((justify hyphen left) 1 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify hyphen full) 1 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 36 71 nil 1 107 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify hyphen center) 1 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify hyphen right) 1 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 36 71 nil 1 107 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify hyphen none) 1 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (ok 0))
+((space hyphen) 107 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 36 71 nil 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((context hyphen) 107 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((break hyphen 5) 11 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 36 71 nil 1 107 "852438d026c018c4307b916406f98c62" (ok (11 nil 10)))
+((break hyphen 20) 11 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 nil nil nil 1 107 "852438d026c018c4307b916406f98c62" (ok (11 nil 10)))
+((break hyphen 41) 28 106 "c34a8294ee4b0381ef34b235c80671a8" 36 71 36 71 nil 1 107 "852438d026c018c4307b916406f98c62" (ok (28 nil 27)))
+((justify kinsoku left) 1 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 nil nil nil 1 104 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify kinsoku full) 1 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify kinsoku center) 1 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 nil nil nil 1 104 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify kinsoku right) 1 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify kinsoku none) 1 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 nil nil nil 1 104 "852438d026c018c4307b916406f98c62" (ok 0))
+((space kinsoku) 104 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (ok nil))
+((context kinsoku) 104 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 nil nil nil 1 104 "852438d026c018c4307b916406f98c62" (ok ""))
+((break kinsoku 5) 3 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (ok (3 nil 4)))
+((break kinsoku 20) 10 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 nil nil nil 1 104 "852438d026c018c4307b916406f98c62" (ok (10 nil 18)))
+((break kinsoku 41) 21 103 "4df856c5efc9d5dd1b87f4fb72f305af" 35 69 35 69 nil 1 104 "852438d026c018c4307b916406f98c62" (ok (21 nil 40)))
+((justify hangul left) 1 54 "d50b78ca22d40271ab1fe529d6868762" 19 37 nil nil nil 1 55 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify hangul full) 1 69 "2a47a7e8aac0e7bd8a7e1cb26ee6ffbf" 24 49 24 49 t 1 70 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify hangul center) 8 61 "c531e029a11253b0f99e9dbe2319ff1f" 26 44 nil nil t 1 62 "852438d026c018c4307b916406f98c62" (ok 7))
+((justify hangul right) 16 69 "6a9f8a839fbb8f47f2c9e3e7f96209bd" 34 52 34 52 t 1 70 "852438d026c018c4307b916406f98c62" (ok 15))
+((justify hangul none) 1 54 "d50b78ca22d40271ab1fe529d6868762" 19 37 nil nil nil 1 55 "852438d026c018c4307b916406f98c62" (ok 0))
+((space hangul) 55 54 "d50b78ca22d40271ab1fe529d6868762" 19 37 19 37 nil 1 55 "852438d026c018c4307b916406f98c62" (ok nil))
+((context hangul) 55 54 "d50b78ca22d40271ab1fe529d6868762" 19 37 nil nil nil 1 55 "852438d026c018c4307b916406f98c62" (ok ""))
+((break hangul 5) 4 54 "d50b78ca22d40271ab1fe529d6868762" 19 37 19 37 nil 1 55 "852438d026c018c4307b916406f98c62" (ok (4 nil 6)))
+((break hangul 20) 4 54 "d50b78ca22d40271ab1fe529d6868762" 19 37 nil nil nil 1 55 "852438d026c018c4307b916406f98c62" (ok (4 nil 6)))
+((break hangul 41) 23 54 "d50b78ca22d40271ab1fe529d6868762" 19 37 19 37 nil 1 55 "852438d026c018c4307b916406f98c62" (ok (23 nil 39)))
+((justify accents left) 1 136 "acd59e905635aedbb8969d7bae100e08" 46 91 nil nil nil 1 137 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify accents full) 1 145 "3f31b8ce3b4de1e84c557e8c6a1e4418" 52 100 52 100 t 1 146 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify accents center) 5 140 "2587d9db62d2d62df6a54c0a43eff90b" 50 95 nil nil t 1 141 "852438d026c018c4307b916406f98c62" (ok 4))
+((justify accents right) 10 145 "303d851515b9cce9790b276483e3431b" 55 100 55 100 t 1 146 "852438d026c018c4307b916406f98c62" (ok 9))
+((justify accents none) 1 136 "acd59e905635aedbb8969d7bae100e08" 46 91 nil nil nil 1 137 "852438d026c018c4307b916406f98c62" (ok 0))
+((space accents) 137 136 "acd59e905635aedbb8969d7bae100e08" 46 91 46 91 nil 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((context accents) 137 136 "acd59e905635aedbb8969d7bae100e08" 46 91 nil nil nil 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((break accents 5) 5 136 "acd59e905635aedbb8969d7bae100e08" 46 91 46 91 nil 1 137 "852438d026c018c4307b916406f98c62" (ok (5 nil 4)))
+((break accents 20) 17 136 "acd59e905635aedbb8969d7bae100e08" 46 91 nil nil nil 1 137 "852438d026c018c4307b916406f98c62" (ok (17 nil 16)))
+((break accents 41) 39 136 "acd59e905635aedbb8969d7bae100e08" 46 91 46 91 nil 1 137 "852438d026c018c4307b916406f98c62" (ok (39 nil 38)))
+((justify combining left) 1 71 "824129c42a5cf8f77821042fd19bb144" 24 48 nil nil nil 1 72 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify combining full) 1 95 "01e78e186db930c369333f3e896c911c" 31 61 31 61 t 1 96 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify combining center) 13 83 "ac2ca337653ce59ec7c0a604ec158a9b" 36 60 nil nil t 1 84 "852438d026c018c4307b916406f98c62" (ok 12))
+((justify combining right) 25 95 "b9e2e4a573628241285e09e56436ff89" 48 72 48 72 t 1 96 "852438d026c018c4307b916406f98c62" (ok 24))
+((justify combining none) 1 71 "824129c42a5cf8f77821042fd19bb144" 24 48 nil nil nil 1 72 "852438d026c018c4307b916406f98c62" (ok 0))
+((space combining) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 24 48 nil 1 72 "852438d026c018c4307b916406f98c62" (ok nil))
+((context combining) 72 71 "824129c42a5cf8f77821042fd19bb144" 24 48 nil nil nil 1 72 "852438d026c018c4307b916406f98c62" (ok ""))
+((break combining 5) 6 71 "824129c42a5cf8f77821042fd19bb144" 24 48 24 48 nil 1 72 "852438d026c018c4307b916406f98c62" (ok (6 nil 4)))
+((break combining 20) 24 71 "824129c42a5cf8f77821042fd19bb144" 24 48 nil nil nil 1 72 "852438d026c018c4307b916406f98c62" (ok (24 nil 18)))
+((break combining 41) 41 71 "824129c42a5cf8f77821042fd19bb144" 24 48 24 48 nil 1 72 "852438d026c018c4307b916406f98c62" (ok (41 nil 35)))
+((justify nbsp left) 1 81 "4e199a7b7ab898e5d0c894bb30283d9f" 28 55 nil nil nil 1 82 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify nbsp full) 1 91 "958ad43582c8da36ad62099036df2952" 31 61 31 61 t 1 92 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify nbsp center) 6 86 "e42be1021d9757abb36ee15a4dd067ea" 33 60 nil nil t 1 87 "852438d026c018c4307b916406f98c62" (ok 5))
+((justify nbsp right) 11 91 "de19c6ee5d6a3d6b5663cf4793286309" 38 65 38 65 t 1 92 "852438d026c018c4307b916406f98c62" (ok 10))
+((justify nbsp none) 1 81 "4e199a7b7ab898e5d0c894bb30283d9f" 28 55 nil nil nil 1 82 "852438d026c018c4307b916406f98c62" (ok 0))
+((space nbsp) 82 81 "4e199a7b7ab898e5d0c894bb30283d9f" 28 55 28 55 nil 1 82 "852438d026c018c4307b916406f98c62" (ok nil))
+((context nbsp) 82 81 "4e199a7b7ab898e5d0c894bb30283d9f" 28 55 nil nil nil 1 82 "852438d026c018c4307b916406f98c62" (ok ""))
+((break nbsp 5) 9 81 "4e199a7b7ab898e5d0c894bb30283d9f" 28 55 28 55 nil 1 82 "852438d026c018c4307b916406f98c62" (ok (9 nil 8)))
+((break nbsp 20) 15 81 "4e199a7b7ab898e5d0c894bb30283d9f" 28 55 nil nil nil 1 82 "852438d026c018c4307b916406f98c62" (ok (15 nil 14)))
+((break nbsp 41) 38 81 "4e199a7b7ab898e5d0c894bb30283d9f" 28 55 28 55 nil 1 82 "852438d026c018c4307b916406f98c62" (ok (38 nil 37)))
+((justify blank left) 1 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify blank full) 1 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify blank center) 1 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify blank right) 1 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify blank none) 1 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok 0))
+((space blank) 4 3 "2228e977ebea8966e27929f43e39cb67" 3 3 3 3 t 1 4 "852438d026c018c4307b916406f98c62" (ok nil))
+((context blank) 7 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((break blank 5) 1 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok (1 nil 0)))
+((break blank 20) 1 6 "2e7d535154d425b277f1184f558e9909" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok (1 nil 0)))
+((break blank 41) 1 6 "2e7d535154d425b277f1184f558e9909" 3 5 3 5 nil 1 7 "852438d026c018c4307b916406f98c62" (ok (1 nil 0)))
+((justify empty left) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify empty full) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify empty center) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify empty right) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify empty none) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok 0))
+((space empty) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((context empty) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok ""))
+((break empty 5) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok (1 nil 0)))
+((break empty 20) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok (1 nil 0)))
+((break empty 41) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok (1 nil 0)))
+((justify oneword left) 1 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify oneword full) 1 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify oneword center) 44 47 "9cbdcda3d454d2eaf544ad11b2e0fe4a" 45 46 nil nil t 1 48 "852438d026c018c4307b916406f98c62" (ok 43))
+((justify oneword right) 87 90 "6b8bb2fe96e573e657375b2cdc28da3e" 88 89 88 89 t 1 91 "852438d026c018c4307b916406f98c62" (ok 86))
+((justify oneword none) 1 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok 0))
+((space oneword) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((context oneword) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok ""))
+((break oneword 5) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok (5 nil 4)))
+((break oneword 20) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok (5 nil 4)))
+((break oneword 41) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 2 3 nil 1 5 "852438d026c018c4307b916406f98c62" (ok (5 nil 4)))
+((justify ctrl left) 1 76 "aad7977b00bb81c9331b0916a58bbe00" 26 51 nil nil nil 1 77 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify ctrl full) 1 88 "e6d18e8e3c2b7c98fa219b39d15bcb02" 30 59 30 59 t 1 89 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify ctrl center) 7 82 "d783083553dfb080fd4e6d21a0c7b5f1" 32 57 nil nil t 1 83 "852438d026c018c4307b916406f98c62" (ok 6))
+((justify ctrl right) 13 88 "aec1d55f200d326eb97fd5344ab7e6d9" 38 63 38 63 t 1 89 "852438d026c018c4307b916406f98c62" (ok 12))
+((justify ctrl none) 1 76 "aad7977b00bb81c9331b0916a58bbe00" 26 51 nil nil nil 1 77 "852438d026c018c4307b916406f98c62" (ok 0))
+((space ctrl) 77 76 "aad7977b00bb81c9331b0916a58bbe00" 26 51 26 51 nil 1 77 "852438d026c018c4307b916406f98c62" (ok nil))
+((context ctrl) 77 76 "aad7977b00bb81c9331b0916a58bbe00" 26 51 nil nil nil 1 77 "852438d026c018c4307b916406f98c62" (ok ""))
+((break ctrl 5) 5 76 "aad7977b00bb81c9331b0916a58bbe00" 26 51 26 51 nil 1 77 "852438d026c018c4307b916406f98c62" (ok (5 nil 4)))
+((break ctrl 20) 12 76 "aad7977b00bb81c9331b0916a58bbe00" 26 51 nil nil nil 1 77 "852438d026c018c4307b916406f98c62" (ok (12 nil 12)))
+((break ctrl 41) 36 76 "aad7977b00bb81c9331b0916a58bbe00" 26 51 26 51 nil 1 77 "852438d026c018c4307b916406f98c62" (ok (36 nil 38)))
+((justify many left) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 nil nil nil 1 158 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify many full) 1 206 "4946a901a2b88e25156e7323a12cfdda" 102 154 102 154 t 1 207 "852438d026c018c4307b916406f98c62" (ok 0))
+((justify many center) 25 181 "af78419fb284934b8833c09c5d0d465b" 77 129 nil nil t 1 182 "852438d026c018c4307b916406f98c62" (ok 24))
+((justify many right) 50 206 "ac37d23a0081266d7f530502e37dc84c" 102 154 102 154 t 1 207 "852438d026c018c4307b916406f98c62" (ok 49))
+((justify many none) 1 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 nil nil nil 1 158 "852438d026c018c4307b916406f98c62" (ok 0))
+((space many) 158 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok nil))
+((context many) 158 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 nil nil nil 1 158 "852438d026c018c4307b916406f98c62" (ok nil))
+((break many 5) 4 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok (4 nil 3)))
+((break many 20) 19 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 nil nil nil 1 158 "852438d026c018c4307b916406f98c62" (ok (19 nil 18)))
+((break many 41) 38 157 "615959c4e95bf83e0b0aa62098840e74" 53 105 53 105 nil 1 158 "852438d026c018c4307b916406f98c62" (ok (38 nil 37)))
+((auto plain 20 nil) 305 304 "491e1f58fbe0dd23429114b01fb96b66" 103 205 nil nil t 1 305 "852438d026c018c4307b916406f98c62" (ok t))
+((typed plain 20 nil) 305 304 "491e1f58fbe0dd23429114b01fb96b66" 1 305 1 1 t 1 305 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto plain 20 "> ") 340 339 "1f02a60278122aa79fbf1cc0aea86111" 113 227 nil nil t 1 340 "852438d026c018c4307b916406f98c62" (ok t))
+((typed plain 20 "> ") 340 339 "1f02a60278122aa79fbf1cc0aea86111" 1 340 1 1 t 1 340 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto plain 41 nil) 307 306 "08cc226f0cf175705602d6c13aade176" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok t))
+((typed plain 41 nil) 307 306 "08cc226f0cf175705602d6c13aade176" 1 307 1 1 t 1 307 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto plain 41 "> ") 323 322 "9c7e3899cc8e36eee663d9002324ec36" 107 215 nil nil t 1 323 "852438d026c018c4307b916406f98c62" (ok t))
+((typed plain 41 "> ") 323 322 "9c7e3899cc8e36eee663d9002324ec36" 1 323 1 1 t 1 323 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto single 20 nil) 125 124 "5da0cbc7171cb0e49bf9aa97df06c419" 42 83 nil nil t 1 125 "852438d026c018c4307b916406f98c62" (ok t))
+((typed single 20 nil) 125 124 "5da0cbc7171cb0e49bf9aa97df06c419" 1 125 1 1 t 1 125 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto single 20 "> ") 139 138 "9941950ce6b5288edf85e02ecabac2a9" 46 93 nil nil t 1 139 "852438d026c018c4307b916406f98c62" (ok t))
+((typed single 20 "> ") 139 138 "9941950ce6b5288edf85e02ecabac2a9" 1 139 1 1 t 1 139 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto single 41 nil) 125 124 "df83fee2c4547e9cb21eb2664724ae80" 42 83 nil nil t 1 125 "852438d026c018c4307b916406f98c62" (ok t))
+((typed single 41 nil) 125 124 "0a7ea28f75c3dd62dd9d4b1c311b7a5a" 1 125 1 1 t 1 125 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto single 41 "> ") 131 130 "2dcd762fa0f4af8e61037e7a3539e292" 42 87 nil nil t 1 131 "852438d026c018c4307b916406f98c62" (ok t))
+((typed single 41 "> ") 129 128 "78f9b6d1319391239078aedd41f77ac6" 1 129 1 1 t 1 129 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto spaces 20 nil) 115 114 "438b9d3d723c8139f09fd21d35684d29" 39 76 nil nil t 1 115 "852438d026c018c4307b916406f98c62" (ok t))
+((typed spaces 20 nil) 115 114 "438b9d3d723c8139f09fd21d35684d29" 1 115 1 1 t 1 115 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto spaces 20 "> ") 125 124 "11b4967d855ef5b485afcc7c0cc32052" 43 86 nil nil t 1 125 "852438d026c018c4307b916406f98c62" (ok t))
+((typed spaces 20 "> ") 125 124 "11b4967d855ef5b485afcc7c0cc32052" 1 125 1 1 t 1 125 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto spaces 41 nil) 118 117 "62d9c6b88b4ea783a2b6f6a055762717" 40 79 nil nil t 1 118 "852438d026c018c4307b916406f98c62" (ok t))
+((typed spaces 41 nil) 121 120 "28c82fec01c91983808d45a7125e5279" 1 121 1 1 t 1 121 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto spaces 41 "> ") 124 123 "80c1526c2723f686e780ac2c347ca476" 42 83 nil nil t 1 124 "852438d026c018c4307b916406f98c62" (ok t))
+((typed spaces 41 "> ") 125 124 "e2cc90bfbd4185665450017385848e6e" 1 125 1 1 t 1 125 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto tabs 20 nil) 141 140 "f6d659c0bcbd25d30eafd6781d553f75" 48 96 nil nil t 1 141 "852438d026c018c4307b916406f98c62" (ok t))
+((typed tabs 20 nil) 141 140 "f6d659c0bcbd25d30eafd6781d553f75" 1 141 1 1 t 1 141 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto tabs 20 "> ") 145 144 "03cd57ecb793beeda91e6c5167cf7a9b" 48 99 nil nil t 1 145 "852438d026c018c4307b916406f98c62" (ok t))
+((typed tabs 20 "> ") 145 144 "03cd57ecb793beeda91e6c5167cf7a9b" 1 145 1 1 t 1 145 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto tabs 41 nil) 133 132 "ff70b192937a6aa683c6fa05f4dcbb62" 45 89 nil nil t 1 133 "852438d026c018c4307b916406f98c62" (ok t))
+((typed tabs 41 nil) 133 132 "ff70b192937a6aa683c6fa05f4dcbb62" 1 133 1 1 t 1 133 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto tabs 41 "> ") 136 135 "7d5f537da270e69c14a46000c0570d15" 46 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok t))
+((typed tabs 41 "> ") 136 135 "7d5f537da270e69c14a46000c0570d15" 1 136 1 1 t 1 136 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto quoted 20 nil) 146 145 "da9249351b0ac0b904b4104fef526711" 48 96 nil nil t 1 146 "852438d026c018c4307b916406f98c62" (ok t))
+((typed quoted 20 nil) 146 145 "da9249351b0ac0b904b4104fef526711" 1 146 1 1 t 1 146 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto quoted 20 "> ") 146 145 "1ce9f2ed30376732b663e9bb96bc9ff4" 48 96 nil nil t 1 146 "852438d026c018c4307b916406f98c62" (ok t))
+((typed quoted 20 "> ") 146 145 "1ce9f2ed30376732b663e9bb96bc9ff4" 1 146 1 1 t 1 146 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto quoted 41 nil) 138 137 "6f20ecf79db4b770a5da1c199f203da9" 46 92 nil nil t 1 138 "852438d026c018c4307b916406f98c62" (ok t))
+((typed quoted 41 nil) 138 137 "6f20ecf79db4b770a5da1c199f203da9" 1 138 1 1 t 1 138 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto quoted 41 "> ") 138 137 "b720e5460e3678318415fbc8e28a227e" 46 92 nil nil t 1 138 "852438d026c018c4307b916406f98c62" (ok t))
+((typed quoted 41 "> ") 138 137 "b720e5460e3678318415fbc8e28a227e" 1 138 1 1 t 1 138 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hanging 20 nil) 187 186 "f29605d36248aac714bc8e472d94fd93" 64 128 nil nil t 1 187 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hanging 20 nil) 187 186 "f29605d36248aac714bc8e472d94fd93" 1 187 1 1 t 1 187 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hanging 20 "> ") 163 162 "c537245e25411f6dbf220ae6ece25fed" 53 108 nil nil t 1 163 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hanging 20 "> ") 163 162 "c537245e25411f6dbf220ae6ece25fed" 1 163 1 1 t 1 163 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hanging 41 nil) 157 156 "aebc16edb0c292934bb9bcf8afb6dfd9" 54 103 nil nil t 1 157 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hanging 41 nil) 157 156 "aebc16edb0c292934bb9bcf8afb6dfd9" 1 157 1 1 t 1 157 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hanging 41 "> ") 148 147 "746b06adcc4daf59de4d1b6927b3fb4d" 51 97 nil nil t 1 148 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hanging 41 "> ") 148 147 "746b06adcc4daf59de4d1b6927b3fb4d" 1 148 1 1 t 1 148 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto longword 20 nil) 147 146 "cc749b112d328e77ac75e07d4b2707cc" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok t))
+((typed longword 20 nil) 147 146 "cc749b112d328e77ac75e07d4b2707cc" 1 147 1 1 t 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto longword 20 "> ") 153 152 "4d38a59d42c2c987f18d615e4da700a0" 49 102 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok t))
+((typed longword 20 "> ") 153 152 "4d38a59d42c2c987f18d615e4da700a0" 1 153 1 1 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto longword 41 nil) 147 146 "cc749b112d328e77ac75e07d4b2707cc" 49 98 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok t))
+((typed longword 41 nil) 147 146 "cc749b112d328e77ac75e07d4b2707cc" 1 147 1 1 t 1 147 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto longword 41 "> ") 153 152 "4d38a59d42c2c987f18d615e4da700a0" 49 102 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok t))
+((typed longword 41 "> ") 153 152 "4d38a59d42c2c987f18d615e4da700a0" 1 153 1 1 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hyphen 20 nil) 107 106 "95ede7c760c613d075fb2a40829d2692" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hyphen 20 nil) 107 106 "95ede7c760c613d075fb2a40829d2692" 1 107 1 1 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hyphen 20 "> ") 119 118 "956b8e8dbeed40c51f3e2d5631dd0db9" 40 79 nil nil t 1 119 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hyphen 20 "> ") 119 118 "956b8e8dbeed40c51f3e2d5631dd0db9" 1 119 1 1 t 1 119 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hyphen 41 nil) 107 106 "ec2609c97d3788ebc24ec6a806be19d2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hyphen 41 nil) 107 106 "ec2609c97d3788ebc24ec6a806be19d2" 1 107 1 1 t 1 107 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hyphen 41 "> ") 113 112 "e6411247bd0db9a00d91de68ac889571" 38 75 nil nil t 1 113 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hyphen 41 "> ") 113 112 "e6411247bd0db9a00d91de68ac889571" 1 113 1 1 t 1 113 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto kinsoku 20 nil) 111 110 "6f4c0d97f06cdbb42cb613db963d54eb" 38 74 nil nil t 1 111 "852438d026c018c4307b916406f98c62" (ok t))
+((typed kinsoku 20 nil) 111 110 "6f4c0d97f06cdbb42cb613db963d54eb" 1 111 1 1 t 1 111 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto kinsoku 20 "> ") 134 133 "b6426ea586a9e6ce150deadc9ddd83ee" 44 90 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok t))
+((typed kinsoku 20 "> ") 134 133 "b6426ea586a9e6ce150deadc9ddd83ee" 1 134 1 1 t 1 134 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto kinsoku 41 nil) 108 107 "bc8dbd1c43ced5bc68dd1efff2e75788" 36 72 nil nil t 1 108 "852438d026c018c4307b916406f98c62" (ok t))
+((typed kinsoku 41 nil) 108 107 "bc8dbd1c43ced5bc68dd1efff2e75788" 1 108 1 1 t 1 108 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto kinsoku 41 "> ") 116 115 "c305e3b2ee7e0275b3518d166e5bf7e8" 38 78 nil nil t 1 116 "852438d026c018c4307b916406f98c62" (ok t))
+((typed kinsoku 41 "> ") 116 115 "c305e3b2ee7e0275b3518d166e5bf7e8" 1 116 1 1 t 1 116 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hangul 20 nil) 55 54 "8bdd4a67cefa8906ad2f69bb3752490a" 19 37 nil nil t 1 55 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hangul 20 nil) 55 54 "8bdd4a67cefa8906ad2f69bb3752490a" 1 55 1 1 t 1 55 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hangul 20 "> ") 67 66 "f4f327b1f1122ed7202e9812f2d3565a" 23 45 nil nil t 1 67 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hangul 20 "> ") 67 66 "f4f327b1f1122ed7202e9812f2d3565a" 1 67 1 1 t 1 67 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hangul 41 nil) 55 54 "0e554580825bae9c34eeacb79e66d19a" 19 37 nil nil t 1 55 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hangul 41 nil) 55 54 "0e554580825bae9c34eeacb79e66d19a" 1 55 1 1 t 1 55 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto hangul 41 "> ") 59 58 "93a62407b8e871fd37a0ac07bbf99925" 19 39 nil nil t 1 59 "852438d026c018c4307b916406f98c62" (ok t))
+((typed hangul 41 "> ") 59 58 "93a62407b8e871fd37a0ac07bbf99925" 1 59 1 1 t 1 59 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto accents 20 nil) 137 136 "97bdcbfb0f27dbb0615455c2e9f44bf4" 46 92 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok t))
+((typed accents 20 nil) 137 136 "97bdcbfb0f27dbb0615455c2e9f44bf4" 1 137 1 1 t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto accents 20 "> ") 153 152 "c5aa0996f6493750ec4e4e434fc62afa" 50 104 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok t))
+((typed accents 20 "> ") 153 152 "c5aa0996f6493750ec4e4e434fc62afa" 1 153 1 1 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto accents 41 nil) 137 136 "1f92af11c14f8a17594f4a25f5fe07b1" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok t))
+((typed accents 41 nil) 137 136 "1f92af11c14f8a17594f4a25f5fe07b1" 1 137 1 1 t 1 137 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto accents 41 "> ") 143 142 "ab1de4f5914b1ada849b137eccb0164e" 48 95 nil nil t 1 143 "852438d026c018c4307b916406f98c62" (ok t))
+((typed accents 41 "> ") 143 142 "ab1de4f5914b1ada849b137eccb0164e" 1 143 1 1 t 1 143 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto combining 20 nil) 72 71 "25a681e1a575ffb0d09b001b413bdb4d" 24 48 nil nil t 1 72 "852438d026c018c4307b916406f98c62" (ok t))
+((typed combining 20 nil) 72 71 "25a681e1a575ffb0d09b001b413bdb4d" 1 72 1 1 t 1 72 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto combining 20 "> ") 78 77 "11eeb27a77cd3164e1c8605011d39ff4" 24 52 nil nil t 1 78 "852438d026c018c4307b916406f98c62" (ok t))
+((typed combining 20 "> ") 78 77 "11eeb27a77cd3164e1c8605011d39ff4" 1 78 1 1 t 1 78 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto combining 41 nil) 72 71 "1b34a22a0d7b5e4d39b102e8eb6c2807" 24 48 nil nil t 1 72 "852438d026c018c4307b916406f98c62" (ok t))
+((typed combining 41 nil) 72 71 "1b34a22a0d7b5e4d39b102e8eb6c2807" 1 72 1 1 t 1 72 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto combining 41 "> ") 74 73 "3bd96f730aadf520725a1589ec925ab7" 24 50 nil nil t 1 74 "852438d026c018c4307b916406f98c62" (ok t))
+((typed combining 41 "> ") 74 73 "3bd96f730aadf520725a1589ec925ab7" 1 74 1 1 t 1 74 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto nbsp 20 nil) 82 81 "fab0049da18a76bc52d34d0721398c61" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok t))
+((typed nbsp 20 nil) 82 81 "fab0049da18a76bc52d34d0721398c61" 1 82 1 1 t 1 82 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto nbsp 20 "> ") 90 89 "ef63a3317e1b51467ff8db2e40d12d01" 30 61 nil nil t 1 90 "852438d026c018c4307b916406f98c62" (ok t))
+((typed nbsp 20 "> ") 90 89 "ef63a3317e1b51467ff8db2e40d12d01" 1 90 1 1 t 1 90 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto nbsp 41 nil) 82 81 "14a9200052079f80fdc15db05514d212" 28 55 nil nil t 1 82 "852438d026c018c4307b916406f98c62" (ok t))
+((typed nbsp 41 nil) 82 81 "14a9200052079f80fdc15db05514d212" 1 82 1 1 t 1 82 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto nbsp 41 "> ") 86 85 "9e44130e3f315e330e1544335bd75246" 28 57 nil nil t 1 86 "852438d026c018c4307b916406f98c62" (ok t))
+((typed nbsp 41 "> ") 86 85 "9e44130e3f315e330e1544335bd75246" 1 86 1 1 t 1 86 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto blank 20 nil) 7 6 "a127fd1f86e4ab650f2216f09992afa4" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed blank 20 nil) 7 6 "a127fd1f86e4ab650f2216f09992afa4" 1 7 1 1 t 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto blank 20 "> ") 7 6 "a127fd1f86e4ab650f2216f09992afa4" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed blank 20 "> ") 7 6 "a127fd1f86e4ab650f2216f09992afa4" 1 7 1 1 t 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto blank 41 nil) 7 6 "a127fd1f86e4ab650f2216f09992afa4" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed blank 41 nil) 7 6 "a127fd1f86e4ab650f2216f09992afa4" 1 7 1 1 t 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto blank 41 "> ") 7 6 "a127fd1f86e4ab650f2216f09992afa4" 3 5 nil nil nil 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed blank 41 "> ") 7 6 "a127fd1f86e4ab650f2216f09992afa4" 1 7 1 1 t 1 7 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto empty 20 nil) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed empty 20 nil) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto empty 20 "> ") 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed empty 20 "> ") 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto empty 41 nil) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed empty 41 nil) 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto empty 41 "> ") 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 nil nil nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed empty 41 "> ") 1 0 "d41d8cd98f00b204e9800998ecf8427e" 1 1 1 1 nil 1 1 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto oneword 20 nil) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed oneword 20 nil) 5 4 "c47d187067c6cf953245f128b5fde62a" 1 5 1 1 t 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto oneword 20 "> ") 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed oneword 20 "> ") 5 4 "c47d187067c6cf953245f128b5fde62a" 1 5 1 1 t 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto oneword 41 nil) 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed oneword 41 nil) 5 4 "c47d187067c6cf953245f128b5fde62a" 1 5 1 1 t 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto oneword 41 "> ") 5 4 "c47d187067c6cf953245f128b5fde62a" 2 3 nil nil nil 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((typed oneword 41 "> ") 5 4 "c47d187067c6cf953245f128b5fde62a" 1 5 1 1 t 1 5 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto ctrl 20 nil) 77 76 "16f706369266180328516e822809fdb4" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok t))
+((typed ctrl 20 nil) 77 76 "16f706369266180328516e822809fdb4" 1 77 1 1 t 1 77 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto ctrl 20 "> ") 85 84 "11e4d9cee2a1bc3dbb2b7b0f0727cf1f" 28 55 nil nil t 1 85 "852438d026c018c4307b916406f98c62" (ok t))
+((typed ctrl 20 "> ") 85 84 "11e4d9cee2a1bc3dbb2b7b0f0727cf1f" 1 85 1 1 t 1 85 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto ctrl 41 nil) 77 76 "3d12112f6064e4f39e5ae56b946e0265" 26 51 nil nil t 1 77 "852438d026c018c4307b916406f98c62" (ok t))
+((typed ctrl 41 nil) 77 76 "3d12112f6064e4f39e5ae56b946e0265" 1 77 1 1 t 1 77 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto ctrl 41 "> ") 79 78 "0b555a2aaae3fa4076943b13d1a95b77" 26 53 nil nil t 1 79 "852438d026c018c4307b916406f98c62" (ok t))
+((typed ctrl 41 "> ") 79 78 "0b555a2aaae3fa4076943b13d1a95b77" 1 79 1 1 t 1 79 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto many 20 nil) 158 157 "376bd76d7a3f52322f46f63086453564" 53 105 nil nil t 1 158 "852438d026c018c4307b916406f98c62" (ok t))
+((typed many 20 nil) 158 157 "376bd76d7a3f52322f46f63086453564" 1 158 1 1 t 1 158 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto many 20 "> ") 170 169 "7251a4158e254cefafd4142462b133e2" 57 113 nil nil t 1 170 "852438d026c018c4307b916406f98c62" (ok t))
+((typed many 20 "> ") 170 169 "7251a4158e254cefafd4142462b133e2" 1 170 1 1 t 1 170 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto many 41 nil) 153 152 "b4dac953bf1417a1deb240fd465bf3c3" 50 100 nil nil t 1 153 "852438d026c018c4307b916406f98c62" (ok t))
+((typed many 41 nil) 153 152 "b4dac953bf1417a1deb240fd465bf3c3" 1 153 1 1 t 1 153 "852438d026c018c4307b916406f98c62" (ok nil))
+((auto many 41 "> ") 161 160 "d35a95661384005419263a1d3be00b76" 52 106 nil nil t 1 161 "852438d026c018c4307b916406f98c62" (ok t))
+((typed many 41 "> ") 161 160 "d35a95661384005419263a1d3be00b76" 1 161 1 1 t 1 161 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment ";; " 24 "" paragraph) 39 159 "3a866c3dc52ebeff889cf2cbb234535b" 53 106 nil nil t 1 160 "852438d026c018c4307b916406f98c62" (ok ";; "))
+((comment ";; " 24 "" auto) 103 116 "013d683e19bbc53ac38da2ce3dc7505b" 36 78 36 78 t 1 117 "852438d026c018c4307b916406f98c62" (ok t))
+((comment ";; " 24 "" line) 43 110 "aefd2703d5e0e07396a6e30756aff7b9" 36 75 nil nil t 1 111 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment ";; " 24 "    " paragraph) 50 191 "2b691f4bd736bd9553afd7d186270e89" 59 128 59 128 t 1 192 "852438d026c018c4307b916406f98c62" (ok "    ;; "))
+((comment ";; " 24 "    " auto) 126 139 "b6aee09edcdf4ed6de0feced6bb0dee4" 45 96 nil nil t 1 140 "852438d026c018c4307b916406f98c62" (ok t))
+((comment ";; " 24 "    " line) 51 118 "d0b13026ddaf06a2deb966d697e92674" 38 82 38 82 t 1 119 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment ";; " 24 "	" paragraph) 44 181 "515c8bec760abe44df8c2aba2b5959f5" 58 121 nil nil t 1 182 "852438d026c018c4307b916406f98c62" (ok "	;; "))
+((comment ";; " 24 "	" auto) 161 174 "1ab5959d49729603ca6c9f0fbcf69a29" 48 117 48 117 t 1 175 "852438d026c018c4307b916406f98c62" (ok t))
+((comment ";; " 24 "	" line) 52 119 "73fcb52ddc25e0a9ddabff1d08870a44" 37 84 nil nil t 1 120 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment ";; " 24 "(code) " paragraph) 56 230 "71b7906c89062671c460b6261b10f223" 62 162 62 162 t 1 231 "852438d026c018c4307b916406f98c62" (ok "       ;; "))
+((comment ";; " 24 "(code) " auto) 110 123 "7b450dfa3b86f4389f1e4dd14c4a31f4" 39 83 nil nil t 1 124 "852438d026c018c4307b916406f98c62" (ok t))
+((comment ";; " 24 "(code) " line) 50 117 "1a2a6773b6a930cac2225b9c47658886" 39 80 39 80 t 1 118 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment ";; " 41 "" paragraph) 39 154 "(code before)
+;; A comment with enough words in it to
+;; need more lines than it has now,
+;; twice.  Its second line is short.  And
+;; ends.
+(code after)
+" 50 103 nil nil t 1 155 "852438d026c018c4307b916406f98c62" (ok ";; "))
+((comment ";; " 41 "" auto) 100 113 "(code before)
+;; A comment with enough words in it to
+;; need more lines than it has now,
+;; twice.
+(code after)
+" 36 75 36 75 t 1 114 "852438d026c018c4307b916406f98c62" (ok t))
+((comment ";; " 41 "" line) 43 110 "(code before)
+;; A comment with enough
+;; words in it to need more lines than it has now, twice.
+(code after)
+" 36 75 nil nil t 1 111 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment ";; " 41 "    " paragraph) 43 170 "(code before)
+    ;; A comment with enough words in it
+    ;; to need more lines than it has
+    ;; now, twice.  Its second line is
+    ;; short.  And ends.
+(code after)
+" 52 114 52 114 t 1 171 "852438d026c018c4307b916406f98c62" (ok "    ;; "))
+((comment ";; " 41 "    " auto) 112 125 "(code before)
+    ;; A comment with enough words in it
+    ;; to need more lines than it has
+    ;; now, twice.
+(code after)
+" 38 82 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok t))
+((comment ";; " 41 "    " line) 51 118 "(code before)
+    ;; A comment with enough
+    ;; words in it to need more lines than it has now, twice.
+(code after)
+" 38 82 38 82 t 1 119 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment ";; " 41 "	" paragraph) 40 158 "(code before)
+	;; A comment with enough words in
+	;; it to need more lines than it
+	;; has now, twice.  Its second
+	;; line is short.  And ends.
+(code after)
+" 54 105 nil nil t 1 159 "852438d026c018c4307b916406f98c62" (ok "	;; "))
+((comment ";; " 41 "	" auto) 117 130 "(code before)
+	;; A comment with enough words in
+        ;; it to need more lines than it
+        ;; has now, twice.
+(code after)
+" 37 84 37 84 t 1 131 "852438d026c018c4307b916406f98c62" (ok t))
+((comment ";; " 41 "	" line) 52 119 "(code before)
+	;; A comment with enough
+        ;; words in it to need more lines than it has now, twice.
+(code after)
+" 37 84 nil nil t 1 120 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment ";; " 41 "(code) " paragraph) 46 182 "(code before)
+(code) ;; A comment with enough words in
+       ;; it to need more lines than it
+       ;; has now, twice.  Its second
+       ;; line is short.  And ends.
+(code after)
+" 52 123 52 123 t 1 183 "852438d026c018c4307b916406f98c62" (ok "       ;; "))
+((comment ";; " 41 "(code) " auto) 107 120 "(code before)
+(code) ;; A comment with enough words in
+;; it to need more lines than it has now,
+;; twice.
+(code after)
+" 39 80 nil nil t 1 121 "852438d026c018c4307b916406f98c62" (ok t))
+((comment ";; " 41 "(code) " line) 50 117 "(code before)
+(code) ;; A comment with enough
+;; words in it to need more lines than it has now, twice.
+(code after)
+" 39 80 39 80 t 1 118 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "# " 24 "" paragraph) 38 153 "d58f6d9f167f7ba629a55afec2c52578" 51 102 nil nil t 1 154 "852438d026c018c4307b916406f98c62" (ok "# "))
+((comment "# " 24 "" auto) 99 112 "eb6593eb391bb4262ecf5a73c89b7338" 36 75 36 75 t 1 113 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "# " 24 "" line) 41 108 "6b86d18231efd9e3db24e4d6e7d1600d" 36 73 nil nil t 1 109 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "# " 24 "    " paragraph) 48 183 "14924f36290739b7690f6bd5e575fec7" 58 123 58 123 t 1 184 "852438d026c018c4307b916406f98c62" (ok "    # "))
+((comment "# " 24 "    " auto) 121 134 "c2ae1d57e2cfcd7134ef00f279487350" 43 92 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "# " 24 "    " line) 49 116 "39e8a8b9c5b76e315371576e2618aa6b" 37 80 37 80 t 1 117 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "# " 24 "	" paragraph) 42 167 "61d9529795f0489aabd91ff404f883e2" 56 114 nil nil t 1 168 "852438d026c018c4307b916406f98c62" (ok "	# "))
+((comment "# " 24 "	" auto) 144 157 "4066892b9dac8bfa522ac7895e4d2e1a" 46 112 46 112 t 1 158 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "# " 24 "	" line) 50 117 "3de3853e02beb2dab65df455a63971d1" 36 82 nil nil t 1 118 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "# " 24 "(code) " paragraph) 54 213 "e935a0ea96d8f924764f4904e67855ed" 60 146 60 146 t 1 214 "852438d026c018c4307b916406f98c62" (ok "       # "))
+((comment "# " 24 "(code) " auto) 106 119 "7c34b38652919bd2736c2d4fbce910f1" 38 80 nil nil t 1 120 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "# " 24 "(code) " line) 48 115 "af428432652bcb9b86529bd629282085" 38 78 38 78 t 1 116 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "# " 41 "" paragraph) 38 147 "(code before)
+# A comment with enough words in it to
+# need more lines than it has now, twice.
+# Its second line is short.  And ends.
+(code after)
+" 49 99 nil nil t 1 148 "852438d026c018c4307b916406f98c62" (ok "# "))
+((comment "# " 41 "" auto) 95 108 "(code before)
+# A comment with enough words in it to
+# need more lines than it has now, twice.
+(code after)
+" 36 73 36 73 t 1 109 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "# " 41 "" line) 41 108 "(code before)
+# A comment with enough
+# words in it to need more lines than it has now, twice.
+(code after)
+" 36 73 nil nil t 1 109 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "# " 41 "    " paragraph) 42 165 "(code before)
+    # A comment with enough words in it
+    # to need more lines than it has now,
+    # twice.  Its second line is short.
+    # And ends.
+(code after)
+" 52 111 52 111 t 1 166 "852438d026c018c4307b916406f98c62" (ok "    # "))
+((comment "# " 41 "    " auto) 109 122 "(code before)
+    # A comment with enough words in it
+    # to need more lines than it has now,
+    # twice.
+(code after)
+" 37 80 nil nil t 1 123 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "# " 41 "    " line) 49 116 "(code before)
+    # A comment with enough
+    # words in it to need more lines than it has now, twice.
+(code after)
+" 37 80 37 80 t 1 117 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "# " 41 "	" paragraph) 39 154 "(code before)
+	# A comment with enough words in
+	# it to need more lines than it
+	# has now, twice.  Its second
+	# line is short.  And ends.
+(code after)
+" 53 103 nil nil t 1 155 "852438d026c018c4307b916406f98c62" (ok "	# "))
+((comment "# " 41 "	" auto) 114 127 "(code before)
+	# A comment with enough words in
+        # it to need more lines than it
+        # has now, twice.
+(code after)
+" 36 82 36 82 t 1 128 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "# " 41 "	" line) 50 117 "(code before)
+	# A comment with enough
+        # words in it to need more lines than it has now, twice.
+(code after)
+" 36 82 nil nil t 1 118 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "# " 41 "(code) " paragraph) 45 178 "(code before)
+(code) # A comment with enough words in
+       # it to need more lines than it
+       # has now, twice.  Its second line
+       # is short.  And ends.
+(code after)
+" 51 120 51 120 t 1 179 "852438d026c018c4307b916406f98c62" (ok "       # "))
+((comment "# " 41 "(code) " auto) 104 117 "(code before)
+(code) # A comment with enough words in
+# it to need more lines than it has now,
+# twice.
+(code after)
+" 38 78 nil nil t 1 118 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "# " 41 "(code) " line) 48 115 "(code before)
+(code) # A comment with enough
+# words in it to need more lines than it has now, twice.
+(code after)
+" 38 78 38 78 t 1 116 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "/* " 24 "" paragraph) 39 119 "8e3fc21cee01594a27dc1b9074cbb5a9" 37 80 nil nil t 1 120 "852438d026c018c4307b916406f98c62" (ok "/* "))
+((comment "/* " 24 "" auto) 115 128 "bff341c8e07b32e2ce39ad33470b9319" 37 86 37 86 t 1 129 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "/* " 24 "" line) 46 116 "ac96f6528dbc49df888c5dd325ce18be" 37 80 nil nil t 1 117 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "/* " 24 "    " paragraph) 50 142 "7e556f90ab34a78d7a7348d1be7c7f82" 46 98 46 98 t 1 143 "852438d026c018c4307b916406f98c62" (ok "    /* "))
+((comment "/* " 24 "    " auto) 141 154 "15aaa43c626be1a4709d7a939aeeba82" 49 107 nil nil t 1 155 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "/* " 24 "    " line) 54 124 "b38bcc15e94e071aa908bd7648185c87" 39 87 39 87 t 1 125 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "/* " 24 "	" paragraph) 44 135 "5f27a7f639c419c267264e2bc95797ab" 42 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok "	/* "))
+((comment "/* " 24 "	" auto) 182 195 "aa0f656aa24556176b6cad5cb1f4f8f1" 52 131 52 131 t 1 196 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "/* " 24 "	" line) 55 125 "7a46328b04fbd25b1410f03efbbf9195" 38 89 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "/* " 24 "(code) " paragraph) 56 167 "41a72bdd05706b8da57aae9e20b06333" 50 119 50 119 t 1 168 "852438d026c018c4307b916406f98c62" (ok "       /* "))
+((comment "/* " 24 "(code) " auto) 122 135 "f5c4f34f54b37b9d93fcdd4626929ea0" 43 91 nil nil t 1 136 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "/* " 24 "(code) " line) 53 123 "154925e0929bf87d88de8bbaa7cb17ac" 40 85 40 85 t 1 124 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "/* " 41 "" paragraph) 39 116 "(code before)
+/* A comment with enough words in it to
+/* need more lines than it has now,
+/* twice. */
+(code after)
+" 37 77 nil nil t 1 117 "852438d026c018c4307b916406f98c62" (ok "/* "))
+((comment "/* " 41 "" auto) 109 122 "(code before)
+/* A comment with enough words in it to */
+/* need more lines than it has now, */
+/* twice. */
+(code after)
+" 37 80 37 80 t 1 123 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "/* " 41 "" line) 46 116 "(code before)
+/* A comment with enough */
+/* words in it to need more lines than it has now, twice. */
+(code after)
+" 37 80 nil nil t 1 117 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "/* " 41 "    " paragraph) 43 128 "(code before)
+    /* A comment with enough words in it
+    /* to need more lines than it has
+    /* now, twice. */
+(code after)
+" 39 84 39 84 t 1 129 "852438d026c018c4307b916406f98c62" (ok "    /* "))
+((comment "/* " 41 "    " auto) 121 134 "(code before)
+    /* A comment with enough words in it */
+    /* to need more lines than it has */
+    /* now, twice. */
+(code after)
+" 39 87 nil nil t 1 135 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "/* " 41 "    " line) 54 124 "(code before)
+    /* A comment with enough */
+    /* words in it to need more lines than it has now, twice. */
+(code after)
+" 39 87 39 87 t 1 125 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "/* " 41 "	" paragraph) 40 119 "(code before)
+	/* A comment with enough words in
+	/* it to need more lines than it
+	/* has now, twice. */
+(code after)
+" 38 79 nil nil t 1 120 "852438d026c018c4307b916406f98c62" (ok "	/* "))
+((comment "/* " 41 "	" auto) 126 139 "(code before)
+	/* A comment with enough words in */
+        /* it to need more lines than it */
+        /* has now, twice. */
+(code after)
+" 38 89 38 89 t 1 140 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "/* " 41 "	" line) 55 125 "(code before)
+	/* A comment with enough */
+        /* words in it to need more lines than it has now, twice. */
+(code after)
+" 38 89 nil nil t 1 126 "852438d026c018c4307b916406f98c62" (ok nil))
+((comment "/* " 41 "(code) " paragraph) 46 137 "(code before)
+(code) /* A comment with enough words in
+       /* it to need more lines than it
+       /* has now, twice. */
+(code after)
+" 40 89 40 89 t 1 138 "852438d026c018c4307b916406f98c62" (ok "       /* "))
+((comment "/* " 41 "(code) " auto) 116 129 "(code before)
+(code) /* A comment with enough words in */
+/* it to need more lines than it has now, */
+/* twice. */
+(code after)
+" 40 85 nil nil t 1 130 "852438d026c018c4307b916406f98c62" (ok t))
+((comment "/* " 41 "(code) " line) 53 123 "(code before)
+(code) /* A comment with enough */
+/* words in it to need more lines than it has now, twice. */
+(code after)
+" 40 85 40 85 t 1 124 "852438d026c018c4307b916406f98c62" (ok nil))
+((lisp 30) 51 231 "(defun f (x)
+  \"Return X.  This doc string is long enough to be filled at
+every width of the test.
+
+Second paragraph of it, `like' this one.\"
+  ;; A comment in the body
+  ;; that is too long for the
+  ;; line it is on.  More.
+  x)
+" 76 151 nil nil t 1 232 "852438d026c018c4307b916406f98c62" (ok t))
+((lisp 60) 51 226 "(defun f (x)
+  \"Return X.  This doc string is long enough to be filled at
+every width of the test.
+
+Second paragraph of it, `like' this one.\"
+  ;; A comment in the body that is too long for the line it
+  ;; is on.  More.
+  x)
+" 76 151 76 151 t 1 227 "852438d026c018c4307b916406f98c62" (ok t))
+((hooks plain paragraph) 1 306 "ec0a9bc2a9b4e2b6154291bfc5e1201f" 103 205 nil nil t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 152 152) (a 152 153 0) (b 78 263) (a 78 154 76) (b 40 40) (a 40 41 0) (b 41 42) (a 41 41 1) (b 78 78) (a 78 79 0) (b 79 80) (a 79 79 1) (b 116 116) (a 116 117 0) (b 117 118) (a 117 117 1) (b 152 152) (a 152 153 0) (b 153 155) (a 153 153 2) (b 192 192) (a 192 193 0) (b 193 194) (a 193 193 1) (b 234 234) (a 234 235 0) (b 235 236) (a 235 235 1))
+(undo plain paragraph ((" " . -235) (234 . 235) (" " . -193) (192 . 193) ("  " . -153) (152 . 153) (" " . -117) (116 . 117) (" " . -79) (78 . 79) (" " . -41) (40 . 41) (153 . 154) ("
+" . 153) (78 . 79) ("
+" . 78) (152 . 153)))
+(undone t nil)
+((hooks plain region) 307 306 "c9fed8147fa630d6cf5aac19d75d1abe" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 152 152) (a 152 153 0) (b 78 263) (a 78 154 76) (b 40 40) (a 40 41 0) (b 41 42) (a 41 41 1) (b 78 78) (a 78 79 0) (b 79 80) (a 79 79 1) (b 116 116) (a 116 117 0) (b 117 118) (a 117 117 1) (b 152 152) (a 152 153 0) (b 153 155) (a 153 153 2) (b 192 192) (a 192 193 0) (b 193 194) (a 193 193 1) (b 234 234) (a 234 235 0) (b 235 236) (a 235 235 1) (b 295 295) (a 295 296 0) (b 296 297) (a 296 296 1))
+(undo plain region ((" " . -296) (295 . 296) (" " . -235) (234 . 235) (" " . -193) (192 . 193) ("  " . -153) (152 . 153) (" " . -117) (116 . 117) (" " . -79) (78 . 79) (" " . -41) (40 . 41) (153 . 154) ("
+" . 153) (78 . 79) ("
+" . 78) (152 . 153)))
+(undone t nil)
+((hooks plain region-full) 335 334 "382fce9b8a38fca989f4af78c1c2ada4" 112 223 nil nil t 1 335 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 152 152) (a 152 153 0) (b 78 263) (a 78 154 76) (b 40 40) (a 40 41 0) (b 41 42) (a 41 41 1) (b 11 11) (a 11 12 0) (b 33 33) (a 33 34 0) (b 80 80) (a 80 81 0) (b 81 82) (a 81 81 1) (b 47 47) (a 47 48 0) (b 57 57) (a 57 58 0) (b 71 71) (a 71 72 0) (b 80 80) (a 80 81 0) (b 122 122) (a 122 123 0) (b 123 124) (a 123 123 1) (b 90 90) (a 90 91 0) (b 102 102) (a 102 103 0) (b 110 110) (a 110 111 0) (b 122 122) (a 122 123 0) (b 162 162) (a 162 163 0) (b 163 165) (a 163 163 2) (b 134 134) (a 134 135 0) (b 138 138) (a 138 139 0) (b 143 143) (a 143 144 0) (b 152 152) (a 152 153 0) (b 158 158) (a 158 159 0) (b 162 162) (a 162 163 0) (b 208 208) (a 208 209 0) (b 209 210) (a 209 209 1) (b 182 182) (a 182 183 0) (b 200 200) (a 200 201 0) (b 252 252) (a 252 253 0) (b 253 254) (a 253 253 1) (b 313 313) (a 313 314 0) (b 314 315) (a 314 314 1) (b 284 284) (a 284 286 0) (b 293 293) (a 293 295 0) (b 307 307) (a 307 309 0) (b 312 312) (a 312 314 0) (b 318 318) (a 318 320 0))
+(undo plain region-full ((318 . 320) (312 . 314) (307 . 309) (293 . 295) (284 . 286) (" " . -314) (313 . 314) (" " . -253) (252 . 253) (200 . 201) (182 . 183) (" " . -209) (208 . 209) (162 . 163) (158 . 159) (152 . 153) (143 . 144) (138 . 139) (134 . 135) ("  " . -163) (162 . 163) (122 . 123) (110 . 111) (102 . 103) (90 . 91) (" " . -123) (122 . 123) (80 . 81) (71 . 72) (57 . 58) (47 . 48) (" " . -81) (80 . 81) (33 . 34) (11 . 12) (" " . -41) (40 . 41) (153 . 154) ("
+" . 153) (78 . 79) ("
+" . 78) (152 . 153)))
+(undone t nil)
+((hooks plain as-paragraph) 307 306 "4c43c01787be80e32f2aaaf4db540cb8" 103 205 103 205 t 1 307 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 152 152) (a 152 153 0) (b 264 264) (a 264 265 0) (b 78 308) (a 78 266 188) (b 265 266) (a 265 265 1) (b 40 40) (a 40 41 0) (b 41 42) (a 41 41 1) (b 78 78) (a 78 79 0) (b 79 80) (a 79 79 1) (b 116 116) (a 116 117 0) (b 117 118) (a 117 117 1) (b 152 152) (a 152 153 0) (b 153 155) (a 153 153 2) (b 192 192) (a 192 193 0) (b 193 194) (a 193 193 1) (b 234 234) (a 234 235 0) (b 235 236) (a 235 235 1) (b 272 272) (a 272 273 0) (b 273 274) (a 273 273 1))
+(undo plain as-paragraph ((" " . -273) (272 . 273) (" " . -235) (234 . 235) (" " . -193) (192 . 193) ("  " . -153) (152 . 153) (" " . -117) (116 . 117) (" " . -79) (78 . 79) (" " . -41) (40 . 41) (" " . -265) (265 . 266) ("
+" . 265) (263 . 264) ("
+" . 263) (153 . 154) ("
+" . 153) (78 . 79) ("
+" . 78) (264 . 265) (152 . 153)))
+(undone t nil)
+((hooks spaces paragraph) 1 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 nil nil t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((b 52 55) (a 52 52 3) (b 94 96) (a 94 94 2) (b 51 121) (a 51 118 67) (b 7 9) (a 7 7 2) (b 12 15) (a 12 12 3) (b 17 18) (a 17 17 1) (b 26 27) (a 26 26 1) (b 30 32) (a 30 30 2) (b 37 39) (a 37 37 2) (b 47 49) (a 47 47 2) (b 52 55) (a 52 52 3) (b 58 61) (a 58 58 3) (b 63 65) (a 63 63 2) (b 72 73) (a 72 72 1) (b 93 96) (a 93 93 3) (b 40 40) (a 40 41 0) (b 41 42) (a 41 41 1) (b 41 41) (a 41 44 0) (b 73 73) (a 73 74 0) (b 74 76) (a 74 74 2) (b 74 74) (a 74 77 0))
+(undo spaces paragraph ((74 . 77) ("  " . -74) (73 . 74) (41 . 44) (" " . -41) (40 . 41) ("   " . -93) (" " . -72) ("  " . -63) ("   " . -58) ("   " . -52) ("  " . -47) ("  " . -37) ("  " . -30) (" " . -26) (" " . -17) ("   " . -12) ("  " . -7) (117 . 118) ("
+" . 117) (93 . 94) ("
+" . 93) (51 . 52) ("
+" . 51) ("  " . 94) ("   " . 52)))
+(undone t nil)
+((hooks spaces region) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((b 52 55) (a 52 52 3) (b 94 96) (a 94 94 2) (b 51 121) (a 51 118 67) (b 7 9) (a 7 7 2) (b 12 15) (a 12 12 3) (b 17 18) (a 17 17 1) (b 26 27) (a 26 26 1) (b 30 32) (a 30 30 2) (b 37 39) (a 37 37 2) (b 47 49) (a 47 47 2) (b 52 55) (a 52 52 3) (b 58 61) (a 58 58 3) (b 63 65) (a 63 63 2) (b 72 73) (a 72 72 1) (b 93 96) (a 93 93 3) (b 40 40) (a 40 41 0) (b 41 42) (a 41 41 1) (b 41 41) (a 41 44 0) (b 73 73) (a 73 74 0) (b 74 76) (a 74 74 2) (b 74 74) (a 74 77 0))
+(undo spaces region ((74 . 77) ("  " . -74) (73 . 74) (41 . 44) (" " . -41) (40 . 41) ("   " . -93) (" " . -72) ("  " . -63) ("   " . -58) ("   " . -52) ("  " . -47) ("  " . -37) ("  " . -30) (" " . -26) (" " . -17) ("   " . -12) ("  " . -7) (117 . 118) ("
+" . 117) (93 . 94) ("
+" . 93) (51 . 52) ("
+" . 51) ("  " . 94) ("   " . 52)))
+(undone t nil)
+((hooks spaces region-full) 112 111 "baa9c34d5744ebd586a9ace3b6245ea3" 35 74 nil nil t 1 112 "852438d026c018c4307b916406f98c62" (ok "   "))
+((b 52 55) (a 52 52 3) (b 94 96) (a 94 94 2) (b 51 121) (a 51 118 67) (b 7 9) (a 7 7 2) (b 12 15) (a 12 12 3) (b 17 18) (a 17 17 1) (b 26 27) (a 26 26 1) (b 30 32) (a 30 30 2) (b 37 39) (a 37 37 2) (b 47 49) (a 47 47 2) (b 52 55) (a 52 52 3) (b 58 61) (a 58 58 3) (b 63 65) (a 63 63 2) (b 72 73) (a 72 72 1) (b 93 96) (a 93 93 3) (b 40 40) (a 40 41 0) (b 41 42) (a 41 41 1) (b 41 41) (a 41 44 0) (b 12 12) (a 12 13 0) (b 31 31) (a 31 32 0) (b 75 75) (a 75 76 0) (b 76 78) (a 76 76 2) (b 76 76) (a 76 79 0) (b 52 52) (a 52 54 0) (b 59 59) (a 59 62 0) (b 68 68) (a 68 70 0) (b 75 75) (a 75 77 0))
+(undo spaces region-full ((75 . 77) (68 . 70) (59 . 62) (52 . 54) (76 . 79) ("  " . -76) (75 . 76) (31 . 32) (12 . 13) (41 . 44) (" " . -41) (40 . 41) ("   " . -93) (" " . -72) ("  " . -63) ("   " . -58) ("   " . -52) ("  " . -47) ("  " . -37) ("  " . -30) (" " . -26) (" " . -17) ("   " . -12) ("  " . -7) (117 . 118) ("
+" . 117) (93 . 94) ("
+" . 93) (51 . 52) ("
+" . 51) ("  " . 94) ("   " . 52)))
+(undone t nil)
+((hooks spaces as-paragraph) 101 100 "b5ef0a92d786fd039f94443ac2862889" 33 65 33 65 t 1 101 "852438d026c018c4307b916406f98c62" (ok "   "))
+((b 52 55) (a 52 52 3) (b 94 96) (a 94 94 2) (b 51 121) (a 51 118 67) (b 7 9) (a 7 7 2) (b 12 15) (a 12 12 3) (b 17 18) (a 17 17 1) (b 26 27) (a 26 26 1) (b 30 32) (a 30 30 2) (b 37 39) (a 37 37 2) (b 47 49) (a 47 47 2) (b 52 55) (a 52 52 3) (b 58 61) (a 58 58 3) (b 63 65) (a 63 63 2) (b 72 73) (a 72 72 1) (b 93 96) (a 93 93 3) (b 40 40) (a 40 41 0) (b 41 42) (a 41 41 1) (b 41 41) (a 41 44 0) (b 73 73) (a 73 74 0) (b 74 76) (a 74 74 2) (b 74 74) (a 74 77 0))
+(undo spaces as-paragraph ((74 . 77) ("  " . -74) (73 . 74) (41 . 44) (" " . -41) (40 . 41) ("   " . -93) (" " . -72) ("  " . -63) ("   " . -58) ("   " . -52) ("  " . -47) ("  " . -37) ("  " . -30) (" " . -26) (" " . -17) ("   " . -12) ("  " . -7) (117 . 118) ("
+" . 117) (93 . 94) ("
+" . 93) (51 . 52) ("
+" . 51) ("  " . 94) ("   " . 52)))
+(undone t nil)
+((hooks tabs paragraph) 1 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 nil nil t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((b 57 58) (a 57 57 1) (b 56 56) (a 56 57 0) (b 57 129) (a 57 58 1) (b 28 129) (a 28 100 72) (b 34 34) (a 34 35 0) (b 35 36) (a 35 35 1) (b 35 35) (a 35 36 0) (b 65 65) (a 65 66 0) (b 66 67) (a 66 66 1) (b 66 66) (a 66 67 0) (b 95 95) (a 95 96 0) (b 96 97) (a 96 96 1) (b 96 96) (a 96 97 0) (b 125 125) (a 125 126 0) (b 126 127) (a 126 126 1) (b 126 126) (a 126 127 0))
+(undo tabs paragraph ((126 . 127) (" " . -126) (125 . 126) (96 . 97) (" " . -96) (95 . 96) (66 . 67) (" " . -66) (65 . 66) (35 . 36) (" " . -35) (34 . 35) (99 . 100) ("	" . 99) (87 . 88) ("	" . 87) (82 . 83) ("	" . 82) (50 . 51) ("	" . 50) (28 . 29) ("	" . 28) (57 . 58) ("
+" . 57) (56 . 57) ("	" . 57)))
+(undone t nil)
+((hooks tabs region) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((b 57 58) (a 57 57 1) (b 56 56) (a 56 57 0) (b 57 129) (a 57 58 1) (b 28 129) (a 28 100 72) (b 34 34) (a 34 35 0) (b 35 36) (a 35 35 1) (b 35 35) (a 35 36 0) (b 65 65) (a 65 66 0) (b 66 67) (a 66 66 1) (b 66 66) (a 66 67 0) (b 95 95) (a 95 96 0) (b 96 97) (a 96 96 1) (b 96 96) (a 96 97 0) (b 125 125) (a 125 126 0) (b 126 127) (a 126 126 1) (b 126 126) (a 126 127 0))
+(undo tabs region ((126 . 127) (" " . -126) (125 . 126) (96 . 97) (" " . -96) (95 . 96) (66 . 67) (" " . -66) (65 . 66) (35 . 36) (" " . -35) (34 . 35) (99 . 100) ("	" . 99) (87 . 88) ("	" . 87) (82 . 83) ("	" . 82) (50 . 51) ("	" . 50) (28 . 29) ("	" . 28) (57 . 58) ("
+" . 57) (56 . 57) ("	" . 57)))
+(undone t nil)
+((hooks tabs region-full) 149 148 "8d0c34e98e9bc41e513ff8799ff245fa" 47 98 nil nil t 1 149 "852438d026c018c4307b916406f98c62" (ok "	"))
+((b 57 58) (a 57 57 1) (b 56 56) (a 56 57 0) (b 57 129) (a 57 58 1) (b 28 129) (a 28 100 72) (b 34 34) (a 34 35 0) (b 35 36) (a 35 35 1) (b 35 35) (a 35 36 0) (b 21 21) (a 21 22 0) (b 66 66) (a 66 67 0) (b 67 68) (a 67 67 1) (b 67 67) (a 67 68 0) (b 44 44) (a 44 45 0) (b 49 49) (a 49 50 0) (b 55 55) (a 55 56 0) (b 63 63) (a 63 64 0) (b 100 100) (a 100 101 0) (b 101 102) (a 101 101 1) (b 101 101) (a 101 102 0) (b 77 77) (a 77 78 0) (b 84 84) (a 84 85 0) (b 87 87) (a 87 88 0) (b 93 93) (a 93 94 0) (b 99 99) (a 99 100 0) (b 135 135) (a 135 136 0) (b 136 137) (a 136 136 1) (b 136 136) (a 136 137 0) (b 113 113) (a 113 114 0) (b 120 120) (a 120 121 0) (b 128 128) (a 128 129 0) (b 132 132) (a 132 133 0) (b 138 138) (a 138 139 0))
+(undo tabs region-full ((138 . 139) (132 . 133) (128 . 129) (120 . 121) (113 . 114) (136 . 137) (" " . -136) (135 . 136) (99 . 100) (93 . 94) (87 . 88) (84 . 85) (77 . 78) (101 . 102) (" " . -101) (100 . 101) (63 . 64) (55 . 56) (49 . 50) (44 . 45) (67 . 68) (" " . -67) (66 . 67) (21 . 22) (35 . 36) (" " . -35) (34 . 35) (99 . 100) ("	" . 99) (87 . 88) ("	" . 87) (82 . 83) ("	" . 82) (50 . 51) ("	" . 50) (28 . 29) ("	" . 28) (57 . 58) ("
+" . 57) (56 . 57) ("	" . 57)))
+(undone t nil)
+((hooks tabs as-paragraph) 134 133 "9e7736aa6b7609587f80a5b3a99fa3e1" 45 89 45 89 t 1 134 "852438d026c018c4307b916406f98c62" (ok "	"))
+((b 57 58) (a 57 57 1) (b 56 56) (a 56 57 0) (b 57 129) (a 57 58 1) (b 28 129) (a 28 100 72) (b 34 34) (a 34 35 0) (b 35 36) (a 35 35 1) (b 35 35) (a 35 36 0) (b 65 65) (a 65 66 0) (b 66 67) (a 66 66 1) (b 66 66) (a 66 67 0) (b 95 95) (a 95 96 0) (b 96 97) (a 96 96 1) (b 96 96) (a 96 97 0) (b 125 125) (a 125 126 0) (b 126 127) (a 126 126 1) (b 126 126) (a 126 127 0))
+(undo tabs as-paragraph ((126 . 127) (" " . -126) (125 . 126) (96 . 97) (" " . -96) (95 . 96) (66 . 67) (" " . -66) (65 . 66) (35 . 36) (" " . -35) (34 . 35) (99 . 100) ("	" . 99) (87 . 88) ("	" . 87) (82 . 83) ("	" . 82) (50 . 51) ("	" . 50) (28 . 29) ("	" . 28) (57 . 58) ("
+" . 57) (56 . 57) ("	" . 57)))
+(undone t nil)
+((hooks kinsoku paragraph) 1 106 "7e7872237e83043e700a8923b3451de2" 36 71 nil nil t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 51 52) (a 51 51 1) (b 21 21) (a 21 22 0) (b 42 42) (a 42 43 0) (b 63 63) (a 63 64 0) (b 91 91) (a 91 92 0))
+(undo kinsoku paragraph ((91 . 92) (63 . 64) (42 . 43) (21 . 22) ("
+" . -51)))
+(undone t nil)
+((hooks kinsoku region) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 51 52) (a 51 51 1) (b 21 21) (a 21 22 0) (b 42 42) (a 42 43 0) (b 63 63) (a 63 64 0) (b 91 91) (a 91 92 0))
+(undo kinsoku region ((91 . 92) (63 . 64) (42 . 43) (21 . 22) ("
+" . -51)))
+(undone t nil)
+((hooks kinsoku region-full) 108 107 "8ce52ccc1886b53f8b3464a288700ddb" 36 71 nil nil t 1 108 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 51 52) (a 51 51 1) (b 21 21) (a 21 22 0) (b 42 42) (a 42 43 0) (b 63 63) (a 63 64 0) (b 91 91) (a 91 92 0) (b 76 76) (a 76 77 0))
+(undo kinsoku region-full ((76 . 77) (91 . 92) (63 . 64) (42 . 43) (21 . 22) ("
+" . -51)))
+(undone t nil)
+((hooks kinsoku as-paragraph) 107 106 "7e7872237e83043e700a8923b3451de2" 36 71 36 71 t 1 107 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 51 52) (a 51 51 1) (b 21 21) (a 21 22 0) (b 42 42) (a 42 43 0) (b 63 63) (a 63 64 0) (b 91 91) (a 91 92 0))
+(undo kinsoku as-paragraph ((91 . 92) (63 . 64) (42 . 43) (21 . 22) ("
+" . -51)))
+(undone t nil)
+((hooks accents paragraph) 1 136 "093ce84a982b8ec675f25ae490de3336" 46 91 nil nil t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 82 82) (a 82 83 0) (b 83 137) (a 83 84 1) (b 42 42) (a 42 43 0) (b 43 44) (a 43 43 1) (b 82 82) (a 82 83 0) (b 83 85) (a 83 83 2) (b 116 116) (a 116 117 0) (b 117 118) (a 117 117 1))
+(undo accents paragraph ((" " . -117) (116 . 117) ("  " . -83) (82 . 83) (" " . -43) (42 . 43) (83 . 84) ("
+" . 83) (82 . 83)))
+(undone t nil)
+((hooks accents region) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 82 82) (a 82 83 0) (b 83 137) (a 83 84 1) (b 42 42) (a 42 43 0) (b 43 44) (a 43 43 1) (b 82 82) (a 82 83 0) (b 83 85) (a 83 83 2) (b 116 116) (a 116 117 0) (b 117 118) (a 117 117 1))
+(undo accents region ((" " . -117) (116 . 117) ("  " . -83) (82 . 83) (" " . -43) (42 . 43) (83 . 84) ("
+" . 83) (82 . 83)))
+(undone t nil)
+((hooks accents region-full) 147 146 "f11b1afb949960cd5a6a47baef173b5f" 46 93 nil nil t 1 147 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 82 82) (a 82 83 0) (b 83 137) (a 83 84 1) (b 42 42) (a 42 43 0) (b 43 44) (a 43 43 1) (b 82 82) (a 82 83 0) (b 83 85) (a 83 83 2) (b 56 56) (a 56 57 0) (b 69 69) (a 69 70 0) (b 118 118) (a 118 119 0) (b 119 120) (a 119 119 1) (b 94 94) (a 94 96 0) (b 105 105) (a 105 107 0) (b 111 111) (a 111 113 0) (b 121 121) (a 121 123 0))
+(undo accents region-full ((121 . 123) (111 . 113) (105 . 107) (94 . 96) (" " . -119) (118 . 119) (69 . 70) (56 . 57) ("  " . -83) (82 . 83) (" " . -43) (42 . 43) (83 . 84) ("
+" . 83) (82 . 83)))
+(undone t nil)
+((hooks accents as-paragraph) 137 136 "093ce84a982b8ec675f25ae490de3336" 46 91 46 91 t 1 137 "852438d026c018c4307b916406f98c62" (ok ""))
+((b 82 82) (a 82 83 0) (b 83 137) (a 83 84 1) (b 42 42) (a 42 43 0) (b 43 44) (a 43 43 1) (b 82 82) (a 82 83 0) (b 83 85) (a 83 83 2) (b 116 116) (a 116 117 0) (b 117 118) (a 117 117 1))
+(undo accents as-paragraph ((" " . -117) (116 . 117) ("  " . -83) (82 . 83) (" " . -43) (42 . 43) (83 . 84) ("
+" . 83) (82 . 83)))
+(undone t nil)
+("" 1 nil (1 1) 1 1 (1 1 1 1))
+("" 1 0 (0 1) 1 1 (1 1 1 1))
+("" 1 1 (1 1) 1 1 (1 1 1 1))
+("" 1 -1 (-1 1) 1 1 (1 1 1 1))
+("" 1 2 (2 1) 1 1 (1 1 1 1))
+("" 1 -2 (-2 1) 1 1 (1 1 1 1))
+("" 1 100 (100 1) 1 1 (1 1 1 1))
+("" 1 -100 (-100 1) 1 1 (1 1 1 1))
+("" 1 0 0 t t t t nil nil 0 0 t 1 nil t (0 1) (0 1))
+("a" 1 nil (0 2) 1 2 (1 2 1 2))
+("a" 1 0 (0 1) 1 1 (1 1 1 1))
+("a" 1 1 (0 2) 1 2 (1 2 1 2))
+("a" 1 -1 (-1 1) 1 1 (1 1 1 1))
+("a" 1 2 (1 2) 2 2 (2 2 2 2))
+("a" 1 -2 (-2 1) 1 1 (1 1 1 1))
+("a" 1 100 (99 2) 2 2 (2 2 2 2))
+("a" 1 -100 (-100 1) 1 1 (1 1 1 1))
+("a" 1 0 0 t nil t nil 97 nil 97 0 nil 1 t t (0 1) (1 2))
+("a" 2 nil (1 2) 1 2 (1 2 1 2))
+("a" 2 0 (0 1) 1 1 (1 1 1 1))
+("a" 2 1 (1 2) 1 2 (1 2 1 2))
+("a" 2 -1 (-1 1) 1 1 (1 1 1 1))
+("a" 2 2 (2 2) 2 2 (2 2 2 2))
+("a" 2 -2 (-2 1) 1 1 (1 1 1 1))
+("a" 2 100 (100 2) 2 2 (2 2 2 2))
+("a" 2 -100 (-100 1) 1 1 (1 1 1 1))
+("a" 2 1 0 nil t nil t nil 97 0 97 t 2 nil t (0 2) (0 2))
+("ab
+cd
+" 1 nil (0 4) 1 3 (1 3 1 3))
+("ab
+cd
+" 1 0 (0 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 1 1 (0 4) 1 3 (1 3 1 3))
+("ab
+cd
+" 1 -1 (-1 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 1 2 (0 7) 4 6 (4 6 4 6))
+("ab
+cd
+" 1 -2 (-2 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 1 100 (98 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 1 -100 (-100 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 1 0 0 t nil t nil 97 nil 97 0 nil 2 t t (0 1) (2 3))
+("ab
+cd
+" 2 nil (0 4) 1 3 (1 3 1 3))
+("ab
+cd
+" 2 0 (0 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 2 1 (0 4) 1 3 (1 3 1 3))
+("ab
+cd
+" 2 -1 (-1 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 2 2 (0 7) 4 6 (4 6 4 6))
+("ab
+cd
+" 2 -2 (-2 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 2 100 (98 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 2 -100 (-100 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 2 1 0 nil nil nil nil 98 97 98 97 nil 1 t t (0 2) (1 3))
+("ab
+cd
+" 3 nil (0 4) 1 3 (1 3 1 3))
+("ab
+cd
+" 3 0 (0 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 3 1 (0 4) 1 3 (1 3 1 3))
+("ab
+cd
+" 3 -1 (-1 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 3 2 (0 7) 4 6 (4 6 4 6))
+("ab
+cd
+" 3 -2 (-2 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 3 100 (98 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 3 -100 (-100 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 3 2 0 nil t nil nil 10 98 10 98 t 3 nil t (0 3) (0 3))
+("ab
+cd
+" 4 nil (0 7) 4 6 (4 6 4 6))
+("ab
+cd
+" 4 0 (0 4) 1 3 (1 3 1 3))
+("ab
+cd
+" 4 1 (0 7) 4 6 (4 6 4 6))
+("ab
+cd
+" 4 -1 (0 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 4 2 (1 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 4 -2 (-1 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 4 100 (99 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 4 -100 (-99 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 4 0 0 t nil nil nil 99 10 99 10 nil 3 t t (0 4) (2 6))
+("ab
+cd
+" 5 nil (0 7) 4 6 (4 6 4 6))
+("ab
+cd
+" 5 0 (0 4) 1 3 (1 3 1 3))
+("ab
+cd
+" 5 1 (0 7) 4 6 (4 6 4 6))
+("ab
+cd
+" 5 -1 (0 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 5 2 (1 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 5 -2 (-1 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 5 100 (99 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 5 -100 (-99 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 5 1 0 nil nil nil nil 100 99 100 99 nil 4 t t (0 5) (1 6))
+("ab
+cd
+" 6 nil (0 7) 4 6 (4 6 4 6))
+("ab
+cd
+" 6 0 (0 4) 1 3 (1 3 1 3))
+("ab
+cd
+" 6 1 (0 7) 4 6 (4 6 4 6))
+("ab
+cd
+" 6 -1 (0 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 6 2 (1 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 6 -2 (-1 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 6 100 (99 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 6 -100 (-99 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 6 2 0 nil t nil nil 10 100 10 100 t 6 nil t (0 6) (0 6))
+("ab
+cd
+" 7 nil (1 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 7 0 (0 7) 4 6 (4 6 4 6))
+("ab
+cd
+" 7 1 (1 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 7 -1 (0 4) 1 3 (1 3 1 3))
+("ab
+cd
+" 7 2 (2 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 7 -2 (0 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 7 100 (100 7) 7 7 (7 7 7 7))
+("ab
+cd
+" 7 -100 (-98 1) 1 1 (1 1 1 1))
+("ab
+cd
+" 7 0 0 t t nil t nil 10 0 10 t 7 nil t (0 7) (0 7))
+("é
+ü日	
+" 1 nil (0 3) 1 2 (1 2 1 2))
+("é
+ü日	
+" 1 0 (0 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 1 1 (0 3) 1 2 (1 2 1 2))
+("é
+ü日	
+" 1 -1 (-1 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 1 2 (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 1 -2 (-2 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 1 100 (98 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 1 -100 (-100 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 1 0 0 t nil t nil 233 nil 233 0 nil 7 t t (0 1) (1 2))
+("é
+ü日	
+" 2 nil (0 3) 1 2 (1 2 1 2))
+("é
+ü日	
+" 2 0 (0 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 2 1 (0 3) 1 2 (1 2 1 2))
+("é
+ü日	
+" 2 -1 (-1 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 2 2 (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 2 -2 (-2 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 2 100 (98 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 2 -100 (-100 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 2 1 0 nil t nil nil 10 233 10 233 t 2 nil t (0 2) (0 2))
+("é
+ü日	
+" 3 nil (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 3 0 (0 3) 1 2 (1 2 1 2))
+("é
+ü日	
+" 3 1 (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 3 -1 (0 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 3 2 (1 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 3 -2 (-1 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 3 100 (99 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 3 -100 (-99 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 3 0 0 t nil nil nil 252 10 252 10 nil 2 t t (0 3) (3 6))
+("é
+ü日	
+" 4 nil (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 4 0 (0 3) 1 2 (1 2 1 2))
+("é
+ü日	
+" 4 1 (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 4 -1 (0 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 4 2 (1 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 4 -2 (-1 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 4 100 (99 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 4 -100 (-99 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 4 1 0 nil nil nil nil 26085 252 26085 252 nil 3 t t (0 4) (2 6))
+("é
+ü日	
+" 5 nil (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 5 0 (0 3) 1 2 (1 2 1 2))
+("é
+ü日	
+" 5 1 (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 5 -1 (0 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 5 2 (1 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 5 -2 (-1 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 5 100 (99 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 5 -100 (-99 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 5 3 0 nil nil nil nil 9 26085 9 26085 t 6 nil t (0 5) (1 6))
+("é
+ü日	
+" 6 nil (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 6 0 (0 3) 1 2 (1 2 1 2))
+("é
+ü日	
+" 6 1 (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 6 -1 (0 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 6 2 (1 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 6 -2 (-1 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 6 100 (99 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 6 -100 (-99 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 6 8 0 nil t nil nil 10 9 10 9 t 6 nil t (-1 5) (1 6))
+("é
+ü日	
+" 7 nil (1 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 7 0 (0 7) 3 6 (3 6 3 6))
+("é
+ü日	
+" 7 1 (1 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 7 -1 (0 3) 1 2 (1 2 1 2))
+("é
+ü日	
+" 7 2 (2 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 7 -2 (0 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 7 100 (100 7) 7 7 (7 7 7 7))
+("é
+ü日	
+" 7 -100 (-98 1) 1 1 (1 1 1 1))
+("é
+ü日	
+" 7 0 0 t t nil t nil 10 0 10 t 7 nil t (0 7) (0 7))
+("	 x
+
+" 1 nil (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 1 0 (0 1) 1 1 (1 1 1 1))
+("	 x
+
+" 1 1 (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 1 -1 (-1 1) 1 1 (1 1 1 1))
+("	 x
+
+" 1 2 (0 7) 6 6 (6 6 6 6))
+("	 x
+
+" 1 -2 (-2 1) 1 1 (1 1 1 1))
+("	 x
+
+" 1 100 (98 7) 7 7 (7 7 7 7))
+("	 x
+
+" 1 -100 (-100 1) 1 1 (1 1 1 1))
+("	 x
+
+" 1 0 9 t nil t nil 9 nil 9 0 nil 7 nil t (0 1) (4 5))
+("	 x
+
+" 2 nil (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 2 0 (0 1) 1 1 (1 1 1 1))
+("	 x
+
+" 2 1 (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 2 -1 (-1 1) 1 1 (1 1 1 1))
+("	 x
+
+" 2 2 (0 7) 6 6 (6 6 6 6))
+("	 x
+
+" 2 -2 (-2 1) 1 1 (1 1 1 1))
+("	 x
+
+" 2 100 (98 7) 7 7 (7 7 7 7))
+("	 x
+
+" 2 -100 (-100 1) 1 1 (1 1 1 1))
+("	 x
+
+" 2 8 9 nil nil nil nil 32 9 32 9 nil 1 nil t (-1 1) (4 5))
+("	 x
+
+" 3 nil (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 3 0 (0 1) 1 1 (1 1 1 1))
+("	 x
+
+" 3 1 (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 3 -1 (-1 1) 1 1 (1 1 1 1))
+("	 x
+
+" 3 2 (0 7) 6 6 (6 6 6 6))
+("	 x
+
+" 3 -2 (-2 1) 1 1 (1 1 1 1))
+("	 x
+
+" 3 100 (98 7) 7 7 (7 7 7 7))
+("	 x
+
+" 3 -100 (-100 1) 1 1 (1 1 1 1))
+("	 x
+
+" 3 9 9 nil nil nil nil 1 32 1 32 nil 2 nil t (-2 1) (4 5))
+("	 x
+
+" 4 nil (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 4 0 (0 1) 1 1 (1 1 1 1))
+("	 x
+
+" 4 1 (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 4 -1 (-1 1) 1 1 (1 1 1 1))
+("	 x
+
+" 4 2 (0 7) 6 6 (6 6 6 6))
+("	 x
+
+" 4 -2 (-2 1) 1 1 (1 1 1 1))
+("	 x
+
+" 4 100 (98 7) 7 7 (7 7 7 7))
+("	 x
+
+" 4 -100 (-100 1) 1 1 (1 1 1 1))
+("	 x
+
+" 4 11 9 nil nil nil nil 120 1 120 1 nil 3 t t (0 4) (1 5))
+("	 x
+
+" 5 nil (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 5 0 (0 1) 1 1 (1 1 1 1))
+("	 x
+
+" 5 1 (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 5 -1 (-1 1) 1 1 (1 1 1 1))
+("	 x
+
+" 5 2 (0 7) 6 6 (6 6 6 6))
+("	 x
+
+" 5 -2 (-2 1) 1 1 (1 1 1 1))
+("	 x
+
+" 5 100 (98 7) 7 7 (7 7 7 7))
+("	 x
+
+" 5 -100 (-100 1) 1 1 (1 1 1 1))
+("	 x
+
+" 5 12 9 nil t nil nil 10 120 10 120 t 5 nil t (0 5) (0 5))
+("	 x
+
+" 6 nil (0 7) 6 6 (6 6 6 6))
+("	 x
+
+" 6 0 (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 6 1 (0 7) 6 6 (6 6 6 6))
+("	 x
+
+" 6 -1 (0 1) 1 1 (1 1 1 1))
+("	 x
+
+" 6 2 (1 7) 7 7 (7 7 7 7))
+("	 x
+
+" 6 -2 (-1 1) 1 1 (1 1 1 1))
+("	 x
+
+" 6 100 (99 7) 7 7 (7 7 7 7))
+("	 x
+
+" 6 -100 (-99 1) 1 1 (1 1 1 1))
+("	 x
+
+" 6 0 0 t t nil nil 10 10 10 10 t 6 nil t (0 6) (0 6))
+("	 x
+
+" 7 nil (1 7) 7 7 (7 7 7 7))
+("	 x
+
+" 7 0 (0 7) 6 6 (6 6 6 6))
+("	 x
+
+" 7 1 (1 7) 7 7 (7 7 7 7))
+("	 x
+
+" 7 -1 (0 6) 1 5 (1 5 1 5))
+("	 x
+
+" 7 2 (2 7) 7 7 (7 7 7 7))
+("	 x
+
+" 7 -2 (0 1) 1 1 (1 1 1 1))
+("	 x
+
+" 7 100 (100 7) 7 7 (7 7 7 7))
+("	 x
+
+" 7 -100 (-98 1) 1 1 (1 1 1 1))
+("	 x
+
+" 7 0 0 t t nil t nil 10 0 10 t 7 nil t (0 7) (0 7))
+("a​b́c" 1 nil (0 6) 1 6 (1 6 1 6))
+("a​b́c" 1 0 (0 1) 1 1 (1 1 1 1))
+("a​b́c" 1 1 (0 6) 1 6 (1 6 1 6))
+("a​b́c" 1 -1 (-1 1) 1 1 (1 1 1 1))
+("a​b́c" 1 2 (1 6) 6 6 (6 6 6 6))
+("a​b́c" 1 -2 (-2 1) 1 1 (1 1 1 1))
+("a​b́c" 1 100 (99 6) 6 6 (6 6 6 6))
+("a​b́c" 1 -100 (-100 1) 1 1 (1 1 1 1))
+("a​b́c" 1 0 0 t nil t nil 97 nil 97 0 nil 7 t t (0 1) (5 6))
+("a​b́c" 2 nil (0 6) 1 6 (1 6 1 6))
+("a​b́c" 2 0 (0 1) 1 1 (1 1 1 1))
+("a​b́c" 2 1 (0 6) 1 6 (1 6 1 6))
+("a​b́c" 2 -1 (-1 1) 1 1 (1 1 1 1))
+("a​b́c" 2 2 (1 6) 6 6 (6 6 6 6))
+("a​b́c" 2 -2 (-2 1) 1 1 (1 1 1 1))
+("a​b́c" 2 100 (99 6) 6 6 (6 6 6 6))
+("a​b́c" 2 -100 (-100 1) 1 1 (1 1 1 1))
+("a​b́c" 2 1 0 nil nil nil nil 8203 97 8203 97 nil 1 nil t (0 2) (4 6))
+("a​b́c" 3 nil (0 6) 1 6 (1 6 1 6))
+("a​b́c" 3 0 (0 1) 1 1 (1 1 1 1))
+("a​b́c" 3 1 (0 6) 1 6 (1 6 1 6))
+("a​b́c" 3 -1 (-1 1) 1 1 (1 1 1 1))
+("a​b́c" 3 2 (1 6) 6 6 (6 6 6 6))
+("a​b́c" 3 -2 (-2 1) 1 1 (1 1 1 1))
+("a​b́c" 3 100 (99 6) 6 6 (6 6 6 6))
+("a​b́c" 3 -100 (-100 1) 1 1 (1 1 1 1))
+("a​b́c" 3 1 0 nil nil nil nil 98 8203 98 8203 nil 2 t t (0 3) (3 6))
+("a​b́c" 4 nil (0 6) 1 6 (1 6 1 6))
+("a​b́c" 4 0 (0 1) 1 1 (1 1 1 1))
+("a​b́c" 4 1 (0 6) 1 6 (1 6 1 6))
+("a​b́c" 4 -1 (-1 1) 1 1 (1 1 1 1))
+("a​b́c" 4 2 (1 6) 6 6 (6 6 6 6))
+("a​b́c" 4 -2 (-2 1) 1 1 (1 1 1 1))
+("a​b́c" 4 100 (99 6) 6 6 (6 6 6 6))
+("a​b́c" 4 -100 (-100 1) 1 1 (1 1 1 1))
+("a​b́c" 4 2 0 nil nil nil nil 769 98 769 98 nil 3 t t (0 4) (2 6))
+("a​b́c" 5 nil (0 6) 1 6 (1 6 1 6))
+("a​b́c" 5 0 (0 1) 1 1 (1 1 1 1))
+("a​b́c" 5 1 (0 6) 1 6 (1 6 1 6))
+("a​b́c" 5 -1 (-1 1) 1 1 (1 1 1 1))
+("a​b́c" 5 2 (1 6) 6 6 (6 6 6 6))
+("a​b́c" 5 -2 (-2 1) 1 1 (1 1 1 1))
+("a​b́c" 5 100 (99 6) 6 6 (6 6 6 6))
+("a​b́c" 5 -100 (-100 1) 1 1 (1 1 1 1))
+("a​b́c" 5 2 0 nil nil nil nil 99 769 99 769 nil 4 t t (0 5) (1 6))
+("a​b́c" 6 nil (1 6) 1 6 (1 6 1 6))
+("a​b́c" 6 0 (0 1) 1 1 (1 1 1 1))
+("a​b́c" 6 1 (1 6) 1 6 (1 6 1 6))
+("a​b́c" 6 -1 (-1 1) 1 1 (1 1 1 1))
+("a​b́c" 6 2 (2 6) 6 6 (6 6 6 6))
+("a​b́c" 6 -2 (-2 1) 1 1 (1 1 1 1))
+("a​b́c" 6 100 (100 6) 6 6 (6 6 6 6))
+("a​b́c" 6 -100 (-100 1) 1 1 (1 1 1 1))
+("a​b́c" 6 3 0 nil t nil t nil 99 0 99 t 6 nil t (0 6) (0 6))
+((subst-char-in-region 1 5 97 98) t (ok nil) #("bbb	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 t)
+((subst-char-in-region 1 5 97 98) nil (ok nil) #("bbb	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 t)
+((subst-char-in-region 5 1 97 98) t (ok nil) #("bbb	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 t)
+((subst-char-in-region 5 1 97 98) nil (ok nil) #("bbb	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 t)
+((subst-char-in-region 1 5 97 233) t (error (error "Characters in ‘subst-char-in-region’ have different byte-lengths")) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 5 97 233) nil (ok nil) #("��b��	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 t)
+((subst-char-in-region 1 5 233 97) t (error (error "Characters in ‘subst-char-in-region’ have different byte-lengths")) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 5 233 97) nil (ok nil) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 99 97 98) t (error (args-out-of-range #<buffer  *temp*> 1 99)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 99 97 98) nil (error (args-out-of-range #<buffer  *temp*> 1 99)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 5 "a" 98) t (error (wrong-type-argument characterp "a")) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 5 "a" 98) nil (error (wrong-type-argument characterp "a")) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 5 97 98 t) t (ok nil) #("bbb	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 t)
+((subst-char-in-region 1 5 97 98 t) nil (ok nil) #("bbb	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 t)
+((subst-char-in-region 'x 5 97 98) t (error (wrong-type-argument integer-or-marker-p x)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 'x 5 97 98) nil (error (wrong-type-argument integer-or-marker-p x)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 5 97 -1) t (error (wrong-type-argument characterp -1)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 5 97 -1) nil (error (wrong-type-argument characterp -1)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 3 3 97 98) t (ok nil) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 3 3 97 98) nil (ok nil) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 9 10 32) t (ok nil) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((subst-char-in-region 1 9 10 32) nil (ok nil) #("aba	n a   ca 
+zz" 2 6 (face bold)) 4 6 6 t)
+((subst-char-in-region 1 9 233 252) t (ok nil) #("aba	nü a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 t)
+((subst-char-in-region 1 9 233 252) nil (ok nil) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((delete-region 1 99) t (error (args-out-of-range #<buffer  *temp*> 1 99)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((delete-region 1 99) nil (error (args-out-of-range #<buffer  *temp*> 1 99)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((delete-region 5 2) t (ok nil) #("ané a
+  ca 
+zz" 1 3 (face bold)) 2 3 3 t)
+((delete-region 5 2) nil (ok nil) #("an a
+  ca 
+zz" 1 3 (face bold)) 2 3 3 t)
+((delete-region 'a 2) t (error (wrong-type-argument integer-or-marker-p a)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((delete-region 'a 2) nil (error (wrong-type-argument integer-or-marker-p a)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((delete-region nil 2) t (error (wrong-type-argument integer-or-marker-p nil)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((delete-region nil 2) nil (error (wrong-type-argument integer-or-marker-p nil)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((delete-region 2 2) t (ok nil) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((delete-region 2 2) nil (ok nil) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((insert-and-inherit " ") t (ok nil) #("aba 	né a
+  ca 
+zz" 2 7 (face bold)) 5 7 7 t)
+((insert-and-inherit " ") nil (ok nil) #("aba 	n a
+  ca 
+zz" 2 7 (face bold)) 5 7 7 t)
+((insert-and-inherit 97 'b) t (error (wrong-type-argument char-or-string-p b)) #("abaa	né a
+  ca 
+zz" 2 7 (face bold)) 5 7 7 t)
+((insert-and-inherit 97 'b) nil (error (wrong-type-argument char-or-string-p b)) #("abaa	n a
+  ca 
+zz" 2 7 (face bold)) 5 7 7 t)
+((insert-and-inherit) t (ok nil) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((insert-and-inherit) nil (ok nil) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((indent-to 12) t (ok 12) #("aba	    	né a
+  ca 
+zz" 2 11 (face bold)) 9 11 11 t)
+((indent-to 12) nil (ok 12) #("aba	    	n a
+  ca 
+zz" 2 11 (face bold)) 9 11 11 t)
+((indent-to 12 3) t (ok 12) #("aba	    	né a
+  ca 
+zz" 2 11 (face bold)) 9 11 11 t)
+((indent-to 12 3) nil (ok 12) #("aba	    	n a
+  ca 
+zz" 2 11 (face bold)) 9 11 11 t)
+((indent-to -1) t (ok 3) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((indent-to -1) nil (ok 3) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((indent-to 'a) t (error (wrong-type-argument fixnump a)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((indent-to 'a) nil (error (wrong-type-argument fixnump a)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((move-to-column 3 t) t (ok 3) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((move-to-column 3 t) nil (ok 3) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((move-to-column 99 t) t (ok 99) #("aba	né a											   
+  ca 
+zz" 2 6 (face bold)) 23 6 6 t)
+((move-to-column 99 t) nil (ok 99) #("aba	n a											   
+  ca 
+zz" 2 6 (face bold)) 22 6 6 t)
+((move-to-column -1) t (error (wrong-type-argument wholenump -1)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((move-to-column -1) nil (error (wrong-type-argument wholenump -1)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((forward-line 'a) t (error (wrong-type-argument integerp a)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((forward-line 'a) nil (error (wrong-type-argument integerp a)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((forward-line 1.0) t (error (wrong-type-argument integerp 1.0)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((forward-line 1.0) nil (error (wrong-type-argument integerp 1.0)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((skip-chars-forward 3) t (error (wrong-type-argument stringp 3)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((skip-chars-forward 3) nil (error (wrong-type-argument stringp 3)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((skip-chars-forward " a" 'z) t (error (wrong-type-argument integer-or-marker-p z)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((skip-chars-forward " a" 'z) nil (error (wrong-type-argument integer-or-marker-p z)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((looking-at 3) t (error (wrong-type-argument stringp 3)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((looking-at 3) nil (error (wrong-type-argument stringp 3)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((looking-at "\\(") t (error (invalid-regexp "Unmatched ( or \\(")) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((looking-at "\\(") nil (error (invalid-regexp "Unmatched ( or \\(")) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((next-single-property-change 1 'face nil 5) t (ok 3) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((next-single-property-change 1 'face nil 5) nil (ok 3) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((next-single-property-change 0 'face) t (error (args-out-of-range 0 0)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((next-single-property-change 0 'face) nil (error (args-out-of-range 0 0)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((text-properties-at 99) t (error (args-out-of-range 99 99)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((text-properties-at 99) nil (error (args-out-of-range 99 99)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((get-text-property 0 'face) t (error (args-out-of-range 0 0)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((get-text-property 0 'face) nil (error (args-out-of-range 0 0)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((get-char-property 99 'face) t (error (args-out-of-range 99)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((get-char-property 99 'face) nil (error (args-out-of-range 99)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((next-single-char-property-change 1 'face nil 4) t (ok 3) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((next-single-char-property-change 1 'face nil 4) nil (ok 3) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((previous-single-char-property-change 9 'face nil 2) t (ok 7) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((previous-single-char-property-change 9 'face nil 2) nil (ok 7) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((text-property-not-all 1 9 'hard nil) t (ok nil) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((text-property-not-all 1 9 'hard nil) nil (ok nil) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((text-property-any 1 9 'face 'bold) t (ok 3) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((text-property-any 1 9 'face 'bold) nil (ok 3) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((remove-text-properties 1 5 '(face nil)) t (ok t) #("aba	né a
+  ca 
+zz" 4 6 (face bold)) 4 6 6 t)
+((remove-text-properties 1 5 '(face nil)) nil (ok t) #("aba	n a
+  ca 
+zz" 4 6 (face bold)) 4 6 6 t)
+((remove-text-properties 5 1 '(face nil)) t (ok t) #("aba	né a
+  ca 
+zz" 4 6 (face bold)) 4 6 6 t)
+((remove-text-properties 5 1 '(face nil)) nil (ok t) #("aba	n a
+  ca 
+zz" 4 6 (face bold)) 4 6 6 t)
+((aref (char-category-set 97) 97) t (ok t) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((aref (char-category-set 97) 97) nil (ok t) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((char-category-set 'x) t (error (wrong-type-argument characterp x)) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((char-category-set 'x) nil (error (wrong-type-argument characterp x)) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((current-left-margin) t (ok 0) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((current-left-margin) nil (ok 0) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((current-fill-column) t (ok 70) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((current-fill-column) nil (ok 70) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((current-justification) t (ok left) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((current-justification) nil (ok left) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((delete-horizontal-space) t (ok nil) #("abané a
+  ca 
+zz" 2 5 (face bold)) 4 5 5 t)
+((delete-horizontal-space) nil (ok nil) #("aban a
+  ca 
+zz" 2 5 (face bold)) 4 5 5 t)
+((delete-horizontal-space t) t (ok nil) #("aba	né a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((delete-horizontal-space t) nil (ok nil) #("aba	n a
+  ca 
+zz" 2 6 (face bold)) 4 6 6 nil)
+((just-one-space) t (ok nil) #("aba né a
+  ca 
+zz" 2 3 (face bold) 4 6 (face bold)) 5 6 6 t)
+((just-one-space) nil (ok nil) #("aba n a
+  ca 
+zz" 2 3 (face bold) 4 6 (face bold)) 5 6 6 t)
+((newline 1) t (ok nil) #("aba
+	né a
+  ca 
+zz" 2 7 (face bold)) 5 7 7 t)
+((newline 1) nil (ok nil) #("aba
+	n a
+  ca 
+zz" 2 7 (face bold)) 5 7 7 t)
+((insert-before-markers-and-inherit "x" 32) t (ok nil) #("abax 	né a
+  ca 
+zz" 2 8 (face bold)) 6 8 8 t)
+((insert-before-markers-and-inherit "x" 32) nil (ok nil) #("abax 	n a
+  ca 
+zz" 2 8 (face bold)) 6 8 8 t)
+((insert " ") plain 2 (ok nil) "a b	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert " ") plain 5 (ok nil) "ab	' a
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert " ") plain 6 (ok nil) "ab	'a 
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert " ") undo 2 (ok nil) "a b	'a
+ (é	aa
+" 3 7 7 9 nil 1 ((2 . 3)))
+((insert " ") undo 5 (ok nil) "ab	' a
+ (é	aa
+" 6 7 7 9 nil 1 ((5 . 6)))
+((insert " ") undo 6 (ok nil) "ab	'a 
+ (é	aa
+" 7 6 7 9 nil 1 ((6 . 7)))
+((insert " ") tail 2 (ok nil) "a qb	'a
+ (é	aa
+" 3 8 8 10 nil 1 ((2 . 3) 3 nil (2 . 3)))
+((insert " ") tail 5 (ok nil) "ab	' qa
+ (é	aa
+" 6 8 8 10 nil 1 ((5 . 6) 6 nil (5 . 6)))
+((insert " ") tail 6 (ok nil) "ab	'a q
+ (é	aa
+" 7 6 8 10 nil 1 ((6 . 7) 7 nil (6 . 7)))
+((insert " ") props 2 (ok nil) #("a b	'a
+ (é	aa
+" 3 7 (face bold)) 3 7 7 9 nil 1 nil)
+((insert " ") props 5 (ok nil) #("ab	' a
+ (é	aa
+" 2 4 (face bold) 5 7 (face bold)) 6 7 7 9 nil 1 nil)
+((insert " ") props 6 (ok nil) #("ab	'a 
+ (é	aa
+" 2 5 (face bold) 6 7 (face bold)) 7 6 7 9 nil 1 nil)
+((insert " ") special 2 (ok nil) #("a b	'a
+ (é	aa
+" 2 4 (invisible t) 5 6 (display "wide")) 3 7 7 9 nil 1 nil)
+((insert " ") special 5 (ok nil) #("ab	' a
+ (é	aa
+" 1 3 (invisible t) 5 6 (display "wide")) 6 7 7 9 nil 1 nil)
+((insert " ") special 6 (ok nil) #("ab	'a 
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 7 6 7 9 nil 1 nil)
+((insert " ") narrow 2 (ok nil) " b	'a
+ (" 3 7 7 9 nil 1 nil)
+((insert " ") narrow 5 (ok nil) "b	' a
+ (" 6 7 7 9 nil 1 nil)
+((insert " ") narrow 6 (ok nil) "b	'a 
+ (" 7 6 7 9 nil 1 nil)
+((insert " ") overlay 2 (ok nil) "a b	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert " ") overlay 5 (ok nil) "ab	' a
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert " ") overlay 6 (ok nil) "ab	'a 
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert " ") hooks 2 (ok nil) "a b	'a
+ (é	aa
+" 3 7 7 9 ((b 2 2) (a 2 3 0)) 1 nil)
+((insert " ") hooks 5 (ok nil) "ab	' a
+ (é	aa
+" 6 7 7 9 ((b 5 5) (a 5 6 0)) 1 nil)
+((insert " ") hooks 6 (ok nil) "ab	'a 
+ (é	aa
+" 7 6 7 9 ((b 6 6) (a 6 7 0)) 1 nil)
+((insert " ") tabs 2 (ok nil) "a b	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert " ") tabs 5 (ok nil) "ab	' a
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert " ") tabs 6 (ok nil) "ab	'a 
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert " ") read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert " ") read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert " ") read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert "é") plain 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert "é") plain 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert "é") plain 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert "é") undo 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 ((2 . 3)))
+((insert "é") undo 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 ((5 . 6)))
+((insert "é") undo 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 ((6 . 7)))
+((insert "é") tail 2 (ok nil) "aéqb	'a
+ (é	aa
+" 3 8 8 10 nil 1 ((2 . 3) 3 nil (2 . 3)))
+((insert "é") tail 5 (ok nil) "ab	'éqa
+ (é	aa
+" 6 8 8 10 nil 1 ((5 . 6) 6 nil (5 . 6)))
+((insert "é") tail 6 (ok nil) "ab	'aéq
+ (é	aa
+" 7 6 8 10 nil 1 ((6 . 7) 7 nil (6 . 7)))
+((insert "é") props 2 (ok nil) #("aéb	'a
+ (é	aa
+" 3 7 (face bold)) 3 7 7 9 nil 1 nil)
+((insert "é") props 5 (ok nil) #("ab	'éa
+ (é	aa
+" 2 4 (face bold) 5 7 (face bold)) 6 7 7 9 nil 1 nil)
+((insert "é") props 6 (ok nil) #("ab	'aé
+ (é	aa
+" 2 5 (face bold) 6 7 (face bold)) 7 6 7 9 nil 1 nil)
+((insert "é") special 2 (ok nil) #("aéb	'a
+ (é	aa
+" 2 4 (invisible t) 5 6 (display "wide")) 3 7 7 9 nil 1 nil)
+((insert "é") special 5 (ok nil) #("ab	'éa
+ (é	aa
+" 1 3 (invisible t) 5 6 (display "wide")) 6 7 7 9 nil 1 nil)
+((insert "é") special 6 (ok nil) #("ab	'aé
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 7 6 7 9 nil 1 nil)
+((insert "é") narrow 2 (ok nil) "éb	'a
+ (" 3 7 7 9 nil 1 nil)
+((insert "é") narrow 5 (ok nil) "b	'éa
+ (" 6 7 7 9 nil 1 nil)
+((insert "é") narrow 6 (ok nil) "b	'aé
+ (" 7 6 7 9 nil 1 nil)
+((insert "é") overlay 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert "é") overlay 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert "é") overlay 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert "é") hooks 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 ((b 2 2) (a 2 3 0)) 1 nil)
+((insert "é") hooks 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 ((b 5 5) (a 5 6 0)) 1 nil)
+((insert "é") hooks 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 ((b 6 6) (a 6 7 0)) 1 nil)
+((insert "é") tabs 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert "é") tabs 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert "é") tabs 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert "é") read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert "é") read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert "é") read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert "ab" "c") plain 2 (ok nil) "aabcb	'a
+ (é	aa
+" 5 9 9 11 nil 3 nil)
+((insert "ab" "c") plain 5 (ok nil) "ab	'abca
+ (é	aa
+" 8 9 9 11 nil 3 nil)
+((insert "ab" "c") plain 6 (ok nil) "ab	'aabc
+ (é	aa
+" 9 6 9 11 nil 3 nil)
+((insert "ab" "c") undo 2 (ok nil) "aabcb	'a
+ (é	aa
+" 5 9 9 11 nil 3 ((2 . 5)))
+((insert "ab" "c") undo 5 (ok nil) "ab	'abca
+ (é	aa
+" 8 9 9 11 nil 3 ((5 . 8)))
+((insert "ab" "c") undo 6 (ok nil) "ab	'aabc
+ (é	aa
+" 9 6 9 11 nil 3 ((6 . 9)))
+((insert "ab" "c") tail 2 (ok nil) "aabcqb	'a
+ (é	aa
+" 5 10 10 12 nil 3 ((2 . 5) 3 nil (2 . 3)))
+((insert "ab" "c") tail 5 (ok nil) "ab	'abcqa
+ (é	aa
+" 8 10 10 12 nil 3 ((5 . 8) 6 nil (5 . 6)))
+((insert "ab" "c") tail 6 (ok nil) "ab	'aabcq
+ (é	aa
+" 9 6 10 12 nil 3 ((6 . 9) 7 nil (6 . 7)))
+((insert "ab" "c") props 2 (ok nil) #("aabcb	'a
+ (é	aa
+" 5 9 (face bold)) 5 9 9 11 nil 3 nil)
+((insert "ab" "c") props 5 (ok nil) #("ab	'abca
+ (é	aa
+" 2 4 (face bold) 7 9 (face bold)) 8 9 9 11 nil 3 nil)
+((insert "ab" "c") props 6 (ok nil) #("ab	'aabc
+ (é	aa
+" 2 5 (face bold) 8 9 (face bold)) 9 6 9 11 nil 3 nil)
+((insert "ab" "c") special 2 (ok nil) #("aabcb	'a
+ (é	aa
+" 4 6 (invisible t) 7 8 (display "wide")) 5 9 9 11 nil 3 nil)
+((insert "ab" "c") special 5 (ok nil) #("ab	'abca
+ (é	aa
+" 1 3 (invisible t) 7 8 (display "wide")) 8 9 9 11 nil 3 nil)
+((insert "ab" "c") special 6 (ok nil) #("ab	'aabc
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 9 6 9 11 nil 3 nil)
+((insert "ab" "c") narrow 2 (ok nil) "abcb	'a
+ (" 5 9 9 11 nil 3 nil)
+((insert "ab" "c") narrow 5 (ok nil) "b	'abca
+ (" 8 9 9 11 nil 3 nil)
+((insert "ab" "c") narrow 6 (ok nil) "b	'aabc
+ (" 9 6 9 11 nil 3 nil)
+((insert "ab" "c") overlay 2 (ok nil) "aabcb	'a
+ (é	aa
+" 5 9 9 11 nil 3 nil)
+((insert "ab" "c") overlay 5 (ok nil) "ab	'abca
+ (é	aa
+" 8 9 9 11 nil 3 nil)
+((insert "ab" "c") overlay 6 (ok nil) "ab	'aabc
+ (é	aa
+" 9 6 9 11 nil 3 nil)
+((insert "ab" "c") hooks 2 (ok nil) "aabcb	'a
+ (é	aa
+" 5 9 9 11 ((b 2 2) (a 2 4 0) (b 4 4) (a 4 5 0)) 3 nil)
+((insert "ab" "c") hooks 5 (ok nil) "ab	'abca
+ (é	aa
+" 8 9 9 11 ((b 5 5) (a 5 7 0) (b 7 7) (a 7 8 0)) 3 nil)
+((insert "ab" "c") hooks 6 (ok nil) "ab	'aabc
+ (é	aa
+" 9 6 9 11 ((b 6 6) (a 6 8 0) (b 8 8) (a 8 9 0)) 3 nil)
+((insert "ab" "c") tabs 2 (ok nil) "aabcb	'a
+ (é	aa
+" 5 9 9 11 nil 3 nil)
+((insert "ab" "c") tabs 5 (ok nil) "ab	'abca
+ (é	aa
+" 8 9 9 11 nil 3 nil)
+((insert "ab" "c") tabs 6 (ok nil) "ab	'aabc
+ (é	aa
+" 9 6 9 11 nil 3 nil)
+((insert "ab" "c") read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert "ab" "c") read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert "ab" "c") read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert 120) plain 2 (ok nil) "axb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert 120) plain 5 (ok nil) "ab	'xa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert 120) plain 6 (ok nil) "ab	'ax
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert 120) undo 2 (ok nil) "axb	'a
+ (é	aa
+" 3 7 7 9 nil 1 ((2 . 3)))
+((insert 120) undo 5 (ok nil) "ab	'xa
+ (é	aa
+" 6 7 7 9 nil 1 ((5 . 6)))
+((insert 120) undo 6 (ok nil) "ab	'ax
+ (é	aa
+" 7 6 7 9 nil 1 ((6 . 7)))
+((insert 120) tail 2 (ok nil) "axqb	'a
+ (é	aa
+" 3 8 8 10 nil 1 ((2 . 3) 3 nil (2 . 3)))
+((insert 120) tail 5 (ok nil) "ab	'xqa
+ (é	aa
+" 6 8 8 10 nil 1 ((5 . 6) 6 nil (5 . 6)))
+((insert 120) tail 6 (ok nil) "ab	'axq
+ (é	aa
+" 7 6 8 10 nil 1 ((6 . 7) 7 nil (6 . 7)))
+((insert 120) props 2 (ok nil) #("axb	'a
+ (é	aa
+" 3 7 (face bold)) 3 7 7 9 nil 1 nil)
+((insert 120) props 5 (ok nil) #("ab	'xa
+ (é	aa
+" 2 4 (face bold) 5 7 (face bold)) 6 7 7 9 nil 1 nil)
+((insert 120) props 6 (ok nil) #("ab	'ax
+ (é	aa
+" 2 5 (face bold) 6 7 (face bold)) 7 6 7 9 nil 1 nil)
+((insert 120) special 2 (ok nil) #("axb	'a
+ (é	aa
+" 2 4 (invisible t) 5 6 (display "wide")) 3 7 7 9 nil 1 nil)
+((insert 120) special 5 (ok nil) #("ab	'xa
+ (é	aa
+" 1 3 (invisible t) 5 6 (display "wide")) 6 7 7 9 nil 1 nil)
+((insert 120) special 6 (ok nil) #("ab	'ax
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 7 6 7 9 nil 1 nil)
+((insert 120) narrow 2 (ok nil) "xb	'a
+ (" 3 7 7 9 nil 1 nil)
+((insert 120) narrow 5 (ok nil) "b	'xa
+ (" 6 7 7 9 nil 1 nil)
+((insert 120) narrow 6 (ok nil) "b	'ax
+ (" 7 6 7 9 nil 1 nil)
+((insert 120) overlay 2 (ok nil) "axb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert 120) overlay 5 (ok nil) "ab	'xa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert 120) overlay 6 (ok nil) "ab	'ax
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert 120) hooks 2 (ok nil) "axb	'a
+ (é	aa
+" 3 7 7 9 ((b 2 2) (a 2 3 0)) 1 nil)
+((insert 120) hooks 5 (ok nil) "ab	'xa
+ (é	aa
+" 6 7 7 9 ((b 5 5) (a 5 6 0)) 1 nil)
+((insert 120) hooks 6 (ok nil) "ab	'ax
+ (é	aa
+" 7 6 7 9 ((b 6 6) (a 6 7 0)) 1 nil)
+((insert 120) tabs 2 (ok nil) "axb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert 120) tabs 5 (ok nil) "ab	'xa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert 120) tabs 6 (ok nil) "ab	'ax
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert 120) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert 120) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert 120) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert 233) plain 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert 233) plain 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert 233) plain 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert 233) undo 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 ((2 . 3)))
+((insert 233) undo 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 ((5 . 6)))
+((insert 233) undo 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 ((6 . 7)))
+((insert 233) tail 2 (ok nil) "aéqb	'a
+ (é	aa
+" 3 8 8 10 nil 1 ((2 . 3) 3 nil (2 . 3)))
+((insert 233) tail 5 (ok nil) "ab	'éqa
+ (é	aa
+" 6 8 8 10 nil 1 ((5 . 6) 6 nil (5 . 6)))
+((insert 233) tail 6 (ok nil) "ab	'aéq
+ (é	aa
+" 7 6 8 10 nil 1 ((6 . 7) 7 nil (6 . 7)))
+((insert 233) props 2 (ok nil) #("aéb	'a
+ (é	aa
+" 3 7 (face bold)) 3 7 7 9 nil 1 nil)
+((insert 233) props 5 (ok nil) #("ab	'éa
+ (é	aa
+" 2 4 (face bold) 5 7 (face bold)) 6 7 7 9 nil 1 nil)
+((insert 233) props 6 (ok nil) #("ab	'aé
+ (é	aa
+" 2 5 (face bold) 6 7 (face bold)) 7 6 7 9 nil 1 nil)
+((insert 233) special 2 (ok nil) #("aéb	'a
+ (é	aa
+" 2 4 (invisible t) 5 6 (display "wide")) 3 7 7 9 nil 1 nil)
+((insert 233) special 5 (ok nil) #("ab	'éa
+ (é	aa
+" 1 3 (invisible t) 5 6 (display "wide")) 6 7 7 9 nil 1 nil)
+((insert 233) special 6 (ok nil) #("ab	'aé
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 7 6 7 9 nil 1 nil)
+((insert 233) narrow 2 (ok nil) "éb	'a
+ (" 3 7 7 9 nil 1 nil)
+((insert 233) narrow 5 (ok nil) "b	'éa
+ (" 6 7 7 9 nil 1 nil)
+((insert 233) narrow 6 (ok nil) "b	'aé
+ (" 7 6 7 9 nil 1 nil)
+((insert 233) overlay 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert 233) overlay 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert 233) overlay 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert 233) hooks 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 ((b 2 2) (a 2 3 0)) 1 nil)
+((insert 233) hooks 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 ((b 5 5) (a 5 6 0)) 1 nil)
+((insert 233) hooks 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 ((b 6 6) (a 6 7 0)) 1 nil)
+((insert 233) tabs 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert 233) tabs 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert 233) tabs 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert 233) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert 233) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert 233) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert "") plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert "") plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert "") plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert "") undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert "") undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert "") undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert "") tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((insert "") tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((insert "") tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((insert "") props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((insert "") props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((insert "") props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((insert "") special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((insert "") special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((insert "") special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((insert "") narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((insert "") narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((insert "") narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((insert "") overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert "") overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert "") overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert "") hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert "") hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert "") hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert "") tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert "") tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert "") tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert "") read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert "") read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert "") read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert (propertize "pq" 'face 'italic)) plain 2 (ok nil) #("apqb	'a
+ (é	aa
+" 1 3 (face italic)) 4 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) plain 5 (ok nil) #("ab	'pqa
+ (é	aa
+" 4 6 (face italic)) 7 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) plain 6 (ok nil) #("ab	'apq
+ (é	aa
+" 5 7 (face italic)) 8 6 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) undo 2 (ok nil) #("apqb	'a
+ (é	aa
+" 1 3 (face italic)) 4 8 8 10 nil 2 ((2 . 4)))
+((insert (propertize "pq" 'face 'italic)) undo 5 (ok nil) #("ab	'pqa
+ (é	aa
+" 4 6 (face italic)) 7 8 8 10 nil 2 ((5 . 7)))
+((insert (propertize "pq" 'face 'italic)) undo 6 (ok nil) #("ab	'apq
+ (é	aa
+" 5 7 (face italic)) 8 6 8 10 nil 2 ((6 . 8)))
+((insert (propertize "pq" 'face 'italic)) tail 2 (ok nil) #("apqqb	'a
+ (é	aa
+" 1 3 (face italic)) 4 9 9 11 nil 2 ((2 . 4) 3 nil (2 . 3)))
+((insert (propertize "pq" 'face 'italic)) tail 5 (ok nil) #("ab	'pqqa
+ (é	aa
+" 4 6 (face italic)) 7 9 9 11 nil 2 ((5 . 7) 6 nil (5 . 6)))
+((insert (propertize "pq" 'face 'italic)) tail 6 (ok nil) #("ab	'apqq
+ (é	aa
+" 5 7 (face italic)) 8 6 9 11 nil 2 ((6 . 8) 7 nil (6 . 7)))
+((insert (propertize "pq" 'face 'italic)) props 2 (ok nil) #("apqb	'a
+ (é	aa
+" 1 3 (face italic) 4 8 (face bold)) 4 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) props 5 (ok nil) #("ab	'pqa
+ (é	aa
+" 2 4 (face bold) 4 6 (face italic) 6 8 (face bold)) 7 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) props 6 (ok nil) #("ab	'apq
+ (é	aa
+" 2 5 (face bold) 5 7 (face italic) 7 8 (face bold)) 8 6 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) special 2 (ok nil) #("apqb	'a
+ (é	aa
+" 1 3 (face italic) 3 5 (invisible t) 6 7 (display "wide")) 4 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) special 5 (ok nil) #("ab	'pqa
+ (é	aa
+" 1 3 (invisible t) 4 6 (face italic) 6 7 (display "wide")) 7 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) special 6 (ok nil) #("ab	'apq
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide") 5 7 (face italic)) 8 6 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) narrow 2 (ok nil) #("pqb	'a
+ (" 0 2 (face italic)) 4 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) narrow 5 (ok nil) #("b	'pqa
+ (" 3 5 (face italic)) 7 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) narrow 6 (ok nil) #("b	'apq
+ (" 4 6 (face italic)) 8 6 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) overlay 2 (ok nil) #("apqb	'a
+ (é	aa
+" 1 3 (face italic)) 4 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) overlay 5 (ok nil) #("ab	'pqa
+ (é	aa
+" 4 6 (face italic)) 7 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) overlay 6 (ok nil) #("ab	'apq
+ (é	aa
+" 5 7 (face italic)) 8 6 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) hooks 2 (ok nil) #("apqb	'a
+ (é	aa
+" 1 3 (face italic)) 4 8 8 10 ((b 2 2) (a 2 4 0)) 2 nil)
+((insert (propertize "pq" 'face 'italic)) hooks 5 (ok nil) #("ab	'pqa
+ (é	aa
+" 4 6 (face italic)) 7 8 8 10 ((b 5 5) (a 5 7 0)) 2 nil)
+((insert (propertize "pq" 'face 'italic)) hooks 6 (ok nil) #("ab	'apq
+ (é	aa
+" 5 7 (face italic)) 8 6 8 10 ((b 6 6) (a 6 8 0)) 2 nil)
+((insert (propertize "pq" 'face 'italic)) tabs 2 (ok nil) #("apqb	'a
+ (é	aa
+" 1 3 (face italic)) 4 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) tabs 5 (ok nil) #("ab	'pqa
+ (é	aa
+" 4 6 (face italic)) 7 8 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) tabs 6 (ok nil) #("ab	'apq
+ (é	aa
+" 5 7 (face italic)) 8 6 8 10 nil 2 nil)
+((insert (propertize "pq" 'face 'italic)) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert (propertize "pq" 'face 'italic)) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert (propertize "pq" 'face 'italic)) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-and-inherit "  ") plain 2 (ok nil) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") plain 5 (ok nil) "ab	'  a
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") plain 6 (ok nil) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((insert-and-inherit "  ") undo 2 (ok nil) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 ((2 . 4)))
+((insert-and-inherit "  ") undo 5 (ok nil) "ab	'  a
+ (é	aa
+" 7 8 8 10 nil 2 ((5 . 7)))
+((insert-and-inherit "  ") undo 6 (ok nil) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 ((6 . 8)))
+((insert-and-inherit "  ") tail 2 (ok nil) "a  qb	'a
+ (é	aa
+" 4 9 9 11 nil 2 ((2 . 4) 3 nil (2 . 3)))
+((insert-and-inherit "  ") tail 5 (ok nil) "ab	'  qa
+ (é	aa
+" 7 9 9 11 nil 2 ((5 . 7) 6 nil (5 . 6)))
+((insert-and-inherit "  ") tail 6 (ok nil) "ab	'a  q
+ (é	aa
+" 8 6 9 11 nil 2 ((6 . 8) 7 nil (6 . 7)))
+((insert-and-inherit "  ") props 2 (ok nil) #("a  b	'a
+ (é	aa
+" 4 8 (face bold)) 4 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") props 5 (ok nil) #("ab	'  a
+ (é	aa
+" 2 8 (face bold)) 7 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") props 6 (ok nil) #("ab	'a  
+ (é	aa
+" 2 8 (face bold)) 8 6 8 10 nil 2 nil)
+((insert-and-inherit "  ") special 2 (ok nil) #("a  b	'a
+ (é	aa
+" 3 5 (invisible t) 6 7 (display "wide")) 4 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") special 5 (ok nil) #("ab	'  a
+ (é	aa
+" 1 3 (invisible t) 6 7 (display "wide")) 7 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") special 6 (ok nil) #("ab	'a  
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 8 6 8 10 nil 2 nil)
+((insert-and-inherit "  ") narrow 2 (ok nil) "  b	'a
+ (" 4 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") narrow 5 (ok nil) "b	'  a
+ (" 7 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") narrow 6 (ok nil) "b	'a  
+ (" 8 6 8 10 nil 2 nil)
+((insert-and-inherit "  ") overlay 2 (ok nil) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") overlay 5 (ok nil) "ab	'  a
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") overlay 6 (ok nil) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((insert-and-inherit "  ") hooks 2 (ok nil) "a  b	'a
+ (é	aa
+" 4 8 8 10 ((b 2 2) (a 2 4 0)) 2 nil)
+((insert-and-inherit "  ") hooks 5 (ok nil) "ab	'  a
+ (é	aa
+" 7 8 8 10 ((b 5 5) (a 5 7 0)) 2 nil)
+((insert-and-inherit "  ") hooks 6 (ok nil) "ab	'a  
+ (é	aa
+" 8 6 8 10 ((b 6 6) (a 6 8 0)) 2 nil)
+((insert-and-inherit "  ") tabs 2 (ok nil) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") tabs 5 (ok nil) "ab	'  a
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-and-inherit "  ") tabs 6 (ok nil) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((insert-and-inherit "  ") read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-and-inherit "  ") read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-and-inherit "  ") read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-and-inherit "é") plain 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert-and-inherit "é") plain 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert-and-inherit "é") plain 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert-and-inherit "é") undo 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 ((2 . 3)))
+((insert-and-inherit "é") undo 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 ((5 . 6)))
+((insert-and-inherit "é") undo 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 ((6 . 7)))
+((insert-and-inherit "é") tail 2 (ok nil) "aéqb	'a
+ (é	aa
+" 3 8 8 10 nil 1 ((2 . 3) 3 nil (2 . 3)))
+((insert-and-inherit "é") tail 5 (ok nil) "ab	'éqa
+ (é	aa
+" 6 8 8 10 nil 1 ((5 . 6) 6 nil (5 . 6)))
+((insert-and-inherit "é") tail 6 (ok nil) "ab	'aéq
+ (é	aa
+" 7 6 8 10 nil 1 ((6 . 7) 7 nil (6 . 7)))
+((insert-and-inherit "é") props 2 (ok nil) #("aéb	'a
+ (é	aa
+" 3 7 (face bold)) 3 7 7 9 nil 1 nil)
+((insert-and-inherit "é") props 5 (ok nil) #("ab	'éa
+ (é	aa
+" 2 7 (face bold)) 6 7 7 9 nil 1 nil)
+((insert-and-inherit "é") props 6 (ok nil) #("ab	'aé
+ (é	aa
+" 2 7 (face bold)) 7 6 7 9 nil 1 nil)
+((insert-and-inherit "é") special 2 (ok nil) #("aéb	'a
+ (é	aa
+" 2 4 (invisible t) 5 6 (display "wide")) 3 7 7 9 nil 1 nil)
+((insert-and-inherit "é") special 5 (ok nil) #("ab	'éa
+ (é	aa
+" 1 3 (invisible t) 5 6 (display "wide")) 6 7 7 9 nil 1 nil)
+((insert-and-inherit "é") special 6 (ok nil) #("ab	'aé
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 7 6 7 9 nil 1 nil)
+((insert-and-inherit "é") narrow 2 (ok nil) "éb	'a
+ (" 3 7 7 9 nil 1 nil)
+((insert-and-inherit "é") narrow 5 (ok nil) "b	'éa
+ (" 6 7 7 9 nil 1 nil)
+((insert-and-inherit "é") narrow 6 (ok nil) "b	'aé
+ (" 7 6 7 9 nil 1 nil)
+((insert-and-inherit "é") overlay 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert-and-inherit "é") overlay 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert-and-inherit "é") overlay 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert-and-inherit "é") hooks 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 ((b 2 2) (a 2 3 0)) 1 nil)
+((insert-and-inherit "é") hooks 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 ((b 5 5) (a 5 6 0)) 1 nil)
+((insert-and-inherit "é") hooks 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 ((b 6 6) (a 6 7 0)) 1 nil)
+((insert-and-inherit "é") tabs 2 (ok nil) "aéb	'a
+ (é	aa
+" 3 7 7 9 nil 1 nil)
+((insert-and-inherit "é") tabs 5 (ok nil) "ab	'éa
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((insert-and-inherit "é") tabs 6 (ok nil) "ab	'aé
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((insert-and-inherit "é") read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-and-inherit "é") read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-and-inherit "é") read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-before-markers "xy") plain 2 (ok nil) "axyb	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-before-markers "xy") plain 5 (ok nil) "ab	'xya
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-before-markers "xy") plain 6 (ok nil) "ab	'axy
+ (é	aa
+" 8 8 8 10 nil 2 nil)
+((insert-before-markers "xy") undo 2 (ok nil) "axyb	'a
+ (é	aa
+" 4 8 8 10 nil 2 ((2 . 4)))
+((insert-before-markers "xy") undo 5 (ok nil) "ab	'xya
+ (é	aa
+" 7 8 8 10 nil 2 ((5 . 7)))
+((insert-before-markers "xy") undo 6 (ok nil) "ab	'axy
+ (é	aa
+" 8 8 8 10 nil 2 ((6 . 8)))
+((insert-before-markers "xy") tail 2 (ok nil) "axyqb	'a
+ (é	aa
+" 4 9 9 11 nil 2 ((2 . 4) 3 nil (2 . 3)))
+((insert-before-markers "xy") tail 5 (ok nil) "ab	'xyqa
+ (é	aa
+" 7 9 9 11 nil 2 ((5 . 7) 6 nil (5 . 6)))
+((insert-before-markers "xy") tail 6 (ok nil) "ab	'axyq
+ (é	aa
+" 8 8 9 11 nil 2 ((6 . 8) 7 nil (6 . 7)))
+((insert-before-markers "xy") props 2 (ok nil) #("axyb	'a
+ (é	aa
+" 4 8 (face bold)) 4 8 8 10 nil 2 nil)
+((insert-before-markers "xy") props 5 (ok nil) #("ab	'xya
+ (é	aa
+" 2 4 (face bold) 6 8 (face bold)) 7 8 8 10 nil 2 nil)
+((insert-before-markers "xy") props 6 (ok nil) #("ab	'axy
+ (é	aa
+" 2 5 (face bold) 7 8 (face bold)) 8 8 8 10 nil 2 nil)
+((insert-before-markers "xy") special 2 (ok nil) #("axyb	'a
+ (é	aa
+" 3 5 (invisible t) 6 7 (display "wide")) 4 8 8 10 nil 2 nil)
+((insert-before-markers "xy") special 5 (ok nil) #("ab	'xya
+ (é	aa
+" 1 3 (invisible t) 6 7 (display "wide")) 7 8 8 10 nil 2 nil)
+((insert-before-markers "xy") special 6 (ok nil) #("ab	'axy
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 8 8 8 10 nil 2 nil)
+((insert-before-markers "xy") narrow 2 (ok nil) "xyb	'a
+ (" 4 8 8 10 nil 2 nil)
+((insert-before-markers "xy") narrow 5 (ok nil) "b	'xya
+ (" 7 8 8 10 nil 2 nil)
+((insert-before-markers "xy") narrow 6 (ok nil) "b	'axy
+ (" 8 8 8 10 nil 2 nil)
+((insert-before-markers "xy") overlay 2 (ok nil) "axyb	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-before-markers "xy") overlay 5 (ok nil) "ab	'xya
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-before-markers "xy") overlay 6 (ok nil) "ab	'axy
+ (é	aa
+" 8 8 8 10 nil 2 nil)
+((insert-before-markers "xy") hooks 2 (ok nil) "axyb	'a
+ (é	aa
+" 4 8 8 10 ((b 2 2) (a 2 4 0)) 2 nil)
+((insert-before-markers "xy") hooks 5 (ok nil) "ab	'xya
+ (é	aa
+" 7 8 8 10 ((b 5 5) (a 5 7 0)) 2 nil)
+((insert-before-markers "xy") hooks 6 (ok nil) "ab	'axy
+ (é	aa
+" 8 8 8 10 ((b 6 6) (a 6 8 0)) 2 nil)
+((insert-before-markers "xy") tabs 2 (ok nil) "axyb	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-before-markers "xy") tabs 5 (ok nil) "ab	'xya
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-before-markers "xy") tabs 6 (ok nil) "ab	'axy
+ (é	aa
+" 8 8 8 10 nil 2 nil)
+((insert-before-markers "xy") read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-before-markers "xy") read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-before-markers "xy") read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-before-markers-and-inherit "xy") plain 2 (ok nil) "axyb	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") plain 5 (ok nil) "ab	'xya
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") plain 6 (ok nil) "ab	'axy
+ (é	aa
+" 8 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") undo 2 (ok nil) "axyb	'a
+ (é	aa
+" 4 8 8 10 nil 2 ((2 . 4)))
+((insert-before-markers-and-inherit "xy") undo 5 (ok nil) "ab	'xya
+ (é	aa
+" 7 8 8 10 nil 2 ((5 . 7)))
+((insert-before-markers-and-inherit "xy") undo 6 (ok nil) "ab	'axy
+ (é	aa
+" 8 8 8 10 nil 2 ((6 . 8)))
+((insert-before-markers-and-inherit "xy") tail 2 (ok nil) "axyqb	'a
+ (é	aa
+" 4 9 9 11 nil 2 ((2 . 4) 3 nil (2 . 3)))
+((insert-before-markers-and-inherit "xy") tail 5 (ok nil) "ab	'xyqa
+ (é	aa
+" 7 9 9 11 nil 2 ((5 . 7) 6 nil (5 . 6)))
+((insert-before-markers-and-inherit "xy") tail 6 (ok nil) "ab	'axyq
+ (é	aa
+" 8 8 9 11 nil 2 ((6 . 8) 7 nil (6 . 7)))
+((insert-before-markers-and-inherit "xy") props 2 (ok nil) #("axyb	'a
+ (é	aa
+" 4 8 (face bold)) 4 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") props 5 (ok nil) #("ab	'xya
+ (é	aa
+" 2 8 (face bold)) 7 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") props 6 (ok nil) #("ab	'axy
+ (é	aa
+" 2 8 (face bold)) 8 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") special 2 (ok nil) #("axyb	'a
+ (é	aa
+" 3 5 (invisible t) 6 7 (display "wide")) 4 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") special 5 (ok nil) #("ab	'xya
+ (é	aa
+" 1 3 (invisible t) 6 7 (display "wide")) 7 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") special 6 (ok nil) #("ab	'axy
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 8 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") narrow 2 (ok nil) "xyb	'a
+ (" 4 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") narrow 5 (ok nil) "b	'xya
+ (" 7 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") narrow 6 (ok nil) "b	'axy
+ (" 8 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") overlay 2 (ok nil) "axyb	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") overlay 5 (ok nil) "ab	'xya
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") overlay 6 (ok nil) "ab	'axy
+ (é	aa
+" 8 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") hooks 2 (ok nil) "axyb	'a
+ (é	aa
+" 4 8 8 10 ((b 2 2) (a 2 4 0)) 2 nil)
+((insert-before-markers-and-inherit "xy") hooks 5 (ok nil) "ab	'xya
+ (é	aa
+" 7 8 8 10 ((b 5 5) (a 5 7 0)) 2 nil)
+((insert-before-markers-and-inherit "xy") hooks 6 (ok nil) "ab	'axy
+ (é	aa
+" 8 8 8 10 ((b 6 6) (a 6 8 0)) 2 nil)
+((insert-before-markers-and-inherit "xy") tabs 2 (ok nil) "axyb	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") tabs 5 (ok nil) "ab	'xya
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") tabs 6 (ok nil) "ab	'axy
+ (é	aa
+" 8 8 8 10 nil 2 nil)
+((insert-before-markers-and-inherit "xy") read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-before-markers-and-inherit "xy") read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-before-markers-and-inherit "xy") read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 122 3) plain 2 (ok nil) "azzzb	'a
+ (é	aa
+" 5 9 9 11 nil 2 nil)
+((insert-char 122 3) plain 5 (ok nil) "ab	'zzza
+ (é	aa
+" 8 9 9 11 nil 2 nil)
+((insert-char 122 3) plain 6 (ok nil) "ab	'azzz
+ (é	aa
+" 9 6 9 11 nil 2 nil)
+((insert-char 122 3) undo 2 (ok nil) "azzzb	'a
+ (é	aa
+" 5 9 9 11 nil 2 ((2 . 5)))
+((insert-char 122 3) undo 5 (ok nil) "ab	'zzza
+ (é	aa
+" 8 9 9 11 nil 2 ((5 . 8)))
+((insert-char 122 3) undo 6 (ok nil) "ab	'azzz
+ (é	aa
+" 9 6 9 11 nil 2 ((6 . 9)))
+((insert-char 122 3) tail 2 (ok nil) "azzzqb	'a
+ (é	aa
+" 5 10 10 12 nil 2 ((2 . 5) 3 nil (2 . 3)))
+((insert-char 122 3) tail 5 (ok nil) "ab	'zzzqa
+ (é	aa
+" 8 10 10 12 nil 2 ((5 . 8) 6 nil (5 . 6)))
+((insert-char 122 3) tail 6 (ok nil) "ab	'azzzq
+ (é	aa
+" 9 6 10 12 nil 2 ((6 . 9) 7 nil (6 . 7)))
+((insert-char 122 3) props 2 (ok nil) #("azzzb	'a
+ (é	aa
+" 5 9 (face bold)) 5 9 9 11 nil 2 nil)
+((insert-char 122 3) props 5 (ok nil) #("ab	'zzza
+ (é	aa
+" 2 4 (face bold) 7 9 (face bold)) 8 9 9 11 nil 2 nil)
+((insert-char 122 3) props 6 (ok nil) #("ab	'azzz
+ (é	aa
+" 2 5 (face bold) 8 9 (face bold)) 9 6 9 11 nil 2 nil)
+((insert-char 122 3) special 2 (ok nil) #("azzzb	'a
+ (é	aa
+" 4 6 (invisible t) 7 8 (display "wide")) 5 9 9 11 nil 2 nil)
+((insert-char 122 3) special 5 (ok nil) #("ab	'zzza
+ (é	aa
+" 1 3 (invisible t) 7 8 (display "wide")) 8 9 9 11 nil 2 nil)
+((insert-char 122 3) special 6 (ok nil) #("ab	'azzz
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 9 6 9 11 nil 2 nil)
+((insert-char 122 3) narrow 2 (ok nil) "zzzb	'a
+ (" 5 9 9 11 nil 2 nil)
+((insert-char 122 3) narrow 5 (ok nil) "b	'zzza
+ (" 8 9 9 11 nil 2 nil)
+((insert-char 122 3) narrow 6 (ok nil) "b	'azzz
+ (" 9 6 9 11 nil 2 nil)
+((insert-char 122 3) overlay 2 (ok nil) "azzzb	'a
+ (é	aa
+" 5 9 9 11 nil 2 nil)
+((insert-char 122 3) overlay 5 (ok nil) "ab	'zzza
+ (é	aa
+" 8 9 9 11 nil 2 nil)
+((insert-char 122 3) overlay 6 (ok nil) "ab	'azzz
+ (é	aa
+" 9 6 9 11 nil 2 nil)
+((insert-char 122 3) hooks 2 (ok nil) "azzzb	'a
+ (é	aa
+" 5 9 9 11 ((b 2 2) (a 2 5 0)) 2 nil)
+((insert-char 122 3) hooks 5 (ok nil) "ab	'zzza
+ (é	aa
+" 8 9 9 11 ((b 5 5) (a 5 8 0)) 2 nil)
+((insert-char 122 3) hooks 6 (ok nil) "ab	'azzz
+ (é	aa
+" 9 6 9 11 ((b 6 6) (a 6 9 0)) 2 nil)
+((insert-char 122 3) tabs 2 (ok nil) "azzzb	'a
+ (é	aa
+" 5 9 9 11 nil 2 nil)
+((insert-char 122 3) tabs 5 (ok nil) "ab	'zzza
+ (é	aa
+" 8 9 9 11 nil 2 nil)
+((insert-char 122 3) tabs 6 (ok nil) "ab	'azzz
+ (é	aa
+" 9 6 9 11 nil 2 nil)
+((insert-char 122 3) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 122 3) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 122 3) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 122 0) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 122 0) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 122 0) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 122 0) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 122 0) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 122 0) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 122 0) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((insert-char 122 0) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((insert-char 122 0) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((insert-char 122 0) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((insert-char 122 0) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((insert-char 122 0) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((insert-char 122 0) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((insert-char 122 0) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((insert-char 122 0) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((insert-char 122 0) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((insert-char 122 0) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((insert-char 122 0) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((insert-char 122 0) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 122 0) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 122 0) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 122 0) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 122 0) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 122 0) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 122 0) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 122 0) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 122 0) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 122 0) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 122 0) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 122 0) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 233 2 t) plain 2 (ok nil) "aééb	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-char 233 2 t) plain 5 (ok nil) "ab	'ééa
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-char 233 2 t) plain 6 (ok nil) "ab	'aéé
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((insert-char 233 2 t) undo 2 (ok nil) "aééb	'a
+ (é	aa
+" 4 8 8 10 nil 2 ((2 . 4)))
+((insert-char 233 2 t) undo 5 (ok nil) "ab	'ééa
+ (é	aa
+" 7 8 8 10 nil 2 ((5 . 7)))
+((insert-char 233 2 t) undo 6 (ok nil) "ab	'aéé
+ (é	aa
+" 8 6 8 10 nil 2 ((6 . 8)))
+((insert-char 233 2 t) tail 2 (ok nil) "aééqb	'a
+ (é	aa
+" 4 9 9 11 nil 2 ((2 . 4) 3 nil (2 . 3)))
+((insert-char 233 2 t) tail 5 (ok nil) "ab	'ééqa
+ (é	aa
+" 7 9 9 11 nil 2 ((5 . 7) 6 nil (5 . 6)))
+((insert-char 233 2 t) tail 6 (ok nil) "ab	'aééq
+ (é	aa
+" 8 6 9 11 nil 2 ((6 . 8) 7 nil (6 . 7)))
+((insert-char 233 2 t) props 2 (ok nil) #("aééb	'a
+ (é	aa
+" 4 8 (face bold)) 4 8 8 10 nil 2 nil)
+((insert-char 233 2 t) props 5 (ok nil) #("ab	'ééa
+ (é	aa
+" 2 8 (face bold)) 7 8 8 10 nil 2 nil)
+((insert-char 233 2 t) props 6 (ok nil) #("ab	'aéé
+ (é	aa
+" 2 8 (face bold)) 8 6 8 10 nil 2 nil)
+((insert-char 233 2 t) special 2 (ok nil) #("aééb	'a
+ (é	aa
+" 3 5 (invisible t) 6 7 (display "wide")) 4 8 8 10 nil 2 nil)
+((insert-char 233 2 t) special 5 (ok nil) #("ab	'ééa
+ (é	aa
+" 1 3 (invisible t) 6 7 (display "wide")) 7 8 8 10 nil 2 nil)
+((insert-char 233 2 t) special 6 (ok nil) #("ab	'aéé
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 8 6 8 10 nil 2 nil)
+((insert-char 233 2 t) narrow 2 (ok nil) "ééb	'a
+ (" 4 8 8 10 nil 2 nil)
+((insert-char 233 2 t) narrow 5 (ok nil) "b	'ééa
+ (" 7 8 8 10 nil 2 nil)
+((insert-char 233 2 t) narrow 6 (ok nil) "b	'aéé
+ (" 8 6 8 10 nil 2 nil)
+((insert-char 233 2 t) overlay 2 (ok nil) "aééb	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-char 233 2 t) overlay 5 (ok nil) "ab	'ééa
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-char 233 2 t) overlay 6 (ok nil) "ab	'aéé
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((insert-char 233 2 t) hooks 2 (ok nil) "aééb	'a
+ (é	aa
+" 4 8 8 10 ((b 2 2) (a 2 4 0)) 2 nil)
+((insert-char 233 2 t) hooks 5 (ok nil) "ab	'ééa
+ (é	aa
+" 7 8 8 10 ((b 5 5) (a 5 7 0)) 2 nil)
+((insert-char 233 2 t) hooks 6 (ok nil) "ab	'aéé
+ (é	aa
+" 8 6 8 10 ((b 6 6) (a 6 8 0)) 2 nil)
+((insert-char 233 2 t) tabs 2 (ok nil) "aééb	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-char 233 2 t) tabs 5 (ok nil) "ab	'ééa
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-char 233 2 t) tabs 6 (ok nil) "ab	'aéé
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((insert-char 233 2 t) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 233 2 t) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 233 2 t) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 32 2 t) plain 2 (ok nil) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-char 32 2 t) plain 5 (ok nil) "ab	'  a
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-char 32 2 t) plain 6 (ok nil) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((insert-char 32 2 t) undo 2 (ok nil) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 ((2 . 4)))
+((insert-char 32 2 t) undo 5 (ok nil) "ab	'  a
+ (é	aa
+" 7 8 8 10 nil 2 ((5 . 7)))
+((insert-char 32 2 t) undo 6 (ok nil) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 ((6 . 8)))
+((insert-char 32 2 t) tail 2 (ok nil) "a  qb	'a
+ (é	aa
+" 4 9 9 11 nil 2 ((2 . 4) 3 nil (2 . 3)))
+((insert-char 32 2 t) tail 5 (ok nil) "ab	'  qa
+ (é	aa
+" 7 9 9 11 nil 2 ((5 . 7) 6 nil (5 . 6)))
+((insert-char 32 2 t) tail 6 (ok nil) "ab	'a  q
+ (é	aa
+" 8 6 9 11 nil 2 ((6 . 8) 7 nil (6 . 7)))
+((insert-char 32 2 t) props 2 (ok nil) #("a  b	'a
+ (é	aa
+" 4 8 (face bold)) 4 8 8 10 nil 2 nil)
+((insert-char 32 2 t) props 5 (ok nil) #("ab	'  a
+ (é	aa
+" 2 8 (face bold)) 7 8 8 10 nil 2 nil)
+((insert-char 32 2 t) props 6 (ok nil) #("ab	'a  
+ (é	aa
+" 2 8 (face bold)) 8 6 8 10 nil 2 nil)
+((insert-char 32 2 t) special 2 (ok nil) #("a  b	'a
+ (é	aa
+" 3 5 (invisible t) 6 7 (display "wide")) 4 8 8 10 nil 2 nil)
+((insert-char 32 2 t) special 5 (ok nil) #("ab	'  a
+ (é	aa
+" 1 3 (invisible t) 6 7 (display "wide")) 7 8 8 10 nil 2 nil)
+((insert-char 32 2 t) special 6 (ok nil) #("ab	'a  
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 8 6 8 10 nil 2 nil)
+((insert-char 32 2 t) narrow 2 (ok nil) "  b	'a
+ (" 4 8 8 10 nil 2 nil)
+((insert-char 32 2 t) narrow 5 (ok nil) "b	'  a
+ (" 7 8 8 10 nil 2 nil)
+((insert-char 32 2 t) narrow 6 (ok nil) "b	'a  
+ (" 8 6 8 10 nil 2 nil)
+((insert-char 32 2 t) overlay 2 (ok nil) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-char 32 2 t) overlay 5 (ok nil) "ab	'  a
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-char 32 2 t) overlay 6 (ok nil) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((insert-char 32 2 t) hooks 2 (ok nil) "a  b	'a
+ (é	aa
+" 4 8 8 10 ((b 2 2) (a 2 4 0)) 2 nil)
+((insert-char 32 2 t) hooks 5 (ok nil) "ab	'  a
+ (é	aa
+" 7 8 8 10 ((b 5 5) (a 5 7 0)) 2 nil)
+((insert-char 32 2 t) hooks 6 (ok nil) "ab	'a  
+ (é	aa
+" 8 6 8 10 ((b 6 6) (a 6 8 0)) 2 nil)
+((insert-char 32 2 t) tabs 2 (ok nil) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((insert-char 32 2 t) tabs 5 (ok nil) "ab	'  a
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((insert-char 32 2 t) tabs 6 (ok nil) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((insert-char 32 2 t) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 32 2 t) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 32 2 t) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 'a) plain 2 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 'a) plain 5 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 'a) plain 6 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 'a) undo 2 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 'a) undo 5 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 'a) undo 6 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 'a) tail 2 (error (wrong-type-argument characterp a)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((insert-char 'a) tail 5 (error (wrong-type-argument characterp a)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((insert-char 'a) tail 6 (error (wrong-type-argument characterp a)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((insert-char 'a) props 2 (error (wrong-type-argument characterp a)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((insert-char 'a) props 5 (error (wrong-type-argument characterp a)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((insert-char 'a) props 6 (error (wrong-type-argument characterp a)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((insert-char 'a) special 2 (error (wrong-type-argument characterp a)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((insert-char 'a) special 5 (error (wrong-type-argument characterp a)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((insert-char 'a) special 6 (error (wrong-type-argument characterp a)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((insert-char 'a) narrow 2 (error (wrong-type-argument characterp a)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((insert-char 'a) narrow 5 (error (wrong-type-argument characterp a)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((insert-char 'a) narrow 6 (error (wrong-type-argument characterp a)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((insert-char 'a) overlay 2 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 'a) overlay 5 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 'a) overlay 6 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 'a) hooks 2 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 'a) hooks 5 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 'a) hooks 6 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 'a) tabs 2 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 'a) tabs 5 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 'a) tabs 6 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 'a) read-only 2 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 'a) read-only 5 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 'a) read-only 6 (error (wrong-type-argument characterp a)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 97 'b) plain 2 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 97 'b) plain 5 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 97 'b) plain 6 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 97 'b) undo 2 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 97 'b) undo 5 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 97 'b) undo 6 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 97 'b) tail 2 (error (wrong-type-argument fixnump b)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((insert-char 97 'b) tail 5 (error (wrong-type-argument fixnump b)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((insert-char 97 'b) tail 6 (error (wrong-type-argument fixnump b)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((insert-char 97 'b) props 2 (error (wrong-type-argument fixnump b)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((insert-char 97 'b) props 5 (error (wrong-type-argument fixnump b)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((insert-char 97 'b) props 6 (error (wrong-type-argument fixnump b)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((insert-char 97 'b) special 2 (error (wrong-type-argument fixnump b)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((insert-char 97 'b) special 5 (error (wrong-type-argument fixnump b)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((insert-char 97 'b) special 6 (error (wrong-type-argument fixnump b)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((insert-char 97 'b) narrow 2 (error (wrong-type-argument fixnump b)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((insert-char 97 'b) narrow 5 (error (wrong-type-argument fixnump b)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((insert-char 97 'b) narrow 6 (error (wrong-type-argument fixnump b)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((insert-char 97 'b) overlay 2 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 97 'b) overlay 5 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 97 'b) overlay 6 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 97 'b) hooks 2 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 97 'b) hooks 5 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 97 'b) hooks 6 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 97 'b) tabs 2 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 97 'b) tabs 5 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 97 'b) tabs 6 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((insert-char 97 'b) read-only 2 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((insert-char 97 'b) read-only 5 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((insert-char 97 'b) read-only 6 (error (wrong-type-argument fixnump b)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 2 5) plain 2 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 2 5) plain 5 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 2 5) plain 6 (ok nil) "aa
+ (é	aa
+" 3 3 3 5 nil 2 nil)
+((delete-region 2 5) undo 2 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 (("b	'" . 2)))
+((delete-region 2 5) undo 5 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 (("b	'" . -2)))
+((delete-region 2 5) undo 6 (ok nil) "aa
+ (é	aa
+" 3 3 3 5 nil 2 (("b	'" . 2)))
+((delete-region 2 5) tail 2 (ok nil) "a'a
+ (é	aa
+" 2 4 4 6 nil 2 (("qb	" . 2) 3 nil (2 . 3)))
+((delete-region 2 5) tail 5 (ok nil) "aqa
+ (é	aa
+" 2 4 4 6 nil 2 (("b	'" . -2) 6 nil (5 . 6)))
+((delete-region 2 5) tail 6 (ok nil) "aaq
+ (é	aa
+" 3 3 4 6 nil 2 (("b	'" . 2) 7 nil (6 . 7)))
+((delete-region 2 5) props 2 (ok nil) #("aa
+ (é	aa
+" 1 3 (face bold)) 2 3 3 5 nil 2 nil)
+((delete-region 2 5) props 5 (ok nil) #("aa
+ (é	aa
+" 1 3 (face bold)) 2 3 3 5 nil 2 nil)
+((delete-region 2 5) props 6 (ok nil) #("aa
+ (é	aa
+" 1 3 (face bold)) 3 3 3 5 nil 2 nil)
+((delete-region 2 5) special 2 (ok nil) #("aa
+ (é	aa
+" 1 2 (display "wide")) 2 3 3 5 nil 2 nil)
+((delete-region 2 5) special 5 (ok nil) #("aa
+ (é	aa
+" 1 2 (display "wide")) 2 3 3 5 nil 2 nil)
+((delete-region 2 5) special 6 (ok nil) #("aa
+ (é	aa
+" 1 2 (display "wide")) 3 3 3 5 nil 2 nil)
+((delete-region 2 5) narrow 2 (ok nil) "a
+ (" 2 3 3 5 nil 2 nil)
+((delete-region 2 5) narrow 5 (ok nil) "a
+ (" 2 3 3 5 nil 2 nil)
+((delete-region 2 5) narrow 6 (ok nil) "a
+ (" 3 3 3 5 nil 2 nil)
+((delete-region 2 5) overlay 2 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 2 5) overlay 5 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 2 5) overlay 6 (ok nil) "aa
+ (é	aa
+" 3 3 3 5 nil 2 nil)
+((delete-region 2 5) hooks 2 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 ((b 2 5) (a 2 2 3)) 2 nil)
+((delete-region 2 5) hooks 5 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 ((b 2 5) (a 2 2 3)) 2 nil)
+((delete-region 2 5) hooks 6 (ok nil) "aa
+ (é	aa
+" 3 3 3 5 ((b 2 5) (a 2 2 3)) 2 nil)
+((delete-region 2 5) tabs 2 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 2 5) tabs 5 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 2 5) tabs 6 (ok nil) "aa
+ (é	aa
+" 3 3 3 5 nil 2 nil)
+((delete-region 2 5) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 2 5) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 2 5) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 5 2) plain 2 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 5 2) plain 5 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 5 2) plain 6 (ok nil) "aa
+ (é	aa
+" 3 3 3 5 nil 2 nil)
+((delete-region 5 2) undo 2 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 (("b	'" . 2)))
+((delete-region 5 2) undo 5 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 (("b	'" . -2)))
+((delete-region 5 2) undo 6 (ok nil) "aa
+ (é	aa
+" 3 3 3 5 nil 2 (("b	'" . 2)))
+((delete-region 5 2) tail 2 (ok nil) "a'a
+ (é	aa
+" 2 4 4 6 nil 2 (("qb	" . 2) 3 nil (2 . 3)))
+((delete-region 5 2) tail 5 (ok nil) "aqa
+ (é	aa
+" 2 4 4 6 nil 2 (("b	'" . -2) 6 nil (5 . 6)))
+((delete-region 5 2) tail 6 (ok nil) "aaq
+ (é	aa
+" 3 3 4 6 nil 2 (("b	'" . 2) 7 nil (6 . 7)))
+((delete-region 5 2) props 2 (ok nil) #("aa
+ (é	aa
+" 1 3 (face bold)) 2 3 3 5 nil 2 nil)
+((delete-region 5 2) props 5 (ok nil) #("aa
+ (é	aa
+" 1 3 (face bold)) 2 3 3 5 nil 2 nil)
+((delete-region 5 2) props 6 (ok nil) #("aa
+ (é	aa
+" 1 3 (face bold)) 3 3 3 5 nil 2 nil)
+((delete-region 5 2) special 2 (ok nil) #("aa
+ (é	aa
+" 1 2 (display "wide")) 2 3 3 5 nil 2 nil)
+((delete-region 5 2) special 5 (ok nil) #("aa
+ (é	aa
+" 1 2 (display "wide")) 2 3 3 5 nil 2 nil)
+((delete-region 5 2) special 6 (ok nil) #("aa
+ (é	aa
+" 1 2 (display "wide")) 3 3 3 5 nil 2 nil)
+((delete-region 5 2) narrow 2 (ok nil) "a
+ (" 2 3 3 5 nil 2 nil)
+((delete-region 5 2) narrow 5 (ok nil) "a
+ (" 2 3 3 5 nil 2 nil)
+((delete-region 5 2) narrow 6 (ok nil) "a
+ (" 3 3 3 5 nil 2 nil)
+((delete-region 5 2) overlay 2 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 5 2) overlay 5 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 5 2) overlay 6 (ok nil) "aa
+ (é	aa
+" 3 3 3 5 nil 2 nil)
+((delete-region 5 2) hooks 2 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 ((b 2 5) (a 2 2 3)) 2 nil)
+((delete-region 5 2) hooks 5 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 ((b 2 5) (a 2 2 3)) 2 nil)
+((delete-region 5 2) hooks 6 (ok nil) "aa
+ (é	aa
+" 3 3 3 5 ((b 2 5) (a 2 2 3)) 2 nil)
+((delete-region 5 2) tabs 2 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 5 2) tabs 5 (ok nil) "aa
+ (é	aa
+" 2 3 3 5 nil 2 nil)
+((delete-region 5 2) tabs 6 (ok nil) "aa
+ (é	aa
+" 3 3 3 5 nil 2 nil)
+((delete-region 5 2) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 5 2) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 5 2) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region (point) (1+ (point))) plain 2 (ok nil) "a	'a
+ (é	aa
+" 2 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) plain 5 (ok nil) "ab	'
+ (é	aa
+" 5 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) plain 6 (ok nil) "ab	'a (é	aa
+" 6 6 6 7 nil 1 nil)
+((delete-region (point) (1+ (point))) undo 2 (ok nil) "a	'a
+ (é	aa
+" 2 5 5 7 nil 1 (("b" . 2)))
+((delete-region (point) (1+ (point))) undo 5 (ok nil) "ab	'
+ (é	aa
+" 5 5 5 7 nil 1 (("a" . 5) (#<marker at 5 in  *temp*> . -1)))
+((delete-region (point) (1+ (point))) undo 6 (ok nil) "ab	'a (é	aa
+" 6 6 6 7 nil 1 (("
+" . 6) (#<marker (moves after insertion) at 6 in  *temp*> . 1)))
+((delete-region (point) (1+ (point))) tail 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 1 (("q" . 2) 3 nil (2 . 3)))
+((delete-region (point) (1+ (point))) tail 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 1 (("q" . 5) 6 nil (5 . 6)))
+((delete-region (point) (1+ (point))) tail 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 1 (("q" . 6) 7 nil (6 . 7)))
+((delete-region (point) (1+ (point))) props 2 (ok nil) #("a	'a
+ (é	aa
+" 1 5 (face bold)) 2 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) props 5 (ok nil) #("ab	'
+ (é	aa
+" 2 5 (face bold)) 5 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) props 6 (ok nil) #("ab	'a (é	aa
+" 2 5 (face bold)) 6 6 6 7 nil 1 nil)
+((delete-region (point) (1+ (point))) special 2 (ok nil) #("a	'a
+ (é	aa
+" 1 2 (invisible t) 3 4 (display "wide")) 2 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) special 5 (ok nil) #("ab	'
+ (é	aa
+" 1 3 (invisible t)) 5 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) special 6 (ok nil) #("ab	'a (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 7 nil 1 nil)
+((delete-region (point) (1+ (point))) narrow 2 (ok nil) "	'a
+ (" 2 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) narrow 5 (ok nil) "b	'
+ (" 5 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) narrow 6 (ok nil) "b	'a (" 6 6 6 7 nil 1 nil)
+((delete-region (point) (1+ (point))) overlay 2 (ok nil) "a	'a
+ (é	aa
+" 2 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) overlay 5 (ok nil) "ab	'
+ (é	aa
+" 5 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) overlay 6 (ok nil) "ab	'a (é	aa
+" 6 6 6 7 nil 1 nil)
+((delete-region (point) (1+ (point))) hooks 2 (ok nil) "a	'a
+ (é	aa
+" 2 5 5 7 ((b 2 3) (a 2 2 1)) 1 nil)
+((delete-region (point) (1+ (point))) hooks 5 (ok nil) "ab	'
+ (é	aa
+" 5 5 5 7 ((b 5 6) (a 5 5 1)) 1 nil)
+((delete-region (point) (1+ (point))) hooks 6 (ok nil) "ab	'a (é	aa
+" 6 6 6 7 ((b 6 7) (a 6 6 1)) 1 nil)
+((delete-region (point) (1+ (point))) tabs 2 (ok nil) "a	'a
+ (é	aa
+" 2 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) tabs 5 (ok nil) "ab	'
+ (é	aa
+" 5 5 5 7 nil 1 nil)
+((delete-region (point) (1+ (point))) tabs 6 (ok nil) "ab	'a (é	aa
+" 6 6 6 7 nil 1 nil)
+((delete-region (point) (1+ (point))) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region (point) (1+ (point))) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region (point) (1+ (point))) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 1 2) plain 2 (ok nil) "b	'a
+ (é	aa
+" 1 5 5 7 nil 1 nil)
+((delete-region 1 2) plain 5 (ok nil) "b	'a
+ (é	aa
+" 4 5 5 7 nil 1 nil)
+((delete-region 1 2) plain 6 (ok nil) "b	'a
+ (é	aa
+" 5 5 5 7 nil 1 nil)
+((delete-region 1 2) undo 2 (ok nil) "b	'a
+ (é	aa
+" 1 5 5 7 nil 1 (("a" . -1)))
+((delete-region 1 2) undo 5 (ok nil) "b	'a
+ (é	aa
+" 4 5 5 7 nil 1 (("a" . 1)))
+((delete-region 1 2) undo 6 (ok nil) "b	'a
+ (é	aa
+" 5 5 5 7 nil 1 (("a" . 1)))
+((delete-region 1 2) tail 2 (ok nil) "qb	'a
+ (é	aa
+" 1 6 6 8 nil 1 (("a" . -1) 3 nil (2 . 3)))
+((delete-region 1 2) tail 5 (ok nil) "b	'qa
+ (é	aa
+" 4 6 6 8 nil 1 (("a" . 1) 6 nil (5 . 6)))
+((delete-region 1 2) tail 6 (ok nil) "b	'aq
+ (é	aa
+" 5 5 6 8 nil 1 (("a" . 1) 7 nil (6 . 7)))
+((delete-region 1 2) props 2 (ok nil) #("b	'a
+ (é	aa
+" 1 5 (face bold)) 1 5 5 7 nil 1 nil)
+((delete-region 1 2) props 5 (ok nil) #("b	'a
+ (é	aa
+" 1 5 (face bold)) 4 5 5 7 nil 1 nil)
+((delete-region 1 2) props 6 (ok nil) #("b	'a
+ (é	aa
+" 1 5 (face bold)) 5 5 5 7 nil 1 nil)
+((delete-region 1 2) special 2 (ok nil) #("b	'a
+ (é	aa
+" 0 2 (invisible t) 3 4 (display "wide")) 1 5 5 7 nil 1 nil)
+((delete-region 1 2) special 5 (ok nil) #("b	'a
+ (é	aa
+" 0 2 (invisible t) 3 4 (display "wide")) 4 5 5 7 nil 1 nil)
+((delete-region 1 2) special 6 (ok nil) #("b	'a
+ (é	aa
+" 0 2 (invisible t) 3 4 (display "wide")) 5 5 5 7 nil 1 nil)
+((delete-region 1 2) narrow 2 (error (args-out-of-range #<buffer  *temp*> 1 2)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((delete-region 1 2) narrow 5 (error (args-out-of-range #<buffer  *temp*> 1 2)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((delete-region 1 2) narrow 6 (error (args-out-of-range #<buffer  *temp*> 1 2)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((delete-region 1 2) overlay 2 (ok nil) "b	'a
+ (é	aa
+" 1 5 5 7 nil 1 nil)
+((delete-region 1 2) overlay 5 (ok nil) "b	'a
+ (é	aa
+" 4 5 5 7 nil 1 nil)
+((delete-region 1 2) overlay 6 (ok nil) "b	'a
+ (é	aa
+" 5 5 5 7 nil 1 nil)
+((delete-region 1 2) hooks 2 (ok nil) "b	'a
+ (é	aa
+" 1 5 5 7 ((b 1 2) (a 1 1 1)) 1 nil)
+((delete-region 1 2) hooks 5 (ok nil) "b	'a
+ (é	aa
+" 4 5 5 7 ((b 1 2) (a 1 1 1)) 1 nil)
+((delete-region 1 2) hooks 6 (ok nil) "b	'a
+ (é	aa
+" 5 5 5 7 ((b 1 2) (a 1 1 1)) 1 nil)
+((delete-region 1 2) tabs 2 (ok nil) "b	'a
+ (é	aa
+" 1 5 5 7 nil 1 nil)
+((delete-region 1 2) tabs 5 (ok nil) "b	'a
+ (é	aa
+" 4 5 5 7 nil 1 nil)
+((delete-region 1 2) tabs 6 (ok nil) "b	'a
+ (é	aa
+" 5 5 5 7 nil 1 nil)
+((delete-region 1 2) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 1 2) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 1 2) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region m n) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region m n) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region m n) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region m n) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region m n) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region m n) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region m n) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((delete-region m n) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((delete-region m n) tail 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 1 (("q" . 6) 7 nil (6 . 7)))
+((delete-region m n) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((delete-region m n) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((delete-region m n) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((delete-region m n) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((delete-region m n) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((delete-region m n) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((delete-region m n) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((delete-region m n) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((delete-region m n) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((delete-region m n) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region m n) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region m n) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region m n) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region m n) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region m n) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region m n) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region m n) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region m n) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region m n) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region m n) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region m n) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 6 m) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 6 m) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 6 m) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 6 m) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 6 m) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 6 m) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 6 m) tail 2 (ok nil) "aqb	'
+ (é	aa
+" 2 6 6 8 nil 1 (("a" . 6) (#<marker at 6 in  *temp*> . -1) 3 nil (2 . 3)))
+((delete-region 6 m) tail 5 (ok nil) "ab	'q
+ (é	aa
+" 5 6 6 8 nil 1 (("a" . 6) (#<marker at 6 in  *temp*> . -1) nil (5 . 6)))
+((delete-region 6 m) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((delete-region 6 m) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((delete-region 6 m) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((delete-region 6 m) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((delete-region 6 m) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((delete-region 6 m) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((delete-region 6 m) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((delete-region 6 m) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((delete-region 6 m) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((delete-region 6 m) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((delete-region 6 m) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 6 m) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 6 m) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 6 m) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 6 m) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 6 m) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 6 m) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 6 m) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 6 m) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 6 m) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 6 m) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 6 m) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 3 99) plain 2 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 3 99) plain 5 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 3 99) plain 6 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 3 99) undo 2 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 3 99) undo 5 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 3 99) undo 6 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 3 99) tail 2 (error (args-out-of-range #<buffer  *temp*> 3 99)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((delete-region 3 99) tail 5 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((delete-region 3 99) tail 6 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((delete-region 3 99) props 2 (error (args-out-of-range #<buffer  *temp*> 3 99)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((delete-region 3 99) props 5 (error (args-out-of-range #<buffer  *temp*> 3 99)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((delete-region 3 99) props 6 (error (args-out-of-range #<buffer  *temp*> 3 99)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((delete-region 3 99) special 2 (error (args-out-of-range #<buffer  *temp*> 3 99)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((delete-region 3 99) special 5 (error (args-out-of-range #<buffer  *temp*> 3 99)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((delete-region 3 99) special 6 (error (args-out-of-range #<buffer  *temp*> 3 99)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((delete-region 3 99) narrow 2 (error (args-out-of-range #<buffer  *temp*> 3 99)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((delete-region 3 99) narrow 5 (error (args-out-of-range #<buffer  *temp*> 3 99)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((delete-region 3 99) narrow 6 (error (args-out-of-range #<buffer  *temp*> 3 99)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((delete-region 3 99) overlay 2 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 3 99) overlay 5 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 3 99) overlay 6 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 3 99) hooks 2 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 3 99) hooks 5 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 3 99) hooks 6 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 3 99) tabs 2 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 3 99) tabs 5 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 3 99) tabs 6 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((delete-region 3 99) read-only 2 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((delete-region 3 99) read-only 5 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((delete-region 3 99) read-only 6 (error (args-out-of-range #<buffer  *temp*> 3 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 97 98) plain 2 (ok nil) "bb	'b
+ (é	aa
+" 2 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) plain 5 (ok nil) "bb	'b
+ (é	aa
+" 5 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) plain 6 (ok nil) "bb	'b
+ (é	aa
+" 6 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) undo 2 (ok nil) "bb	'b
+ (é	aa
+" 2 6 6 8 nil 4 ((5 . 6) ("a" . 5) (1 . 2) ("a" . -1)))
+((subst-char-in-region 1 9 97 98) undo 5 (ok nil) "bb	'b
+ (é	aa
+" 5 6 6 8 nil 4 ((5 . 6) ("a" . 5) (1 . 2) ("a" . 1)))
+((subst-char-in-region 1 9 97 98) undo 6 (ok nil) "bb	'b
+ (é	aa
+" 6 6 6 8 nil 4 ((5 . 6) ("a" . -5) (1 . 2) ("a" . 1)))
+((subst-char-in-region 1 9 97 98) tail 2 (ok nil) "bqb	'b
+ (é	aa
+" 2 7 7 9 nil 4 ((6 . 7) ("a" . 6) (1 . 2) ("a" . -1) 3 nil (2 . 3)))
+((subst-char-in-region 1 9 97 98) tail 5 (ok nil) "bb	'qb
+ (é	aa
+" 5 7 7 9 nil 4 ((6 . 7) ("a" . 6) (1 . 2) ("a" . 1) 6 nil (5 . 6)))
+((subst-char-in-region 1 9 97 98) tail 6 (ok nil) "bb	'bq
+ (é	aa
+" 6 6 7 9 nil 4 ((5 . 6) ("a" . -5) (1 . 2) ("a" . 1) 7 nil (6 . 7)))
+((subst-char-in-region 1 9 97 98) props 2 (ok nil) #("bb	'b
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) props 5 (ok nil) #("bb	'b
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) props 6 (ok nil) #("bb	'b
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) special 2 (ok nil) #("bb	'b
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) special 5 (ok nil) #("bb	'b
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) special 6 (ok nil) #("bb	'b
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) narrow 2 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 97 98) narrow 5 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 97 98) narrow 6 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 97 98) overlay 2 (ok nil) "bb	'b
+ (é	aa
+" 2 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) overlay 5 (ok nil) "bb	'b
+ (é	aa
+" 5 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) overlay 6 (ok nil) "bb	'b
+ (é	aa
+" 6 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) hooks 2 (ok nil) "bb	'b
+ (é	aa
+" 2 6 6 8 ((b 1 9) (a 1 6 5)) 4 nil)
+((subst-char-in-region 1 9 97 98) hooks 5 (ok nil) "bb	'b
+ (é	aa
+" 5 6 6 8 ((b 1 9) (a 1 6 5)) 4 nil)
+((subst-char-in-region 1 9 97 98) hooks 6 (ok nil) "bb	'b
+ (é	aa
+" 6 6 6 8 ((b 1 9) (a 1 6 5)) 4 nil)
+((subst-char-in-region 1 9 97 98) tabs 2 (ok nil) "bb	'b
+ (é	aa
+" 2 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) tabs 5 (ok nil) "bb	'b
+ (é	aa
+" 5 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) tabs 6 (ok nil) "bb	'b
+ (é	aa
+" 6 6 6 8 nil 4 nil)
+((subst-char-in-region 1 9 97 98) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 97 98) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 97 98) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 98 97) plain 2 (ok nil) "aa	'a
+ (é	aa
+" 2 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) plain 5 (ok nil) "aa	'a
+ (é	aa
+" 5 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) plain 6 (ok nil) "aa	'a
+ (é	aa
+" 6 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) undo 2 (ok nil) "aa	'a
+ (é	aa
+" 2 6 6 8 nil 3 ((2 . 3) ("b" . 2)))
+((subst-char-in-region 1 9 98 97) undo 5 (ok nil) "aa	'a
+ (é	aa
+" 5 6 6 8 nil 3 ((2 . 3) ("b" . 2)))
+((subst-char-in-region 1 9 98 97) undo 6 (ok nil) "aa	'a
+ (é	aa
+" 6 6 6 8 nil 3 ((2 . 3) ("b" . 2)))
+((subst-char-in-region 1 9 98 97) tail 2 (ok nil) "aqa	'a
+ (é	aa
+" 2 7 7 9 nil 3 ((3 . 4) ("b" . 3) nil (2 . 3)))
+((subst-char-in-region 1 9 98 97) tail 5 (ok nil) "aa	'qa
+ (é	aa
+" 5 7 7 9 nil 3 ((2 . 3) ("b" . 2) 6 nil (5 . 6)))
+((subst-char-in-region 1 9 98 97) tail 6 (ok nil) "aa	'aq
+ (é	aa
+" 6 6 7 9 nil 3 ((2 . 3) ("b" . 2) 7 nil (6 . 7)))
+((subst-char-in-region 1 9 98 97) props 2 (ok nil) #("aa	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) props 5 (ok nil) #("aa	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) props 6 (ok nil) #("aa	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) special 2 (ok nil) #("aa	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) special 5 (ok nil) #("aa	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) special 6 (ok nil) #("aa	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) narrow 2 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 98 97) narrow 5 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 98 97) narrow 6 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 98 97) overlay 2 (ok nil) "aa	'a
+ (é	aa
+" 2 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) overlay 5 (ok nil) "aa	'a
+ (é	aa
+" 5 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) overlay 6 (ok nil) "aa	'a
+ (é	aa
+" 6 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) hooks 2 (ok nil) "aa	'a
+ (é	aa
+" 2 6 6 8 ((b 2 9) (a 2 3 1)) 3 nil)
+((subst-char-in-region 1 9 98 97) hooks 5 (ok nil) "aa	'a
+ (é	aa
+" 5 6 6 8 ((b 2 9) (a 2 3 1)) 3 nil)
+((subst-char-in-region 1 9 98 97) hooks 6 (ok nil) "aa	'a
+ (é	aa
+" 6 6 6 8 ((b 2 9) (a 2 3 1)) 3 nil)
+((subst-char-in-region 1 9 98 97) tabs 2 (ok nil) "aa	'a
+ (é	aa
+" 2 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) tabs 5 (ok nil) "aa	'a
+ (é	aa
+" 5 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) tabs 6 (ok nil) "aa	'a
+ (é	aa
+" 6 6 6 8 nil 3 nil)
+((subst-char-in-region 1 9 98 97) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 98 97) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 98 97) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) plain 6 (ok nil) "ab	'c
+ (é	aa
+" 6 6 6 8 nil 1 nil)
+((subst-char-in-region 2 (point) 97 99 t) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) undo 6 (ok nil) "ab	'c
+ (é	aa
+" 6 6 6 8 nil 1 nil)
+((subst-char-in-region 2 (point) 97 99 t) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((subst-char-in-region 2 (point) 97 99 t) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((subst-char-in-region 2 (point) 97 99 t) tail 6 (ok nil) "ab	'cq
+ (é	aa
+" 6 6 7 9 nil 1 (nil (6 . 7)))
+((subst-char-in-region 2 (point) 97 99 t) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) props 6 (ok nil) #("ab	'c
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 1 nil)
+((subst-char-in-region 2 (point) 97 99 t) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) special 6 (ok nil) #("ab	'c
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 1 nil)
+((subst-char-in-region 2 (point) 97 99 t) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) narrow 6 (ok nil) "b	'c
+ (" 6 6 6 8 nil 1 nil)
+((subst-char-in-region 2 (point) 97 99 t) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) overlay 6 (ok nil) "ab	'c
+ (é	aa
+" 6 6 6 8 nil 1 nil)
+((subst-char-in-region 2 (point) 97 99 t) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) hooks 6 (ok nil) "ab	'c
+ (é	aa
+" 6 6 6 8 ((b 5 6) (a 5 6 1)) 1 nil)
+((subst-char-in-region 2 (point) 97 99 t) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) tabs 6 (ok nil) "ab	'c
+ (é	aa
+" 6 6 6 8 nil 1 nil)
+((subst-char-in-region 2 (point) 97 99 t) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 2 (point) 97 99 t) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((subst-char-in-region 1 9 233 252) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((subst-char-in-region 1 9 233 252) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((subst-char-in-region 1 9 233 252) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) narrow 2 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) narrow 5 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) narrow 6 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 233 252) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) tail 2 (ok nil) "arb	'a
+ (é	aa
+" 2 7 7 9 nil 3 ((2 . 3) ("q" . 2) 3 nil (2 . 3)))
+((subst-char-in-region 1 9 113 114) tail 5 (ok nil) "ab	'ra
+ (é	aa
+" 5 7 7 9 nil 3 ((5 . 6) ("q" . 5) 6 nil (5 . 6)))
+((subst-char-in-region 1 9 113 114) tail 6 (ok nil) "ab	'ar
+ (é	aa
+" 6 6 7 9 nil 2 ((6 . 7) ("q" . 6) 7 nil (6 . 7)))
+((subst-char-in-region 1 9 113 114) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) narrow 2 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) narrow 5 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) narrow 6 (error (args-out-of-range #<buffer  *temp*> 1 9)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region 1 9 113 114) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((subst-char-in-region (point-min) m 10 32) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((subst-char-in-region (point-min) m 10 32) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((subst-char-in-region (point-min) m 10 32) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((subst-char-in-region (point-min) m 10 32) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 3) plain 2 (ok 3) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((indent-to 3) plain 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 3) plain 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 3) undo 2 (ok 3) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 ((2 . 4)))
+((indent-to 3) undo 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 3) undo 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 3) tail 2 (ok 3) "a  qb	'a
+ (é	aa
+" 4 9 9 11 nil 2 ((2 . 4) 3 nil (2 . 3)))
+((indent-to 3) tail 5 (ok 9) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((indent-to 3) tail 6 (ok 10) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((indent-to 3) props 2 (ok 3) #("a  b	'a
+ (é	aa
+" 4 8 (face bold)) 4 8 8 10 nil 2 nil)
+((indent-to 3) props 5 (ok 9) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((indent-to 3) props 6 (ok 10) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((indent-to 3) special 2 (ok 3) #("a  b	'a
+ (é	aa
+" 3 5 (invisible t) 6 7 (display "wide")) 4 8 8 10 nil 2 nil)
+((indent-to 3) special 5 (ok 3) #("ab	' a
+ (é	aa
+" 1 3 (invisible t) 5 6 (display "wide")) 6 7 7 9 nil 1 nil)
+((indent-to 3) special 6 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((indent-to 3) narrow 2 (ok 3) "   b	'a
+ (" 5 9 9 11 nil 2 nil)
+((indent-to 3) narrow 5 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((indent-to 3) narrow 6 (ok 10) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((indent-to 3) overlay 2 (ok 3) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((indent-to 3) overlay 5 (ok 3) "ab	' a
+ (é	aa
+" 6 7 7 9 nil 1 nil)
+((indent-to 3) overlay 6 (ok 3) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 3) hooks 2 (ok 3) "a  b	'a
+ (é	aa
+" 4 8 8 10 ((b 2 2) (a 2 4 0)) 2 nil)
+((indent-to 3) hooks 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 3) hooks 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 3) tabs 2 (ok 3) "a  b	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((indent-to 3) tabs 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 3) tabs 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 3) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 3) read-only 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 3) read-only 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 9) plain 2 (ok 9) "a        b	'a
+ (é	aa
+" 10 14 14 16 nil 4 nil)
+((indent-to 9) plain 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 9) plain 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 9) undo 2 (ok 9) "a        b	'a
+ (é	aa
+" 10 14 14 16 nil 4 ((2 . 10)))
+((indent-to 9) undo 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 9) undo 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 9) tail 2 (ok 9) "a        qb	'a
+ (é	aa
+" 10 15 15 17 nil 4 ((2 . 10) 3 nil (2 . 3)))
+((indent-to 9) tail 5 (ok 9) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((indent-to 9) tail 6 (ok 10) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((indent-to 9) props 2 (ok 9) #("a        b	'a
+ (é	aa
+" 10 14 (face bold)) 10 14 14 16 nil 4 nil)
+((indent-to 9) props 5 (ok 9) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((indent-to 9) props 6 (ok 10) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((indent-to 9) special 2 (ok 9) #("a        b	'a
+ (é	aa
+" 9 11 (invisible t) 12 13 (display "wide")) 10 14 14 16 nil 4 nil)
+((indent-to 9) special 5 (ok 9) #("ab	'       a
+ (é	aa
+" 1 3 (invisible t) 11 12 (display "wide")) 12 13 13 15 nil 3 nil)
+((indent-to 9) special 6 (ok 9) #("ab	'a   
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 9 6 9 11 nil 2 nil)
+((indent-to 9) narrow 2 (ok 9) "         b	'a
+ (" 11 15 15 17 nil 4 nil)
+((indent-to 9) narrow 5 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((indent-to 9) narrow 6 (ok 10) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((indent-to 9) overlay 2 (ok 9) "a        b	'a
+ (é	aa
+" 10 14 14 16 nil 4 nil)
+((indent-to 9) overlay 5 (ok 9) "ab	'       a
+ (é	aa
+" 12 13 13 15 nil 3 nil)
+((indent-to 9) overlay 6 (ok 9) "ab	'a      
+ (é	aa
+" 12 6 12 14 nil 3 nil)
+((indent-to 9) hooks 2 (ok 9) "a        b	'a
+ (é	aa
+" 10 14 14 16 ((b 2 2) (a 2 10 0)) 4 nil)
+((indent-to 9) hooks 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 9) hooks 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 9) tabs 2 (ok 9) "a	 b	'a
+ (é	aa
+" 4 8 8 10 nil 2 nil)
+((indent-to 9) tabs 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 9) tabs 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 9) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 9) read-only 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 9) read-only 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 20 2) plain 2 (ok 20) "a                   b	'a
+ (é	aa
+" 21 25 25 27 nil 5 nil)
+((indent-to 20 2) plain 5 (ok 20) "ab	'           a
+ (é	aa
+" 16 17 17 19 nil 4 nil)
+((indent-to 20 2) plain 6 (ok 20) "ab	'a          
+ (é	aa
+" 16 6 16 18 nil 4 nil)
+((indent-to 20 2) undo 2 (ok 20) "a                   b	'a
+ (é	aa
+" 21 25 25 27 nil 5 ((2 . 21)))
+((indent-to 20 2) undo 5 (ok 20) "ab	'           a
+ (é	aa
+" 16 17 17 19 nil 4 ((5 . 16)))
+((indent-to 20 2) undo 6 (ok 20) "ab	'a          
+ (é	aa
+" 16 6 16 18 nil 4 ((6 . 16)))
+((indent-to 20 2) tail 2 (ok 20) "a                   qb	'a
+ (é	aa
+" 21 26 26 28 nil 5 ((2 . 21) 3 nil (2 . 3)))
+((indent-to 20 2) tail 5 (ok 20) "ab	'           qa
+ (é	aa
+" 16 18 18 20 nil 4 ((5 . 16) 6 nil (5 . 6)))
+((indent-to 20 2) tail 6 (ok 20) "ab	'a          q
+ (é	aa
+" 16 6 17 19 nil 4 ((6 . 16) 7 nil (6 . 7)))
+((indent-to 20 2) props 2 (ok 20) #("a                   b	'a
+ (é	aa
+" 21 25 (face bold)) 21 25 25 27 nil 5 nil)
+((indent-to 20 2) props 5 (ok 20) #("ab	'           a
+ (é	aa
+" 2 17 (face bold)) 16 17 17 19 nil 4 nil)
+((indent-to 20 2) props 6 (ok 20) #("ab	'a          
+ (é	aa
+" 2 16 (face bold)) 16 6 16 18 nil 4 nil)
+((indent-to 20 2) special 2 (ok 20) #("a                   b	'a
+ (é	aa
+" 20 22 (invisible t) 23 24 (display "wide")) 21 25 25 27 nil 5 nil)
+((indent-to 20 2) special 5 (ok 20) #("ab	'                  a
+ (é	aa
+" 1 3 (invisible t) 22 23 (display "wide")) 23 24 24 26 nil 5 nil)
+((indent-to 20 2) special 6 (ok 20) #("ab	'a              
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 20 6 20 22 nil 4 nil)
+((indent-to 20 2) narrow 2 (ok 20) "                    b	'a
+ (" 22 26 26 28 nil 5 nil)
+((indent-to 20 2) narrow 5 (ok 20) "b	'           a
+ (" 16 17 17 19 nil 4 nil)
+((indent-to 20 2) narrow 6 (ok 20) "b	'a          
+ (" 16 6 16 18 nil 4 nil)
+((indent-to 20 2) overlay 2 (ok 20) "a                   b	'a
+ (é	aa
+" 21 25 25 27 nil 5 nil)
+((indent-to 20 2) overlay 5 (ok 20) "ab	'                  a
+ (é	aa
+" 23 24 24 26 nil 5 nil)
+((indent-to 20 2) overlay 6 (ok 20) "ab	'a                 
+ (é	aa
+" 23 6 23 25 nil 5 nil)
+((indent-to 20 2) hooks 2 (ok 20) "a                   b	'a
+ (é	aa
+" 21 25 25 27 ((b 2 2) (a 2 21 0)) 5 nil)
+((indent-to 20 2) hooks 5 (ok 20) "ab	'           a
+ (é	aa
+" 16 17 17 19 ((b 5 5) (a 5 16 0)) 4 nil)
+((indent-to 20 2) hooks 6 (ok 20) "ab	'a          
+ (é	aa
+" 16 6 16 18 ((b 6 6) (a 6 16 0)) 4 nil)
+((indent-to 20 2) tabs 2 (ok 20) "a		    b	'a
+ (é	aa
+" 8 12 12 14 nil 5 nil)
+((indent-to 20 2) tabs 5 (ok 20) "ab	'	    a
+ (é	aa
+" 10 11 11 13 nil 4 nil)
+((indent-to 20 2) tabs 6 (ok 20) "ab	'a	    
+ (é	aa
+" 11 6 11 13 nil 4 nil)
+((indent-to 20 2) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 20 2) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 20 2) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 5) plain 2 (ok 6) "a     b	'a
+ (é	aa
+" 7 11 11 13 nil 3 nil)
+((indent-to 4 5) plain 5 (ok 14) "ab	'     a
+ (é	aa
+" 10 11 11 13 nil 3 nil)
+((indent-to 4 5) plain 6 (ok 15) "ab	'a     
+ (é	aa
+" 11 6 11 13 nil 3 nil)
+((indent-to 4 5) undo 2 (ok 6) "a     b	'a
+ (é	aa
+" 7 11 11 13 nil 3 ((2 . 7)))
+((indent-to 4 5) undo 5 (ok 14) "ab	'     a
+ (é	aa
+" 10 11 11 13 nil 3 ((5 . 10)))
+((indent-to 4 5) undo 6 (ok 15) "ab	'a     
+ (é	aa
+" 11 6 11 13 nil 3 ((6 . 11)))
+((indent-to 4 5) tail 2 (ok 6) "a     qb	'a
+ (é	aa
+" 7 12 12 14 nil 3 ((2 . 7) 3 nil (2 . 3)))
+((indent-to 4 5) tail 5 (ok 14) "ab	'     qa
+ (é	aa
+" 10 12 12 14 nil 3 ((5 . 10) 6 nil (5 . 6)))
+((indent-to 4 5) tail 6 (ok 15) "ab	'a     q
+ (é	aa
+" 11 6 12 14 nil 3 ((6 . 11) 7 nil (6 . 7)))
+((indent-to 4 5) props 2 (ok 6) #("a     b	'a
+ (é	aa
+" 7 11 (face bold)) 7 11 11 13 nil 3 nil)
+((indent-to 4 5) props 5 (ok 14) #("ab	'     a
+ (é	aa
+" 2 11 (face bold)) 10 11 11 13 nil 3 nil)
+((indent-to 4 5) props 6 (ok 15) #("ab	'a     
+ (é	aa
+" 2 11 (face bold)) 11 6 11 13 nil 3 nil)
+((indent-to 4 5) special 2 (ok 6) #("a     b	'a
+ (é	aa
+" 6 8 (invisible t) 9 10 (display "wide")) 7 11 11 13 nil 3 nil)
+((indent-to 4 5) special 5 (ok 7) #("ab	'     a
+ (é	aa
+" 1 3 (invisible t) 9 10 (display "wide")) 10 11 11 13 nil 3 nil)
+((indent-to 4 5) special 6 (ok 11) #("ab	'a     
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 11 6 11 13 nil 3 nil)
+((indent-to 4 5) narrow 2 (ok 5) "     b	'a
+ (" 7 11 11 13 nil 3 nil)
+((indent-to 4 5) narrow 5 (ok 14) "b	'     a
+ (" 10 11 11 13 nil 3 nil)
+((indent-to 4 5) narrow 6 (ok 15) "b	'a     
+ (" 11 6 11 13 nil 3 nil)
+((indent-to 4 5) overlay 2 (ok 6) "a     b	'a
+ (é	aa
+" 7 11 11 13 nil 3 nil)
+((indent-to 4 5) overlay 5 (ok 7) "ab	'     a
+ (é	aa
+" 10 11 11 13 nil 3 nil)
+((indent-to 4 5) overlay 6 (ok 8) "ab	'a     
+ (é	aa
+" 11 6 11 13 nil 3 nil)
+((indent-to 4 5) hooks 2 (ok 6) "a     b	'a
+ (é	aa
+" 7 11 11 13 ((b 2 2) (a 2 7 0)) 3 nil)
+((indent-to 4 5) hooks 5 (ok 14) "ab	'     a
+ (é	aa
+" 10 11 11 13 ((b 5 5) (a 5 10 0)) 3 nil)
+((indent-to 4 5) hooks 6 (ok 15) "ab	'a     
+ (é	aa
+" 11 6 11 13 ((b 6 6) (a 6 11 0)) 3 nil)
+((indent-to 4 5) tabs 2 (ok 6) "a     b	'a
+ (é	aa
+" 7 11 11 13 nil 3 nil)
+((indent-to 4 5) tabs 5 (ok 14) "ab	'     a
+ (é	aa
+" 10 11 11 13 nil 3 nil)
+((indent-to 4 5) tabs 6 (ok 15) "ab	'a     
+ (é	aa
+" 11 6 11 13 nil 3 nil)
+((indent-to 4 5) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 4 5) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 5) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1.0) plain 2 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1.0) plain 5 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1.0) plain 6 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1.0) undo 2 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1.0) undo 5 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1.0) undo 6 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1.0) tail 2 (error (wrong-type-argument fixnump 1.0)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((indent-to 1.0) tail 5 (error (wrong-type-argument fixnump 1.0)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((indent-to 1.0) tail 6 (error (wrong-type-argument fixnump 1.0)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((indent-to 1.0) props 2 (error (wrong-type-argument fixnump 1.0)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((indent-to 1.0) props 5 (error (wrong-type-argument fixnump 1.0)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((indent-to 1.0) props 6 (error (wrong-type-argument fixnump 1.0)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((indent-to 1.0) special 2 (error (wrong-type-argument fixnump 1.0)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((indent-to 1.0) special 5 (error (wrong-type-argument fixnump 1.0)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((indent-to 1.0) special 6 (error (wrong-type-argument fixnump 1.0)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((indent-to 1.0) narrow 2 (error (wrong-type-argument fixnump 1.0)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((indent-to 1.0) narrow 5 (error (wrong-type-argument fixnump 1.0)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((indent-to 1.0) narrow 6 (error (wrong-type-argument fixnump 1.0)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((indent-to 1.0) overlay 2 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1.0) overlay 5 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1.0) overlay 6 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1.0) hooks 2 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1.0) hooks 5 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1.0) hooks 6 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1.0) tabs 2 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1.0) tabs 5 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1.0) tabs 6 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1.0) read-only 2 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1.0) read-only 5 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1.0) read-only 6 (error (wrong-type-argument fixnump 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 nil) plain 2 (ok 4) "a   b	'a
+ (é	aa
+" 5 9 9 11 nil 2 nil)
+((indent-to 4 nil) plain 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 nil) plain 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 nil) undo 2 (ok 4) "a   b	'a
+ (é	aa
+" 5 9 9 11 nil 2 ((2 . 5)))
+((indent-to 4 nil) undo 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 nil) undo 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 nil) tail 2 (ok 4) "a   qb	'a
+ (é	aa
+" 5 10 10 12 nil 2 ((2 . 5) 3 nil (2 . 3)))
+((indent-to 4 nil) tail 5 (ok 9) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((indent-to 4 nil) tail 6 (ok 10) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((indent-to 4 nil) props 2 (ok 4) #("a   b	'a
+ (é	aa
+" 5 9 (face bold)) 5 9 9 11 nil 2 nil)
+((indent-to 4 nil) props 5 (ok 9) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((indent-to 4 nil) props 6 (ok 10) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((indent-to 4 nil) special 2 (ok 4) #("a   b	'a
+ (é	aa
+" 4 6 (invisible t) 7 8 (display "wide")) 5 9 9 11 nil 2 nil)
+((indent-to 4 nil) special 5 (ok 4) #("ab	'  a
+ (é	aa
+" 1 3 (invisible t) 6 7 (display "wide")) 7 8 8 10 nil 2 nil)
+((indent-to 4 nil) special 6 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((indent-to 4 nil) narrow 2 (ok 4) "    b	'a
+ (" 6 10 10 12 nil 3 nil)
+((indent-to 4 nil) narrow 5 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((indent-to 4 nil) narrow 6 (ok 10) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((indent-to 4 nil) overlay 2 (ok 4) "a   b	'a
+ (é	aa
+" 5 9 9 11 nil 2 nil)
+((indent-to 4 nil) overlay 5 (ok 4) "ab	'  a
+ (é	aa
+" 7 8 8 10 nil 2 nil)
+((indent-to 4 nil) overlay 6 (ok 4) "ab	'a 
+ (é	aa
+" 7 6 7 9 nil 1 nil)
+((indent-to 4 nil) hooks 2 (ok 4) "a   b	'a
+ (é	aa
+" 5 9 9 11 ((b 2 2) (a 2 5 0)) 2 nil)
+((indent-to 4 nil) hooks 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 nil) hooks 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 nil) tabs 2 (ok 4) "a   b	'a
+ (é	aa
+" 5 9 9 11 nil 2 nil)
+((indent-to 4 nil) tabs 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 nil) tabs 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 nil) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 4 nil) read-only 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 nil) read-only 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 'x) plain 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 4 'x) plain 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 'x) plain 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 'x) undo 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 4 'x) undo 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 'x) undo 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 'x) tail 2 (error (wrong-type-argument fixnump x)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((indent-to 4 'x) tail 5 (error (wrong-type-argument fixnump x)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((indent-to 4 'x) tail 6 (error (wrong-type-argument fixnump x)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((indent-to 4 'x) props 2 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((indent-to 4 'x) props 5 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((indent-to 4 'x) props 6 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((indent-to 4 'x) special 2 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((indent-to 4 'x) special 5 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((indent-to 4 'x) special 6 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((indent-to 4 'x) narrow 2 (error (wrong-type-argument fixnump x)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((indent-to 4 'x) narrow 5 (error (wrong-type-argument fixnump x)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((indent-to 4 'x) narrow 6 (error (wrong-type-argument fixnump x)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((indent-to 4 'x) overlay 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 4 'x) overlay 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 'x) overlay 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 'x) hooks 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 4 'x) hooks 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 'x) hooks 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 'x) tabs 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 4 'x) tabs 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 'x) tabs 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 4 'x) read-only 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 4 'x) read-only 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 4 'x) read-only 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1 -3) plain 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1 -3) plain 5 (ok 6) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1 -3) plain 6 (ok 7) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1 -3) undo 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1 -3) undo 5 (ok 6) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1 -3) undo 6 (ok 7) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1 -3) tail 2 (ok 1) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((indent-to 1 -3) tail 5 (ok 6) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((indent-to 1 -3) tail 6 (ok 7) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((indent-to 1 -3) props 2 (ok 1) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((indent-to 1 -3) props 5 (ok 6) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((indent-to 1 -3) props 6 (ok 7) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((indent-to 1 -3) special 2 (ok 1) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((indent-to 1 -3) special 5 (ok 1) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((indent-to 1 -3) special 6 (ok 3) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((indent-to 1 -3) narrow 2 (ok 1) " b	'a
+ (" 3 7 7 9 nil 1 nil)
+((indent-to 1 -3) narrow 5 (ok 6) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((indent-to 1 -3) narrow 6 (ok 7) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((indent-to 1 -3) overlay 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1 -3) overlay 5 (ok 1) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1 -3) overlay 6 (ok 1) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1 -3) hooks 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1 -3) hooks 5 (ok 6) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1 -3) hooks 6 (ok 7) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((indent-to 1 -3) tabs 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1 -3) tabs 5 (ok 6) "ab	'      a
+ (é	aa
+" 11 12 12 14 nil 3 nil)
+((indent-to 1 -3) tabs 6 (ok 7) "ab	'a       
+ (é	aa
+" 13 6 13 15 nil 3 nil)
+((indent-to 1 -3) read-only 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((indent-to 1 -3) read-only 5 (ok 6) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((indent-to 1 -3) read-only 6 (ok 7) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((current-column) plain 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((current-column) plain 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((current-column) plain 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((current-column) undo 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((current-column) undo 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((current-column) undo 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((current-column) tail 2 (ok 1) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((current-column) tail 5 (ok 9) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((current-column) tail 6 (ok 10) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((current-column) props 2 (ok 1) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((current-column) props 5 (ok 9) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((current-column) props 6 (ok 10) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((current-column) special 2 (ok 1) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((current-column) special 5 (ok 2) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((current-column) special 6 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((current-column) narrow 2 (ok 0) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((current-column) narrow 5 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((current-column) narrow 6 (ok 10) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((current-column) overlay 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((current-column) overlay 5 (ok 2) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((current-column) overlay 6 (ok 3) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((current-column) hooks 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((current-column) hooks 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((current-column) hooks 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((current-column) tabs 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((current-column) tabs 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((current-column) tabs 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((current-column) read-only 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((current-column) read-only 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((current-column) read-only 6 (ok 10) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 2) plain 2 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) plain 5 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) plain 6 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) undo 2 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) undo 5 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) undo 6 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) tail 2 (ok 2) "aqb	'a
+ (é	aa
+" 3 7 7 9 nil 0 (nil (2 . 3)))
+((move-to-column 2) tail 5 (ok 2) "ab	'qa
+ (é	aa
+" 3 7 7 9 nil 0 (nil (5 . 6)))
+((move-to-column 2) tail 6 (ok 2) "ab	'aq
+ (é	aa
+" 3 6 7 9 nil 0 (nil (6 . 7)))
+((move-to-column 2) props 2 (ok 2) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 3 6 6 8 nil 0 nil)
+((move-to-column 2) props 5 (ok 2) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 3 6 6 8 nil 0 nil)
+((move-to-column 2) props 6 (ok 2) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 3 6 6 8 nil 0 nil)
+((move-to-column 2) special 2 (ok 2) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((move-to-column 2) special 5 (ok 2) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((move-to-column 2) special 6 (ok 2) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((move-to-column 2) narrow 2 (ok 8) "b	'a
+ (" 4 6 6 8 nil 0 nil)
+((move-to-column 2) narrow 5 (ok 8) "b	'a
+ (" 4 6 6 8 nil 0 nil)
+((move-to-column 2) narrow 6 (ok 8) "b	'a
+ (" 4 6 6 8 nil 0 nil)
+((move-to-column 2) overlay 2 (ok 2) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 2) overlay 5 (ok 2) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 2) overlay 6 (ok 2) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 2) hooks 2 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) hooks 5 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) hooks 6 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) tabs 2 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) tabs 5 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) tabs 6 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) read-only 2 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) read-only 5 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 2) read-only 6 (ok 2) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 9) plain 2 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) plain 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) plain 6 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) undo 2 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) undo 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) undo 6 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) tail 2 (ok 9) "aqb	'a
+ (é	aa
+" 6 7 7 9 nil 0 (nil (2 . 3)))
+((move-to-column 9) tail 5 (ok 9) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((move-to-column 9) tail 6 (ok 9) "ab	'aq
+ (é	aa
+" 5 6 7 9 nil 0 (nil (6 . 7)))
+((move-to-column 9) props 2 (ok 9) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((move-to-column 9) props 5 (ok 9) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((move-to-column 9) props 6 (ok 9) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((move-to-column 9) special 2 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 9) special 5 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 9) special 6 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 9) narrow 2 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((move-to-column 9) narrow 5 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((move-to-column 9) narrow 6 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((move-to-column 9) overlay 2 (ok 3) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 9) overlay 5 (ok 3) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 9) overlay 6 (ok 3) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 9) hooks 2 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) hooks 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) hooks 6 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) tabs 2 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) tabs 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) tabs 6 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) read-only 2 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) read-only 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9) read-only 6 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) plain 2 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) plain 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) plain 6 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) undo 2 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) undo 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) undo 6 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) tail 2 (ok 9) "aqb	'a
+ (é	aa
+" 6 7 7 9 nil 0 (nil (2 . 3)))
+((move-to-column 9 t) tail 5 (ok 9) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((move-to-column 9 t) tail 6 (ok 9) "ab	'aq
+ (é	aa
+" 5 6 7 9 nil 0 (nil (6 . 7)))
+((move-to-column 9 t) props 2 (ok 9) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) props 5 (ok 9) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) props 6 (ok 9) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) special 2 (ok 9) #("ab	'a   
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 9 6 9 11 nil 2 nil)
+((move-to-column 9 t) special 5 (ok 9) #("ab	'a   
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 9 6 9 11 nil 2 nil)
+((move-to-column 9 t) special 6 (ok 9) #("ab	'a   
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 9 6 9 11 nil 2 nil)
+((move-to-column 9 t) narrow 2 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) narrow 5 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) narrow 6 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) overlay 2 (ok 9) "ab	'a      
+ (é	aa
+" 12 6 12 14 nil 3 nil)
+((move-to-column 9 t) overlay 5 (ok 9) "ab	'a      
+ (é	aa
+" 12 6 12 14 nil 3 nil)
+((move-to-column 9 t) overlay 6 (ok 9) "ab	'a      
+ (é	aa
+" 12 6 12 14 nil 3 nil)
+((move-to-column 9 t) hooks 2 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) hooks 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) hooks 6 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) tabs 2 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) tabs 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) tabs 6 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) read-only 2 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) read-only 5 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 9 t) read-only 6 (ok 9) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 5 t) plain 2 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 nil)
+((move-to-column 5 t) plain 5 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 nil)
+((move-to-column 5 t) plain 6 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 nil)
+((move-to-column 5 t) undo 2 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 ((6 . 9) ("	" . 6) (3 . 6)))
+((move-to-column 5 t) undo 5 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 ((6 . 9) ("	" . 6) (3 . 6)))
+((move-to-column 5 t) undo 6 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 ((6 . 9) ("	" . 6) (3 . 6)))
+((move-to-column 5 t) tail 2 (ok 5) "aqb     'a
+ (é	aa
+" 6 11 11 13 nil 5 ((6 . 9) ("	" . 6) (4 . 6) 3 nil (2 . 3)))
+((move-to-column 5 t) tail 5 (ok 5) "ab      'qa
+ (é	aa
+" 6 12 12 14 nil 5 ((6 . 9) ("	" . 6) (3 . 6) 6 nil (5 . 6)))
+((move-to-column 5 t) tail 6 (ok 5) "ab      'aq
+ (é	aa
+" 6 11 12 14 nil 5 ((6 . 9) ("	" . 6) (3 . 6) 7 nil (6 . 7)))
+((move-to-column 5 t) props 2 (ok 5) #("ab      'a
+ (é	aa
+" 8 11 (face bold)) 6 11 11 13 nil 5 nil)
+((move-to-column 5 t) props 5 (ok 5) #("ab      'a
+ (é	aa
+" 8 11 (face bold)) 6 11 11 13 nil 5 nil)
+((move-to-column 5 t) props 6 (ok 5) #("ab      'a
+ (é	aa
+" 8 11 (face bold)) 6 11 11 13 nil 5 nil)
+((move-to-column 5 t) special 2 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 5 t) special 5 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 5 t) special 6 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 5 t) narrow 2 (ok 5) "b       'a
+ (" 7 12 12 14 nil 6 nil)
+((move-to-column 5 t) narrow 5 (ok 5) "b       'a
+ (" 7 12 12 14 nil 6 nil)
+((move-to-column 5 t) narrow 6 (ok 5) "b       'a
+ (" 7 12 12 14 nil 6 nil)
+((move-to-column 5 t) overlay 2 (ok 5) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((move-to-column 5 t) overlay 5 (ok 5) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((move-to-column 5 t) overlay 6 (ok 5) "ab	'a  
+ (é	aa
+" 8 6 8 10 nil 2 nil)
+((move-to-column 5 t) hooks 2 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 ((b 3 3) (a 3 6 0) (b 6 7) (a 6 6 1) (b 6 6) (a 6 9 0)) 5 nil)
+((move-to-column 5 t) hooks 5 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 ((b 3 3) (a 3 6 0) (b 6 7) (a 6 6 1) (b 6 6) (a 6 9 0)) 5 nil)
+((move-to-column 5 t) hooks 6 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 ((b 3 3) (a 3 6 0) (b 6 7) (a 6 6 1) (b 6 6) (a 6 9 0)) 5 nil)
+((move-to-column 5 t) tabs 2 (ok 5) "ab   	'a
+ (é	aa
+" 6 9 9 11 nil 4 nil)
+((move-to-column 5 t) tabs 5 (ok 5) "ab   	'a
+ (é	aa
+" 6 9 9 11 nil 4 nil)
+((move-to-column 5 t) tabs 6 (ok 5) "ab   	'a
+ (é	aa
+" 6 9 9 11 nil 4 nil)
+((move-to-column 5 t) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 5 t) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 5 t) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 5 'x) plain 2 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 nil)
+((move-to-column 5 'x) plain 5 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 nil)
+((move-to-column 5 'x) plain 6 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 nil)
+((move-to-column 5 'x) undo 2 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 ((6 . 9) ("	" . 6) (3 . 6)))
+((move-to-column 5 'x) undo 5 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 ((6 . 9) ("	" . 6) (3 . 6)))
+((move-to-column 5 'x) undo 6 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 nil 5 ((6 . 9) ("	" . 6) (3 . 6)))
+((move-to-column 5 'x) tail 2 (ok 5) "aqb     'a
+ (é	aa
+" 6 11 11 13 nil 5 ((6 . 9) ("	" . 6) (4 . 6) 3 nil (2 . 3)))
+((move-to-column 5 'x) tail 5 (ok 5) "ab      'qa
+ (é	aa
+" 6 12 12 14 nil 5 ((6 . 9) ("	" . 6) (3 . 6) 6 nil (5 . 6)))
+((move-to-column 5 'x) tail 6 (ok 5) "ab      'aq
+ (é	aa
+" 6 11 12 14 nil 5 ((6 . 9) ("	" . 6) (3 . 6) 7 nil (6 . 7)))
+((move-to-column 5 'x) props 2 (ok 5) #("ab      'a
+ (é	aa
+" 8 11 (face bold)) 6 11 11 13 nil 5 nil)
+((move-to-column 5 'x) props 5 (ok 5) #("ab      'a
+ (é	aa
+" 8 11 (face bold)) 6 11 11 13 nil 5 nil)
+((move-to-column 5 'x) props 6 (ok 5) #("ab      'a
+ (é	aa
+" 8 11 (face bold)) 6 11 11 13 nil 5 nil)
+((move-to-column 5 'x) special 2 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 5 'x) special 5 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 5 'x) special 6 (ok 6) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 5 'x) narrow 2 (ok 5) "b       'a
+ (" 7 12 12 14 nil 6 nil)
+((move-to-column 5 'x) narrow 5 (ok 5) "b       'a
+ (" 7 12 12 14 nil 6 nil)
+((move-to-column 5 'x) narrow 6 (ok 5) "b       'a
+ (" 7 12 12 14 nil 6 nil)
+((move-to-column 5 'x) overlay 2 (ok 3) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 5 'x) overlay 5 (ok 3) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 5 'x) overlay 6 (ok 3) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 5 'x) hooks 2 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 ((b 3 3) (a 3 6 0) (b 6 7) (a 6 6 1) (b 6 6) (a 6 9 0)) 5 nil)
+((move-to-column 5 'x) hooks 5 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 ((b 3 3) (a 3 6 0) (b 6 7) (a 6 6 1) (b 6 6) (a 6 9 0)) 5 nil)
+((move-to-column 5 'x) hooks 6 (ok 5) "ab      'a
+ (é	aa
+" 6 11 11 13 ((b 3 3) (a 3 6 0) (b 6 7) (a 6 6 1) (b 6 6) (a 6 9 0)) 5 nil)
+((move-to-column 5 'x) tabs 2 (ok 5) "ab   	'a
+ (é	aa
+" 6 9 9 11 nil 4 nil)
+((move-to-column 5 'x) tabs 5 (ok 5) "ab   	'a
+ (é	aa
+" 6 9 9 11 nil 4 nil)
+((move-to-column 5 'x) tabs 6 (ok 5) "ab   	'a
+ (é	aa
+" 6 9 9 11 nil 4 nil)
+((move-to-column 5 'x) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 5 'x) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 5 'x) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 3 6 6 8 nil 0 nil)
+((move-to-column 'x) plain 2 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 'x) plain 5 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 'x) plain 6 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 'x) undo 2 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 'x) undo 5 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 'x) undo 6 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 'x) tail 2 (error (wrong-type-argument wholenump x)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((move-to-column 'x) tail 5 (error (wrong-type-argument wholenump x)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((move-to-column 'x) tail 6 (error (wrong-type-argument wholenump x)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((move-to-column 'x) props 2 (error (wrong-type-argument wholenump x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((move-to-column 'x) props 5 (error (wrong-type-argument wholenump x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((move-to-column 'x) props 6 (error (wrong-type-argument wholenump x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((move-to-column 'x) special 2 (error (wrong-type-argument wholenump x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((move-to-column 'x) special 5 (error (wrong-type-argument wholenump x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((move-to-column 'x) special 6 (error (wrong-type-argument wholenump x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 'x) narrow 2 (error (wrong-type-argument wholenump x)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((move-to-column 'x) narrow 5 (error (wrong-type-argument wholenump x)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((move-to-column 'x) narrow 6 (error (wrong-type-argument wholenump x)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((move-to-column 'x) overlay 2 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 'x) overlay 5 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 'x) overlay 6 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 'x) hooks 2 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 'x) hooks 5 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 'x) hooks 6 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 'x) tabs 2 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 'x) tabs 5 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 'x) tabs 6 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 'x) read-only 2 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 'x) read-only 5 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 'x) read-only 6 (error (wrong-type-argument wholenump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 1.5) plain 2 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 1.5) plain 5 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 1.5) plain 6 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 1.5) undo 2 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 1.5) undo 5 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 1.5) undo 6 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 1.5) tail 2 (error (wrong-type-argument wholenump 1.5)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((move-to-column 1.5) tail 5 (error (wrong-type-argument wholenump 1.5)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((move-to-column 1.5) tail 6 (error (wrong-type-argument wholenump 1.5)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((move-to-column 1.5) props 2 (error (wrong-type-argument wholenump 1.5)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((move-to-column 1.5) props 5 (error (wrong-type-argument wholenump 1.5)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((move-to-column 1.5) props 6 (error (wrong-type-argument wholenump 1.5)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((move-to-column 1.5) special 2 (error (wrong-type-argument wholenump 1.5)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((move-to-column 1.5) special 5 (error (wrong-type-argument wholenump 1.5)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((move-to-column 1.5) special 6 (error (wrong-type-argument wholenump 1.5)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((move-to-column 1.5) narrow 2 (error (wrong-type-argument wholenump 1.5)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((move-to-column 1.5) narrow 5 (error (wrong-type-argument wholenump 1.5)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((move-to-column 1.5) narrow 6 (error (wrong-type-argument wholenump 1.5)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((move-to-column 1.5) overlay 2 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 1.5) overlay 5 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 1.5) overlay 6 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 1.5) hooks 2 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 1.5) hooks 5 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 1.5) hooks 6 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 1.5) tabs 2 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 1.5) tabs 5 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 1.5) tabs 6 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((move-to-column 1.5) read-only 2 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((move-to-column 1.5) read-only 5 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((move-to-column 1.5) read-only 6 (error (wrong-type-argument wholenump 1.5)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((beginning-of-line) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 1 7 7 9 nil 0 (nil (2 . 3)))
+((beginning-of-line) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 1 7 7 9 nil 0 (nil (5 . 6)))
+((beginning-of-line) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 1 6 7 9 nil 0 (nil (6 . 7)))
+((beginning-of-line) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 1 6 6 8 nil 0 nil)
+((beginning-of-line) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 1 6 6 8 nil 0 nil)
+((beginning-of-line) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 1 6 6 8 nil 0 nil)
+((beginning-of-line) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 1 6 6 8 nil 0 nil)
+((beginning-of-line) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 1 6 6 8 nil 0 nil)
+((beginning-of-line) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 1 6 6 8 nil 0 nil)
+((beginning-of-line) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((beginning-of-line) narrow 5 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((beginning-of-line) narrow 6 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((beginning-of-line) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((beginning-of-line 2) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 8 7 7 9 nil 0 (nil (2 . 3)))
+((beginning-of-line 2) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 8 7 7 9 nil 0 (nil (5 . 6)))
+((beginning-of-line 2) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 8 6 7 9 nil 0 (nil (6 . 7)))
+((beginning-of-line 2) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) narrow 2 (ok nil) "b	'a
+ (" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) narrow 5 (ok nil) "b	'a
+ (" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) narrow 6 (ok nil) "b	'a
+ (" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((beginning-of-line 2) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 7 6 6 8 nil 0 nil)
+((end-of-line) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 7 7 7 9 nil 0 (nil (2 . 3)))
+((end-of-line) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 7 7 7 9 nil 0 (nil (5 . 6)))
+((end-of-line) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 7 6 7 9 nil 0 (nil (6 . 7)))
+((end-of-line) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((end-of-line) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((end-of-line) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((end-of-line) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((end-of-line) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((end-of-line) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((end-of-line) narrow 2 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((end-of-line) narrow 5 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((end-of-line) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((end-of-line) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line 0) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 1 7 7 9 nil 0 (nil (2 . 3)))
+((end-of-line 0) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 1 7 7 9 nil 0 (nil (5 . 6)))
+((end-of-line 0) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 1 6 7 9 nil 0 (nil (6 . 7)))
+((end-of-line 0) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 1 6 6 8 nil 0 nil)
+((end-of-line 0) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 1 6 6 8 nil 0 nil)
+((end-of-line 0) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 1 6 6 8 nil 0 nil)
+((end-of-line 0) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 1 6 6 8 nil 0 nil)
+((end-of-line 0) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 1 6 6 8 nil 0 nil)
+((end-of-line 0) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 1 6 6 8 nil 0 nil)
+((end-of-line 0) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((end-of-line 0) narrow 5 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((end-of-line 0) narrow 6 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((end-of-line 0) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 0) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 1 6 6 8 nil 0 nil)
+((end-of-line 'x) plain 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((end-of-line 'x) plain 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((end-of-line 'x) plain 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line 'x) undo 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((end-of-line 'x) undo 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((end-of-line 'x) undo 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line 'x) tail 2 (error (wrong-type-argument fixnump x)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((end-of-line 'x) tail 5 (error (wrong-type-argument fixnump x)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((end-of-line 'x) tail 6 (error (wrong-type-argument fixnump x)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((end-of-line 'x) props 2 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((end-of-line 'x) props 5 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((end-of-line 'x) props 6 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((end-of-line 'x) special 2 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((end-of-line 'x) special 5 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((end-of-line 'x) special 6 (error (wrong-type-argument fixnump x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((end-of-line 'x) narrow 2 (error (wrong-type-argument fixnump x)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((end-of-line 'x) narrow 5 (error (wrong-type-argument fixnump x)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((end-of-line 'x) narrow 6 (error (wrong-type-argument fixnump x)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((end-of-line 'x) overlay 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((end-of-line 'x) overlay 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((end-of-line 'x) overlay 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line 'x) hooks 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((end-of-line 'x) hooks 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((end-of-line 'x) hooks 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line 'x) tabs 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((end-of-line 'x) tabs 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((end-of-line 'x) tabs 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((end-of-line 'x) read-only 2 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((end-of-line 'x) read-only 5 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((end-of-line 'x) read-only 6 (error (wrong-type-argument fixnump x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position) plain 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position) plain 5 (ok 1) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position) plain 6 (ok 1) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position) undo 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position) undo 5 (ok 1) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position) undo 6 (ok 1) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position) tail 2 (ok 1) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((line-beginning-position) tail 5 (ok 1) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((line-beginning-position) tail 6 (ok 1) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((line-beginning-position) props 2 (ok 1) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((line-beginning-position) props 5 (ok 1) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((line-beginning-position) props 6 (ok 1) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((line-beginning-position) special 2 (ok 1) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((line-beginning-position) special 5 (ok 1) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((line-beginning-position) special 6 (ok 1) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((line-beginning-position) narrow 2 (ok 2) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((line-beginning-position) narrow 5 (ok 2) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((line-beginning-position) narrow 6 (ok 2) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((line-beginning-position) overlay 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position) overlay 5 (ok 1) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position) overlay 6 (ok 1) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position) hooks 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position) hooks 5 (ok 1) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position) hooks 6 (ok 1) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position) tabs 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position) tabs 5 (ok 1) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position) tabs 6 (ok 1) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position) read-only 2 (ok 1) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position) read-only 5 (ok 1) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position) read-only 6 (ok 1) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-end-position 2) plain 2 (ok 13) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-end-position 2) plain 5 (ok 13) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-end-position 2) plain 6 (ok 13) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-end-position 2) undo 2 (ok 13) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-end-position 2) undo 5 (ok 13) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-end-position 2) undo 6 (ok 13) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-end-position 2) tail 2 (ok 14) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((line-end-position 2) tail 5 (ok 14) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((line-end-position 2) tail 6 (ok 14) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((line-end-position 2) props 2 (ok 13) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((line-end-position 2) props 5 (ok 13) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((line-end-position 2) props 6 (ok 13) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((line-end-position 2) special 2 (ok 13) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((line-end-position 2) special 5 (ok 13) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((line-end-position 2) special 6 (ok 13) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((line-end-position 2) narrow 2 (ok 9) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((line-end-position 2) narrow 5 (ok 9) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((line-end-position 2) narrow 6 (ok 9) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((line-end-position 2) overlay 2 (ok 13) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-end-position 2) overlay 5 (ok 13) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-end-position 2) overlay 6 (ok 13) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-end-position 2) hooks 2 (ok 13) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-end-position 2) hooks 5 (ok 13) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-end-position 2) hooks 6 (ok 13) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-end-position 2) tabs 2 (ok 13) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-end-position 2) tabs 5 (ok 13) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-end-position 2) tabs 6 (ok 13) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-end-position 2) read-only 2 (ok 13) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-end-position 2) read-only 5 (ok 13) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-end-position 2) read-only 6 (ok 13) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) plain 2 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) plain 5 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) plain 6 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) undo 2 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) undo 5 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) undo 6 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) tail 2 (error (wrong-type-argument integerp 1.0)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((line-beginning-position 1.0) tail 5 (error (wrong-type-argument integerp 1.0)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((line-beginning-position 1.0) tail 6 (error (wrong-type-argument integerp 1.0)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((line-beginning-position 1.0) props 2 (error (wrong-type-argument integerp 1.0)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) props 5 (error (wrong-type-argument integerp 1.0)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) props 6 (error (wrong-type-argument integerp 1.0)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) special 2 (error (wrong-type-argument integerp 1.0)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) special 5 (error (wrong-type-argument integerp 1.0)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) special 6 (error (wrong-type-argument integerp 1.0)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) narrow 2 (error (wrong-type-argument integerp 1.0)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) narrow 5 (error (wrong-type-argument integerp 1.0)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) narrow 6 (error (wrong-type-argument integerp 1.0)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) overlay 2 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) overlay 5 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) overlay 6 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) hooks 2 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) hooks 5 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) hooks 6 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) tabs 2 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) tabs 5 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) tabs 6 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) read-only 2 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) read-only 5 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((line-beginning-position 1.0) read-only 6 (error (wrong-type-argument integerp 1.0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((set-text-properties 1 5 nil) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((set-text-properties 1 5 nil) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((set-text-properties 1 5 nil) props 2 (ok t) #("ab	'a
+ (é	aa
+" 4 6 (face bold)) 2 6 6 8 nil 1 nil)
+((set-text-properties 1 5 nil) props 5 (ok t) #("ab	'a
+ (é	aa
+" 4 6 (face bold)) 5 6 6 8 nil 1 nil)
+((set-text-properties 1 5 nil) props 6 (ok t) #("ab	'a
+ (é	aa
+" 4 6 (face bold)) 6 6 6 8 nil 1 nil)
+((set-text-properties 1 5 nil) special 2 (ok t) #("ab	'a
+ (é	aa
+" 4 5 (display "wide")) 2 6 6 8 nil 1 nil)
+((set-text-properties 1 5 nil) special 5 (ok t) #("ab	'a
+ (é	aa
+" 4 5 (display "wide")) 5 6 6 8 nil 1 nil)
+((set-text-properties 1 5 nil) special 6 (ok t) #("ab	'a
+ (é	aa
+" 4 5 (display "wide")) 6 6 6 8 nil 1 nil)
+((set-text-properties 1 5 nil) narrow 2 (error (args-out-of-range 1 5)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) narrow 5 (error (args-out-of-range 1 5)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) narrow 6 (error (args-out-of-range 1 5)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 5 nil) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((set-text-properties 3 3 '(a b)) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((set-text-properties 3 3 '(a b)) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((set-text-properties 3 3 '(a b)) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 3 3 '(a b)) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 5 '(a b)) plain 2 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 2 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) plain 5 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 5 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) plain 6 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 6 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) undo 2 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 2 6 6 8 nil 1 ((nil a nil 1 . 5)))
+((set-text-properties 1 5 '(a b)) undo 5 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 5 6 6 8 nil 1 ((nil a nil 1 . 5)))
+((set-text-properties 1 5 '(a b)) undo 6 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 6 6 6 8 nil 1 ((nil a nil 1 . 5)))
+((set-text-properties 1 5 '(a b)) tail 2 (ok t) #("aqb	'a
+ (é	aa
+" 0 4 (a b)) 2 7 7 9 nil 1 ((nil a nil 1 . 5) nil (2 . 3)))
+((set-text-properties 1 5 '(a b)) tail 5 (ok t) #("ab	'qa
+ (é	aa
+" 0 4 (a b)) 5 7 7 9 nil 1 ((nil a nil 1 . 5) nil (5 . 6)))
+((set-text-properties 1 5 '(a b)) tail 6 (ok t) #("ab	'aq
+ (é	aa
+" 0 4 (a b)) 6 6 7 9 nil 1 ((nil a nil 1 . 5) nil (6 . 7)))
+((set-text-properties 1 5 '(a b)) props 2 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b) 4 6 (face bold)) 2 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) props 5 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b) 4 6 (face bold)) 5 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) props 6 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b) 4 6 (face bold)) 6 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) special 2 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b) 4 5 (display "wide")) 2 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) special 5 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b) 4 5 (display "wide")) 5 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) special 6 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b) 4 5 (display "wide")) 6 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) narrow 2 (error (args-out-of-range 1 5)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 5 '(a b)) narrow 5 (error (args-out-of-range 1 5)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 5 '(a b)) narrow 6 (error (args-out-of-range 1 5)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 5 '(a b)) overlay 2 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 2 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) overlay 5 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 5 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) overlay 6 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 6 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) hooks 2 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 2 6 6 8 ((b 1 5) (a 1 5 4)) 1 nil)
+((set-text-properties 1 5 '(a b)) hooks 5 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 5 6 6 8 ((b 1 5) (a 1 5 4)) 1 nil)
+((set-text-properties 1 5 '(a b)) hooks 6 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 6 6 6 8 ((b 1 5) (a 1 5 4)) 1 nil)
+((set-text-properties 1 5 '(a b)) tabs 2 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 2 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) tabs 5 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 5 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) tabs 6 (ok t) #("ab	'a
+ (é	aa
+" 0 4 (a b)) 6 6 6 8 nil 1 nil)
+((set-text-properties 1 5 '(a b)) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 5 '(a b)) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 5 '(a b)) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((set-text-properties 0 0 nil) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((set-text-properties 0 0 nil) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((set-text-properties 0 0 nil) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 0 0 nil) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) plain 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) plain 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) plain 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) undo 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) undo 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) undo 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) tail 2 (error (args-out-of-range 1 50)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((set-text-properties 1 50 nil) tail 5 (error (args-out-of-range 1 50)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((set-text-properties 1 50 nil) tail 6 (error (args-out-of-range 1 50)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((set-text-properties 1 50 nil) props 2 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) props 5 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) props 6 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) special 2 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) special 5 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) special 6 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) narrow 2 (error (args-out-of-range 1 50)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) narrow 5 (error (args-out-of-range 1 50)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) narrow 6 (error (args-out-of-range 1 50)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) overlay 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) overlay 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) overlay 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) hooks 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) hooks 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) hooks 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) tabs 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) tabs 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) tabs 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) read-only 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) read-only 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties 1 50 nil) read-only 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((set-text-properties m n '(a b)) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((set-text-properties m n '(a b)) tail 6 (ok t) #("ab	'aq
+ (é	aa
+" 5 6 (a b)) 6 6 7 9 nil 1 ((nil a nil 6 . 7) nil (6 . 7)))
+((set-text-properties m n '(a b)) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((set-text-properties m n '(a b)) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((put-text-property 3 3 'a 1) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((put-text-property 3 3 'a 1) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((put-text-property 3 3 'a 1) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 3 3 'a 1) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 3 5 'a 1) plain 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 2 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) plain 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 5 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) plain 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 6 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) undo 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 2 6 6 8 nil 1 ((nil a nil 3 . 5)))
+((put-text-property 3 5 'a 1) undo 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 5 6 6 8 nil 1 ((nil a nil 3 . 5)))
+((put-text-property 3 5 'a 1) undo 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 6 6 6 8 nil 1 ((nil a nil 3 . 5)))
+((put-text-property 3 5 'a 1) tail 2 (ok nil) #("aqb	'a
+ (é	aa
+" 2 4 (a 1)) 2 7 7 9 nil 1 ((nil a nil 3 . 5) nil (2 . 3)))
+((put-text-property 3 5 'a 1) tail 5 (ok nil) #("ab	'qa
+ (é	aa
+" 2 4 (a 1)) 5 7 7 9 nil 1 ((nil a nil 3 . 5) nil (5 . 6)))
+((put-text-property 3 5 'a 1) tail 6 (ok nil) #("ab	'aq
+ (é	aa
+" 2 4 (a 1)) 6 6 7 9 nil 1 ((nil a nil 3 . 5) nil (6 . 7)))
+((put-text-property 3 5 'a 1) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1 face bold) 4 6 (face bold)) 2 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1 face bold) 4 6 (face bold)) 5 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1 face bold) 4 6 (face bold)) 6 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 2 (invisible t) 2 3 (a 1 invisible t) 3 4 (a 1) 4 5 (display "wide")) 2 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 2 (invisible t) 2 3 (a 1 invisible t) 3 4 (a 1) 4 5 (display "wide")) 5 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 2 (invisible t) 2 3 (a 1 invisible t) 3 4 (a 1) 4 5 (display "wide")) 6 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) narrow 2 (ok nil) #("b	'a
+ (" 1 3 (a 1)) 2 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) narrow 5 (ok nil) #("b	'a
+ (" 1 3 (a 1)) 5 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) narrow 6 (ok nil) #("b	'a
+ (" 1 3 (a 1)) 6 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) overlay 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 2 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) overlay 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 5 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) overlay 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 6 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) hooks 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 2 6 6 8 ((b 3 5) (a 3 5 2)) 1 nil)
+((put-text-property 3 5 'a 1) hooks 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 5 6 6 8 ((b 3 5) (a 3 5 2)) 1 nil)
+((put-text-property 3 5 'a 1) hooks 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 6 6 6 8 ((b 3 5) (a 3 5 2)) 1 nil)
+((put-text-property 3 5 'a 1) tabs 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 2 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) tabs 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 5 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) tabs 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (a 1)) 6 6 6 8 nil 1 nil)
+((put-text-property 3 5 'a 1) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 3 5 'a 1) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 3 5 'a 1) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 5 3 'face 'bold) plain 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 2 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) plain 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 5 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) plain 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 6 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) undo 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 2 6 6 8 nil 1 ((nil face nil 3 . 5)))
+((put-text-property 5 3 'face 'bold) undo 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 5 6 6 8 nil 1 ((nil face nil 3 . 5)))
+((put-text-property 5 3 'face 'bold) undo 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 6 6 6 8 nil 1 ((nil face nil 3 . 5)))
+((put-text-property 5 3 'face 'bold) tail 2 (ok nil) #("aqb	'a
+ (é	aa
+" 2 4 (face bold)) 2 7 7 9 nil 1 ((nil face nil 3 . 5) nil (2 . 3)))
+((put-text-property 5 3 'face 'bold) tail 5 (ok nil) #("ab	'qa
+ (é	aa
+" 2 4 (face bold)) 5 7 7 9 nil 1 ((nil face nil 3 . 5) nil (5 . 6)))
+((put-text-property 5 3 'face 'bold) tail 6 (ok nil) #("ab	'aq
+ (é	aa
+" 2 4 (face bold)) 6 6 7 9 nil 1 ((nil face nil 3 . 5) nil (6 . 7)))
+((put-text-property 5 3 'face 'bold) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((put-text-property 5 3 'face 'bold) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((put-text-property 5 3 'face 'bold) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((put-text-property 5 3 'face 'bold) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 2 (invisible t) 2 3 (face bold invisible t) 3 4 (face bold) 4 5 (display "wide")) 2 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 2 (invisible t) 2 3 (face bold invisible t) 3 4 (face bold) 4 5 (display "wide")) 5 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 2 (invisible t) 2 3 (face bold invisible t) 3 4 (face bold) 4 5 (display "wide")) 6 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) narrow 2 (ok nil) #("b	'a
+ (" 1 3 (face bold)) 2 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) narrow 5 (ok nil) #("b	'a
+ (" 1 3 (face bold)) 5 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) narrow 6 (ok nil) #("b	'a
+ (" 1 3 (face bold)) 6 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) overlay 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 2 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) overlay 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 5 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) overlay 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 6 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) hooks 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 2 6 6 8 ((b 3 5) (a 3 5 2)) 1 nil)
+((put-text-property 5 3 'face 'bold) hooks 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 5 6 6 8 ((b 3 5) (a 3 5 2)) 1 nil)
+((put-text-property 5 3 'face 'bold) hooks 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 6 6 6 8 ((b 3 5) (a 3 5 2)) 1 nil)
+((put-text-property 5 3 'face 'bold) tabs 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 2 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) tabs 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 5 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) tabs 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 4 (face bold)) 6 6 6 8 nil 1 nil)
+((put-text-property 5 3 'face 'bold) read-only 2 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 5 3 'face 'bold) read-only 5 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 5 3 'face 'bold) read-only 6 (error (buffer-read-only #<buffer  *temp*>)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) plain 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) plain 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) plain 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) undo 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) undo 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) undo 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) tail 2 (error (args-out-of-range 0 3)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((put-text-property 0 3 'a 1) tail 5 (error (args-out-of-range 0 3)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((put-text-property 0 3 'a 1) tail 6 (error (args-out-of-range 0 3)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((put-text-property 0 3 'a 1) props 2 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) props 5 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) props 6 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) special 2 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) special 5 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) special 6 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) narrow 2 (error (args-out-of-range 0 3)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) narrow 5 (error (args-out-of-range 0 3)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) narrow 6 (error (args-out-of-range 0 3)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) overlay 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) overlay 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) overlay 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) hooks 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) hooks 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) hooks 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) tabs 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) tabs 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) tabs 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) read-only 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) read-only 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((put-text-property 0 3 'a 1) read-only 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((remove-text-properties 1 5 '(face nil)) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((remove-text-properties 1 5 '(face nil)) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((remove-text-properties 1 5 '(face nil)) props 2 (ok t) #("ab	'a
+ (é	aa
+" 4 6 (face bold)) 2 6 6 8 nil 1 nil)
+((remove-text-properties 1 5 '(face nil)) props 5 (ok t) #("ab	'a
+ (é	aa
+" 4 6 (face bold)) 5 6 6 8 nil 1 nil)
+((remove-text-properties 1 5 '(face nil)) props 6 (ok t) #("ab	'a
+ (é	aa
+" 4 6 (face bold)) 6 6 6 8 nil 1 nil)
+((remove-text-properties 1 5 '(face nil)) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) narrow 2 (error (args-out-of-range 1 5)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) narrow 5 (error (args-out-of-range 1 5)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) narrow 6 (error (args-out-of-range 1 5)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 5 '(face nil)) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) plain 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) plain 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) plain 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) undo 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) undo 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) undo 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) tail 2 (error (args-out-of-range 1 50)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((remove-text-properties 1 50 '(face nil)) tail 5 (error (args-out-of-range 1 50)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((remove-text-properties 1 50 '(face nil)) tail 6 (error (args-out-of-range 1 50)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((remove-text-properties 1 50 '(face nil)) props 2 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) props 5 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) props 6 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) special 2 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) special 5 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) special 6 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) narrow 2 (error (args-out-of-range 1 50)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) narrow 5 (error (args-out-of-range 1 50)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) narrow 6 (error (args-out-of-range 1 50)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) overlay 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) overlay 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) overlay 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) hooks 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) hooks 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) hooks 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) tabs 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) tabs 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) tabs 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) read-only 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) read-only 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 1 50 '(face nil)) read-only 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((remove-text-properties 2 2 '(a b)) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((remove-text-properties 2 2 '(a b)) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((remove-text-properties 2 2 '(a b)) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-text-properties 2 2 '(a b)) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((remove-list-of-text-properties 1 5 '(face)) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((remove-list-of-text-properties 1 5 '(face)) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((remove-list-of-text-properties 1 5 '(face)) props 2 (ok t) #("ab	'a
+ (é	aa
+" 4 6 (face bold)) 2 6 6 8 nil 1 nil)
+((remove-list-of-text-properties 1 5 '(face)) props 5 (ok t) #("ab	'a
+ (é	aa
+" 4 6 (face bold)) 5 6 6 8 nil 1 nil)
+((remove-list-of-text-properties 1 5 '(face)) props 6 (ok t) #("ab	'a
+ (é	aa
+" 4 6 (face bold)) 6 6 6 8 nil 1 nil)
+((remove-list-of-text-properties 1 5 '(face)) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) narrow 2 (error (args-out-of-range 1 5)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) narrow 5 (error (args-out-of-range 1 5)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) narrow 6 (error (args-out-of-range 1 5)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 1 5 '(face)) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) plain 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) plain 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) plain 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) undo 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) undo 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) undo 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) tail 2 (error (args-out-of-range 0 3)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((remove-list-of-text-properties 0 3 '(a)) tail 5 (error (args-out-of-range 0 3)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((remove-list-of-text-properties 0 3 '(a)) tail 6 (error (args-out-of-range 0 3)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((remove-list-of-text-properties 0 3 '(a)) props 2 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) props 5 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) props 6 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) special 2 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) special 5 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) special 6 (error (args-out-of-range 0 3)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) narrow 2 (error (args-out-of-range 0 3)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) narrow 5 (error (args-out-of-range 0 3)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) narrow 6 (error (args-out-of-range 0 3)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) overlay 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) overlay 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) overlay 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) hooks 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) hooks 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) hooks 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) tabs 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) tabs 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) tabs 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) read-only 2 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) read-only 5 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((remove-list-of-text-properties 0 3 '(a)) read-only 6 (error (args-out-of-range 0 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((text-property-not-all 1 5 'face nil) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((text-property-not-all 1 5 'face nil) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((text-property-not-all 1 5 'face nil) props 2 (ok 3) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) props 5 (ok 3) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) props 6 (ok 3) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) narrow 2 (error (args-out-of-range 1 5)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) narrow 5 (error (args-out-of-range 1 5)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) narrow 6 (error (args-out-of-range 1 5)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 5 'face nil) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) plain 2 (ok 2) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) plain 5 (ok 2) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) plain 6 (ok 2) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) undo 2 (ok 2) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) undo 5 (ok 2) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) undo 6 (ok 2) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) tail 2 (ok 2) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((text-property-not-all 5 2 'face 'x) tail 5 (ok 2) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((text-property-not-all 5 2 'face 'x) tail 6 (ok 2) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((text-property-not-all 5 2 'face 'x) props 2 (ok 2) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) props 5 (ok 2) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) props 6 (ok 2) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) special 2 (ok 2) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) special 5 (ok 2) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) special 6 (ok 2) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) narrow 2 (ok 2) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) narrow 5 (ok 2) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) narrow 6 (ok 2) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) overlay 2 (ok 2) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) overlay 5 (ok 2) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) overlay 6 (ok 2) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) hooks 2 (ok 2) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) hooks 5 (ok 2) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) hooks 6 (ok 2) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) tabs 2 (ok 2) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) tabs 5 (ok 2) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) tabs 6 (ok 2) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) read-only 2 (ok 2) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) read-only 5 (ok 2) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 5 2 'face 'x) read-only 6 (ok 2) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((text-property-not-all 2 2 'face 'x) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((text-property-not-all 2 2 'face 'x) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((text-property-not-all 2 2 'face 'x) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 2 2 'face 'x) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) plain 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) plain 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) plain 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) undo 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) undo 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) undo 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) tail 2 (error (args-out-of-range 1 50)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((text-property-not-all 1 50 'face nil) tail 5 (error (args-out-of-range 1 50)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((text-property-not-all 1 50 'face nil) tail 6 (error (args-out-of-range 1 50)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((text-property-not-all 1 50 'face nil) props 2 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) props 5 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) props 6 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) special 2 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) special 5 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) special 6 (error (args-out-of-range 1 50)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) narrow 2 (error (args-out-of-range 1 50)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) narrow 5 (error (args-out-of-range 1 50)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) narrow 6 (error (args-out-of-range 1 50)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) overlay 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) overlay 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) overlay 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) hooks 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) hooks 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) hooks 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) tabs 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) tabs 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) tabs 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) read-only 2 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) read-only 5 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-property-not-all 1 50 'face nil) read-only 6 (error (args-out-of-range 1 50)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 4) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 4) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 4) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 4) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 4) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 4) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 4) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((text-properties-at 4) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((text-properties-at 4) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((text-properties-at 4) props 2 (ok (face bold)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((text-properties-at 4) props 5 (ok (face bold)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((text-properties-at 4) props 6 (ok (face bold)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((text-properties-at 4) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((text-properties-at 4) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((text-properties-at 4) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((text-properties-at 4) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((text-properties-at 4) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((text-properties-at 4) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((text-properties-at 4) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 4) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 4) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 4) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 4) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 4) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 4) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 4) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 4) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 4) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 4) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 4) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((text-properties-at (point-max)) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((text-properties-at (point-max)) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((text-properties-at (point-max)) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at (point-max)) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 0) plain 2 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 0) plain 5 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 0) plain 6 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 0) undo 2 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 0) undo 5 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 0) undo 6 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 0) tail 2 (error (args-out-of-range 0 0)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((text-properties-at 0) tail 5 (error (args-out-of-range 0 0)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((text-properties-at 0) tail 6 (error (args-out-of-range 0 0)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((text-properties-at 0) props 2 (error (args-out-of-range 0 0)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((text-properties-at 0) props 5 (error (args-out-of-range 0 0)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((text-properties-at 0) props 6 (error (args-out-of-range 0 0)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((text-properties-at 0) special 2 (error (args-out-of-range 0 0)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((text-properties-at 0) special 5 (error (args-out-of-range 0 0)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((text-properties-at 0) special 6 (error (args-out-of-range 0 0)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((text-properties-at 0) narrow 2 (error (args-out-of-range 0 0)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((text-properties-at 0) narrow 5 (error (args-out-of-range 0 0)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((text-properties-at 0) narrow 6 (error (args-out-of-range 0 0)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((text-properties-at 0) overlay 2 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 0) overlay 5 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 0) overlay 6 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 0) hooks 2 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 0) hooks 5 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 0) hooks 6 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 0) tabs 2 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 0) tabs 5 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 0) tabs 6 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((text-properties-at 0) read-only 2 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((text-properties-at 0) read-only 5 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((text-properties-at 0) read-only 6 (error (args-out-of-range 0 0)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'face) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'face) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'face) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'face) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'face) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'face) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'face) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((get-text-property 4 'face) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((get-text-property 4 'face) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((get-text-property 4 'face) props 2 (ok bold) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((get-text-property 4 'face) props 5 (ok bold) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((get-text-property 4 'face) props 6 (ok bold) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((get-text-property 4 'face) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((get-text-property 4 'face) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((get-text-property 4 'face) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((get-text-property 4 'face) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'face) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'face) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'face) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'face) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'face) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'face) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'face) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'face) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'face) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'face) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'face) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'face) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'face) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'face) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'x) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'x) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'x) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'x) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'x) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'x) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'x) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((get-text-property 4 'x) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((get-text-property 4 'x) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((get-text-property 4 'x) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((get-text-property 4 'x) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((get-text-property 4 'x) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((get-text-property 4 'x) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((get-text-property 4 'x) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((get-text-property 4 'x) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((get-text-property 4 'x) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'x) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'x) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'x) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'x) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'x) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'x) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'x) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'x) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'x) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'x) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'x) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 4 'x) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 4 'x) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 4 'x) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 5 'category) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 5 'category) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 5 'category) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 5 'category) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 5 'category) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 5 'category) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 5 'category) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((get-text-property 5 'category) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((get-text-property 5 'category) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((get-text-property 5 'category) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((get-text-property 5 'category) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((get-text-property 5 'category) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((get-text-property 5 'category) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((get-text-property 5 'category) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((get-text-property 5 'category) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((get-text-property 5 'category) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((get-text-property 5 'category) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((get-text-property 5 'category) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((get-text-property 5 'category) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 5 'category) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 5 'category) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 5 'category) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 5 'category) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 5 'category) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 5 'category) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 5 'category) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 5 'category) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 5 'category) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 5 'category) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 5 'category) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((get-text-property (point-max) 'face) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((get-text-property (point-max) 'face) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((get-text-property (point-max) 'face) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property (point-max) 'face) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 99 'face) plain 2 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 99 'face) plain 5 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 99 'face) plain 6 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 99 'face) undo 2 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 99 'face) undo 5 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 99 'face) undo 6 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 99 'face) tail 2 (error (args-out-of-range 99 99)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((get-text-property 99 'face) tail 5 (error (args-out-of-range 99 99)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((get-text-property 99 'face) tail 6 (error (args-out-of-range 99 99)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((get-text-property 99 'face) props 2 (error (args-out-of-range 99 99)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((get-text-property 99 'face) props 5 (error (args-out-of-range 99 99)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((get-text-property 99 'face) props 6 (error (args-out-of-range 99 99)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((get-text-property 99 'face) special 2 (error (args-out-of-range 99 99)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((get-text-property 99 'face) special 5 (error (args-out-of-range 99 99)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((get-text-property 99 'face) special 6 (error (args-out-of-range 99 99)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((get-text-property 99 'face) narrow 2 (error (args-out-of-range 99 99)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((get-text-property 99 'face) narrow 5 (error (args-out-of-range 99 99)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((get-text-property 99 'face) narrow 6 (error (args-out-of-range 99 99)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((get-text-property 99 'face) overlay 2 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 99 'face) overlay 5 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 99 'face) overlay 6 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 99 'face) hooks 2 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 99 'face) hooks 5 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 99 'face) hooks 6 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 99 'face) tabs 2 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 99 'face) tabs 5 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 99 'face) tabs 6 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 99 'face) read-only 2 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 99 'face) read-only 5 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 99 'face) read-only 6 (error (args-out-of-range 99 99)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((get-text-property m 'face (current-buffer)) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((get-text-property m 'face (current-buffer)) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((get-text-property m 'face (current-buffer)) props 2 (ok bold) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) props 5 (ok bold) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) props 6 (ok bold) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property m 'face (current-buffer)) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((get-text-property 1 'face "abc") tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((get-text-property 1 'face "abc") tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((get-text-property 1 'face "abc") props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((get-text-property 1 'face "abc") read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after) plain 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after) plain 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after) plain 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after) undo 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after) undo 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after) undo 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after) tail 2 (ok ascii) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((charset-after) tail 5 (ok ascii) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((charset-after) tail 6 (ok ascii) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((charset-after) props 2 (ok ascii) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((charset-after) props 5 (ok ascii) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((charset-after) props 6 (ok ascii) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((charset-after) special 2 (ok ascii) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((charset-after) special 5 (ok ascii) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((charset-after) special 6 (ok ascii) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((charset-after) narrow 2 (ok ascii) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((charset-after) narrow 5 (ok ascii) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((charset-after) narrow 6 (ok ascii) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((charset-after) overlay 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after) overlay 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after) overlay 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after) hooks 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after) hooks 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after) hooks 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after) tabs 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after) tabs 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after) tabs 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after) read-only 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after) read-only 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after) read-only 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 1) plain 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 1) plain 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 1) plain 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 1) undo 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 1) undo 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 1) undo 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 1) tail 2 (ok ascii) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((charset-after 1) tail 5 (ok ascii) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((charset-after 1) tail 6 (ok ascii) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((charset-after 1) props 2 (ok ascii) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((charset-after 1) props 5 (ok ascii) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((charset-after 1) props 6 (ok ascii) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((charset-after 1) special 2 (ok ascii) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((charset-after 1) special 5 (ok ascii) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((charset-after 1) special 6 (ok ascii) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((charset-after 1) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((charset-after 1) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((charset-after 1) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((charset-after 1) overlay 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 1) overlay 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 1) overlay 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 1) hooks 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 1) hooks 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 1) hooks 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 1) tabs 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 1) tabs 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 1) tabs 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 1) read-only 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 1) read-only 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 1) read-only 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 5) plain 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 5) plain 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 5) plain 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 5) undo 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 5) undo 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 5) undo 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 5) tail 2 (ok ascii) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((charset-after 5) tail 5 (ok ascii) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((charset-after 5) tail 6 (ok ascii) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((charset-after 5) props 2 (ok ascii) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((charset-after 5) props 5 (ok ascii) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((charset-after 5) props 6 (ok ascii) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((charset-after 5) special 2 (ok ascii) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((charset-after 5) special 5 (ok ascii) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((charset-after 5) special 6 (ok ascii) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((charset-after 5) narrow 2 (ok ascii) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((charset-after 5) narrow 5 (ok ascii) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((charset-after 5) narrow 6 (ok ascii) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((charset-after 5) overlay 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 5) overlay 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 5) overlay 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 5) hooks 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 5) hooks 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 5) hooks 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 5) tabs 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 5) tabs 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 5) tabs 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 5) read-only 2 (ok ascii) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 5) read-only 5 (ok ascii) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 5) read-only 6 (ok ascii) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 99) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 99) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 99) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 99) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 99) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 99) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 99) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((charset-after 99) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((charset-after 99) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((charset-after 99) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((charset-after 99) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((charset-after 99) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((charset-after 99) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((charset-after 99) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((charset-after 99) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((charset-after 99) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((charset-after 99) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((charset-after 99) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((charset-after 99) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 99) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 99) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 99) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 99) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 99) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 99) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 99) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 99) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 99) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 99) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 99) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 'x) plain 2 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 'x) plain 5 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 'x) plain 6 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 'x) undo 2 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 'x) undo 5 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 'x) undo 6 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 'x) tail 2 (error (wrong-type-argument integer-or-marker-p x)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((charset-after 'x) tail 5 (error (wrong-type-argument integer-or-marker-p x)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((charset-after 'x) tail 6 (error (wrong-type-argument integer-or-marker-p x)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((charset-after 'x) props 2 (error (wrong-type-argument integer-or-marker-p x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((charset-after 'x) props 5 (error (wrong-type-argument integer-or-marker-p x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((charset-after 'x) props 6 (error (wrong-type-argument integer-or-marker-p x)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((charset-after 'x) special 2 (error (wrong-type-argument integer-or-marker-p x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((charset-after 'x) special 5 (error (wrong-type-argument integer-or-marker-p x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((charset-after 'x) special 6 (error (wrong-type-argument integer-or-marker-p x)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((charset-after 'x) narrow 2 (error (wrong-type-argument integer-or-marker-p x)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((charset-after 'x) narrow 5 (error (wrong-type-argument integer-or-marker-p x)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((charset-after 'x) narrow 6 (error (wrong-type-argument integer-or-marker-p x)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((charset-after 'x) overlay 2 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 'x) overlay 5 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 'x) overlay 6 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 'x) hooks 2 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 'x) hooks 5 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 'x) hooks 6 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 'x) tabs 2 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 'x) tabs 5 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 'x) tabs 6 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((charset-after 'x) read-only 2 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((charset-after 'x) read-only 5 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((charset-after 'x) read-only 6 (error (wrong-type-argument integer-or-marker-p x)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((backward-prefix-chars) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((backward-prefix-chars) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 4 6 6 8 nil 0 nil)
+((backward-prefix-chars) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((backward-prefix-chars) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((backward-prefix-chars) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 4 6 6 8 nil 0 nil)
+((backward-prefix-chars) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((backward-prefix-chars) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((backward-prefix-chars) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 4 7 7 9 nil 0 (nil (5 . 6)))
+((backward-prefix-chars) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((backward-prefix-chars) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((backward-prefix-chars) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 4 6 6 8 nil 0 nil)
+((backward-prefix-chars) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((backward-prefix-chars) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((backward-prefix-chars) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 4 6 6 8 nil 0 nil)
+((backward-prefix-chars) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((backward-prefix-chars) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((backward-prefix-chars) narrow 5 (ok nil) "b	'a
+ (" 4 6 6 8 nil 0 nil)
+((backward-prefix-chars) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((backward-prefix-chars) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((backward-prefix-chars) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 4 6 6 8 nil 0 nil)
+((backward-prefix-chars) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((backward-prefix-chars) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((backward-prefix-chars) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 4 6 6 8 nil 0 nil)
+((backward-prefix-chars) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((backward-prefix-chars) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((backward-prefix-chars) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 4 6 6 8 nil 0 nil)
+((backward-prefix-chars) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((backward-prefix-chars) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((backward-prefix-chars) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 4 6 6 8 nil 0 nil)
+((backward-prefix-chars) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((minibufferp) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((minibufferp) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((minibufferp) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((minibufferp) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((minibufferp) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((minibufferp) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((minibufferp) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((minibufferp) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((minibufferp) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((minibufferp) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((minibufferp) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((minibufferp) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp nil t) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp nil t) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp nil t) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp nil t) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp nil t) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp nil t) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp nil t) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((minibufferp nil t) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((minibufferp nil t) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((minibufferp nil t) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((minibufferp nil t) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((minibufferp nil t) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((minibufferp nil t) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((minibufferp nil t) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((minibufferp nil t) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((minibufferp nil t) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((minibufferp nil t) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((minibufferp nil t) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((minibufferp nil t) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp nil t) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp nil t) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp nil t) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp nil t) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp nil t) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp nil t) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp nil t) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp nil t) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp nil t) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp nil t) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp nil t) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp 3) plain 2 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp 3) plain 5 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp 3) plain 6 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp 3) undo 2 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp 3) undo 5 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp 3) undo 6 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp 3) tail 2 (error (wrong-type-argument bufferp 3)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((minibufferp 3) tail 5 (error (wrong-type-argument bufferp 3)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((minibufferp 3) tail 6 (error (wrong-type-argument bufferp 3)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((minibufferp 3) props 2 (error (wrong-type-argument bufferp 3)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((minibufferp 3) props 5 (error (wrong-type-argument bufferp 3)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((minibufferp 3) props 6 (error (wrong-type-argument bufferp 3)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((minibufferp 3) special 2 (error (wrong-type-argument bufferp 3)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((minibufferp 3) special 5 (error (wrong-type-argument bufferp 3)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((minibufferp 3) special 6 (error (wrong-type-argument bufferp 3)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((minibufferp 3) narrow 2 (error (wrong-type-argument bufferp 3)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((minibufferp 3) narrow 5 (error (wrong-type-argument bufferp 3)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((minibufferp 3) narrow 6 (error (wrong-type-argument bufferp 3)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((minibufferp 3) overlay 2 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp 3) overlay 5 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp 3) overlay 6 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp 3) hooks 2 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp 3) hooks 5 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp 3) hooks 6 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp 3) tabs 2 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp 3) tabs 5 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp 3) tabs 6 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp 3) read-only 2 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp 3) read-only 5 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp 3) read-only 6 (error (wrong-type-argument bufferp 3)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) plain 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) plain 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) plain 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) undo 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) undo 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) undo 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) tail 2 (ok nil) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((minibufferp (current-buffer)) tail 5 (ok nil) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((minibufferp (current-buffer)) tail 6 (ok nil) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((minibufferp (current-buffer)) props 2 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) props 5 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) props 6 (ok nil) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) special 2 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) special 5 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) special 6 (ok nil) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) narrow 2 (ok nil) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) narrow 5 (ok nil) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) narrow 6 (ok nil) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) overlay 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) overlay 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) overlay 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) hooks 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) hooks 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) hooks 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) tabs 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) tabs 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) tabs 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) read-only 2 (ok nil) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) read-only 5 (ok nil) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((minibufferp (current-buffer)) read-only 6 (ok nil) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) plain 2 (ok ".Lalr") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) plain 5 (ok ".Lalr") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) plain 6 (ok ".Lalr") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) undo 2 (ok ".Lalr") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) undo 5 (ok ".Lalr") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) undo 6 (ok ".Lalr") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) tail 2 (ok ".Lalr") "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((category-set-mnemonics (char-category-set 97)) tail 5 (ok ".Lalr") "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((category-set-mnemonics (char-category-set 97)) tail 6 (ok ".Lalr") "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((category-set-mnemonics (char-category-set 97)) props 2 (ok ".Lalr") #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) props 5 (ok ".Lalr") #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) props 6 (ok ".Lalr") #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) special 2 (ok ".Lalr") #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) special 5 (ok ".Lalr") #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) special 6 (ok ".Lalr") #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) narrow 2 (ok ".Lalr") "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) narrow 5 (ok ".Lalr") "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) narrow 6 (ok ".Lalr") "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) overlay 2 (ok ".Lalr") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) overlay 5 (ok ".Lalr") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) overlay 6 (ok ".Lalr") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) hooks 2 (ok ".Lalr") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) hooks 5 (ok ".Lalr") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) hooks 6 (ok ".Lalr") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) tabs 2 (ok ".Lalr") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) tabs 5 (ok ".Lalr") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) tabs 6 (ok ".Lalr") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) read-only 2 (ok ".Lalr") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) read-only 5 (ok ".Lalr") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 97)) read-only 6 (ok ".Lalr") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) plain 2 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) plain 5 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) plain 6 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) undo 2 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) undo 5 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) undo 6 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) tail 2 (ok ".CLchj|") "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((category-set-mnemonics (char-category-set 28450)) tail 5 (ok ".CLchj|") "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((category-set-mnemonics (char-category-set 28450)) tail 6 (ok ".CLchj|") "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((category-set-mnemonics (char-category-set 28450)) props 2 (ok ".CLchj|") #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) props 5 (ok ".CLchj|") #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) props 6 (ok ".CLchj|") #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) special 2 (ok ".CLchj|") #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) special 5 (ok ".CLchj|") #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) special 6 (ok ".CLchj|") #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) narrow 2 (ok ".CLchj|") "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) narrow 5 (ok ".CLchj|") "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) narrow 6 (ok ".CLchj|") "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) overlay 2 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) overlay 5 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) overlay 6 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) hooks 2 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) hooks 5 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) hooks 6 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) tabs 2 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) tabs 5 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) tabs 6 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) read-only 2 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) read-only 5 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((category-set-mnemonics (char-category-set 28450)) read-only 6 (ok ".CLchj|") "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((char-category-set -1) plain 2 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((char-category-set -1) plain 5 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((char-category-set -1) plain 6 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((char-category-set -1) undo 2 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((char-category-set -1) undo 5 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((char-category-set -1) undo 6 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((char-category-set -1) tail 2 (error (wrong-type-argument characterp -1)) "aqb	'a
+ (é	aa
+" 2 7 7 9 nil 0 (nil (2 . 3)))
+((char-category-set -1) tail 5 (error (wrong-type-argument characterp -1)) "ab	'qa
+ (é	aa
+" 5 7 7 9 nil 0 (nil (5 . 6)))
+((char-category-set -1) tail 6 (error (wrong-type-argument characterp -1)) "ab	'aq
+ (é	aa
+" 6 6 7 9 nil 0 (nil (6 . 7)))
+((char-category-set -1) props 2 (error (wrong-type-argument characterp -1)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 2 6 6 8 nil 0 nil)
+((char-category-set -1) props 5 (error (wrong-type-argument characterp -1)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 5 6 6 8 nil 0 nil)
+((char-category-set -1) props 6 (error (wrong-type-argument characterp -1)) #("ab	'a
+ (é	aa
+" 2 6 (face bold)) 6 6 6 8 nil 0 nil)
+((char-category-set -1) special 2 (error (wrong-type-argument characterp -1)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 2 6 6 8 nil 0 nil)
+((char-category-set -1) special 5 (error (wrong-type-argument characterp -1)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 5 6 6 8 nil 0 nil)
+((char-category-set -1) special 6 (error (wrong-type-argument characterp -1)) #("ab	'a
+ (é	aa
+" 1 3 (invisible t) 4 5 (display "wide")) 6 6 6 8 nil 0 nil)
+((char-category-set -1) narrow 2 (error (wrong-type-argument characterp -1)) "b	'a
+ (" 2 6 6 8 nil 0 nil)
+((char-category-set -1) narrow 5 (error (wrong-type-argument characterp -1)) "b	'a
+ (" 5 6 6 8 nil 0 nil)
+((char-category-set -1) narrow 6 (error (wrong-type-argument characterp -1)) "b	'a
+ (" 6 6 6 8 nil 0 nil)
+((char-category-set -1) overlay 2 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((char-category-set -1) overlay 5 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((char-category-set -1) overlay 6 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((char-category-set -1) hooks 2 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((char-category-set -1) hooks 5 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((char-category-set -1) hooks 6 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((char-category-set -1) tabs 2 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((char-category-set -1) tabs 5 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((char-category-set -1) tabs 6 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+((char-category-set -1) read-only 2 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 2 6 6 8 nil 0 nil)
+((char-category-set -1) read-only 5 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 5 6 6 8 nil 0 nil)
+((char-category-set -1) read-only 6 (error (wrong-type-argument characterp -1)) "ab	'a
+ (é	aa
+" 6 6 6 8 nil 0 nil)
+

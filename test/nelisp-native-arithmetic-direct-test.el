@@ -64,11 +64,15 @@
     ;; and +14 for the hash step (nelisp--maphash-step), the editing leaves
     ;; (nelisp--gb-edit, -motion, -excursion, nelisp--self-insert-usual,
     ;; nelisp--keymap-modes-off-p) and the hook runners (8): 241.
-    ;; +1 for nelisp--forward-word-gated: 242.
+    ;; Then +24 for the filling entries nelisp--fl-* (nl_fl_w): 265.  No
+    ;; other row changed (the hash without them is the previous pin).
+    ;; r189 integration: native1 changed concat and the string-as/make/to
+    ;; multibyte and unibyte rows (`bf_string_own_word'); the count stays 265.
+    ;; +1 for nelisp--forward-word-gated: 266.
     (should (eq (cadar table) :word))
-    (should (= (length table) 242))
+    (should (= (length table) 266))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "2474a05edb5acba9d7162e5d0405e6f8176ad1e66353cf2a1cfc23c57abebff2"))))
+                   "7d849a19bc61c91be8da2695a1c8882a33993367d4fd600d41efc278f6bda2fa"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)

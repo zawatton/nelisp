@@ -12,6 +12,7 @@ import fcntl
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
@@ -72,8 +73,25 @@ def load(path):
     return f"(load {lisp_string(path)} nil 'no-message t t)"
 
 
+def runner(binary, env):
+    """Command prefix that runs BINARY here: empty, or qemu for a foreign AArch64 ELF."""
+    with open(binary, "rb") as stream:
+        head = stream.read(20)
+    if head[:4] != b"\x7fELF" or int.from_bytes(head[18:20], "little") != 183:  # EM_AARCH64
+        return []
+    if platform.machine() in ("aarch64", "arm64"):
+        return []
+    name = env.get("NELISP_STANDALONE_COLD_RUNNER")
+    found = (shutil.which(name) if name
+             else shutil.which("qemu-aarch64-static") or shutil.which("qemu-aarch64"))
+    if not found:
+        raise ValueError(f"{binary} is AArch64 and no qemu-aarch64 was found")
+    return [found]
+
+
 def run_lisp(args, env, form, cold=None, capture=False):
-    command = ["timeout", "--kill-after=5", args.timeout, os.path.relpath(args.binary, args.root)]
+    command = ["timeout", "--kill-after=5", args.timeout, *runner(args.binary, env),
+               os.path.relpath(args.binary, args.root)]
     if cold is not None:
         command.extend(("--cold-load-from", os.path.relpath(cold, args.root)))
     else:

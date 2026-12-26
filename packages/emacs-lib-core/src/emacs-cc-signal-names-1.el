@@ -10,6 +10,8 @@ its ordinary FFI resolution error rather than returning a guessed list."
     (unless (null arguments)
       (signal 'wrong-number-of-arguments
               (list 'signal-names (length arguments))))
+    (if (eq system-type 'darwin)
+        (emacs-cc-signal-names-1--darwin)
     (require 'emacs-network-ffi)
     (require 'nl-ffi)
     (ffi:library emacs-network-ffi-libc-path)
@@ -41,7 +43,15 @@ its ordinary FFI resolution error rather than returning a guessed list."
           (when name
             (push name names)))
         (setq number (1- number)))
-      (append (nreverse names) '("EXIT")))))
+      (append (nreverse names) '("EXIT"))))))
+
+(defun emacs-cc-signal-names-1--darwin ()
+  "Return the signal abbreviations of macOS, highest number first.
+The numbers are those of <sys/signal.h>; macOS has no `sigabbrev_np'."
+  (list "USR2" "USR1" "INFO" "WINCH" "PROF" "VTALRM" "XFSZ" "XCPU" "IO"
+                "TTOU" "TTIN" "CHLD" "CONT" "TSTP" "STOP" "URG" "TERM" "ALRM"
+                "PIPE" "SYS" "SEGV" "BUS" "KILL" "FPE" "EMT" "ABRT" "TRAP"
+                "ILL" "QUIT" "INT" "HUP" "EXIT"))
 
 (provide 'emacs-cc-signal-names-1)
 ;;; emacs-cc-signal-names-1.el ends here

@@ -196,6 +196,11 @@ Default nil keeps ERT runs silent."
 (defconst emacs-tui-backend--clear-screen (concat "\e[" "2J")
   "Clear entire screen.")
 
+(defvar emacs-tui-backend-screen-generation 0
+  "Count of screen clears.
+Text written to the terminal around the canvas is gone after each one, so
+caches of such text include this in their key.")
+
 (defconst emacs-tui-backend--clear-line (concat "\e[" "2K")
   "Clear current line.")
 
@@ -542,6 +547,8 @@ emitted, nil when it was already on."
     (emacs-tui-backend--emit emacs-tui-backend--alt-screen-on)
     (emacs-tui-backend--emit emacs-tui-backend--clear-screen)
     (emacs-tui-backend--emit (emacs-tui-backend--cup 0 0))
+    (setq emacs-tui-backend-screen-generation
+          (1+ emacs-tui-backend-screen-generation))
     (setf (emacs-tui-backend-handle-alt-screen-p handle) t)
     (push handle emacs-tui-backend--alt-screen-handles)
     (add-hook 'kill-emacs-hook #'emacs-tui-backend--restore-alt-screens)
@@ -760,6 +767,8 @@ the frame."
           (emacs-tui-backend-frame-dirty-rows frame)
           (make-bool-vector height t)))
   (emacs-tui-backend--emit emacs-tui-backend--clear-screen)
+  (setq emacs-tui-backend-screen-generation
+        (1+ emacs-tui-backend-screen-generation))
   (emacs-tui-backend--log "canvas-clear handle=%S id=%d"
                           (emacs-tui-backend-handle-id handle)
                           (emacs-tui-backend-frame-id frame))

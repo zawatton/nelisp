@@ -555,22 +555,27 @@ minibuffer command loop; `exit-minibuffer' ends the read."
     (prompt initial default hist keymap read)
   "Built-in line reader — pops one entry from the input queue.
 Returns the line as a string.  Accepts optional `:abort' / `:exit'
-sentinels for control-flow tests."
-  (if (and (null emacs-minibuffer--input-queue)
-           (fboundp 'emacs-command-loop-read-event)
-           (or (and (fboundp 'emacs-command-loop-pending-p)
-                    (emacs-command-loop-pending-p))
-               (bound-and-true-p emacs-command-loop-input-poll-function)))
-      (emacs-minibuffer--read-line-events prompt initial default hist read
-                                          keymap)
-    (when (null emacs-minibuffer--input-queue)
-      (signal 'emacs-minibuffer-no-input (list prompt)))
+sentinels for control-flow tests.  Without a queue, a batch run reads
+standard input, as GNU's read_minibuf_noninteractive does."
+  (cond
+   ((and (null emacs-minibuffer--input-queue)
+         (fboundp 'emacs-command-loop-read-event)
+         (or (and (fboundp 'emacs-command-loop-pending-p)
+                  (emacs-command-loop-pending-p))
+             (bound-and-true-p emacs-command-loop-input-poll-function)))
+    (emacs-minibuffer--read-line-events prompt initial default hist read
+                                        keymap))
+   (emacs-minibuffer--input-queue
     (let ((next (pop emacs-minibuffer--input-queue)))
-    (cond
-     ((eq next :abort) (signal 'quit nil))
-     ((eq next :exit)  "")
-     ((stringp next)   next)
-     (t (signal 'emacs-minibuffer-error (list "unrecognized input" next)))))))
+      (cond
+       ((eq next :abort) (signal 'quit nil))
+       ((eq next :exit)  "")
+       ((stringp next)   next)
+       (t (signal 'emacs-minibuffer-error (list "unrecognized input" next))))))
+   ((and noninteractive (fboundp 'nelisp--stdin-read-line))
+    (princ prompt t)
+    (nelisp--stdin-read-line))
+   (t (signal 'emacs-minibuffer-no-input (list prompt)))))
 
 (defun emacs-minibuffer--read-line (prompt initial default hist keymap read)
   (let ((fn (or emacs-minibuffer--read-fn
@@ -582,6 +587,9 @@ sentinels for control-flow tests."
 Pushes a new buffer + prompt + prompt-end stack entry, ensures the
 window exists, calls the thunk, and pops the frame on normal *or*
 abnormal exit.  Returns the BODY's value."
+  ;; Reading leaves the caller's buffer current, whatever the window
+  ;; selections on the way in and out make current.
+  (save-current-buffer
   (emacs-minibuffer--ensure-window)
   (let* ((buf       (emacs-minibuffer--allocate-buffer))
          (prompt-end (emacs-minibuffer--insert-prompt buf prompt))
@@ -595,6 +603,13 @@ abnormal exit.  Returns the BODY's value."
          (saved-mini-buffer (and select-window-p
                                  (emacs-window-window-buffer emacs-minibuffer--window)))
          (saved-window-state emacs-minibuffer--saved-window)
+         ;; minibuf.c puts the windows back on exit, which is what takes a
+         ;; *Completions* window away again.
+         (window-configuration
+          (and select-window-p
+               (bound-and-true-p read-minibuffer-restore-windows)
+               (fboundp 'current-window-configuration)
+               (current-window-configuration)))
          (update-saved-window-p
           (and select-window-p selected-window
                (or (= emacs-minibuffer--depth 0)
@@ -633,6 +648,9 @@ abnormal exit.  Returns the BODY's value."
       (when (and (= emacs-minibuffer--depth 0)
                  (fboundp 'emacs-window-resize-mini-window))
         (emacs-window-resize-mini-window 1 t))
+      (when (and window-configuration
+                 (> (length (emacs-window-window-list)) 0))
+        (set-window-configuration window-configuration))
       (when select-window-p
         (setq emacs-minibuffer--window-selection-stack
               (cdr-safe emacs-minibuffer--window-selection-stack)
@@ -646,7 +664,7 @@ abnormal exit.  Returns the BODY's value."
                                        window 'minibuffer))))
                           (emacs-window-window-list)))))
           (when restore
-            (emacs-window-select-window restore)))))))
+            (emacs-window-select-window restore))))))))
 
 ;;; GUI backend helpers
 
@@ -1761,7 +1779,9 @@ object before returning (matches Emacs precedent)."
   (if emacs-minibuffer-gui-backend
       (emacs-minibuffer-gui-read-from-minibuffer
        prompt initial keymap read hist default _inherit-input-method)
-    (let ((default-str (emacs-minibuffer--default-as-string default))
+    ;; As minibuf.c, a default of another type is no error.
+    (let ((default-str (and (or (stringp default) (consp default))
+                            (emacs-minibuffer--default-as-string default)))
           (saved-table minibuffer-completion-table)
           (saved-confirm minibuffer-completion-confirm))
       (setq emacs-minibuffer-default default)
@@ -1786,9 +1806,14 @@ object before returning (matches Emacs precedent)."
 (defun emacs-minibuffer-read-string (prompt &optional initial hist default
                                             _inherit-input-method)
   "Convenience wrapper around `emacs-minibuffer-read-from-minibuffer'
-that always returns a string and never `read's it back."
-  (emacs-minibuffer-read-from-minibuffer
-   prompt initial nil nil hist default))
+that never `read's the string back.  Empty input answers DEFAULT, or
+its first element, whatever its type, as GNU's `read-string'."
+  (let ((value (emacs-minibuffer-read-from-minibuffer
+                prompt initial nil nil hist default)))
+    (if (and default (not (stringp default)) (not (consp default))
+             (equal value ""))
+        default
+      value)))
 
 
 
@@ -2038,7 +2063,11 @@ RET and `minibuffer-complete-and-exit' behave as in GNU Emacs.")
 
 (defun emacs-minibuffer--gnu-completion-p ()
   "Return non-nil when GNU's completion layer should handle the read."
-  (and emacs-minibuffer-use-gnu-completion
+  (and (or emacs-minibuffer-use-gnu-completion
+           ;; Queued keys (`ert-simulate-keys', a keyboard macro) mean
+           ;; what GNU's minibuffer keymaps say, TAB included.
+           (and (boundp 'unread-command-events) unread-command-events)
+           (and (boundp 'executing-kbd-macro) executing-kbd-macro))
        (boundp 'completing-read-function)
        (functionp completing-read-function)
        (not (eq completing-read-function #'emacs-minibuffer-completing-read))

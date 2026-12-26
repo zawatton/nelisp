@@ -135,6 +135,15 @@ emacs-cc-census-buffer-w204--skip-syntax	deleted; it was the inert guarded copy 
 emacs-syntax-table--skip-fastmap	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-prop-entry	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-syntaxes	deleted; skip-syntax-forward and -backward are builtins, and nelisp--skip-syntaxes answers what they decline
+emacs-cc-gnutls-1--processp	gnutls.c primitives are implemented over emacs-tls-ffi (lane net3); no callers remain.
+nelisp--network-listen-any-port	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-connect-nowait	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-delete	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-listen	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-populate	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-signal-refused	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp-process-adapter--drain-and-fire-network	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp-process-adapter--network-process-close	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
 emacs-cc-comp-2--snapshot-subr-arities	runs once, when the compiler file loads, not on a hot path
 emacs-cc-census-buffer-w101--capitalize	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
 emacs-cc-census-buffer-w101--word-character-p	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
@@ -154,6 +163,48 @@ emacs-process--unique-name	runs once per process start, file lock or overridden 
 emacs-subr-extras--process-id-syscall	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-file-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-shell-command--replace-region	Deleted by the files2 merge: shell-command inserts as simple.el does and no caller of this helper is left.
+nelisp--memory-full	robust1: runs only to signal GNU's memory_full error, never on a normal path; no native row or byte code.
+emacs-cc-dired-1--attributes-lessp	Deleted by the robust1 merge: file-attributes-lessp compares the names itself, as dired.c does; no caller is left.
+emacs-cc-coding-2--detect-bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-2--iso-detection	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-2--mule-detection	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-2--pair-detection	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--decode-coding-string	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--encode-coding-string	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--eol-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-char	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-encode-char	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--euc-planes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--japanese-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--japanese-encode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--japanese-spec	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--jis7-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--jis7-encode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--name-spec	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--registry-spec	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--sjis-char	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--unencodable-p	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-3--unibyte	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-4--utf-16-decode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-4--utf-16-encode	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-coding-4--utf-16-unit	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-coding-systems--find-for-text	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+files--decode-file-bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-gnutls-1--processp	gnutls.c primitives are implemented over emacs-tls-ffi (lane net3); no callers remain.
+nelisp--network-listen-any-port	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-connect-nowait	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-delete	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-listen	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-populate	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-signal-refused	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp-process-adapter--drain-and-fire-network	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp-process-adapter--network-process-close	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+emacs-cc-z-textentry-1--install	runs once, when emacs-cc-z-textentry-1.el loads and after the category.c install at bake; never on an edit path
+emacs-cc-z-textentry-1--make-state	runs once, inside emacs-cc-z-textentry-1--install
+emacs-edit--forward-word-perbuf	one call of the native scan for the cases the native forward-word declines
 eshell-user-name	alias of user-login-name
 user-login-name	answers once per call from the environment or the user table; no loop
 user-original-login-name	alias of user-login-name
@@ -180,3 +231,25 @@ nelisp--vercmp-order	new; port of filevercmp, only for string-version-lessp; the
 nelisp--vercmp-prefix-length	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp--vercmp-run	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp-process-result-value	new; runs once per finished process
+emacs-cc-inotify-1--aspects	replaced by emacs-cc-inotify-1--mask, which follows inotify.c
+emacs-shell-command--replace-region	removed by cloud/files2: shell-command inserts as simple.el does
+emacs-cc-comp-2--snapshot-subr-arities	runs once, when the compiler file loads, not on a hot path
+emacs-cc-census-buffer-w101--capitalize	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
+emacs-cc-census-buffer-w101--word-character-p	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
+emacs-cc-census-buffer-w101--word-end	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
+emacs-cc-census-buffer-w201--word-char-p	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
+emacs-cc-census-buffer-w201--word-end	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
+emacs-cc-fns-1--base64-encode	deleted; the base64 region functions use the string codec
+emacs-cc-fns-1--base64-value	deleted; the base64 region functions use the string codec
+emacs-process-builtins--check-call-arguments	deleted; renamed emacs-process-builtins-check-call-arguments
+nelisp--version-rank	deleted; string-version-lessp is a port of filevercmp
+files--annotate-region	runs only with write-region-annotate-functions set; its recompile differs from the live code (a lambda in it), so it gets no native row
+emacs-cc-print-1--call-with-overrides	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-cc-print-1--prin1-to-string-overridden	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-process-builtins-check-call-arguments	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+nelisp--lock-owner	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-process--unique-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-subr-extras--process-id-syscall	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+nelisp--lock-file-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-cc-census-process-w301--check-mutex	deleted with the inert thread stubs; emacs-cc-thread-1.el implements threads and checks mutexes itself
