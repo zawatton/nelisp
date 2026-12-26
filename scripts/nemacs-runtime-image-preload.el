@@ -653,6 +653,22 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; Publish the default from GNU newcomment.el after the reader's early
   ;; buffer-local variable initialization has supplied a provisional value.
   (custom-reevaluate-setting 'comment-column)
+  ;; textprop.c makes this variable buffer-local when set, so the entry that
+  ;; fill.el adds while it is preloaded stays in the loading buffer: GNU
+  ;; starts with this default, and `fill-space' is inherited as other
+  ;; properties are.
+  (kill-local-variable 'text-property-default-nonsticky)
+  (setq-default text-property-default-nonsticky
+                '((composition . t) (syntax-table . t) (display . t)))
+  ;; GNU loads disp-table.el on demand, and loading makes the table: it
+  ;; starts with nil, and columns are counted without looking in a table.
+  (setq standard-display-table nil
+        features (delq 'disp-table features))
+  ;; The two commands that use the table without making one.
+  (dolist (command '(prettify-special-glyphs-mode
+                     standard-display-by-replacement-char))
+    (fmakunbound command)
+    (autoload command "disp-table" nil t))
   (advice-add 'substitute-command-keys :around
               #'emacs-keymap-builtins--substitute-command-keys)
   (when (fboundp 'nelisp--char-table-epoch)

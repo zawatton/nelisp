@@ -891,7 +891,8 @@ ns-collision-divergent 723
 # 2026-12-26 r189: 2445 -> 2450, the net3-s merge: the lane counted +12 from its base; merged, the new findings are
 # the GNU names of gnutls.c, tls.el, mm-archive.el and process.c (gnutls-*, open-tls-stream, ...).
 # 2026-12-26 r189: +2, the gnutest4 merge: two private helpers of scripts/nemacs-runtime-image-preload.el.
-ns-prefix-violation 2452
+# 2026-12-26 r189: +1, the fill2-s merge (nelisp--fl-state).
+ns-prefix-violation 2453
 # 328 -> 329 on 2026-10-20 (prim-alias): the same GNU public built-in
 # variable is intentionally initialized in the buffer-local provider.
 # 322 -> 328 on 2026-09-21 (segment F): +6, from the `rx'/`rx-to-string'/
@@ -1175,7 +1176,13 @@ ns-prefix-violation 2452
 # emacs-process.el (emacs-process--native-metadata, --native-process-p).
 # 2026-12-26 r189: +1, the gnutest2 merge: eval-region records definitions with the load-history helpers of the
 # prelude (nelisp--lh-record).
-ns-private-escape 4834
+# 2026-12-26 (fill2): 4692 -> 4693 (+1).  The characters prologue of build-nelisp-bootstrap.el calls
+# emacs-cc-z-textentry-1--install again, after the category.c install it must win over.
+# 2026-12-26 r189: 4834 + 1, the fill2-s merge.
+# 2026-12-26 r189: 4835 -> 4844, the fill2-s merge as found: the native filling entries reach the buffer, search,
+# case, category and text-property internals of their packages (nelisp--tp-inherit, nelisp--category-*,
+# emacs-buffer-builtins--edit-gate and the like).
+ns-private-escape 4844
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2565,7 +2572,7 @@ pinned-collision ns-collision-divergent	minor-mode-map-alist	packages/emacs-lib-
 pinned-collision ns-collision-divergent	minor-mode-overriding-map-alist	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-keymap-builtins.el packages/emacs-lib-core/src/emacs-textmodes-stub.el	8f49b75acce9
 pinned-collision ns-collision-divergent	mode-line-format	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-mode-builtins.el	f3397123bc84
 pinned-collision ns-collision-divergent	mode-name	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-mode-builtins.el scripts/nelisp-stdlib-prelude.el	9397ab68aa91
-pinned-collision ns-collision-divergent	move-to-column	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	68a25c9c21ac
+pinned-collision ns-collision-divergent	move-to-column	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	4103af534e1f
 pinned-collision ns-collision-divergent	native-comp-enable-subr-trampolines	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-parity-core-vars.el	c2194caf1d04
 pinned-collision ns-collision-divergent	nelisp--char-table-equal	packages/emacs-lib-core/src/emacs-char-table.el scripts/nelisp-stdlib-prelude.el	a2d1863a7763
 pinned-collision ns-collision-divergent	nelisp--char-table-ref-and-range	packages/emacs-lib-core/src/emacs-char-table.el scripts/nelisp-stdlib-prelude.el	6a153c649542

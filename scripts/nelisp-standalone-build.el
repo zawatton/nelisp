@@ -14296,7 +14296,8 @@ REPL-facing module it feeds."
            (ptr-write-u64 (data-addr nl_ed_words) 16 0)
            (ptr-write-u64 (data-addr nl_ed_words) 24 0)
            (ptr-write-u64 (data-addr nl_ed_words) 32 0)
-           (ptr-write-u64 (data-addr nl_ed_words) 40 0)))
+           (ptr-write-u64 (data-addr nl_ed_words) 40 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 48 0)))
     (defun nl_fvcache_forget_all ()
       (let* ((_ed (nl_ed_words_forget))
              (base (heap-read-u64 (data-addr nl_fvcache_table_base) 0)))
@@ -16755,7 +16756,32 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "run-hook-with-args-until-success") :word . (nl_hk_success_w args env))
     ((:lit "run-hook-with-args-until-failure") :word . (nl_hk_failure_w args env))
     ((:lit "nelisp--self-insert-usual") :word . (nl_si_prim_w args env))
-    ((:lit "nelisp--keymap-modes-off-p") :word . (nl_km_off_prim_w args env)))
+    ((:lit "nelisp--keymap-modes-off-p") :word . (nl_km_off_prim_w args env))
+    ;; The public text primitives (`nl_fl_w'), installed by emacs-cc-z-textentry-1.el.
+    ((:lit "nelisp--fl-current-column") :word . (nl_fl_w args env 1))
+    ((:lit "nelisp--fl-move-to-column") :word . (nl_fl_w args env 2))
+    ((:lit "nelisp--fl-beginning-of-line") :word . (nl_fl_w args env 3))
+    ((:lit "nelisp--fl-end-of-line") :word . (nl_fl_w args env 4))
+    ((:lit "nelisp--fl-line-beginning-position") :word . (nl_fl_w args env 5))
+    ((:lit "nelisp--fl-line-end-position") :word . (nl_fl_w args env 6))
+    ((:lit "nelisp--fl-insert") :word . (nl_fl_w args env 7))
+    ((:lit "nelisp--fl-insert-and-inherit") :word . (nl_fl_w args env 8))
+    ((:lit "nelisp--fl-insert-before-markers-and-inherit") :word . (nl_fl_w args env 9))
+    ((:lit "nelisp--fl-insert-char") :word . (nl_fl_w args env 10))
+    ((:lit "nelisp--fl-delete-region") :word . (nl_fl_w args env 11))
+    ((:lit "nelisp--fl-subst-char-in-region") :word . (nl_fl_w args env 12))
+    ((:lit "nelisp--fl-indent-to") :word . (nl_fl_w args env 13))
+    ((:lit "nelisp--fl-set-text-properties") :word . (nl_fl_w args env 14))
+    ((:lit "nelisp--fl-put-text-property") :word . (nl_fl_w args env 15))
+    ((:lit "nelisp--fl-remove-text-properties") :word . (nl_fl_w args env 16))
+    ((:lit "nelisp--fl-remove-list-of-text-properties") :word . (nl_fl_w args env 17))
+    ((:lit "nelisp--fl-text-property-not-all") :word . (nl_fl_w args env 18))
+    ((:lit "nelisp--fl-text-properties-at") :word . (nl_fl_w args env 19))
+    ((:lit "nelisp--fl-get-text-property") :word . (nl_fl_w args env 20))
+    ((:lit "nelisp--fl-char-category-set") :word . (nl_fl_w args env 21))
+    ((:lit "nelisp--fl-charset-after") :word . (nl_fl_w args env 22))
+    ((:lit "nelisp--fl-backward-prefix-chars") :word . (nl_fl_w args env 23))
+    ((:lit "nelisp--fl-minibufferp") :word . (nl_fl_w args env 24)))
   "Unified (MATCH . IMPL) builtin dispatch table for `nelisp_apply_function'.
 MATCH = (:u8 NAME) for <=8-byte u64-packed names, (:lit NAME) for full-length
 `sexp-name-eq' compare (any length).")
@@ -27212,7 +27238,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (if (= lisp_provider 1)
              ;; Frozen Lisp providers (including buffer edit opcodes) do not
              ;; attempt the primitive gateway. Keep their direct APPLY path.
-             (let* ((arglist 3) (k argc) (rw 0))
+             ;; A provider that is a Subr takes the operands where they are.
+             (let* ((arglist 3) (k argc) (rw 0)
+                    (status (wf_bytecode_call_provider_subr env (nl_word_canon sym)
+                                                            (+ mem (* first 8)) argc)))
+               (if (/= status 2) status
                (seq
                 (while (> k 0)
                   (seq (setq arglist
@@ -27221,7 +27251,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (setq k (- k 1))))
                 (setq rw (nl_apply_function_w sym arglist env 0))
                 (if (= rw 0) 1
-                  (seq (ptr-write-u64 mem (* first 8) rw) 0))))
+                  (seq (ptr-write-u64 mem (* first 8) rw) 0)))))
            (let ((builtin-name (alloc-bytes 8 8))
                  (builtin-sym (alloc-bytes 32 8)) (func 0) (status 2))
              (seq
@@ -27240,6 +27270,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    (setq rw (nl_apply_function_w func arglist env 0))
                    (if (= rw 0) 1
                      (seq (ptr-write-u64 mem (* first 8) rw) 0)))))))))))
+    ;; Call the Subr in the function cell of the symbol word NAME with the ARGC
+    ;; operands at ARGS: 0 done, 1 signalled, 2 not a Subr with its own entry.
+    (defun wf_bytecode_call_provider_subr (env name args argc)
+      (if (/= (logand name 7) 6) 2
+        (let* ((cell (ptr-read-u64 name 18)))
+          (if (if (= (logand cell 7) 6) (> cell 4095) 0)
+              (if (/= (logand (ptr-read-u8 cell -6) 63) 20) 2
+                (wf_bytecode_call_subr_at env name cell args args argc))
+            2))))
     (defun wf_bytecode_opcode_argv (env func sym mem first argc)
       ;; Evaluator entry, minimal-native clause 2. The VM already roots argv;
       ;; retain the descriptor across a possible Lisp callback and expose the
@@ -30559,6 +30598,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
                                             (nelisp-standalone--sid "plist-get")))))))))
     (defun wf_bytecode_call_subr_argv (env fw target mem fi argc)
+      (wf_bytecode_call_subr_at env fw target (+ mem (* fi 8)) (+ mem (* (+ fi 1) 8)) argc))
+    ;; The same with the ARGC operands at ARGS and the value to OUT, which may
+    ;; be the first operand.
+    (defun wf_bytecode_call_subr_at (env fw target out args argc)
       ;; The Subr's existing argument-array entry can borrow the VM operands.
       ;; Calls requiring resolution, arity errors or entry hooks use the list
       ;; route. Once entered, the lazy frame exposes the original operator and
@@ -30599,9 +30642,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (- (data-addr nl_subr_list_entry_w) (data-addr nl_subr_argv_call)))))
           (if (= (nl_subr_argv_arity_p target entry argc) 0)
               2
-            (let* ((out (+ mem (* fi 8)))
-                   (args (+ out 8))
-                   (frame (nl_n4_push_words env (nl_n4_apply_name fw) args argc)))
+            (let* ((frame (nl_n4_push_words env (nl_n4_apply_name fw) args argc)))
               (if (= frame 0) 2
                 (let* ((i 0)
                        (word
@@ -30616,10 +30657,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (setq word (nl_n4_finish_w word env 0 frame))
                      (if (= word 0) 1
                        (seq
-                        (ptr-write-u64 out 0 word)
                         (setq i 0)
                         (while (< i argc)
                           (seq (ptr-write-u64 args (* i 8) 3) (setq i (+ i 1))))
+                        (ptr-write-u64 out 0 word)
                         0))))))))))))
     (defun wf_bytecode_w_call_views (env fw mem fi argc)
       ;; The flat OS-path call keeps the view protocol: the operands as
@@ -30740,13 +30781,23 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_w_boxed (env mem sp k opcode _scratch)
       ;; Legacy AOT code calls this symbol with a scratch argument. The
       ;; operand stack is the argv, and the result overwrites its first WORD.
-      (if (and (= (wf_bytecode_arith_cell_op opcode) 1)
-               (= (wf_bytecode_w_nonnumber_p mem sp k) 1))
+      ;; An attached marker counts as its position (GNU coerce_marker); the
+      ;; function cell only has to signal for what is still no number.
+      (let* ((first (- sp k)) (slot (+ mem (* first 8)))
+             (left (ptr-read-u64 slot 0))
+             (right (if (= k 2) (ptr-read-u64 slot 8) 3))
+             (cellop (wf_bytecode_arith_cell_op opcode)))
+       (seq
+        (if (= cellop 1)
+            (seq (setq left (nl_rxbuf_bound_word left))
+                 (if (= k 2) (setq right (nl_rxbuf_bound_word right)) 0)
+                 (if (= (wf_num_tag_ok (nl_val_tag left)) 0) 0
+                   (if (if (= k 2) (/= (wf_num_tag_ok (nl_val_tag right)) 0) 1)
+                       (setq cellop 0) 0)))
+          0)
+        (if (= cellop 1)
           (wf_bytecode_call_arith_cell env mem sp opcode)
-        (let* ((first (- sp k)) (slot (+ mem (* first 8)))
-               (left (ptr-read-u64 slot 0))
-               (right (if (= k 2) (ptr-read-u64 slot 8) 3))
-               (word
+        (let* ((word
                 (cond
                  ((= opcode 159) (wf_bytecode_nreverse_w env left))
                  ((= opcode 157) (wf_member_walk_w left right 0))
@@ -30757,7 +30808,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            (cond ((= opcode 85) 0) ((= opcode 86) 2)
                                  ((= opcode 87) 1) ((= opcode 88) 3) (t 4))) 1) 7 3))
                  (t (wf_bytecode_slow_binary_w env left right opcode)))))
-          (if (= word 0) 1 (seq (ptr-write-u64 slot 0 word) 0)))))
+          (if (= word 0) 1 (seq (ptr-write-u64 slot 0 word) 0)))))))
     (defun wf_bytecode_slow_binary_w (env left right opcode)
       (let* ((mark (nl_root_mark env)) (args (nl_root_frame env 1)))
         (if (= args 0) (nl_abi_fail (wf_bytecode_root_exhausted) 0)
@@ -52140,6 +52191,17 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . 1) nelisp--syntax-plain-subject)
     ((1 . 1) nelisp--match-beginning-words nelisp--match-end-words match-beginning match-end)
     ((1 . 1) nelisp--gb-excursion nelisp--keymap-modes-off-p)
+    ((0 . 0) nelisp--fl-current-column nelisp--fl-backward-prefix-chars)
+    ((1 . 2) nelisp--fl-move-to-column nelisp--fl-indent-to nelisp--fl-text-properties-at)
+    ((0 . 1) nelisp--fl-beginning-of-line nelisp--fl-end-of-line nelisp--fl-line-beginning-position nelisp--fl-line-end-position nelisp--fl-charset-after)
+    ((0 . many) nelisp--fl-insert nelisp--fl-insert-and-inherit nelisp--fl-insert-before-markers-and-inherit)
+    ((1 . 3) nelisp--fl-insert-char)
+    ((2 . 2) nelisp--fl-delete-region)
+    ((4 . 5) nelisp--fl-subst-char-in-region nelisp--fl-put-text-property nelisp--fl-text-property-not-all)
+    ((3 . 4) nelisp--fl-set-text-properties nelisp--fl-remove-text-properties nelisp--fl-remove-list-of-text-properties)
+    ((2 . 3) nelisp--fl-get-text-property)
+    ((1 . 1) nelisp--fl-char-category-set)
+    ((0 . 2) nelisp--fl-minibufferp)
     ((1 . many) nelisp--run-hook-with-args nelisp--run-hook-until-success
                 nelisp--run-hook-until-failure run-hook-with-args
                 run-hook-with-args-until-success run-hook-with-args-until-failure)
@@ -59813,6 +59875,30 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--unicode-property-ref" "nelisp--gb-replace-plain" "nelisp--gb-edit"
     "nelisp--gb-motion"
     "nelisp--gb-excursion"
+    "nelisp--fl-current-column"
+    "nelisp--fl-move-to-column"
+    "nelisp--fl-beginning-of-line"
+    "nelisp--fl-end-of-line"
+    "nelisp--fl-line-beginning-position"
+    "nelisp--fl-line-end-position"
+    "nelisp--fl-insert"
+    "nelisp--fl-insert-and-inherit"
+    "nelisp--fl-insert-before-markers-and-inherit"
+    "nelisp--fl-insert-char"
+    "nelisp--fl-delete-region"
+    "nelisp--fl-subst-char-in-region"
+    "nelisp--fl-indent-to"
+    "nelisp--fl-set-text-properties"
+    "nelisp--fl-put-text-property"
+    "nelisp--fl-remove-text-properties"
+    "nelisp--fl-remove-list-of-text-properties"
+    "nelisp--fl-text-property-not-all"
+    "nelisp--fl-text-properties-at"
+    "nelisp--fl-get-text-property"
+    "nelisp--fl-char-category-set"
+    "nelisp--fl-charset-after"
+    "nelisp--fl-backward-prefix-chars"
+    "nelisp--fl-minibufferp"
     "nelisp--run-hooks"
     "nelisp--run-hook-with-args"
     "nelisp--run-hook-until-success"

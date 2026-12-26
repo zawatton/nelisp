@@ -844,3 +844,12 @@ emacs-command-loop--macro-event
 emacs-command-loop--macro-pending-p
 emacs-command-loop--requeued-p
 emacs-process--environment-command
+emacs-buffer-builtins--subst-char-next
+emacs-buffer-builtins--subst-char-prepare
+emacs-buffer-builtins--subst-char-replace
+emacs-buffer-builtins--subst-char-touch
+emacs-cc-z-textentry-1--undo-auto-stock-p
+files--column-char-width
+files--column-display-width
+files--column-scan
+files--column-scan-needed-p

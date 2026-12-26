@@ -1003,7 +1003,8 @@ collected ones with (OVERLAY t START END LENDEL)."
 with GNU's modification notifications in GNU's order.  THUNK runs with
 `inhibit-modification-hooks' t, so inner layers do not notify again.
 NOTIFIED means the short edit path has already run `first-change-hook' and
-`before-change-functions', and verified the intervals."
+`before-change-functions', and verified the intervals; `all' that the
+overlays have been told as well."
   (let ((overlays (nelisp-buffer-overlays nelisp--current-buffer))
         (old-length (- end beg)))
     (when (and (not notified) (nelisp-buffer-text-properties nelisp--current-buffer))
@@ -1016,13 +1017,14 @@ NOTIFIED means the short edit path has already run `first-change-hook' and
         ;; empty.  The thunk can install after-change or pending state, so the
         ;; post-edit dispatch below must still inspect live state.
         (let ((first-change (and (not notified) (emacs-buffer-builtins--first-change-p))))
-          (when (or (and before-change-functions (not notified)) overlays first-change)
+          (when (or (and before-change-functions (not notified)) first-change
+                    (and overlays (not (eq notified 'all))))
             (let ((inhibit-modification-hooks t))
               (when first-change
                 (emacs-buffer-builtins-run-first-change))
               (when (and before-change-functions (not notified))
                 (emacs-buffer-builtins--run-before-change beg end))
-              (when overlays
+              (when (and overlays (not (eq notified 'all)))
                 (emacs-buffer-builtins--report-overlay-modification beg end nil)))))
         ;; A before-change function can change the text or narrowing.
         ;; Property commits use the original bounds, which must still fit.
@@ -3668,92 +3670,109 @@ buffer is set, so the host `current-buffer' is unrelated to it."
              (/= (string-bytes (string fromchar))
                  (string-bytes (string tochar))))
     (error "Characters in ‘subst-char-in-region’ have different byte-lengths"))
-  (let ((original-text (buffer-substring start end))
-        (text (buffer-substring start end))
-        (i 0) (changed nil) (first-change nil))
-    (while (< i (length text))
-      (when (= (aref text i) fromchar)
-        (unless changed
-          ;; editfns.c Fsubst_char_in_region: the first match calls
-          ;; modify_text (POS, END), whose prepare_to_modify_buffer checks
-          ;; the buffer and the read-only text from there to END.
-          (emacs-buffer-builtins--barf-if-buffer-read-only (+ start i) end))
-        (aset text i tochar)
-        (unless first-change
-          (setq first-change (+ start i)))
-        (setq changed t))
-      (setq i (1+ i)))
-    (when changed
-      (let ((buffer (current-buffer)))
-        (if (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p buffer))
-            ;; Replacing characters in place must not detach or move markers,
-            ;; or shift property intervals as delete-and-insert would do.
-            (let* ((full (nelisp-buffer-string buffer))
-                   (saved-point (nelisp-point buffer))
-                   (replacement (concat (substring full 0 (1- start))
-                                        text (substring full (1- end))))
-                   (old-native-modified (nelisp-buffer-modified buffer))
-                   (old-public-modified (buffer-modified-p))
-                   (undo-list buffer-undo-list)
-                   (undo-recording (and (not noundo) (not (eq undo-list t))))
-                   (undo-records nil))
-              ;; GNU records each replaced character as an insertion range
-              ;; followed by the original character.  Its old-character
-              ;; position sign depends on whether point was just after that
-              ;; character before the replacement.
-              (when undo-recording
-                (let ((index 0))
-                  (while (< index (length text))
-                    (when (= (aref original-text index) fromchar)
-                      (let ((position (+ start index))
-                            (old-character
-                             (substring original-text index (1+ index))))
-                        (setq undo-records
-                              (cons
-                               (cons position (1+ position))
-                               (cons
-                                (cons old-character
-                                      (if (= saved-point (1+ position))
-                                          (- position)
-                                        position))
-                                undo-records)))))
-                    (setq index (1+ index)))
-                  ;; undo.c record_point, before the first change record of
-                  ;; a command.
-                  (when (and (null (car-safe undo-list))
-                             (fboundp 'files--undo-point-context))
-                    (let ((context (files--undo-point-context)))
-                      (when (and context (eq (car context) buffer)
-                                 (/= (cdr context) first-change))
-                        (setq undo-records
-                              (nconc undo-records (list (cdr context)))))))
-                  (unless old-public-modified
-                    (setq undo-records
-                          (nconc undo-records (list (cons t 0))))))
-                (when (fboundp 'files--note-undoable-change) (files--note-undoable-change))
-                (setq buffer-undo-list (append undo-records undo-list)))
-              (nelisp-buffer--set-text buffer replacement (1- saved-point))
-              (setf (nelisp-buffer-pend buffer) nil)
-              (nelisp-buffer--bump-tick buffer)
-              (setf (nelisp-buffer-modified buffer)
-                    (if (and noundo (= (- end first-change) 1))
-                        old-native-modified
-                      t))
-              (emacs-buffer-builtins--share-text buffer)
-              ;; The file layer can own a separate saved-modification flag.
-              (when (fboundp 'set-buffer-modified-p)
-                (if noundo
-                    (if (= (- end first-change) 1)
-                        (if (fboundp 'restore-buffer-modified-p)
-                            (restore-buffer-modified-p old-public-modified)
-                          (set-buffer-modified-p old-public-modified))
-                      (set-buffer-modified-p t))
-                  (set-buffer-modified-p t))))
-          (let ((saved-point (point)))
-            (unwind-protect
-                (progn (goto-char start) (delete-region start end) (insert text))
-              (goto-char saved-point)))))))
+  (if (not (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p (current-buffer))))
+      (let ((text (buffer-substring start end)) (saved-point (point)))
+        (when (memq fromchar (append text nil))
+          (unwind-protect
+              (progn (goto-char start) (delete-region start end)
+                     (insert (mapconcat (lambda (c) (string (if (eq c fromchar) tochar c)))
+                                        text "")))
+            (goto-char saved-point))))
+    (unless (nelisp--buffer-multibyte-p (current-buffer))
+      ;; GNU keeps the low byte of each character.
+      (setq fromchar (logand fromchar 255) tochar (logand tochar 255)))
+    (let ((first (emacs-buffer-builtins--subst-char-next fromchar start end)))
+      (when first
+        ;; editfns.c Fsubst_char_in_region: the first match calls modify_text
+        ;; (POS, END), whose prepare_to_modify_buffer checks the buffer and the
+        ;; text from there to END and runs the before-change hooks.
+        (emacs-buffer-builtins--barf-if-buffer-read-only first end)
+        (emacs-buffer-builtins--subst-char-prepare first end)
+        ;; The hooks may have changed the text: GNU starts over.
+        (when (or (< start (point-min)) (> end (point-max)))
+          (signal 'args-out-of-range (list (current-buffer) start end)))
+        (let ((pos (emacs-buffer-builtins--subst-char-next fromchar start end))
+              (places nil))
+          (while pos
+            (setq places (cons pos places)
+                  pos (emacs-buffer-builtins--subst-char-next fromchar (1+ pos) end)))
+          (if (null places)
+              (emacs-buffer-builtins--subst-char-touch first end noundo)
+            (let* ((changed (car (last places))) (size (- (1+ (car places)) changed)))
+              ;; signal_after_change covers the first to the last match.
+              (emacs-buffer-builtins--public-change
+               changed (+ changed size) size
+               (lambda ()
+                 (emacs-buffer-builtins--subst-char-replace
+                  (nreverse places) first end fromchar tochar noundo))
+               nil 'all)))))))
   nil)
+
+(defun emacs-buffer-builtins--subst-char-next (char start end)
+  "Return the first position from START and before END holding CHAR, or nil."
+  (and (< start end)
+       (let ((index (nelisp--gb-find-char nelisp--current-buffer char
+                                          (1- start) (1- end) 1)))
+         (and (>= index 0) (1+ index)))))
+
+(defun emacs-buffer-builtins--subst-char-prepare (beg end)
+  "Verify and announce a change of BEG..END, as insdel.c prepare_to_modify_buffer."
+  (when (nelisp-buffer-text-properties nelisp--current-buffer)
+    (emacs-buffer-builtins--verify-interval-modification beg end))
+  (unless inhibit-modification-hooks
+    (let ((first-change (emacs-buffer-builtins--first-change-p))
+          (inhibit-modification-hooks t))
+      (when first-change (emacs-buffer-builtins-run-first-change))
+      (when before-change-functions
+        (emacs-buffer-builtins--run-before-change beg end))
+      (when (nelisp-buffer-overlays nelisp--current-buffer)
+        (emacs-buffer-builtins--report-overlay-modification beg end nil)))))
+
+(defun emacs-buffer-builtins--subst-char-touch (first end noundo)
+  "Count the change of FIRST..END, as insdel.c modify_text; NOUNDO as given."
+  (let* ((buffer nelisp--current-buffer)
+         (old-native (nelisp-buffer-modified buffer)) (old (buffer-modified-p))
+         ;; One tick of a NOUNDO change leaves the buffer unmodified.
+         (keep (and noundo (= (- end first) 1))))
+    (setf (nelisp-buffer-tick buffer)
+          (+ (nelisp-buffer-tick buffer) (nelisp--case-modiff-ticks (- end first)))
+          (nelisp-buffer-tcache buffer) nil
+          (nelisp-buffer-modified buffer) (if keep old-native t))
+    (emacs-buffer-builtins--share-text buffer)
+    ;; The file layer can own a separate saved-modification flag.
+    (when (fboundp 'set-buffer-modified-p)
+      (if keep
+          (if (fboundp 'restore-buffer-modified-p)
+              (restore-buffer-modified-p old)
+            (set-buffer-modified-p old))
+        (set-buffer-modified-p t)))))
+
+(defun emacs-buffer-builtins--subst-char-replace (places first end fromchar tochar noundo)
+  "Store TOCHAR over FROMCHAR at PLACES, a change announced for FIRST..END.
+The text is replaced in place, so markers and property intervals stay.  GNU
+records every character on its own (undo.c record_change), unless NOUNDO."
+  (let* ((buffer nelisp--current-buffer) (point (point))
+         (wide (nelisp--buffer-multibyte-p buffer))
+         (new (if wide (string tochar) (unibyte-string tochar)))
+         (undo (and (not noundo) (not (eq buffer-undo-list t))))
+         (records buffer-undo-list))
+    (when undo
+      ;; undo.c record_point, before the first change record of a command.
+      (unless (buffer-modified-p) (setq records (cons (cons t 0) records)))
+      (when (and (null (car-safe buffer-undo-list)) (fboundp 'files--undo-point-context))
+        (let ((context (files--undo-point-context)))
+          (when (and context (eq (car context) buffer) (/= (cdr context) (car places)))
+            (setq records (cons (cdr context) records)))))
+      (dolist (pos places)
+        (setq records
+              (cons (cons pos (1+ pos))
+                    (cons (cons (if wide (string fromchar) (unibyte-string fromchar))
+                                (if (= point (1+ pos)) (- pos) pos))
+                          records))))
+      (when (fboundp 'files--note-undoable-change) (files--note-undoable-change))
+      (setq buffer-undo-list records))
+    (dolist (pos places) (nelisp--gb-overwrite buffer (1- pos) new))
+    (emacs-buffer-builtins--subst-char-touch first end noundo)))
 
 (defun emacs-buffer-builtins--install-subst-char-in-region-p ()
   "Return non-nil when the subst-char-in-region bridge should be installed."
