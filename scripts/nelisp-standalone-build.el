@@ -4024,6 +4024,16 @@ twice appears twice; readers keep the last occurrence of each unit."
           (let ((coding-system-for-write 'utf-8-unix))
             (write-region (point-min) (point-max) file t 'silent)))))))
 
+(defun nelisp-standalone--relax-unit (buf entries records)
+  "Relax the jumps of BUF and move the stack-map RECORDS along with the code."
+  (let ((map (nelisp-asm-x86_64-relax buf entries)))
+    (dolist (rec records)
+      (plist-put rec :start (funcall map (plist-get rec :start)))
+      (plist-put rec :end (funcall map (plist-get rec :end) t))
+      (dolist (range (plist-get rec :ranges))
+        (setcar range (funcall map (car range)))
+        (setcar (cdr range) (funcall map (nth 1 range) t))))))
+
 (defun nelisp-standalone--compile-to-unit (name source &optional abi)
   "Compile Phase47 SOURCE to a link-unit labelled NAME."
   (setq source (nelisp-standalone--census-instrument
@@ -4116,7 +4126,9 @@ twice appears twice; readers keep the last occurrence of each unit."
          ;; A fresh unit owns this label set. Keep duplicate checking O(1)
          ;; without changing the public assembler buffer or its label order.
          (nelisp-asm-x86_64-label-index
-          (unless (eq arch 'aarch64) (cons buf (make-hash-table :test 'eq)))))
+          (unless (eq arch 'aarch64) (cons buf (make-hash-table :test 'eq))))
+         (nelisp-asm-x86_64-align-log
+          (unless (eq arch 'aarch64) (list buf))))
     (when nelisp-aot-compiler-tco-enabled
       (message "nelisp-tco: %d rewrite(s) in unit %s"
                (- (length nelisp-aot-compiler--tco-log)
@@ -4134,6 +4146,13 @@ twice appears twice; readers keep the last occurrence of each unit."
            (nelisp-aot-compiler--x86-guarded-body-facts defuns))
           (nelisp-aot-compiler--stackmap-records smap-cell))
       (dolist (d defuns) (nelisp-aot-compiler--emit-defun d buf)))
+    ;; Short jumps.  Only for linux-x86_64: Win64 unwind records are made
+    ;; from the positions during emission.
+    (when (and (eq arch 'x86_64)
+               (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+      (nelisp-standalone--relax-unit
+       buf (mapcar (lambda (d) (nelisp-aot-compiler--ir-get d :name)) defuns)
+       (car smap-cell)))
     (let* ((arm64-linked (when (eq arch 'aarch64)
                            (nelisp-standalone--arm64-link-unit-text+relocs buf)))
            (smap-fixups (and smap-cell (copy-sequence (nelisp-asm-x86_64-buffer-fixups buf))))
