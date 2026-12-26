@@ -387,10 +387,22 @@ DOS enables the decoder's lookahead after a source CR byte."
       text))
   (defun emacs-cc-coding-4--decode-detected (string coding)
     "Decode STRING as CODING (`undecided' or `prefer-utf-8') detects it."
-    (let* ((found (detect-coding-string (string-as-unibyte string) t))
+    (let* ((found (let ((bytes (string-as-unibyte string)))
+                    ;; `detect_coding' still looks for UTF-16 in text with
+                    ;; NUL bytes, where `detect-coding-string' does not.
+                    (cond ((not (and (= (% (length bytes) 2) 0)
+                                     (string-search "\0" bytes)))
+                           (detect-coding-string bytes t))
+                          ((string-prefix-p (unibyte-string #xff #xfe) bytes)
+                           'utf-16le-with-signature)
+                          ((string-prefix-p (unibyte-string #xfe #xff) bytes)
+                           'utf-16be-with-signature)
+                          (t (detect-coding-string bytes t)))))
            (base (coding-system-base found))
            (eol (or (emacs-cc-coding-4--eol coding)
+                    ;; UTF-16 sees its line ends once it is decoded.
                     (and (vectorp (coding-system-eol-type coding))
+                         (not (eq (coding-system-type base) 'utf-16))
                          (emacs-cc-coding-4--detected-eol string)))))
       (if (or (memq base '(undecided prefer-utf-8))
               ;; Seven-bit text in which ISO-2022 sees nothing stays
@@ -479,16 +491,6 @@ DOS enables the decoder's lookahead after a source CR byte."
             (with-current-buffer buffer
               (save-excursion (insert text)))
             (length text)))))))
-  (defun emacs-cc-coding-4--used (coding string)
-    "The coding system `encode-coding-string' reports for CODING and STRING.
-`undecided' and `prefer-utf-8' stay themselves; otherwise an undecided
-line-end type becomes Unix once STRING holds a newline."
-    (let ((type (coding-system-eol-type coding)))
-      (if (and (vectorp type) (string-match-p "\n" string)
-               (not (memq (coding-system-base coding)
-                          '(undecided prefer-utf-8 utf-8-auto))))
-          (aref type 0)
-        coding)))
   (defun emacs-cc-coding-4--encode-coding-string (string coding-system &rest rest)
     "`encode-coding-string' with the charset-type systems of coding.c."
     (let* ((known (and (stringp string) coding-system (symbolp coding-system)
@@ -557,10 +559,8 @@ line-end type becomes Unix once STRING holds a newline."
           (setq bytes (emacs-cc-coding-4--identity string bytes (car rest)))))
       (when known
         (setq last-coding-system-used
-              ;; The registered encoders report the name as given.
-              (if attrs
-                  coding-system
-                (emacs-cc-coding-4--used coding-system string))))
+              ;; coding.c reports the name as given.
+              coding-system))
       (if (not (and buffer (stringp bytes)))
           bytes
         (with-current-buffer buffer

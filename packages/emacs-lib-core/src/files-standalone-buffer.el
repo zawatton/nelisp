@@ -1127,19 +1127,27 @@ Whatever the answer, encoding the decoded text gives BYTES again."
      ((and utf-16 (files--round-trip-p bytes utf-16)) utf-16)
      ((and asked (not utf-16) (not (memq base '(undecided prefer-utf-8))))
       asked)
-     ((string-prefix-p files--utf-8-bom bytes) 'utf-8-with-signature)
+     ;; `auto-coding-regexp-alist' is not consulted when the caller named
+     ;; `undecided'.
+     ((and (not (bound-and-true-p coding-system-for-read))
+           (string-prefix-p files--utf-8-bom bytes))
+      'utf-8-with-signature)
      ((and (not (bound-and-true-p inhibit-null-byte-detection))
            (string-search "\0" bytes))
       'no-conversion)
      ((and (string-search "\e$" bytes)
-           (files--round-trip-p bytes 'iso-2022-jp))
-      'iso-2022-jp)
+           (let ((found (coding-system-base (detect-coding-string bytes t))))
+             (and (eq (coding-system-type found) 'iso-2022)
+                  (files--round-trip-p bytes found)
+                  found))))
      ((files--utf-8-p bytes) 'utf-8)
      ((and (files--japanese-p)
            (or (and (setq euc (files--euc-jp-kind bytes))
                     (or (eq euc 'kana) (not (files--sjis-p bytes)))
                     'japanese-iso-8bit)
                (and (files--sjis-p bytes) 'japanese-cp932))))
+     ((< (length bytes) 32768)
+      (coding-system-base (detect-coding-string bytes t)))
      ;; Mostly UTF-8 with damaged bytes.
      ((files--char-in-range-p (files--decode-utf-8 bytes) #x80 #x10ffff)
       'utf-8)
@@ -1149,7 +1157,7 @@ Whatever the answer, encoding the decoded text gives BYTES again."
 (defun files--decode-file-bytes (bytes coding)
   "Decode the unibyte BYTES of a file according to CODING, except line ends."
   (pcase (coding-system-base coding)
-    ((or 'utf-8 'undecided 'prefer-utf-8 'us-ascii) (files--decode-utf-8 bytes))
+    ((or 'utf-8 'undecided 'prefer-utf-8) (files--decode-utf-8 bytes))
     ((or 'utf-8-with-signature 'utf-8-auto)
      (files--decode-utf-8 (if (string-prefix-p files--utf-8-bom bytes)
                               (substring bytes 3) bytes)))
@@ -1196,9 +1204,11 @@ must be written back as the single byte they stand for; `string-as-unibyte'
 does that, and the test first avoids the copy for text without any."
   (let ((base (coding-system-base coding)))
     (cond
+     ;; Nothing is encoded, not even a byte order mark.
+     ((equal text "") "")
      ;; Emacs's internal form is what the writer stores for a multibyte string.
      ((memq base '(utf-8-emacs emacs-internal)) text)
-     ((eq base 'utf-8-with-signature)
+     ((memq base '(utf-8-with-signature utf-8-auto))
       (if (multibyte-string-p text)
           ;; U+FEFF encodes as the three BOM bytes.
           (let ((signed (concat (string #xfeff) text)))
@@ -1208,7 +1218,7 @@ does that, and the test first avoids the copy for text without any."
       (if (multibyte-string-p text) (string-as-unibyte text) text))
      ((and force (eq base 'us-ascii) (multibyte-string-p text))
       (replace-regexp-in-string "[^[:ascii:]]" "?" text t t))
-     ((memq base '(utf-8 undecided prefer-utf-8 utf-8-auto us-ascii))
+     ((memq base '(utf-8 undecided prefer-utf-8 us-ascii))
       (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
      ;; Bytes in a unibyte string are written as they are.
      ((and (not force) (not (multibyte-string-p text))
@@ -1378,6 +1388,28 @@ whole search reads the text about twice."
   (and (multibyte-string-p text)
        (/= (string-bytes text) (length text))))
 
+(defun files--bom-coding (coding filename)
+  "Return the coding system FILENAME is read with when CODING was asked for.
+coding.c `detect_coding': a system that looks for a byte order mark
+\(`utf-8-auto', `utf-16') reports the one it found."
+  (let ((pair (coding-system-get coding :bom)))
+    (if (not (consp pair))
+        coding
+      (let* ((head (files--read-file-text filename t))
+             (utf-16 (eq (coding-system-type coding) 'utf-16))
+             (found (cond
+                     ((string-prefix-p
+                       (if utf-16 (unibyte-string #xff #xfe) files--utf-8-bom)
+                       head)
+                      (car pair))
+                     ((equal head "") nil)
+                     ((not utf-16) (and (files--utf-8-p head) (cdr pair)))
+                     ((string-prefix-p (unibyte-string #xfe #xff) head)
+                      (cdr pair)))))
+        (if (not found)
+            coding
+          (files--coding-with-eol found (files--coding-eol coding)))))))
+
 (defun files--insert-file-contents-1 (filename visit beg end replace)
   "Insert FILENAME for `insert-file-contents' when no handler applies."
   (dolist (offset (list beg end))
@@ -1459,7 +1491,7 @@ whole search reads the text about twice."
           (setq text (files--read-file-text filename t)
                 detected (files--detect-coding text filename)
                 text (files--decode-file-bytes text detected)))
-         ((eq (aref text 0) #xfeff)
+         ((and (eq (aref text 0) #xfeff) (not coding))
           (setq text (substring text 1)
                 detected 'utf-8-with-signature))
          (t (setq detected 'utf-8))))))
@@ -1484,6 +1516,14 @@ whole search reads the text about twice."
       (setq eol (cond
                  ((or (eq detected 'no-conversion) (eq base 'no-conversion))
                   'unix)
+                 ;; coding.c finds `utf-8' for `utf-8-auto' only after it
+                 ;; has looked at the line ends, so non-ASCII text without
+                 ;; a byte order mark keeps its CRs.
+                 ((and (eq base 'utf-8-auto)
+                       (not (files--coding-eol coding))
+                       (string-match-p "[^[:ascii:]]" text)
+                       (files--utf-8-p (files--read-file-text filename t)))
+                  nil)
                  ;; A unibyte buffer reads `raw-text': the line ends are
                  ;; detected even in a file with a NUL byte.
                  ((not enable-multibyte-characters)
@@ -1492,15 +1532,20 @@ whole search reads the text about twice."
                  (t
                   (files--read-eol
                    text
-                   (if (memq detected '(nil utf-8)) coding detected)
+                   (if (or (memq detected '(nil utf-8))
+                           (files--coding-eol coding))
+                       coding
+                     detected)
                    filename fast)))
             text (files--eol-decode text eol)
             used (files--coding-with-eol
                   (cond ((not enable-multibyte-characters) (or coding 'raw-text))
                         (detected)
                         (bom 'utf-8-with-signature)
-                        ((and coding (not undecided)) coding)
+                        ((and coding (not undecided))
+                         (files--bom-coding coding filename))
                         ((and (or beg end) (string-match-p "[^[:ascii:]]" text)) 'utf-8)
+                        ((eq base 'prefer-utf-8) coding)
                         (t 'undecided))
                   eol))))
     (setq last-coding-system-used used)

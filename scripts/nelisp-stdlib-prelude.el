@@ -11802,7 +11802,10 @@ those two functions' own lists instead.")
     "Real CODING-SYSTEM to hand to `decode-coding-string'/`encode-coding-
 string', which do not accept `raw-text' themselves; see the block
 comment above `nelisp--coding-region-systems'."
-    (if (eq coding-system 'raw-text) 'utf-8 coding-system)))
+    (if (and (eq coding-system 'raw-text)
+             (not (fboundp 'coding-system-p)))
+        'utf-8
+      coding-system)))
 
 (unless (fboundp 'nelisp--coding-region-emit)
   (defun nelisp--coding-region-emit (converted start end destination)
@@ -11854,6 +11857,19 @@ reproduce of Emacs's coding-region/buffer-multibyte interaction.
                               (t raw)))
            (decoded (decode-coding-string
                      bytes (nelisp--coding-region-alias coding-system))))
+      ;; A region is always decoded, so ASCII line ends are reported too,
+      ;; unlike the identity path of `decode-coding-string'.
+      (let ((type (and (fboundp 'coding-system-eol-type) last-coding-system-used
+                       (coding-system-eol-type last-coding-system-used))))
+        (when (and (vectorp type)
+                   (coding-system-get last-coding-system-used
+                                      :ascii-compatible-p))
+          (cond ((string-search "\r\n" raw)
+                 (setq last-coding-system-used (aref type 1)))
+                ((string-search "\n" raw)
+                 (setq last-coding-system-used (aref type 0)))
+                ((string-search "\r" raw)
+                 (setq last-coding-system-used (aref type 2))))))
       (if (and (null destination)
                (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
           (length decoded)
