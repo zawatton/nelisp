@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (unless (fboundp 'hash-table-contains-p)
   (load (expand-file-name "../packages/emacs-lib-core/src/emacs-hash.el"
                         (file-name-directory (or load-file-name buffer-file-name)))))

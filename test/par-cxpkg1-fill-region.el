@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (unless (fboundp 'fill-region)
   (load (expand-file-name
          "../packages/emacs-lib-core/src/emacs-textmodes-stub.el"

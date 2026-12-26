@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (when (null (string-match "${\\([^}]+\\)}" "before ${x}"))
   (load (expand-file-name "../lisp/nelisp-stdlib-regexp.el"
                           (file-name-directory load-file-name)) nil t)
