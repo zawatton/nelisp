@@ -149,7 +149,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-
             units-${{ runner.os }}-
@@ -188,7 +188,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
 
   gates-ert:
     # The host-only ERT half of the former `gates' job: it and the preflight
@@ -257,7 +257,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-
             units-${{ runner.os }}-
@@ -307,7 +307,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
 
   # Builds target/nelisp ONCE and shares it.  Every Linux consumer below
   # (`needs: build') downloads it after its own checkout and runs its normal
@@ -386,7 +386,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-
             units-${{ runner.os }}-
@@ -457,7 +457,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
 
   smoke:
     # The nightly run is the gate-mutation sweep only.
@@ -563,7 +563,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-
             units-${{ runner.os }}-
@@ -1048,7 +1048,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
 
       # Every Linux gate report this lane produced.  The `verify' job
       # collects these together with the ert, mutation, and subsystem
@@ -1161,7 +1161,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-
             units-${{ runner.os }}-
@@ -1293,7 +1293,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
 
       # Every Linux gate report this lane produced.  The `verify' job
       # collects these together with the ert, mutation, and subsystem
@@ -1386,7 +1386,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-
             units-${{ runner.os }}-
@@ -1497,7 +1497,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
 
       # Every Linux gate report this lane produced.  The `verify' job
       # collects these together with the ert, mutation, and subsystem
@@ -1588,7 +1588,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-
             units-${{ runner.os }}-
@@ -1720,7 +1720,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
 
   ert:
     # The nightly run is the gate-mutation sweep only.
@@ -1842,7 +1842,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ matrix.variant }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-${{ matrix.variant }}-
             units-${{ runner.os }}-
@@ -2061,7 +2061,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ matrix.variant }}-${{ steps.unit-cache-key.outputs.key }}
 
       # Only the `plain' variant writes a gate report (see above), so
       # this is scoped to it; `if-no-files-found: error' would otherwise
@@ -2306,7 +2306,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ matrix.shard }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-${{ matrix.shard }}-
             units-${{ runner.os }}-
@@ -2500,7 +2500,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ matrix.tier }}-${{ matrix.group }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-${{ matrix.tier }}-${{ matrix.group }}-
             units-${{ runner.os }}-
@@ -2562,7 +2562,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ matrix.tier }}-${{ matrix.group }}-${{ steps.unit-cache-key.outputs.key }}
 
       - name: Upload gate reports
         if: always()
@@ -2650,7 +2650,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
           restore-keys: |
             units-${{ runner.os }}-units-${{ runner.os }}-${{ github.job }}-
             units-${{ runner.os }}-
@@ -2734,7 +2734,7 @@ jobs:
           path: |
             target/standalone-units
             target/nelisp-vendor-bytecode
-          key: units-${{ runner.os }}-${{ steps.unit-cache-key.outputs.key }}
+          key: units-${{ runner.os }}-${{ github.job }}-${{ steps.unit-cache-key.outputs.key }}
 
       - name: Upload gate reports
         if: always()
