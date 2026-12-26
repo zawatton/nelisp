@@ -3,17 +3,21 @@
 ## Counts
 
 - Texinfo census: 333 documented entries and 532 marked examples extracted.
-- Marked non-window forms compared in GNU and runtime: 529 / 529; raw exact matches after loading current owner definitions: 492; source fixes: 1 (`format-message`); raw mismatches left: 37, including printer-only, machine-specific, random, and missing-context rows still to classify.
-- Generated behavior rows compared: 118; equal: 118; fixed: 0; left: not yet fully enumerated by documented name.
-- Documented callable entries: 321. Exact call coverage is being computed against the test file.
+- Marked non-window forms compared in GNU and runtime: 529 / 529; raw exact matches after loading current owner definitions and the sequence chapter's `cl-lib` context: 494; source fixes: 1 (`format-message`); raw mismatches left: 35, including printer-only, machine-specific, random, and missing-context rows still to classify.
+- Committed behavior rows compared: 118; equal: 118. An additional numeric call-grid probes 59 documented names with three calls each (177 rows): 166 match; 11 wrong-arity error-data rows differ.
+- Documented callable entries: 321. The committed rows cover 40 names; full three-call coverage is still open.
 - `hash-table-contains-p` was absent from the old prebuilt runtime but exists in `scripts/nelisp-stdlib-prelude.el`; source-loaded comparison rows match GNU. No owner implementation change was needed.
 - `delq` was also stale in the prebuilt binary, while the current prelude source matches GNU. Added a 3-row minimal comparison and 2 ERT tests; both pass when the owner definition is loaded.
 
 ## Latest sweep
 
-- Per chapter raw matches: objects 48/53, numbers 63/63, strings 72/74 after the `format-message` fix, lists 142/143 after loading the current `delq` owner, sequences 161/168 after loading the current `seq-group-by` owner, records 3/3, symbols 3/25 (symbol rows are affected by embedded function-printer newlines and incomplete example setup).
-- Initial concrete differences: `eq` and `memq` on equal-valued floats; destructive `delq` mutation; `format-message` buffer rendering; missing `cl-digit-char-p`; `seq-group-by` ordering; thread/mutex/condition-variable print forms. `system-name` and `seq-random-elt` rows need environment/random normalization; context-dependent symbol rows need setup extraction.
+- Per chapter raw matches: objects 48/53, numbers 63/63, strings 72/74 after the `format-message` fix, lists 142/143 after loading the current `delq` owner, sequences 163/168 after loading `cl-lib` and the current `seq-group-by` owner, records 3/3, symbols 3/25 (symbol rows are affected by embedded function-printer newlines and incomplete example setup).
+- Initial concrete differences: `eq` and `memq` on equal-valued floats; destructive `delq` mutation; `format-message` buffer rendering; missing `cl-digit-char-p` unless GNU runs with `cl-lib`; `seq-group-by` ordering; thread/mutex/condition-variable print forms. `system-name` and `seq-random-elt` rows need environment/random normalization; context-dependent symbol rows need setup extraction.
 
 ## Next step
 
-Next classify `eq`/`memq` float identity at the runtime primitive owner. Minimal evidence: distinct `3.0` objects from `float`, `read`, and `string-to-number` compare nil in GNU and t in the runtime; same-variable identity remains t in both. `sxhash-eq` also collapses distinct equal-valued floats in the runtime, so a source-only shim cannot recover object identity. `delq` and `seq-group-by` source already match GNU when loaded; their stale-prebuilt rows have 3 / 3 comparison passes each and both ERT suites pass 2 / 2. `format-message` buffer `%s` now passes 5 / 5 and ERT 3 / 3.
+Largest open group: 11 numeric wrong-arity errors return wrapper objects instead of GNU's function symbols/arity lists for `frexp`, `ldexp`, `copysign`, `bignump`, `fixnump`, `zerop`, `plusp`, `minusp`, `oddp`, `evenp`, and `lsh`. The smallest case is `(zerop)`: GNU reports `(wrong-number-of-arguments (1 . 1) 0)` while the runtime exposes a byte-code wrapper. A source-level `nelisp--eval-call` attempt did not affect the loaded native call path and was reverted; do not claim it as a fix. Next locate the owning call boundary or individual primitive source and verify with the 177-row grid.
+
+Float `eq`/`memq` remains a runtime object-identity design issue. Distinct equal-valued floats from `float`, `read`, and `string-to-number` compare nil in GNU and t in the runtime; same-variable identity is t in both, and `sxhash-eq` also collapses them. A source-only value-based shim cannot preserve both cases. The dynamic rebuild completed, but its binary is incompatible with the current comparison dump; two runner attempts got zero rows. Rebootstrap restored the dump for `target/nelisp`, while the dynamic binary still rejects it. If further work confirms these as object-model limits, retain them as the design decision.
+
+`delq` and `seq-group-by` source already match GNU when loaded; their rows pass 3 / 3 and their ERT suites 2 / 2. `format-message` buffer `%s` passes 5 / 5 and ERT 3 / 3.
