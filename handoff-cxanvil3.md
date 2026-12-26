@@ -15,3 +15,12 @@ Status is for the original seven anvil development-tool items.
 - Item 7: three-sample gdb/proc fixture passed with common symbol frames; call-list 50/50 passed.
 - Final checks: required make gates passed; tier-precheck passed; preflight passed with writable temporary HOME/cache.
 - No runtime mismatch was exposed by the single comparison row; all seven requested anvil items are implemented and patched.
+
+## Anvil next round (develop 3baf83e)
+
+Progress in this continuation: setup completed from `origin/lane/cloud-base-r188d`; `/tmp/anvil.el` is on develop `3baf83e`. No new item commit, patch artifact, or push was completed.
+
+- Compared: 1 focused ERT case for item 1. It reaches the balance guard; expected refusal is surfaced as `anvil-server-tool-error`, so the test needs to assert the wrapped error.
+- Equal: 0. Fixed: 0. Left: 8 (item 1 partial; items 2–8 untouched).
+- Item 1 working tree in `/tmp/anvil.el` has uncommitted edits to `anvil-file.el`, `anvil-sexp.el`, and `tests/anvil-sexp-test.el`. Balance helper identifies the first unmatched location and offers `force`; test currently fails because it does not catch the tool wrapper error. The helper/edit syntax was adjusted after a load error; re-run focused ERT and call-list before using or committing it.
+- Next: fix the item 1 test error assertion, run focused test and `bash tests/anvil-call-list-test.sh`, then format-patch and commit/push. Continue items 2–8 individually with their tests and patches.
