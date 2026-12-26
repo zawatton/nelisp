@@ -825,3 +825,4 @@ files--modified-kind
 files--utf-8-first-p
 files--utf-8-text
 emacs-cc-coding-4--eol-name
+emacs-edit--forward-word-perbuf
