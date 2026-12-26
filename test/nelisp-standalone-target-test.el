@@ -1720,12 +1720,16 @@ Windows uses the target-correct `.obj' unit name; linux/macOS keep `.o'."
           (dolist (sym syms)
             (when (and (eq (plist-get sym :section) 'bss)
                        (not (member (plist-get sym :name)
-                                    '("nl_strings_state" "nl_gc_extent_state"))))
+                                    '("nl_strings_state" "nl_gc_extent_state"
+                                      "nl_ct2_marker"))))
               (should (< (plist-get sym :value) (plist-get extent :value)))))
           (should strings)
           (should (equal legacy (plist-get strings :value)))
           (should (eq 'bss (plist-get strings :section)))
+          ;; The char-table marker word follows, eight bytes at the end.
           (should (equal (+ legacy 320)
+                         (plist-get (cdr (assoc "nl_ct2_marker" by-name)) :value)))
+          (should (equal (+ legacy 328)
                          (cdr (assq 'bss (plist-get u :sections))))))))))
 
 (ert-deftest nelisp-standalone-target-stage8-build-appends-arena-base-slot-unit ()
