@@ -38,8 +38,8 @@ Every function but =last_error= returns a status: =OK=, =SIGNAL= (a Lisp
 error), =THROW=, =EXIT= (=kill-emacs= was called), =STATE= (not initialized,
 shutting down, or shutdown inside a callback), =ARGUMENT=, =MEMORY=,
 =IMAGE= or =VERSION=. No Lisp error, throw or =kill-emacs= leaves the
-library in another way. Running out of memory ends the runtime, not the
-program: calls then answer =STATE=.
+library in another way. A fatal failure of the runtime itself, such as
+running out of memory, still ends the process.
 
 ** Values
 

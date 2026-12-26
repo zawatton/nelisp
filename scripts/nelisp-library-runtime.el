@@ -33,7 +33,7 @@ Neither address space randomization nor the usual allocators use it.")
 
 (defconst nelisp-library-runtime-helpers
   '(nl_library_record nl_library_mmap nl_library_forget
-    nl_library_munmap nl_library_exit)
+    nl_library_munmap)
   "Functions that keep their own system calls.")
 
 (defun nelisp-library-runtime-bss-unit (unit)
@@ -106,17 +106,7 @@ The prelink proof knows the data symbols of units that have text."
                  (seq (ptr-write-u64 r 40 (if (> used size) (- used size) 0))
                       (nl_library_forget r addr (+ addr size))))
              0)
-           result)))
-      (defun nl_library_exit (code)
-        ;; A forked child really exits.  The host never resumes the runtime
-        ;; after it was told that the runtime has ended.
-        (let ((r ,registry))
-          (if (and (/= r 0)
-                   (= (syscall-direct 39 0 0 0 0 0 0) (ptr-read-u64 r 48)))
-              (seq (call-ptr (ptr-read-u64 r 56) (+ r 64) (+ r 72)
-                             (- (- 0 code) 1))
-                   0)
-            (syscall-direct 231 code 0 0 0 0 0)))))))
+           result))))))
 
 (defun nelisp-library-runtime-rewrite (form)
   "Return FORM with its process-wide system calls redirected."
@@ -133,8 +123,7 @@ The prelink proof knows the data symbols of units that have text."
     '(defun nl_os_interpreted_syscall (nr a b c d e f)
        (if (= nr 9) (nl_library_mmap a b c d e f)
          (if (= nr 11) (nl_library_munmap a b)
-           (if (= nr 231) (nl_library_exit a)
-             (syscall-direct nr a b c d e f))))))
+           (syscall-direct nr a b c d e f)))))
    ;; The loader tells where the heap image lies; this runtime never
    ;; carries an application.
    ((and (eq (car form) 'defun) (eq (cadr form) 'nl_boot_application))
@@ -147,7 +136,6 @@ The prelink proof knows the data symbols of units that have text."
       (pcase form
         (`(syscall-direct 9 . ,args) (cons 'nl_library_mmap args))
         (`(syscall-direct 11 ,a ,b . ,_) (list 'nl_library_munmap a b))
-        (`(syscall-direct 231 ,code . ,_) (list 'nl_library_exit code))
         (_ form))))))
 
 (provide 'nelisp-library-runtime)
