@@ -1,0 +1,16 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-cat-table-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'error (car err) (cdr err)))))
+(let* ((table (make-category-table))
+       (copy (copy-category-table table))
+       (fresh (get-unused-category copy)))
+  (define-category fresh "custom" copy)
+  (modify-category-entry ?λ fresh copy)
+  (prin1 (list (category-table-p table) (category-table-p copy)
+               (category-docstring fresh copy)
+               (with-category-table copy
+                 (category-set-mnemonics (char-category-set ?λ)))
+               (cxman3-cat-table-capture (lambda () (define-category "bad" "x" copy)))
+               (cxman3-cat-table-capture (lambda () (category-table-p (set-category-table nil))))
+               (cxman3-cat-table-capture (lambda () (modify-category-entry ?q 'bad copy)))))
+  (terpri))
