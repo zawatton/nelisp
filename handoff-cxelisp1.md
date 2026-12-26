@@ -200,3 +200,6 @@ Macro/compiled parity added: `par-cxelisp1-pcase` covers ten normalized macroexp
 
 
 `let-alist` row added: ten normalized macroexpansions plus interpreted and byte-compiled results, including nested/missing values, alist input and invalid type; all outputs match. Counts now: 845 `par-*.el` files, 831 runnable rows, 157,094 expected/actual outputs, 157,088 equal, 6 left.
+
+
+Failed step recorded for `wid-edit`: two attempts at a small `widget-create` sweep failed before row output on both GNU and runtime with `void-variable n`; no goldens or parity claims were retained. Minimal triggering form is `(with-temp-buffer (widget-create '(editable-field :value "alpha")))`. A correct focused setup should follow GNU's `widget-test-editable-field-widget-get/put` fixture, which constructs `(widget-create 'editable-field :size 13 :format "Name: %v " "My Name")`; continue with that owner/test shape.
