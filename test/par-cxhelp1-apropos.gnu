@@ -24,3 +24,14 @@ cxhelp1-apropos-variable
   Properties: variable-documentation
 
 POINT=1
+DOCUMENTATION
+Type RET on a type label to view its full documentation.
+
+cxhelp1-apropos-command
+  Command: Apropos parity command.
+cxhelp1-apropos-variable
+  Variable: Apropos parity variable.
+  Value: 2
+  Properties: variable-documentation
+
+POINT=1

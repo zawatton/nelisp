@@ -1,5 +1,9 @@
 ;;; par-cxhelp1-apropos.el --- Apropos parity row -*- lexical-binding: t; -*-
 
+(when (fboundp 'nelisp--write-stdout-bytes)
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-help.el"
+                               (file-name-directory load-file-name))))
+
 (defun cxhelp1-apropos-command () "Apropos parity command." (interactive))
 (defvar cxhelp1-apropos-variable 2 "Apropos parity variable.")
 (apropos-command "^cxhelp1-apropos-command$")
@@ -16,3 +20,8 @@
   (princ (format "APROPOS\n%s\nPOINT=%d\n"
                  (buffer-substring-no-properties (point-min) (point-max)) (point))))
 
+
+(apropos-documentation "Apropos parity command")
+(with-current-buffer "*Apropos*"
+  (princ (format "DOCUMENTATION\n%s\nPOINT=%d\n"
+                 (buffer-substring-no-properties (point-min) (point-max)) (point))))

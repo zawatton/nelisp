@@ -19,6 +19,10 @@
   (should (string-match-p "subr\\.elc?\\'"
                           (symbol-file 'atomic-change-group 'defun))))
 
+(ert-deftest cxhelp1-apropos-has-lisp-directory ()
+  (require 'apropos)
+  (should (stringp lisp-directory)))
+
 (ert-deftest cxhelp1-default-face-fontset-is-nil ()
   (should (null (face-attribute 'default :fontset))))
 

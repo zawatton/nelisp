@@ -1508,6 +1508,13 @@ STATIC-COMMAND, when non-nil, is rendered through
   (advice-add 'face-attribute :around
               #'emacs-help--default-fontset-attribute))
 
+(when (and (fboundp 'nelisp--write-stdout-bytes)
+           (boundp 'lisp-directory)
+           (not lisp-directory))
+  (let ((apropos-file (locate-library "apropos")))
+    (when apropos-file
+      (setq lisp-directory (file-name-directory apropos-file)))))
+
 (provide 'emacs-help)
 
 ;;; emacs-help.el ends here
