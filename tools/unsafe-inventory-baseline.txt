@@ -380,7 +380,11 @@
 # for a literal under a custom table; `m5_rx_uclass_image' reads the same two words.
 # 2026-12-26 (r187): +1, `m5_rx_buffer_search' stores the empty canonical word of the regexp scratch on a branch of
 # its own for programs without tables; the same word is written on the other branches.
-unsafe-call 8526
+# 8526 -> 8665: lisp/nelisp-wasm-lisp.el (Doc 192 sec 8), 142 calls (the
+# tree was 3 under the old figure).  It is a code generator: the calls are
+# the text of the runtime it compiles into a wasm module, and they address
+# that module's own sandboxed linear memory, never this process.
+unsafe-call 8665
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -811,3 +815,4 @@ pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 #   scripts/nelisp-boot-image.el 13 -> 29
 #   scripts/nelisp-standalone-build.el 1978 -> 6856
 #   unsafe-call 2656 -> 8137
+pinned-kernel-call lisp/nelisp-wasm-lisp.el 142
