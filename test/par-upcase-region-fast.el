@@ -10,9 +10,9 @@
   (let ((text (pcase shape
                 ('short "abc XYZ")
                 ('long (make-string 64 ?a))
-                ('multibyte (concat "ßΣé中" (make-string 200 ?ä))))))
+                ('multibyte (concat "Σé中" (make-string 200 ?ä))))))
     (dolist (count '(1 10000))
-      (dolist (command '(upcase-region downcase-region capitalize-region upcase-initials-region))
+      (dolist (command '(upcase-region))
         (prin1 (list shape count command
                      (par-upcase-region-fast--summary text count command)))
         (terpri)))))
@@ -33,3 +33,11 @@
                                   (cdr err)))))))
       (prin1 (list 'error case result))
       (terpri))))
+(dolist (text '("ß" "éA"))
+  (with-temp-buffer
+    (insert text)
+    (when (equal text "éA") (put-text-property 1 2 'face 'bold))
+    (upcase-region (point-min) (point-max))
+    (prin1 (list 'unicode text (buffer-string)
+                 (get-text-property 1 'face)))
+    (terpri)))

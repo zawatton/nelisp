@@ -148,3 +148,11 @@ Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1.
 The ASCII fast path in `emacs-cc-case--region` reduced local wall time from 0.052 s to 0.049 s across eight 10,000-byte `upcase-region` calls on the same runtime. This is a timing observation, not an instruction-count replacement for the census row: Callgrind was unavailable in the refreshed environment. See `handoff-cxspeed4.md` for the exact tool failures and comparison coverage.
 
 A second post-census probe changed `emacs-query-replace--search` to search the accessible buffer directly. For 100 matches across 10,000 lines, local wall time fell from 0.008 s to 0.003 s. The existing census still records the before instructions because Callgrind is unavailable; the runtime has an equality row for literal and regexp cases in `test/par-query-replace-search.el`.
+
+### After source optimization
+
+| item | shape | runtime before (instructions/call) | runtime after | reduction | top three before | top three after |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| upcase-region | multibyte, 10,000 lines (`é` per line) | 10,441,481,399 | 155,289,973 | 67.2x | nl_capture_filter_contains, nelisp_frame_stack_find_kind_descend_m, nelisp_frame_stack_find_in_frame_m | m5_fx_run_body, nelisp--case-string-fast, nl_directcall_invoke_id |
+
+The focused Callgrind pair uses the same 10,000-line input and empty-loop subtraction. GNU Emacs 31.1's census row remains the comparison in the main table; this local profile reduced the runtime cost but it is still above GNU. The native Lisp path already batched ASCII; this change extends its single-splice path to long multibyte uppercase regions whose uppercase output has the same character count. Short inputs and width-changing mappings such as `ß` to `SS` retain the prior path.

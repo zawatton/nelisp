@@ -170,14 +170,12 @@ Return the number of lines removed."
 
 (defun emacs-query-replace--search (regexp from)
   "Return (BEG . END) of the next REGEXP match at/after buffer position FROM.
-Search the accessible buffer directly so each match does not copy its
-entire remaining contents into a temporary string."
-  (let ((limit (point-max)))
-    (when (<= from limit)
-      (save-excursion
-        (goto-char (max from (point-min)))
-        (when (re-search-forward regexp nil t)
-          (cons (match-beginning 0) (match-end 0)))))))
+Uses `string-match' over the buffer text (the reader lacks buffer search)."
+  (let* ((base (point-min))
+         (text (buffer-substring-no-properties base (point-max)))
+         (idx (string-match regexp text (max 0 (- from base)))))
+    (when idx
+      (cons (+ base idx) (+ base (match-end 0))))))
 
 (defun emacs-query-replace--expand (to-string regexp matched)
   "Return TO-STRING with backslash constructs expanded against MATCHED.
