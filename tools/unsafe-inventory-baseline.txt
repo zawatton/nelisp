@@ -384,7 +384,10 @@
 # tree was 3 under the old figure).  It is a code generator: the calls are
 # the text of the runtime it compiles into a wasm module, and they address
 # that module's own sandboxed linear memory, never this process.
-unsafe-call 8665
+# 8665 -> 8804: the wasm Lisp subset's second stage (Doc 192 sec 8):
+# 65 calls in the collector lisp/nelisp-wasm-lisp-gc.el, 74 more in the front
+# end (floats, records, hash tables, bignums).
+unsafe-call 8804
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -815,4 +818,5 @@ pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 #   scripts/nelisp-boot-image.el 13 -> 29
 #   scripts/nelisp-standalone-build.el 1978 -> 6856
 #   unsafe-call 2656 -> 8137
-pinned-kernel-call lisp/nelisp-wasm-lisp.el 142
+pinned-kernel-call lisp/nelisp-wasm-lisp.el 216
+pinned-kernel-call lisp/nelisp-wasm-lisp-gc.el 65

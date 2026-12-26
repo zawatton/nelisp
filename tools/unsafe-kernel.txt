@@ -83,6 +83,7 @@ kernel-files 101
 # findings are non-zero; do not hand-edit into drift from the real scan.
 pinned-kernel-touch lisp/nelisp-aot-compiler.el
 pinned-kernel-touch lisp/nelisp-wasm-lisp.el
+pinned-kernel-touch lisp/nelisp-wasm-lisp-gc.el
 pinned-kernel-touch lisp/nelisp-cc-alloc-dealloc.el
 pinned-kernel-touch lisp/nelisp-cc-alloc-mem.el
 pinned-kernel-touch lisp/nelisp-cc-atomic-raw-mem.el
@@ -414,7 +415,10 @@ lisp/nelisp-runtime-prims-decl.el
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
 # 149 -> 150: lisp/nelisp-wasm-lisp.el (Doc 192 sec 8), unsafe-call
 # 8526 -> 8665; its raw-memory forms address a wasm module's linear memory.
-kernel-files 150
+# 150 -> 151: lisp/nelisp-wasm-lisp-gc.el (Doc 192 sec 8.2), the collector
+# of those modules; unsafe-call 8665 -> 8804 with the front end's floats,
+# records, hash tables and bignums.
+kernel-files 151
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -542,3 +546,6 @@ pinned-kernel-touch lisp/nelisp-cc-regexp-compile.el
 # nelisp-cc units: its ptr-read/ptr-write forms are the runtime it emits into
 # a wasm module and reach only that module's linear memory.
 lisp/nelisp-wasm-lisp.el
+# Doc 192 sec 8.2: the allocator and mark-sweep collector emitted into the
+# same modules, and the pass that roots their live values.
+lisp/nelisp-wasm-lisp-gc.el

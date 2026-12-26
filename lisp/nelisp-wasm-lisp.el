@@ -213,7 +213,7 @@
     (nelisp-wasm-lisp--patch nelisp-wasm-lisp--obarray list))
   ;; The collector scans the static data up to here.
   (nelisp-wasm-lisp--patch
-   (+ nelisp-wasm-lisp--gc-cells nelisp-wasm-lisp-gc--static-end)
+   (+ nelisp-wasm-lisp--gc-cells nelisp-wasm-lisp-gc-static-end)
    (+ nelisp-wasm-lisp--base nelisp-wasm-lisp--size))
   (let ((out (make-string nelisp-wasm-lisp--size 0))
         (address nelisp-wasm-lisp--base)

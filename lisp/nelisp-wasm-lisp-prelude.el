@@ -13,6 +13,23 @@
 
 ;;; Code:
 
+;; Primitives the front end provides.
+(declare-function nlw---decline "ext:nelisp-wasm-lisp")
+(declare-function nlw---float-quotient "ext:nelisp-wasm-lisp")
+(declare-function nlw---float-sqrt "ext:nelisp-wasm-lisp")
+(declare-function nlw---float-abs "ext:nelisp-wasm-lisp")
+(declare-function nlw---float-trunc "ext:nelisp-wasm-lisp")
+(declare-function nlw---format-float "ext:nelisp-wasm-lisp")
+(declare-function nlw---parse-float "ext:nelisp-wasm-lisp")
+(declare-function nlw---concat-list "ext:nelisp-wasm-lisp")
+(declare-function nlw---vector-of-list "ext:nelisp-wasm-lisp")
+(declare-function nlw---record-of-list "ext:nelisp-wasm-lisp")
+(declare-function nlw---new-object "ext:nelisp-wasm-lisp")
+(declare-function nlw---slot "ext:nelisp-wasm-lisp")
+(declare-function nlw---set-slot "ext:nelisp-wasm-lisp")
+(declare-function nlw---sxhash "ext:nelisp-wasm-lisp")
+(declare-function nlw---hash-table-object-p "ext:nelisp-wasm-lisp")
+
 ;;; Numbers
 
 (defun nlw--float (x)

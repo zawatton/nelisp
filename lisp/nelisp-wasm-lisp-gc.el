@@ -43,7 +43,7 @@
 (defconst nelisp-wasm-lisp-gc--base 8)
 (defconst nelisp-wasm-lisp-gc--limit 16)
 (defconst nelisp-wasm-lisp-gc--inflight 24)
-(defconst nelisp-wasm-lisp-gc--static-end 32)
+(defconst nelisp-wasm-lisp-gc-static-end 32)
 (defconst nelisp-wasm-lisp-gc--chunks 40)
 (defconst nelisp-wasm-lisp-gc--since 48)
 (defconst nelisp-wasm-lisp-gc--live 56)
@@ -256,7 +256,7 @@ OVERFLOW is the form run when the shadow stack is full."
         (seq
          ,(put nelisp-wasm-lisp-gc--msp 0)
          ,(put nelisp-wasm-lisp-gc--overflow 0)
-         (nlw-gc-mark-range 4096 ,(get nelisp-wasm-lisp-gc--static-end))
+         (nlw-gc-mark-range 4096 ,(get nelisp-wasm-lisp-gc-static-end))
          (nlw-gc-mark-range ,(get nelisp-wasm-lisp-gc--base) ,(get nelisp-wasm-lisp-gc--sp))
          (nlw-gc-drain)
          (while ,(get nelisp-wasm-lisp-gc--overflow)
