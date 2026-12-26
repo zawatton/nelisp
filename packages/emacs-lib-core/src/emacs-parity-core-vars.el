@@ -90,6 +90,46 @@ configure-time feature list, so it is empty, as for a minimal build."))
             nelisp--eln-abi-hash (substring comp-native-version-dir -8)
             comp-abi-hash nelisp--eln-abi-hash))))
 
+;; GNU is dumped by loadup.el and keeps its definitions; these are the
+;; ones the file binds, copied from it.
+(defvar load--bin-dest-dir nil
+  "Store the original value passed by \"--bin-dest\" during dump.
+Internal use only.")
+(defvar load--eln-dest-dir nil
+  "Store the original value passed by \"--eln-dest\" during dump.
+Internal use only.")
+
+(defun load--fixup-all-elns ()
+  "Fix all compilation unit filename.
+This to have it working when installed or if Emacs source
+directory got moved.  This is set to be a pair in the form of:
+\(rel-filename-from-install-bin . rel-filename-from-local-bin)."
+  (when (and load--bin-dest-dir load--eln-dest-dir)
+      (setq eln-dest-dir
+          (concat load--eln-dest-dir "native-lisp/" comp-native-version-dir "/"))
+      (maphash (lambda (_ cu)
+               (when (stringp (native-comp-unit-file cu))
+                 (let* ((file (native-comp-unit-file cu))
+                        (preloaded (equal (substring (file-name-directory file)
+                                                     -10 -1)
+                                          "preloaded"))
+                        (eln-dest-dir-eff (if preloaded
+                                              (expand-file-name "preloaded"
+                                                                eln-dest-dir)
+                                            eln-dest-dir)))
+                   (native-comp-unit-set-file
+                    cu
+	            (cons
+                     ;; Relative filename from the installed binary.
+                     (file-relative-name (expand-file-name
+                                          (file-name-nondirectory
+                                           file)
+                                          eln-dest-dir-eff)
+                                         load--bin-dest-dir)
+                     ;; Relative filename from the built uninstalled binary.
+                     (file-relative-name file invocation-directory))))))
+	     comp-loaded-comp-units-h)))
+
 (defvar native-comp-eln-load-path nil)
 (defvar nelisp--default-eln-load-path nil)
 (defvar native-comp-enable-subr-trampolines t
