@@ -1949,45 +1949,32 @@ The elements before the error are removed first, as there."
 ;; answered void-variable.
 (defun mapconcat (fn seq &optional sep)
   ;; GNU Fmapconcat: the length is taken first (Flength), then mapcar1 calls FN
-  ;; on that many elements, reading the sequence live (a list is followed by
-  ;; its cdrs after each call, a vector or string by index).  Elements FN adds
-  ;; to the end of a list are never visited.  A list FN shortens makes
-  ;; mapcar1 stop early; GNU 31.1 then concatenates the unfilled argument
-  ;; slots and signals wrong-type-argument (its eassert(nmapped == leni)
-  ;; is compiled out), so this does too.
+  ;; on that many elements, reading the sequence live; `mapcar' walks it the
+  ;; same way.  Elements FN adds to the end of a list are never visited.  A
+  ;; list FN shortens makes mapcar1 stop early; GNU 31.1 then concatenates the
+  ;; unfilled argument slots and signals wrong-type-argument (its
+  ;; eassert(nmapped == leni) is compiled out), so this does too.
   (nelisp--check-seq-list seq)
   (let* ((n (length seq))
-         (i 0)
-         (parts nil)
-         (tail seq)
          ;; GNU joins a list or vector without calling FN when it is the
          ;; symbol `identity', whatever its definition.
-         (plain (and (eq fn 'identity) (or (consp seq) (vectorp seq))))
-         (joined (if plain
-                     (nelisp--join-strings (if (consp seq) seq (append seq nil)) sep)
-                   t)))
-   (if (not (eq joined t))
-       joined
-    (if plain
-        (progn (setq parts (nreverse (append seq nil))) (setq i n))
-    (if (listp seq)
-        (while (and (< i n) (consp tail))
-          (setq parts (cons (funcall fn (car tail)) parts))
-          (setq tail (cdr tail))
-          (setq i (1+ i)))
-      (while (< i n)
-        (setq parts (cons (funcall fn (aref seq i)) parts))
-        (setq i (1+ i)))))
-    (when (< i n) (signal 'wrong-type-argument (list 'sequencep nil)))
-    ;; GNU: a nil or empty separator is not interleaved.
-    (if (or (null sep) (and (stringp sep) (= (length sep) 0)))
-        (apply #'concat (nreverse parts))
-      (let ((out nil) (first t) (rest (nreverse parts)))
-        (while rest
-          (if first (setq first nil) (setq out (cons sep out)))
-          (setq out (cons (car rest) out))
-          (setq rest (cdr rest)))
-        (apply #'concat (nreverse out)))))))
+         (parts (if (and (eq fn 'identity) (or (consp seq) (vectorp seq)))
+                    (if (consp seq) seq (append seq nil))
+                  (mapcar fn seq))))
+    (unless (= (length parts) n)
+      (signal 'wrong-type-argument (list 'sequencep nil)))
+    (let ((joined (nelisp--join-strings parts sep)))
+      (cond
+       ((not (eq joined t)) joined)
+       ;; GNU: a nil or empty separator is not interleaved.
+       ((or (null sep) (and (stringp sep) (= (length sep) 0)))
+        (apply #'concat parts))
+       (t (let ((out nil))
+            (while parts
+              (when out (setq out (cons sep out)))
+              (setq out (cons (car parts) out))
+              (setq parts (cdr parts)))
+            (apply #'concat (nreverse out))))))))
 
 (defun nelisp--case-pair-p (c lo hi even-is-upper)
   "Non-nil when C sits in the LO..HI block of alternating case pairs."
