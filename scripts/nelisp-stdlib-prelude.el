@@ -10998,26 +10998,29 @@ A lock of a dead process on this host is removed."
     (nelisp--check-string filename)
     (let ((handler (and (fboundp 'find-file-name-handler)
                         (find-file-name-handler filename 'lock-file))))
-      (if handler
-          (funcall handler 'lock-file filename)
-        (when (or (not (boundp 'create-lockfiles))
-                  (symbol-value 'create-lockfiles))
-          (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
-                 (owner (and lfname (nelisp--lock-owner lfname)))
-                 (info (and lfname
-                            (let ((boot (nelisp--lock-boot-time)))
-                              (concat
-                               (format "%s@%s.%d" (nelisp--lock-user)
-                                       (nelisp--lock-host) (emacs-pid))
-                               (if (= boot 0) "" (format ":%d" boot)))))))
-            (cond
-             ((null lfname))
-             ;; Errors such as a missing directory are ignored, as in GNU.
-             ((null owner) (nelisp--syscall-path2 88 info lfname))
-             ((stringp owner)
-              (when (ask-user-about-lock (expand-file-name filename) owner)
-                (nelisp--syscall-path 87 lfname)
-                (nelisp--syscall-path2 88 info lfname)))))))
+      ;; filelock.c is C and leaves the match data alone; the caller may be
+      ;; between a search and its use when a change locks the file.
+      (save-match-data
+        (if handler
+            (funcall handler 'lock-file filename)
+          (when (or (not (boundp 'create-lockfiles))
+                    (symbol-value 'create-lockfiles))
+            (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
+                   (owner (and lfname (nelisp--lock-owner lfname)))
+                   (info (and lfname
+                              (let ((boot (nelisp--lock-boot-time)))
+                                (concat
+                                 (format "%s@%s.%d" (nelisp--lock-user)
+                                         (nelisp--lock-host) (emacs-pid))
+                                 (if (= boot 0) "" (format ":%d" boot)))))))
+              (cond
+               ((null lfname))
+               ;; Errors such as a missing directory are ignored, as in GNU.
+               ((null owner) (nelisp--syscall-path2 88 info lfname))
+               ((stringp owner)
+                (when (ask-user-about-lock (expand-file-name filename) owner)
+                  (nelisp--syscall-path 87 lfname)
+                  (nelisp--syscall-path2 88 info lfname))))))))
       nil)))
 (unless (fboundp 'unlock-file)
   (defun unlock-file (filename)
@@ -11025,11 +11028,14 @@ A lock of a dead process on this host is removed."
     (nelisp--check-string filename)
     (let ((handler (and (fboundp 'find-file-name-handler)
                         (find-file-name-handler filename 'unlock-file))))
-      (if handler
-          (funcall handler 'unlock-file filename)
-        (let ((lfname (nelisp--lock-file-name (expand-file-name filename))))
-          (when (and lfname (eq (nelisp--lock-owner lfname) t))
-            (nelisp--syscall-path 87 lfname))))
+      ;; filelock.c is C and leaves the match data alone; the caller may be
+      ;; between a search and its use when a change locks the file.
+      (save-match-data
+        (if handler
+            (funcall handler 'unlock-file filename)
+          (let ((lfname (nelisp--lock-file-name (expand-file-name filename))))
+            (when (and lfname (eq (nelisp--lock-owner lfname) t))
+              (nelisp--syscall-path 87 lfname)))))
       nil)))
 (unless (fboundp 'file-locked-p)
   (defun file-locked-p (filename)
