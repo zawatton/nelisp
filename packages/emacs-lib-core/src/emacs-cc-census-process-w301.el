@@ -54,8 +54,11 @@ The list and each association are copied, protecting the registry."
     (signal 'wrong-type-argument (list 'mutexp mutex))))
 
 (unless (fboundp 'mutex-lock)
-  (defun mutex-lock (mutex)
-    "Acquire MUTEX recursively for the current thread."
+  (defun mutex-lock (&rest arguments)
+  "Acquire MUTEX recursively for the current thread."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'mutex-lock (length arguments))))
+  (let ((mutex (car arguments)))
     (emacs-cc-census-process-w301--check-mutex mutex)
     ;; The fallback thread implementation runs synchronously.  Slot 2,
     ;; initially nil, holds (OWNER . RECURSION-COUNT) while locked.
@@ -64,11 +67,14 @@ The list and each association are copied, protecting the registry."
        ((null state) (aset mutex 2 (cons thread 1)))
        ((eq (car state) thread) (setcdr state (1+ (cdr state))))
        (t (signal 'nelisp-unsupported-primitive (list 'mutex-lock)))))
-    nil))
+    nil)))
 
 (unless (fboundp 'mutex-unlock)
-  (defun mutex-unlock (mutex)
-    "Release one acquisition of MUTEX by the current thread."
+  (defun mutex-unlock (&rest arguments)
+  "Release one acquisition of MUTEX by the current thread."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'mutex-unlock (length arguments))))
+  (let ((mutex (car arguments)))
     (emacs-cc-census-process-w301--check-mutex mutex)
     (let ((state (aref mutex 2)))
       (unless (and state (eq (car state) (current-thread)))
@@ -76,7 +82,7 @@ The list and each association are copied, protecting the registry."
       (if (= (cdr state) 1)
           (aset mutex 2 nil)
         (setcdr state (1- (cdr state)))))
-    nil))
+    nil)))
 
 (defun emacs-cc-census-process-w301--read-file (filename)
   "Read FILENAME without decoding, or return nil if it is unavailable."

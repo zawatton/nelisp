@@ -53,8 +53,10 @@
     (unless (emacs-cc-thread-1--mutex-p mutex) (emacs-cc-thread-1--type-error 'mutexp mutex))
     (record 'condition-variable mutex name)))
 (unless (fboundp 'make-mutex)
-  (defun make-mutex (&optional name) "Create a mutex."
-    (record 'mutex name nil)))
+  (defun make-mutex (&rest arguments) "Create a mutex."
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'make-mutex (length arguments))))
+  (record 'mutex (car arguments) nil)))
 (unless (fboundp 'make-thread)
   (defun make-thread (function &optional name buffer-disposition) "Start a new thread and run FUNCTION in it."
     (unless (functionp function) (emacs-cc-thread-1--type-error 'functionp function))
@@ -62,9 +64,14 @@
     (let ((thread (record 'thread name buffer-disposition)))
       (funcall function) (push thread emacs-cc-thread-1--threads) thread)))
 (unless (fboundp 'mutex-name)
-  (defun mutex-name (mutex) "Return the name of MUTEX. If no name was given when MUTEX was created, return nil."
-    (unless (emacs-cc-thread-1--mutex-p mutex) (emacs-cc-thread-1--type-error 'mutexp mutex))
-    (aref mutex 1)))
+  (defun mutex-name (&rest arguments)
+  "Return the name of MUTEX. If no name was given when MUTEX was created, return nil."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'mutex-name (length arguments))))
+  (let ((mutex (car arguments)))
+    (unless (emacs-cc-thread-1--mutex-p mutex)
+      (emacs-cc-thread-1--type-error 'mutexp mutex))
+    (aref mutex 1))))
 (unless (fboundp 'thread--blocker)
   (defun thread--blocker (thread) "Return the object that THREAD is blocking on."
     (unless (emacs-cc-thread-1--thread-p thread) (emacs-cc-thread-1--type-error 'threadp thread)) nil))
