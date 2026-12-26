@@ -884,6 +884,12 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
       (unless (integerp start) (signal 'wrong-type-argument (list 'fixnump start)))
       (when (or (< start 0) (> start (length haystack)))
         (signal 'args-out-of-range (list start))))
+    ;; fns.c Fstring_search: the bytes of a unibyte string are the raw bytes
+    ;; of a multibyte one.
+    (unless (eq (multibyte-string-p haystack) (multibyte-string-p needle))
+      (setq needle (if (multibyte-string-p haystack) (string-to-multibyte needle)
+                     (condition-case nil (string-to-unibyte needle)
+                       (error needle)))))
     (let ((nl (length needle)) (hl (length haystack)) (i (or start 0)) (found nil))
       (cond
        ((= nl 0) i)
@@ -3977,7 +3983,22 @@ by buffer and position.  Other types are unordered.
             ((vectorp seq) (apply #'vector l))
             (t l)))))
 (unless (fboundp 'ntake)
-  (defun ntake (n list) (take n list)))
+  (defun ntake (n list)
+    "Modify LIST to keep only the first N elements.
+If N is zero or negative, return nil.
+If N is greater or equal to the length of LIST, return LIST unmodified.
+Otherwise, return LIST after truncating it."
+    (unless (integerp n) (signal 'wrong-type-argument (list 'integerp n)))
+    (cond
+     ((<= n 0) nil)
+     ((not (listp list)) (signal 'wrong-type-argument (list 'listp list)))
+     (t
+      (let ((tail list) (m (min (1- n) most-positive-fixnum)))
+        (while (and (> m 0) (consp tail))
+          (setq tail (cdr tail) m (1- m)))
+        (cond ((consp tail) (setcdr tail nil))
+              (tail (signal 'wrong-type-argument (list 'listp list))))
+        list)))))
 
 ;; `nelisp--cl-destructure' is the shared engine behind both
 ;; `cl-destructuring-bind' and, further below, `cl-defmacro' (GNU builds
@@ -6738,7 +6759,8 @@ scanners likewise read SYNTAX_WITH_FLAGS for every character."
 (defun nelisp--syntax-comment-end (table text pos hi style nested)
   "Position just after the comment of STYLE whose body starts at POS, or
 nil if it does not end before HI.  NESTED counts inner starters."
-  (let ((depth 1) (p pos) (end nil))
+  (let ((depth 1) (p pos) (end nil)
+        (escape (bound-and-true-p comment-end-can-be-escaped)))
     (while (and (null end) (< p hi))
       (let ((f (nelisp--syntax-flags-at table text p)) (len nil) (start nil))
         (cond
@@ -6761,6 +6783,8 @@ nil if it does not end before HI.  NESTED counts inner starters."
          (len (setq depth (1- depth) p (+ p len))
               (when (= depth 0) (setq end p)))
          (start (setq depth (1+ depth) p (+ p (car start))))
+         ((and escape (memq (nelisp--syntax-class table text p) '(?\\ ?/)))
+          (setq p (+ p 2)))
          (t (setq p (1+ p))))))
     end))
 
@@ -7016,7 +7040,8 @@ text beyond could change it.  Errors are left to Lisp."
          (state (vector from count depth (if (> depth 0) 0 depth) from 0
                         lo hi 5 0 runs))
          (flags (+ (if sexpflag 1 0) (if parse-sexp-ignore-comments 2 0)
-                   (if (> lo (point-min)) 4 0)))
+                   (if (> lo (point-min)) 4 0)
+                   (if (bound-and-true-p comment-end-can-be-escaped) 8 0)))
          (result 'run) (misses 0))
     (while (eq result 'run)
       (aset state 8 5)
@@ -8398,6 +8423,7 @@ quotes in OBJECTS are preserved.
               (push (substring plain i next) chunks)
               (setq i next)))
           (apply #'concat chunks))))
+   ;; A char-table can be a tagged vector (`nelisp--sequencep-reference').
    ((and (vectorp seq) (not (char-table-p seq)))
     (let* ((n (length seq)) (out (make-vector n nil)) (i 0))
       (while (< i n)
@@ -8442,7 +8468,7 @@ quotes in OBJECTS are preserved.
         (signal 'circular-list (list seq)))
       prev))
    ((stringp seq) (reverse seq))
-   ((or (vectorp seq) (bool-vector-p seq))
+   ((or (and (vectorp seq) (not (char-table-p seq))) (bool-vector-p seq))
     (let ((i 0) (j (1- (length seq))) tmp)
       (while (< i j)
         (setq tmp (aref seq i))
@@ -8529,10 +8555,18 @@ quotes in OBJECTS are preserved.
       (if fast
           (let ((cur args) (acc nil))
             (while (cdr cur)
-              (let ((seq (car cur)))
+              ;; GNU concat_to_list copies the first cell, then walks the
+              ;; rest with FOR_EACH_TAIL.
+              (let* ((seq (car cur)) (slow (cdr seq)) (power 2) (left 2))
+                (when (consp seq)
+                  (setq acc (cons (car seq) acc) seq (cdr seq)))
                 (while (consp seq)
                   (setq acc (cons (car seq) acc))
-                  (setq seq (cdr seq)))
+                  (setq seq (cdr seq) left (1- left))
+                  (if (= left 0)
+                      (setq power (* power 2) left power slow seq)
+                    (if (and (consp seq) (eq seq slow))
+                        (signal 'circular-list (list seq)))))
                 (when seq (signal 'wrong-type-argument (list 'listp seq))))
               (setq cur (cdr cur)))
             (let ((result (car cur)))
@@ -10300,6 +10334,8 @@ which is what a caller asking for a range check wants."
     "Apply FUNC to each element of SEQUENCE, `nconc' the results."
     (unless (sequencep sequence)
       (signal 'wrong-type-argument (list 'sequencep sequence)))
+    (when (char-table-p sequence)
+      (signal 'wrong-type-argument (list 'listp sequence)))
     (apply (function nconc) (mapcar func sequence))))
 (unless (fboundp 'memql)
   ;; GNU `memql' is a C loop; here it is the native `memq' (fixnums, symbols and
@@ -12281,12 +12317,8 @@ exact, Emacs-31.1-verified DESTINATION contract."
   (defun decode-coding-region (start end coding-system &optional destination)
     "Decode START..END, a byte run, as CODING-SYSTEM into characters.
 
-Doc D1 item 3: when DESTINATION is nil and the current buffer is
-declared unibyte (`nelisp--buffer-multibyte-p', Doc D1 item 2), this is
-a NO-OP on the buffer's bytes, matching Emacs 31.1 exactly (a unibyte
-buffer cannot hold a multibyte character, so Emacs's own insert-time
-coercion converts each decoded character straight back to its original
-byte) -- only the return value reports the would-be decoded length.
+A unibyte buffer receives the bytes of the internal representation of
+the decoded text; the value is the number of decoded characters.
 See the block comment above `nelisp--coding-region-systems' for the
 full, measured account of what this substrate does and does not
 reproduce of Emacs's coding-region/buffer-multibyte interaction.
@@ -18390,8 +18422,19 @@ If no property change is found, return `point-min'."
 (defun nelisp--case-region (begin end action noncontiguous)
   "Case BEGIN through END with ACTION and optional NONCONTIGUOUS bounds."
   (if noncontiguous
-      (dolist (bounds (funcall region-extract-function 'bounds))
-        (nelisp--case-region (car bounds) (cdr bounds) action nil))
+      ;; GNU casify_pnc_region: FOR_EACH_TAIL with CHECK_CONS of each element.
+      (let* ((bounds (funcall region-extract-function 'bounds))
+             (slow bounds) (power 2) (left 2))
+        (while (consp bounds)
+          (unless (consp (car bounds))
+            (signal 'wrong-type-argument (list 'consp (car bounds))))
+          (nelisp--case-region (caar bounds) (cdar bounds) action nil)
+          (setq bounds (cdr bounds) left (1- left))
+          (if (= left 0)
+              (setq power (* power 2) left power slow bounds)
+            (if (and (consp bounds) (eq bounds slow))
+                (signal 'circular-list (list bounds)))))
+        (when bounds (signal 'wrong-type-argument (list 'listp bounds))))
     (let* ((first (nelisp--case-region-bound begin))
            (last (nelisp--case-region-bound end)))
       (let ((low (min first last)) (high (max first last)))
@@ -20979,6 +21022,9 @@ A syntax-table property is constant within its text-property interval."
          ((and saw (>= raw 65536))
           (let ((end (nelisp--syntax-comment-end table text p hi 0 nil)))
             (setq p (or end hi) saw end done t)))
+         ((and saw (memq class '(9 10))
+               (bound-and-true-p comment-end-can-be-escaped))
+          (setq p (min hi (+ p 2))))
          (saw
           (setq p (1+ p) done (= class 12)))
          ((or (= class 0) (and (= class 12) (= ch ?\n)))

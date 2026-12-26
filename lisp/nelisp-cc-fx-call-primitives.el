@@ -3805,7 +3805,11 @@
                (let* ((start (if (= nested 1) (nl_sc_nest_start p q style) 0)))
                  (if (> start 0)
                      (seq (setq depth (+ depth 1)) (setq q (+ q start)))
-                   (setq q (+ q 1)))))))
+                   (setq q (+ q (if (if (/= (logand (ptr-read-u64 p 40) 8) 0)
+                                        (= (nl_sc_quote_p p q) 1)
+                                      0)
+                                    2
+                                  1))))))))
          end)))
 ;; GNU back_comment for a one-character, non-nested end of STYLE at FROM:
     ;; the comment's start, 0 when nothing there starts one, or -1 when only a
