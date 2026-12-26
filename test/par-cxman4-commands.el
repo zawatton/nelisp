@@ -13,3 +13,9 @@
              (condition-case err (event-basic-type)
                (error (list (car err) (cdr err))))))
 (terpri)
+
+(prin1 (list (insert-special-event '(sleep-event pre-sleep))
+             (insert-special-event '(sleep-event post-wake))
+             (condition-case err (insert-special-event)
+               (error (list (car err) (cdr err))))))
+(terpri)

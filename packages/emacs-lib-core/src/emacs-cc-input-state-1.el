@@ -62,15 +62,19 @@
     nil))
 
 (unless (fboundp 'insert-special-event)
-  (defun insert-special-event (event)
-    "Enqueue a supported special EVENT."
+  (defun insert-special-event (&rest arguments)
+  "Enqueue a supported special EVENT."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'insert-special-event (length arguments))))
+  (let ((event (car arguments)))
     (unless (consp event)
       (signal 'wrong-type-argument (list 'consp event)))
     (unless (memq (car event) '(delete-frame iconify-frame make-frame-visible
-                              focus-in focus-out))
+                                 focus-in focus-out sleep-event))
       (signal 'error (list "Invalid special event kind" (car event))))
     (emacs-command-loop-feed-events event)
-    nil))
+    nil)))
 
 (provide 'emacs-cc-input-state-1)
 ;;; emacs-cc-input-state-1.el ends here
