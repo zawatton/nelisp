@@ -2535,7 +2535,7 @@ pinned-collision ns-collision-divergent	nelisp-casetab--native-p	lisp/nelisp-std
 pinned-collision ns-collision-divergent	nelisp-copy-marker	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	866428767c50
 pinned-collision ns-collision-divergent	nelisp-delete-region	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	1b82be122e49
 pinned-collision ns-collision-divergent	nelisp-erase-buffer	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	b563f30eeab6
-pinned-collision ns-collision-divergent	nelisp-generate-new-buffer	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	0693f52e4e8b
+pinned-collision ns-collision-divergent	nelisp-generate-new-buffer	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	35f371373d96
 pinned-collision ns-collision-divergent	nelisp-get-buffer-create	scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	bf7c60905243
 pinned-collision ns-collision-divergent	nelisp-insert	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el src/nelisp-buffer.el	807f0f0865d3
 pinned-collision ns-collision-divergent	nelisp-insert-before-markers	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	8cef2e8da42a
@@ -2676,3 +2676,5 @@ pinned-collision ns-collision-divergent	run-hook-with-args-until-success	lisp/ne
 # because the runtime's definitions gained what GNU does there (file name
 # handlers, `:connection-type', `:service t', the window configuration's
 # buffer, columns over display properties, `defining-kbd-macro').
+# 2026-12-26, gnutest3: `nelisp-generate-new-buffer' re-keyed, same two files; the
+# runtime copy names hidden buffers as buffer.c does, the host model does not.
