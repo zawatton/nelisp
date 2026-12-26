@@ -57,7 +57,9 @@ apply this shared default at startup; buffer-local overrides remain intact."
         (point)
       (max (point-min) (min m (point-max))))))
 
-(progn
+;; Replace only Lisp definitions; a host Emacs primitive stays.
+(unless (and (fboundp 'region-beginning)
+             (subrp (symbol-function 'region-beginning)))
   (defun region-beginning (&rest arguments)
   "Return the integer value of point or mark, whichever is smaller."
   (when arguments
@@ -65,7 +67,9 @@ apply this shared default at startup; buffer-local overrides remain intact."
             (list 'region-beginning (length arguments))))
   (emacs-mark-state--region-limit t)))
 
-(progn
+;; Replace only Lisp definitions; a host Emacs primitive stays.
+(unless (and (fboundp 'region-end)
+             (subrp (symbol-function 'region-end)))
   (defun region-end (&rest arguments)
   "Return the integer value of point or mark, whichever is larger."
   (when arguments
