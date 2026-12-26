@@ -325,14 +325,16 @@
 (fset 'emacs-frame--runtime-frame-list
       #'(lambda ()
           "Return a fresh list of live runtime frames in registry order."
-          (let ((selected (emacs-frame--runtime-ensure-initial))
-                (frames emacs-frame--runtime-registry)
-                live)
-            (if (and (eq (car frames) selected) (null (cdr frames)))
-                (list selected)
-              (dolist (frame frames (nreverse live))
-                (unless (cdr (assq 'dead frame))
-                  (push frame live)))))))
+          (if (assq 'frame-list (bound-and-true-p emacs-frame-backend-alist))
+              (emacs-frame-backend-call 'frame-list)
+            (let ((selected (emacs-frame--runtime-ensure-initial))
+                  (frames emacs-frame--runtime-registry)
+                  live)
+              (if (and (eq (car frames) selected) (null (cdr frames)))
+                  (list selected)
+                (dolist (frame frames (nreverse live))
+                  (unless (cdr (assq 'dead frame))
+                    (push frame live))))))))
 
 (defalias 'frame-list #'emacs-frame--runtime-frame-list)
 
@@ -346,14 +348,16 @@
 
 (fset 'delete-frame
       #'(lambda (&optional frame force)
-         (let ((target (emacs-frame--runtime-get frame)))
-           (if (<= (length (frame-list)) 1)
-               nil
-             (emacs-frame--runtime-set target 'dead t)
-             (if (eq target emacs-frame--runtime-selected-frame)
-                 (setq emacs-frame--runtime-selected-frame (car (frame-list)))
-               nil)
-             nil))))
+          (if (assq 'delete-frame (bound-and-true-p emacs-frame-backend-alist))
+              (emacs-frame-backend-call 'delete-frame frame force)
+            (let ((target (emacs-frame--runtime-get frame)))
+              (if (<= (length (frame-list)) 1)
+                  nil
+                (emacs-frame--runtime-set target 'dead t)
+                (if (eq target emacs-frame--runtime-selected-frame)
+                    (setq emacs-frame--runtime-selected-frame (car (frame-list)))
+                  nil)
+                nil)))))
 
 (fset 'delete-other-frames
       #'(lambda (&optional frame)
@@ -402,19 +406,23 @@
 
 (fset 'set-frame-size
       #'(lambda (frame cols lines &optional pixelwise)
-         (let ((target (emacs-frame--runtime-get frame)))
-           (emacs-frame--runtime-set target 'width cols)
-           (emacs-frame--runtime-set target 'height lines)
-           (emacs-frame--runtime-set target 'pixel-width (* cols 8))
-           (emacs-frame--runtime-set target 'pixel-height (* lines 16))
-           nil)))
+          (if (assq 'set-frame-size (bound-and-true-p emacs-frame-backend-alist))
+              (emacs-frame-backend-call 'set-frame-size frame cols lines pixelwise)
+            (let ((target (emacs-frame--runtime-get frame)))
+              (emacs-frame--runtime-set target 'width cols)
+              (emacs-frame--runtime-set target 'height lines)
+              (emacs-frame--runtime-set target 'pixel-width (* cols 8))
+              (emacs-frame--runtime-set target 'pixel-height (* lines 16))
+              nil))))
 
 (fset 'set-frame-position
       #'(lambda (frame x y)
-         (let ((target (emacs-frame--runtime-get frame)))
-           (emacs-frame--runtime-set target 'left x)
-           (emacs-frame--runtime-set target 'top y)
-           nil)))
+          (if (assq 'set-frame-position (bound-and-true-p emacs-frame-backend-alist))
+              (emacs-frame-backend-call 'set-frame-position frame x y)
+            (let ((target (emacs-frame--runtime-get frame)))
+              (emacs-frame--runtime-set target 'left x)
+              (emacs-frame--runtime-set target 'top y)
+              nil))))
 
 (fset 'frame-parameters
       #'(lambda (&optional frame)
@@ -460,9 +468,12 @@ Every other query builds the parameter list as before."
 
 (fset 'modify-frame-parameters
       #'(lambda (frame alist)
-         (emacs-frame--runtime-apply-parameters
-          (emacs-frame--runtime-get frame) alist)
-         nil))
+          (if (assq 'modify-frame-parameters (bound-and-true-p emacs-frame-backend-alist))
+              (emacs-frame-backend-call 'modify-frame-parameters frame alist)
+            (progn
+              (emacs-frame--runtime-apply-parameters
+               (emacs-frame--runtime-get frame) alist)
+              nil))))
 
 (defun emacs-frame--runtime-frame-visible-p (&optional frame)
   "Return FRAME's `visible' slot, defaulting to the selected frame."
@@ -474,15 +485,19 @@ Every other query builds the parameter list as before."
 
 (fset 'make-frame-visible
       #'(lambda (&optional frame)
-         (let ((target (emacs-frame--runtime-get frame)))
-           (emacs-frame--runtime-set target 'visible t)
-           target)))
+          (if (assq 'make-frame-visible (bound-and-true-p emacs-frame-backend-alist))
+              (emacs-frame-backend-call 'make-frame-visible frame)
+            (let ((target (emacs-frame--runtime-get frame)))
+              (emacs-frame--runtime-set target 'visible t)
+              target))))
 
 (fset 'make-frame-invisible
       #'(lambda (&optional frame force)
-         (let ((target (emacs-frame--runtime-get frame)))
-           (emacs-frame--runtime-set target 'visible nil)
-           target)))
+          (if (assq 'make-frame-invisible (bound-and-true-p emacs-frame-backend-alist))
+              (emacs-frame-backend-call 'make-frame-invisible frame force)
+            (let ((target (emacs-frame--runtime-get frame)))
+              (emacs-frame--runtime-set target 'visible nil)
+              target))))
 
 (fset 'raise-frame
       '(lambda (&optional frame)

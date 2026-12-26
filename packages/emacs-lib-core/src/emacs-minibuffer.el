@@ -600,6 +600,13 @@ abnormal exit.  Returns the BODY's value."
          (saved-mini-buffer (and select-window-p
                                  (emacs-window-window-buffer emacs-minibuffer--window)))
          (saved-window-state emacs-minibuffer--saved-window)
+         ;; minibuf.c puts the windows back on exit, which is what takes a
+         ;; *Completions* window away again.
+         (window-configuration
+          (and select-window-p
+               (bound-and-true-p read-minibuffer-restore-windows)
+               (fboundp 'current-window-configuration)
+               (current-window-configuration)))
          (update-saved-window-p
           (and select-window-p selected-window
                (or (= emacs-minibuffer--depth 0)
@@ -638,6 +645,9 @@ abnormal exit.  Returns the BODY's value."
       (when (and (= emacs-minibuffer--depth 0)
                  (fboundp 'emacs-window-resize-mini-window))
         (emacs-window-resize-mini-window 1 t))
+      (when (and window-configuration
+                 (> (length (emacs-window-window-list)) 0))
+        (set-window-configuration window-configuration))
       (when select-window-p
         (setq emacs-minibuffer--window-selection-stack
               (cdr-safe emacs-minibuffer--window-selection-stack)

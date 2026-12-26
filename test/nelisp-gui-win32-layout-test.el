@@ -2,6 +2,7 @@
 
 (require 'ert)
 (require 'cl-lib)
+(require 'emacs-frame)
 (defvar nelisp-gui-win32--scrollbar-width nil)
 (defvar scroll-bar-mode nil)
 (defvar initial-frame-alist nil)
@@ -34,6 +35,7 @@
                  nelisp-gui-win32--resize-minibuffer
                  nelisp-gui-win32--sync-minibuffer-window-layout
                  nelisp-gui-win32--scrollbars-enabled-p
+                 nelisp-gui-win32--restore-scroll-bar-parameter
                  nelisp-gui-win32--initial-scroll-bars
                  nelisp-gui-win32--scrollbar-records))
         form)
@@ -345,6 +347,19 @@
       (setq call nil emacs-minibuffer--window nil)
       (nelisp-gui-win32--sync-minibuffer-window-layout)
       (should-not call))))
+
+(ert-deftest nelisp-gui-win32-restores-the-scroll-bar-parameter ()
+  "Leaving the frontend restores the frame's own parameter, or removes it."
+  (let* ((emacs-frame--registry (copy-sequence emacs-frame--registry))
+         (frame (emacs-frame-make-frame '((width . 80) (height . 24)))))
+    (emacs-frame-set-frame-parameter frame 'vertical-scroll-bars 'right)
+    (nelisp-gui-win32--restore-scroll-bar-parameter
+     frame '(vertical-scroll-bars . left))
+    (should (eq 'left (emacs-frame-frame-parameter
+                       frame 'vertical-scroll-bars)))
+    (nelisp-gui-win32--restore-scroll-bar-parameter frame nil)
+    (should-not (assq 'vertical-scroll-bars
+                      (emacs-frame-frame-parameters frame)))))
 
 (provide 'nelisp-gui-win32-layout-test)
 ;;; nelisp-gui-win32-layout-test.el ends here

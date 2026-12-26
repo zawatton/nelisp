@@ -56,16 +56,14 @@
 (declare-function emacs-keymap-define-key "emacs-keymap")
 (declare-function tool-bar-make-keymap-1 "tool-bar")
 (declare-function emacs-toolbar-icon-file "emacs-toolbar")
+(declare-function emacs-frame-remove-frame-parameter "emacs-frame"
+                  (frame parameter))
 (declare-function emacs-keymap-set-keymap-parent "emacs-keymap")
 (declare-function emacs-keymap-use-global-map "emacs-keymap")
 (declare-function emacs-edit-self-insert-direct "emacs-edit-builtins")
 (declare-function char-valid-p "ext:nelisp" (character))
 (declare-function emacs-fileio-run-save-buffer-command
                   "emacs-fileio-builtins" (&rest plist))
-;; FIXME: `emacs-frame-frame-parameters' has no setf expander, so the teardown
-;; `setf' below signals inside `ignore-errors' and does nothing.
-(declare-function \(setf\ emacs-frame-frame-parameters\) "emacs-frame"
-                  (value &optional frame))
 ;; Unknown to an Emacs built without a window system.
 (defvar scroll-bar-mode)
 (defvar previous-scroll-bar-mode)
@@ -450,6 +448,14 @@
           (entry nil)
           ((and (boundp 'scroll-bar-mode) scroll-bar-mode) t)
           (t nil))))
+
+(defun nelisp-gui-win32--restore-scroll-bar-parameter (frame entry)
+  "Give FRAME back the `vertical-scroll-bars' ENTRY it had, or none."
+  (ignore-errors
+    (if entry
+        (emacs-frame-set-frame-parameter frame 'vertical-scroll-bars
+                                         (cdr entry))
+      (emacs-frame-remove-frame-parameter frame 'vertical-scroll-bars))))
 
 (defun nelisp-gui-win32--initial-scroll-bars (frame)
   "Choose FRAME's scrollbar side while preserving explicit nil defaults."
@@ -2209,14 +2215,8 @@ Use the detached minibuffer's top edge as the lower bound."
             default-frame-scroll-bars old-default-frame-scroll-bars
             previous-scroll-bar-mode old-previous-scroll-bar-mode)
       (when old-frame
-        (if old-scrollbar-entry
-            (ignore-errors
-              (emacs-frame-set-frame-parameter
-               old-frame 'vertical-scroll-bars (cdr old-scrollbar-entry)))
-          (ignore-errors
-            (setf (emacs-frame-frame-parameters old-frame)
-                  (assq-delete-all 'vertical-scroll-bars
-                                   (emacs-frame-frame-parameters old-frame))))))
+        (nelisp-gui-win32--restore-scroll-bar-parameter old-frame
+                                                       old-scrollbar-entry))
       (setq nelisp-gui-win32--old-find-file-binding nil
             nelisp-gui-win32--old-save-buffer-binding nil
             emacs-command-loop-input-poll-function old-poll

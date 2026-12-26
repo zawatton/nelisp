@@ -385,5 +385,19 @@
       (when (fboundp 'destroy-fringe-bitmap)
         (destroy-fringe-bitmap bitmap)))))
 
+(ert-deftest emacs-frame-backend-handler-replaces-the-primitive-once ()
+  "A registered handler gets the call and may call the primitive itself."
+  (let* (calls
+         (emacs-frame-backend-alist
+          (list (cons 'make-frame-visible
+                      (lambda (frame)
+                        (push (list frame emacs-frame-backend-alist) calls)
+                        'handled)))))
+    (should (eq 'handled
+                (emacs-frame-backend-call 'make-frame-visible 'f)))
+    (should (equal '((f nil)) calls))
+    (should (eq 'handled (emacs-frame-builtins--make-frame-visible 'g)))
+    (should (equal '((g nil) (f nil)) calls))))
+
 (provide 'emacs-frame-test)
 ;;; emacs-frame-test.el ends here

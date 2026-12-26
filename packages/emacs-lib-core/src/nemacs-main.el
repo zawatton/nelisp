@@ -328,9 +328,17 @@ restored process then creates its own live terminal handles."
                 ;; KEYMAP (`map-y-or-n-p', completion maps, or the
                 ;; global map under `minibuffer-local-map') binds run
                 ;; as commands, as in GNU's minibuffer command loop.
-                (let ((emacs-minibuffer-redisplay-function
+                (let* ((painted-windows (nemacs-main--window-state))
+                       (emacs-minibuffer-redisplay-function
                        (or emacs-minibuffer-redisplay-function
                            (lambda ()
+                             ;; A command in the minibuffer may show or
+                             ;; change other windows (*Completions*), which
+                             ;; GNU redisplays before it waits again.
+                             (let ((state (nemacs-main--window-state)))
+                               (unless (equal state painted-windows)
+                                 (setq painted-windows state)
+                                 (nemacs-main--repaint-tui)))
                              (nemacs-main--read-line-repaint
                               prompt
                               (let ((mini (car-safe
@@ -342,8 +350,13 @@ restored process then creates its own live terminal handles."
                                  ((buffer-live-p mini)
                                   (with-current-buffer mini
                                     (minibuffer-contents-no-properties)))
-                                 (t (minibuffer-contents-no-properties)))))))))
-                  (let ((nemacs-main--read-line-max-rows 0))
+                                 (t (minibuffer-contents-no-properties))))
+                              (nemacs-main--minibuffer-after-string))))))
+                  (let ((nemacs-main--read-line-max-rows 0)
+                        ;; `sit-for' inside the minibuffer shows messages
+                        ;; such as \" [No match]\" before it waits.
+                        (emacs-redisplay-frontend-function
+                         emacs-minibuffer-redisplay-function))
                     (unwind-protect
                         (emacs-minibuffer--read-line-events
                          prompt initial default hist read keymap)
@@ -1504,11 +1517,33 @@ written past the canvas, so mark those rows for the next flush too."
                (fboundp 'emacs-redisplay-mark-frame-dirty))
       (emacs-redisplay-mark-frame-dirty nemacs-main--redisplay))))
 
-(defun nemacs-main--read-line-repaint (prompt input)
+(defun nemacs-main--window-state ()
+  "Return what the windows outside the minibuffer show."
+  (mapcar (lambda (window)
+            (let ((buffer (window-buffer window)))
+              (list window buffer (window-start window)
+                    (window-height window) (window-width window)
+                    (buffer-modified-tick buffer))))
+          (window-list nil 'no-minibuffer)))
+
+(defun nemacs-main--minibuffer-after-string ()
+  "Return the overlay text `minibuffer-message' shows after the input."
+  (let ((mini (car-safe (bound-and-true-p emacs-minibuffer--buffers))))
+    (if (not (buffer-live-p mini))
+        ""
+      (with-current-buffer mini
+        (mapconcat (lambda (overlay)
+                     (if (= (overlay-end overlay) (point-max))
+                         (or (overlay-get overlay 'after-string) "")
+                       ""))
+                   (overlays-in (point-min) (1+ (point-max)))
+                   "")))))
+
+(defun nemacs-main--read-line-repaint (prompt input &optional after)
   "Paint PROMPT and INPUT at the bottom of the active TUI frame.
 A line wider than the frame wraps upward over several rows like GNU's
 growing minibuffer window, at most `max-mini-window-height' of the frame;
-the cursor ends after INPUT."
+the cursor ends after INPUT.  AFTER is shown behind the cursor."
   ;; A blocking prompt does not return to the event loop, so consume a
   ;; terminal resize here (GNU redisplays the frame at the new size
   ;; while the minibuffer is active) and repaint the windows behind it.
@@ -1518,7 +1553,8 @@ the cursor ends after INPUT."
   (let* ((size (nemacs-main--tui-size))
          (width (max 2 (car size)))
          (height (max 1 (cdr size)))
-         (rows (nemacs-main--read-line-rows (concat prompt input) width))
+         (rows (nemacs-main--read-line-rows (concat prompt input after) width))
+         (cursor-rows (nemacs-main--read-line-rows (concat prompt input) width))
          (max-rows (max 1 (let ((m (and (boundp 'max-mini-window-height)
                                          max-mini-window-height)))
                             (cond ((integerp m) m)
@@ -1537,7 +1573,7 @@ the cursor ends after INPUT."
               row (1+ row))))
     (setq out (concat out "\e[" (number-to-string height) ";"
                       (number-to-string
-                       (min width (1+ (string-width (car (last rows))))))
+                       (min width (1+ (string-width (car (last cursor-rows))))))
                       "H"))
     (if (fboundp 'emacs-tui-backend-emit)
         (emacs-tui-backend-emit out)
@@ -1672,8 +1708,14 @@ and `after-save-hook' exactly as in GNU Emacs."
   "Feature hints for common daily-driver `M-x' commands.")
 
 (defun nemacs-main--mx-read-nonempty (prompt)
-  "Read a non-empty string with PROMPT, returning nil on empty/cancel."
-  (let ((value (nemacs-main--read-line-blocking prompt)))
+  "Read a non-empty command name, returning nil on empty/cancel.
+GNU's `read-extended-command', with its completion, history and minibuffer
+keys, reads it; before simple.el is loaded, the plain line reader asks with
+PROMPT."
+  (let ((value (if (and (fboundp 'read-extended-command)
+                        (not (bound-and-true-p noninteractive)))
+                   (read-extended-command)
+                 (nemacs-main--read-line-blocking prompt))))
     (and value (> (length value) 0) value)))
 
 (defun nemacs-main--display-text-buffer (name text)
