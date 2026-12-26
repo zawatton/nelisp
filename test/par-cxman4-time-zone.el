@@ -1,4 +1,5 @@
 ;;; par-cxman4-time-zone.el --- Explicit time zone parity -*- lexical-binding: t; -*-
+(set-time-zone-rule "UTC0")
 
 (prin1 (current-time-zone 0 "UTC"))
 (terpri)
