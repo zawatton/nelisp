@@ -7861,11 +7861,19 @@
             (let* ((value (ptr-read-u64 out 0)))
               (seq (ptr-write-u64 out 0 0) value))
           (nl_rxentry_value env sym))))
+    ;; syntax.c Fchar_syntax: a unibyte buffer's 128 to 255 are raw bytes
+    ;; (make_char_multibyte).  -1 when there is no buffer record to ask.
+    (defun nl_cs_char (env c)
+      (if (if (< c 128) 1 (> c 255)) c
+        (let* ((cur (nl_buf_current env))
+               (b (if (= cur 0) 0 (nl_gb_record cur))))
+          (if (= b 0) -1
+            (if (= (ptr-read-u64 (- b 6) 32) 3) c (+ c 4194048))))))
     ;; char-syntax: the designator of the character word X as a fixnum word, or 0
     ;; when declined.  The table is chosen as `emacs-syntax-table-current' does.
     (defun nl_cs_code (env x)
       (if (/= (logand x 3) 1) 0
-        (let* ((c (sar x 2)))
+        (let* ((c (nl_cs_char env (sar x 2))))
           (if (if (< c 0) 1 (> c 4194303)) 0
             (if (/= (nl_la_symbols 0) 1) 0
               (let* ((cur (nl_la_value env 23))

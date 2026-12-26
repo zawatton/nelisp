@@ -1287,7 +1287,12 @@ comments.  Whitespace is skipped only while looking for the next comment."
 
 (defun emacs-syntax-table--char-syntax-slow (char)
   "`char-syntax' for what `nelisp--char-syntax' declines."
-  (emacs-syntax-table-char-syntax char))
+  ;; syntax.c Fchar_syntax: the bytes of a unibyte buffer are raw bytes.
+  (emacs-syntax-table-char-syntax
+   (if (and (integerp char) (< 127 char 256)
+            (not enable-multibyte-characters))
+       (+ char #x3fff00)
+     char)))
 
 (when (emacs-syntax-table--install-function-p 'char-syntax)
   (defun char-syntax (char)
@@ -1304,7 +1309,7 @@ comments.  Whitespace is skipped only while looking for the next comment."
                (code (if (consp entry) (car entry)
                        (if (integerp entry) entry 0))))
           (aref emacs-syntax-table--code-designators (logand code 255)))
-      (emacs-syntax-table-char-syntax char)))
+      (emacs-syntax-table--char-syntax-slow char)))
   (when (fboundp 'nelisp--char-syntax)
     (defalias 'char-syntax (symbol-function 'nelisp--char-syntax)))
   ;; The byte-code `char-syntax' opcode calls a provider frozen before this
