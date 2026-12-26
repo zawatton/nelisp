@@ -297,7 +297,12 @@ KIND is either `function' or `variable'."
   (or (funcall original object type also-c-source)
       (let ((entry (assq object emacs-help--gnu-source-file-map)))
         (when (and entry (eq type (cadr entry)))
-          (locate-library (file-name-sans-extension (caddr entry)))))))
+          (let* ((library (file-name-sans-extension (caddr entry)))
+                 (compiled (locate-library library))
+                 (source (and compiled
+                              (expand-file-name (caddr entry)
+                                                (file-name-directory compiled)))))
+            (if (and source (file-readable-p source)) source compiled))))))
 
 (advice-add 'find-lisp-object-file-name :around
             #'emacs-help--find-object-source-file)

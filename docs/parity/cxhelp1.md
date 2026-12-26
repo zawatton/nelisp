@@ -6,7 +6,7 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 
 | Command / family | Cases | Equal | Fixed | Left | Reason / next action |
 |---|---:|---:|---:|---:|---|
-| describe-function, describe-variable | 400 names (200 each; mixed definitions and variable kinds) | 147 | 74 | 253 | Captured buffer text, point, buttons, text properties/faces and local-map signature. Source attribution/bootstrap and GNU source-history fixes account for 74 net newly equal cases with no regressions. Remaining mixed causes include implementation kind, built-in classification (owned by cloud/gui2; not changed here), help properties/maps, variable values and unresolved source metadata. |
+| describe-function, describe-variable | 400 names (200 each; mixed definitions and variable kinds) | 162 | 89 | 238 | Captured buffer text, point, buttons, text properties/faces and local-map signature. Source attribution/bootstrap and GNU source-history fixes account for 74 net newly equal cases with no regressions. Remaining mixed causes include implementation kind, built-in classification (owned by cloud/gui2; not changed here), help properties/maps, variable values and unresolved source metadata. |
 | describe-key, describe-key-briefly, where-is | 0 | 0 | 0 | 0 | Not yet scripted as a dedicated family; initial smoke checks are in handoff. |
 | describe-mode, describe-bindings, describe-keymap | 0 | 0 | 0 | 0 | Not yet scripted. |
 | describe-face, describe-symbol, describe-char, describe-text-properties | 0 | 0 | 0 | 0 | Not yet scripted. |
@@ -20,7 +20,7 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 ## Fixed causes
 
 - `nemacs-loadup--ensure-global-menu-items` loads GNU menu definitions and restores the VC tools entry after startup. `par-cxhelp1-menu` matches.
-- `emacs-help.el` normalizes virtual bootstrap paths used by `symbol-file` and supplies GNU source-file discovery for the known source-history gaps. `par-cxhelp1-source` matches; the 400-case census moved from 73/400 equal before the source fixes to 147/400 after them, without regressions.
+- `emacs-help.el` normalizes virtual bootstrap paths used by `symbol-file` and supplies GNU source-file discovery for the known source-history gaps. `par-cxhelp1-source` matches; the 400-case census moved from 73/400 equal before the source fixes to 162/400 after them, without regressions.
 - GNU `subr.el` source history is restored after bootstrap so help reports GNU definitions. The helper suppresses only load-time alias warning noise.
 
 ## Evidence and status

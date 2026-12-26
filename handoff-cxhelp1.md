@@ -2,7 +2,7 @@
 
 ## Counts
 
-- describe-function / describe-variable census: 400 compared, 147 equal, 74 newly equal after source fixes, 253 left; 0 regressions in before/after output comparison.
+- describe-function / describe-variable census: 400 compared, 162 equal, 89 newly equal after source fixes, 238 left; 0 regressions in before/after output comparison.
 - Menu row: 1 compared, 1 equal; census inspected 107 menu entries with no unresolved commands/keymaps.
 - Dedicated source attribution row: 1 compared, 1 equal.
 - Other numbered command families: not yet compared (0/0/0); see parity ledger.
@@ -11,7 +11,7 @@
 
 - `35687b2ab` initial help parity ledger.
 - `9f6a68d1e` fix GNU global menu initialization (pushed).
-- Source attribution/source history changes are in progress and not yet committed.
+- `500e3dc4c` source attribution and GNU source-history restoration (pushed). Latest extension normalization is currently uncommitted.
 
 ## Current fixes
 
@@ -19,7 +19,7 @@ GNU help remains the source for help text. `emacs-help.el` normalizes virtual bo
 
 ## Blockers / next work
 
-- Dedicated source-map row was removed after it revealed an `.el` vs `.elc` presentation difference; source attribution itself is covered by the passing abbrev row. Decide/fix the displayed extension before adding a generalized row.
+- A dedicated source-map row now passes after the source-map helper resolves the GNU `.el` source file next to its loaded `.elc`; census moved to 162 equal with no regressions.
 - `ert-run-distilled` under GNU Emacs fails loading `nelisp-emacs`, a runtime-only library; run the helper ERTs under a runtime-aware harness.
 - Dynamic runtime build succeeded, but its binary cannot consume the pre-existing dump format. A runtime-dump regeneration attempt failed because `build/nemacs-bootstrap.el` was missing.
 - Continue by committing the source-history fix, then take the next largest non-gui2 cause from the census (text properties/local maps or help output shape). Script the remaining requested help, Info, customization, theme, menu-command and navigation families. Do not overlap cloud/gui2 built-in/consp/docstring fixes.
