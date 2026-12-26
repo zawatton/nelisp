@@ -36,7 +36,7 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | save-buffer with backup | small buffer | pending | pending | pending | pending | pending | pending | pending | pending |
 | find-file | 1 MB ASCII source via find-file-noselect | 115,958,053 | 77,215,800 | 0.67x | — | — | runtime top: `m5_fx_run_body`, `m5_string_search_chars`, `nl_rxc_inclass` | runtime faster |
 | vc-git state and mode line | 10,000-line source buffer | pending | pending | pending | pending | pending | pending | pending |
-| recentf | 500 recent files | pending | pending | pending | pending | pending | pending | pending |
+| recentf | save list of 500 local files | 202,163,551 | 31,365,100 | 0.16x | — | — | runtime top: `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` | runtime faster |
 | save-place | 10,000-line source buffer | pending | pending | pending | pending | pending | pending | pending |
 | desktop save | 500 buffers/files | pending | pending | pending | pending | pending | pending | pending |
 | desktop restore | 500 buffers/files | pending | pending | pending | pending | pending | pending | pending |
