@@ -20,13 +20,26 @@
           "#(\"text\" 0 4 (face bold))" "; line comment\n(1 2)"
           "#| block comment |# 42" "#;ignored kept" "#;#;a b" "#\\NUL"
           "" "(" "(a .)" "#1#" "#2=(x . #1#)" "#q" "#<" "\"unterminated"
-          "#\\C-" "#x" "#b102" "#999r0" "[1 2" "foo\\")))
+          "#\\C-" "#x" "#b102" "#999r0" "[1 2" "foo\\"))
+       (corpus
+        (append corpus
+                (let ((table (make-char-table 'syntax-table))
+                      (bits (make-bool-vector 8 t))
+                      (hash (make-hash-table :test 'equal)))
+                  (puthash "k" [1 2] hash)
+                  (list (prin1-to-string table)
+                        (prin1-to-string bits)
+                        (prin1-to-string hash)
+                        (prin1-to-string (record 'par-record 17 "value"))
+                        (prin1-to-string (propertize "prop" 'face 'bold))
+                        (prin1-to-string (string-as-unibyte "raw\\377"))
+                        "#[(x) \"\\bT\\207\" [x] 1]")))))
   (dotimes (i 20000)
     (let* ((text (nth (par-cxelisp2-next state (length corpus)) corpus))
            (result (condition-case err
                        (let* ((read-result (read-from-string text))
                               (value (car read-result))
-                              (end (cadr read-result))
+                              (end (cdr read-result))
                               (printed (prin1-to-string value))
                               (princ-text (with-temp-buffer (princ value (current-buffer))
                                             (buffer-string))))
