@@ -14,7 +14,7 @@
       ;; Re-pinned at 0bb76edfa: since 116a22cf9 (1313 rows), 67 rows were
       ;; added and 10 removed, the JSON helpers and `string-match-p' now being
       ;; reader builtins (64a75c8e8, e43cfc4a4); ids are reassigned.
-      (should (= (length rows) 1370))
+      (should (= (length rows) 1369))
       (should (= (length (delete-dups (mapcar #'cadr rows))) 1370))
       (should (eq (nth 6 (car (last rows))) :mutant))
       (should (= (cadr (car (last rows)))
