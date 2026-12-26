@@ -1356,6 +1356,29 @@ for DEPTH.
 With non-nil LOCAL, operate on the buffer-local value.
 
 (fn HOOK FUNCTION &optional LOCAL)"
+    (interactive
+     (let* ((default (and (symbolp (variable-at-point))
+                          (symbol-name (variable-at-point))))
+            (hook (intern (completing-read
+                           (format-prompt "Hook variable" default)
+                           obarray #'boundp t nil nil default)))
+            (local (and (local-variable-p hook)
+                        (symbol-value hook)
+                        (or (not (default-value hook))
+                            (y-or-n-p
+                             (format "%s has a buffer-local binding, use that? "
+                                     hook)))))
+            (fn-alist (mapcar
+                       (lambda (x)
+                         (cons (with-output-to-string (prin1 x)) x))
+                       (if local (symbol-value hook) (default-value hook))))
+            (function (alist-get
+                       (completing-read
+                        (format "%s hook to remove: "
+                                (if local "Buffer-local" "Global"))
+                        fn-alist nil t nil 'set-variable-value-history)
+                       fn-alist nil nil #'string=)))
+       (list hook function local)))
     (or (boundp hook) (set hook nil))
     (or (default-boundp hook) (set-default hook nil))
     ;; Do nothing if LOCAL is t but this hook has no local binding.

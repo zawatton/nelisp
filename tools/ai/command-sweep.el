@@ -222,7 +222,7 @@
                         ((symbol-function 'y-or-n-p)
                          (lambda (&rest _args) (command-sweep--answer t)))
                         ((symbol-function 'completing-read)
-                         (lambda (&rest _args) (command-sweep--answer "a")))
+                         (lambda (&rest args) (command-sweep--prompt-answer args "a")))
                         ((symbol-function 'read-command)
                          (lambda (&rest args)
                            (intern (command-sweep--prompt-answer args "ignore"))))
