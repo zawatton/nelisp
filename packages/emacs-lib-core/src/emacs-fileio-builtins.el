@@ -747,10 +747,10 @@ INTERACTIVE-CALL is accepted for Emacs API parity and ignored."
 
 (when (emacs-fileio-builtins--install-function-p 'file-name-unquote)
   (defun file-name-unquote (name &optional top)
-    "Remove the Emacs file-name quote prefix `/:` from NAME when present."
+    "Remove the Emacs file-name quote prefix `/:' from NAME when present."
     (ignore top)
     (if (file-name-quoted-p name)
-        (substring name 2)
+        (if (= (length name) 2) "/" (substring name 2))
       name)))
 
 ;;;; --- predicates / attributes ----------------------------------------

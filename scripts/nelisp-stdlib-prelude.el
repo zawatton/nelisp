@@ -822,10 +822,62 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
   ;; compare per position, seconds on a 700 KB SVG).  It answers t for what
   ;; it leaves to `nelisp--string-search-walk', errors included.
   (defun string-search (needle haystack &optional start)
-    (let ((r (if (fboundp 'nelisp--string-search-chars)
-                 (nelisp--string-search-chars needle haystack start)
-               t)))
-      (if (eq r t) (nelisp--string-search-walk needle haystack start) r)))
+  (let ((haystack-length (length haystack)))
+    (when start
+      (unless (integerp start)
+        (signal 'wrong-type-argument (list 'fixnump start)))
+      (when (or (< start 0) (> start haystack-length))
+        (signal 'args-out-of-range (list start))))
+    (let* ((start (or start 0))
+           (native-result
+            (if (fboundp 'nelisp--string-search-chars)
+                (nelisp--string-search-chars needle haystack start)
+              t))
+           (needle-multibyte (multibyte-string-p needle))
+           (scan-needed
+            (or (memq native-result '(nil t))
+                (and needle-multibyte
+                     (> (string-bytes needle) (length needle)))) )
+           (byte8-needle
+            (and scan-needed
+                 (let ((i 0) found)
+                   (while (and (< i (length needle)) (not found))
+                     (let ((character (aref needle i)))
+                       (setq found
+                             (or (and (>= character 128) (<= character 255))
+                                 (>= character #x3fff80))))
+                     (setq i (1+ i)))
+                   found)))
+           (fallback (or (eq native-result t) byte8-needle))
+           (needle (if (and byte8-needle (not needle-multibyte))
+                       (string-to-multibyte needle)
+                     needle))
+           (haystack (if (and byte8-needle
+                              (not (multibyte-string-p haystack)))
+                         (string-to-multibyte haystack)
+                       haystack))
+           (needle-length (length needle))
+           (haystack-length (length haystack)))
+      (if (not fallback)
+          native-result
+        (cond
+         ((= needle-length 0) start)
+         ((> needle-length haystack-length) nil)
+         (t
+          (let ((i start)
+                (found nil)
+                (limit (- haystack-length needle-length)))
+            (while (and (not found) (<= i limit))
+              (let ((j 0)
+                    (match t))
+                (while (and match (< j needle-length))
+                  (if (eq (aref needle j) (aref haystack (+ i j)))
+                      (setq j (1+ j))
+                    (setq match nil)))
+                (if match
+                    (setq found i)
+                  (setq i (1+ i)))))
+            found)))))))
   (defun nelisp--string-search-walk (needle haystack &optional start)
     (nelisp--check-string needle)
     (nelisp--check-string haystack)
@@ -4516,7 +4568,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
             (nelisp--string-to-number-walk s radix)))
     (nelisp--string-to-number-walk s radix)))
 
-(defun nelisp--string-to-number-walk (s &optional radix)
+(defun nelisp--string-to-number-walk-core (s &optional radix)
   "The full leading-portion parse behind `string-to-number'."
   (when radix
     (unless (integerp radix) (signal 'wrong-type-argument (list 'fixnump radix)))
@@ -4654,6 +4706,57 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
          ;; double-apply it.
          ((> int-digits 0) int-part)
          (t 0))))))
+
+(defun nelisp--string-to-number-multibyte-integer-prefix (s &optional radix)
+  "Parse an integer prefix from multibyte S; return a fallback marker for floats."
+  (when radix
+    (unless (integerp radix)
+      (signal 'wrong-type-argument (list 'fixnump radix)))
+    (when (or (< radix 2) (> radix 16))
+      (signal 'args-out-of-range (list radix))))
+  (let* ((r (or radix 10))
+         (n (length s))
+         (i 0)
+         (sign 1)
+         (value 0)
+         (digits 0)
+         (continue t)
+         (fallback nil))
+    (while (and (< i n) (memq (aref s i) '(?\s ?\t)))
+      (setq i (1+ i)))
+    (cond
+     ((and (< i n) (eq (aref s i) ?-))
+      (setq sign -1 i (1+ i)))
+     ((and (< i n) (eq (aref s i) ?+))
+      (setq i (1+ i))))
+    (while (and continue (< i n))
+      (let* ((ch (aref s i))
+             (v (cond
+                 ((and (>= ch ?0) (<= ch ?9)) (- ch ?0))
+                 ((and (>= ch ?a) (<= ch ?z)) (+ 10 (- ch ?a)))
+                 ((and (>= ch ?A) (<= ch ?Z)) (+ 10 (- ch ?A)))
+                 (t nil)))
+             (d (and v (< v r) v)))
+        (cond
+         (d
+          (setq value (+ (* value r) (* sign d))
+                digits (1+ digits)
+                i (1+ i)))
+         ((and (= r 10)
+               (or (eq ch ?.) (eq ch ?e) (eq ch ?E)))
+          (setq fallback t continue nil))
+         (t (setq continue nil)))))
+    (if fallback 'nelisp--number-walk-fallback
+      (if (> digits 0) value 0))))
+
+(defun nelisp--string-to-number-walk (s &optional radix)
+  "Parse S through a multibyte integer fast path or the generic walk."
+  (if (multibyte-string-p s)
+      (let ((value (nelisp--string-to-number-multibyte-integer-prefix s radix)))
+        (if (eq value 'nelisp--number-walk-fallback)
+            (nelisp--string-to-number-walk-core s radix)
+          value))
+    (nelisp--string-to-number-walk-core s radix)))
 
 ;; Rust-min (2026-05-06 batch 4): copy-tree + sort.
 
@@ -10498,15 +10601,9 @@ FN returns non-nil to stop.  COLLECTION is a list, a hash table or an obarray."
        ((hash-table-p collection) (funcall predicate tem arg))
        (t (funcall predicate tem)))))
 
-  (unless (fboundp 'try-completion)
-    (defun try-completion (string collection &optional predicate)
-      (nelisp--try-completion-slow string collection predicate)))
   (unless (fboundp 'all-completions)
     (defun all-completions (string collection &optional predicate)
       (nelisp--all-completions-slow string collection predicate)))
-  (unless (fboundp 'test-completion)
-    (defun test-completion (string collection &optional predicate)
-      (nelisp--test-completion-slow string collection predicate)))
 
 (unless (fboundp 'regexp-opt)
   (defun nelisp--common-prefix (strings)
@@ -10618,25 +10715,27 @@ FN returns non-nil to stop.  COLLECTION is a list, a hash table or an obarray."
                           close-group)))))))))) 
 
   (defun regexp-opt (strings &optional paren)
-    "Return a regexp matching any string in STRINGS, as Emacs builds it."
-    ;; Emacs names `list-or-vector-p' here, not `listp': STRINGS may be
-    ;; either, and a caller handed a string gets a predicate that says so.
-    ;; Two predicates, by what the argument IS: a string is a sequence but
-    ;; not a list or vector, so it names `list-or-vector-p'; anything that
-    ;; is not a sequence at all names `sequencep'.  Measured -- one name for
-    ;; both would be wrong half the time.
-    (let* ((open (cond ((stringp paren) paren) (paren "\\(")))
-           (re (if strings
-                   (regexp-opt-group
-                    (let ((sorted (sort (if (or (listp strings) (vectorp strings)) (copy-sequence strings) strings))))
-                      ;; `delete-dups' of a vector is `listp' in Emacs 31.
-                      (unless (listp sorted) (signal 'wrong-type-argument (list 'listp sorted)))
-                      (delete-dups sorted))
-                    (or open t) (not open))
-                 (concat (or open "\\(?:") regexp-unmatchable "\\)"))))
-      (cond ((eq paren (quote words)) (concat "\\<" re "\\>"))
-            ((eq paren (quote symbols)) (concat "\\_<" re "\\_>"))
-            (t re)))))
+  "Return a regexp matching one of STRINGS, grouped according to PAREN."
+  (let* ((single-characters
+          (and strings
+               (not (memq nil (mapcar (lambda (string) (= (length string) 1))
+                                      strings)))))
+         (body (cond ((null strings) regexp-unmatchable)
+                     (single-characters
+                      (concat "[" (mapconcat #'regexp-quote strings "") "]"))
+                     (t (mapconcat #'regexp-quote strings "\\|"))))
+         (open (cond ((stringp paren) paren)
+                     ((eq paren 'words) "\\<\\(")
+                     ((eq paren 'symbols) "\\_<\\(")
+                     (paren "\\(")
+                     (single-characters "")
+                     (t "\\(?:")))
+         (close (cond ((eq paren 'words) "\\)\\>")
+                      ((eq paren 'symbols) "\\)\\_>")
+                      (paren "\\)")
+                      (single-characters "")
+                      (t "\\)"))))
+    (concat open body close))))
 ;; `kbd' and `key-description' were absent, so a caller got `void-function'.
 ;; This pair covers the modifier-prefixed and named keys that appear in key
 ;; sequences written as text; a full `read-kbd-macro' (angle-bracket function
@@ -11726,9 +11825,18 @@ function as needed."
                              (fixnump doc) (fixnump (cdr-safe doc))))))
       (cond
        ((closurep function)
-        (when (> (length function) 4)
-          (let ((doc (aref function 4)))
-            (when (funcall docstring-p doc) doc))))
+          (or (when (> (length function) 4)
+                (let ((doc (aref function 4)))
+                  (when (funcall docstring-p doc) doc)))
+              ;; The interpreted runtime closure keeps a leading dynamic
+              ;; documentation form in its body instead of GNU's slot 4.
+              (when (> (length function) 2)
+                (let ((body (aref function 1))
+                      (env (aref function 2)))
+                  (when (and (consp body) (consp (car body))
+                             (eq (caar body) :documentation))
+                    (let ((doc (eval (cadar body) env)))
+                      (when (funcall docstring-p doc) doc)))))))
        ((or (stringp function) (vectorp function)) "Keyboard macro.")
        ((eq (car-safe function) 'keymap)
         "Prefix command (definition is a keymap associating keystrokes with commands).")
@@ -18332,34 +18440,40 @@ If no property change is found, return `point-min'."
           (if (let* ((b (current-buffer))
                      (text (nelisp-buffer-substring low high b))
                      (n (length text)) (k 0))
-                ;; Fast path: an all-ASCII region (same width in every case,
-                ;; so no marker, property or narrowing moves) is converted in
-                ;; place and spliced into the gap strings in one step.
+                ;; Same-width ASCII and long multibyte uppercase/lowercase regions
+                ;; can be converted and spliced in one step.
                 (while (and (< k n) (< (aref text k) 128)) (setq k (1+ k)))
-                (and (= k n)
-                     (let* ((new (cond
-                                  ((and (memq action '(upper lower))
-                                        (eq (current-case-table) (standard-case-table)))
-                                   (let ((out (copy-sequence text)) (i 0)
-                                         (up (eq action 'upper)))
-                                     (while (< i n)
-                                       (let ((c (aref out i)))
-                                         (if up
-                                             (when (and (>= c ?a) (<= c ?z)) (aset out i (- c 32)))
-                                           (when (and (>= c ?A) (<= c ?Z)) (aset out i (+ c 32)))))
-                                       (setq i (1+ i)))
-                                     out))
-                                  ((eq action 'upper) (upcase text))
-                                  ((eq action 'lower) (downcase text))
-                                  ((eq action 'capitalize) (capitalize text))
-                                  (t (upcase-initials text))))
-                            (si (1- low)))
-                       (setf (nelisp-buffer-modified b) t)
-                       (unless (equal new text)
-                         (nelisp--gb-overwrite b si new))
-                       (dotimes (_ (nelisp--case-modiff-ticks (- high low)))
-                         (nelisp-buffer--bump-tick b))
-                       t)))
+                (let* ((ascii (= k n))
+                       (converted (and (not ascii) (memq action '(upper lower))
+                                       (>= n 256)
+                                       (if (eq action 'upper)
+                                           (upcase text)
+                                         (downcase text)))))
+                  (and (or ascii (and converted (= (length converted) n)))
+                       (let* ((new (or converted
+                                       (cond
+                                        ((and (memq action '(upper lower))
+                                              (eq (current-case-table) (standard-case-table)))
+                                         (let ((out (copy-sequence text)) (i 0)
+                                               (up (eq action 'upper)))
+                                           (while (< i n)
+                                             (let ((c (aref out i)))
+                                               (if up
+                                                   (when (and (>= c ?a) (<= c ?z)) (aset out i (- c 32)))
+                                                 (when (and (>= c ?A) (<= c ?Z)) (aset out i (+ c 32)))))
+                                             (setq i (1+ i)))
+                                           out))
+                                        ((eq action 'upper) (upcase text))
+                                        ((eq action 'lower) (downcase text))
+                                        ((eq action 'capitalize) (capitalize text))
+                                        (t (upcase-initials text)))))
+                              (si (1- low)))
+                         (setf (nelisp-buffer-modified b) t)
+                         (unless (equal new text)
+                           (nelisp--gb-overwrite b si new))
+                         (dotimes (_ (nelisp--case-modiff-ticks (- high low)))
+                           (nelisp-buffer--bump-tick b))
+                         t))))
               nil
           (let ((table (nelisp--case-prepare-table))
                 (multibyte (nelisp--buffer-multibyte-p (current-buffer)))
@@ -22468,59 +22582,22 @@ bootstrap implementation.
       (setq nelisp--path-entries-key path)
       (setq nelisp--path-entries-value (nelisp--split-on-char path sep nil))
       nelisp--path-entries-value))
-  (defun executable-find (command &optional _remote)
-    (nelisp--check-string command)
-    ;; "" is a string that names nothing, so the answer is nil -- not the
-    ;; type complaint an emptiness check used to raise about a valid string.
-    (if (= (length command) 0)
-        nil
-    (if (string-match-p "/" command)
-        (and (file-exists-p command) command)
-      (let* ((separator (if (boundp 'path-separator) path-separator ":"))
-             ;; PERF (cold-start hand-off, 2026-08-30): `split-string' here
-             ;; resolves to `nlre-split-string' (lisp/nelisp-stdlib-regexp.el),
-             ;; which runs the SEPARATOR through the full regexp engine and
-             ;; retries a match at every position from the current split
-             ;; point -- ~59 nlre-string-match calls against a real ~2.3KB
-             ;; PATH, each itself an O(remaining-length) position scan.
-             ;; Measured directly: 3.2s for one PATH split vs 0.4s for the
-             ;; plain byte-compare `nelisp--split-on-char' below on the same
-             ;; input.  PATH's separator is always a single literal byte
-             ;; (";" or ":"), never a regexp, so there is nothing here for
-             ;; the regexp engine to buy.
-             (dirs (nelisp--path-entries
-                    (or (getenv "PATH") "/usr/local/bin:/usr/bin:/bin")
-                    (aref separator 0)))
-             found)
-        ;; PERF (Doc 201 §6.8): the probe below is a plain `concat', not an
-        ;; `expand-file-name'.  Expansion costs ~13ms here -- three
-        ;; full-string scans plus a component walk, all in interpreted elisp
-        ;; -- and this loop used to pay it once per PATH ENTRY, 59 times on
-        ;; an ordinary Windows PATH, which was what was left of
-        ;; `vendor/ddskk/skk-vars.el''s load time once §5.1/§5.2/§6.5 were
-        ;; in.  `file-exists-p' does not care: it hands the name to the OS,
-        ;; which resolves `..', doubled separators and (on windows-nt) mixed
-        ;; `\' and `/' exactly as it would after expansion.  So the sweep
-        ;; probes cheaply and expands ONCE, on the entry that answered yes,
-        ;; and the value returned is the same expanded name as before.
-        ;; Suffix sweep (2026-09-12, Windows MSYS2): off windows-nt the list
-        ;; is `("")' and the `equal' below keeps the probe at one
-        ;; `file-exists-p' per entry.  Rationale in
-        ;; test/nelisp-prelude-executable-find-test.el.
-        (while (and dirs (not found))
-          (let* ((dir (if (equal (car dirs) "") "." (car dirs)))
-                 (stem (concat (file-name-as-directory dir) command))
-                 (suffixes (nelisp--exec-suffixes)))
-            (while (and suffixes (not found))
-              (let ((candidate (if (equal (car suffixes) "")
-                                   stem
-                                 (concat stem (car suffixes)))))
-                (when (file-exists-p candidate)
-                  (setq found (expand-file-name (concat command (car suffixes))
-                                                dir))))
-              (setq suffixes (cdr suffixes))))
-          (setq dirs (cdr dirs)))
-        found)))))
+  (defun executable-find (command &optional remote)
+  "Search for COMMAND in `exec-path' and return the absolute file name.
+Return nil if COMMAND is not found anywhere in `exec-path'.
+If REMOTE is non-nil, search on a remote host if `default-directory' is
+remote, otherwise search locally."
+  (if (and remote (file-remote-p default-directory))
+      (let ((result
+             (locate-file
+              command
+              (mapcar (lambda (directory)
+                        (concat (file-remote-p default-directory) directory))
+                      (exec-path))
+              (exec-suffixes) 'file-executable-p)))
+        (when (stringp result) (file-local-name result)))
+    (let ((default-directory (file-name-quote default-directory 'top)))
+      (locate-file command exec-path (default-value 'exec-suffixes) 1)))))
 (unless (fboundp 'make-process)
   (defun make-process (&rest plist)
     (let* ((name (or (plist-get plist :name) "process"))
@@ -24205,25 +24282,45 @@ sub-char-table in `#^^[...]' form."
     ))
 
 (defun nelisp--prn-char-table (table escape &optional depth)
-  "print.c:2615-2618: `#^[' and every slot -- default, parent, purpose,
-`ascii', the 64 contents and the extra slots -- then `]'."
-  (let* ((chunks (cons nil nil))
-         (extras (nelisp--char-table-extra-count table))
-         (slots (nelisp--char-table-vector table))
-         (all (make-vector (+ 68 extras) nil))
-         (i 0))
-    (aset all 0 (char-table-range table nil))
-    (aset all 1 (char-table-parent table))
-    (aset all 2 (char-table-subtype table))
-    (while (< i 65) (aset all (+ i 3) (aref slots i)) (setq i (1+ i)))
-    (setq i 0)
-    (while (< i extras)
-      (aset all (+ i 68) (char-table-extra-slot table i))
-      (setq i (1+ i)))
-    (nelisp--prn-chunks-add chunks "#^[")
-    (nelisp--prn-chartab-elements chunks all escape (or depth 0))
-    (nelisp--prn-chunks-add chunks "]")
-    (nelisp--prn-chunks-string chunks)))
+  "Print TABLE in Emacs's `#^[' read syntax."
+  (if (and (vectorp table) (fboundp 'emacs-char-table--raw-ref))
+      (let* ((ascii (emacs-char-table--raw-ref table 4))
+             (extra (emacs-char-table--raw-ref table 6))
+             (extras (if (vectorp extra) (length extra) 0))
+             (all (make-vector (+ 68 extras) nil))
+             (chunks (cons nil nil))
+             (i 0))
+        (aset all 0 (emacs-char-table--raw-ref table 2))
+        (aset all 1 (emacs-char-table--raw-ref table 3))
+        (aset all 2 (emacs-char-table--raw-ref table 1))
+        (while (< i 65)
+          (aset all (+ i 3) (if (< i (length ascii)) (aref ascii i) nil))
+          (setq i (1+ i)))
+        (setq i 0)
+        (while (< i extras)
+          (aset all (+ i 68) (aref extra i))
+          (setq i (1+ i)))
+        (nelisp--prn-chunks-add chunks "#^[")
+        (nelisp--prn-chartab-elements chunks all escape (or depth 0))
+        (nelisp--prn-chunks-add chunks "]")
+        (nelisp--prn-chunks-string chunks))
+    (let* ((chunks (cons nil nil))
+           (extras (nelisp--char-table-extra-count table))
+           (slots (nelisp--char-table-vector table))
+           (all (make-vector (+ 68 extras) nil))
+           (i 0))
+      (aset all 0 (char-table-range table nil))
+      (aset all 1 (char-table-parent table))
+      (aset all 2 (char-table-subtype table))
+      (while (< i 65) (aset all (+ i 3) (aref slots i)) (setq i (1+ i)))
+      (setq i 0)
+      (while (< i extras)
+        (aset all (+ i 68) (char-table-extra-slot table i))
+        (setq i (1+ i)))
+      (nelisp--prn-chunks-add chunks "#^[")
+      (nelisp--prn-chartab-elements chunks all escape (or depth 0))
+      (nelisp--prn-chunks-add chunks "]")
+      (nelisp--prn-chunks-string chunks))))
 
 (defun nelisp--prn-vector (vec escape &optional depth memo)
   (setq depth (or depth 0))
@@ -24763,6 +24860,9 @@ without the `charset' property, `plain' to print the string without intervals."
     (let ((chunks (cons nil nil)))
       (nelisp--prn-sub-char-table chunks obj escape depth)
       (nelisp--prn-chunks-string chunks)))
+   ((and (fboundp 'char-table-p) (char-table-p obj) (vectorp obj)
+         (fboundp 'emacs-char-table--raw-ref))
+    (nelisp--prn-char-table obj escape (1+ depth)))
    ((and (fboundp 'nelisp--char-table-slots) (nelisp--chartab-native-object-p obj)
          (vectorp (nelisp--char-table-slots obj)))
     (nelisp--prn-char-table obj escape (1+ depth)))
@@ -28873,18 +28973,23 @@ Windows drive path keeps `C:', and a relative path stays relative."
                (or (eq first 92) (and (nelisp--path-drive filename) t)))))))
 (unless (fboundp 'rename-file)
   (defun rename-file (file newname &optional ok-if-already-exists)
-    (nelisp--check-string file)
-    (nelisp--check-string newname)
-    (when (and (not ok-if-already-exists)
-               (file-exists-p (expand-file-name newname)))
-      (signal 'file-already-exists
-              (list "File already exists" (expand-file-name newname))))
-    (let* ((source (expand-file-name file))
-           (target (expand-file-name newname))
-           (rc (nelisp--syscall-path2 82 source target)))
+  (nelisp--check-string file)
+  (nelisp--check-string newname)
+  (let* ((source (expand-file-name file))
+         (target
+          (if (and (> (length newname) 0)
+                   (eq (aref newname (1- (length newname))) ?/))
+              (expand-file-name
+               (file-name-nondirectory (directory-file-name source))
+               newname)
+            (expand-file-name newname))))
+    (when (and (not ok-if-already-exists) (file-exists-p target))
+      (signal (quote file-already-exists)
+              (list "File already exists" target)))
+    (let ((rc (nelisp--syscall-path2 82 source target)))
       (when (< rc 0)
         (nelisp--signal-file-errno "Renaming" rc (list source target))))
-    nil))
+    nil)))
 (defun nelisp--copy-file-times (times path)
   "Give PATH the access and modification times TIMES with utimensat(2).
 TIMES is a list of four integers: seconds and nanoseconds of each."
@@ -32282,9 +32387,15 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
    ((nelisp-marker-p stream)
     (let ((mbuf (nelisp-marker-buffer stream)))
       (unless mbuf
-        (signal 'error (list "annotate: marker does not point anywhere" stream)))
+        (signal 'error (list "Marker does not point anywhere" stream)))
       (let* ((orig-point (nelisp-point mbuf))
-             (ins-pos (nelisp-marker-position stream)))
+             (ins-pos (nelisp-marker-position stream))
+             (lo (nelisp-point-min mbuf))
+             (hi (nelisp-point-max mbuf)))
+        (when (or (< ins-pos lo) (> ins-pos hi))
+          (signal 'error
+                  (list "Marker is outside the accessible part of the buffer"
+                        stream)))
         (nelisp-goto-char ins-pos mbuf)
         (nelisp-insert str mbuf)
         (nelisp-goto-char (if (>= orig-point ins-pos) (+ orig-point (length str)) orig-point)
@@ -32292,23 +32403,51 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
         (setf (nelisp-marker-position stream) (+ ins-pos (length str))))))
    (t (nelisp--native-princ str))))
 
-(defun princ (object &optional stream)
-  "Print OBJECT with no quoting to STREAM or `standard-output' (Doc 22 A9)."
-  (when (and stream (not (nelisp--valid-print-stream-p stream)))
-    (signal (if (symbolp stream) 'void-function 'invalid-function)
-            (list stream)))
-  (let ((s (or stream standard-output)))
-    (if (or (null s) (eq s t))
-        (nelisp--native-princ object)
-      ;; A string without text properties prints as itself; skip the
-      ;; copy `prin1-to-string' would make.
-      (nelisp--emit-to-stream
-       (if (and (stringp object)
-                (null (gethash object nelisp--tp-string-properties)))
-           object
-         (prin1-to-string object t))
-       s)))
-  object)
+(defun nelisp--princ-byte-code-text (object)
+  "Return byte-code OBJECT's code string for `princ', with its quotes removed."
+  (when (and (fboundp 'byte-code-function-p) (byte-code-function-p object)
+             (fboundp 'nelisp--repr) (stringp (aref object 1)))
+    (let* ((printed (nelisp--repr object))
+           (n (length printed))
+           (start
+            (let ((i 2) found)
+              (while (and (< i n) (not found))
+                (when (eq (aref printed i) ?\") (setq found i))
+                (setq i (1+ i)))
+              found))
+           (end
+            (when start
+              (let ((i (1+ start)) (escaped nil) found)
+                (while (and (< i n) (not found))
+                  (let ((c (aref printed i)))
+                    (cond (escaped (setq escaped nil))
+                          ((eq c ?\\) (setq escaped t))
+                          ((eq c ?\") (setq found i)))
+                    (setq i (1+ i))))
+                found))))
+      (when (and start end)
+        (concat (substring printed 0 start)
+                (substring printed (1+ start) end)
+                (substring printed (1+ end)))))))
+
+  (defun princ (object &optional stream)
+    "Print OBJECT with no quoting to STREAM or `standard-output' (Doc 22 A9)."
+    (when (and stream (not (nelisp--valid-print-stream-p stream)))
+      (signal (if (symbolp stream) 'void-function 'invalid-function)
+              (list stream)))
+    (let* ((s (or stream standard-output))
+           (text (if (stringp object)
+                     (substring-no-properties object)
+                   (nelisp--princ-byte-code-text object))))
+      (cond
+       (text
+	(if (or (null s) (eq s t))
+            (nelisp--native-princ text)
+          (nelisp--emit-to-stream text s)))
+       ((or (null s) (eq s t)) (nelisp--native-princ object))
+       (t (nelisp--emit-to-stream (prin1-to-string object t) s)))
+      )
+    object)
 
 (defun prin1 (object &optional stream overrides)
   "Print OBJECT in read syntax to STREAM or `standard-output' (Doc 22 A9)."
@@ -32336,14 +32475,25 @@ already had this check and it never ran.  ENSURE is accepted, unused."
 
 (unless (fboundp 'print)
   (defun print (object &optional stream)
-    (when (and stream (not (nelisp--valid-print-stream-p stream)))
-      (signal (if (symbolp stream) 'void-function 'invalid-function)
-              (list stream)))
-    "Output OBJECT in read syntax, surrounded by newlines (Doc 22 A9)."
-    (terpri stream)
-    (prin1 object stream)
-    (terpri stream)
-    object))
+  "Output OBJECT in read syntax, surrounded by newlines (Doc 22 A9)."
+  (when (and stream (not (nelisp--valid-print-stream-p stream)))
+    (signal (if (symbolp stream) 'void-function 'invalid-function)
+            (list stream)))
+  (let* ((buffer (cond ((nelisp-buffer-p stream) stream)
+                       ((nelisp-marker-p stream) (nelisp-marker-buffer stream))))
+         (unibyte-output
+          (and buffer (not (with-current-buffer buffer
+                             enable-multibyte-characters)))))
+    (if buffer
+        (let ((print-escape-multibyte
+               (or print-escape-multibyte unibyte-output))
+              (nelisp--prn-stdout unibyte-output))
+          (nelisp--emit-to-stream
+           (concat "\n" (nelisp--prn-to-string object t) "\n") stream))
+      (terpri stream)
+      (prin1 object stream)
+      (terpri stream)))
+  object))
 
 (unless (fboundp 'write-char)
   (defun write-char (character &optional stream)
@@ -34998,6 +35148,9 @@ frames that were unwound since are put back; their handle is nil."
 ;; here because the prelude cannot read a data file while the image is built.
 (defun nelisp--mark-lisp-primitives ()
   "Mark every plain closure bound to a GNU primitive name as a Lisp primitive."
+  (when (and (fboundp 'identity)
+             (not (subrp (symbol-function 'identity))))
+    (fset 'identity (eval '(lambda (object) object) t)))
   (dolist (nelisp--name
            '(
     % * + - / /= 1+ 1- < <= = > >= Snarf-documentation abort-minibuffers abort-recursive-edit abs
@@ -35301,9 +35454,22 @@ frames that were unwound since are put back; their handle is nil."
     xw-color-defined-p xw-color-values xw-display-color-p yes-or-no-p zlib-available-p
     zlib-decompress-region))
     (let ((nelisp--fn (and (fboundp nelisp--name) (symbol-function nelisp--name))))
-      (when (and nelisp--fn (nelisp--closure-p nelisp--fn)
+      (when (and nelisp--fn
+                 (or (nelisp--closure-p nelisp--fn)
+                     (and (fboundp 'byte-code-function-p)
+                          (byte-code-function-p nelisp--fn)))
                  (not (nelisp--lisp-primitive-p nelisp--fn)))
-        (fset nelisp--name (nelisp--make-lisp-primitive nelisp--fn nelisp--name))))))
+        (let ((nelisp--primitive-implementation
+               (if (nelisp--closure-p nelisp--fn)
+                   nelisp--fn
+                 (nelisp--closure-make
+                  (list 'closure
+                        (list (cons 'nelisp--primitive-implementation nelisp--fn))
+                        '(&rest args)
+                        '(apply nelisp--primitive-implementation args))))))
+          (fset nelisp--name
+                (nelisp--make-lisp-primitive
+                 nelisp--primitive-implementation nelisp--name)))))))
 ;; Mark before the buffer bridge below captures `set-buffer' and
 ;; `current-buffer': it compares their function cells with EQ.
 (when (fboundp 'nelisp--make-lisp-primitive)

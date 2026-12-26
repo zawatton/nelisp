@@ -295,8 +295,6 @@ length> 16-19,22-25,27-30,64-84 !wrong-type-argument fixnump $2
 length> 31,42,51,53 =nil
 length> 32 !wrong-type-argument sequencep t
 length> 43-46,49-50,52,57 =t
-libxml-parse-html-region 60 =nil
-libxml-parse-xml-region 0,2,5,30,33,60,85,97-101 =nil
 line-beginning-position 0,2,4,6,8,10 =1
 line-beginning-position 3 !wrong-type-argument integerp t
 line-beginning-position 5 =$1

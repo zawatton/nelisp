@@ -1141,4 +1141,3 @@
 20:8+1 font-lock-function-name-face
 20:10+50 font-lock-comment-face
 23:7+1 font-lock-comment-delimiter-face
-

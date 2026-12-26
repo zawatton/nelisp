@@ -240,9 +240,9 @@ write-region 5 !args-out-of-range #<buffer rf-work> 0 0
 write-region 6 !wrong-type-argument stringp $1
 write-region 7-11 !args-out-of-range #<buffer rf-work> $1 $1
 write-region 12-14,20-27,29-30,39-41,47-54,56-57 !wrong-type-argument integer-or-marker-p $1
-write-region 15,96 !file-error "Opening output file" "Is a directory" "/nonexistent-rf"
-write-region 16,97 !file-error "Opening output file" "Is a directory" "/nonexistent-rf/abc"
-write-region 18,99 !file-error "Opening output file" "Is a directory" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
+write-region 15,96 !permission-denied "Opening output file" "Permission denied" "/nonexistent-rf"
+write-region 16,97 !file-missing "Opening output file" "No such file or directory" "/nonexistent-rf/abc"
+write-region 18,99 !file-missing "Opening output file" "No such file or directory" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
 write-region 19,100 !wrong-type-argument filenamep $3
 write-region 28,55,82 !error "Marker does not point anywhere"
 write-region 31,42-46 !wrong-type-argument stringp $2

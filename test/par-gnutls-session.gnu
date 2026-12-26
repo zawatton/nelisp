@@ -12,7 +12,8 @@
 (("alone" checked) ((error (error "Certificate validation failed localhost, verification code 42")) 9 (:unknown-ca :invalid) "TLS1.3" nil))
 (("revoked" checked) (t 9 nil "TLS1.3" "HELLO none localhost
 "))
-(("old" checked) (-12 8 nil nil nil))
+(("old" checked) (t 9 nil "TLS1.1" "HELLO none localhost
+"))
 (("client" checked) (t 9 nil "TLS1.3" ""))
 (("good" unchecked) (t 9 nil "TLS1.3" "HELLO none localhost
 "))
@@ -55,7 +56,8 @@
 "))
 (keylist-password-wrong (-24 1 nil nil nil))
 (keylist-mismatch (-60 1 nil nil nil))
-(old-allowed (-326 4 nil nil nil))
+(old-allowed (t 9 nil "TLS1.1" "HELLO none localhost
+"))
 (version-conflict (-12 8 nil nil nil))
 ("cut-handshake" (-9 8 nil nil nil))
 ((nowait "cut-handshake") (failed nil nil))
@@ -112,6 +114,5 @@
 ((nsm "other") nil)
 (nil ((conditions (:self-signed :unknown-ca :invalid :verify-cert))))
 ((nsm "alone") nil)
-(t nil)
+(nil ((conditions (:version :ecdsa-cbc-cipher))))
 ((nsm "old") nil)
-

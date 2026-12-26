@@ -132,4 +132,3 @@ where x = 1;
   (loop for i in x
 	collect (list i \"s\")))" 56
 "x = f()" 7
-

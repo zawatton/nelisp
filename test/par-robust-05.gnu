@@ -128,7 +128,7 @@ file-writable-p 2 !wrong-type-argument stringp nil
 file-writable-p 3 !wrong-type-argument stringp t
 file-writable-p 4 !wrong-type-argument stringp 0
 file-writable-p 5-13,19-29 !wrong-type-argument stringp $1
-file-writable-p 14 =t
+file-writable-p 14 =nil
 file-writable-p 18 !wrong-type-argument filenamep $1
 fillarray 3,31 !wrong-type-argument arrayp nil
 fillarray 4,32 !wrong-type-argument arrayp t
@@ -324,10 +324,14 @@ frame-bottom-divider-width 0,2 =0
 frame-bottom-divider-width 3 !wrong-type-argument framep t
 frame-bottom-divider-width 4 !wrong-type-argument framep 0
 frame-bottom-divider-width 5-29 !wrong-type-argument framep $1
-frame-char-height 0,2-4,6-29 =1
-frame-char-height 5 =$1
-frame-char-width 0,2-4,6-29 =1
-frame-char-width 5 =$1
+frame-char-height 0,2 =1
+frame-char-height 3 !wrong-type-argument framep t
+frame-char-height 4 !wrong-type-argument framep 0
+frame-char-height 5-29 !wrong-type-argument framep $1
+frame-char-width 0,2 =1
+frame-char-width 3 !wrong-type-argument framep t
+frame-char-width 4 !wrong-type-argument framep 0
+frame-char-width 5-29 !wrong-type-argument framep $1
 frame-child-frame-border-width 0,2 =0
 frame-child-frame-border-width 3 !wrong-type-argument framep t
 frame-child-frame-border-width 4 !wrong-type-argument framep 0
