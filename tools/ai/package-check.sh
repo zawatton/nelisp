@@ -8,8 +8,11 @@ WORK=${PKG_CHECK_WORK:-${TMPDIR:-/tmp}/nelisp-cxpkg1}
 RUNTIME=${NELISP_RUNTIME:-$ROOT/target/nelisp}
 RUNTIME_CORE="$ROOT/packages/emacs-lib-core/src/emacs-hash.el"
 RUNTIME_ALIAS="$ROOT/packages/emacs-lib-core/src/emacs-loop-compat.el"
+RUNTIME_REGEX="$ROOT/lisp/nelisp-stdlib-regexp.el"
+RUNTIME_HELP="$ROOT/packages/emacs-lib-core/src/emacs-help.el"
+RUNTIME_TEXTMODES="$ROOT/packages/emacs-lib-core/src/emacs-textmodes-stub.el"
 runtime_setup=()
-if [[ ${PKG_CHECK_RUNTIME_CORE:-1} != 0 ]]; then runtime_setup=(-l "$RUNTIME_CORE" -l "$RUNTIME_ALIAS"); fi
+if [[ ${PKG_CHECK_RUNTIME_CORE:-1} != 0 ]]; then runtime_setup=(-l "$RUNTIME_CORE" -l "$RUNTIME_ALIAS" -l "$RUNTIME_REGEX" -l "$RUNTIME_HELP" -l "$RUNTIME_TEXTMODES"); fi
 TIME_LIMIT=${PKG_CHECK_TIMEOUT:-120}
 mkdir -p "$WORK/src" "$WORK/logs" "$WORK/wrappers"
 
