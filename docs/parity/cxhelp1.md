@@ -14,7 +14,7 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 | info | 0 | 0 | 0 | 0 | GNU Texinfo / makeinfo manual run not yet performed. |
 | help-go-back, view-lossage, C-h C-h | 0 | 0 | 0 | 0 | Not yet scripted. |
 | menu bar, tmm-menubar, easy-menu, widget-insert | 2 rows; 107 global entries | 2 | 2 | 0 | Fixed startup ordering in `nemacs-init`: GNU loaddefs and Ediff hooks load after startup, and VC entry is attached to the existing tools map. Menu row passes. `easy-menu-create-menu` and `widget-insert` of a string also match. `tmm-menubar` interaction remains untested in batch. |
-| customize-variable, customize-group, customize-face, customize-save-variable | 1 variable buffer; save attempted twice | 0 | 0 | 1 | `customize-variable` opens and captures the GNU Customize buffer. `customize-save-variable` under `emacs -Q --batch` reports temporary-only and leaves the scratch file empty even when `custom-file` is dynamically bound; investigate `custom-file` resolution. Group and face cases not yet scripted. |
+| customize-variable, customize-group, customize-face, customize-save-variable | 1 variable buffer + scratch save | 1 | 1 | 0 | `customize-variable` buffer and `customize-save-variable` output match. The test binds both `custom-file` and `user-init-file` to an existing scratch file, as GNU `custom-file` requires under `-Q`. Group and face cases remain. |
 | custom-theme-load, load-theme | 0 | 0 | 0 | 0 | GNU source tree has 24 themes under `$GNU_SRC/etc/themes`, but both default theme paths resolve `tango-theme` to nil. Need explicitly make GNU theme files available to both test runtimes. |
 
 ## Fixed causes
