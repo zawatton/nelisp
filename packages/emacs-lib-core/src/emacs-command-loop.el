@@ -2333,6 +2333,9 @@ First arg consumed first by `emacs-command-loop-read-event'."
         (append emacs-command-loop--unread-events events))
   events)
 
+(defvar emacs-command-loop--unread-switch-frame nil
+  "A frame switch put off until the key sequence it interrupted was read.")
+
 (defun emacs-command-loop-pending-p ()
   "Return non-nil when there is at least one queued event.
 Includes processed input-method events, the substrate queue and a bound
@@ -2341,13 +2344,19 @@ Includes processed input-method events, the substrate queue and a bound
            unread-post-input-method-events)
       emacs-command-loop--unread-events
       (and (boundp 'unread-command-events)
-           (symbol-value 'unread-command-events))))
+           (symbol-value 'unread-command-events))
+      emacs-command-loop--unread-switch-frame))
 
 ;;;; --- readers --------------------------------------------------------
 
+(defvar emacs-command-loop--event-reread-p nil
+  "Non-nil when the last event read came from `unread-command-events'.
+Such an event is not added to the keys of the command again.")
+
 (defun emacs-command-loop--pop-event ()
   "Pop one event from the active queue.  Processed input-method events
-come first, then substrate and bound `unread-command-events'.  Return the event, or signal
+come first, then substrate and bound `unread-command-events', then a frame
+switch that a key sequence put off.  Return the event, or signal
 `emacs-command-loop-no-input' on empty."
   (cond
    ((and (boundp 'unread-post-input-method-events)
@@ -2366,7 +2375,20 @@ come first, then substrate and bound `unread-command-events'.  Return the event,
     (let* ((q (symbol-value 'unread-command-events))
            (ev (car q)))
       (set 'unread-command-events (cdr q))
-      ev))
+      ;; keyboard.c read_char: (t . EVENT) is an event read for the first
+      ;; time, (no-record . EVENT) one to keep out of the lossage, and
+      ;; (EVENT . disabled) a menu's.
+      (cond ((eq (car-safe ev) t) (setq ev (cdr ev)))
+            (t (when (eq (car-safe ev) 'no-record) (setq ev (cdr ev)))
+               (setq emacs-command-loop--event-reread-p
+                     (not (and (boundp 'executing-kbd-macro) executing-kbd-macro)))))
+      (if (and (eq (cdr-safe ev) 'disabled)
+               (or (symbolp (car ev)) (integerp (car ev))))
+          (car ev)
+        ev)))
+   (emacs-command-loop--unread-switch-frame
+    (prog1 emacs-command-loop--unread-switch-frame
+      (setq emacs-command-loop--unread-switch-frame nil)))
    (t (signal 'emacs-command-loop-no-input nil))))
 
 (defvar emacs-command-loop-input-poll-function nil
@@ -2559,13 +2581,16 @@ the poll function (converted to milliseconds).
 Side effect: updates `emacs-command-loop--last-input-event' (and the
 non-menu mirror)."
   (ignore prompt)
-  (setq emacs-command-loop--post-input-event-p nil)
+  (setq emacs-command-loop--post-input-event-p nil
+        emacs-command-loop--event-reread-p nil)
   (when (and emacs-command-loop--quit-flag
              (not emacs-command-loop--inhibit-quit))
     (setq emacs-command-loop--quit-flag nil)
     (signal 'emacs-command-loop-quit nil))
   (unless (emacs-command-loop-pending-p)
-    (when emacs-command-loop-input-poll-function
+    ;; A timed read waits without a frontend too: a timer or a process can
+    ;; still queue an event.
+    (when (or emacs-command-loop-input-poll-function seconds)
       (emacs-command-loop-wait seconds 'read)))
   (let ((ev (if (emacs-command-loop-pending-p)
                 (emacs-command-loop--pop-event)
@@ -2746,19 +2771,6 @@ Called by `command-loop-1' (B.4) at the end of each iteration."
 (defvar emacs-command-loop--last-read-position nil
   "Mouse position used for the most recently read key sequence.")
 
-(defun emacs-command-loop--mouse-area-position (event)
-  "Return (AREA . POSN) for a mouse EVENT on a symbolic window area."
-  (let* ((type (car-safe event))
-         (name (and (symbolp type) (symbol-name type)))
-         (position (and (consp event) (cadr event)))
-         (area (and (consp position) (nth 1 position))))
-    (when (and name area (symbolp area)
-               (or (string-match-p
-                    "\\`\\(?:[CMSAHs]-\\)*\\(?:down-\\|drag-\\)?mouse-[0-9]"
-                    name)
-                   (string-match-p "\\`\\(?:[CMSAHs]-\\)*wheel-" name)))
-      (cons area position))))
-
 (defun emacs-command-loop--keys-stringable-p (vec)
   "Return non-nil when VEC can be represented as a GNU key string."
   (let ((i 0) (ok t))
@@ -2781,6 +2793,25 @@ Called by `command-loop-1' (B.4) at the end of each iteration."
       (setq i (1+ i)))
     (apply (if meta #'unibyte-string #'string) (nreverse chars))))
 
+(defconst emacs-command-loop--read-key-elts 30
+  "keyboard.c READ_KEY_ELTS: the most events in one key sequence.")
+
+(defvar emacs-command-loop--sequence-command nil
+  "Command chosen by the last key sequence read, when no keymap chose it.
+It is `prefix-help-command' after a help character that ends an unbound
+sequence, else nil.")
+
+(defvar emacs-command-loop--raw-keys nil
+  "Events of the last key sequence before translation, newest first.")
+
+(defvar current-key-remap-sequence)
+(defvar translate-upper-case-key-bindings)
+(defvar this-command-keys-shift-translated)
+(defvar prefix-help-command)
+(defvar help-char)
+(defvar help-event-list)
+(defvar executing-kbd-macro)
+
 (defun emacs-command-loop--ensure-translation-maps ()
   "Ensure the three key-translation keymaps exist as sparse keymaps (Doc 06 A3).
 No-op for entries that already hold a keymap (= host C builtins)."
@@ -2791,104 +2822,429 @@ No-op for entries that already hold a keymap (= host C builtins)."
                    (keymapp (symbol-value sym)))
         (set sym (make-sparse-keymap))))))
 
-(defun emacs-command-loop--translate-keys (vec &optional position)
-  "Apply input-decode / function-key / key-translation maps to VEC (Doc 06 A3).
-`key-translation-map' translates unconditionally; `input-decode-map' /
-`function-key-map' translate only a sequence that is not already command-bound.
-nil/unset maps are skipped.  Returns the (possibly translated) key vector."
-  (if (not (fboundp 'emacs-keymap-lookup-key))
-      vec
-    (let* ((v vec)
-           (lk (lambda (sym)
-                 (and (boundp sym)
-                      (fboundp 'keymapp)
-                      (keymapp (symbol-value sym))
-                      (let ((r (ignore-errors
-                                 (emacs-keymap-lookup-key (symbol-value sym) v))))
-                        (and (vectorp r) r))))))
-      (let ((tr (funcall lk 'key-translation-map)))
-        (when tr (setq v tr)))
-      (let ((bound (and (fboundp 'emacs-keymap-key-binding)
-                        (let ((b (emacs-keymap-key-binding v nil nil position)))
-                          (and b (not (and (fboundp 'emacs-keymap-keymapp)
-                                           (emacs-keymap-keymapp b))))))))
-        (unless bound
-          (let ((tr (or (funcall lk 'input-decode-map)
-                        (funcall lk 'function-key-map))))
-            (when tr (setq v tr)))))
-      v)))
+(defun emacs-command-loop--keymapp (object)
+  "Non-nil when OBJECT is a keymap or a symbol naming one."
+  (and object
+       (or (and (fboundp 'emacs-keymap-keymapp) (emacs-keymap-keymapp object))
+           (and (fboundp 'keymapp) (keymapp object)))))
 
-(defun emacs-command-loop--read-keys-vec (prompt)
-  "Read one complete key sequence as a vector of events.
-Walks the active keymap chain (= via `emacs-keymap-key-binding')
-after each event; if the lookup returns a keymap the sequence is a
-prefix and we keep reading; on a non-keymap binding (function /
-symbol / lambda / cons / nil) we stop and return the accumulated
-vector."
-  (let ((vec [])
-        (done nil)
-        (position nil))
-    (setq emacs-command-loop--last-read-position nil)
-    (while (not done)
-      (let* ((ev (emacs-command-loop-read-event prompt))
-             (first-event (= (length vec) 0))
-             (area-position (and first-event
-                                 (emacs-command-loop--mouse-area-position ev)))
-             ;; Avoid the generic concatenation on the common first event;
-             ;; subsequent prefix growth still uses `vconcat'.
-             (next (cond
-                    (area-position (vector (car area-position) ev))
-                    (first-event (vector ev))
-                    (t (vconcat vec (vector ev))))))
-        (when area-position
-          (setq position (cdr area-position)
-                emacs-command-loop--last-read-position position))
-        (setq vec next)
-        (emacs-command-loop-record-key ev)
-        (let ((binding
-               (cond
-                ((fboundp 'emacs-keymap-key-binding)
-                 (emacs-keymap-key-binding vec nil nil position))
-                ((fboundp 'key-binding) (key-binding vec))
-                (t nil))))
-          (cond
-           ;; Prefix: a keymap binding means more events expected.
-           ((and binding
-                 (or (and (fboundp 'emacs-keymap-keymapp)
-                          (emacs-keymap-keymapp binding))
-                     (and (fboundp 'keymapp) (keymapp binding))))
-            nil)
-           (t
-            (setq done t))))))
-    vec))
+(defun emacs-command-loop--event-kind (event)
+  "Return the `event-kind' of EVENT, a list whose head is a symbol.
+The frontends make mouse events without the property GNU's keyboard.c
+puts on every event symbol, so the name decides for those."
+  (let ((head (car-safe event)))
+    (and head (symbolp head)
+         (or (get head 'event-kind)
+             (cond ((memq head '(switch-frame select-window)) 'switch-frame)
+                   ((string-match-p
+                     "\\`\\(?:[CMSAHs]-\\)*\\(?:\\(?:double-\\|triple-\\)?\\(?:down-\\|drag-\\)?mouse-[0-9]\\|\\(?:double-\\|triple-\\)?wheel-\\)"
+                     (symbol-name head))
+                    'mouse-click))))))
+
+(defun emacs-command-loop--lookup-binding (vec position)
+  "Return the binding of VEC in the maps active at POSITION, or nil."
+  (let ((binding (cond
+                  ((fboundp 'emacs-keymap-key-binding)
+                   (emacs-keymap-key-binding vec t nil position))
+                  ((fboundp 'key-binding) (key-binding vec t nil position)))))
+    (and (not (numberp binding)) binding)))
+
+(defun emacs-command-loop--undefined-binding-p (binding)
+  "keyboard.c test_undefined."
+  (or (null binding) (eq binding 'undefined)
+      (and (symbolp binding) (fboundp 'command-remapping)
+           (eq (command-remapping binding) 'undefined))))
+
+(defun emacs-command-loop--remap-start (symbol)
+  "Return the scan state [PARENT MAP START END] for the keymap in SYMBOL."
+  (let ((map (and (boundp symbol) (symbol-value symbol))))
+    (vector map map 0 0)))
+
+(defun emacs-command-loop--remap-rewind (state position)
+  "Move the scan STATE back to POSITION unless it starts before it."
+  (let ((start (min position (aref state 2))))
+    (aset state 2 start) (aset state 3 start) (aset state 1 (aref state 0))))
+
+(defun emacs-command-loop--remap-shift (state diff)
+  "Move the scan STATE by DIFF events."
+  (aset state 2 (+ (aref state 2) diff))
+  (aset state 3 (+ (aref state 3) diff)))
+
+(defun emacs-command-loop--remap-step (keybuf state input doit prompt)
+  "keyboard.c keyremap_step: advance STATE over KEYBUF by one event.
+INPUT is the number of events in KEYBUF.  When the events scanned so far
+are translated and DOIT is non-nil, replace them and return the change in
+length; else return nil.  PROMPT is for a translation function."
+  (let* ((start (aref state 2)) (end (aref state 3))
+         (key (aref keybuf end))
+         (next (and (emacs-command-loop--keymapp (aref state 0))
+                    (fboundp 'emacs-keymap-lookup-key)
+                    (emacs-keymap-lookup-key
+                     (emacs-command-loop--resolve-keymap (aref state 1))
+                     (vector (if (consp key) (car key) key)) t))))
+    (aset state 3 (setq end (1+ end)))
+    (when (numberp next) (setq next nil))
+    ;; A symbol whose function definition is a keymap or an array.
+    (when (and next (symbolp next) (fboundp next)
+               (let ((function (indirect-function next)))
+                 (or (arrayp function) (emacs-command-loop--keymapp function))))
+      (setq next (indirect-function next)))
+    (when (and doit next (functionp next))
+      (let ((function next)
+            (current-key-remap-sequence (substring keybuf start end)))
+        (setq next (funcall function prompt))
+        (unless (or (null next) (vectorp next) (stringp next))
+          (signal 'error (list "Function returns invalid key sequence" function)))))
+    (if (and doit (or (vectorp next) (stringp next)))
+        (let* ((len (length next)) (diff (- len (- end start))) (i 0))
+          (when (<= (- emacs-command-loop--read-key-elts input) diff)
+            (error "Key sequence too long"))
+          (cond ((< diff 0)
+                 (setq i end)
+                 (while (< i input)
+                   (aset keybuf (+ i diff) (aref keybuf i))
+                   (setq i (1+ i))))
+                ((> diff 0)
+                 (setq i (1- input))
+                 (while (>= i end)
+                   (aset keybuf (+ i diff) (aref keybuf i))
+                   (setq i (1- i)))))
+          (setq i 0)
+          (while (< i len)
+            (aset keybuf (+ start i) (aref next i))
+            (setq i (1+ i)))
+          (setq end (+ end diff))
+          (aset state 2 end) (aset state 3 end) (aset state 1 (aref state 0))
+          diff)
+      (if (emacs-command-loop--keymapp next)
+          (aset state 1 next)
+        ;; No bound suffix: try a new start.
+        (aset state 2 (setq start (1+ start)))
+        (aset state 3 start)
+        (aset state 1 (aref state 0)))
+      nil)))
+
+(defun emacs-command-loop--resolve-keymap (map)
+  "Return the keymap that MAP is or names."
+  (if (and (symbolp map) (fboundp 'indirect-function)) (indirect-function map) map))
+
+(defun emacs-command-loop--reduce-mouse-event (key prefix position)
+  "Find a simpler bound event for the unbound event KEY.
+Drags reduce to clicks, multiple clicks to fewer; an up or down event has
+nothing left and gives `drop'.  Else return (BINDING . EVENT) for the first
+event bound after the events PREFIX in the maps at POSITION, or nil."
+  (let* ((head (if (consp key) (car key) key))
+         (elements (and head (symbolp head)
+                        (internal-event-symbol-parse-modifiers head)))
+         (base (car elements))
+         (modifiers (copy-sequence (cdr elements)))
+         (result nil))
+    (while (and (null result)
+                (or (memq 'up modifiers) (memq 'down modifiers) (memq 'drag modifiers)
+                    (memq 'double modifiers) (memq 'triple modifiers)))
+      (cond ((memq 'triple modifiers)
+             (setq modifiers (cons 'double (delq 'triple modifiers))))
+            ((memq 'double modifiers) (setq modifiers (delq 'double modifiers)))
+            ((memq 'drag modifiers) (setq modifiers (delq 'drag modifiers)))
+            (t (setq result 'drop)))
+      (unless result
+        (let* ((click (list (event-convert-list
+                             (append (remq 'click modifiers) (list base)))
+                            (car-safe (cdr-safe key))))
+               (binding (emacs-command-loop--lookup-binding
+                         (vconcat prefix (vector click)) position)))
+          (when binding (setq result (cons binding click))))))
+    result))
+
+(defun emacs-command-loop--unshifted-key (key)
+  "Return KEY without its shift, or nil when it has none.
+An upper-case character gives the lower-case one."
+  (cond
+   ((integerp key)
+    (let ((char (logand key #x3fffff)))
+      (cond ((/= 0 (logand key #x2000000)) (logand key (lognot #x2000000)))
+            ((and (characterp char) (/= (downcase char) char))
+             (logior (downcase char) (logand key (lognot #x3fffff)))))))
+   ((and key (symbolp key))
+    (let ((elements (internal-event-symbol-parse-modifiers key)))
+      (when (memq 'shift (cdr elements))
+        (event-convert-list
+         (append (remq 'click (remq 'shift (cdr elements)))
+                 (list (car elements)))))))))
+
+(defun emacs-command-loop--requeued-events-p ()
+  "Non-nil when an unread event list holds an event."
+  (or emacs-command-loop--unread-events
+      (and (boundp 'unread-command-events) unread-command-events)
+      (and (boundp 'unread-post-input-method-events) unread-post-input-method-events)
+      (and (boundp 'unread-input-method-events) unread-input-method-events)))
+
+(defun emacs-command-loop--read-keys-vec
+    (prompt &optional dont-downcase-last can-return-switch-frame)
+  "Read one key sequence as GNU read_key_sequence does; return a vector.
+The sequence goes on while it is a prefix in the active keymaps or while its
+end can still become a translation.  `input-decode-map' translates any
+suffix, `local-function-key-map' (by default `function-key-map') a suffix of
+an undefined sequence, and `key-translation-map' any suffix of the result.
+An undefined key that is upper case or shifted is tried without the shift;
+DONT-DOWNCASE-LAST keeps the original as the last key.  An unbound drag or
+multiple click becomes the bound simpler click, and an unbound button-down
+event is dropped.  A frame switch is put off unless it comes first and
+CAN-RETURN-SWITCH-FRAME is non-nil.  PROMPT is for translation functions."
+  (let* ((elts emacs-command-loop--read-key-elts)
+         (keybuf (make-vector elts nil))
+         (count 0)                      ; events in the sequence
+         (mock 0)                       ; events of KEYBUF still to be reread
+         (binding nil)
+         (position nil)
+         (first-unbound (1+ elts))
+         (indec nil) (fkey nil) (keytran nil)
+         (start-keys emacs-command-loop--this-command-keys)
+         (start-events emacs-command-loop--this-command-key-events)
+         (upcase (if (boundp 'translate-upper-case-key-bindings)
+                     translate-upper-case-key-bindings
+                   t))
+         (shift-translated nil)
+         (original nil) (original-position -1)
+         (delayed-switch-frame nil)
+         (first-event nil)
+         (prefixed nil)                 ; events given a fake prefix key
+         (phase 'entire))
+    (setq emacs-command-loop--last-read-position nil
+          emacs-command-loop--sequence-command nil
+          emacs-command-loop--raw-keys nil)
+    (while (not (eq phase 'done))
+      (when (eq phase 'entire)
+        (setq indec (emacs-command-loop--remap-start 'input-decode-map)
+              fkey (emacs-command-loop--remap-start
+                    (if (and (boundp 'local-function-key-map) local-function-key-map)
+                        'local-function-key-map
+                      'function-key-map))
+              keytran (emacs-command-loop--remap-start 'key-translation-map)
+              phase 'replay))
+      (when (eq phase 'replay)
+        (setq first-unbound (1+ elts)
+              first-event (and (> mock 0) (aref keybuf 0))
+              position (emacs-command-loop--sequence-position
+                        first-event (and (> mock 1) (aref keybuf 1)))
+              binding '(keymap)
+              count 0
+              emacs-command-loop--this-command-keys start-keys
+              emacs-command-loop--this-command-key-events start-events
+              phase 'read))
+      (cond
+       ;; Neither a prefix nor the start of a translation: the end.
+       ((not (if binding
+                 (emacs-command-loop--keymapp binding)
+               (< (aref keytran 2) count)))
+        (setq phase 'done))
+       ;; The events up to FIRST-UNBOUND are neither bound nor part of a
+       ;; translation: drop them.
+       ((< first-unbound (aref keytran 2))
+        (let ((drop (1+ first-unbound)) (i 0))
+          (setq mock (- count drop))
+          (while (< i mock)
+            (aset keybuf i (aref keybuf (+ i drop)))
+            (setq i (1+ i)))
+          (dolist (state (list indec fkey keytran))
+            (let ((start (- (aref state 2) drop)))
+              (aset state 2 start) (aset state 3 start)
+              (aset state 1 (aref state 0)))))
+        (setq phase 'replay))
+       ((>= count elts) (error "Key sequence too long"))
+       ;; The end of a keyboard macro ends the command loop too.
+       ((and (>= count mock)
+             (boundp 'executing-kbd-macro) executing-kbd-macro
+             (not (emacs-command-loop--requeued-events-p)))
+        (setq count 0 mock 0 binding nil phase 'done))
+       (t
+        (let ((local-keys emacs-command-loop--this-command-keys)
+              (local-events emacs-command-loop--this-command-key-events)
+              (real-start count)
+              (key (if (< count mock)
+                       (aref keybuf count)
+                     (emacs-command-loop-read-event prompt)))
+              (new-binding nil)
+              (kind nil))
+          ;; NEXT is what to do instead of storing KEY: `key' reads another
+          ;; event for this place, `replay' starts again with KEYBUF.
+          (let ((next nil))
+            (setq kind (and (consp key) (emacs-command-loop--event-kind key)))
+            (cond
+             ((and (>= count mock) (eq kind 'switch-frame)
+                   (or (> count 0) (not can-return-switch-frame)))
+              (setq delayed-switch-frame key next 'key))
+             (t
+              (when (>= count mock)
+                (unless first-event
+                  (setq first-event key
+                        position (emacs-command-loop--sequence-position key nil)))
+                (push (if (consp key) (copy-sequence key) key)
+                      emacs-command-loop--raw-keys))
+              (when (memq kind '(mouse-click touchscreen))
+                (let ((area (car-safe (cdr-safe (car-safe (cdr key))))))
+                  (when (or (consp area) (memq key prefixed))
+                    (when (> count 0) (setq real-start (1- count))))
+                  ;; A click outside the text area gets the area as a
+                  ;; prefix key.
+                  (when (and area (symbolp area) (not (memq key prefixed)))
+                    (when (<= (- elts count) 1) (error "Key sequence too long"))
+                    (aset keybuf count area)
+                    (aset keybuf (1+ count) key)
+                    (setq mock (+ count 2)
+                          next 'key)
+                    (push key prefixed)
+                    (when (= count 0)
+                      (setq position (car-safe (cdr key)))))))))
+            (unless next
+              ;; An event that was read before is recorded once.
+              (when (or (< count mock)
+                        (not emacs-command-loop--event-reread-p)
+                        (equal emacs-command-loop--this-command-key-events []))
+                (emacs-command-loop-record-key key))
+              (setq new-binding
+                    (emacs-command-loop--lookup-binding
+                     (let ((prefix (substring keybuf 0 (1+ count))))
+                       (aset prefix count key)
+                       prefix)
+                     position))
+              (if new-binding
+                  (setq first-unbound (max (1+ count) first-unbound))
+                (setq first-unbound (min count first-unbound))
+                (let ((simpler (emacs-command-loop--reduce-mouse-event
+                                key (substring keybuf 0 count) position)))
+                  (cond
+                   ((eq simpler 'drop)
+                    (when (> (aref indec 3) real-start)
+                      (emacs-command-loop--remap-rewind indec real-start)
+                      (when (> (aref fkey 3) real-start)
+                        (emacs-command-loop--remap-rewind fkey real-start)
+                        (when (> (aref keytran 3) real-start)
+                          (emacs-command-loop--remap-rewind keytran real-start))))
+                    (if (= count real-start)
+                        (setq mock 0 next 'key)
+                      (setq mock real-start next 'replay)))
+                   (simpler
+                    (setq new-binding (car simpler) key (cdr simpler)))))))
+            (cond
+             ((eq next 'replay) (setq phase 'replay))
+             (next
+              (when (and (= count 0) (= mock 0)) (setq first-event nil))
+              (setq emacs-command-loop--this-command-keys local-keys
+                    emacs-command-loop--this-command-key-events local-events))
+             (t
+              (setq binding new-binding)
+              (aset keybuf count key)
+              (setq count (1+ count))
+              (setq phase
+                    (emacs-command-loop--scan-translations
+                     keybuf count mock binding indec fkey keytran prompt))
+              (cond
+               ((integerp phase) (setq mock phase phase 'replay))
+               ((or binding (< (aref keytran 2) count)))
+               ;; Undefined and not part of a translation: try the key
+               ;; without its shift.
+               ((let ((new-key (and upcase (integerp key)
+                                    (emacs-command-loop--unshifted-key key))))
+                  (when new-key
+                    (setq original key original-position (1- count)
+                          mock (max count mock) shift-translated t phase 'replay)
+                    (aset keybuf (1- count) new-key)
+                    t)))
+               ((and (> count 1)
+                     (let ((head (if (consp key) (car key) key)))
+                       (or (and (boundp 'help-char) (eql head help-char))
+                           (and (boundp 'help-event-list)
+                                (memql head help-event-list)))))
+                (setq emacs-command-loop--sequence-command
+                      (and (boundp 'prefix-help-command) prefix-help-command)
+                      phase 'done))
+               ((let ((new-key (and upcase (emacs-command-loop--unshifted-key key))))
+                  (when new-key
+                    (setq original key original-position (1- count)
+                          mock (max count mock) shift-translated t phase 'replay)
+                    (aset keybuf (1- count) new-key)
+                    ;; `function-key-map' applies to the result, so that
+                    ;; S-backspace becomes DEL by way of backspace.
+                    (aset fkey 2 0) (aset fkey 3 0)
+                    (aset keytran 2 0) (aset keytran 3 0)
+                    t)))))))))))
+    (setq emacs-command-loop--unread-switch-frame
+          (or delayed-switch-frame emacs-command-loop--unread-switch-frame)
+          emacs-command-loop--last-read-position position)
+    (when (and (or dont-downcase-last (null binding))
+               (> count 0) (= (1- count) original-position))
+      (aset keybuf (1- count) original)
+      (setq shift-translated nil))
+    (when shift-translated (setq this-command-keys-shift-translated t))
+    ;; Events made by a translation or a prefix are returned together.
+    (while (< count mock)
+      (emacs-command-loop-record-key (aref keybuf count))
+      (setq count (1+ count)))
+    (substring keybuf 0 count)))
+
+(defun emacs-command-loop--sequence-position (first second)
+  "Return the mouse position of a sequence that starts with FIRST and SECOND.
+The position of a click is in SECOND when FIRST is its fake prefix key."
+  (cond ((consp first) (car-safe (cdr first)))
+        ((and first (consp second)
+              (eq first (car-safe (cdr-safe (car-safe (cdr second))))))
+         (car-safe (cdr second)))))
+
+(defun emacs-command-loop--scan-translations
+    (keybuf count mock binding indec fkey keytran prompt)
+  "Scan the COUNT events of KEYBUF in the three translation maps.
+INDEC, FKEY and KEYTRAN are their scan states.  Return the new number of
+events to reread when one of them translated something, else `read'.
+MOCK, BINDING and PROMPT are as in `emacs-command-loop--read-keys-vec'."
+  (let ((input (max count mock)) (diff nil))
+    (while (and (null diff) (< (aref indec 3) count))
+      (setq diff (emacs-command-loop--remap-step keybuf indec input t prompt)))
+    (unless diff
+      (if (and (>= (aref indec 2) count)
+               (not (emacs-command-loop--keymapp binding))
+               (not (emacs-command-loop--undefined-binding-p binding)))
+          ;; A complete binding: there is no function key in here.
+          (when (< (aref fkey 2) count)
+            (aset fkey 2 count) (aset fkey 3 count) (aset fkey 1 (aref fkey 0)))
+        (while (and (null diff) (< (aref fkey 3) (aref indec 2)))
+          (setq diff (emacs-command-loop--remap-step
+                      keybuf fkey input
+                      (and (= (1+ (aref fkey 3)) count)
+                           (emacs-command-loop--undefined-binding-p binding))
+                      prompt))
+          (when diff (emacs-command-loop--remap-shift indec diff)))))
+    (while (and (null diff) (< (aref keytran 3) (aref fkey 2)))
+      (setq diff (emacs-command-loop--remap-step keybuf keytran input t prompt))
+      (when diff
+        (emacs-command-loop--remap-shift indec diff)
+        (emacs-command-loop--remap-shift fkey diff)))
+    (if diff (+ input diff) 'read)))
 
 (defun emacs-command-loop-read-key-sequence (&optional prompt continue
-                                                       _dont-downcase
-                                                       _can-return-switch
+                                                       dont-downcase
+                                                       can-return-switch
                                                        _cmd-loop)
   "Read one complete key sequence; return a string or a vector.
 Returns a string when every event in the sequence is an unmodified
 ASCII char, else a vector.  Unless CONTINUE is non-nil the sequence
 starts a fresh `this-command-keys', as GNU's read_key_sequence does;
-`read-key' relies on that to detect its first key."
-  (unless continue (emacs-command-loop-clear-this-command-keys))
-  (let ((vec (emacs-command-loop--translate-keys
-              (emacs-command-loop--read-keys-vec prompt)
-              emacs-command-loop--last-read-position)))
+`read-key' relies on that to detect its first key.  DONT-DOWNCASE and
+CAN-RETURN-SWITCH are as in `read-key-sequence'."
+  (let ((vec (emacs-command-loop-read-key-sequence-vector
+              prompt continue dont-downcase can-return-switch)))
     (if (emacs-command-loop--keys-stringable-p vec)
         (emacs-command-loop--vec->string vec)
       vec)))
 
 (defun emacs-command-loop-read-key-sequence-vector (&optional prompt
                                                               continue
-                                                              _dont-downcase
-                                                              _can-return-switch
+                                                              dont-downcase
+                                                              can-return-switch
                                                               _cmd-loop)
   "Like `emacs-command-loop-read-key-sequence' but always vector."
   (unless continue (emacs-command-loop-clear-this-command-keys))
-  (emacs-command-loop--translate-keys
-   (emacs-command-loop--read-keys-vec prompt)
-   emacs-command-loop--last-read-position))
+  (emacs-command-loop--read-keys-vec prompt dont-downcase can-return-switch))
 
 ;;;; --- prefix-arg state (Phase B.3 placeholder, B.5 driver) ----------
 
@@ -3221,13 +3577,14 @@ when a `special-event-map' binding was handled (Doc 06 B4)."
     (if (emacs-command-loop--maybe-run-special-event)
         'special-event
       (let* ((emacs-command-loop--dispatching-p t)
-             (vec (emacs-command-loop--read-keys-vec nil))
+             (vec (emacs-command-loop--read-keys-vec nil nil t))
              ;; keyboard.c read_char clears an echo-area message once
              ;; input arrives, so it lasts only until the next key (the
              ;; key-dispatch path below does the same before its hooks).
              (_cleared (when (and live (fboundp 'message)) (message nil)))
-             (binding (emacs-command-loop--lookup-command
-                       vec emacs-command-loop--last-read-position)))
+             (binding (or emacs-command-loop--sequence-command
+                          (emacs-command-loop--lookup-command
+                           vec emacs-command-loop--last-read-position))))
         (cond
          ((or (and (fboundp 'emacs-keymap-keymapp)
                    (emacs-keymap-keymapp binding))

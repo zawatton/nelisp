@@ -832,8 +832,14 @@ Resolve keymap-valued function symbols and reject cyclic inheritance."
 Each active map is searched with the same lookup as `lookup-key', so a
 prefix bound to a symbol (`Control-X-prefix') and char-table slots are
 followed as in GNU.  POSITION may be a mouse position, whose clicked
-string and window buffer supply the maps as in `current-active-maps'."
+string and window buffer supply the maps as in `current-active-maps'.
+Without it a mouse click in KEY, or after a fake prefix key, supplies it."
   (let ((result nil))
+    (when (and (null position) (vectorp key) (> (length key) 0))
+      (let ((event (aref key (if (and (symbolp (aref key 0)) (> (length key) 1)) 1 0))))
+        (when (and (consp event) (consp (cdr event))
+                   (eq (emacs-command-loop--event-kind event) 'mouse-click))
+          (setq position (cadr event)))))
     (catch 'found
       (dolist (km (emacs-keymap-active-maps-at position))
         (let ((b (emacs-keymap-builtins--lookup-key km key accept-default)))

@@ -3116,6 +3116,8 @@ key-translation-map (unconditionally) (Doc 06 A3)."
   (let ((function-key-map (emacs-keymap-make-sparse-keymap))
         (key-translation-map (emacs-keymap-make-sparse-keymap))
         (input-decode-map (emacs-keymap-make-sparse-keymap))
+        ;; The reader looks here first; without it, at `function-key-map'.
+        (local-function-key-map nil)
         (emacs-command-loop--unread-events nil)
         (unread-command-events nil)
         (emacs-command-loop--quit-flag nil))

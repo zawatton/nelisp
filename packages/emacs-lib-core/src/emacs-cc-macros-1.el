@@ -11,6 +11,7 @@
 (defvar emacs-command-loop--undo-point)
 (defvar emacs-command-loop--unread-events)
 (defvar emacs-command-loop--last-read-position)
+(defvar emacs-command-loop--sequence-command nil)
 (defvar emacs-command-loop-builtins--key-vector-reader nil)
 (defvar emacs-command-loop-builtins--macro-key-reader nil)
 (defvar emacs-keymap-mutation-epoch)
@@ -118,13 +119,14 @@ ordinary reader, which may load them while resolving the binding."
                     (if read-binding
                         (progn
                           (unless continue (emacs-command-loop-clear-this-command-keys))
-                          (setq emacs-command-loop--last-read-position nil)
+                          (setq emacs-command-loop--last-read-position nil
+                                emacs-command-loop--sequence-command nil)
                           ;; Preserve the shared reader's event consumption,
                           ;; quit handling and timer bookkeeping.
                           (let ((event (emacs-command-loop-read-event)))
                             (emacs-command-loop-record-key event)
                             (vector event)))
-                      (emacs-command-loop-read-key-sequence-vector nil continue)))))))
+                      (emacs-command-loop-read-key-sequence-vector nil continue nil t)))))))
     (set-buffer (window-buffer (selected-window)))
     (while unread-command-events
       (let ((buffer (window-buffer (selected-window))))
@@ -139,7 +141,8 @@ ordinary reader, which may load them while resolving the binding."
                       before-only (emacs-cc-macros-1--before-only-reader-p function))))
              (keys (let ((emacs-command-loop-builtins--macro-key-reader reader))
                      (read-key-sequence-vector nil)))
-             (event (aref keys (1- (length keys))))
+             ;; An unfinished sequence at the end of MACRO runs nothing.
+             (event (if (equal keys []) nil (aref keys (1- (length keys)))))
              ;; Advice can change the result or the lookup context after
              ;; the reader returns.  Keep the final lookup in those cases.
              (cacheable
@@ -152,37 +155,40 @@ ordinary reader, which may load them while resolving the binding."
                        (emacs-cc-macros-1--same-context-p
                         (emacs-cc-macros-1--key-context) saved-context))))
              (cached (and cacheable read-binding))
-             (command (or cached (key-binding keys)))
+             (command (or cached
+                          (and (eq keys read-keys) emacs-command-loop--sequence-command)
+                          (and event (key-binding keys t))))
              (buffer (current-buffer))
              (previous-point (point))
              (emacs-command-loop--undo-point (cons buffer previous-point)))
-        (when (and cacheable (not cached) command (symbolp command)
-                   (emacs-cc-macros-1--plain-event-bindings-p
-                    event (nthcdr 6 saved-context)))
-          (aset bindings (- event 32) command))
-        ;; The headless bootstrap has an empty global map until editor
-        ;; initialization.  Supply its usual printable-character binding
-        ;; without mutating that map; explicit bindings still win.
-        (when (and (null command) (= (length keys) 1)
-                   (characterp event) (>= event 32) (/= event 127))
-          (setq command 'self-insert-command))
-        (setq this-command command real-this-command command
-              last-command-event event
-              disable-point-adjustment nil)
-        (run-hooks 'pre-command-hook)
-        ;; keyboard.c command_loop_1: the undo boundary of the previous
-        ;; command before this one, and what `repeat' repeats after it.
-        (when (fboundp 'emacs-command-loop--undo-before-command)
-          (emacs-command-loop--undo-before-command))
-        (when this-command (command-execute this-command))
-        (run-hooks 'post-command-hook)
-        (when (boundp 'last-prefix-arg)
-          (setq last-prefix-arg current-prefix-arg))
-        (setq last-command this-command
-              real-last-command real-this-command)
-        (unless (consp last-command-event)
-          (setq last-repeatable-command real-this-command))
-        (emacs-cc-macros-1--finish-command buffer previous-point)))))
+        (when event
+          (when (and cacheable (not cached) command (symbolp command)
+                     (emacs-cc-macros-1--plain-event-bindings-p
+                      event (nthcdr 6 saved-context)))
+            (aset bindings (- event 32) command))
+          ;; The headless bootstrap has an empty global map until editor
+          ;; initialization.  Supply its usual printable-character binding
+          ;; without mutating that map; explicit bindings still win.
+          (when (and (null command) (= (length keys) 1)
+                     (characterp event) (>= event 32) (/= event 127))
+            (setq command 'self-insert-command))
+          (setq this-command command real-this-command command
+                last-command-event event
+                disable-point-adjustment nil)
+          (run-hooks 'pre-command-hook)
+          ;; keyboard.c command_loop_1: the undo boundary of the previous
+          ;; command before this one, and what `repeat' repeats after it.
+          (when (fboundp 'emacs-command-loop--undo-before-command)
+            (emacs-command-loop--undo-before-command))
+          (when this-command (command-execute this-command))
+          (run-hooks 'post-command-hook)
+          (when (boundp 'last-prefix-arg)
+            (setq last-prefix-arg current-prefix-arg))
+          (setq last-command this-command
+                real-last-command real-this-command)
+          (unless (consp last-command-event)
+            (setq last-repeatable-command real-this-command))
+          (emacs-cc-macros-1--finish-command buffer previous-point))))))
 
 (unless (fboundp 'execute-kbd-macro)
   (defun execute-kbd-macro (macro &optional count loopfunc)
