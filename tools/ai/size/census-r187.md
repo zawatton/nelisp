@@ -18,8 +18,11 @@ What the table says:
 - Not in the table: about 966,000 jumps were rel32 although rel8 reaches
   (about 3.5 MB); see `nelisp-asm-x86_64-relax`.
 - A `NELISP_READER_DYNAMIC` build (the prebuilt cloud runtime) weighs
-  35989056 at the same commit: the hot-order layout pads functions to their
-  address residues (about 0.9 MB).  The ratchet baseline is a static build.
+  35989056 at the same commit, 0.89 MB more than the static one.  About
+  0.59 MB of that is extra NOP/INT3 padding (1025408 bytes against 439365);
+  the other 0.3 MB is code, not attributed here (one visible part sits behind
+  `nl_apply_builtin_leaf_325_w`).  The ratchet baseline is a static build.
+  With the jumps relaxed the dynamic build weighs 32203256.
 
 .text 35099609 (old 32074713, +3024896); file 47618920 (old 44422224)
 
