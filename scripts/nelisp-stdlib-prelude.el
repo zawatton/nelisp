@@ -21021,6 +21021,7 @@ that carry that property.  Run `change-major-mode-hook' first.
   (defun make-variable-buffer-local (variable)
     "Make VARIABLE buffer-local on assignment, except under a let in this buffer.
 Return VARIABLE.  Registration alone does not create a local value."
+    (interactive "vMake Variable Buffer Local: ")
     (let* ((name (if (fboundp 'indirect-variable)
                      (indirect-variable variable) variable))
            (redirect (progn
@@ -21080,6 +21081,7 @@ unbound, locally.)
 Return VARIABLE.
 
 (fn VARIABLE)"
+    (interactive "vMake Local Variable: ")
     variable))
 
 (unless (fboundp 'local-variable-p)
@@ -21110,6 +21112,7 @@ nil, matching the honest answer for every variable here.
 (unless (fboundp 'kill-local-variable)
   (defun kill-local-variable (variable)
     "No-op (there are no buffer-local values here); return VARIABLE."
+    (interactive "vKill Local Variable: ")
     variable))
 
 ;; GNU DEFVAR_PER_BUFFER `default-directory' (buffer.c: BVAR directory): local in
