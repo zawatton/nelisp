@@ -191,8 +191,8 @@ wasm-smoke:
 	                     (ptr-read-u8 dest 33))))))) \
 	     \"target/wasm-smoke/symbol-lit-probe.wasm\" \
 	     :arch 'wasm32 :format 'wasm))"
-	node tools/wasm-driver.mjs target/wasm-smoke/f.wasm f 42
-	node tools/wasm-driver.mjs target/wasm-smoke/f-locals.wasm f 9
+	node $(NELISP_NODE_FLAGS) tools/wasm-driver.mjs target/wasm-smoke/f.wasm f 42
+	node $(NELISP_NODE_FLAGS) tools/wasm-driver.mjs target/wasm-smoke/f-locals.wasm f 9
 	# Doc 192 §3 Phase A/B: an 8-GP-argument `extern-call' -- one more
 	# argument than `nelisp_aot_builtin_calln''s own six-argument fixed
 	# ABI prefix takes before a single user argument, Doc 192 §1.2's
@@ -201,7 +201,7 @@ wasm-smoke:
 	# (`lisp/nelisp-aot-compiler.el'), the compile step above signals
 	# `:extern-call-too-many-gp-args' for this defun specifically; see
 	# `tools/wasm-arg-budget-env.mjs' for the full defect-class citation.
-	node tools/wasm-driver.mjs --env-module tools/wasm-arg-budget-env.mjs \
+	node $(NELISP_NODE_FLAGS) tools/wasm-driver.mjs --env-module tools/wasm-arg-budget-env.mjs \
 	  target/wasm-smoke/arg-budget-sum8.wasm arg-budget-sum8 36 \
 	  1 2 3 4 5 6 7 8
 	# Doc 192 §3 Phase B: `sexp-write-symbol-lit' materializes a literal
@@ -220,16 +220,17 @@ wasm-smoke:
 	# len(2)*1e4 + byte0('e'=101)*100 + byte1('q'=113) = 163230213,
 	# verifying the header, the inline-payload offset convention, and
 	# both literal bytes in one return value.
-	node tools/wasm-driver.mjs \
+	node $(NELISP_NODE_FLAGS) tools/wasm-driver.mjs \
 	  target/wasm-smoke/symbol-lit-probe.wasm symbol-lit-probe 163230213 0
 	@echo "GATE-COUNT checked=4 findings=0"
 
 # Extra node options for the wasm smokes, empty by default.  Under a
 # `ulimit -v' address-space cap node cannot reserve its Wasm guard regions
 # ("Cannot allocate Wasm memory"); --disable-wasm-trap-handler uses explicit
-# bounds checks instead and needs no reservation.  tools/ai/main-ci-reds/
-# run-heavy.sh sets it; CI runs without a cap and leaves it empty.
-NELISP_NODE_FLAGS ?=
+# bounds checks instead and needs no reservation.  The default adds it when
+# such a cap is in force (this is why wasm-dtw-skeleton-smoke failed on some
+# machines); CI runs without a cap and gets no flag.
+NELISP_NODE_FLAGS ?= $(shell [ "$$(ulimit -v)" = unlimited ] || echo --disable-wasm-trap-handler)
 wasm-runtime-image-smoke:
 	mkdir -p target/wasm-runtime-image
 	HOME="$(CURDIR)" XDG_CONFIG_HOME="$(CURDIR)" $(EMACS) --batch -Q -L lisp -L src \
@@ -255,7 +256,7 @@ wasm-runtime-image-smoke:
 	fi
 
 wasm-dtw-skeleton-smoke:
-	@if node tools/wasm-proofs/p4-run-all.mjs; then \
+	@if node $(NELISP_NODE_FLAGS) tools/wasm-proofs/p4-run-all.mjs; then \
 	  echo "GATE-COUNT checked=1 findings=0"; \
 	else \
 	  echo "GATE-COUNT checked=1 findings=1"; exit 1; \
