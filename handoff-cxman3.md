@@ -108,10 +108,10 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 142 `par-cxman3-*` rows. The 139-row source-loaded sweep passed; clone-indirect-buffer, filter-buffer-substring, and insert-buffer passed focused checks after it. All three new GNU baselines match from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`; rerun full sweep before final checks.
+- Current test inventory: 143 `par-cxman3-*` rows. The 139-row source-loaded sweep passed; clone-indirect-buffer, filter-buffer-substring, insert-buffer, and insert-into-buffer passed focused checks after it. All four new GNU baselines match from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`; rerun full sweep before final checks.
 - GNU golden portability sweep from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`: 136/136 byte-identical.
 - Distinct documented names referenced by current rows: 266. Of 541 callable/command definition forms, 255 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
-- Difference fixes recorded through this checkpoint: 52 mismatch groups fixed, 0 open in the checked focused rows. `insert-buffer` was absent; the GNU simple.el definition is now installed behind a guard in `emacs-edit-builtins.el`. Focused source-loaded comparison passes including mark placement and bad buffer type.
+- Difference fixes recorded through this checkpoint: 53 mismatch groups fixed, 0 open in the checked focused rows. `insert-into-buffer` had a host primitive that skipped the runtime guard; the package now installs a named arity wrapper in standalone mode. Source-loaded range and bad-arity cases match GNU.
 - Skipped only commands that require a window system. Tree-sitter examples that need a grammar or node setup are not yet covered.
 
 ## Next

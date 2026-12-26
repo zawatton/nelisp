@@ -784,3 +784,15 @@ predicate conditions in CONDITION."
       (when (apply #'buffer-match-p condition (get-buffer buf) args)
         (push buf bufs)))
     bufs)))
+(when (or (not (fboundp 'insert-into-buffer)) (fboundp 'nelisp--repr))
+(defun insert-into-buffer (&rest args)
+  "Insert the contents of the current buffer into BUFFER.
+If START/END, only insert that region from the current buffer.
+Point in BUFFER will be placed after the inserted text."
+  (unless (and (<= 1 (length args)) (<= (length args) 3))
+    (signal 'wrong-number-of-arguments (list '(1 . 3) (length args))))
+  (let ((buffer (nth 0 args)) (start (nth 1 args)) (end (nth 2 args))
+        (current (current-buffer)))
+    (with-current-buffer buffer
+      (insert-buffer-substring current start end))))
+)
