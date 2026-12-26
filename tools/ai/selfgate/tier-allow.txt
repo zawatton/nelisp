@@ -180,3 +180,4 @@ nelisp--vercmp-order	new; port of filevercmp, only for string-version-lessp; the
 nelisp--vercmp-prefix-length	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp--vercmp-run	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp-process-result-value	new; runs once per finished process
+delq	native builtin now; Lisp body renamed nelisp--delq-reference
