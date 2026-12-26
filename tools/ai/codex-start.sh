@@ -7,8 +7,8 @@ e=${CODEX_EMACS:-$(command -v emacs-31.1 || find / -xdev -type f -name 'emacs-31
 [ -n "$e" ] || e=$(find / -xdev -type f -name emacs -path '*31.1*' -perm -u+x 2>/dev/null | head -1)
 [ -n "$e" ] || { echo "codex-start: no GNU Emacs 31.1"; exit 1; }
 ln -sf "$e" $W/bin/emacs; ln -sf "$e" $W/bin/emacs-31.1
-get anvil-d0aa327a9.tar.zst 8616339164615c279e2f65bb6ad4be28e9c39e36afe5d863e11d5972f5a85210; get nelisp-cloud-45036ea80.tar.zst 6f44fbf7861bbed667c88cf18ae3f2cb16e729632874f7fa18ec6a2683acdea3
-tar --zstd -xf $W/dl/anvil-d0aa327a9.tar.zst -C $W || exit 1; get valgrind-3.24.tar.zst 81ee6dccbab782bdf711b8616836ec37659931be0e2426e8a0060c830ee4fd28; tar --zstd -xf $W/dl/valgrind-3.24.tar.zst -C $W && ln -sf $W/valgrind/valgrind $W/valgrind/callgrind_annotate $W/bin/
+get anvil-76a2ecb86.tar.zst bf04a6b94a2a97c98ad4064a0fc65be7490bc2645ae83d6bf500ebbea6f921da; get nelisp-cloud-45036ea80.tar.zst 6f44fbf7861bbed667c88cf18ae3f2cb16e729632874f7fa18ec6a2683acdea3
+tar --zstd -xf $W/dl/anvil-76a2ecb86.tar.zst -C $W || exit 1; get valgrind-3.24.tar.zst 81ee6dccbab782bdf711b8616836ec37659931be0e2426e8a0060c830ee4fd28; tar --zstd -xf $W/dl/valgrind-3.24.tar.zst -C $W && ln -sf $W/valgrind/valgrind $W/valgrind/callgrind_annotate $W/bin/
 mkdir -p $W/pack; tar --zstd -xf $W/dl/nelisp-cloud-45036ea80.tar.zst -C $W/pack || exit 1
 for t in call batch-stdio gates rowdiff golden affected snapshot-run repin ert-compare log hang; do ln -sf $W/anvil.el/bin/anvil-$t $W/bin/; done; for t in job src; do ln -sf $W/pack/anvil/bin/anvil-$t $W/bin/anvil-$t; done
 sed "s|^P=/opt/nelisp-cloud|P=$W/pack|; s|P=/opt/nelisp-cloud;|P=$W/pack;|" $W/pack/anvil/bin/cloud-start.sh > $W/bin/cloud-start; chmod +x $W/bin/cloud-start
