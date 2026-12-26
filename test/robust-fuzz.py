@@ -27,6 +27,19 @@ NAMES = ROOT / 'test' / 'robust-fuzz-names.el'
 SKIPS = ROOT / 'test' / 'robust-fuzz-skip.txt'
 TIMEOUT = 20
 
+
+def sandbox():
+    """A private process and network namespace, where the system allows one."""
+    for prefix in (['unshare', '--pid', '--fork', '--kill-child', '--net'],
+                   ['unshare', '--user', '--map-root-user', '--pid', '--fork',
+                    '--kill-child', '--net']):
+        if subprocess.run(prefix + ['true'], capture_output=True).returncode == 0:
+            return prefix
+    sys.exit('robust-fuzz: cannot make a process namespace; refusing to run')
+
+
+SANDBOX = sandbox()
+
 # Values that differ from run to run or from machine to machine: compare only
 # the type of the value (errors are compared in full).
 VOLATILE = set('''
@@ -81,15 +94,15 @@ def read_skips():
 
 def command(kind, args, form):
     if kind == 'gnu':
-        return ['emacs', '-Q', '--batch', '-l', str(LIB), '--eval', form]
+        return SANDBOX + ['emacs', '-Q', '--batch', '-l', str(LIB), '--eval', form]
     wrapped = ('(progn (nemacs-runtime-dump-reinit) (load %s nil t t) %s (kill-emacs 0))'
                % (json.dumps(str(LIB)), form))
-    return [str(args.binary), '--cold-load-from', str(args.dump), '--eval', wrapped]
+    return SANDBOX + [str(args.binary), '--cold-load-from', str(args.dump), '--eval', wrapped]
 
 
 def limits():
     import resource
-    resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
+    resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     resource.setrlimit(resource.RLIMIT_FSIZE, (64 << 20, 64 << 20))
 

@@ -18,7 +18,11 @@
    "\\|read-non-nil-coding-system\\|read-char\\|read-char-exclusive"
    "\\|read-event\\|read-key-sequence\\|read-key-sequence-vector"
    "\\|completing-read\\|yes-or-no-p\\|y-or-n-p\\|read-minibuffer"
-   "\\|signal-process\\|make-network-process"
+   "\\|make-network-process"
+   ;; Send signals: -1 as a process id is every process there is.
+   "\\|signal-process\\|internal-default-signal-process"
+   "\\|internal-default-interrupt-process\\|interrupt-process\\|kill-process"
+   "\\|quit-process\\|stop-process\\|continue-process"
    ;; Delete files.
    "\\|delete-file\\|delete-file-internal\\|delete-directory"
    "\\|delete-directory-internal\\|rename-file\\|unlock-file\\|unlock-buffer"
