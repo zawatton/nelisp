@@ -236,7 +236,9 @@ The result contains `:status', `:message', and `:edit'."
 (defvar undo-auto--this-command-amalgamating)
 
 (defun emacs-edit--self-insert-overwrite (beg c n)
-  "Clear and pad the columns for N copies of C to overwrite at BEG."
+  "Overwrite at BEG with N copies of C, if there is anything to replace.
+Return non-nil when the characters have been inserted, leaving point
+after them; otherwise the caller inserts as usual."
   (let ((end beg)
         (padding 0))
     (if (eq overwrite-mode 'overwrite-mode-binary)
@@ -263,15 +265,22 @@ The result contains `:status', `:message', and `:edit'."
                       column (+ column width))
                 (when (> column target)
                   (setq padding (- column target)))))))))
-    (let ((deleted (buffer-substring beg end)))
-      (delete-region beg end)
-      (when (fboundp 'emacs-undo-record-delete)
-        (emacs-undo-record-delete deleted beg)))
-    (when (> padding 0)
-      (insert-char ?\s padding t)
+    (if (= end beg)
+        nil
+      ;; insdel.c replace_range records the insertion, after the old text,
+      ;; before the deletion of that text.
+      (goto-char end)
+      (insert-char c n t)
+      (when (> padding 0)
+        (insert-char ?\s padding t))
       (when (fboundp 'emacs-undo-record-insert)
-        (emacs-undo-record-insert beg (point))))
-    (goto-char beg)))
+        (emacs-undo-record-insert end (point)))
+      (let ((deleted (buffer-substring beg end)))
+        (delete-region beg end)
+        (when (fboundp 'emacs-undo-record-delete)
+          (emacs-undo-record-delete deleted beg)))
+      (goto-char (+ beg n))
+      t)))
 
 (defmacro emacs-edit--modification-tick ()
   "Read the current text and property tick for abbrev amalgamation."
@@ -365,18 +374,18 @@ does not handle; the rest of the change is done here."
                     boundary (not (= (emacs-edit--modification-tick) tick)))))
           (unless skip
             (let ((beg (point)))
-              (when (and (> n 0) (< beg (point-max))
-                         overwrite-mode
-                         (not (eq overwrite-mode 'nelisp--unbound-marker)))
-                (emacs-edit--self-insert-overwrite beg c n)
-                (setq boundary t))
-              ;; cmds.c inserts through the edit protocol, not through
-              ;; `insert-char'; the native edit records its own undo entry.
-              (unless (and (fboundp 'emacs-buffer-builtins--self-insert)
-                           (emacs-buffer-builtins--self-insert c n))
-                (insert-char c n t)
-                (when (fboundp 'emacs-undo-record-insert)
-                  (emacs-undo-record-insert beg (point))))
+              (unless (and (> n 0) (< beg (point-max))
+                           overwrite-mode
+                           (not (eq overwrite-mode 'nelisp--unbound-marker))
+                           (progn (setq boundary t)
+                                  (emacs-edit--self-insert-overwrite beg c n)))
+                ;; cmds.c inserts through the edit protocol, not through
+                ;; `insert-char'; the native edit records its own undo entry.
+                (unless (and (fboundp 'emacs-buffer-builtins--self-insert)
+                             (emacs-buffer-builtins--self-insert c n))
+                  (insert-char c n t)
+                  (when (fboundp 'emacs-undo-record-insert)
+                    (emacs-undo-record-insert beg (point)))))
               ;; Fill on the previous line when the inserted character is LF.
               (when (and (bound-and-true-p auto-fill-function)
                          (if (and (boundp 'auto-fill-chars) (char-table-p auto-fill-chars))
