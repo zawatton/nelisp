@@ -1930,24 +1930,31 @@ for API compatibility and ignored in Phase 1."
   (emacs-window--check-leaf window)
   ;; Window selection owns the buffer/point handoff for all consumers,
   ;; including positioned mouse events and recursive minibuffer readers.
+  ;; As in GNU, the selected window has no point of its own: it is its
+  ;; buffer's, whichever buffer is current at the time of the call.
   (let* ((old emacs-window--selected)
          (old-buffer (and old (emacs-window-buffer old)))
-         (buffer (emacs-window-window-buffer window)))
+         (buffer (emacs-window-window-buffer window))
+         (same (eq old window)))
     (cond
-     ((and (nelisp-ec-buffer-p old-buffer)
-           (eq old-buffer (nelisp-ec-current-buffer)))
-      (setf (emacs-window-point old) (nelisp-ec-point)))
-     ((and (bufferp old-buffer) (eq old-buffer (current-buffer)))
-      (setf (emacs-window-point old) (point))))
+     (same nil)
+     ((nelisp-ec-buffer-p old-buffer)
+      (when (eq old-buffer (nelisp-ec-current-buffer))
+        (setf (emacs-window-point old) (nelisp-ec-point))))
+     ((and (bufferp old-buffer) (buffer-live-p old-buffer))
+      (setf (emacs-window-point old)
+            (if (eq old-buffer (current-buffer))
+                (point)
+              (with-current-buffer old-buffer (point))))))
     (setq emacs-window--selected window)
     (cond
      ((nelisp-ec-buffer-p buffer)
       (nelisp-ec-set-buffer buffer)
-      (nelisp-ec-goto-char (emacs-window-point window)))
+      (unless same (nelisp-ec-goto-char (emacs-window-point window))))
      ((and (bufferp buffer) (buffer-live-p buffer))
       (nelisp-ec-clear-current-buffer)
       (set-buffer buffer)
-      (goto-char (emacs-window-point window)))))
+      (unless same (goto-char (emacs-window-point window))))))
   (unless norecord
     (setf (emacs-window-use-time window)
           (cl-incf emacs-window--use-time-counter))
