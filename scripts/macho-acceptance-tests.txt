@@ -3,6 +3,7 @@ par-add-to-list-mutation
 par-apropos-literal-prefix
 par-bytecode-call-return
 par-bytecode-fast-operands
+par-bytecode-lean-return
 par-json-random
 par-bytecomp-print-table
 par-call-path-subr
