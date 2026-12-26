@@ -19,6 +19,8 @@ Two codec cases are isolated and pass in the source-loaded runtime: `(decode-cod
 
 `par-nested-env` still differs on `big call twice`: two calls to the same closure leave its environment length check false in the runtime, while GNU returns true. Loading `lisp/nelisp-stdlib-eval-core.el` does not change the result; direct runs of the rebuilt evaluator reproduce it. The visible Lisp apply wrapper only passes the captured closure environment through. The owner appears to be closure capture/application in the runtime evaluator, so the remaining change likely needs an evaluator design decision before editing a prohibited Rust/native path.
 
+`par-char-around` remains at four differences after loading `emacs-syntax-table.el`. Its compiled reader retains default syntax codes after the test changes a private syntax table; the Lisp mutation owner does not change the result. Minimal case is the row's compiled lambda reading `char-syntax` after `(modify-syntax-entry ?% "w" table)`. This appears to be native compiled syntax-table lookup behavior and needs owner tracing.
+
 Three watcher defects were fixed in two commits. The standalone `makunbound` wrapper now overrides the substrate primitive when the env globals bridge exists and notifies watchers before clearing a local value. The watcher notifier uses `local-variable-if-set-p` so automatic buffer-local variables report the current buffer. `set-default-toplevel-value` sends an internal `set-default` marker, which the notifier reports to user callbacks as GNU's `set` with no buffer. GNU source for these paths is `src/data.c` (`notify_variable_watchers` and `Fmakunbound`). The focused watcher row matches all 15 GNU rows after loading the current source owners.
 
 ## Next step
