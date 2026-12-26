@@ -162,3 +162,6 @@ Current all-row census after the process fix: 834 `par-*.el` files, 820 runnable
 
 
 Stale URL/generator census notes were refreshed on the current image: URL parse+HTTP backend rows pass 13/13; generator macro, finalizer, and lifecycle rows pass 21/21 combined. No URL fix was needed in this pass.
+
+
+Latest row: `par-cxelisp1-comint-filename` compares both helpers over 10 inputs (20 guarded function calls); GNU golden and runtime match 10/10 output rows. Sweep totals are now 835 `par-*.el` files, 821 runnable rows, 156,873 expected/actual outputs, 156,866 equal, 7 left (the same closure-environment rows).
