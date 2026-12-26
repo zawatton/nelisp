@@ -287,10 +287,11 @@ The result depends only on the string, and the same `load-path' entries
 are scanned for every library lookup.  `none' records a non-canonical one.")
 
   (defun emacs-fns--canonical-directory (directory)
-    "Return DIRECTORY with a trailing slash when it is canonical, else nil.
+    "Return DIRECTORY with a trailing slash when it is a canonical local path.
 Canonical means absolute, without `~', `.'/`..' components or doubled
-slashes, so `expand-file-name' would return it unchanged."
-    (when (stringp directory)
+slashes, so `expand-file-name' would return it unchanged. Remote paths must
+use file-name handlers instead of the local stat fast path."
+    (when (and (stringp directory) (not (file-remote-p directory)))
       (let ((cached (gethash directory emacs-fns--canonical-directory-cache)))
         (if cached
             (and (not (eq cached 'none)) cached)

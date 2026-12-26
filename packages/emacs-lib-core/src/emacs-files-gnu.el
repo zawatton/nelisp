@@ -1122,6 +1122,24 @@ This implementation works on magic file names."
 	nil)
       file)))
 
+(defun temporary-file-directory ()
+  "Return the directory for temporary files, remote when DEFAULT-DIRECTORY is.
+A remote handler that does not implement this operation falls back to the
+remote host's copy of `temporary-file-directory'."
+  (let* ((remote (file-remote-p default-directory))
+         (handler (find-file-name-handler
+                   default-directory 'temporary-file-directory)))
+    (cond
+     (handler
+      (or (funcall handler 'temporary-file-directory)
+          (and remote
+               (concat remote (file-name-as-directory temporary-file-directory)))))
+     (remote
+      (concat remote (file-name-as-directory temporary-file-directory)))
+     ((string-match mounted-file-systems default-directory)
+      default-directory)
+     (t temporary-file-directory))))
+
 (defun make-nearby-temp-file (prefix &optional dir-flag suffix)
   "Create a temporary file as close as possible to `default-directory'.
 Return the absolute file name of the created file.

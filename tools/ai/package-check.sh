@@ -141,6 +141,10 @@ for spec in "${run_packages[@]}"; do
       package_runtime_setup+=( -l "$ROOT/test/par-cxpkg1-word-category-boundary.el" )
     fi
   fi
+  package_test_setup=("${package_runtime_setup[@]}")
+  if [[ "$name" == compat && ${PKG_CHECK_REMOTE_ACCESS:-0} != 0 ]]; then
+    package_test_setup+=( -l "$ROOT/test/par-cxpkg1-remote-executable-find.el" )
+  fi
   gload=FAIL; rload=FAIL; gtime=NA; rtime=NA
   started=$(date +%s%N)
   if timeout --kill-after=5s "$TIME_LIMIT" emacs -Q --batch "${path_args[@]}" -l "$dir/$main" >"$WORK/logs/$name.load.gnu" 2>&1; then
@@ -192,7 +196,7 @@ EOF
       (cd "$magit_sandbox" && timeout --kill-after=5s "$TIME_LIMIT" "$RUNTIME" -Q --batch "${path_args[@]}" "${package_runtime_setup[@]}" -l "$wrapper") >"$WORK/logs/$name.test.runtime.$key" 2>&1 || true
     else
       timeout --kill-after=5s "$TIME_LIMIT" emacs -Q --batch "${path_args[@]}" -l "$wrapper" >"$WORK/logs/$name.test.gnu.$key" 2>&1 || true
-      timeout --kill-after=5s "$TIME_LIMIT" "$RUNTIME" -Q --batch "${path_args[@]}" "${package_runtime_setup[@]}" -l "$wrapper" >"$WORK/logs/$name.test.runtime.$key" 2>&1 || true
+      timeout --kill-after=5s "$TIME_LIMIT" "$RUNTIME" -Q --batch "${path_args[@]}" "${package_test_setup[@]}" -l "$wrapper" >"$WORK/logs/$name.test.runtime.$key" 2>&1 || true
     fi
     mapfile -t gpassed < <(extract_test_names passed "$WORK/logs/$name.test.gnu.$key")
     mapfile -t rpassed < <(extract_test_names passed "$WORK/logs/$name.test.runtime.$key")

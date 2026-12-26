@@ -2235,7 +2235,7 @@ its directory exists and is writable, so a new file can be created."
 (when (files--install-fallback-function-p 'file-executable-p)
   (defun file-executable-p (filename)
     "Return non-nil if FILENAME is executable/searchable, via access(2) X_OK."
-    (files--access-ok-p filename files--ok-exec)))
+    (files--file-access-p filename 'file-executable-p files--ok-exec)))
 (when (files--install-fallback-function-p 'file-accessible-directory-p)
   (defun file-accessible-directory-p (filename)
     "Return non-nil if FILENAME is a directory that can be searched."
