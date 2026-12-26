@@ -65,6 +65,10 @@
         (signal 'wrong-type-argument (list 'integer-or-marker-p end)))
       (unless (and (<= (point-min) end) (<= end (point-max)))
         (signal 'args-out-of-range (list start end)))
+      ;; GNU: READ-FUNCTION, else `load-read-function' (edebug advises it).
+      (when (and (null read-function) (boundp 'load-read-function)
+                 load-read-function (not (eq load-read-function 'read)))
+        (setq read-function load-read-function))
       (let ((emacs-eval-region--source (current-buffer))
             (emacs-eval-region--end (copy-marker end))
             (cursor (copy-marker (max (point-min) (min start (point-max)))))

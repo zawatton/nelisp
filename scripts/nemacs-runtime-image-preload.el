@@ -721,6 +721,18 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
               (advice-remove probe wrapper)))
         (advice-remove probe wrapper)
         (fmakunbound probe))))
+  ;; The bootstrap's own definitions of these macros carry no `declare'.
+  ;; GNU's (subr.el, subr-x.el, gv.el) give them edebug specs; without one
+  ;; edebug leaves a macro's arguments uninstrumented.
+  (dolist (entry '((dlet . let)
+                   (dolist . ((symbolp form &optional form) body))
+                   (ignore-error . t) (ignore-errors . t) (prog2 . t)
+                   (save-window-excursion . t) (setq-default . setq)
+                   (setq-local . setq) (static-unless . t) (static-when . t)
+                   (with-local-quit . t) (with-memoization . (gv-place body))
+                   (with-temp-file . t) (with-temp-message . t)))
+    (unless (get (car entry) 'edebug-form-spec)
+      (put (car entry) 'edebug-form-spec (cdr entry))))
   ;; The pre-bundle table has its own root.  GNU's (elisp-mode.el) inherits
   ;; `lisp-data-mode-syntax-table'; tables made from it (checkdoc's) then
   ;; resolve their entries, and `\\>' matches, as in GNU.
