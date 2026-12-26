@@ -8,6 +8,8 @@
 (declare-function \(setf\ nelisp-marker-position\) "ext:nelisp-runtime")
 (declare-function nelisp--check-string "ext:nelisp-runtime")
 (declare-function nelisp--check-symbol "ext:nelisp-runtime")
+(declare-function nelisp--syscall-readdir-names "ext:nelisp-runtime" (directory))
+(declare-function nelisp--readdir-scan-raw "ext:nelisp-runtime" (raw skip-dotdot))
 (declare-function nelisp--hash-pairs "ext:nelisp-runtime")
 (declare-function nelisp--hook-list-p "ext:nelisp-runtime")
 (declare-function nelisp--intern-lookup "ext:nelisp-runtime")

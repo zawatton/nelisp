@@ -50,12 +50,12 @@ Worst observed ratios in this group are `setq-default` and `run-hooks`. They are
 
 ## After table
 
-The final after table is pending runtime fixes. Remaining census groups: file/environment operations, split-line, and read; the current-branch reader and file harnesses still need valid shapes.
+The after sections below record completed fixes. Rows without after measurements are tracked with their next design in `handoff-cxspeed3.md`; `split-line` is absent from the runtime.
 
 
 ## Current branch baseline before fixes
 
-The rebuilt standalone runtime was measured with Callgrind after subtracting an empty loop at the same iteration count. These are local instruction counts. Function rows below are a partial current-branch census; file/environment operations, `split-line`, and `read` still need valid current-branch measurements. “Profile pending” means the per-shape top three have not been extracted yet.
+The rebuilt standalone runtime was measured with Callgrind after subtracting an empty loop at the same iteration count. These are local instruction counts. This is the before table for the current branch. File/environment and reader measurements appear in the later sections; `split-line` is absent from the runtime.
 
 | Function | Shape | GNU Ir/call | Runtime Ir/call | Ratio | Top profile functions |
 |---|---|---:|---:|---:|---|

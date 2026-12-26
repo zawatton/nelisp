@@ -1301,7 +1301,6 @@ pinned-collision ns-collision-divergent	cond	lisp/nelisp-jit-substrate.el lisp/n
 # pinned here (different substrate services), so the divergence itself
 # stays pinned.
 pinned-collision ns-collision	eql	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el
-pinned-collision ns-collision-divergent	file-name-extension	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	ef905bb98451
 pinned-collision ns-collision	keywordp	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el
 # 2026-09-19: `lsh' re-pinned.  Its mask was rewritten from `(1- (ash 1 61))'
 # to `most-positive-fixnum' in both copies after 00be3b502 made `ash' promote
@@ -2371,7 +2370,6 @@ pinned-collision ns-collision-divergent	delete-directory	packages/emacs-lib-core
 pinned-collision ns-collision-divergent	delete-process	packages/emacs-lib-core/src/emacs-process-builtins.el packages/emacs-lib-core/src/emacs-process-events.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el scripts/nelisp-stdlib-prelude.el	0cae32eed485
 pinned-collision ns-collision-divergent	delete-region	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-buffer.el packages/emacs-lib-core/src/emacs-stub.el	a9a315589854
 pinned-collision ns-collision-divergent	directory-file-name	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	2382d2b4b9b4
-pinned-collision ns-collision-divergent	directory-files	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	ce30913c6add
 pinned-collision ns-collision-divergent	directory-files-recursively	packages/emacs-lib-core/src/emacs-cc-fileio-2.el packages/emacs-lib-core/src/emacs-files-gnu.el	224304701a1f
 pinned-collision ns-collision-divergent	documentation	packages/emacs-lib-core/src/emacs-cc-census-other-w301.el packages/emacs-lib-core/src/emacs-help.el	42d9758badd6
 pinned-collision ns-collision-divergent	emacs-cc-coding-4--decode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	2805ec37b490
@@ -2609,7 +2607,6 @@ pinned-collision ns-collision-divergent	set-process-sentinel	packages/emacs-lib-
 pinned-collision ns-collision-divergent	set-visited-file-name	packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-files-gnu.el	5fbfaba5785b
 pinned-collision ns-collision-divergent	set-window-buffer	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/emacs-window-builtins.el	aafc3ecd7d56
 pinned-collision ns-collision-divergent	set-window-configuration	packages/emacs-lib-core/src/emacs-window-builtins.el scripts/nelisp-stdlib-prelude.el	b46c62697247
-pinned-collision ns-collision-divergent	setenv	lisp/nelisp-build-host.el packages/emacs-lib-core/src/emacs-callproc.el scripts/nelisp-stdlib-prelude.el	73b867d840d7
 pinned-collision ns-collision-divergent	setf	lisp/nelisp-cl-macros.el lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-parity-setf-places.el	fc27520eb4da
 pinned-collision ns-collision-divergent	shell-file-name	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	a43f4d8488a3
 pinned-collision ns-collision-divergent	special-event-map	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-command-loop.el packages/emacs-lib-core/src/emacs-parity-core-vars.el	3f733d0134ae
@@ -2671,3 +2668,9 @@ pinned-collision ns-collision	files--undo-auto-timer-definition	packages/emacs-l
 pinned-collision ns-collision-divergent	run-hook-with-args	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	caf967fba806
 pinned-collision ns-collision-divergent	run-hook-with-args-until-failure	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	9419a96efbd6
 pinned-collision ns-collision-divergent	run-hook-with-args-until-success	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	71d5d599259f
+# 2026-12-26 (cxspeed3): retain intentional bootstrap/host splits.  The
+# speed fixes are in runtime owners while the prelude keeps startup-safe
+# definitions, and setenv also has a separate build-host seed implementation.
+pinned-collision ns-collision-divergent	directory-files	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	49d4c88bb3db
+pinned-collision ns-collision-divergent	file-name-extension	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	2d89d7c9926a
+pinned-collision ns-collision-divergent	setenv	lisp/nelisp-build-host.el packages/emacs-lib-core/src/emacs-callproc.el scripts/nelisp-stdlib-prelude.el	e5076d0d8ceb
