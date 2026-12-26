@@ -18,8 +18,8 @@
 
 ## Next work
 
-1. Use GNU `cconv-make-interpreted-closure` and the `nl_env_capture_lexical_filtered_w` call path to distinguish explicit eval-alist symbols from frame-local dynamic bindings; current 5 differences remain in `par-nested-env2` B1/B3/B4 and `par-startup` g raw pair cases.
-2. Rerun the two focused rows with a matching dynamic binary/dump, then the full census; verify all 765 rows.
+1. Trace actual filter contents and frame slot 0 for `st-view '(lambda () 1)` and compare them with GNU's `cconv-make-interpreted-closure` free-variable set.
+2. Make the smallest native capture change that drops unused pair bindings while preserving local declarations; rerun the 2 focused files (38 printed rows) and then all 765 rows.
 
 ## anvil
 
@@ -28,4 +28,4 @@
 - Installed Anvil lacks `nested-defun-read`'s `out` parameter and the `anvil-ert-compare`/`anvil-hang` commands; the cloned `develop` tree has these. `anvil-affected` reported no tests for the process change because it ranks static direct/one-caller references; explicit comparison rows establish behavior. No patch filed for that expected limitation.
 - No other Anvil patches written.
 - Current unfiltered local run with the matching dynamic dump completed 586 comparison files and 82,017 expected printed rows: 582 files matched, 4 files differed. The four files were the three recorded closure-environment groups plus `par-r5-identity`; its child runs need the matching dump configuration before treating those 4 child-exit rows as runtime differences. This run is a separate census from the earlier recorded 764-row baseline, so counts are not combined.
-- Latest sweep evidence: 765 rows, 763 match; 2 files differ and 5 rows remain. An additional native declaration filter candidate compiled after earlier tool-format mistakes were corrected, but runtime dump baking failed with `(void-variable cl--loop-conditions)` during eager macro expansion. This shows that dropping local dynamic declarations loses required scope state; the candidate was reverted. The matching dump was left unchanged by the failed bake. Next: inspect which frame owns explicit eval-alist declarations and preserve dynamic macro-expansion bindings while trimming only eval-alist extras.
+- Latest full baseline sweep: 765 rows, 763 match; 2 files and 5 rows differ. Several native local-declaration filter variants were tested and reverted. Filtering every declaration broke runtime dump baking with `(void-variable cl--loop-conditions)`; filtering only per-frame declarations with a captured binding built and baked but still left the 5 target rows. A per-frame binding-presence variant built and baked, but remained 5 mismatches and regressed additional `par-nested-env2` rows (A4b/A14/A15/A16, GC loops, signal case). Current source is restored to the known passing baseline. Next: trace the actual filter and frame-slot contents for `st-view '(lambda () 1)` so pair bindings can be trimmed without removing declarations from unrelated frames.
