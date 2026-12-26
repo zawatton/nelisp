@@ -76,5 +76,5 @@
 (par-mc-show "match-data" (lambda ()
   (string-match "b+" "abbc")
   (list (mapconcat (lambda (x) x) (list "a" "b") ",") (match-data))))
-(par-mc-show "too-few" (lambda () (funcall #'mapconcat #'identity)))
-(par-mc-show "too-many" (lambda () (funcall #'mapconcat #'identity nil "" 1)))
+(par-mc-show "too-few" (lambda () (apply #'mapconcat (list #'identity))))
+(par-mc-show "too-many" (lambda () (apply #'mapconcat (list #'identity nil "" 1))))

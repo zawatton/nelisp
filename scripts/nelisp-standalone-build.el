@@ -75582,38 +75582,52 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
   (let* ((fast (nl_n3_eval_fast_w form env 0)))
     (if (= fast 2) (nl_n3_eval_slow_w form lexw env 0) fast)))
 
+;; The head of a circular form is rejected first, then the list.
+(defun nl_apply_eval_circular_w (form env)
+  (nl_abi_fail
+   (let* ((head (nl_cons_car_word form))
+          (tag (nl_val_tag head)))
+     (if (if (= tag 4) 1 (if (= tag 16) 1 (= tag 7)))
+         (bf_signal_circular_list (nl_cycle_tail form))
+       (nl_apply_stash_invalid_function env (wf_word_view head))))
+   0))
+
 (defun nl_apply_eval_list_w (args env _pad)
   (let* ((count (nl_apply_list_len args)))
     (if (or (< count 1) (> count 2))
         (let* ((buf (alloc-bytes 8 1)))
           (seq (ptr-write-u64 buf 0 1818326629)
                (bf_wrong_number_of_args (nl_alloc_symbol_w buf 4 0) count) 0))
-      (nl_apply_eval_words_w (wf_arg_word args 0)
-                            (if (= count 2) (wf_arg_word args 1) 3)
-                            env 0))))
+      (if (/= (nl_cycle_tail (wf_arg_word args 0)) 0)
+          (nl_apply_eval_circular_w (wf_arg_word args 0) env)
+        (nl_apply_eval_words_w (wf_arg_word args 0)
+                              (if (= count 2) (wf_arg_word args 1) 3)
+                              env 0)))))
 
 (defun nl_apply_do_eval_w (args env _pad)
-  ;; A circular form never finishes its argument walk.  GNU rejects the
-  ;; head first, then reports the list.
-  (if (/= (nl_cycle_tail (wf_arg_word args 0)) 0)
-      (nl_abi_fail
-       (let* ((head (nl_cons_car_word (wf_arg_word args 0)))
-              (tag (nl_val_tag head)))
-         (if (if (= tag 4) 1 (if (= tag 16) 1 (= tag 7)))
-             (bf_signal_circular_list (nl_cycle_tail (wf_arg_word args 0)))
-           (nl_apply_stash_invalid_function env (wf_word_view head))))
-       0)
   ;; Ordinary calls already supply a direct one- or two-element list.
   ;; Leave the arity diagnostic and compatibility views to the list adapter.
   (if (= (logand args 7) 2)
-      (let* ((tail (ptr-read-u64 args 6)))
-        (if (= tail 3)
-            (nl_apply_eval_words_w (ptr-read-u64 args -2) 3 env 0)
-          (if (and (= (logand tail 7) 2) (= (ptr-read-u64 tail 6) 3))
-              (nl_apply_eval_words_w (ptr-read-u64 args -2)
-                                    (ptr-read-u64 tail -2) env 0)
-            (nl_apply_eval_list_w args env 0))))
-    (nl_apply_eval_list_w args env 0))))
+      (let* ((form (ptr-read-u64 args -2))
+             (tail (ptr-read-u64 args 6)))
+        ;; A circular form never finishes its argument walk.  Only a form of
+        ;; more than three conses needs the walk which finds a cycle.
+        (if (if (= (logand form 7) 2)
+                (if (= (logand (ptr-read-u64 form 6) 7) 2)
+                    (if (= (logand (ptr-read-u64 (ptr-read-u64 form 6) 6) 7) 2)
+                        (if (= (logand (ptr-read-u64 (ptr-read-u64 (ptr-read-u64 form 6) 6) 6) 7) 2)
+                            (/= (nl_cycle_tail form) 0)
+                          0)
+                      0)
+                  0)
+              0)
+            (nl_apply_eval_circular_w form env)
+          (if (= tail 3)
+              (nl_apply_eval_words_w form 3 env 0)
+            (if (and (= (logand tail 7) 2) (= (ptr-read-u64 tail 6) 3))
+                (nl_apply_eval_words_w form (ptr-read-u64 tail -2) env 0)
+              (nl_apply_eval_list_w args env 0)))))
+    (nl_apply_eval_list_w args env 0)))
 
 
 ;; Generic raw-v2 activation. Native under clauses 1 and 2: tagged-object
