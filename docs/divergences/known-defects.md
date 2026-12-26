@@ -146,10 +146,6 @@ environment, and GNU (through `cconv-make-interpreted-closure`) puts the slot
 variables named by the body's leading `(if t nil SLOT...)` first; the native
 capture does not order them. Seen in oclosure-tests.el (3 tests). The fix
 belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
-### load-no-eager-macroexpansion
-
-`load` of a source file expands macros only when a function is called, except in files with `loop` forms. A macro that reads the loading context therefore sees the caller's. After loading `a.el` that holds `(defmacro my-m () (list 'quote load-file-name))` and `(defun my-f () (my-m))`, `(my-f)` called from `b.el` answers `b.el`; GNU Emacs answers `a.el`. `ert-resource-directory` is such a macro, so ten tests of `calendar/icalendar-tests.el` look for their resources in the wrong directory.
-
 ### char-table-is-a-vector
 
 `(vectorp (make-char-table 'x))` is t; GNU Emacs answers nil. A char-table needs an object type of its own.
@@ -289,7 +285,7 @@ Rows that came with r193 and still differ from GNU Emacs 31.1. They compare whol
 
 ### no-threads
 
-`(featurep 'threads)` is nil and `make-thread` is void: the runtime has no Lisp threads. GNU's `thread-tests.el` skips 36 tests that GNU runs.
+`(featurep 'threads)` is nil, although `make-thread` and `thread-join` run. GNU's `thread-tests.el` skips 36 tests that GNU runs.
 
 
 
