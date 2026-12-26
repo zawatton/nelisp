@@ -13,6 +13,8 @@ Corpus: 20,000 deterministic input cases; 20,751 emitted comparison lines.
 | Time/date `par-time-date` | 3 | 3 | portable basename helper for runtime | 0 |
 | Encode-time components `par-time-encode-components` | 1 | 1 | removed unavailable Org-only integration calls; encode-time fold cases retained | 0 |
 | Bignum time division `par-time-bignum-division` | 100 | 100 | 0 | 0 |
+| Fixed-zone time state (`format-time-string` flags, `decode-time`, conversions, zones) | 227 | 227 | 0 | 0 |
+| `encode-time` trailing and malformed component inputs | 1 | 1 | 0 | 0 |
 | Numeric conversion and arithmetic `par-pt1-num` | 1,566 | 1,566 | 45 package-only primitive calls resolved by runtime feature requires | 0 |
 | Minimal byte-code `princ` row | 1 | 1 | 1 | 0 |
 | Minimal text-property `princ` row | 1 | 1 | 1 | 0 |
@@ -21,4 +23,4 @@ Remaining corpus cause: trailing symbol escape `foo\` at EOF (244). That native 
 
 The numeric conversion/arithmetic row covers `string-to-number`, `number-to-string`, mixed fixnum/bignum/float operations, divisors, `ash`, `logb`, `ldexp`, and rounding. `frexp`, `ldexp`, `copysign`, `logcount`, and `byteorder` are supplied by focused runtime core packages, so the comparison row now requires those packages only when the function is not already present; GNU golden remains byte-identical.
 
-Next step: compare broader time-state and encode-time validation rows, then return to unresolved reader EOF syntax. The `run-par-dump-rows.py` version-6 dump remains incompatible with the dynamic cold image; direct row runs work. Updated anvil commands are in `/tmp/nelisp-cloud/anvil.el/bin` and need `HOME=/tmp/cxelisp2-home`; `valgrind` is still absent. GNU golden checks for changed rows are clean; direct row tests are required because this checkout's test files print results but do not exit successfully under raw `emacs -Q -l` invocation.
+Next step: resume unresolved reader EOF syntax, including trailing escaped symbol and additional malformed dispatch cases. The `run-par-dump-rows.py` version-6 dump remains incompatible with the dynamic cold image; direct row runs work. Updated anvil commands are in `/tmp/nelisp-cloud/anvil.el/bin` and need `HOME=/tmp/cxelisp2-home`; `valgrind` is still absent. Golden checks are clean; `anvil-rowdiff` compared the direct GNU and runtime row outputs byte-for-byte.

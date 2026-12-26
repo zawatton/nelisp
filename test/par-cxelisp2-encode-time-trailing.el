@@ -1,0 +1,12 @@
+;;; par-cxelisp2-encode-time-trailing.el --- time parity -*- lexical-binding: t; -*-
+(let* ((obs (encode-time 0 0 0 1 1 1970 t))
+       (obs2 (encode-time 5 0 0 1 1 1970 3600))
+       (bad (condition-case e (encode-time '(0 0 0 "1" 1 1970 nil nil t))
+              (error (list (car e) (cdr e)))))
+       (short (condition-case e (encode-time '(0 0 0 1))
+                (error (list (car e) (cdr e)))))
+       (nil-time (condition-case e (encode-time '(0 0 0 nil 1 1970 nil nil t))
+                   (error (list (car e) (cdr e)))))
+       (trailing (encode-time '(0 0 0 1 1 1970))))
+  (prin1 (list obs obs2 bad short nil-time trailing))
+  (terpri))
