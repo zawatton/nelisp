@@ -44,4 +44,3 @@ eldoc "(if t " (("(COND THEN ELSE...)" if))
 eldoc "(let ((x 1)) (format \"%s\" " (("(STRING &rest OBJECTS)" format))
 eldoc "(funcall 'pl2-zz-sample " (("(FUNCTION &rest ARGUMENTS)" funcall))
 eldoc "(defun name (a b) (pl2-zz-sample a " (("(FIRST &optional SECOND &rest MORE)" pl2-zz-sample))
-

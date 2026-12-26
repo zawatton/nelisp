@@ -670,4 +670,3 @@
 36:21+14 font-lock-comment-face
 37:8+10 css-property
 37:20+4 (:background "#0000ff" :foreground "#ffffff" :box (:line-width -1))
-

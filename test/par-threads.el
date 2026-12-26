@@ -44,6 +44,9 @@
      (par-threads--note 'main par-threads--special)
      (thread-join th)
      (par-threads--note 'main par-threads--special))
+   ;; `thread-yield' promises no order: print the entries sorted.
+   (setq par-threads--log
+         (sort par-threads--log (lambda (a b) (string> (format "%S" a) (format "%S" b)))))
    par-threads--special)
  (progn (thread-join (make-thread (lambda () (setq par-threads--special 'set))))
         (prog1 par-threads--special (setq par-threads--special 'global)))

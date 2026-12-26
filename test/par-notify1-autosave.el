@@ -1,4 +1,6 @@
 ;; -*- lexical-binding: t -*-
+;; The golden records file modes.
+(set-default-file-modes #o755)
 (require 'cl-lib)
 (defvar n-root (file-name-as-directory (make-temp-file "n3" t)))
 (setq default-directory n-root inhibit-message t create-lockfiles nil
@@ -116,6 +118,7 @@
    (progn (goto-char (point-min))
           (search-forward "saves-1-x~")
           (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) t))
+                    ((symbol-function 'read-answer) (lambda (&rest _) "yes"))
                     ((symbol-function 'y-or-n-p) (lambda (&rest _) t))
                     ((symbol-function 'map-y-or-n-p)
                      (lambda (_prompter actor list &rest _)

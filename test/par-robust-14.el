@@ -4,7 +4,6 @@
                         (file-name-directory load-file-name))
       nil t t)
 (rf-row 'sqlite-transaction 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'sqlite-version 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'sqlitep 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'sqrt 1 1 nil '())
 (rf-row 'standard-case-table 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value

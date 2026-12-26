@@ -1,6 +1,6 @@
 ;;; -*- lexical-binding: t; -*-
 ;; Windows objects, archives and DLLs come out byte for byte as under GNU Emacs.
-(let* ((root (or (getenv "NELISP_HOME") (error "NELISP_HOME is unset")))
+(let* ((root (or (getenv "NELISP_HOME") (expand-file-name ".." (file-name-directory (or load-file-name buffer-file-name)))))
        (fixtures (expand-file-name "test/binlib1" root))
        (process-environment (cons (concat "BINLIB1_FIXTURES=" fixtures) process-environment))
        (load-path (append (list (expand-file-name "lisp" root) (expand-file-name "src" root))
