@@ -43,7 +43,7 @@
                           (expand-file-name
                            "fixtures/macho-run.c"
                            nelisp-darwin-libsystem-test--directory)
-                          "-lm")))
+                          "-lm"))
             (ert-fail (buffer-string))))
         (add-hook 'kill-emacs-hook (lambda () (delete-file out)))
         (setq nelisp-darwin-libsystem-test--runner out)))
