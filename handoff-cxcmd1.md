@@ -205,3 +205,11 @@ gamma delta
 - No counts changed in these probes. Current totals remain 2,372 compared, 1,789 equal, 249 fixed, 583 left (459 output differences, 124 process failures); 749 skipped.
 - Next: build a focused loader-safe @e row for the command-loop owner, or move to the next actionable output group if source injection remains ineffective.
 - anvil: nested-defun-read, defs-search, file-read, file-create, nested-defun-replace, file-replace-string, nested-parens-check, anvil-golden, and anvil-rowdiff used. file-replace-string exact-match attempts were brittle with shell quoting; no Anvil patch.
+
+## Quoted character fixture (2026-06-10)
+
+- Read GNU quoted-insert/read-quoted-char. The command failed in the runtime because local-function-key-map was void. Its owner already defines the GNU default keymap in emacs-c-vars-gnu.el; the older prebuilt target omitted the current variable initialization. The focused row loads that owner only for the runtime, matching the instruction to try current Lisp definitions with the older dump.
+- Added par-cxcmd1-quoted-insert.el/.gnu. The comparison now passes 1/1, including inserted character a and point/mark. No runtime definition change was needed; bootstrap already includes the owner file.
+- Counts: 2,372 compared, 1,790 equal, 250 fixed, 582 left (458 output differences, 124 process failures); 749 skipped.
+- Next: inspect remaining error rows for a shared missing owner variable/function, then return to interactive event and isearch input blockers.
+- anvil: defs-search, defs-references, nested-defun-read, file-read, file-create, anvil-golden, and anvil-rowdiff helped. No patch. Valgrind remains unavailable.
