@@ -12,6 +12,8 @@
   "Fill `comp-subr-arities-h' from the primitives defined so far.
 Like GNU loadup.el, record the arities rather than inspecting the current
 function definition each time comp.el emits a call."
+  ;; A plain start without the image has not loaded the owner of the variable.
+  (unless (boundp 'comp-subr-list) (setq comp-subr-list nil))
   (mapatoms (lambda (name)
               (let ((function (symbol-function name)))
                 (when (subr-primitive-p function)
