@@ -21,6 +21,6 @@ An ASCII path through `nl_jit_downcase` / `nl_jit_upcase` was tried and reverted
 
 ## Next
 
-1. Take the highest valid ratio: `mapcan` multibyte. ELP shows `mapcan` (5,000 calls, 0.643 s), `mapcar` (5,007, 0.441 s), `list` (10,093, 0.035 s). `mapcan` has no Lisp definition. Design a direct native traversal/concatenation entry with O(total produced cells) cost and preserve callback errors, then continue.
+1. Take the highest valid ratio: `mapcan` multibyte. ELP shows `mapcan` (5,000 calls, 0.371 s), `mapcar` (5,000, 0.193 s), and `list` (10,006, 0.019 s); long shape shows 320,006 `list` calls, so callback allocation dominates there. `mapcan` has no Lisp definition. Design a direct native traversal/concatenation entry with O(total produced cells) cost and preserve callback errors, then continue.
 2. `string-to-number` long/multibyte and `concat` need native parsers/builders to match GNU's C loops; no callable entry found. Parser design must match `src/lread.c:string_to_number` including signs, radix, floats, overflow and error behavior. Concat design needs validation/count then one output allocation/copy; expected O(total input size).
 3. `capitalize`/`upcase`/`downcase`, `substring`, and list mutation functions also need table-aware or shape-aware native loops. Keep taking measured ratios and document each entry design before moving on.
