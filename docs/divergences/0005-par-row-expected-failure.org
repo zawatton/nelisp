@@ -1,0 +1,24 @@
+#+ID: 0005
+#+TITLE: An ert expected failure inside a parity row is row data
+#+STATUS: intentional
+#+SCOPE: NeLisp LP64
+#+SYMBOLS: ert-deftest
+#+DECIDED: pending owner confirmation
+#+TESTS: par:par-langs2-tools
+
+* GNU behaviour
+A test declared with =:expected-result :failed= whose body fails is reported as
+an expected failure.
+
+* NeLisp behaviour
+The same.  =test/par-langs2-tools.el= declares such a test to compare the two
+reports; its output is checked against the GNU golden.
+
+* Reason
+The declaration is the subject of the row, not a tolerance of a NeLisp failure.
+
+* User-visible impact
+None.
+
+* How to detect it from Lisp
+Run the =ert= section of =test/par-langs2-tools.el= in both.

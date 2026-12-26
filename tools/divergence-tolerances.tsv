@@ -1669,3 +1669,6 @@ substrate-allow/87|source-fallback|1|CRASH:void-function:put-text-property	known
 test-tolerance/test/nelisp-cl-generic-test.el:252	known-defect	docs/divergences/known-defects.md#gnu-cl-method-qualifiers
 test-tolerance/test/nelisp-cl-generic-test.el:820	known-defect	docs/divergences/known-defects.md#gnu-cl-head-fields
 test-tolerance/test/nelisp-divergence-ledger-test.el:6	known-defect	docs/divergences/known-defects.md#gnu-network-peer-metadata
+ert-expected/test/par-langs2-tools.el:139	ledger	0005
+par-skip/par-langs2-common	control	Library loaded by the par-langs2 rows, not a row (no golden)
+par-skip/par-langs2-files-time	control	Per-file timing script with no golden
