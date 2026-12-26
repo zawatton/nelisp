@@ -410,10 +410,14 @@
 # (`wf_bytecode_w_boxed' reads the marker) and the Subr-provider call of a buffer opcode
 # (`wf_bytecode_call_subr_at'): three reads of boxed words the evaluator owns.
 # 2026-12-26 r189: 8608 + 3, the fill2-s merge.
-unsafe-call 8611
+# 2026-12-26 integration: bytecode2 adds the byte-code loop calls described at the
+# `scripts/nelisp-standalone-build.el' pin.
+unsafe-call 8705
 # 2026-12-26 (merge of r188d into cloud/native1-s): 8591, both sets of calls above.
 # 2026-12-26 (net3 merge of native1): 8583 + 8 = 8591, both reviewed above.
 # 2026-12-26 (langs2): 8583 -> 8584, the argv byte read described at the pinned-kernel-call line.
+# 2026-12-26 (bytecode2): 8582 -> 8677, the 95 calls of the byte-code loop described at the
+# `scripts/nelisp-standalone-build.el' pin below.
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -719,13 +723,16 @@ pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 # (`wf_bytecode_w_boxed' reads the marker) and the Subr-provider call of a buffer opcode
 # (`wf_bytecode_call_subr_at'): three reads of boxed words the evaluator owns.
 # 2026-12-26 r189: 7219 + 3, the fill2-s merge.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7222
+# 2026-12-26 integration: 7222 -> 7316, the bytecode2 loop operations described below.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7316
 # 2026-12-26 (merge of r188d into cloud/native1-s): 7218, both changes.
 # 2026-12-26 (net3 merge of native1): 7210 + 8 = 7218.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7218
 # 2026-12-26 (langs2): 7210 -> 7211, the command line reads the first byte of a trailing argument to tell a
 # file name from an unknown option.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7211
+# 2026-12-26 (bytecode2): 7209 -> 7304, reviewed.  Byte-code loop in-place operations (default-let record of a
+# buffer-local variable, its unbind and watcher notification, switch, handlers, cons/float cells, short primitive
+# calls, the vector walk of mapcar): operand words after their tag and header checks, and writes to the frame's
+# own aux record block (count bounded at 24), to fresh cells and to the variable's value cell.
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1
