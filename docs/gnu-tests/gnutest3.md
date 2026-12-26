@@ -1,5 +1,5 @@
 Files: 206.  Tests selected: GNU 3949, here 3948.
-Passing on GNU: 3862.  Of these passing here: 3524.
+Passing on GNU: 3862.  Of these passing here: 3665.
 
 | file | GNU tests | GNU passed | GNU failed | GNU skipped | GNU xfail | GNU problem | here tests | here passed | here failed | here skipped | here xfail | here problem | GNU-passing passed here |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -11,9 +11,9 @@ Passing on GNU: 3862.  Of these passing here: 3524.
 | lisp/ansi-osc-tests.el | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/apropos-tests.el | 13 | 13 | 0 | 0 | 0 |  | 13 | 13 | 0 | 0 | 0 |  | 13 |
 | lisp/arc-mode-tests.el | 11 | 1 | 6 | 4 | 0 |  | 11 | 1 | 6 | 4 | 0 |  | 1 |
-| lisp/auth-source-pass-tests.el | 50 | 50 | 0 | 0 | 0 |  | 50 | 32 | 18 | 0 | 0 |  | 32 |
-| lisp/auth-source-tests.el | 34 | 33 | 0 | 1 | 0 |  | 34 | 25 | 8 | 1 | 0 |  | 25 |
-| lisp/autoinsert-tests.el | 11 | 11 | 0 | 0 | 0 |  | 11 | 3 | 8 | 0 | 0 |  | 3 |
+| lisp/auth-source-pass-tests.el | 50 | 50 | 0 | 0 | 0 |  | 50 | 50 | 0 | 0 | 0 |  | 50 |
+| lisp/auth-source-tests.el | 34 | 33 | 0 | 1 | 0 |  | 34 | 30 | 3 | 1 | 0 |  | 30 |
+| lisp/autoinsert-tests.el | 11 | 11 | 0 | 0 | 0 |  | 11 | 11 | 0 | 0 | 0 |  | 11 |
 | lisp/autorevert-tests.el | 9 | 9 | 0 | 0 | 0 |  | 9 | 0 | 6 | 3 | 0 |  | 0 |
 | lisp/battery-tests.el | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
 | lisp/bookmark-tests.el | 47 | 47 | 0 | 0 | 0 |  | 47 | 45 | 2 | 0 | 0 |  | 45 |
@@ -22,19 +22,19 @@ Passing on GNU: 3862.  Of these passing here: 3524.
 | lisp/calculator-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 1 | 1 | 0 | 0 |  | 1 |
 | lisp/char-fold-tests.el | 7 | 7 | 0 | 0 | 0 |  | 7 | 6 | 1 | 0 | 0 |  | 6 |
 | lisp/color-tests.el | 29 | 29 | 0 | 0 | 0 |  | 29 | 29 | 0 | 0 | 0 |  | 29 |
-| lisp/comint-tests.el | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
+| lisp/comint-tests.el | 4 | 4 | 0 | 0 | 0 |  | 4 | 3 | 1 | 0 | 0 |  | 3 |
 | lisp/completion-preview-tests.el | 17 | 17 | 0 | 0 | 0 |  | 17 | 17 | 0 | 0 | 0 |  | 17 |
 | lisp/completion-tests.el | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
 | lisp/cus-edit-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 8 | 0 | 0 | 0 |  | 8 |
 | lisp/custom-tests.el | 10 | 10 | 0 | 0 | 0 |  | 10 | 9 | 1 | 0 | 0 |  | 9 |
-| lisp/dabbrev-tests.el | 16 | 16 | 0 | 0 | 0 |  | 16 | 9 | 7 | 0 | 0 |  | 9 |
+| lisp/dabbrev-tests.el | 16 | 16 | 0 | 0 | 0 |  | 16 | 12 | 4 | 0 | 0 |  | 12 |
 | lisp/delim-col-tests.el | 9 | 9 | 0 | 0 | 0 |  | 9 | 9 | 0 | 0 | 0 |  | 9 |
 | lisp/descr-text-tests.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/desktop-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/dired-aux-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/dired-tests.el | 23 | 18 | 5 | 0 | 0 |  | 23 | 15 | 7 | 1 | 0 |  | 15 |
 | lisp/dired-x-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
-| lisp/dnd-tests.el | 7 | 7 | 0 | 0 | 0 |  | 7 | 4 | 1 | 2 | 0 |  | 4 |
+| lisp/dnd-tests.el | 7 | 7 | 0 | 0 | 0 |  | 7 | 6 | 1 | 0 | 0 |  | 6 |
 | lisp/dom-tests.el | 28 | 28 | 0 | 0 | 0 |  | 28 | 28 | 0 | 0 | 0 |  | 28 |
 | lisp/edmacro-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/electric-tests.el | 901 | 901 | 0 | 0 | 0 |  | 901 | 885 | 16 | 0 | 0 |  | 885 |
@@ -43,9 +43,9 @@ Passing on GNU: 3862.  Of these passing here: 3524.
 | lisp/epg-config-tests.el | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/epg-tests.el | 7 | 5 | 0 | 2 | 0 |  | 7 | 5 | 0 | 2 | 0 |  | 5 |
 | lisp/faces-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
-| lisp/ffap-tests.el | 15 | 15 | 0 | 0 | 0 |  | 15 | 13 | 1 | 1 | 0 |  | 13 |
+| lisp/ffap-tests.el | 15 | 15 | 0 | 0 | 0 |  | 15 | 14 | 1 | 0 | 0 |  | 14 |
 | lisp/filenotify-tests.el | 4 | 4 | 0 | 0 | 0 |  | 4 | 0 | 0 | 4 | 0 |  | 0 |
-| lisp/files-tests.el | 122 | 120 | 0 | 2 | 0 |  | 122 | 103 | 16 | 3 | 0 |  | 103 |
+| lisp/files-tests.el | 122 | 120 | 0 | 2 | 0 |  | 122 | 112 | 7 | 3 | 0 |  | 112 |
 | lisp/files-x-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 5 | 3 | 0 | 0 |  | 5 |
 | lisp/find-cmd-tests.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/follow-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
@@ -69,13 +69,13 @@ Passing on GNU: 3862.  Of these passing here: 3524.
 | lisp/jit-lock-tests.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/json-tests.el | 59 | 59 | 0 | 0 | 0 |  | 59 | 58 | 1 | 0 | 0 |  | 58 |
 | lisp/jsonrpc-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 7 | 1 | 0 | 0 |  | 7 |
-| lisp/kmacro-tests.el | 58 | 50 | 0 | 1 | 7 |  | 58 | 10 | 40 | 1 | 7 |  | 10 |
+| lisp/kmacro-tests.el | 58 | 50 | 0 | 1 | 7 |  | 58 | 40 | 10 | 1 | 7 |  | 40 |
 | lisp/loadhist-tests.el | 10 | 10 | 0 | 0 | 0 |  | 10 | 9 | 1 | 0 | 0 |  | 9 |
 | lisp/lpr-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/ls-lisp-tests.el | 5 | 3 | 2 | 0 | 0 |  | 5 | 3 | 2 | 0 | 0 |  | 3 |
 | lisp/man-tests.el | 4 | 4 | 0 | 0 | 0 |  | 4 | 3 | 1 | 0 | 0 |  | 3 |
 | lisp/md4-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
-| lisp/minibuffer-tests.el | 52 | 52 | 0 | 0 | 0 |  | 52 | 39 | 13 | 0 | 0 | timeout x2 | 39 |
+| lisp/minibuffer-tests.el | 52 | 52 | 0 | 0 | 0 |  | 52 | 42 | 10 | 0 | 0 |  | 42 |
 | lisp/misc-tests.el | 13 | 13 | 0 | 0 | 0 |  | 13 | 13 | 0 | 0 | 0 |  | 13 |
 | lisp/mouse-tests.el | 6 | 5 | 0 | 1 | 0 |  | 6 | 1 | 4 | 1 | 0 |  | 1 |
 | lisp/mwheel-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
@@ -94,9 +94,9 @@ Passing on GNU: 3862.  Of these passing here: 3524.
 | lisp/savehist-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/saveplace-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/scroll-lock-tests.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 1 | 2 | 0 | 0 |  | 1 |
-| lisp/server-tests.el | 7 | 7 | 0 | 0 | 0 |  | 7 | 0 | 7 | 0 | 0 |  | 0 |
+| lisp/server-tests.el | 7 | 7 | 0 | 0 | 0 |  | 7 | 4 | 3 | 0 | 0 |  | 4 |
 | lisp/ses-tests.el | 14 | 14 | 0 | 0 | 0 |  | 14 | 13 | 1 | 0 | 0 |  | 13 |
-| lisp/shadowfile-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 4 | 3 | 1 | 0 |  | 4 |
+| lisp/shadowfile-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 5 | 3 | 0 | 0 |  | 5 |
 | lisp/shell-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 8 | 0 | 0 | 0 |  | 8 |
 | lisp/simple-tests.el | 54 | 51 | 0 | 3 | 0 |  | 54 | 47 | 4 | 3 | 0 |  | 47 |
 | lisp/sort-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
@@ -147,32 +147,32 @@ Passing on GNU: 3862.  Of these passing here: 3524.
 | lisp/calc/calc-tests.el | 27 | 27 | 0 | 0 | 0 |  | 27 | 27 | 0 | 0 | 0 |  | 27 |
 | lisp/eshell/em-alias-tests.el | 11 | 11 | 0 | 0 | 0 |  | 11 | 11 | 0 | 0 | 0 |  | 11 |
 | lisp/eshell/em-basic-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
-| lisp/eshell/em-cmpl-tests.el | 27 | 27 | 0 | 0 | 0 |  | 27 | 14 | 13 | 0 | 0 |  | 14 |
+| lisp/eshell/em-cmpl-tests.el | 27 | 27 | 0 | 0 | 0 |  | 27 | 26 | 1 | 0 | 0 |  | 26 |
 | lisp/eshell/em-dirs-tests.el | 11 | 11 | 0 | 0 | 0 |  | 11 | 11 | 0 | 0 | 0 |  | 11 |
-| lisp/eshell/em-extpipe-tests.el | 17 | 17 | 0 | 0 | 0 |  | 17 | 15 | 2 | 0 | 0 |  | 15 |
-| lisp/eshell/em-glob-tests.el | 30 | 30 | 0 | 0 | 0 |  | 30 | 28 | 0 | 2 | 0 |  | 28 |
+| lisp/eshell/em-extpipe-tests.el | 17 | 17 | 0 | 0 | 0 |  | 17 | 17 | 0 | 0 | 0 |  | 17 |
+| lisp/eshell/em-glob-tests.el | 30 | 30 | 0 | 0 | 0 |  | 30 | 30 | 0 | 0 | 0 |  | 30 |
 | lisp/eshell/em-hist-tests.el | 9 | 9 | 0 | 0 | 0 |  | 9 | 9 | 0 | 0 | 0 |  | 9 |
 | lisp/eshell/em-ls-tests.el | 4 | 1 | 2 | 1 | 0 |  | 4 | 3 | 0 | 1 | 0 |  | 1 |
 | lisp/eshell/em-pred-tests.el | 37 | 37 | 0 | 0 | 0 |  | 37 | 37 | 0 | 0 | 0 |  | 37 |
 | lisp/eshell/em-prompt-tests.el | 10 | 10 | 0 | 0 | 0 |  | 10 | 10 | 0 | 0 | 0 |  | 10 |
-| lisp/eshell/em-script-tests.el | 12 | 12 | 0 | 0 | 0 |  | 12 | 11 | 1 | 0 | 0 |  | 11 |
+| lisp/eshell/em-script-tests.el | 12 | 12 | 0 | 0 | 0 |  | 12 | 12 | 0 | 0 | 0 |  | 12 |
 | lisp/eshell/em-tramp-tests.el | 11 | 11 | 0 | 0 | 0 |  | 11 | 11 | 0 | 0 | 0 |  | 11 |
-| lisp/eshell/em-unix-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 4 | 1 | 0 | 0 |  | 4 |
+| lisp/eshell/em-unix-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/eshell/esh-arg-tests.el | 18 | 18 | 0 | 0 | 0 |  | 18 | 18 | 0 | 0 | 0 |  | 18 |
-| lisp/eshell/esh-cmd-tests.el | 77 | 77 | 0 | 0 | 0 |  | 77 | 62 | 15 | 0 | 0 | timeout x2 | 62 |
-| lisp/eshell/esh-ext-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 3 | 0 | 2 | 0 |  | 3 |
-| lisp/eshell/esh-io-tests.el | 39 | 39 | 0 | 0 | 0 |  | 39 | 35 | 4 | 0 | 0 |  | 35 |
+| lisp/eshell/esh-cmd-tests.el | 77 | 77 | 0 | 0 | 0 |  | 77 | 74 | 3 | 0 | 0 |  | 74 |
+| lisp/eshell/esh-ext-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 4 | 1 | 0 | 0 |  | 4 |
+| lisp/eshell/esh-io-tests.el | 39 | 39 | 0 | 0 | 0 |  | 39 | 39 | 0 | 0 | 0 |  | 39 |
 | lisp/eshell/esh-mode-tests.el | 7 | 7 | 0 | 0 | 0 |  | 7 | 7 | 0 | 0 | 0 |  | 7 |
 | lisp/eshell/esh-opt-tests.el | 13 | 13 | 0 | 0 | 0 |  | 13 | 13 | 0 | 0 | 0 |  | 13 |
-| lisp/eshell/esh-proc-tests.el | 26 | 26 | 0 | 0 | 0 |  | 26 | 11 | 13 | 2 | 0 | timeout x2 | 11 |
-| lisp/eshell/esh-util-tests.el | 27 | 27 | 0 | 0 | 0 |  | 27 | 24 | 0 | 3 | 0 |  | 24 |
-| lisp/eshell/esh-var-tests.el | 114 | 114 | 0 | 0 | 0 |  | 114 | 112 | 1 | 1 | 0 |  | 112 |
+| lisp/eshell/esh-proc-tests.el | 26 | 26 | 0 | 0 | 0 |  | 26 | 18 | 8 | 0 | 0 |  | 18 |
+| lisp/eshell/esh-util-tests.el | 27 | 27 | 0 | 0 | 0 |  | 27 | 27 | 0 | 0 | 0 |  | 27 |
+| lisp/eshell/esh-var-tests.el | 114 | 114 | 0 | 0 | 0 |  | 114 | 114 | 0 | 0 | 0 |  | 114 |
 | lisp/eshell/eshell-tests-unload.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 1 | 2 | 0 | 0 |  | 1 |
-| lisp/eshell/eshell-tests.el | 19 | 19 | 0 | 0 | 0 |  | 19 | 16 | 3 | 0 | 0 | timeout x2 | 16 |
+| lisp/eshell/eshell-tests.el | 19 | 19 | 0 | 0 | 0 |  | 19 | 19 | 0 | 0 | 0 |  | 19 |
 | lisp/international/ccl-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 5 | 3 | 0 | 0 |  | 5 |
 | lisp/international/mule-tests.el | 16 | 16 | 0 | 0 | 0 |  | 16 | 13 | 3 | 0 | 0 |  | 13 |
 | lisp/international/mule-util-tests.el | 41 | 41 | 0 | 0 | 0 |  | 41 | 41 | 0 | 0 | 0 |  | 41 |
-| lisp/international/textsec-tests.el | 12 | 12 | 0 | 0 | 0 |  | 12 | 2 | 10 | 0 | 0 |  | 2 |
+| lisp/international/textsec-tests.el | 12 | 12 | 0 | 0 | 0 |  | 12 | 10 | 2 | 0 | 0 |  | 10 |
 | lisp/international/ucs-normalize-tests.el | 5 | 1 | 2 | 1 | 1 |  | 5 | 0 | 3 | 1 | 1 |  | 0 |
 | lisp/mail/flow-fill-tests.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/mail/footnote-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
