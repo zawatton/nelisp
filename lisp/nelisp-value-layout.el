@@ -232,7 +232,8 @@ The caller owns type validation and nil/error handling."
 (defun nelisp-value-layout-lower (source)
   "Return SOURCE with every value-word form replaced by primitive forms.
 Quoted data stays as it is, and an unchanged subtree is returned `eq'."
-  (if (or (not (consp source)) (memq (car source) '(quote function)))
+  (if (or (not (consp source)) (eq (car source) 'quote))
+      ;; Not `function' as well: units have locals of that name.
       source
     (let ((tail source) (new nil) (changed nil))
       ;; Walk the spine in a loop: a unit is a list of thousands of forms.

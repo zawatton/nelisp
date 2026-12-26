@@ -178,6 +178,9 @@ Only the emitted DSL is selected by the generator profile.")
 
 (ert-deftest nelisp-value-layout/word-forms-refuse-an-unknown-class ()
   (should-error (nelisp-value-layout-lower '(seq (vw-is flota w))))
+  ;; A local may be named like a Lisp quoting form.
+  (should (equal (nelisp-value-layout-lower '(let* ((function (vw-tag string))) function))
+                 '(let* ((function 4)) function)))
   (let ((source '(seq (defun f (w) (+ w 1)))))
     (should (eq source (nelisp-value-layout-lower source)))))
 
