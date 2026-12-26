@@ -11,27 +11,27 @@
 ;; - `gnutls-deinit' also frees the session of a failed blocking
 ;;   `gnutls-boot', which GNU leaks.  The return value is GNU's.
 
-(declare-function emacs-tls-ffi--address "emacs-tls-ffi" (name))
-(declare-function emacs-tls-ffi--allocate "emacs-tls-ffi" (size))
-(declare-function emacs-tls-ffi--boot-error "emacs-tls-ffi"
+(declare-function emacs-tls-ffi-address "emacs-tls-ffi" (name))
+(declare-function emacs-tls-ffi-allocate "emacs-tls-ffi" (size))
+(declare-function emacs-tls-ffi-boot-error "emacs-tls-ffi"
                   (process format &rest arguments))
-(declare-function emacs-tls-ffi--bytes "emacs-tls-ffi" (string))
-(declare-function emacs-tls-ffi--c-string "emacs-tls-ffi" (address))
-(declare-function emacs-tls-ffi--call "emacs-tls-ffi" (name &optional a b c d e f))
-(declare-function emacs-tls-ffi--datum "emacs-tls-ffi" (address size))
-(declare-function emacs-tls-ffi--free "emacs-tls-ffi" (process))
-(declare-function emacs-tls-ffi--free-certificates "emacs-tls-ffi" (process))
-(declare-function emacs-tls-ffi--handshake "emacs-tls-ffi" (process))
-(declare-function emacs-tls-ffi--int "emacs-tls-ffi" (name &optional a b c d e f))
-(declare-function emacs-tls-ffi--library "emacs-tls-ffi" ())
-(declare-function emacs-tls-ffi--lisp-string "emacs-tls-ffi" (bytes))
-(declare-function emacs-tls-ffi--log "emacs-tls-ffi"
+(declare-function emacs-tls-ffi-bytes "emacs-tls-ffi" (string))
+(declare-function emacs-tls-ffi-c-string "emacs-tls-ffi" (address))
+(declare-function emacs-tls-ffi-call "emacs-tls-ffi" (name &optional a b c d e f))
+(declare-function emacs-tls-ffi-datum "emacs-tls-ffi" (address size))
+(declare-function emacs-tls-ffi-free "emacs-tls-ffi" (process))
+(declare-function emacs-tls-ffi-free-certificates "emacs-tls-ffi" (process))
+(declare-function emacs-tls-ffi-handshake "emacs-tls-ffi" (process))
+(declare-function emacs-tls-ffi-int "emacs-tls-ffi" (name &optional a b c d e f))
+(declare-function emacs-tls-ffi-library "emacs-tls-ffi" ())
+(declare-function emacs-tls-ffi-lisp-string "emacs-tls-ffi" (bytes))
+(declare-function emacs-tls-ffi-log "emacs-tls-ffi"
                   (level maximum text &optional extra))
-(declare-function emacs-tls-ffi--make-error "emacs-tls-ffi" (code))
-(declare-function emacs-tls-ffi--scope "emacs-tls-ffi" (function))
-(declare-function emacs-tls-ffi--sized "emacs-tls-ffi" (name &rest arguments))
-(declare-function emacs-tls-ffi--string-of "emacs-tls-ffi" (name &optional a b))
-(declare-function emacs-tls-ffi--verify "emacs-tls-ffi" (process parameters))
+(declare-function emacs-tls-ffi-make-error "emacs-tls-ffi" (code))
+(declare-function emacs-tls-ffi-scope "emacs-tls-ffi" (function))
+(declare-function emacs-tls-ffi-sized "emacs-tls-ffi" (name &rest arguments))
+(declare-function emacs-tls-ffi-string-of "emacs-tls-ffi" (name &optional a b))
+(declare-function emacs-tls-ffi-verify "emacs-tls-ffi" (process parameters))
 (declare-function emacs-tls-ffi-available-p "emacs-tls-ffi" ())
 (declare-function emacs-tls-ffi-get "emacs-tls-ffi" (process field))
 (declare-function emacs-tls-ffi-put "emacs-tls-ffi" (process field value))
@@ -74,14 +74,14 @@ GnuTLS AEAD ciphers     : the list will contain `AEAD-ciphers'.
 %DUMBFW                 : the list will contain `ClientHello\\ Padding'.
 Any GnuTLS extension with ID up to 100
                         : the list will contain its name."
-    (let ((library (emacs-tls-ffi--library)))
+    (let ((library (emacs-tls-ffi-library)))
       (when library
         (unless (eq library (car emacs-cc-gnutls-1--capabilities))
           (let ((capabilities (list 'macs 'AEAD-ciphers 'ciphers 'digests
                                     'gnutls3 'ClientHello\ Padding 'gnutls))
                 (extension 0))
             (while (< extension 100)
-              (let ((name (emacs-tls-ffi--string-of "gnutls_ext_get_name"
+              (let ((name (emacs-tls-ffi-string-of "gnutls_ext_get_name"
                                                     extension)))
                 (when (and name (not (memq (intern name) capabilities)))
                   (push (intern name) capabilities)))
@@ -113,7 +113,7 @@ ERROR is an integer or a symbol with an integer `gnutls-code' property."
             (error "Symbol has no numeric gnutls-code property")))
         (unless (emacs-cc-gnutls-1--int-p code)
           (error "Not an error symbol or code"))
-        (/= 0 (emacs-tls-ffi--int "gnutls_error_is_fatal" code))))))
+        (/= 0 (emacs-tls-ffi-int "gnutls_error_is_fatal" code))))))
 
 (unless (fboundp 'gnutls-error-string)
   (defun gnutls-error-string (error)
@@ -151,9 +151,9 @@ See also `gnutls-boot'."
 See also `gnutls-boot'."
     (emacs-cc-gnutls-1--check-process proc)
     (if (emacs-tls-ffi-get proc 'p)
-        (progn (emacs-tls-ffi--free proc) t)
+        (progn (emacs-tls-ffi-free proc) t)
       (let ((stage (emacs-tls-ffi-get proc 'stage)))
-        (emacs-tls-ffi--free proc)
+        (emacs-tls-ffi-free proc)
         (emacs-tls-ffi-put proc 'stage stage)
         nil))))
 
@@ -173,12 +173,12 @@ This function may also return `gnutls-e-again', or
 `gnutls-e-interrupted'."
     (emacs-cc-gnutls-1--check-process proc)
     (let ((session (emacs-tls-ffi-get proc 'session)))
-      (emacs-tls-ffi--free-certificates proc)
+      (emacs-tls-ffi-free-certificates proc)
       (if (eql session 0)
           'gnutls-e-invalid-session
         ;; 0 is GNUTLS_SHUT_RDWR, 1 GNUTLS_SHUT_WR.
-        (emacs-tls-ffi--make-error
-         (emacs-tls-ffi--int "gnutls_bye" session (if cont 1 0)))))))
+        (emacs-tls-ffi-make-error
+         (emacs-tls-ffi-int "gnutls_bye" session (if cont 1 0)))))))
 
 (defconst emacs-cc-gnutls-1--key-flags
   '(GNUTLS_PKCS_PLAIN GNUTLS_PKCS_PKCS12_3DES GNUTLS_PKCS_PKCS12_ARCFOUR
@@ -203,7 +203,7 @@ This function may also return `gnutls-e-again', or
 
 (defun emacs-cc-gnutls-1--file (name)
   "Return the address of a C string with the encoded file NAME."
-  (emacs-tls-ffi--bytes
+  (emacs-tls-ffi-bytes
    (encode-coding-string name (or file-name-coding-system
                                   default-file-name-coding-system 'utf-8)
                          t)))
@@ -216,16 +216,16 @@ Return nil when all is well, else a list of the value for `gnutls-boot'.
     (let* ((credentials (emacs-tls-ffi-get proc 'x509))
            (check (lambda (code)
                     (when (< code 0)
-                      (throw 'result (list (emacs-tls-ffi--make-error code))))))
+                      (throw 'result (list (emacs-tls-ffi-make-error code))))))
            (invalid (lambda (text)
                       (when (emacs-tls-ffi-get proc 'p)
-                        (emacs-tls-ffi--free proc))
+                        (emacs-tls-ffi-free proc))
                       (throw 'result
-                             (list (emacs-tls-ffi--boot-error proc text)))))
-           (code (emacs-tls-ffi--int "gnutls_certificate_set_x509_system_trust"
+                             (list (emacs-tls-ffi-boot-error proc text)))))
+           (code (emacs-tls-ffi-int "gnutls_certificate_set_x509_system_trust"
                                      credentials)))
       (when (< code 0)
-        (emacs-tls-ffi--log 4 log-level "setting system trust failed with code "
+        (emacs-tls-ffi-log 4 log-level "setting system trust failed with code "
                             code))
       (dolist (kind '((:trustfiles "setting the trustfile: "
                        "gnutls_certificate_set_x509_trust_file"
@@ -236,8 +236,8 @@ Return nil when all is well, else a list of the value for `gnutls-boot'.
         (let ((tail (plist-get proplist (car kind))))
           (while (consp tail)
             (unless (stringp (car tail)) (funcall invalid (nth 3 kind)))
-            (emacs-tls-ffi--log 1 log-level (nth 1 kind) (car tail))
-            (funcall check (emacs-tls-ffi--int
+            (emacs-tls-ffi-log 1 log-level (nth 1 kind) (car tail))
+            (funcall check (emacs-tls-ffi-int
                             (nth 2 kind) credentials
                             (emacs-cc-gnutls-1--file (car tail)) 1))
             (setq tail (cdr tail)))))
@@ -248,21 +248,21 @@ Return nil when all is well, else a list of the value for `gnutls-boot'.
             (unless (and (stringp key) (stringp certificate))
               (funcall invalid (if (stringp key) "Invalid client cert file"
                                  "Invalid client key file")))
-            (emacs-tls-ffi--log 1 log-level "setting the client key file: " key)
-            (emacs-tls-ffi--log 1 log-level "setting the client cert file: "
+            (emacs-tls-ffi-log 1 log-level "setting the client key file: " key)
+            (emacs-tls-ffi-log 1 log-level "setting the client cert file: "
                                 certificate)
             (setq key (emacs-cc-gnutls-1--file key)
                   certificate (emacs-cc-gnutls-1--file certificate))
             (funcall
              check
              (if (plist-member proplist :pass)
-                 (emacs-tls-ffi--int
+                 (emacs-tls-ffi-int
                   "gnutls_certificate_set_x509_key_file2"
                   credentials certificate key 1
-                  (if (stringp pass) (emacs-tls-ffi--bytes pass) 0)
+                  (if (stringp pass) (emacs-tls-ffi-bytes pass) 0)
                   (emacs-cc-gnutls-1--key-flag-bits
                    (plist-get proplist :flags)))
-               (emacs-tls-ffi--int "gnutls_certificate_set_x509_key_file"
+               (emacs-tls-ffi-int "gnutls_certificate_set_x509_key_file"
                                    credentials certificate key 1))))
           (setq tail (cdr tail))))
       nil)))
@@ -274,29 +274,29 @@ PROPLIST.  Return the value of `gnutls-boot'."
   (catch 'done
     (let* ((x509 (eq type 'gnutls-x509pki))
            (field (if x509 'x509 'anon))
-           (cell (emacs-tls-ffi--allocate 8))
+           (cell (emacs-tls-ffi-allocate 8))
            (check (lambda (code)
                     (when (< code 0)
-                      (throw 'done (emacs-tls-ffi--make-error code)))))
+                      (throw 'done (emacs-tls-ffi-make-error code)))))
            (priority (plist-get proplist :priority))
            (prime-bits (plist-get proplist :min-prime-bits))
            (flags (plist-get proplist :verify-flags))
            session)
-      (emacs-tls-ffi--log 1 log-level "allocating credentials")
-      (emacs-tls-ffi--log 2 log-level (if x509 "allocating x509 credentials"
+      (emacs-tls-ffi-log 1 log-level "allocating credentials")
+      (emacs-tls-ffi-log 2 log-level (if x509 "allocating x509 credentials"
                                         "allocating anon credentials"))
-      (funcall check (emacs-tls-ffi--int
+      (funcall check (emacs-tls-ffi-int
                       (if x509 "gnutls_certificate_allocate_credentials"
                         "gnutls_anon_allocate_client_credentials")
                       cell))
       (emacs-tls-ffi-put proc field (ptr-read-u64 cell 0))
       (when x509
         (let ((valid (and (integerp flags) (<= 0 flags #xffffffff))))
-          (emacs-tls-ffi--log 2 log-level
+          (emacs-tls-ffi-log 2 log-level
                               (cond (valid "setting verification flags")
                                     (flags "ignoring invalid verify-flags")
                                     (t "using default verification flags")))
-          (emacs-tls-ffi--call "gnutls_certificate_set_verify_flags"
+          (emacs-tls-ffi-call "gnutls_certificate_set_verify_flags"
                                (emacs-tls-ffi-get proc 'x509)
                                (if valid flags 0))))
       (emacs-tls-ffi-put proc 'stage 1)
@@ -304,46 +304,46 @@ PROPLIST.  Return the value of `gnutls-boot'."
         (let ((failure (emacs-cc-gnutls-1--load-files proc proplist log-level)))
           (when failure (throw 'done (car failure)))))
       (emacs-tls-ffi-put proc 'stage 2)
-      (emacs-tls-ffi--log 1 log-level "gnutls callbacks")
+      (emacs-tls-ffi-log 1 log-level "gnutls callbacks")
       (emacs-tls-ffi-put proc 'stage 3)
-      (emacs-tls-ffi--log 1 log-level "gnutls_init")
+      (emacs-tls-ffi-log 1 log-level "gnutls_init")
       ;; GNUTLS_CLIENT, GNUTLS_NONBLOCK, and GNUTLS_NO_SIGNAL because this
       ;; runtime does not promise to ignore SIGPIPE.
-      (funcall check (emacs-tls-ffi--int
+      (funcall check (emacs-tls-ffi-int
                       "gnutls_init" cell
                       (if (emacs-tls-ffi-get proc 'non-blocking) 74 66)))
       (setq session (ptr-read-u64 cell 0))
       (emacs-tls-ffi-put proc 'session session)
       (emacs-tls-ffi-put proc 'stage 4)
-      (emacs-tls-ffi--log 1 log-level
+      (emacs-tls-ffi-log 1 log-level
                           (if (stringp priority)
                               "got non-default priority string:"
                             "using default priority string:")
                           (if (stringp priority) priority "NORMAL"))
-      (emacs-tls-ffi--log 1 log-level "setting the priority string")
-      (funcall check (emacs-tls-ffi--int
+      (emacs-tls-ffi-log 1 log-level "setting the priority string")
+      (funcall check (emacs-tls-ffi-int
                       "gnutls_priority_set_direct" session
-                      (emacs-tls-ffi--bytes
+                      (emacs-tls-ffi-bytes
                        (if (stringp priority) priority "NORMAL"))
                       0))
       (emacs-tls-ffi-put proc 'stage 5)
       (when (fixnump prime-bits)
-        (emacs-tls-ffi--call "gnutls_dh_set_prime_bits" session
+        (emacs-tls-ffi-call "gnutls_dh_set_prime_bits" session
                              (logand prime-bits #xffffffff)))
       ;; 1 is GNUTLS_CRD_CERTIFICATE, 2 GNUTLS_CRD_ANON.
-      (funcall check (emacs-tls-ffi--int
+      (funcall check (emacs-tls-ffi-int
                       "gnutls_credentials_set" session (if x509 1 2)
                       (emacs-tls-ffi-get proc field)))
       (unless (string-match-p "\\`[.:0-9]*\\(?:\0\\|\\'\\)" hostname)
-        (let ((name (emacs-tls-ffi--bytes hostname)))
-          (funcall check (emacs-tls-ffi--int
+        (let ((name (emacs-tls-ffi-bytes hostname)))
+          (funcall check (emacs-tls-ffi-int
                           "gnutls_server_name_set" session 1 name
-                          (emacs-tls-ffi--call "strlen" name)))))
+                          (emacs-tls-ffi-call "strlen" name)))))
       (emacs-tls-ffi-put proc 'complete
                          (and (plist-get proplist :complete-negotiation) t))
       (emacs-tls-ffi-put proc 'stage 6)
-      (funcall check (emacs-tls-ffi--handshake proc))
-      (emacs-tls-ffi--verify proc proplist))))
+      (funcall check (emacs-tls-ffi-handshake proc))
+      (emacs-tls-ffi-verify proc proplist))))
 
 (unless (fboundp 'gnutls-boot)
   (defun gnutls-boot (proc type proplist)
@@ -431,26 +431,26 @@ one trustfile (usually a CA bundle)."
           (log-level 0))
       (cond
        ((not (emacs-tls-ffi-available-p))
-        (emacs-tls-ffi--boot-error proc "GnuTLS not available"))
+        (emacs-tls-ffi-boot-error proc "GnuTLS not available"))
        ((not (memq type '(gnutls-x509pki gnutls-anon)))
-        (emacs-tls-ffi--boot-error proc "Invalid GnuTLS credential type"))
+        (emacs-tls-ffi-boot-error proc "Invalid GnuTLS credential type"))
        ((not (stringp hostname))
-        (emacs-tls-ffi--boot-error
+        (emacs-tls-ffi-boot-error
          proc "gnutls-boot: invalid :hostname parameter (not a string)"))
        (t
         (when (integerp level)
           (setq log-level level)
           (emacs-tls-ffi-put proc 'log-level level))
-        (emacs-tls-ffi--log 1 log-level "connecting to host:" hostname)
-        (let ((code (emacs-tls-ffi--int "gnutls_global_init")))
+        (emacs-tls-ffi-log 1 log-level "connecting to host:" hostname)
+        (let ((code (emacs-tls-ffi-int "gnutls_global_init")))
           (if (< code 0)
-              (emacs-tls-ffi--make-error code)
-            (emacs-tls-ffi--free proc)
+              (emacs-tls-ffi-make-error code)
+            (emacs-tls-ffi-free proc)
             (emacs-tls-ffi-put proc 'stage 0)
             (emacs-tls-ffi-put proc 'tries 0)
             (emacs-tls-ffi-put proc 'last-error 0)
             (emacs-tls-ffi-put proc 'parameters proplist)
-            (emacs-tls-ffi--scope
+            (emacs-tls-ffi-scope
              (lambda ()
                (emacs-cc-gnutls-1--start proc type proplist hostname
                                          log-level))))))))))
@@ -464,45 +464,45 @@ one trustfile (usually a CA bundle)."
 (defun emacs-cc-gnutls-1--pem (certificate)
   "Return the PEM text of the gnutls_x509_crt_t CERTIFICATE."
   ;; 1 is GNUTLS_X509_FMT_PEM.
-  (let ((bytes (emacs-tls-ffi--sized "gnutls_x509_crt_export" certificate 1)))
-    (and bytes (emacs-tls-ffi--lisp-string bytes))))
+  (let ((bytes (emacs-tls-ffi-sized "gnutls_x509_crt_export" certificate 1)))
+    (and bytes (emacs-tls-ffi-lisp-string bytes))))
 
 (defun emacs-cc-gnutls-1--key-algorithm (certificate)
   "Return the public key properties of CERTIFICATE."
-  (emacs-tls-ffi--scope
+  (emacs-tls-ffi-scope
    (lambda ()
-     (let* ((cell (emacs-tls-ffi--allocate 8))
-            (code (emacs-tls-ffi--int "gnutls_x509_crt_get_pk_algorithm"
+     (let* ((cell (emacs-tls-ffi-allocate 8))
+            (code (emacs-tls-ffi-int "gnutls_x509_crt_get_pk_algorithm"
                                       certificate cell)))
        (when (>= code 0)
-         (let ((name (emacs-tls-ffi--string-of "gnutls_pk_algorithm_get_name"
+         (let ((name (emacs-tls-ffi-string-of "gnutls_pk_algorithm_get_name"
                                                code)))
            (append
             (and name (list :public-key-algorithm name))
             (list :certificate-security-level
-                  (emacs-tls-ffi--string-of
+                  (emacs-tls-ffi-string-of
                    "gnutls_sec_param_get_name"
-                   (emacs-tls-ffi--int "gnutls_pk_bits_to_sec_param" code
+                   (emacs-tls-ffi-int "gnutls_pk_bits_to_sec_param" code
                                        (ptr-read-u32 cell 0)))))))))))
 
 (defun emacs-cc-gnutls-1--certificate-details (certificate)
   "Return the property list of the gnutls_x509_crt_t CERTIFICATE."
-  (let* ((version (emacs-tls-ffi--int "gnutls_x509_crt_get_version" certificate))
-         (signature (emacs-tls-ffi--int
+  (let* ((version (emacs-tls-ffi-int "gnutls_x509_crt_get_version" certificate))
+         (signature (emacs-tls-ffi-int
                      "gnutls_x509_crt_get_signature_algorithm" certificate))
          (signature-name (and (>= signature 0)
-                              (emacs-tls-ffi--string-of "gnutls_sign_get_name"
+                              (emacs-tls-ffi-string-of "gnutls_sign_get_name"
                                                         signature)))
          (hex (lambda (key prefix name &rest arguments)
-                (let ((bytes (apply #'emacs-tls-ffi--sized name certificate
+                (let ((bytes (apply #'emacs-tls-ffi-sized name certificate
                                     arguments)))
                   (and bytes (list key (emacs-cc-gnutls-1--hex bytes prefix))))))
          (text (lambda (key name)
-                 (let ((bytes (emacs-tls-ffi--sized name certificate)))
-                   (and bytes (list key (emacs-tls-ffi--lisp-string bytes))))))
+                 (let ((bytes (emacs-tls-ffi-sized name certificate)))
+                   (and bytes (list key (emacs-tls-ffi-lisp-string bytes))))))
          (date (lambda (key name)
                  (list key (format-time-string
-                            "%Y-%m-%d" (emacs-tls-ffi--call name certificate)
+                            "%Y-%m-%d" (emacs-tls-ffi-call name certificate)
                             t)))))
     (append
      (and (>= version 0) (list :version version))
@@ -529,32 +529,32 @@ one trustfile (usually a CA bundle)."
 Given a PEM-encoded X.509 certificate CERT, returns a human-readable
 string representation."
     (unless (stringp cert) (signal 'wrong-type-argument (list 'stringp cert)))
-    (emacs-tls-ffi--scope
+    (emacs-tls-ffi-scope
      (lambda ()
-       (let* ((cell (emacs-tls-ffi--allocate 8))
+       (let* ((cell (emacs-tls-ffi-allocate 8))
               (check (lambda (code)
                        (when (< code 0)
                          (error "gnutls-format-certificate error: %s"
                                 (emacs-tls-ffi-strerror code)))))
-              (text (emacs-tls-ffi--bytes cert))
+              (text (emacs-tls-ffi-bytes cert))
               certificate)
-         (funcall check (emacs-tls-ffi--int "gnutls_x509_crt_init" cell))
+         (funcall check (emacs-tls-ffi-int "gnutls_x509_crt_init" cell))
          (setq certificate (ptr-read-u64 cell 0))
          (unwind-protect
-             (let ((out (emacs-tls-ffi--datum 0 0)))
+             (let ((out (emacs-tls-ffi-datum 0 0)))
                ;; 1 is GNUTLS_X509_FMT_PEM, 0 GNUTLS_CRT_PRINT_FULL.
                (funcall check
-                        (emacs-tls-ffi--int
+                        (emacs-tls-ffi-int
                          "gnutls_x509_crt_import" certificate
-                         (emacs-tls-ffi--datum
-                          text (emacs-tls-ffi--call "strlen" text))
+                         (emacs-tls-ffi-datum
+                          text (emacs-tls-ffi-call "strlen" text))
                          1))
-               (funcall check (emacs-tls-ffi--int "gnutls_x509_crt_print"
+               (funcall check (emacs-tls-ffi-int "gnutls_x509_crt_print"
                                                   certificate 0 out))
                (unwind-protect
                    (ptr-read-bytes (ptr-read-u64 out 0) (ptr-read-u32 out 8))
-                 (emacs-tls-ffi--call "free" (ptr-read-u64 out 0))))
-           (emacs-tls-ffi--call "gnutls_x509_crt_deinit" certificate)))))))
+                 (emacs-tls-ffi-call "free" (ptr-read-u64 out 0))))
+           (emacs-tls-ffi-call "gnutls_x509_crt_deinit" certificate)))))))
 
 (defconst emacs-cc-gnutls-1--warnings
   '((:invalid 1 "certificate could not be verified")
@@ -600,7 +600,7 @@ gnutls_certificate_status_t.")
         (push (car entry) warnings)))
     (when (emacs-tls-ffi-get proc 'no-host-match)
       (push :no-host-match warnings))
-    (when (and host (/= 0 (emacs-tls-ffi--int "gnutls_x509_crt_check_issuer"
+    (when (and host (/= 0 (emacs-tls-ffi-int "gnutls_x509_crt_check_issuer"
                                               host host)))
       (push :self-signed warnings))
     warnings))
@@ -651,15 +651,15 @@ keys:
                (certificates
                 (mapcar #'emacs-cc-gnutls-1--certificate-details
                         (emacs-tls-ffi-get proc 'certificates)))
-               (prime-bits (emacs-tls-ffi--int "gnutls_dh_get_prime_bits"
+               (prime-bits (emacs-tls-ffi-int "gnutls_dh_get_prime_bits"
                                                session))
-               (protocol (emacs-tls-ffi--int "gnutls_protocol_get_version"
+               (protocol (emacs-tls-ffi-int "gnutls_protocol_get_version"
                                              session))
                (name (lambda (get-name get)
-                       (emacs-tls-ffi--string-of
-                        get-name (emacs-tls-ffi--int get session))))
+                       (emacs-tls-ffi-string-of
+                        get-name (emacs-tls-ffi-int get session))))
                (flag (lambda (get)
-                       (/= 0 (logand 255 (emacs-tls-ffi--int get session))))))
+                       (/= 0 (logand 255 (emacs-tls-ffi-int get session))))))
           (append
            (and warnings (list :warnings warnings))
            (and certificates (list :certificates certificates
@@ -668,7 +668,7 @@ keys:
                 (list :diffie-hellman-prime-bits prime-bits))
            (list :key-exchange (funcall name "gnutls_kx_get_name"
                                         "gnutls_kx_get")
-                 :protocol (emacs-tls-ffi--string-of "gnutls_protocol_get_name"
+                 :protocol (emacs-tls-ffi-string-of "gnutls_protocol_get_name"
                                                      protocol)
                  :cipher (funcall name "gnutls_cipher_get_name"
                                   "gnutls_cipher_get")

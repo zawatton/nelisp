@@ -327,6 +327,12 @@
 # (A13, 23853ad48) while the emacs-lib import kept its own copies, each
 # under `(unless (fboundp ...))', so on NeLisp the prelude's wins and on
 # GNU Emacs neither runs.  Pinned below.
+# 2026-12-26: ns-prefix-violation 2416 -> 2435 and ns-private-escape 4650 -> 4649 come from the
+# GnuTLS port.  emacs-cc-gnutls-1.el and -2.el used to hold only stub primitives, so the check
+# inferred the namespace `gnutls-'.  They now carry their helpers, the inferred namespace is
+# `emacs-cc-gnutls-N-', and the 20 names GNU's gnutls.c and gnutls.el fix (gnutls-boot,
+# gnutls-peer-status, libgnutls-version, ...) count as violations; the one earlier violation,
+# emacs-cc-gnutls-1--processp, is gone.  GNU owns these names, so they cannot be renamed.
 ns-collision 572
 # 354 -> 344 on 2026-11-05 (cl-gnu P3): native pcase deleted; GNU pcase.el is the only pcase.
 # Removed only the 10 pinned rows for pcase-defmacro, pcase, pcase--flip and nelisp-pcase--*.
@@ -854,7 +860,7 @@ ns-collision-divergent 726
 # (S3, 48342b978), measured against the hub tree 3bdf30706.
 # 2026-12-26: 2408 -> 2416 (+8), all already present on the r186 line, which
 # was integrated without this gate; r187 adds none.
-ns-prefix-violation 2416
+ns-prefix-violation 2435
 # 328 -> 329 on 2026-10-20 (prim-alias): the same GNU public built-in
 # variable is intentionally initialized in the buffer-local provider.
 # 322 -> 328 on 2026-09-21 (segment F): +6, from the `rx'/`rx-to-string'/
@@ -1086,7 +1092,7 @@ ns-prefix-violation 2416
 # 2026-12-26: 4528 -> 4650 (+122).  89 were already present on the r186 line.
 # The 33 of r187 are the standalone build and its checks naming the private
 # regexp and match-data entries which now have native bodies.
-ns-private-escape 4650
+ns-private-escape 4649
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'

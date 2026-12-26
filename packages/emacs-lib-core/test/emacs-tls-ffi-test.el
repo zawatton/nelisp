@@ -25,7 +25,7 @@
   "Without the foreign calls the library is reported as missing."
   (skip-unless (not (fboundp 'ptr-call)))
   (should-not (emacs-tls-ffi-available-p))
-  (should (equal (should-error (emacs-tls-ffi--address "gnutls_init"))
+  (should (equal (should-error (emacs-tls-ffi-address "gnutls_init"))
                  '(error "GnuTLS not available"))))
 
 (ert-deftest emacs-tls-ffi-test/data-needs-a-verified-peer ()
@@ -53,16 +53,16 @@
 (ert-deftest emacs-tls-ffi-test/boot-error ()
   "A blocking client signals; a non-blocking one gets a status."
   (emacs-tls-ffi-test--with-process process
-    (should (equal (should-error (emacs-tls-ffi--boot-error process "bad %s" "x"))
+    (should (equal (should-error (emacs-tls-ffi-boot-error process "bad %s" "x"))
                    '(error "bad x")))
     (emacs-tls-ffi-put process 'non-blocking t)
     (let* ((seen nil)
            (emacs-tls-ffi-set-status-function (lambda (_p status) (setq seen status))))
-      (should-not (emacs-tls-ffi--boot-error process "bad %s" "x"))
+      (should-not (emacs-tls-ffi-boot-error process "bad %s" "x"))
       (should (equal seen '(failed "bad x"))))))
 
 (ert-deftest emacs-tls-ffi-test/codes ()
-  (should (equal (mapcar #'emacs-tls-ffi--make-error '(0 -28 -52 -10 -53))
+  (should (equal (mapcar #'emacs-tls-ffi-make-error '(0 -28 -52 -10 -53))
                  '(t gnutls-e-again gnutls-e-interrupted gnutls-e-invalid-session -53)))
   (should (equal (mapcar #'emacs-tls-ffi--signed '(0 #xffffffcb #x7fffffff #x100000001))
                  '(0 -53 #x7fffffff 1)))
@@ -71,9 +71,9 @@
 (ert-deftest emacs-tls-ffi-test/strings ()
   (should (equal (emacs-tls-ffi--until-nul "good\0evil") "good"))
   (should (equal (emacs-tls-ffi--until-nul "good") "good"))
-  (should (equal (emacs-tls-ffi--lisp-string "\303\251") "é"))
-  (should (equal (emacs-tls-ffi--lisp-string "\351") "\351"))
-  (should-not (multibyte-string-p (emacs-tls-ffi--lisp-string "abc"))))
+  (should (equal (emacs-tls-ffi-lisp-string "\303\251") "é"))
+  (should (equal (emacs-tls-ffi-lisp-string "\351") "\351"))
+  (should-not (multibyte-string-p (emacs-tls-ffi-lisp-string "abc"))))
 
 (ert-deftest emacs-tls-ffi-test/key-flags ()
   (should (eql 0 (emacs-cc-gnutls-1--key-flag-bits nil)))

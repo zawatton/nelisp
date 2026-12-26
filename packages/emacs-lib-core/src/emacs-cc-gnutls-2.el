@@ -2,16 +2,16 @@
 
 ;; Ciphers, MACs and digests of GNU Emacs's gnutls.c, over the library that
 ;; emacs-tls-ffi.el opens.  Copies of keys and texts in C memory are wiped
-;; when `emacs-tls-ffi--scope' ends.
+;; when `emacs-tls-ffi-scope' ends.
 
-(declare-function emacs-tls-ffi--allocate "emacs-tls-ffi" (size))
-(declare-function emacs-tls-ffi--bytes "emacs-tls-ffi" (string))
-(declare-function emacs-tls-ffi--call "emacs-tls-ffi" (name &optional a b c d e f))
-(declare-function emacs-tls-ffi--datum "emacs-tls-ffi" (address size))
-(declare-function emacs-tls-ffi--int "emacs-tls-ffi" (name &optional a b c d e f))
-(declare-function emacs-tls-ffi--int-wide "emacs-tls-ffi" (name arguments))
-(declare-function emacs-tls-ffi--scope "emacs-tls-ffi" (function))
-(declare-function emacs-tls-ffi--string-of "emacs-tls-ffi" (name &optional a b))
+(declare-function emacs-tls-ffi-allocate "emacs-tls-ffi" (size))
+(declare-function emacs-tls-ffi-bytes "emacs-tls-ffi" (string))
+(declare-function emacs-tls-ffi-call "emacs-tls-ffi" (name &optional a b c d e f))
+(declare-function emacs-tls-ffi-datum "emacs-tls-ffi" (address size))
+(declare-function emacs-tls-ffi-int "emacs-tls-ffi" (name &optional a b c d e f))
+(declare-function emacs-tls-ffi-int-wide "emacs-tls-ffi" (name arguments))
+(declare-function emacs-tls-ffi-scope "emacs-tls-ffi" (function))
+(declare-function emacs-tls-ffi-string-of "emacs-tls-ffi" (name &optional a b))
 (declare-function emacs-tls-ffi-strerror "emacs-tls-ffi" (code))
 (declare-function ptr-read-bytes "ext:nelisp-runtime" (ptr count))
 (declare-function ptr-read-u32 "ext:nelisp-runtime" (ptr offset))
@@ -103,11 +103,11 @@ SPEC is (OBJECT START END CODING-SYSTEM NOERROR), see Info node
      ((eq object 'iv-auto)
       (unless (natnump start)
         (error "Without a length, `iv-auto' can't be used; see Elisp manual"))
-      (emacs-tls-ffi--scope
+      (emacs-tls-ffi-scope
        (lambda ()
-         (let ((buffer (emacs-tls-ffi--allocate start)))
+         (let ((buffer (emacs-tls-ffi-allocate start)))
            ;; 0 is GNUTLS_RND_NONCE.
-           (when (< (emacs-tls-ffi--int "gnutls_rnd" 0 buffer start) 0)
+           (when (< (emacs-tls-ffi-int "gnutls_rnd" 0 buffer start) 0)
              (error "Getting random data"))
            (cons (ptr-read-bytes buffer start) (cons 0 start))))))
      (t (signal 'error (if (consp object)
@@ -144,9 +144,9 @@ PROPERTY of a property list.  Signal MESSAGE for an unknown name."
   "Return an alist of the algorithms of C function LIST-FUNCTION.
 NAME-FUNCTION names one; DESCRIBE returns the properties for its number,
 or nil to leave it out."
-  (let ((array (emacs-tls-ffi--call list-function)) (index 0) (result nil) id)
+  (let ((array (emacs-tls-ffi-call list-function)) (index 0) (result nil) id)
     (while (/= 0 (setq id (ptr-read-u32 array (* 4 index))))
-      (let ((name (emacs-tls-ffi--string-of name-function id))
+      (let ((name (emacs-tls-ffi-string-of name-function id))
             (properties (funcall describe id)))
         (when (and name properties)
           (push (cons (intern name) properties) result)))
@@ -160,18 +160,18 @@ The alist key is the cipher name."
     (emacs-cc-gnutls-2--descriptions
      "gnutls_cipher_list" "gnutls_cipher_get_name"
      (lambda (id)
-       (let ((tag (emacs-tls-ffi--int "gnutls_cipher_get_tag_size" id)))
+       (let ((tag (emacs-tls-ffi-int "gnutls_cipher_get_tag_size" id)))
          ;; 1 is GNUTLS_CIPHER_NULL.
          (unless (eql id 1)
            (list :cipher-id id
                  :type 'gnutls-symmetric-cipher
                  :cipher-aead-capable (/= tag 0)
                  :cipher-tagsize tag
-                 :cipher-blocksize (emacs-tls-ffi--int
+                 :cipher-blocksize (emacs-tls-ffi-int
                                     "gnutls_cipher_get_block_size" id)
-                 :cipher-keysize (emacs-tls-ffi--int
+                 :cipher-keysize (emacs-tls-ffi-int
                                   "gnutls_cipher_get_key_size" id)
-                 :cipher-ivsize (emacs-tls-ffi--int
+                 :cipher-ivsize (emacs-tls-ffi-int
                                  "gnutls_cipher_get_iv_size" id))))))))
 
 (unless (fboundp 'gnutls-macs)
@@ -186,10 +186,10 @@ name."
      (lambda (id)
        (list :mac-algorithm-id id
              :type 'gnutls-mac-algorithm
-             :mac-algorithm-length (emacs-tls-ffi--int "gnutls_hmac_get_len" id)
-             :mac-algorithm-keysize (emacs-tls-ffi--int
+             :mac-algorithm-length (emacs-tls-ffi-int "gnutls_hmac_get_len" id)
+             :mac-algorithm-keysize (emacs-tls-ffi-int
                                      "gnutls_mac_get_key_size" id)
-             :mac-algorithm-noncesize (emacs-tls-ffi--int
+             :mac-algorithm-noncesize (emacs-tls-ffi-int
                                        "gnutls_mac_get_nonce_size" id))))))
 
 (unless (fboundp 'gnutls-digests)
@@ -205,7 +205,7 @@ method name."
        (list :digest-algorithm-id id
              :type 'gnutls-digest-algorithm
              :digest-algorithm-length
-             (emacs-tls-ffi--int "gnutls_hash_get_len" id))))))
+             (emacs-tls-ffi-int "gnutls_hash_get_len" id))))))
 
 ;;;; MAC and digest.
 
@@ -213,7 +213,7 @@ method name."
   "Copy the selected bytes of DATA to C memory.
 DATA is a value of `emacs-cc-gnutls-2--extract'.  Return (ADDRESS . SIZE)."
   (let ((from (cadr data)) (to (cddr data)))
-    (cons (emacs-tls-ffi--bytes (substring (car data) from to)) (- to from))))
+    (cons (emacs-tls-ffi-bytes (substring (car data) from to)) (- to from))))
 
 (unless (fboundp 'gnutls-hash-mac)
   (defun gnutls-hash-mac (hash-method key input)
@@ -238,20 +238,20 @@ itself."
            (method (emacs-cc-gnutls-2--identifier
                     hash-method 'gnutls-macs :mac-algorithm-id message))
            (id (car method))
-           (size (emacs-tls-ffi--int "gnutls_hmac_get_len" id)))
+           (size (emacs-tls-ffi-int "gnutls_hmac_get_len" id)))
       (when (eql size 0) (signal 'error (list message (cdr method))))
-      (emacs-tls-ffi--scope
+      (emacs-tls-ffi-scope
        (lambda ()
-         (let* ((cell (emacs-tls-ffi--allocate 8))
-                (output (emacs-tls-ffi--allocate size))
+         (let* ((cell (emacs-tls-ffi-allocate 8))
+                (output (emacs-tls-ffi-allocate size))
                 (fail (lambda (what code)
                         (error "GnuTLS MAC %s %s failed: %s"
-                               (emacs-tls-ffi--string-of "gnutls_mac_get_name"
+                               (emacs-tls-ffi-string-of "gnutls_mac_get_name"
                                                          id)
                                what (emacs-tls-ffi-strerror code))))
                 (data (emacs-cc-gnutls-2--datum-bytes
                        (emacs-cc-gnutls-2--extract key)))
-                (code (emacs-tls-ffi--int "gnutls_hmac_init" cell id
+                (code (emacs-tls-ffi-int "gnutls_hmac_init" cell id
                                           (car data) (cdr data)))
                 handle)
            (when (< code 0) (funcall fail "initialization" code))
@@ -260,13 +260,13 @@ itself."
                (progn
                  (setq data (emacs-cc-gnutls-2--datum-bytes
                              (emacs-cc-gnutls-2--extract input))
-                       code (emacs-tls-ffi--int "gnutls_hmac" handle
+                       code (emacs-tls-ffi-int "gnutls_hmac" handle
                                                 (car data) (cdr data)))
                  (emacs-cc-gnutls-2--wipe key)
                  (when (< code 0) (funcall fail "application" code))
-                 (emacs-tls-ffi--call "gnutls_hmac_output" handle output)
+                 (emacs-tls-ffi-call "gnutls_hmac_output" handle output)
                  (ptr-read-bytes output size))
-             (emacs-tls-ffi--call "gnutls_hmac_deinit" handle 0))))))))
+             (emacs-tls-ffi-call "gnutls_hmac_deinit" handle 0))))))))
 
 (unless (fboundp 'gnutls-hash-digest)
   (defun gnutls-hash-digest (digest-method input)
@@ -286,13 +286,13 @@ the number itself."
            (method (emacs-cc-gnutls-2--identifier
                     digest-method 'gnutls-digests :digest-algorithm-id message))
            (id (car method))
-           (size (emacs-tls-ffi--int "gnutls_hash_get_len" id)))
+           (size (emacs-tls-ffi-int "gnutls_hash_get_len" id)))
       (when (eql size 0) (signal 'error (list message (cdr method))))
-      (emacs-tls-ffi--scope
+      (emacs-tls-ffi-scope
        (lambda ()
-         (let* ((cell (emacs-tls-ffi--allocate 8))
-                (output (emacs-tls-ffi--allocate size))
-                (code (emacs-tls-ffi--int "gnutls_hash_init" cell id))
+         (let* ((cell (emacs-tls-ffi-allocate 8))
+                (output (emacs-tls-ffi-allocate size))
+                (code (emacs-tls-ffi-int "gnutls_hash_init" cell id))
                 handle data)
            (when (< code 0)
              (error "GnuTLS digest initialization failed: %s"
@@ -302,14 +302,14 @@ the number itself."
                (progn
                  (setq data (emacs-cc-gnutls-2--datum-bytes
                              (emacs-cc-gnutls-2--extract input))
-                       code (emacs-tls-ffi--int "gnutls_hash" handle
+                       code (emacs-tls-ffi-int "gnutls_hash" handle
                                                 (car data) (cdr data)))
                  (when (< code 0)
                    (error "GnuTLS digest application failed: %s"
                           (emacs-tls-ffi-strerror code)))
-                 (emacs-tls-ffi--call "gnutls_hash_output" handle output)
+                 (emacs-tls-ffi-call "gnutls_hash_output" handle output)
                  (ptr-read-bytes output size))
-             (emacs-tls-ffi--call "gnutls_hash_deinit" handle 0))))))))
+             (emacs-tls-ffi-call "gnutls_hash_deinit" handle 0))))))))
 
 ;;;; Symmetric ciphers.
 
@@ -322,14 +322,14 @@ of the object, so START only shortens the text.  That is GNU's behavior."
 (defun emacs-cc-gnutls-2--aead (encrypting id name key iv input auth)
   "Encrypt (if ENCRYPTING) or decrypt INPUT with AEAD cipher ID called NAME.
 KEY, IV and INPUT are byte strings, AUTH is the primitive's argument."
-  (emacs-tls-ffi--scope
+  (emacs-tls-ffi-scope
    (lambda ()
-     (let* ((cell (emacs-tls-ffi--allocate 8))
-            (tag-size (emacs-tls-ffi--int "gnutls_cipher_get_tag_size" id))
+     (let* ((cell (emacs-tls-ffi-allocate 8))
+            (tag-size (emacs-tls-ffi-int "gnutls_cipher_get_tag_size" id))
             (size (+ (length input) tag-size))
-            (code (emacs-tls-ffi--int
+            (code (emacs-tls-ffi-int
                    "gnutls_aead_cipher_init" cell id
-                   (emacs-tls-ffi--datum (emacs-tls-ffi--bytes key)
+                   (emacs-tls-ffi-datum (emacs-tls-ffi-bytes key)
                                          (length key))))
             handle)
        (when (< code 0)
@@ -343,39 +343,39 @@ KEY, IV and INPUT are byte strings, AUTH is the primitive's argument."
                             (emacs-cc-gnutls-2--extract
                              (emacs-cc-gnutls-2--spec auth)))
                          nil))
-                 (output (emacs-tls-ffi--allocate size)))
+                 (output (emacs-tls-ffi-allocate size)))
              (ptr-write-u64 cell 0 size)
-             (setq code (emacs-tls-ffi--int-wide
+             (setq code (emacs-tls-ffi-int-wide
                          (if encrypting "gnutls_aead_cipher_encrypt"
                            "gnutls_aead_cipher_decrypt")
-                         (list handle (emacs-tls-ffi--bytes iv) (length iv)
-                               (if auth (emacs-tls-ffi--bytes auth) 0)
+                         (list handle (emacs-tls-ffi-bytes iv) (length iv)
+                               (if auth (emacs-tls-ffi-bytes auth) 0)
                                (length auth) tag-size
-                               (emacs-tls-ffi--bytes input) (length input)
+                               (emacs-tls-ffi-bytes input) (length input)
                                output cell)))
              (when (< code 0)
                (error "GnuTLS AEAD cipher %s %s failed: %s" name
                       (if encrypting "encryption" "decryption")
                       (emacs-tls-ffi-strerror code)))
              (ptr-read-bytes output (ptr-read-u64 cell 0)))
-         (emacs-tls-ffi--call "gnutls_aead_cipher_deinit" handle))))))
+         (emacs-tls-ffi-call "gnutls_aead_cipher_deinit" handle))))))
 
 (defun emacs-cc-gnutls-2--block (encrypting id name key iv input wipe)
   "Encrypt (if ENCRYPTING) or decrypt INPUT with cipher ID called NAME.
 KEY, IV and INPUT are byte strings.  Call WIPE after the last use of KEY."
-  (emacs-tls-ffi--scope
+  (emacs-tls-ffi-scope
    (lambda ()
-     (let* ((cell (emacs-tls-ffi--allocate 8))
+     (let* ((cell (emacs-tls-ffi-allocate 8))
             (size (length input))
-            (block (emacs-tls-ffi--int "gnutls_cipher_get_block_size" id))
+            (block (emacs-tls-ffi-int "gnutls_cipher_get_block_size" id))
             (description (if encrypting "encrypt" "decrypt"))
             code handle)
        (unless (eql 0 (% size block))
          (error "GnuTLS cipher %s/%s input block length %d is not a multiple of the required %d"
                 name description size block))
-       (setq code (emacs-tls-ffi--int
+       (setq code (emacs-tls-ffi-int
                    "gnutls_cipher_init" cell id
-                   (emacs-tls-ffi--datum (emacs-tls-ffi--bytes key)
+                   (emacs-tls-ffi-datum (emacs-tls-ffi-bytes key)
                                          (length key))
                    0))
        (when (< code 0)
@@ -383,20 +383,20 @@ KEY, IV and INPUT are byte strings.  Call WIPE after the last use of KEY."
                 (emacs-tls-ffi-strerror code)))
        (setq handle (ptr-read-u64 cell 0))
        (unwind-protect
-           (let ((output (emacs-tls-ffi--allocate size)))
-             (emacs-tls-ffi--call "gnutls_cipher_set_iv" handle
-                                  (emacs-tls-ffi--bytes iv) (length iv))
-             (setq code (emacs-tls-ffi--int
+           (let ((output (emacs-tls-ffi-allocate size)))
+             (emacs-tls-ffi-call "gnutls_cipher_set_iv" handle
+                                  (emacs-tls-ffi-bytes iv) (length iv))
+             (setq code (emacs-tls-ffi-int
                          (if encrypting "gnutls_cipher_encrypt2"
                            "gnutls_cipher_decrypt2")
-                         handle (emacs-tls-ffi--bytes input) size output size))
+                         handle (emacs-tls-ffi-bytes input) size output size))
              (funcall wipe)
              (when (< code 0)
                (error "GnuTLS cipher %s %s failed: %s" name
                       (if encrypting "encryption" "decryption")
                       (emacs-tls-ffi-strerror code)))
              (ptr-read-bytes output size))
-         (emacs-tls-ffi--call "gnutls_cipher_deinit" handle))))))
+         (emacs-tls-ffi-call "gnutls_cipher_deinit" handle))))))
 
 (defun emacs-cc-gnutls-2--symmetric (encrypting cipher key iv input auth)
   "Encrypt (if ENCRYPTING) or decrypt INPUT: gnutls_symmetric.
@@ -408,7 +408,7 @@ CIPHER, KEY, IV, INPUT and AUTH are the arguments of the primitives."
          (method (emacs-cc-gnutls-2--identifier
                   cipher 'gnutls-ciphers :cipher-id message))
          (id (car method))
-         (key-size (emacs-tls-ffi--int "gnutls_cipher_get_key_size" id))
+         (key-size (emacs-tls-ffi-int "gnutls_cipher_get_key_size" id))
          (check (lambda (what bytes size name)
                   (unless (eql (length bytes) size)
                     (error "GnuTLS cipher %s/%s %s length %d is not equal to the required %d"
@@ -416,7 +416,7 @@ CIPHER, KEY, IV, INPUT and AUTH are the arguments of the primitives."
                            (length bytes) size))))
          name key-bytes iv-bytes input-bytes output)
     (when (eql key-size 0) (signal 'error (list message (cdr method))))
-    (setq name (emacs-tls-ffi--string-of "gnutls_cipher_get_name" id)
+    (setq name (emacs-tls-ffi-string-of "gnutls_cipher_get_name" id)
           key-bytes (emacs-cc-gnutls-2--prefix (emacs-cc-gnutls-2--extract key)))
     (unwind-protect
         (progn
@@ -424,10 +424,10 @@ CIPHER, KEY, IV, INPUT and AUTH are the arguments of the primitives."
           (setq iv-bytes (emacs-cc-gnutls-2--prefix
                           (emacs-cc-gnutls-2--extract iv)))
           (funcall check "IV" iv-bytes
-                   (emacs-tls-ffi--int "gnutls_cipher_get_iv_size" id) name)
+                   (emacs-tls-ffi-int "gnutls_cipher_get_iv_size" id) name)
           (setq input-bytes (emacs-cc-gnutls-2--prefix
                              (emacs-cc-gnutls-2--extract input)))
-          (if (> (emacs-tls-ffi--int "gnutls_cipher_get_tag_size" id) 0)
+          (if (> (emacs-tls-ffi-int "gnutls_cipher_get_tag_size" id) 0)
               (progn
                 (setq output (emacs-cc-gnutls-2--aead
                               encrypting id name key-bytes iv-bytes input-bytes
