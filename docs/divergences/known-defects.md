@@ -109,3 +109,15 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 ### insert-file-contents-cut-character
 
 `insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.
+
+### libxml-parsing-missing
+
+`(libxml-parse-html-region (point-min) (point-max))` and `libxml-parse-xml-region` are not defined: the runtime links no libxml2. Tests of eww that render HTML are skipped.
+
+### network-process-nowait-and-names
+
+`(process-status (make-network-process :name "c" :host 'local :service PORT :nowait t))` is `connect` in GNU Emacs until the connection completes; NeLisp connects before returning and answers `open`. Host names other than `localhost` are not resolved, and an accepted connection has no `:remote` address of its own in `process-contact`.
+
+### gnutls-missing
+
+`(gnutls-available-p)` is nil and there is no TLS or symmetric cipher backend: `open-gnutls-stream` and `gnutls-symmetric-encrypt` cannot work.
