@@ -11,5 +11,6 @@
         (cxman3-replace-strings-capture (lambda () (replace-regexp-in-string "x" 9 "abc")))
         (cxman3-replace-strings-capture (lambda () (string-replace 9 "x" "abc")))
         (cxman3-replace-strings-capture (lambda () (string-replace "x" "y" "abc" 9)))
-        (cxman3-replace-strings-capture (lambda () (string-replace)))) )
+        (cxman3-replace-strings-capture (lambda () (string-replace)))
+        (cxman3-replace-strings-capture (lambda () (replace-regexp-in-string)))))
 (terpri)

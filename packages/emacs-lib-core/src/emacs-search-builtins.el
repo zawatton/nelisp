@@ -210,6 +210,17 @@ lands with Phase 9c backref groups."
         (concat head
                 (nelisp-rx-replace-all regexp tail
                                        (if literal rep rep))))))))
+(defun emacs-search-builtins--checked-function-arity (native &rest args)
+  "Call NATIVE and report GNU's function arity with the supplied count."
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments (list (func-arity native) (length args))))))
+(when (emacs-search-builtins--install-function-p 'replace-regexp-in-string)
+  (fset 'replace-regexp-in-string
+        (apply-partially #'emacs-search-builtins--checked-function-arity
+                         (symbol-function 'replace-regexp-in-string))))
+
 
 ;;;; --- regex / string-side search ---------------------------------------
 
