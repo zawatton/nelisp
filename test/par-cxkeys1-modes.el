@@ -4,7 +4,9 @@
                   ielm emacs-lisp-mode eshell shell term so-long tab-line
                   json-mode rect vc vc-dir vc-git vc-hg log-view log-edit
                   calendar replace outline tabulated-list grep buff-menu xref treesit
-                  vc-bzr vc-cvs vc-rcs vc-sccs vc-svn))
+                  vc-bzr vc-cvs vc-rcs vc-sccs vc-svn auth-source bibtex dig
+                  doc-view epa eww grep image-mode mail-mode message mml
+                  smime url-cookie vtable))
   (condition-case err (require feature) (error (princ (format "require %s error=%s\n" feature (car err))))))
 
 (defun par-cxkeys1-mode-snapshot (mode)
@@ -73,7 +75,14 @@
                 vc-bzr-log-view-mode vc-cvs-log-view-mode vc-dir-git-mode
                 vc-hg-region-history-mode vc-rcs-log-view-mode
                 vc-sccs-log-view-mode vc-svn-log-view-mode
-                xref--transient-buffer-mode))
+                xref--transient-buffer-mode authinfo-mode bibtex-mode dig-mode
+                doc-view--text-view-mode doc-view-minor-mode doc-view-mode
+                doc-view-presentation-mode epa-info-mode epa-key-list-mode
+                epa-key-mode eshell-cmpl-mode eshell-hist-mode eshell-pred-mode
+                eshell-prompt-mode eshell-var-mode eww-bookmark-mode
+                eww-buffers-mode eww-history-mode eww-mode grep-edit-mode grep-mode
+                image-minor-mode image-mode mail-mode
+                message-mode mml-mode smime-mode url-cookie-mode vtable-header-mode))
   (par-cxkeys1-mode-snapshot mode))
 
 (define-derived-mode par-cxkeys1-derived-mode nil "CXProbe")

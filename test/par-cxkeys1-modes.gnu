@@ -1,6 +1,7 @@
 require emacs-lisp-mode error=file-missing
 require json-mode error=file-missing
 require buff-menu error=error
+require mail-mode error=file-missing
 mode fundamental-mode major=fundamental-mode hook-ran=nil locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
   syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
   indent="alpha(beta, gamma)
@@ -519,6 +520,155 @@ delta
 mode xref--transient-buffer-mode major=xref--transient-buffer-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
   syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=xref--transient-buffer-mode-abbrev-table font-lock=nil
   local-map-count=34
+  indent="alpha(beta, gamma)
+delta
+"
+mode authinfo-mode major=authinfo-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start . "#") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=authinfo-mode-abbrev-table font-lock=nil
+  local-map-count=0
+  indent="alpha(beta, gamma)
+delta
+"
+mode bibtex-mode major=bibtex-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start . "@Comment") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 62)) abbrev=bibtex-mode-abbrev-table font-lock=(bibtex-font-lock-keywords nil t ((36 . ".") (34 . ".")) nil (font-lock-extra-managed-props category) (font-lock-mark-block-function lambda nil (set-mark (bibtex-end-of-entry)) (bibtex-beginning-of-entry)))
+  local-map-count=6
+  indent="                  alpha(beta, gamma)
+                     delta
+"
+mode dig-mode major=dig-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=dig-mode-abbrev-table font-lock=(dig-font-lock-keywords t)
+  local-map-count=23
+  indent="alpha(beta, gamma)
+delta
+"
+mode doc-view--text-view-mode major=doc-view--text-view-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=doc-view--text-view-mode-abbrev-table font-lock=nil
+  local-map-count=2
+  indent="alpha(beta, gamma)
+delta
+"
+mode doc-view-minor-mode major=fundamental-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
+  indent="alpha(beta, gamma)
+delta
+"
+mode doc-view-mode major=fundamental-mode hook-ran=nil locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
+  indent="alpha(beta, gamma)
+delta
+"
+mode doc-view-presentation-mode error=(wrong-type-argument listp t)
+mode epa-info-mode major=epa-info-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=epa-info-mode-abbrev-table font-lock=nil
+  local-map-count=21
+  indent="alpha(beta, gamma)
+delta
+"
+mode epa-key-list-mode major=epa-key-list-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=epa-key-list-mode-abbrev-table font-lock=nil
+  local-map-count=41
+  indent="alpha(beta, gamma)
+delta
+"
+mode epa-key-mode major=epa-key-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=epa-key-mode-abbrev-table font-lock=nil
+  local-map-count=22
+  indent="alpha(beta, gamma)
+delta
+"
+mode eshell-cmpl-mode major=fundamental-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
+  indent="alpha(beta, gamma)
+delta
+"
+mode eshell-hist-mode major=fundamental-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
+  indent="alpha(beta, gamma)
+delta
+"
+mode eshell-pred-mode major=fundamental-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
+  indent="alpha(beta, gamma)
+delta
+"
+mode eshell-prompt-mode major=fundamental-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
+  indent="alpha(beta, gamma)
+delta
+"
+mode eshell-var-mode major=fundamental-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
+  indent="alpha(beta, gamma)
+delta
+"
+mode eww-bookmark-mode major=eww-bookmark-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=eww-bookmark-mode-abbrev-table font-lock=nil
+  local-map-count=25
+  indent="alpha(beta, gamma)
+delta
+"
+mode eww-buffers-mode major=eww-buffers-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=eww-buffers-mode-abbrev-table font-lock=nil
+  local-map-count=26
+  indent="alpha(beta, gamma)
+delta
+"
+mode eww-history-mode major=eww-history-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=eww-history-mode-abbrev-table font-lock=nil
+  local-map-count=25
+  indent="alpha(beta, gamma)
+delta
+"
+mode eww-mode major=eww-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=eww-mode-abbrev-table font-lock=nil
+  local-map-count=52
+  indent="alpha(beta, gamma)
+delta
+"
+mode grep-edit-mode error=(error "This mode can be enabled only by ‘grep-change-to-grep-edit-mode’")
+mode grep-mode major=grep-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=grep-mode-abbrev-table font-lock=(compilation-mode-font-lock-keywords t)
+  local-map-count=43
+  indent="alpha(beta, gamma)
+delta
+"
+mode image-minor-mode major=fundamental-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
+  indent="alpha(beta, gamma)
+delta
+"
+mode image-mode error=(error "Display does not support images")
+mode mail-mode major=mail-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start . "> ") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=text-mode-abbrev-table font-lock=(mail-font-lock-keywords t t)
+  local-map-count=6
+  indent="alpha(beta, gamma)
+delta
+"
+mode message-mode major=message-mode hook-ran=t locals=((indent-tabs-mode) (tab-width . 8) (fill-column . 72) (comment-start . "> ") (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=message-mode-abbrev-table font-lock=(message-font-lock-keywords t)
+  local-map-count=8
+  indent="alpha(beta, gamma)
+delta
+"
+mode mml-mode major=fundamental-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
+  indent="alpha(beta, gamma)
+delta
+"
+mode smime-mode major=smime-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=smime-mode-abbrev-table font-lock=nil
+  local-map-count=14
+  indent="alpha(beta, gamma)
+delta
+"
+mode url-cookie-mode major=url-cookie-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines . t) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=url-cookie-mode-abbrev-table font-lock=nil
+  local-map-count=24
+  indent="alpha(beta, gamma)
+delta
+"
+mode vtable-header-mode major=fundamental-mode hook-ran=t locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
+  syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
   indent="alpha(beta, gamma)
 delta
 "

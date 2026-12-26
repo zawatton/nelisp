@@ -3,7 +3,9 @@
 (dolist (feature '(cc-mode python org calc add-log compile bytecomp diff-mode dired
                   ielm emacs-lisp-mode eshell shell term so-long tab-line
                   json-mode rect vc vc-dir vc-git vc-hg vc-bzr vc-cvs vc-rcs
-                  vc-sccs vc-svn xref log-view log-edit))
+                  vc-sccs vc-svn xref log-view log-edit auth-source bibtex dig
+                  doc-view epa eww grep image-mode mail-mode message mml smime
+                  url-cookie vtable))
   (condition-case nil (require feature) (error nil)))
 
 (when (fboundp (intern "emacs-parity-misc--remove-headless-gui-bindings"))
@@ -57,7 +59,22 @@
           (sort (par-cxkeys1--walk (cdr value) [])
                 (lambda (a b) (string< (car a) (car b))))))
    ((keymapp value) '<keymap>)
-   ((functionp value) '<function>)
+   ((functionp value)
+    (let* ((constants (and (fboundp 'byte-code-function-p)
+                           (byte-code-function-p value)
+                           (> (length value) 2)
+                           (aref value 2)))
+           (index 0)
+           named)
+      (when (and (vectorp constants)
+                 (memq 'easy-menu-filter-return (append constants nil)))
+        (while (and (< index (length constants)) (not named))
+          (let ((constant (aref constants index)))
+            (when (and (symbolp constant) (not (eq constant 'easy-menu-filter-return))
+                       (fboundp constant))
+              (setq named constant)))
+          (setq index (1+ index))))
+      (or named '<function>)))
    ((and (consp value) (eq (car value) (intern "menu-item")))
     (par-cxkeys1--stable-menu-item value))
    ((and (consp value) (stringp (car value)) (keymapp (cdr value)))
@@ -188,8 +205,7 @@
 (princ (format "key-binding-C-x-C-f %s\n" (key-binding (kbd "C-x C-f"))))
 
 ;; Query reverse lookup, remapping, and active key binding for every map.
-(dolist (map-name (split-string "global-map esc-map ctl-x-map help-map minibuffer-local-map minibuffer-local-ns-map minibuffer-local-completion-map minibuffer-local-must-match-map minibuffer-local-isearch-map isearch-mode-map query-replace-map text-mode-map prog-mode-map emacs-lisp-mode-map lisp-interaction-mode-map c-mode-map python-mode-map org-mode-map special-mode-map button-buffer-map calc-mode-map change-log-mode-map compilation-mode-map compilation-minor-mode-map diff-mode-map dired-mode-map help-mode-map emacs-lisp-compilation-mode-map shell-mode-map term-mode-map eshell-command-map log-edit-mode-map log-view-mode-map so-long-mode-map tab-line-mode-map rectangle-mark-mode-map vc-dir-mode-map vc-git-log-view-mode-map vc-hg-log-view-mode-map Buffer-menu-mode-map awk-mode-map bash-ts-mode-map c++-mode-map calc-trail-mode-map calendar-mode-map clean-mode-map comint-mode-map compilation-shell-minor-mode-map completion-in-region-mode-map completion-list-mode-map context-menu-mode-map diff-minor-mode-map edit-abbrevs-mode-map elisp-byte-code-mode-map eshell-arg-mode-map eshell-command-mode-map eshell-proc-mode-map find-function-mode-map idl-mode-map inferior-emacs-lisp-mode-map inferior-python-mode-map java-mode-map lisp-data-mode-map lisp-mode-map messages-buffer-mode-map minibuffer-inactive-mode-map minibuffer-mode-map mode-line-column-line-number-mode-map mouse-shift-adjust-mode-map objc-mode-map occur-edit-mode-map occur-mode-map org-cdlatex-mode-map org-src-mode-map orgtbl-mode-map outline-minor-mode-map outline-mode-map paragraph-indent-text-mode-map pike-mode-map process-menu-mode-map python-base-mode-map python-ts-mode-map read-extended-command-mode-map sh-base-mode-map sh-mode-map shell-command-mode-map tab-bar-history-mode-map tab-bar-mode-map tab-switcher-mode-map tabulated-list-mode-map treesit--explorer-tree-mode-map treesit-explore-mode-map vc-bzr-log-view-mode-map vc-cvs-log-view-mode-map vc-dir-git-mode-map vc-git-log-edit-mode-map vc-git-region-history-mode-map vc-hg-log-edit-mode-map vc-hg-region-history-mode-map vc-log-mode-map vc-rcs-log-view-mode-map vc-sccs-log-view-mode-map vc-svn-log-view-mode-map visual-line-mode-map xref--transient-buffer-mode-map xref--xref-buffer-mode-map xref-edit-mode-map xref-mouse-mode-map"))
-  (let ((map (par-cxkeys1--bound-map (intern map-name))))
+(dolist (map-name (split-string "global-map esc-map ctl-x-map help-map minibuffer-local-map minibuffer-local-ns-map minibuffer-local-completion-map minibuffer-local-must-match-map minibuffer-local-isearch-map isearch-mode-map query-replace-map text-mode-map prog-mode-map emacs-lisp-mode-map lisp-interaction-mode-map c-mode-map python-mode-map org-mode-map special-mode-map button-buffer-map calc-mode-map change-log-mode-map compilation-mode-map compilation-minor-mode-map diff-mode-map dired-mode-map help-mode-map emacs-lisp-compilation-mode-map shell-mode-map term-mode-map eshell-command-map log-edit-mode-map log-view-mode-map so-long-mode-map tab-line-mode-map rectangle-mark-mode-map vc-dir-mode-map vc-git-log-view-mode-map vc-hg-log-view-mode-map Buffer-menu-mode-map awk-mode-map bash-ts-mode-map c++-mode-map calc-trail-mode-map calendar-mode-map clean-mode-map comint-mode-map compilation-shell-minor-mode-map completion-in-region-mode-map completion-list-mode-map context-menu-mode-map diff-minor-mode-map edit-abbrevs-mode-map elisp-byte-code-mode-map eshell-arg-mode-map eshell-command-mode-map eshell-proc-mode-map find-function-mode-map idl-mode-map inferior-emacs-lisp-mode-map inferior-python-mode-map java-mode-map lisp-data-mode-map lisp-mode-map messages-buffer-mode-map minibuffer-inactive-mode-map minibuffer-mode-map mode-line-column-line-number-mode-map mouse-shift-adjust-mode-map objc-mode-map occur-edit-mode-map occur-mode-map org-cdlatex-mode-map org-src-mode-map orgtbl-mode-map outline-minor-mode-map outline-mode-map paragraph-indent-text-mode-map pike-mode-map process-menu-mode-map python-base-mode-map python-ts-mode-map read-extended-command-mode-map sh-base-mode-map sh-mode-map shell-command-mode-map tab-bar-history-mode-map tab-bar-mode-map tab-switcher-mode-map tabulated-list-mode-map treesit--explorer-tree-mode-map treesit-explore-mode-map vc-bzr-log-view-mode-map vc-cvs-log-view-mode-map vc-dir-git-mode-map vc-git-log-edit-mode-map vc-git-region-history-mode-map vc-hg-log-edit-mode-map vc-hg-region-history-mode-map vc-log-mode-map vc-rcs-log-view-mode-map vc-sccs-log-view-mode-map vc-svn-log-view-mode-map visual-line-mode-map xref--transient-buffer-mode-map xref--xref-buffer-mode-map xref-edit-mode-map xref-mouse-mode-map authinfo-mode-map bibtex-mode-map dig-mode-map doc-view--text-view-mode-map doc-view-minor-mode-map doc-view-mode-map doc-view-presentation-mode-map epa-info-mode-map epa-key-list-mode-map epa-key-mode-map eshell-cmpl-mode-map eshell-hist-mode-map eshell-mode-map eshell-pred-mode-map eshell-prompt-mode-map eshell-var-mode-map eww-bookmark-mode-map eww-buffers-mode-map eww-history-mode-map eww-mode-map grep-edit-mode-map grep-mode-map image-minor-mode-map image-mode-map mail-mode-map message-mode-map mml-mode-map smime-mode-map url-cookie-mode-map vtable-header-mode-map"))  (let ((map (par-cxkeys1--bound-map (intern map-name))))
     (princ (format "map-query %s where-find=%S where-self=%S remap=%S key-binding-tab=%S\n"
                    map-name
                    (mapcar (lambda (key) (key-description key))
@@ -216,7 +232,7 @@
   tab-switcher-mode-map tabulated-list-mode-map treesit--explorer-tree-mode-map treesit-explore-mode-map vc-bzr-log-view-mode-map
   vc-cvs-log-view-mode-map vc-dir-git-mode-map vc-git-log-edit-mode-map vc-git-region-history-mode-map vc-hg-log-edit-mode-map
   vc-hg-region-history-mode-map vc-log-mode-map vc-rcs-log-view-mode-map vc-sccs-log-view-mode-map vc-svn-log-view-mode-map
-  visual-line-mode-map xref--transient-buffer-mode-map xref--xref-buffer-mode-map xref-edit-mode-map xref-mouse-mode-map))
+  visual-line-mode-map xref--transient-buffer-mode-map xref--xref-buffer-mode-map xref-edit-mode-map xref-mouse-mode-map authinfo-mode-map bibtex-mode-map dig-mode-map doc-view--text-view-mode-map doc-view-minor-mode-map doc-view-mode-map doc-view-presentation-mode-map epa-info-mode-map epa-key-list-mode-map epa-key-mode-map eshell-cmpl-mode-map eshell-hist-mode-map eshell-mode-map eshell-pred-mode-map eshell-prompt-mode-map eshell-var-mode-map eww-bookmark-mode-map eww-buffers-mode-map eww-history-mode-map eww-mode-map grep-edit-mode-map grep-mode-map image-minor-mode-map image-mode-map mail-mode-map message-mode-map mml-mode-map smime-mode-map url-cookie-mode-map vtable-header-mode-map))
   (when (and (eq map-name 'lisp-data-mode-map) (fboundp 'lisp-data-mode))
     (with-temp-buffer (lisp-data-mode)))
   (par-cxkeys1--dump-map map-name
