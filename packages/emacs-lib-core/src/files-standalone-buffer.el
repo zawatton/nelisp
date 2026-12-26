@@ -2843,27 +2843,66 @@ which broke `fill-region-as-paragraph' under narrowing."
       (setq i (1+ i)))
     col)))
 
+;; indent.c check_display_width: a display string or a `space' stretch takes
+;; the place of the text it covers.
+(defun files--display-column (spec col)
+  "Return the column after display SPEC starting at COL, or nil.
+Nil means SPEC does not change the width of the text it is on."
+  (cond
+   ((stringp spec) (+ col (string-width spec)))
+   ((eq (car-safe spec) 'space)
+    (let ((width (plist-get (cdr spec) :width))
+          (align (plist-get (cdr spec) :align-to)))
+      (cond ((numberp width) (+ col (floor width)))
+            ((numberp align) (max col (floor align))))))))
+
+(defun files--display-in-p (beg end)
+  "Non-nil when some character between BEG and END has a `display' property."
+  (and (< beg end)
+       (or (get-char-property beg 'display)
+           (< (next-single-char-property-change beg 'display nil end) end))))
+
+(defun files--display-column-scan (beg end goal)
+  "Walk from line start BEG towards END, as far as column GOAL if non-nil.
+Return (POSITION . COLUMN), counting `display' strings and stretches."
+  (let ((p beg) (col 0) (width (files--tab-width)))
+    (while (and (< p end) (or (null goal) (< col goal)))
+      (let* ((spec (get-char-property p 'display))
+             (after (and spec (files--display-column spec col))))
+        (if after
+            (setq col after
+                  p (next-single-char-property-change p 'display nil end))
+          (setq col (if (eq (char-after p) ?\t)
+                        (* width (1+ (/ col width)))
+                      (+ col (char-width (char-after p))))
+                p (1+ p)))))
+    (cons p col)))
+
 ;; Snapshot the line prefix once. `string-width' accounts for display
 ;; widths within each tab-delimited span, and tabs advance to the next stop.
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
   (let* ((end (point))
          (start (pos-bol))
-         (text (buffer-substring-no-properties start end))
+         (text (and (not (files--display-in-p start end))
+                    (buffer-substring-no-properties start end)))
          (tab nil))
     ;; A byte from 128 on of a unibyte buffer shows as an octal escape, which
     ;; `string-width' counts only for the raw bytes of a multibyte string.
-    (unless enable-multibyte-characters (setq text (string-to-multibyte text)))
-    (setq tab (string-search "\t" text))
-    (if (null tab)
-        (string-width text)
+    (unless (or enable-multibyte-characters (null text))
+      (setq text (string-to-multibyte text)))
+    (setq tab (and text (string-search "\t" text)))
+    (cond
+     ((null text) (cdr (files--display-column-scan start end nil)))
+     ((null tab) (string-width text))
+     (t
       (let ((col 0) (from 0) (width (files--tab-width)))
         (while tab
           (setq col (+ col (string-width text from tab))
                 col (* width (1+ (/ col width)))
                 from (1+ tab)
                 tab (string-search "\t" text from)))
-        (+ col (string-width text from))))))
+        (+ col (string-width text from)))))))
 
 (when (and (fboundp 'current-column) (subrp (symbol-function 'current-column))
            (fboundp 'files--native-buffer-p))
@@ -2871,7 +2910,9 @@ which broke `fill-region-as-paragraph' under narrowing."
   ;; The byte-code current-column opcode calls the captured provider.
   (let ((cell (and (boundp 'nelisp--bytecode-lisp-providers)
                    (assq 'current-column nelisp--bytecode-lisp-providers))))
-    (when cell (setcdr cell #'files--current-column))))
+    (when cell
+      (setcdr cell #'files--current-column)
+      (fset 'nelisp--bytecode-current-column #'files--current-column))))
 
 (when (files--install-fallback-function-p 'current-indentation)
   (defun current-indentation ()
@@ -2908,10 +2949,13 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
       (signal 'wrong-type-argument (list 'wholenump column)))
     (if (files--native-buffer-p)
         (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch
+              (shown (and (files--display-in-p p (pos-eol))
+                          (files--display-column-scan p (pos-eol) column)))
               ;; The native scan moves point itself, or answers nil when a
               ;; character or setting is one only the loop below handles.
               (native
-               (and (fboundp 'nelisp--gb-move-column)
+               (and (not shown)
+                    (fboundp 'nelisp--gb-move-column)
                     (not (and (boundp 'selective-display) selective-display))
                     (nelisp--gb-move-column
                      nelisp--current-buffer column
@@ -2935,9 +2979,14 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                                     buffer-display-table)
                                (and (boundp 'standard-display-table)
                                     standard-display-table)))))))
-          (if native
+          (cond
+           (native
               (setq col native
-                    p (point))
+                    p (point)))
+           (shown
+            (setq p (car shown) col (cdr shown))
+            (files--native-goto-char-fn p))
+           (t
             (setq prev 0)
             (while (and (< col column)
                         (setq ch (char-after p))
@@ -2963,7 +3012,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                       col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (if (and (>= ch 128) (not enable-multibyte-characters))
                                             4 (char-width ch))))
                       p (1+ p))))
-            (files--native-goto-char-fn p))
+            (files--native-goto-char-fn p)))
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
           ;; COLUMN becomes spaces up to COLUMN followed by indentation to
           ;; the tab's old end, and point stays at COLUMN.
