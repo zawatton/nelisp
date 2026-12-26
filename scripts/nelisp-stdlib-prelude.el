@@ -810,9 +810,14 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
   ;; compare per position, seconds on a 700 KB SVG).  It answers t for what
   ;; it leaves to `nelisp--string-search-walk', errors included.
   (defun string-search (needle haystack &optional start)
-    (let ((r (if (fboundp 'nelisp--string-search-chars)
-                 (nelisp--string-search-chars needle haystack start)
-               t)))
+    (let* ((needle
+            (if (and (multibyte-string-p haystack)
+                     (not (multibyte-string-p needle)))
+		(string-to-multibyte needle)
+              needle))
+           (r (if (fboundp 'nelisp--string-search-chars)
+                  (nelisp--string-search-chars needle haystack start)
+		t)))
       (if (eq r t) (nelisp--string-search-walk needle haystack start) r)))
   (defun nelisp--string-search-walk (needle haystack &optional start)
     (nelisp--check-string needle)

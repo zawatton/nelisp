@@ -698,21 +698,11 @@ Shared by string splitting and numeric parsing."
       (eq ch ?\f) (eq ch 11)))                ; 11 = ?\v
 
 (defun string-search (needle haystack &optional from)
-  "Return the index of the first occurrence of NEEDLE in HAYSTACK at
-or after FROM (default 0), or nil if there is no match.
-
-Empty NEEDLE returns FROM (matching host Emacs / Rust `str::find').
-NEEDLE longer than HAYSTACK returns nil."
-  (let* ((needle
-          (if (and (multibyte-string-p haystack)
-                   (not (multibyte-string-p needle)))
-              (apply #'string
-                     (mapcar (lambda (char)
-                               (if (and (>= char 128) (<= char 255))
-                                   (+ 4194048 char)
-                                 char))
-                             (string-to-list needle)))
-            needle))
+  "Return the index of NEEDLE in HAYSTACK at or after FROM."
+  (let* ((needle (if (and (multibyte-string-p haystack)
+                          (not (multibyte-string-p needle)))
+                     (string-to-multibyte needle)
+                   needle))
          (nlen (length needle))
          (hlen (length haystack))
          (start (or from 0)))
