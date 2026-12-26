@@ -2,7 +2,7 @@
 
 ## Progress
 
-- Target primitives/groups: 38. Completed census groups: 10 / 38 (calls, closures, condition-case, catch/throw, unwind-protect, dynamic binding, setq-default, symbol-value, run-hooks), with 30 shapes; remaining groups: 28. Measurements are local Callgrind Ir/call after empty-loop subtraction.
+- Target primitives/groups: 38. Completed census functions: 11 / 39 (funcall, apply, closure call, condition-case, catch, throw, unwind-protect, dynamic binding, setq-default, symbol-value, run-hooks), with 30 shapes; remaining functions: 28. Measurements are local Callgrind Ir/call after empty-loop subtraction.
 - Comparison rows exercised: 12; 11 stable rows pass. `par-file-names2` contains host-dependent `accounts` and auto-save outputs; loading the branch source into the older pack runtime also removes its three embedded-path divergences.
 - New embedded substitution row: 11 / 11 output rows match GNU with current source loaded. Functions changed: 0; performance fixes: 0.
 - The current-branch standalone build is running (log `/tmp/cxspeed3-build.log`). The table in `docs/speed/cxspeed3.md` is explicitly the prebuilt-runtime baseline; no after table yet.
