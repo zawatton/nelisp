@@ -1,0 +1,25 @@
+;;; par-cxman4-keymap-set-after.el --- Keymap insertion parity -*- lexical-binding: t; -*-
+(let ((test-file (or load-file-name buffer-file-name)))
+  (when (and test-file (fboundp 'nelisp--syscall-path-int))
+    (with-temp-buffer
+      (insert-file-contents
+       (expand-file-name "../lisp/nelisp-stdlib-sparse-keymap.el"
+                         (file-name-directory test-file)))
+      (goto-char (point-min))
+      (search-forward "(defun keymap-set-after (&rest arguments)")
+      (backward-char (length "(defun keymap-set-after (&rest arguments)"))
+      (eval (read (current-buffer))))))
+(let ((map (make-sparse-keymap)))
+  (define-key map [?a] 'alpha)
+  (funcall #'keymap-set-after map "b" 'beta "a")
+  (prin1 (list (lookup-key map "a") (lookup-key map "b")))
+  (terpri)
+  (funcall #'keymap-set-after map "c" 'gamma t)
+  (prin1 (lookup-key map "c"))
+  (terpri)
+  (prin1 (condition-case err (funcall #'keymap-set-after map 42 'bad)
+           (error (list (car err) (cdr err)))))
+  (terpri)
+  (prin1 (condition-case err (funcall #'keymap-set-after map)
+           (error (list (car err) (cdr err)))))
+  (terpri))

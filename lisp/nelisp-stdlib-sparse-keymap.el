@@ -358,3 +358,21 @@ prefix maps.  Sorted enumeration is outside this standalone provider."
     (signal 'wrong-number-of-arguments
             (list 'copy-keymap (length arguments))))
   (apply nelisp-stdlib-sparse-keymap--copy-implementation arguments))
+
+(defun keymap-set-after (&rest arguments)
+  "Add binding in KEYMAP for KEY after AFTER's binding."
+  (unless (<= 3 (length arguments) 4)
+    (signal 'wrong-number-of-arguments (list '(3 . 4) (length arguments))))
+  (let* ((keymap (nth 0 arguments))
+         (key (nth 1 arguments))
+         (definition (nth 2 arguments))
+         (after (if (= (length arguments) 4) (nth 3 arguments) nil)))
+    (when (eq after t) (setq after nil))
+    (when (stringp after)
+      (keymap--check after)
+      (setq after (key-parse after)))
+    (when (stringp definition)
+      (keymap--check definition)
+      (setq definition (key-parse definition)))
+    (keymap--check key)
+    (define-key-after keymap (key-parse key) definition after)))
