@@ -61,3 +61,9 @@ Next: item 3, search hits with enclosing definition metadata and a bounded resul
 Counts: compared 6 targeted ERT cases, equal 6, fixed 3, left 5. Item 3 patch: `anvil-patch/0010-Add-bounded-search-with-enclosing-definition-results.patch` (develop commit dd460aa). Added `defs-search-hits`, with file/name/line/column per hit and a default 1800 character cap plus omitted count. ERT all touched cases: 6/6 passed. Call-list: 51/51 passed.
 Anvil section: tools used include `defs-index-rebuild`, `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-create`, `file-read`, `file-replace-string`, and `ert-run-distilled`. `defs-index-rebuild` background status did not reflect a fixture-only job in the isolated HOME; direct ERT indexing/search verified the definitions. No new tool failure for item 3.
 Next: item 4, anvil-ert-one with GNU/runtime selection and a maximum 40-line traceback.
+
+### Item 4 complete
+
+Counts: compared 9 targeted cases/runs, equal 9, fixed 4, left 4. Item 4 patch: `anvil-patch/0011-Add-one-test-ERT-runner-with-runtime-option.patch` (develop commit 96cb278). Added executable `bin/anvil-ert-one FILE TEST [--runtime COMMAND]`, default GNU Emacs, and bounded failure output starting at the first backtrace line (max 40 lines). Runtime selection and failure cap tests: 2/2 passed; real GNU Emacs run: 1/1 passed. Call-list: 51/51 passed.
+Anvil section: `anvil-call --list` initially reflected the staged Cloud copy under `/tmp/nelisp-cloud/anvil.el`, not `/tmp/nelisp-cloud/bin`; syncing the actual source copy made the force schema visible. `anvil-ert-one` runner succeeded with GNU and fake runtime commands.
+Next: item 5, make indentation warnings opt-in for nested-parens-check.
