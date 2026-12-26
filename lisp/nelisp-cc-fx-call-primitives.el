@@ -2351,7 +2351,7 @@
     ;; 1 when C (< 128) has word syntax in the owned syntax table TBL (CONT its 128-slot node
     ;; contents or 0), 0 when not, -1 when the entry is not understood.  The class is the low
     ;; byte of the entry's code (a cons (CODE . MATCH) or an integer); an entry nil (no default,
-    ;; no parent) is word, as `emacs-syntax-table-char-syntax' answers.
+    ;; no parent) is whitespace, GNU syntax.h SYNTAX.
     (defun nl_fw_cls (tbl cont c env)
       (let* ((v (if (/= cont 0) (nl_vector_slot_word cont c) 0))
              (e (if (= v 0) (nl_lct_owner_ref tbl c env)
@@ -2364,7 +2364,7 @@
                       (if (= (logand (nl_word_payload cw) 255) 2) 1 0)
                     -1))
               (if (= tg 2) (if (= (logand (nl_word_payload e) 255) 2) 1 0)
-                (if (= tg 0) 1 -1)))))))
+                (if (= tg 0) 0 -1)))))))
     ;; The scan of GNU scan_words (ASCII text, no fields).  OUT: syntax table 0, find-word-boundary
     ;; table 8, BLEN 16, PT 24, BEGV 32, ZV 40, count 48 (integers).
     (defun nl_fw_scan (r h env resw out)

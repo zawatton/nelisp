@@ -1228,7 +1228,12 @@ incremental and non-transactional."
   ;; GNU Fautoload_do_load checks the object directly. This is the common
   ;; branch of macroexpand-1, even for a function that has no autoload.
   (if (eq (car-safe autoload) 'autoload)
-      (nelisp--autoload-do-load-1 autoload name macro-only)
+      (progn
+        ;; Like GNU, NAME must be a symbol once the object will be loaded.
+        (unless (or (symbolp name)
+                    (and macro-only (not (memq (nth 4 autoload) '(t macro)))))
+          (signal 'wrong-type-argument (list 'symbolp name)))
+        (nelisp--autoload-do-load-1 autoload name macro-only))
     autoload))
 
 (unless (fboundp 'cl-ldiff)
@@ -4542,108 +4547,6 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
          ((> int-digits 0) int-part)
          (t 0))))))
 
-;; Rust-min (2026-05-06 batch 4): copy-tree + sort.
-
-;; `sxhash' and its three siblings were absent, so any file that mentions one
-;; -- lisp/nelisp-stdlib-misc.el among them -- died with `void-function' at
-;; load time, which is how `standalone-reader-intern-soft-smoke' had been red.
-;;
-;; The contract a hash has to keep is that `equal' objects hash equal; the
-;; VALUES are explicitly not specified by Emacs and differ between its own
-;; versions, so matching Emacs's numbers is not a thing to aim at.  The depth
-;; and length caps are Emacs's (3 and 7): without them hashing a long or
-;; circular list walks forever, and a hash that hangs is worse than a coarse
-;; one.
-(unless (fboundp 'sxhash-equal)
-  (defun nelisp--sxhash-string (str)
-    (let ((h 0) (i 0) (n (length str)))
-      (while (< i n)
-        (setq h (logand (+ (* h 33) (aref str i)) 1073741823))
-        (setq i (1+ i)))
-      h))
-  (defun nelisp--sxhash-walk (obj depth)
-    (cond
-     ((null obj) 0)
-     ((eq obj t) 1)
-     ((symbolp obj) (nelisp--sxhash-string (symbol-name obj)))
-     ((stringp obj) (nelisp--sxhash-string obj))
-     ;; `logand' does not take a bignum here; hash its decimal text instead.
-     ((integerp obj) (if (and (fboundp 'bignump) (bignump obj))
-                         (nelisp--sxhash-string (number-to-string obj))
-                       (logand obj 1073741823)))
-     ((floatp obj) (nelisp--sxhash-string (number-to-string obj)))
-     ((>= depth 3) 0)
-     ;; parity8: bool-vectors and records hash their contents, so equal
-     ;; objects still hash equally and unequal ones usually do not.
-     ((and (fboundp 'bool-vector-p) (bool-vector-p obj))
-      (let ((h 13) (k 0) (n (length obj)))
-        (while (and (< k n) (< k 64))
-          (setq h (logand (+ (* h 33) (if (aref obj k) 1 2)) 1073741823))
-          (setq k (1+ k)))
-        (logand (+ (* h 33) n) 1073741823)))
-     ((and (fboundp 'recordp) (recordp obj))
-      (let ((h 17) (k 0) (n (length obj)))
-        (while (< k (min n 8))
-          (setq h (logand (+ (* h 33) (nelisp--sxhash-walk (aref obj k) (1+ depth)))
-                          1073741823))
-          (setq k (1+ k)))
-        h))
-     ((consp obj)
-      (let ((h 7) (k 0) (cur obj))
-        (while (and (consp cur) (< k 7))
-          (setq h (logand (+ (* h 33) (nelisp--sxhash-walk (car cur) (1+ depth)))
-                          1073741823))
-          (setq cur (cdr cur))
-          (setq k (1+ k)))
-        (unless (null cur)
-          (setq h (logand (+ (* h 33) (nelisp--sxhash-walk cur (1+ depth)))
-                          1073741823)))
-        h))
-     ((vectorp obj)
-      (let ((h 11) (k 0) (n (length obj)))
-        (while (and (< k n) (< k 7))
-          (setq h (logand (+ (* h 33) (nelisp--sxhash-walk (aref obj k) (1+ depth)))
-                          1073741823))
-          (setq k (1+ k)))
-        h))
-     (t 0)))
-  (defun sxhash-equal (obj) (nelisp--sxhash-walk obj 0)))
-;; core1: the standalone binds `sxhash-equal' natively, which skips the block
-;; above; `sxhash' (GNU's obsolete alias) must exist either way.
-(unless (fboundp 'sxhash)
-  (defun sxhash (obj) (sxhash-equal obj)))
-;; Doc 201 §6.17: `sxhash-eq' hashes identity, which only the runtime can
-;; see -- the standalone installs it as a native arm (`bf_identity_hash' in
-;; scripts/nelisp-standalone-build.el) before this file loads, and the
-;; guard keeps that one.  The fallback is for a host with neither: a
-;; content hash still satisfies "eq objects hash equal", it just cannot
-;; tell two equal strings apart.
-(unless (fboundp 'sxhash-eq)
-  (defun sxhash-eq (obj) (nelisp--sxhash-walk obj 3)))
-;; `eql' is `eq' plus same-type numbers by value, so numbers take the
-;; content hash and everything else the identity hash.
-(unless (fboundp 'sxhash-eql)
-  (defun sxhash-eql (obj)
-    (if (numberp obj) (sxhash-equal obj) (sxhash-eq obj))))
-;; Absent, so callers got `void-function' -- which reads as "the runtime
-;; cannot do this" rather than "nobody has written it yet".  The length
-;; predicates walk only as far as they must, which is the reason they exist
-;; instead of `(= (length x) n)'.
-(unless (fboundp 'length=)
-  (defun length= (seq n)
-    (if (listp seq)
-        (let ((k 0)) (while (and seq (<= k n)) (setq k (1+ k) seq (cdr seq))) (= k n))
-      (= (length seq) n))))
-(unless (fboundp 'length<)
-  (defun length< (seq n)
-    (if (listp seq)
-        (let ((k 0)) (while (and seq (< k n)) (setq k (1+ k) seq (cdr seq))) (and (null seq) (< k n)))
-      (< (length seq) n))))
-(unless (fboundp 'length>)
-  (defun length> (seq n)
-    (if (listp seq)
-        (let ((k 0)) (while (and seq (<= k n)) (setq k (1+ k) seq (cdr seq))) (> k n))
-      (> (length seq) n))))
 (defun nelisp--message-quoting-style ()
   "Return the effective quoting style for messages: the function
 `text-quoting-style' (below), or, while the prelude is still loading,
@@ -5495,6 +5398,42 @@ trailing newline) that `message' would otherwise do.")
         (aset m 13 i) (aset m 1 (1- (aref m 1))))))
   nil)
 
+
+(defvar nelisp--windows-file-modes #o777
+  "Default file modes on Windows, which has no mask system call.
+GNU fileio.c keeps the mask in `realumask' as well; the C runtime's starts at 0.")
+
+;; GNU fileio.c C primitives: bytecomp.el's `byte-compile-file' and subr.el's
+;; `with-file-modes' call them, so they belong in the prelude.
+(unless (fboundp 'default-file-modes)
+  (defun default-file-modes ()
+    "Return the default permission bits for newly created files."
+    (if (eq system-type 'windows-nt)
+        nelisp--windows-file-modes
+      (let* ((os (nelisp--target-os-code))
+             (arch (nelisp--target-arch-code))
+             (number (cond ((= os 1) #x200003c)
+                           ((= os 0) (if (= arch 1) 166 95))
+                           (t (error "The process creation mask is unavailable"))))
+             (mask (syscall-direct number 0 0 0 0 0 0)))
+        (unwind-protect
+            (logand (lognot mask) #o777)
+          (syscall-direct number mask 0 0 0 0 0))))))
+
+(unless (fboundp 'set-default-file-modes)
+  (defun set-default-file-modes (mode)
+    "Set the process creation mask from the low nine permission bits of MODE."
+    (unless (integerp mode)
+      (signal 'wrong-type-argument (list 'fixnump mode)))
+    (if (eq system-type 'windows-nt)
+        (setq nelisp--windows-file-modes (logand mode #o777))
+      (let* ((os (nelisp--target-os-code))
+             (arch (nelisp--target-arch-code))
+             (number (cond ((= os 1) #x200003c)
+                           ((= os 0) (if (= arch 1) 166 95))
+                           (t (error "The process creation mask is unavailable")))))
+        (syscall-direct number (logand (lognot mode) #o777) 0 0 0 0 0)))
+    nil))
 
 (unless (fboundp 'byte-compile-file)
   (defun byte-compile-file (filename &optional _load)
@@ -29801,14 +29740,32 @@ comment above this definition for how that value was measured."))
     "Smallest value that is a valid fixnum in this runtime.  See
 `most-positive-fixnum'."))
 
+(defvar null-device "/dev/null" "The system null device.")
+
+;; font.c syms_of_font: the three constant tables, set before the mark below.
+(defvar font-weight-table
+  [[0 thin] [40 ultra-light ultralight extra-light extralight] [50 light]
+   [55 semi-light semilight demilight] [80 regular normal unspecified book]
+   [100 medium] [180 semi-bold semibold demibold demi-bold demi] [200 bold]
+   [205 extra-bold extrabold ultra-bold ultrabold] [210 black heavy]
+   [250 ultra-heavy ultraheavy]])
+(defvar font-slant-table
+  [[0 reverse-oblique ro] [10 reverse-italic ri] [100 normal r unspecified]
+   [200 italic i ot] [210 oblique o]])
+(defvar font-width-table
+  [[50 ultra-condensed ultracondensed] [63 extra-condensed extracondensed]
+   [75 condensed compressed narrow] [87 semi-condensed semicondensed demicondensed]
+   [100 normal medium regular unspecified]
+   [113 semi-expanded semiexpanded demiexpanded] [125 expanded]
+   [150 extra-expanded extraexpanded] [200 ultra-expanded ultraexpanded wide]])
+
 ;; GNU's C-level constants (make_symbol_constant, lisp.h): data.c:4377 and :4383
 ;; (most-positive-fixnum, most-negative-fixnum), buffer.c:5279
 ;; (enable-multibyte-characters), font.c:5989, :5996 and :6003 (font-weight-table,
 ;; font-slant-table, font-width-table); lread.c:5209 and :5214 make nil and t
 ;; constant, which they are here from the start.  A symbol marked so refuses
 ;; `set', `setq', `let', `defconst', `makunbound' and the like with
-;; setting-constant (data.c set_internal).  The three font tables are unbound
-;; here; the mark is on the symbol, so a later `boundp' is unchanged.
+;; setting-constant (data.c set_internal).
 (let ((nelisp--constants '(most-positive-fixnum most-negative-fixnum
                            enable-multibyte-characters font-weight-table
                            font-slant-table font-width-table)))
@@ -31360,6 +31317,12 @@ unlisted OS-specific entry point."
                               (nelisp--native-subr-arity fn))))
       (cond
        ((consp native-arity) native-arity)
+       ((null fn) (signal 'void-function (list function)))
+       ;; GNU eval.c Ffunc_arity loads an autoload and retries with the
+       ;; original argument; `autoload-do-load' needs that to be a symbol.
+       ((and (consp fn) (eq (car fn) 'autoload))
+        (autoload-do-load fn function)
+        (func-arity function))
        ;; callpath2: a builtin's Subr object answers its own min_args and
        ;; max_args, -1 - (MIN | MAX << 8) with MAX 127 for many (GNU data.c
        ;; Fsubr_arity / eval.c Ffunc_arity read XSUBR (fn)->min_args and max_args).

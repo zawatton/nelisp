@@ -327,7 +327,8 @@
 # (A13, 23853ad48) while the emacs-lib import kept its own copies, each
 # under `(unless (fboundp ...))', so on NeLisp the prelude's wins and on
 # GNU Emacs neither runs.  Pinned below.
-ns-collision 572
+# comp-subr-list is now defined once with a value (emacs-c-vars-gnu.el).
+ns-collision 571
 # 354 -> 344 on 2026-11-05 (cl-gnu P3): native pcase deleted; GNU pcase.el is the only pcase.
 # Removed only the 10 pinned rows for pcase-defmacro, pcase, pcase--flip and nelisp-pcase--*.
 # 353 -> 354 on 2026-10-20 (prim-alias): the baked explicit-local provider
@@ -856,7 +857,10 @@ ns-collision-divergent 726
 # was integrated without this gate; r187 adds none.
 # 2026-12-26: 2416 -> 2418, nelisp--search-{forward,backward}-reference in
 # nelisp-stdlib-regexp.el: what the native search entries decline.
-ns-prefix-violation 2418
+# +9, all GNU names: default-file-modes, set-default-file-modes and the three
+# font style tables moved into the prelude; four comp.el names in
+# lisp/nelisp-comp.el lost their file-prefix cover with comp-subr-list.
+ns-prefix-violation 2425
 # 328 -> 329 on 2026-10-20 (prim-alias): the same GNU public built-in
 # variable is intentionally initialized in the buffer-local provider.
 # 322 -> 328 on 2026-09-21 (segment F): +6, from the `rx'/`rx-to-string'/
@@ -1090,19 +1094,17 @@ ns-prefix-violation 2418
 # 2026-12-26: 4528 -> 4650 (+122).  89 were already present on the r186 line.
 # The 33 of r187 are the standalone build and its checks naming the private
 # regexp and match-data entries which now have native bodies.
-<<<<<<< HEAD
 # 2026-12-26: 4650 -> 4651 (+1).  A regenerated native row in
 # lisp/nelisp-fxir-native-data.el calls nelisp--gb-move-column-reference,
 # the prelude's Lisp reference of move-to-column.
 # 2026-12-26: 4650 -> 4653, the merge of main: its three reviewed ones of 2026-12-25 above.
-ns-private-escape 4654
-=======
 # 2026-12-26: 4650 -> 4656 (+6).  Editing parity: the three word case
 # commands call the one casify-word helper, transpose-regions records undo
 # with the files-- recorders like the other edits, and the keyboard macro
 # loop shares the command loop's undo boundary.
+# +3: two calls each to emacs-parity-misc--notify (the one owner of watcher
+# notification) and to the comp-subr snapshot, less the moved file-modes var.
 ns-private-escape 4656
->>>>>>> origin/cloud/paritybuf1
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2071,7 +2073,6 @@ pinned-collision ns-collision	comp-abi-hash	packages/emacs-lib-core/src/emacs-c-
 pinned-collision ns-collision	comp-file-preloaded-p	lisp/nelisp-comp.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el
 pinned-collision ns-collision	comp-native-version-dir	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-parity-core-vars.el
 pinned-collision ns-collision	comp-sanitizer-active	lisp/nelisp-comp.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el
-pinned-collision ns-collision	comp-subr-list	lisp/nelisp-comp.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el
 pinned-collision ns-collision	completion-ignore-case	packages/emacs-lib-core/src/emacs-c-vars-gnu.el scripts/nelisp-stdlib-prelude.el
 pinned-collision ns-collision	completion-regexp-list	packages/emacs-lib-core/src/emacs-c-vars-gnu.el scripts/nelisp-stdlib-prelude.el
 pinned-collision ns-collision	ctags-program-name	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-parity-core-vars.el
