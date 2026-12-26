@@ -36,8 +36,17 @@
     (car (sort (aref state 0)
                (lambda (a b)
                  (if (= (length a) (length b))
-                     (string< (key-description a) (key-description b))
-                   (< (length a) (length b))))))))
+                     (let ((a-name (key-description a))
+                           (b-name (key-description b)))
+                       (let ((a-symbolic (and (> (length a-name) 1)
+                                              (= (aref a-name 0) ?<)))
+                             (b-symbolic (and (> (length b-name) 1)
+                                              (= (aref b-name 0) ?<))))
+                         (if (eq a-symbolic b-symbolic)
+                             (string< a-name b-name)
+                           (not a-symbolic))))
+                   (< (length a) (length b)))))))
+)
 
 (defun nl-substitute-command-keys--delimited (string start close)
   (let ((end start))
@@ -84,9 +93,7 @@
             (unless (and (boundp name) (keymapp (symbol-value name)))
               (error "Keymap %s is not currently defined" name))
             (list (cdr field) "" (symbol-value name) t)))
-      (91 (unless explicit-map
-            (error "Implicit active-map lookup is unsupported"))
-          (let* ((field (nl-substitute-command-keys--delimited
+      (91 (let* ((field (nl-substitute-command-keys--delimited
                          string (+ i 2) 93))
                  (command (intern (car field)))
                  (key (nl-substitute-command-keys--find command map))
@@ -101,8 +108,9 @@
 
 (defun nl-substitute-command-keys (string &optional no-face _include-menus)
   "Expand explicit-map `\\<MAPVAR>' and `\\[COMMAND]' escapes in STRING.
-Unqualified command escapes and unsupported documentation forms signal an
-error because active local-map lookup and map summaries are unavailable."
+Unqualified command escapes use the global map when no explicit map is set.
+Unsupported documentation forms signal an error because map summaries are
+unavailable."
   (if (null string)
       nil
     (unless (stringp string)

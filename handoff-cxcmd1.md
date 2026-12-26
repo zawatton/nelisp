@@ -427,3 +427,9 @@ gamma delta
 - Each row now unbinds those two old symbols and loads the current owner file before invoking the command. Both rows match GNU (12/12 each). Counts: 2,372 compared, 1,740 equal, 397 fixed, 632 left (505 output differences, 127 process failures); 749 skipped.
 - Next: investigate the remaining `cycle-spacing` and tabulated-list match rows. `transpose-subr` source load solved these commands; the runtime prelude match wrapper could not be loaded as a whole because it errors on `void-variable: (old)`.
 - anvil: `nested-defun-read`, `file-create`, `anvil-golden`, `anvil-rowdiff`, and `nested-parens-check` helped. No patch.
+
+## Unqualified command-key expansion (2026-06-10)
+- `nl-substitute-command-keys--escape` rejected unqualified `\[COMMAND]` references even though `nl-substitute-command-keys--find` already falls back to `global-map`. Removed the premature error so unqualified references resolve from the global map when no explicit map exists. Updated key preference to favor ordinary control bindings over symbolic function-key aliases, matching GNU's `C-h m` for `describe-mode`.
+- Added `par-cxcmd1-command-key-help`; its rendered output now matches GNU, and the existing helper-help row remains exact. This improves the command help formatter used by Allout and other docs. The broad command count does not change because the Allout default still has a separate match-data difference.
+- Next: investigate that remaining Allout match state, and revisit the prelude wrappers for `cycle-spacing` and tabulated-list using current source rather than the old runtime.
+- anvil: `nested-defun-read`, `file-replace-string`, `nested-defun-replace`, `nested-parens-check`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patch.
