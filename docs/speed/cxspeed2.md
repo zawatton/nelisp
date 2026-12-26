@@ -418,3 +418,8 @@ For a 4,096-newline buffer, byte-compiled `(forward-line 100)` with a point rese
 The owner now scans the requested number of newline bytes in one native loop for one-byte buffers, while multibyte buffers retain their character-aware path. Same 4,096-newline buffer and 100-line call measured 2,171.8 instructions/op, down from 11,250.1 for the preceding native step (88.5% below the original 18,946.1). `par-line-motion` still matched 68/68; beginning, count-lines, and line-number rows also matched.
 
 A 4,096-character single-line buffer measured 50,065.1 instructions/op. The scalar batch loop needs a word-level no-match skip before it can be accepted for long sparse lines. This is a WIP probe, not a completed forward-line fix.
+
+### `forward-line` word-skip WIP
+
+- Replaced the scalar byte loop from `386eac31a` with an 8-byte no-newline skip based on the existing `nl_gb_fscan` mask, retaining scalar lane checks when a word may contain newline. This addresses the measured 50,065.1-instruction sparse-line regression while preserving the dense newline batch path.
+- Native pins regenerated. Forced dynamic build is running; no comparison or performance claim for this candidate yet. Next: finish build, dump, run `par-line-motion` plus dependent line rows, and profile dense and sparse shapes before accepting or reverting.

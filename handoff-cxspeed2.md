@@ -274,3 +274,8 @@
 - Batched the nth newline scan in the native owner for buffers with one byte per character. Existing tests pass: line-motion 68/68; beginning-of-line 7/7; count-lines 8/8; line-number-at-pos 8/8.
 - Dense 4,096-newline Callgrind `(forward-line 100)` with point reset: 2,171.8 instructions/op, down from 11,250.1 in the prior step and 18,946.1 original. Sparse 4,096-character line `(forward-line 1)` is 50,065.1 instructions/op; this probe must not ship as the final fix. Next: add an 8-byte no-newline word skip to the same byte loop, then measure both sparse and dense shapes.
 - Compared/equal/fixed/left remain 46 rows / 515 of 525 cases / 7 fixed / 29 open; no change to census totals. Current branch is pushed through `091b887a7`; this source is a WIP until sparse-line cost is corrected.
+
+### `forward-line` word-skip WIP
+
+- Replaced the scalar byte loop from `386eac31a` with an 8-byte no-newline skip based on the existing `nl_gb_fscan` mask, retaining scalar lane checks when a word may contain newline. This addresses the measured 50,065.1-instruction sparse-line regression while preserving the dense newline batch path.
+- Native pins regenerated. Forced dynamic build is running; no comparison or performance claim for this candidate yet. Next: finish build, dump, run `par-line-motion` plus dependent line rows, and profile dense and sparse shapes before accepting or reverting.
