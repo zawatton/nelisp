@@ -43,6 +43,12 @@ If the text under POSITION (which defaults to point) has the
     "Swap the text between current buffer and BUFFER."
     (let ((other (emacs-cc-buffer-1--buffer buffer))
           (here (current-buffer)))
+      (when (or (buffer-base-buffer other) (buffer-base-buffer here))
+        (error "Cannot swap indirect buffers\047s text"))
+      (dolist (candidate (buffer-list))
+        (when (or (eq (buffer-base-buffer candidate) other)
+                  (eq (buffer-base-buffer candidate) here))
+          (error "One of the buffers to swap has indirect buffers")))
       (unless (eq other here)
         (let ((a (with-current-buffer here (buffer-substring (point-min) (point-max))))
               (b (with-current-buffer other (buffer-substring (point-min) (point-max)))))

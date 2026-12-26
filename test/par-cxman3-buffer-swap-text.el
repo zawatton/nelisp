@@ -19,3 +19,21 @@
     (when (buffer-live-p b) (kill-buffer b))))
 (prin1 (cxman3-bswap-capture (lambda () (buffer-swap-text "bad"))))
 (terpri)
+(let ((base (get-buffer-create "*cxman3-swap-base*")))
+  (let ((child (make-indirect-buffer base "*cxman3-swap-child*" t)))
+    (unwind-protect
+        (prin1 (cxman3-bswap-capture
+                (lambda () (with-current-buffer base (buffer-swap-text child)))))
+      (when (buffer-live-p child) (kill-buffer child))
+      (when (buffer-live-p base) (kill-buffer base)))))
+(terpri)
+(let ((base (get-buffer-create "*cxman3-swap-parent*"))
+      (peer (get-buffer-create "*cxman3-swap-peer*")))
+  (let ((child (make-indirect-buffer base "*cxman3-swap-parent-child*" t)))
+    (unwind-protect
+        (prin1 (cxman3-bswap-capture
+                (lambda () (with-current-buffer peer (buffer-swap-text base)))))
+      (when (buffer-live-p child) (kill-buffer child))
+      (when (buffer-live-p base) (kill-buffer base))
+      (when (buffer-live-p peer) (kill-buffer peer)))))
+(terpri)
