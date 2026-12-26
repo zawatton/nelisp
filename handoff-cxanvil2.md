@@ -2,7 +2,7 @@
 
 ## Census
 - Fresh parallel sweep: 772 `par-*.el` files, 14 excluded, 758 eligible. Against the prebuilt dump: 733 rows match, 22 differ, 3 time out/incomplete. With the updated encoder and minor-map definitions loaded: 735 match, 20 differ, 3 time out/incomplete.
-- Remaining mismatches: `par-excursion`, `par-file-names2`, `par-nested-env`, `par-nested-env2`, `par-pt1-read`, `par-r96-checker-launch`, `par-regexp-category-program`, `par-regexp-class-word-entry`, `par-regexp-unicode-vm`, `par-rx-case-wide`, `par-rxall1`, `par-rx-route-zero2`, `par-rx-start-wide`, `par-save-backup` is resolved, `par-selfinsert`, `par-selfinsert-hooks`, `par-startup`, `par-subprocess`, `par-syntax-family`, `par-vendor-c`, `par-watcher-safe`, `par-watcher-set`.
+- Remaining mismatches: `par-excursion`, `par-file-names2`, `par-nested-env`, `par-nested-env2`, `par-pt1-read`, `par-r96-checker-launch`, `par-regexp-category-program`, `par-regexp-class-word-entry`, `par-rx-case-wide`, `par-rxall1`, `par-rx-route-zero2`, `par-rx-start-wide`, `par-selfinsert`, `par-selfinsert-hooks`, `par-startup`, `par-subprocess`, `par-syntax-family`, `par-vendor-c`, `par-watcher-safe`, `par-watcher-set`.
 - Incomplete rows: `par-regexp-unicode-vm`, `par-rx-route-zero`, `par-rx-route-zero3`. Route-zero2 completes but has 19 differing rows.
 
 ## Completed this turn
