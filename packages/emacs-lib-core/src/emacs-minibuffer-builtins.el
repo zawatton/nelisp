@@ -541,11 +541,15 @@ With no predicate, use the native key extraction and list completion paths."
       (if predicate (funcall predicate item) t))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'try-completion)
+  (defvar emacs-minibuffer-builtins--try-completion-entry
+    (and (fboundp 'try-completion) (symbol-function 'try-completion))
+    "Existing try-completion entry captured before the Lisp bridge is installed.")
+
   (defun try-completion (&rest arguments)
     "Return the common prefix of completions of STRING in COLLECTION.
-The optional PREDICATE receives original collection entries.  Function
-collections receive STRING, PREDICATE and nil.  Case folding and regular
-expression filtering follow the standard completion variables."
+  The optional PREDICATE receives original collection entries.  Function
+  collections receive STRING, PREDICATE and nil.  Case folding and regular
+  expression filtering follow the standard completion variables."
     (emacs-minibuffer-builtins--check-arity 'try-completion arguments 2 3)
     (let ((string (car arguments))
           (collection (cadr arguments))
@@ -553,6 +557,11 @@ expression filtering follow the standard completion variables."
       (unless (stringp string)
         (signal 'wrong-type-argument (list 'stringp string)))
       (cond
+       ((and emacs-minibuffer-builtins--try-completion-entry
+             (or (null collection)
+                 (and (consp collection) (not (functionp collection)))))
+        (funcall emacs-minibuffer-builtins--try-completion-entry
+                 string collection predicate))
        ((or (null collection)
             (and (consp collection) (not (functionp collection))))
         (emacs-minibuffer-builtins--try-plain-list string collection predicate))

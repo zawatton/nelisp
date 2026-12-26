@@ -5,7 +5,7 @@ Counts are local instruction evidence from Callgrind. GNU profiles subtract the 
 ## `all-completions` by table kind
 
 | Shape | GNU | Runtime before | Ratio before | Runtime after | Ratio after | Top three after profile |
-|---|---:|---:|---:|---:|---:|---|
+|---|---:|---:|---:|---|
 | list / 100 | 44,826.8 | 252,620.8 | 5.63 | 252,620.8 | 5.63 | `emacs-minibuffer-builtins--plain-list-completions`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
 | alist / 100 | 45,124.2 | 253,446.6 | 5.62 | 253,446.6 | 5.62 | `emacs-minibuffer-builtins--plain-list-completions`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
 | obarray / 100 | 887,494.1 | 863,703.3 | 0.97 | 267,666.9 | 0.30 | `wf_map_intern_table_w`, `wf_cb_lean_call`, `wf_vmproto_run` |
@@ -29,6 +29,14 @@ These rows use short prefix `item-0`. Runtime profiles use the prebuilt runtime 
 | obarray / 20,000 | 8,149,583.0 | 16,127,717.0 | 1.98 | `wf_map_intern_table_w`, `nl_bi_strlen`, `nl_bi_strptr` |
 | hash / 100 | 39,322.5 | 1,025,632.4 | 26.08 | `m5_fx_run_body`, `m5_fx_run_cap_cells_w`, `m5_fx_cap_env_match` |
 | hash / 20,000 | 7,617,130.4 | 193,261,664.0 | 25.38 | `m5_fx_run_cap_cells_w`, `m5_fx_run_body`, `m5_fx_cap_env_match` |
+
+### Saved runtime entry for list and alist
+
+The new comparison row covers 100 and 20,000 entries, short and exact prefixes, multibyte names, alist keys, predicates, predicate errors, invalid queries, and improper lists (32 outputs, all matching GNU). Profiles use 100 calls, 200 warmups, and an empty-loop subtraction.
+
+| Shape | GNU | Runtime before | Ratio before | Runtime after | Ratio after | Top three after profile |
+|---|---:|---:|---:|---:|---:|---|
+| list / 20,000, exact `item-00005` | 23,435,521.3 | 49,089,679.2 | 2.10 | 11,563.0 | 0.0005 | `m5_fx_run_body`, `wf_cmpl_w`, `m5_fx_builtin_name` |
 
 ## `test-completion` by collection kind
 
