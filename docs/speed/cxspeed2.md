@@ -329,3 +329,12 @@ GNU `src/cmds.c` routes `Fforward_char` to `move_point`: fixnum validation, one 
 The branch runtime pair profile was 834.1/723.5/777.1 instructions/op for short/long/multibyte buffers, or 417.1/361.8/388.6 per call. Top work per pair was `nl_buf_leaf_run` 342, `wf_vl_gen` about 218–220, and `wf_vmproto_run` about 102–127. Existing `nl_buf_forward_char` already performs point and bounds updates; most avoidable cost is the generic bytecode/buffer-leaf dispatch around it.
 
 Design: expose a direct native entry at the `forward-char` owner for nil/fixnum arguments and ordinary in-bounds movement. Read current point and accessible bounds once, update pending point directly, return nil; decline non-fixnums and boundary crossings to the existing path so exact errors and point clamping remain GNU-compatible. Expected total target is about 140–180 instructions/call after wrapper overhead, from about 360–417, while multi-byte movement remains O(1) in character positions. This needs an entry-routing design so other buffer primitives do not pay extra dispatch. Comparison row `par-forward-char-speed3` passes 7/7 and its GNU golden check is stable.
+
+
+## `beginning-of-line` instruction profile and design
+
+GNU `src/cmds.c` implements `Fbeginning_of_line` by normalizing N, calling `Fline_beginning_position`, and setting point. The byte-compiled GNU 1M-call driver at a single line start was 689,684,858 instructions vs 332,647,453 for its empty loop, about 357 instructions/call.
+
+The runtime `emacs-cc-search-1--beginning-of-line` calls `nelisp--gb-motion` (op 3) and falls back to its captured scan, wrapped in line-cache bookkeeping. Runtime no-movement profiles were 2,590.3/2,480.0/2,466.6 instructions/op for short/long/multibyte input. Top work: `wf_bytecode_w_local_cell` 302; `emacs-cc-search-1--beginning-of-line` 286; `nl_gm_run` 259; plus bytecode variable access. Existing native motion is reached, but wrapper/cache routing still costs several times GNU.
+
+Design: keep field and fallback semantics in the public wrapper, but add a fast branch only when the native motion entry certifies an ordinary buffer/no field properties and the line-cache bookkeeping is unchanged; avoid building scan fallback state on that success. Expected target 600–900 instructions/op, with the native newline/point scan cost retained and wrapper overhead reduced. Must test field-property, narrowing, count, marker and error corners before implementing. `par-beginning-of-line-speed3` matches 7/7; GNU golden check is stable.

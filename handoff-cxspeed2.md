@@ -151,3 +151,11 @@
 - Runtime pair Callgrind (100 iterations, empty-loop subtraction): short/long/multibyte 834.1/723.5/777.1 instructions/pair, or 417.1/361.8/388.6 per call. Top functions per pair: `nl_buf_leaf_run` 342, `wf_vl_gen` 217.5–221, `wf_vmproto_run` 101.5–127.4. Existing `nl_buf_forward_char` already computes the state update; generic leaf and bytecode dispatch dominate.
 - Design: add a direct owner entry for nil/fixnum in-bounds movement, reading point/bounds once and writing the pending point; decline nonfixnums/boundary crossing to preserve GNU errors and clamping. Expected total 140–180 instructions/call from 360–417; ensure the route does not add branch cost to other buffer primitives. Next: profile `beginning-of-line`.
 - `par-forward-char-speed3` passes 7/7; GNU golden check matches 195 bytes. Totals after this row: 30 committed rows / 462 outputs, 29 fully equal rows / 452 equal outputs, and the substitution row remains 9/10; fixed functions 7 named across 5 grouped entries.
+
+
+## `beginning-of-line` design gate
+
+- GNU source `src/cmds.c`: normalize N, call `Fline_beginning_position`, set PT. Byte-compiled GNU loop at 1M calls: 689,684,858 instructions vs 332,647,453 empty, about 357 instructions/op.
+- Runtime repeated call profiles: short/long/multibyte 2,590.3/2,480.0/2,466.6 instructions/op. Top: `wf_bytecode_w_local_cell` 302, `emacs-cc-search-1--beginning-of-line` 286, `nl_gm_run` 259. Existing native op 3 is already used; wrapper/cache/fallback dispatch remains expensive.
+- Design: retain field/narrowing semantics, but let a certified native ordinary-buffer/no-field success bypass scan-fallback setup when cache state needs no update. Expected 600–900 instructions/op; profile all corners and adjacent line-motion rows. Next: profile `line-number-at-pos`.
+- `par-beginning-of-line-speed3` matches 7/7; golden matches 146 bytes. Totals: 31 committed comparison rows / 469 outputs, 30 fully equal rows / 459 outputs, with the substitution row at 9/10. Fixed functions remain 7 named in 5 groups.

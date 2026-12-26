@@ -1,0 +1,7 @@
+short (nil 6 nil 6)
+long (nil 4098)
+multibyte (nil 4 120)
+two lines (nil 3)
+zero lines (nil 3)
+empty (nil 1)
+type error (ERR wrong-type-argument)
