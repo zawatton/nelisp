@@ -358,7 +358,8 @@
     (should (= idle 0))))
 
 (ert-deftest emacs-command-loop-builtins-test/sit-for-timeout-and-timers ()
-  (let ((now 0.0) (regular 0) (idle 0)
+  ;; Idle timers need an interactive session: GNU batch never idles.
+  (let ((now 0.0) (regular 0) (idle 0) (noninteractive nil)
         (unread-command-events nil) (unread-post-input-method-events nil)
         (unread-input-method-events nil)
         (emacs-command-loop--unread-events nil)

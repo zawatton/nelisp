@@ -399,6 +399,26 @@ nil by default or the empty string when PERIOD is non-nil."
         (let ((cell (and key (assq key files--buffer-modified-flags))))
           (if cell (cdr cell) files--buffer-modified-p))))))
 
+(defun files--note-auto-saved (buffer flag tick raised)
+  "Keep BUFFER's auto-save tick in step with setting its modified FLAG at TICK.
+FLAG `autosaved' marks the current text as auto-saved.  RAISED means FLAG
+made an unmodified buffer modified: GNU raises the modification tick there,
+so the text is not auto-saved, and the recorded tick is lowered here."
+  (with-current-buffer buffer
+    (cond ((eq flag 'autosaved)
+           (setq emacs-cc-fileio-2--auto-saved-tick tick))
+          ((and raised (eql emacs-cc-fileio-2--auto-saved-tick tick))
+           (setq emacs-cc-fileio-2--auto-saved-tick (1- tick))))))
+
+(defun files--modified-answer (buffer)
+  "Return `buffer-modified-p's value for the modified BUFFER."
+  (if (and (boundp 'emacs-cc-fileio-2--auto-saved-tick)
+           (eql (buffer-local-value 'emacs-cc-fileio-2--auto-saved-tick
+                                    (or buffer (current-buffer)))
+                (buffer-modified-tick buffer)))
+      'autosaved
+    t))
+
 (defun files--set-buffer-modified-value (flag &optional buffer)
   "Set BUFFER's fallback modified flag to FLAG."
   (if (and files--native-set-buffer-modified-p (files--host-buffer-available-p))
@@ -423,7 +443,9 @@ nil by default or the empty string when PERIOD is non-nil."
             (if cell
                 (unless (= (cdr cell) next)
                   (setcdr cell next))
-              (push (cons key next) files--buffer-save-ticks)))))
+              (push (cons key next) files--buffer-save-ticks)))
+          (when (boundp 'emacs-cc-fileio-2--auto-saved-tick)
+            (files--note-auto-saved key flag tick (and flag next t)))))
       (setq files--buffer-modified-p flag)
       (when key
         (let ((cell (assq key files--buffer-modified-flags)))
@@ -643,6 +665,10 @@ overhead, so the fallback is skipped while the native subr is in place.")
           ;; tracker too. Otherwise `save-buffer' reports "(No changes need
           ;; to be saved)" after real edits (S6.4 usable-progress regression).
           (files--set-buffer-modified-value t))))
+    ;; buffer.c: the next text is unrelated, so auto-save must not take it
+    ;; for a shrunk buffer.
+    (when (boundp 'buffer-saved-size)
+      (setq buffer-saved-size 0))
     nil))
 
 (defun files--fallback-insert-strings (strings)
@@ -867,16 +893,19 @@ every plain insertion sets up."
                         emacs-buffer-builtins--native-buffer-modified-tick
                         (current-buffer))))
       (if (not (and current (nelisp-buffer-p current)))
-          (files--buffer-modified-value buffer)
+          (and (files--buffer-modified-value buffer)
+               (files--modified-answer buffer))
         ;; Slot 7 of the sidecar record is its base buffer, slot 9 the tick
         ;; delta of property changes; the struct accessors cost over 1 us.
         (let ((ext (gethash current emacs-buffer--state)))
           (if (and ext (aref ext 7))
-              (files--buffer-modified-value buffer)
-            (< (or (cdr (assq current files--buffer-save-ticks))
-                   files--buffer-initial-tick)
-               (+ 1 (nelisp-buffer-tick current)
-                  (if ext (aref ext 9) 0)))))))))
+              (and (files--buffer-modified-value buffer)
+                   (files--modified-answer buffer))
+            (and (< (or (cdr (assq current files--buffer-save-ticks))
+                        files--buffer-initial-tick)
+                    (+ 1 (nelisp-buffer-tick current)
+                       (if ext (aref ext 9) 0)))
+                 (files--modified-answer nil))))))))
 
 (defun files--lock-for-modified (flag)
   "Lock or unlock the visited file when the modified flag becomes FLAG.
@@ -1256,6 +1285,11 @@ NUL-CHECKED non-nil says the caller has looked for a NUL byte already."
             'unix)
            (t detected))))))))
 
+(defun files--note-saved-size ()
+  "Record the size of the text just read from or written to the visited file."
+  (when (boundp 'buffer-saved-size)
+    (setq buffer-saved-size (save-restriction (widen) (buffer-size)))))
+
 (defun files--visit-file-direct (filename)
   "Make the current buffer visit FILENAME as fileio.c's VISIT argument does.
 GNU's `insert-file-contents' only records the file name and modification
@@ -1577,7 +1611,10 @@ REPLACE replaces the accessible contents; VISIT records the visited file."
                          (setq filename (files--expand-file-name filename))
                          'insert-file-contents))))
       (if (not handler)
-          (files--insert-file-contents-1 filename visit beg end replace)
+          (let ((value (files--insert-file-contents-1
+                        filename visit beg end replace)))
+            (when visit (files--note-saved-size))
+            value)
         ;; fileio.c still marks the buffer unmodified when a handler
         ;; visited the file.
         (let ((no-undo (null buffer-undo-list))
@@ -1585,7 +1622,8 @@ REPLACE replaces the accessible contents; VISIT records the visited file."
                               filename visit beg end replace)))
           (when visit
             (when no-undo (setq buffer-undo-list nil))
-            (set-buffer-modified-p nil))
+            (set-buffer-modified-p nil)
+            (files--note-saved-size))
           value)))))
 
 
@@ -1900,7 +1938,8 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
               (set-visited-file-modtime
                (file-attribute-modification-time (file-attributes filename)))
             (set-visited-file-modtime)))
-        (set-buffer-modified-p nil))
+        (set-buffer-modified-p nil)
+        (files--note-saved-size))
       (when (bound-and-true-p write-region-post-annotation-function)
         (with-current-buffer (if (buffer-live-p used) used original)
           (funcall write-region-post-annotation-function)))

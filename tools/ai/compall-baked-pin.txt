@@ -614,3 +614,11 @@ emacs-cc-inotify-1--valid-p
 emacs-command-loop-run-special-events
 emacs-shell-command--default-output-name
 emacs-shell-command--start-async
+files--note-auto-saved
+emacs-cc-fileio-1--auto-save-mode-bits
+emacs-cc-fileio-1--write-auto-save
+emacs-cc-fileio-1--write-list-file
+emacs-command-loop--auto-save-delay
+emacs-command-loop--maybe-auto-save
+files--modified-answer
+files--note-saved-size

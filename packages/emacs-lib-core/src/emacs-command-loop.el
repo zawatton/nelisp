@@ -2475,7 +2475,10 @@ Ready fds wake immediately."
         (setq pending (emacs-command-loop--observe-input (eq input-mode 'read))))
       (when (and (not no-timers) (fboundp 'emacs-timer-run-pending))
         (emacs-timer-run-pending))
-      (when (and (not no-timers) (fboundp 'emacs-timer-idle-seconds))
+      ;; A batch session never becomes idle (keyboard.c starts idleness
+      ;; only when it reads from a terminal).
+      (when (and (not no-timers) (not noninteractive)
+                 (fboundp 'emacs-timer-idle-seconds))
         (when (and (not pending) (fboundp 'emacs-timer-run-idle))
           (emacs-timer-run-idle (emacs-timer-idle-seconds))))
       ;; Timer/filter callbacks may have queued input.
@@ -2616,6 +2619,10 @@ non-menu mirror)."
               ;; or signal EOF.  Public bridges translate timeouts to nil.
               (signal 'emacs-command-loop-no-input nil))))
     (when (and ev (fboundp 'emacs-timer-reset-idle)) (emacs-timer-reset-idle))
+    ;; Input that no keyboard macro replays counts towards auto-saving.
+    (when (and (boundp 'num-nonmacro-input-events)
+               (not (bound-and-true-p executing-kbd-macro)))
+      (setq num-nonmacro-input-events (1+ num-nonmacro-input-events)))
     ;; keyboard.c read_char records the last input event only; the last
     ;; non-menu event is a command-level fact (`emacs-command-loop-note-command-event').
     (when (memq ev '(menu-bar tool-bar))
@@ -2861,6 +2868,45 @@ nil/unset maps are skipped.  Returns the (possibly translated) key vector."
             (when tr (setq v tr)))))
       v)))
 
+(defun emacs-command-loop--auto-save-delay (size timeout)
+  "Return the idle seconds before auto-saving a buffer of SIZE characters.
+keyboard.c stretches TIMEOUT logarithmically with the size."
+  (let ((pages (1+ (ash size -8)))
+        (level 0))
+    (while (> pages 64)
+      (setq level (1+ level)
+            pages (- pages (ash pages -2))))
+    (/ (* (max level 4) timeout) 4)))
+
+(defun emacs-command-loop--maybe-auto-save ()
+  "Auto-save as keyboard.c's read_char does before the command loop reads.
+That is after `auto-save-interval' input events, or once `auto-save-timeout'
+idle seconds pass."
+  (when (and (not noninteractive)
+             emacs-command-loop-input-poll-function
+             (not (emacs-command-loop-pending-p))
+             (fboundp 'do-auto-save)
+             (boundp 'emacs-cc-fileio-1--last-auto-save))
+    ;; startup.el names the session's list file; recover-session reads it.
+    (unless (bound-and-true-p auto-save-list-file-name)
+      (when (bound-and-true-p auto-save-list-file-prefix)
+        (setq auto-save-list-file-name
+              (expand-file-name
+               (format "%s%d-%s~" auto-save-list-file-prefix
+                       (emacs-pid) (system-name))))))
+    (when (and (> auto-save-interval 0)
+               (> (- num-nonmacro-input-events emacs-cc-fileio-1--last-auto-save)
+                  (max auto-save-interval 20)))
+      (do-auto-save auto-save-no-message))
+    (when (and (> num-nonmacro-input-events emacs-cc-fileio-1--last-auto-save)
+               (integerp auto-save-timeout)
+               (> auto-save-timeout 0))
+      (unless (car (emacs-command-loop-wait
+                    (emacs-command-loop--auto-save-delay (buffer-size)
+                                                         auto-save-timeout)
+                    'peek))
+        (do-auto-save auto-save-no-message)))))
+
 (defun emacs-command-loop--read-keys-vec (prompt)
   "Read one complete key sequence as a vector of events.
 Walks the active keymap chain (= via `emacs-keymap-key-binding')
@@ -2872,6 +2918,8 @@ vector."
         (done nil)
         (position nil))
     (setq emacs-command-loop--last-read-position nil)
+    (when emacs-command-loop--dispatching-p
+      (emacs-command-loop--maybe-auto-save))
     (while (not done)
       (let* ((ev (emacs-command-loop-read-event prompt))
              (first-event (= (length vec) 0))
