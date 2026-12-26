@@ -73,3 +73,14 @@ character is not ASCII nor 8-bit character, an error is signaled."
       (signal 'wrong-number-of-arguments
               (list '(1 . 2) (length arguments))))
     (apply emacs-cc-character-1--raw-char-from-name arguments)))
+
+(defvar emacs-cc-character-1--raw-char-to-name
+  (and (fboundp 'char-to-name) (symbol-function 'char-to-name)))
+
+(when emacs-cc-character-1--raw-char-to-name
+  (defun char-to-name (&rest arguments)
+    "Return the Unicode name for CHAR, if it has one, else nil."
+    (unless (= (length arguments) 1)
+      (signal 'wrong-number-of-arguments
+              (list '(1 . 1) (length arguments))))
+    (apply emacs-cc-character-1--raw-char-to-name arguments)))

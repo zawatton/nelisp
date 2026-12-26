@@ -9,5 +9,6 @@
              (char-from-name "NO SUCH CHARACTER")
              (cxman3-char-name-probe (lambda () (char-to-name 'bad)))
              (cxman3-char-name-probe (lambda () (char-from-name 7)))
-             (cxman3-char-name-probe (lambda () (char-from-name "a" nil nil)))))
+             (cxman3-char-name-probe (lambda () (char-from-name "a" nil nil)))
+             (cxman3-char-name-probe (lambda () (char-to-name ?a nil)))))
 (terpri)
