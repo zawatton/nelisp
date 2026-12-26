@@ -762,3 +762,10 @@ nelisp-process-adapter--targets
 delete-process
 emacs-tls-ffi-handshake
 process-send-eof
+emacs-buffer-builtins--case-after-change
+emacs-buffer-builtins--casify-word
+emacs-buffer-builtins-run-first-change
+emacs-cc-fns-1--replace-region
+emacs-process--result-value
+files--lock-for-modified
+files--splice-at-offset
