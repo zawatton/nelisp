@@ -492,3 +492,4 @@ nelisp-process-buffer-finish
 nelisp--copy-file-owner
 nelisp--copy-local-file
 nelisp--lock-boot-time
+nlre--anchor-bol-p
