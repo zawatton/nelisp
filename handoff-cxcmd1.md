@@ -518,3 +518,10 @@ gamma delta
 - Counts: 2,385 compared, 1,751 equal, 402 fixed, 634 left (506 output differences, 127 process failures); 749 skipped.
 - Next: isolate the `checkdoc-package-keywords` match-data mutation and run the remaining safe rows in this command cluster.
 - anvil: `nested-defun-read`, `nested-defun-replace`, `file-replace-string`, `file-create`, `nested-parens-check`, and `file-read` helped. Two earlier marker adjustments failed on the global-mode repro; the stack-identity change resolves it. No anvil patches.
+
+## Interactive marker regression set (2026-12-26)
+
+- After the stack-identity change, reran seven existing interactive mode rows in parallel: `auto-compression-mode`, `global-auto-revert-mode`, `global-so-long-mode`, `global-whitespace-mode`, `line-number-mode`, `delete-selection-mode`, and `electric-pair-mode`. All seven match GNU (13/13 each), along with the global visual-line and checkdoc message rows.
+- The remaining nearby checkdoc-package row now matches its message but still exposes a match-data difference. Counts remain 2,385 compared, 1,751 equal, 402 fixed, 634 left (506 output differences, 127 process failures); 749 skipped.
+- Next: identify an owner-backed match-data fix for the checkdoc package command, then proceed to the next output group.
+- anvil: `file-read`, `nested-defun-read`, and `defs-search` helped; no failures or patches.
