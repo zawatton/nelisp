@@ -1,0 +1,10 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-char-prop-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'error (car err) (cdr err)))))
+(prin1 (list (char-code-property-description 'general-category 'Lu)
+             (char-code-property-description 'script 'Latin)
+             (get-char-code-property ?A 'general-category)
+             (get-char-code-property ?x 'not-a-property)
+             (cxman3-char-prop-capture (lambda () (char-code-property-description "bad" 'x)))
+             (cxman3-char-prop-capture (lambda () (get-char-code-property "A" 'script)))))
+(terpri)
