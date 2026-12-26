@@ -1094,7 +1094,10 @@ ns-prefix-violation 2418
 # lisp/nelisp-fxir-native-data.el calls nelisp--gb-move-column-reference,
 # the prelude's Lisp reference of move-to-column.
 # 2026-12-26: 4650 -> 4653, the merge of main: its three reviewed ones of 2026-12-25 above.
-ns-private-escape 4654
+# 2026-12-26: 4654 -> 4655 (+1).  The regenerated native row of
+# nelisp--cc03-replacement-case names nelisp--cc03-word-syntax-p, the prelude
+# helper that reads the syntax of the preceding character.
+ns-private-escape 4655
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
