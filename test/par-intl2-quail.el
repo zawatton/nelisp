@@ -1,6 +1,9 @@
 ;;; par-intl2-quail.el --- every Quail input method and its translations -*- lexical-binding: t; -*-
 
 (require 'quail)
+;; GNU startup loads it; a runtime started from the dump has not.
+(unless input-method-alist (load "leim-list" t t))
+(unless input-method-alist (load "leim/leim-list" t t))
 
 (defun par-intl2-hash (x) (substring (md5 (format "%S" x)) 0 10))
 
