@@ -507,6 +507,10 @@ the Lisp watcher registry."
   ;; The Windows image holds the bake environment's shell; use this process's.
   (when (fboundp 'emacs-process-windows-init-shell)
     (emacs-process-windows-init-shell))
+  ;; Providers in the dump can be loaded after the image's initial registry.
+  ;; Re-record their installed Lisp bodies so wrong arity keeps the GNU name.
+  (when (fboundp 'nelisp-subr-arity-finalize-trusted-providers)
+    (nelisp-subr-arity-finalize-trusted-providers))
   t)
 
 (defconst nemacs-runtime-dump--required-fx-names
