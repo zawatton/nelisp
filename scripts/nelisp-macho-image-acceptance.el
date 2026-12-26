@@ -12,7 +12,7 @@
 ;; silicon Mac.  They are signed here, on any host; the script never calls
 ;; `codesign' to sign.
 ;;
-;;   exit42           the fixed executable form, raw exit system call
+;;   exit42           the fixed executable form, without imports
 ;;   imports          calls labs in libSystem, returns 42 from main
 ;;   libtwice.dylib   exports `twice'; holds a relocated pointer
 ;;   uses-dylib       calls `twice' through @executable_path
@@ -40,15 +40,15 @@
               (expand-file-name nelisp-macho-image-acceptance-directory)))
         (library "@executable_path/libtwice.dylib"))
     (make-directory dir t)
-    (nelisp-macos-build-program '(syscall-direct 1 42 0 0 0 0 0)
+    (nelisp-macos-build-program '(exit 42)
                                 (concat dir "exit42"))
     (nelisp-mach-o-codesign-file (concat dir "exit42"))
-    (nelisp-mach-o-link
+    (nelisp-mach-o-image-link
      (concat dir "imports")
      (list (nelisp-macho-image-acceptance--unit
             "imports" '(defun main () (extern-call labs -42))))
      :entry "main" :imports '((:name "labs")))
-    (nelisp-mach-o-link
+    (nelisp-mach-o-image-link
      (concat dir "libtwice.dylib")
      (list (nelisp-macho-image-acceptance--unit
             "twice" '(defun twice (x) (extern-call labs (+ x x))))
@@ -61,7 +61,7 @@
      :filetype 'dylib :install-name library
      :current-version "1.2.3" :compatibility-version "1.0"
      :exports '("twice" "twice_pointer") :imports '((:name "labs")))
-    (nelisp-mach-o-link
+    (nelisp-mach-o-image-link
      (concat dir "uses-dylib")
      (list (nelisp-macho-image-acceptance--unit
             "uses" '(defun main () (extern-call twice -21))))

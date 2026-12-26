@@ -32,7 +32,7 @@
 ;; `bl' reaches it.  All binding is done at load time; there is no lazy
 ;; binding.
 ;;
-;; `nelisp-mach-o-link' is the entry point for linker units; it plays the
+;; `nelisp-mach-o-image-link' is the entry point for linker units; it plays the
 ;; part of `nelisp-link-units-dynamic' for ELF.  Symbol names follow the
 ;; rule of the object writer: a name without a leading underscore gets
 ;; one.  C's `_exit' must therefore be spelled `__exit'.
@@ -981,7 +981,7 @@ the base name of FILE unless SPEC has a `:sign' entry."
 
 ;;;; Linking units
 
-(defun nelisp-mach-o-link--pad-unit (unit)
+(defun nelisp-mach-o-image--pad-unit (unit)
   "Return UNIT with every section a multiple of 8 bytes long.
 The linker joins data sections without alignment, but a pointer dyld has
 to relocate must be aligned."
@@ -1004,7 +1004,7 @@ to relocate must be aligned."
                             8))))))
              (plist-get unit :sections)))))
 
-(defun nelisp-mach-o-link--pointer-p (reloc)
+(defun nelisp-mach-o-image--pointer-p (reloc)
   "Return non-nil when RELOC stores an absolute address.
 An absolute address in code can not be relocated: the page would have to
 be writable."
@@ -1014,7 +1014,7 @@ be writable."
     t))
 
 ;;;###autoload
-(cl-defun nelisp-mach-o-link (file units &rest spec
+(cl-defun nelisp-mach-o-image-link (file units &rest spec
                                    &key (filetype 'execute) (entry "_main")
                                    exports imports &allow-other-keys)
   "Link UNITS into the signed arm64 Mach-O image FILE and return FILE.
@@ -1025,14 +1025,14 @@ from UNITS.  FILETYPE is `execute' (the default), `dylib' or `bundle'.
 
 A unit reaches an import NAME by calling NAME, or by loading the pointer
 at `__got_NAME'.  Absolute addresses in data are relocated by dyld."
-  (let* ((units (mapcar #'nelisp-mach-o-link--pad-unit units))
+  (let* ((units (mapcar #'nelisp-mach-o-image--pad-unit units))
          (pointers nil)
          (stripped
           (mapcar
            (lambda (unit)
              (let ((kept nil) (copy (copy-sequence unit)))
                (dolist (reloc (plist-get unit :relocs))
-                 (if (nelisp-mach-o-link--pointer-p reloc)
+                 (if (nelisp-mach-o-image--pointer-p reloc)
                      (push (cons unit reloc) pointers)
                    (push reloc kept)))
                (plist-put copy :relocs (nreverse kept))))

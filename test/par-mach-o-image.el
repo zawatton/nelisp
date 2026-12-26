@@ -54,10 +54,10 @@
     (par-mach-o-image-print "plain" plain)
     (par-mach-o-image-print "signed"
                             (nelisp-mach-o-codesign-bytes plain "plain é")))
-  (nelisp-mach-o-link file (list (funcall unit)) :entry "main" :sign "par"
+  (nelisp-mach-o-image-link file (list (funcall unit)) :entry "main" :sign "par"
                       :exports '("main" "helper" "table") :imports imports)
   (par-mach-o-image-print "execute" (par-mach-o-image-file file))
-  (nelisp-mach-o-link file (list (funcall unit)) :filetype 'dylib
+  (nelisp-mach-o-image-link file (list (funcall unit)) :filetype 'dylib
                       :sign "par" :install-name "@rpath/libé.dylib"
                       :current-version "1.2.3" :exports '("main" "table")
                       :imports imports)

@@ -319,20 +319,20 @@ that llvm-mc adds to every section, with the numbers that count them."
 
 ;;;; Images
 
-(ert-deftest nelisp-mach-o-link-runs-like-lld ()
+(ert-deftest nelisp-mach-o-image-link-runs-like-lld ()
   "A program and a dylib do what the ones linked by ld64.lld do."
   (nelisp-mach-o-image-test--in-directory
     (let ((unit (nelisp-mach-o-image-test--unit
                  "a" nelisp-mach-o-image-test--program)))
       (nelisp-mach-o-image-test--object "a.o" nelisp-mach-o-image-test--program)
       (nelisp-mach-o-image-test--lld "theirs" "a.o" "libSystem.tbd")
-      (nelisp-mach-o-link "mine" (list unit) :entry "main"
+      (nelisp-mach-o-image-link "mine" (list unit) :entry "main"
                           :imports '((:name "labs")))
       (should (equal (nelisp-mach-o-image-test--emulate "run" "-" "theirs")
                      (nelisp-mach-o-image-test--emulate "run" "-" "mine")))
       (nelisp-mach-o-image-test--lld "theirs.dylib" "-dylib" "a.o"
                                      "libSystem.tbd")
-      (nelisp-mach-o-link "mine.dylib" (list unit) :filetype 'dylib
+      (nelisp-mach-o-image-link "mine.dylib" (list unit) :filetype 'dylib
                           :install-name "@rpath/mine.dylib"
                           :exports '("add" "twice")
                           :imports '((:name "labs")))
@@ -346,7 +346,7 @@ that llvm-mc adds to every section, with the numbers that count them."
   "ld64.lld links against a dylib; the program reaches code and data in it."
   (nelisp-mach-o-image-test--in-directory
     (let ((sexp '(defun main () (extern-call twice 21))))
-      (nelisp-mach-o-link
+      (nelisp-mach-o-image-link
        "mine.dylib"
        (list (nelisp-mach-o-image-test--unit
               "a" nelisp-mach-o-image-test--program))
@@ -364,7 +364,7 @@ current version 3.2.1)")
                 (nelisp-mach-o-image-test--tool "llvm-objdump")
                 "--macho" "--dylibs-used" "theirs")))
       ;; The same program, linked here against the same dylib.
-      (nelisp-mach-o-link
+      (nelisp-mach-o-image-link
        "mine" (list (nelisp-mach-o-image-test--unit "m" sexp)) :entry "main"
        :dylibs '("/usr/lib/libSystem.B.dylib"
                  (:path "@rpath/mine.dylib" :current "3.2.1"
@@ -409,7 +409,7 @@ current version 3.2.1)")
                                        (nreverse (butlast source 5))))))
       (nelisp-mach-o-image-test--lld "theirs.dylib" "-dylib" "p.o"
                                      "libSystem.tbd")
-      (nelisp-mach-o-link "mine.dylib" (list unit) :filetype 'dylib
+      (nelisp-mach-o-image-link "mine.dylib" (list unit) :filetype 'dylib
                           :install-name "mine.dylib" :exports '("get")
                           :imports '((:name "labs")))
       (let ((mine (funcall dump "mine.dylib")))
@@ -462,7 +462,7 @@ current version 3.2.1)")
                           (format ".globl %s\n%s: ret\n" mangled mangled)))
                       names "")))
       (nelisp-mach-o-image-test--lld "theirs.dylib" "-dylib" "e.o")
-      (nelisp-mach-o-link
+      (nelisp-mach-o-image-link
        "mine.dylib"
        (list (nelisp-link-unit-make
               "e" (list (cons 'text (apply #'concat
@@ -483,7 +483,7 @@ current version 3.2.1)")
                               (cons 'rodata (make-string 8 0)))
                     (list (nelisp-link-symbol "f" 0)) relocs)))
            (segment (lambda (relocs)
-                      (nelisp-mach-o-link
+                      (nelisp-mach-o-image-link
                        "r.dylib" (list (funcall make relocs)) :filetype 'dylib
                        :install-name "r.dylib" :exports '("f"))
                       (nelisp-mach-o-image-test--emulate "verify" "r.dylib")
@@ -531,7 +531,7 @@ current version 3.2.1)")
                                                  :addend 256))))
     ;; An absolute address in code would need a writable code page.
     (should-error
-     (nelisp-mach-o-link
+     (nelisp-mach-o-image-link
       "/nonexistent/x"
       (list (nelisp-link-unit-make
              "t" (list (cons 'text (make-string 16 0)))
