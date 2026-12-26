@@ -464,6 +464,14 @@ the Lisp watcher registry."
   (when (fboundp 'emacs-parity-misc--watcher-flag)
     (emacs-parity-misc--watcher-flag))
   (nemacs-runtime-dump-reinit--relocate-load-path)
+  ;; GNU startup derives this from the installed Lisp source path.  The
+  ;; dumped NeLisp image can carry it as nil, so recover it after relocating
+  ;; this process's load-path.
+  (when (and (boundp 'lisp-directory) (not lisp-directory))
+    (let ((subr (locate-file "subr" load-path (get-load-suffixes))))
+      (when subr
+        (setq lisp-directory
+              (file-truename (file-name-directory subr))))))
   (nemacs-runtime-dump-reinit--relocate-tree)
   ;; The image holds the bake's terminal coding.  GNU takes it from the
   ;; locale at startup, and `char-displayable-p' reads it (so does the
