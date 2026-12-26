@@ -210,7 +210,7 @@
                            (nelisp_cons_construct_w 1 3 0) 0) 3 0) 0) 0)
                      (m5_sort_dispatch args env))))
         (seq (nl_root_release env mark) word))))
-  "Native WORD sorting interface; nelisp-cc-fx-call-primitives.el holds the sort itself.")
+  "Native WORD sorting interface.")
 
 (provide 'nelisp-cc-sort)
 ;;; nelisp-cc-sort.el ends here
