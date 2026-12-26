@@ -1438,7 +1438,12 @@ per-form evaluator; names containing `load' are not dependency tokens."
     ;; loader too: the one-shot path re-serializes every form with the
     ;; Lisp-level `prin1-to-string' (~20ms per form), which made loading e.g.
     ;; regexp-opt.el take 1.5s instead of 0.09s.
-    (if (or (not (fboundp 'nelisp--eval-source-string))
+    (cond
+     ;; A propertized string literal: the native reader used by the other
+     ;; loaders drops its text properties, `read-from-string' keeps them.
+     ((emacs-load--artifact-string-search "#(\"" source 0)
+      #'emacs-load--eval-source-with-shorthands)
+     ((or (not (fboundp 'nelisp--eval-source-string))
             (nelisp--load-source-large-p source)
             ;; Dependencies may install symbolic macro aliases after this
             ;; decision.  Native whole-source eval does not recognize those
@@ -1448,8 +1453,8 @@ per-form evaluator; names containing `load' are not dependency tokens."
             (emacs-load--dependency-source-p source)
             (emacs-load--macro-alias-source-p source)
             (nelisp--load-rewrite-target-present-p source))
-        #'nelisp--load-eval-source-incremental
-      #'nelisp--load-eval-source-hybrid))
+      #'nelisp--load-eval-source-incremental)
+     (t #'nelisp--load-eval-source-hybrid)))
 
   (defun nelisp--load-artifact-source-transform (source _path)
     "Return SOURCE normalized for artifact-first loading."
