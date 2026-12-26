@@ -24,3 +24,9 @@ Progress in this continuation: setup completed from `origin/lane/cloud-base-r188
 - Equal: 0. Fixed: 0. Left: 8 (item 1 partial; items 2–8 untouched).
 - Item 1 working tree in `/tmp/anvil.el` has uncommitted edits to `anvil-file.el`, `anvil-sexp.el`, and `tests/anvil-sexp-test.el`. Balance helper identifies the first unmatched location and offers `force`; test currently fails because it does not catch the tool wrapper error. The helper/edit syntax was adjusted after a load error; re-run focused ERT and call-list before using or committing it.
 - Next: fix the item 1 test error assertion, run focused test and `bash tests/anvil-call-list-test.sh`, then format-patch and commit/push. Continue items 2–8 individually with their tests and patches.
+
+### Continuation attempt (setup rerun)
+
+Current setup succeeded from `origin/lane/cloud-base-r188d`; `/tmp/nelisp-cloud/env` is available. The item 1 test remains unverified: `should-error` expected-signal syntax was edited incorrectly and now fails during ERT macro expansion. No item was committed or patched.
+Counts: compared 1 focused item 1 ERT, equal 0, fixed 0, left 8. The next step is to correct the `should-error` expected condition syntax in `tests/anvil-sexp-test.el`, rerun the focused test and call-list, then complete item 1. Items 2–8 remain open.
+Anvil tools used: `file-replace-string`, `file-read`, `nested-defun-read`, `anvil-call --list`, and call-list test. Failed/misled: nested-defun-read does not handle `ert-deftest` forms as definitions; `should-error` syntax investigation is unresolved. Patches written in this continuation: none.
