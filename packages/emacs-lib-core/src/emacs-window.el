@@ -1767,8 +1767,9 @@ The list format is compatible with Emacs: each entry is
 
 Slots:
 - ROOT      : a fully detached deep copy of the window tree at snapshot.
-- SELECTED  : the leaf-id within that copy that was selected."
-  root selected)
+- SELECTED  : the leaf-id within that copy that was selected.
+- BUFFER    : the buffer that was current, shown in a window or not."
+  root selected buffer)
 
 (defun emacs-window--copy-tree (node parent)
   "Deep copy NODE; its parent in the copy will be PARENT."
