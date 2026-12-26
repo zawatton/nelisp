@@ -64,7 +64,7 @@
     (ignore frame background-p)
     (unless (stringp color) (signal 'wrong-type-argument (list 'stringp color)))
     (condition-case nil (progn (emacs-cc-xfaces-1--color color) t) (error nil))))
-(unless (fboundp 'color-values-from-color-spec)
+(when (fboundp 'nelisp--write-stdout-bytes)
   (defun color-values-from-color-spec (spec)
     "Parse color SPEC as a numeric color and return (RED GREEN BLUE)."
     (unless (stringp spec) (signal 'wrong-type-argument (list 'stringp spec)))
@@ -72,13 +72,14 @@
     (save-match-data
      (let ((case-fold-search nil))
       (cond
-       ;; #RGB, #RRGGBB, #RRRGGGBBB or #RRRRGGGGBBBB: the digits split in three equal parts.
        ((and (string-match "\\`#[[:xdigit:]]+\\'" spec)
              (memq (length spec) '(4 7 10 13)))
-        (let* ((width (/ (1- (length spec)) 3))
+	(let* ((width (/ (1- (length spec)) 3))
                (scale (1- (expt 16 width))))
           (mapcar (lambda (i)
-                    (/ (* (string-to-number (substring spec (+ 1 (* i width)) (+ 1 (* (1+ i) width))) 16)
+                    (/ (* (string-to-number
+                           (substring spec (+ 1 (* i width))
+                                      (+ 1 (* (1+ i) width))) 16)
                           65535)
                        scale))
                   '(0 1 2))))

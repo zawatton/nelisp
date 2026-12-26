@@ -11,6 +11,4 @@ line
 "Warning (x): custom
 Warning (x): custom
 " bells=0
-"Warning (emacs): ‘system-sleep’ could not be initialized
-" bells=0
 "(nil nil)" bells=4

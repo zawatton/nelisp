@@ -416,9 +416,17 @@ stderr output independently of `message-log-max'."
    emacs-special-buffers-warnings-name))
 
 (defun get-scratch-buffer-create ()
-  "Return the `*scratch*' buffer, creating it if needed."
-  (emacs-special-buffers-ensure-buffer
-   emacs-special-buffers-scratch-name))
+  "Return the `*scratch*` buffer, creating it if needed."
+  (or (get-buffer "*scratch*")
+      (let ((scratch (get-buffer-create "*scratch*")))
+        (with-current-buffer scratch
+          (when initial-scratch-message
+            (insert (substitute-command-keys initial-scratch-message))
+            (set-buffer-modified-p nil))
+          (funcall initial-major-mode)
+          (when (eq initial-major-mode 'lisp-interaction-mode)
+            (setq-local trusted-content :all)))
+        scratch)))
 
 (defun emacs-special-buffers--standalone-p ()
   "Return non-nil when running under the standalone NeLisp reader."
@@ -442,3 +450,14 @@ stderr output independently of `message-log-max'."
 (provide 'emacs-special-buffers)
 
 ;;; emacs-special-buffers.el ends here
+(when (and (get-buffer "*scratch*") (boundp 'initial-major-mode) (fboundp initial-major-mode))
+  (with-current-buffer "*scratch*"
+    (when (and (boundp 'initial-scratch-message) initial-scratch-message
+               (= (buffer-size) 0))
+      (insert (substitute-command-keys initial-scratch-message))
+      (set-buffer-modified-p nil))
+    (when (and (eq major-mode 'fundamental-mode)
+               (not (eq initial-major-mode 'fundamental-mode)))
+      (funcall initial-major-mode))
+    (when (eq major-mode 'lisp-interaction-mode)
+      (setq-local trusted-content :all))))

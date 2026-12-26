@@ -322,6 +322,7 @@ This affects only `prin1'.")
 
 (defvar nelisp--prn-call-cache nil
   "Identity print memo owned by one complete canonical serialization.")
+
 (defun nelisp--prn-to-string (obj escape &optional depth)
   (setq depth (or depth 0))
   (let* ((cache (and escape (not print-length) (not print-level)
@@ -372,6 +373,8 @@ This affects only `prin1'.")
                 " to " (number-to-string (nelisp-overlay-end obj))
                 " in " (nelisp-buffer-name (nelisp-overlay-buffer obj)) ">")
       "#<overlay in no buffer>"))
+   ((and (fboundp 'emacs-char-table-p) (emacs-char-table-p obj))
+    (funcall (intern "nelisp--prn-char-table") obj escape (1+ depth) cache))
    ((vectorp obj) (nelisp--prn-vector obj escape (1+ depth) cache))
    ((recordp obj) (nelisp--prn-record obj escape cache))
    (t (format "#<unprintable %S>" obj)))))
@@ -393,11 +396,19 @@ This affects only `prin1'.")
 
 (defun prin1 (object &optional stream)
   "Print OBJECT in read syntax to STREAM or `standard-output' (Doc 22 A9)."
-  (let ((s (or stream standard-output)))
+  (let* ((s (or stream standard-output))
+         (buffer (cond ((bufferp s) s)
+                       ((markerp s) (marker-buffer s))))
+         (unibyte-output (and buffer
+                              (not (with-current-buffer buffer
+                                     enable-multibyte-characters)))))
     (if (or (null s) (eq s t))
         (let ((nelisp--prn-stdout t) (nelisp--prn-call-cache nil))
           (nelisp--write-stdout-bytes (nelisp--prn-to-string object t)))
-      (nelisp--emit-to-stream (nelisp--prn-to-string object t) s)))
+      (let ((print-escape-multibyte
+             (or print-escape-multibyte unibyte-output))
+            (nelisp--prn-stdout (or unibyte-output (functionp s))))
+        (nelisp--emit-to-stream (nelisp--prn-to-string object t) s))))
   object)
 
 (provide 'nelisp-stdlib-prn)

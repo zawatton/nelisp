@@ -1,6 +1,6 @@
 ;;; -*- lexical-binding: t; -*-
 (defun cxman3-vfm-capture (thunk)
-  (condition-case e (funcall thunk) (error (cons 'error (if (eq (car e) 'wrong-number-of-arguments) (list (car e) (nth 2 e)) e)))))
+  (condition-case e (funcall thunk) (error (cons 'error (if (and (eq (car e) 'wrong-number-of-arguments) (not (symbolp (nth 1 e))) (functionp (nth 1 e))) (list (car e) (func-arity (nth 1 e)) (nth 2 e)) e)))))
 (with-temp-buffer
   (prin1 (list (visited-file-modtime)
                (verify-visited-file-modtime)

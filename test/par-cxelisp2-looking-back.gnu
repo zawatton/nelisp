@@ -1,0 +1,6 @@
+("c" nil nil t)
+("b.c" nil nil nil)
+("^a" nil nil nil)
+("b" 3 nil nil)
+("b" 2 nil nil)
+("b" nil t nil)

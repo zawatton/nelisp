@@ -104,7 +104,6 @@ transpose-regions 34,36,38,62,64 !args-out-of-range #<buffer rf-work> $1 $2
 transpose-regions 87 !args-out-of-range #<buffer rf-work> 0 $1
 transpose-regions 88,90,92 !args-out-of-range #<buffer rf-work> $3 $1
 transpose-regions 93 !wrong-type-argument integer-or-marker-p $3
-treesit-available-p 0 =nil
 truncate 2,30 !wrong-type-argument numberp nil
 truncate 3,31,58 !wrong-type-argument numberp t
 truncate 4,32,62-67 =0

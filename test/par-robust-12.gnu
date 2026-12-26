@@ -315,7 +315,9 @@ set-file-modes 10-15,20-21,26 !wrong-type-argument fixnump $1
 set-file-modes 16-19,22-25,27-30,64-84 !wrong-type-argument fixnump $2
 set-file-modes 31 !wrong-type-argument stringp nil
 set-file-modes 32 !wrong-type-argument stringp t
-set-file-modes 42-43,45 =nil
+set-file-modes 42 !file-missing "Doing chmod" "No such file or directory" "/nonexistent-rf"
+set-file-modes 43 !file-missing "Doing chmod" "No such file or directory" "/nonexistent-rf/abc"
+set-file-modes 45 !file-missing "Doing chmod" "No such file or directory" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
 set-file-modes 46 !wrong-type-argument filenamep $1
 set-file-selinux-context 3,31 !wrong-type-argument stringp nil
 set-file-selinux-context 4,32 !wrong-type-argument stringp t
@@ -326,7 +328,9 @@ set-file-times 2,30 !wrong-type-argument stringp nil
 set-file-times 3,31 !wrong-type-argument stringp t
 set-file-times 4,32 !wrong-type-argument stringp 0
 set-file-times 5-13,19-29,33-41,47-57,59-63,66,76-78,85-112 !wrong-type-argument stringp $1
-set-file-times 14-15,17,42-43,45 =t
+set-file-times 14,42 !file-missing "Setting file times" "No such file or directory" "/nonexistent-rf"
+set-file-times 15,43 !file-missing "Setting file times" "No such file or directory" "/nonexistent-rf/abc"
+set-file-times 17,45 !file-missing "Setting file times" "No such file or directory" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
 set-file-times 18,46 !wrong-type-argument filenamep $1
 set-frame-height 3 !wrong-type-argument integerp nil
 set-frame-height 4,32 !wrong-type-argument frame-live-p t

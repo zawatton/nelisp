@@ -1,0 +1,16 @@
+;;; -*- lexical-binding: t; -*-
+(defun cxspeed5-flex-capture (form)
+  (condition-case err (eval form) (error (list 'error err))))
+(prin1
+ (list (completion--flex-cost-gotoh "a" "a")
+       (completion--flex-cost-gotoh "abc" "a__b__c")
+       (completion--flex-cost-gotoh "fbr" "farfromsober")
+       (completion--flex-cost-gotoh "x" "yyyyyyyy")
+       (completion--flex-cost-gotoh "" "abc")
+       (let ((completion-ignore-case t))
+         (completion--flex-cost-gotoh "AbC" "a__b__c"))
+       (completion--flex-cost-gotoh "λx" "λambda_x")
+       (completion--flex-cost-gotoh "日本" "日__本__語")
+       (cxspeed5-flex-capture '(completion--flex-cost-gotoh 1 "abc"))
+       (cxspeed5-flex-capture '(completion--flex-cost-gotoh "a" 1))))
+(terpri)
