@@ -62,12 +62,8 @@
     nil))
 
 (unless (fboundp 'insert-special-event)
-  (defun insert-special-event (&rest arguments)
-  "Enqueue a supported special EVENT."
-  (unless (= (length arguments) 1)
-    (signal 'wrong-number-of-arguments
-            (list 'insert-special-event (length arguments))))
-  (let ((event (car arguments)))
+  (defun insert-special-event (event)
+    "Enqueue a supported special EVENT."
     (unless (consp event)
       (signal 'wrong-type-argument (list 'consp event)))
     (cond
