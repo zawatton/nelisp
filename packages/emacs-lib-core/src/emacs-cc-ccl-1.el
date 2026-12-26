@@ -14,6 +14,20 @@
         (set table (cons (list name index value) (symbol-value table)))
         index))))
 
+(defun emacs-cc-ccl-1--well-formed-p (program)
+  "Non-nil if PROGRAM passes ccl.c's `resolve_symbol_ccl_program'.
+It must be longer than its two header words and hold only integers,
+symbols and (SYMBOL . PROPERTY) pairs."
+  (and (> (length program) 2)
+       (let ((ok t) (i 0))
+         (while (and ok (< i (length program)))
+           (let ((word (aref program i)))
+             (setq ok (or (integerp word) (symbolp word)
+                          (and (consp word) (symbolp (car word))
+                               (symbolp (cdr word))))
+                   i (1+ i))))
+         ok)))
+
 (unless (fboundp 'ccl-execute)
   (defun ccl-execute (ccl-prog reg)
     "Execute CCL-PROGRAM with registers initialized by REGISTERS.
@@ -46,9 +60,14 @@ Return the program index."
     (unless (symbolp name) (signal 'wrong-type-argument (list 'symbolp name)))
     (unless (or (null ccl-prog) (vectorp ccl-prog))
       (signal 'wrong-type-argument (list 'vectorp ccl-prog)))
-    (when ccl-prog (signal 'error '("Error in CCL program")))
-    (emacs-cc-ccl-1--register 'emacs-cc-ccl-1--programs
-                              'emacs-cc-ccl-1--next-program-index name ccl-prog)))
+    (when (and ccl-prog (not (emacs-cc-ccl-1--well-formed-p ccl-prog)))
+      (signal 'error '("Error in CCL program")))
+    ;; Programs are recorded, not run: `ccl-execute' still refuses them.
+    (let ((index (emacs-cc-ccl-1--register
+                  'emacs-cc-ccl-1--programs
+                  'emacs-cc-ccl-1--next-program-index name ccl-prog)))
+      (put name 'ccl-program-idx index)
+      index)))
 
 (unless (fboundp 'register-code-conversion-map)
   (defun register-code-conversion-map (symbol map)
