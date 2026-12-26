@@ -1902,6 +1902,7 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
           ;; its own events is the finished pollfd word.
           (let ((events (nelisp-net-wait-events target)))
             (when (nelisp-net-pending-p target) (setq seconds 0))
+            (when (nelisp-net-lookup-p target) (setq seconds (min seconds 0.01)))
             (when (/= events 0)
               (push (logior (aref target 3) (ash events 32)) fds)))))
       (when fds

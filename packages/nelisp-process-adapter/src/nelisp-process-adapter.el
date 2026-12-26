@@ -566,7 +566,7 @@ received before the deadline."
           (throw 'nelisp-process-adapter--wait-done nil))
         (when (and process
                    (if (nelisp--network-process-p process)
-                       (< (aref process 3) 0)
+                       (not (nelisp-net-source-p process))
                      (and (not (eq (and (fboundp 'process-status)
                                         (process-status process))
                                    'run))
@@ -1328,7 +1328,8 @@ getaddrinfo, the offset of ai_addr in struct addrinfo, and AF_INET6.")
 
 (defconst nelisp-net--keys
   '(:filter :sentinel :buffer :log :contact :noquery :decoding :encoding
-            :mark :pending :server :plist :carry :code :eof :nowait)
+            :mark :pending :server :plist :carry :code :eof :nowait
+            :socktype :datagram :lookup)
   "Property keys a network process stores for itself in slot 4.")
 
 (defun nelisp-net--get (proc key)
@@ -1438,6 +1439,20 @@ BODY must not run Lisp of the user, such as a filter."
       (setq i (1- i))
       (setq out (cons (ptr-read-u8 ptr i) out)))
     out))
+
+(defmacro nelisp-net--with-buffer (spec &rest body)
+  "Like `nelisp-net--with-memory', but SIZE may exceed what the arena holds."
+  (declare (indent 1))
+  (let ((size (make-symbol "size")) (var (car spec)) (function (make-symbol "f")))
+    `(let ((,size ,(cadr spec))
+           (,function (lambda (,var) ,@body)))
+       (if (<= ,size (1+ nelisp-net--chunk))
+           (nelisp-net--with-memory (,var ,size) (funcall ,function ,var))
+         (let ((,var (nelisp-net--os "map" ,size)))
+           (when (< ,var 0)
+             (error "Cannot allocate %d bytes: errno %d" ,size (- ,var)))
+           (unwind-protect (funcall ,function ,var)
+             (nelisp-net--os "unmap" ,var ,size)))))))
 
 (defun nelisp-net--c-string (ptr)
   (let ((i 0))
@@ -1669,7 +1684,99 @@ address vectors, or nil if the lookup failed (the message is logged)."
               nil)
           (mapcar #'cdr (cdr res)))))))
 
+;; The lookup of `:nowait' is the C library's getaddrinfo_a(3), as in GNU;
+;; where the library lacks it the name is looked up at once, as GNU does.
+;; A request is one mapping of memory: struct gaicb (56 bytes), the list of
+;; one pointer at 56, the hints at 64, then the host and the service.
+
+(defconst nelisp-net--lookup-size 8192)
+
+(defun nelisp-net--async-lookup-p (host service)
+  (and (eq system-type 'gnu/linux)
+       (< (+ (string-bytes host) (string-bytes service) 128)
+          nelisp-net--lookup-size)
+       (nelisp-net--c-function "getaddrinfo_a")
+       (nelisp-net--c-function "gai_error")
+       t))
+
+(defun nelisp-net--gai (name a &optional b c d)
+  "Call the C function NAME, which returns an int."
+  (let ((rc (logand (ptr-call (nelisp-net--c-function name)
+                              a (or b 0) (or c 0) (or d 0) 0 0)
+                    #xffffffff)))
+    (if (>= rc #x80000000) (- rc #x100000000) rc)))
+
+(defun nelisp-net--start-lookup (proc host service family socktype)
+  "Start looking up HOST and SERVICE for PROC, which connects when done."
+  (let ((block (nelisp-net--os "map" nelisp-net--lookup-size)))
+    (when (< block 0)
+      (error "Cannot allocate %d bytes: errno %d"
+             nelisp-net--lookup-size (- block)))
+    (let* ((name (+ block 112))
+           (port (+ name (string-bytes host) 1)))
+      (nelisp-net--poke-bytes name host)
+      (nelisp-net--poke-bytes port service)
+      (ptr-write-u32 block 68 family)
+      (ptr-write-u32 block 72 socktype)
+      (ptr-write-u64 block 0 name)
+      (ptr-write-u64 block 8 port)
+      (ptr-write-u64 block 16 (+ block 64))
+      (ptr-write-u64 block 56 block)
+      (let ((rc (nelisp-net--gai "getaddrinfo_a" 1 (+ block 56) 1)))
+        (unless (= rc 0)
+          (nelisp-net--os "unmap" block nelisp-net--lookup-size)
+          (error "%s/%s getaddrinfo_a error %d" host service rc))))
+    (nelisp-net--set proc :lookup block)
+    (aset proc 2 'connect)))
+
+(defun nelisp-net--release-lookup (proc)
+  "Free the finished request of PROC; return its address list."
+  (let* ((block (nelisp-net--get proc :lookup))
+         (head (ptr-read-u64 block 24))
+         (out nil))
+    (when (/= head 0)
+      (setq out (nelisp-net--addrinfo-list head))
+      (ptr-call (nelisp-net--c-function "freeaddrinfo") head 0 0 0 0 0))
+    (nelisp-net--os "unmap" block nelisp-net--lookup-size)
+    (nelisp-net--set proc :lookup nil)
+    out))
+
+(defun nelisp-net--cancel-lookup (proc)
+  "Stop the lookup of PROC, waiting for one that can't be stopped."
+  (let ((block (nelisp-net--get proc :lookup)))
+    (when block
+      ;; EAI_NOTCANCELED -102, EAI_INPROGRESS -100
+      (when (= (nelisp-net--gai "gai_cancel" block) -102)
+        (while (= (nelisp-net--gai "gai_error" block) -100)
+          (nelisp-async-core--nanosleep 0.002)))
+      (nelisp-net--release-lookup proc))))
+
+(defun nelisp-net--check-lookup (proc)
+  "Connect PROC if its name lookup has finished (GNU `check_for_dns')."
+  (let* ((block (nelisp-net--get proc :lookup))
+         (rc (nelisp-net--gai "gai_error" block)))
+    (unless (= rc -100)
+      (let* ((host (nelisp-net--c-string (+ block 112)))
+             (addrinfos (nelisp-net--release-lookup proc)))
+        (if (/= rc 0)
+            (nelisp-net--fail proc (format "Name lookup of %s failed" host))
+          (condition-case err
+              (nelisp-net--open-socket
+               proc addrinfos nil (/= (nelisp-net--socktype proc) 2) 5)
+            (error (nelisp-net--fail proc (error-message-string err))))
+          (unless (>= (aref proc 3) 0)
+            (setq nelisp-process-adapter--live
+                  (delq proc nelisp-process-adapter--live))))))))
+
+(defun nelisp-net--wait-lookup (proc)
+  (while (nelisp-net--get proc :lookup)
+    (nelisp-process-adapter--wait nil 0 10 nil)))
+
 ;;; Socket operations
+
+(defun nelisp-net--socktype (proc)
+  "Return the socket type of PROC: 1 stream, 2 datagram, 5 seqpacket."
+  (or (nelisp-net--get proc :socktype) 1))
 
 (defun nelisp-net--close (fd)
   (when (and (integerp fd) (>= fd 0))
@@ -1775,9 +1882,10 @@ Wait TIMEOUT milliseconds for one; the default is 0."
                          (plist-put (nelisp-net--get proc :contact)
                                     :service
                                     (aref bound (1- (length bound))))))))
-  (let ((rc (nelisp-net--os "listen" s backlog)))
-    (when (< rc 0)
-      (nelisp-net--signal-errno "Cannot listen on server socket" (- rc))))
+  (unless (= (nelisp-net--socktype proc) 2)
+    (let ((rc (nelisp-net--os "listen" s backlog)))
+      (when (< rc 0)
+        (nelisp-net--signal-errno "Cannot listen on server socket" (- rc)))))
   address)
 
 (defun nelisp-net--connect-to (s sa nowait)
@@ -1795,23 +1903,27 @@ Wait TIMEOUT milliseconds for one; the default is 0."
 Return (FD . ADDRESS), or the errno of the failure."
   (let* ((address (cdr addrinfo))
          (sa (nelisp-net--lisp-to-sockaddr address))
+         (socktype (nelisp-net--socktype proc))
          (s (nelisp-net--os "socket" (car sa)
-                            (logior 1 524288 (if nowait 2048 0))
+                            (logior socktype 524288 (if nowait 2048 0))
                             (car addrinfo)))
          (result nil))
     (if (< s 0)
         (- s)
       (unwind-protect
-          (let ((set (nelisp-net--set-options
-                      s (nelisp-net--get proc :contact))))
-            (if server
-                (progn
-                  (when (and (/= (car sa) 1) (not (memq :reuseaddr set)))
-                    (nelisp-net--setsockopt s 1 2 1))
-                  (setq result (cons s (nelisp-net--listen-on
-                                        proc s sa address backlog))))
-              (let ((errno (nelisp-net--connect-to s sa nowait)))
-                (setq result (if (= errno 0) (cons s address) errno)))))
+          ;; GNU neither connects a datagram client nor sets its options.
+          (let ((set (and (or server (/= socktype 2))
+                          (nelisp-net--set-options
+                           s (nelisp-net--get proc :contact)))))
+            (cond
+             (server
+              (when (and (/= (car sa) 1) (not (memq :reuseaddr set)))
+                (nelisp-net--setsockopt s 1 2 1))
+              (setq result (cons s (nelisp-net--listen-on
+                                    proc s sa address backlog))))
+             ((= socktype 2) (setq result (cons s address)))
+             (t (let ((errno (nelisp-net--connect-to s sa nowait)))
+                  (setq result (if (= errno 0) (cons s address) errno))))))
         (unless (consp result) (nelisp-net--close s)))
       result)))
 
@@ -1835,7 +1947,10 @@ ADDRINFOS is a list of (PROTOCOL . ADDRESS)."
             (let ((local (nelisp-net--name-of fd "lname")))
               (when local (setq contact (plist-put contact :local local)))))
           (nelisp-net--set proc :contact contact)
-          (cond (server (aset proc 2 'listen))
+          (when (= (nelisp-net--socktype proc) 2)
+            (nelisp-net--set-datagram proc address server contact))
+          (cond ((= (nelisp-net--socktype proc) 2) (aset proc 2 'open))
+                (server (aset proc 2 'listen))
                 (nowait (nelisp-net--set proc :pending addrinfos)
                         (aset proc 2 'connect))
                 (t (aset proc 2 'open))))
@@ -1846,6 +1961,22 @@ ADDRINFOS is a list of (PROTOCOL . ADDRESS)."
         (nelisp-net--signal-errno
          (if server "make server process failed" "make client process failed")
          result (nelisp-net--get proc :contact))))))
+
+(defun nelisp-net--set-datagram (proc address server contact)
+  "Record the partner of the datagram PROC, whose socket has ADDRESS.
+It is the octets of a socket address as long as ADDRESS's: a server's
+are zero, or those of :remote in CONTACT, until a datagram arrives."
+  (let* ((octets (cdr (nelisp-net--lisp-to-sockaddr address)))
+         (remote (and server (plist-get contact :remote)
+                      (nelisp-net--lisp-to-sockaddr
+                       (plist-get contact :remote)))))
+    (nelisp-net--set
+     proc :datagram
+     (cond ((not server) octets)
+           ((and remote (= (car remote) (car octets))
+                 (= (length (cdr remote)) (length octets)))
+            (cdr remote))
+           (t (make-list (length octets) 0))))))
 
 ;;; Process objects
 
@@ -1867,6 +1998,7 @@ ADDRINFOS is a list of (PROTOCOL . ADDRESS)."
 
 (defun nelisp-net--deactivate (proc)
   "Close the descriptor of PROC (GNU `deactivate_process')."
+  (nelisp-net--cancel-lookup proc)
   (when (and (nelisp-net--get proc :transport) (fboundp 'gnutls-deinit))
     (gnutls-deinit proc))
   (nelisp-net--close (aref proc 3))
@@ -1953,13 +2085,17 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
            (server (plist-get contact :server))
            (nowait (and (plist-get contact :nowait) t))
            (type (plist-get contact :type))
+           (socktype 1)
+           (lookup nil)
            (tls (plist-get contact :tls-parameters))
            (family 0)
            (host nil)
            (service nil)
            (addrinfos nil)
            (address nil))
-      (when type (error "Unsupported connection type"))
+      (setq socktype (cond ((null type) 1) ((eq type 'datagram) 2)
+                           ((eq type 'seqpacket) 5)
+                           (t (error "Unsupported connection type"))))
       (unless name (error "Missing :name keyword parameter"))
       (unless (stringp name) (signal 'wrong-type-argument (list 'stringp name)))
       (when (and server nowait)
@@ -2002,10 +2138,15 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
                             (t (signal 'wrong-type-argument
                                        (list 'stringp service))))))
             (nelisp-net--check-ascii host)
-            (let ((res (nelisp-net--getaddrinfo host port family 1 0)))
-              (when (eq (car res) 'error)
-                (error "%s" (nelisp-net--lookup-message host port (cdr res))))
-              (setq addrinfos (cdr res))))))
+            (if (and nowait (not server)
+                     (nelisp-net--async-lookup-p host port))
+                (setq lookup (list host port
+                                   (if (= family 10) 10 family) socktype))
+              (let ((res (nelisp-net--getaddrinfo host port family socktype 0)))
+                (when (eq (car res) 'error)
+                  (error "%s" (nelisp-net--lookup-message
+                               host port (cdr res))))
+                (setq addrinfos (cdr res)))))))
       (let* ((buffer (plist-get contact :buffer))
              (buffer (and buffer (get-buffer-create buffer)))
              (proc (nelisp-net--new name contact)))
@@ -2016,10 +2157,13 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
         (nelisp-net--set proc :log (plist-get contact :log))
         (nelisp-net--set proc :noquery (and (plist-get contact :noquery) t))
         (nelisp-net--set proc :server server)
+        (nelisp-net--set proc :socktype socktype)
         (nelisp-net--set-coding proc contact host service name buffer)
-        (nelisp-net--open-socket
-         proc addrinfos server (and nowait (not server))
-         (if (integerp server) server 5))
+        (if lookup
+            (apply #'nelisp-net--start-lookup proc lookup)
+          (nelisp-net--open-socket
+           proc addrinfos server (and nowait (not server) (/= socktype 2))
+           (if (integerp server) server 5)))
         (nelisp-net--attach-mark proc buffer)
         (when (and (plist-get contact :stop) (not (eq (aref proc 2) 'connect)))
           (nelisp-net--set proc :stopped t))
@@ -2226,9 +2370,31 @@ either ends the connection; nothing goes round TRANSPORT."
               -11)
         (error "")))))
 
+(defun nelisp-net--receive-datagram (proc)
+  "Read one datagram from PROC, keeping the address it came from."
+  (let* ((address (nelisp-net--get proc :datagram))
+         (n (length address))
+         (limit (if (and (boundp 'read-process-output-max)
+                         (integerp read-process-output-max))
+                    (max 1 (min nelisp-net--chunk read-process-output-max))
+                  nelisp-net--chunk)))
+    (nelisp-net--with-memory (buffer nelisp-net--chunk)
+      (nelisp-net--with-memory (p 136)
+        ;; A sender without an address leaves the old one, as in GNU.
+        (nelisp-net--write-octets p address)
+        (ptr-write-u32 p 128 n)
+        (let ((got (nelisp-net--os "recvfr" (aref proc 3) buffer limit
+                                   p (+ p 128))))
+          (if (< got 0)
+              got
+            (nelisp-net--set proc :datagram (nelisp-net--read-octets p n))
+            (ptr-read-bytes buffer got)))))))
+
 (defun nelisp-net--read (proc)
   "Read once from PROC.  Return t if output was delivered, `eof' at the end."
-  (let ((bytes (nelisp-net--input proc)))
+  (let ((bytes (if (= (nelisp-net--socktype proc) 2)
+                   (nelisp-net--receive-datagram proc)
+                 (nelisp-net--input proc))))
     (cond
      ((and (stringp bytes) (> (length bytes) 0))
       (let ((text (nelisp-net--decode proc bytes nil)))
@@ -2237,6 +2403,8 @@ either ends the connection; nothing goes round TRANSPORT."
           t)))
      ;; EAGAIN, EINTR
      ((memql bytes '(-11 -4)) nil)
+     ;; An empty datagram is not the end of anything.
+     ((and (equal bytes "") (= (nelisp-net--socktype proc) 2)) nil)
      (t 'eof))))
 
 (defun nelisp-net--peer-closed (proc)
@@ -2305,6 +2473,7 @@ either ends the connection; nothing goes round TRANSPORT."
           (aset child 3 fd)
           (nelisp-net--set child :plist
                            (copy-sequence (nelisp-net--get server :plist)))
+          (nelisp-net--set child :socktype (nelisp-net--socktype server))
           (nelisp-net--set child :buffer buffer)
           (nelisp-net--set child :filter filter)
           (nelisp-net--set child :sentinel (nelisp-net--get server :sentinel))
@@ -2378,7 +2547,8 @@ PARAMETERS is the value of `:tls-parameters'."
   (cond
    ((eq (aref proc 2) 'connect)
     (nelisp-net--set proc :tls t)
-    (when (and (/= (nelisp-net--poll (aref proc 3) 4) 0)
+    (when (and (>= (aref proc 3) 0)
+               (/= (nelisp-net--poll (aref proc 3) 4) 0)
                (= (nelisp-net--socket-error (aref proc 3)) 0))
       ;; The caller has not had the chance to set a sentinel.
       (nelisp-net--continue-tls proc t)))
@@ -2398,6 +2568,7 @@ PARAMETERS is the value of `:tls-parameters'."
   "Handle whatever is pending on PROC.  Return t if output was delivered."
   (let ((status (aref proc 2)) (fd (aref proc 3)))
     (cond
+     ((nelisp-net--get proc :lookup) (nelisp-net--check-lookup proc) nil)
      ((or (< fd 0) (nelisp-net--get proc :stopped)) nil)
      ((eq status 'open)
       (and (not (eq (nelisp-net--get proc :filter) t))
@@ -2408,7 +2579,13 @@ PARAMETERS is the value of `:tls-parameters'."
                  (progn (nelisp-net--peer-closed proc) nil)
                r))))
      ((eq status 'connect)
-      (when (/= (nelisp-net--poll fd 4) 0)
+      (when (if (and (memq (nelisp-net--get proc :tls) '(t busy))
+                     (nelisp-net--get proc :transport))
+                ;; A handshake that waits for the peer leaves the socket
+                ;; writable.  Give the answer a moment, so that the count of
+                ;; tries stays a measure of time.
+                (progn (nelisp-net--poll fd 1 5) t)
+              (/= (nelisp-net--poll fd 4) 0))
         (nelisp-net--finish-connect proc))
       nil)
      ((eq status 'listen)
@@ -2475,11 +2652,43 @@ Return the number of bytes taken, or the negated errno."
                         (encode-coding-string bytes 'utf-8-unix t)
                     bytes)))
       (when coding (setq last-coding-system-used coding))
-      (when (> (length bytes) 0)
-        (nelisp-net--set proc :queue
-                         (nconc (nelisp-net--get proc :queue)
-                                (list (cons bytes 0))))
-        (nelisp-net--flush proc)))))
+      (cond
+       ((= (length bytes) 0) nil)
+       ((/= (nelisp-net--socktype proc) 1) (nelisp-net--send-packet proc bytes))
+       (t (nelisp-net--set proc :queue
+                           (nconc (nelisp-net--get proc :queue)
+                                  (list (cons bytes 0))))
+          (nelisp-net--flush proc))))))
+
+(defun nelisp-net--transmit-packet (proc bytes)
+  "Send BYTES as one packet of PROC; return the count or the negated errno."
+  (let ((n (length bytes))
+        (address (nelisp-net--get proc :datagram)))
+    (nelisp-net--with-buffer (p (1+ n))
+      (ptr-write-bytes p bytes)
+      (if (not address)
+          (nelisp-net--os "send" (aref proc 3) p n)
+        (nelisp-net--with-memory (a 136)
+          (nelisp-net--write-octets a address)
+          (nelisp-net--os "sendto" (aref proc 3) p n a (length address)))))))
+
+(defun nelisp-net--send-packet (proc bytes)
+  "Send BYTES from the datagram or seqpacket PROC, whole."
+  (let (n)
+    (while (memql (setq n (nelisp-net--transmit-packet proc bytes)) '(-11 -4))
+      (nelisp-process-adapter--wait nil 0 1 nil))
+    (cond
+     ((>= n 0) nil)
+     ((= n -32)
+      (aset proc 2 'closed)
+      (nelisp-net--set proc :code 256)
+      (nelisp-net--deactivate proc)
+      (error "Process %s no longer connected to pipe; closed it" (aref proc 1)))
+     (t (nelisp-net--signal-errno (if (and (= n -90)
+                                           (nelisp-net--get proc :datagram))
+                                      "Sending datagram"
+                                    "Writing to process")
+                                  (- n) (list proc))))))
 
 (defun nelisp-net--flush (proc)
   "Write everything queued for PROC.
@@ -2517,9 +2726,10 @@ A filter that runs meanwhile may send too; its text follows ours."
                                       (list proc))))))))
 
 (defun nelisp-net--send-eof (proc)
-  (nelisp-net--require-running proc)
-  (nelisp-net--os "shut" (aref proc 3) 1)
-  (nelisp-net--set proc :eof t)
+  (unless (nelisp-net--get proc :datagram)
+    (nelisp-net--require-running proc)
+    (nelisp-net--os "shut" (aref proc 3) 1)
+    (nelisp-net--set proc :eof t))
   proc)
 
 (defun nelisp-net--delete (proc)
@@ -2538,7 +2748,7 @@ A filter that runs meanwhile may send too; its text follows ours."
   "Return the network processes a wait can service, in descriptor order."
   (let ((out nil))
     (dolist (p nelisp-process-adapter--live)
-      (when (and (nelisp--network-process-p p) (>= (aref p 3) 0))
+      (when (and (nelisp--network-process-p p) (nelisp-net-source-p p))
         (setq out (cons p out))))
     (sort out (lambda (a b) (< (aref a 3) (aref b 3))))))
 
@@ -2557,7 +2767,8 @@ Return non-nil if PROCESS (or, when nil, any connection) delivered output."
 
 (defun nelisp-net-wait-events (process)
   "Return the poll(2) events that a wait on PROCESS needs, 0 for none."
-  (cond ((and (eq (aref process 2) 'connect)
+  (cond ((< (aref process 3) 0) 0)
+        ((and (eq (aref process 2) 'connect)
               (or (null (nelisp-net--get process :transport))
                   (not (memq (nelisp-net--get process :tls) '(t busy)))))
          4)
@@ -2571,7 +2782,12 @@ Return non-nil if PROCESS (or, when nil, any connection) delivered output."
 
 (defun nelisp-net-source-p (process)
   "Return non-nil while the network PROCESS can produce output or status."
-  (>= (aref process 3) 0))
+  (or (>= (aref process 3) 0) (nelisp-net-lookup-p process)))
+
+(defun nelisp-net-lookup-p (process)
+  "Return non-nil while a name lookup of the network PROCESS is under way.
+No descriptor shows its end, so a wait must look again soon."
+  (and (nelisp-net--get process :lookup) t))
 
 ;;; The public process functions, on network processes
 
@@ -2614,11 +2830,32 @@ Return non-nil if PROCESS (or, when nil, any connection) delivered output."
       (nelisp-net--set proc :sentinel a)
       (or a 'internal-default-process-sentinel))
      ((eq name 'process-contact)
-      (let ((contact (nelisp-net--get proc :contact)))
-        (cond ((null a) (list (plist-get contact :host)
-                              (plist-get contact :service)))
-              ((eq a t) contact)
-              (t (plist-get contact a)))))
+      ;; While the name is looked up there is nothing to tell; B is NO-BLOCK.
+      (if (and b (nelisp-net--get proc :lookup))
+          nil
+        (nelisp-net--wait-lookup proc)
+        (let ((contact (nelisp-net--get proc :contact)))
+          (when (and (nelisp-net--get proc :datagram) (>= (aref proc 3) 0)
+                     (memq a '(t :remote)))
+            (setq contact (plist-put contact :remote
+                                     (nelisp-net--sockaddr-to-lisp
+                                      (nelisp-net--get proc :datagram)))))
+          (cond ((null a) (list (plist-get contact :host)
+                                (plist-get contact :service)))
+                ((eq a t) contact)
+                (t (plist-get contact a))))))
+     ((memq name '(process-datagram-address set-process-datagram-address))
+      (nelisp-net--wait-lookup proc)
+      (let ((address (and (>= (aref proc 3) 0)
+                          (nelisp-net--get proc :datagram))))
+        (cond
+         ((not address) nil)
+         ((eq name 'process-datagram-address)
+          (nelisp-net--sockaddr-to-lisp address))
+         (t (let ((sa (nelisp-net--lisp-to-sockaddr a)))
+              (when (and sa (= (length (cdr sa)) (length address)))
+                (nelisp-net--set proc :datagram (cdr sa))
+                a))))))
      ((eq name 'process-plist) (nelisp-net--get proc :plist))
      ((eq name 'set-process-plist)
       (unless (listp a) (signal 'wrong-type-argument (list 'listp a)))
@@ -2665,11 +2902,11 @@ Return non-nil if PROCESS (or, when nil, any connection) delivered output."
   (defun make-network-process (&rest args)
     "Create and return a network server or client process (GNU process.c)."
     (nelisp-net--make args))
-  (defun process-contact (process &optional key _no-block)
+  (defun process-contact (process &optional key no-block)
     "Return the contact information of the network PROCESS."
     (unless (nelisp--network-process-p process)
       (signal 'wrong-type-argument (list 'processp process)))
-    (nelisp-net--op 'process-contact (list process key))))
+    (nelisp-net--op 'process-contact (list process key no-block))))
 
 (defun nelisp--make-network-process-object (name status fd)
   (vector 'network-process name status fd nil))
@@ -2823,10 +3060,11 @@ one place both callers of it would then inherit it from."
     '(autoload "network-stream"
        "Open a TCP connection to HOST, maybe upgraded to TLS." nil nil)))
 
-;; What process.c announces for `featurep'; datagram and seqpacket
-;; sockets are not implemented here.
+;; What process.c announces for `featurep'.
 (when (fboundp 'nl-ffi-call)
-  (dolist (feature '((:nowait t) (:family local) (:family ipv4) (:family ipv6)
+  (dolist (feature `(,@(and (eq system-type 'gnu/linux) '((:type seqpacket)))
+                     (:type datagram)
+                     (:nowait t) (:family local) (:family ipv4) (:family ipv6)
                      (:service t) (:server t) :bindtodevice :broadcast
                      :dontroute :keepalive :linger :oobinline :priority
                      :reuseaddr :nodelay))
@@ -2846,6 +3084,7 @@ one place both callers of it would then inherit it from."
     process-get process-put process-query-on-exit-flag
     set-process-query-on-exit-flag process-coding-system
     set-process-coding-system process-send-string process-send-region
+    process-datagram-address set-process-datagram-address
     process-send-eof delete-process stop-process continue-process)
   "Process functions that have their own arm for network processes.")
 

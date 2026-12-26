@@ -154,10 +154,11 @@ nil, `ipv4' or `ipv6'."
 
 (unless (fboundp 'process-datagram-address)
   (defun process-datagram-address (process)
-    "Get the current datagram address associated with PROCESS."
+    "Get the current datagram address associated with PROCESS.
+Only a datagram connection has one; the network adapter answers for those."
     (unless (and (fboundp 'processp) (processp process))
       (signal 'wrong-type-argument (list 'processp process)))
-    (if (fboundp 'process-contact) (process-contact process :remote) nil)))
+    nil))
 
 (unless (fboundp 'process-query-on-exit-flag)
   (defun process-query-on-exit-flag (process)

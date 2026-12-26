@@ -169,16 +169,11 @@
       (error "Unsupported network process option: %s" option))))
 
 (unless (fboundp 'set-process-datagram-address)
-  (defun set-process-datagram-address (process address)
-    "Set the datagram address for PROCESS to ADDRESS."
+  (defun set-process-datagram-address (process _address)
+    "Set the datagram address for PROCESS to ADDRESS.
+Only a datagram connection has one; the network adapter answers for those."
     (emacs-cc-process-2--require-process process)
-    (unless (eq (and (fboundp 'process-type) (process-type process)) 'network)
-      nil)
-    (if (eq (and (fboundp 'process-type) (process-type process)) 'network)
-        (if (and (fboundp 'process-put) (fboundp 'process-get))
-            (progn (process-put process 'datagram-address address) address)
-          nil)
-      nil)))
+    nil))
 
 (unless (fboundp 'set-process-inherit-coding-system-flag)
   (defun set-process-inherit-coding-system-flag (process flag)
