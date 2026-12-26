@@ -24418,7 +24418,11 @@ eval applyfn.")
     (defun wf_append_fast_p (cur)
       (if (= (nl_val_tag (nl_cons_cdr_word cur)) 7)
           (let* ((tg (nl_val_tag (nl_cons_car_word cur))))
-            (if (if (= tg 0) 1 (if (= tg 7) 1 0))
+            ;; A closure is a tag-7 value too, but not a list.
+            (if (if (= tg 0) 1
+                  (if (= tg 7)
+                      (if (= (nl_closure_shape_p (nl_cons_car_word cur)) 1) 0 1)
+                    0))
                 (wf_append_fast_p (nl_cons_cdr_word cur))
               0))
         1))
@@ -25858,7 +25862,7 @@ eval applyfn.")
               (let* ((sqtag (nl_val_tag sqw)))
                 (if (= sqtag 0)
                     3
-                  (if (= sqtag 7)
+                  (if (and (= sqtag 7) (/= (nl_closure_shape_p sqw) 1))
                       (let* ((lenw (wf_mapc_length_w sqw)))
                        ;; GNU Fmapcar calls Flength first: circular and dotted
                        ;; lists signal before FUNCTION is looked at or called.

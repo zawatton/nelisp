@@ -8168,8 +8168,12 @@ quotes in OBJECTS are preserved.
               result))
         (let ((cur args) (acc nil) (tail nil))
           (while (cdr cur)
-            (nelisp--check-seq-list (car cur))
-            (setq acc (nelisp--append-collect acc (car cur)))
+            ;; GNU's append also walks a function object slot by slot.
+            (let ((seq (car cur)))
+              (when (or (byte-code-function-p seq) (interpreted-function-p seq))
+                (setq seq (vconcat seq)))
+              (nelisp--check-seq-list seq)
+              (setq acc (nelisp--append-collect acc seq)))
             (setq cur (cdr cur)))
           (setq tail (car cur))
           (let ((result tail))
@@ -8351,6 +8355,9 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
   "Apply FN to each element of SEQ (list, vector, or string); collect results.
 Doc 22 A6: arrays are iterated by index via `aref'/`length' (cons-cell
 walking only works for lists)."
+  ;; GNU's mapcar also walks a function object slot by slot.
+  (when (or (byte-code-function-p seq) (interpreted-function-p seq))
+    (setq seq (vconcat seq)))
   (nelisp--check-seq-list seq)
   (if (or (vectorp seq) (stringp seq) (bool-vector-p seq))
       (let ((n (length seq)) (i 0) (acc nil))
