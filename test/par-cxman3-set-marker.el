@@ -1,0 +1,17 @@
+(defun cxman3-set-marker-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "abc")
+  (let ((marker (make-marker)))
+    (set-marker marker 2 (current-buffer))
+    (let ((set-position (marker-position marker))
+          (in-current (eq (marker-buffer marker) (current-buffer))))
+      (set-marker marker nil)
+      (prin1 (list set-position in-current
+                   (marker-position marker) (marker-buffer marker)
+                   (cxman3-set-marker-capture (lambda () (set-marker marker "x")))
+                   (cxman3-set-marker-capture (lambda () (set-marker "x" 1)))
+                   (cxman3-set-marker-capture (lambda () (marker-position 1)))
+                   (cxman3-set-marker-capture (lambda () (set-marker)))))
+      (terpri))))
