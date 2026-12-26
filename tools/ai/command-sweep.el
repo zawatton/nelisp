@@ -22,6 +22,7 @@
   (let ((root (expand-file-name "../.." (file-name-directory load-file-name))))
     (dolist (relative '("packages/emacs-lib-core/src/emacs-process.el"
                         "packages/emacs-lib-core/src/emacs-command-loop.el"
+                        "packages/emacs-lib-core/src/emacs-cc-coding-3.el"
                         "packages/emacs-lib-core/src/emacs-minibuffer.el"))
       (let ((source (expand-file-name relative root)))
         (when (file-readable-p source) (load-file source))))))
@@ -128,6 +129,12 @@
            ((equal name "benchmark") '("(+ 1 1)"))
            (t '("node" "needle" "replacement" "" t 1))))
          (rng-state 1)
+         (exec-directory
+          (let ((emacs (executable-find "emacs")))
+            (and emacs (expand-file-name
+                        (format "../libexec/emacs/%s/%s/"
+                                emacs-version system-configuration)
+                        (file-name-directory (file-truename emacs))))))
          (read-buffer-function
           (lambda (_prompt default &optional _require-match _predicate)
             (cond ((bufferp default) (buffer-name default))

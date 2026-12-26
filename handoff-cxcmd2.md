@@ -5,9 +5,9 @@ Updated: 2026-01-12
 ## Sweep status
 
 - Resolved autoload library paths before applying excluded-directory filters; eligible inventory is now 1,309 unique commands.
-- Latest recheck: 129 commands run, 21 skipped; 98 equal, 23 differing, 8 errored/timed out. Five previously landed command-level fixes are reflected in the equal count, including `bovine-grammar-mode`, `canlock-verify`, `apropos-command`, `sort-columns`, and the deterministic `bubbles` fixture. `benchmark` is now equal after giving it a valid form and stubbing its elapsed result to a fixed value; `test/par-cxcmd2-benchmark.el` passes rowdiff. `bookmark-bmenu-list` remains a match-data difference after the harness began loading current runtime sources. The separate `read-buffer` row passes.
+- Latest recheck: 128 commands run, 22 skipped; 98 equal, 22 differing, 8 errored/timed out. Seven command fixes are reflected in the equal count: `bovine-grammar-mode`, `canlock-verify`, `apropos-command`, `sort-columns`, `bubbles`, `benchmark`, and `hexl-mode`. `benchmark` uses a valid form and fixed timing result; `hexl-mode` now decodes GNU's `raw-text` output coding. `test/par-cxcmd2-benchmark.el` and `test/par-cxcmd2-raw-text.el` pass rowdiff. `bookmark-bmenu-list` remains a match-data difference after the harness began loading current runtime sources. The separate `read-buffer` row passes.
 - Earlier sweep was 95 equal, 26 differing, 8 errored/timed out; shared GNU paths and common `apropos-command` query added three matches before the latest harness source-loading change shifted one result.
-- Skipped: `ediff-buffers`, `ediff-files`, `ediff-current-file`, `ediff-revision`, `ediff-buffers3`, `ediff-files3`, `ediff-merge-buffers`, `ediff-merge-files`, `Info-index`, `Info-directory`, `Info-goto-emacs-command-node`, `Info-goto-emacs-key-command-node`, `Info-mode`, `Info-on-current-buffer`, `Info-speedbar-browser`, `Info-split`, `Info-tagify`, `Info-validate`, `man`, `find-grep-dired`, `animate-birthday-present`. Reasons: window/manual dependency, external man/grep, or display/sound.
+- Skipped: `ediff-buffers`, `ediff-files`, `ediff-current-file`, `ediff-revision`, `ediff-buffers3`, `ediff-files3`, `ediff-merge-buffers`, `ediff-merge-files`, `Info-index`, `Info-directory`, `Info-goto-emacs-command-node`, `Info-goto-emacs-key-command-node`, `Info-mode`, `Info-on-current-buffer`, `Info-speedbar-browser`, `Info-split`, `Info-tagify`, `Info-validate`, `man`, `find-grep-dired`, `animate-birthday-present`, `ansi-term`. Reasons: window/manual dependency, external man/grep, display/sound, or terminal interaction.
 - Per-command evidence for this environment is in `/tmp/cxcmd2-v3/results.json`.
 
 ## Completed fix
@@ -24,7 +24,7 @@ Updated: 2026-01-12
 ## Next step
 
 - First differing line for `apropos`: runtime inserts `emacs-edit-sort-lines-direct` before GNU's `sort-lines`; this is a wider runtime symbol universe. The `apropos*` group shares that boundary, while `apropos-value` still times out only on runtime. Filtering runtime-private symbols is a design decision because it changes what users can discover.
-- Mode and view differences include `view-buffer`, `bookmark-bmenu-list`, `authinfo-mode`, `auto-image-file-mode`, `auto-insert-mode`, `hexl-mode`, and `describe-mode`; their first mismatch is match data. The message capture wrapper now saves match data, but the 129-command recheck remains 98 equal / 23 different / 8 errors, so it did not explain the group. Next: isolate the shared match-data owner with a minimal mode probe, then fix or document the remaining Info/UI boundary.
+- Mode and view differences include `view-buffer`, `bookmark-bmenu-list`, `authinfo-mode`, `auto-image-file-mode`, `auto-insert-mode`, and `describe-mode`; their first mismatch is match data. `hexl-mode` was resolved by implementing the `raw-text` decode path. The message capture wrapper now saves match data, but the 128-command recheck remains 98 equal / 22 different / 8 errors, so it did not explain the group. Next: isolate the shared match-data owner with a minimal mode probe, then fix or document the remaining Info/UI boundary.
 
 ## Repeated timeout/error cases
 

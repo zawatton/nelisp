@@ -442,16 +442,24 @@ EOL is `unix', `dos', `mac' or nil when the name has no EOL suffix."
     (defalias 'emacs-cc-coding-3--encode-next
       (symbol-function 'encode-coding-string)))
   (defun emacs-cc-coding-3--decode-coding-string (string coding &rest rest)
-    "`decode-coding-string' with the Japanese systems of this file."
-    (let ((spec (and (stringp string) (emacs-cc-coding-3--japanese-spec coding))))
-      (if spec
-          (let ((result (emacs-cc-coding-3--japanese-decode string coding spec))
-                (buffer (nth 1 rest)))
-            (if (not buffer)
-                result
-              (with-current-buffer buffer (save-excursion (insert result)))
-              (length result)))
-        (apply #'emacs-cc-coding-3--decode-next string coding rest))))
+  "`decode-coding-string' with the Japanese systems of this file."
+  (let ((spec (and (stringp string) (emacs-cc-coding-3--japanese-spec coding))))
+    (cond
+     (spec
+      (let ((result (emacs-cc-coding-3--japanese-decode string coding spec))
+            (buffer (nth 1 rest)))
+        (if (not buffer)
+            result
+          (with-current-buffer buffer (save-excursion (insert result)))
+          (length result))))
+     ((eq coding 'raw-text)
+      (let ((result (string-to-multibyte string))
+            (buffer (nth 1 rest)))
+        (if (not buffer)
+            result
+          (with-current-buffer buffer (save-excursion (insert result)))
+          (length result))))
+     (t (apply #'emacs-cc-coding-3--decode-next string coding rest)))))
   (defun emacs-cc-coding-3--encode-coding-string (string coding &rest rest)
     "`encode-coding-string' with the Japanese systems of this file."
     (let ((spec (and (stringp string) (emacs-cc-coding-3--japanese-spec coding))))
