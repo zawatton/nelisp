@@ -201,6 +201,11 @@
     (unless (integerp width) (signal 'wrong-type-argument (list 'integerp width)))
     nil))
 
+;; This is the last unit that defines process functions: give the network
+;; processes of the process adapter their arm in all of them.
+(when (fboundp 'nelisp-net-install-accessors)
+  (nelisp-net-install-accessors))
+
 (provide 'emacs-cc-process-2)
 
 ;;; emacs-cc-process-2.el ends here
