@@ -924,6 +924,22 @@ REQUIRED means the package policy selected this source over bytecode."
               (let ((entry (assq name (symbol-value table))))
                 (when (and entry (eq (cdr entry) fn))
                   (setcdr entry (symbol-function name)))))))))
+    ;; The native text entries (`nl_fl_w') keep the definitions they replaced
+    ;; in `nelisp--fl-state' and apply them to what they decline.  No compile
+    ;; by name can reach those closures, and the name's FXIR row now belongs to
+    ;; the native entry, so compile them here.
+    (when (and (boundp 'nelisp--fl-state) nelisp--fl-state)
+      (let ((slot 25))
+        (dolist (name emacs-cc-z-textentry-1--names)
+          (let ((old (aref nelisp--fl-state slot)))
+            (when (and (eq (type-of old) 'interpreted-function)
+                       (not (member (symbol-name name) pinned)))
+              (let ((code (byte-compile old)))
+                (unless (byte-code-function-p code)
+                  (error "Failed to byte-compile the replaced definition of %S"
+                         name))
+                (aset nelisp--fl-state slot code))))
+          (setq slot (1+ slot)))))
     ;; The byte compiler creates a log buffer even for a successful bake.
     ;; Drop its directory binding before killing it so that cold file tests
     ;; do not have to walk an extra buffer-local cell.

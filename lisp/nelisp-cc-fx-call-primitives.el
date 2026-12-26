@@ -2031,7 +2031,8 @@
     ;; exactly at START can need an undo adjustment despite staying put.
     (defun nl_gb_delete_markers_clear (table start)
       (let* ((pairs (nl_gb_marker_pairs table)))
-        (if (<= pairs 1) 0
+        ;; 1 means an empty table: nothing stands in the way.
+        (if (<= pairs 1) pairs
           (let* ((off 8)
                  (end (+ 8 (shl (sar (ptr-read-u64 pairs 0) 8) 3)))
                  (clear 1))
