@@ -2409,6 +2409,31 @@ at bounded intervals; the callback contract does not change.")
                (emacs-command-loop-feed-events event)
                t)))))
 
+(defvar emacs-command-loop--special-events nil
+  "Special events the system delivered, oldest first, not yet handled.
+keyboard.c keeps them in the input queue; here they are apart, so that a
+query for input does not report them.")
+
+(defun emacs-command-loop-run-special-events ()
+  "Hand each queued special event to its `special-event-map' binding.
+Return non-nil when one was handled."
+  (let ((handled nil))
+    (while emacs-command-loop--special-events
+      (let* ((event (car emacs-command-loop--special-events))
+             (binding (and (keymapp special-event-map)
+                           (lookup-key special-event-map (vector (car event))))))
+        (setq emacs-command-loop--special-events
+              (cdr emacs-command-loop--special-events))
+        (when (commandp binding)
+          (setq handled t)
+          (let ((last-input-event event)
+                (spec (interactive-form binding)))
+            ;; An "e" command receives the event that invoked it.
+            (if (equal spec '(interactive "e"))
+                (funcall binding event)
+              (command-execute binding nil (vector event) t))))))
+    handled))
+
 (defun emacs-command-loop-wait (seconds input-mode &optional process just-this-one no-timers)
   "Service input, timers and processes through one deadline-based wait.
 SECONDS is a timeout, or nil for an indefinite key wait.  INPUT-MODE is
@@ -2442,6 +2467,10 @@ Ready fds wake immediately."
                  emacs-process--adaptive-skip-pending
                  (fboundp 'emacs-process-adaptive-arm-general-wait))
         (emacs-process-adaptive-arm-general-wait))
+      (when (fboundp 'emacs-cc-inotify-1--drain)
+        (emacs-cc-inotify-1--drain))
+      (when (eq input-mode 'read)
+        (emacs-command-loop-run-special-events))
       (when (memq input-mode '(read peek))
         (setq pending (emacs-command-loop--observe-input (eq input-mode 'read))))
       (when (and (not no-timers) (fboundp 'emacs-timer-run-pending))
@@ -2492,7 +2521,14 @@ Ready fds wake immediately."
                      emacs-process--adaptive-skip-current
                      (fboundp 'emacs-process-adaptive-wait-delay)
                      (emacs-process-adaptive-wait-delay)))
-               (ceiling (if callback-only-input 0.01 maximum))
+               (ceiling (cond (callback-only-input 0.01)
+                              ;; A host without the fd wait polls the watches.
+                              ((and (boundp 'emacs-cc-inotify-1--watches)
+                                    emacs-cc-inotify-1--watches
+                                    (not (string-prefix-p
+                                          "x86_64" system-configuration)))
+                               0.05)
+                              (t maximum)))
                (slice (min maximum (or timer-delay maximum) ceiling
                            (or adaptive-delay maximum)))
                ;; If no OS wait could be performed, continue polling input
@@ -2565,8 +2601,15 @@ non-menu mirror)."
     (setq emacs-command-loop--quit-flag nil)
     (signal 'emacs-command-loop-quit nil))
   (unless (emacs-command-loop-pending-p)
-    (when emacs-command-loop-input-poll-function
-      (emacs-command-loop-wait seconds 'read)))
+    (cond (emacs-command-loop-input-poll-function
+           (emacs-command-loop-wait seconds 'read))
+          ;; Without an input source, a timed read still waits, running
+          ;; timers, processes and the special events that arrive.
+          ((or seconds
+               emacs-command-loop--special-events
+               (and (boundp 'emacs-cc-inotify-1--watches)
+                    emacs-cc-inotify-1--watches))
+           (emacs-command-loop-wait (or seconds 0) 'read))))
   (let ((ev (if (emacs-command-loop-pending-p)
                 (emacs-command-loop--pop-event)
               ;; Internal readers use this condition to finish timed reads

@@ -154,3 +154,5 @@ emacs-process--unique-name	runs once per process start, file lock or overridden 
 emacs-subr-extras--process-id-syscall	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-file-name	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
+emacs-cc-inotify-1--aspects	replaced by emacs-cc-inotify-1--mask, which follows inotify.c
+emacs-shell-command--replace-region	removed by cloud/files2: shell-command inserts as simple.el does

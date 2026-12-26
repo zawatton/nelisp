@@ -66,10 +66,14 @@
     "Enqueue a supported special EVENT."
     (unless (consp event)
       (signal 'wrong-type-argument (list 'consp event)))
-    (unless (memq (car event) '(delete-frame iconify-frame make-frame-visible
-                              focus-in focus-out))
-      (signal 'error (list "Invalid special event kind" (car event))))
-    (emacs-command-loop-feed-events event)
+    (cond
+     ((eq (car event) 'file-notify)
+      (setq emacs-command-loop--special-events
+            (nconc emacs-command-loop--special-events (list event))))
+     ((memq (car event) '(delete-frame iconify-frame make-frame-visible
+                          focus-in focus-out))
+      (emacs-command-loop-feed-events event))
+     (t (signal 'error (list "Invalid special event kind" (car event)))))
     nil))
 
 (provide 'emacs-cc-input-state-1)
