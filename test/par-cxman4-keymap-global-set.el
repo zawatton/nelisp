@@ -1,0 +1,15 @@
+;;; par-cxman4-keymap-global-set.el --- Global key mutation parity -*- lexical-binding: t; -*-
+
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let ((key "C-c C-z"))
+  (prin1 (list (keymap-global-set key #'ignore)
+               (eq (global-key-binding key) #'ignore)
+               (keymap-global-set key nil)
+               (global-key-binding key)
+               (cxman4-capture-call #'keymap-global-set 17 #'ignore)
+               (keymap-global-unset key)
+               (keymap-global-unset "C-c C-y")
+               (cxman4-capture-call #'keymap-global-unset 17))))
+(terpri)
