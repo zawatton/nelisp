@@ -19,5 +19,6 @@ default-value	^(ctl-x-4-map|minibuffer-local-map)$	keymap bindings match after s
 default-value	^(pre-command-hook)$	optional runtime tooltip support installs tooltip-hide before command dispatch
 default-value	^(function-key-map)$	optional GUI and terminal frontends install different key translation bindings
 interactive-form	^(getenv)$	GNU's Lisp owner is byte-compiled while the runtime owner is interpreted; the interactive prompt and command status match
+default-value	^ai-symbol-census--startup-(display-table|last-coding-system-used)$	census bookkeeping values hold startup snapshots and are not editor symbol defaults
 default-value	^(current-load-list|after-load-alist)$	load bookkeeping reflects the optional files loaded by each runtime
 default-value	^features$	GNU -Q and the runtime preload different optional Lisp packages, so their feature lists differ by build configuration.

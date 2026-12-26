@@ -25,10 +25,16 @@
   (and (boundp (intern "standard-display-table"))
        (default-value (intern "standard-display-table"))))
 
+(defvar ai-symbol-census--startup-last-coding-system-used
+  (and (boundp (intern "last-coding-system-used"))
+       (default-value (intern "last-coding-system-used"))))
+
 (defun ai-symbol-census--default-value (symbol)
-  (if (eq symbol (intern "standard-display-table"))
-      ai-symbol-census--startup-display-table
-    (default-value symbol)))
+  (cond ((eq symbol (intern "standard-display-table"))
+         ai-symbol-census--startup-display-table)
+        ((eq symbol (intern "last-coding-system-used"))
+         ai-symbol-census--startup-last-coding-system-used)
+        (t (default-value symbol))))
 
 (defun ai-symbol-census--autoload-file (symbol)
   (let ((definition (and (fboundp symbol) (symbol-function symbol))))
