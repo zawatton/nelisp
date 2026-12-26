@@ -464,6 +464,13 @@ the Lisp watcher registry."
     (emacs-parity-misc--watcher-flag))
   (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
+  ;; The image holds the bake's terminal coding.  GNU takes it from the
+  ;; locale at startup, and `char-displayable-p' reads it (so does the
+  ;; ellipsis of `truncate-string-to-width').
+  (when (and (boundp 'terminal-coding-system)
+             (fboundp 'emacs-display--utf-8-locale-p)
+             (emacs-display--utf-8-locale-p))
+    (setq-default terminal-coding-system 'utf-8-unix))
   (when (fboundp 'nelisp--initialize-native-cache-path)
     (nelisp--initialize-native-cache-path))
   ;; files.el caches the HOME regexp in `abbreviated-home-dir' on first
