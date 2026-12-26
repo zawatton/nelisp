@@ -587,6 +587,9 @@ standard input, as GNU's read_minibuf_noninteractive does."
 Pushes a new buffer + prompt + prompt-end stack entry, ensures the
 window exists, calls the thunk, and pops the frame on normal *or*
 abnormal exit.  Returns the BODY's value."
+  ;; Reading leaves the caller's buffer current, whatever the window
+  ;; selections on the way in and out make current.
+  (save-current-buffer
   (emacs-minibuffer--ensure-window)
   (let* ((buf       (emacs-minibuffer--allocate-buffer))
          (prompt-end (emacs-minibuffer--insert-prompt buf prompt))
@@ -661,7 +664,7 @@ abnormal exit.  Returns the BODY's value."
                                        window 'minibuffer))))
                           (emacs-window-window-list)))))
           (when restore
-            (emacs-window-select-window restore)))))))
+            (emacs-window-select-window restore))))))))
 
 ;;; GUI backend helpers
 

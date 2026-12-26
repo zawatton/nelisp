@@ -6,7 +6,7 @@
 (defvar nelisp--autoload-queue nil
   "Dynamic transaction log used only by explicit `autoload-do-load'.")
 (fset 'nl-afset
-      (lambda (symbol definition)
+      (lambda (symbol definition &optional documentation)
         ;; Names defined before the word VM's registration hooks, newest
         ;; first, for `nelisp--fx-register-prelude'.  No `defvar' here: the
         ;; build splices GNU forms after the first four forms of this file.
@@ -27,6 +27,9 @@
           (if hook
               (funcall hook symbol definition)
             (fset symbol definition)))
+        ;; GNU Fdefalias puts an explicit docstring on the name.
+        (if documentation
+            (put symbol 'function-documentation documentation))
         symbol))
 (fset 'provide
       (lambda (feature)
@@ -6944,10 +6947,10 @@ it, as the Lisp scanner does on reading there, a few times at most."
                                       (signal 'scan-error (list "Containing expression ends prematurely" last-good from)))))
                       (setq mathexit t)
                       (setq depth (1+ depth))
-                      (if (= depth 0) (setq found t) (setq mathexit nil)))))
+                      (when (= depth 0) (setq found t)))))
                  ((= code 4)
                   (setq depth (1+ depth))
-                  (if (= depth 0) (setq found t) (setq mathexit nil)))
+                  (when (= depth 0) (setq found t)))
                  ((= code 5)
                   (setq depth (1- depth))
                   (cond ((= depth 0) (setq found t))
@@ -28635,6 +28638,14 @@ through an undecoded unibyte buffer, so every byte value survives.
   (defun make-symbolic-link (target linkname &optional ok-if-already-exists)
     (nelisp--check-string target)
     (nelisp--check-string linkname)
+    ;; fileio.c expands LINKNAME; a directory name takes TARGET's last
+    ;; component, and loses its slash when that is empty.
+    (setq linkname (expand-file-name linkname))
+    (when (directory-name-p linkname)
+      (let ((base (file-name-nondirectory target)))
+        (setq linkname (if (equal base "")
+                           (directory-file-name linkname)
+                         (concat linkname base)))))
     ;; Unlink unconditionally: a DANGLING symlink is not `file-exists-p' --
     ;; it follows the link -- so guarding on that left the old link in place
     ;; and symlink(2) came back EEXIST for a call Emacs answers nil.
@@ -29480,6 +29491,9 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
             (setq sep ", ")
             (setq tail (cdr tail)))
           out)))))
+;; time-date.el:168, which GNU autoloads.
+(defalias 'time-to-seconds 'float-time)
+
 ;; `decode-time' `encode-time' `format-time-string' `current-time-string'
 ;; `current-time-zone' `time-add' `time-subtract' `time-convert' `time-less-p'
 ;; `time-equal-p' `set-time-zone-rule' and `float-time' for big/exact timestamps:

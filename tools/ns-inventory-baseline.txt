@@ -2588,7 +2588,7 @@ pinned-collision ns-collision-divergent	make-mode-line-mouse-map	packages/emacs-
 pinned-collision ns-collision-divergent	make-pipe-process	lisp/nelisp-process-buffer.el scripts/nelisp-stdlib-prelude.el	1bb585b44a90
 pinned-collision ns-collision-divergent	make-process	packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el scripts/nelisp-stdlib-prelude.el	ab48c699dffc
 pinned-collision ns-collision-divergent	make-sparse-keymap	packages/emacs-lib-core/src/emacs-keymap-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	311368829d27
-pinned-collision ns-collision-divergent	make-symbolic-link	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	b7abf09ba8f1
+pinned-collision ns-collision-divergent	make-symbolic-link	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	59e87774a714
 pinned-collision ns-collision-divergent	make-temp-file	packages/emacs-lib-core/src/emacs-fileio-builtins.el scripts/nelisp-stdlib-prelude.el	7a4cf6037fdd
 pinned-collision ns-collision-divergent	mapatoms	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	377c515d5fad
 pinned-collision ns-collision-divergent	mapconcat	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	8a3b8608e783

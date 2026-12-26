@@ -195,7 +195,9 @@ ordinary reader, which may load them while resolving the binding."
         ;; command before this one, and what `repeat' repeats after it.
         (when (fboundp 'emacs-command-loop--undo-before-command)
           (emacs-command-loop--undo-before-command))
-        (when this-command (command-execute this-command))
+        ;; keyboard.c command_loop_1 calls `undefined' for an unbound key.
+        (cond (this-command (command-execute this-command))
+              ((fboundp 'undefined) (funcall 'undefined)))
         (run-hooks 'post-command-hook)
         (when (boundp 'last-prefix-arg)
           (setq last-prefix-arg current-prefix-arg))

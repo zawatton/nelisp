@@ -6,15 +6,44 @@ no network but loopback, `:expensive-test`, `:unstable` and `:nativecomp`
 left out. A test counts only if it passes on GNU batch on the same machine.
 
 Passing on GNU: 1571. Passing here before the fixes of this branch: 1335
-(base `lane/cloud-base-r188c` with the runner). After: 1509.
+(base `lane/cloud-base-r188c` with the runner). After the first round: 1509;
+after merging `lane/cloud-base-r188d` and the second round: 1539.
 
 The runtime side also gets GNU's `lisp/` directory at the end of
 `load-path`, since `vendor/emacs-lisp` holds only part of it; libraries the
 runtime ships are still found first.
 
+## The 32 that still fail
+
+Each of them passes on GNU batch and not here.
+
+| tests | n | cause |
+|---|---|---|
+| gnutls-tests (all six) | 6 | `gnutls-available-p` is nil; `cloud/net3-s` brings TLS |
+| network-stream echo-server-nowait, open-gnutls-stream-new-api-errors; erc-scenarios-stamp date-mode/left-and-right | 3 | `:nowait` connects at once, so ERC never sees `connect` and prints no "Opening connection"; TLS. Both in `cloud/net3-s` |
+| network-stream make-local-unix-server | 1 | skipped: `featurep` reports neither `:family local` nor `:server t` for `make-network-process`; not checked against `cloud/net3-s` |
+| nsm-check-local-subnet-ipv4 | 1 | `network-lookup-address-info` (in `cloud/net3-s`) and `network-interface-list` answer nil |
+| eww-tests (seven) | 7 | skipped: no libxml2 HTML parser (`libxml-parsing-missing`) |
+| shr rendering | 1 | the same: `libxml-parse-html-region` answers nil |
+| shr use-cookies | 1 | `public-suffix-list-missing` |
+| srecode-utest-project, -template-output | 2 | `vendor/emacs-etc` has no `srecode/` templates (`srecode-templates-missing`) |
+| erc essential-hook-ordering, find-mode, find-group/realistic, update-modules/realistic | 4 | they start `invocation-name` as a second Emacs; the bare binary takes no `-Q -batch -l` with the editor loaded (`invocation-name-not-emacs`) |
+| eudcb-ecomplete | 1 | no ISO-2022 coding systems (`iso-2022-missing`) |
+| gdb-mi-parse-value | 1 | an ASCII-only multibyte string cannot be told from a unibyte one (`ascii-strings-are-unibyte`) |
+| vc-test-git07, git08 | 2 | hang in `vc-dir-status-files` under `vc-delete-working-tree`: no process is running, the status callback never reported the end. Cause not found: a lost sentinel is the likely one, but no small reproduction |
+| vc-test-git09, git10 | 2 | skipped only because the file is restarted after that hang, so git01 has not run |
+
+## Cost of eager expansion on source loads (not recovered)
+
+Loading `bytecomp.el` from source costs 1209 M instructions with eager
+expansion and 1111 M without (+8.8 %, `tools/ai/native-profile.py`). The
+difference is the full `macroexpand-all` walk in byte code. Running
+`macroexp.el` through the word VM instead costs 1750 M, so the baked choice
+stays. Eager expansion is still on; the old cost is not reached.
+
 <!-- table -->
 
-Tests passing on GNU: 1571; of these passing on NeLisp: 1509.
+Tests passing on GNU: 1571; of these passing on NeLisp: 1539.
 
 | file | GNU tests | pass | fail | skip | xfail | GNU crash/timeout | NeLisp tests | pass | fail | skip | xfail | NeLisp crash/timeout | GNU pass, pass here |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -72,7 +101,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1509.
 | lisp/erc/erc-scenarios-display-message | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/erc/erc-scenarios-fill-wrap | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/erc/erc-scenarios-ignore | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
-| lisp/erc/erc-scenarios-internal | 14 | 14 | 0 | 0 | 0 |  | 14 | 11 | 3 | 0 | 0 |  | 11 |
+| lisp/erc/erc-scenarios-internal | 14 | 14 | 0 | 0 | 0 |  | 14 | 14 | 0 | 0 | 0 |  | 14 |
 | lisp/erc/erc-scenarios-join-auth-source | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/erc/erc-scenarios-join-display-context | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/erc/erc-scenarios-join-netid-newcmd | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
@@ -98,7 +127,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1509.
 | lisp/erc/erc-scenarios-status-sidebar | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/erc/erc-services-tests | 17 | 14 | 0 | 3 | 0 |  | 17 | 14 | 0 | 3 | 0 |  | 14 |
 | lisp/erc/erc-stamp-tests | 12 | 12 | 0 | 0 | 0 |  | 12 | 12 | 0 | 0 | 0 |  | 12 |
-| lisp/erc/erc-tests | 102 | 97 | 5 | 0 | 0 |  | 102 | 87 | 15 | 0 | 0 |  | 87 |
+| lisp/erc/erc-tests | 102 | 97 | 5 | 0 | 0 |  | 102 | 93 | 9 | 0 | 0 |  | 93 |
 | lisp/erc/erc-track-tests | 16 | 16 | 0 | 0 | 0 |  | 16 | 16 | 0 | 0 | 0 |  | 16 |
 | lisp/gnus/gnus-group-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/gnus/gnus-icalendar-tests | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
@@ -106,7 +135,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1509.
 | lisp/gnus/gnus-test-headers | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/gnus/gnus-tests | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/gnus/gnus-util-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
-| lisp/gnus/message-tests | 7 | 6 | 0 | 1 | 0 |  | 7 | 5 | 1 | 1 | 0 |  | 5 |
+| lisp/gnus/message-tests | 7 | 6 | 0 | 1 | 0 |  | 7 | 6 | 0 | 1 | 0 |  | 6 |
 | lisp/gnus/mm-decode-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/gnus/mml-sec-tests | 16 | 13 | 0 | 2 | 1 |  | 16 | 13 | 0 | 2 | 1 |  | 13 |
 | lisp/gnus/nnrss-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
@@ -134,7 +163,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1509.
 | lisp/net/tramp-archive-tests | 10 | 3 | 0 | 6 | 1 |  | 10 | 3 | 0 | 6 | 1 |  | 3 |
 | lisp/net/tramp-tests | 0 | 0 | 0 | 0 | 0 | load error | 0 | 0 | 0 | 0 | 0 | load error | 0 |
 | lisp/net/webjump-tests | 7 | 7 | 0 | 0 | 0 |  | 7 | 7 | 0 | 0 | 0 |  | 7 |
-| lisp/org/org-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 0 | 1 | 0 | 0 |  | 0 |
+| lisp/org/org-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/progmodes/asm-mode-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/progmodes/autoconf-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/progmodes/bat-mode-tests | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
@@ -142,10 +171,10 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1509.
 | lisp/progmodes/c-ts-mode-tests | 4 | 0 | 0 | 4 | 0 |  | 4 | 0 | 0 | 4 | 0 |  | 0 |
 | lisp/progmodes/cc-mode-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/progmodes/compile-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
-| lisp/progmodes/cperl-mode-tests | 64 | 64 | 0 | 0 | 0 |  | 64 | 58 | 6 | 0 | 0 |  | 58 |
+| lisp/progmodes/cperl-mode-tests | 64 | 64 | 0 | 0 | 0 |  | 64 | 64 | 0 | 0 | 0 |  | 64 |
 | lisp/progmodes/csharp-mode-tests | 2 | 1 | 0 | 1 | 0 |  | 2 | 1 | 0 | 1 | 0 |  | 1 |
 | lisp/progmodes/eglot-tests | 56 | 17 | 4 | 35 | 0 |  | 56 | 17 | 4 | 35 | 0 |  | 17 |
-| lisp/progmodes/elisp-mode-tests | 65 | 47 | 13 | 4 | 1 |  | 65 | 43 | 17 | 4 | 1 |  | 43 |
+| lisp/progmodes/elisp-mode-tests | 65 | 47 | 13 | 4 | 1 |  | 65 | 47 | 13 | 4 | 1 |  | 47 |
 | lisp/progmodes/elixir-ts-mode-tests | 1 | 0 | 0 | 1 | 0 |  | 1 | 0 | 0 | 1 | 0 |  | 0 |
 | lisp/progmodes/etags-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/progmodes/executable-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
@@ -171,7 +200,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1509.
 | lisp/progmodes/perl-mode-tests | 66 | 34 | 0 | 32 | 0 |  | 66 | 34 | 0 | 32 | 0 |  | 34 |
 | lisp/progmodes/project-tests | 15 | 11 | 4 | 0 | 0 |  | 15 | 11 | 4 | 0 | 0 |  | 11 |
 | lisp/progmodes/ps-mode-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
-| lisp/progmodes/python-tests | 373 | 346 | 0 | 23 | 3 | crash (exit 255) | 373 | 342 | 5 | 23 | 3 |  | 342 |
+| lisp/progmodes/python-tests | 373 | 346 | 0 | 23 | 3 | crash (exit 255) | 373 | 346 | 1 | 23 | 3 |  | 346 |
 | lisp/progmodes/ruby-mode-tests | 108 | 106 | 0 | 0 | 2 |  | 108 | 106 | 0 | 0 | 2 |  | 106 |
 | lisp/progmodes/ruby-ts-mode-tests | 22 | 0 | 0 | 22 | 0 |  | 22 | 0 | 0 | 22 | 0 |  | 0 |
 | lisp/progmodes/rust-ts-mode-tests | 3 | 0 | 0 | 3 | 0 |  | 3 | 0 | 0 | 3 | 0 |  | 0 |
@@ -189,10 +218,10 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1509.
 | lisp/textmodes/dns-mode-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/textmodes/emacs-news-mode-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/textmodes/fill-tests | 16 | 14 | 0 | 1 | 1 |  | 16 | 14 | 0 | 1 | 1 |  | 14 |
-| lisp/textmodes/ispell-tests/ispell-aspell-tests | 5 | 1 | 0 | 4 | 0 |  | 5 | 0 | 1 | 4 | 0 |  | 0 |
+| lisp/textmodes/ispell-tests/ispell-aspell-tests | 5 | 1 | 0 | 4 | 0 |  | 5 | 1 | 0 | 4 | 0 |  | 1 |
 | lisp/textmodes/ispell-tests/ispell-hunspell-tests | 5 | 0 | 0 | 5 | 0 |  | 5 | 0 | 0 | 5 | 0 |  | 0 |
 | lisp/textmodes/ispell-tests/ispell-international-ispell-tests | 3 | 0 | 0 | 3 | 0 |  | 3 | 0 | 0 | 3 | 0 |  | 0 |
-| lisp/textmodes/ispell-tests/ispell-tests | 66 | 46 | 1 | 7 | 12 |  | 66 | 44 | 3 | 7 | 12 |  | 44 |
+| lisp/textmodes/ispell-tests/ispell-tests | 66 | 46 | 1 | 7 | 12 |  | 66 | 46 | 1 | 7 | 12 |  | 46 |
 | lisp/textmodes/ispell-tests/ispell-tests-common | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/textmodes/mhtml-mode-tests | 4 | 4 | 0 | 0 | 0 |  | 4 | 4 | 0 | 0 | 0 |  | 4 |
 | lisp/textmodes/page-tests | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
@@ -215,6 +244,6 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1509.
 | lisp/vc/vc-cvs-tests | 13 | 13 | 0 | 0 | 0 |  | 13 | 13 | 0 | 0 | 0 |  | 13 |
 | lisp/vc/vc-git-tests | 10 | 10 | 0 | 0 | 0 |  | 10 | 10 | 0 | 0 | 0 |  | 10 |
 | lisp/vc/vc-hg-tests | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
-| lisp/vc/vc-tests/vc-test-misc | 15 | 15 | 0 | 0 | 0 |  | 15 | 14 | 1 | 0 | 0 |  | 14 |
-| lisp/vc/vc-tests/vc-tests | 11 | 11 | 0 | 0 | 0 |  | 11 | 6 | 1 | 2 | 0 | timeout | 6 |
-| total (199 files) | 1862 | 1571 | 31 | 232 | 27 |  | 1862 | 1509 | 76 | 248 | 27 |  | 1509 |
+| lisp/vc/vc-tests/vc-test-misc | 15 | 15 | 0 | 0 | 0 |  | 15 | 15 | 0 | 0 | 0 |  | 15 |
+| lisp/vc/vc-tests/vc-tests | 11 | 11 | 0 | 0 | 0 |  | 11 | 7 | 0 | 2 | 0 | timeout | 7 |
+| total (199 files) | 1862 | 1571 | 31 | 232 | 27 |  | 1862 | 1539 | 46 | 248 | 27 |  | 1539 |

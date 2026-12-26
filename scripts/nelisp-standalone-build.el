@@ -54359,10 +54359,12 @@ POSIX-style child-fd setup step (see
           (nl_abi_fail 1 0))))
     (defun nl_bi_process_make_object (pid outfd infd out)
       (nl_abi_word_to_rc (nl_bi_process_make_object_w pid outfd infd 0) out))
-	    (defun nl_bi_process_mark_exit (proc code)
+	    ;; SIG is the wait status's signal number: an exit status of 128 or
+	    ;; more is not a signalled child, though both CODEs look alike.
+	    (defun nl_bi_process_mark_exit (proc code sig)
 	      (seq
 	       (nl_bi_process_set_int proc 4 code)
-	       (nl_bi_process_set_int proc 3 (if (>= code 128) 2 1))
+	       (nl_bi_process_set_int proc 3 (if (= sig 0) 1 2))
 	       code))
 	    (defun nl_bi_process_refresh (proc options)
 	      (if (= (nl_bi_process_object_p_raw proc) 1)
@@ -54376,10 +54378,11 @@ POSIX-style child-fd setup step (see
 	                 (if (= rc 0)
 	                     0
 	                   (if (< rc 0)
-	                       (nl_bi_process_mark_exit proc -1)
+	                       (nl_bi_process_mark_exit proc -1 0)
 	                     (nl_bi_process_mark_exit
 	                      proc (nl_bi_process_decode_status
-	                            (heap-read-u64 statusp 0)))))))
+	                            (heap-read-u64 statusp 0))
+	                      (logand (heap-read-u64 statusp 0) 127))))))
 	            (nl_bi_process_get_int proc 4))
 	        -1))
 	    (defun nl_bi_process_status_code (proc)
@@ -56437,18 +56440,14 @@ from the patched combiner-cons (see `nelisp-standalone--patch-combiner-cons').")
                            2
                          (bf_compiled_defalias_w nf_ptr rest_ptr env))))
                  (if (/= compiled-result 2) compiled-result
-                   (let* ((df_ptr (nl_cons_car_word rest_ptr))
-                          (pbuf (alloc-bytes 8 1)) (helper_sym (alloc-bytes 32 8))
-                          (nil_ptr (alloc-bytes 32 8))
-                          (args_tail (alloc-bytes 32 8))
+                   ;; The whole tail goes on, so the docstring reaches `nl-afset'.
+                   (let* ((pbuf (alloc-bytes 8 1)) (helper_sym (alloc-bytes 32 8))
                           (call_args (alloc-bytes 32 8))
                           (form (alloc-bytes 32 8)))
                      (seq
                       (ptr-write-u64 pbuf 0 8387236764601642094)
                       (nl_alloc_symbol pbuf 8 helper_sym)
-                      (nl_cons_write_nil nil_ptr)
-                      (nelisp_cons_construct df_ptr nil_ptr args_tail)
-                      (nelisp_cons_construct nf_ptr args_tail call_args)
+                      (nelisp_cons_construct nf_ptr rest_ptr call_args)
                       (nelisp_cons_construct helper_sym call_args form)
                       (nelisp_eval_call_w form env 0)))))
              0))
