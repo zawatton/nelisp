@@ -4548,8 +4548,14 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                    (<= (+ i 3) n) (>= i 2) (eq (aref s (1- i)) ?+)
                    (memq (aref s (- i 2)) '(?e ?E))
                    (member (substring s i (+ i 3)) '("INF" "NaN")))
-              (let ((nelisp--rd-positioning nil))
-                (car (read-from-string (substring s start (+ i 3))))))
+              ;; Under `read-symbol-shorthands' or with `read-circle' off,
+              ;; `read-from-string' is the Lisp reader, which parses a
+              ;; number with this function: go to the native one.
+              (let* ((nelisp--rd-positioning nil)
+                     (read-symbol-shorthands nil)
+                     (read-circle t)
+                     (text (substring s start (+ i 3))))
+                (car (read-from-string text))))
              ((and (= frac-digits 0) (not has-exp))
               int-part)
              (t
