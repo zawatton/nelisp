@@ -2139,11 +2139,6 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
     "Stub: no text properties in standalone; report no change (LIMIT or nil)."
     (ignore position prop object) limit))
 
-(unless (fboundp 'ding)
-  (defun ding (&optional arg)
-    "Stub: no terminal bell in the standalone reader."
-    (ignore arg) nil))
-
 (unless (fboundp 'beep)
   (defun beep (&optional arg)
     "Stub: no terminal bell in the standalone reader."
