@@ -697,17 +697,22 @@
 
 ;; ---- objdump cross-check (optional) ----
 
-(defun nelisp-asm-arm64-test--objdump-aarch64-supported-p ()
-  "Return non-nil iff host `objdump' can decode aarch64 binaries.
-Some Debian / NixOS hosts ship a binutils without aarch64 BFD —
-exec a probe and check exit status."
-  (and (executable-find "objdump")
-       (zerop
-        (call-process "objdump" nil nil nil "-m" "aarch64"
-                      "-D" "-b" "binary" "/dev/null"))))
+(require 'nelisp-arm64-test-support
+         (expand-file-name "nelisp-arm64-test-support"
+                           (file-name-directory
+                            (or load-file-name buffer-file-name))))
+
+(defun nelisp-asm-arm64-test--objdump ()
+  "Return an `objdump' that decodes aarch64, or nil.
+Some hosts ship a binutils without aarch64 support, so ask it."
+  (or (nelisp-arm64-test-tool "objdump")
+      (and (executable-find "objdump")
+           (eql 0 (call-process "objdump" nil nil nil "-m" "aarch64"
+                                "-D" "-b" "binary" "/dev/null"))
+           "objdump")))
 
 (ert-deftest nelisp-asm-arm64-objdump-roundtrip-exit0 ()
-  (skip-unless (nelisp-asm-arm64-test--objdump-aarch64-supported-p))
+  (skip-unless (nelisp-asm-arm64-test--objdump))
   (let* ((b (nelisp-asm-arm64-make-buffer))
          (tmp (make-temp-file "nelisp-asm-arm64-" nil ".bin")))
     (unwind-protect
@@ -719,7 +724,7 @@ exec a probe and check exit status."
             (write-region (nelisp-asm-arm64-buffer-bytes b) nil tmp
                           nil 'silent))
           (let ((out (with-temp-buffer
-                       (call-process "objdump" nil t nil
+                       (call-process (nelisp-asm-arm64-test--objdump) nil t nil
                                      "-D" "-b" "binary"
                                      "-m" "aarch64" tmp)
                        (buffer-string))))

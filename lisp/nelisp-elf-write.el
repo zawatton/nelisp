@@ -104,6 +104,7 @@
 (defconst nelisp-elf--r-x86-64-64    1 "R_X86_64_64 (= 64-bit absolute).")
 (defconst nelisp-elf--r-x86-64-pc32  2 "R_X86_64_PC32 (= 32-bit PC-relative).")
 (defconst nelisp-elf--r-x86-64-plt32 4 "R_X86_64_PLT32 (= 32-bit PC-rel via PLT).")
+(defconst nelisp-elf--r-aarch64-abs64 257 "R_AARCH64_ABS64 (= 64-bit absolute).")
 (defconst nelisp-elf--r-aarch64-adr-prel-pg-hi21 275
   "R_AARCH64_ADR_PREL_PG_HI21 (= ADRP page-relative hi21).")
 (defconst nelisp-elf--r-aarch64-add-abs-lo12-nc 277
@@ -1239,15 +1240,31 @@ RW segment: .got / .dynamic."
 
 ;; ---- §91.b reloc-type symbol → ELF constant mapping ----
 
-(defun nelisp-elf--reloc-type-code (sym)
+(defun nelisp-elf-machine-page-size (machine)
+  "Return the segment alignment for MACHINE, an architecture tag or EM_ code.
+An arm64 kernel may use pages of 4, 16 or 64 KiB, so there the segments must
+not share any 64 KiB page, as GNU ld arranges them."
+  (if (memq machine (list 'aarch64 'arm64 nelisp-elf--em-aarch64))
+      #x10000
+    #x1000))
+
+(defun nelisp-elf--reloc-type-code (sym &optional machine)
   "Translate the user-facing reloc TYPE symbol SYM to its ELF constant.
 Supported: `pc32' (= R_X86_64_PC32), `abs64' (= R_X86_64_64),
 `plt32' (= R_X86_64_PLT32), `adr-prel-pg-hi21' (=
 R_AARCH64_ADR_PREL_PG_HI21), `add-abs-lo12-nc' (=
 R_AARCH64_ADD_ABS_LO12_NC), `b26-pc' (= R_AARCH64_CALL26).  Raw
-integers pass through unchanged."
+integers pass through unchanged.  MACHINE is the EM_ code of the object, by
+default x86-64: the numbers of the two machines overlap."
   (cond
    ((integerp sym) sym)
+   ((eql machine nelisp-elf--em-aarch64)
+    (pcase sym
+      ('abs64 nelisp-elf--r-aarch64-abs64)
+      ('adr-prel-pg-hi21 nelisp-elf--r-aarch64-adr-prel-pg-hi21)
+      ('add-abs-lo12-nc nelisp-elf--r-aarch64-add-abs-lo12-nc)
+      ('b26-pc nelisp-elf--r-aarch64-call26)
+      (_ (error "nelisp-elf: no AArch64 relocation for %S" sym))))
    ((eq sym 'pc32)  nelisp-elf--r-x86-64-pc32)
    ((eq sym 'abs64) nelisp-elf--r-x86-64-64)
    ((eq sym 'plt32) nelisp-elf--r-x86-64-plt32)
@@ -1804,7 +1821,7 @@ Doc 91 §91.c."
          (rodata-size (if have-rodata (nelisp-elf--byte-length rodata) 0))
          (data-size   (if have-data (nelisp-elf--byte-length data) 0))
          (vaddr-base  nelisp-elf--minimal-vaddr-base)
-         (page-size   #x1000)
+         (page-size   (nelisp-elf-machine-page-size machine-em))
          ;; ---- RX segment layout (= Ehdr + Phdrs + .text + .rodata).
          (phnum      (if have-rw 2 1))
          (phdr-off   nelisp-elf--ehdr-size)
@@ -2100,7 +2117,7 @@ Doc 91 §91.c."
       (logand (ash rx-segment-memsz -40) #xff)
       (logand (ash rx-segment-memsz -48) #xff)
       (logand (ash rx-segment-memsz -56) #xff)
-      ;; p_align u64 (= page-size = #x1000)
+      ;; p_align u64 (= page-size)
       (logand page-size #xff)
       (logand (ash page-size -8)  #xff)
       (logand (ash page-size -16) #xff)
@@ -2242,7 +2259,7 @@ Doc 91 §91.c."
              (or (plist-get rel :offset) 0)
              (nelisp-elf-rela-info
               sym-idx
-              (nelisp-elf--reloc-type-code rtype))
+              (nelisp-elf--reloc-type-code rtype machine-em))
              (or (plist-get rel :addend) 0))))))
     ;; ---- Shdr table ----
     (let ((pad (- shoff (nelisp-elf-buffer-length cbuf))))
@@ -2704,7 +2721,7 @@ treated as section-relative offsets (= no vaddr-base addition)."
                (addend (or (plist-get rel :addend) 0))
                (info (nelisp-elf-rela-info
                       sym-idx
-                      (nelisp-elf--reloc-type-code (plist-get rel :type)))))
+                      (nelisp-elf--reloc-type-code (plist-get rel :type) machine-em))))
           (nelisp-elf--build-rel-rela cbuf offset info addend))))
     ;; ---- .rela.data (relocs patching .data, Doc 06 Step C-2: a pointer
     ;; baked into a `.data' blob, e.g. a string-literal field or `&global').
@@ -2722,7 +2739,7 @@ treated as section-relative offsets (= no vaddr-base addition)."
                (addend (or (plist-get rel :addend) 0))
                (info (nelisp-elf-rela-info
                       sym-idx
-                      (nelisp-elf--reloc-type-code (plist-get rel :type)))))
+                      (nelisp-elf--reloc-type-code (plist-get rel :type) machine-em))))
           (nelisp-elf--build-rel-rela cbuf offset info addend))))
     ;; ---- Shdr table.
     (let ((pad (- shoff (nelisp-elf-buffer-length cbuf))))

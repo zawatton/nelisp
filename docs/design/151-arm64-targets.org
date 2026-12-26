@@ -70,6 +70,66 @@ crt0-arm64 の svc#0 規約 / `nelisp-aot-compiler--os` による syscall 規約
 3. process substrate（clone/execve/pipe2）は qemu-user では execve 検証不可。
    実機 or binfmt 環境で要スモーク。
 
+* §1.5 aarch64 Linux の実装状況（2026-12-26）
+
+コード生成は =lisp/nelisp-aot-compiler.el=、符号化は =lisp/nelisp-asm-arm64.el=
+（OS に依存しない。Linux / macOS / Windows の違いは呼び出し側が持つ）、ELF は
+=lisp/nelisp-elf-write.el=、リンクは =lisp/nelisp-static-linker.el=。
+=src/nelisp-cc-arm64.el= は別系統の JIT 後端で、この表の対象外。
+
+試験の略号（どれも期待値は手書きせず、GNU の道具か x86-64 の実行結果と比べる）:
+- *gas* = =test/nelisp-asm-arm64-gas-test.el=（GNU as と全ワード比較）
+- *exec* = =test/nelisp-arm64-linux-exec-test.el=（GNU ld / gcc / x86-64 と比較、qemu 実行）
+- *kernels* = =test/nelisp-arm64-kernels-test.el=（全カーネルを両機械で実行して比較）
+
+| 命令群                                    | 実装 | 試験済み                                     |
+|-------------------------------------------+------+----------------------------------------------|
+| 即値 mov (movz/movk)、レジスタ間 mov      | 済   | gas, kernels                                 |
+| add/sub/cmp（即値・レジスタ）、mul/sdiv/msub | 済 | gas, kernels                                 |
+| and/orr/eor、可変シフト                   | 済   | gas, kernels                                 |
+| cset/csneg、b/b.cond/bl/blr/ret、ラベル   | 済   | gas, exec                                    |
+| ldr/str 8/16/32/64 bit、sp push/pop       | 済   | gas, kernels                                 |
+| ldaddal/casal（LSE）                      | 済   | gas, kernels。ARMv8.1 以上が必要             |
+| 倍精度（四則・比較・変換・ldur/stur）     | 済   | gas, kernels, exec                           |
+| adr/adrp/add :lo12:                       | 済   | gas, exec（GNU ld と比較）                   |
+| 再配置 ABS64/ADR_PREL_PG_HI21/ADD_ABS_LO12_NC/CALL26 | 済 | exec。x86 用の型は拒否する         |
+| 静的 ELF、区画は 64 KiB 境界              | 済   | exec（qemu -p 4/16/64 KiB）                  |
+| 整数引数 0〜12 個の呼び出し（C と双方向） | 済   | exec                                         |
+| 呼び出し先保存レジスタ、frame-alloc、f64 引数関数の局所変数 | 済 | exec                       |
+| リンカ不要の静的プログラム（write/exit）  | 済   | exec（x86-64 と同じ出力）                    |
+| syscall-direct（引数 6 個、-errno）       | 済   | exec（C ライブラリと比較）                   |
+| コンパイラ自身のカーネル                  | 済   | kernels（240 objects、1517 defuns）          |
+| reader の時計（float-time 等 4 個）       | 済   | exec（C ライブラリと比較）                   |
+| 共有フォームの syscall 番号変換           | 済   | nelisp-standalone-target-test（両カーネルヘッダと比較） |
+| standalone reader                         | 済   | 手動: x86-64 で通る test/par-*.el 56 本中 53 本が GNU と一致 |
+
+** 全ターゲット共有フォームの syscall 番号
+共有フォームは x86-64 の番号で書かれている（mmap 9、fork 57 など）。arm64 Linux 向けの
+変換は =nelisp-standalone--linux-aarch64-syscalls= の表 1 か所で、インライン展開の後に行う。
+新しい番号を共有フォームに書くときはこの表に行を足すこと。
+
+** 未実装・未確認
+- 解釈実行される Lisp が渡す生の番号（=nelisp--syscall=、=syscall-direct=）は変換しない。
+  例: =emacs-time.el= の 201、=nelisp-async.el= の poll 7。
+- =thread-spawn= の clone は qemu-user が拒否する（EINVAL）ので、実カーネルでは未確認。
+- 拒否する（誤った答えは出さない）: =extern-call= の =(:f64 X)= 引数、可変長引数
+  （=va-list=）。9 個以上の引数を持つ =call-ptr= も未対応。
+- カーネル試験が比べないもの: システムコールの結果に依存する 3 objects。
+- LSE の無い ARMv8.0（例: Cortex-A72）では動かない。
+- prelude の既知の誤り 2 件（直すと x86-64 の出力も変わるので、ここでは直していない）:
+  =(string-to-number "0.0e+NaN")= の符号が arm64 で逆になる（=(- (/ 0.0 0.0))= が
+  x86 の既定 NaN の符号を前提にしている）。libm の無い静的 reader では =(expt 10.0 0)= が
+  1.0 でなく 1 を返す（機械に依らない）。
+- 一致しない 3 本: 上の 2 件による par-json-floats と par-json-random、および
+  par-hashsort1（弱いハッシュ表のキーが 1 個だけ GC 後に残る。保守的な stack 走査に
+  残った語と見られるが未確定。500 個で試すと正しく消える）。
+- cold image / boot image を aarch64 では作らないので、起動が遅い。
+- 4 KiB を超えるページの実カーネルと arm64 実機では未確認。
+- =scripts/compile-elisp-objects.el= の =:requires-arch x86_64= は 208 行残っているが、
+  全 243 objects が aarch64 でもコンパイルできる。
+- arm64 の Linux ホストでも =make standalone-reader= の既定は linux-x86_64。
+  =NELISP_STANDALONE_TARGET=linux-aarch64= を付けること。
+
 * §2 windows-aarch64（構造検証まで。実機は Windows 11 arm64 が必要）
 
 - 配線: abi=aapcs64（Win ARM64 の整数引数 = x0-x7、shadow space 無し — 本コード

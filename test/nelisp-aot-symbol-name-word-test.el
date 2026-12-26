@@ -22,10 +22,11 @@
 (require 'nelisp-standalone-build)
 (require 'nelisp-static-linker)
 
-(defconst nelisp-snw-test--qemu
-  (or (executable-find "qemu-aarch64")
-      (let ((local (expand-file-name "~/bin/qemu-aarch64")))
-        (and (file-executable-p local) local))))
+(require 'nelisp-arm64-test-support
+         (expand-file-name "nelisp-arm64-test-support"
+                           (file-name-directory
+                            (or load-file-name buffer-file-name))))
+(defconst nelisp-snw-test--qemu nelisp-arm64-test-qemu)
 
 (defconst nelisp-snw-test--mark (- (ash 1 63) (ash 1 64)) "Bit 63 as a signed 64-bit integer.")
 
