@@ -597,13 +597,18 @@ and t.  Matching honors the standard completion variables."
 (when (emacs-minibuffer-builtins--install-function-p 'test-completion)
   (defconst emacs-minibuffer-builtins--test-missing (make-symbol "completion-missing"))
 
-(defun test-completion (string collection &optional predicate)
+  (defun test-completion (string collection &optional predicate)
     "Return non-nil if STRING is an exact completion in COLLECTION."
     (unless (stringp string)
       (signal 'wrong-type-argument (list 'stringp string)))
     (cond
      ((or (obarrayp collection) (vectorp collection))
-      (emacs-minibuffer-builtins--obarray-test string collection predicate))
+      (if (and (not (eq collection nelisp--initial-obarray))
+               (null predicate)
+               (not completion-ignore-case)
+               (null completion-regexp-list))
+          (and (gethash string (emacs-symbol--obarray-table collection)) t)
+        (emacs-minibuffer-builtins--obarray-test string collection predicate)))
      ((and (consp collection) (not (functionp collection)))
       (emacs-minibuffer-builtins--test-list string collection predicate))
      ((hash-table-p collection)
