@@ -1,0 +1,15 @@
+(defun cxman3-insertchar-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert-char ?λ 2)
+  (prin1 (list (buffer-string) (point)))
+  (terpri)
+  (insert-char ?x 0)
+  (prin1 (list (buffer-string) (point)
+               (cxman3-insertchar-capture (lambda () (insert-char ?a 1.5)))))
+  (terpri))
+(with-temp-buffer
+  (insert-char ?🙂 1)
+  (prin1 (list (buffer-string) (char-after (point-min))))
+  (terpri))
