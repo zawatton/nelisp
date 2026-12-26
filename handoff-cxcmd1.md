@@ -388,3 +388,10 @@ gamma delta
 - Counts: 2,372 compared, 1,725 equal, 382 fixed, 647 left (520 output differences, 127 process failures); 749 skipped.
 - A separate `transpose-words` probe still differs at `MATCH`: GNU nil, runtime `(0 4)`. Loading the current edit owner and adding an outer match-data save did not resolve it; the failing row was removed. Minimal input: `alpha beta gamma`, point 7, `transpose-words 1`. Next take a different owner-backed group, then revisit transposition if time permits.
 - anvil: `nested-defun-read`, `nested-defun-replace`, `file-create`, `file-replace-string`, `nested-parens-check`, `anvil-golden`, and `anvil-rowdiff` helped. No patches.
+
+## Face update match-data refinement (2026-06-10)
+- A `make-face-bold-italic` row disproved the prior count-based cleanup rule: GNU preserves buffer-qualified match data for its two style attributes. `invert-face` and `modify-face` still need integer-only data because they update foreground/background together. GNU `faces.el` also changes match state while parsing family/foundry values.
+- Refined `emacs-faces-set-attribute` cleanup to those paths (family/foundry or paired foreground/background), leaving one and other style-only updates intact. Added six rows: `make-face-italic`, `make-face-unbold`, `make-face-unitalic`, `make-face-bold-italic`, `set-face-background-pixmap`, and `set-face-stipple`. All six match; the complete 15-command face setter group now passes.
+- Counts: 2,372 compared, 1,731 equal, 388 fixed, 641 left (514 output differences, 127 process failures); 749 skipped.
+- Next: take the next large repeated match-data group and identify specific owner calls beyond faces and mode dispatch.
+- anvil: `nested-defun-read`, `file-create`, `file-replace-string`, `nested-parens-check`, `anvil-golden`, and `anvil-rowdiff` helped. No patches.

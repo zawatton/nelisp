@@ -340,9 +340,12 @@ lookups via `emacs-redisplay-realize-face' see the new state."
     (if (fboundp 'emacs-redisplay-face-cache-invalidate-faces)
         (emacs-redisplay-face-cache-invalidate-faces (list face))
       (emacs-redisplay-face-cache-clear))
-    ;; A one-attribute update preserves GNU's buffer-qualified match data;
-    ;; multi-attribute updates leave only the integer match positions.
-    (when (and (/= (length attributes) 2)
+    ;; GNU's family parsing and paired foreground/background updates leave
+    ;; integer-only match data after the face operation.
+    (when (and (or (memq :family attributes)
+                   (memq :foundry attributes)
+                   (and (memq :foreground attributes)
+                        (memq :background attributes)))
                (consp match) (bufferp (car (last match)))
                (eq (car (last match)) (current-buffer)))
       (set-match-data (butlast match)))
