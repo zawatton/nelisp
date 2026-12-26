@@ -16,11 +16,13 @@ use-package	jwiegley/use-package	2.4.4	9090080b15486c3e337be254226efe7e5fde4c99	
 magit-section	magit/magit	v4.3.3	531e7ca6190e71e6d500ddd1a1f6e5cf8402aeca	lisp/magit-section.el	magit-section
 compat	emacs-compat/compat	31.1.0.0	90880f81419577e1d3f68424d2a3adf31e6d663e	compat.el	compat
 # Existing pins are also useful as independent packages for their own ERT.
-f	rejeep/f.el	v0.20.0	de6d4d40ddc844eee643e92d47b9d6a63fbebb48	f.el	f
+
 ht	Wilfred/ht.el	2.3	2eddb85a66508ad607e94fd8384b18feb07a2449	ht.el	ht
 yasnippet	joaotavora/yasnippet	0.14.0	3bf9a3b1af37174a004798b7195826af0123fa6a	yasnippet.el	yasnippet
 markdown-mode	jrblevin/markdown-mode	v2.6	193b61605f44c85d261b8bd82e0a213fd8f1ff32	markdown-mode.el	markdown-mode
 avy	abo-abo/avy	0.5.0	f2cf43b5372a6e2a7c101496c47caaf03338de36	avy.el	avy
 rainbow-delimiters	Fanael/rainbow-delimiters	2.1.5	7919681b0d883502155d5b26e791fec15da6aeca	rainbow-delimiters.el	rainbow-delimiters
 which-key	justbur/emacs-which-key	v3.6.0	1217db8c6356659e67b35dedd9f5f260c06f6e99	which-key.el	which-key
-popup	auto-complete/popup-el	v0.5.9	20ce6cbd2f06423be35b3b700c698f0e109e880c	popup.el	popup
+
+f	rejeep/f.el	v0.20.0	de6d4d40ddc844eee643e92d47b9d6a63fbebb48	f.el	f
+transient	magit/transient	v0.9.4	aa32e0d66cc389befed7a8e8df9439d92a729daa	lisp/transient.el	transient

@@ -3,3 +3,9 @@ async	jwiegley/emacs-async	v2.0	93be69563f6f25ee48977878110de3912b1d6d72
 f	rejeep/f.el	v0.20.0	de6d4d40ddc844eee643e92d47b9d6a63fbebb48
 s	magnars/s.el	1.13.0	4d7d83122850cf70dc60662a73124f0be41ad186
 dash	magnars/dash.el	2.19.1	39d067b9fbb2db65fc7a6938bfb21489ad990cb4
+llama	tarsius/llama	v1.0.6	6850d0c91b629da14fdff2300c222289d1a0029a
+undercover	undercover-el/undercover.el	v0.8.1	1d3587f1fad66a747688f36636b67b33b73447d3
+ert-async	rejeep/ert-async.el	v0.1.2	f64a7ed5b0d2900c9a3d8cc33294bf8a79bc8526
+shut-up	cask/shut-up	v0.3.3	081d6b01e3ba0e60326558e545c4019219e046ce
+with-editor	magit/with-editor	v3.7.0	160c8cfe18caf162b766ce178259dc99609a567c
+cond-let	tarsius/cond-let	v1.1.5	09292a77001434f59ab55c775dec2b98cb18d028

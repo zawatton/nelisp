@@ -55,6 +55,7 @@ while IFS=$'\t' read -r dependency repo tag commit; do
     printf '%s dependency-pin=FAIL expected=%s got=%s\n' "$dependency" "$commit" "$actual"; continue
   fi
   load_args+=( -L "$dir" )
+  [[ -d "$dir/lisp" ]] && load_args+=( -L "$dir/lisp" )
 done < tools/ai/package-check-deps.tsv
 if [[ -n "${PACKAGE_CHECK_EXTRA_LOAD_PATHS:-}" ]]; then
   IFS=: read -r -a extra_paths <<<"$PACKAGE_CHECK_EXTRA_LOAD_PATHS"
@@ -115,12 +116,16 @@ for package in "${PACKAGES[@]}"; do
     testname=${testname//\//_}
     helper="$(find "$dir/test" "$dir/tests" "$dir/t" -type f -name '*helper*.el' \
       ! -path '*/resources/*' 2>/dev/null | sort | head -1)"
+    test_init="$(find "$dir/test" "$dir/tests" "$dir/t" -type f -name "${package}-init.el" \
+      ! -path '*/resources/*' 2>/dev/null | sort | head -1)"
+    initform=""
+    [[ -n "$test_init" ]] && initform="(load \"$test_init\" nil t)"
     test_load_args=("${load_args[@]}")
     [[ -d "$dir/test" ]] && test_load_args+=( -L "$dir/test" )
     [[ -d "$dir/test/specs" ]] && test_load_args+=( -L "$dir/test/specs" )
     [[ -d "$dir/tests" ]] && test_load_args+=( -L "$dir/tests" )
     [[ -d "$dir/t" ]] && test_load_args+=( -L "$dir/t" )
-    testform="(progn ${helper:+(load \"$helper\" nil t)} (load \"$testfile\" nil t) (if (featurep 'buttercup) (buttercup-run) (ert-run-tests-batch-and-exit t)))"
+    testform="(progn $initform ${helper:+(load \"$helper\" nil t)} (load \"$testfile\" nil t) (if (featurep 'buttercup) (buttercup-run) (ert-run-tests-batch-and-exit t)))"
     timeout "$LIMIT" "$GNU" -Q --batch "${test_load_args[@]}" \
       --eval "$testform" >"$WORK/log/$package-$testname-gnu-test.log" 2>&1
     gtest=$?
@@ -134,7 +139,7 @@ PYSEL
 )
     if [[ -n "$selector" || $gtest -eq 0 ]]; then
       if [[ -n "$selector" ]]; then
-        runtestform="(progn ${helper:+(load \"$helper\" nil t)} (load \"$testfile\" nil t) (ert-run-tests-batch-and-exit '$selector))"
+        runtestform="(progn $initform ${helper:+(load \"$helper\" nil t)} (load \"$testfile\" nil t) (ert-run-tests-batch-and-exit '$selector))"
       else
         runtestform="$testform"
       fi
@@ -144,7 +149,7 @@ PYSEL
       printf '%s\t%s\t%s\n' "$package" "$testname" "$rtest" >>"$WORK/runtime-test-status.tsv"
     fi
   done < <(find "$dir" -type f -name '*.el' \
-    ! -path '*/doc/*' ! -path '*/resources/*' ! -name '*helper*.el' \
+    ! -path '*/doc/*' ! -path '*/resources/*' ! -name '*helper*.el' ! -name '*-init.el' \
     \( -path '*/test/*' -o -path '*/tests/*' -o -path '*/t/*' \
        -o -name 'test-*.el' -o -name '*-test.el' -o -name '*-tests.el' \) | sort -u)
 done
