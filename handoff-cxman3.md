@@ -117,7 +117,8 @@
 
 ## Next
 
-- Fix the five remaining row differences (`char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, `narrow-to-page`), then rerun all rows and recount remaining documented names.
+- The native `get-pos-property` arity row failed twice to refresh with `COMPALL_REFRESH=get-pos-property`: `target/nelisp-dynamic` cold-load rejected the image at `apply-partially`; `target/nelisp` loaded but selected zero profiles and reported the requested row was not generated. Minimal input remains `(get-pos-property 1)`; GNU reports `(wrong-number-of-arguments get-pos-property 1)`, runtime reports `(wrong-number-of-arguments (3 . 4) 2)`. Leave the generated table untouched; next inspect native profile selection and the correct build order, then continue with other rows.
+- Fix the other four remaining row differences (`char-code-properties`, `char-names`, `forward-comment`, `narrow-to-page`), then rerun all rows and recount remaining documented names.
 
 - Continue three-call coverage for the remaining callable names, prioritizing buffer and text operations, then run the extracted manual examples individually. Keep each source-loaded comparison isolated and GNU-derived. `par-cxman3-buffer-selection` covers normal, excluded-buffer, and bad-argument cases for `buffer-list`, `other-buffer`, `bury-buffer`, and `unbury-buffer` (GNU row passes).
 - Before the last push, run ERT for touched files, the required `unsafe-inventory ns-gate lisp-byte-compile emacs-compat reader-surface-audit native-inventory ns-inventory` gates, `tools/ai/preflight.sh`, and tier-precheck against `origin/lane/cloud-base-r188c`.
@@ -126,7 +127,8 @@
 
 ## Next
 
-- Fix the five remaining row differences (`char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, `narrow-to-page`), then rerun all rows and recount remaining documented names.
+- The native `get-pos-property` arity row failed twice to refresh with `COMPALL_REFRESH=get-pos-property`: `target/nelisp-dynamic` cold-load rejected the image at `apply-partially`; `target/nelisp` loaded but selected zero profiles and reported the requested row was not generated. Minimal input remains `(get-pos-property 1)`; GNU reports `(wrong-number-of-arguments get-pos-property 1)`, runtime reports `(wrong-number-of-arguments (3 . 4) 2)`. Leave the generated table untouched; next inspect native profile selection and the correct build order, then continue with other rows.
+- Fix the other four remaining row differences (`char-code-properties`, `char-names`, `forward-comment`, `narrow-to-page`), then rerun all rows and recount remaining documented names.
 
 - `get-byte` and `get-pos-property` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but two matching dump bakes failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue tracing `nelisp--gb-edit` bootstrap replay or build a compatible cold image, then test both native owner fixes.
 
