@@ -568,7 +568,7 @@
                         (nlf_t91_write_nan slot neg
                          (nlf_t91_nan_payload bytes_ptr start (- len 5)
                           (if (= (nl_stf_is_digit (nelisp_ptr_read_u8 bytes_ptr start)) 1)
-                              0 2251799813685247))))
+                              0 2251799813685246))))
                        (t
                         ;; The scanner and converter own this workspace for one
                         ;; conversion. Only the bits written to SLOT escape.

@@ -42,6 +42,9 @@ ACCESS = re.compile(r"(?:heap|ptr)-(?:read|write)-[us](?:8|16|32|64)$")
 INT = re.compile(r"-?[0-9]+$")
 # Operands of (+ X 6) that are positions, not object addresses.
 COUNTS = {"pc", "offset", "i", "at", "n"}
+# Byte pointers that these definitions advance by 2, 4 or 6: not WORDs.
+POSITIONS = {"nl_json_read_string_decode": {"s", "o"}, "nl_json_read_value": {"e"},
+             "nl_json_write_run": {"s", "o"}}
 # Operands reviewed by hand: with this tag they are WORDs in every definition.
 WORDS = {6: set("b record buffer caps context codes memo owner box hint w f gobj fd old "
                 "obj sexp-ptr src".split()),
@@ -203,6 +206,14 @@ def folded(group, evidence):
 
 def scan(text):
     """Yield (start, end, family, replacement or None, form, defun)."""
+    for row in candidates(text):
+        operand = re.match(r"\((?:[-+]|<=) ([a-z]+) [0-9]", row[4])
+        if operand and operand[1] in POSITIONS.get(row[5], ()):
+            continue
+        yield row
+
+
+def candidates(text):
     forms = parse(text)
     src = lambda x: text[x[1]:x[2]] if isinstance(x, tuple) else text[x.start:x.end]
     whole = lambda x: "".join(x[3] if isinstance(x, tuple) else x.pre) + src(x)

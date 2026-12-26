@@ -34,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW = os.environ.get("NELISP_CI_WORKFLOW") or os.path.join(ROOT, ".github", "workflows", "ci.yml")
 
 ARTIFACT = "standalone-reader-linux"
-CONSUMERS = ["smoke", "smoke-linux-b", "ert", "mutation", "subsystems", "parity-fuzz"]
+CONSUMERS = ["smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz", "vscode"]
 # Files the binary and the gates read; the first group is the stamp tool's
 # COMPANIONS plus the stamp itself.
 REQUIRED = [
@@ -190,7 +190,7 @@ def check(doc):
         n = [n] if isinstance(n, str) else (n or [])
         if name not in CONSUMERS and "build" in n:
             bad.append("%s must not need build" % name)
-    if jobs.get("verify", {}).get("needs") != ["smoke", "smoke-linux-b", "ert", "mutation", "subsystems", "parity-fuzz"]:
+    if jobs.get("verify", {}).get("needs") != ["smoke", "smoke-linux-b", "smoke-linux-c", "ert", "mutation", "subsystems", "parity-fuzz", "mutation-plan", "vscode"]:
         bad.append("verify needs changed")
     return bad
 
@@ -208,7 +208,9 @@ class BuildJobWiring(unittest.TestCase):
     def test_workflow_structure_tests_run_in_smoke(self):
         run = "\n".join(s.get("run", "") for s in self.doc["jobs"]["smoke"]["steps"])
         for t in ("nelisp-ci-unit-cache-test.py", "nelisp-ci-mutation-trigger-test.py",
-                  "nelisp-variant-outputs-test.py", "nelisp-ci-build-job-test.py"):
+                  "nelisp-variant-outputs-test.py", "nelisp-ci-build-job-test.py",
+                  "nelisp-ci-ert-shard-test.py",
+                  "nelisp-ci-step-inventory-test.py"):
             self.assertIn("test/" + t, run)
         self.assertIn("pip install --user --break-system-packages pyyaml", run)
 

@@ -1397,7 +1397,7 @@ report its size as a Unix timestamp.  Pin the reads at the Darwin offsets
              '(nl_os_process_execve path argv envp)
              (nelisp-standalone--fileio-source)))
     (should (tree-member-p
-             '(wf_write_int_w 0 (nl_bi_process_wait_exit_code pid))
+             '(wf_write_int_w 0 (nl_bi_process_wait_sync_code pid))
              (nelisp-standalone--fileio-source)))
     (should (tree-member-p
              '(seq (vector-make 6 out)
@@ -1995,7 +1995,7 @@ Windows uses the target-correct `.obj' unit name; linux/macOS keep `.o'."
           (should strings)
           (should (equal legacy (plist-get strings :value)))
           (should (eq 'bss (plist-get strings :section)))
-          (should (equal (+ legacy 256)
+          (should (equal (+ legacy 320)
                          (cdr (assq 'bss (plist-get u :sections))))))))))
 
 (ert-deftest nelisp-standalone-target-stage8-build-appends-arena-base-slot-unit ()
@@ -3280,10 +3280,12 @@ without the async core and process adapter that define the standard names."
            ("nelisp--gb-substring" . 3) ("nelisp--gb-count-nl" . 3)
            ("nelisp--gb-overwrite" . 3) ("nelisp--gb-count-lines" . 3)
            ("nelisp--gb-find-nonascii" . 3) ("nelisp--var-probe" . 3)
+           ("nelisp--maphash-step" . 3)
            ("nelisp--syntax-parse-run" . 9)
            ("nelisp--syntax-scan-run" . 4)
            ("nelisp--split-string" . 6) ("nelisp--join-strings" . 2)
            ("nelisp--gb-find-char" . 5) ("nelisp--gb-insert-file" . 5)
+           ("nelisp--gb-move-column" . 5)
            ("nelisp--tp-find" . 3) ("nelisp--tp-attach" . 3) ("nelisp--tp-span" . 4) ("nelisp--tp-seek" . 7))))
     (dolist (contract (nelisp-standalone--builtin-fixed-arities))
       (if (assoc (car contract) bridge-arities)

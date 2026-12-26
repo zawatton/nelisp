@@ -449,9 +449,18 @@ the standalone VM runs such a function several times slower."
 The aggregate itself is stored in that buffer's event side table.")
 
 (defmacro emacs-buffer-builtins--first-change-p ()
-  "Non-nil when an uninhibited change needs to run `first-change-hook'."
-  '(and first-change-hook
+  "Non-nil when an uninhibited change needs to run `first-change-hook'.
+It also does when the buffer visits a file to lock."
+  '(and (or first-change-hook
+            (and (bound-and-true-p buffer-file-truename)
+                 (bound-and-true-p create-lockfiles)))
         (not (files--current-native-buffer-modified-p))))
+
+(defun emacs-buffer-builtins-run-first-change ()
+  "Lock the visited file, then run `first-change-hook' (insdel.c)."
+  (when (bound-and-true-p buffer-file-truename)
+    (lock-file buffer-file-truename))
+  (run-hooks 'first-change-hook))
 
 (defmacro emacs-buffer-builtins--public-quiet-p ()
   "Non-nil when an edit now has nothing to notify and nothing to verify.
@@ -464,6 +473,47 @@ must be no overlays, text property intervals or pending insert hooks."
                  (null emacs-buffer-builtins--interval-insert-in-front-hooks)
                  (null (nelisp-buffer-overlays nelisp--current-buffer))))
         (null (nelisp-buffer-text-properties nelisp--current-buffer))))
+
+;; The variables `nelisp--gb-edit' reads, in the order it expects them.
+(defconst emacs-buffer-builtins--edit-gate
+  [t buffer-read-only combine-after-change-calls
+     emacs-buffer-builtins--after-change-buffer emacs-buffer-builtins--indirect-made
+     emacs-buffer-builtins--interval-insert-behind-hooks
+     emacs-buffer-builtins--interval-insert-in-front-hooks
+     files--native-buffer-modified-p inhibit-modification-hooks
+     before-change-functions after-change-functions first-change-hook
+     buffer-undo-list undo-inhibit-record-point emacs-command-loop--undo-point
+     files--undo-boundary-point undo-auto--undoably-changed-buffers
+     undo-auto-current-boundary-timer files--buffer-save-ticks
+     files--buffer-initial-tick emacs-buffer--state])
+
+(defvar files--undo-auto-change-definition nil)
+(defvar files--undo-auto-timer-definition nil)
+
+(defmacro emacs-buffer-builtins--edit (from to string &optional hooked)
+  "Replace FROM..TO by STRING natively, with the undo record; nil if declined.
+HOOKED non-nil means the caller runs the change hooks around it."
+  (list 'and
+        '(or (eq buffer-undo-list t)
+             (and (eq (symbol-function 'undo-auto--undoable-change)
+                      files--undo-auto-change-definition)
+                  (eq (symbol-function 'undo-auto--boundary-ensure-timer)
+                      files--undo-auto-timer-definition)))
+        (list 'nelisp--gb-edit 'nelisp--current-buffer
+              'emacs-buffer-builtins--edit-gate from to string hooked)))
+
+(defun emacs-buffer-builtins--self-insert (char count)
+  "Insert the ASCII CHAR at point natively when COUNT is 1.
+Return nil with nothing done when the native edit does not apply; it
+declines on hooks, text properties, overlays and unmodified buffers."
+  (and (eq count 1) (< char #x80)
+       (let ((pos (point)))
+         (emacs-buffer-builtins--edit pos pos (unibyte-string char)))))
+
+(defmacro emacs-buffer-builtins--unmodified-p ()
+  "Non-nil when the current buffer records undo and is still unmodified."
+  '(and (not (eq buffer-undo-list t))
+        (not (files--current-native-buffer-modified-p))))
 
 (defun emacs-buffer-builtins--run-edit (operation original args public)
   "Perform the edit; PUBLIC edits call ORIGINAL directly."
@@ -969,7 +1019,7 @@ NOTIFIED means the short edit path has already run `first-change-hook' and
           (when (or (and before-change-functions (not notified)) overlays first-change)
             (let ((inhibit-modification-hooks t))
               (when first-change
-                (run-hooks 'first-change-hook))
+                (emacs-buffer-builtins-run-first-change))
               (when (and before-change-functions (not notified))
                 (emacs-buffer-builtins--run-before-change beg end))
               (when overlays
@@ -1124,8 +1174,7 @@ every plain deletion sets up."
          pt pt (emacs-buffer-builtins--insert-arg-length arg)
          (lambda () (funcall orig arg)))))
     (unless (or (stringp arg) (characterp arg))
-      ;; Let ORIG signal exactly as before for a bad argument.
-      (let ((inhibit-modification-hooks t)) (funcall orig arg))))
+      (signal 'wrong-type-argument (list 'char-or-string-p arg))))
   nil)
 
 (defun emacs-buffer-builtins--insert-interval (args)
@@ -1456,8 +1505,9 @@ adjustments as it shifts the native buffer's markers."
 
 (defun emacs-buffer-builtins--public-insert-char (orig char &optional count inherit)
   "Run ORIG (`insert-char') with change hooks."
-  (if (not (characterp char))
-      (funcall orig char count inherit)
+  (progn
+    (unless (characterp char)
+      (signal 'wrong-type-argument (list 'characterp char)))
     ;; editfns.c Finsert_char: CHECK_CHARACTER, then CHECK_FIXNUM on COUNT.
     (let ((n (or count 1)))
       (unless (fixnump n)
@@ -1670,14 +1720,17 @@ which `graft_intervals_into_buffer' then clears, recording each property."
 (defun emacs-buffer-builtins--short-insert-do (buffer string pos)
   "Insert STRING at POS, point of BUFFER: edit, undo record, after hooks."
   (let ((root (aref buffer 9))
-        (unmodified (and (not (eq buffer-undo-list t))
-                         (not (files--current-native-buffer-modified-p))))
+        (unmodified nil)
         (cleared nil)
         (end nil))
     (when (and root (not (eq buffer-undo-list t)))
-      (setq cleared (emacs-buffer-builtins--insert-cleared pos)))
+      (setq unmodified (emacs-buffer-builtins--unmodified-p)
+            cleared (emacs-buffer-builtins--insert-cleared pos)))
     (if (not root)
-        (emacs-buffer--native-insert string)
+        (unless (emacs-buffer-builtins--edit pos pos string t)
+          (setq unmodified (emacs-buffer-builtins--unmodified-p))
+          (emacs-buffer--native-insert string)
+          (setq end t))
       (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
             emacs-buffer-builtins--interval-insert-in-front-hooks nil)
       (let* ((tick (nelisp-buffer-tick buffer))
@@ -1691,9 +1744,11 @@ which `graft_intervals_into_buffer' then clears, recording each property."
             (nelisp--syntax-keys-shift buffer tick (1- pos) len)
           (let ((inhibit-modification-hooks t))
             (emacs-buffer-builtins--insert-next string)))))
-    (setq end (point))
-    (unless (eq buffer-undo-list t)
-      (files--record-edit pos end nil nil unmodified nil))
+    ;; A nil END after the branch above means the native edit recorded itself.
+    (let ((recorded (and (not root) (not end))))
+      (setq end (point))
+      (unless (or recorded (eq buffer-undo-list t))
+        (files--record-edit pos end nil nil unmodified nil)))
     (when cleared
       (emacs-buffer-builtins--record-cleared cleared pos end))
     (when (and after-change-functions (not inhibit-modification-hooks))
@@ -1753,6 +1808,7 @@ nil with nothing done when the short path does not apply."
   (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
         emacs-buffer-builtins--interval-insert-in-front-hooks nil)
   (cond
+   ((emacs-buffer-builtins--edit beg end nil t))
    ((eq buffer-undo-list t)
     (emacs-buffer-builtins--short-delete-text buffer beg end count))
    ;; Marker adjustments: the existing recording knows them.
@@ -1823,8 +1879,10 @@ nil with nothing done when the short path does not apply."
         (symbol-function 'delete-region)))
     (defun emacs-buffer-builtins--delete-region-wrapper (start end)
       "`delete-region' running the change hooks."
-      (unless (and (fixnump start) (eq start end)
-                   (<= (point-min) start) (<= start (point-max)))
+      (unless (or (and (fixnump start) (eq start end)
+                       (<= (point-min) start) (<= start (point-max)))
+                  (and (fixnump start) (fixnump end) (/= start end)
+                       (emacs-buffer-builtins--edit (min start end) (max start end) nil)))
        (unless (and (fixnump start) (fixnump end) (/= start end)
                    (let ((beg (min start end))
                          (finish (max start end)))
@@ -2655,7 +2713,7 @@ Same effects as `--commit-native-property-change' with undo disabled."
           (let* ((quiet (or silent
                             (and (null before-change-functions)
                                  (null after-change-functions)
-                                 (null first-change-hook)
+                                 (not (emacs-buffer-builtins--first-change-p))
                                  (null combine-after-change-calls)
                                  (null emacs-buffer-builtins--after-change-buffer)
                                  (null (nelisp-buffer-overlays buffer))
@@ -4242,7 +4300,11 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
 ;; and the read-only text of the whole region once, then converts in place.
 ;; The native case commands check each character themselves and ignore the
 ;; `inhibit-read-only' text property, so check here the GNU way and let the
-;; native conversion run unchecked.
+;; native conversion run unchecked.  They record no undo entries either:
+;; casify_region records the deletion of the old text and the insertion of
+;; the new one, even when the conversion changes nothing, and reports to
+;; `after-change-functions' only the span from the first to the last changed
+;; character.
 (defun emacs-buffer-builtins--case-region-around (orig start end &rest more)
   "Run ORIG, a native region case command, after GNU's read-only check."
   (prog1 (emacs-buffer-builtins--case-region-checked orig start end more)
@@ -4251,7 +4313,7 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
       (emacs-buffer-builtins--share-current-text))))
 
 (defun emacs-buffer-builtins--case-region-checked (orig start end more)
-  "Run ORIG on START, END and MORE with GNU's check and change hooks."
+  "Run ORIG on START, END and MORE with GNU's check, undo and change hooks."
   (if (or (car more) (not (integerp (emacs-buffer-builtins--public-position start)))
           (not (integerp (emacs-buffer-builtins--public-position end))))
       (apply orig start end more)
@@ -4262,21 +4324,64 @@ representation (UTF-8, raw bytes as two bytes), a unibyte one as its bytes."
       (if (or (>= lo hi) (< lo (point-min)) (> hi (point-max)))
           (apply orig start end more)
         (emacs-buffer-builtins--barf-if-buffer-read-only lo hi)
-        ;; casify_region notifies once: before-change for START..END, and
-        ;; after-change with the length change of title-case expansions.
         (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi)
-        (let ((size (buffer-size)))
+        (let* ((record (and (boundp 'buffer-undo-list)
+                            (not (eq buffer-undo-list t))
+                            (fboundp 'files--record-delete)))
+               (notify (and after-change-functions
+                            (not inhibit-modification-hooks)))
+               (old (and (or record notify) (buffer-substring lo hi)))
+               (point-before (point))
+               (unmodified (and record (not (buffer-modified-p))))
+               (size (buffer-size)))
           (prog1 (let ((inhibit-read-only t) (inhibit-modification-hooks t))
                    (apply orig start end more))
-            (let ((added (- (buffer-size) size)))
-              (emacs-buffer-builtins--run-change-hook
-               'after-change-functions lo (+ hi added) (- hi lo)))))))))
+            (let ((new-end (+ hi (- (buffer-size) size))))
+              (when record
+                (files--record-delete lo old point-before unmodified nil)
+                (files--record-insert lo new-end nil))
+              (when notify
+                (emacs-buffer-builtins--case-after-change lo old new-end)))))))))
+
+(defun emacs-buffer-builtins--case-after-change (lo old new-end)
+  "Report the changed part of the case conversion of OLD, now LO..NEW-END."
+  (let* ((new (buffer-substring lo new-end))
+         (len (length old))
+         (new-len (length new))
+         (limit (min len new-len))
+         (first 0)
+         (last 0))
+    (while (and (< first limit) (= (aref old first) (aref new first)))
+      (setq first (1+ first)))
+    (unless (and (= first len) (= len new-len))
+      (while (and (< last (- limit first))
+                  (= (aref old (- len last 1)) (aref new (- new-len last 1))))
+        (setq last (1+ last)))
+      (emacs-buffer-builtins--run-change-hook
+       'after-change-functions (+ lo first) (- new-end last)
+       (- len first last)))))
 
 (when (emacs-buffer-builtins--standalone-p)
   (dolist (name '(upcase-region downcase-region capitalize-region
                   upcase-initials-region))
     (when (and (fboundp name) (subrp (symbol-function name)))
       (advice-add name :around #'emacs-buffer-builtins--case-region-around))))
+
+;; casefiddle.c casify_word: convert the words from point as one region
+;; edit.  A negative ARG leaves point where it was relative to the text.
+(defun emacs-buffer-builtins--casify-word (casify arg)
+  "Run CASIFY, a region case command, on ARG words from point."
+  (unless (fixnump arg)
+    (signal 'wrong-type-argument (list 'fixnump arg)))
+  (let* ((beg (point))
+         (end (save-excursion
+                (let ((inhibit-field-text-motion t))
+                  (forward-word arg))
+                (point)))
+         (size (buffer-size)))
+    (funcall casify (min beg end) (max beg end))
+    (goto-char (+ (max beg end) (- (buffer-size) size))))
+  nil)
 
 ;; search.c Freplace_match -> insdel.c replace_range: the buffer and the
 ;; read-only text of the match are checked before anything changes, so a
@@ -4403,26 +4508,31 @@ off here.  The registers are read again after the before hooks."
 ;; declines before any change when the buffer has intervals or overlays, or
 ;; the range or text is not plain; the general path then runs unchanged.
 (defun emacs-buffer-builtins--replace-match-plain
-    (b e newtext fixedcase literal)
-  "Replace B..E by NEWTEXT as `replace-match' does, or return nil untouched."
+    (b e newtext fixedcase literal &optional sub)
+  "Replace B..E by NEWTEXT as `replace-match' does, or return nil untouched.
+B..E is the match of group SUB."
   (and (< b e) (stringp newtext)
        (null buffer-read-only)
        (null before-change-functions) (null after-change-functions)
        (null combine-after-change-calls)
        (null emacs-buffer-builtins--after-change-buffer)
        (null emacs-buffer-builtins--indirect-made)
-       (or (null first-change-hook) (buffer-modified-p))
+       (not (emacs-buffer-builtins--first-change-p))
        (let ((replacement
               (if (and fixedcase literal)
                   newtext
                 (nelisp--cc03-expand-replacement
                  newtext literal nil
                  (and (not fixedcase)
-                      (nelisp--cc03-replacement-case (buffer-substring b e)))))))
+                      (nelisp--cc03-replacement-case (buffer-substring b e)))
+                 sub))))
          (and (null (gethash replacement nelisp--tp-string-properties))
-              (if (eq buffer-undo-list t)
-                  (nelisp--gb-replace-plain
-                   nelisp--current-buffer b e replacement)
+              (cond
+               ((emacs-buffer-builtins--edit b e replacement))
+               ((eq buffer-undo-list t)
+                (nelisp--gb-replace-plain
+                 nelisp--current-buffer b e replacement))
+               (t
                 (and (fboundp 'files--record-delete)
                      (let ((point-before (point))
                            (unmodified (not (buffer-modified-p)))
@@ -4434,7 +4544,7 @@ off here.  The registers are read again after the before hooks."
                               (emacs-buffer-builtins--record-plain-replacement
                                b e (+ e (- (point) b))
                                old point-before unmodified)
-                              t)))))))))
+                              t))))))))))
 
 (defun emacs-buffer-builtins--record-plain-replacement
     (beg end new-end old point-before unmodified)
@@ -4503,7 +4613,7 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
           (emacs-buffer-builtins--primitive-replace-match
            newtext fixedcase literal nil subexp)
         (if (emacs-buffer-builtins--replace-match-plain
-             b e newtext fixedcase literal)
+             b e newtext fixedcase literal sub)
             (let ((change (- (point) e))
                   (caps nlre--last-caps))
               (if (integerp caps)
@@ -4513,10 +4623,14 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
           (let* ((lo (min b e)) (hi (max b e))
 		 ;; A before hook may edit elsewhere; only then measure the whole
 		 ;; buffer, else point ends HI plus the size change.
-		 (size (and before-change-functions (buffer-size))))
+		 (first-change (and (not inhibit-modification-hooks)
+				    (emacs-buffer-builtins--first-change-p)))
+		 (size (and (or before-change-functions first-change) (buffer-size))))
             (emacs-buffer-builtins--barf-if-buffer-read-only lo (if (= lo hi) nil hi))
             ;; replace_range notifies once: before-change for the match, then
             ;; after-change for the replacement with the match's old length.
+            (when first-change
+              (run-hooks 'first-change-hook))
             (when before-change-functions
               (emacs-buffer-builtins--run-change-hook 'before-change-functions lo hi))
             (prog1 (let ((inhibit-modification-hooks t))

@@ -142,8 +142,6 @@ Return the colon-separated account fields, or nil for an unknown account."
           fields)))))
 
 (when emacs-server-polyfills--standalone-p
-  (unless (fboundp 'user-uid)         (defun user-uid () 1000))
-  (unless (fboundp 'user-real-uid)    (defun user-real-uid () (user-uid)))
   (unless (fboundp 'system-name)      (defun system-name () "standalone"))
   (unless (fboundp 'emacs-pid)        (defun emacs-pid () 0))
   (unless (fboundp 'daemonp)          (defun daemonp () nil))

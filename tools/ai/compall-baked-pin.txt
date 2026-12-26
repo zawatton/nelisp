@@ -156,7 +156,6 @@ emacs-keymap-set-keymap-parent
 emacs-keymap-builtins--describe-event
 custom-declare-variable
 emacs-syntax-table-parse-partial-sexp
-emacs-syntax-table--skip-syntaxes
 emacs-syntax-table--parse-interval
 emacs-syntax-table--parse-comment-action
 emacs-syntax-table--parse-ascii-run
@@ -468,6 +467,7 @@ emacs-syntax-table--parse-native
 nelisp--syntax-propertize-at
 # r178e: the short edit path and its helpers
 emacs-buffer-builtins--short-insert
+emacs-buffer-builtins--self-insert
 emacs-buffer-builtins--short-insert-do
 emacs-buffer-builtins--short-delete
 emacs-buffer-builtins--short-delete-do
@@ -587,3 +587,11 @@ emacs-cc-print-1--prin1-to-string-default
 emacs-cc-print-1--prin1-to-string-current
 emacs-cc-print-1--escape-byte8
 nelisp--var-probe-reference
+emacs-edit--self-insert-hooked
+emacs-buffer-builtins--case-after-change
+emacs-buffer-builtins--casify-word
+emacs-buffer-builtins-run-first-change
+emacs-cc-fns-1--replace-region
+emacs-process--result-value
+files--lock-for-modified
+files--splice-at-offset

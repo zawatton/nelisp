@@ -80,20 +80,25 @@ fi
 
 missing=""
 for platform in linux-x86_64 macos-aarch64 windows-x86_64; do
-  log="$(find "$OUT_DIR" -type f -name "$platform.log" | head -n 1 || true)"
-  if [ -z "$log" ]; then
+  # One log per leg (reader, eval, cache); the SVG smoke is in one of them.
+  logs="$(find "$OUT_DIR" -type f -name "$platform.log" | sort)"
+  if [ -z "$logs" ]; then
     missing="${missing}${missing:+, }$platform"
     continue
   fi
-  if ! grep -q "Cross-platform verify PASS" "$log"; then
-    echo "error: verification log missing PASS marker: $log" >&2
+  svg=0
+  while IFS= read -r log; do
+    if ! grep -q "Cross-platform verify PASS" "$log"; then
+      echo "error: verification log missing PASS marker: $log" >&2
+      exit 1
+    fi
+    if grep -q "anvil-standalone-svg-smoke" "$log"; then svg=1; fi
+  done <<< "$logs"
+  if [ "$svg" -eq 0 ]; then
+    echo "error: no $platform log has the anvil SVG smoke marker" >&2
     exit 1
   fi
-  if ! grep -q "anvil-standalone-svg-smoke" "$log"; then
-    echo "error: verification log missing anvil SVG smoke marker: $log" >&2
-    exit 1
-  fi
-  echo "[standalone-logs] PASS: $platform $log"
+  echo "[standalone-logs] PASS: $platform ($(printf '%s\n' "$logs" | wc -l | tr -d ' ') log(s))"
 done
 
 if [ -n "$missing" ]; then

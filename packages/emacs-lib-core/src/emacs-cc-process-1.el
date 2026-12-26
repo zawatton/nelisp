@@ -67,8 +67,13 @@ This inserts a status message into the process's buffer, if there is one."
     (let ((buffer (process-buffer proc)))
       (when (buffer-live-p buffer)
         (with-current-buffer buffer
-          (goto-char (point-max))
-          (insert msg))))))
+          (let* ((inhibit-read-only t)
+                 (opoint (point-marker))
+                 (mark (and (fboundp 'process-mark) (process-mark proc))))
+            (goto-char (or (and mark (marker-position mark)) (point-max)))
+            (insert-before-markers "\nProcess " (process-name proc) " " msg)
+            (when mark (set-marker mark (point)))
+            (goto-char opoint)))))))
 
 (unless (fboundp 'internal-default-signal-process)
   (defun internal-default-signal-process (process sigcode &optional remote)

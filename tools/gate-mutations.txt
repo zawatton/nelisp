@@ -1446,3 +1446,10 @@ tier-check-contract|test/fixtures/tier-contract-candidate.tsv|s/subr-fixture[[:s
 # Doc 252: a native source that spells the v1 cons tag instead of a vw- form
 # compiles and passes every v1 test, and breaks only when the layout changes.
 value-word-gate|lisp/nelisp-cc-sexp-clone-into.el|s/(vw-addr cons src)/(- src 2)/|a native unit spells the cons tag directly instead of through the shared layout forms
+# delq must unlink from the list it is given (test/standalone-delq-read-smoke.el).
+# Injection: work on a copy, as the old non-destructive delq did.
+standalone-reader-delq-read-smoke|scripts/nelisp-stdlib-prelude.el|s/^(defun delq (elt list)$/(defun delq (elt list) (setq list (copy-sequence list))/|delq leaves the caller's list unchanged
+
+# Special float spellings are numbers to the positioning reader
+# (test/standalone-inf-nan-compile-smoke.el).
+standalone-reader-inf-nan-compile-smoke|scripts/nelisp-stdlib-prelude.el|s/(setq n (- n 5) special t))/(ignore special))/|INF and NaN constants compile as numbers

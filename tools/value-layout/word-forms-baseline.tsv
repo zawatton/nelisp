@@ -1,12 +1,15 @@
 # FILE FAMILY COUNT: direct uses of the WORD layout left outside the vw- forms.
 # These are header mark bits, octal digits, alignment, bind states and class
-# locals already compared with (vw-tag CLASS). Checked by make value-word-gate.
+# locals already compared with (vw-tag CLASS), and UTF-8 byte masks (json).
+# Checked by make value-word-gate.
 lisp/nelisp-cc-env-lookup-value.el	mask	1
 lisp/nelisp-cc-env-set-value.el	mask	2
 lisp/nelisp-cc-evalport-aot-apply.el	mask	1
 lisp/nelisp-cc-evalport-env-leaves-simple.el	mask	2
 lisp/nelisp-cc-frame-stack-find.el	mask	1
 lisp/nelisp-cc-fxir-native.el	mask	6
+lisp/nelisp-cc-json-reader.el	mask	1
+lisp/nelisp-cc-json-writer.el	mask	2
 lisp/nelisp-cc-mirror-is-constant.el	mask	1
 lisp/nelisp-cc-nlrecord-slot-ptr.el	mask	1
 lisp/nelisp-cc-nlvector-slot-ptr.el	mask	1
