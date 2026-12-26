@@ -1073,3 +1073,11 @@ emacs-search-builtins--checked-arity
 emacs-search-builtins--checked-function-arity
 marker-last-position
 move-marker
+
+# cxcmd2 command match-data wrappers.
+nelisp-emacs-subr-extras--apropos-library-preserve-match-data
+nelisp-emacs-subr-extras--authinfo-mode-match-data
+nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data
+nelisp-emacs-subr-extras--customize-mark-as-set-preserve-match-data
+nelisp-emacs-subr-extras--delete-duplicate-lines-preserve-match-data
+nelisp-emacs-subr-extras--substitute-command-keys-match-data

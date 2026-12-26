@@ -228,7 +228,38 @@ here rather than as a bare `file-error'."
   (nelisp-emacs-org-bridge--ensure-var 'after-change-functions nil)
   (when (fboundp 'nl-ffi-call)
     (unless (nelisp-emacs-org-bridge--function-live-p 'substitute-command-keys)
-      (defun substitute-command-keys (string) string)))
+      (defun substitute-command-keys (string &optional no-face include-menus) "Substitute key descriptions for command names in STRING.
+Each substring of the form \\\\=[COMMAND] is replaced by either a
+keystroke sequence that invokes COMMAND, or \"M-x COMMAND\" if COMMAND
+is not on any keys.  Keybindings will use the face `help-key-binding',
+unless the optional argument NO-FACE is non-nil.
+
+Each substring of the form \\\\=`KEYBINDING' will be replaced by
+KEYBINDING and use the `help-key-binding' face.
+
+Each substring of the form \\\\={MAPVAR} is replaced by a summary
+of the value of MAPVAR as a keymap.  This summary is similar to
+the one produced by `describe-bindings'.  This will normally
+exclude menu bindings, but if the optional INCLUDE-MENUS argument
+is non-nil, also include menu bindings.  The summary ends in two
+newlines (used by the helper function `help-make-xrefs' to find
+the end of the summary).
+
+Each substring of the form \\\\=<MAPVAR> specifies the use of MAPVAR
+as the keymap for future \\\\=[COMMAND] substrings.
+
+Each grave accent \\=` is replaced by left quote, and each apostrophe \\='
+is replaced by right quote.  Left and right quote characters are
+specified by `text-quoting-style'.
+
+\\\\== quotes the following character and is discarded; thus, \\\\==\\\\== puts \\\\==
+into the output, \\\\==\\[ puts \\[ into the output, and \\\\==\\=` puts \\=` into the
+output.
+
+Return the original STRING if no substitutions are made.
+Otherwise, return a new string." (when (not (null string)) (let ((keymap overriding-local-map) (inhibit-read-only t) (orig-buf (current-buffer))) (with-temp-buffer (setq-local inhibit-modification-hooks t) (insert string) (goto-char (point-min)) (while (< (point) (point-max)) (let ((orig-point (point)) end-point active-maps close generate-summary) (cond ((= (following-char) 92) (ignore-errors (forward-char 1)) (cond ((and (= (+ (point) 1) (point-max)) (= (following-char) 61)) (forward-char 1)) ((= (following-char) 61) (goto-char orig-point) (delete-char 2) (ignore-errors (forward-char 1))) ((and (= (following-char) 96) (save-excursion (prog1 (search-forward "'" nil t) (setq end-point (1- (point)))))) (let ((k (buffer-substring-no-properties (+ orig-point 2) end-point))) (when (or (key-valid-p k) (string-match-p "\\`mouse-[1-9]" k) (string-match-p "\\`M-x " k)) (goto-char orig-point) (delete-char 2) (goto-char (- end-point 2)) (delete-char 1) (unless no-face (add-text-properties orig-point (point) '(face help-key-binding font-lock-face help-key-binding)))))) ((and (= (following-char) 91) (save-excursion (prog1 (search-forward "]" nil t) (setq end-point (- (point) 2))))) (goto-char orig-point) (delete-char 2) (let* ((fun (intern (buffer-substring (point) (1- end-point)))) (key (with-current-buffer orig-buf (where-is-internal fun (and keymap (list keymap)) t)))) (when (and (not key) keymap) (setq key (with-current-buffer orig-buf (where-is-internal fun keymap t)))) (if (not key) (let ((op (point))) (insert "M-x ") (goto-char (+ end-point 3)) (or no-face (add-text-properties op (point) '(face help-key-binding font-lock-face help-key-binding))) (delete-char 1)) (delete-char (- end-point (point))) (insert (if no-face (key-description key) (let ((key (help--key-description-fontified key))) (if (and help-link-key-to-documentation help-buffer-under-preparation (functionp fun)) (if (fboundp 'help-mode--add-function-link) (help-mode--add-function-link key fun) key) key))))))) ((and (or (and (= (following-char) 123) (setq close "}") (setq generate-summary t)) (and (= (following-char) 60) (setq close ">"))) (or (save-excursion (prog1 (search-forward close nil t) (setq end-point (- (point) 2)))))) (goto-char orig-point) (delete-char 2) (let* ((name (intern (buffer-substring (point) (1- end-point)))) this-keymap) (delete-char (- end-point (point))) (with-current-buffer orig-buf (setq active-maps (current-active-maps)) (when (boundp name) (setq this-keymap (and (keymapp (symbol-value name)) (symbol-value name))))) (cond ((null this-keymap) (insert "
+Uses keymap " (substitute-quotes "`") (symbol-name name) (substitute-quotes "'") ", which is not currently defined.
+") (unless generate-summary (setq keymap nil))) ((not generate-summary) (setq keymap this-keymap)) (t (let ((earlier-maps (cdr (memq this-keymap (reverse active-maps))))) (help--describe-map-tree this-keymap t (nreverse earlier-maps) nil nil (not include-menus) nil nil t)))))))) ((and (eq (text-quoting-style) 'curve) (or (and (= (following-char) 96) (prog1 t (insert "‘"))) (and (= (following-char) 39) (prog1 t (insert "’"))))) (delete-char 1)) ((and (eq (text-quoting-style) 'straight) (= (following-char) 96)) (insert "'") (delete-char 1)) (t (forward-char 1))))) (buffer-string)))))))
   (unless (nelisp-emacs-org-bridge--function-live-p 'display-warning)
     (defun display-warning (_type _message &optional _level _buffer-name)
       nil))
