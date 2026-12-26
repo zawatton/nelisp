@@ -24045,6 +24045,11 @@ without the `charset' property, `plain' to print the string without intervals."
            nil))
         (concat out ")")))))
 (defun nelisp--prn-to-string (obj escape &optional depth)
+  ;; print.c: without `print-circle' an object 200 levels down is an error
+  ;; (PRINT_CIRCLE).  `nelisp--prn-active' holds the objects around this one.
+  (when (and nelisp--prn-active (not print-circle)
+             (nthcdr 199 nelisp--prn-active))
+    (error "Apparently circular structure being printed"))
   (if (not (nelisp--prn-graph-p obj))
       (nelisp--prn-object obj escape depth)
     (if (not nelisp--prn-active)

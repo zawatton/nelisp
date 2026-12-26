@@ -101,3 +101,7 @@ Four corners of the conversions differ. Decoding `emacs-mule` text with the old 
 ### debug-on-next-call
 
 `(progn (setq debug-on-next-call t) (f 1))` calls `debugger` with `(t)` before entering `f`, and with `(exit VALUE)` after it, in GNU Emacs; NeLisp ignores the variable. The evaluator would have to read it on every call (the native call path has a debug-policy word at env+112, but nothing sets it from this variable).
+
+### evaluator-depth-count
+
+`max-lisp-eval-depth` counts differently: with the default 1600, `(defun rec (n) (if (= n 0) 0 (1+ (rec (1- n)))))` signals `excessive-lisp-nesting` at `(rec 700)` in GNU Emacs and returns in NeLisp, and `(eval f t)` of 1700 nested `progn` forms signals only in GNU Emacs. `(copy-tree x)` of a list nested 5000 deep signals in GNU Emacs and copies in NeLisp.
