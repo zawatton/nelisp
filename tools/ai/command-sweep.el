@@ -298,6 +298,7 @@
                 (command-sweep--prepare-region-input sym)
                 (command-sweep--prepare-timer-input sym)
                 (command-sweep--prepare-numeric-prefix-input sym)
+                (command-sweep--prepare-cancel-function-timers sym)
                 (set-match-data initial-match-data)
                 (call-interactively sym)
                 (when (null messages)
@@ -394,6 +395,11 @@
              (list ,@(mapcar (lambda (_line)
                                '(prefix-numeric-value current-prefix-arg))
                              lines)))))))
+
+(defun command-sweep--prepare-cancel-function-timers (sym)
+  "Use an inert callback when checking timer cancellation."
+  (when (eq sym 'cancel-function-timers)
+    (put sym 'interactive-form '(interactive (list 'ignore)))))
 
 (defun command-sweep-main ()
   (if-let* ((name (getenv "COMMAND_SWEEP_CHILD")))
