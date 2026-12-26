@@ -1,0 +1,23 @@
+;;; par-cxman4-bindat-structure.el --- Bindat structure operations parity -*- lexical-binding: t; -*-
+(require 'bindat)
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let* ((spec (bindat-type (a u8) (b uint 16)))
+       (struct '((a . 1) (b . 258)))
+       (raw [1 1 2]))
+  (prin1
+   (list
+    (list (bindat-unpack spec raw)
+          (bindat-unpack nil "")
+          (cxman4-capture-call #'bindat-unpack spec))
+    (list (bindat-pack spec struct)
+          (bindat-pack nil nil)
+          (cxman4-capture-call #'bindat-pack spec))
+    (list (bindat-length spec struct)
+          (bindat-length nil nil)
+          (cxman4-capture-call #'bindat-length spec))
+    (list (bindat-get-field struct 'b)
+          (bindat-get-field struct 'missing)
+          (cxman4-capture-call #'bindat-get-field struct))))
+  (terpri))
