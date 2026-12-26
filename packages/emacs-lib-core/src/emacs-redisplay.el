@@ -6925,6 +6925,14 @@ Return non-nil if the scroll changed and HANDLE must paint again."
       (let ((emacs-redisplay--hscroll-checked nil))
         (emacs-redisplay--auto-hscroll window)))))
 
+(defun emacs-redisplay--line-end-cut-p (col width truncated pixel-capacity)
+  "Non-nil if a truncated line of COL columns leaves no room for its end.
+A terminal needs a column after the text for point, so a line exactly
+WIDTH wide is cut too."
+  (and emacs-redisplay-truncate-lines (not truncated) (not pixel-capacity)
+       (not emacs-redisplay--xcb-window-p)
+       (> width 0) (>= col width)))
+
 (defun emacs-redisplay--token-rows (tokens start end width &optional buffer)
   "Wrap TOKENS into (GLYPHS START END CONTINUATION-P) visual rows.
 Terminal continuation marks occupy the final column; XCB GUI rows use the
@@ -6979,6 +6987,10 @@ full text width and leave the continuation decoration to their fringe."
        ((emacs-redisplay--token-newline-p token)
         ;; An empty line that is scrolled counts as cut too.
         (when (> skip 0) (setq left-truncated t))
+        (when (emacs-redisplay--line-end-cut-p col width truncated pixel-capacity)
+          (setq col (- col (emacs-redisplay-glyph-width (car glyphs)))
+                glyphs (cdr glyphs)
+                truncated t right-truncated t truncation-marker ?$))
         (let* ((next (if (integerp (cdr token)) (cdr token) (cadr token)))
                (face (and (consp (cdr token)) (nth 2 token)))
                (vec (emacs-redisplay--glyph-list-vector
@@ -7125,6 +7137,9 @@ full text width and leave the continuation decoration to their fringe."
                   pixel-col (if pixel-capacity
                                 (+ pixel-col pixel-advance)
                               0)))))))
+    (when (emacs-redisplay--line-end-cut-p col width truncated pixel-capacity)
+      (setq glyphs (cdr glyphs)
+            right-truncated t truncation-marker ?$))
     (push (append (list (let ((vec (emacs-redisplay--glyph-list-vector
                                     (nreverse glyphs) width
                                     (and truncation-marker ?$))))
