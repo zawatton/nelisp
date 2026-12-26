@@ -1,0 +1,15 @@
+# Field<TAB>GNU symbol-name regex<TAB>reason
+# The packaged executable and GNU source tree live at different roots.
+default-value	^(default-directory|exec-directory|data-directory|doc-directory|load-path|exec-path|invocation-directory|user-emacs-directory|temporary-file-directory|source-directory|installation-directory)$	installation-root paths differ between the GNU build and this workspace
+# These values intentionally report each build or host configuration.
+default-value	^(emacs-version|emacs-build-time|system-configuration|system-configuration-options|system-configuration-features|system-type|system-name|operating-system-release)$	build version and host configuration are not runtime definition data
+# Feature and native-compilation availability depends on optional build choices.
+default-value	^(features|native-comp-available-p|native-comp-driver-options|native-comp-eln-load-path)$	optional features and native compilation vary by build configuration
+default-value	^(process-environment|default-directory|invocation-directory|invocation-name)$	process environment and invocation roots differ across build and test hosts
+default-value	^obarray$	the runtime uses a different internal symbol table representation from GNU
+default-value	^load-history$	loaded file paths and optional feature sets vary between editor builds
+default-value	^(global-map|esc-map|ctl-x-map|auto-mode-alist|file-name-handler-alist)$	optional runtime packages add key bindings and file handlers absent from GNU -Q
+default-value	^shell-file-name$	the configured shell executable and path differ between hosts
+default-value	^(minor-mode-map-alist|emulation-mode-map-alists|menu-bar-mode|special-mode-map)$	optional runtime UI packages install mode maps absent from GNU -Q
+default-value	^(char-script-table|interprogram-paste-function)$	character tables and clipboard integration depend on optional build features
+default-value	^(current-load-list|after-load-alist)$	load bookkeeping reflects the optional files loaded by each runtime
