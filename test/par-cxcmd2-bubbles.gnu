@@ -1,14 +1,8 @@
-(:command "bubbles" :text " 
- +O+O+O+O+O
- +O+O+O+O+O
- +O+O+O+O+O
- +O+O+O+O+O
- +O+O+O+O+O
- +O+O+O+O+O
- +O+O+O+O+O
- +O+O+O+O+O
- +O+O+O+O+O
- +O+O+O+O+O
 
- Selected:    0
- Score:       0" :point 4 :mark nil :kill nil :messages nil :match-data nil :mode bubbles-mode :mode-vars (t 8 70 t nil) :error nil)
+Error: void-function (cxcmd2-run)
+  (cxcmd2-run "bubbles")
+  (save-current-buffer (set-buffer (get-buffer-create "*cxcmd2*")) (cxcmd2-run "bubbles"))
+  load-with-code-conversion("/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-bubbles.el" "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-bubbles.el" nil t)
+  command-line-1(("-l" "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-bubbles.el"))
+  command-line()
+  normal-top-level()
