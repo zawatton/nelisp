@@ -21,8 +21,8 @@ Each of them passes on GNU batch and not here.
 |---|---|---|
 | gnutls-tests (all six) | 6 | `gnutls-available-p` is nil; `cloud/net3-s` brings TLS |
 | network-stream echo-server-nowait, open-gnutls-stream-new-api-errors; erc-scenarios-stamp date-mode/left-and-right | 3 | `:nowait` connects at once, so ERC never sees `connect` and prints no "Opening connection"; TLS. Both in `cloud/net3-s` |
-| network-stream make-local-unix-server | 1 | skipped: `featurep` reports neither `:family local` nor `:server t` for `make-network-process`; not checked against `cloud/net3-s` |
-| nsm-check-local-subnet-ipv4 | 1 | `network-lookup-address-info` (in `cloud/net3-s`) and `network-interface-list` answer nil |
+| network-stream make-local-unix-server | 1 | skipped: `featurep` reports neither `:family local` nor `:server t`; `cloud/net3-s` declares both and brings `process-contact` |
+| nsm-check-local-subnet-ipv4 | 1 | `network-lookup-address-info` answers nil until `cloud/net3-s`; `network-interface-list` answers nil too and that branch does not define it (not done: needs SIOCGIFCONF, and GNU also lists IPv6) |
 | eww-tests (seven) | 7 | skipped: no libxml2 HTML parser (`libxml-parsing-missing`) |
 | shr rendering | 1 | the same: `libxml-parse-html-region` answers nil |
 | shr use-cookies | 1 | `public-suffix-list-missing` |
