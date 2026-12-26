@@ -1577,13 +1577,19 @@ unavailable and proceeds, rather than aborting the whole load."
     (cadr destination))
    (t nil)))
 
-(defun emacs-process-process-file (program &optional infile destination
-                                           display &rest args)
+(defun emacs-process-process-file (&rest arguments)
   "Run PROGRAM synchronously, with file-name-handler dispatch.
 This implements the local `process-file' case by delegating to
 `emacs-process-call-process'.  Remote handlers such as Tramp get the first
 chance to handle the operation, matching the `files.el' convention."
-  (let* ((handler-file
+  (unless arguments
+    (signal 'wrong-number-of-arguments (list '(1 . 4) 0)))
+  (let* ((program (nth 0 arguments))
+         (infile (nth 1 arguments))
+         (destination (nth 2 arguments))
+         (display (nth 3 arguments))
+         (args (nthcdr 4 arguments))
+         (handler-file
           (emacs-process--process-file-handler-filename
            program infile destination))
          (handler (and handler-file
