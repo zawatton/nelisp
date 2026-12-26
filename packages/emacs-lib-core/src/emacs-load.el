@@ -4498,7 +4498,11 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                                          (1+ newline)
                                        (length source))))
                source)))
-           (source (if (not emacs-load--propertized-string-reader-native-p)
+           (source (if (or (not emacs-load--propertized-string-reader-native-p)
+                            ;; The runtime's incremental source evaluator
+                            ;; still rejects #(...), even when read-from-string
+                            ;; accepts it.
+                            (fboundp 'nelisp--eval-source-string))
                        (emacs-load--rewrite-propertized-string-literals
                         source)
                      source))
