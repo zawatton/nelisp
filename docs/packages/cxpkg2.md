@@ -20,7 +20,7 @@ processes.
 | cape | `2.9` / `f0135abaf95a` | pass/pass | pass/pass (3) | no test files found | — | 70/61 → 91/94 |
 | company | `1.1.0` / `1cc907ac9e46` | pass/pass | pass/pass (24) | 130 | 117 → 125 | 108/193 → 74/193 |
 | flycheck | `v39.0` / `65b93d8e9f40` | pass/pass | pass/pass (2) | not counted | not counted | 324/860 → 522/1071 |
-| lsp-mode (no server) | `4.2` / `8d2021429363` | pass/pass | pass/pass (7) | not counted | not counted | 128/181 → 171/233 |
+| lsp-mode (no server) | `4.2` / `8d2021429363` | pass/pass | pass/pass (7) | 9 | — → 9 | 128/181 → 171/233 |
 | helm | `v4.0.9` / `a1e8724ed20d` | needs `async` / needs `async` | pass/pass (45) | 3 | — → 3 | 40/49* → 118/643 |
 | ivy (swiper) | `0.15.1` / `e33b028ed4b1` | pass/pass | pass/pass (13) | no test files found | — | 90/143 → 92/148 |
 | hydra | `0.9.0` / `0c0896446281` | pass/pass | pass/pass (3) | no test files found | — | 46/44 → 35/63 |
@@ -32,10 +32,7 @@ fail here: four depend on text properties in `#("..." ...)` literals and one
 depends on wrapped headless `vertical-motion`. The comparison rows are
 `par-cxpkg2-propertized-string` and `par-cxpkg2-vertical-motion-wrap`.
 
-Flycheck's Buttercup files and LSP mode's tests are not counted: the local GNU
-test attempts did not establish a passing baseline. Flycheck needs its package
-test runner and complete test dependencies; LSP mode's helper needs the `f`
-library. Helm's `async` test dependency is pinned in `tools/ai/package-check-deps.tsv`;
+Flycheck's Buttercup files and LSP mode's tests are not counted: the isolated GNU runs show failing Flycheck specs under the current test setup. LSP mode has 9 GNU-passing tests and 9 of those pass in the runtime after pinning its `f` and `dash` dependencies. Its suite starts no language server. Helm's `async` test dependency is pinned in `tools/ai/package-check-deps.tsv`;
 the three GNU and runtime Helm mode tests pass with it. `*` is the earlier load
 attempt before adding `async`, so that timing ended on the missing-dependency
 path. Timings are local observations and are not performance claims.
