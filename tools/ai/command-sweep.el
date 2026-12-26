@@ -44,12 +44,15 @@
     (command-sweep--answer default)))
 
 (defun command-sweep--prepare-scratch ()
-  "Match GNU batch startup's major mode for the scratch buffer."
+  "Prepare scratch and a valid buffer answer for interactive buffer reads."
   (when (get-buffer "*scratch*")
     (with-current-buffer "*scratch*"
       (when (and (eq major-mode 'fundamental-mode)
                  (fboundp 'lisp-interaction-mode))
-        (lisp-interaction-mode)))))
+        (lisp-interaction-mode))))
+  ;; The harness's default prepared answer for `read-buffer' is "a".  Make it
+  ;; a valid completion on both runtimes so this exercises the command itself.
+  (get-buffer-create "a"))
 
 (defun command-sweep--child (name)
   (let* ((sym (intern name))
