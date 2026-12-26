@@ -54,3 +54,19 @@
     (funcall depth "category set")
     (set-text-properties 3 4 nil)
     (funcall depth "replaced")))
+
+;; A parse that starts, ends and resumes inside and between several runs.
+(with-temp-buffer
+  (set-syntax-table (make-syntax-table))
+  (insert "a <b <c> d> (e <f>) g")
+  (setq parse-sexp-lookup-properties t)
+  (dolist (pos '(3 6 16))
+    (put-text-property pos (1+ pos) 'syntax-table '(4 . ?>)))
+  (dolist (pos '(8 11 18))
+    (put-text-property pos (1+ pos) 'syntax-table '(5 . ?<)))
+  (dolist (from '(1 3 4 7 12))
+    (let ((out nil))
+      (dotimes (k (- (1+ (point-max)) from))
+        (let ((s (parse-partial-sexp from (+ from k))))
+          (push (format "%d/%S" (nth 0 s) (nth 1 s)) out)))
+      (pl2-say "%d %s" from (mapconcat #'identity (nreverse out) " ")))))

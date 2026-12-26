@@ -117,3 +117,8 @@ category 1
 category cleared 0
 category set 1
 replaced 0
+1 0/nil 0/nil 0/nil 1/3 1/3 1/3 2/6 2/6 1/3 1/3 1/3 0/nil 0/nil 1/13 1/13 1/13 2/16 2/16 1/13 0/nil 0/nil 0/nil
+3 0/nil 1/3 1/3 1/3 2/6 2/6 1/3 1/3 1/3 0/nil 0/nil 1/13 1/13 1/13 2/16 2/16 1/13 0/nil 0/nil 0/nil
+4 0/nil 0/nil 0/nil 1/6 1/6 0/nil 0/nil 0/nil -1/nil -1/nil 0/13 0/13 0/13 1/16 1/16 0/13 -1/nil -1/nil -1/nil
+7 0/nil 0/nil -1/nil -1/nil -1/nil -2/nil -2/nil -1/13 -1/13 -1/13 0/16 0/16 -1/13 -2/nil -2/nil -2/nil
+12 0/nil 0/nil 1/13 1/13 1/13 2/16 2/16 1/13 0/nil 0/nil 0/nil

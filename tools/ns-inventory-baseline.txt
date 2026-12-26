@@ -1121,7 +1121,9 @@ ns-prefix-violation 2433
 # which their functions call; no new reference in hand-written code.
 # 2026-12-26 langs2: 4706 -> 4708 (+2).  `emacs-syntax-table-forward-comment' tests and calls the
 # prelude's runtime scanner `nelisp--forward-comment-fast'.
-ns-private-escape 4708
+# 2026-12-26 langs2: 4708 -> 4709 (+1).  `emacs-syntax-table' reads the prelude's cached syntax-property runs
+# (`nelisp--cc03-scan-runs') to find where a parse must be split.
+ns-private-escape 4709
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
