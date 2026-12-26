@@ -1,0 +1,13 @@
+;;; par-cxman2-iter-do.el --- iter-do calls -*- lexical-binding: t; -*-
+(require 'generator)
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(defun cxman2-run-iter-do ()
+  (let ((out nil))
+    (let ((result (iter-do (x (funcall (iter-lambda () (iter-yield 1) (iter-yield 2) 9)))
+                    (push x out))))
+      (list (nreverse out) result))))
+(prin1 (list 'iter-do-normal (cxman2-capture #'cxman2-run-iter-do))) (terpri)
+(prin1 (list 'iter-do-edge (cxman2-capture (lambda () (iter-do (x (funcall (iter-lambda () nil))) x))))) (terpri)
+(prin1 (list 'iter-do-wrong (cxman2-capture (lambda () (iter-do (x 17) x))))) (terpri)
