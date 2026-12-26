@@ -15784,7 +15784,13 @@ argument (reachability + in-arena bounds checks).")
                           (if (= (wf_argval args 0) 0)
                               (nl_abi_fail (bf_arith_error) 0)
                             (wf_write_int_w 0 (/ 1 (wf_argval args 0)))))))))))
-    ((:u8 "mod") :word . (wf_mod_w args env 0))
+    ;; Two integers with a bignum among them stay native; a float or marker goes on.
+    ((:u8 "mod") :word . (if (if (= (nl_bignum_div2_p args) 1)
+                                 (let* ((ta (nl_val_tag (wf_arg_word args 0)))
+                                        (tb (nl_val_tag (wf_arg_word args 1))))
+                                   (if (if (= ta 2) 1 (= ta 13)) (if (= tb 2) 1 (= tb 13)) 0))
+                               0)
+                             (nl_bignum_div2_w args 2) (wf_mod_w args env 0)))
     ;; `%' = C-style integer remainder (sign of dividend): x - y*trunc(x/y).
     ;; Dialect `/' is truncating i64 division, so this matches Emacs `%'.
     ;; `%' is INTEGER remainder, so Emacs names `integer-or-marker-p' -- not
