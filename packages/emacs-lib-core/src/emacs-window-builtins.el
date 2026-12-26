@@ -617,9 +617,14 @@ With PAGE, AMOUNT stands for that many rows of the default height."
 (when (emacs-window-builtins--install-function-p 'window-buffer)
   (defun window-buffer (&optional window)
     "Return WINDOW's buffer, or nil for an internal or deleted window."
-    (let ((w (emacs-window-builtins--window window t)))
-      (when (window-live-p w)
-        (emacs-window-window-buffer w)))))
+    (let ((w (or window (and emacs-window--root emacs-window--selected))))
+      ;; A live leaf record with a buffer: slot 2 is leaf-p, 3 the buffer,
+      ;; 12 deleted-p.  Everything else takes the accessor path.
+      (or (and (recordp w) (eq (aref w 0) 'emacs-window)
+               (aref w 2) (not (aref w 12)) (aref w 3))
+          (let ((w (emacs-window-builtins--window window t)))
+            (when (window-live-p w)
+              (emacs-window-window-buffer w)))))))
 
 (when (emacs-window-builtins--install-function-p 'one-window-p)
   (defalias 'one-window-p #'emacs-window-one-window-p))

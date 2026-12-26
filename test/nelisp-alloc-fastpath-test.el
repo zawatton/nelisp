@@ -117,13 +117,14 @@
   "`nl_alloc_bump_try' consults every free structure, reserves, then bills once."
   (let ((b (nelisp-alloc-fastpath-test--defun "nl_alloc_bump_try")))
     ;; exact-fit bit, no-collection/run, buckets above, large bin 0 and masks
-    (should (string-search "(shl 1 (/ (- want 16) 8))" b))
+    (should (string-search "(shl 1 (sar (- want 16) 3))" b))
     (should (string-search "268435632" b))
     (should (string-search "(if (= rbt want) 0 1)" b))
-    (should (string-search "(sar mask (/ want 8))" b))
+    (should (string-search "(sar mask (sar want 3))" b))
     (should (string-search "(data-addr nl_freelist_large_bins)" b))
-    (dolist (off '(0 8 16 24 32 40 48))
-      (should (string-search (format "(data-addr nl_freelist_large_mask) %d)" off) b)))
+    ;; 0322769c0: the seven occupancy words are summarised at +56, which
+    ;; `nl_freelist_large_mask_sync' maintains (see the alloc-classes test).
+    (should (string-search "(data-addr nl_freelist_large_mask) 56)" b))
     ;; reserve by the CAS bump, debt billed once, after the reserve
     (should (string-search "(nl_chunk_try_alloc chunk want)" b))
     (should (= 1 (1- (length (split-string b (regexp-quote "(ptr-write-u64 (data-addr nl_gc_until)") nil)))))

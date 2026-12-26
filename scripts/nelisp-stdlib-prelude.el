@@ -1954,7 +1954,17 @@ The elements before the error are removed first, as there."
   (let* ((n (length seq))
          (i 0)
          (parts nil)
-         (tail seq))
+         (tail seq)
+         ;; GNU joins a list or vector without calling FN when it is the
+         ;; symbol `identity', whatever its definition.
+         (plain (and (eq fn 'identity) (or (consp seq) (vectorp seq))))
+         (joined (if plain
+                     (nelisp--join-strings (if (consp seq) seq (append seq nil)) sep)
+                   t)))
+   (if (not (eq joined t))
+       joined
+    (if plain
+        (progn (setq parts (nreverse (append seq nil))) (setq i n))
     (if (listp seq)
         (while (and (< i n) (consp tail))
           (setq parts (cons (funcall fn (car tail)) parts))
@@ -1962,7 +1972,7 @@ The elements before the error are removed first, as there."
           (setq i (1+ i)))
       (while (< i n)
         (setq parts (cons (funcall fn (aref seq i)) parts))
-        (setq i (1+ i))))
+        (setq i (1+ i)))))
     (when (< i n) (signal 'wrong-type-argument (list 'sequencep nil)))
     ;; GNU: a nil or empty separator is not interleaved.
     (if (or (null sep) (and (stringp sep) (= (length sep) 0)))
@@ -1972,7 +1982,7 @@ The elements before the error are removed first, as there."
           (if first (setq first nil) (setq out (cons sep out)))
           (setq out (cons (car rest) out))
           (setq rest (cdr rest)))
-        (apply #'concat (nreverse out))))))
+        (apply #'concat (nreverse out)))))))
 
 (defun nelisp--case-pair-p (c lo hi even-is-upper)
   "Non-nil when C sits in the LO..HI block of alternating case pairs."
@@ -4452,7 +4462,8 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                 (frac-digits 0)
                 (exp-sign 1)
                 (exp-val 0)
-                (has-exp nil))
+                (has-exp nil)
+                (special nil))
             ;; Optional fractional part.
             (when (and (< i n) (eq (aref s i) ?.))
               (setq i (1+ i))
@@ -4470,7 +4481,17 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                       (setq i (1+ i)))
                      (t (setq continue nil)))))))
             ;; Optional exponent.
-            (when (and (< i n)
+            ;; lread.c string_to_number: "e+INF" and "e+NaN" after a digit.
+            (when (and (< (+ i 4) n)
+                       (> (+ int-digits frac-digits) 0)
+                       (memq (aref s i) '(?e ?E))
+                       (eq (aref s (1+ i)) ?+))
+              (let ((word (substring s (+ i 2) (+ i 5))))
+                (cond
+                 ((string= word "INF") (setq special (/ 1.0 0.0)))
+                 ((string= word "NaN") (setq special (- (/ 0.0 0.0)))))))
+            (when (and (not special)
+                       (< i n)
                        (or (eq (aref s i) ?e) (eq (aref s i) ?E)))
               (setq i (1+ i))
               (cond
@@ -4493,8 +4514,10 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
             ;; Emacs reads "1." as the integer 1 and "-2." as -2.  Entering
             ;; the float branch on the `.' alone returned 1.0, which is a
             ;; different type flowing into whatever the caller does next.
-            (if (and (= frac-digits 0) (not has-exp))
-                int-part
+            (cond
+             (special (if (< sign 0) (- special) special))
+             ((and (= frac-digits 0) (not has-exp)) int-part)
+             (t
               ;; Scaling by repeated multiplication by 10.0 or 0.1 drifted --
               ;; 0.1 is not representable, so "1e300" came back
               ;; 1.0000000000000002e+300.  Powers of ten up to 1e22 ARE exact,
@@ -4503,7 +4526,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
               (let ((val (nelisp--scale10
                           (float mant)
                           (+ dexp (if has-exp (* exp-sign exp-val) 0)))))
-                (if (< sign 0) (- 0.0 val) val)))))
+                (if (< sign 0) (- 0.0 val) val))))))
          ;; Pure integer.  INT-PART already carries the sign (see the
          ;; digit-loop comment above); re-multiplying by SIGN here would
          ;; double-apply it.
@@ -6591,8 +6614,116 @@ walks the text-property intervals, which is dear over a long distance."
         (setq go nil)))
     from))
 
+(defun nelisp--cc03-codes (table)
+  "Return the 640-slot raw code cache of TABLE for the runtime scanner.
+Slots 0 to 127 hold ASCII; 128 to 383 the other characters seen, at 128
+plus the low byte, and 384 to 639 their codes."
+  (let* ((scan (nelisp--syntax-scan-boring table))
+         (hit (assq 'codes (aref scan 3))))
+    (if hit (cdr hit)
+      (let ((codes (make-vector 640 nil)) (asc (aref scan 2)) (ch 0))
+        (while (< ch 128)
+          (let ((e (aref asc ch))) (aset codes ch (if (consp e) (car e) 0)))
+          (setq ch (1+ ch)))
+        (aset scan 3 (cons (cons 'codes codes) (aref scan 3)))
+        codes))))
+
+(defun nelisp--cc03-scan-fast (from count depth sexpflag lo hi &optional runs)
+  "`nelisp--cc03-scan' by the runtime, or t when the Lisp scanner must do it.
+RUNS describes the syntax properties of LO to HI, see
+`nelisp--cc03-scan-runs'.  When that is only a
+part of the accessible text, an answer near its edge counts as none: the
+text beyond could change it.  Errors are left to Lisp."
+  (let* ((table (syntax-table))
+         (codes (nelisp--cc03-codes table))
+         (state (vector from count depth (if (> depth 0) 0 depth) from 0
+                        lo hi 5 0 runs))
+         (flags (+ (if sexpflag 1 0) (if parse-sexp-ignore-comments 2 0)
+                   (if (> lo (point-min)) 4 0)))
+         (result 'run) (misses 0))
+    (while (eq result 'run)
+      (aset state 8 5)
+      (nelisp--syntax-scan-run nelisp--current-buffer codes state flags)
+      (let ((status (aref state 8)))
+        (cond
+         ((< status 2)
+          (setq result
+                (if (or (and (> lo (point-min)) (< count 0)
+                         (or (= status 1) (< (aref state 0) (+ lo 3))))
+                        (and (< hi (point-max)) (> count 0)
+                             (or (= status 1) (> (aref state 0) (- hi 3)))))
+                    t
+                  (and (= status 0) (aref state 0)))))
+         ((= status 4)
+          ;; Record the missing character and scan again.  Characters that
+          ;; share a slot can keep evicting each other, hence the limit.
+          (setq misses (1+ misses))
+          (if (> misses 32) (setq result t)
+            (let* ((c (aref state 9)) (e (aref table c))
+                   (slot (+ 128 (logand c 255))))
+              (aset codes slot c)
+              (aset codes (+ slot 256) (if (consp e) (car e) 0)))))
+         ((< status 4)
+          (let ((start (nelisp--syntax-comment-before
+                        table (nelisp--syntax-buffer-subject nelisp--current-buffer t)
+                        (point-min) (point-max)
+                        (+ (aref state 0) (if (= status 3) 2 1)))))
+            (cond ((null start))
+                  ((< start (+ lo 3)) (setq result t))
+                  (t (aset state 0 start)))))
+         (t (setq result t)))))
+    result))
+
+(defun nelisp--cc03-scan-window (from count depth sexpflag)
+  "`nelisp--cc03-scan-fast' on the text around FROM.
+Forward scans read no character before FROM.  Backward ones look for a
+comment starter from the beginning of a line, so their part starts at one.
+A forward scan that reaches the end of the propertized text asks for more of
+it, as the Lisp scanner does on reading there, a few times at most."
+  (let ((width 1000) (result t) (going t) (runs nil) (more 3)
+        (min (point-min))
+        (max (min (point-max) (or nelisp--syntax-propertize-limit (point-max)))))
+    (when (and (> count 0) (>= from max) (< from (point-max)))
+      (nelisp--syntax-propertize-at from)
+      (setq max (min (point-max) (or nelisp--syntax-propertize-limit (point-max)))))
+    (while going
+      (let ((lo from) (hi from))
+        (if (> count 0) (setq hi (min max (+ from width)))
+          (setq lo (max min (- from width)))
+          (when (> lo min)
+            (setq lo (save-excursion (goto-char lo) (forward-line 1) (point)))))
+        (if (or (>= lo hi) (> hi max)
+                (eq (setq runs (and parse-sexp-lookup-properties
+                                    (nelisp--cc03-scan-runs lo hi)))
+                    t))
+            (setq going nil)
+          (setq result (nelisp--cc03-scan-fast from count depth sexpflag lo hi runs))
+          (cond
+           ((not (eq result t)) (setq going nil))
+           ((and (> count 0) (= hi max) (< max (point-max)) (> more 0))
+            (setq more (1- more))
+            (nelisp--syntax-propertize-at max)
+            (setq max (min (point-max) (or nelisp--syntax-propertize-limit (point-max)))))
+           ((or (> width 20000)
+                (= (if (> count 0) hi lo) (if (> count 0) max min)))
+            (setq going nil))
+           (t (setq width (* width 30)))))))
+    result))
+
 (defun nelisp--cc03-scan (from count depth sexpflag)
   "GNU `scan_lists': scan COUNT lists (or sexps when SEXPFLAG) from FROM."
+  (let ((fast (cond
+               ((not (and (integerp depth) (fboundp 'nelisp--syntax-scan-run))) t)
+               ((or parse-sexp-lookup-properties nelisp--syntax-propertize-limit)
+                (nelisp--cc03-scan-window from count depth sexpflag))
+               (t (nelisp--cc03-scan-fast from count depth sexpflag
+                                          (point-min) (point-max))))))
+    (if (eq fast t)
+        (nelisp--cc03-scan-lisp from count depth sexpflag)
+      fast)))
+
+(defun nelisp--cc03-scan-lisp (from count depth sexpflag)
+  "The Lisp form of `nelisp--cc03-scan'."
   (let* ((lo (point-min)) (hi (point-max))
          (text (or (and (not parse-sexp-lookup-properties)
                         (fboundp 'nelisp--syntax-plain-subject)
@@ -13713,6 +13844,11 @@ multibyte buffer takes ASCII only here); else UTF-8 text, well-formed or ASCII o
   (fset 'nelisp--gb-substring (symbol-function 'nelisp--gb-substring-reference)))
 (unless (fboundp 'nelisp--gb-find-char)
   (fset 'nelisp--gb-find-char (symbol-function 'nelisp--gb-find-char-reference)))
+(defun nelisp--var-probe-reference (_op _symbol mark)
+  "Decline; every caller of `nelisp--var-probe' keeps its full Lisp path."
+  mark)
+(unless (fboundp 'nelisp--var-probe)
+  (fset 'nelisp--var-probe (symbol-function 'nelisp--var-probe-reference)))
 (unless (fboundp 'nelisp--gb-find-nonascii)
   (fset 'nelisp--gb-find-nonascii (symbol-function 'nelisp--gb-find-nonascii-reference)))
 (unless (fboundp 'nelisp--gb-count-nl)
@@ -14665,6 +14801,51 @@ searching from the root again at every font-lock boundary."
                     (plist-member plist 'category))
             (setq found t stop t))))
       found)))
+
+(defun nelisp--cc03-scan-runs (lo hi)
+  "The `syntax-table' property runs of LO..HI for `nelisp--syntax-scan-run'.
+Return nil when there are none, a vector of [START END CODE 0] per run, or t
+when the runtime cannot take them."
+  (let* ((buffer nelisp--current-buffer)
+         (owner (or (and (fboundp 'buffer-base-buffer) (buffer-base-buffer buffer))
+                    buffer))
+         (root (nelisp-buffer-text-properties owner)))
+    (cond
+     ((and (null root) (nelisp-ov--native-properties-empty-p owner)) nil)
+     ((or (nelisp--syntax-scan-aliased-p) (null root)
+          (/= (aref root 4) (nelisp-buffer-len owner)))
+      (and (nelisp-syntax-table-properties-p nil lo hi) t))
+     (t
+      (let ((keys (nelisp--syntax-keys-ranges))
+            (beg (1- lo)) (end (1- hi)) (spans nil) (runs nil) (bad nil))
+        (cond
+         ((eq keys 'absent))
+         ((consp keys)
+          (dolist (range keys)
+            (let ((b (max beg (car range))) (e (min end (cdr range))))
+              (when (< b e) (push (cons b e) spans))))
+          (setq spans (sort spans #'car-less-than-car)))
+         ((< beg end) (setq spans (list (cons beg end)))))
+        (while (and spans (not bad))
+          (let ((b (car (car spans))) (e (cdr (car spans))))
+            (setq spans (cdr spans))
+            (when (< b beg) (setq b beg))
+            (setq beg (max beg e))
+            (when (< b e)
+              (nelisp--tp-do-span (node start root b e stop)
+                (let* ((plist (aref node 3))
+                       (value (plist-get plist 'syntax-table)))
+                  (cond
+                   ((plist-member plist 'category) (setq bad t stop t))
+                   ((null value))
+                   ((and (consp value) (integerp (car value)) (>= (car value) 0)
+                         (< (logand (car value) 255) 16))
+                    (setq runs (cons 0 (cons (car value)
+                                             (cons (1+ (min e (+ start (aref node 2))))
+                                                   (cons (1+ (max b start)) runs))))))
+                   (t (setq bad t stop t))))))))
+        (cond (bad t)
+              (runs (apply #'vector (nreverse runs)))))))))
 
 ;; A mode that marks strings or blocks one by one (Org, Python) would otherwise
 ;; pay one walk of the whole tree for each mark.
@@ -18697,6 +18878,11 @@ around C with that value."
 (when (nelisp--chartab-standalone-p)
   (put 'category-table 'char-table-extra-slots 2))
 
+(defvar nelisp--category-current-table nil
+  "Buffer-local copy of the table set by `set-category-table', or nil.
+The native regexp leaves read it instead of `nelisp--category-buffer-tables'.")
+(put 'nelisp--category-current-table 'permanent-local t)
+
 (defun nelisp--category-check (object)
   "GNU CHECK_CATEGORY: an ASCII printing character."
   (unless (and (integerp object) (>= object #x20) (<= object #x7e))
@@ -18895,6 +19081,8 @@ Return TABLE.
 \(fn TABLE)"
   (setq table (nelisp--category-check-table table))
   (puthash (current-buffer) table nelisp--category-buffer-tables)
+  (make-local-variable 'nelisp--category-current-table)
+  (setq nelisp--category-current-table table)
   table)
 
 (defun nelisp--category-char-category-set (char)
@@ -21947,6 +22135,39 @@ No-ops on substrates without `nelisp--syscall-path-int' (the historic stub)."
 (defconst nelisp--sort-string-lessp-definition (symbol-function 'string-lessp))
 (defconst nelisp--sort-string<-definition (symbol-function 'string<))
 (defalias 'nelisp--sort-native-string< nelisp--sort-string<-definition)
+;; Loops of `mapc' and `mapcar' run inside the byte-code VM.  When byte code
+;; calls one of these originals with a byte-code function and a cons, the VM
+;; enters the function after it in this vector instead of the native walker
+;; (`wf_vl_loopfn'); the frame still records the builtin and its arguments.
+;; The `mapc' loop is GNU Emacs 31.1's compilation of
+;; (lambda (f s)
+;;   (let* ((n (length s)) (i 0) (m (- n 3)) (l s))
+;;     (while (< i m)
+;;       (if (consp l) (progn (funcall f (car l)) (setq l (cdr l))))  ; 4 times
+;;       (setq i (+ i 4)))
+;;     (while (and (consp l) (< i n))
+;;       (funcall f (car l)) (setq l (cdr l) i (1+ i)))
+;;     s))
+;; As in GNU's mapcar1, the length is taken before the first call, no more than
+;; that many calls are made, and the walk stops when the list became shorter.
+;; The `mapcar' loop is the same with (setq acc (cons (funcall f (car l)) acc))
+;; as the step and (nreverse acc) as the value.
+(defalias 'nelisp--vm-mapc
+  (vector (symbol-function 'mapc)
+          (make-byte-code 514 (unibyte-string
+                               137 71 192 1 193 90 3 2 2 87 131 65 0 137 58 131 24 0 5 1 64 33 136 65
+                               137 58 131 35 0 5 1 64 33 136 65 137 58 131 46 0 5 1 64 33 136 65 137 58
+                               131 57 0 5 1 64 33 136 65 2 194 92 178 3 130 7 0 137 58 131 89 0 2 4 87
+                               131 89 0 5 1 64 33 136 65 2 84 178 3 130 65 0 4 135)
+                          (vector 0 3 4) 8)
+          (symbol-function 'mapcar)
+          (make-byte-code 514 (unibyte-string
+                               137 71 192 1 193 90 194 4 3 3 87 131 82 0 137 58 131 29 0 6 6 1 64 33 2
+                               66 178 2 65 137 58 131 44 0 6 6 1 64 33 2 66 178 2 65 137 58 131 59 0 6
+                               6 1 64 33 2 66 178 2 65 137 58 131 74 0 6 6 1 64 33 2 66 178 2 65 3 195
+                               92 178 4 130 8 0 137 58 131 110 0 3 5 87 131 110 0 6 6 1 64 33 2 66 178
+                               2 65 3 84 178 4 130 82 0 1 159 135)
+                          (vector 0 3 nil 4) 9)))
 
 (defun nelisp--sort-string-lessp (a b)
   "Compare sort keys through the current native string comparator adapter."
@@ -30776,9 +30997,10 @@ any other -- to find the final function binding and return it."
        nelisp--gb-delete nelisp--gb-substring nelisp--gb-count-nl nelisp--gb-overwrite nelisp--gb-count-lines
        nelisp--gb-find-nonascii
        nelisp--tp-find)
-    (4 nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256)
+    (4 nelisp--native-pin-copy-v2 nelisp--pbkdf2-sha256 nelisp--syntax-scan-run)
     (5 nelisp--gb-find-char nelisp--gb-insert-file)
-    (7 ptr-call))
+    (7 ptr-call)
+    (9 nelisp--syntax-parse-run))
   "Fixed argument counts shared by introspection and native reader dispatch.
 The build driver reads this literal as data without evaluating the prelude.")
 

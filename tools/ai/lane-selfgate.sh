@@ -116,6 +116,17 @@ else
   cat "$work/tier-static.err" >&2
 fi
 
+# --- word-static: names and addresses spelled as numbers, build-free -------
+for check in check-word-address check-name-words; do
+  [ -f "tools/ai/$check.py" ] || continue
+  if python3 "tools/ai/$check.py" >"$work/$check.out" 2>&1; then
+    note "ok $check"
+  else
+    fail "$check"
+    tail -n 20 "$work/$check.out"
+  fi
+done
+
 # An explicit control is authenticated before any expensive checks. Its row
 # metadata still has to match the canonical table at BASE_REF exactly.
 control=${SELFGATE_IR_CONTROL_TSV:-}

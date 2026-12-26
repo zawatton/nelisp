@@ -11,13 +11,16 @@
            (print-quoted t) (print-gensym t) (print-escape-nonascii t))
       ;; Pins of the registry as of 93f21d63c ("Regenerate native rows"); it
       ;; grew with the rows added since bc08e6b03, e.g. 0e8687415 and e219b516a.
-      (should (= (length rows) 1313))
-      (should (= (length (delete-dups (mapcar #'cadr rows))) 1313))
+      ;; Re-pinned at 0bb76edfa: since 116a22cf9 (1313 rows), 67 rows were
+      ;; added and 10 removed, the JSON helpers and `string-match-p' now being
+      ;; reader builtins (64a75c8e8, e43cfc4a4); ids are reassigned.
+      (should (= (length rows) 1370))
+      (should (= (length (delete-dups (mapcar #'cadr rows))) 1370))
       (should (eq (nth 6 (car (last rows))) :mutant))
       (should (= (cadr (car (last rows)))
                  (1+ (apply #'max (mapcar #'cadr (butlast rows))))))
       (should (equal (secure-hash 'sha256 (prin1-to-string rows))
-                     "4c924394e1b47ac586adb422414b4c6eeea631c7e57c04f0320e9ebf5904e285")))
+                     "d93dc0282660b118ee0e294880d42a0cd6fb472e876dbdafe553e49a99ec5d7e")))
     (should-not (fboundp 'nelisp-cc-fxir-native-source))))
 
 (ert-deftest nelisp-cc-fxir-rows-win64-retains-word-vm-path ()

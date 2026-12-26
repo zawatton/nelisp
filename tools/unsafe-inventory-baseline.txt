@@ -376,7 +376,11 @@
 # 1972 -> 1973 excess noted above) and +3 from b00e9036e (the in-loop setcar/setcdr/nreverse/
 # nconc arms of `wf_bytecode_w_fast_run' and `wf_bytecode_w_get_fast', the 1972 -> 1975 entry
 # above).  Counts measured per commit with `make unsafe-inventory' (2581 -> 2582 -> 2585).
-unsafe-call 8249
+# 2026-12-26 (r187): +2, the canon and env words of the regexp scratch read in `m5_rx_first_map'
+# for a literal under a custom table; `m5_rx_uclass_image' reads the same two words.
+# 2026-12-26 (r187): +1, `m5_rx_buffer_search' stores the empty canonical word of the regexp scratch on a branch of
+# its own for programs without tables; the same word is written on the other branches.
+unsafe-call 8526
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -658,10 +662,19 @@ pinned-kernel-call scripts/nelisp-gc-pause-growth.el 2
 # 2026-12-25 (r186): 6956 -> 6973, reviewed.  Regexp entries called from byte code: operand reads within the
 # counted arguments, four words of the entry cache (offsets 208, 368, 376), the match register pair, and one
 # ASCII map read behind a c < 128 check.
-# 2026-12-25 (r186): 6973 -> 6983, reviewed.  Memo of declined buffer searches: eight reads and writes of the two
-# words at offsets 520 and 528 of nl_smd_cache (536 bytes; a stale word only selects the reference path), and
-# two reads of the first operand, which the arity check guarantees.
-pinned-kernel-call scripts/nelisp-standalone-build.el 6983
+# 2026-12-25 (rxall/rxcomp): scripts/nelisp-standalone-build.el 6973 -> 7023.  Regexp
+# matcher stack growth, counted-repeat opcodes and syntax/case table reads.
+# 2026-12-25 (r187): 7023 -> 7154 and a new file, reviewed.  The regexp compiler runs natively: it reads the pattern
+# bytes below their length and writes only its own arena, whose areas are bounded (nodes, sets, ranges, code: past a
+# bound it answers "too big").  The matcher part: category, case and syntax context words of the capture vector
+# (length checked before use) and of the scratch area, whose size every entry checks, the saved context of
+# patterns with more than 101 groups, and the native signal of compile errors.
+# 2026-12-26 (r187): 102 -> 103, reviewed.  One read of the 128 case bytes behind the syntax codes, C < 128; the arena
+# reserves 256 bytes for both tables.
+pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
+# 2026-12-26 (r187): 7154 -> 7156, the two reads in `m5_rx_first_map' described at the total.
+# 2026-12-26 (r187): 7156 -> 7157, the store in `m5_rx_buffer_search' described at the total.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7157
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1

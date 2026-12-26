@@ -1,4 +1,6 @@
-;;; nelisp-rxentry-context-test.el --- Regexp context writer checks -*- lexical-binding: t; -*-
+;;; -*- lexical-binding: t -*-
+;; Every writer that changes what a regexp entry depends on must change
+;; NeLisp's entry context.  GNU has no such word and prints the verdict only.
 
 (require 'cl-lib)
 
@@ -11,7 +13,8 @@
       (error "Wrong regexp entry validity after %S" label))
     word))
 
-(with-temp-buffer
+(when (fboundp 'nlre--entry-context-refresh)
+ (with-temp-buffer
   (let ((word (nlre--entry-context-refresh)))
     (setq-local case-fold-search (not case-fold-search))
     (setq word (nlre-test--check-context 'local-set word t))
@@ -111,6 +114,6 @@
       (store-substring regexp 1 "f")
       (setq word (nlre-test--check-context 'string-store-substring word t))
       (clear-string regexp)
-      (nlre-test--check-context 'string-clear word t))))
+      (nlre-test--check-context 'string-clear word t)))))
 
 (princ "RXENTRY-CONTEXT-PASS\n")
