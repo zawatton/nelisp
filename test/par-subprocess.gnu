@@ -100,7 +100,8 @@ Process p3 exited abnormally with code 2
 ((async-interrupt-at-once pipe) ((signal 2)))
 ((async-send-large ("cat")) (t 320000 exit))
 ((async-send-large ("sh" "-c" "sleep 0.1; wc -c")) (t 7 exit))
-((async-send-large ("head" "-c" "10")) (error 10 exit))
+(async-send-head ("xxxxxxxxxx" exit))
+(async-send-after-exit (error exit))
 (sigpipe-call-process "y
 ")
 ((sigpipe pipe) ("y

@@ -68,13 +68,26 @@
             (delete-process p)))
         seen)))
   ;; More input than the pipes hold: output is read while it is sent.
-  (dolist (command '(("cat") ("sh" "-c" "sleep 0.1; wc -c") ("head" "-c" "10")))
+  (dolist (command '(("cat") ("sh" "-c" "sleep 0.1; wc -c")))
     (par-row (list 'async-send-large command)
       (let* ((big (apply #'concat (make-list 4000 (concat (make-string 78 ?x) "é\n")))) (out 0)
              (p (make-process :name "p11" :command command :connection-type 'pipe :coding 'utf-8-unix
                               :filter (lambda (_p s) (setq out (+ out (length s)))) :sentinel #'ignore)))
         (let ((sent (condition-case e (progn (process-send-string p big) (when (process-live-p p) (process-send-eof p)) t) (error (car e)))))
           (par-wait p) (list sent out (process-status p))))))
+  ;; A reader which stops early.  Only input that fits one atomic write is
+  ;; defined: with more, batch Emacs can die of SIGPIPE itself.  No EOF is
+  ;; sent, as the reader may already be gone.
+  (par-row 'async-send-head
+    (let* ((out "")
+           (p (make-process :name "p11" :command '("head" "-c" "10") :connection-type 'pipe
+                            :filter (lambda (_p s) (setq out (concat out s))) :sentinel #'ignore)))
+      (process-send-string p (make-string 1000 ?x))
+      (par-wait p) (list out (process-status p))))
+  (par-row 'async-send-after-exit
+    (let ((p (make-process :name "p11" :command '("true") :connection-type 'pipe :sentinel #'ignore)))
+      (par-wait p)
+      (list (condition-case e (process-send-string p "x") (error (car e))) (process-status p))))
   ;; A child gets the default SIGPIPE: a writer whose reader left dies quietly.
   (par-row 'sigpipe-call-process (with-temp-buffer (call-process "sh" nil t nil "-c" "yes | head -n 1") (buffer-string)))
   (dolist (type '(pipe pty))
