@@ -32,7 +32,7 @@
             (setq ca (ptr-read-u8 pa i))
             (setq cb (ptr-read-u8 pb i))
             (setq i (+ i 1))))
-         (if (and (>= ca 128) (>= cb 128))
+         (if (or (>= ca 128) (>= cb 128))
              (m5_string_compare_range a 0 (m5_length a) b 0 (m5_length b) 0)
            (if (/= ca cb) (- ca cb) (- la lb))))))
     (defun m5_string_compare_upcase (table c unibyte-buffer)

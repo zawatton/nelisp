@@ -207,3 +207,17 @@ Hash record native-scan probe: the first build succeeded but runtime profiles re
 - Two native builds were attempted. The first used an incorrect string-tag guard: custom hash records continued through the Lisp fallback and all-completions stayed at 1.016B instructions for 20,000 entries. The second used `m5_string_tag_p`, but 100/20,000 hash profiles still stayed at 5.97M/1.016B for all-completions and 10.57M/104.09M for try-completion.
 - The second build also broke the list native path: minimal `(all-completions "item-0" (list "item-0" "item-1"))` now signals `nelisp: word ABI failure without a stashed signal` (GNU returns the two matching names). The hash comparison rows happened to pass, but the changed native path is not safe. I reverted the complete WIP hash-scan changes from both Lisp bridge and native helper. No hash-scan code remains in the branch.
 - The required next item is the existing `par-sort-predicate` mismatch (2/137 outputs). Next: run the row diff, extract the smallest differing string/predicate case, read GNU `sort.c`/Lisp owner, then fix or write a precise design if the native comparator cannot serve the shape. Do not reuse the failed hash helper.
+
+
+## Fix: native sort compares high-byte mixed strings by character
+
+- Minimal case: sorting `("\\377" "日本" "é" "\\301" ...)` with `string<`/`string>` via native `sort` disagreed with GNU; direct pairwise public `string<` tests agreed. `m5_string_order_words` fell through to raw first-byte comparison whenever exactly one encoded first character had a byte >= 128, even though GNU `src/fns.c:string_cmp` compares decoded character values in that case.
+- Change: widened the `m5_string_compare_range` path from “both first bytes high” to “either first byte high” in `lisp/nelisp-cc-string-compare.el`. ASCII prefix fast path remains unchanged. This decodes only when needed.
+- Validation: rebuilt `target/nelisp-dynamic`; `anvil-rowdiff` on the six minimal list/vector/reverse/key shapes is 6/6 equal. Full `test/par-sort-predicate.el` is 136/137 equal; its sole remaining mismatch is unrelated row 131 (quit history buffer state), confirmed same mismatch after the sorting cases pass. The standard dump-row runner could not use the rebuilt binary because `build/nemacs-runtime.dump` is an older packed-image version; direct batch comparison was used.
+- Counts: 32 comparison rows / 1,196 outputs examined in aggregate; 30 rows equal, 2 with pre-existing mismatches (file names and sort predicate; sort now has one output mismatch), 1 speed/behavior fix in this continuation, 2 failed hash experiments reverted. Next: investigate remaining `par-sort-predicate` row 131 (`quit` after history buffer setup), then `par-file-names2`.
+
+### anvil
+
+- Used: `nested-defun-read`, `file-replace-string`, `anvil-rowdiff`, plus `defs-index-rebuild` from prior setup.
+- Failed/misled: the dump-row harness with the rebuilt dynamic binary rejects the old packed dump; `anvil-rowdiff` on direct batch commands worked. No Anvil patch needed for this finding.
+- Patches written: none.
