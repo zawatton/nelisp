@@ -22,6 +22,7 @@
   (let ((root (expand-file-name "../.." (file-name-directory load-file-name))))
     (dolist (relative '("packages/emacs-lib-core/src/emacs-process.el"
                         "packages/emacs-lib-core/src/emacs-command-loop.el"
+                        "packages/emacs-lib-core/src/emacs-subr-extras.el"
                         "packages/emacs-lib-core/src/emacs-cc-coding-3.el"
                         "packages/emacs-lib-core/src/emacs-minibuffer.el"))
       (let ((source (expand-file-name relative root)))

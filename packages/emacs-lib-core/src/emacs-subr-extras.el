@@ -685,4 +685,13 @@ FUN is then called once."
                 (list ,@args)))))
 )
 
+(defun nelisp-emacs-subr-extras--customize-mark-as-set-preserve-match-data
+    (original &rest args)
+  "Preserve match data while marking a Customize variable as set."
+  (save-match-data (apply original args)))
+
+(with-eval-after-load 'custom
+  (advice-add 'customize-mark-as-set :around
+              #'nelisp-emacs-subr-extras--customize-mark-as-set-preserve-match-data))
+
 ;;; emacs-subr-extras.el ends here
