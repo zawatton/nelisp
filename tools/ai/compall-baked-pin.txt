@@ -840,3 +840,7 @@ nelisp-process-adapter--targets
 delete-process
 emacs-tls-ffi-handshake
 process-send-eof
+emacs-command-loop--macro-event
+emacs-command-loop--macro-pending-p
+emacs-command-loop--requeued-p
+emacs-process--environment-command
