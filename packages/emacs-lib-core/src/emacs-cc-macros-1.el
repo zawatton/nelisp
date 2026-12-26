@@ -5,6 +5,9 @@
 (defvar last-kbd-macro nil)
 (defvar defining-kbd-macro nil)
 (defvar executing-kbd-macro nil)
+(defvar executing-kbd-macro-index 0)
+(defvar real-this-command)
+(defvar real-last-command)
 (defvar auto-composition-mode t)
 (defvar disable-point-adjustment nil)
 (defvar global-disable-point-adjustment nil)
@@ -126,12 +129,23 @@ ordinary reader, which may load them while resolving the binding."
                             (vector event)))
                       (emacs-command-loop-read-key-sequence-vector nil continue)))))))
     (set-buffer (window-buffer (selected-window)))
+    ;; keyboard.c command_loop_1 starts a loop of its own for every
+    ;; iteration: the hook runs for the command that started it.
+    (setq deactivate-mark nil)
+    (when (boundp 'last-prefix-arg) (setq last-prefix-arg nil))
+    (when (fboundp 'clear-this-command-keys) (clear-this-command-keys t))
+    (run-hooks 'post-command-hook)
+    (setq last-command this-command
+          real-last-command real-this-command)
+    (unless (consp last-command-event)
+      (setq last-repeatable-command real-this-command))
     (while unread-command-events
       (let ((buffer (window-buffer (selected-window))))
         (unless (eq buffer (current-buffer)) (set-buffer buffer)))
       ;; Clear recorded keys before the reader's advice and command hooks.
       (when (fboundp 'clear-this-command-keys) (clear-this-command-keys t))
-      (setq read-keys nil read-event nil read-binding nil)
+      (setq read-keys nil read-event nil read-binding nil
+            this-command nil real-this-command nil)
       (let* ((function (indirect-function 'read-key-sequence-vector))
              (before-only
               (if (eq function reader-function) before-only
@@ -139,7 +153,10 @@ ordinary reader, which may load them while resolving the binding."
                       before-only (emacs-cc-macros-1--before-only-reader-p function))))
              (keys (let ((emacs-command-loop-builtins--macro-key-reader reader))
                      (read-key-sequence-vector nil)))
-             (event (aref keys (1- (length keys))))
+             (event (progn
+                      (setq executing-kbd-macro-index
+                            (- (length macro) (length unread-command-events)))
+                      (aref keys (1- (length keys)))))
              ;; Advice can change the result or the lookup context after
              ;; the reader returns.  Keep the final lookup in those cases.
              (cacheable
@@ -182,7 +199,10 @@ ordinary reader, which may load them while resolving the binding."
               real-last-command real-this-command)
         (unless (consp last-command-event)
           (setq last-repeatable-command real-this-command))
-        (emacs-cc-macros-1--finish-command buffer previous-point)))))
+        (emacs-cc-macros-1--finish-command buffer previous-point)))
+    ;; The read that finds the macro at its end.
+    (setq this-command nil real-this-command nil)
+    (when (fboundp 'clear-this-command-keys) (clear-this-command-keys t))))
 
 (unless (fboundp 'execute-kbd-macro)
   (defun execute-kbd-macro (macro &optional count loopfunc)
@@ -199,11 +219,18 @@ The selected-window buffer is made current before execution."
       (unless (or (stringp macro) (vectorp macro))
         (error "Keyboard macros must be strings or vectors"))
       (let ((n (or count 1)) (i 0)
-            (executing-kbd-macro macro))
-        (while (and (or (= n 0) (< i n))
-                    (or (null loopfunc) (funcall loopfunc)))
-          (emacs-cc-macros-1--execute-events macro)
-          (setq i (1+ i))))
+            (real real-this-command))
+        (unwind-protect
+            (let ((executing-kbd-macro macro)
+                  (executing-kbd-macro-index 0))
+              (while (and (or (= n 0) (< i n))
+                          (progn (setq executing-kbd-macro-index 0
+                                       prefix-arg nil)
+                                 (or (null loopfunc) (funcall loopfunc))))
+                (emacs-cc-macros-1--execute-events macro)
+                (setq i (1+ i))))
+          (setq real-this-command real)
+          (run-hooks 'kbd-macro-termination-hook)))
       nil)))
 
 (unless (fboundp 'start-kbd-macro)
