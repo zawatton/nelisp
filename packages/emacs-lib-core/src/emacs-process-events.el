@@ -535,9 +535,6 @@ returns the new process or nil on EAGAIN / error."
                     (emacs-process-events--get server 9) ; coding
                     sfd
                     id)))
-        (when (aref server 14)
-          (aset proc 14 (plist-put (copy-sequence (aref server 14))
-                                   :server nil)))
         (emacs-process-events--register proc)
         (let ((sent (emacs-process-events--get server 6)))
           (when (functionp sent)

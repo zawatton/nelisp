@@ -35135,7 +35135,10 @@ frames that were unwound since are put back; their handle is nil."
     zlib-decompress-region))
     (let ((nelisp--fn (and (fboundp nelisp--name) (symbol-function nelisp--name))))
       (when (and nelisp--fn (nelisp--closure-p nelisp--fn)
-                 (not (nelisp--lisp-primitive-p nelisp--fn)))
+                 (not (nelisp--lisp-primitive-p nelisp--fn))
+                 ;; An advised function is not a primitive (GNU `subrp'),
+                 ;; and `interactive-form' has no method for one tagged so.
+                 (not (nelisp--command-oclosure-p nelisp--fn)))
         (fset nelisp--name (nelisp--make-lisp-primitive nelisp--fn nelisp--name))))))
 ;; Mark before the buffer bridge below captures `set-buffer' and
 ;; `current-buffer': it compares their function cells with EQ.

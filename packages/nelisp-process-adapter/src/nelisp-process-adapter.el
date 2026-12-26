@@ -2920,14 +2920,21 @@ No descriptor shows its end, so a wait must look again soon."
   (defun make-network-process (&rest args)
     "Create and return a network server or client process (GNU process.c)."
     (nelisp-net--make args))
-  (defun process-contact (process &optional key _no-block)
-    "Return the contact information of the network PROCESS."
-    (cond
-     ((nelisp--network-process-p process)
-      (nelisp-net--op 'process-contact (list process key)))
-     ;; `Fprocess_contact': the childp of a subprocess is t.
-     ((processp process) t)
-     (t (signal 'wrong-type-argument (list 'processp process))))))
+  (defvar nelisp-net--process-contact-base
+    (and (fboundp 'process-contact) (symbol-function 'process-contact))
+    "The `process-contact' for processes that are not network processes.")
+  (defun process-contact (process &optional key no-block)
+    "Return the contact information of PROCESS."
+    (cond ((nelisp--network-process-p process)
+           (nelisp-net--op 'process-contact (list process key)))
+          ;; A subprocess answers t to any key (GNU process.c).
+          ((and (processp process)
+                (not (and (vectorp process)
+                          (eq (aref process 0) 'pipe-process))))
+           t)
+          (nelisp-net--process-contact-base
+           (funcall nelisp-net--process-contact-base process key no-block))
+          (t (signal 'wrong-type-argument (list 'processp process))))))
 
 (defun nelisp--make-network-process-object (name status fd)
   (vector 'network-process name status fd nil))

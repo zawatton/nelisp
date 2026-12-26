@@ -996,7 +996,11 @@ Batch windows have an initial end distance of zero from the buffer end."
            frame (emacs-frame-builtins--frame-pixel-width frame)
            (- (emacs-frame-builtins--frame-pixel-height frame)
               (max 0 (or (frame-parameter frame 'menu-bar-lines) 1))))))
-      (emacs-window-select-window emacs-window--selected)
+      ;; Select it as a new selection, so that its buffer takes the
+      ;; restored window point.
+      (let ((window emacs-window--selected))
+        (setq emacs-window--selected nil)
+        (emacs-window-select-window window))
       (when current
         (when (eq (emacs-window-window-buffer emacs-window--selected) current)
           (set-window-point emacs-window--selected old-point))
