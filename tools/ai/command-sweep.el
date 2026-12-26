@@ -156,7 +156,8 @@
                        (if (and (integerp limit) (> limit 0))
                            (% rng-state limit) rng-state)))
                     ((symbol-function 'message) (lambda (fmt &rest args)
-                                                  (push (apply #'format fmt args) messages))))
+                                                  (save-match-data
+                                                    (push (apply #'format fmt args) messages)))))
             (let ((this-command command) (last-command nil))
               (call-interactively command))))
       (error (setq err (error-message-string e))))

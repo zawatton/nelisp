@@ -23,7 +23,8 @@ Updated: 2026-01-12
 
 ## Next step
 
-- `apropos-command` now matches with common query `sort-lines`; remaining `apropos*` differences include a wider runtime symbol universe and `apropos-documentation`/`apropos-value` failures. Next: resolve or document that search-universe boundary, then continue mode/help and read-buffer differences. User-visible design decision: none identified.
+- First differing line for `apropos`: runtime inserts `emacs-edit-sort-lines-direct` before GNU's `sort-lines`; this is a wider runtime symbol universe. The `apropos*` group shares that boundary, while `apropos-value` still times out only on runtime. Filtering runtime-private symbols is a design decision because it changes what users can discover.
+- Mode and view differences include `view-buffer`, `bookmark-bmenu-list`, `authinfo-mode`, `auto-image-file-mode`, `auto-insert-mode`, `hexl-mode`, and `describe-mode`; their first mismatch is match data. The message capture wrapper now saves match data, but the 129-command recheck remains 98 equal / 23 different / 8 errors, so it did not explain the group. Next: isolate the shared match-data owner with a minimal mode probe, then fix or document the remaining Info/UI boundary.
 
 ## Repeated timeout/error cases
 
