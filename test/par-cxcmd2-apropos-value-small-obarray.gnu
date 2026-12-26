@@ -1,7 +1,4 @@
-
-Error: void-function (cxcmd2-run)
-  (cxcmd2-run "apropos-value")
-  load-with-code-conversion("/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-apropos-value-small-obarray.el" "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-apropos-value-small-obarray.el" nil t)
-  command-line-1(("-l" "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-apropos-value-small-obarray.el"))
-  command-line()
-  normal-top-level()
+(:command "apropos-value" :text "gamma  30
+alpha  10
+beta   2
+" :point 1 :mark 30 :kill nil :messages ("No apropos matches for `cxcmd2-no-such-value-27e1'") :match-data nil :mode fundamental-mode :mode-vars (t 8 70 t nil) :error nil)

@@ -1,10 +1,23 @@
+(:command "add-file-local-variable" :text "gamma  30
+alpha  10
+beta   2
 
-Error: void-function (cxcmd2-run)
-  (cxcmd2-run command)
-  (let ((command (car tail))) (cxcmd2-run command) (setq tail (cdr tail)))
-  (while tail (let ((command (car tail))) (cxcmd2-run command) (setq tail (cdr tail))))
-  (let ((tail '("add-file-local-variable" "add-file-local-variable-prop-line" "allout-outlinify-sticky"))) (while tail (let ((command (car tail))) (cxcmd2-run command) (setq tail (cdr tail)))))
-  load-with-code-conversion("/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-substitute-command-keys-match-data.el" "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-substitute-command-keys-match-data.el" nil t)
-  command-line-1(("-l" "/home/madblack-21/.cache/tmp/claude-1000/-home-madblack-21-Cowork-Notes/7d29a686-196f-41af-a494-f3000ca4a961/scratchpad/r190/test/par-cxcmd2-substitute-command-keys-match-data.el"))
-  command-line()
-  normal-top-level()
+;; Local Variables:
+;; node: \"needle\"
+;; End:
+" :point 69 :mark 30 :kill nil :messages (#("For this change to take effect use M-x normal-mode" 35 50 (face help-key-binding font-lock-face help-key-binding))) :match-data (0 0) :mode fundamental-mode :mode-vars (t 8 70 t nil) :error nil)
+(:command "add-file-local-variable-prop-line" :text ";;; -*- node: \"needle\"; -*-
+gamma  30
+alpha  10
+beta   2
+" :point 25 :mark 58 :kill nil :messages (#("For this change to take effect use M-x normal-mode" 35 50 (face help-key-binding font-lock-face help-key-binding))) :match-data (0 0) :mode fundamental-mode :mode-vars (t 8 70 t nil) :error nil)
+(:command "allout-outlinify-sticky" :text "gamma  30
+alpha  10
+beta   2
+.. Dummy outline topic header -- see ‘allout-mode’ docstring: C-h m
+.. Local emacs vars.
+. , Local variables:
+. , allout-layout: (-1 : 0)
+. , End:
+
+" :point 1 :mark 30 :kill nil :messages nil :match-data (0 0) :mode fundamental-mode :mode-vars (t 8 70 t nil) :error nil)
