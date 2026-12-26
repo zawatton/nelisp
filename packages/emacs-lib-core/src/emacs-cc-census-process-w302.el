@@ -1,12 +1,11 @@
 ;;; emacs-cc-census-process-w302.el --- Thread join argument validation  -*- lexical-binding: t; -*-
 
 (unless (fboundp 'thread-join)
-  (defun thread-join (thread)
-    "Wait for THREAD to exit and return its result.
-The standalone runtime has no thread objects, so every available value
-fails GNU Emacs's thread type check.  Joining an actual thread requires
-native thread support."
-    (signal 'wrong-type-argument (list 'threadp thread))))
+  (defun thread-join (&rest arguments)
+  "Wait for THREAD to exit and return its result."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'thread-join (length arguments))))
+  (aref (emacs-cc-thread-2--check-thread (car arguments)) 3)))
 
 (provide 'emacs-cc-census-process-w302)
 ;;; emacs-cc-census-process-w302.el ends here

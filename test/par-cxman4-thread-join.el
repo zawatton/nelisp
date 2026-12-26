@@ -1,0 +1,16 @@
+;;; par-cxman4-thread-join.el --- Thread creation and join parity -*- lexical-binding: t; -*-
+
+(prin1 (let ((thread (make-thread (lambda () 42) "cxman4-worker")))
+         (list (threadp thread) (thread-name thread) (thread-join thread)
+               (thread-live-p thread))))
+(terpri)
+(prin1 (let ((thread (make-thread (lambda () nil))))
+         (list (threadp thread) (thread-name thread) (thread-join thread))))
+(terpri)
+(prin1 (list (condition-case err (make-thread)
+               (error (list (car err) (cdr err))))
+             (condition-case err (make-thread (lambda () nil) nil nil nil)
+               (error (list (car err) (cdr err))))
+             (condition-case err (thread-join)
+               (error (list (car err) (cdr err))))))
+(terpri)
