@@ -10901,7 +10901,7 @@ If t, the next warning begins a series (and stores a marker here).
 A symbol with a function definition is like t, except
 also call that function before the next warning."))
 ;; File locks, as GNU filelock.c: a `.#NAME' symlink whose target is
-;; "USER@HOST.PID".  `file-locked-p' answers nil, t (ours) or the user.
+;; "USER@HOST.PID:BOOT".  `file-locked-p' answers nil, t (ours) or the user.
 ;; `create-lockfiles' belongs to the C-variable unit; unbound means t.
 (defun nelisp--lock-file-name (filename)
   (if (fboundp 'make-lock-file-name)
@@ -10914,6 +10914,13 @@ also call that function before the next warning."))
 (defun nelisp--lock-user ()
   (or (and (fboundp 'user-login-name) (user-login-name))
       (getenv "LOGNAME") (getenv "USER") ""))
+(defun nelisp--lock-boot-time ()
+  "Seconds since the epoch at which the system booted, or 0 if unknown."
+  (let ((stat (and (fboundp 'nelisp--syscall-read-file)
+                   (nelisp--syscall-read-file "/proc/stat"))))
+    (if (and stat (string-match "^btime \\([0-9]+\\)" stat))
+        (string-to-number (match-string 1 stat))
+      0)))
 (defun nelisp--lock-owner (lfname)
   "Who holds the lock file LFNAME: nil (nobody), t (this process) or a user.
 A lock of a dead process on this host is removed."
@@ -10921,17 +10928,22 @@ A lock of a dead process on this host is removed."
     (cond
      ((null info) nil)
      ((not (string-match
-            "\\`\\(.*\\)@\\([^@]*\\)\\.\\([0-9]+\\)\\(?::-?[0-9]+\\)?\\'" info))
+            "\\`\\(.*\\)@\\([^@]*\\)\\.\\([0-9]+\\)\\(?::\\(-?[0-9]+\\)\\)?\\'" info))
       nil)
      (t
       (let ((user (match-string 1 info))
             (host (match-string 2 info))
-            (pid (string-to-number (match-string 3 info))))
+            (pid (string-to-number (match-string 3 info)))
+            (boot (string-to-number (or (match-string 4 info) "0"))))
         (cond
          ((not (equal host (nelisp--lock-host))) user)
          ((= pid (emacs-pid)) t)
          ;; kill(2) with signal 0: ESRCH (-3) means the owner is gone.
-         ((and (> pid 0) (/= (syscall-direct 62 pid 0 0 0 0 0) -3)) user)
+         ;; A lock written before the last boot is stale too.
+         ((and (> pid 0) (/= (syscall-direct 62 pid 0 0 0 0 0) -3)
+               (or (= boot 0)
+                   (<= (abs (- boot (nelisp--lock-boot-time))) 1)))
+          user)
          (t (nelisp--syscall-path 87 lfname) nil)))))))
 (unless (fboundp 'lock-file)
   (defun lock-file (filename)
@@ -10946,8 +10958,11 @@ A lock of a dead process on this host is removed."
           (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
                  (owner (and lfname (nelisp--lock-owner lfname)))
                  (info (and lfname
-                            (format "%s@%s.%d" (nelisp--lock-user)
-                                    (nelisp--lock-host) (emacs-pid)))))
+                            (let ((boot (nelisp--lock-boot-time)))
+                              (concat
+                               (format "%s@%s.%d" (nelisp--lock-user)
+                                       (nelisp--lock-host) (emacs-pid))
+                               (if (= boot 0) "" (format ":%d" boot)))))))
             (cond
              ((null lfname))
              ;; Errors such as a missing directory are ignored, as in GNU.
@@ -28377,22 +28392,47 @@ TIMES is a list of four integers: seconds and nanoseconds of each."
                 (syscall-direct 11 page room 0 0 0 0))))
       (when (< rc 0)
         (nelisp--signal-file-errno "Setting file times" rc (list path))))))
+(defun nelisp--copy-file-owner (source path)
+  "Give PATH the owner and group of SOURCE where the system lets us.
+fileio.c ignores a failing fchown, so a system without the call, or a
+caller without the privilege, keeps the new file's owner."
+  (let ((attributes (file-attributes source)))
+    (when (and attributes
+               (eq system-type 'gnu/linux)
+               (string-prefix-p "x86_64" system-configuration))
+      (let* ((bytes (string-as-unibyte path))
+             (size (length bytes))
+             (room (+ size 1))
+             (page (syscall-direct 9 0 room 3 34 -1 0)))
+        (when (>= page 0)
+          (unwind-protect
+              (progn
+                (ptr-write-bytes page bytes)
+                (ptr-write-u8 page size 0)
+                ;; chown(2)
+                (syscall-direct 92 page (nth 2 attributes) (nth 3 attributes)
+                                0 0 0))
+            (syscall-direct 11 page room 0 0 0 0)))))))
+
 (defun nelisp--copy-local-file (src dst ok-if-already-exists keep-time
                                    preserve-uid-gid preserve-permissions)
   "Copy the local file SRC to DST, both absolute; see `copy-file'."
-  (when (integerp ok-if-already-exists)
-    (error "copy-file: integer OK-IF-ALREADY-EXISTS (interactive confirmation) is not supported"))
   (when (and keep-time
              (not (and (eq system-type 'gnu/linux)
                        (string-prefix-p "x86_64" system-configuration))))
     (error "copy-file: KEEP-TIME is not supported on this system"))
-  (when preserve-uid-gid
-    (error "copy-file: PRESERVE-UID-GID is not supported (no chown primitive)"))
   (when preserve-permissions
     (error "copy-file: PRESERVE-PERMISSIONS is not supported (no reliable chmod primitive)"))
   (when (file-directory-p dst)
     (signal 'file-error (list "File is a directory" dst)))
-  (when (and (not ok-if-already-exists) (file-exists-p dst))
+  ;; barf_or_query_if_file_exists (fileio.c): an integer asks.
+  (when (and (or (not ok-if-already-exists)
+                 (integerp ok-if-already-exists))
+             (file-exists-p dst)
+             (not (and (integerp ok-if-already-exists)
+                       (yes-or-no-p
+                        (format "File %s already exists; copy to it anyway? "
+                                dst)))))
     (signal 'file-already-exists (list "File already exists" dst)))
   (unless (file-exists-p src)
     (let ((rc (if (fboundp 'nelisp--syscall-stat-field)
@@ -28419,6 +28459,8 @@ TIMES is a list of four integers: seconds and nanoseconds of each."
         (write-region (point-min) (point-max) dst nil 'silent)))
     (when times
       (nelisp--copy-file-times times dst)))
+  (when preserve-uid-gid
+    (nelisp--copy-file-owner src dst))
   nil)
 (unless (fboundp 'copy-file)
   (defun copy-file (file newname &optional ok-if-already-exists keep-time
@@ -28431,11 +28473,10 @@ NEWNAME is never replaced.  Copying a file onto itself signals
 `file-error' before anything is written.
 Unsupported options are refused with a plain `error' before anything
 is read or written, never ignored: a non-nil KEEP-TIME outside
-x86_64 GNU/Linux, PRESERVE-UID-GID (no chown) or PRESERVE-PERMISSIONS
+x86_64 GNU/Linux, or PRESERVE-PERMISSIONS
 (`set-file-modes' fails on the Windows standalone binary, and probing it
 would chmod FILE).  An integer
-OK-IF-ALREADY-EXISTS asks GNU to prompt, which has no answerer in this
-headless runtime, and is refused the same way.  Contents travel
+OK-IF-ALREADY-EXISTS asks before replacing an existing NEWNAME.  Contents travel
 through an undecoded unibyte buffer, so every byte value survives.
 
 (fn FILE NEWNAME &optional OK-IF-ALREADY-EXISTS KEEP-TIME PRESERVE-UID-GID PRESERVE-PERMISSIONS)"

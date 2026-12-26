@@ -1472,6 +1472,9 @@ whole search reads the text about twice."
   (when (file-directory-p filename)
     (signal 'file-error (list "Read error" "Is a directory" filename)))
   (let* ((coding (and (boundp 'coding-system-for-read) coding-system-for-read))
+         ;; fileio.c: `auto-save-coding' is not a coding system; it asks
+         ;; for the format auto-save files are written in.
+         (coding (if (eq coding 'auto-save-coding) 'utf-8-emacs-unix coding))
          (base (and coding (symbolp coding) (coding-system-base coding)))
          ;; `undecided' and `prefer-utf-8' detect the coding like no coding
          ;; system at all; their line-end suffix is still honoured.
@@ -1892,18 +1895,29 @@ One system call does both, so two processes cannot create the same file."
   "Return the text of START..END as `write-region' writes it (fileio.c).
 Each of `write-region-annotate-functions' may return (POSITION . STRING)
 pairs to splice in; one that switches buffers replaces the whole text with
-that buffer's."
-  (let ((annotations nil))
+that buffer's.  A nil START, the whole buffer, reaches them as nil:
+`tar-write-region-annotate' tells a save from a region write by it."
+  (let ((annotations nil)
+        (functions write-region-annotate-functions)
+        (used-global nil))
+    (while (consp functions)
+      (let ((function (car functions))
+            (buffer (current-buffer)))
+        (if (and (eq function t) (not used-global))
+            ;; A buffer-local hook ending in t runs the global value too.
+            (setq used-global t
+                  functions (append (default-value
+                                      'write-region-annotate-functions)
+                                    (cdr functions)))
+          (let ((result (funcall function start end)))
+            (unless (eq buffer (current-buffer))
+              (setq start (point-min) end (point-max) annotations nil))
+            (setq annotations (append annotations result)))
+          (setq functions (cdr functions)))))
     (unless start
       (save-restriction
         (widen)
         (setq start (point-min) end (point-max))))
-    (dolist (function write-region-annotate-functions)
-      (let* ((buffer (current-buffer))
-             (result (funcall function start end)))
-        (unless (eq buffer (current-buffer))
-          (setq start (point-min) end (point-max) annotations nil))
-        (setq annotations (append annotations result))))
     (when (markerp start) (setq start (marker-position start)))
     (when (markerp end) (setq end (marker-position end)))
     (when (> start end) (setq start (prog1 end (setq end start))))
@@ -1961,7 +1975,11 @@ that buffer's."
         (setq buffer-file-name
               (files--expand-file-name (if (stringp visit) visit filename)))
         (when (fboundp 'set-visited-file-modtime)
-          (set-visited-file-modtime))
+          ;; The time is the written file's, also when VISIT names another.
+          (if (stringp visit)
+              (set-visited-file-modtime
+               (file-attribute-modification-time (file-attributes filename)))
+            (set-visited-file-modtime)))
         (set-buffer-modified-p nil))
       (when (bound-and-true-p write-region-post-annotation-function)
         (with-current-buffer (if (buffer-live-p used) used original)
@@ -1996,7 +2014,10 @@ that buffer's."
               (funcall unlock-handler 'unlock-file lockname))))))
     (when (or (eq visit t) (stringp visit))
       (setq buffer-file-name visit-file)
-      (set-visited-file-modtime)
+      (if (stringp visit)
+          (set-visited-file-modtime
+           (file-attribute-modification-time (file-attributes filename)))
+        (set-visited-file-modtime))
       (set-buffer-modified-p nil))
     nil))
 

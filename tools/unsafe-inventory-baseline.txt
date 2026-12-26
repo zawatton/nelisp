@@ -400,7 +400,10 @@
 # 2026-12-26 r189: 8583 + 12, the lib2 merge (scripts/nelisp-boot-image.el 29 -> 41, the application start above;
 # the merge base of the lane held 8523 calls, three under its baseline, so the lane itself raised the baseline by 9 only).
 # 8595 -> 8596, the arm64 Linux clock (see `nelisp-standalone-build.el' below).
-unsafe-call 8596
+# 2026-12-26 (files2): 8582 -> 8586, the four chown(2) calls of copy-file's PRESERVE-UID-GID in
+# scripts/nelisp-stdlib-prelude.el (see its `pinned-kernel-call' line).
+# 2026-12-26 r189: 8596 + 4, the files2 merge (the chown calls above).
+unsafe-call 8600
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -824,7 +827,9 @@ pinned-kernel-call scripts/nelisp-standalone-profiler.el 109
 # prelude from the emacs-lib-core census files, so that the bare reader has
 # them; their three `syscall-direct' calls moved with them, none is new.
 # 2026-12-26 r188: 22 -> 23, kill(2) with signal 0 for the owner of a lock file (cloud/parityfile1).
-pinned-kernel-call scripts/nelisp-stdlib-prelude.el 23
+# 2026-12-26 files2: 23 -> 27, copy-file's PRESERVE-UID-GID calls chown(2)
+# (mmap, path bytes, chown, munmap), which has no other Lisp form.
+pinned-kernel-call scripts/nelisp-stdlib-prelude.el 27
 pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 
 # 2026-12-24, merge of the r181 line into main: catch-up, conceded, not reviewed

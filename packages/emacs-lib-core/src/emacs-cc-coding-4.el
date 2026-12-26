@@ -353,7 +353,13 @@ DOS enables the decoder's lookahead after a source CR byte."
         (setq bytes (substring (string-as-unibyte bytes) 3)))
       (setq text (cond
                   ((not raw)
-                   (emacs-cc-coding-4--decode-next bytes 'utf-8-unix))
+                   ;; A multibyte string is decoded from its internal
+                   ;; bytes, so raw bytes in it form characters again.
+                   (emacs-cc-coding-4--decode-next
+                    (if (multibyte-string-p bytes)
+                        (string-as-unibyte bytes)
+                      bytes)
+                    'utf-8-unix))
                   ;; Raw bytes stay unibyte; pure ASCII comes back multibyte.
                   ((string-match-p "[^[:ascii:]]\\|[\n\r]" bytes)
                    (string-as-unibyte (copy-sequence bytes)))
@@ -402,6 +408,16 @@ DOS enables the decoder's lookahead after a source CR byte."
                        (coding-system-p coding-system)))
            (base (and known (coding-system-base coding-system)))
            (attrs (and known (emacs-cc-coding-4--attrs coding-system))))
+      (if (eq base 'no-conversion-multibyte)
+          ;; `no-conversion' that keeps the text multibyte: the bytes come
+          ;; back as characters (raw bytes above 127), line ends untouched.
+          (let ((text (string-to-multibyte (string-as-unibyte string)))
+                (buffer (nth 1 rest)))
+            (setq last-coding-system-used coding-system)
+            (if (not buffer)
+                text
+              (with-current-buffer buffer (save-excursion (insert text)))
+              (length text)))
       (if (not attrs)
           (if (memq base '(utf-8 utf-8-emacs utf-8-with-signature utf-8-auto
                                  raw-text no-conversion undecided prefer-utf-8))
@@ -444,7 +460,7 @@ DOS enables the decoder's lookahead after a source CR byte."
               text
             (with-current-buffer buffer
               (save-excursion (insert text)))
-            (length text))))))
+            (length text)))))))
   (defun emacs-cc-coding-4--used (coding string)
     "The coding system `encode-coding-string' reports for CODING and STRING.
 `undecided' and `prefer-utf-8' stay themselves; otherwise an undecided
@@ -467,7 +483,7 @@ line-end type becomes Unix once STRING holds a newline."
              ((and (null coding-system) (stringp string))
               (if (car rest) string (copy-sequence string)))
              ((not known) 'next)
-             ((memq base '(raw-text no-conversion))
+             ((memq base '(raw-text no-conversion no-conversion-multibyte))
               (emacs-cc-coding-4--eol-encode (string-as-unibyte string)
                                              coding-system))
              ;; A unibyte source holds raw bytes, which pass through an
