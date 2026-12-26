@@ -368,9 +368,7 @@ is not required to be 1, since a MANY-convention `zerop' calls a
     ;; The dispatcher uses this static builtin name directly. Snapshot the
     ;; exact two-cell descriptor without traversing arbitrary/circular data.
     (unless (and descriptor (integerp (nth 3 descriptor)) (> (nth 3 descriptor) 0)
-                 (consp cell) (eq (car cell) 'builtin)
-                 (consp (cdr cell)) (eq (cadr cell) builtin)
-                 (null (cddr cell)))
+                 (subrp cell) (equal (subr-name cell) (symbol-name builtin)))
       (signal 'nelisp-eln-native-subr-error
               (list 'noncanonical-tail-builtin builtin)))
     (list 'builtin builtin)))

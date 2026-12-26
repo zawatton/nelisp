@@ -16012,7 +16012,17 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "nelisp--make-lisp-primitive") :word . (let* ((w (nl_word_canon (wf_arg_word args 0))) (u (nl_cl_unwrap w)))
                                                     (if (= u w) w (nl_cl_prim_wrap u (nl_word_canon (wf_arg_word args 1))))))
     ((:lit "nelisp--lisp-primitive-p") :word . (if (= (nl_k23_name (nl_word_canon (wf_arg_word args 0))) 0) 3 7))
-    ((:lit "nelisp--lisp-primitive-name") :word . (let* ((nm (nl_k23_name (nl_word_canon (wf_arg_word args 0))))) (if (= nm 0) 3 nm)))
+    ;; Also the name a Subr object (header kind 20) was made with: the NAME of
+    ;; the (builtin NAME) list it holds at +8.
+    ((:lit "nelisp--lisp-primitive-name")
+     :word . (let* ((w (nl_word_canon (wf_arg_word args 0))) (nm (nl_k23_name w)))
+               (if (/= nm 0) nm
+                 (if (= (logand w 7) 6)
+                     (if (< w 4096) 3
+                       (if (= (logand (ptr-read-u64 (- w 6) 0) 63) 20)
+                           (nl_cons_car_word (nl_cons_cdr_word (ptr-read-u64 (- w 6) 8)))
+                         3))
+                   3))))
     ((:lit "nelisp--closure-make") :word . (let* ((w (nl_word_canon (wf_arg_word args 0)))) (if (= (logand w 7) 2) (nl_cl_wrap w) w)))
     ((:lit "nelisp--hash-make") :word . (let* ((obj (nl_alloc_vector 2)))
                                     (seq (ptr-write-u64 obj 0 (+ 256 22))
@@ -33999,19 +34009,21 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                            ;; stage 2a: Bsymbol_function (75).  GNU Fsymbol_function returns the
                                            ;; raw function cell with no alias resolution (nil when void); this is
                                            ;; the lookup `bf_symbol_function_w' makes, minus the argument list,
-                                           ;; the interned (builtin NAME) callee and the apply.  Only a symbol
+                                           ;; the apply; a builtin answers its Subr object.  Only a symbol
                                            ;; OBJECT argument is taken; nil, t, a view, a non-symbol (the
-                                           ;; wrong-type signal) and a lookup that answers 0 all decline with
+                                           ;; wrong-type signal) all decline with
                                            ;; nothing written.  The lookup reads the mirror and allocates nothing.
                                            (if (= raw 75)
                                                (if (< sp 1) (setq go 0)
                                                  (let* ((sa (heap-read-u64 mem (* (- sp 1) 8))))
                                                    (if (if (= (logand sa 7) 6) (wf_bytecode_w_symobj_p sa) 0)
-                                                       (let* ((fv (nelisp_env_lookup_function_w (+ env 0) (+ env 64) sa 0)))
-                                                         (if (= fv 0) (setq go 0)
-                                                           (seq (ptr-write-u64 mem (* (- sp 1) 8)
-                                                                               (if (= fv 2) 3 (if (= (nl_word_tag64 fv) 0) 3 fv)))
-                                                                (setq pc (+ pc 1)))))
+                                                       (let* ((dst (+ mem (* (- sp 1) 8))))
+                                                         (seq (if (= (nelisp_env_lookup_function_raw_s (+ env 0) (+ env 64) sa dst) 0)
+                                                                  (if (= (nl_word_tag64 (heap-read-u64 dst 0)) 0)
+                                                                      (ptr-write-u64 dst 0 3)
+                                                                    0)
+                                                                (ptr-write-u64 dst 0 3))
+                                                              (setq pc (+ pc 1))))
                                                      (setq go 0))))
                                              (cond
                                               ((= raw 78) ; Bget
@@ -46198,22 +46210,24 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_symbol_function_w (args env _pad)
       (let* ((sym (wf_arg_ptr args 0)) (mirror (+ env 0)) (unbound (+ env 64)))
         (if (or (= (sexp-tag sym) 4) (= (sexp-tag sym) 16))
-            (let* ((value (nelisp_env_lookup_function_w mirror unbound sym 0)))
-              (if (= value 2) 3
-                (if (= value 0) 0
-                  (if (= (bf_fboundp_cell_p value) 0) 3 value))))
+            (bf_symbol_function_cell_w mirror unbound sym)
           (if (= (sexp-tag sym) 19)
               (if (= (nl_positioned_flag 0) 1)
                   (let* ((bare (heap-read-u64 sym 8)) (tag (sexp-tag bare)))
                     (if (or (= tag 0) (= tag 1)) 3
                       (if (or (= tag 4) (= tag 16))
-                          (let* ((value (nelisp_env_lookup_function_w mirror unbound bare 0)))
-                            (if (= value 2) 3
-                              (if (= value 0) 0
-                                (if (= (bf_fboundp_cell_p value) 0) 3 value))))
+                          (bf_symbol_function_cell_w mirror unbound bare)
                         (nl_abi_fail (bf_wrong_type_symbolp sym) 0))))
                 (nl_abi_fail (bf_wrong_type_symbolp sym) 0))
             (nl_abi_fail (bf_wrong_type_symbolp sym) 0)))))
+    ;; The function cell as stored: a builtin is its Subr object (header
+    ;; kind 20), which is no cons to any predicate or accessor.
+    (defun bf_symbol_function_cell_w (mirror unbound sym)
+      (let* ((out (alloc-bytes 8 8)))
+        (if (= (nelisp_env_lookup_function_raw_s mirror unbound sym out) 0)
+            (let* ((value (ptr-read-u64 out 0)))
+              (if (= (bf_fboundp_cell_p value) 0) 3 value))
+          3)))
     ;; Keep declaration metadata separate from variable values. The prelude
     ;; and the native fast paths share this per-environment registry.
     (defun bf_special_registry (env create)
@@ -50146,7 +50160,7 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "type-of") :word . (bf_type_of_w args env 0))
     ;; NativeSubr has its own tag; the legacy builtin cons remains accepted.
     ((:lit "subrp")    :word . (let* ((obj (wf_arg_ptr args 0)))
-                           (if (= (sexp-tag obj) 18)
+                           (if (or (= (sexp-tag obj) 18) (= (sexp-tag obj) 20))
                                7
                            (if (= (sexp-tag obj) 7)
                                (if (= (let* ((carw (nl_cons_car_word obj))) (if (= (logand carw 1) 0) (nl_sp_eq_lit carw 7 31078196194145634 0) 0)) 1)
@@ -52550,16 +52564,22 @@ never has one."
       ;; -1 - (MIN | MAX << 8); 0 when FNW is no builtin or NAME's cell holds no
       ;; Subr object (a special form, a name without arity metadata).
       (defun bf_builtin_subr_arity_w (fnw env)
-        (let* ((name (if (= (logand fnw 7) 6) 0 (nl_eic_builtin_name fnw))))
-          (if (= name 0) 0
-            (let* ((cell (nelisp_env_lookup_function_raw_w (+ env 0) (+ env 64) name 0)))
-              (if (if (= (logand cell 7) 6)
-                      (if (< cell 4096) 0 (= (logand (ptr-read-u64 (- cell 6) 0) 63) 20))
-                    0)
-                  (let* ((hdr (ptr-read-u64 (- cell 6) 0)))
-                    (wf_write_int_w 0 (- -1 (logior (logand (shr hdr 16) 255)
-                                                    (shl (logand (shr hdr 24) 255) 8)))))
-                0)))))
+        ;; FNW may be the Subr object itself (what `symbol-function' gives).
+        (let* ((self (if (= (logand fnw 7) 6)
+                         (if (< fnw 4096) 0
+                           (if (= (logand (ptr-read-u64 (- fnw 6) 0) 63) 20) 1 0))
+                       0))
+               (name (if (= (logand fnw 7) 6) 0 (nl_eic_builtin_name fnw)))
+               (cell (if (= self 1) fnw
+                       (if (= name 0) 0
+                         (nelisp_env_lookup_function_raw_w (+ env 0) (+ env 64) name 0)))))
+          (if (if (= (logand cell 7) 6)
+                  (if (< cell 4096) 0 (= (logand (ptr-read-u64 (- cell 6) 0) 63) 20))
+                0)
+              (let* ((hdr (ptr-read-u64 (- cell 6) 0)))
+                (wf_write_int_w 0 (- -1 (logior (logand (shr hdr 16) 255)
+                                                (shl (logand (shr hdr 24) 255) 8)))))
+            0)))
       ;; callpath2: GNU eval.c Fapply on the call's operand words (FUNCTION, the
       ;; leading arguments, the spread list last): the interpreter's word apply
       ;; (`nl_eic_apply_words': a proper list measured first, a directcall
@@ -65792,6 +65812,9 @@ with a FULL-LENGTH name buffer (ceil(len/8) u64 words), fixing >8-byte names."
    ;; that one entry point; gated on the same condition that puts the arm
    ;; in the dispatch table, so this is a no-op for every other build.
    (append nelisp-standalone--reader-builtins
+           ;; The bootstrap installs these three as (builtin NAME) lists; GNU
+           ;; holds a subr in their cells too, so give them Subr objects.
+           '("funcall" "apply" "eval")
            (nelisp-standalone--tls-builtin-names)
            (nelisp-standalone--reader-extern-builtin-names)
            (and (nelisp-standalone--callsite-enabled-p)
@@ -74429,8 +74452,8 @@ This swaps `nl_bf_bind_rest' for the rc/lifetime-safe version and makes
                   (tag (sexp-tag arg0_ptr)))
              (if (or (= tag 0) (= tag 1) (= tag 4) (= tag 16))
                  (let* ((mirror_ptr (+ env 0)) (unbound_ptr (+ env 64))
-                        (rc (nelisp_env_lookup_function mirror_ptr unbound_ptr arg0_ptr out)))
-                   (if (= rc 0) 0 (nl_apply_write_nil out)))
+                        (w (nelisp_env_lookup_function_raw_w mirror_ptr unbound_ptr arg0_ptr 0)))
+                   (if (= w 2) (nl_apply_write_nil out) (nl_abi_word_to_rc w out)))
                (if (= tag 19)
                    (if (= (nl_positioned_flag 0) 1)
                        (let* ((bare (heap-read-u64 arg0_ptr 8))
@@ -74438,8 +74461,8 @@ This swaps `nl_bf_bind_rest' for the rc/lifetime-safe version and makes
                          (if (or (= bare_tag 0) (= bare_tag 1)
                                  (= bare_tag 4) (= bare_tag 16))
                              (let* ((mirror_ptr (+ env 0)) (unbound_ptr (+ env 64))
-                                    (rc (nelisp_env_lookup_function mirror_ptr unbound_ptr bare out)))
-                               (if (= rc 0) 0 (nl_apply_write_nil out)))
+                                    (w (nelisp_env_lookup_function_raw_w mirror_ptr unbound_ptr bare 0)))
+                   (if (= w 2) (nl_apply_write_nil out) (nl_abi_word_to_rc w out)))
                            (nl_apply_stash_wrong_symbolp env arg0_ptr)))
                      (nl_apply_stash_wrong_symbolp env arg0_ptr))
                  (nl_apply_stash_wrong_symbolp env arg0_ptr))))
@@ -74803,7 +74826,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
     (if (= count 1)
         (let* ((name (wf_arg_word args 0)) (tag (nl_val_tag name)))
           (if (or (= tag 0) (= tag 1) (= tag 4) (= tag 16))
-              (let* ((word (nelisp_env_lookup_function_w env (+ env 64) (wf_word_view name) 0)))
+              (let* ((word (nelisp_env_lookup_function_raw_w env (+ env 64) (wf_word_view name) 0)))
                 ;; The public symbol-function operation returns nil on a miss.
                 (if (or (= word 0) (= word 2)) 3 word))
             (if (= tag 19)
@@ -74812,7 +74835,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                            (bare-tag (nl_val_tag bare)))
                       (if (or (= bare-tag 0) (= bare-tag 1)
                               (= bare-tag 4) (= bare-tag 16))
-                          (let* ((word (nelisp_env_lookup_function_w
+                          (let* ((word (nelisp_env_lookup_function_raw_w
                                         env (+ env 64) (wf_word_view bare) 0)))
                             (if (or (= word 0) (= word 2)) 3 word))
                         (seq (nl_apply_stash_wrong_symbolp env (wf_word_view name)) 0)))
@@ -85398,7 +85421,7 @@ its header for the `cat PRELUDE yourfile.el | binary' usage.")
                 "(defun nelisp-fa-required (a b) (+ a b))\n"
                 "(let ((bad nil))\n"
                 "  (dolist (row '%S)\n"
-                "    (unless (equal (func-arity (list 'builtin (car row)))\n"
+                "    (unless (equal (func-arity (symbol-function (car row)))\n"
                 "                   (car (cdr row)))\n"
                 "      (setq bad (cons row bad))))\n"
                 "  (unless (equal (func-arity 'nelisp-fa-required) '(2 . 2))\n"

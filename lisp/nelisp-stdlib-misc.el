@@ -2113,7 +2113,6 @@ composed from the native predicates as before."
       'byte-code-function)
      ((and (fboundp 'recordp) (recordp x)) (aref x 0))
      ((and (consp x) (eq (car x) 'closure)) 'interpreted-function)
-     ((and (consp x) (eq (car x) 'builtin)) 'subr)
      ((and (fboundp 'subrp) (subrp x)) 'subr)
      ((consp x) 'cons)
      ((symbolp x) 'symbol)

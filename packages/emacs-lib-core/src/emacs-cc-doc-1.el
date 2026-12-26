@@ -100,8 +100,12 @@ reads it to report a variable defined in C source code."
     ;; GNU answers the docstring's offset in etc/DOC, which `documentation'
     ;; then reads; this answers the docstring read from the vendored DOC
     ;; itself, or t (no documentation) for a primitive DOC does not list.
-    (let ((name (and (fboundp 'subr-name) (subrp function)
-                     (subr-name function))))
+    ;; FUNCTION can also be the (builtin NAME) list compiled code still
+    ;; reads from some function cells.
+    (let ((name (cond ((eq (car-safe function) 'builtin)
+                       (symbol-name (car (cdr function))))
+                      ((and (fboundp 'subr-name) (subrp function))
+                       (subr-name function)))))
       (or (and name (gethash name (emacs-cc-doc-1--subr-docs)))
           t))))
 

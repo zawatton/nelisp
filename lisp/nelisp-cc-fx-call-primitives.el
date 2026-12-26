@@ -9601,7 +9601,7 @@
              ;; callpath2: GNU data.c Fsymbol_function, XSYMBOL (sym)->u.s.function
              ;; (Bsymbol_function in byte code): an interned or uninterned symbol
              ;; object's cell as `bf_symbol_function_w' answers it (nil when unset,
-             ;; a Subr object's legacy list), with no argument list and no name
+             ;; a builtin's Subr object), with no argument list and no name
              ;; dispatch.  nil and t have no function.  Any other operand (the
              ;; error, a symbol view) declines to APPLY.
              ((= id -21)
@@ -9612,10 +9612,11 @@
                                 (= (logand (ptr-read-u64 (- a 6) 0) 63) 16))
                           0)
                       0)
-                    (let* ((v (nelisp_env_lookup_function_w (+ env 0) (+ env 64) a 0)))
-                      (if (= v 2) 3
-                        (if (= v 0) -1
-                          (if (= (bf_fboundp_cell_p v) 0) 3 v))))
+                    (if (= (nelisp_env_lookup_function_raw_s (+ env 0) (+ env 64) a resw) 0)
+                        (let* ((v (ptr-read-u64 resw 0)))
+                          (if (= v 0) -1
+                            (if (= (bf_fboundp_cell_p v) 0) 3 v)))
+                      3)
                   -1)))
              (t -1)))
            (if (= r -1) -3 (seq (ptr-write-u64 resw 0 r) 0))))))))

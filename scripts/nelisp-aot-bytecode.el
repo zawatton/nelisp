@@ -1571,7 +1571,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
          ;; (decline, nothing done).
          (if (= (logand sa 7) 6)
              (if (/= (wf_bytecode_w_symobj_p sa) 0)
-                 (let* ((fv (nelisp_env_lookup_function_w (+ env 0) (+ env 64) sa 0)))
+                 (let* ((fv (nelisp_env_lookup_function_raw_w (+ env 0) (+ env 64) sa 0)))
                    (if (= fv 0) 0
                      (if (= fv 2) 3 (if (= (nl_word_tag64 fv) 0) 3 fv))))
                0)
