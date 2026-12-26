@@ -527,3 +527,7 @@ emacs-parity-shims--install-vc-tools-menu
 vc-menu-map-filter
 emacs-cc-census-buffer-w101--buffer-local-variables
 emacs-cc-census-buffer-w101--buffer-local-variables-around
+emacs-help--find-object-source-file
+emacs-help--normalize-bootstrap-symbol-file
+nemacs-loadup--ensure-global-menu-items
+nemacs-loadup--restore-gnu-source-history
