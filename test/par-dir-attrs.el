@@ -26,7 +26,7 @@
   (dolist (args '((nil) (t) (nil "txt") (nil nil t) (nil "." t) (t nil t) (nil "\\`[^.]") (nil "zzz") (nil nil nil 3) (nil nil t 2) (nil nil nil 0) (nil nil nil 100)))
     ;; With NOSORT the order is the file system's.
     (let ((files (par-rel (apply #'directory-files par-root args))))
-      (par-row (list 'df args) (if (nth 2 args) (if (nth 3 args) (length files) (sort files #'string<)) files))))
+      (par-row (list 'df args) (if (nth 3 args) (length files) (if (nth 2 args) (sort files #'string<) files)))))
   (par-row 'df-missing (par-rel (directory-files "nope")))
   (par-row 'df-file (par-rel (directory-files "a.txt")))
   (par-row 'df-int (directory-files 1))
