@@ -47,6 +47,12 @@ with five dozen liquor jugs, said the wizard to the crowd.  Then he left.
     (next-single-property-change (next-single-property-change 1 'hard nil 100))
     (text-property-not-all (text-property-not-all 1 100 'hard nil))
     (remove-text-properties (remove-text-properties 1 100 '(hard nil)))
+    (remove-list-of-text-properties (remove-list-of-text-properties 1 100 '(hard)))
+    (set-text-properties (set-text-properties 40 41 nil))
+    (put-text-property (put-text-property 40 60 'fill2 nil)
+                       (remove-text-properties 40 60 '(fill2 nil)))
+    (next-property-change (next-property-change 1 nil 100))
+    (next-overlay-change (next-overlay-change 1))
     (insert (insert "x") (delete-region (1- (point)) (point)))
     (insert-and-inherit (insert-and-inherit " ") (delete-region (1- (point)) (point)))
     (insert-char (insert ?\n) (delete-char -1))
@@ -65,6 +71,19 @@ with five dozen liquor jugs, said the wizard to the crowd.  Then he left.
     (char-category-set (char-category-set ?a))
     (aref-category (aref (char-category-set ?a) ?|))
     (char-syntax (char-syntax ?a))
+    (char-syntax-forward (goto-char 60) (skip-syntax-forward " " 100))
+    (backward-prefix-chars (goto-char 60) (backward-prefix-chars))
+    (charset-after (charset-after 40))
+    (get-buffer-window (get-buffer-window (current-buffer) t))
+    (minibufferp (minibufferp))
+    (buffer-modified-p (buffer-modified-p))
+    (set-buffer (set-buffer (current-buffer)))
+    (run-hook-until-success
+     (run-hook-with-args-until-success 'fill-nobreak-predicate))
+    (set-marker (set-marker fill2-marker 40))
+    (concat (concat "a" "b" nil)) (string-match (string-match "\\`[ \t]*\\'" "   "))
+    (equal (equal "abc" "abd"))
+    (indent-tabs-mode-let (let ((fill-column 30) (fill-prefix nil)) fill-column))
     (buffer-substring (buffer-substring-no-properties 20 60))
     (current-left-margin (current-left-margin))
     (current-fill-column (current-fill-column))
@@ -101,6 +120,7 @@ with five dozen liquor jugs, said the wizard to the crowd.  Then he left.
 
 ;; Every operation runs once to warm up, then between two marks: a call that
 ;; Callgrind writes a profile at.  The value printed is the buffer after it.
+(defvar fill2-marker (make-marker))
 (defvar fill2-sink nil "The operation's value, so that the compiler keeps it.")
 (defun fill2-mark () (float-time '(1 2)))
 
