@@ -668,6 +668,26 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
 ;; `functionp' (special forms answer nil) is the prelude's GNU 31
 ;; FUNCTIONP since 71d92883f; the wrapper that used to live here is gone.
 
+;; Batch GNU installs the toolbar menu plus `tab-line.el' global events.
+;; The runtime's early image omits them, so preserve these canonical entries.
+(when (and (boundp 'global-map) (keymapp global-map))
+  (define-key global-map [tool-bar]
+    '(menu-item "tool bar" ignore :filter tool-bar-make-keymap))
+  (define-key global-map [tab-line down-mouse-3] 'tab-line-context-menu)
+  (define-key global-map [tab-line drag-mouse-1] 'tab-line-mouse-move-tab)
+  (define-key global-map [tab-line mouse-4] 'tab-line-hscroll-left)
+  (define-key global-map [tab-line mouse-5] 'tab-line-hscroll-right)
+  (define-key global-map [tab-line wheel-up] 'tab-line-hscroll-left)
+  (define-key global-map [tab-line wheel-down] 'tab-line-hscroll-right)
+  (define-key global-map [tab-line wheel-left] 'tab-line-hscroll-left)
+  (define-key global-map [tab-line wheel-right] 'tab-line-hscroll-right)
+  (define-key global-map [tab-line S-mouse-4] 'tab-line-switch-to-prev-tab)
+  (define-key global-map [tab-line S-mouse-5] 'tab-line-switch-to-next-tab)
+  (define-key global-map [tab-line S-wheel-up] 'tab-line-switch-to-prev-tab)
+  (define-key global-map [tab-line S-wheel-down] 'tab-line-switch-to-next-tab)
+  (define-key global-map [tab-line S-wheel-left] 'tab-line-switch-to-prev-tab)
+  (define-key global-map [tab-line S-wheel-right] 'tab-line-switch-to-next-tab))
 (provide 'emacs-parity-misc)
 
 ;;; emacs-parity-misc.el ends here
+
