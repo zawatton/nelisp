@@ -1,0 +1,25 @@
+;;; -*- lexical-binding: t; -*-
+(let ((cases '(
+  (rgb-short . (color-values-from-color-spec "#0f0"))
+  (rgb-byte . (color-values-from-color-spec "#ff0000"))
+  (rgb-word . (color-values-from-color-spec "#ffff00000000"))
+  (rgb-three-digit . (color-values-from-color-spec "#123456789"))
+  (rgb-zero . (color-values-from-color-spec "#000000"))
+  (rgb-case . (color-values-from-color-spec "#AaBbCc"))
+  (rgb-form . (color-values-from-color-spec "rgb:1/2/3"))
+  (rgb-full . (color-values-from-color-spec "rgb:ffff/0000/8000"))
+  (rgb-too-wide . (color-values-from-color-spec "rgb:fffff/0/0"))
+  (rgbi-fraction . (color-values-from-color-spec "rgbi:0.5/0.25/1"))
+  (rgbi-zero . (color-values-from-color-spec "rgbi:0/0/0"))
+  (rgbi-over . (color-values-from-color-spec "rgbi:1.1/0/0"))
+  (empty . (color-values-from-color-spec ""))
+  (bad-name . (color-values-from-color-spec "red"))
+  (bad-syntax . (color-values-from-color-spec "rgb:zz/0/0"))
+  (wrong-type . (color-values-from-color-spec nil))
+  )))
+  (dolist (case cases)
+    (condition-case err
+        (princ (format "%S %S\n" (car case) (eval (cdr case))))
+      (error (princ (format "%S (error %S %S)\n"
+                            (car case) (car err) (cdr err))))))
+)

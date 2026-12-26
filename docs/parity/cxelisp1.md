@@ -8,7 +8,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 |---|---:|---:|---:|---:|---|
 | json (`json.el`, native) | `json-parse-string` and row-covered parser surface | 19 | 19 | 0 | No differences in `par-json-parse`; this row does not cover every public function or native entry. |
 | json insertion | `json-insert` owner implementation loaded in standalone bootstrap | 644 | 644 | 1 | Fixed: `emacs-cc-json-1.el` was available but not loaded; `par-json-write` now matches 643/643 internal cases, and `par-cxelisp1-json-insert` verifies insertion return value and buffer contents. |
-| Requested-library existing row sweep | 132 `par-*` files covering the named Lisp libraries | 33,955 | 33,955 | 1 | All currently runnable task-scoped rows match GNU on the rebuilt image. This count includes five new table-driven cl-seq rows (115 edge calls) plus one `subr-x` string row (34 calls) and the JSON insertion fix; full public-function inventory coverage remains unfinished. |
+| Requested-library existing row sweep | 135 `par-*` files covering the named Lisp libraries | 33,997 | 33,997 | 1 | All currently runnable task-scoped rows match GNU on the rebuilt image. This count includes five new table-driven cl-seq rows (115 edge calls), one `subr-x` string row (34 calls), one map row (36 calls), and three color rows (42 calls) and the JSON insertion fix; full public-function inventory coverage remains unfinished. |
 | subr-x / compiler bridge | `comp-subr-arities-h` initialization via `nelisp-comp` | 1 | 1 | 1 | Fixed: initialize the C-declared unbound variable when its `defvar` initializer was skipped. `par-comp-subr-x-census` passes with the changed owner loaded. |
 | subr-x string helpers | `string-trim`, `string-remove-prefix`, `string-remove-suffix` | 34 | 34 | 0 | GNU-backed cases cover empty/missing/exact matches, custom trim patterns, multibyte/unibyte strings, and wrong types. |
 | files / subr helper | `file-name-base` loaded into standalone bootstrap | 6 | 6 | 1 | Fixed: the standalone omitted the existing pinned GNU `files.el` definition. `par-time-date` and `par-url-expand-owners` now pass 3/3 each. |
@@ -27,6 +27,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | iso8601 and parse-time | Date, time, zone, duration, interval, and invalid input | 15 | 15 | 0 | No differences in these probes. |
 | xml and dom | Parsing, lookup, text, and mutation | 20 | 20 | 0 | No differences in these probes. |
 | base64 | Encode/decode, whitespace, invalid input, bytes | 10 | 10 | 0 | No differences in these probes. |
+| color values | `color-values-from-color-spec`, `color-name-to-rgb`, `color-values` | 42 | 42 | 0 | Hex widths, `rgb:`/`rgbi:`, named colors, invalid specs, wrong types, and unspecified colors match. |
 | let-alist | Selected nested, nil, and shadowing cases | 5 | 5 | 0 | No differences in these probes. |
 | button | Overlay button creation, lookup, properties, labels, and bounds | 9 | 9 | 0 | `par-cxelisp1-button` matched on GNU Emacs 31.1 and the runtime. |
 | generator / finalizer visibility | `fboundp` after requiring `generator` | 1 | 1 | 0 | `make-finalizer` is globally bound on both sides; earlier cleanup failures are not explained by a missing global definition. |
