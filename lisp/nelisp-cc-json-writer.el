@@ -29,7 +29,7 @@
     ;; Context: rooted operands, rooted byte builder, error, depth, excess
     ;; UTF-8 bytes, evaluator environment, the two sentinel kinds, the frames
     ;; of `nl_json_write_run', and whether its plain comparison of words can
-    ;; recognize both sentinels.
+    ;; recognize both sentinels, and the size of the buffer's own mapping.
     ;; Nothing exposed to Lisp points into the growing byte buffer.
     (defun nl_json_write_box (j)
       (ptr-read-u64 (ptr-read-u64 j 8) 8))
@@ -40,24 +40,69 @@
                 (ptr-write-u64 (ptr-read-u64 j 0) 24 value))
          0)
        0))
-    (defun nl_json_write_grow (box need capacity length)
+    ;; A buffer between 16 KiB and 1 MiB is a mapping of its own.  The last
+    ;; one is kept in the string state (+296 address, +304 bytes) for the next
+    ;; call, so that a program which writes again and again touches the same
+    ;; pages.  j+80 is the size of such a mapping, 0 for a heap buffer; its
+    ;; first 16 bytes stay zero, for the finisher reads the word before the
+    ;; text.
+    (defun nl_json_write_grow (j box need capacity length)
       (let* ((next (if (> need (* capacity 2)) need (* capacity 2)))
-             (fresh (alloc-bytes next 1)))
+             (own (if (and (>= next 16384) (<= next 1048560))
+                      (logand (+ next 65551) -65536) 0))
+             (map (if (= own 0) 0 (nl_string_alloc_mapping own)))
+             (fresh (if (= map 0) (alloc-bytes next 1) (+ map 16))))
         (seq
          (nl_gb_mcopy (ptr-read-u64 box 8) fresh length)
-         (ptr-write-u64 box 0 next)
+         (nl_json_write_drop j box)
+         (ptr-write-u64 j 80 (if (= map 0) 0 own))
+         (ptr-write-u64 box 0 (if (= map 0) next (- own 16)))
          (ptr-write-u64 box 8 fresh)
          (+ fresh length))))
+    ;; Take the kept buffer.  Only while no other thread runs.
+    (defun nl_json_write_take (j box)
+      (let* ((st (data-addr nl_strings_state)) (map (heap-read-u64 st 296)))
+        (if (if (= map 0) 1
+              (if (/= (heap-read-u64 (data-addr nl_thread_registry) 0) 0) 1
+                (/= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 0)))
+            0
+          (seq
+           (ptr-write-u64 st 296 0)
+           (ptr-write-u64 j 80 (heap-read-u64 st 304))
+           (ptr-write-u64 box 0 (- (heap-read-u64 st 304) 16))
+           (ptr-write-u64 box 8 (+ map 16))))))
+    ;; 1 when a mapping of OWN bytes may take the kept buffer's place: no
+    ;; other thread runs, and it is the larger one.
+    (defun nl_json_write_keep_p (own)
+      (let* ((st (data-addr nl_strings_state)))
+        (if (= own 0) 0
+          (if (/= (heap-read-u64 (data-addr nl_thread_registry) 0) 0) 0
+            (if (/= (heap-read-u64 (data-addr nl_thread_parallel_ctx) 16) 0) 0
+              (if (= (heap-read-u64 st 296) 0) 1
+                (if (< (heap-read-u64 st 304) own) 1 0)))))))
+    ;; Keep or release the mapping of BOX, which nothing uses any more.
+    (defun nl_json_write_drop (j box)
+      (let* ((own (ptr-read-u64 j 80)) (st (data-addr nl_strings_state))
+             (map (- (ptr-read-u64 box 8) 16)))
+        (if (= own 0) 0
+          (seq
+           (ptr-write-u64 j 80 0)
+           (if (= (nl_json_write_keep_p own) 0) (nl_os_free_chunk map own)
+             (seq
+              (if (= (heap-read-u64 st 296) 0) 0
+                (nl_os_free_chunk (heap-read-u64 st 296) (heap-read-u64 st 304)))
+              (ptr-write-u64 st 304 own)
+              (ptr-write-u64 st 296 map)))))))
     (defun nl_json_write_room (j bytes)
       (let* ((box (nl_json_write_box j)) (length (ptr-read-u64 box 16))
              (capacity (ptr-read-u64 box 0)) (need (+ length bytes)))
         (if (<= need capacity) (+ (ptr-read-u64 box 8) length)
-          (nl_json_write_grow box need capacity length))))
+          (nl_json_write_grow j box need capacity length))))
     (defun nl_json_write_claim (j bytes)
       (let* ((box (nl_json_write_box j)) (length (ptr-read-u64 box 16))
              (capacity (ptr-read-u64 box 0)) (need (+ length bytes))
              (out (if (<= need capacity) (+ (ptr-read-u64 box 8) length)
-                    (nl_json_write_grow box need capacity length))))
+                    (nl_json_write_grow j box need capacity length))))
         (seq (ptr-write-u64 box 16 need) out)))
     (defun nl_json_write_span (j source bytes)
       (nl_gb_mcopy source (nl_json_write_claim j bytes) bytes))
@@ -660,6 +705,17 @@
                             (seq
                              (ptr-write-u16 o 0 (+ 92 (shl u 8)))
                              (setq o (+ o 2))))))
+                        ;; Two characters of three bytes, in a multibyte string.
+                        ((if (if (<= (+ s 6) e) (> (ptr-read-u64 str 4) 0) 0)
+                             (if (= (logand w 211934905417968) 141291010687200)
+                                   (seq
+                                    (setq u (logand w 137690619919))
+                                    (if (or (= (logand u 8207) 0) (= (logand u 8207) 8205)
+                                            (= (shr u 24) 0) (= (shr u 24) 8205))
+                                        0 1))
+                                 0) 0)
+                         (seq (ptr-write-u64 o 0 w)
+                              (setq s (+ s 6)) (setq o (+ o 6)) (setq excess (+ excess 4))))
                         (t
                          ;; K: the length of a well formed character, else 0.
                          (seq
@@ -718,15 +774,22 @@
           (nl_json_write_slow j object))))
     ;; Transfer ownership of the builder's bytes to a rooted byte carrier.
     ;; The bit vector is private to the insertion wrapper and is never
-    ;; returned by json-insert.  Writing into the gap performs the only copy.
-    (defun nl_json_write_packet (j)
+    ;; returned by json-insert.
+    (defun nl_json_write_packet (j lasting)
       (let* ((box (nl_json_write_box j))
              (size (ptr-read-u64 box 16))
+             ;; A mapping stays with the writer: copy it if the packet has to
+             ;; outlive the next call or another thread may take the mapping.
+             (copy (if (= (ptr-read-u64 j 80) 0) 0
+                     (if (= lasting 1) 1
+                       (if (= (nl_json_write_keep_p (ptr-read-u64 j 80)) 1) 0 1))))
+             (data (if (= copy 0) (ptr-read-u64 box 8) (alloc-bytes size 8)))
              (body (nl_bv_write_sexp_w
-                    0 (nl_bv_write_box (alloc-bytes 32 8) (ptr-read-u64 box 8)
-                                       size (* size 8))))
+                    0 (nl_bv_write_box (alloc-bytes 32 8) data size (* size 8))))
              (n (- size (ptr-read-u64 j 32))))
-        (wf_bytecode_w_cons2 body (+ (shl n 2) 1))))
+        (seq
+         (if (= copy 0) 0 (nl_gb_mcopy (ptr-read-u64 box 8) data size))
+         (wf_bytecode_w_cons2 body (+ (shl n 2) 1)))))
     (defun nl_json_insert_bytes_w (args _env)
       (let* ((buffer (nl_gb_record (wf_arg_word args 0)))
              (packet (wf_arg_word args 1)))
@@ -756,19 +819,23 @@
     (defun nl_json_writer_w (args env)
       (let* ((object (nl_word_canon (wf_arg_word args 0)))
              (options (wf_arg_word args 1))
-             (packet (= (wf_arg_word args 2) 7))
+             ;; t: a packet of its own; a fixnum: one whose bytes are valid
+             ;; until the next call, for a caller that inserts them at once.
+             (packet (wf_arg_word args 2))
              (mark (nl_root_mark env))
              (roots (nl_root_frame env 4))
              (slot (if (= roots 0) 0 (nl_root_reserve_checked env))))
         (if (= slot 0) (seq (nl_root_release env mark) 3)
-          (let* ((j (frame-alloc-or-heap 80)))
+          (let* ((j (frame-alloc-or-heap 88)))
             (seq
              (ptr-write-u64 roots 0 object)
              (ptr-write-u64 roots 8 (nl_word_canon (nl_vector_slot_word options 2)))
              (ptr-write-u64 roots 16 (nl_word_canon (nl_vector_slot_word options 3)))
              (m5_make_builder slot 256 1)
+             (ptr-write-u64 j 80 0)
              (ptr-write-u64 j 0 roots)
              (ptr-write-u64 j 8 slot)
+             (nl_json_write_take j (nl_json_write_box j))
              (ptr-write-u64 j 16 0)
              (ptr-write-u64 j 24 0)
              (ptr-write-u64 j 32 0)
@@ -784,14 +851,15 @@
              (nl_json_write_value j object)
              (let* ((result
                      (if (= (ptr-read-u64 j 16) 0)
-                         (if (= packet 1) (nl_json_write_packet j)
+                         (if (or (= packet 7) (= (logand packet 3) 1)) (nl_json_write_packet j (= packet 7))
                            (m5_finish_string_w slot 0 0))
                        (let* ((failure (nl_alloc_vector_uninit 2)))
                          (seq
                           (ptr-write-u64 failure 8 (+ (shl (ptr-read-u64 j 16) 2) 1))
                           (ptr-write-u64 failure 16 (ptr-read-u64 roots 24))
                           (+ failure 6))))))
-               (seq (nl_root_release env mark) result))))))))
+               (seq (nl_json_write_drop j (nl_json_write_box j))
+                    (nl_root_release env mark) result))))))))
   "Build JSON output through the byte workspace and Lisp value accessors.")
 
 (provide 'nelisp-cc-json-writer)

@@ -484,6 +484,17 @@
                   (setq w (ptr-read-u64 s 0))
                   (setq c (logand w 255))
                   (cond
+                   ;; Two characters of three bytes.
+                   ((if (>= c 224)
+                        (if (= (logand w 211934905417968) 141291010687200)
+                                   (seq
+                                    (setq u (logand w 137690619919))
+                                    (if (or (= (logand u 8207) 0) (= (logand u 8207) 8205)
+                                            (= (shr u 24) 0) (= (shr u 24) 8205))
+                                        0 1))
+                                 0) 0)
+                    (seq (ptr-write-u64 o 0 w)
+                         (setq s (+ s 6)) (setq o (+ o 6)) (setq chars (+ chars 2))))
                    ((>= c 128)
                     (seq
                      (ptr-write-u32 o 0 (logand w 4294967295))
@@ -1528,7 +1539,16 @@
                                    (if (= (ptr-read-u8 word (+ n 1)) 58)
                                        (setq q (+ start (+ n 1))) 0)
                                  0)))))
-                         (if (/= q 0) 0
+                         ;; A value that starts with an escape or beyond ASCII
+                         ;; needs no search for the first such character.
+                         (if (if (/= q 0) 1
+                               (if (= phase 0)
+                                   (if (< start lim)
+                                       (seq (setq c (ptr-read-u8 data start))
+                                            (if (= c 92) 1 (>= c 128)))
+                                     0)
+                                 0))
+                             0
                            (seq
                             (setq e start)
                             (while (and (= q 0) (<= (+ e 8) lim))
