@@ -10,3 +10,7 @@
 (princ (format "WHERE=%S\n" (where-is-internal 'cxhelp1-key-command nil t)))
 (describe-key-briefly (kbd "C-c z"))
 (princ (format "BRIEF=%s\n" (current-message)))
+
+(describe-key (kbd "C-h C-h"))
+(with-current-buffer "*Help*"
+  (princ (format "HELP-HELP\n%s\n" (buffer-substring-no-properties (point-min) (point-max)))))
