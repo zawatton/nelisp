@@ -6,8 +6,7 @@
     (or (par-cxpkg1--find-definition (car form) name)
         (par-cxpkg1--find-definition (cdr form) name)))
    (t nil)))
-(when (or (null (string-search "\377" "a\377ø"))
-          (null (string-search (string-to-multibyte "\377") "ab\377c")))
+(when t
   (let ((source (expand-file-name "../scripts/nelisp-stdlib-prelude.el"
                                   (file-name-directory load-file-name)))
         definition)

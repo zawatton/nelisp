@@ -810,28 +810,62 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
   ;; compare per position, seconds on a 700 KB SVG).  It answers t for what
   ;; it leaves to `nelisp--string-search-walk', errors included.
   (defun string-search (needle haystack &optional start)
-  (let* ((needle-multibyte (multibyte-string-p needle))
-         (byte8-needle
-          (let ((i 0) found)
-            (while (and (< i (length needle)) (not found))
-              (let ((character (aref needle i)))
-                (setq found
-                      (or (and (not needle-multibyte) (>= character 128))
-                          (>= character #x3fff80))))
-              (setq i (1+ i)))
-            found))
-         (needle (if (and byte8-needle (not needle-multibyte))
-                     (string-to-multibyte needle)
-                   needle))
-         (haystack (if (and byte8-needle
-                            (not (multibyte-string-p haystack)))
-                       (string-to-multibyte haystack)
-                     haystack))
-         (r (if (and (not byte8-needle)
-                     (fboundp 'nelisp--string-search-chars))
+  (let ((haystack-length (length haystack)))
+    (when start
+      (unless (integerp start)
+        (signal 'wrong-type-argument (list 'fixnump start)))
+      (when (or (< start 0) (> start haystack-length))
+        (signal 'args-out-of-range (list start))))
+    (let* ((start (or start 0))
+           (native-result
+            (if (fboundp 'nelisp--string-search-chars)
                 (nelisp--string-search-chars needle haystack start)
-              t)))
-    (if (eq r t) (nelisp--string-search-walk needle haystack start) r)))
+              t))
+           (needle-multibyte (multibyte-string-p needle))
+           (scan-needed
+            (or (memq native-result '(nil t))
+                (and needle-multibyte
+                     (> (string-bytes needle) (length needle)))) )
+           (byte8-needle
+            (and scan-needed
+                 (let ((i 0) found)
+                   (while (and (< i (length needle)) (not found))
+                     (let ((character (aref needle i)))
+                       (setq found
+                             (or (and (>= character 128) (<= character 255))
+                                 (>= character #x3fff80))))
+                     (setq i (1+ i)))
+                   found)))
+           (fallback (or (eq native-result t) byte8-needle))
+           (needle (if (and byte8-needle (not needle-multibyte))
+                       (string-to-multibyte needle)
+                     needle))
+           (haystack (if (and byte8-needle
+                              (not (multibyte-string-p haystack)))
+                         (string-to-multibyte haystack)
+                       haystack))
+           (needle-length (length needle))
+           (haystack-length (length haystack)))
+      (if (not fallback)
+          native-result
+        (cond
+         ((= needle-length 0) start)
+         ((> needle-length haystack-length) nil)
+         (t
+          (let ((i start)
+                (found nil)
+                (limit (- haystack-length needle-length)))
+            (while (and (not found) (<= i limit))
+              (let ((j 0)
+                    (match t))
+                (while (and match (< j needle-length))
+                  (if (eq (aref needle j) (aref haystack (+ i j)))
+                      (setq j (1+ j))
+                    (setq match nil)))
+                (if match
+                    (setq found i)
+                  (setq i (1+ i)))))
+            found)))))))
   (defun nelisp--string-search-walk (needle haystack &optional start)
     (nelisp--check-string needle)
     (nelisp--check-string haystack)
@@ -10310,25 +10344,27 @@ FN returns non-nil to stop.  COLLECTION is a list, a hash table or an obarray."
                           close-group)))))))))) 
 
   (defun regexp-opt (strings &optional paren)
-    "Return a regexp matching any string in STRINGS, as Emacs builds it."
-    ;; Emacs names `list-or-vector-p' here, not `listp': STRINGS may be
-    ;; either, and a caller handed a string gets a predicate that says so.
-    ;; Two predicates, by what the argument IS: a string is a sequence but
-    ;; not a list or vector, so it names `list-or-vector-p'; anything that
-    ;; is not a sequence at all names `sequencep'.  Measured -- one name for
-    ;; both would be wrong half the time.
-    (let* ((open (cond ((stringp paren) paren) (paren "\\(")))
-           (re (if strings
-                   (regexp-opt-group
-                    (let ((sorted (sort (if (or (listp strings) (vectorp strings)) (copy-sequence strings) strings))))
-                      ;; `delete-dups' of a vector is `listp' in Emacs 31.
-                      (unless (listp sorted) (signal 'wrong-type-argument (list 'listp sorted)))
-                      (delete-dups sorted))
-                    (or open t) (not open))
-                 (concat (or open "\\(?:") regexp-unmatchable "\\)"))))
-      (cond ((eq paren (quote words)) (concat "\\<" re "\\>"))
-            ((eq paren (quote symbols)) (concat "\\_<" re "\\_>"))
-            (t re)))))
+  "Return a regexp matching one of STRINGS, grouped according to PAREN."
+  (let* ((single-characters
+          (and strings
+               (not (memq nil (mapcar (lambda (string) (= (length string) 1))
+                                      strings)))))
+         (body (cond ((null strings) regexp-unmatchable)
+                     (single-characters
+                      (concat "[" (mapconcat #'regexp-quote strings "") "]"))
+                     (t (mapconcat #'regexp-quote strings "\\|"))))
+         (open (cond ((stringp paren) paren)
+                     ((eq paren 'words) "\\<\\(")
+                     ((eq paren 'symbols) "\\_<\\(")
+                     (paren "\\(")
+                     (single-characters "")
+                     (t "\\(?:")))
+         (close (cond ((eq paren 'words) "\\)\\>")
+                      ((eq paren 'symbols) "\\)\\_>")
+                      (paren "\\)")
+                      (single-characters "")
+                      (t "\\)"))))
+    (concat open body close))))
 ;; `kbd' and `key-description' were absent, so a caller got `void-function'.
 ;; This pair covers the modifier-prefixed and named keys that appear in key
 ;; sequences written as text; a full `read-kbd-macro' (angle-bracket function
@@ -21990,59 +22026,22 @@ bootstrap implementation.
       (setq nelisp--path-entries-key path)
       (setq nelisp--path-entries-value (nelisp--split-on-char path sep nil))
       nelisp--path-entries-value))
-  (defun executable-find (command &optional _remote)
-    (nelisp--check-string command)
-    ;; "" is a string that names nothing, so the answer is nil -- not the
-    ;; type complaint an emptiness check used to raise about a valid string.
-    (if (= (length command) 0)
-        nil
-    (if (string-match-p "/" command)
-        (and (file-exists-p command) command)
-      (let* ((separator (if (boundp 'path-separator) path-separator ":"))
-             ;; PERF (cold-start hand-off, 2026-08-30): `split-string' here
-             ;; resolves to `nlre-split-string' (lisp/nelisp-stdlib-regexp.el),
-             ;; which runs the SEPARATOR through the full regexp engine and
-             ;; retries a match at every position from the current split
-             ;; point -- ~59 nlre-string-match calls against a real ~2.3KB
-             ;; PATH, each itself an O(remaining-length) position scan.
-             ;; Measured directly: 3.2s for one PATH split vs 0.4s for the
-             ;; plain byte-compare `nelisp--split-on-char' below on the same
-             ;; input.  PATH's separator is always a single literal byte
-             ;; (";" or ":"), never a regexp, so there is nothing here for
-             ;; the regexp engine to buy.
-             (dirs (nelisp--path-entries
-                    (or (getenv "PATH") "/usr/local/bin:/usr/bin:/bin")
-                    (aref separator 0)))
-             found)
-        ;; PERF (Doc 201 §6.8): the probe below is a plain `concat', not an
-        ;; `expand-file-name'.  Expansion costs ~13ms here -- three
-        ;; full-string scans plus a component walk, all in interpreted elisp
-        ;; -- and this loop used to pay it once per PATH ENTRY, 59 times on
-        ;; an ordinary Windows PATH, which was what was left of
-        ;; `vendor/ddskk/skk-vars.el''s load time once §5.1/§5.2/§6.5 were
-        ;; in.  `file-exists-p' does not care: it hands the name to the OS,
-        ;; which resolves `..', doubled separators and (on windows-nt) mixed
-        ;; `\' and `/' exactly as it would after expansion.  So the sweep
-        ;; probes cheaply and expands ONCE, on the entry that answered yes,
-        ;; and the value returned is the same expanded name as before.
-        ;; Suffix sweep (2026-09-12, Windows MSYS2): off windows-nt the list
-        ;; is `("")' and the `equal' below keeps the probe at one
-        ;; `file-exists-p' per entry.  Rationale in
-        ;; test/nelisp-prelude-executable-find-test.el.
-        (while (and dirs (not found))
-          (let* ((dir (if (equal (car dirs) "") "." (car dirs)))
-                 (stem (concat (file-name-as-directory dir) command))
-                 (suffixes (nelisp--exec-suffixes)))
-            (while (and suffixes (not found))
-              (let ((candidate (if (equal (car suffixes) "")
-                                   stem
-                                 (concat stem (car suffixes)))))
-                (when (file-exists-p candidate)
-                  (setq found (expand-file-name (concat command (car suffixes))
-                                                dir))))
-              (setq suffixes (cdr suffixes))))
-          (setq dirs (cdr dirs)))
-        found)))))
+  (defun executable-find (command &optional remote)
+  "Search for COMMAND in `exec-path' and return the absolute file name.
+Return nil if COMMAND is not found anywhere in `exec-path'.
+If REMOTE is non-nil, search on a remote host if `default-directory' is
+remote, otherwise search locally."
+  (if (and remote (file-remote-p default-directory))
+      (let ((result
+             (locate-file
+              command
+              (mapcar (lambda (directory)
+                        (concat (file-remote-p default-directory) directory))
+                      (exec-path))
+              (exec-suffixes) 'file-executable-p)))
+        (when (stringp result) (file-local-name result)))
+    (let ((default-directory (file-name-quote default-directory 'top)))
+      (locate-file command exec-path (default-value 'exec-suffixes) 1)))))
 (unless (fboundp 'make-process)
   (defun make-process (&rest plist)
     (let* ((name (or (plist-get plist :name) "process"))

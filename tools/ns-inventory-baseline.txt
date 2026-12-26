@@ -1772,7 +1772,7 @@ pinned-collision ns-collision-divergent	error	lisp/nelisp-stdlib-misc.el package
 pinned-collision ns-collision-divergent	eval-after-load	packages/emacs-lib-core/src/emacs-eval.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el	e871547be19f
 pinned-collision ns-collision-divergent	event-basic-type	packages/emacs-lib-core/src/emacs-keymap-builtins.el packages/emacs-lib-core/src/emacs-subr-extras.el	6c7e579f44f6
 pinned-collision ns-collision-divergent	event-modifiers	packages/emacs-lib-core/src/emacs-keymap-builtins.el packages/emacs-lib-core/src/emacs-subr-extras.el	60f80f36d4be
-pinned-collision ns-collision-divergent	executable-find	packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	887f8613dfa7
+
 pinned-collision ns-collision-divergent	execute-extended-command	packages/emacs-lib-core/src/emacs-command-loop-builtins.el packages/emacs-lib-core/src/nemacs-gtk-frontend.el	6a3101cb957d
 pinned-collision ns-collision-divergent	featurep	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-server-polyfills.el	3f114b7be7c1
 # 2026-11-07: file-attributes body hash refreshed (prelude copy now calls nelisp-stat-buf-fields); same collision, counts unchanged.
@@ -1802,7 +1802,7 @@ pinned-collision ns-collision-divergent	get-buffer-window	packages/emacs-lib-cor
 pinned-collision ns-collision-divergent	get-char-property-and-overlay	packages/emacs-lib-core/src/emacs-cc-char-boundaries-1.el scripts/nelisp-stdlib-prelude.el	9f0afc21b65d
 pinned-collision ns-collision-divergent	get-file-buffer	packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-server-client-polyfills.el	245d120c55e2
 pinned-collision ns-collision-divergent	get-pos-property	packages/emacs-lib-core/src/emacs-cc-editfns-1.el scripts/nelisp-stdlib-prelude.el	18c7d0f1a257
-pinned-collision ns-collision-divergent	get-scratch-buffer-create	packages/emacs-lib-core/src/emacs-server-client-polyfills.el packages/emacs-lib-core/src/emacs-special-buffers.el	1308097824b0
+
 pinned-collision ns-collision-divergent	goto-char	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	21e3e270c151
 pinned-collision ns-collision-divergent	help-function-arglist	packages/emacs-lib-core/src/emacs-help.el packages/emacs-lib-core/src/emacs-stub.el	25b12426f1a6
 pinned-collision ns-collision-divergent	if-let	packages/emacs-lib-core/src/emacs-parity-shims.el packages/emacs-lib-core/src/emacs-subr-extras.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el	61c419c00db8
@@ -1924,7 +1924,7 @@ pinned-collision ns-collision-divergent	read-from-minibuffer	lisp/nelisp-stdlib-
 pinned-collision ns-collision-divergent	read-string	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-minibuffer-builtins.el scripts/nelisp-stdlib-prelude.el	8d43d22f449b
 pinned-collision ns-collision-divergent	redisplay	packages/emacs-lib-core/src/emacs-cc-census-display-b34window01.el packages/emacs-lib-core/src/emacs-cc-census-display-w301.el packages/emacs-lib-core/src/emacs-cc-census-display-w401.el packages/emacs-lib-core/src/emacs-redisplay-builtins.el packages/emacs-lib-core/src/emacs-stub.el	d3dcdddb29dd
 pinned-collision ns-collision-divergent	redraw-frame	packages/emacs-lib-core/src/emacs-cc-dispnew-1.el packages/emacs-lib-core/src/emacs-redisplay-builtins.el	076b8560c7d2
-pinned-collision ns-collision-divergent	regexp-opt	packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	f617d281f804
+
 pinned-collision ns-collision-divergent	regexp-unmatchable	packages/emacs-lib-core/src/emacs-string.el scripts/nelisp-stdlib-prelude.el	c0391561f778
 pinned-collision ns-collision-divergent	remove-hook	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el scripts/nelisp-stdlib-prelude.el	874c409c04fa
 pinned-collision ns-collision-divergent	rename-buffer	packages/emacs-lib-core/src/emacs-fileio.el scripts/nelisp-stdlib-prelude.el	bae91bfff627
@@ -1968,7 +1968,7 @@ pinned-collision ns-collision-divergent	string-lessp	lisp/nelisp-stdlib-plist-st
 pinned-collision ns-collision-divergent	string-make-unibyte	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-cc-byte8-conversion-1.el packages/emacs-lib-core/src/emacs-fns.el	c968f78d88a0
 pinned-collision ns-collision-divergent	string-match	packages/emacs-lib-core/src/emacs-search-builtins.el packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el	acfb29d6d295
 pinned-collision ns-collision-divergent	string-match-p	packages/emacs-lib-core/src/emacs-search-builtins.el packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el	0c0f7b29526c
-pinned-collision ns-collision-divergent	string-search	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	7456d1c13969
+
 pinned-collision ns-collision-divergent	string-split	packages/emacs-lib-core/src/emacs-string.el scripts/nelisp-stdlib-prelude.el	09e6a42eb2b1
 pinned-collision ns-collision-divergent	string-to-number	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el	757ff57c3af0
 pinned-collision ns-collision-divergent	string-to-syntax	packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	ba327ca575b8
@@ -2674,3 +2674,13 @@ pinned-collision ns-collision	hash-table-contains-p	packages/emacs-lib-core/src/
 pinned-collision ns-collision-divergent	run-hook-with-args	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	caf967fba806
 pinned-collision ns-collision-divergent	run-hook-with-args-until-failure	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	9419a96efbd6
 pinned-collision ns-collision-divergent	run-hook-with-args-until-success	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	71d5d599259f
+
+# Bootstrap and runtime copies for these public names are intentional: the
+# prelude must be self-contained before the full stdlib is loaded. Keep the
+# definitions aligned wherever the runtime owner has a corresponding copy.
+pinned-collision ns-collision	lisp-interaction-mode	packages/emacs-lib-core/src/emacs-mode-builtins.el packages/emacs-lib-core/src/emacs-mode.el
+pinned-collision ns-collision	regexp-opt	packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el
+pinned-collision ns-collision	string-search	lisp/nelisp-stdlib-plist-str.el scripts/nelisp-stdlib-prelude.el
+# executable-find has a native alias plus Lisp fallback and bootstrap copy;
+# its divergent shape is the deliberate native/fallback dispatch boundary.
+pinned-collision ns-collision-divergent	executable-find	packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	99f57cd9e2f7

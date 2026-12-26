@@ -697,34 +697,63 @@ Shared by string splitting and numeric parsing."
   (or (eq ch ?\s) (eq ch ?\t) (eq ch ?\n) (eq ch ?\r)
       (eq ch ?\f) (eq ch 11)))                ; 11 = ?\v
 
-(defun string-search (needle haystack &optional from)
-  "Return the index of NEEDLE in HAYSTACK at or after FROM."
-  (let* ((needle (if (and (multibyte-string-p haystack)
-                          (not (multibyte-string-p needle)))
-                     (string-to-multibyte needle)
-                   needle))
-         (nlen (length needle))
-         (hlen (length haystack))
-         (start (or from 0)))
-    (cond
-     ((> start hlen) nil)
-     ((= nlen 0) start)
-     ((> nlen hlen) nil)
-     (t
-      (let ((i start)
-            (found nil)
-            (limit (- hlen nlen)))
-        (while (and (not found) (<= i limit))
-          (let ((j 0)
-                (match t))
-            (while (and match (< j nlen))
-              (if (eq (aref needle j) (aref haystack (+ i j)))
-                  (setq j (1+ j))
-                (setq match nil)))
-            (if match
-                (setq found i)
-              (setq i (1+ i)))))
-        found)))))
+(defun string-search (needle haystack &optional start)
+  (let ((haystack-length (length haystack)))
+    (when start
+      (unless (integerp start)
+        (signal 'wrong-type-argument (list 'fixnump start)))
+      (when (or (< start 0) (> start haystack-length))
+        (signal 'args-out-of-range (list start))))
+    (let* ((start (or start 0))
+           (native-result
+            (if (fboundp 'nelisp--string-search-chars)
+                (nelisp--string-search-chars needle haystack start)
+              t))
+           (needle-multibyte (multibyte-string-p needle))
+           (scan-needed
+            (or (memq native-result '(nil t))
+                (and needle-multibyte
+                     (> (string-bytes needle) (length needle)))) )
+           (byte8-needle
+            (and scan-needed
+                 (let ((i 0) found)
+                   (while (and (< i (length needle)) (not found))
+                     (let ((character (aref needle i)))
+                       (setq found
+                             (or (and (>= character 128) (<= character 255))
+                                 (>= character #x3fff80))))
+                     (setq i (1+ i)))
+                   found)))
+           (fallback (or (eq native-result t) byte8-needle))
+           (needle (if (and byte8-needle (not needle-multibyte))
+                       (string-to-multibyte needle)
+                     needle))
+           (haystack (if (and byte8-needle
+                              (not (multibyte-string-p haystack)))
+                         (string-to-multibyte haystack)
+                       haystack))
+           (needle-length (length needle))
+           (haystack-length (length haystack)))
+      (if (not fallback)
+          native-result
+        (cond
+         ((= needle-length 0) start)
+         ((> needle-length haystack-length) nil)
+         (t
+          (let ((i start)
+                (found nil)
+                (limit (- haystack-length needle-length)))
+            (while (and (not found) (<= i limit))
+              (let ((j 0)
+                    (match t))
+                (while (and match (< j needle-length))
+                  (if (eq (aref needle j) (aref haystack (+ i j)))
+                      (setq j (1+ j))
+                    (setq match nil)))
+                (if match
+                    (setq found i)
+                  (setq i (1+ i)))))
+            found)))))))
 
 ;; Rust-min batch 6n (2026-05-06): `string-equal' migrated from Rust
 ;; to elisp.  The previous `bi_string_eq' was a 4-line wrapper:
