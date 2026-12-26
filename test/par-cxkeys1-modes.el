@@ -9,6 +9,8 @@
                   smime url-cookie vtable))
   (condition-case err (require feature) (error (princ (format "require %s error=%s\n" feature (car err))))))
 
+(princ (format "variable-local-property deactivate-mark=%s\n"
+               (if (local-variable-if-set-p 'deactivate-mark) t nil)))
 (defun par-cxkeys1--stable-local-value (variable value)
   (cond
    ((eq variable 'default-directory) '<directory>)

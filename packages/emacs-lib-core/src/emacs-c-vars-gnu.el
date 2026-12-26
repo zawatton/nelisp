@@ -155,6 +155,7 @@
 (if (boundp 'data-directory) (internal--define-uninitialized-variable 'data-directory) (condition-case nil (defvar data-directory nil) (error nil)))
 (if (boundp 'dbus-debug) (internal--define-uninitialized-variable 'dbus-debug) (condition-case nil (defvar dbus-debug t) (error nil)))
 (if (boundp 'deactivate-mark) (internal--define-uninitialized-variable 'deactivate-mark) (condition-case nil (defvar deactivate-mark nil) (error nil)))
+(make-variable-buffer-local 'deactivate-mark)
 (if (boundp 'debug-end-pos) (internal--define-uninitialized-variable 'debug-end-pos) (condition-case nil (defvar debug-end-pos 0) (error nil)))
 (if (boundp 'debug-ignored-errors) (internal--define-uninitialized-variable 'debug-ignored-errors) (condition-case nil (defvar debug-ignored-errors nil) (error nil)))
 (if (boundp 'debug-on-error) (internal--define-uninitialized-variable 'debug-on-error) (condition-case nil (defvar debug-on-error nil) (error nil)))

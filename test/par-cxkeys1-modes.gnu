@@ -2,6 +2,7 @@ require emacs-lisp-mode error=file-missing
 require json-mode error=file-missing
 require buff-menu error=error
 require mail-mode error=file-missing
+variable-local-property deactivate-mark=t
 mode fundamental-mode major=fundamental-mode hook-ran=nil locals=((indent-tabs-mode . t) (tab-width . 8) (fill-column . 70) (comment-start) (comment-end . "") (comment-use-syntax . undecided) (truncate-lines) (sentence-end-double-space . t))
   local-variables=(buffer-auto-save-file-format buffer-auto-save-file-name buffer-backed-up buffer-display-count buffer-display-time buffer-file-format buffer-file-name buffer-file-truename buffer-invisibility-spec buffer-read-only buffer-saved-size buffer-undo-list default-directory delayed-after-hook-functions delayed-mode-hooks enable-multibyte-characters local-minor-modes major-mode mark-active mode-name point-before-scroll)
   syntax=((97 . 119) (48 . 119) (95 . 95) (40 . 40) (41 . 41) (47 . 95) (10 . 32)) abbrev=fundamental-mode-abbrev-table font-lock=nil
