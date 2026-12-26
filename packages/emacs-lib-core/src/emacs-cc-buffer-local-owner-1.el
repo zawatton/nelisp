@@ -29,6 +29,8 @@
          (target (get-buffer (or argument old)))
          (active (eq target old))
          (symbols (when active (emacs-buffer--swap-active-symbols old nil))))
+    (when (and (stringp argument) (null target))
+      (signal 'error (list (format "No buffer named %s" argument))))
     (when active (emacs-buffer--swap-out old symbols))
     (let ((result (funcall #'emacs-buffer-owner--original-kill-buffer argument)))
       (when (and result target (not (buffer-live-p target)))
