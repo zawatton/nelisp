@@ -8,6 +8,7 @@
                  (buffer-substring-no-properties (point-min) (point-max))
                  (point))))
 (princ (format "WHERE=%S\n" (where-is-internal 'cxhelp1-key-command nil t)))
+(princ (format "WHERE-COMMAND=%S\n" (where-is 'cxhelp1-key-command)))
 (describe-key-briefly (kbd "C-c z"))
 (princ (format "BRIEF=%s\n" (current-message)))
 

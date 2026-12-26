@@ -9,6 +9,7 @@ Not documented.
 
 POINT=1
 WHERE=[3 122]
+cxhelp1-key-command is on C-c zWHERE-COMMAND=nil
 BRIEF=nil
 HELP-HELP
 C-h C-h runs the command help-for-help (found in global-map), which is
