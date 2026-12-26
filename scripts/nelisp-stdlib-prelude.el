@@ -11162,12 +11162,8 @@ See that variable's own docstring."
   ;; GNU Emacs 31.1's Fclosurep answers t for both interpreted closures
   ;; and byte-code functions.
   (defun closurep (object)
-    (if (or (and (nelisp--closure-p object)
-                 (not (nelisp--lisp-primitive-p object)))
-            (and (fboundp 'byte-code-function-p)
-                 (byte-code-function-p object)))
-        t
-      nil)))
+  (and (nelisp--closure-p object)
+       (not (nelisp--lisp-primitive-p object)))))
 (unless (fboundp 'byte-code-function-p)
   ;; The reader has no byte-code objects (everything is interpreted).
   (defun byte-code-function-p (_object) nil))
