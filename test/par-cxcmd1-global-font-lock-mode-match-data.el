@@ -1,0 +1,17 @@
+;; -*- lexical-binding: t; -*-
+(when (fboundp 'nelisp-ec-buffer-p)
+  (fmakunbound 'called-interactively-p)
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-subr-extras.el" (file-name-directory load-file-name)))
+  (fmakunbound 'funcall-interactively)
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-command-loop.el" (file-name-directory load-file-name)))
+  (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-command-loop-builtins.el" (file-name-directory load-file-name)))
+  (fmakunbound 'global-font-lock-mode)
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name "../packages/emacs-lib-core/src/emacs-font-lock-builtins.el" (file-name-directory load-file-name)))
+    (goto-char (point-min))
+    (search-forward "(defun global-font-lock-mode ")
+    (backward-char (length "(defun global-font-lock-mode "))
+    (eval (read (current-buffer)))))
+(load (expand-file-name "../tools/ai/command-sweep.el" (file-name-directory load-file-name)) nil t)
+(setenv "COMMAND_SWEEP_CHILD" "global-font-lock-mode")
+(command-sweep-main)
