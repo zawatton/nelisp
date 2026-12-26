@@ -619,11 +619,8 @@ overhead, so the fallback is skipped while the native subr is in place.")
         position)))))
 
 (when (files--install-fallback-function-p 'buffer-string)
-  (defun buffer-string (&rest arguments)
+  (defun buffer-string ()
   "Return the accessible current buffer contents, with properties."
-  (when arguments
-    (signal 'wrong-number-of-arguments
-            (list 'buffer-string (length arguments))))
   (buffer-substring (point-min) (point-max))))
 
 (when (files--install-fallback-function-p 'erase-buffer)

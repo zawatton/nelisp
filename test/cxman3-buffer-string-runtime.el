@@ -1,6 +1,8 @@
-(defun buffer-string (&rest arguments)
-  "Return the accessible current buffer contents, with properties."
-  (when arguments
-    (signal 'wrong-number-of-arguments
-            (list 'buffer-string (length arguments))))
-  (buffer-substring (point-min) (point-max)))
+(defun emacs-buffer-builtins--checked-subr-arity (name native &rest args)
+  (condition-case nil (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments (list name (length args)))))
+)
+(fset 'buffer-string
+      (apply-partially #'emacs-buffer-builtins--checked-subr-arity
+                       'buffer-string (symbol-function 'buffer-string)))
