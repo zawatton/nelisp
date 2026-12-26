@@ -1,0 +1,1 @@
+(#<marker at 1 in  *temp*> #<marker (moves after insertion) at 1 in  *temp*>)(#<marker at 1 in  *temp*> #<marker (moves after insertion) at 1 in  *temp*>)(#<marker at 1 in  *temp*> #<marker (moves after insertion) at 4 in  *temp*> "foobar")

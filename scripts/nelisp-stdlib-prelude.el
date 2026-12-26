@@ -13655,7 +13655,9 @@ The caller owns the change hooks and may own the undo records."
            (unmodified (and (listp undo) (not (buffer-modified-p))))
            (tick (nelisp-buffer-tick buffer))
            (moves nil))
-      (when (nelisp-buffer-markers buffer)
+      ;; An empty match is a plain insertion, where a marker's insertion type
+      ;; decides (insdel.c adjust_markers_for_replace with no old characters).
+      (when (and (< b e) (nelisp-buffer-markers buffer))
         (nelisp-buffer--do-markers (marker buffer)
           (let ((pos (aref marker 2)))
             (when (and (<= b pos) (<= pos e))
