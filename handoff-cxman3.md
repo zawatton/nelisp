@@ -3,7 +3,7 @@
 ## Progress
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
-- Executable focused groups compared: 17; equal: 15; different: 2; fixed: 2; known differences left in the sampled groups: 0.
+- Executable focused groups compared: 19; equal: 17; different: 2; fixed: 2; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
 
@@ -18,6 +18,7 @@
 - Multibyte/unibyte string conversion, byte counts, character counts, widths, and wrong argument data match in 2 groups (`par-cxman3-nonascii`).
 - `parse-partial-sexp` list structure, nested depth, comments, invalid start type, and narrowing match in 2 groups (`par-cxman3-parse`).
 - `forward-char` / `backward-char` normal motion, negative counts, buffer boundary signals, and invalid count data match in 2 groups (`par-cxman3-motion`) after adding a standalone-only fixnum check wrapper around the existing primitives. Loading the source is required to test this against the prebuilt older runtime.
+- Buffer lookup/creation, name, liveness, kill, and invalid lookup argument match in 2 groups (`par-cxman3-buffer-list`).
 
 ## Next
 
