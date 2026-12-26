@@ -14,3 +14,11 @@
     (set-match-data nil)
     (should-error (checkdoc-comments))
     (should-not (match-data))))
+(ert-deftest par-cxcmd2-checkdoc-family-preserves-match-data ()
+  (with-temp-buffer
+    (set-match-data nil)
+    (checkdoc)
+    (should-not (match-data))
+    (set-match-data nil)
+    (checkdoc-continue)
+    (should-not (match-data))))

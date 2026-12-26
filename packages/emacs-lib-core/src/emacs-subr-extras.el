@@ -702,5 +702,9 @@ FUN is then called once."
 
 (with-eval-after-load 'checkdoc
   (advice-add 'checkdoc-comments :around
+              #'nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data)
+  (advice-add 'checkdoc :around
+              #'nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data)
+  (advice-add 'checkdoc-continue :around
               #'nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data))
 ;;; emacs-subr-extras.el ends here
