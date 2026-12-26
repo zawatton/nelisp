@@ -2661,7 +2661,7 @@ menu state ends with the command."
 
 (defun emacs-command-loop-read-char (&optional prompt inherit-input-method seconds)
   "Like `read-event' but require the result to be a character (integer).
-Symbols and lists signal `wrong-type-argument'."
+Any other event is an error and stays unread; nil means a timeout."
   (let ((ev (emacs-command-loop-read-event prompt inherit-input-method seconds)))
     (cond
      ((null ev) nil)
@@ -3300,6 +3300,222 @@ Bound by `call-interactively' from `prefix-arg' before it dispatches.")
        ((integerp head) head)
        (t 1))))
    (t 1)))
+
+;;;; --- callint.c: arguments of an interactive call --------------------
+
+(defun emacs-command-loop--check-mark (region)
+  "callint.c check_mark: signal unless the mark can be used.
+REGION non-nil means that the region is wanted."
+  (unless (eq (marker-buffer (mark-marker)) (current-buffer))
+    (error (if region "The mark is not set now, so there is no region"
+             "The mark is not set now")))
+  (when (and transient-mark-mode (not mark-even-if-inactive) (not mark-active))
+    (signal 'mark-inactive nil)))
+
+(defun emacs-command-loop--quotify-arg (value)
+  "callint.c quotify_arg: a form that evaluates to VALUE."
+  (if (or (consp value) (and value (symbolp value) (not (eq value t))))
+      (list 'quote value)
+    value))
+
+(defun emacs-command-loop--record-command (function values)
+  "Add the call of FUNCTION with the forms VALUES to `command-history'."
+  (add-to-history 'command-history (cons function values) nil t))
+
+(defun emacs-command-loop--fix-command (function values)
+  "callint.c fix_command: modify the forms VALUES for the history.
+The `interactive-args' property of FUNCTION names replacements, and nil
+values of trailing optional arguments are dropped."
+  (when (and (consp values) (symbolp function))
+    (let ((reps (get function 'interactive-args)) (i 0) (arity (func-arity function)))
+      (when (consp reps)
+        (let ((tail values))
+          (while tail
+            (let ((rep (assq i reps)))
+              (when rep (setcar tail (cdr rep))))
+            (setq tail (cdr tail) i (1+ i)))))
+      (when (and (integerp (car arity)) (integerp (cdr arity)))
+        (let ((tail values) (final nil) (final-i 0) (i 0))
+          (while (consp tail)
+            (when (car tail) (setq final tail final-i i))
+            (setq tail (cdr tail) i (1+ i)))
+          (when (and (> final-i 0) (>= final-i (1- (car arity))))
+            (setcdr final nil)))))))
+
+(defun emacs-command-loop--event-with-parameters (keys index)
+  "Index of the first event with parameters in KEYS from INDEX on."
+  (while (and (< index (length keys)) (not (consp (aref keys index))))
+    (setq index (1+ index)))
+  index)
+
+(defun emacs-command-loop--discarded-up-event (keys)
+  "Read and return the up event when KEYS ends with a down event."
+  (let ((event (aref keys (1- (length keys)))))
+    (when (consp event) (setq event (car event)))
+    (when (and (symbolp event)
+               (memq 'down (cdr (get event 'event-symbol-elements))))
+      (read-event))))
+
+(defun emacs-command-loop--interactive-arguments (function string prefix keys record)
+  "Read the arguments of FUNCTION as its interactive STRING says.
+PREFIX is the raw prefix argument, KEYS the vector of the invoking
+events, RECORD non-nil when the call goes into `command-history' in any
+case.  Return a vector [ARGS FORMS FROM-TTY READ-ONLY]: the arguments,
+the forms that stand for them in the history, whether one was read from
+the terminal, and whether the command has to fail in a read-only buffer
+after it was recorded."
+  (let* ((pos 0) (end (length string)) (count (length keys))
+         (next (if inhibit-mouse-event-check 0
+                 (emacs-command-loop--event-with-parameters keys 0)))
+         (args nil) (forms nil) (shown nil) (tty nil) (read-only nil)
+         (up-event nil) (loop t))
+    (while loop
+      (let ((char (and (< pos end) (aref string pos))))
+        (cond
+         ((eq char ?+)
+          (error "`+' is not used in `interactive' for ordinary commands"))
+         ((eq char ?*)
+          (when buffer-read-only
+            (if (not record) (barf-if-buffer-read-only)
+              (let ((i (1+ pos)))
+                (while (< i end)
+                  (unless (memq (aref string i) '(?r ?R ?p ?P ?\n))
+                    (barf-if-buffer-read-only))
+                  (setq i (1+ i))))
+              (setq read-only t))))
+         ((eq char ?-))
+         ((eq char ?@)
+          (let* ((event (and (< next count) (aref keys next)))
+                 (window (car-safe (car-safe (cdr-safe event)))))
+            (when (windowp window)
+              (when (and (window-minibuffer-p window)
+                         (not (and (> (minibuffer-depth) 0)
+                                   (eq window (minibuffer-window)))))
+                (error "Attempt to select inactive minibuffer window"))
+              (run-hooks 'mouse-leave-buffer-hook)
+              (select-window window))))
+         ((eq char ?^) (handle-shift-selection))
+         (t (setq loop nil)))
+        (when loop (setq pos (1+ pos)))))
+    (while (< pos end)
+      (let* ((code (aref string pos))
+             (eol (let ((i (1+ pos)))
+                    (while (and (< i end) (not (eq (aref string i) ?\n)))
+                      (setq i (1+ i)))
+                    i))
+             (prompt (apply #'format-message (substring string (1+ pos) eol)
+                            (reverse shown)))
+             (value nil) (show nil)
+             ;; t: read from the terminal; nil: not worth a history entry;
+             ;; a list: the form that computes the value.
+             (varies t))
+        (cond
+         ((eq code ?a)
+          (setq show (completing-read prompt obarray 'fboundp t nil nil nil nil)
+                value (intern show)))
+         ((eq code ?b)
+          (setq value (current-buffer))
+          (when (eq (selected-window) (minibuffer-window))
+            (setq value (other-buffer value)))
+          (setq value (read-buffer prompt value t)))
+         ((eq code ?B)
+          (setq value (read-buffer prompt (other-buffer (current-buffer)) nil)))
+         ((eq code ?c)
+          (setq value (read-char (propertize prompt 'face 'minibuffer-prompt)))
+          (unless (characterp value) (error "Non-character input-event"))
+          (setq show (char-to-string value)))
+         ((eq code ?C)
+          (setq show (completing-read prompt obarray 'commandp t nil nil nil nil)
+                value (intern show)))
+         ((eq code ?d)
+          (setq value (point-marker) varies '(point)))
+         ((eq code ?D)
+          (setq value (read-file-name prompt nil default-directory 'lambda nil
+                                      'file-directory-p)))
+         ((eq code ?f) (setq value (read-file-name prompt nil nil 'lambda nil nil)))
+         ((eq code ?F) (setq value (read-file-name prompt nil nil nil nil nil)))
+         ((eq code ?G) (setq value (read-file-name prompt nil nil nil "" nil)))
+         ((eq code ?i) (setq varies nil))
+         ((memq code '(?k ?K))
+          (let ((cursor-in-echo-area t)
+                (prompt (propertize prompt 'face 'minibuffer-prompt)))
+            (setq value (if (eq code ?k) (read-key-sequence prompt)
+                          (read-key-sequence-vector prompt nil t))
+                  show (key-description value)))
+          (when (> (length value) 0)
+            (setq up-event (or (emacs-command-loop--discarded-up-event value)
+                               up-event))))
+         ((eq code ?U)
+          (when up-event
+            (setq value (vector up-event) up-event nil
+                  show (key-description value))))
+         ((eq code ?e)
+          (when (>= next count)
+            (error "%s must be bound to an event with parameters"
+                   (if (symbolp function) (symbol-name function) "command")))
+          (setq value (aref keys next) varies nil next (1+ next))
+          (unless inhibit-mouse-event-check
+            (setq next (emacs-command-loop--event-with-parameters keys next))))
+         ((eq code ?m)
+          (emacs-command-loop--check-mark nil)
+          (setq value (mark-marker) varies '(mark)))
+         ((eq code ?M) (setq value (read-string prompt nil nil nil t)))
+         ((or (eq code ?p) (and (eq code ?N) prefix))
+          (setq value (prefix-numeric-value prefix) varies nil))
+         ((memq code '(?n ?N))
+          (setq value (read-number prompt) show (number-to-string value)))
+         ((eq code ?P) (setq value prefix varies nil))
+         ((and (eq code ?R) (not (use-region-p)))
+          (setq args (cons nil args) shown (cons nil shown)
+                forms (cons '(use-region-beginning) forms)
+                varies '(use-region-end)))
+         ((memq code '(?r ?R))
+          (emacs-command-loop--check-mark t)
+          (let* ((point (point-marker)) (mark (mark-marker))
+                 (first (< point mark)))
+            (setq args (cons (if first point mark) args) shown (cons nil shown)
+                  forms (cons (if (eq code ?R) '(use-region-beginning)
+                                '(region-beginning))
+                              forms)
+                  value (if (> point mark) point mark)
+                  varies (if (eq code ?R) '(use-region-end) '(region-end)))))
+         ((eq code ?s) (setq value (read-string prompt nil nil nil nil)))
+         ((eq code ?S)
+          (setq show (read-string prompt nil nil nil nil) value (intern show)))
+         ((eq code ?v)
+          (setq value (read-variable prompt) show (symbol-name value)))
+         ((eq code ?x)
+          (setq value (read-minibuffer prompt) show (prin1-to-string value)))
+         ((eq code ?X)
+          (setq value (eval-minibuffer prompt) show (prin1-to-string value)))
+         ((eq code ?Z)
+          (if (null prefix) (setq varies nil)
+            (setq value (read-non-nil-coding-system prompt)
+                  show (symbol-name value))))
+         ((eq code ?z)
+          (setq value (read-coding-system prompt) show (symbol-name value)))
+         (t
+          (error (concat "Invalid control letter `%c' (#o%03o, #x%04x)"
+                         " in interactive calling string")
+                 code code code)))
+        (when (eq varies t) (setq tty t))
+        (setq args (cons value args)
+              shown (cons (if (and (null show) (stringp value)) value show) shown)
+              forms (cons (cond ((consp varies) varies)
+                                (t (emacs-command-loop--quotify-arg value)))
+                          forms)
+              pos (1+ eol))))
+    ;; The markers followed changes that a minibuffer made to the buffer.
+    ;; GNU leaves those of an active region (`R') alone.
+    (setq args (nreverse args) forms (nreverse forms))
+    (vector (cl-mapcar (lambda (arg form)
+                         (if (and (markerp arg)
+                                  (memq (car-safe form) '(point mark region-beginning
+                                                                region-end)))
+                             (marker-position arg)
+                           arg))
+                       args forms)
+            forms tty read-only)))
 
 (defun emacs-command-loop--build-args (spec)
   "Build an args list from an interactive SPEC.
