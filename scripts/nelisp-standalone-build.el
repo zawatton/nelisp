@@ -83179,13 +83179,15 @@ files and directories read by `build-cold-image-2'."
                 ;; they are not frozen into every subsequent cold start.
                 (format "(progn (if (fboundp 'nelisp--fx-register-prelude) (nelisp--fx-register-prelude)) (if (boundp 'nlre--nat-scratch) (setq nlre--nat-scratch nil) nil) (garbage-collect) (nelisp--arena-dump-image-stream %S))"
                         (nelisp-standalone--cold-target-path image))))
+             ;; Read the runner before the environment is narrowed: the
+             ;; dump environment does not carry NELISP_STANDALONE_COLD_RUNNER.
+             (command (nelisp-standalone--cold-command binary))
              (process-environment (nelisp-standalone--cold-build-environment))
              (status nil) (output nil))
         (with-temp-buffer
           (setq status
-                (let ((command (nelisp-standalone--cold-command binary)))
-                  (apply #'call-process (car command) nil t nil
-                         (append (cdr command) (list "--eval" form)))))
+                (apply #'call-process (car command) nil t nil
+                       (append (cdr command) (list "--eval" form))))
           (setq output (string-trim (buffer-string))))
         (unless (eql status 0)
           (when (file-exists-p image) (delete-file image))
