@@ -1,0 +1,6 @@
+(pcase-dolist-normal (1 2))
+(pcase-dolist-edge nil)
+(pcase-dolist-wrong (ERR wrong-type-argument (listp 17)))
+(pcase-setq-normal (1 2))
+(pcase-setq-edge nil)
+(pcase-setq-wrong (ERR wrong-number-of-arguments ((2 . 2) 1)))
