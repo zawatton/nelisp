@@ -113,6 +113,8 @@
 
 (defun cxcmd2-run (name)
   (let* ((command (intern name)) (messages nil) (err nil)
+         (add-log-full-name "Cxcmd2 User")
+         (add-log-mailing-address "cxcmd2@example.invalid")
          (answers
           (cond
            ((member name '("apropos" "apropos-command" "apropos-function"
@@ -131,8 +133,8 @@
          (rng-state 1)
          (unread-command-events
           (cond ((equal name "calc-dispatch") (list ?x))
-                ((member name '("Helper-help" "Helper-describe-bindings"))
-                 (list ?q))))
+                ((equal name "Helper-help") (list ?c ?q))
+                ((equal name "Helper-describe-bindings") (list ?q))))
          (exec-directory
           (let ((emacs (executable-find "emacs")))
             (and emacs (expand-file-name
