@@ -1203,7 +1203,9 @@ ns-prefix-violation 2479
 # internals of their packages.
 # 2026-12-26 integration: 4872 -> 4892 (modules1-s): the module API, mutex and
 # thread units; the lane's own notes above give the names.
-ns-private-escape 4892
+# 2026-12-26 integration: 4892 -> 4894 (langs2): two more runtime primitive
+# calls from the packages (the child image arguments and comment skipping).
+ns-private-escape 4894
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.
@@ -2518,7 +2520,7 @@ pinned-collision ns-collision-divergent	font-encoding-alist	packages/emacs-lib-c
 pinned-collision ns-collision-divergent	font-encoding-charset-alist	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/fontset.el	ad123da9a1f3
 pinned-collision ns-collision-divergent	fontset-alias-alist	packages/emacs-lib-core/src/emacs-cc-fontset-1.el packages/emacs-lib-core/src/fontset.el	5b92f25b5e78
 pinned-collision ns-collision-divergent	format-time-string	lisp/nelisp-stdlib-misc.el lisp/nelisp-timefns.el	a4cde2f242d9
-pinned-collision ns-collision-divergent	forward-comment	packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	7e647a72c081
+pinned-collision ns-collision-divergent	forward-comment	packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	ff65a4bc6553
 pinned-collision ns-collision-divergent	forward-sexp	packages/emacs-lib-core/src/emacs-edit-builtins.el scripts/nelisp-stdlib-prelude.el	3c63e54b4342
 pinned-collision ns-collision-divergent	frame-internal-parameters	packages/emacs-lib-core/src/emacs-c-vars-gnu.el scripts/nelisp-stdlib-prelude.el	dbdc22e04719
 pinned-collision ns-collision-divergent	frame-list	packages/emacs-lib-core/src/emacs-frame-builtins.el packages/emacs-lib-core/src/emacs-server-polyfills.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el scripts/nemacs-runtime-frame-tab-preload.el	f1bb53d15cd0

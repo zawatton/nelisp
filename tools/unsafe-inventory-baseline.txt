@@ -413,6 +413,7 @@
 unsafe-call 8611
 # 2026-12-26 (merge of r188d into cloud/native1-s): 8591, both sets of calls above.
 # 2026-12-26 (net3 merge of native1): 8583 + 8 = 8591, both reviewed above.
+# 2026-12-26 (langs2): 8583 -> 8584, the argv byte read described at the pinned-kernel-call line.
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -722,6 +723,9 @@ pinned-kernel-call scripts/nelisp-standalone-build.el 7222
 # 2026-12-26 (merge of r188d into cloud/native1-s): 7218, both changes.
 # 2026-12-26 (net3 merge of native1): 7210 + 8 = 7218.
 pinned-kernel-call scripts/nelisp-standalone-build.el 7218
+# 2026-12-26 (langs2): 7210 -> 7211, the command line reads the first byte of a trailing argument to tell a
+# file name from an unknown option.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7211
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1

@@ -6853,6 +6853,91 @@ it, as the Lisp scanner does on reading there, a few times at most."
            (t (setq width (* width 30)))))))
     result))
 
+(defun nelisp--forward-comment-run (from count lo hi runs)
+  "Run the runtime's `forward-comment' from FROM over LO..HI with RUNS.
+Return (POSITION . DONE), or nil when the Lisp scanner must do it."
+  (let* ((table (syntax-table))
+         (codes (nelisp--cc03-codes table))
+         (state (vector from count 0 0 from 0 lo hi 5 0 runs))
+         (flags (+ 8 (if (> lo (point-min)) 4 0)
+                   (if (and (boundp 'comment-end-can-be-escaped)
+                            comment-end-can-be-escaped)
+                       16 0)))
+         (result 'run) (misses 0))
+    (while (eq result 'run)
+      (aset state 8 5)
+      (nelisp--syntax-scan-run nelisp--current-buffer codes state flags)
+      (let ((status (aref state 8)))
+        (cond
+         ((< status 2)
+          (let ((pos (aref state 0)))
+            (setq result
+                  (and (not (and (> lo (point-min)) (< count 0) (< pos (+ lo 3))))
+                       (not (and (< hi (point-max)) (> count 0) (> pos (- hi 3))))
+                       (cons pos (= status 0))))))
+         ((= status 4)
+          (setq misses (1+ misses))
+          (if (> misses 32) (setq result nil)
+            (let* ((c (aref state 9)) (e (aref table c))
+                   (slot (+ 128 (logand c 255))))
+              (aset codes slot c)
+              (aset codes (+ slot 256) (if (consp e) (car e) 0)))))
+         ((< status 4)
+          ;; A two-character or nested comment end at FROM, going back.
+          (let ((start (nelisp--syntax-comment-before
+                        table (nelisp--syntax-buffer-subject nelisp--current-buffer t)
+                        (point-min) (point-max)
+                        (+ (aref state 0) (if (= status 3) 2 1)))))
+            (cond ((or (null start) (< start (+ lo 3))) (setq result nil))
+                  ((= (aref state 1) -1) (setq result (cons start t)))
+                  (t (aset state 0 start) (aset state 1 (1+ (aref state 1)))))))
+         (t (setq result nil)))))
+    result))
+
+(defun nelisp--forward-comment-fast (count)
+  "`forward-comment' COUNT from point by the runtime: (POSITION . DONE).
+Return nil when the Lisp scanner must do it.  The text is read in growing
+windows, as for the list scans."
+  (and (integerp count) (/= count 0) (fboundp 'nelisp--syntax-scan-run)
+       (let* ((nelisp--syntax-propertize-limit
+               (and parse-sexp-lookup-properties
+                    (nelisp--syntax-pending-propertize)))
+              (from (point)) (width 64) (result nil) (going t) (more 3)
+              (min (point-min)) (max (point-max)))
+         (cond
+          ((= from (if (> count 0) max min)) (cons from nil))
+          (t
+           (when nelisp--syntax-propertize-limit
+             (when (>= (if (> count 0) from (1- from))
+                       nelisp--syntax-propertize-limit)
+               (nelisp--syntax-propertize-at (if (> count 0) from (1- from))))
+             (setq max (min (point-max)
+                            (or nelisp--syntax-propertize-limit (point-max)))))
+           (while going
+             (let ((lo from) (hi from) (runs nil))
+               (if (> count 0) (setq hi (min max (+ from width)))
+                 (setq lo (max min (- from width)))
+                 (when (> lo min)
+                   (setq lo (save-excursion (goto-char lo) (forward-line 1) (point)))))
+               (if (or (>= lo hi) (> hi max)
+                       (eq (setq runs (and parse-sexp-lookup-properties
+                                           (nelisp--cc03-scan-runs lo hi)))
+                           t))
+                   (setq going nil)
+                 (setq result (nelisp--forward-comment-run from count lo hi runs))
+                 (cond
+                  (result (setq going nil))
+                  ((and (> count 0) (= hi max) (< max (point-max)) (> more 0))
+                   (setq more (1- more))
+                   (nelisp--syntax-propertize-at max)
+                   (setq max (min (point-max)
+                                  (or nelisp--syntax-propertize-limit (point-max)))))
+                  ((or (> width 20000)
+                       (= (if (> count 0) hi lo) (if (> count 0) max min)))
+                   (setq going nil))
+                  (t (setq width (* width 30)))))))
+           result)))))
+
 (defun nelisp--cc03-scan (from count depth sexpflag)
   "GNU `scan_lists': scan COUNT lists (or sexps when SEXPFLAG) from FROM."
   (let ((fast (cond
@@ -20563,16 +20648,20 @@ and leaves point unmoved, answering nil."
     (nelisp--check-integer count)
     (let* ((buf nelisp--current-buffer) (hi (nelisp-point-max buf))
            (pos (nelisp-point buf))
-           (parse-sexp-lookup-properties parse-sexp-lookup-properties))
-      (if (< count 0)
-          (progn (nelisp-goto-char pos buf) nil)
+           (parse-sexp-lookup-properties parse-sexp-lookup-properties)
+           (fast (nelisp--forward-comment-fast count)))
+      (cond
+       (fast (nelisp-goto-char (car fast) buf) (cdr fast))
+       ((< count 0)
+        (nelisp-goto-char pos buf) nil)
+       (t
         (let ((remaining count) (done nil))
           (while (and (> remaining 0) (not done))
             (let ((r (nelisp--forward-comment-1 buf hi pos)))
               (setq pos (car r))
               (if (cdr r) (setq remaining (1- remaining)) (setq done t))))
           (nelisp-goto-char pos buf)
-          (= remaining 0))))))
+          (= remaining 0)))))))
 
 ;; ---- Doc 204 P5: emacs-lisp-mode / check-parens / save-excursion /
 ;; line-number-at-pos --------------------------------------------------
