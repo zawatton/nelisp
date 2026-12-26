@@ -223,3 +223,12 @@
     (if (boundp 'terminal-coding-system) (symbol-value 'terminal-coding-system) 'utf-8-unix)))
 
 (provide 'emacs-cc-coding-2)
+(defun emacs-cc-coding--find-operation-coding-system-arity-around (original &rest args)
+  "Match the public wrong-arity error for find-operation-coding-system."
+  (unless args
+    (signal 'wrong-number-of-arguments
+            (list 'find-operation-coding-system 0)))
+  (apply original args))
+
+(advice-add 'find-operation-coding-system :around
+            (function emacs-cc-coding--find-operation-coding-system-arity-around))
