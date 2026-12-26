@@ -6825,7 +6825,10 @@ Return (POSITION . DONE), or nil when the Lisp scanner must do it."
   (let* ((table (syntax-table))
          (codes (nelisp--cc03-codes table))
          (state (vector from count 0 0 from 0 lo hi 5 0 runs))
-         (flags (+ 8 (if (> lo (point-min)) 4 0)))
+         (flags (+ 8 (if (> lo (point-min)) 4 0)
+                   (if (and (boundp 'comment-end-can-be-escaped)
+                            comment-end-can-be-escaped)
+                       16 0)))
          (result 'run) (misses 0))
     (while (eq result 'run)
       (aset state 8 5)
@@ -6862,11 +6865,10 @@ Return (POSITION . DONE), or nil when the Lisp scanner must do it."
 Return nil when the Lisp scanner must do it.  The text is read in growing
 windows, as for the list scans."
   (and (integerp count) (/= count 0) (fboundp 'nelisp--syntax-scan-run)
-       (not (and (boundp 'comment-end-can-be-escaped) comment-end-can-be-escaped))
        (let* ((nelisp--syntax-propertize-limit
                (and parse-sexp-lookup-properties
                     (nelisp--syntax-pending-propertize)))
-              (from (point)) (width 1000) (result nil) (going t) (more 3)
+              (from (point)) (width 64) (result nil) (going t) (more 3)
               (min (point-min)) (max (point-max)))
          (cond
           ((= from (if (> count 0) max min)) (cons from nil))

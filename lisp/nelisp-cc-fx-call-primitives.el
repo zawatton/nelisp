@@ -3549,7 +3549,8 @@
     ;; of `nelisp--syntax-parse-run'.  STATE is [FROM COUNT DEPTH MIN-DEPTH
     ;; LAST-GOOD MATHEXIT LO HI STATUS CHAR RUNS]; FLAGS bit 0 sexpflag, bit 1
     ;; ignore comments, bit 2 LO is not the start of the accessible text, bit 3
-    ;; `forward-comment' over COUNT comments instead of lists.
+    ;; `forward-comment' over COUNT comments instead of lists, bit 4 a comment
+    ;; end may be escaped.
     ;; RUNS is nil or a sorted vector of the `syntax-table' property runs of
     ;; LO..HI, four fixnums each: start, end, raw code, 0.  STATUS: 0 FROM is the answer, 1 the answer is nil,
     ;; 2 or 3 the caller looks for the comment ending at FROM (1 or 2
@@ -3668,7 +3669,11 @@
               2
             (if (if (= (nl_sc_code p q) 12)
                     (if (= (nl_sc_style f 0) style)
-                        (= nested (if (/= (logand f 64) 0) 1 0))
+                        (if (= nested (if (/= (logand f 64) 0) 1 0))
+                            ;; GNU `comment-end-can-be-escaped' (flag 16).
+                            (if (= (logand (ptr-read-u64 p 40) 16) 0) 1
+                              (= (nl_sc_escaped p q) 0))
+                          0)
                       0)
                   0)
                 1 0)))))
@@ -4107,9 +4112,10 @@
                               (ptr-write-u64 p 48 (+ from 1)))
                           0))))
                 ((= code 12)
-                 (let* ((r (if (if (= two 0) (= nested 0) 0)
-                               (nl_sc_comment_back p from style)
-                             -1)))
+                 (let* ((r (if (if (= quoted 1) (/= (logand (ptr-read-u64 p 40) 16) 0) 0) 0
+                             (if (if (= two 0) (= nested 0) 0)
+                                 (nl_sc_comment_back p from style)
+                               -1))))
                    (if (/= (ptr-read-u64 p 104) 0) 0
                      (if (> r 0)
                          (seq (setq go 0) (ptr-write-u64 p 48 r) (nl_sc_found p))
