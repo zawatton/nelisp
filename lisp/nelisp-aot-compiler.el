@@ -13427,7 +13427,7 @@ functions `((NAME . ARITY) ...)'."
       (signal 'nelisp-aot-compiler-error (list :frame-alloc-bad-size sexp)))
     (let ((node
            (nelisp-aot-compiler--parse-value
-            (if (eq nelisp-aot-compiler--arch 'x86_64)
+            (if (memq nelisp-aot-compiler--arch '(x86_64 aarch64))
                 (list 'frame-alloc (cadr sexp))
               (list 'alloc-bytes (cadr sexp) 8))
             env fenv defuns)))
@@ -13450,7 +13450,9 @@ functions `((NAME . ARITY) ...)'."
       (unless nelisp-aot-compiler--next-rt-let-slot
         (signal 'nelisp-aot-compiler-error
                 (list :frame-alloc-requires-defun-context sexp)))
-      (let* ((nslots (/ (+ nbytes 7) 8))
+      ;; A frame slot is 16 bytes on aarch64 and 8 elsewhere.
+      (let* ((slot-size (if (eq nelisp-aot-compiler--arch 'aarch64) 16 8))
+             (nslots (/ (+ nbytes (1- slot-size)) slot-size))
              (base (car nelisp-aot-compiler--next-rt-let-slot)))
         (setcar nelisp-aot-compiler--next-rt-let-slot (+ base nslots))
         (nelisp-aot-compiler--make-ir 'frame-alloc
@@ -22216,15 +22218,16 @@ single flat binop plus one MOVQ, yielding the result bits in rax
 The block occupies frame slots [BASE, BASE+NSLOTS); on x86_64 each slot
 is 8 bytes at `[rbp - 8*(slot+1)]', so the lowest address is
 `rbp - 8*(base+nslots)', computed as `mov rax, rbp; sub rax, K' (the
-imm32 sub keeps large blocks out of the disp8 slot range)."
+imm32 sub keeps large blocks out of the disp8 slot range).  On aarch64
+a slot is 16 bytes, at `[x29 - 16*(slot+1)]'."
   (let* ((base (nelisp-aot-compiler--ir-get node :base))
          (nslots (nelisp-aot-compiler--ir-get node :nslots)))
     (if (eq nelisp-aot-compiler--arch 'aarch64)
-        ;; aarch64 frame stride differs by context (8 vs 16); keep the
-        ;; x86_64 SysV path authoritative until an aarch64 cfront target
-        ;; needs it.
-        (signal 'nelisp-aot-compiler-error
-                (list :frame-alloc-aarch64-unsupported node))
+        ;; The block's lowest address is that of its last slot.
+        (progn
+          (nelisp-aot-compiler--arm64-emit-slot-address
+           buf (+ base nslots -1))
+          (nelisp-asm-arm64-mov-reg-reg buf 'x0 'x9))
       (nelisp-asm-x86_64-mov-reg-reg buf 'rax 'rbp)
       (nelisp-asm-x86_64-sub-imm32 buf 'rax (* 8 (+ base nslots))))))
 

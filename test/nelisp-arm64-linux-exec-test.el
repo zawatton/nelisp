@@ -391,6 +391,42 @@ Arguments nine and later are on the stack."
 
 ;;;; Frames
 
+(ert-deftest nelisp-arm64-linux-frame-alloc ()
+  "`frame-alloc' blocks are aligned, disjoint and survive calls.
+Sizes round up to whole slots, and one frame is larger than an immediate."
+  (nelisp-arm64-exec-test--with-dir dir
+    (should
+     (equal
+      (nelisp-arm64-exec-test--link-with-c
+       dir
+       '(seq (defun fill (p n v)
+               (let* ((i 0))
+                 (seq (while (< i n)
+                        (seq (ptr-write-u8 p i v) (setq i (+ i 1))))
+                      p)))
+             (defun total (p n)
+               (let* ((i 0) (s 0))
+                 (seq (while (< i n)
+                        (seq (setq s (+ s (ptr-read-u8 p i)))
+                             (setq i (+ i 1))))
+                      s)))
+             (defun blocks (seed)
+               (let* ((a (fill (frame-alloc 1) 1 seed))
+                      (b (fill (frame-alloc 24) 24 2))
+                      (c (fill (frame-alloc 6000) 6000 3))
+                      (d (fill (frame-alloc-or-heap 32) 32 5))
+                      (e (fill (frame-alloc-or-heap 8 :word) 8 7)))
+                 (if (= (logand (logior a (logior b (logior c (logior d e))))
+                                7)
+                        0)
+                     (+ (* 1000000 (total a 1)) (+ (* 100000 seed)
+                        (+ (total b 24) (+ (total c 6000)
+                           (+ (total d 32) (total e 8))))))
+                   0))))
+       (concat "#include <stdio.h>\nlong blocks(long);\n"
+               "int main(void){printf(\"%ld\\n\", blocks(9));return 0;}\n"))
+      (cons 0 (format "%d\n" (+ 9000000 900000 48 18000 160 56)))))))
+
 (ert-deftest nelisp-arm64-linux-f64-defun-keeps-its-locals ()
   "Locals of a defun with f64 parameters lie inside its frame.
 They were below the stack pointer, where the next call overwrote them."
