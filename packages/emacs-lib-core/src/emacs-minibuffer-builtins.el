@@ -580,28 +580,38 @@ With no predicate, use the native key extraction and list completion paths."
             (emacs-minibuffer-builtins--try-plain-list string keys nil))))
        (t (funcall collection string predicate nil))))))
 
+(defvar emacs-minibuffer-builtins--all-completions-entry
+  (and (fboundp 'all-completions) (symbol-function 'all-completions))
+  "Existing all-completions entry captured before the Lisp bridge is installed.")
+
 (when (emacs-minibuffer-builtins--install-function-p 'all-completions)
   (defun all-completions (&rest arguments)
-    "Return all completions of STRING in COLLECTION.
+  "Return all completions of STRING in COLLECTION.
 The optional PREDICATE receives original list entries, obarray symbols,
 or hash keys and values.  Function collections receive STRING, PREDICATE
 and t.  Matching honors the standard completion variables."
-    (emacs-minibuffer-builtins--check-arity 'all-completions arguments 2 3)
-    (let ((string (car arguments))
-          (collection (cadr arguments))
-          (predicate (car (cddr arguments))))
-      (unless (stringp string)
-        (signal 'wrong-type-argument (list 'stringp string)))
-      (cond
-       ((or (null collection)
-            (and (consp collection) (not (functionp collection))))
-        (nreverse (emacs-minibuffer-builtins--plain-list-completions
-                      string collection predicate)))
-       ((or (vectorp collection) (obarrayp collection))
-        (emacs-minibuffer-builtins--obarray-completions string collection predicate nil))
-       ((hash-table-p collection)
-        (emacs-minibuffer-builtins--hash-completions string collection predicate))
-       (t (funcall collection string predicate t))))))
+  (emacs-minibuffer-builtins--check-arity 'all-completions arguments 2 3)
+  (let ((string (car arguments))
+        (collection (cadr arguments))
+        (predicate (car (cddr arguments))))
+    (unless (stringp string)
+      (signal 'wrong-type-argument (list 'stringp string)))
+    (cond
+     ((and emacs-minibuffer-builtins--all-completions-entry
+           (or (null collection)
+               (and (consp collection) (not (functionp collection)))))
+      (funcall emacs-minibuffer-builtins--all-completions-entry
+               string collection predicate))
+     ((or (null collection)
+          (and (consp collection) (not (functionp collection))))
+      (nreverse (emacs-minibuffer-builtins--plain-list-completions
+                 string collection predicate)))
+     ((or (obarrayp collection) (vectorp collection))
+      (emacs-minibuffer-builtins--obarray-completions
+       string collection predicate nil))
+     ((hash-table-p collection)
+      (emacs-minibuffer-builtins--hash-completions string collection predicate))
+     (t (funcall collection string predicate t))))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'test-completion)
   (defconst emacs-minibuffer-builtins--test-missing (make-symbol "completion-missing"))

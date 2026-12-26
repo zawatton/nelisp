@@ -2324,7 +2324,6 @@ pinned-collision ns-collision	window-resize-pixelwise	packages/emacs-lib-core/sr
 pinned-collision ns-collision	word-wrap	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-textmodes-stub.el
 pinned-collision ns-collision	words-include-escapes	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-edit-builtins.el
 pinned-collision ns-collision-divergent	after-init-time	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-server-polyfills.el packages/emacs-lib-core/src/emacs-vars.el scripts/nelisp-stdlib-prelude.el	24197b63f1c7
-pinned-collision ns-collision-divergent	all-completions	packages/emacs-lib-core/src/emacs-minibuffer-builtins.el scripts/nelisp-stdlib-prelude.el	fda29cf061ab
 pinned-collision ns-collision-divergent	auto-save-timeout	packages/emacs-lib-core/src/emacs-c-vars-gnu.el scripts/nelisp-stdlib-prelude.el	555787825a1b
 pinned-collision ns-collision-divergent	backward-char	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub-bulk.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	47163ecab9db
 pinned-collision ns-collision-divergent	backward-prefix-chars	packages/emacs-lib-core/src/emacs-cc-syntax-1.el scripts/nelisp-stdlib-prelude.el	aa81a3fa40e0

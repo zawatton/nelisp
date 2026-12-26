@@ -6,12 +6,12 @@ Counts are local instruction evidence from Callgrind. GNU profiles subtract the 
 
 | Shape | GNU | Runtime before | Ratio before | Runtime after | Ratio after | Top three after profile |
 |---|---:|---:|---:|---|
-| list / 100 | 44,826.8 | 252,620.8 | 5.63 | 252,620.8 | 5.63 | `emacs-minibuffer-builtins--plain-list-completions`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
-| alist / 100 | 45,124.2 | 253,446.6 | 5.62 | 253,446.6 | 5.62 | `emacs-minibuffer-builtins--plain-list-completions`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| list / 100 | 44,826.8 | 252,620.8 | 5.63 | 28,210.8 | 0.63 | `wf_cmpl_run_w`, `m5_fx_run_body`, `m5_fx_call_subr_resolved` |
+| alist / 100 | 45,124.2 | 253,446.6 | 5.62 | 28,433.8 | 0.63 | `wf_cmpl_run_w`, `m5_fx_run_body`, `m5_fx_call_subr_resolved` |
 | obarray / 100 | 887,494.1 | 863,703.3 | 0.97 | 267,666.9 | 0.30 | `wf_map_intern_table_w`, `wf_cb_lean_call`, `wf_vmproto_run` |
 | hash / 100 | 45,925.6 | 4,154,037.3 | 90.46 | 359,973.3 | 7.84 | `emacs-minibuffer-builtins--plain-list-completions`, `wf_cb_lean_call`, `wf_vmproto_run` |
-| list / 20,000 | 8,280,950.0 | 49,664,593.0 | 6.00 | 49,664,593.0 | 6.00 | `emacs-minibuffer-builtins--plain-list-completions`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
-| alist / 20,000 | 8,342,961.0 | 49,805,138.6 | 5.97 | 49,805,138.6 | 5.97 | `emacs-minibuffer-builtins--plain-list-completions`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| list / 20,000 | 8,280,950.0 | 49,664,593.0 | 6.00 | 2,814,210.8 | 0.34 | `wf_cmpl_run_w`, `m5_fx_run_body`, `m5_fx_call_subr_resolved` |
+| alist / 20,000 | 8,342,961.0 | 49,805,138.6 | 5.97 | 2,854,251.0 | 0.34 | `wf_cmpl_run_w`, `m5_fx_run_body`, `m5_fx_call_subr_resolved` |
 | obarray / 20,000 | 8,938,191.0 | 87,144,013.0 | 9.75 | 28,968,952.0 | 3.24 | `wf_map_intern_table_w`, `wf_cb_lean_call`, `nl_bi_strlen` |
 | hash / 20,000 | 8,392,998.0 | 596,917,479.0 | 71.13 | 69,361,918.0 | 8.26 | `emacs-minibuffer-builtins--plain-list-completions`, `wf_cb_lean_call`, `wf_vmproto_run` |
 
@@ -149,3 +149,9 @@ The source fallback's direct matcher profile for `("fbr", "farfromsober")` is 12
 I compiled a prototype Gotoh native unit with the full standalone build. The build succeeded, but `m5_flex_cost_gotoh` is not a Lisp-visible function in the resulting image (`fboundp` is nil). A package wrapper cannot call a private generated unit helper. The implementation therefore needs a designed public native-entry boundary: export a typed entry with a wrapper-level dispatch/decline contract, or add the Gotoh loop to a public native unit that owns `completion--flex-cost-gotoh`. Expected hot-path cost after that boundary: O(pattern length × candidate length) scalar matrix work, bounded to GNU's 65,536-cell limit, O(pattern × candidate) scratch allocated once per call, no per-cell Lisp conses; preserve the Lisp fallback for unsupported sizes/representations. This is the next design decision; do not merge the unreachable prototype.
 
 A `test-completion` wrapper experiment was backed out: dispatching list/alist input to the captured prelude entry measured 8.2M instructions on a 20,000-item last-key case, worse than the package path. A changed exact-string helper also failed to produce useful evidence because profiling the source-loaded interpreted helper measured 292M instructions for 100 last-key calls (the test path here is not comparable to the compiled package benchmark). No runtime claim or change remains from either experiment.
+
+## List and alist `all-completions` native dispatch
+
+The package bridge now captures the existing runtime `all-completions` entry and dispatches nil/list/alist collections through it. Obarrays, hash tables, and function tables keep their existing package paths. GNU 31.1's `Ftest_completion`/`Fassoc_string` source confirms the runtime table walker is the relevant owner path; the native entry preserves the list/alist predicate, case-fold, and regexp behavior in the focused row.
+
+`par-cxspeed5-all-lists` compares 11 outputs: 100 and 20,000 element lists/alists, exact and missing keys, multibyte names, predicate, ignore-case, regexps, nil table, a constructed dotted list, and wrong-type query. Runtime matches GNU 11/11. Before/after instruction counts are in the table above: list/alist ratios improve from 5.63x/5.62x to 0.63x/0.63x at 100, and 6.00x/5.97x to 0.34x/0.34x at 20,000. Runtime profile top three: `wf_cmpl_run_w`, `m5_fx_run_body`, `m5_fx_call_subr_resolved`.
