@@ -533,9 +533,15 @@ BODY."
   (define-key menu-bar-tools-menu [vc]
     '(menu-item "Version Control" vc-menu-map :filter vc-menu-map-filter)))
 
-(unless (boundp 'text-mode-abbrev-table)
-  (defvar text-mode-abbrev-table
-    (if (fboundp 'make-abbrev-table) (make-abbrev-table) nil)))
+(unless (and (boundp 'text-mode-abbrev-table) text-mode-abbrev-table)
+  (if (fboundp 'define-abbrev-table)
+      (define-abbrev-table 'text-mode-abbrev-table nil)
+    (unless (boundp 'text-mode-abbrev-table)
+      (defvar text-mode-abbrev-table
+        (if (fboundp 'make-abbrev-table) (make-abbrev-table) nil)))))
+  (when (and text-mode-abbrev-table (boundp 'abbrev-table-name-list)
+             (not (memq 'text-mode-abbrev-table abbrev-table-name-list)))
+    (push 'text-mode-abbrev-table abbrev-table-name-list))
 
 ;; scalars / regexps (stock Emacs 30.1 values)
 (unless (boundp 'meta-prefix-char) (defvar meta-prefix-char 27))
