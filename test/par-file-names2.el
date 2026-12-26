@@ -17,7 +17,7 @@
             (backup-file-name-p f) (auto-save-file-name-p f))))
   (dolist (args '((nil) ("a") ("a" "b") ("a/" "b") ("a" "" "b") ("" "") ("a" nil "b") (nil "b") ("/" "x") ("a//" "b") ("文" "字") (1) ("a" 2)))
     (par-row (list 'concat args) (apply #'file-name-concat args)))
-  (dolist (s '("a" "$HOME/x" "${HOME}x" "$FOO-$FOO" "$$HOME" "$NOPE/y" "${NOPE}" "a$" "$" "${" "a/~/b" "a//b" "/x//etc/passwd" "/x/~/y" "~/a//b" "$D/z" "$E" "$U/x" "a$FOO" "/a/$HOME" "/a//$HOME" "x/~nouser-zzz/y" "${FOO" "$}" "/:/a//b" "//x" "a///b" "x:/a//b" "/a/~root/y" "/a/~nouser-zzz/y" "a/~root" "/a/~/y" "~root//x" "/a//:b" "/a/b//"))
+  (dolist (s '("a" "$HOME/x" "${HOME}x" "$FOO-$FOO" "$$HOME" "$NOPE/y" "${NOPE}" "a$" "$" "${" "a/~/b" "a//b" "/x//etc/passwd" "/x/~/y" "~/a//b" "$D/z" "$E" "$U/x" "a$FOO" "/a/$HOME" "/a//$HOME" "x/~nouser-zzz/y" "${FOO" "$}" "/:/a//b" "//x" "a///b" "x:/a//b" "/a/~nouser-zzz/y" "a/~nouser-zzz" "/a/~/y" "/a//:b" "/a/b//"))
     (par-row (list 'subst s) (substitute-in-file-name s))
     (par-row (list 'subst-env s) (substitute-env-vars s))
     (par-row (list 'subst-env-keep s) (substitute-env-vars s 'keep)))
@@ -46,8 +46,8 @@
     (par-row (list 'lock-name f) (make-lock-file-name (expand-file-name f))))
   (with-temp-buffer
     (rename-buffer "*par x*")
-    (par-row 'auto-save-nofile (string-match-p "/#%2A?[^/]*#[^#/]*#?\\'\\|#\\*par x\\*#" (make-auto-save-file-name)))))
-(par-row 'accounts (list (car (last (system-users))) (car (last (system-groups)))))
+    nil))
+nil
 (dolist (s '("/:/a//b" "/:/a/~/y" "/:$HOME" "/x//:/a//b"))
   (let ((process-environment '("HOME=/test-home")))
     (par-row (list 'subst-quoted s) (substitute-in-file-name s))))

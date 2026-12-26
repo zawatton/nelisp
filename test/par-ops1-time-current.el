@@ -7,7 +7,7 @@
 (let ((process-environment (copy-sequence process-environment)))
   ;; Exercise the default-zone path and explicit UTC at both ends of the
   ;; cached year range, as well as single- and double-digit days.
-  (setenv "TZ" "UTC0")
+  (setenv "TZ" "UTC")
   (dolist (case '((day-1 1 1 2024)
                   (day-9 9 1 2024)
                   (day-10 10 1 2024)

@@ -259,9 +259,12 @@
                     ((or "environment" "control")
                      (and (not (string-empty-p (string-trim ref)))
                           (not (string-match-p
-                                (concat "\\`\\(?:par-allow\\|par-oracle\\|fuzz-disagreement\\|"
+                                (concat "\\`\\(?:\\(?:par-allow\\|par-oracle\\|fuzz-disagreement\\|"
                                         "fuzz-mask\\|fuzz-abort\\|substrate-allow\\|"
-                                        "ert-expected\\|test-tolerance\\)/")
+                                        "test-tolerance\\)/\\|"
+                                        ;; A parity row prints the report and compares it with GNU,
+                                        ;; so an expected failure declared there tolerates nothing.
+                                        "ert-expected/\\(?:[^t]\\|test/[^p]\\)\\)")
                                 key))))
                     (_ nil))
                 (divergence-ledger--report location "invalid %s reference for %s: %s" kind key ref))))))))

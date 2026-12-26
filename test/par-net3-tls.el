@@ -140,7 +140,7 @@
       (par-n3--row 'one-record-in-parts
         (let ((p (par-n3--open "good")))
           (process-send-string p "parts\n")
-          (list (par-n3--wait (lambda () (not (process-live-p p))))
+          (list (par-n3--wait (lambda () (and (not (process-live-p p)) par-n3--events)))
                 (reverse par-n3--output) (reverse par-n3--events))))
       ;; One record is more than one read takes: the rest is inside TLS, where
       ;; waiting for the descriptor does not see it.

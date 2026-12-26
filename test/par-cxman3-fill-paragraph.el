@@ -1,6 +1,6 @@
 ;; -*- lexical-binding: t; -*-
 (defun cxman3-fill-capture (thunk)
-  (condition-case err (funcall thunk) (error (list 'error (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
+  (condition-case err (funcall thunk) (error (list 'error (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (not (symbolp (car d))) (functionp (car d))) (cons (func-arity (car d)) (cdr d)) d))))))
 (with-temp-buffer
   (insert "alpha beta gamma delta epsilon\n")
   (let ((fill-column 12)) (fill-paragraph))

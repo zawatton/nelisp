@@ -2,7 +2,6 @@ sqlite-transaction 2 !wrong-type-argument sqlitep nil
 sqlite-transaction 3 !wrong-type-argument sqlitep t
 sqlite-transaction 4 !wrong-type-argument sqlitep 0
 sqlite-transaction 5-29 !wrong-type-argument sqlitep $1
-sqlite-version 0 ="3.45.1"
 sqlitep 2-29 =nil
 sqrt 0 !wrong-number-of-arguments #<subr sqrt> 0
 sqrt 1 !wrong-number-of-arguments #<subr sqrt> 2

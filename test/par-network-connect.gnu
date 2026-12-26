@@ -47,10 +47,10 @@
 (events ("srv <127.0.0.1:PORT>" open "open from 127.0.0.1
 "))
 (names "srv <127.0.0.1:PORT>" "cli" "srv")
-(server-contact :service PORT :host "localhost" :name "srv" :server t :sentinel par-nc--sentinel :local [127 0 0 1 PORT])
-(client-contact :name "cli" :service PORT :sentinel par-nc--sentinel :host "localhost" :remote [127 0 0 1 PORT] :local [127 0 0 1 PORT])
+(server-contact :service PORT :host "localhost" :family ipv4 :name "srv" :server t :sentinel par-nc--sentinel :local [127 0 0 1 PORT])
+(client-contact :name "cli" :service PORT :sentinel par-nc--sentinel :host "localhost" :family ipv4 :remote [127 0 0 1 PORT] :local [127 0 0 1 PORT])
 (keys ("localhost" PORT) "localhost" [127 0 0 1 PORT] [127 0 0 1 PORT] nil t)
-(child ("127.0.0.1" PORT) (:service PORT :host "127.0.0.1" :name "srv" :server nil :sentinel par-nc--sentinel :local [127 0 0 1 PORT] :remote [127 0 0 1 PORT]) open (buffer "srv <127.0.0.1:PORT>"))
+(child ("127.0.0.1" PORT) (:service PORT :host "127.0.0.1" :family ipv4 :name "srv" :server nil :sentinel par-nc--sentinel :local [127 0 0 1 PORT] :remote [127 0 0 1 PORT]) open (buffer "srv <127.0.0.1:PORT>"))
 (after closed nil (("cli" closed "deleted
 ") ("srv <127.0.0.1:PORT>" closed "connection broken by remote peer
 ")) ("srv"))

@@ -122,7 +122,7 @@
                  (lambda () (file-exists-p (expand-file-name "requests" par-n3--dir))))
                 (kill-buffer buffer) (buffer-live-p buffer)
                 (process-status process)
-                (progn (par-n3--wait #'ignore 0.2) called)
+                (progn (par-n3--wait #'ignore 1) called)
                 (par-n3--sync "/hello"))))
       (par-n3--close-all)
       (par-n3--row 'timed-out

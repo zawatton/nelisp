@@ -87,7 +87,7 @@ frame-window-state-change 0,2 =nil
 frame-window-state-change 3 !wrong-type-argument frame-live-p t
 frame-window-state-change 4 !wrong-type-argument frame-live-p 0
 frame-window-state-change 5-29 !wrong-type-argument frame-live-p $1
-frame-windows-min-size 1 !wrong-number-of-arguments (0 . 4) 5
+frame-windows-min-size 1 !wrong-number-of-arguments #<subr frame-windows-min-size> 5
 frame-windows-min-size 3,31 !error "t is not a live frame"
 frame-windows-min-size 4,32 !error "0 is not a live frame"
 frame-windows-min-size 5,33 !error "1 is not a live frame"

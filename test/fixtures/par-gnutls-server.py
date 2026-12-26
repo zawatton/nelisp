@@ -261,6 +261,14 @@ def main():
         lines.append(f"{name} {listener.getsockname()[1]}\n")
         threading.Thread(target=accept, args=(listener, tls, name),
                          daemon=True).start()
+        # `localhost' may be ::1 first: listen there too, on the same port.
+        try:
+            six = socket.create_server(("::1", listener.getsockname()[1]),
+                                       family=socket.AF_INET6)
+        except OSError:
+            continue
+        threading.Thread(target=accept, args=(six, tls, name),
+                         daemon=True).start()
     with socket.create_server(("127.0.0.1", 0)) as closed:
         lines.append(f"refused {closed.getsockname()[1]}\n")
     (work / "ports.new").write_text("".join(lines))

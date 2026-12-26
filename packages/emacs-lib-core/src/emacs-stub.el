@@ -1277,7 +1277,27 @@ nadvice, etc.; the runtime previously left it void."
   (defun looking-at (regexp) (ignore regexp) nil))
 
 (unless (fboundp 'looking-back)
-  (defun looking-back (regexp &optional limit greedy) (ignore regexp limit greedy) nil))
+  (defun looking-back (regexp &optional limit greedy)
+  "Return non-nil if text before point matches REGEXP.
+LIMIT, if non-nil, bounds the backward search.  GREEDY extends the match."
+  (let ((start (point))
+        (pos (save-excursion
+               (and (re-search-backward (concat "\\(?\:" regexp "\\)\\=") limit t)
+                    (point)))))
+    (if (and greedy pos)
+        (save-restriction
+          (narrow-to-region (point-min) start)
+          (while (and (> pos (point-min))
+                      (save-excursion
+                        (goto-char pos)
+                        (backward-char 1)
+                        (looking-at (concat "\\(?:" regexp "\\)\\'"))))
+            (setq pos (1- pos)))
+          (save-excursion
+            (goto-char pos)
+            (looking-at (concat "\\(?:" regexp "\\)\\'"))))
+      (not (null pos))))
+))
 
 ;; Buffer cursor / point primitives — stubs returning sentinels
 (unless (fboundp 'point)
@@ -1714,19 +1734,27 @@ resolved to its canonical (obsolete-alias aware) variable first."
 ;; (closure (&rest _) nil), so always install the real implementation.
 (when (fboundp 'nl-ffi-call)
   (defun regexp-opt (strings &optional paren)
-    "Minimal `regexp-opt': alternation of regexp-quoted STRINGS.
-PAREN nil -> shy group; t / string -> capture group; words / symbols add
-word / symbol boundaries (matches the GNU `regexp-opt' grouping contract)."
-    (let* ((body (mapconcat #'regexp-quote strings "\\|"))
-           (open (cond ((stringp paren) paren)
-                       ((eq paren 'words) "\\<\\(")
-                       ((eq paren 'symbols) "\\_<\\(")
-                       (paren "\\(")
-                       (t "\\(?:")))
-           (close (cond ((eq paren 'words) "\\)\\>")
-			((eq paren 'symbols) "\\)\\_>")
-			(t "\\)"))))
-      (concat open body close))))
+  "Return a regexp matching one of STRINGS, grouped according to PAREN."
+  (let* ((single-characters
+          (and strings
+               (not (memq nil (mapcar (lambda (string) (= (length string) 1))
+                                      strings)))))
+         (body (cond ((null strings) regexp-unmatchable)
+                     (single-characters
+                      (concat "[" (mapconcat #'regexp-quote strings "") "]"))
+                     (t (mapconcat #'regexp-quote strings "\\|"))))
+         (open (cond ((stringp paren) paren)
+                     ((eq paren 'words) "\\<\\(")
+                     ((eq paren 'symbols) "\\_<\\(")
+                     (paren "\\(")
+                     (single-characters "")
+                     (t "\\(?:")))
+         (close (cond ((eq paren 'words) "\\)\\>")
+                      ((eq paren 'symbols) "\\)\\_>")
+                      (paren "\\)")
+                      (single-characters "")
+                      (t "\\)"))))
+    (concat open body close))))
 
 (unless (fboundp 'easy-menu-define)
   (defmacro easy-menu-define (&rest _args)
@@ -2098,10 +2126,23 @@ Standalone: returns FILENAME unchanged (no directory arithmetic)."
 Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
     filename))
 
-(unless (fboundp 'executable-find)
+(when (fboundp 'nelisp--write-stdout-bytes)
   (defun executable-find (command &optional remote)
-    "Stub: standalone cannot search PATH, so always returns nil."
-    (ignore command remote) nil))
+    "Search for COMMAND in `exec-path' and return the absolute file name.
+Return nil if COMMAND is not found anywhere in `exec-path'.
+If REMOTE is non-nil, search on a remote host if `default-directory' is
+remote, otherwise search locally."
+    (if (and remote (file-remote-p default-directory))
+	(let ((result
+               (locate-file
+		command
+		(mapcar (lambda (directory)
+                          (concat (file-remote-p default-directory) directory))
+			(exec-path))
+		(exec-suffixes) 'file-executable-p)))
+          (when (stringp result) (file-local-name result)))
+      (let ((default-directory (file-name-quote default-directory 'top)))
+	(locate-file command exec-path (default-value 'exec-suffixes) 1)))))
 
 ;;;; --- search / interaction helpers (vendor-coverage 2026-06-06 batch) -----
 

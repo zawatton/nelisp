@@ -1,4 +1,9 @@
 ;;; par-org2-capture.el --- capture into every target type -*- lexical-binding: t; -*-
+;; Pin the environment GNU reads so the golden does not depend on the caller.
+(setenv "LC_ALL" "C.UTF-8")
+(setenv "TZ" "UTC")
+(setq system-time-locale "C")
+(set-default-file-modes #o755)
 
 (load (expand-file-name "org2-common.el" (file-name-directory load-file-name)) nil t t)
 (require 'org) (require 'org-capture)
