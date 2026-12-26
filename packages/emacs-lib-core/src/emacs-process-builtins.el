@@ -73,6 +73,11 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
   (let ((output (if (consp destination) (car destination) destination))
         (stderr (and (consp destination) (consp (cdr destination))
                      (car (cdr destination)))))
+    (when (eq output :file)
+      ;; A lone (:file NAME) names both streams' file.
+      (setq output (car (cdr destination)) stderr nil))
+    (when (and (consp output) (eq (car output) :file))
+      (setq output (car (cdr output))))
     (unless (or (null output) (eq output t) (integerp output)
                 (bufferp output))
       (emacs-process-builtins--check-string output))
@@ -193,13 +198,21 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
     "Create a subprocess described by the keyword options in ARGS."
     (let* ((command (plist-get args :command))
            (program (car-safe command)))
+      (when args
+        (unless (plist-member args :name)
+          (error "Missing :name keyword parameter"))
+        (unless (stringp (plist-get args :name))
+          (error ":name value not a string")))
       (when (and (stringp program)
                  (not (emacs-process--program-name-absolute-p program)))
         (setq args (plist-put (copy-sequence args) :command
                               (cons (emacs-process--resolve-required-program program)
                                     (cdr command)))))
-      (emacs-process-builtins--initialize-command
-       (apply #'emacs-process-make-process args) command args)))
+      (let ((process (emacs-process-builtins--initialize-command
+                      (apply #'emacs-process-make-process args) command args)))
+        (when (plist-get args :noquery)
+          (set-process-query-on-exit-flag process nil))
+        process)))
   ;; The facade passes the directory straight to its POSIX spawn provider.
   ;; Prevent the adapter wrapper below from adding a second chdir via sh.
   (put 'make-process 'emacs-process-builtins--core (symbol-function 'make-process)))

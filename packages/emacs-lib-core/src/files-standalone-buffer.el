@@ -1564,9 +1564,17 @@ REPLACE replaces the accessible contents; VISIT records the visited file."
                         (find-file-name-handler
                          (setq filename (files--expand-file-name filename))
                          'insert-file-contents))))
-      (if handler
-          (funcall handler 'insert-file-contents filename visit beg end replace)
-        (files--insert-file-contents-1 filename visit beg end replace)))))
+      (if (not handler)
+          (files--insert-file-contents-1 filename visit beg end replace)
+        ;; fileio.c still marks the buffer unmodified when a handler
+        ;; visited the file.
+        (let ((no-undo (null buffer-undo-list))
+              (value (funcall handler 'insert-file-contents
+                              filename visit beg end replace)))
+          (when visit
+            (when no-undo (setq buffer-undo-list nil))
+            (set-buffer-modified-p nil))
+          value)))))
 
 
 (defun files--region-text (start end)

@@ -22020,7 +22020,7 @@ A negative STATUS is minus a signal number; answer its strsignal text."
                            (if prefix (append (cdr prefix) (list resolved) args)
                              args))))
             (nelisp--process-insert-output out-file out-dest)
-            rc)
+            (nelisp--process-result rc))
         (when out-file (ignore-errors (delete-file out-file)))))))
 (unless (fboundp 'start-process)
   (defun start-process (name buffer program &rest args)
