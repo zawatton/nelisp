@@ -29837,7 +29837,7 @@ NUL.  Emacs signals for every one of those."
     ;; GNU's first multibyte promotion retries with the cached Symbol name
     ;; as a string. If output is already multibyte, %c keeps its type error.
     (unless (and (symbolp arg) (not multibyte) (multibyte-string-p (symbol-name arg)))
-      (unless (integerp arg)
+      (unless (fixnump arg)
         (signal 'error (list "Format specifier doesn’t match argument type")))
       (unless (and (>= arg 0) (<= arg 4194303))
         (signal 'wrong-type-argument (list 'characterp arg))))))
@@ -30570,6 +30570,24 @@ reflects the table's current contents."
           (setq width (+ width next) i (1+ i)))))
     (cons i width)))
 
+(defun nelisp--format-float-as-integer (value precision)
+  "Render float VALUE for %d and %i as GNU styled_format does.
+GNU prints the truncated value with \"%.0f\", so infinities and NaN keep
+their names and zero is \"0\" even at precision 0.  PRECISION then adds
+leading zeros, counting a non-digit first character as a sign."
+  (let* ((body (cond ((/= value value) (if (= (aref (number-to-string value) 0) 45) "-nan" "nan"))
+                     ((= value 1.0e+INF) "inf")
+                     ((= value -1.0e+INF) "-inf")
+                     (t (number-to-string (truncate value)))))
+         (signed (not (nelisp--digit-char-p (aref body 0))))
+         (digits (- (length body) (if signed 1 0))))
+    (if (and precision (> precision digits))
+        (let ((zeros (make-string (- precision digits) 48)))
+          (if (= (aref body 0) 45)
+              (concat "-" zeros (substring body 1))
+            (concat zeros body)))
+      body)))
+
 (defun nelisp--format-integer (value conv precision)
   "Render integer VALUE in CONV's radix, including GNU integer precision."
   (let* ((base (cond ((or (= conv 98) (= conv 66)) 2) ((= conv 111) 8) ((or (= conv 120) (= conv 88)) 16) (t 10)))
@@ -30717,6 +30735,8 @@ argument end extends over right padding (textprop.c:2123)."
                                      ((= conv 83) (nelisp--format-prin1 arg))
                                      ((= conv 115) (nelisp--format-princ arg))
                                      ((= conv 99) (if (symbolp arg) (symbol-name arg) (char-to-string arg)))
+                                     ((and (floatp arg) (or (= conv 100) (= conv 105)))
+                                      (nelisp--format-float-as-integer arg prec))
                                      (t (nelisp--format-integer
                                          (if (floatp arg) (truncate arg) arg)
                                          conv prec)))))
@@ -30772,7 +30792,10 @@ argument end extends over right padding (textprop.c:2123)."
                                  (> (length body) 0))
                         (let* ((neg (= (aref body 0) 45))
                                (mag (if neg (substring body 1) body)))
-                          (unless (or (string= mag "0") (= (length mag) 0))
+                          ;; C `#' writes no radix prefix for the value zero,
+                          ;; however many zeros the precision asked for.
+                          (unless (or (string= mag "0") (= (length mag) 0)
+                                      (and (/= conv 111) (< (abs arg) 1)))
                             (setq mag (cond ((= conv 98) (concat "0b" mag))
                                             ((= conv 66) (concat "0B" mag))
                                             ((= conv 120) (concat "0x" mag))
@@ -30809,7 +30832,8 @@ argument end extends over right padding (textprop.c:2123)."
                                  ;; §13).
                                  (if (or (= conv 98) (= conv 66) (= conv 100) (= conv 105) (= conv 111)
                                          (= conv 120) (= conv 88))
-                                     t
+                                     ;; %d of inf or nan has no digit to pad.
+                                     (not (and (floatp arg) (string-match-p "[in]" body)))
                                    (and (or (= conv 102) (= conv 101) (= conv 103))
                                         (let ((k (if (and (> (length body) 0)
                                                           (or (= (aref body 0) 45)
