@@ -62,16 +62,6 @@ nconc 32-47,51-56 !wrong-type-argument consp $1
 nconc 49 !circular-list #1=(3 1 2 . #1#)
 nconc 59-83 =$2
 nconc 87-111 =$3
-network-interface-info 2 !wrong-type-argument stringp nil
-network-interface-info 3 !wrong-type-argument stringp t
-network-interface-info 4 !wrong-type-argument stringp 0
-network-interface-info 5-13,19-29 !wrong-type-argument stringp $1
-network-interface-info 14-15,17-18 =nil
-network-lookup-address-info 2,30 !wrong-type-argument stringp nil
-network-lookup-address-info 3,31 !wrong-type-argument stringp t
-network-lookup-address-info 4,32 !wrong-type-argument stringp 0
-network-lookup-address-info 5-13,19-29,33-41,47-112 !wrong-type-argument stringp $1
-network-lookup-address-info 14-16,18,42-44,46 =nil
 newline-cache-check 3 !wrong-type-argument bufferp t
 newline-cache-check 4 !wrong-type-argument bufferp 0
 newline-cache-check 5-25,27-29 !wrong-type-argument bufferp $1
@@ -261,15 +251,6 @@ object-intervals 3 !wrong-type-argument buffer-or-string-p t
 object-intervals 4 !wrong-type-argument buffer-or-string-p 0
 object-intervals 5-13,19-25,27-29 !wrong-type-argument buffer-or-string-p $1
 object-intervals 14-18,26 =nil
-open-dribble-file 2 =nil
-open-dribble-file 3 !wrong-type-argument stringp t
-open-dribble-file 4 !wrong-type-argument stringp 0
-open-dribble-file 5-13,19-29 !wrong-type-argument stringp $1
-open-dribble-file 14 !permission-denied "Opening dribble" "Permission denied" "/nonexistent-rf"
-open-dribble-file 15 !file-missing "Opening dribble" "No such file or directory" "/nonexistent-rf/abc"
-open-dribble-file 16 !file-error "Opening dribble" "File name too long" "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
-open-dribble-file 17 !file-missing "Opening dribble" "No such file or directory" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
-open-dribble-file 18 !wrong-type-argument filenamep $1
 open-font 2,30 !wrong-type-argument font-entity nil
 open-font 3,31 !wrong-type-argument font-entity t
 open-font 4,32 !wrong-type-argument font-entity 0

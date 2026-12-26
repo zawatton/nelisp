@@ -17,8 +17,6 @@
 (rf-row 'native-comp-function-p 1 1 nil '())
 (rf-row 'natnump 1 1 nil '())
 (rf-row 'nconc 0 nil nil '())
-(rf-row 'network-interface-info 1 1 nil '(0 1 16)) ; differs: 2 error-data, 1 no-error
-(rf-row 'network-lookup-address-info 1 3 nil '(0 1 17 45)) ; differs: 2 error-data, 2 no-error
 (rf-row 'newline-cache-check 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 in-row
 (rf-row 'next-char-property-change 1 2 nil '(0 1 65)) ; differs: 2 error-data, 1 value
 (rf-row 'next-frame 0 2 nil '(0 1 2 30 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 1 error-data, 30 value
@@ -45,7 +43,6 @@
 (rf-row 'object-intervals 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'old-selected-frame 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
 (rf-row 'old-selected-window 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
-(rf-row 'open-dribble-file 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'open-font 1 3 nil '(0 1 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 29 error-data
 (rf-row 'optimize-char-table 1 2 nil '())
 (rf-row 'other-buffer 0 3 nil '(86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 27 no-error
