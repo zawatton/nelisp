@@ -11361,34 +11361,43 @@ replacing the elements in the beginning of the constant-vector."
 ;; `internal-subr-documentation' answers for an undocumented subr.
 (unless (fboundp 'function-documentation)
   (defun function-documentation (function)
-    "Extract the raw docstring info from FUNCTION.
-FUNCTION is expected to be a function value rather than, say, a mere symbol.
-This is intended to be specialized via `cl-defmethod' but not called directly:
-if you need a function's documentation use `documentation' which will call this
-function as needed."
-    (let ((docstring-p (lambda (doc)
-                         (or (stringp doc)
-                             (fixnump doc) (fixnump (cdr-safe doc))))))
-      (cond
-       ((closurep function)
-        (when (> (length function) 4)
-          (let ((doc (aref function 4)))
-            (when (funcall docstring-p doc) doc))))
-       ((or (stringp function) (vectorp function)) "Keyboard macro.")
-       ((eq (car-safe function) 'keymap)
-        "Prefix command (definition is a keymap associating keystrokes with commands).")
-       ((and (memq (car-safe function) '(lambda autoload))
-             (consp (cdr function)))
-        (let ((doc (car (cdr (cdr function)))))
-          (when (funcall docstring-p doc)
-            doc)))
-       ((symbolp function)
-        (let ((f (indirect-function function)))
-          (if f (function-documentation f)
-            (signal 'void-function (list function)))))
-       ((eq (car-safe function) 'macro) (function-documentation (cdr function)))
-       ((eq (car-safe function) 'builtin) nil)
-       (t (signal 'invalid-function (list function)))))))
+      "Extract the raw docstring info from FUNCTION.
+    FUNCTION is expected to be a function value rather than, say, a mere symbol.
+    This is intended to be specialized via `cl-defmethod' but not called directly:
+    if you need a function's documentation use `documentation' which will call this
+    function as needed."
+      (let ((docstring-p (lambda (doc)
+                           (or (stringp doc)
+                               (fixnump doc) (fixnump (cdr-safe doc))))))
+        (cond
+         ((closurep function)
+          (or (when (> (length function) 4)
+                (let ((doc (aref function 4)))
+                  (when (funcall docstring-p doc) doc)))
+              ;; The interpreted runtime closure keeps a leading dynamic
+              ;; documentation form in its body instead of GNU's slot 4.
+              (when (> (length function) 2)
+                (let ((body (aref function 1))
+                      (env (aref function 2)))
+                  (when (and (consp body) (consp (car body))
+                             (eq (caar body) :documentation))
+                    (let ((doc (eval (cadar body) env)))
+                      (when (funcall docstring-p doc) doc)))))))
+         ((or (stringp function) (vectorp function)) "Keyboard macro.")
+         ((eq (car-safe function) 'keymap)
+          "Prefix command (definition is a keymap associating keystrokes with commands).")
+         ((and (memq (car-safe function) '(lambda autoload))
+               (consp (cdr function)))
+          (let ((doc (car (cdr (cdr function)))))
+            (when (funcall docstring-p doc)
+              doc)))
+         ((symbolp function)
+          (let ((f (indirect-function function)))
+            (if f (function-documentation f)
+              (signal 'void-function (list function)))))
+         ((eq (car-safe function) 'macro) (function-documentation (cdr function)))
+         ((eq (car-safe function) 'builtin) nil)
+         (t (signal 'invalid-function (list function)))))))
 (unless (fboundp 'cl--find-class)
   (defun cl--find-class (type) (get type 'cl--class)))
 ;; `(setf (cl--find-class NAME) CLASS)' is how cl-preloaded / oclosure /
