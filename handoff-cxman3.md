@@ -3,9 +3,9 @@
 ## Progress
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
-- Current inventory: 190 `par-cxman3-*` rows. Latest full parallel source-loaded sweep: 188 compared, 186 equal, 2 different (`get-byte`, `get-pos-property`).
+- Current inventory: 190 `par-cxman3-*` rows. Latest full parallel source-loaded sweep: 190 compared, 188 equal, 2 different (`get-byte`, `get-pos-property`).
 - GNU portability: the 36 rows added since the baseline reproduce byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
-- The rows mention 308 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
+- The rows mention 310 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
 - Difference groups fixed to date: 64. Two focused differences remain: `get-byte` wrong-type data and `get-pos-property` wrong-arity data. Both still dispatch through the older native entry after loading corrected Lisp owners.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
 - Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
@@ -126,6 +126,6 @@
 
 - `get-byte` and `get-pos-property` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but two matching dump bakes failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue by repairing the bootstrap bundle or finding a compatible cold image, then test both native owner fixes.
 
-- Current focused totals: 188 rows; 188 compared, 186 equal, 2 different; 36 newly added GNU outputs portable; 69 mismatch groups fixed, `get-byte` and `get-pos-property` remain.
+- Current focused totals: 190 rows; 190 compared, 188 equal, 2 different; 36 newly added GNU outputs portable; 69 mismatch groups fixed, `get-byte` and `get-pos-property` remain.
 
 - Added a `get-pos-property` probe; GNU source in `src/editfns.c` confirms it is a native primitive (validates position with `CHECK_FIXNUM_COERCE_MARKER`). The Lisp owner source now has explicit named arity validation, but the prebuilt native dispatch still supplies range-form wrong-arity data.
