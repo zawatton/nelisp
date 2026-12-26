@@ -145,6 +145,7 @@ Non-alist members and non-string keys/values are ignored."
   (when (or (not (fboundp 'getenv)) (fboundp 'rdf))
     (defun getenv (variable &optional frame)
       "Polyfill: look VARIABLE up in the NeLisp-compatible environment."
+      (interactive (list (read-envvar-name "Get environment variable: " t)))
       (emacs-callproc-getenv variable frame))))
 
 ;; Same reader/host split as getenv above: keep setenv writing to the
