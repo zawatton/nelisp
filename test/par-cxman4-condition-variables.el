@@ -1,4 +1,16 @@
 ;;; par-cxman4-condition-variables.el --- Condition metadata parity -*- lexical-binding: t; -*-
+(let ((test-file (or load-file-name buffer-file-name)))
+  (when (and test-file (fboundp 'nelisp--syscall-path-int))
+    (with-temp-buffer
+      (insert-file-contents
+       (expand-file-name "../packages/emacs-lib-core/src/emacs-cc-thread-1.el"
+                         (file-name-directory test-file)))
+      (dolist (name '("condition-mutex" "condition-name" "condition-notify"
+                      "condition-wait" "make-condition-variable"))
+        (goto-char (point-min))
+        (search-forward (concat "(defun " name " "))
+        (backward-char (length (concat "(defun " name " ")))
+        (eval (read (current-buffer)))))))
 
 (prin1 (let* ((mutex (make-mutex "owner"))
               (condition (make-condition-variable mutex "ready")))
