@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeLisp in WebAssembly</title>
+<style>
+  body { margin: 0; display: flex; flex-direction: column; height: 100vh; font: 14px monospace; }
+  header { padding: 6px 10px; background: #223; color: #eee; }
+  main { flex: 1; display: flex; flex-wrap: wrap; min-height: 0; }
+  section { flex: 1 1 22em; display: flex; flex-direction: column; min-height: 40vh; padding: 6px; box-sizing: border-box; }
+  textarea, pre { flex: 1; margin: 0 0 4px; border: 1px solid #999; padding: 6px; font: inherit; overflow: auto; }
+  pre { white-space: pre-wrap; }
+  input { font: inherit; padding: 6px; }
+  button { font: inherit; }
+</style>
+<header>NeLisp in WebAssembly &mdash; <span id="state">loading the runtime&hellip;</span></header>
+<main>
+  <section>
+    <label for="buffer">Buffer *scratch*</label>
+    <textarea id="buffer" spellcheck="false">;; A buffer of the runtime.  "Evaluate buffer" runs it.
+(defun square (x) (* x x))
+(goto-char (point-max))
+(insert (format ";; squares: %S\n" (mapcar #'square (number-sequence 1 8))))
+</textarea>
+    <button id="eval" disabled>Evaluate buffer</button>
+  </section>
+  <section>
+    <label for="input">Read, eval, print</label>
+    <pre id="log" aria-live="polite"></pre>
+    <input id="input" autocomplete="off" spellcheck="false" placeholder="(+ 1 2)  then Enter" disabled>
+  </section>
+</main>
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const state = $('state'), log = $('log'), input = $('input'), buffer = $('buffer'), button = $('eval');
+  const print = (text) => { log.textContent += text; log.scrollTop = log.scrollHeight; };
+  if (!crossOriginIsolated) {
+    state.textContent = 'this page needs cross-origin isolation: serve it with tools/wasm/serve.py';
+    throw new Error('not isolated');
+  }
+  const shared = new SharedArrayBuffer(8 + (1 << 20));
+  const control = new Int32Array(shared, 0, 2), data = new Uint8Array(shared, 8);
+  let ready = false, output = '';
+  const busy = (on) => {
+    input.disabled = button.disabled = on;
+    state.textContent = on ? 'evaluating…' : 'ready';
+  };
+  const quote = (s) => '"' + s.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n').replace(/\r/g, '\\r') + '"';
+  const send = (source) => {
+    const line = new TextEncoder().encode(`(${quote(source)} ${quote(buffer.value)})\n`);
+    if (line.length > data.length) { print('; the input is too large\n'); return; }
+    busy(true);
+    data.set(line);
+    Atomics.store(control, 0, line.length);
+    Atomics.notify(control, 0);
+  };
+  const worker = new Worker('worker.mjs', { type: 'module' });
+  worker.onmessage = ({ data: m }) => {
+    if (m.done !== undefined) { state.textContent = 'stopped'; print(m.done + '\n'); return; }
+    if (m.fd === 2) { print(m.text); return; }
+    output += m.text;
+    if (!ready) {
+      const at = output.indexOf('\x01Y\n');
+      if (at < 0) return;
+      output = output.slice(at + 3);
+      ready = true;
+      busy(false);
+      input.focus();
+      return;
+    }
+    const answer = /\x01R([^\x01]*)\x01B([^\x01]*)\x01E\n/.exec(output);
+    if (!answer) return;
+    print(output.slice(0, answer.index));
+    print(answer[1] + '\n');
+    buffer.value = answer[2];
+    output = output.slice(answer.index + answer[0].length);
+    busy(false);
+  };
+  worker.postMessage({ shared });
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !input.value.trim()) return;
+    print('> ' + input.value + '\n');
+    send(input.value);
+    input.value = '';
+  });
+  button.addEventListener('click', () => { print('> evaluate buffer\n'); send(buffer.value); });
+</script>
