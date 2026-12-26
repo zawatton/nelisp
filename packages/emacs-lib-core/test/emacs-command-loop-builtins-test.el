@@ -117,9 +117,13 @@
 
 (ert-deftest emacs-command-loop-builtins-test/read-char-rejects-non-integer ()
   (emacs-command-loop-builtins-test--with-fresh-state
+    (emacs-command-loop-feed-events 'f5)
+    (let ((unread-command-events nil))
+      (should (equal (should-error (emacs-command-loop-read-char))
+                     '(error "Non-character input-event")))
+      (should (equal unread-command-events '(f5))))
     (emacs-command-loop-feed-events 'return)
-    (should-error (emacs-command-loop-read-char)
-                  :type 'wrong-type-argument)))
+    (should (= (emacs-command-loop-read-char) 13))))
 
 (ert-deftest emacs-command-loop-builtins-test/read-char-accepts-integer ()
   (emacs-command-loop-builtins-test--with-fresh-state

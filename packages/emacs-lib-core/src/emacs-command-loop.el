@@ -2645,13 +2645,30 @@ menu state ends with the command."
    (t (setq emacs-command-loop--last-nonmenu-event event)
       (when (boundp 'last-nonmenu-event) (set 'last-nonmenu-event event)))))
 
+(defun emacs-command-loop--ascii-event (event)
+  "Convert symbolic EVENT to its ASCII equivalent when it has one."
+  (if (not (symbolp event)) event
+    (let* ((mask (get event 'event-symbol-element-mask))
+           (base (if mask (car mask) event))
+           (character (or (get base 'ascii-character)
+                          (cdr (assq base '((return . 13) (tab . 9)
+                                           (linefeed . 10) (escape . 27)
+                                           (space . 32) (backspace . 8)
+                                           (delete . 127)))))))
+      (if (fixnump character)
+          (logior character (if (and mask (fixnump (cadr mask))) (cadr mask) 0))
+        event))))
+
 (defun emacs-command-loop-read-char (&optional prompt inherit-input-method seconds)
   "Like `read-event' but require the result to be a character (integer).
 Symbols and lists signal `wrong-type-argument'."
   (let ((ev (emacs-command-loop-read-event prompt inherit-input-method seconds)))
-    (unless (integerp ev)
-      (signal 'wrong-type-argument (list 'integerp ev)))
-    ev))
+    (cond
+     ((null ev) nil)
+     ((integerp (setq ev (emacs-command-loop--ascii-event ev)))
+      (char-resolve-modifiers ev))
+     (t (setq unread-command-events (list ev))
+        (error "Non-character input-event")))))
 
 (defun emacs-command-loop-read-command (prompt &optional default-value)
   "Read a command name with completion, returning the symbol.

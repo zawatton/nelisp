@@ -606,7 +606,8 @@ abnormal exit.  Returns the BODY's value."
             emacs-minibuffer--window-selection-stack)
       (when update-saved-window-p
         (setq emacs-minibuffer--saved-window selected-window)))
-    (unwind-protect
+    (save-current-buffer
+     (unwind-protect
         (progn
           (when (and select-window-p
                      (emacs-window-window-live-p selected-window))
@@ -646,7 +647,7 @@ abnormal exit.  Returns the BODY's value."
                                        window 'minibuffer))))
                           (emacs-window-window-list)))))
           (when restore
-            (emacs-window-select-window restore)))))))
+            (emacs-window-select-window restore))))))))
 
 ;;; GUI backend helpers
 
@@ -1745,6 +1746,46 @@ uses raw minibuffer input or completion candidates."
 
 ;;; A. core readers
 
+;; minibuf.c read_minibuf: a batch session reads a line of the standard
+;; input and never enters a minibuffer.  Input that is queued for the line
+;; editor is still read by it.
+(defun emacs-minibuffer--read-stdin-p ()
+  "Non-nil when a minibuffer reader has to read the standard input."
+  (and (bound-and-true-p noninteractive)
+       (not (bound-and-true-p executing-kbd-macro))
+       (null emacs-minibuffer--input-queue)
+       (null emacs-minibuffer--read-fn)
+       (null emacs-minibuffer-gui-backend)
+       (not (bound-and-true-p emacs-command-loop-input-poll-function))
+       (not (and (fboundp 'emacs-command-loop-pending-p)
+                 (emacs-command-loop-pending-p)))
+       (fboundp 'nelisp--stdin-read-line)))
+
+(defun emacs-minibuffer--string-to-object (string default)
+  "minibuf.c string_to_object: read the one Lisp object in STRING.
+DEFAULT, or its car, stands for an empty STRING."
+  (when (string= string "")
+    (cond ((stringp default) (setq string default))
+          ((stringp (car-safe default)) (setq string (car default)))))
+  (let* ((result (read-from-string string)) (i (cdr result)))
+    (while (< i (length string))
+      (unless (memq (aref string i) '(?\s ?\t ?\n))
+        (signal 'invalid-read-syntax
+                (list "Trailing garbage following expression")))
+      (setq i (1+ i)))
+    (car result)))
+
+(defun emacs-minibuffer--read-stdin (prompt read default)
+  "minibuf.c read_minibuf_noninteractive: read a line after PROMPT.
+READ non-nil means to return the Lisp object in it, or in DEFAULT."
+  (princ (substring-no-properties prompt) t)
+  (let* ((hide (bound-and-true-p read-hide-char)) (line "")
+         (line (unwind-protect (setq line (nelisp--stdin-read-line))
+                 (when (characterp hide)
+                   (princ (concat (make-string (string-bytes line) hide) "\n")
+                          t)))))
+    (if read (emacs-minibuffer--string-to-object line default) line)))
+
 ;;;###autoload
 (defun emacs-minibuffer-read-from-minibuffer
     (prompt &optional initial keymap read hist default _inherit-input-method)
@@ -1758,9 +1799,13 @@ If READ is non-nil, the resulting string is `read'-back into a Lisp
 object before returning (matches Emacs precedent)."
   (unless (stringp prompt)
     (signal 'wrong-type-argument (list 'stringp prompt)))
-  (if emacs-minibuffer-gui-backend
-      (emacs-minibuffer-gui-read-from-minibuffer
-       prompt initial keymap read hist default _inherit-input-method)
+  (cond
+   (emacs-minibuffer-gui-backend
+    (emacs-minibuffer-gui-read-from-minibuffer
+     prompt initial keymap read hist default _inherit-input-method))
+   ((emacs-minibuffer--read-stdin-p)
+    (emacs-minibuffer--read-stdin prompt read default))
+   (t
     (let ((default-str (emacs-minibuffer--default-as-string default))
           (saved-table minibuffer-completion-table)
           (saved-confirm minibuffer-completion-confirm))
@@ -1780,15 +1825,18 @@ object before returning (matches Emacs precedent)."
                (emacs-minibuffer--push-history hist value)
                (if read (read value) value))))
         (setq minibuffer-completion-table saved-table
-              minibuffer-completion-confirm saved-confirm)))))
+              minibuffer-completion-confirm saved-confirm))))))
 
 ;;;###autoload
 (defun emacs-minibuffer-read-string (prompt &optional initial hist default
                                             _inherit-input-method)
   "Convenience wrapper around `emacs-minibuffer-read-from-minibuffer'
 that always returns a string and never `read's it back."
-  (emacs-minibuffer-read-from-minibuffer
-   prompt initial nil nil hist default))
+  (let ((value (emacs-minibuffer-read-from-minibuffer
+                prompt initial nil nil hist default)))
+    (if (and (equal value "") default)
+        (if (consp default) (car default) default)
+      value)))
 
 
 
@@ -1821,7 +1869,7 @@ that always returns a string and never `read's it back."
   "Read a buffer name.  DEFAULT, if non-nil, supplies the default value.
 This is a thin wrapper — completion is offered via `nelisp-ec--buffers'
 when `require-match' is non-nil (Phase 1 best-effort)."
-  (if (emacs-minibuffer--gnu-completion-p)
+  (if (or (emacs-minibuffer--gnu-completion-p) (emacs-minibuffer--read-stdin-p))
       (emacs-minibuffer--gnu-read-buffer prompt default _require-match _predicate)
   (let* ((default-str
           (cond
@@ -2057,6 +2105,12 @@ INITIAL-INPUT, HIST, DEF behave as in `read-from-minibuffer'."
     ;; minibuf.c Fcompleting_read: hand the read to minibuffer.el.
     (funcall completing-read-function prompt collection predicate
              require-match initial-input hist def _inherit-input-method))
+   ((emacs-minibuffer--read-stdin-p)
+    ;; `completing-read-default': nothing checks the match in batch.
+    (let ((value (emacs-minibuffer--read-stdin prompt nil nil)))
+      (if (and (string= value "") def)
+          (if (consp def) (car def) def)
+        value)))
    (t
   (if emacs-minibuffer-gui-backend
       (emacs-minibuffer-gui-completing-read

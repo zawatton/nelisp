@@ -5,20 +5,6 @@
 (unless (get 'inhibited-interaction 'error-conditions)
   (define-error 'inhibited-interaction "User interaction is inhibited"))
 
-(defun emacs-cc-read-character-1--ascii-event (event)
-  "Convert symbolic EVENT to its ASCII equivalent when it has one."
-  (if (not (symbolp event)) event
-    (let* ((mask (get event 'event-symbol-element-mask))
-           (base (if mask (car mask) event))
-           (character (or (get base 'ascii-character)
-                          (cdr (assq base '((return . 13) (tab . 9)
-                                           (linefeed . 10) (escape . 27)
-                                           (space . 32) (backspace . 8)
-                                           (delete . 127)))))))
-      (if (fixnump character)
-          (logior character (if (and mask (fixnump (cadr mask))) (cadr mask) 0))
-        event))))
-
 (defun emacs-cc-read-character-1--read-exclusive (arguments)
     "Read a character, skipping other events and honoring input methods."
     (when (> (length arguments) 3)
@@ -36,7 +22,7 @@
         (let ((remaining (and deadline (max 0 (- deadline (float-time))))))
           (condition-case nil
               (setq event
-                    (emacs-cc-read-character-1--ascii-event
+                    (emacs-command-loop--ascii-event
                      (emacs-command-loop-read-event
                       prompt inherit
                       (if deadline remaining
