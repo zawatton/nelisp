@@ -6344,6 +6344,7 @@ See also `auto-save-file-name-p'."
 		     (cond
 		      ((file-writable-p default-directory) default-directory)
 		      ((file-writable-p "/var/tmp/") "/var/tmp/")
+		      ((file-writable-p temporary-file-directory) temporary-file-directory)
 		      ("~/")))))
 	       (if (and (memq system-type '(ms-dos windows-nt cygwin))
 			;; Don't modify remote filenames

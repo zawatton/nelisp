@@ -44,9 +44,18 @@
     (par-row (list 'backup-names f) (let ((version-control nil)) (list (make-backup-file-name f) (file-newest-backup f))))
     (par-row (list 'auto-save-name f) (with-temp-buffer (setq buffer-file-name (expand-file-name f)) (make-auto-save-file-name)))
     (par-row (list 'lock-name f) (make-lock-file-name (expand-file-name f))))
-  (with-temp-buffer
-    (rename-buffer "*par x*")
-    (par-row 'auto-save-nofile (string-match-p "/#%2A?[^/]*#[^#/]*#?\\'\\|#\\*par x\\*#" (make-auto-save-file-name)))))
+  (let* ((root (make-temp-file "par-auto-save-" t))
+         (default-directory "/")
+         (temporary-file-directory (file-name-as-directory root))
+         (process-environment (copy-sequence process-environment)))
+    (unwind-protect
+        (progn
+          (setenv "HOME" root)
+          (with-temp-buffer
+            (rename-buffer "*par x*")
+            (par-row 'auto-save-nofile
+              (not (null (string-match-p "/#%2A?[^/]*#[^#/]*#?\\'\\|#\\*par x\\*#" (make-auto-save-file-name)))))))
+      (delete-directory root t))))
 (par-row 'accounts (list (car (last (system-users))) (car (last (system-groups)))))
 (dolist (s '("/:/a//b" "/:/a/~/y" "/:$HOME" "/x//:/a//b"))
   (let ((process-environment '("HOME=/test-home")))
