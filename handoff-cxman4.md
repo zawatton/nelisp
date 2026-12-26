@@ -43,7 +43,7 @@ Fixed `minibuffer-depth` wrong-arity error data at the polyfill owner; GNU uses 
 
 Added GNU event position accessors `event-start` and `event-end` at the keymap event owner. Normal and short mouse-event positions, touchscreen positions, and zero/extra argument cases match in ten outputs; no live window is required.
 
-Added `keymap-set-after` using GNU’s insertion path through `define-key-after`; insertion after a key, end placement, bad key type and wrong arity match in four outputs. GNU’s stderr optimization warning is excluded from the golden, which matches from the unrelated directory.
+Added `keymap-set-after` using GNU’s insertion path through `define-key-after`; insertion order after a key, end placement, bad key type and wrong arity match in four outputs. GNU’s stderr optimization warning is excluded from the golden, which matches from the unrelated directory.
 
 Added `suppress-keymap` with GNU’s self-insert remapping, optional digit/minus preservation, wrong map type and wrong arity; all four outputs match.
 
