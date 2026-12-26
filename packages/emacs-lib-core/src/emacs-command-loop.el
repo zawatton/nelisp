@@ -3112,7 +3112,7 @@ the call, then promotes `this-command' to `last-command'."
     (unless emacs-command-loop--dispatching-p
       (emacs-command-loop-set-this-command function))
     (let ((result
-           (let ((emacs-command-loop--called-interactively t))
+           (let ((emacs-command-loop--called-interactively function))
              ;; `called-interactively-p' looks for this frame.
              (apply #'funcall-interactively function args))))
       ;; keyboard.c publishes last-prefix-arg after command-execute and
@@ -3132,8 +3132,7 @@ the call, then promotes `this-command' to `last-command'."
       result)))
 
 (defun emacs-command-loop-funcall-interactively (function &rest args)
-  "Like `funcall' but mark mode commands interactive for
-`called-interactively-p' (Doc 06 A5)."
+  "Like `funcall' but record FUNCTION as the active interactive command."
   (let* ((mode-command
           (and (symbolp function)
                (or (and (boundp 'minor-mode-list)
@@ -3144,7 +3143,10 @@ the call, then promotes `this-command' to `last-command'."
                           (length (length name)))
                      (and (>= length 5)
                           (equal (substring name (- length 5)) "-mode"))))))
-         (emacs-command-loop--called-interactively mode-command))
+         (previous emacs-command-loop--called-interactively)
+         (emacs-command-loop--called-interactively
+          (and (or (null previous) (eq previous function))
+               function)))
     (if mode-command
         (save-match-data
           (if (fboundp 'nelisp-backtrace--apply)

@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,384 compared, 1,750 equal, 401 fixed, 634 left (506 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,385 compared, 1,751 equal, 402 fixed, 634 left (506 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -510,3 +510,11 @@ gamma delta
 - Counts: 2,384 compared, 1,750 equal, 401 fixed, 634 left (506 output differences, 127 process failures); 749 skipped.
 - Next: take another current-owner group and refresh the broad sweep after more source changes.
 - anvil: `file-create`, `file-replace-string`, `file-read`, and `anvil-golden` helped. No anvil patches.
+
+## Interactive command identity and nested modes (2026-12-26)
+
+- The bool marker in `called-interactively-p` could not distinguish the direct command from a nested mode command. A current `global-visual-line-mode` call printed eight nested buffer-mode messages; a non-mode checkdoc command also missed its direct interactive message. Changed the marker to the invoked function symbol and compare it with the active stack frame. `emacs-command-loop-funcall-interactively` clears a different nested command's marker.
+- The `global-visual-line-mode` row now passes (13/13), and the focused checkdoc interactive/message and column-number rows still pass. Added `par-cxcmd1-checkdoc-package-keywords-mode`: its message now matches GNU, but MATCH remains `(0 19 18 19)` instead of nil. This is a separate checkdoc match-data difference left open.
+- Counts: 2,385 compared, 1,751 equal, 402 fixed, 634 left (506 output differences, 127 process failures); 749 skipped.
+- Next: isolate the `checkdoc-package-keywords` match-data mutation and run the remaining safe rows in this command cluster.
+- anvil: `nested-defun-read`, `nested-defun-replace`, `file-replace-string`, `file-create`, `nested-parens-check`, and `file-read` helped. Two earlier marker adjustments failed on the global-mode repro; the stack-identity change resolves it. No anvil patches.
