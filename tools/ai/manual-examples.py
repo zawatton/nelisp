@@ -5,7 +5,7 @@ from pathlib import Path
 
 CHAPTERS = ("eval", "control", "variables", "functions", "macros", "customize", "loading", "compile")
 BLOCK = re.compile(r"@(example|lisp)\b(.*?)@end \1", re.S)
-DEF = re.compile(r"@(defun|defmacro|defspec|defvar|defopt|deffn)\s+([^\s{}]+)(?:\s+([^\n]*))?")
+DEF = re.compile(r"@(defun|defmacro|defmac|defspec|defvar|defopt|deffn)\s+(?:\{([^}]*)\}|([^\s{}]+))(?:\s+([^\n]*))?")
 MARK = re.compile(r"@(result|error|print|expansion)\s*(?:\{\})?")
 OUTPUT = re.compile(r"@(result|error|print|expansion)\s*(?:\{\})?")
 
@@ -61,14 +61,18 @@ def inventory(root):
                 out["forms"].append({"chapter": chapter, "line": text.count("\n", 0, match.start()) + 1,
                                      "kind": match.group(1), "text": body.strip(), "inputs": example_inputs(body)})
         for match in DEF.finditer(text):
-            kind, name, args = match.group(1), match.group(2), (match.group(3) or "").strip()
+            kind = match.group(1)
+            bracketed, plain, tail = match.group(2), match.group(3), (match.group(4) or "").strip()
             if kind == "deffn":
-                category = name
-                fields = args.split(None, 1)
+                fields = tail.split(None, 1)
                 name = fields[0] if fields else ""
                 args = fields[1] if len(fields) > 1 else ""
+                category = bracketed or plain
+            else:
+                name, args = (bracketed or plain or ""), tail
             out["definitions"].append({"chapter": chapter, "line": text.count("\n", 0, match.start()) + 1,
-                                       "kind": kind, "name": name, "args": args})
+                                       "kind": kind, "category": bracketed or plain if kind == "deffn" else None,
+                                       "name": name, "args": args})
     return out
 
 def emit_test(chapter, blocks, destination):

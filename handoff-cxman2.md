@@ -2,7 +2,7 @@
 
 ## Progress
 
-- Inventory: 97 marked example blocks and 236 documented definitions. Extracted and GNU-reader-validated 178 Lisp inputs; two prompt inputs are replayed, giving 180 executions before the two timing examples are omitted.
+- Inventory: 97 marked example blocks and 316 documented definitions. Extracted and GNU-reader-validated 178 Lisp inputs; two prompt inputs are replayed, giving 180 executions before the two timing examples are omitted.
 - Manual chapter comparisons: 222 expected assertions, 221 equal. Eval 50/50, control 55/55, functions 31/31, macros 11/11, compile 14/14 after omitting two wall-clock outputs, loading 1/1 after canonicalizing its machine-specific autoload DOC offset, variables 59/60.
 - Total serial parity assertions: 399 compared, 396 equal, 1 runtime source fix, 3 remaining mismatch assertions across two causes. The function documentation fix was verified 3/3 in its focused row and 31/31 in the manual functions row with the current owner source loaded.
 - `default-toplevel-value` remains wrong inside a dynamic `let`: minimal case `(defvar x 'global) (let ((x 'local)) (default-toplevel-value 'x))` returns `local`, GNU returns `global`. Replacing the alias with `nelisp--env-globals-get-value` also returned `local`; the runtime has no exposed accessor for the saved top-level binding. Fixing it appears to need a new evaluator primitive, and Rust edits are prohibited here. The focused row and variables manual row each retain this mismatch.
