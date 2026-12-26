@@ -59,7 +59,7 @@
 (setq tags-file-name nil tags-table-list nil)
 (f2 "elisp-defs" (with-temp-buffer (emacs-lisp-mode) (mapcar #'f2-xr (xref-backend-definitions 'elisp "f2-alpha"))))
 (f2 "elisp-defs-var" (with-temp-buffer (emacs-lisp-mode) (mapcar #'f2-xr (xref-backend-definitions 'elisp "f2-var"))))
-(f2 "elisp-apropos" (with-temp-buffer (emacs-lisp-mode) (mapcar #'f2-xr (xref-backend-apropos 'elisp "f2-"))))
+(f2 "elisp-apropos" (with-temp-buffer (emacs-lisp-mode) (mapcar #'f2-xr (xref-backend-apropos 'elisp "\\`f2-"))))
 (f2 "elisp-completion" (sort (all-completions "f2-" (xref-backend-identifier-completion-table 'elisp)) #'string<))
 (f2 "find-func" (require 'find-func) (let ((l (find-function-noselect 'f2-use))) (list (buffer-name (car l)) (cdr l))))
 (f2 "find-definitions-loaded" (with-current-buffer (find-file-noselect "b.el") (xref-find-definitions "f2-var") (list (buffer-name (window-buffer)) (with-current-buffer (window-buffer) (line-number-at-pos (window-point))))))
