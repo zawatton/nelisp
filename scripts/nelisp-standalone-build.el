@@ -49778,6 +49778,20 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (nl_abi_fail (bf_signal_overflow_error) 0)
                    (nl_bignum_ash_left_w sx px cx c 0)))
              (nl_bignum_ash_right_w sx px cx (- 0 c) 0))))))
+    ;; data.c Fash with a bignum COUNT: zero stays zero, a negative count
+    ;; leaves only the sign, a positive one overflows.
+    (defun nl_bignum_ash_huge_w (x_ptr count_ptr _pad)
+      (if (if (= (sexp-tag x_ptr) 2) (= (heap-read-u64 x_ptr 8) 0) 0)
+          (wf_write_int_w 0 0)
+        (let* ((scratch2 (alloc-bytes 8 4))
+               (sign_slot (alloc-bytes 8 8)) (magptr_slot (alloc-bytes 8 8)) (count_slot (alloc-bytes 8 8)))
+          (seq
+           (nl_bignum_prep_operand count_ptr scratch2 sign_slot magptr_slot count_slot)
+           (if (= (heap-read-u64 sign_slot 0) 0)
+               (nl_abi_fail (bf_signal_overflow_error) 0)
+             (seq
+              (nl_bignum_prep_operand x_ptr scratch2 sign_slot magptr_slot count_slot)
+              (wf_write_int_w 0 (if (= (heap-read-u64 sign_slot 0) 0) 0 (- 0 1)))))))))
     (defun nl_copy_words (to src n)
       (if (= n 0) 0
         (seq (ptr-write-u64 to 0 (heap-read-u64 src 0))
@@ -50696,7 +50710,9 @@ into that constant unconditionally is what broke every aarch64 build."
                                     (+ (shl (heap-read-u64 a 8) 2) 1) count)
                                  0)))
                    (if (= fixed 0) (nl_bignum_ash_general_w a count 0) fixed))
-               (nl_abi_fail (bf_wrong_type_integerp b) 0)))
+               (if (= (sexp-tag b) 13)
+                   (nl_bignum_ash_huge_w a b 0)
+                 (nl_abi_fail (bf_wrong_type_integerp b) 0))))
          (nl_abi_fail (bf_wrong_type_integerp a) 0))))
     ;; Doc 190 Phase C: the all-fixnum fast path (`bf_first_non_integer'/
     ;; `wf_log*_fold', native i64 fold) is UNCHANGED and tried first; only
