@@ -6,7 +6,7 @@ from pathlib import Path
 CHAPTERS = ("eval", "control", "variables", "functions", "macros", "customize", "loading", "compile")
 BLOCK = re.compile(r"@(example|lisp)\b(.*?)@end \1", re.S)
 DEF = re.compile(r"@(defun|defmacro|defspec|defvar|defopt|deffn)\s+([^\s{}]+)(?:\s+([^\n]*))?")
-MARK = re.compile(r"@(result|error|print|expansion|equiv)\s*(?:\{\})?")
+MARK = re.compile(r"@(result|error|print|expansion)\s*(?:\{\})?")
 
 def inventory(root):
     out = {"forms": [], "definitions": []}
