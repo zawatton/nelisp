@@ -1122,6 +1122,24 @@ This implementation works on magic file names."
 	nil)
       file)))
 
+(when (emacs-files-gnu--install-provider-p 'temporary-file-directory)
+  (defun temporary-file-directory ()
+    "The directory for writing temporary files.
+In case of a remote `default-directory`, this is a directory for
+temporary files on that remote host.  If such a directory does
+not exist, or `default-directory` ought to be located on a
+mounted file system (see `mounted-file-systems`), the function
+returns `default-directory`.
+For a non-remote and non-mounted `default-directory`, the value of
+the variable `temporary-file-directory` is returned."
+    (let ((handler (find-file-name-handler
+                    default-directory 'temporary-file-directory)))
+      (if handler
+          (funcall handler 'temporary-file-directory)
+        (if (string-match mounted-file-systems default-directory)
+            default-directory
+          temporary-file-directory)))))
+
 (defun make-nearby-temp-file (prefix &optional dir-flag suffix)
   "Create a temporary file as close as possible to `default-directory'.
 Return the absolute file name of the created file.
