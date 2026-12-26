@@ -484,3 +484,13 @@ nelisp--char-syntax-reference
 nelisp--syntax-table-reference
 nelisp--syntax-class-to-char-reference
 nelisp--syntax-after-reference
+nelisp--cycle-spacing-preserve-match-data
+nelisp--file-command-preserve-match-data
+nelisp--halfwidth-region-marker-compat
+nelisp--key-translate-select-init-table
+nelisp--org-agenda-to-appt-preserve-match-data
+nelisp--package-command-preserve-match-data
+nelisp--package-initialize-preserve-match-data
+nelisp--read-color-preserve-match-data
+nelisp--tabulated-list-command-preserve-match-data
+nelisp--timeclock-command-preserve-match-data
