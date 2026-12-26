@@ -1,0 +1,1 @@
+(0 0 2 0 1 "λ" "aλ" (0 2 0 1 1 2) nil (error args-out-of-range (-1 0)) (error wrong-type-argument (fixnump "x")) (error wrong-type-argument (arrayp 9)) (error wrong-type-argument (listp 9)) (error args-out-of-range (#<buffer *scratch*> 0 2)))
