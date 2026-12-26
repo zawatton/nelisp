@@ -1211,7 +1211,7 @@ ns-prefix-violation 2483
 # 2026-12-26 integration: 4892 -> 4894 (langs2): two more runtime primitive
 # calls from the packages (the child image arguments and comment skipping).
 # 2026-12-26 integration: 4894 -> 4895, names the arm64img runtime code adds.
-ns-private-escape 4911
+ns-private-escape 4913
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.
@@ -1780,7 +1780,7 @@ pinned-collision ns-collision-divergent	boundp	packages/emacs-lib-core/src/emacs
 pinned-collision ns-collision-divergent	buffer-list	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	b5797341aa7f
 pinned-collision ns-collision-divergent	buffer-local-value	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	6e41b38f8e9e
 pinned-collision ns-collision-divergent	buffer-local-variables	packages/emacs-lib-core/src/emacs-cc-census-buffer-w101.el scripts/nelisp-stdlib-prelude.el	f79dec270d79
-pinned-collision ns-collision-divergent	buffer-modified-p	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	ab92674c150b
+pinned-collision ns-collision-divergent	buffer-modified-p	packages/emacs-lib-core/src/files-standalone-buffer.el scripts/nelisp-stdlib-prelude.el	e0d6cf9a40b2
 pinned-collision ns-collision-divergent	buffer-modified-tick	packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	640492e086c5
 pinned-collision ns-collision-divergent	buffer-name	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	fc2248bdd071
 pinned-collision ns-collision-divergent	buffer-size	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el	b828f42c49ca
@@ -2801,7 +2801,8 @@ pinned-collision ns-collision-divergent	encode-coding-region	lisp/nelisp-stdlib-
 # buffer, columns over display properties, `defining-kbd-macro').
 # 2026-12-26, gnutest3: `nelisp-generate-new-buffer' re-keyed, same two files; the
 # runtime copy names hidden buffers as buffer.c does, the host model does not.
-# 2026-12-27 r189: ns-private-escape 4901 -> 4911: the dump script compiles what the native text entries replaced (nelisp--fl-state,
+# 2026-12-27 r189: ns-private-escape 4901 -> 4913: buffer-modified-p reads the auto-save flag of its neighbour (2);
+# the dump script compiles what the native text entries replaced (nelisp--fl-state,
 # emacs-cc-z-textentry-1--names); 14 names of the merged lanes are used by a second file (command loop macro/requeue
 # tests, redisplay escapes, syntax scanner helpers, window line test, modified tick and kind, module arity/print, backtrace records,
 # nlre anchor test), 6 are gone.
