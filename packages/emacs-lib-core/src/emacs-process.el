@@ -571,6 +571,15 @@ ENCODE, if non-nil, turns each program argument into the bytes the child gets."
            process (emacs-process--native-decode process chunk) buffer filter))))
     observed))
 
+(defun emacs-process--native-plain-p (chunk coding carry)
+  "Non-nil if decoding CHUNK from CODING with state CARRY would not change it."
+  (and (memq coding '(utf-8-unix undecided-unix undecided))
+       (> (length chunk) 0)
+       (= (length (aref carry 0)) 0)
+       (not inhibit-eol-conversion)
+       ;; ASCII without NUL, CR, SO, SI and ESC.
+       (not (string-match-p "[^\001-\014\020-\032\034-\177]" chunk))))
+
 (defun emacs-process--native-decode (process chunk &optional last)
   "Decode CHUNK of PROCESS's standard output; LAST says it ends the output.
 The coding system found is kept in the process and in
@@ -586,7 +595,17 @@ The coding system found is kept in the process and in
                         (let ((new (vector "" nil nil)))
                           (emacs-process--native-set-metadata process :carry new)
                           new)))
-             (result (emacs-process-coding-decode chunk (car pair) carry last)))
+             (result (if (emacs-process--native-plain-p chunk (car pair) carry)
+                         ;; Nothing to decode; only the end of line of
+                         ;; `undecided' is found from the first newline.
+                         (progn
+                           (aset carry 2 t)
+                           (cons chunk
+                                 (if (and (eq (car pair) 'undecided)
+                                          (string-search "\n" chunk))
+                                     'undecided-unix
+                                   (car pair))))
+                       (emacs-process-coding-decode chunk (car pair) carry last))))
         (setq last-coding-system-used (cdr result))
         (unless (and (eq (car pair) (cdr result)) (cdr pair))
           (emacs-process--native-set-metadata
