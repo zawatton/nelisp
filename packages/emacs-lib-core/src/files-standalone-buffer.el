@@ -2843,10 +2843,133 @@ which broke `fill-region-as-paragraph' under narrowing."
       (setq i (1+ i)))
     col)))
 
+;; indent.c scan_for_column: a line with text properties or overlays can
+;; skip invisible text and show a `display' value instead of characters.
+(defun files--column-props-p (beg end)
+  "Non-nil if [BEG,END) has `display' or `invisible' text or overlays.
+Faces and other properties leave columns alone."
+  (let ((found nil) (pos beg))
+    (while (and (not found) (< pos end))
+      (let ((plist (text-properties-at pos)))
+        (when plist
+          (setq found (or (plist-get plist 'invisible)
+                          (plist-get plist 'display)
+                          (plist-get plist 'category)))))
+      (unless found
+        (setq pos (or (next-property-change pos nil end) end))))
+    (or found
+        (let ((overlays (overlays-in beg end)))
+          (while (and overlays (not found))
+            (let ((overlay (car overlays)))
+              (setq found (or (overlay-get overlay 'invisible)
+                              (overlay-get overlay 'display))
+                    overlays (cdr overlays))))
+          found))))
+
+(defun files--display-column-width (spec col pos)
+  "Return the columns `display' SPEC takes at column COL and POS, or nil.
+nil means SPEC does not replace the text there (indent.c check_display_width)."
+  (cond
+   ((stringp spec) (string-width spec))
+   ((eq (car-safe spec) 'space)
+    (let* ((plist (cdr spec))
+           (valid (lambda (v low) (and (fixnump v) (<= low v) v)))
+           (fixed (funcall valid (plist-get plist :width) 0))
+           (rel (and (not fixed) (plist-get plist :relative-width)))
+           (width
+            (cond
+             (fixed fixed)
+             ((funcall valid rel 0))
+             ((and (floatp rel) (>= rel 0)) (truncate (+ rel 0.5)))
+             (t (let ((to (plist-get plist :align-to)))
+                  (cond ((funcall valid to col) (- to col))
+                        ((and (floatp to) (<= col to))
+                         (- (truncate (+ to 0.5)) col))))))))
+      (when (and width (plist-get plist :relative-width)
+                 enable-multibyte-characters)
+        (setq width (* width (char-width (char-after pos)))))
+      width))
+   ;; A terminal shows no image: GNU measures the character under it and
+   ;; still skips the whole property.
+   ((or (memq (car-safe spec) '(image slice))
+        (eq (car-safe (car-safe spec)) 'slice))
+    (and (not (and (fboundp 'display-graphic-p) (display-graphic-p)))
+         (char-width (char-after pos))))))
+
+(defun files--scan-column (bol end goal)
+  "Scan from BOL until END, column GOAL or the end of the line.
+Return (POSITION COLUMN PREVIOUS-COLUMN)."
+  (let ((scan bol) (col 0) (prev 0) (done nil)
+        (inv-next bol) (disp-next bol)
+        (tw (files--tab-width))
+        (table (and (fboundp 'nelisp--active-display-table)
+                    (nelisp--active-display-table))))
+    (while (and (not done) (< scan end))
+      (while (and (< scan end) (>= scan inv-next))
+        (setq inv-next (next-single-char-property-change scan 'invisible nil end))
+        ;; An ellipsis (`invisible-p' other than t) still counts its text.
+        (when (eq (invisible-p (get-char-property scan 'invisible)) t)
+          (setq scan inv-next)))
+      (if (or (>= scan end) (>= col goal))
+          (setq done t)
+        (setq prev col)
+        (let ((jump nil))
+          (when (>= scan disp-next)
+            (setq disp-next
+                  (next-single-char-property-change scan 'display nil end))
+            (let* ((found (get-char-property-and-overlay scan 'display))
+                   (width (and (car found)
+                               (files--display-column-width (car found) col scan))))
+              (when width
+                (let ((stop (if (cdr found)
+                                (overlay-end (cdr found))
+                              (next-single-property-change
+                               scan 'display nil (point-max)))))
+                  (setq col (+ col width))
+                  (when (> stop scan)
+                    (setq scan stop disp-next stop jump t))))))
+          (unless jump
+            (let* ((c (char-after scan))
+                   (glyphs (and table (nelisp--display-table-glyphs table c))))
+              (cond
+               ((vectorp glyphs)
+                (let ((i 0))
+                  (while (and (not done) (< i (length glyphs)))
+                    (let* ((g (aref glyphs i))
+                           (gc (cond ((fixnump g) (logand g #x3fffff))
+                                     ((consp g) (car g))
+                                     (t ?\s))))
+                      (cond ((eq gc ?\n) (setq done t))
+                            ((eq gc ?\t) (setq col (* tw (1+ (/ col tw)))))
+                            (t (setq col (1+ col)))))
+                    (setq i (1+ i)))))
+               ((or (eq c ?\n)
+                    (and (eq c ?\r) (eq (and (boundp 'selective-display)
+                                             selective-display)
+                                        t)))
+                (setq done t))
+               ((eq c ?\t) (setq col (* tw (1+ (/ col tw)))))
+               ((<= 32 c 126) (setq col (1+ col)))
+               ((or (< c 32) (= c 127))
+                (setq col (+ col (if (or (not (boundp 'ctl-arrow)) ctl-arrow) 2 4))))
+               ((or (>= c #x3fff80)
+                    (and (>= c 128) (not enable-multibyte-characters)))
+                (setq col (+ col 4)))
+               (t (setq col (+ col (char-width c)))))
+              (unless done (setq scan (1+ scan))))))))
+    (list scan col prev)))
+
 ;; Snapshot the line prefix once. `string-width' accounts for display
 ;; widths within each tab-delimited span, and tabs advance to the next stop.
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
+  (if (and (< (pos-bol) (point))
+           (files--column-props-p (pos-bol) (point)))
+      (nth 1 (files--scan-column (pos-bol) (point) most-positive-fixnum))
+    (files--current-column-plain)))
+
+(defun files--current-column-plain ()
+  "Return point's column on a line without properties or overlays."
   (let* ((end (point))
          (start (pos-bol))
          (text (buffer-substring-no-properties start end))
@@ -2908,10 +3031,13 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
       (signal 'wrong-type-argument (list 'wholenump column)))
     (if (files--native-buffer-p)
         (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch
+              (props (files--column-props-p
+                      p (min (point-max) (1+ (pos-eol)))))
               ;; The native scan moves point itself, or answers nil when a
               ;; character or setting is one only the loop below handles.
               (native
-               (and (fboundp 'nelisp--gb-move-column)
+               (and (not props)
+                    (fboundp 'nelisp--gb-move-column)
                     (not (and (boundp 'selective-display) selective-display))
                     (nelisp--gb-move-column
                      nelisp--current-buffer column
@@ -2926,7 +3052,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
               ;; the native `skip-chars-forward' instead of per-character
               ;; `char-width' calls.
               (ascii-runs
-               (and (not native) (> column 0)
+               (and (not native) (not props) (> column 0)
                     (if (fboundp 'nelisp--display-table-ascii-plain-p)
                         (let ((table (nelisp--active-display-table)))
                           (or (null table)
@@ -2935,9 +3061,17 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                                     buffer-display-table)
                                (and (boundp 'standard-display-table)
                                     standard-display-table)))))))
-          (if native
-              (setq col native
-                    p (point))
+          (cond
+           (native
+            (setq col native
+                  p (point)))
+           (props
+            (let ((found (files--scan-column p (point-max) column)))
+              (setq p (nth 0 found)
+                    col (nth 1 found)
+                    prev (nth 2 found)))
+            (files--native-goto-char-fn p))
+           (t
             (setq prev 0)
             (while (and (< col column)
                         (setq ch (char-after p))
@@ -2963,7 +3097,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                       col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (if (and (>= ch 128) (not enable-multibyte-characters))
                                             4 (char-width ch))))
                       p (1+ p))))
-            (files--native-goto-char-fn p))
+            (files--native-goto-char-fn p)))
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
           ;; COLUMN becomes spaces up to COLUMN followed by indentation to
           ;; the tab's old end, and point stays at COLUMN.
