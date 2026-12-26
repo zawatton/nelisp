@@ -11806,23 +11806,34 @@ comment above `nelisp--coding-region-systems'."
 
 (unless (fboundp 'nelisp--coding-region-emit)
   (defun nelisp--coding-region-emit (converted start end destination)
-    "Common DESTINATION handling for `decode-coding-region'/`encode-
+  "Common DESTINATION handling for `decode-coding-region'/`encode-
 coding-region', once CONVERTED (the decoded or encoded text) is known.
 See the block comment above `nelisp--coding-region-systems' for the
 exact, Emacs-31.1-verified DESTINATION contract."
-    (cond
-     ((eq destination t) converted)
-     ((bufferp destination)
-      (with-current-buffer destination
-        (let ((pos (point)))
-          (insert converted)
-          (goto-char pos)))
-      (length converted))
-     (t
-      (delete-region start end)
-      (goto-char start)
-      (insert converted)
-      (length converted)))))
+  (cond
+   ((eq destination t) converted)
+   ((bufferp destination)
+    (with-current-buffer destination
+      (let ((pos (point)))
+        (insert converted)
+        (goto-char pos)))
+    (length converted))
+   (t
+    (let* ((saved-point (copy-marker (point) (>= (point) end)))
+           (saved-mark (and (mark t)
+                            (copy-marker (mark t) (>= (mark t) end))))
+           (saved-mark-active mark-active))
+      (unwind-protect
+          (progn
+            (delete-region start end)
+            (goto-char start)
+            (insert converted)
+            (goto-char saved-point)
+            (when saved-mark (set-mark saved-mark))
+            (setq mark-active saved-mark-active)
+            (length converted))
+        (set-marker saved-point nil)
+        (when saved-mark (set-marker saved-mark nil))))))))
 
 (unless (fboundp 'decode-coding-region)
   (defun decode-coding-region (start end coding-system &optional destination)

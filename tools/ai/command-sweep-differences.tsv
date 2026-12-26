@@ -85,7 +85,6 @@ cvs-checkout	2	Running cvs checkout ...	NAME cvs-checkout
 cycle-spacing	9	MATCH nil	MATCH (0 4)
 dbus-handle-event	1	NAME dbus-handle-event	DBus-Event nil
 dbx	9	MODE comint-mode	MODE gud-mode
-decode-coding-region	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
 define-global-abbrev	1	Define global abbrev: NAME define-global-abbrev	NAME define-global-abbrev
 define-mode-abbrev	1	Define mode abbrev: NAME define-mode-abbrev	NAME define-mode-abbrev
 defining-kbd-macro	9	MESSAGES nil	"MESSAGES (\Defining kbd macro...\"")"""
@@ -194,7 +193,6 @@ emoji-list-select	7	MATCH nil	MATCH (0 70 63 70 64 70)
 emoji-search	9	MATCH nil	MATCH (0 70 63 70 64 70)
 emoji-zoom-reset	9	MATCH nil	MATCH (0 70 63 70 64 70)
 enable-command	12	"ERROR \Invalid command name \u2018a\u2019\"""""	"ERROR \Invalid command name \u2018command-sweep-main\u2019\"""""
-encode-coding-region	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
 encode-hz-buffer	6	MARK 1	MARK 6
 encode-hz-region	12	ERROR nil	"ERROR \Invalid coding system: iso-2022-7bit\"""""
 epa-decrypt-file	2	Decrypting cxcmd-file......0%	NAME epa-decrypt-file
