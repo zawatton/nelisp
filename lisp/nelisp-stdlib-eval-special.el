@@ -91,11 +91,12 @@ of TEST itself is returned."
       nil
     (let* ((clause (car clauses))
            (rest (cdr clauses))
-           (test (car clause))
+           (test (progn
+                   (unless (listp clause)
+                     (signal 'wrong-type-argument (list 'listp clause)))
+                   (car clause)))
            (body (cdr clause)))
       (if (null body)
-          ;; (TEST) → (or TEST (cond REST...))  ≈  (let ((--nl-cond-tmp TEST))
-          ;;   (if --nl-cond-tmp --nl-cond-tmp (cond REST...)))
           (cons 'let
                 (cons (cons (cons '--nl-cond-tmp (cons test nil)) nil)
                       (cons (cons 'if
