@@ -676,3 +676,9 @@ set-foreground-color	window-system command
 describe-minor-mode-from-indicator	window-system command
 minor-mode-menu-from-indicator	window-system command
 mode-line-minor-mode-help	window-system command
+package-delete	file mutation or package installation
+package-vc-install-selected-packages	file mutation or package installation
+package-vc-upgrade-all	network or remote service
+sql-connect	network or remote service
+sql-product-interactive	network or remote service
+describe-gnu-project	network or remote service

@@ -67,7 +67,6 @@ describe-current-coding-system	9	MATCH (170 170 #<buffer *Help*>)	MATCH (191 191
 describe-current-coding-system-briefly	1	F[U:],K[U:],T[U:],P>[=:],P<[=:], default F[U:],P>[U:],P<[U:]	F[=:],K[=:],T[-:],P>[=:],P<[=:], default F[=:],P>[-:],P<[U:]
 describe-current-display-table	10	MATCH (60 61 #<killed buffer>)	MATCH (611 611 #<buffer *Help*>)
 describe-distribution	2	"TEXT #(\\t\t\t\t\t\t-*- text -*-"""	"TEXT \alpha beta"""
-describe-gnu-project	9	MATCH nil	MATCH (69 70 69 70)
 describe-no-warranty	681	MATCH (30784 30806 #<buffer COPYING>)	MATCH (0 19 18 19)
 describe-package	9	MATCH (1 6 5 6)	MATCH (0 19 18 19)
 describe-theme	10	MATCH (60 61 #<killed buffer>)	MATCH (40 40 #<buffer *Help*>)
@@ -412,12 +411,9 @@ outlineify-sticky	15	MATCH (0 0)	MATCH nil
 outlinify-sticky	15	MATCH (0 0)	MATCH nil
 package-autoremove	1	"Setting \u2018package-selected-packages\u2019 temporarily since \emacs -q\"" would overwrite customizations"""	Nothing to autoremove
 package-autosuggest	9	MATCH nil	MATCH (69 70 69 70)
-package-delete	9	MATCH nil	MATCH (69 70 69 70)
 package-import-keyring	13	"ERROR \GPG error: \\\""Import keys failed\\\"", \\\""No data (no armored data)\\\""\"""""	"ERROR \Invalid coding system: raw-text\"""""
 package-report-bug	9	MATCH nil	MATCH (69 70 69 70)
 package-upgrade	1	Importing package-keyring.gpg...	Using a proxy for https...
-package-vc-install-selected-packages	9	MATCH nil	MATCH (69 70 69 70)
-package-vc-upgrade-all	10	MATCH nil	MATCH (69 70 69 70)
 pcomplete	1	Hit space to flush	NAME pcomplete
 pcomplete-continue	1	Hit space to flush	NAME pcomplete-continue
 pcomplete-expand	2	"TEXT \\"""""	"TEXT \alpha beta"""
@@ -559,9 +555,7 @@ spam-initialize	12	ERROR nil	"ERROR \Cannot open load file: No such file or dire
 spam-report-agentize	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, spam-report\"""""
 spam-report-deagentize	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, spam-report\"""""
 spook	1	Checking authorization...	NAME spook
-sql-connect	9	MATCH nil	MATCH (69 70 69 70)
 sql-mode	9	MATCH nil	MATCH (69 70 69 70)
-sql-product-interactive	9	MATCH nil	MATCH (69 70 69 70)
 srecode-template-mode	10	MODE srecode-template-mode	MODE text-mode
 srt-mode	10	MODE srecode-template-mode	MODE text-mode
 strokes-decode-buffer	1	Strokifying *command-sweep*...	Strokifying #<buffer *command-sweep*>...
