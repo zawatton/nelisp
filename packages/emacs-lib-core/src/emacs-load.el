@@ -4309,7 +4309,8 @@ loader's defalias rewrites or native artifact compilation.  Top-level
                 (condition-case nil (nelisp--native-loader-p)
                   (error nil)))))))
 
-  (defun emacs-load--remember-deferred (symbol definition)
+  (defun emacs-load--remember-deferred (symbol definition &rest _)
+    ;; `nl-afset' takes a third argument, which advice passes along.
     ;; Record the defalias input. Advice or another top-level form can
     ;; change the function cell before the native result is ready.
     (when (and nelisp--jit-definitions
