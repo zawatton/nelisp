@@ -18,6 +18,7 @@ if [ "$#" -ge 1 ] && [ "$1" = "--make-library" ]; then
         exit 1
     fi
     exec "$runtime" --batch -L "$root/src" -L "$root/lisp" \
+        -L "$root/packages/emacs-lib-core/src" \
         --load "$root/lisp/nelisp-library-make.el" -f nelisp-library-make-batch -- "$@"
 fi
 exec "${PYTHON:-python3}" "$root/tools/nelisp-project.py" "$@"

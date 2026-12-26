@@ -9,21 +9,20 @@
 ;;; Code:
 
 (require 'nelisp-library)
+;; The compiler encodes float literals with `frexp', which a runtime that
+;; starts without its editor image does not define yet.
+(unless (fboundp 'frexp) (load "emacs-cc-floatfns-1" nil t))
 
 (defconst nelisp-library-make--usage
-  "Usage: nelisp --make-library SPEC.el [OUTPUT-DIRECTORY]\n"
+  "Usage: nelisp --make-library SPEC.el [OUTPUT-DIRECTORY]"
   "Usage message of the command.")
 
 (defun nelisp-library-make--read-spec (file)
   "Return the build specification, one unevaluated property list, in FILE."
-  (with-temp-buffer
-    (insert-file-contents file)
-    (with-syntax-table emacs-lisp-mode-syntax-table
-      (let ((spec (read (current-buffer))))
-        (forward-comment (point-max))
-        (unless (eobp) (error "Expected one property list in %s" file))
-        (nelisp-library--plist spec '(:name :version :sources :exports :imports))
-        spec))))
+  (let ((forms (nelisp-library--read-forms file)))
+    (unless (= (length forms) 1) (error "Expected one property list in %s" file))
+    (nelisp-library--plist (car forms) '(:name :version :sources :exports :imports))
+    (car forms)))
 
 (defun nelisp-library-make--link-flag (soname)
   "Return the linker flag for the library SONAME."
@@ -46,8 +45,8 @@
          (sonames (mapcar #'car (nelisp-library--elf-imports
                                  imports (plist-get plan :source-directory))))
          (unit (nelisp-library--compile (plist-get plan :forms) (plist-get plan :exports) 'elf)))
-    (make-directory "lib/pkgconfig" t)
-    (make-directory "include" t)
+    (make-directory (expand-file-name "lib/pkgconfig") t)
+    (make-directory (expand-file-name "include") t)
     ;; The shared library checks :imports against the undefined symbols, which
     ;; also protects the object and the archive from misspelled names.
     (nelisp-library--write-bytes
@@ -68,7 +67,7 @@
     (let ((files (list object archive header pc shared)))
       (dolist (alias (list (concat "lib/" soname) link))
         (unless (equal alias shared)
-          (make-symbolic-link (file-name-nondirectory shared) alias)
+          (make-symbolic-link (file-name-nondirectory shared) (expand-file-name alias))
           (setq files (append files (list alias)))))
       files)))
 
@@ -103,15 +102,14 @@ The exit status is 0 on success, 1 for a failed build and 2 for wrong usage."
     (setq command-line-args-left nil)
     (if (or (null arguments) (nthcdr 2 arguments)
             (cl-some (lambda (argument) (string-prefix-p "-" argument)) arguments))
-        (progn (princ nelisp-library-make--usage #'external-debugging-output)
+        (progn (message "%s" nelisp-library-make--usage)
                (kill-emacs 2))
       (condition-case failure
           (let ((directory (or (cadr arguments) ".")))
             (dolist (file (nelisp-library-make (car arguments) directory))
               (princ (concat (file-name-as-directory directory) file "\n"))))
         (error
-         (princ (concat "nelisp --make-library: " (error-message-string failure) "\n")
-                #'external-debugging-output)
+         (message "nelisp --make-library: %s" (error-message-string failure))
          (kill-emacs 1)))
       (kill-emacs 0))))
 

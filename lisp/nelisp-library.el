@@ -1,7 +1,6 @@
 ;;; nelisp-library.el --- Restricted Lisp libraries for C -*- lexical-binding: t; -*-
 
 (require 'cl-lib)
-(require 'lisp-mode)
 (require 'subr-x)
 (require 'nelisp-aot-compiler)
 (require 'nelisp-ar-write)
@@ -12,22 +11,30 @@
 (declare-function nelisp-library--windows-shared "nelisp-library-windows" (plan output))
 (declare-function nelisp-library--import-lib-name "nelisp-library-windows" (output))
 
-(defun nelisp-library--read-source (path)
-  "Read restricted AOT definitions from PATH."
+(defun nelisp-library--read-forms (path)
+  "Return the list of Lisp forms in the file PATH."
   (with-temp-buffer
     (insert-file-contents path)
-    (with-syntax-table emacs-lisp-mode-syntax-table
-      (let (forms)
-        (while (progn (forward-comment (point-max)) (not (eobp)))
-          (let ((form (read (current-buffer))))
-            (unless (and (proper-list-p form)
-                         (or (and (eq (car form) 'defun) (= (length form) 4)
-                                  (symbolp (nth 1 form)) (not (memq (nth 1 form) '(nil t)))
-                                  (not (keywordp (nth 1 form))) (proper-list-p (nth 2 form)))
-                             (eq (car form) 'data-blob)))
-              (error "Expected an AOT defun or data-blob in %s: %S" path form))
-            (push form forms)))
-        (nreverse forms)))))
+    (goto-char (point-min))
+    (let (forms)
+      ;; Skip comments here: at the end of the buffer `read' could not tell
+      ;; a finished file from an unbalanced form.
+      (while (progn (while (progn (skip-chars-forward " \t\n\r\f") (eq (char-after) ?\;))
+                      (forward-line 1))
+                    (not (eobp)))
+        (push (read (current-buffer)) forms))
+      (nreverse forms))))
+
+(defun nelisp-library--read-source (path)
+  "Read restricted AOT definitions from PATH."
+  (let ((forms (nelisp-library--read-forms path)))
+    (dolist (form forms forms)
+      (unless (and (proper-list-p form)
+                   (or (and (eq (car form) 'defun) (= (length form) 4)
+                            (symbolp (nth 1 form)) (not (memq (nth 1 form) '(nil t)))
+                            (not (keywordp (nth 1 form))) (proper-list-p (nth 2 form)))
+                       (eq (car form) 'data-blob)))
+        (error "Expected an AOT defun or data-blob in %s: %S" path form)))))
 
 (defun nelisp-library--normalize-argument (type parameter)
   "Extend a C argument PARAMETER of TYPE to an AOT machine word."
@@ -155,9 +162,12 @@
 
 (defun nelisp-library--write-bytes (path bytes mode)
   "Write the unibyte string BYTES to PATH and set its file MODE."
-  (let ((coding-system-for-write 'no-conversion))
-    (write-region bytes nil path nil 'silent))
-  (set-file-modes path mode))
+  ;; Before its editor image is loaded, the runtime resolves relative names
+  ;; against the process directory and not against `default-directory'.
+  (let ((coding-system-for-write 'no-conversion)
+        (path (expand-file-name path)))
+    (write-region bytes nil path nil 'silent)
+    (set-file-modes path mode)))
 
 (defun nelisp-library--elf-object-bytes (unit)
   "Return UNIT as a Linux object that asks for a non-executable stack."
@@ -320,7 +330,7 @@ NAME.  An error leaves the previous files of DESTINATION in place."
 
 (defun nelisp-library--publish (files destination)
   "Publish staged FILES in DESTINATION, restoring previous files on error."
-  (make-directory "previous")
+  (make-directory (expand-file-name "previous"))
   (dolist (file files)
     (let ((final (expand-file-name file destination)))
       (make-directory (file-name-directory final) t)
@@ -335,7 +345,7 @@ NAME.  An error leaves the previous files of DESTINATION in place."
     (unwind-protect
         (progn
           (dolist (file files)
-            (rename-file file (expand-file-name file destination) t)
+            (rename-file (expand-file-name file) (expand-file-name file destination) t)
             (push file published))
           (setq complete t))
       (unless complete

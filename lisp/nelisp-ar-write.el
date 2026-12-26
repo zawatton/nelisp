@@ -42,7 +42,14 @@ An empty MODE leaves the four attribute fields blank, as in the name table."
 (defun nelisp-ar-bytes (members)
   "Return the archive of MEMBERS as a unibyte string.
 Each member is (NAME BYTES SYMBOLS): an ASCII file name, unibyte contents
-and the names of the global symbols that the member defines."
+and the names of the global symbols that the member defines, also ASCII."
+  ;; One multibyte string would turn the whole archive multibyte.
+  (setq members (mapcar (lambda (member)
+                          (when (multibyte-string-p (nth 1 member))
+                            (error "nelisp-ar: multibyte contents of %s" (nth 0 member)))
+                          (list (string-to-unibyte (nth 0 member)) (nth 1 member)
+                                (mapcar #'string-to-unibyte (nth 2 member))))
+                        members))
   (let ((names "") (cells nil) (symbols nil) (index-size 4) (position 8) (chunks nil))
     ;; Names that do not fit in the header go to the "//" member.
     (dolist (member members)
@@ -76,8 +83,7 @@ and the names of the global symbols that the member defines."
        (let ((index (concat (nelisp-ar--be32 (length symbols))
                             (mapconcat (lambda (symbol) (nelisp-ar--be32 (cdr symbol))) symbols "")
                             (mapconcat (lambda (symbol)
-                                         (concat (encode-coding-string (car symbol) 'utf-8 t)
-                                                 (unibyte-string 0)))
+                                         (concat (car symbol) (unibyte-string 0)))
                                        symbols ""))))
          (concat (nelisp-ar--header "/" index-size "0")
                  index (make-string (- index-size (string-bytes index)) 0))))
