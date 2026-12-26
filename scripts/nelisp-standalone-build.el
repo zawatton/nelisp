@@ -49292,7 +49292,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            (if (and (> function 4096) (= (logand function 1) 0)
                                     (or (= (nl_val_tag function) 7)
                                         (/= (nl_cl_unwrap function) function)))
-                               (cons-set-car (nl_exit_val_w) function) 0)))
+                               (bf_wrong_number_of_args function (wf_word_int (nl_cons_car_word (nl_cons_cdr_word (nl_exit_val_w))))) 0)))
                      0))))
            0)
          1)))
@@ -49306,8 +49306,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              ;; GNU 31's lexical bytecode arity errors carry (MIN . MAX).
              ;; Dynamic bytecode retains its argument-list function object.
              (reported
-              (if (= (sexp-tag name) 17)
-                  (let* ((descriptor (nl_record_slot_word name 0)))
+              (if (= (sexp-tag (nl_cl_unwrap name)) 17)
+                  (let* ((descriptor (nl_record_slot_word (nl_cl_unwrap name) 0)))
                     (if (= (nl_val_tag descriptor) 2)
                         (let* ((template (nl_word_payload descriptor)))
                           (nelisp_cons_construct_w
