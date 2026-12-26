@@ -1,0 +1,20 @@
+;;; par-cxman4-abbrev-insert.el --- Abbrev insertion parity -*- lexical-binding: t; -*-
+
+(require 'abbrev)
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(define-abbrev-table 'cxman4-insert-table '(("bt" "boat" nil 0) ("zz" nil nil 0)))
+(let ((abbrev (intern-soft "bt" cxman4-insert-table))
+      (empty-abbrev (intern-soft "zz" cxman4-insert-table)))
+  (with-temp-buffer
+    (insert "bt")
+    (let ((result (abbrev-insert abbrev "bt" (point-min) (point-max)))
+          (expanded (buffer-string)))
+      (erase-buffer)
+      (insert "zz")
+      (let ((edge (abbrev-insert empty-abbrev "zz" (point-min) (point-max))))
+        (prin1 (list (and (eq result abbrev) (equal expanded "boat"))
+                     (and (eq edge empty-abbrev) (equal (buffer-string) "zz"))
+                     (cxman4-capture-call #'abbrev-insert 17)))))))
+(terpri)
