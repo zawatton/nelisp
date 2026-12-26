@@ -28321,18 +28321,23 @@ Windows drive path keeps `C:', and a relative path stays relative."
                (or (eq first 92) (and (nelisp--path-drive filename) t)))))))
 (unless (fboundp 'rename-file)
   (defun rename-file (file newname &optional ok-if-already-exists)
-    (nelisp--check-string file)
-    (nelisp--check-string newname)
-    (when (and (not ok-if-already-exists)
-               (file-exists-p (expand-file-name newname)))
-      (signal 'file-already-exists
-              (list "File already exists" (expand-file-name newname))))
-    (let* ((source (expand-file-name file))
-           (target (expand-file-name newname))
-           (rc (nelisp--syscall-path2 82 source target)))
+  (nelisp--check-string file)
+  (nelisp--check-string newname)
+  (let* ((source (expand-file-name file))
+         (target
+          (if (and (> (length newname) 0)
+                   (eq (aref newname (1- (length newname))) ?/))
+              (expand-file-name
+               (file-name-nondirectory (directory-file-name source))
+               newname)
+            (expand-file-name newname))))
+    (when (and (not ok-if-already-exists) (file-exists-p target))
+      (signal (quote file-already-exists)
+              (list "File already exists" target)))
+    (let ((rc (nelisp--syscall-path2 82 source target)))
       (when (< rc 0)
         (nelisp--signal-file-errno "Renaming" rc (list source target))))
-    nil))
+    nil)))
 (defun nelisp--copy-file-times (times path)
   "Give PATH the access and modification times TIMES with utimensat(2).
 TIMES is a list of four integers: seconds and nanoseconds of each."
