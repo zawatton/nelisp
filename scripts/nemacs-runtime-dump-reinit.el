@@ -802,6 +802,9 @@ REQUIRED means the package policy selected this source over bytecode."
     (let ((cell (assq 'parameters frame)))
       (when cell
         (setcdr cell (assq-delete-all 'tabs (cdr cell))))))
+  ;; GNU loadup.el dumps `comp-subr-arities-h' already filled.
+  (when (fboundp 'emacs-cc-comp-2--snapshot-subr-arities)
+    (emacs-cc-comp-2--snapshot-subr-arities))
   ;; Dynamic writes also probe this registry for unwatched symbols. Keep
   ;; headroom across changes in the dump's intern layout. Grow only while
   ;; baking: the runtime store path and watcher lists remain unchanged.

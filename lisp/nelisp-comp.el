@@ -29,21 +29,8 @@
 (unless (fboundp 'map-keymap) (require 'emacs-keymap-builtins))
 (unless (fboundp 'command-remapping) (require 'emacs-cc-census-buffer-w201))
 
-(defvar comp-subr-list nil
-  "NeLisp primitive objects available to the front end.
-The emitter independently uses the ordered imports of its GNU ABI profile.")
-
-(defvar comp-subr-arities-h
-  (let ((arities (make-hash-table :test 'equal)))
-    ;; Like GNU loadup.el, snapshot the arities rather than inspecting
-    ;; the current function definition each time comp.el emits a call.
-    (mapatoms (lambda (name)
-                (let ((function (symbol-function name)))
-                  (when (subr-primitive-p function)
-                    (push function comp-subr-list)
-                    (puthash name (subr-arity function) arities)))))
-    arities)
-  "Primitive name to original arity, for the native compiler.")
+(when (zerop (hash-table-count comp-subr-arities-h))
+  (emacs-cc-comp-2--snapshot-subr-arities))
 
 (defvar nelisp-comp--loading)
 (defvar comp-running-batch-compilation)

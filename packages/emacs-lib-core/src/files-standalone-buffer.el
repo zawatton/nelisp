@@ -304,8 +304,6 @@ nil by default or the empty string when PERIOD is non-nil."
       (when key
         (set alist (cons (cons key value) (symbol-value alist)))))))
 
-;; GNU files.el `null-device', verbatim (shell.el and compile.el read it).
-(defvar null-device "/dev/null" "The system null device.")
 
 (defun files--buffer-string-value (&optional buffer)
   "Return BUFFER's fallback text."

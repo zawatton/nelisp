@@ -29585,14 +29585,32 @@ comment above this definition for how that value was measured."))
     "Smallest value that is a valid fixnum in this runtime.  See
 `most-positive-fixnum'."))
 
+(defvar null-device "/dev/null" "The system null device.")
+
+;; font.c syms_of_font: the three constant tables, set before the mark below.
+(defvar font-weight-table
+  [[0 thin] [40 ultra-light ultralight extra-light extralight] [50 light]
+   [55 semi-light semilight demilight] [80 regular normal unspecified book]
+   [100 medium] [180 semi-bold semibold demibold demi-bold demi] [200 bold]
+   [205 extra-bold extrabold ultra-bold ultrabold] [210 black heavy]
+   [250 ultra-heavy ultraheavy]])
+(defvar font-slant-table
+  [[0 reverse-oblique ro] [10 reverse-italic ri] [100 normal r unspecified]
+   [200 italic i ot] [210 oblique o]])
+(defvar font-width-table
+  [[50 ultra-condensed ultracondensed] [63 extra-condensed extracondensed]
+   [75 condensed compressed narrow] [87 semi-condensed semicondensed demicondensed]
+   [100 normal medium regular unspecified]
+   [113 semi-expanded semiexpanded demiexpanded] [125 expanded]
+   [150 extra-expanded extraexpanded] [200 ultra-expanded ultraexpanded wide]])
+
 ;; GNU's C-level constants (make_symbol_constant, lisp.h): data.c:4377 and :4383
 ;; (most-positive-fixnum, most-negative-fixnum), buffer.c:5279
 ;; (enable-multibyte-characters), font.c:5989, :5996 and :6003 (font-weight-table,
 ;; font-slant-table, font-width-table); lread.c:5209 and :5214 make nil and t
 ;; constant, which they are here from the start.  A symbol marked so refuses
 ;; `set', `setq', `let', `defconst', `makunbound' and the like with
-;; setting-constant (data.c set_internal).  The three font tables are unbound
-;; here; the mark is on the symbol, so a later `boundp' is unchanged.
+;; setting-constant (data.c set_internal).
 (let ((nelisp--constants '(most-positive-fixnum most-negative-fixnum
                            enable-multibyte-characters font-weight-table
                            font-slant-table font-width-table)))

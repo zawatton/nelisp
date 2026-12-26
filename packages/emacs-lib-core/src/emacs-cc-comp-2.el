@@ -2,6 +2,22 @@
 
 ;;; Code:
 
+;; emacs-c-vars-gnu.el owns this C variable: the primitive objects available
+;; to the front end.  The emitter uses its GNU ABI profile's own imports.
+(defvar comp-subr-list)
+(defvar comp-subr-arities-h (make-hash-table :test 'equal)
+  "Primitive name to original arity, for the native compiler.")
+
+(defun emacs-cc-comp-2--snapshot-subr-arities ()
+  "Fill `comp-subr-arities-h' from the primitives defined so far.
+Like GNU loadup.el, record the arities rather than inspecting the current
+function definition each time comp.el emits a call."
+  (mapatoms (lambda (name)
+              (let ((function (symbol-function name)))
+                (when (subr-primitive-p function)
+                  (push function comp-subr-list)
+                  (puthash name (subr-arity function) comp-subr-arities-h))))))
+
 (defvar nelisp-eln-registration-isolated-namespace)
 (defvar nelisp-eln-metadata-expected-abi-hash)
 (defvar nelisp--eln-abi-hash)

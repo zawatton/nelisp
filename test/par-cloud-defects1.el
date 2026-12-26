@@ -23,3 +23,22 @@
                      (par-cd1-compiled))
              (delete-file file)
              (delete-file (concat file "c")))))
+
+;; 3. Variables that GNU defines in C or preloaded Lisp.
+(par-cd1 while-no-input-ignore-events)
+(par-cd1 dynamic-library-suffixes)
+(par-cd1 font-weight-table)
+(par-cd1 font-slant-table)
+(par-cd1 font-width-table)
+(par-cd1 (setq font-weight-table nil))
+(par-cd1 emacs-copyright)
+(par-cd1 null-device)
+(par-cd1 (list (keymapp local-function-key-map)
+               (eq (keymap-parent local-function-key-map) function-key-map)))
+(par-cd1 (mapcar #'special-variable-p
+                 '(local-function-key-map while-no-input-ignore-events
+                   dynamic-library-suffixes font-weight-table emacs-copyright
+                   null-device)))
+;; GNU without native compilation leaves this one void.
+(par-cd1 (or (not (boundp 'comp-subr-arities-h))
+             (hash-table-p comp-subr-arities-h)))
