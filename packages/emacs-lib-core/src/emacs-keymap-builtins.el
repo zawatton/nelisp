@@ -189,13 +189,15 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
          ((and unibyte (>= event 128))
           (setq event (logior (- event 128) #x8000000)))
          ((consp event)
+          ;; keymap.c order: a list such as (?a) or (control ?a) is an
+          ;; event description, and only another cons is a (FROM . TO) range.
           (cond
-           ((and allow-range (characterp (car event)))
-            (unless (characterp (cdr event))
-              (signal 'wrong-type-argument (list 'characterp (cdr event)))))
            ((and (fboundp 'nelisp--event-lucid-list-p)
                  (nelisp--event-lucid-list-p event))
             (setq event (event-convert-list event)))
+           ((and allow-range (characterp (car event)))
+            (unless (characterp (cdr event))
+              (signal 'wrong-type-argument (list 'characterp (cdr event)))))
            (t (setq event (car event))))))
         (unless (or (integerp event) (symbolp event) (stringp event)
                     (and allow-range (consp event)))
