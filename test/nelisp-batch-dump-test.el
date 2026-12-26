@@ -90,7 +90,12 @@
         (should (= 0 (car (nelisp-batch-dump-test--run exe "(princ (emacs-version))"))))
         (let ((result (nelisp-batch-dump-test--run
                        exe "(princ (fboundp 'nemacs-runtime-dump-reinit))")))
-          (should (equal result '(0 "t" ""))))))))
+          ;; The moved layout has no lisp/ and packages/: that one warning
+          ;; is expected (nemacs-dump-tree-smoke.py), and nothing else.
+          (should (equal (list (car result) (cadr result)) '(0 "t")))
+          (should (string-match-p
+                   "\\`Warning: NeLisp Lisp tree .*: missing lisp, packages; [^\n]*\n\\'"
+                   (nth 2 result))))))))
 
 (ert-deftest nelisp-batch-dump-bootstrap-opt-out ()
   (nelisp-batch-dump-test--environment

@@ -499,3 +499,4 @@ nelisp-backtrace--note-signal
 nelisp-backtrace--records
 nelisp--forward-comment-fast
 nelisp--forward-comment-run
+nelisp--lock-attacker

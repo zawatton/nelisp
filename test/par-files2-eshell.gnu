@@ -26,7 +26,7 @@ seq 3 | sort -r: "3
 cat y.txt | sort | head -n 1: "a
 "
 which echo: #("eshell/echo is a byte-code-function in ‘em-basic.el’.
-" 17 35 (help-args (byte-code-function) category help-type-button button (t)) 40 51 (button (t) category help-function-def-button help-args (eshell/echo "/usr/local/share/emacs/31.1/lisp/eshell/em-basic.el")))
+" 17 35 (help-args (byte-code-function) category help-type-button button (t)) 40 51 (button (t) category help-function-def-button help-args (eshell/echo "LISP/eshell/em-basic.el")))
 basename /a/b.txt: "b.txt"
 dirname /a/b.txt: "/a/"
 env | grep -c ^HOME=: "(standard input):1

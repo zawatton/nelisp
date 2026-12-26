@@ -204,6 +204,8 @@ nelisp-process-adapter--drain-and-fire-network	replaced by the portable socket a
 nelisp-process-adapter--network-process-close	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
 emacs-cc-z-textentry-1--install	runs once, when emacs-cc-z-textentry-1.el loads and after the category.c install at bake; never on an edit path
 emacs-cc-z-textentry-1--make-state	runs once, inside emacs-cc-z-textentry-1--install
+emacs-cc-inotify-1--aspects	replaced by emacs-cc-inotify-1--mask, which follows inotify.c
+emacs-shell-command--replace-region	removed by cloud/files2: shell-command inserts as simple.el does
 emacs-edit--forward-word-perbuf	one call of the native scan for the cases the native forward-word declines
 eshell-user-name	alias of user-login-name
 user-login-name	answers once per call from the environment or the user table; no loop

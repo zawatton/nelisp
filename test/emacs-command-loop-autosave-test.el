@@ -4,7 +4,7 @@
 (require 'cl-lib)
 (require 'emacs-command-loop)
 
-(defvar emacs-cc-fileio-1--last-auto-save 0)
+(defvar emacs-cc-fileio-1-last-auto-save 0)
 (defvar auto-save-interval)
 (defvar auto-save-timeout)
 (defvar auto-save-no-message)
@@ -31,7 +31,7 @@ INPUT is what the idle wait reports as pending."
 (ert-deftest emacs-command-loop-autosave-after-interval ()
   (emacs-command-loop-autosave-test--with
       ((auto-save-interval 30) (auto-save-timeout nil)
-       (num-nonmacro-input-events 31) (emacs-cc-fileio-1--last-auto-save 0))
+       (num-nonmacro-input-events 31) (emacs-cc-fileio-1-last-auto-save 0))
       t
     (emacs-command-loop--maybe-auto-save)
     (should (= saves 1))
@@ -42,7 +42,7 @@ INPUT is what the idle wait reports as pending."
 (ert-deftest emacs-command-loop-autosave-interval-is-at-least-twenty ()
   (emacs-command-loop-autosave-test--with
       ((auto-save-interval 1) (auto-save-timeout nil)
-       (num-nonmacro-input-events 20) (emacs-cc-fileio-1--last-auto-save 0))
+       (num-nonmacro-input-events 20) (emacs-cc-fileio-1-last-auto-save 0))
       t
     (emacs-command-loop--maybe-auto-save)
     (should (= saves 0))))
@@ -50,7 +50,7 @@ INPUT is what the idle wait reports as pending."
 (ert-deftest emacs-command-loop-autosave-after-idle-timeout ()
   (emacs-command-loop-autosave-test--with
       ((auto-save-interval 0) (auto-save-timeout 30)
-       (num-nonmacro-input-events 1) (emacs-cc-fileio-1--last-auto-save 0))
+       (num-nonmacro-input-events 1) (emacs-cc-fileio-1-last-auto-save 0))
       nil
     (with-temp-buffer (emacs-command-loop--maybe-auto-save))
     (should (= waited 30))
@@ -59,7 +59,7 @@ INPUT is what the idle wait reports as pending."
 (ert-deftest emacs-command-loop-autosave-not-when-input-arrives ()
   (emacs-command-loop-autosave-test--with
       ((auto-save-interval 0) (auto-save-timeout 30)
-       (num-nonmacro-input-events 1) (emacs-cc-fileio-1--last-auto-save 0))
+       (num-nonmacro-input-events 1) (emacs-cc-fileio-1-last-auto-save 0))
       t
     (emacs-command-loop--maybe-auto-save)
     (should (= saves 0))))
