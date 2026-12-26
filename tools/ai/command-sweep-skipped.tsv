@@ -642,3 +642,4 @@ xwidget-webkit-browse-url	network or remote service
 2C-command	window-system command
 2C-split	window-system command
 2C-two-columns	window-system command
+merge-frames	window-system command

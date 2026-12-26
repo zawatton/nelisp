@@ -4,8 +4,8 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Filtered census: 2,478 compared, 1,564 equal, 914 left
-- Left = 790 output differences plus 124 process failures
+- Filtered census: 2,477 compared, 1,578 equal, 899 left (recounted after 14 harness fixture differences were cleared and `merge-frames` was skipped as window-system dependent)
+- Left = 775 output differences plus 124 process failures
 - Fixed commands: 33 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system, encode-coding-region, decode-coding-region, make-symbolic-link, add-change-log-entry, base64-encode-region, clone-indirect-buffer, transpose-sexps, defining-kbd-macro, kmacro-start-macro, kmacro-start-macro-or-insert-counter, start-kbd-macro, copy-to-buffer, display-time-world, world-clock, word-search-forward, word-search-backward, word-search-forward-lax, word-search-backward-lax, conf-space-keywords, define-global-abbrev, define-mode-abbrev)
 - GNU command universe discovered: 3,121
 - Safety-skipped commands: 643, listed by name and reason in tools/ai/command-sweep-skipped.tsv
@@ -41,6 +41,11 @@
 
 Each row passes when its changed Lisp definition is loaded over the prebuilt runtime. GNU .gnu files were generated with C.UTF-8 and UTC from /tmp.
 
+## Sweep fixture follow-up
+
+- `command-sweep--prepare-scratch` now matches GNU batch startup by switching the runtime's pre-created `*scratch*` buffer from `fundamental-mode` to `lisp-interaction-mode`. A parallel 15-command rerun found 14 exact matches; `merge-frames` is now in the window-system skip list because GNU errors on the sole batch frame while the runtime no-ops.
+- Apropos benchmark correction: with GNU `apropos.el` loaded and the sweep answer used, runtime finishes in about 14.6 seconds while GNU finishes in about 0.58 seconds. This is a performance difference, not a persistent hang at 20 seconds; the 2-second sweep limit still classifies it as a process failure.
+
 ## Twice-failed step
 
 - apropos-command and apropos-function time out in the runtime at both 2 seconds and 15 seconds while GNU finishes. Minimal fixture: the sweep text buffer, prefix nil, pattern answer "a". The runtime emits no useful result for apropos-command; apropos-function prints missing-library notices for pcase/cl-macs before timing out. A 20-second attempt that added GNU lisp and emacs-lisp directories to runtime `load-path` and loaded GNU `apropos.el` printed the help header but still timed out.
@@ -48,4 +53,4 @@ Each row passes when its changed Lisp definition is loaded over the prebuilt run
 
 ## Next step
 
-Continue the highest-priority runtime timeouts, beginning with the apropos autoload/load path. Then triage the remaining difference TSV in batches, add a regression row for each cause, fix the owner, and update these counts.
+Profile the apropos rendering path (the runtime completes in 14.6 seconds versus GNU's 0.58 seconds) and remove the command-sweep 2-second false failure without hiding real slowdowns. Then triage the largest remaining difference group, currently 76 match-data mismatches, in parallel batches; add a regression row per cause, fix the owning function, and update the counts.

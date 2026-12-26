@@ -43,6 +43,14 @@
         (terpri)))
     (command-sweep--answer default)))
 
+(defun command-sweep--prepare-scratch ()
+  "Match GNU batch startup's major mode for the scratch buffer."
+  (when (get-buffer "*scratch*")
+    (with-current-buffer "*scratch*"
+      (when (and (eq major-mode 'fundamental-mode)
+                 (fboundp 'lisp-interaction-mode))
+        (lisp-interaction-mode)))))
+
 (defun command-sweep--child (name)
   (let* ((sym (intern name))
          (messages nil)
@@ -58,6 +66,7 @@
           (command-sweep--read-env "COMMAND_SWEEP_INPUT" command-sweep-input)
           command-sweep-minibuffer-answers
           (command-sweep--read-env "COMMAND_SWEEP_ANSWERS" command-sweep-minibuffer-answers))
+    (command-sweep--prepare-scratch)
     (with-current-buffer buf
       (erase-buffer)
       (insert command-sweep-text)
