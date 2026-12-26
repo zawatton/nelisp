@@ -23,6 +23,9 @@
   `(let ((buf (generate-new-buffer "par-si")))
      (with-current-buffer buf
        (buffer-enable-undo)
+       ;; GNU records the point of the last boundary when a new buffer
+       ;; takes the address of the buffer it was made in.
+       (undo-boundary)
        (setq par-si-log nil)
        (let ((r (condition-case err (progn ,@body) (error err))))
          (garbage-collect)

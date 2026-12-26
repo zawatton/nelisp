@@ -492,6 +492,7 @@ must be no overlays, text property intervals or pending insert hooks."
 
 (defmacro emacs-buffer-builtins--edit (from to string &optional hooked)
   "Replace FROM..TO by STRING natively, with the undo record; nil if declined.
+FROM and TO nil mean point.
 HOOKED non-nil means the caller runs the change hooks around it."
   (list 'and
         '(or (eq buffer-undo-list t)
@@ -507,8 +508,7 @@ HOOKED non-nil means the caller runs the change hooks around it."
 Return nil with nothing done when the native edit does not apply; it
 declines on hooks, text properties, overlays and unmodified buffers."
   (and (eq count 1) (< char #x80)
-       (let ((pos (point)))
-         (emacs-buffer-builtins--edit pos pos (unibyte-string char)))))
+       (emacs-buffer-builtins--edit nil nil (unibyte-string char))))
 
 (defmacro emacs-buffer-builtins--unmodified-p ()
   "Non-nil when the current buffer records undo and is still unmodified."
@@ -4508,8 +4508,9 @@ off here.  The registers are read again after the before hooks."
 ;; declines before any change when the buffer has intervals or overlays, or
 ;; the range or text is not plain; the general path then runs unchanged.
 (defun emacs-buffer-builtins--replace-match-plain
-    (b e newtext fixedcase literal)
-  "Replace B..E by NEWTEXT as `replace-match' does, or return nil untouched."
+    (b e newtext fixedcase literal &optional sub)
+  "Replace B..E by NEWTEXT as `replace-match' does, or return nil untouched.
+B..E is the match of group SUB."
   (and (< b e) (stringp newtext)
        (null buffer-read-only)
        (null before-change-functions) (null after-change-functions)
@@ -4523,7 +4524,8 @@ off here.  The registers are read again after the before hooks."
                 (nelisp--cc03-expand-replacement
                  newtext literal nil
                  (and (not fixedcase)
-                      (nelisp--cc03-replacement-case (buffer-substring b e)))))))
+                      (nelisp--cc03-replacement-case (buffer-substring b e)))
+                 sub))))
          (and (null (gethash replacement nelisp--tp-string-properties))
               (cond
                ((emacs-buffer-builtins--edit b e replacement))
@@ -4611,7 +4613,7 @@ OLD at BEG..END was replaced by text now ending, after OLD, at NEW-END."
           (emacs-buffer-builtins--primitive-replace-match
            newtext fixedcase literal nil subexp)
         (if (emacs-buffer-builtins--replace-match-plain
-             b e newtext fixedcase literal)
+             b e newtext fixedcase literal sub)
             (let ((change (- (point) e))
                   (caps nlre--last-caps))
               (if (integerp caps)
