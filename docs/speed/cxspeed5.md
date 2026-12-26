@@ -15,6 +15,19 @@ Counts are local instruction evidence from Callgrind. GNU profiles subtract the 
 | obarray / 20,000 | 8,938,191.0 | 87,144,013.0 | 9.75 | 28,968,952.0 | 3.24 | `wf_map_intern_table_w`, `wf_cb_lean_call`, `nl_bi_strlen` |
 | hash / 20,000 | 8,392,998.0 | 596,917,479.0 | 71.13 | 69,361,918.0 | 8.26 | `emacs-minibuffer-builtins--plain-list-completions`, `wf_cb_lean_call`, `wf_vmproto_run` |
 
+## `try-completion` and `test-completion` on lists
+
+These rows use short prefix `item-0`. Runtime profiles use the prebuilt runtime and subtract an empty loop. GNU profiles use the same generated list setup and empty loop.
+
+| Operation / shape | GNU | Runtime | Ratio | Top three runtime functions |
+|---|---:|---:|---:|---|
+| try / 100 | 38,198.3 | 249,395.8 | 6.53 | `emacs-minibuffer-builtins--try-plain`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| try / 20,000 | 7,525,961.0 | 48,958,435.0 | 6.51 | `emacs-minibuffer-builtins--try-plain`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| test / 100 | 937.9 | 9,772.9 | 10.42 | `emacs-minibuffer-builtins--test-list`, `test-completion`, `m5_fx_run_body` |
+| test / 20,000 | 19,393.0 | 18,554.0 | 0.96 | `m5_fx_callout_resolve`, `m5_fx_run_body`, `m5_fx_prepare_rec` |
+
+`test-completion` uses a fast membership path at 20,000 entries and is slightly below GNU's count there. Its 100-entry call is dominated by runtime call overhead. `try-completion` follows the same repeated prefix comparison path as list `all-completions` and remains 6.5x slower in this short-prefix case.
+
 ## Change made
 
 GNU's `Fall_completions` walks hash-table entries directly. The runtime's hash helper used `maphash` with a Lisp callback for every key even when no predicate was supplied. The no-predicate path extracts keys through the existing native `hash-table-keys` path, replaces cons keys in that fresh list with an ignored non-key, and reuses the list completion entry. This removes one Lisp `mapcar` callback and an extra list allocation while preserving GNU's string/symbol-only behavior. The predicate path retains its original key/value callback behavior.
