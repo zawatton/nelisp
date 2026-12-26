@@ -51,6 +51,21 @@
         (push path unique)))
     (nreverse unique)))
 
+(defun nemacs-runtime-image--ascii-case-table ()
+  "Make `ascii-case-table' map ASCII letters only.
+GNU's mule.el copies the standard case table before characters.el adds
+the other scripts' case pairs; here they are there already."
+  (when (boundp 'ascii-case-table)
+    (let ((down (make-char-table 'case-table))
+          (up (make-char-table 'case-table))
+          (i 0))
+      (while (< i 128)
+        (aset down i (if (and (>= i ?A) (<= i ?Z)) (+ i 32) i))
+        (aset up i (if (and (>= i ?a) (<= i ?z)) (- i 32) i))
+        (setq i (1+ i)))
+      (set-char-table-extra-slot down 0 up)
+      (setq ascii-case-table down))))
+
 (defun nemacs-runtime-image--record-library-paths (repo-root)
   "Record libraries replayed from the bytecode cache under their vendor paths.
 GNU's `load-history' names the library on `load-path'; `require-with-check'
@@ -826,6 +841,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (dotimes (_ 32)
     (decode-coding-string (unibyte-string 65 230 151 165) 'utf-8))
   (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
+  (nemacs-runtime-image--ascii-case-table)
   (nemacs-runtime-image--record-library-paths repo-root)
   t)
 
