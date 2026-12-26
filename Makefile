@@ -224,6 +224,19 @@ wasm-smoke:
 	  target/wasm-smoke/symbol-lit-probe.wasm symbol-lit-probe 163230213 0
 	@echo "GATE-COUNT checked=4 findings=0"
 
+# Doc 192 section 9: the runtime itself in WebAssembly, and its editor image,
+# which the module writes itself (the same bundle and bake as natively).
+.PHONY: wasm-runtime wasm-runtime-dump
+wasm-runtime:
+	@mkdir -p build/wasm
+	NELISP_STANDALONE_TARGET=linux-x86_64 $(EMACS) --batch -Q -L lisp -L src -L scripts -l nelisp-wasm-build \
+		-f nelisp-wasm-build-batch build/wasm/nelisp.wasm
+
+wasm-runtime-dump:
+	NELISP_WASM_SAVE_UNDER=$(CURDIR)/build $(MAKE) -f mk/emacs-lib.mk build-nelisp-bootstrap bake-runtime-dump \
+		"EMACS=emacs --batch" NELISP_ROOT=. NELISP_BIN=tools/wasm/nelisp-wasm \
+		NEMACS_RUNTIME_DUMP=build/wasm/nemacs-runtime.dump NEMACS_RUNTIME_DUMP_CACHE=build/wasm/dump-cache
+
 # Doc 192 §8: programs in the wasm Lisp subset print what GNU prints.
 wasm-lisp-smoke:
 	$(EMACS) --batch -Q -L lisp -L src -L test --eval '(setq load-prefer-newer t)' \

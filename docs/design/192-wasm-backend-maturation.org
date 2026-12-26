@@ -748,3 +748,48 @@ infinity, =%f= of a large fixnum, =string-to-number= returning =0.0= for
 one input, printing a weak hash table, =round= of a bignum quotient, and
 =max-lisp-eval-depth=, which is 16000.  It also segfaults on
 =(format "%s")= and =(error "%s")= (too few arguments).
+
+* 9. The runtime itself in wasm (=lisp/nelisp-wasm-unit.el=)
+
+The wasm runtime is the linux-x86_64 standalone program with another
+instruction emitter, not a second implementation: the reader, evaluator,
+collector, byte-code loop, regexp matcher, bignums and float printing are
+the native sources.  =scripts/nelisp-wasm-build.el= takes each unit's IR
+where the native build assembles it and replaces the units written in x86
+machine code (start, register spill, clock, source scan, cons write, float
+operations, the byte loop's x86 fast path).
+
+Build and run:
+
+: make wasm-runtime        # build/wasm/nelisp.wasm (about 15 minutes)
+: make wasm-runtime-dump   # the editor image, baked by the module itself
+: tools/wasm/nelisp-wasm --cold-load-from build/wasm/nemacs-runtime.dump --eval ...
+
+** 9.1 The host interface
+
+The module imports one function, =env.syscall(nr, a0..a5)=, with Linux
+x86-64 numbers, structures and error codes (=tools/wasm/nelisp-host.mjs=).
+It serves only:
+
+- memory: =mmap=, =munmap=, =mprotect=, =madvise= (a shared file mapping
+  is written back when unmapped; the image writer needs that);
+- clock: =clock_gettime=, =gettimeofday=, =time=, =nanosleep=;
+- random: =getrandom=;
+- console: =read= and =write= of descriptors 0 to 2;
+- files in memory: open, read, write, stat, directories, rename, links.
+  Directories can be mounted read-only from elsewhere (Node mounts the
+  disk); what the program writes stays in memory;
+- process identity and =exit=.
+
+Every other number answers =-ENOSYS=: there are no processes, sockets,
+threads, signals, FFI or native code.
+
+** 9.2 Differences from the native runtime
+
+- =sin=, =cos=, =tan= and the other transcendentals come from the pure
+  Lisp fallback, because the native ones are x87 instructions; some
+  results differ by one unit in the last place (=(cos 1.0)=, =(tan 1.0)=).
+- No native compiler, =.eln= loading, subprocesses, SQLite or =load-average=.
+- =--eval= on the plain module has no editor functions; load the image.
+- Integers, floats, strings and errors otherwise behave as natively,
+  including the differences in 8.6 that are shared runtime code.
