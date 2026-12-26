@@ -25,11 +25,15 @@ def run_one(side, rel, how, names, args):
     if side == 'gnu' and out.exists():
         return out.read_text(errors='replace')
     out.parent.mkdir(parents=True, exist_ok=True)
+    lib = Path(rel).stem
+    if rel.startswith('term/'):
+        # term/ is not on load-path: GNU loads these as "term/NAME".
+        lib, how = 'term/' + lib, 'load'
     with tempfile.TemporaryDirectory() as tmp:
         namefile = Path(tmp) / 'names'
         namefile.write_text('(' + ' '.join(lisp_string(n) for n in names) + ')')
         env = dict(os.environ, LC_ALL='C.UTF-8', LANG='C.UTF-8', TZ='UTC', HOME=tmp, TMPDIR=tmp,
-                   LS_LIB=Path(rel).stem, LS_HOW=how, LS_NAMES=str(namefile),
+                   LS_LIB=lib, LS_HOW=how, LS_NAMES=str(namefile),
                    NELISP_HOME=str(ROOT), NELISP_GNU_LISP=str(LISP))
         load = f'(load {lisp_string(str(HERE / "probe.el"))} nil t t)'
         if side == 'gnu':
@@ -50,6 +54,9 @@ def run_one(side, rel, how, names, args):
         for path, tag in ((tmp, '<tmp>'), (str(LISP), '<lisp>'),
                           ('/usr/local/share/emacs/31.1/lisp', '<lisp>')):
             text = text.replace(path, tag)
+        if side != 'gnu':
+            # Errors that name the running program (term/*-win.el).
+            text = text.replace(f'"{args.binary.name}: ', '"emacs: ')
         text += f'\n@@EXIT {status} {time.monotonic() - start:.2f}\n'
     out.write_text(text)
     return text
