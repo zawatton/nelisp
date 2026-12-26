@@ -244,6 +244,17 @@ prefix maps.  Sorted enumeration is outside this standalone provider."
       (signal 'wrong-number-of-arguments (list 'make-sparse-keymap count)))
     (apply nelisp-stdlib-sparse-keymap--make-original arguments)))
 
+(defun nelisp-stdlib-sparse-keymap--keymapp-dispatch (&rest arguments)
+  "Call `keymapp' with GNU-compatible wrong-arity data."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'keymapp (length arguments))))
+  (nelisp-stdlib-sparse-keymap--keymapp (car arguments)))
+(defun nelisp-stdlib-sparse-keymap--make-keymap-dispatch (&rest arguments)
+  "Construct a full keymap with GNU-compatible wrong-arity data."
+  (let ((count (length arguments)))
+    (unless (<= count 1)
+      (signal 'wrong-number-of-arguments (list 'make-keymap count)))
+    (apply #'emacs-keymap-make-keymap arguments)))
 (defun nelisp-stdlib-sparse-keymap--define-dispatch (&rest arguments)
   "Call the `define-key' implementation with GNU-compatible arity data."
   (let ((count (length arguments)))
@@ -270,7 +281,6 @@ prefix maps.  Sorted enumeration is outside this standalone provider."
     (if (not (eq (plist-get evidence :runtime-evidence) 'standalone-build-verified))
         'preserved
       (unless nelisp-stdlib-sparse-keymap--owners
-        (fset 'keymapp #'nelisp-stdlib-sparse-keymap--keymapp)
         (setq nelisp-stdlib-sparse-keymap--owners
               (mapcar (lambda (name) (cons name (symbol-function name)))
                       '(keymapp nelisp-stdlib-sparse-keymap--keymapp symbol-function fboundp
@@ -283,10 +293,14 @@ prefix maps.  Sorted enumeration is outside this standalone provider."
         (setq nelisp-stdlib-sparse-keymap--make-original
               (cdr (assq 'make-sparse-keymap nelisp-stdlib-sparse-keymap--owners))))
       (nelisp-stdlib-sparse-keymap--live-p)
+      (fset 'keymapp #'nelisp-stdlib-sparse-keymap--keymapp-dispatch)
+      (setcdr (assq 'keymapp nelisp-stdlib-sparse-keymap--owners)
+              (symbol-function 'keymapp))
       (fset 'define-key #'nelisp-stdlib-sparse-keymap--define-dispatch)
       (fset 'make-sparse-keymap #'nelisp-stdlib-sparse-keymap--make-dispatch)
       (setcdr (assq 'make-sparse-keymap nelisp-stdlib-sparse-keymap--owners)
               (symbol-function 'make-sparse-keymap))
+      (fset 'make-keymap #'nelisp-stdlib-sparse-keymap--make-keymap-dispatch)
       (fset 'lookup-key #'nelisp-stdlib-sparse-keymap--lookup-dispatch)
       (fset 'map-keymap #'nelisp-stdlib-sparse-keymap--enumerate)
       'installed)))

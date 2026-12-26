@@ -1,2 +1,6 @@
 (forward-char nil (keymap (bar . forward-char)) nil (wrong-number-of-arguments (lookup-key 1)) (wrong-number-of-arguments (define-key 2)))
 ((keymap) (keymap) (keymap "prompt") (wrong-number-of-arguments (make-sparse-keymap 2)))
+("(keymap #^[nil nil keymap nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil])" "(keymap #^[nil nil keymap nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil] \"prompt\")" "(wrong-number-of-arguments (make-keymap 2))")
+((24 6) (13) (955) "")
+(1 134217729 67109819 (wrong-number-of-arguments (event-convert-list 0)))
+(t nil nil (wrong-number-of-arguments (keymapp 0)))

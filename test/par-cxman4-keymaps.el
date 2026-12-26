@@ -22,3 +22,32 @@
              (condition-case err (make-sparse-keymap nil nil)
                (error (list (car err) (cdr err))))))
 (terpri)
+
+(prin1 (mapcar #'prin1-to-string
+               (list (make-keymap)
+                     (make-keymap "prompt")
+                     (condition-case err (make-keymap nil nil)
+                       (error (list (car err) (cdr err)))))))
+(terpri)
+
+(prin1
+ (list (string-to-list (kbd "C-x C-f"))
+       (string-to-list (kbd "RET"))
+       (string-to-list (kbd "λ"))
+       (condition-case err (kbd nil)
+         (error (list (car err) (cdr err))))))
+(terpri)
+
+(prin1 (list (event-convert-list '(control ?a))
+             (event-convert-list '(control meta ?a))
+             (event-convert-list '(control ?λ))
+             (condition-case err (event-convert-list)
+               (error (list (car err) (cdr err))))))
+(terpri)
+
+(prin1 (list (keymapp (make-sparse-keymap))
+             (keymapp nil)
+             (keymapp "not a keymap")
+             (condition-case err (keymapp)
+               (error (list (car err) (cdr err))))))
+(terpri)
