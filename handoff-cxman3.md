@@ -3,12 +3,12 @@
 ## Progress
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
-- Current inventory: 191 `par-cxman3-*` rows. Latest full parallel source-loaded sweep: 191 compared, 189 equal, 2 different (`get-byte`, `get-pos-property`).
+- Current inventory: 191 `par-cxman3-*` rows. Fresh focused rerun: 191 inventoried; `get-byte` now matches against the newly baked dump; `get-pos-property` remains the sole known mismatch. A full 191-row sweep is still due after the next row edits.
 - GNU portability: the 37 rows added since the baseline reproduce byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
 - The rows mention 315 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
-- Difference groups fixed to date: 64. Two focused differences remain: `get-byte` wrong-type data and `get-pos-property` wrong-arity data. Both still dispatch through the older native entry after loading corrected Lisp owners.
+- Difference groups fixed to date: 65. `get-byte` now matches: its Lisp owner had the string branch reversed and now validates and reads the supplied string correctly. `get-pos-property` wrong-arity data remains; its standalone native dispatcher still emits interval data after Lisp source loading.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
-- Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
+- The full dump bake now succeeds after adding source fallbacks for `nelisp--gb-edit` and `nelisp--gb-motion` in `emacs-buffer-builtins.el`; both match the existing prelude stubs. Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
 
 ## Finished
 
@@ -117,12 +117,16 @@
 
 ## Next
 
+- Resolve native `get-pos-property` wrong-arity data at its owner, then add further three-call coverage and run the complete row sweep.
+
 - Continue three-call coverage for the remaining callable names, prioritizing buffer and text operations, then run the extracted manual examples individually. Keep each source-loaded comparison isolated and GNU-derived. `par-cxman3-buffer-selection` covers normal, excluded-buffer, and bad-argument cases for `buffer-list`, `other-buffer`, `bury-buffer`, and `unbury-buffer` (GNU row passes).
 - Before the last push, run ERT for touched files, the required `unsafe-inventory ns-gate lisp-byte-compile emacs-compat reader-surface-audit native-inventory ns-inventory` gates, `tools/ai/preflight.sh`, and tier-precheck against `origin/lane/cloud-base-r188c`.
 - Likely conflict points: `scripts/nelisp-stdlib-prelude.el`, `packages/emacs-lib-core/src/emacs-edit-builtins.el`, `packages/emacs-lib-core/src/files-standalone-buffer.el`, and `handoff-cxman3.md`.
 - Continue adding three-call coverage for remaining callable names, then run the 74 extracted manual examples independently where setup permits. Repeat source-loaded and portable sweeps after additions.
 
 ## Next
+
+- Resolve native `get-pos-property` wrong-arity data at its owner, then add further three-call coverage and run the complete row sweep.
 
 - `get-byte` and `get-pos-property` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but two matching dump bakes failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue tracing `nelisp--gb-edit` bootstrap replay or build a compatible cold image, then test both native owner fixes.
 

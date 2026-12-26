@@ -64,6 +64,16 @@
   (defvar text-property-default-nonsticky nil
     "Default non-sticky text properties for inserted text."))
 
+(unless (fboundp 'nelisp--gb-edit)
+  (defun nelisp--gb-edit (_buffer _gate _from _to _string &optional _hooks-handled)
+    ;; Decline the native transaction; the Lisp caller keeps its fallback.
+    nil))
+
+(unless (fboundp 'nelisp--gb-motion)
+  (defun nelisp--gb-motion (_buffer _op _a _b)
+    ;; Decline the native motion leaf; the Lisp caller keeps its fallback.
+    nil))
+
 (defun emacs-buffer-builtins--standalone-p ()
   "Non-nil on a standalone NeLisp reader (nemacs).
 nemacs binds the variable `emacs-version' for vendor compatibility, so a
