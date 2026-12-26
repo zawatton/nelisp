@@ -1419,7 +1419,8 @@
                    (setq go 0)))))
            (+ (shl col 2) 1)))))
     ;; (nelisp--gb-edit BUFFER GATE FROM TO STRING [HOOKS-HANDLED]): one edit as insdel.c
-    ;; does it, with its undo record.  t, or nil with nothing changed.  GATE is a vector of
+    ;; does it, with its undo record.  t, or nil with nothing changed.  FROM and TO nil mean
+    ;; point.  GATE is a vector of
     ;; the values and variable symbols listed at `emacs-buffer-builtins--edit-gate'.
     ;; The value word of the variable in GATE slot I is stored in OUT; 0 when read.
     (defun nl_ec_read (env gate i out)
@@ -1609,12 +1610,19 @@
          (ptr-write-u64 r 96 (+ tick (nl_gb_modiff delta)))
          (ptr-write-u64 r 104 (if (= np (+ (sar (ptr-read-u64 r 112) 2) 1)) 3 (+ (shl np 2) 1)))
          0)))
+    ;; The position word W, where nil means point of buffer B.
+    (defun nl_ec_at (b w)
+      (if (if (= w 3) (/= b 0) 0)
+          (let* ((p (ptr-read-u64 (- b 6) 104)))
+            (if (= p 3) (+ (ptr-read-u64 (- b 6) 112) 4) p))
+        w))
     (defun nl_ec_prim_w (args env)
       (let* ((argc (m5_list_len args 0)))
         (if (if (< argc 5) 1 (> argc 6)) 3
           (let* ((b (nl_gb_record (wf_arg_word args 0)))
                  (gate (wf_arg_word args 1))
-                 (from (wf_arg_word args 2)) (to (wf_arg_word args 3))
+                 (from (nl_ec_at b (wf_arg_word args 2)))
+                 (to (nl_ec_at b (wf_arg_word args 3)))
                  (str (wf_arg_word args 4))
                  (hooked (if (= argc 6) (if (= (wf_arg_word args 5) 3) 0 1) 0))
                  (out (alloc-bytes 8 8)))
