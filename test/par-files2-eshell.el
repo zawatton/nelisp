@@ -30,7 +30,7 @@
 (defun f2-e (cmd) (let ((v (eshell-command-result cmd))) v))
 (dolist (c '("echo a b" "echo (+ 1 2)" "echo {echo nested}" "echo ${echo sub}" "echo $f2-var-unset" "setq f2-v 5" "echo $f2-v" "(* 6 7)" "+ 1 2"
              "echo *.txt" "ls" "ls -a" "pwd" "cat x.txt" "cat x.txt | wc -l" "seq 3 | sort -r" "cat y.txt | sort | head -n 1"
-             "which echo" "basename /a/b.txt" "dirname /a/b.txt" "env | grep -c ." "printnl a b c" "length (list 1 2 3)"
+             "which echo" "basename /a/b.txt" "dirname /a/b.txt" "env | grep -c ^HOME=" "printnl a b c" "length (list 1 2 3)"
              "echo 1; echo 2" "false && echo no" "false || echo yes" "true && echo yes" "for i in 1 2 3 { echo $i }" "if {true} {echo t} {echo f}"
              "echo \"q $f2-v\"" "echo 'q $f2-v'" "cp x.txt z.txt" "cat z.txt" "mv z.txt w.txt" "ls" "rm w.txt" "ls" "mkdir d1" "cd d1" "pwd" "cd .." "rmdir d1"
              "du -s x.txt" "diff x.txt y.txt" "date +%Y" "whoami" "uname" "echo $?" "nosuchcommand_f2" "*cat x.txt" "export F2X=1" "echo $F2X" "history"))
