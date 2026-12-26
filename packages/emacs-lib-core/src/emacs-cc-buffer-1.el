@@ -30,15 +30,50 @@ If the text under POSITION (which defaults to point) has the
 
 (unless (fboundp 'buffer-swap-text)
   (defun buffer-swap-text (buffer)
-    "Swap the text between current buffer and BUFFER."
+    "Swap the text between current buffer and BUFFER.
+As GNU, the whole text moves, not just the accessible part; point, the
+narrowing and the markers go with it, and both buffers count as modified afterwards."
     (let ((other (emacs-cc-buffer-1--buffer buffer))
           (here (current-buffer)))
       (unless (eq other here)
-        (let ((a (with-current-buffer here (buffer-substring (point-min) (point-max))))
-              (b (with-current-buffer other (buffer-substring (point-min) (point-max)))))
-          (with-current-buffer here (let ((inhibit-read-only t)) (erase-buffer) (insert b)))
-          (with-current-buffer other (let ((inhibit-read-only t)) (erase-buffer) (insert a)))))
-      t)))
+        (let ((a (emacs-cc-buffer-1--take-text here))
+              (b (emacs-cc-buffer-1--take-text other)))
+          (emacs-cc-buffer-1--put-text here b)
+          (emacs-cc-buffer-1--put-text other a)))
+      nil)))
+
+(defun emacs-cc-buffer-1--take-text (buffer)
+  "Return (TEXT POINT MIN MAX MARKERS) describing all of BUFFER's text."
+  (with-current-buffer buffer
+    (let ((point (point))
+          (min (point-min))
+          (max (point-max))
+          (table (and (fboundp 'nelisp-buffer-markers)
+                      (nelisp-buffer-markers buffer)))
+          (markers nil))
+      (when table
+        (maphash (lambda (marker _)
+                   (when (marker-position marker)
+                     (push (cons marker (marker-position marker)) markers)))
+                 table))
+      (save-restriction
+        (widen)
+        (list (buffer-substring (point-min) (point-max))
+              point min max markers)))))
+
+(defun emacs-cc-buffer-1--put-text (buffer state)
+  "Make BUFFER hold the text STATE, from `emacs-cc-buffer-1--take-text'."
+  (with-current-buffer buffer
+    (let ((inhibit-read-only t)
+          (inhibit-modification-hooks t))
+      (widen)
+      (erase-buffer)
+      (insert (nth 0 state))
+      (dolist (marker (nth 4 state))
+        (set-marker (car marker) (cdr marker) buffer))
+      (narrow-to-region (nth 2 state) (nth 3 state))
+      (goto-char (nth 1 state))
+      (restore-buffer-modified-p t))))
 
 (unless (fboundp 'bury-buffer-internal)
   (defun bury-buffer-internal (buffer)
