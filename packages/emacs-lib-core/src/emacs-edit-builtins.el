@@ -3394,21 +3394,23 @@ the emacs-buffer sidecar; text properties are checked in both stores."
 
 (when (emacs-edit-builtins--install-function-p 'forward-sexp)
   (defun forward-sexp (&optional arg)
-    "MVP polyfill: move forward across ARG sexps."
+    "Move forward across ARG sexps, signalling on unbalanced syntax."
     (interactive "p")
-    (let ((edit (emacs-edit-forward-sexp-direct arg)))
-      (when (eq (plist-get edit :status) 'scan-error)
-        (signal 'scan-error '("Unbalanced parentheses")))
-      (plist-get edit :point))))
+    (save-match-data
+      (let ((edit (emacs-edit-forward-sexp-direct arg)))
+	(when (eq (plist-get edit :status) (quote scan-error))
+          (signal (quote scan-error) (list "Unbalanced parentheses")))
+	(plist-get edit :point)))))
 
 (when (emacs-edit-builtins--install-function-p 'backward-sexp)
   (defun backward-sexp (&optional arg)
-    "MVP polyfill: move backward across ARG sexps."
+    "Move backward across ARG sexps, signalling on unbalanced syntax."
     (interactive "p")
-    (let ((edit (emacs-edit-backward-sexp-direct arg)))
-      (when (eq (plist-get edit :status) 'scan-error)
-        (signal 'scan-error '("Unbalanced parentheses")))
-      (plist-get edit :point))))
+    (save-match-data
+      (let ((edit (emacs-edit-backward-sexp-direct arg)))
+	(when (eq (plist-get edit :status) (quote scan-error))
+          (signal (quote scan-error) (list "Unbalanced parentheses")))
+	(plist-get edit :point)))))
 
 (defun emacs-edit--scan-property-list-forward (from)
   "Return the end of the property-delimited list at FROM, or nil.
