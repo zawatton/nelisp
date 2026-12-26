@@ -560,6 +560,9 @@ sentinels for control-flow tests."
            (fboundp 'emacs-command-loop-read-event)
            (or (and (fboundp 'emacs-command-loop-pending-p)
                     (emacs-command-loop-pending-p))
+               ;; A keyboard macro's events are the minibuffer's input too.
+               (and (fboundp 'emacs-command-loop-macro-pending-p)
+                    (emacs-command-loop-macro-pending-p))
                (bound-and-true-p emacs-command-loop-input-poll-function)))
       (emacs-minibuffer--read-line-events prompt initial default hist read
                                           keymap)

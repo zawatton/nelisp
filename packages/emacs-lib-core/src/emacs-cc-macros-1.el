@@ -94,9 +94,14 @@ ordinary reader, which may load them while resolving the binding."
                 (when (consp binding) (throw 'complex-binding nil)))))))
       t)))
 
+(defvar emacs-command-loop--macro)
+
 (defun emacs-cc-macros-1--execute-events (macro)
-  "Dispatch MACRO through the shared key reader and command primitives."
-  (let* ((unread-command-events (append macro nil))
+  "Dispatch MACRO through the shared key reader and command primitives.
+Return nil when a command ended the macro by clearing `executing-kbd-macro'."
+  (let* ((emacs-command-loop--macro t)
+         (executing-kbd-macro macro)
+         (executing-kbd-macro-index 0)
          (prefix-arg nil)
          (bindings (make-vector 95 nil))
          saved-context read-keys read-event read-binding reader-function before-only
@@ -104,7 +109,11 @@ ordinary reader, which may load them while resolving the binding."
           (when (fboundp 'nelisp--function-epoch)
             (lambda (continue)
               (setq read-event nil read-binding nil)
-              (let ((event (car unread-command-events)))
+              (let ((event (cond (unread-command-events
+                                  (car unread-command-events))
+                                 ((emacs-command-loop-macro-pending-p)
+                                  (aref executing-kbd-macro
+                                        executing-kbd-macro-index)))))
                 (when (and (integerp event) (<= 32 event 126)
                            (not unread-post-input-method-events)
                            (not emacs-command-loop--unread-events))
@@ -125,7 +134,7 @@ ordinary reader, which may load them while resolving the binding."
                             (vector event)))
                       (emacs-command-loop-read-key-sequence-vector nil continue)))))))
     (set-buffer (window-buffer (selected-window)))
-    (while unread-command-events
+    (while (or unread-command-events (emacs-command-loop-macro-pending-p))
       (let ((buffer (window-buffer (selected-window))))
         (unless (eq buffer (current-buffer)) (set-buffer buffer)))
       ;; Clear recorded keys before the reader's advice and command hooks.
@@ -138,6 +147,7 @@ ordinary reader, which may load them while resolving the binding."
                       before-only (emacs-cc-macros-1--before-only-reader-p function))))
              (keys (let ((emacs-command-loop-builtins--macro-key-reader reader))
                      (read-key-sequence-vector nil)))
+             (_ (setq num-input-keys (1+ num-input-keys)))
              (event (aref keys (1- (length keys))))
              ;; Advice can change the result or the lookup context after
              ;; the reader returns.  Keep the final lookup in those cases.
@@ -181,7 +191,8 @@ ordinary reader, which may load them while resolving the binding."
               real-last-command real-this-command)
         (unless (consp last-command-event)
           (setq last-repeatable-command real-this-command))
-        (emacs-cc-macros-1--finish-command buffer previous-point)))))
+        (emacs-cc-macros-1--finish-command buffer previous-point)))
+    (or (vectorp executing-kbd-macro) (stringp executing-kbd-macro))))
 
 (unless (fboundp 'execute-kbd-macro)
   (defun execute-kbd-macro (macro &optional count loopfunc)
@@ -199,12 +210,15 @@ The selected-window buffer is made current before execution."
         (error "Keyboard macros must be strings or vectors"))
       (let ((n (or count 1)) (i 0)
             (executing-kbd-macro macro)
-            (real real-this-command))
+            (real real-this-command)
+            ran)
         (unwind-protect
             (while (and (or (= n 0) (< i n))
                         (or (null loopfunc) (funcall loopfunc)))
-              (emacs-cc-macros-1--execute-events macro)
-              (setq i (1+ i)))
+              (setq ran (emacs-cc-macros-1--execute-events macro))
+              (setq i (1+ i))
+              ;; A command that stopped the macro stops the repetition.
+              (unless ran (setq n -1)))
           ;; macros.c pop_kbd_macro, and command_loop_1 clearing
           ;; `this-command' as it asks for the key past the end.
           (setq real-this-command real))

@@ -2343,6 +2343,30 @@ Includes processed input-method events, the substrate queue and a bound
       (and (boundp 'unread-command-events)
            (symbol-value 'unread-command-events))))
 
+;;;; --- keyboard macro playback ----------------------------------------
+
+(defvar emacs-command-loop--macro nil
+  "Non-nil while `execute-kbd-macro' runs: the reader takes its events.")
+
+(defun emacs-command-loop-macro-pending-p ()
+  "Return non-nil when the executing keyboard macro has events left.
+`executing-kbd-macro' and `executing-kbd-macro-index' are read each time,
+as keyboard.c read_char does, so a command may edit, rewind or end it."
+  (and emacs-command-loop--macro
+       (boundp 'executing-kbd-macro)
+       (or (vectorp executing-kbd-macro) (stringp executing-kbd-macro))
+       (< executing-kbd-macro-index (length executing-kbd-macro))))
+
+(defun emacs-command-loop--macro-event ()
+  "Take the next event of the executing keyboard macro."
+  (let* ((macro executing-kbd-macro)
+         (event (aref macro executing-kbd-macro-index)))
+    ;; A byte with the high bit set in a unibyte macro string is Meta.
+    (when (and (stringp macro) (not (multibyte-string-p macro)) (>= event 128))
+      (setq event (logior (logand event 127) #x8000000)))
+    (setq executing-kbd-macro-index (1+ executing-kbd-macro-index))
+    event))
+
 ;;;; --- readers --------------------------------------------------------
 
 (defun emacs-command-loop--pop-event ()
@@ -2367,6 +2391,8 @@ come first, then substrate and bound `unread-command-events'.  Return the event,
            (ev (car q)))
       (set 'unread-command-events (cdr q))
       ev))
+   ((emacs-command-loop-macro-pending-p)
+    (emacs-command-loop--macro-event))
    (t (signal 'emacs-command-loop-no-input nil))))
 
 (defvar emacs-command-loop-input-poll-function nil
@@ -2564,12 +2590,14 @@ non-menu mirror)."
              (not emacs-command-loop--inhibit-quit))
     (setq emacs-command-loop--quit-flag nil)
     (signal 'emacs-command-loop-quit nil))
-  (unless (emacs-command-loop-pending-p)
+  (unless (or (emacs-command-loop-pending-p)
+              (emacs-command-loop-macro-pending-p))
     ;; A timed read waits out SECONDS, running timers and processes, even
     ;; where there is no input source to poll.
     (when (or emacs-command-loop-input-poll-function seconds)
       (emacs-command-loop-wait seconds 'read)))
-  (let ((ev (if (emacs-command-loop-pending-p)
+  (let ((ev (if (or (emacs-command-loop-pending-p)
+                    (emacs-command-loop-macro-pending-p))
                 (emacs-command-loop--pop-event)
               ;; Internal readers use this condition to finish timed reads
               ;; or signal EOF.  Public bridges translate timeouts to nil.
@@ -2881,7 +2909,9 @@ vector."
                 (t nil))))
           (cond
            ;; A decoding sequence under way, with more input to come.
-           ((and (car decoded) (emacs-command-loop-pending-p)) nil)
+           ((and (car decoded) (or (emacs-command-loop-pending-p)
+                                   (emacs-command-loop-macro-pending-p)))
+            nil)
            ;; A decoder that produced nothing read a whole other event.
            ((= (length vec) 0) nil)
            ;; Prefix: a keymap binding means more events expected.

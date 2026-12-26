@@ -163,6 +163,7 @@ There GNU only sleeps for SECONDS and returns t; NODISP is ignored."
     "Read a complete key sequence, displaying PROMPT when non-nil."
     (unless (or (null prompt) (stringp prompt))
       (signal 'wrong-type-argument (list 'stringp prompt)))
+    (setq num-input-keys (1+ num-input-keys))
     (emacs-command-loop-read-key-sequence
      prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
 
@@ -186,6 +187,7 @@ There GNU only sleeps for SECONDS and returns t; NODISP is ignored."
         (let ((reader emacs-command-loop-builtins--macro-key-reader)
               (emacs-command-loop-builtins--macro-key-reader nil))
           (funcall reader continue-echo))
+      (setq num-input-keys (1+ num-input-keys))
       (emacs-command-loop-read-key-sequence-vector
        prompt continue-echo dont-downcase-last can-return-switch-frame cmd-loop)))
   (setq emacs-command-loop-builtins--key-vector-reader
