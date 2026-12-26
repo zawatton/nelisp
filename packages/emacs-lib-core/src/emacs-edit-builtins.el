@@ -3456,15 +3456,16 @@ Signal `scan-error' when the requested motion cannot be completed."
 
 (when (emacs-edit-builtins--install-function-p 'kill-sexp)
   (defun kill-sexp (&optional arg)
-    "MVP polyfill: kill ARG sexps forward from point."
+    "Kill ARG sexps forward from point."
     (interactive "p")
-    (let ((n (or arg 1)))
-      (while (> n 0)
-        (let ((edit (emacs-edit-kill-sexp-direct)))
-          (when (eq (plist-get edit :status) 'scan-error)
-            (signal 'scan-error '("Unbalanced parentheses"))))
-        (setq n (1- n))))
-    nil))
+    (save-match-data
+      (let ((n (or arg 1)))
+	(while (> n 0)
+          (let ((edit (emacs-edit-kill-sexp-direct)))
+            (when (eq (plist-get edit :status) (quote scan-error))
+              (signal (quote scan-error) (list "Unbalanced parentheses"))))
+          (setq n (1- n))))
+      nil)))
 
 ;;;; --- kill ring: the standard accessors and customization -----------
 ;;
