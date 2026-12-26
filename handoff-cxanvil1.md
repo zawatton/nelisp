@@ -2,14 +2,18 @@
 
 ## Status
 
-- Compared: 724 (the 720-row census plus four focused rows).
-- Equal: 682; fixed: `par-watcher-set` (one census row, three mismatch causes), focused `par-watcher-makunbound` (1/1), focused `par-last-coding-used` (1/1), and focused `par-codec-dos` (1/1).
+- Compared: 725 (the 720-row census plus five focused rows).
+- Equal: 683; fixed: `par-watcher-set` (one census row, three mismatch causes), focused `par-watcher-makunbound` (1/1), focused `par-last-coding-used` (1/1), focused `par-codec-dos` (1/1), and focused `par-hash-contains` (1/1).
 - Left: 42 divergent comparisons: 41 census rows plus focused `par-insert-char-invalid-zero` in the rebuilt default runtime.
 - Incomplete: 25; no summary: 24.
 
 ## Findings and decisions
 
 The largest group is still `par-watcher-safe`: 388 mismatches in that row use a builtin name symbol in `wrong-number-of-arguments` data where GNU prints the original subr object. GNU `src/eval.c` signals with `original_fun`. The error originates in the Rust builtin apply bridge before Lisp wrapper code runs. Correcting it requires preserving the function object at dispatch or normalizing condition data; this requires a runtime design decision because the task rules prohibit Rust edits.
+
+`par-hash-contains` isolates the Emacs 31.1 `hash-table-contains-p` contract: a key whose value is nil is present, and an absent key is not. GNU defines it in `lisp/subr.el` as a `gethash` lookup with a unique sentinel. Added the equivalent documented helper to `lisp/nelisp-stdlib-hash.el`; GNU and a runtime with that definition loaded match (1/1), while the pre-fix runtime signals void-function. Loading the entire hash source after runtime initialization is not a valid harness because its fallback `gethash` replaces native hash handling and fails on internal hash records; focused validation therefore loads only the new definition. The definition is in the standard hash owner for the normal source/build path.
+
+The `anvil-call file-batch` tool rejected append operations twice with `wrong-type-argument char-or-string-p nil`; the test fixture was created using shell redirection after those failures. `nested-defun-replace` successfully applied the Lisp owner change.
 
 `par-insert-char-invalid-zero` isolates `(insert-char -1 0)`. GNU `src/editfns.c` calls `CHECK_CHARACTER` before checking COUNT. Loading the current Lisp owner `packages/emacs-lib-core/src/emacs-buffer-builtins.el` makes the row match (1/1), but the rebuilt default runtime still takes the older primitive path and differs. The owner already contains the correct guard; resolving the default path appears to require changing or regenerating a generated native row, which the task rules prohibit.
 
