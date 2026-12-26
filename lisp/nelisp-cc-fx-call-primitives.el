@@ -1431,30 +1431,51 @@
       (if (= (nl_ec_read env gate i out) 0) (ptr-read-u64 out 0) 0))
     (defun nl_ec_nil (env gate i out) (if (= (nl_ec_val env gate i out) 3) 1 0))
     (defun nl_ec_consp (w) (if (= (nl_val_tag w) 7) 1 0))
-    (defun nl_ec_quiet (env gate hooked out b)
-      (if (if (= (nl_ec_nil env gate 1 out) 1)
-              (if (= (nl_ec_nil env gate 2 out) 1)
-                  (if (= (nl_ec_nil env gate 3 out) 1)
-                      (if (= (nl_ec_nil env gate 4 out) 1) (= (nl_ec_nil env gate 7 out) 1) 0)
-                    0)
-                0)
-            0)
-          (if (= hooked 1) 1
-            (let* ((ih (nl_ec_val env gate 8 out)))
-              (if (= ih 0) 0
-                (if (/= ih 3) 1
-                  ;; HOOKED 2: the caller runs the two change hooks itself.
-                  (if (if (= hooked 2) 1
-                        (if (= (nl_ec_nil env gate 9 out) 1) (= (nl_ec_nil env gate 10 out) 1) 0))
-                      (if (= (nl_ec_nil env gate 5 out) 1)
-                          (if (= (nl_ec_nil env gate 6 out) 1)
-                              ;; `first-change-hook' matters on an unmodified buffer only
-                              (if (= (nl_ec_nil env gate 11 out) 1) 1
-                                (nl_ec_modified env gate out b (- b 6)))
-                            0)
-                        0)
-                    0)))))
+    ;; 1 when a plain symbol's value cell may be read in place (the state tests of
+    ;; `nl_gv_fast_s', once for all the variables of an edit).
+    (defun nl_ec_plain_env (env)
+      (if (= (logior (ptr-read-u64 env 168)
+                     (ptr-read-u64 (data-addr nl_thread_registry) 0)) 0)
+          (if (/= (ptr-read-u64 (data-addr nl_root_pin_control) 48) 2) 1 0)
         0))
+    ;; `nl_ec_nil', the value nil of a plain untrapped symbol seen in place.  Q is the
+    ;; address of slot 0 of GATE.
+    (defun nl_ec_nilq (env gate i out q plain)
+      (let* ((sym (ptr-read-u64 q (* i 8))))
+        (if (if (= plain 1)
+                (if (= (logand sym 7) 6)
+                    (if (= (logand (ptr-read-u64 (- sym 6) 0) 831) 4)
+                        (= (ptr-read-u64 (- sym 6) 16) 3)
+                      0)
+                  0)
+              0)
+            1
+          (nl_ec_nil env gate i out))))
+    (defun nl_ec_quiet (env gate hooked out b)
+      (let* ((q (+ (nl_word_payload gate) 8)) (p (nl_ec_plain_env env)))
+        (if (if (= (nl_ec_nilq env gate 1 out q p) 1)
+                (if (= (nl_ec_nilq env gate 2 out q p) 1)
+                    (if (= (nl_ec_nilq env gate 3 out q p) 1)
+                        (if (= (nl_ec_nilq env gate 4 out q p) 1) (= (nl_ec_nilq env gate 7 out q p) 1) 0)
+                      0)
+                  0)
+              0)
+            (if (= hooked 1) 1
+              (if (= (nl_ec_nilq env gate 8 out q p) 0)
+                  ;; bound to non-nil: no hook runs; 0 when it can't be read
+                  (if (= (nl_ec_val env gate 8 out) 0) 0 1)
+                ;; HOOKED 2: the caller runs the two change hooks itself.
+                (if (if (= hooked 2) 1
+                      (if (= (nl_ec_nilq env gate 9 out q p) 1) (= (nl_ec_nilq env gate 10 out q p) 1) 0))
+                    (if (= (nl_ec_nilq env gate 5 out q p) 1)
+                        (if (= (nl_ec_nilq env gate 6 out q p) 1)
+                            ;; `first-change-hook' matters on an unmodified buffer only
+                            (if (= (nl_ec_nilq env gate 11 out q p) 1) 1
+                              (nl_ec_modified env gate out b (- b 6)))
+                          0)
+                      0)
+                  0)))
+          0)))
     ;; The cdr of the entry of KEY in the alist LIST, or 0.
     (defun nl_ec_assq (list key)
       (let* ((found 0))
