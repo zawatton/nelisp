@@ -221,3 +221,11 @@ gamma delta
 - Next: determine which read function this GNU command uses and bind that exact reader in the command fixture; if it still blocks after a second focused attempt, leave it as an explicit input-routing blocker and take another output group.
 - Counts remain 2,372 compared, 1,790 equal, 250 fixed, 582 left (458 output differences, 124 process failures); 749 skipped.
 - anvil: file-create and anvil-golden were useful. Golden execution hung; the second timeout confirmed it. No patch.
+
+## Fullwidth word marker bounds (2026-06-10)
+
+- Read GNU fullwidth-word and editfns.c. fullwidth-word passes a point marker as the start to translate-region; GNU validate_region accepts marker bounds. Runtime translate-region-internal rejected the marker as non-integer and left the word unchanged.
+- Updated the translate-region-internal owner to convert marker bounds to positions before validating order/range. Added par-cxcmd1-fullwidth-word.el/.gnu, loading the current Lisp owner into the older prebuilt runtime. The row passes 1/1 after the fix.
+- Counts: 2,372 compared, 1,791 equal, 251 fixed, 581 left (457 output differences, 124 process failures); 749 skipped.
+- Next: investigate the remaining interactive event / isearch input issues or the next repeated runtime error.
+- anvil: nested-defun-read, file-read, file-replace-string, nested-parens-check, file-create, anvil-golden, and anvil-rowdiff helped. No patch.

@@ -120,7 +120,9 @@ message line to stderr, whatever the text is."
 (unless (fboundp 'translate-region-internal)
   (defun translate-region-internal (start end table)
     "Translate characters between START and END according to TABLE; return count changed."
-    ;; editfns.c validate_region accepts the bounds in either order.
+    ;; editfns.c validate_region accepts integer and marker bounds in either order.
+    (when (markerp start) (setq start (marker-position start)))
+    (when (markerp end) (setq end (marker-position end)))
     (when (and (integerp start) (integerp end) (> start end))
       (setq start (prog1 end (setq end start))))
     (unless (and (integerp start) (integerp end)

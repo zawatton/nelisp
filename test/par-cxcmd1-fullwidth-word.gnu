@@ -1,0 +1,12 @@
+NAME fullwidth-word
+TEXT "ａｌｐｈａ beta
+gamma delta
+"
+POINT 6
+MARK 6
+KILL nil
+MESSAGES nil
+MATCH nil
+MODE text-mode
+VARS (t 70 8 t t nil "" "\\|[ 	]*$" "[ 	]*$")
+ERROR nil
