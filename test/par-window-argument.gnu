@@ -11,5 +11,5 @@
 ((delete-other-windows-internal t) wrong-type-argument window-valid-p t)
 ((delete-window-internal t) wrong-type-argument windowp t)
 ((delete-window-internal 0) wrong-type-argument windowp 0)
-((window-scroll-bar-height t) ok 0)
+((window-scroll-bar-height t) wrong-type-argument window-live-p t)
 ((window-scroll-bar-height) ok 0)

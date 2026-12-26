@@ -165,8 +165,9 @@ cells, so each new pixel size becomes the nearest number of cells."
 (unless (fboundp 'window-scroll-bar-height)
   (defun window-scroll-bar-height (&optional window)
     "Return the height in pixels of WINDOW's horizontal scrollbar."
-    ;; GNU does not check WINDOW here: batch frames have no scroll bars.
-    (ignore window)
+    ;; GNU 31.1 signals `window-live-p' for a non-window here (par-window-argument).
+    (when (and window (not (window-live-p window)))
+      (signal 'wrong-type-argument (list 'window-live-p window)))
     0))
 (unless (fboundp 'window-scroll-bars)
   (defun window-scroll-bars (&optional window)

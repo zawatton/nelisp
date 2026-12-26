@@ -319,3 +319,10 @@ nelisp-module-w32--thread-id	Windows-only module path: never runs on this build.
 nelisp-module-w32--unmap	Windows-only module path: never runs on this build.
 nemacs-main--selected-window-buffer	Called once by a top-level startup form, not on a repeated path.
 gnus	r190a: deleted on purpose (ce142b7e6): the facade shadowed GNU gnus.el
+emacs-cc-composite-1--at	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
+emacs-cc-composite-1--details	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
+emacs-cc-decompress-1--check-parse-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
+libxml-parse-html-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
+libxml-parse-xml-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
+nelisp--prelude-after-load	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
+zlib-decompress-region	r190: callee from the robust1/gnutest3 merges (argument checks or load-time form); runs interpreted, cost not measured (no build in this job)
