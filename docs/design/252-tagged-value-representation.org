@@ -369,6 +369,72 @@ allocations, 314 cons slot adapters, 114 vector and record ones, 219 clones,
   definitions). Such a false form builds identical v1 code, so only review or
   a trial layout catches it.
 
+** Trial
+
+=NELISP_VALUE_LAYOUT_SCRATCH= at build time selects a trial profile (default
+off). =doc252= itself cannot build a runtime: views occupy class 000, nil and t
+are the literals 3 and 7, and packed relocations store =ptag>>1=, so the odd
+classes 3, 5 and 7 do not fit. The trials renumber within the three aligned
+classes.
+
+| Profile | cons | string | vectorlike | Result |
+|---------+------+--------+------------+--------|
+| =v1= | 2 | 4 | 6 | published |
+| =swap= | 6 | 4 | 2 | links; without a guard it segfaults in =nl_sf_definer_lookup_w=; with =:null-guard= the prelude fails at top-level form 1714 |
+| =swap-sv= | 2 | 6 | 4 | links; segfaults in =nelisp_frame_stack_find_walk_bucket_m= |
+
+Minimal examples, both with =target/nelisp-dynamic --eval '(+ 1 2)'=:
+
+1. =swap= without the guard: the raw decline result 2 reaches a
+   =vw-is vectorlike= test, which then reads the header at address 0. The raw
+   results must leave the value domain (stage 0) before any class can take 2.
+2. =swap= with the guard: =wrong-type-argument (symbolp (, hook))=.
+3. =swap-sv=: the frame walk reads a header through a word of class 4 that is
+   not a vectorlike object.
+
+Cause found for 2 and 3: only vectorlike references are built with
+=vw-ref=. =word-forms.py= never converted =(+ ADDRESS 2)= (cons) or
+=(+ ADDRESS 4)= (string). The lexical search finds 312 =(+ NAME 2)= in 166
+native definitions and 116 =(+ NAME 4)= in 75; most are positions (=i=, =pc=,
+=at=, =n=), so each needs a reading. Until that is done no renumbering of cons
+or string can run, and =value-word-gate= does not refuse a new one.
+
+** Limits and verdicts
+
+Owner's limits against the r188d base, Linux x86-64 =target/nelisp-dynamic=.
+
+| Limit | Measured | Verdict |
+|-------+----------+---------|
+| Switch off: same binary | 156 of 45,409,592 B differ, all in 3 recorded source hashes; 119 unit sources equal | pass |
+| Instructions per row <= +0.3 % (>= 40 rows) | switch off: same code. Trial: not runnable | not measured |
+| Memory budget (heap after Org) | base 137,132,096 B arena, VmRSS 212,236 kB. Trial: not runnable | not measured |
+| Code size | base .text 32,817,234 B, binary 45,409,592 B. =swap= (with guard) .text +460,400 B (+1.40 %), binary +458,752 B. =swap-sv= +0 B | renumbering itself is free; the guard is not |
+| Comparison, moving collector, image tests | trial: not runnable | not measured |
+
+The guard in =swap= is a trial device only; the real change moves the
+statuses instead.
+
+** Order of the remaining edits
+
+1. Route every cons and string reference construction through =vw-ref= (audit
+   the sites above), and make =word-forms.py= list =(+ X 2)= and =(+ X 4)= so
+   the gate refuses new ones.
+2. Audit the literal results 3 and 7 outside two-armed =if= and the
+   comparisons =(= X 3)= the check cannot prove.
+3. Stage 0: move the raw results 0 (exit) and 2 (decline) off the value
+   domain (=nl_apply_builtin_w=, =nl_env_lookup_val_done_w=,
+   =wf_bytecode_call_enter=, =nelisp_env_lookup_function_w= callers).
+4. Build =swap= and =swap-sv= until both pass the comparison, moving-collector
+   and image tests; measure Ir, heap and size.
+5. Say for every =vectorlike= test followed by a symbol kind whether it means
+   a symbol; give symbols their own test.
+6. Remove views as WORDs (=vw-is view=), then replace 32-byte slots
+   (=vw-slot=) where a WORD suffices.
+7. Stage 6: record the layout number in the image, separate nil from the
+   empty field.
+8. Stage 9, atomically (owner): symbol base, tag map =doc252=, collector and
+   relocation walkers, image version 6, native ABI value version.
+
 * Instruction evidence and savings model
 
 The historical =tools/ai/valrep-ir.py= probe at =d7833c7ca= ran FX-disabled tree
