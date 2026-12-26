@@ -4,7 +4,7 @@
 (terpri)
 (prin1 (append (decode-coding-string "\e$B$\"$$\e(Bz\r\n" 'iso-2022-7bit-dos) nil))
 (terpri)
-(prin1 (encode-coding-string "a\nb" 'iso-2022-7bit-dos))
+(prin1 (append (encode-coding-string "a\nb" 'iso-2022-7bit-dos) nil))
 (terpri)
 (prin1 (with-temp-buffer
          (let ((file (make-temp-file "par-iso7")))
