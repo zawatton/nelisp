@@ -7,7 +7,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
-| All repository plus new `par-*.el` row files | 795 row files | 711 row files matched | 2 | 69 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
+| All repository plus new `par-*.el` row files | 796 row files | 711 row files matched | 2 | 70 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
@@ -48,4 +48,4 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 - RX timeouts from the 60-second sweep passed at longer limits: `par-rx-route-zero` 22/22 in 69.40 s and `par-rx-route-zero3` 12/12 in 61.47 s.
 - Generator cleanup remains unresolved: earlier probes report missing `make-finalizer`; the existing GC finalizer registry is not equivalent to GNU finalizer object semantics. A new minimal `iter-yield-from` row fails with `void-variable cps-lexical-error-…` even after loading `emacs-cc-alloc-1.el`; generated lexical variable/closure handling is a separate cause.
 
-Next step: load `emacs-cc-alloc-1.el` in the standalone prelude path so `make-finalizer` is available, then rerun generator interpreted/byte-compiled rows.
+Generator macro row `par-cxelisp1-generator-macro` now has a GNU golden with 5 internal comparisons: both normalized expansions and compiled `iter-do` match; interpreted and byte-compiled `iter-yield-from` fail in the default standalone runtime with `void-function make-finalizer`. Explicitly loading `emacs-cc-alloc-1.el` makes the runtime calls return `(7)`. Two integration attempts failed: a prelude `require` left the constructor absent, and embedding the file source in the prelude also left it absent after a full forced build. Reverted the ineffective source integration. Next take another cause; leave this generator startup integration after recording the two failures. The improper-call mismatch is also left after two reverted evaluator attempts.
