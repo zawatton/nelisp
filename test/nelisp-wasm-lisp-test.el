@@ -54,6 +54,7 @@
 (nelisp-wasm-lisp-test--deftest "hash")
 (nelisp-wasm-lisp-test--deftest "record")
 (nelisp-wasm-lisp-test--deftest "bignum")
+(nelisp-wasm-lisp-test--deftest "depth")
 (nelisp-wasm-lisp-test--deftest "gc")
 
 (defun nelisp-wasm-lisp-test--memory (file)

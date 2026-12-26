@@ -6,10 +6,26 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { Worker, isMainThread, workerData } from 'node:worker_threads';
 import { formatFloat, parseFloatText, fmod } from './wasm-lisp-float.mjs';
 import { bignumImports } from './wasm-lisp-bignum.mjs';
 
-const [, , path, countText, hostPath] = process.argv;
+// Lisp recursion as deep as `max-lisp-eval-depth' needs more stack than the
+// engine gives the main thread, so the program runs in a worker with more.
+// The module signals GNU's error at that limit; the engine's own is far off.
+if (isMainThread) {
+  const worker = new Worker(new URL(import.meta.url), {
+    workerData: process.argv.slice(2),
+    resourceLimits: { stackSizeMb: 256 },
+  });
+  const code = await new Promise((done, fail) => {
+    worker.once('error', fail);
+    worker.once('exit', done);
+  });
+  process.exitCode = code;
+}
+
+async function main([path, countText, hostPath]) {
 const bytes = fs.readFileSync(path);
 if (!WebAssembly.validate(bytes)) {
   console.error('invalid module');
@@ -143,3 +159,6 @@ for (let k = 0; k < Number(countText); k += 1) {
 if (process.env.NLW_STATS) {
   process.stderr.write(`memory ${memory.buffer.byteLength}\n`);
 }
+}
+
+if (!isMainThread) await main(workerData);

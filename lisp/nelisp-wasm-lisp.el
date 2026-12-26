@@ -315,7 +315,20 @@
   "Runtime functions for `signal', `throw' and `condition-case'."
   (let ((nil* nelisp-wasm-lisp--nil)
         (catches nelisp-wasm-lisp--catches))
-    `((defun nlw-lisp-signal (p-symbol p-data)
+    `((defun nlw-enter ()
+        (let ((depth (+ (ptr-read-u64 ,(nelisp-wasm-lisp--depth-cell) 0) 1))
+              (max (ptr-read-u64
+                    ,(+ (nelisp-wasm-lisp--symbol 'max-lisp-eval-depth) 16) 0)))
+          (seq
+           (ptr-write-u64 ,(nelisp-wasm-lisp--depth-cell) 0 depth)
+           ;; As GNU, the limit is never below 100.
+           (if (if (> depth 100)
+                   (if (= (logand max 3) 1) (> depth (sar max 2)) 0)
+                 0)
+               (nlw-signal ,(nelisp-wasm-lisp--symbol 'excessive-lisp-nesting)
+                           (nlw-cons (+ (shl depth 2) 1) ,nil*))
+             0))))
+      (defun nlw-lisp-signal (p-symbol p-data)
         (let ((symbol p-symbol))
           (seq
            (if (= symbol ,nil*)
@@ -350,20 +363,24 @@
         (saved (nelisp-wasm-lisp--fresh "s"))
         (result (nelisp-wasm-lisp--fresh "r"))
         (cell nelisp-wasm-lisp--catches))
-    `(let ((,word ,(nelisp-wasm-lisp--expr tag env)))
-       (let ((,saved (ptr-read-u64 ,cell 0)))
-         (seq (ptr-write-u64 ,cell 0 (nlw-cons ,word ,saved))
-              (let ((,result (catch ,word ,(nelisp-wasm-lisp--body body env))))
-                (seq (ptr-write-u64 ,cell 0 ,saved) ,result)))))))
+    (nelisp-wasm-lisp--keep-depth
+     `(let ((,word ,(nelisp-wasm-lisp--expr tag env)))
+        (let ((,saved (ptr-read-u64 ,cell 0)))
+          (seq (ptr-write-u64 ,cell 0 (nlw-cons ,word ,saved))
+               (let ((,result (catch ,word ,(nelisp-wasm-lisp--body body env))))
+                 (seq (ptr-write-u64 ,cell 0 ,saved) ,result))))))))
 
 (defun nelisp-wasm-lisp--unwind-protect (body cleanups env)
   (let ((saved (nelisp-wasm-lisp--fresh "s"))
+        (depth (nelisp-wasm-lisp--fresh "d"))
         (cell nelisp-wasm-lisp--catches))
     `(let ((,saved (ptr-read-u64 ,cell 0)))
-       (unwind-protect
-           ,(nelisp-wasm-lisp--expr body env)
-         (seq (ptr-write-u64 ,cell 0 ,saved)
-              ,(nelisp-wasm-lisp--body cleanups env))))))
+       (let ((,depth (ptr-read-u64 ,(nelisp-wasm-lisp--depth-cell) 0)))
+         (unwind-protect
+             ,(nelisp-wasm-lisp--expr body env)
+           (seq (ptr-write-u64 ,cell 0 ,saved)
+                (ptr-write-u64 ,(nelisp-wasm-lisp--depth-cell) 0 ,depth)
+                ,(nelisp-wasm-lisp--body cleanups env)))))))
 
 (defun nelisp-wasm-lisp--condition-case (var body handlers env)
   (let* ((saved (nelisp-wasm-lisp--fresh "s"))
@@ -388,8 +405,10 @@
           (setq dispatch `(if ,test ,(handle condition (cdr handler)) ,dispatch))))
       `(let ((,saved (ptr-read-u64 ,cell 0)))
          (let ((,ok 0))
-           (let ((,result (catch 0 (let ((,value ,(nelisp-wasm-lisp--expr body env)))
-                                     (seq (setq ,ok 1) ,value)))))
+           (let ((,result
+                  ,(nelisp-wasm-lisp--keep-depth
+                    `(catch 0 (let ((,value ,(nelisp-wasm-lisp--expr body env)))
+                                (seq (setq ,ok 1) ,value))))))
              (if ,ok
                  ,(if success (handle result (cdr success)) result)
                (let ((,condition (nlw-cdr ,result)))
@@ -1156,13 +1175,26 @@ address of its object."
               (setq i (+ i 1))))
            ok)))
       (defun nlw-equal-p (p-a p-b)
+        ;; Down the cdrs in a loop, so that a long list stays shallow.
+        (let ((same 1))
+          (seq
+           (while (if (= p-a p-b) 0
+                    (if (= (nlw-type p-a) ,cons*)
+                        (if (= (nlw-type p-b) ,cons*)
+                            (if same
+                                (setq same (nlw-equal-p (ptr-read-u64 p-a 8)
+                                                        (ptr-read-u64 p-b 8)))
+                              0)
+                          0)
+                      0))
+             (seq (setq p-a (ptr-read-u64 p-a 16))
+                  (setq p-b (ptr-read-u64 p-b 16))))
+           (if same (nlw-equal-atoms p-a p-b) 0))))
+      (defun nlw-equal-atoms (p-a p-b)
         (if (= p-a p-b) 1
           (let ((type (nlw-type p-a)))
             (if (= type (nlw-type p-b))
-                (if (= type ,cons*)
-                    (if (nlw-equal-p (ptr-read-u64 p-a 8) (ptr-read-u64 p-b 8))
-                        (nlw-equal-p (ptr-read-u64 p-a 16) (ptr-read-u64 p-b 16))
-                      0)
+                (if (= type ,cons*) 0
                   (if (= type ,str) (nlw-string-equal-p p-a p-b)
                     (if (if (= type ,vec) 1 (= type ,rec))
                         (if (= (ptr-read-u64 p-a 8) (ptr-read-u64 p-b 8))
@@ -1292,7 +1324,15 @@ address of its object."
       (defun nlw-append-list (p-a p-b)
         (if (= p-a ,nil*) p-b
           (if (= (nlw-type p-a) ,cons*)
-              (nlw-cons (ptr-read-u64 p-a 8) (nlw-append-list (ptr-read-u64 p-a 16) p-b))
+              (let ((head (nlw-cons (ptr-read-u64 p-a 8) p-b)))
+                (let ((end head) (tail (ptr-read-u64 p-a 16)))
+                  (seq
+                   (while (= (nlw-type tail) ,cons*)
+                     (let ((cell (nlw-cons (ptr-read-u64 tail 8) p-b)))
+                       (seq (ptr-write-u64 end 16 cell)
+                            (setq end cell)
+                            (setq tail (ptr-read-u64 tail 16)))))
+                   (if (= tail ,nil*) head ,(nelisp-wasm-lisp--wta 'listp 'tail)))))
             ,(nelisp-wasm-lisp--wta 'listp 'p-a))))
       (defun nlw-append (p-a p-b)
         (nlw-append-list (nlw-seq-list p-a) p-b))
@@ -1548,7 +1588,8 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
                      (nelisp-wasm-lisp--bind-params params names body inner)))))
         (dolist (load loads)
           (setq form `(let (,load) ,form)))
-        (push `(defun ,code (p-clo p-args) ,form) nelisp-wasm-lisp--lambdas)))
+        (push `(defun ,code (p-clo p-args) ,(nelisp-wasm-lisp--counted form))
+              nelisp-wasm-lisp--lambdas)))
     (let ((closure (nelisp-wasm-lisp--fresh "k")))
       `(let ((,closure (nlw-make-closure (addr-of ,code) ,(length captured))))
          (seq ,@(cl-loop for entry in captured for i from 0
@@ -2108,16 +2149,42 @@ Their `setf' methods are defined in the host, for `macroexpand-all'."
       (setq body (if (cdr body) (cdr body) body)))
     (while (memq (car-safe (car body)) '(declare interactive))
       (setq body (cdr body)))
-    `(defun ,(cadr entry) ,names
-       ,(nelisp-wasm-lisp--bind-params
-         params names (mapcar #'macroexpand-all body) nil))))
+    (let ((form (nelisp-wasm-lisp--bind-params
+                 params names (mapcar #'macroexpand-all body) nil)))
+      `(defun ,(cadr entry) ,names
+         ;; Calls of the program's functions count towards
+         ;; `max-lisp-eval-depth'; the prelude's stand for subrs.
+         ,(if (string-prefix-p "nlw--" (symbol-name name))
+              form
+            (nelisp-wasm-lisp--counted form))))))
 
-;;;###autoload
+(defun nelisp-wasm-lisp--depth-cell ()
+  (+ nelisp-wasm-lisp--gc-cells 96))
+
+(defun nelisp-wasm-lisp--counted (form)
+  "FORM, the body of a function, run one level of Lisp nesting deeper."
+  (let ((result (nelisp-wasm-lisp--fresh "r"))
+        (cell (nelisp-wasm-lisp--depth-cell)))
+    `(seq (nlw-enter)
+          (let ((,result ,form))
+            (seq (ptr-write-u64 ,cell 0 (- (ptr-read-u64 ,cell 0) 1))
+                 ,result)))))
+
+(defun nelisp-wasm-lisp--keep-depth (form)
+  "FORM, restoring the nesting depth after a non-local exit inside it."
+  (let ((depth (nelisp-wasm-lisp--fresh "d"))
+        (result (nelisp-wasm-lisp--fresh "r"))
+        (cell (nelisp-wasm-lisp--depth-cell)))
+    `(let ((,depth (ptr-read-u64 ,cell 0)))
+       (let ((,result ,form))
+         (seq (ptr-write-u64 ,cell 0 ,depth) ,result)))))
+
 (defun nelisp-wasm-lisp--too-deep ()
   "The form signaling that the shadow stack is full, without allocating."
   `(throw 0 ,(nelisp-wasm-lisp--constant
               (list nil 'excessive-lisp-nesting 1601))))
 
+;;;###autoload
 (defun nelisp-wasm-lisp-compile (forms file)
   "Compile FORMS, a program in the Lisp subset, to the wasm module FILE.
 The program is `defun', `defvar', `defmacro', `require', `define-error',
@@ -2139,6 +2206,11 @@ number of test forms."
   (dolist (form forms)
     (when (memq (car-safe form) '(defvar defconst))
       (push (nth 1 form) nelisp-wasm-lisp--specials)))
+  ;; GNU's limit on nesting, which the program may change.
+  (push 'max-lisp-eval-depth nelisp-wasm-lisp--specials)
+  (nelisp-wasm-lisp--patch
+   (+ (nelisp-wasm-lisp--symbol 'max-lisp-eval-depth) 16)
+   (nelisp-wasm-lisp--fixnum 1600))
   (let (tests defuns imports
         ;; The expander must not turn a call binding one of these into `let'.
         (lexical-binding t)
@@ -2188,6 +2260,7 @@ number of test forms."
                                 (seq
                                  (ptr-write-u64 ,nelisp-wasm-lisp--catches 0
                                                 ,nelisp-wasm-lisp--nil)
+                                 (ptr-write-u64 ,(nelisp-wasm-lisp--depth-cell) 0 0)
                                  ;; A head of 0 tells the host not to print.
                                  (nlw-cons
                                   ,(if (car test) 0 nelisp-wasm-lisp--t)

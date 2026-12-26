@@ -29,7 +29,7 @@
 (defvar nelisp-wasm-lisp-gc-chunk (* 4 1024 1024)
   "Bytes in a heap chunk.")
 
-(defconst nelisp-wasm-lisp-gc-stack-bytes (* 1024 1024)
+(defconst nelisp-wasm-lisp-gc-stack-bytes (* 4 1024 1024)
   "Bytes of the shadow stack.")
 
 (defconst nelisp-wasm-lisp-gc-mark-bytes (* 64 1024)
@@ -405,7 +405,10 @@ OVERFLOW is the form run when the shadow stack is full."
                 (let ((nlw-value ,(walk body)))
                   (seq ,(nelisp-wasm-lisp-gc--store value 'nlw-value) nlw-value))
               (let ((nlw-keep (ptr-read-u64 ,inflight 0)))
-                (seq ,(nelisp-wasm-lisp-gc--store thrown 'nlw-keep)
+                ;; The deeper frames are dead by now.
+                (seq (ptr-write-u64 ,(nelisp-wasm-lisp-gc--state nelisp-wasm-lisp-gc--sp)
+                                    0 nlw-frame-end)
+                     ,(nelisp-wasm-lisp-gc--store thrown 'nlw-keep)
                      ,@(mapcar #'walk cleanups)
                      (ptr-write-u64 ,inflight 0 nlw-keep))))))
         (`(,(or 'data-blob 'addr-of) . ,_) form)
