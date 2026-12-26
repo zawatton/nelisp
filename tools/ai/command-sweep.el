@@ -43,9 +43,10 @@
 (defun cxcmd2-autoload-command-p (sym)
   (let* ((fn (symbol-function sym))
          (file (and (consp fn) (eq (car fn) 'autoload) (nth 1 fn))))
-    (and file (not (file-name-absolute-p file))
-         (not (cl-some (lambda (part) (string-match-p (regexp-quote part) file))
-                       cxcmd2-excluded)))))
+    (and file
+         (let ((path (or (locate-library file) file)))
+           (not (cl-some (lambda (part) (string-match-p (regexp-quote part) path))
+                         cxcmd2-excluded))))))
 
 (defun cxcmd2-list ()
   (let (names chosen)

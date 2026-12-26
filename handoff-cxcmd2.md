@@ -4,9 +4,10 @@ Updated: 2026-01-12
 
 ## Sweep status
 
-- Top 150 candidates; 130 executed, 20 skipped for window/manual/external command constraints.
+- Resolved autoload library paths before applying excluded-directory filters; eligible inventory is now 1,309 unique commands.
+- Previous 150-command sweep included out-of-scope textmodes commands and is provisional; fresh top-150 counts are pending.
 - Before interactive-spec fix: 68 equal, 53 differing, 9 errored/timed out.
-- Current: 79 equal, 42 differing, 9 errored/timed out, 20 skipped; 11 original mismatches now equal.
+- Provisional previous sweep: 79 equal, 42 differing, 9 errored/timed out; scope correction requires a fresh comparison before these counts are authoritative.
 - Skipped commands and original sweep reasons are in the task report; rerun data is in `/tmp/cxcmd2-v2/results.json` for this environment only.
 
 ## Completed fix
@@ -20,4 +21,4 @@ Updated: 2026-01-12
 ## Next step
 
 - Investigate the largest remaining actionable cluster by cause, starting with command setup/runtime fixture errors (`table-*`, `info-*`, `sort-columns`) and then the help/mode rows. Do not treat external/UI skips or 5-second command timeouts as ordinary value mismatches.
-- Current remaining count: 42 differing plus 9 errored/timed out. Next, investigate the remaining mode/help setup group, starting from `table-*` errors and `describe-mode` output. Do not treat external/UI skips or 5-second command timeouts as ordinary value mismatches. User-visible design decision: none identified.
+- Next: rerun the top 150 from the corrected 1,309-command inventory with four timed processes, then continue from the largest in-scope difference group. User-visible design decision: none identified.
