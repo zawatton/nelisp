@@ -159,3 +159,14 @@ The package bridge now captures the existing runtime `all-completions` entry and
 ## Exact list `test-completion` comparison path
 
 `emacs-minibuffer-builtins--test-list` now uses `equal` for the non-case-folded exact string comparison. It retains `compare-strings` for case folding and leaves symbol-name extraction, predicates, and regexp filters unchanged. The direct helper profile on a 20,000-string list fell from 9,186 to 8,098 instructions/call for an `item-0` hit (0.88x the prior cost), and from 113,685,543 to 88,234,584 for the final `item-19999` hit (0.78x). Top three after the early hit: `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id`; after the final hit: the same three. `par-cxspeed5-test-completion` checks small/large lists and alists, multibyte names, case and regexp behavior, predicates, and errors; it matched 6/6 after this change.
+
+
+## Native string sort comparison guard
+
+The compiled sort comparator now uses its native string order only when both string byte sequences are ASCII. Other strings decline to the compiled predicate, preserving GNU ordering for raw-byte and multibyte characters. The focused row covers list and vector sort, ASCII, Unicode, raw-byte, embedded NUL, `value<`, and wrong-type errors; GNU golden and runtime match 11/11. In `par-sort-predicate`, this removes the output 21 and 25 differences; one independent quit-flag mismatch remains at output 131.
+
+| Shape | GNU instructions/call | Runtime after | Ratio | Top three runtime functions |
+|---|---:|---:|---:|---|
+| 20,000 descending `item-NNNNN` strings, byte-compiled `string<` | 15,435,025 | 12,080,936 | 0.78 | `m5_string_order_words`, `wf_append_prepend`, `bf_length_list_w` |
+
+GNU uses 3 measured sorts with the same generated input and subtracts 3 empty iterations. Runtime Callgrind uses native-profile.py's empty-loop subtraction. Counts are local evidence; the profile probes use a small callgrind-compatible wrapper that skips nemacs-runtime-dump-reinit, absent from the newly built standalone dynamic image.
