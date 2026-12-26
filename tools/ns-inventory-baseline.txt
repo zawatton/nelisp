@@ -867,7 +867,9 @@ ns-collision-divergent 729
 # 2026-12-26 (editmerge1): 2418 -> 2423 (+5).  The hook runner references and their aliases in the prelude, and the
 # files--undo-auto-* variables which emacs-buffer-builtins.el and emacs-edit-builtins.el declare before
 # files-standalone-buffer.el, their owner, is loaded.
-ns-prefix-violation 2433
+# 2433 -> 2440: emacs-cc-coding-5.el defines GNU coding primitives under their
+# GNU names, as the other coding layers do (16 new, 9 of slack taken up).
+ns-prefix-violation 2440
 # 328 -> 329 on 2026-10-20 (prim-alias): the same GNU public built-in
 # variable is intentionally initialized in the buffer-local provider.
 # 322 -> 328 on 2026-09-21 (segment F): +6, from the `rx'/`rx-to-string'/
@@ -1117,7 +1119,9 @@ ns-prefix-violation 2433
 # state of files-standalone-buffer.el; the build names them in its tables.
 # 2026-12-26 (editmerge1): 4673 -> 4683 (+10).  The regenerated native rows of the editing lane name the private
 # builtins and helpers which their functions call.
-ns-private-escape 4692
+# 4692 -> 4713: emacs-cc-coding-5.el and the charset/coding-2/4 work share the
+# existing emacs-cc-charset/coding private tables across the layer files.
+ns-private-escape 4713
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -1209,6 +1213,9 @@ ns-unreadable 0
 # scripts/nelisp-stdlib-prelude.el (the reader's actual boot prelude) and
 # lisp/nelisp-stdlib-misc.el (that prelude's mirror source), the same
 # add-hook/map-*/... pairing this baseline already pins just below.
+# decode/encode-coding-string: emacs-cc-coding-5.el adds the last layer of
+# the existing coding-3/4 wrapper chain (ISO-2022, Big5, Shift-JIS,
+# raw-text, conversion hooks), and coding-4's own layer changed with it.
 pinned-collision ns-collision	cl-ldiff	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el
 #
 # Doc segI (vendor-emacs-lisp) follow-up (2026-09-21, same day): the nine
@@ -2355,7 +2362,7 @@ pinned-collision ns-collision-divergent	data-directory	packages/emacs-lib-core/s
 pinned-collision ns-collision-divergent	debugger	packages/emacs-lib-core/src/emacs-c-vars-gnu.el scripts/nelisp-stdlib-prelude.el	080f058952e1
 pinned-collision ns-collision-divergent	debugger-may-continue	packages/emacs-lib-core/src/emacs-c-vars-gnu.el scripts/nelisp-stdlib-prelude.el	9d7daea0115a
 pinned-collision ns-collision-divergent	decode-char	packages/emacs-lib-core/src/emacs-cc-charset-3.el scripts/nelisp-stdlib-prelude.el	7894ba7be451
-pinned-collision ns-collision-divergent	decode-coding-string	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-cc-coding-3.el packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-stub-bulk.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	459e6191d30e
+pinned-collision ns-collision-divergent	decode-coding-string	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-cc-coding-3.el packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-cc-coding-5.el packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-stub-bulk.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	46f6afc6d014
 pinned-collision ns-collision-divergent	decode-time	lisp/nelisp-stdlib-misc.el lisp/nelisp-timefns.el	f781a32db73e
 pinned-collision ns-collision-divergent	default-directory	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-fileio.el scripts/nelisp-stdlib-prelude.el	1810fa5a1cb8
 pinned-collision ns-collision-divergent	default-file-name-coding-system	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-fileio-builtins.el	c0772d3524d3
@@ -2374,8 +2381,8 @@ pinned-collision ns-collision-divergent	directory-file-name	lisp/nelisp-stdlib-p
 pinned-collision ns-collision-divergent	directory-files	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	ce30913c6add
 pinned-collision ns-collision-divergent	directory-files-recursively	packages/emacs-lib-core/src/emacs-cc-fileio-2.el packages/emacs-lib-core/src/emacs-files-gnu.el	224304701a1f
 pinned-collision ns-collision-divergent	documentation	packages/emacs-lib-core/src/emacs-cc-census-other-w301.el packages/emacs-lib-core/src/emacs-help.el	42d9758badd6
-pinned-collision ns-collision-divergent	emacs-cc-coding-4--decode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	2805ec37b490
-pinned-collision ns-collision-divergent	emacs-cc-coding-4--encode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	13ee92632778
+pinned-collision ns-collision-divergent	emacs-cc-coding-4--decode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	c33c374ed86b
+pinned-collision ns-collision-divergent	emacs-cc-coding-4--encode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	9841e8d06692
 pinned-collision ns-collision-divergent	emacs-help-gui--show-help-buffer	packages/emacs-lib-core/src/emacs-help-gui.el packages/emacs-lib-core/src/emacs-help.el	a205b20c3996
 pinned-collision ns-collision-divergent	emacs-redisplay-default-tab-width	packages/emacs-lib-core/src/emacs-redisplay.el packages/emacs-lib-core/src/emacs-window-builtins.el	5609937c7b07
 pinned-collision ns-collision-divergent	emacs-redisplay-face-cache-clear	packages/emacs-lib-core/src/emacs-faces.el packages/emacs-lib-core/src/emacs-redisplay.el	55e034dce8c4
@@ -2383,7 +2390,7 @@ pinned-collision ns-collision-divergent	emacs-redisplay-force-mode-line-update	p
 pinned-collision ns-collision-divergent	emacs-redisplay-redraw-display	packages/emacs-lib-core/src/emacs-redisplay-builtins.el packages/emacs-lib-core/src/emacs-redisplay.el	69c712340471
 pinned-collision ns-collision-divergent	emacs-redisplay-truncate-lines	packages/emacs-lib-core/src/emacs-redisplay.el packages/emacs-lib-core/src/emacs-window-builtins.el	4a78c4fc4d58
 pinned-collision ns-collision-divergent	emulation-mode-map-alists	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-keymap-builtins.el	3f6168f983f5
-pinned-collision ns-collision-divergent	encode-coding-string	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-cc-coding-3.el packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-stub-bulk.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	9cad0499908f
+pinned-collision ns-collision-divergent	encode-coding-string	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-cc-coding-3.el packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-cc-coding-5.el packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-stub-bulk.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	b5e1a9b58595
 pinned-collision ns-collision-divergent	encode-time	lisp/nelisp-stdlib-misc.el lisp/nelisp-timefns.el	046036520ccd
 pinned-collision ns-collision-divergent	eol-mnemonic-dos	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-vars.el	061533026ef7
 pinned-collision ns-collision-divergent	eol-mnemonic-mac	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-vars.el	73dafa543709
