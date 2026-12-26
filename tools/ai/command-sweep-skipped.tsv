@@ -682,3 +682,24 @@ package-vc-upgrade-all	network or remote service
 sql-connect	network or remote service
 sql-product-interactive	network or remote service
 describe-gnu-project	network or remote service
+arp	external process
+comint-run	external process
+eudc-insert-record-at-point-into-bbdb	file mutation outside sandbox
+eudc-try-bbdb-insert	file mutation outside sandbox
+ifconfig	external process
+inferior-lisp	external process
+inferior-octave	external process
+inferior-tcl	external process
+iwconfig	external process
+lldb	external debugger process
+menu-bar-showhide-tool-bar-menu-customize-disable	window-system command
+menu-bar-showhide-tool-bar-menu-customize-enable-bottom	window-system command
+menu-bar-showhide-tool-bar-menu-customize-enable-left	window-system command
+menu-bar-showhide-tool-bar-menu-customize-enable-right	window-system command
+menu-bar-showhide-tool-bar-menu-customize-enable-top	window-system command
+netstat	external process
+php-ts-mode-run-php-webserver	external process
+route	external process
+run-octave	external process
+timeclock-change	file mutation outside sandbox
+timeclock-out	file mutation outside sandbox

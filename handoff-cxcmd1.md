@@ -4,21 +4,14 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Filtered census: 2,438 compared, 1,672 equal, 766 left (14 harness fixture differences cleared, 35 `require`, 62 autoload-related, one display-time, one package-initialize, and one cycle-spacing difference cleared; 33 external-process, window-system, or file-writing commands skipped)
-- Left = 642 output differences plus 124 process failures
-- Fixed commands: 133 (33 command fixes from earlier items; 35 comparisons resolved by preserving match data through `require`; 62 resolved by preserving match data during autoload file loading; `display-time-mode` now succeeds with GNU's dynamic time variables; `package-initialize` preserves match data around activation; `cycle-spacing` preserves match data)
+- Filtered census: 2,417 compared, 1,674 equal, 743 left; two additional package-command differences cleared and 21 commands skipped for external processes, network calls, file mutations, or window-system requirements.
+- Left = 619 output differences plus 124 process failures
+- Fixed commands: 135 (33 command fixes from earlier items; 35 comparisons resolved by preserving match data through `require`; 62 resolved by preserving match data during autoload file loading; `display-time-mode` now succeeds with GNU's dynamic time variables; `package-initialize` preserves match data around activation; `cycle-spacing` preserves match data)
 - GNU command universe discovered: 3,121
-- Safety-skipped commands: 683, listed by name and reason in tools/ai/command-sweep-skipped.tsv
+- Safety-skipped commands: 704, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
 - Process failures and GNU/runtime exit codes: tools/ai/command-sweep-process-failures.tsv
 
-## Skips
-
-- Window system: 326
-- Network or remote service: 210
-- Sound: 1
-- File mutation or package installation: 60
-- External process: 46
 
 ## Confirmed fixes and rows
 
@@ -38,6 +31,7 @@
 - abort-recursive-edit outside a recursive edit signals GNU's user-error: par-cxcmd1-abort-recursive-edit (1 row)
 - Typed face-name answer in the harness clears 13 invalid-answer false differences; two face commands still expose a match-data buffer difference.
 - Deterministic user and mail variables clear the add-change-log-entry environment difference and keep host identity out of harness output. The harness also accepts per-command buffer text, point, and mark overrides.
+- Interactive argument evaluation preserves match data: par-cxcmd1-interactive-eval-match-data (1 row); package command wrapper preserves match data: par-cxcmd1-package-autosuggest-match-data (1 row). `package-autosuggest` and `package-report-bug` now compare equal.
 
 Each row passes when its changed Lisp definition is loaded over the prebuilt runtime. GNU .gnu files were generated with C.UTF-8 and UTC from /tmp.
 
@@ -52,6 +46,7 @@ Each row passes when its changed Lisp definition is loaded over the prebuilt run
 - apropos-command and apropos-function time out in the runtime at both 2 seconds and 15 seconds while GNU finishes. Minimal fixture: the sweep text buffer, prefix nil, pattern answer "a". The runtime emits no useful result for apropos-command; apropos-function prints missing-library notices for pcase/cl-macs before timing out. A 20-second attempt that added GNU lisp and emacs-lisp directories to runtime `load-path` and loaded GNU `apropos.el` printed the help header but still timed out.
 - GNU source is lisp/apropos.el. Next inspect the runtime autoload/load path and missing bootstrap libraries, then measure `apropos-internal` over the runtime symbol table before choosing between adding the GNU libraries or implementing the runtime owner.
 
+- `checkdoc-interactive` and `checkdoc-message-interactive` still differ after two focused reruns. Minimal fixture: default sweep text, text-mode, prefix nil. GNU leaves `alpha beta\ngamma delta\n`, point 1, mark 6, and text-mode; runtime leaves an empty buffer, no mark, and lisp-interaction-mode. Removing scratch preparation changes runtime to fundamental-mode but still leaves the buffer empty. Inspect why the runtime command acts on a different buffer before attempting a fix.
 ## Next step
 
-The runtime autoload owner now wraps autoload file loading in `save-match-data`; `par-cxcmd1-autoload-match-data` passes and 43 rows match. `display-time-mode` now has GNU's special time variables and compares equal. The autoload fix cleared 19 of 27 customization and menu commands. The safety list excludes grep, vc-git-grep, mairix process commands, and htmlfontify-copy-and-link-dir (file writes). `package-initialize` now compares after a runtime around-advice preserves match data; `par-cxcmd1-package-initialize-match-data` passes. `cycle-spacing` now preserves match data through a narrow runtime advice and its comparison row passes. The safety list excludes debugger processes plus frame color/font and mode-line indicator commands that need a window system. Next, take the largest remaining safe output group. Apropos still takes 14.6 seconds at runtime versus GNU's 0.58 seconds, exceeding the 2-second census limit.
+Counts after latest skip group: 2,417 compared, 1,674 equal, 743 left; 619 output differences plus 124 process failures; 704 skipped; 135 fixed commands. Next take the largest actionable safe output cluster, starting with remaining `MATCH nil` rows, and continue per-command owner/source investigation. Apropos remains a timeout.
