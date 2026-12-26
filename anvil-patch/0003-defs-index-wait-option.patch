@@ -1,0 +1,81 @@
+diff --git a/anvil-defs.el b/anvil-defs.el
+index 36b445f..10dffa8 100644
+--- a/anvil-defs.el
++++ b/anvil-defs.el
+@@ -2241,2 +2241,2 @@ which would kill the job and leave the index empty."
+-(defun anvil-defs--tool-index-rebuild (&optional paths)
+-  "Start a background defs index rebuild.
++(defun anvil-defs--tool-index-rebuild (&optional paths wait)
++  "Start a background defs index rebuild.  With WAIT, return after it finishes.
+@@ -2246 +2246,2 @@ MCP Parameters:
+-          `anvil-defs-paths' or the containing git project."
++          `anvil-defs-paths' or the containing git project.
++  wait - If non-nil, wait for completion and return the final status."
+@@ -2253,23 +2254,32 @@ MCP Parameters:
+-     (if (and anvil-defs--active-job
+-              (process-live-p (plist-get anvil-defs--active-job :process)))
+-         (list :job (plist-get anvil-defs--active-job :name)
+-               :state 'running :already-running t)
+-       ;; The worker writes the live index: WAL keeps readers going, each
+-       ;; file is one transaction, and an interrupted run is resumed by mtime.
+-       ;; Swapping the file in would leave other processes on a stale WAL.
+-       (let* ((_ (anvil-defs--ensure-db))
+-              (job (format "defs-index-%x-%x" (emacs-pid) (random most-positive-fixnum)))
+-              (status-file (expand-file-name (concat job ".status") temporary-file-directory))
+-              (root (file-name-directory (locate-library "anvil-defs")))
+-              (form (format "(anvil-defs--run-index-child '%S %S %S)" p
+-                            (expand-file-name anvil-defs-index-db-path) status-file))
+-              (command (list (or (executable-find "emacs") "emacs")
+-                             "--batch" "-Q" "-L" root
+-                             "-l" (expand-file-name "anvil-defs.el" root)
+-                             "--eval" form)))
+-         (anvil-defs--write-job-status status-file 'starting 0 0)
+-         (let ((process (make-process :name job :command command :buffer nil :noquery t)))
+-           (setq anvil-defs--active-job
+-                 (list :name job :process process :status status-file))
+-           (set-process-sentinel process #'anvil-defs--finish-index-job)
+-           (list :job job :state 'starting)))))))
++     (let ((result
++            (if (and anvil-defs--active-job
++                     (process-live-p (plist-get anvil-defs--active-job :process)))
++                (list :job (plist-get anvil-defs--active-job :name)
++                      :state 'running :already-running t)
++              ;; The worker writes the live index: WAL keeps readers going.
++              (let* ((_ (anvil-defs--ensure-db))
++                     (job (format "defs-index-%x-%x" (emacs-pid)
++                                  (random most-positive-fixnum)))
++                     (status-file (expand-file-name (concat job ".status")
++                                                    temporary-file-directory))
++                     (root (file-name-directory (locate-library "anvil-defs")))
++                     (form (format "(anvil-defs--run-index-child '%S %S %S)" p
++                                   (expand-file-name anvil-defs-index-db-path)
++                                   status-file))
++                     (command (list (or (executable-find "emacs") "emacs")
++                                    "--batch" "-Q" "-L" root
++                                    "-l" (expand-file-name "anvil-defs.el" root)
++                                    "--eval" form)))
++                (anvil-defs--write-job-status status-file 'starting 0 0)
++                (let ((process (make-process :name job :command command
++                                             :buffer nil :noquery t)))
++                  (setq anvil-defs--active-job
++                        (list :name job :process process :status status-file))
++                  (set-process-sentinel process #'anvil-defs--finish-index-job)
++                  (list :job job :state 'starting))))))
++       (if (and wait anvil-defs--active-job)
++           (let ((process (plist-get anvil-defs--active-job :process)))
++             (while (process-live-p process)
++               (accept-process-output process 0.1))
++             (anvil-defs-index-status))
++         result)))))
+diff --git a/tests/anvil-defs-test.el b/tests/anvil-defs-test.el
+index b37d4a4..7170cbd 100644
+--- a/tests/anvil-defs-test.el
++++ b/tests/anvil-defs-test.el
+@@ -1028,0 +1029,7 @@ call fa1 -> fb1 (a1.el -> b1.el) joins them."
++
++(ert-deftest anvil-defs-test-tool-rebuild-can-wait-for-finished-status ()
++  (anvil-defs-test--with-fixture
++   (lambda (dir _file)
++     (let ((status (anvil-defs--tool-index-rebuild dir t)))
++       (should (eq (plist-get status :state) 'finished))
++       (should (= 1 (plist-get (plist-get status :result) :files)))))))
