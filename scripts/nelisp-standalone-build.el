@@ -49578,6 +49578,79 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       (setq width (bf_external_sequence_width src pos end))
                       (setq pos (+ pos width)))))))))
          (> width 0))))
+    ;; The facts `insert-file-contents' needs about the bytes of a file, in one
+    ;; pass.  FLAGS: 1 CR LF, 2 LF without a CR before it, 4 CR, 8 NUL,
+    ;; 16 ESC, SO or SI, 32 an encoded surrogate.  HIGH and BAD are the offsets
+    ;; of the first byte >= 128 and of the first byte that is not UTF-8, or -1.
+    (defun bf_control_flags (data pos b flags)
+      (if (= b 10)
+          (logior flags (if (and (> pos 0) (= (heap-read-u8 data (- pos 1)) 13))
+                            1 2))
+        (if (= b 13) (logior flags 4)
+          (if (= b 0) (logior flags 8)
+            (if (or (= b 27) (or (= b 14) (= b 15))) (logior flags 16) flags)))))
+    (defun bf_scan_file_bytes_w (args _pad)
+      (let* ((src (wf_arg_ptr args 0)))
+        (if (/= (bf_string_unibyte_p src) 1) 3
+          (let* ((data (nl_bi_strptr src)) (end (bf_str_len src)) (pos 0)
+                 (flags 0) (high -1) (bad -1))
+            (seq
+             (while (< pos end)
+               ;; Eight ASCII bytes with no control character among them say
+               ;; nothing: 96 added to each sets its top bit when it is >= 32.
+               (if (and (<= (+ pos 8) end)
+                        (= (logand (ptr-read-u64 data pos) -9187201950435737472) 0)
+                        (= (logand (+ (ptr-read-u64 data pos) 6944656592455360608)
+                                   -9187201950435737472)
+                           -9187201950435737472))
+                   (setq pos (+ pos 8))
+                 (let* ((b (heap-read-u8 data pos)))
+                   (if (< b 128)
+                       (seq
+                        (if (< b 32)
+                            (setq flags (bf_control_flags data pos b flags)) 0)
+                        (setq pos (+ pos 1)))
+                     (seq
+                      (if (< high 0) (setq high pos) 0)
+                      (if (and (> b 224) (< b 240) (<= (+ pos 3) end)
+                               (= (logand (heap-read-u8 data (+ pos 1)) 192) 128)
+                               (= (logand (heap-read-u8 data (+ pos 2)) 192) 128))
+                          (seq
+                           (if (and (= b 237) (>= (heap-read-u8 data (+ pos 1)) 160))
+                               (setq flags (logior flags 32)) 0)
+                           (setq pos (+ pos 3)))
+                        (if (and (>= b 194) (< b 224) (<= (+ pos 2) end)
+                                 (= (logand (heap-read-u8 data (+ pos 1)) 192) 128))
+                            (setq pos (+ pos 2))
+                          (let* ((width (bf_external_sequence_width src pos end)))
+                            (if (> width 0)
+                                (setq pos (+ pos width))
+                              (seq
+                               (if (< bad 0) (setq bad pos) 0)
+                               ;; The surrogate test looks at bytes, whether or
+                               ;; not the text is UTF-8.
+                               (if (and (= b 237) (< (+ pos 1) end)
+                                        (= (logand (heap-read-u8 data (+ pos 1)) 224) 160))
+                                   (setq flags (logior flags 32)) 0)
+                               (setq pos (+ pos 1))))))))))))
+             (let* ((box (nl_alloc_consbox)))
+               (seq
+                (ptr-write-u64 box 0 (nl_word_int_word (+ flags (* (+ high 1) 64))))
+                (ptr-write-u64 box 8 (nl_word_int_word bad))
+                (+ box 2))))))))
+    ;; A unibyte string the caller alone holds, whose bytes are valid UTF-8,
+    ;; becomes multibyte text where it lies.  Only the header changes.
+    (defun bf_string_multibyte_in_place_w (args _pad)
+      (let* ((src (wf_arg_ptr args 0))
+             (word (wf_arg_word args 0)))
+        (seq
+         (if (and (= (sexp-tag src) 14) (= (logand word 7) 4))
+             (let* ((s (- word 4)) (n (nl_string_nbytes s)))
+               (seq
+                (ptr-write-u64 s 0 (nl_string_char_count (heap-read-u64 s 24) n))
+                (ptr-write-u64 s 8 n)))
+           0)
+         word)))
     (defun bf_load_external_utf8_p_w (args _pad)
       (let* ((src (wf_arg_ptr args 0)))
         (if (and (= (bf_string_unibyte_p src) 1)
@@ -51344,6 +51417,8 @@ into that constant unconditionally is what broke every aarch64 build."
     ((:lit "nelisp--write-stderr-line") :word . (nl_bi_write_stderr_line_w args 0))
     ((:lit "nelisp--read-all-from-string-native") :word . (bf_read_all_from_string_native_w args env 0))
     ((:lit "nelisp--load-external-utf8-p") :word . (bf_load_external_utf8_p_w args 0))
+    ((:lit "nelisp--scan-file-bytes") :word . (bf_scan_file_bytes_w args 0))
+    ((:lit "nelisp--string-multibyte-in-place") :word . (bf_string_multibyte_in_place_w args 0))
     ((:lit "read-stdin-bytes") :word . (nl_bi_read_stdin_bytes_w args 0))
     ;; nl-current-unix-time: epoch seconds via the linux-x86_64 time(2)
     ;; syscall (__NR_time=201, NULL arg).  Lets interpreted code (e.g.
@@ -52850,7 +52925,8 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--char-table-slots
       nelisp--clear-string-bytes nelisp--declare-local-special
       nelisp--intern-lookup nelisp--json-encode nelisp--native-runtime-contract-word
-      nelisp--load-external-utf8-p
+      nelisp--load-external-utf8-p nelisp--scan-file-bytes
+      nelisp--string-multibyte-in-place
       nelisp--native-callsite-symbol-addr
       nelisp--native-runtime-symbol-addr nelisp--native-subr-arity
       nelisp--native-subr-live-count nelisp--native-symbol-addr nelisp--record-expand
@@ -60417,6 +60493,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--syscall-mount" "nelisp--syscall-pivot-root"
     "nelisp--write-stdout-bytes" "nelisp--write-stderr-line"
     "nelisp--read-all-from-string-native" "nelisp--load-external-utf8-p"
+    "nelisp--scan-file-bytes" "nelisp--string-multibyte-in-place"
     "nl-current-unix-time" "nl-unix-time-usec" "float-time"
     "nl-local-utc-offset"
     "nelisp--monotonic-ns" "nelisp--boot-phase-ns" "nelisp--profiler-control"
