@@ -82,6 +82,27 @@ function print(w) {
   if (type === 1n) return symbolText(string(Number(u64(a + 8))));
   if (type === 3n) return `"${string(a).replace(/[\\"]/g, '\\$&')}"`;
   if (type === 6n) return formatFloat(u64(a + 8), 0, 0, 0);
+  if (type === 7n) {
+    const n = Number(u64(a + 8));
+    const items = [];
+    for (let i = 0; i < n; i += 1) items.push(print(u64(a + 16 + 8 * i)));
+    return `#s(${items.join(' ')})`;
+  }
+  if (type === 8n) {
+    const slot = (i) => u64(a + 16 + 8 * i);
+    const at = (v, i) => u64(Number(v) + 16 + 8 * i);
+    let text = '#s(hash-table';
+    const test = print(slot(0));
+    if (test !== 'eql') text += ` test ${test}`;
+    if (slot(1) !== NIL) text += ` weakness ${print(slot(1))}`;
+    const data = [];
+    for (let i = 0; i < Number(slot(7) >> 2n); i += 1) {
+      const key = at(slot(2), i);
+      if (key !== slot(9)) data.push(print(key), print(at(slot(3), i)));
+    }
+    if (data.length) text += ` data (${data.join(' ')})`;
+    return `${text})`;
+  }
   if (type === 4n) {
     const n = Number(u64(a + 8));
     const items = [];

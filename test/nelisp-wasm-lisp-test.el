@@ -51,12 +51,13 @@
 (nelisp-wasm-lisp-test--deftest "edge")
 (nelisp-wasm-lisp-test--deftest "float")
 (nelisp-wasm-lisp-test--deftest "format")
+(nelisp-wasm-lisp-test--deftest "hash")
 
 (ert-deftest nelisp-wasm-lisp-refuses-outside-the-subset ()
   (let ((module (make-temp-file "nlw" nil ".wasm")))
     (unwind-protect
         (progn
-          (should-error (nelisp-wasm-lisp-compile (quote ((nlw-test (make-hash-table)))) module)
+          (should-error (nelisp-wasm-lisp-compile (quote ((nlw-test (make-bool-vector 1 t)))) module)
                         :type 'nelisp-wasm-lisp-unsupported)
           (should-error (nelisp-wasm-lisp-compile '((nlw-test (read "1"))) module)
                         :type 'nelisp-wasm-lisp-unsupported))
