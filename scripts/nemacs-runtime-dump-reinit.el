@@ -1049,6 +1049,9 @@ REQUIRED means the package policy selected this source over bytecode."
   (setq nemacs-runtime-dump-reinit--local-path nil
         nemacs-runtime-dump-reinit--path-matches nil)
   (prog1 nil
+    ;; Packages loaded after the prelude redefine GNU primitive names in Lisp;
+    ;; mark them too, after byte compilation, so arity errors and `subrp' agree.
+    (when (fboundp 'nelisp--mark-lisp-primitives) (nelisp--mark-lisp-primitives))
     ;; Startup puts *scratch* in `lisp-interaction-mode', and the first
     ;; activation sets the parents of the Lisp syntax tables.  Do it here:
     ;; a char table written after the warm-up below makes its entry stale
