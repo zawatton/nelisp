@@ -9446,8 +9446,8 @@
     ;; undo-auto definitions, 31 and 32 their symbols, 33 `plain', 34-38 the keys
     ;; `modification-hooks' `read-only' `category' `syntax-table' `field'.
     (defun nl_tpw_eq (a b) (if (= a b) 1 (if (= (bf_eq2 a b) 1) 1 0)))
-    (defun nl_tpw_cdr (w) (if (= (nl_val_tag w) 7) (nl_cons_cdr_word w) 3))
-    (defun nl_tpw_car (w) (if (= (nl_val_tag w) 7) (nl_cons_car_word w) 3))
+    (defun nl_tpw_cdr (w) (if (= w 0) 3 (if (= (nl_val_tag w) 7) (nl_cons_cdr_word w) 3)))
+    (defun nl_tpw_car (w) (if (= w 0) 3 (if (= (nl_val_tag w) 7) (nl_cons_car_word w) 3)))
     ;; The tail of PLIST that starts at KEY, or 0.
     (defun nl_tpw_find (plist key)
       (let* ((tail plist) (found 0))
