@@ -32,6 +32,12 @@
    ((eq test 'equal) (equal a b))
    (t (funcall test a b))))
 
+(unless (fboundp 'hash-table-contains-p)
+  (defun hash-table-contains-p (key table)
+    "Return non-nil if TABLE has an element with KEY."
+    (let ((missing (make-symbol "missing")))
+      (not (eq (gethash key table missing) missing)))))
+
 (unless (fboundp 'hash-table-keys)
   (defun hash-table-keys (table)
     (let ((alist (emacs-hash--alist table))
@@ -40,7 +46,6 @@
         (setq acc (cons (car (car alist)) acc))
         (setq alist (cdr alist)))
       (nreverse acc))))
-
 
 (provide 'emacs-hash)
 
