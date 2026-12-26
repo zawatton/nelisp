@@ -63,7 +63,7 @@ character is not ASCII nor 8-bit character, an error is signaled."
 
 ;; character.c starts `printable-chars' with ASCII graphics and everything
 ;; from U+00A0; characters.el then clears surrogates and unassigned codes.
-(unless (aref printable-chars ?a)
+(when (and (boundp 'printable-chars) (not (aref printable-chars ?a)))
   (set-char-table-range printable-chars '(32 . 126) t)
   (set-char-table-range printable-chars '(160 . #x3fffff) t)
   (let ((table (and (fboundp 'unicode-property-table-internal)
