@@ -956,6 +956,14 @@ Batch windows have an initial end distance of zero from the buffer end."
                emacs-window--root
                (emacs-window-configuration-selected configuration))
               (car (emacs-window--all-leaves))))
+    ;; window.c: a window whose saved buffer was killed shows another one.
+    (dolist (w (emacs-window--all-leaves))
+      (let ((buffer (emacs-window-buffer w)))
+        (when (and (bufferp buffer) (not (buffer-live-p buffer)))
+          (let ((other (other-buffer (current-buffer))))
+            (setf (emacs-window-buffer w) other
+                  (emacs-window-point w) (with-current-buffer other (point-min))
+                  (emacs-window-start w) (with-current-buffer other (point-min)))))))
     ;; Restoring a configuration realizes terminal decorations even when
     ;; the saved tree is unchanged.  Its text height excludes the menu bar.
     (let ((frame (selected-frame)))
