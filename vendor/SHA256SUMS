@@ -2217,3 +2217,5 @@ f87bac0ecf35e0a7629cd0564432f6efee2533cce5cca851c589ad3b6a6e1c5e  vendor/emacs-l
 3b90342f8dad930b9c3365bb73563791d2f858dfc8956b90d3c216546c21764d  vendor/emacs-lisp/cedet/ede/make.el
 b4919e1c86475f61e9c65740b34325b119a3fb0b5609bab6a73e93e616ea863d  vendor/emacs-lisp/cedet/ede/proj.el
 ccd851e876b85428ffdacf1f1d22cebd5eddbf12819aac75bc8771307a0b17d0  vendor/emacs-etc/publicsuffix.txt.gz
+ac3f4686a7e354759ac6376ac5d88daec143a412bd40246da87565ef7aa902eb  vendor/emacs-lisp/obsolete/eieio-compat.el
+023f669136e138440d2f9074ba9d0085f8cd349005441e4910df7e3b595f59ce  vendor/emacs-lisp/obsolete/package-x.el

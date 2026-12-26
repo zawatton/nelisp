@@ -196,3 +196,49 @@ with the Lisp reader; the native reader (used for `.elc` constants and
 Keeping them natively needs GC-rooted reader state passed to the Lisp
 property table.  Load time does not depend on it (erc-tests.el: 0.32-0.41 s
 through the Lisp reader, 0.37-0.42 s through the native one, GNU 0.10-0.17 s).
+
+### special-form-frames-missing-in-compiled-loop-bodies
+
+With `(defun f () (setq r (backtrace-get-frames)) (while nil))`, interpreted on
+both, GNU Emacs keeps the `setq` frame between `backtrace-get-frames` and `f`;
+NeLisp has none. A body with a `while` form of its own is compiled to the word
+VM (`nelisp--fx-table`, `nl_apply_lambda_inner`), and the compiled tier pushes no
+special-form frames. Seen in backtrace-tests.el (the frame after
+`backtrace-tests--setup-buffer` in 8 tests). It needs frames from the compiled
+tier, or that tier off while the frames are observable.
+Measurements and designs: docs/design/backtrace-frames-compiled-tier.md.
+
+### eager-expansion-load-time
+
+Loading a source file expands each top-level form first, as GNU does. Measured
+(local, `load` of the source): gnus.el 0.11 s without the full expansion, 0.22 s
+with it; org.el 6.44 s without, 6.55-6.60 s with. The difference is the time in
+`internal-macroexpand-for-load` itself (about 0.13 s for gnus.el, about 6 us per
+form node); `macroexp` is byte-compiled. Recovering it needs `macroexp` in
+native code, which the general compiler would have to do. Not fixed.
+
+cloud/gnutest4 profiled the same walk (124ff3d1): `bytecomp.el` from source
+costs 1209 M instructions with eager expansion and 1111 M without (+8.8 %), and
+running `macroexp.el` through the word VM instead costs 1750 M, so the byte
+code in use is the faster of the two.
+
+### get-ignores-overriding-plist-environment
+
+`(let ((overriding-plist-environment '((a b 1)))) (get 'a 'b))` is 1 on GNU and
+nil here (also through `function-get`), so a top-level `function-put` does not
+reach macro expansion during `byte-compile-file`. `get` is native; the fix
+adds a variable lookup to a hot path and needs numbers first.
+
+### eval-does-not-bind-macroexp-dynvars
+
+`(eval '(progn (defvar v) (eval-and-compile (defun f () (bound-and-true-p v))
+(defun g (x) (let ((v x)) (f)))) (g 7)) t)` is 7 on GNU and nil here. GNU
+eval_sub binds `macroexp--dynvars` to the local declarations while it expands a
+macro; `nl_cons_macro_apply_eval_w` binds only `lexical-binding`.
+
+### stray-declare-is-silent
+
+GNU's `declare` (subr.el) warns "Stray `declare' form" when it is evaluated or
+compiled. Here two no-op stand-ins define it (emacs-eval.el and
+emacs-network-syscall-shim.el, the latter without an `fboundp` guard). GNU's
+macro needs `macroexp` when boot code runs a `declare` in a plain body.
