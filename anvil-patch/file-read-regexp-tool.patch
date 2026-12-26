@@ -1,0 +1,63 @@
+diff --git a/anvil-file.el b/anvil-file.el
+index 0bd65a5..a9d007b 100644
+--- a/anvil-file.el
++++ b/anvil-file.el
+@@ -1563,6 +1563,20 @@ MCP Parameters:
+                  (anvil-file--read-normalize-uri-args path nil nil)))
+       (format "%S" (anvil-file-read-delta p reset)))))
+ 
++(defun anvil-file--tool-read-regexp (path pattern &optional context)
++  "Search PATH for PATTERN and return matching lines with optional CONTEXT.
++
++MCP Parameters:
++  path - Absolute path to a text file
++  pattern - Emacs regular expression to search for
++  context - Number of surrounding lines to include (optional, default 0)"
++  (anvil-server-with-error-handling
++    (let ((ctx (cond ((null context) 0)
++                     ((numberp context) context)
++                     ((stringp context) (string-to-number context))
++                     (t (error "context must be a nonnegative integer")))))
++      (format "%S" (anvil-file-read-regexp path pattern (max 0 ctx))))))
++
+ (defun anvil-file--tool-append (path content)
+   "Append CONTENT to end of file at PATH.
+ 
+@@ -2872,6 +2886,16 @@ cached."
+    :read-only t
+    :server-id anvil-file--server-id)
+ 
++  (anvil-server-register-tool
++   #'anvil-file--tool-read-regexp
++   :id "file-read-regexp"
++   :intent '(file-read search)
++   :layer 'core
++   :description
++   "Search a single text file for an Emacs regular expression. Return each match, its 1-based line, and context lines."
++   :read-only t
++   :server-id anvil-file--server-id)
++
+   (anvil-server-register-tool
+    #'anvil-file--tool-append
+   :id "file-append"
+diff --git a/tests/anvil-file-test.el b/tests/anvil-file-test.el
+index ea600ef..d7d2cad 100644
+--- a/tests/anvil-file-test.el
++++ b/tests/anvil-file-test.el
+@@ -1560,3 +1560,15 @@ Uses a fixture whose target line is already on disk so no write fires."
+        (should (equal (anvil-file-test--read path) "second\n"))))))
+ 
+ ;;; anvil-file-test.el ends here
++
++(ert-deftest anvil-file-test-read-regexp-tool-returns-context ()
++  "The regexp read tool returns matching line and context."
++  (anvil-file-test--with-tmp
++   "one\nneedle two\nthree\n"
++   (lambda (path)
++     (let* ((matches (car (read-from-string
++                          (anvil-file--tool-read-regexp path "needle" "1"))))
++            (match (car matches)))
++       (should (= (plist-get match :line) 2))
++       (should (equal (plist-get match :match) "needle"))
++       (should (equal (plist-get match :context) "one\nneedle two\nthree"))))))
+\ No newline at end of file
