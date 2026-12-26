@@ -794,6 +794,32 @@ A command symbol is replaced by its remapping unless NO-REMAP is non-nil."
 
 (when (emacs-keymap-builtins--install-function-p 'key-binding)
   (defalias 'key-binding #'emacs-keymap-builtins--key-binding))
+(when (emacs-keymap-builtins--install-function-p 'key-description)
+  (defun key-description (keys &optional prefix)
+    "Return a pretty description of KEYS, preceded by PREFIX."
+    (if (and (not prefix) (vectorp keys) (= (length keys) 1))
+        (copy-sequence (emacs-keymap-builtins--describe-event (aref keys 0)))
+      (let ((events (append (emacs-keymap-builtins--description-events prefix)
+                            (emacs-keymap-builtins--description-events keys)))
+            pending parts)
+        (dolist (event events)
+          (cond
+           ((eq event meta-prefix-char)
+            (when pending
+              (push (emacs-keymap-builtins--describe-event event) parts))
+            (setq pending t))
+           (t
+            (when pending
+              (if (and (integerp event) (= 0 (logand event #x8000000)))
+                  (setq event (logior event #x8000000))
+                (push (emacs-keymap-builtins--describe-event meta-prefix-char)
+                      parts))
+              (setq pending nil))
+            (push (emacs-keymap-builtins--describe-event event) parts))))
+        (when pending
+          (push (emacs-keymap-builtins--describe-event meta-prefix-char) parts))
+        (mapconcat #'identity (nreverse parts) " ")))))
+
 (defvar nelisp-keymap-builtins--key-description-implementation
   (symbol-function 'key-description))
 
