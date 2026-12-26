@@ -15962,12 +15962,13 @@ argument (reachability + in-arena bounds checks).")
                           (if (= (wf_argval args 0) 0)
                               (nl_abi_fail (bf_arith_error) 0)
                             (wf_write_int_w 0 (/ 1 (wf_argval args 0)))))))))))
-    ((:u8 "mod") :word . (if (= (nl_bignum_div2_p args) 1) (nl_bignum_div2_w args 2) (let* ((bad (wf_first_non_number args)))
-                    (if (= bad 0)
-                        (if (= (wf_argval args 1) 0)
-                            (nl_abi_fail (bf_arith_error) 0)
-                          (wf_write_int_w 0 (mod (wf_argval args 0) (wf_argval args 1))))
-                      (nl_abi_fail (bf_wrong_type_number_or_marker bad) 0)))))
+    ;; Two integers with a bignum among them stay native; a float or marker goes on.
+    ((:u8 "mod") :word . (if (if (= (nl_bignum_div2_p args) 1)
+                                 (let* ((ta (nl_val_tag (wf_arg_word args 0)))
+                                        (tb (nl_val_tag (wf_arg_word args 1))))
+                                   (if (if (= ta 2) 1 (= ta 13)) (if (= tb 2) 1 (= tb 13)) 0))
+                               0)
+                             (nl_bignum_div2_w args 2) (wf_mod_w args env 0)))
     ;; `%' = C-style integer remainder (sign of dividend): x - y*trunc(x/y).
     ;; Dialect `/' is truncating i64 division, so this matches Emacs `%'.
     ;; `%' is INTEGER remainder, so Emacs names `integer-or-marker-p' -- not
@@ -16166,6 +16167,9 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "append")     :word . (wf_append_w args env 0))
     ((:lit "plist-get")  :word . (wf_plist_get_dispatch_w args env 0))
     ((:lit "mapcar")     :word . (wf_mapcar_w args env 0))
+    ((:lit "reverse")    :word . (wf_reverse_w args env 0))
+    ((:lit "delq")       :word . (wf_delq_w args env 0))
+    ((:lit "string")     :word . (wf_string_w args env 0))
     ((:lit "mapc")       :word . (wf_mapc_w args env 0))
     ;; --- M4 hash tables (cons-alist v1) ---
     ;; The raw constructor, under a private name so the prelude can wrap it
@@ -26026,6 +26030,105 @@ eval applyfn.")
                         (setq go 0)))
                (setq go 0))))
          rc)))
+    ;; Native `reverse', `delq' and `mod'.  Each does the plain shape itself and
+    ;; hands every other one (errors included) to its Lisp reference in the
+    ;; prelude, before anything was changed.
+    (defun wf_delegate_w (args env sym)
+      (let* ((fw (nl_lookup_fn_autoload_w (+ env 0) (+ env 64) sym 0)))
+        (if (and (/= fw 0) (/= fw 2))
+            (nl_apply_function_w fw args env 0)
+          (nl_abi_fail (nl_cons_stash_void_function env sym) 0))))
+    ;; 1 for a proper list; a dotted or circular one is 0, without signaling
+    ;; (Brent's walk, as `wf_mapc_length_w').
+    ;; `string' of ASCII characters; anything else (errors included) is the
+    ;; prelude's `nelisp--string-reference'.
+    (defun wf_string_w (args env _pad)
+      (let* ((tail args) (n 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (= (nl_val_tag tail) 7) 0)
+           (let* ((c (nl_cons_car_word tail)))
+             (seq
+              (if (if (= (nl_val_tag c) 2)
+                      (if (>= (nl_word_payload c) 0) (< (nl_word_payload c) 128) 0)
+                    0)
+                  (seq (setq n (+ n 1)) (setq tail (nl_cons_cdr_word tail)))
+                (setq ok 0)))))
+         (if (= ok 1)
+             (let* ((buf (alloc-bytes (+ n 1) 1)) (i 0))
+               (seq
+                (setq tail args)
+                (while (< i n)
+                  (seq (ptr-write-u8 buf i (nl_word_payload (nl_cons_car_word tail)))
+                       (setq tail (nl_cons_cdr_word tail))
+                       (setq i (+ i 1))))
+                (nl_alloc_str_w buf n 0)))
+           (let* ((s (alloc-bytes 32 8)))
+             (seq (sexp-write-symbol-lit s "nelisp--string-reference")
+                  (wf_delegate_w args env s)))))))
+    (defun wf_proper_p (w)
+      (let* ((cur w) (slow w) (power 2) (left 2) (go 1) (ok 0))
+        (seq
+         (while (= go 1)
+           (if (= (logand cur 7) 2)
+               (seq (setq cur (ptr-read-u64 (- cur 2) 8))
+                    (setq left (- left 1))
+                    (if (= left 0)
+                        (seq (setq power (* power 2)) (setq left power) (setq slow cur))
+                      (if (= cur slow) (setq go 0) 0)))
+             (seq (setq ok (if (= cur 3) 1 0)) (setq go 0))))
+         ok)))
+    (defun wf_reverse_w (args env _pad)
+      (let* ((l (wf_arg_word args 0)) (tg (nl_val_tag l)))
+        (if (= tg 0) 3
+          (if (if (= tg 7) (= (wf_proper_p l) 1) 0)
+              (let* ((mark (nl_root_mark env)) (roots (nl_root_words env 1))
+                     (tail l) (res 3))
+                (seq
+                 (ptr-write-u64 roots 0 3)
+                 (while (= (nl_val_tag tail) 7)
+                   (seq
+                    (setq res (nelisp_cons_construct_w (nl_cons_car_word tail) res 0))
+                    ;; The only root of the cells built so far.
+                    (ptr-write-u64 roots 0 res)
+                    (setq tail (nl_cons_cdr_word tail))))
+                 (nl_root_release env mark)
+                 res))
+            (let* ((s (alloc-bytes 32 8)))
+              (seq (sexp-write-symbol-lit s "nelisp--reverse-reference")
+                   (wf_delegate_w args env s)))))))
+    (defun wf_delq_w (args env _pad)
+      (let* ((elt (wf_arg_word args 0)) (l (wf_arg_word args 1)))
+        (if (= l 3) 3
+          (if (= (wf_proper_p l) 1)
+              (let* ((head l) (prev 0) (tail l) (sym (if (= (logand elt 7) 6) 1 0)))
+                (seq
+                 (while (= (logand tail 7) 2)
+                   (let* ((next (ptr-read-u64 (- tail 2) 8)) (item (ptr-read-u64 (- tail 2) 0)))
+                     (seq
+                      (if (if (= elt item) 1
+                            (if (if (= sym 1) (= (logand item 7) 6) 0) 0
+                              (= (bf_eq2 elt item) 1)))
+                          (if (= prev 0) (setq head next)
+                            (seq (wf_dirty_escape) (ptr-write-u64 (- prev 2) 8 next)))
+                        (setq prev tail))
+                      (setq tail next))))
+                 head))
+            (let* ((s (alloc-bytes 32 8)))
+              (seq (sexp-write-symbol-lit s "nelisp--delq-reference")
+                   (wf_delegate_w args env s)))))))
+    (defun wf_mod_w (args env _pad)
+      (let* ((a (wf_arg_word args 0)) (b (wf_arg_word args 1)))
+        (if (if (= (nl_val_tag a) 2)
+                (if (= (nl_val_tag b) 2) (/= (nl_word_payload b) 0) 0)
+              0)
+            (let* ((av (nl_word_payload a)) (bv (nl_word_payload b))
+                   (r (- av (* bv (/ av bv)))))
+              (wf_write_int_w 0 (if (if (= r 0) 0 (if (< r 0) (>= bv 0) (< bv 0)))
+                                    (+ r bv)
+                                  r)))
+          (let* ((s (alloc-bytes 32 8)))
+            (seq (sexp-write-symbol-lit s "nelisp--mod-reference")
+                 (wf_delegate_w args env s))))))
     (defun wf_mapcar_slow_w (args env _pad)
       (let* ((buf (alloc-bytes 24 1)) (sym_slot (alloc-bytes 32 8)))
         (seq (ptr-write-u64 buf 0 3255381746650998126) (ptr-write-u64 (+ buf 8) 0 8299415450919395693) (ptr-write-u64 (+ buf 16) 0 7827308) (nl_alloc_symbol buf 19 sym_slot)
@@ -52660,7 +52763,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
               nelisp--search-backward-words search-backward)
     ((2 . 4) nelisp--string-match-words string-match)
     ((2 . 3) nelisp--string-match-p-words string-match-p)
-    ((1 . 1) nelisp--replace-match-same-capture)
+    ((1 . 1) nelisp--replace-match-same-capture reverse)
     ((1 . 1) nelisp--syntax-plain-subject)
     ((1 . 1) nelisp--match-beginning-words nelisp--match-end-words match-beginning match-end)
     ((1 . 1) nelisp--gb-excursion nelisp--keymap-modes-off-p)
@@ -52679,7 +52782,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . many) nelisp--run-hook-with-args nelisp--run-hook-until-success
                 nelisp--run-hook-until-failure run-hook-with-args
                 run-hook-with-args-until-success run-hook-with-args-until-failure)
-    ((0 . many)
+    ((0 . many) string
       nelisp--run-hooks run-hooks * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
     ((1 . 1)
@@ -52756,7 +52859,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--string-mark-intervals
       % /= alloc-bytes aref ash assq atomic-fetch-add char-table-extra-slot get setplist
       char-table-range cons elt eq equal make-bool-vector make-vector map-char-table
-      mapcar mapc maphash member memq mod nelisp--arena-value-survival nelisp--assoc-raw
+      delq mapcar mapc maphash member memq mod nelisp--arena-value-survival nelisp--assoc-raw
       nelisp--bind-local nelisp--char-table-set-slots nelisp--equal-leaf nelisp--float-word-half nelisp--format-simple
       nelisp--fx-run nelisp--native-pin-eq-slots nelisp--plist-get-eq
       nelisp--plist-member-eq nelisp--raw-aref nelisp--sha256-bytes
@@ -60239,6 +60342,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; `plist-get'/`mapcar' fast paths (fast-list-helpers).
     ;; Lisp reference targets are ordinary prelude functions.
     "nth" "nthcdr" "last" "butlast" "append" "plist-get" "mapcar" "mapc" "sort"
+    "reverse" "delq" "string"
     ;; M5 strings + format
     "length" "string-byte" "string-bytes" "concat" "substring" "make-string" "string=" "compare-strings" "copy-sequence"
     "unibyte-string-p" "multibyte-string-p"
@@ -79933,7 +80037,7 @@ remains the reference. No production hit/fallback counters are emitted."
                                        '(-16 1 3 4 7 10 11))))
                  (middle (apply #'logior
                                 (mapcar (lambda (entry) (ash 1 (- entry 87)))
-                                        (append '(87 88 109 110) (number-sequence 90 102))))))
+                                        (append '(87 88 105 106 107 108 109 110) (number-sequence 90 102))))))
              `(if (< id 16)
                   (if (< id -16) 0 (logand (shr ,small (+ id 16)) 1))
                 (if (< id 112)

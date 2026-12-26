@@ -500,3 +500,7 @@ nelisp-backtrace--records
 nelisp--forward-comment-fast
 nelisp--forward-comment-run
 nelisp--lock-attacker
+nelisp--delq-reference
+nelisp--mod-reference
+nelisp--reverse-reference
+nelisp--string-reference

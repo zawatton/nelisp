@@ -258,3 +258,4 @@ emacs-cc-census-process-w301--check-mutex	deleted with the inert thread stubs; e
 nelisp--syntax-current-table	changed only to hand the lookup to emacs-syntax-table-current once the library is loaded; it had no tier before either and runs once per scan, and a pin would add native metadata
 emacs-cc-z-textentry-1--install	runs once, when emacs-cc-z-textentry-1.el loads and after the category.c install at bake; never on an edit path
 emacs-cc-z-textentry-1--make-state	runs once, inside emacs-cc-z-textentry-1--install
+delq	native builtin now; Lisp body renamed nelisp--delq-reference

@@ -21,3 +21,4 @@ emacs-syntax-table--skip-syntaxes - Deleted: skip-syntax-forward and -backward a
 emacs-syntax-table--char-syntax-slow - Deleted: `char-syntax' is one C-level builtin (nl_syntax_w) with nelisp--char-syntax-reference behind it.
 char-syntax char-syntax The lookup is a C-level builtin (nl_syntax_w); what it declines goes to nelisp--char-syntax-reference.
 syntax-table syntax-table The lookup is a C-level builtin (nl_syntax_w); what it declines goes to nelisp--syntax-table-reference.
+delq nelisp--delq-reference Native builtin (proper lists); the Lisp body keeps the other inputs.
