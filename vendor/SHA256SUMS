@@ -2189,3 +2189,4 @@ d5252d08e2e03cc9ea8f2c212c9a56bfab064faefd81baf57d41a4018b567b38  vendor/emacs-e
 d7e0d61d46729f9cedb4180b7d0fe986889e454a48f0d7a18751e1d6b918d826  vendor/emacs-etc/charsets/stdenc.map
 5e52dfe696cfd34309520b7f9b608d678424bd7b61d2ee2e8b4c021d9639e48c  vendor/emacs-etc/charsets/symbol.map
 ac3f4686a7e354759ac6376ac5d88daec143a412bd40246da87565ef7aa902eb  vendor/emacs-lisp/obsolete/eieio-compat.el
+023f669136e138440d2f9074ba9d0085f8cd349005441e4910df7e3b595f59ce  vendor/emacs-lisp/obsolete/package-x.el
