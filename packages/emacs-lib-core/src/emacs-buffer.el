@@ -2393,7 +2393,8 @@ reflects every text-content mutation)."
 (defun emacs-buffer--insert-around-advice (orig &rest strings)
   "Around-advice for `nelisp-ec-insert'.
 Checks read-only text and shifts/expands text-property intervals."
-  (let* ((b (emacs-buffer--current))
+  ;; The buffer `nelisp-ec-insert' writes, which `current-buffer' need not be.
+  (let* ((b (or (nelisp-ec-current-buffer) (emacs-buffer--current)))
          (pos (nelisp-ec-point))
          (length (emacs-buffer--insert-text-length strings))
          (check-end (emacs-buffer--insert-read-only-end pos length))
