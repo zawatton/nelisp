@@ -23553,16 +23553,23 @@ sub-char-table in `#^^[...]' form."
     (nelisp--prn-chunks-string chunks)))
 
 (defun nelisp--prn-record (rec escape &optional memo)
-  (let ((tag (nelisp--record-type rec)) (n (nelisp--record-length rec))
-        (chunks (cons nil nil)))
+  (let* ((tag (nelisp--record-type rec)) (n (nelisp--record-length rec))
+         ;; print-length counts the type slot, as for any pseudovector.
+         (limit (if (and (integerp print-length) (>= print-length 0) (< print-length n))
+                    print-length n))
+         (chunks (cons nil nil)))
     (nelisp--prn-chunks-add chunks "#s(")
-    (nelisp--prn-chunks-add chunks (nelisp--prn-to-string tag escape))
-    (let ((i 0))
-      (while (< i (1- n))
-        (nelisp--prn-chunks-add chunks " ")
-        (nelisp--prn-chunks-add
-         chunks (nelisp--prn-to-string (nelisp--record-ref rec i) escape))
-        (setq i (1+ i))))
+    (if (= limit 0)
+        (nelisp--prn-chunks-add chunks "...")
+      (nelisp--prn-chunks-add chunks (nelisp--prn-to-string tag escape))
+      (let ((i 0))
+        (while (< i (1- limit))
+          (nelisp--prn-chunks-add chunks " ")
+          (nelisp--prn-chunks-add
+           chunks (nelisp--prn-to-string (nelisp--record-ref rec i) escape))
+          (setq i (1+ i))))
+      (when (< limit n)
+        (nelisp--prn-chunks-add chunks " ...")))
     (nelisp--prn-chunks-add chunks ")")
     (nelisp--prn-chunks-string chunks)))
 
@@ -23598,9 +23605,14 @@ claimed to match, only the shape."
              obj)
     (let* ((m (nelisp--hash-meta obj))
            (tst (and (> (length m) 2) (aref m 2)))
-           (head (if (and tst (not (eq tst 'eql)))
-                     (concat "#s(hash-table test " (symbol-name tst))
-                   "#s(hash-table")))
+           (weak (hash-table-weakness obj))
+           (head (concat (if (and tst (not (eq tst 'eql)))
+                             (concat "#s(hash-table test " (symbol-name tst))
+                           "#s(hash-table")
+                         (if weak
+                             (concat " weakness "
+                                     (if (eq weak t) "t" (symbol-name weak)))
+                           ""))))
       (if (null parts)
           (concat head ")")
         (concat head " data ("
@@ -23796,14 +23808,39 @@ without the `charset' property, `plain' to print the string without intervals."
         (let ((nelisp--prn-circle-table (and print-circle (make-hash-table :test 'eq)))
               (nelisp--prn-substitutions
                (and print-circle print-continuous-numbering
-                    (hash-table-p print-number-table) print-number-table))
-              (nelisp--prn-circle-next 0)
+                    (nelisp--prn-number-table)))
+              (nelisp--prn-circle-next (nelisp--prn-label-count))
               (nelisp--prn-slot-table (make-hash-table :test 'eq))
               (nelisp--prn-env-table (make-hash-table :test 'eq))
               (nelisp--prn-call-cache (and (not print-circle) nelisp--prn-call-cache)))
           (when print-circle (nelisp--prn-scan obj))
-          (nelisp--prn-labelled obj escape depth))
+          (prog1 (nelisp--prn-labelled obj escape depth)
+            (when nelisp--prn-substitutions (nelisp--prn-remember-labels))))
       (nelisp--prn-labelled obj escape depth))))
+(defun nelisp--prn-number-table ()
+  "Return `print-number-table', making it when this print is its first."
+  (unless (hash-table-p print-number-table)
+    (setq print-number-table (make-hash-table :test 'eq)))
+  print-number-table)
+(defun nelisp--prn-label-count ()
+  "Return the number of labels earlier continuously numbered prints used."
+  (let ((count 0))
+    (when (and print-circle print-continuous-numbering
+               (hash-table-p print-number-table))
+      (maphash (lambda (_object text)
+                 (when (and (stringp text) (> (length text) 2)
+                            (eq (aref text 0) 35)
+                            (eq (aref text (1- (length text))) 35))
+                   (setq count (1+ count))))
+               print-number-table))
+    count))
+(defun nelisp--prn-remember-labels ()
+  "Record the labels this print wrote, so that a later one refers to them."
+  (maphash (lambda (object entry)
+             (when (and (> (aref entry 0) 1) (aref entry 2))
+               (puthash object (concat "#" (number-to-string (aref entry 1)) "#")
+                        print-number-table)))
+           nelisp--prn-circle-table))
 (defun nelisp--prn-labelled (obj escape depth)
   (let* ((literal (and nelisp--prn-substitutions
                        (gethash obj nelisp--prn-substitutions)))
@@ -23853,7 +23890,11 @@ without the `charset' property, `plain' to print the string without intervals."
     (let ((name (symbol-name obj))
           (gensym (nelisp--prn-gensym-p obj)))
       (cond ((not gensym)
-             (if escape (nelisp--prn-symbol-escaped name) name))
+             ;; The empty name has no spelling of its own: GNU writes "##"
+             ;; even without escapes.
+             (cond ((= (length name) 0) "##")
+                   (escape (nelisp--prn-symbol-escaped name))
+                   (t name)))
             ((= (length name) 0) "#:")
             (t (concat "#:" (if escape (nelisp--prn-symbol-escaped name) name))))))
    ;; print.c print_vectorlike_unreadable: a string result replaces the
@@ -23906,7 +23947,7 @@ without the `charset' property, `plain' to print the string without intervals."
    ;; counts depth.  Measured rather than assumed; the first cut guarded
    ;; both and truncated vectors Emacs does not.
    ((and (vectorp obj) (> (length obj) 1) (eq (aref obj 0) 'buffer))
-    (concat "#<buffer " (aref obj 1) ">"))
+    (if escape (concat "#<buffer " (aref obj 1) ">") (aref obj 1)))
    ;; Doc 188 P1 (2026-08-23): buffers are now `nelisp-buffer' records
    ;; (the ported src/nelisp-buffer.el model), not the ad-hoc vector the
    ;; clause above still recognises for any stray old-shape value.
@@ -23918,7 +23959,10 @@ without the `charset' property, `plain' to print the string without intervals."
    ;; test/nelisp-shadow-differential-cases.el before this fix landed.
    ((and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p obj))
     (if (eq obj (gethash (nelisp-buffer-name obj) nelisp-buffer--registry))
-        (concat "#<buffer " (nelisp-buffer-name obj) ">")
+        ;; print.c writes only the name when ESCAPE is nil.
+        (if escape
+            (concat "#<buffer " (nelisp-buffer-name obj) ">")
+          (nelisp-buffer-name obj))
       "#<killed buffer>"))
    ;; Marker slice 1/2: same reasoning as the buffer clause just above --
    ;; without this, a marker fell through to the generic `nelisp--prn-
@@ -24021,6 +24065,8 @@ without the `charset' property, `plain' to print the string without intervals."
     ;; escapes, text properties ...) through the Lisp printer below.
     (or (and (null overrides)
              (or (not noescape) (not (stringp object)))
+             ;; format writes the empty symbol as nothing, princ as "##".
+             (not (and noescape (symbolp object) (equal (symbol-name object) "")))
              (nelisp--native-format (if noescape "%s" "%S") object))
         (nelisp--prn-to-string object (not noescape)))))
 
