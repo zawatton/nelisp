@@ -78,7 +78,8 @@ to the string and treated as in `substring'."
     (euc-jp . euc) (japanese-iso-8bit . euc) (euc-japan . euc)
     (euc-japan-1990 . euc)
     (euc-jis-2004 . euc-2004) (euc-jisx0213 . euc-2004)
-    (iso-2022-jp . jis7) (junet . jis7))
+    (iso-2022-jp . jis7) (junet . jis7)
+    (iso-2022-7bit . iso7))
   "Japanese coding system names (GNU 31.1 aliases) and their codec family.")
 
 (defvar emacs-cc-coding-3--spec-cache (make-hash-table :test 'eq)
@@ -90,7 +91,7 @@ to the string and treated as in `substring'."
 (defconst emacs-cc-coding-3--japanese-bases
   '((japanese-shift-jis . sjis) (japanese-cp932 . cp932)
     (japanese-iso-8bit . euc) (euc-jis-2004 . euc-2004)
-    (iso-2022-jp . jis7))
+    (iso-2022-jp . jis7) (iso-2022-7bit . iso7))
   "Registered base coding system -> codec family.")
 
 (defvar emacs-cc-coding-3--spec-cache-aliases nil
@@ -193,6 +194,18 @@ EOL is `unix', `dos', `mac' or nil when the name has no EOL suffix."
   "Return the EUC-JP bytes of CHAR, or nil when it is unencodable."
   (let ((r (nelisp-coding-euc-jp-encode (string char) 'replace)))
     (and (null (plist-get r :invalid-positions)) (plist-get r :bytes))))
+
+(defun emacs-cc-coding-3--iso7-check (bytes coding)
+  "Signal when BYTES of CODING designate a set other than ASCII or Japanese.
+`iso-2022-7bit' covers every ISO 2022 charset; only the ASCII, JIS X 0201
+Roman and JIS X 0208 designations are decoded here."
+  (let ((rest (memq 27 bytes)))
+    (while rest
+      (when (and (memq (cadr rest) '(36 40 41 42 43 44 45 46 47))
+                 (not (member (list (cadr rest) (car (cddr rest)))
+                              '((40 66) (40 74) (36 66) (36 64)))))
+        (signal 'coding-system-error (list coding)))
+      (setq rest (memq 27 (cdr rest))))))
 
 (defun emacs-cc-coding-3--jis7-encode (text)
   "Encode TEXT as ISO-2022-JP; return a byte list."
@@ -384,8 +397,10 @@ EOL is `unix', `dos', `mac' or nil when the name has no EOL suffix."
                               detected))))
           text)
       (require 'nelisp-coding)
+      (when (eq family 'iso7)
+        (emacs-cc-coding-3--iso7-check bytes coding))
       (emacs-cc-coding-3--eol-decode
-       (if (eq family 'jis7)
+       (if (memq family '(jis7 iso7))
            (emacs-cc-coding-3--jis7-decode bytes)
          (emacs-cc-coding-3--sjis-decode bytes))
        eol))))
@@ -409,7 +424,11 @@ EOL is `unix', `dos', `mac' or nil when the name has no EOL suffix."
          (seen (make-hash-table :test 'eql))
          (result nil))
     (unless (memq family '(euc euc-2004)) (require 'nelisp-coding))
-    (if (eq family 'jis7)
+    (when (and (eq family 'iso7)
+               (seq-some (lambda (char) (>= char 128)) (string-to-list text)))
+      ;; GNU picks the charset of each such character by priority.
+      (signal 'coding-system-error (list coding)))
+    (if (memq family '(jis7 iso7))
         (setq result (emacs-cc-coding-3--unibyte
                       (emacs-cc-coding-3--jis7-encode text)))
       (setq result
