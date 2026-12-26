@@ -51,6 +51,21 @@
         (push path unique)))
     (nreverse unique)))
 
+(defun nemacs-runtime-image--record-library-paths (repo-root)
+  "Record libraries replayed from the bytecode cache under their vendor paths.
+GNU's `load-history' names the library on `load-path'; `require-with-check'
+and `symbol-file' compare against that name, not a build cache."
+  (dolist (history (list load-history
+                         (and (boundp 'nelisp--lh-parked) nelisp--lh-parked)))
+    (dolist (entry history)
+      (let ((file (car entry)))
+        (when (and (stringp file)
+                   (string-match "\\.el\\.bytecode/vendor/" file))
+          (let ((installed (concat repo-root "/vendor/"
+                                   (substring file (match-end 0)))))
+            (when (file-exists-p installed)
+              (setcar entry installed))))))))
+
 (defvar lisp-directory)
 (defvar nemacs-runtime-image-preload--relative-root nil)
 (defvar nemacs-runtime-image-preload--relative-loaded-files nil)
@@ -811,6 +826,7 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (dotimes (_ 32)
     (decode-coding-string (unibyte-string 65 230 151 165) 'utf-8))
   (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
+  (nemacs-runtime-image--record-library-paths repo-root)
   t)
 
 (defun nemacs-runtime-image-preload--retry-stale-fx-pass ()
