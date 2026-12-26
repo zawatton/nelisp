@@ -1249,6 +1249,20 @@ incremental and non-transactional."
         (nelisp--autoload-do-load-1 autoload name macro-only))
     autoload))
 
+;; Like the registration at the end of this file: `eval-after-load' is not
+;; defined while the prelude boots.
+(defvar after-load-alist nil)
+
+(defun nelisp--prelude-after-load (feature form)
+  "Register FORM in `after-load-alist' to run once FEATURE is loaded."
+  (let ((function (list 'lambda nil form))
+        (entry (assq feature after-load-alist)))
+    (if entry
+        (unless (member function (cdr entry))
+          (setcdr entry (cons function (cdr entry))))
+      (setq after-load-alist
+            (cons (list feature function) after-load-alist)))))
+
 (defun nelisp--package-initialize-preserve-match-data (original &rest args)
   "Call package initialization without exposing compiler match data."
   (save-match-data (apply original args)))
@@ -1257,7 +1271,7 @@ incremental and non-transactional."
   "Call a package command without exposing its internal regexp match."
   (save-match-data (apply original args)))
 
-(eval-after-load 'package
+(nelisp--prelude-after-load 'package
   '(progn
      (advice-add 'package-initialize :around
                  #'nelisp--package-initialize-preserve-match-data)
@@ -1270,7 +1284,7 @@ incremental and non-transactional."
   "Call `cycle-spacing' without exposing its internal regexp match."
   (save-match-data (apply original args)))
 
-(eval-after-load 'simple
+(nelisp--prelude-after-load 'simple
   '(advice-add 'cycle-spacing :around
                #'nelisp--cycle-spacing-preserve-match-data))
 
@@ -1278,7 +1292,7 @@ incremental and non-transactional."
   "Call a tabulated-list column command without exposing internal matches."
   (save-match-data (apply original args)))
 
-(eval-after-load 'tabulated-list
+(nelisp--prelude-after-load 'tabulated-list
   '(progn
      (advice-add 'tabulated-list-narrow-current-column :around
                  #'nelisp--tabulated-list-command-preserve-match-data)
@@ -1289,7 +1303,7 @@ incremental and non-transactional."
   "Read a color without exposing the completion parser's regexp match."
   (save-match-data (apply original args)))
 
-(eval-after-load 'faces
+(nelisp--prelude-after-load 'faces
   '(advice-add 'read-color :around
                #'nelisp--read-color-preserve-match-data))
 
@@ -1297,10 +1311,10 @@ incremental and non-transactional."
   "Run a file command without exposing its internal regexp matches."
   (save-match-data (apply original args)))
 
-(eval-after-load 'ffap
+(nelisp--prelude-after-load 'ffap
   '(advice-add 'ffap-next :around
                #'nelisp--file-command-preserve-match-data))
-(eval-after-load 'minibuffer
+(nelisp--prelude-after-load 'minibuffer
   '(advice-add 'minibuffer-insert-file-name-at-point :around
                #'nelisp--file-command-preserve-match-data))
 
@@ -1308,7 +1322,7 @@ incremental and non-transactional."
   "Report timeclock status without exposing internal regexp matches."
   (save-match-data (apply original args)))
 
-(eval-after-load 'timeclock
+(nelisp--prelude-after-load 'timeclock
   '(progn
      (advice-add 'timeclock-status-string :around
                  #'nelisp--timeclock-command-preserve-match-data)
@@ -1333,7 +1347,7 @@ SUBLIST (compared by `eq') removed, not an approximation."
   "Update appointment reminders without exposing internal regexp matches."
   (save-match-data (apply original args)))
 
-(eval-after-load 'org-agenda
+(nelisp--prelude-after-load 'org-agenda
   '(advice-add 'org-agenda-to-appt :around
                #'nelisp--org-agenda-to-appt-preserve-match-data))
 
@@ -1342,7 +1356,7 @@ SUBLIST (compared by `eq') removed, not an approximation."
   (apply original (if (markerp from) (marker-position from) from)
          (if (markerp to) (marker-position to) to) args))
 
-(eval-after-load 'text-mode
+(nelisp--prelude-after-load 'text-mode
   '(advice-add 'halfwidth-region :around
                #'nelisp--halfwidth-region-marker-compat))
 
@@ -1353,7 +1367,7 @@ SUBLIST (compared by `eq') removed, not an approximation."
           (make-char-table 'keyboard-translate-table nil)))
   (apply original args))
 
-(eval-after-load 'keymap
+(nelisp--prelude-after-load 'keymap
   '(advice-add 'key-translate-select :around
                #'nelisp--key-translate-select-init-table))
 
@@ -11484,7 +11498,9 @@ Minimal: PLACE is evaluated twice (cl-generic's places are side-effect free)."
 ;; `emacs-compat' counts this as `shared-deferring', not a new
 ;; `shared-shadowing' entry -- there is no reason to shadow a host
 ;; value this runtime never runs alongside.
-(setq-default buffer-file-coding-system 'utf-8-unix)
+;; Not `setq-default': `set-default' is defined further down, and no buffer
+;; has a binding of its own yet.
+(setq buffer-file-coding-system 'utf-8-unix)
 ;; `void-function' on the ~80-file census (1 hit,
 ;; ../nelisp-agent/test/recurrent-config-test.el:29: `(set-buffer-file-
 ;; coding-system 'utf-8-unix)').  Real Emacs's version is buffer-local
@@ -17556,9 +17572,13 @@ BUFFER may be a buffer or a buffer name."
     (wrong-number-of-arguments
      (signal 'wrong-number-of-arguments
              (list (func-arity native) (length args))))))
+;; Not `apply-partially': it is not defined while the prelude boots.
 (fset 'insert-buffer-substring-no-properties
-      (apply-partially #'nelisp--checked-insert-buffer-no-properties-arity
-                       (symbol-function 'insert-buffer-substring-no-properties)))
+      (list 'lambda '(&rest args)
+            (list 'apply ''nelisp--checked-insert-buffer-no-properties-arity
+                  (list 'quote (symbol-function
+                                'insert-buffer-substring-no-properties))
+                  'args)))
 
 (unless (fboundp 'buffer-list)
   (defun buffer-list (&optional _frame)
