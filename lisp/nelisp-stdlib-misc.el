@@ -1786,6 +1786,16 @@ Other major modes are defined by comparison with this one.
     (setq mode-name "Fundamental")
     (run-mode-hooks)))
 
+(define-derived-mode clean-mode fundamental-mode "Clean"
+  "A mode that removes all overlays and text properties."
+  (kill-all-local-variables t)
+  (let ((inhibit-read-only t))
+    (dolist (overlay (overlays-in (point-min) (point-max)))
+      (delete-overlay overlay))
+    (set-text-properties (point-min) (point-max) nil)
+    (setq-local yank-excluded-properties t)))
+
+
 ;; Doc 210: this minimal reader image (loaded standalone, with none of
 ;; the prelude's buffer/marker/overlay object model available -- see
 ;; `standalone-reader-intern-soft-smoke' et al. in the Makefile, which
