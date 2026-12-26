@@ -641,3 +641,4 @@ wasm module; =make wasm-lisp-smoke=):
 |-------+-----------------------------------------------------------------|
 | data  | fixnums, conses, vectors, symbols, strings as values, error data |
 | control | let* cond and or while prog1, macros (when dolist push ...), defun recursion, defvar, dynamic let |
+| closure | lambda with shared captured variables, funcall apply mapcar mapc, &optional &rest |

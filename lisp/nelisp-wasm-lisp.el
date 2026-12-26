@@ -188,6 +188,61 @@
   `(nlw-error2 ,(nelisp-wasm-lisp--symbol 'wrong-type-argument)
                ,(nelisp-wasm-lisp--symbol predicate) ,value))
 
+(defun nelisp-wasm-lisp--function-runtime ()
+  "Runtime functions for closures and `funcall'."
+  (let ((nil* nelisp-wasm-lisp--nil)
+        (cons* nelisp-wasm-lisp--type-cons)
+        (sym nelisp-wasm-lisp--type-symbol)
+        (clo nelisp-wasm-lisp--type-closure))
+    `((defun nlw-make-closure (p-code p-n)
+        (let ((c (alloc-bytes (+ 24 (* 8 p-n)) 8)))
+          (seq (ptr-write-u64 c 0 ,clo)
+               (ptr-write-u64 c 8 p-code)
+               (ptr-write-u64 c 16 p-n)
+               c)))
+      (defun nlw-invoke (p-c p-args)
+        (call-ptr (ptr-read-u64 p-c 8) p-c p-args))
+      (defun nlw-funcall (p-f p-args)
+        (let ((type (nlw-type p-f)))
+          (if (= type ,clo) (nlw-invoke p-f p-args)
+            (if (= type ,sym)
+                (let ((c (nlw-resolve p-f)))
+                  (if (= c 0)
+                      (nlw-error1 ,(nelisp-wasm-lisp--symbol 'void-function) p-f)
+                    (if (< c 3) (nlw-decline 7) (nlw-invoke c p-args))))
+              ;; A list may be a lambda form, which only an evaluator runs.
+              (if (= type ,cons*) (nlw-decline 6)
+                (nlw-error1 ,(nelisp-wasm-lisp--symbol 'invalid-function) p-f))))))
+      (defun nlw-functionp (p-f)
+        (nlw-bool (if (= (nlw-type p-f) ,clo) 1
+                    (if (= (nlw-type p-f) ,sym)
+                        (let ((c (nlw-resolve p-f))) (if (= c 1) 1 (> c 2)))
+                      0))))
+      ;; The arguments of `apply', the last of which is a list.
+      (defun nlw-spread (p-list)
+        (let ((n (nlw-list-length p-list)))
+          (seq n p-list)))
+      (defun nlw-mapcar (p-f p-list)
+        (let ((tail p-list) (acc ,nil*))
+          (seq
+           (if (if (= tail ,nil*) 0 (if (= (nlw-type tail) ,cons*) 0 1))
+               (nlw-decline 4) 0)
+           (while (= (nlw-type tail) ,cons*)
+             (seq (setq acc (nlw-cons
+                             (nlw-funcall p-f (nlw-cons (ptr-read-u64 tail 8) ,nil*))
+                             acc))
+                  (setq tail (ptr-read-u64 tail 16))))
+           (nlw-nreverse acc))))
+      (defun nlw-mapc (p-f p-list)
+        (let ((tail p-list))
+          (seq
+           (if (if (= tail ,nil*) 0 (if (= (nlw-type tail) ,cons*) 0 1))
+               (nlw-decline 4) 0)
+           (while (= (nlw-type tail) ,cons*)
+             (seq (nlw-funcall p-f (nlw-cons (ptr-read-u64 tail 8) ,nil*))
+                  (setq tail (ptr-read-u64 tail 16))))
+           p-list))))))
+
 (defun nelisp-wasm-lisp--data-runtime ()
   "Runtime functions for conses, vectors, symbols and integers."
   (let ((nil* nelisp-wasm-lisp--nil)
@@ -475,7 +530,8 @@
     (reverse 1 nlw-reverse) (nreverse 1 nlw-nreverse)
     (memq 2 nlw-memq) (member 2 nlw-member) (assq 2 nlw-assq)
     (assoc 2 nlw-assoc) (symbol-value 1 nlw-symbol-value) (set 2 nlw-set)
-    (% 2 nlw-rem) (mod 2 nlw-mod) (boundp 1 nlw-boundp))
+    (% 2 nlw-rem) (mod 2 nlw-mod) (boundp 1 nlw-boundp)
+    (functionp 1 nlw-functionp))
   "Primitives with a fixed argument count: (NAME ARITY RUNTIME-FUNCTION).")
 
 (defconst nelisp-wasm-lisp--folds
@@ -527,11 +583,188 @@ Call FUNCTION with the local names and return the resulting DSL form."
   "DSL condition that is non-zero when FORM is non-nil."
   `(if (= ,(nelisp-wasm-lisp--expr form env) ,nelisp-wasm-lisp--nil) 0 1))
 
+(defun nelisp-wasm-lisp--mentions (symbol tree)
+  (cond ((eq tree symbol) t)
+        ((consp tree) (or (nelisp-wasm-lisp--mentions symbol (car tree))
+                          (nelisp-wasm-lisp--mentions symbol (cdr tree))))))
+
+(defun nelisp-wasm-lisp--captured-p (symbol tree)
+  "Non-nil when a lambda inside TREE mentions SYMBOL (quoted data aside).
+Such a variable lives in a heap box, so that closures share it."
+  (cond ((not (consp tree)) nil)
+        ((eq (car tree) 'quote) nil)
+        ((and (eq (car tree) 'function) (consp (cadr tree)))
+         (nelisp-wasm-lisp--mentions symbol (cadr tree)))
+        (t (or (nelisp-wasm-lisp--captured-p symbol (car tree))
+               (nelisp-wasm-lisp--captured-p symbol (cdr tree))))))
+
+(defun nelisp-wasm-lisp--lambda-list (arglist)
+  "Split ARGLIST into (REQUIRED OPTIONAL REST)."
+  (let ((mode 0) required optional rest)
+    (dolist (arg arglist)
+      (cond ((eq arg '&optional) (setq mode 1))
+            ((eq arg '&rest) (setq mode 2))
+            ((= mode 0) (push arg required))
+            ((= mode 1) (push arg optional))
+            (t (setq rest arg))))
+    (list (nreverse required) (nreverse optional) rest)))
+
+(defun nelisp-wasm-lisp--destructure (arglist body-function)
+  "DSL form taking the parameters of ARGLIST from the list `p-args'.
+BODY-FUNCTION is called with the parameter locals and returns the body."
+  (pcase-let* ((`(,required ,optional ,rest) (nelisp-wasm-lisp--lambda-list arglist))
+               (names nil)
+               (steps nil))
+    (dolist (_ required)
+      (let ((name (nelisp-wasm-lisp--fresh "p")))
+        (push name names)
+        (push (list name `(seq (if (= p-args ,nelisp-wasm-lisp--nil) (nlw-decline 2) 0)
+                               (nlw-car p-args)))
+              steps)))
+    (dolist (_ optional)
+      (let ((name (nelisp-wasm-lisp--fresh "p")))
+        (push name names)
+        (push (list name '(nlw-car p-args)) steps)))
+    (when rest
+      (let ((name (nelisp-wasm-lisp--fresh "p")))
+        (push name names)
+        (push (list name 'p-args) steps)))
+    (let ((form (funcall body-function (nreverse names))))
+      (unless rest
+        (setq form `(seq (if (= p-args ,nelisp-wasm-lisp--nil) 0 (nlw-decline 2))
+                         ,form)))
+      (let ((last t))
+        (dolist (step steps)
+          (unless (and last rest)
+            (setq form `(seq (setq p-args (nlw-cdr p-args)) ,form)))
+          (setq last nil)
+          (setq form `(let (,step) ,form))))
+      form)))
+
+(defun nelisp-wasm-lisp--bind-params (params names body env)
+  "Compile BODY with each of PARAMS bound to the local in NAMES."
+  (let (boxes)
+    (cl-mapc (lambda (param name)
+               (when (nelisp-wasm-lisp--specialp param)
+                 (nelisp-wasm-lisp--unsupported :dynamic-parameter param))
+               (if (nelisp-wasm-lisp--captured-p param body)
+                   (let ((box (nelisp-wasm-lisp--fresh "b")))
+                     (push (list box `(nlw-cons ,name ,nelisp-wasm-lisp--nil)) boxes)
+                     (push (cons param (cons 'box box)) env))
+                 (push (cons param name) env)))
+             params names)
+    (let ((form (nelisp-wasm-lisp--body body env)))
+      (dolist (box boxes form)
+        (setq form `(let (,box) ,form))))))
+
+(defun nelisp-wasm-lisp--params (arglist)
+  (cl-remove-if (lambda (a) (memq a '(&optional &rest))) arglist))
+
+(defun nelisp-wasm-lisp--lambda (arglist body env)
+  "Lift (lambda ARGLIST . BODY) and return the form making its closure."
+  (when (stringp (car body))
+    (setq body (if (cdr body) (cdr body) body)))
+  (while (memq (car-safe (car body)) '(declare interactive))
+    (setq body (cdr body)))
+  (let ((code (nelisp-wasm-lisp--fresh "l"))
+        (params (nelisp-wasm-lisp--params arglist))
+        captured inner)
+    (dolist (entry env)
+      (when (and (consp (cdr entry))
+                 (not (assq (car entry) captured))
+                 (not (memq (car entry) params))
+                 (nelisp-wasm-lisp--mentions (car entry) body))
+        (push entry captured)))
+    (setq captured (nreverse captured))
+    (let (loads)
+      (cl-loop for entry in captured for i from 0
+               do (let ((box (nelisp-wasm-lisp--fresh "c")))
+                    (push (list box `(ptr-read-u64 p-clo ,(+ 24 (* 8 i)))) loads)
+                    (push (cons (car entry) (cons 'box box)) inner)))
+      (let ((form (nelisp-wasm-lisp--destructure
+                   arglist
+                   (lambda (names)
+                     (nelisp-wasm-lisp--bind-params params names body inner)))))
+        (dolist (load loads)
+          (setq form `(let (,load) ,form)))
+        (push `(defun ,code (p-clo p-args) ,form) nelisp-wasm-lisp--lambdas)))
+    (let ((closure (nelisp-wasm-lisp--fresh "k")))
+      `(let ((,closure (nlw-make-closure (addr-of ,code) ,(length captured))))
+         (seq ,@(cl-loop for entry in captured for i from 0
+                         collect `(ptr-write-u64 ,closure ,(+ 24 (* 8 i))
+                                                 ,(cdr (cdr entry))))
+              ,closure)))))
+
+(defun nelisp-wasm-lisp--wrapper (symbol)
+  "Return the DSL form making the function object of SYMBOL, or nil."
+  (let ((user (assq symbol nelisp-wasm-lisp--functions))
+        (prim (assq symbol nelisp-wasm-lisp--primitives))
+        (args '(a b c)))
+    (cond
+     (user
+      (let ((code (nelisp-wasm-lisp--fresh "w")))
+        (push `(defun ,code (p-clo p-args)
+                 ,(nelisp-wasm-lisp--destructure
+                   (cddr user)
+                   (lambda (names) `(,(cadr user) ,@names))))
+              nelisp-wasm-lisp--lambdas)
+        `(nlw-make-closure (addr-of ,code) 0)))
+     (t
+      (let ((lambda
+             (cond
+              (prim (let ((params (seq-take args (nth 1 prim))))
+                      `(,params (,symbol ,@params))))
+              ((memq symbol '(null not atom vectorp stringp 1+ 1-))
+               `((a) (,symbol a)))
+              ((memq symbol '(eq eql = < > <= >= /=)) `((a b) (,symbol a b)))
+              ((memq symbol '(+ * logand logior logxor))
+               `((&rest r)
+                 (let ((s (,symbol)))
+                   (while r (setq s (,symbol s (car r))) (setq r (cdr r)))
+                   s)))
+              ((memq symbol '(- / max min))
+               `((a &rest r)
+                 (if r
+                     (let ((s a))
+                       (while r (setq s (,symbol s (car r))) (setq r (cdr r)))
+                       s)
+                   (,symbol a))))
+              ((eq symbol 'list) '((&rest r) r))
+              ((eq symbol 'funcall) '((f &rest r) (apply f r))))))
+        (cond
+         (lambda
+           (nelisp-wasm-lisp--lambda
+            (car lambda) (list (macroexpand-all (cadr lambda))) nil))
+         ;; GNU has it and this subset does not: 1 marks a function, 2
+         ;; anything else callable.  Calling either declines.
+         ((fboundp symbol) (if (functionp (symbol-function symbol)) 1 2))))))))
+
+(defun nelisp-wasm-lisp--resolver ()
+  "Return the defun mapping a symbol object to its function object, or 0."
+  (let ((form 0) done)
+    ;; Making a wrapper can add symbols, hence the fixed point.
+    (let (symbol)
+      (while (setq symbol
+                   (catch 'next
+                     (maphash (lambda (key _)
+                                (when (and (symbolp key) (not (memq key done)))
+                                  (throw 'next key)))
+                              nelisp-wasm-lisp--objects)
+                     nil))
+        (push symbol done)
+        (let ((wrapper (nelisp-wasm-lisp--wrapper symbol)))
+          (when wrapper
+            (setq form `(if (= p-s ,(nelisp-wasm-lisp--symbol symbol))
+                            ,wrapper ,form))))))
+    `(defun nlw-resolve (p-s) ,form)))
+
 (defun nelisp-wasm-lisp--variable (symbol env)
   (cond
    ((or (null symbol) (eq symbol t) (keywordp symbol))
     (nelisp-wasm-lisp--symbol symbol))
-   ((assq symbol env) (cdr (assq symbol env)))
+   ((assq symbol env)
+    (let ((place (cdr (assq symbol env))))
+      (if (consp place) `(ptr-read-u64 ,(cdr place) 8) place)))
    (t `(nlw-symbol-value ,(nelisp-wasm-lisp--symbol symbol)))))
 
 (defun nelisp-wasm-lisp--set (symbol value env)
@@ -541,6 +774,8 @@ Call FUNCTION with the local names and return the resulting DSL form."
      ((or (null symbol) (eq symbol t) (keywordp symbol))
       `(nlw-set ,(nelisp-wasm-lisp--symbol symbol) ,value))
      ((null place) `(nlw-set ,(nelisp-wasm-lisp--symbol symbol) ,value))
+     ((consp place)
+      `(seq (ptr-write-u64 ,(cdr place) 8 ,value) (ptr-read-u64 ,(cdr place) 8)))
      (t `(seq (setq ,place ,value) ,place)))))
 
 (defun nelisp-wasm-lisp--specialp (symbol)
@@ -568,9 +803,13 @@ Call FUNCTION with the local names and return the resulting DSL form."
               (name (nelisp-wasm-lisp--fresh "v")))
           (push name names)
           (push value values)
-          (if (nelisp-wasm-lisp--specialp var)
-              (push (cons var name) dynamic)
-            (push (cons var name) inner))))
+          (cond
+           ((nelisp-wasm-lisp--specialp var)
+            (push (cons var name) dynamic))
+           ((nelisp-wasm-lisp--captured-p var body)
+            (setcar values `(nlw-cons ,value ,nelisp-wasm-lisp--nil))
+            (push (cons var (cons 'box name)) inner))
+           (t (push (cons var name) inner)))))
       ;; A dynamic variable is never read from a local of an outer scope.
       (dolist (d dynamic)
         (setq inner (assq-delete-all (car d) (copy-sequence inner))))
@@ -620,9 +859,18 @@ Call FUNCTION with the local names and return the resulting DSL form."
                                       :arity head count))))
       (cond
        (user
-        (let ((arglist (cddr user)))
-          (arity (= count (length arglist)))
-          `(,(cadr user) ,@values)))
+        (pcase-let ((`(,required ,optional ,rest)
+                     (nelisp-wasm-lisp--lambda-list (cddr user))))
+          (let ((fixed (+ (length required) (length optional))))
+            (arity (and (>= count (length required)) (or rest (<= count fixed))))
+            (nelisp-wasm-lisp--bind
+             values env
+             (lambda (names)
+               `(,(cadr user)
+                 ,@(seq-take names fixed)
+                 ,@(make-list (max 0 (- fixed count)) nelisp-wasm-lisp--nil)
+                 ,@(and rest (list (nelisp-wasm-lisp--list
+                                    (nthcdr fixed names))))))))))
        (prim
         (arity (= count (nth 1 prim)))
         `(,(nth 2 prim) ,@values))
@@ -690,6 +938,24 @@ Call FUNCTION with the local names and return the resulting DSL form."
                 (seq ,@(cl-loop for name in names for i from 0
                                 collect `(ptr-write-u64 ,v ,(+ 16 (* 8 i)) ,name))
                      ,v))))))
+       ((eq head 'funcall)
+        (arity (>= count 1))
+        (nelisp-wasm-lisp--bind
+         values env
+         (lambda (names)
+           `(nlw-funcall ,(car names) ,(nelisp-wasm-lisp--list (cdr names))))))
+       ((eq head 'apply)
+        (arity (>= count 2))
+        (nelisp-wasm-lisp--bind
+         values env
+         (lambda (names)
+           (let ((list `(nlw-spread ,(car (last names)))))
+             (dolist (name (cdr (reverse (cdr names))))
+               (setq list `(nlw-cons ,name ,list)))
+             `(nlw-funcall ,(car names) ,list)))))
+       ((memq head '(mapcar mapc))
+        (arity (= count 2))
+        `(,(if (eq head 'mapcar) 'nlw-mapcar 'nlw-mapc) ,@values))
        ((eq head 'make-vector)
         (arity (= count 2))
         `(nlw-make-vector ,@values))
@@ -713,6 +979,8 @@ Call FUNCTION with the local names and return the resulting DSL form."
    ((symbolp form) (nelisp-wasm-lisp--variable form env))
    ((or (integerp form) (stringp form) (vectorp form))
     (nelisp-wasm-lisp--constant form))
+   ((and (consp form) (eq (car-safe (car form)) 'lambda))
+    (nelisp-wasm-lisp--call 'funcall (cons (list 'function (car form)) (cdr form)) env))
    ((not (and (consp form) (symbolp (car form))))
     (nelisp-wasm-lisp--unsupported :form form))
    (t
@@ -720,6 +988,11 @@ Call FUNCTION with the local names and return the resulting DSL form."
           (args (cdr form)))
       (pcase head
         ('quote (nelisp-wasm-lisp--constant (car args)))
+        ('function
+         (pcase (car args)
+           (`(lambda ,arglist . ,body) (nelisp-wasm-lisp--lambda arglist body env))
+           ((and (pred symbolp) name) (nelisp-wasm-lisp--symbol name))
+           (_ (nelisp-wasm-lisp--unsupported :function (car args)))))
         ('progn (nelisp-wasm-lisp--body args env))
         ('setq
          (let (forms)
@@ -752,19 +1025,15 @@ Call FUNCTION with the local names and return the resulting DSL form."
 (defun nelisp-wasm-lisp--defun (name arglist body)
   "Compile (defun NAME ARGLIST . BODY) to a DSL defun."
   (let* ((entry (assq name nelisp-wasm-lisp--functions))
-         (env nil)
-         (params (mapcar (lambda (arg)
-                           (let ((param (nelisp-wasm-lisp--fresh "p")))
-                             (push (cons arg param) env)
-                             param))
-                         arglist)))
+         (params (nelisp-wasm-lisp--params arglist))
+         (names (mapcar (lambda (_) (nelisp-wasm-lisp--fresh "p")) params)))
     (when (stringp (car body))
       (setq body (if (cdr body) (cdr body) body)))
     (while (memq (car-safe (car body)) '(declare interactive))
       (setq body (cdr body)))
-    `(defun ,(cadr entry) ,params
-       ,(nelisp-wasm-lisp--body
-         (mapcar #'macroexpand-all body) env))))
+    `(defun ,(cadr entry) ,names
+       ,(nelisp-wasm-lisp--bind-params
+         params names (mapcar #'macroexpand-all body) nil))))
 
 ;;;###autoload
 (defun nelisp-wasm-lisp-compile (forms file)
@@ -784,8 +1053,6 @@ number of test forms."
       (pcase form
         (`(defmacro . ,_) (eval form t))
         (`(defun ,name ,arglist . ,body)
-         (when (or (memq '&optional arglist) (memq '&rest arglist))
-           (nelisp-wasm-lisp--unsupported :lambda-list arglist))
          (push (cons name (cons (nelisp-wasm-lisp--fresh "u") arglist))
                nelisp-wasm-lisp--functions)
          (push (list name arglist body) defuns))
@@ -815,12 +1082,15 @@ number of test forms."
         (setq dispatch `(if (= p-k ,k) (,(intern (format "nlw-form%d" k)))
                           ,dispatch)))
       (let* ((runtime (append nelisp-wasm-lisp--runtime
+                              (nelisp-wasm-lisp--function-runtime)
                               (nelisp-wasm-lisp--data-runtime)))
              (run `(defun nlw-run (p-k) (catch 0 ,dispatch)))
+             ;; After every other form: it covers the symbols they used.
+             (resolver (nelisp-wasm-lisp--resolver))
              (blob (nelisp-wasm-lisp--blob)))
         (nelisp-aot-compile-to-object
          `(seq (data-blob nlw-static ,blob data)
-               ,@runtime ,@user ,@(nreverse nelisp-wasm-lisp--lambdas)
+               ,@runtime ,resolver ,@user ,@(nreverse nelisp-wasm-lisp--lambdas)
                ,@mains ,run)
          file :arch 'wasm32 :format 'wasm)))
     (length tests)))

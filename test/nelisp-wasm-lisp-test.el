@@ -42,6 +42,7 @@
 
 (nelisp-wasm-lisp-test--deftest "data")
 (nelisp-wasm-lisp-test--deftest "control")
+(nelisp-wasm-lisp-test--deftest "closure")
 
 (provide 'nelisp-wasm-lisp-test)
 
