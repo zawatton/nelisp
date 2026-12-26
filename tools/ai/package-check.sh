@@ -13,7 +13,7 @@ RUNTIME_HELP="$ROOT/packages/emacs-lib-core/src/emacs-help.el"
 RUNTIME_TEXTMODES="$ROOT/packages/emacs-lib-core/src/emacs-textmodes-stub.el"
 RUNTIME_METADATA="$ROOT/lisp/nelisp-stdlib-compat-metadata.el"
 runtime_setup=()
-if [[ ${PKG_CHECK_RUNTIME_CORE:-1} != 0 ]]; then runtime_setup=(--eval "(setq emacs-version \"31.1\" emacs-major-version 31 emacs-minor-version 1 data-directory \"$GNU_SRC/etc\")" -l "$RUNTIME_METADATA" -l "$RUNTIME_CORE" -l "$RUNTIME_ALIAS" -l "$RUNTIME_REGEX" -l "$RUNTIME_HELP" -l "$RUNTIME_TEXTMODES"); fi
+if [[ ${PKG_CHECK_RUNTIME_CORE:-1} != 0 ]]; then runtime_setup=(--eval "(setq emacs-version \"31.1\" emacs-major-version 31 emacs-minor-version 1 data-directory \"$GNU_SRC/etc\" lisp-directory (file-name-as-directory (file-name-directory (locate-file \"subr\" load-path (get-load-suffixes)))) temporary-file-directory (file-name-as-directory temporary-file-directory) exec-path (split-string (getenv \"PATH\") path-separator t))" -l "$RUNTIME_METADATA" -l "$RUNTIME_CORE" -l "$RUNTIME_ALIAS" -l "$RUNTIME_REGEX" -l "$RUNTIME_HELP" -l "$RUNTIME_TEXTMODES"); fi
 TIME_LIMIT=${PKG_CHECK_TIMEOUT:-120}
 mkdir -p "$WORK/src" "$WORK/logs" "$WORK/wrappers"
 
