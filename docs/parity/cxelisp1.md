@@ -19,7 +19,8 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | xml and dom | Parsing, lookup, text, and mutation | 20 | 20 | 0 | No differences in these probes. |
 | base64 | Encode/decode, whitespace, invalid input, bytes | 10 | 10 | 0 | No differences in these probes. |
 | let-alist | Selected nested, nil, and shadowing cases | 5 | 5 | 0 | No differences in these probes. |
-| generator | Resume, send, close, iteration, and delegation | 10 | 7 | 1 | Fixed `iter-do` condition binding; 3 cleanup cases remain because runtime `make-finalizer` is missing. |
+| generator | Resume, send, close, iteration, and delegation | 10 | 7 | 1 | Fixed `iter-do` condition binding; 3 cleanup cases remain, and a focused `iter-yield-from` case fails on an unbound generated condition variable. |
+| generator / `iter-yield-from` | Nested delegation under lexical binding | 1 | 0 | 0 | Left: runtime signals `void-variable cps-lexical-error-…`; GNU yields `(7)`. Loading the existing `make-finalizer` definition does not change this failure. |
 
 ## Requested library inventory
 
@@ -32,7 +33,8 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | No observed mismatch | `par-json-parse` (19 rows) and listed probe sets | 0 | No repair needed for these inputs. |
 | Uninitialized compiler variable | `par-comp-subr-x-census` (1 row) | 1 | Fixed in `emacs-cc-comp-2.el`: a host-declared uninitialized variable can make `defvar` skip its initializer, so the owner now initializes it unless it is already a hash table. |
 | Uninterned condition variable not bound | `par-cxelisp1-uninterned-condition` (3 rows) | 1 | Fixed in `nelisp-cc-evalport-env-leaves-logic.el`: the condition matcher now accepts tag 16 uninterned symbols as binding targets. This makes generator `iter-do` resume and terminate correctly. |
-| Missing `make-finalizer` dependency | Generator delegation and cleanup probes | 0 | Three generator cases return `void-function make-finalizer`. The existing NeLisp GC registry is not equivalent to GNU finalizer object semantics. |
+| Generator cleanup/finalizer behavior | Earlier generator lifecycle probes | 0 | Three cleanup probes still report `void-function make-finalizer`; the existing NeLisp GC registry is not equivalent to GNU finalizer object semantics. |
+| Generated lexical condition variable | `par-cxelisp1-generator-finalizer` (1 row) | 0 | The nested `iter-yield-from` case fails with `void-variable cps-lexical-error-…`, with and without loading the existing `make-finalizer` Lisp fallback. This points to generated lexical binding/closure handling. |
 | Unmeasured library surface | All listed libraries beyond the rows above | 0 | Per-function docstring/test/edge sweeps, argument mutation, macroexpansion, and compiled/interpreted comparisons remain incomplete. |
 
 ## Method and session notes

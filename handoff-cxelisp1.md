@@ -7,7 +7,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
-| All repository plus new `par-*.el` row files | 777 row files | 695 row files matched | 2 | 67 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
+| All repository plus new `par-*.el` row files | 778 row files | 695 row files matched | 2 | 68 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
@@ -16,7 +16,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Direct XML/DOM probes | 20 forms | 20 | 0 | No differences in the selected parse and traversal cases. |
 | Direct base64 probes | 10 forms | 10 | 0 | No differences in encoding, decoding, unibyte, or invalid-input cases. |
 | Direct let-alist probes | 5 forms | 5 | 0 | No differences in the selected nested and nil cases. |
-| Direct generator lifecycle probes | 10 forms | 7 | 1 | `iter-do` was fixed; `iter-yield-from` and cleanup still fail because `make-finalizer` is absent. |
+| Direct generator lifecycle probes | 10 forms | 7 | 1 | `iter-do` was fixed; 3 cleanup probes still fail through `make-finalizer`. |\n| Focused nested generator delegation | 1 row | 0 | 0 | GNU yields `(yield-from (7))`; runtime fails with `void-variable cps-lexical-error-…`, both with and without loading `emacs-cc-alloc-1.el`. |
 | Direct map probes | 17 core forms plus dotted-map variants | 14 core forms | 0 | Three quoted dotted alist cases report GNU `invalid-function (a . 1)`, runtime `void-function a`. Requiring both `gv` and `map` makes valid macroexpansion comparisons equal. |
 | Direct cl-generic probes | 10 forms | 10 | 0 | No differences in dispatch, methods, defaults, or setf probes. |
 
@@ -29,6 +29,6 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 - Updated `emacs-cc-comp-2.el` to initialize `comp-subr-arities-h` when the C-declared variable is still unbound. `par-comp-subr-x-census` passes 1/1 with `--load-source packages/emacs-lib-core/src/emacs-cc-comp-2.el`.
 - Updated `nl_cc_clause_walk` to bind tag-16 uninterned symbols. The new `par-cxelisp1-uninterned-condition` row passed 3/3 on the rebuilt `target/nelisp-dynamic` using a temporary test wrapper that supplies the no-op `nemacs-runtime-dump-reinit` expected by `run-par-dump-rows.py`.
 - RX timeouts from the 60-second sweep passed at longer limits: `par-rx-route-zero` 22/22 in 69.40 s and `par-rx-route-zero3` 12/12 in 61.47 s.
-- Generator still has unresolved cleanup paths: `iter-yield-from` and generator `unwind-protect` report missing `make-finalizer`; the `make-finalizer` dependency has no direct runtime owner yet. The existing GC finalizer registry is not equivalent to GNU's finalizer object semantics, so do not substitute a no-op.
+- Generator cleanup remains unresolved: earlier probes report missing `make-finalizer`; the existing GC finalizer registry is not equivalent to GNU finalizer object semantics. A new minimal `iter-yield-from` row fails with `void-variable cps-lexical-error-…` even after loading `emacs-cc-alloc-1.el`; generated lexical variable/closure handling is a separate cause.
 
-Next step: continue target-library sweeps, starting with `generator` cleanup/finalizer ownership and then `map-put` dotted-place error data. Keep the finalizer semantics issue explicit if it needs a runtime design decision; continue with unrelated fixes meanwhile.
+Next step: keep the generator lexical-variable failure and map dotted-place error data as separate open causes; continue with the next small target-library mismatch while avoiding another speculative finalizer change.
