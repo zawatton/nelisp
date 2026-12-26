@@ -75,3 +75,14 @@
 ## anvil
 
 - `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-append`, and `anvil-affected` were used. `defs-search`/`defs-references` had no index hits for native-unit names; `anvil-affected` reported no mapped row for this native-unit edit. The comparison rows were identified and run directly. `anvil-log` remains a shell command, not an `anvil-call` tool; its earlier not-found result was misleading. No Anvil patch was needed.
+
+## `make-overlay` design gate
+
+- Added `par-make-overlay-speed3`; GNU golden is deterministic (324 bytes), current runtime matched 8/8. The row covers short, long, multibyte, reversed/clipped bounds, markers, wrong-buffer markers, dead buffers, and type errors.
+- Callgrind before any change, 100 byte-compiled calls, 4,096-byte ASCII buffer: 86,023 instructions/op. Top rows: `m5_fx_run_body` 24,801, `m5_fx_call_subr_resolved` 6,683, `nelisp-itree--insert-node` 6,272; `m5_fx_primitive_run` 3,125 and `nelisp-itree--insert-fix` 2,943.
+- Design needed: a direct native integer-endpoint entry should normalize/clip, create the same overlay record, and reuse existing interval-tree insertion; marker and invalid-input shapes decline to the current path. Expected upper-bound savings are 9,808 instructions/op from subr resolution and primitive dispatch, leaving a target near 76,200/op in the repeated-insert profile. This design and the row are committed; implementation remains open.
+- Running total: 32 committed rows, 438 outputs matched; fixed operations: 3; left: all remaining slower functions, the make-overlay direct-entry implementation, and final no-regression gates. Next: `insert-char`.
+
+## anvil update
+
+- The definitions index rebuild returned `starting` but status still reports 0 files/defs/refs. `defs-search` and `defs-references` therefore produced no results for the native names; direct source search located the file, then `nested-defun-read` read the runtime owner and `file-read` read test snippets. `file-create`, `file-replace-string`, `nested-parens-check`, and `file-append` handled the test and notes. No Anvil patch was needed.

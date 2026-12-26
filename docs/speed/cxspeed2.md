@@ -276,3 +276,9 @@ At the owner `compare-buffer-substrings`, both extracted ranges still use `buffe
 Counts used 100 byte-compiled calls, 10 warmups, an empty-loop subtraction, and Callgrind. The `before` run used the saved prebuilt `target/nelisp` and original dump; `after` used the rebuilt `target/nelisp-dynamic` and new dump. The runtimes differ, so these totals are local evidence, not a strict same-binary A/B. The prior intermediate scanner build on the same dynamic toolchain measured `nl_gb_count` at 24,719 instructions/op for long ASCII; the 64-bit detector is 14,477 (0.586x, -41.4%).
 
 The runtime implementation uses a 64-bit lane detector and one count reduction for complete 8-byte words, then the original 4-byte and byte tails. `par-count-lines-speed3` matched GNU 8/8. The five line-motion and gap-count comparison rows passed too. The exact row command outputs are in `/tmp/cxspeed2-related-rows.txt`.
+
+## `make-overlay` design gate
+
+The 100-call long-buffer Callgrind row measured 86,023 instructions/op. Its top rows were `m5_fx_run_body` 24,801, `m5_fx_call_subr_resolved` 6,683, and `nelisp-itree--insert-node` 6,272; `m5_fx_primitive_run` added 3,125 and `nelisp-itree--insert-fix` 2,943. The current public path pays generic subr dispatch and then interval-tree insertion.
+
+A native integer-endpoint entry should check a live buffer, normalize and clip integer bounds, create the same overlay record, and call the existing interval-tree insertion path. It must decline markers and invalid inputs to the existing Lisp path. The first cost target is removing most of the 9,808 instructions/op in generic subr resolution plus the primitive trampoline, for an expected upper bound near 76,200 instructions/op in this same repeated-insert profile; the tree insertion remains. Do not special-case a position or buffer size. Comparison row `par-make-overlay-speed3` passes 8/8 with reverse/clipped bounds, markers, foreign-buffer marker, dead buffer, and type error.
