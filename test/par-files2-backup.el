@@ -40,7 +40,7 @@
 (f2 "sans" (list (file-name-sans-versions "n.txt.~3~") (file-name-sans-versions "a~") (file-newer-than-file-p "a.txt" "a.txt~")))
 (f2 "backup-dir" (let ((backup-directory-alist `((".*" . ,(expand-file-name "bk" f2-root))))) (replace-regexp-in-string (regexp-quote (subst-char-in-string ?/ ?! f2-root)) "ROOT!" (make-backup-file-name (expand-file-name "a.txt")))))
 (f2 "auto-save-name" (with-current-buffer (find-file-noselect "a.txt") (file-name-nondirectory (make-auto-save-file-name))))
-(f2 "auto-save-non-file" (with-temp-buffer (rename-buffer "scr/x" t) (setq default-directory f2-root) (replace-regexp-in-string "#[A-Za-z0-9]\\{6\\}#\\'" "#R#" (make-auto-save-file-name))))
+(f2 "auto-save-non-file" (with-temp-buffer (rename-buffer "scr/x" t) (setq default-directory f2-root) (replace-regexp-in-string "#[^#]*#\\'" "#R#" (make-auto-save-file-name))))
 (f2 "auto-save" (with-current-buffer (find-file-noselect "a.txt") (auto-save-mode 1) (goto-char (point-max)) (insert "unsaved\n") (do-auto-save t t)
    (list (file-exists-p "#a.txt#") (with-temp-buffer (insert-file-contents "#a.txt#") (buffer-string)) (recent-auto-save-p))))
 (set-file-times (expand-file-name "a.txt") (time-subtract (current-time) 100))
