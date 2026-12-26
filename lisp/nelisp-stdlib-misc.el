@@ -990,7 +990,7 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
     ;; Doc 205 P2: `utf-8-unix' only -- it is the one true alias of `utf-8'
     ;; (`coding-system-base' on host Emacs 30.1).  All four copies of this
     ;; list move together; see the note this file already carries below.
-    (when (and coding (not (memq coding '(utf-8 utf-8-unix latin-1 binary
+    (when (and coding (not (memq coding '(utf-8 utf-8-unix utf-8-dos latin-1 binary
 						no-conversion us-ascii undecided
 						prefer-utf-8))))
       (signal 'coding-system-error (list coding)))
@@ -1003,8 +1003,11 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
     ;; difference -- `length' must count bytes here.  Same change as the
     ;; prelude's own copy of this function; they are read by different
     ;; consumers and both were wrong (v1.2.1 parity gap 6).
-    (prog1 (if (fboundp 'string-as-unibyte) (string-as-unibyte str) str)
-      (setq last-coding-system-used coding))))
+    (let ((result (if (fboundp 'string-as-unibyte) (string-as-unibyte str) str)))
+      (when (eq coding 'utf-8-dos)
+        (setq result (replace-regexp-in-string "\n" "\r\n" result t t)))
+      (setq last-coding-system-used coding)
+      result)))
 
 (when (or (not (fboundp 'decode-coding-string))
            (fboundp 'nelisp--env-globals-op))
@@ -1016,7 +1019,7 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
     ;; `coding-system-error', the condition Emacs signals.
     ;; Doc 205 P2: `utf-8-unix' only, same reasoning as the
     ;; `encode-coding-string' copy above.
-    (when (and coding (not (memq coding '(utf-8 utf-8-unix latin-1 binary
+    (when (and coding (not (memq coding '(utf-8 utf-8-unix utf-8-dos latin-1 binary
                                           no-conversion us-ascii undecided
                                           prefer-utf-8))))
       (signal 'coding-system-error (list coding)))
@@ -1026,8 +1029,11 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
                             coding))))
     ;; The mirror of `encode-coding-string' above: no byte conversion, but
     ;; the result is multibyte, so `length' counts characters.
-    (prog1 (if (fboundp 'string-as-multibyte) (string-as-multibyte str) str)
-      (setq last-coding-system-used coding))))
+    (let ((result (if (fboundp 'string-as-multibyte) (string-as-multibyte str) str)))
+      (when (eq coding 'utf-8-dos)
+        (setq result (replace-regexp-in-string "\r\n" "\n" result t t)))
+      (setq last-coding-system-used coding)
+      result)))
 
 ;; feat/standalone-agent-segC-prelude item 3: same as the prelude's
 ;; copy -- see that file for the full rationale, including the two
