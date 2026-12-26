@@ -35,7 +35,9 @@
 (f2 "find-backup" (mapcar #'file-name-nondirectory (find-backup-file-name (expand-file-name "a.txt"))))
 (f2 "numbered" (let ((version-control t) (kept-new-versions 2) (kept-old-versions 1) (delete-old-versions t))
    (f2-write "n.txt" "0\n")
-   (dotimes (i 5) (with-current-buffer (find-file-noselect "n.txt") (goto-char (point-max)) (insert (format "%d\n" i)) (save-buffer) (setq buffer-backed-up nil)))
+   (dotimes (i 5) (with-current-buffer (find-file-noselect "n.txt") (goto-char (point-max)) (insert (format "%d\n" i)) (save-buffer) (setq buffer-backed-up nil))
+     ;; The newest backup is picked by mtime: keep the writes apart.
+     (sleep-for 0.05))
    (sort (directory-files "." nil "\\`n\\.txt") #'string<)))
 (f2 "latest" (file-name-nondirectory (file-newest-backup (expand-file-name "n.txt"))))
 (f2 "versions" (backup-file-name-p "n.txt.~3~"))
