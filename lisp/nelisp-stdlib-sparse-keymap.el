@@ -332,3 +332,28 @@ prefix maps.  Sorted enumeration is outside this standalone provider."
   (unless (<= 2 (length arguments) 3)
     (signal 'wrong-number-of-arguments (list '(2 . 3) (length arguments))))
   (apply nelisp-stdlib-sparse-keymap--keymap-unset-implementation arguments))
+
+(defvar nelisp-stdlib-sparse-keymap--set-parent-implementation
+  (symbol-function 'set-keymap-parent))
+(defvar nelisp-stdlib-sparse-keymap--parent-implementation
+  (symbol-function 'keymap-parent))
+(defvar nelisp-stdlib-sparse-keymap--copy-implementation
+  (symbol-function 'copy-keymap))
+(defun set-keymap-parent (&rest arguments)
+  "Make PARENT the parent keymap of KEYMAP."
+  (unless (= (length arguments) 2)
+    (signal 'wrong-number-of-arguments
+            (list 'set-keymap-parent (length arguments))))
+  (apply nelisp-stdlib-sparse-keymap--set-parent-implementation arguments))
+(defun keymap-parent (&rest arguments)
+  "Return the parent keymap of KEYMAP."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'keymap-parent (length arguments))))
+  (apply nelisp-stdlib-sparse-keymap--parent-implementation arguments))
+(defun copy-keymap (&rest arguments)
+  "Return a copy of KEYMAP."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'copy-keymap (length arguments))))
+  (apply nelisp-stdlib-sparse-keymap--copy-implementation arguments))
