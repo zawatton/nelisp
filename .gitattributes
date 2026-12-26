@@ -1,6 +1,8 @@
 # Keep byte-pinned inventories and source receipts identical on every host.
 # Shell scripts and Makefile recipes also require LF on Windows checkouts.
 * text=auto eol=lf
+# The GNU codec row includes a literal CR byte inside the encoded string.
+test/par-codec-dos.gnu -text
 # cmd.exe mis-parses labels and GOTO in LF-only batch files.
 *.bat text eol=crlf
 *.cmd text eol=crlf
