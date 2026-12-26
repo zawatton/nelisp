@@ -135,3 +135,13 @@ emacs-cc-census-buffer-w204--skip-syntax	deleted; it was the inert guarded copy 
 emacs-syntax-table--skip-fastmap	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-prop-entry	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-syntaxes	deleted; skip-syntax-forward and -backward are builtins, and nelisp--skip-syntaxes answers what they decline
+emacs-cc-comp-2--snapshot-subr-arities	runs once, when the compiler file loads, not on a hot path
+emacs-cc-census-buffer-w101--capitalize	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
+emacs-cc-census-buffer-w101--word-character-p	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
+emacs-cc-census-buffer-w101--word-end	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
+emacs-cc-census-buffer-w201--word-char-p	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
+emacs-cc-census-buffer-w201--word-end	deleted; the case commands share emacs-buffer-builtins--case-region-checked and --casify-word
+emacs-cc-fns-1--base64-encode	deleted; the base64 region functions use the string codec
+emacs-cc-fns-1--base64-value	deleted; the base64 region functions use the string codec
+emacs-process-builtins--check-call-arguments	deleted; renamed emacs-process-builtins-check-call-arguments
+nelisp--version-rank	deleted; string-version-lessp is a port of filevercmp

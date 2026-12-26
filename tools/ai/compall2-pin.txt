@@ -484,3 +484,9 @@ nelisp--char-syntax-reference
 nelisp--syntax-table-reference
 nelisp--syntax-class-to-char-reference
 nelisp--syntax-after-reference
+nelisp--cc03-word-syntax-p
+nelisp--float-mod
+nelisp--lock-file-name
+nelisp--lock-host
+nelisp--lock-owner
+nelisp--lock-user

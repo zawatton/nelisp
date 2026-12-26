@@ -40,7 +40,7 @@
 (par-cd1 (func-arity 'par-cd1-never-defined))
 
 ;; 3. Variables that GNU defines in C or preloaded Lisp.
-(par-cd1 while-no-input-ignore-events)
+(par-cd1 (remq 'dbus-event while-no-input-ignore-events)) ; only with D-Bus
 (par-cd1 dynamic-library-suffixes)
 (par-cd1 font-weight-table)
 (par-cd1 font-slant-table)
