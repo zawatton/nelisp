@@ -108,7 +108,7 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 140 `par-cxman3-*` rows. Full source-loaded sweep passed 139/139 before the clone row; `clone-indirect-buffer` has now passed with `emacs-buffer-builtins.el` loaded. GNU portability sweep passed all prior 139 rows, and the new clone golden matches from `/tmp`.
+- Current test inventory: 141 `par-cxman3-*` rows. The 139-row source-loaded sweep passed, then clone-indirect-buffer and filter-buffer-substring passed focused comparisons. GNU output from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC` matches for all prior 139 rows and both added goldens; rerun the full sweep before final checks.
 - GNU golden portability sweep from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`: 136/136 byte-identical.
 - Distinct documented names referenced by current rows: 266. Of 541 callable/command definition forms, 255 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
 - Difference fixes recorded through this checkpoint: 51 mismatch groups fixed, 0 open in the checked focused rows. `buffer-match-p` and `match-buffers` were absent from the runtime; the GNU subr.el definitions now live behind `fboundp` guards in `emacs-subr-extras.el`. Focused source-loaded comparison passes.
