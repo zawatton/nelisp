@@ -882,7 +882,16 @@ REQUIRED means the package policy selected this source over bytecode."
     ;; dump, before compall has generated its row.
     ;; Custom declarations repeatedly call these helpers during init. Compile
     ;; their existing providers before dumping the runtime.
-    (dolist (name '(set-default-toplevel-value
+    ;; tools/ai/dump-bytecode-functions.txt names the functions which have no
+    ;; native row and would run interpreted.
+    (dolist (name (append
+                   (let (names)
+                     (dolist (line (split-string
+                                    (rdf (expand-file-name "tools/ai/dump-bytecode-functions.txt" root))
+                                    "\n" t))
+                       (unless (eq (aref line 0) ?#) (push (intern line) names)))
+                     names)
+                   '(set-default-toplevel-value
                     custom-add-to-group
                     custom-handle-keyword
                     custom-initialize-reset
@@ -895,71 +904,7 @@ REQUIRED means the package policy selected this source over bytecode."
                     nemacs-runtime-dump-reinit--save-doc-path
                     nemacs-runtime-dump-reinit--finish-path-state
                     nemacs-runtime-dump-reinit--package-paths
-                    ;; The bootstrap keeps these definitions as source for FXIR
-                    ;; rows that the metadata ceiling leaves out: compile them, or
-                    ;; every call runs interpreted (newline, process accessors).
-                    continue-process emacs-buffer-builtins-invisible-p
-                    emacs-edit--gnu-newline file-newer-than-file-p
-                    files--auto-coding files--excerpt files--file-read-coding
-                    files--utf-8-p find-operation-coding-system
-                    internal--set-buffer-modified-tick module-function-p
-                    newline process-command process-datagram-address
-                    process-filter process-get process-id process-list
-                    process-live-p process-name process-put
-                    process-running-child-p process-sentinel process-tty-name
-                    process-type set-process-datagram-address
-                    set-process-filter set-process-sentinel stop-process
-                    user-ptrp
-                    ;; Syntax scanning, loading and edit helpers without an FXIR
-                    ;; row: the engine for rowless closures costs more per call
-                    ;; than byte code (forward-comment 86k vs 55k instructions).
-                    easy-mmode-define-syntax
-                    emacs-buffer-builtins--delete-region-wrapper
-                    emacs-buffer-builtins--insert-char-wrapper
-                    emacs-char-table--native-syntax-p
-                    emacs-syntax-table--backward-comment-parse
-                    emacs-syntax-table--backward-comment-property
-                    emacs-syntax-table--buffer
-                    emacs-syntax-table--build-standard
-                    emacs-syntax-table--check-character
-                    emacs-syntax-table--comment-ending-at
-                    emacs-syntax-table--designator-code
-                    emacs-syntax-table--forward-comment-lisp
-                    emacs-syntax-table--install-function-p
-                    emacs-syntax-table-make emacs-syntax-table-modify-entry
-                    emacs-syntax-table--nothing-to-skip-p
-                    emacs-syntax-table--parse-code
-                    emacs-syntax-table--standalone-p
-                    emacs-syntax-table-standard forward-same-syntax
-                    make-syntax-table modify-syntax-entry
-                    nelisp--bytecode-char-syntax
-                    nelisp-casetab--modify-syntax-entry nelisp--cc03-case-text
-                    nelisp--cc03-regexp-error nelisp--cc03-regexp-set-end
-                    nelisp--cc03-scan nelisp--cc03-scan-lisp
-                    nelisp--cc03-scan-runs nelisp--forward-comment-fast
-                    nelisp--load-eval-one-form
-                    nelisp--load-eval-source-incremental
-                    nelisp--load-resolved-file-1 nelisp--motion-forward-line
-                    nelisp--prn-number-syntax-p nelisp--prn-object
-                    nelisp--skip-syntaxes nelisp--syntax-build-emacs-lisp-table
-                    nelisp--syntax-build-standard-table
-                    nelisp--syntax-char-quoted-p nelisp--syntax-check-character
-                    nelisp--syntax-check-table nelisp--syntax-class-code
-                    nelisp--syntax-comment-end nelisp--syntax-comment-style
-                    nelisp--syntax-current-table nelisp--syntax-default-class
-                    nelisp--syntax-entry-at nelisp--syntax-flagged
-                    nelisp--syntax-flags nelisp--syntax-forget-buffer
-                    nelisp--syntax-init-once nelisp--syntax-keys-note
-                    nelisp--syntax-keys-owner nelisp--syntax-keys-shift
-                    nelisp--syntax-make-table nelisp--syntax-native-table-p
-                    nelisp--syntax-parse-class
-                    nelisp--syntax-prepare-comment-cache
-                    nelisp--syntax-scan-ascii nelisp-unicode-syntax
-                    nlre--provider-char-syntax rx--translate-syntax
-                    set-case-syntax set-case-syntax-delims set-case-syntax-pair
-                    set-downcase-syntax set-syntax-table set-upcase-syntax
-                    standard-syntax-table syntax-class
-                    nemacs-runtime-dump-reinit))
+                    nemacs-runtime-dump-reinit)))
       (let* ((fn (symbol-function name))
              (body (and (fboundp 'nelisp--closure-cons)
                         (nthcdr 3 (nelisp--closure-cons fn))))
