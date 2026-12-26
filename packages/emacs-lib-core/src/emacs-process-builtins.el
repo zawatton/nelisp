@@ -211,7 +211,13 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
   (defun make-process (&rest args)
     "Create a subprocess described by the keyword options in ARGS."
     (let* ((command (plist-get args :command))
-           (program (car-safe command)))
+           (program (car-safe command))
+           (handler (and (plist-get args :file-handler)
+                         (find-file-name-handler default-directory
+                                                 'make-process))))
+      (if handler (apply handler 'make-process args)
+      (unless (null (plist-get args :stop))
+        (signal 'wrong-type-argument (list 'null (plist-get args :stop))))
       (when args
         (unless (plist-member args :name)
           (error "Missing :name keyword parameter"))
@@ -228,7 +234,7 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
           ;; fns.c sets the field: no call of the Lisp function, so
           ;; advice on it (core buffer pipes install one) does not run.
           (emacs-process-set-process-query-on-exit-flag process nil))
-        process)))
+        process))))
   ;; The facade passes the directory straight to its POSIX spawn provider.
   ;; Prevent the adapter wrapper below from adding a second chdir via sh.
   (put 'make-process 'emacs-process-builtins--core (symbol-function 'make-process)))

@@ -16546,6 +16546,9 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "concat")           :word . (let* ((strings (wf_concat_strings_w args env))
                                              (fast (if (= strings 0) (wf_concat_ascii_list_w args) strings)))
                                    (if (/= fast 0) fast
+                                     (let* ((circular (m5_concat_circular args)))
+                                     (if (/= circular 0)
+                                         (nl_abi_fail (bf_signal_circular_list circular) 0)
                                      (let* ((why (m5_concat_first_bad_kind args)))
                                                (if (= why 0)
                                                    (let* ((all-unibyte (m5_concat_all_unibyte_p args)))
@@ -16574,7 +16577,7 @@ argument (reachability + in-arena bounds checks).")
                                                          (nl_abi_fail (bf_wrong_type_listp bad) 0)
                                                        (if (= why 4)
                                                            (nl_abi_fail (bf_signal_circular_list (nl_cycle_tail bad)) 0)
-                                                         (nl_abi_fail (bf_wrong_type_characterp bad) 0))))))))))
+                                                         (nl_abi_fail (bf_wrong_type_characterp bad) 0))))))))))))
     ;; An out-of-range FROM/TO was clamped by the byte walk and came back as a
     ;; shorter slice: (substring "abc" 0 9) answered "abc" and
     ;; (substring "abc" 2 1) answered "".  Emacs signals both, and a caller
@@ -36579,15 +36582,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (if (= (m5_unibyte_tag_p tag) 1)
             (if (= (m5_ascii_bytes_p str 0 (m5_strlen str)) 1) 0 1)
           0)))
+    ;; GNU concat_to_string: a list or vector makes the result multibyte only
+    ;; for a character that is neither ASCII nor a raw byte.
+    (defun m5_char_unibyte_p (c)
+      (if (< c 128) 1 (if (>= c 4194176) 1 0)))
     (defun m5_char_list_ascii_p (node)
       (if (= (heap-sexp-tag-word node) 7)
-          (if (< (nl_word_payload (nl_cons_car_word node)) 128)
+          (if (= (m5_char_unibyte_p (nl_word_payload (nl_cons_car_word node))) 1)
               (m5_char_list_ascii_p (nl_cons_cdr_ptr node))
             0)
         1))
     (defun m5_char_vec_ascii_p (vec i n)
       (if (>= i n) 1
-        (if (< (nl_word_payload (nl_vector_slot_word vec i)) 128)
+        (if (= (m5_char_unibyte_p (nl_word_payload (nl_vector_slot_word vec i))) 1)
             (m5_char_vec_ascii_p vec (+ i 1) n)
           0)))
     (defun m5_concat_all_unibyte_p (cur)
@@ -41264,14 +41271,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Emacs answers "ab" for (concat '(97 98)) and for (concat [97 98]).
     ;; `m5_emit_value' fell through to prin1 for both tags, so those answered
     ;; "(97 98)" and "[97 98]" -- a string, so no error, just the wrong text.
+    ;; A raw byte is one byte of a unibyte builder (tag 15).
+    (defun m5_concat_push_char (ms c)
+      (if (and (>= c 4194176) (= (sexp-tag ms) 15))
+          (mut-str-push-byte ms (- c 4194048))
+        (m5_push_char ms c)))
     (defun m5_concat_chars_list (ms cur)
       (if (= (heap-sexp-tag-word cur) 7)
-          (seq (m5_push_char ms (nl_word_payload (nl_cons_car_word cur)))
+          (seq (m5_concat_push_char ms (nl_word_payload (nl_cons_car_word cur)))
                (m5_concat_chars_list ms (nl_cons_cdr_ptr cur)))
         1))
     (defun m5_concat_chars_vec (ms v i n)
       (if (>= i n) 1
-        (seq (m5_push_char ms (nl_word_payload (nl_vector_slot_word v i)))
+        (seq (m5_concat_push_char ms (nl_word_payload (nl_vector_slot_word v i)))
              (m5_concat_chars_vec ms v (+ i 1) n))))
     ;; `concat' takes SEQUENCES.  Anything else fell through to prin1 and came
     ;; back as its printed form -- (concat t) answered "t" -- which is a
@@ -41374,6 +41386,32 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
           (if (= tg 8)
               (m5_vec_bad_char a 0 (vector-len a))
             a))))
+    ;; fns.c concat_to_string walks each list with FOR_EACH_TAIL: the first
+    ;; circular list argument, as a view, or 0.
+    (defun m5_list_circular_p (w)
+      (let* ((slow w) (fast w) (found 0))
+        (seq
+         (while (if (= found 0) (= (nl_val_tag fast) 7) 0)
+           (seq (setq fast (nl_cons_cdr_word fast))
+                (if (= (nl_val_tag fast) 7)
+                    (seq (setq fast (nl_cons_cdr_word fast))
+                         (setq slow (nl_cons_cdr_word slow))
+                         (if (= (nl_val_tag fast) 7)
+                             (if (= (nl_word_canon fast) (nl_word_canon slow))
+                                 (setq found 1) 0)
+                           0))
+                  0)))
+         found)))
+    (defun m5_concat_circular (cur)
+      (let* ((found 0))
+        (seq
+         (while (if (= found 0) (= (nl_val_tag cur) 7) 0)
+           (let* ((a (nl_cons_car_word cur)))
+             (seq (if (= (nl_val_tag a) 7)
+                      (if (= (m5_list_circular_p a) 1) (setq found (wf_word_view a)) 0)
+                    0)
+                  (setq cur (nl_cons_cdr_word cur)))))
+         found)))
     (defun m5_concat_first_bad_kind (cur)
       (if (= (heap-sexp-tag-word cur) 7)
           (let* ((k (m5_concat_arg_kind (nl_cons_car_ptr cur))))
@@ -50603,6 +50641,20 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (nl_abi_fail (bf_signal_overflow_error) 0)
                    (nl_bignum_ash_left_w sx px cx c 0)))
              (nl_bignum_ash_right_w sx px cx (- 0 c) 0))))))
+    ;; data.c Fash with a bignum COUNT: zero stays zero, a negative count
+    ;; leaves only the sign, a positive one overflows.
+    (defun nl_bignum_ash_huge_w (x_ptr count_ptr _pad)
+      (if (if (= (sexp-tag x_ptr) 2) (= (heap-read-u64 x_ptr 8) 0) 0)
+          (wf_write_int_w 0 0)
+        (let* ((scratch2 (alloc-bytes 8 4))
+               (sign_slot (alloc-bytes 8 8)) (magptr_slot (alloc-bytes 8 8)) (count_slot (alloc-bytes 8 8)))
+          (seq
+           (nl_bignum_prep_operand count_ptr scratch2 sign_slot magptr_slot count_slot)
+           (if (= (heap-read-u64 sign_slot 0) 0)
+               (nl_abi_fail (bf_signal_overflow_error) 0)
+             (seq
+              (nl_bignum_prep_operand x_ptr scratch2 sign_slot magptr_slot count_slot)
+              (wf_write_int_w 0 (if (= (heap-read-u64 sign_slot 0) 0) 0 (- 0 1)))))))))
     (defun nl_copy_words (to src n)
       (if (= n 0) 0
         (seq (ptr-write-u64 to 0 (heap-read-u64 src 0))
@@ -51529,7 +51581,9 @@ into that constant unconditionally is what broke every aarch64 build."
                                     (+ (shl (heap-read-u64 a 8) 2) 1) count)
                                  0)))
                    (if (= fixed 0) (nl_bignum_ash_general_w a count 0) fixed))
-               (nl_abi_fail (bf_wrong_type_integerp b) 0)))
+               (if (= (sexp-tag b) 13)
+                   (nl_bignum_ash_huge_w a b 0)
+                 (nl_abi_fail (bf_wrong_type_integerp b) 0))))
          (nl_abi_fail (bf_wrong_type_integerp a) 0))))
     ;; Doc 190 Phase C: the all-fixnum fast path (`bf_first_non_integer'/
     ;; `wf_log*_fold', native i64 fold) is UNCHANGED and tried first; only
@@ -80366,7 +80420,9 @@ remains the reference. No production hit/fallback counters are emitted."
          ((and (>= value 4096) (= (logand value 7) 6)
                (= (logand (ptr-read-u8 value -6) 63) 8))
           (let* ((length (vector-len value)))
-            (if (and (>= length 0) (/= length 7)) (+ (shl length 2) 1) 0)))
+            ;; A tagged-vector char-table has 7 or 8 slots; leave those
+            ;; lengths to the checked walk, which tells them apart.
+            (if (and (>= length 0) (/= length 7) (/= length 8)) (+ (shl length 2) 1) 0)))
          (t 0)))
       (defun nl_directcall_looking_at (id base argc result env)
         (let* ((regexp (ptr-read-u64 base 0))

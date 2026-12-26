@@ -242,3 +242,11 @@ GNU's `declare` (subr.el) warns "Stray `declare' form" when it is evaluated or
 compiled. Here two no-op stand-ins define it (emacs-eval.el and
 emacs-network-syscall-shim.el, the latter without an `fboundp` guard). GNU's
 macro needs `macroexp` when boot code runs a `declare` in a plain body.
+
+### load-no-eager-macroexpansion
+
+`load` evaluates a definition without expanding the macros in its body. With `(defmacro m () (macroexp-file-name))` and `(defun f () (m))` in a loaded file, `(f)` answers the file name in GNU Emacs and nil in NeLisp. GNU's `ert-with-temp-file` inside a helper function then signals `(wrong-type-argument stringp nil)` (`test-kill-buffer-auto-save-*` in `buffer-tests.el`). Eager expansion needs `internal-macroexpand-for-load` in every load path, with GNU's cycle handling.
+
+### no-threads
+
+`(featurep 'threads)` is nil and `make-thread` is void: the runtime has no Lisp threads. GNU's `thread-tests.el` skips 36 tests that GNU runs.

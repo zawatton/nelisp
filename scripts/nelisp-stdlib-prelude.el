@@ -3862,6 +3862,10 @@ unequal element or allocating a visited-element table."
   "Return -1, 0 or 1 for A and B in standard value order."
   (when (> depth 200)
     (error "Maximum depth exceeded in comparison"))
+  ;; Two symbols with position compare as their symbols even when
+  ;; `symbols-with-pos-enabled' is nil; one does not compare with a symbol.
+  (when (and (symbol-with-pos-p a) (symbol-with-pos-p b))
+    (setq a (bare-symbol a) b (bare-symbol b)))
   (if (eq a b) 0
     (let ((ka (nelisp--value-order-kind a))
           (kb (nelisp--value-order-kind b)))
@@ -4656,8 +4660,14 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                    (<= (+ i 3) n) (>= i 2) (eq (aref s (1- i)) ?+)
                    (memq (aref s (- i 2)) '(?e ?E))
                    (member (substring s i (+ i 3)) '("INF" "NaN")))
-              (let ((nelisp--rd-positioning nil))
-                (car (read-from-string (substring s start (+ i 3))))))
+              ;; Under `read-symbol-shorthands' or with `read-circle' off,
+              ;; `read-from-string' is the Lisp reader, which parses a
+              ;; number with this function: go to the native one.
+              (let* ((nelisp--rd-positioning nil)
+                     (read-symbol-shorthands nil)
+                     (read-circle t)
+                     (text (substring s start (+ i 3))))
+                (car (read-from-string text))))
              ((and (= frac-digits 0) (not has-exp))
               int-part)
              (t
@@ -13993,6 +14003,23 @@ new text.  Point ends after TEXT."
   (nelisp-ov--adjust-replace b from (- to from) (length text))
   (nelisp-ov--after-change b from (- to from) (length text)))
 
+(defun nelisp--markers-over (b e)
+  "The markers of the current buffer in [B, E], each with non-nil at E.
+An empty range answers nil: an insertion moves markers by their type."
+  (let ((moves nil) (buffer nelisp--current-buffer))
+    (when (and (< b e) (nelisp-buffer-markers buffer))
+      (nelisp-buffer--do-markers (marker buffer)
+        (let ((pos (aref marker 2)))
+          (when (and (<= b pos) (<= pos e))
+            (push (cons marker (>= pos e)) moves)))))
+    moves))
+
+(defun nelisp--markers-place (moves b end)
+  "Put MOVES, from `nelisp--markers-over', at B or END (insdel.c replace_range)."
+  (while moves
+    (aset (car (car moves)) 2 (if (cdr (car moves)) end b))
+    (setq moves (cdr moves))))
+
 (defun nelisp--replace-match-region (b e replacement)
   "Replace the buffer text [B, E) with REPLACEMENT for `replace-match'.
 The replacement leaves point at the end of REPLACEMENT.
@@ -14014,7 +14041,9 @@ The caller owns the change hooks and may own the undo records."
            (unmodified (and (listp undo) (not (buffer-modified-p))))
            (tick (nelisp-buffer-tick buffer))
            (moves nil))
-      (when (nelisp-buffer-markers buffer)
+      ;; An empty match is a plain insertion, where a marker's insertion type
+      ;; decides (insdel.c adjust_markers_for_replace with no old characters).
+      (when (and (< b e) (nelisp-buffer-markers buffer))
         (nelisp-buffer--do-markers (marker buffer)
           (let ((pos (aref marker 2)))
             (when (and (<= b pos) (<= pos e))
@@ -24589,7 +24618,25 @@ As in print.c: the named escapes, else characters of a graphic base category."
                 (aset entry 1 nelisp--prn-circle-next))
               (aset entry 0 (1+ (aref entry 0))))
         (puthash obj (vector 1 nil nil) nelisp--prn-circle-table)
+        ;; print.c print_preprocess: with continuous numbering a gensym is
+        ;; always numbered, for a later print may repeat it.
+        (when (and print-continuous-numbering (symbolp obj) print-gensym
+                   (not (intern-soft obj)))
+          (setq nelisp--prn-circle-next (1+ nelisp--prn-circle-next))
+          (puthash obj (vector 2 nelisp--prn-circle-next nil)
+                   nelisp--prn-circle-table))
         (cond
+         ((stringp obj)
+          ;; print.c print_preprocess_string: the property values are shared too.
+          (let ((i 0) (end (length obj)) values)
+            (while (< i end)
+              (let ((plist (text-properties-at i obj)))
+                (while plist
+                  (setq values (cons (car (cdr plist)) values)
+                        plist (cdr (cdr plist)))))
+              (setq i (next-property-change i obj end)))
+            (while values
+              (setq work (cons (car values) work) values (cdr values)))))
          ((or (nelisp--prn-interpreted-p obj) (byte-code-function-p obj))
           (let* ((slots (nelisp--prn-function-slots obj)) (i (length slots)))
             (while (> i 0)
@@ -29964,6 +30011,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
       (signal 'wrong-type-argument (list 'listp error-descriptor)))
     (if (not (consp error-descriptor))
         "peculiar error"
+      (nelisp--circular-error error-descriptor)
       (let* ((errname (car error-descriptor))
              (_ (unless (symbolp errname)
                   (signal 'wrong-type-argument (list 'symbolp errname))))
@@ -30425,6 +30473,26 @@ Return the decoded unibyte string, or nil for invalid base64 data."
         (- q 1)
       q)))
 
+(defun nelisp--exact-quotient (x div)
+  "X and DIV as a pair of integers with the same quotient, or nil.
+floatfns.c rounding_driver divides exactly when an operand is a float;
+nil when both are integers already or one is not finite."
+  (when (and (or (floatp x) (floatp div))
+             (or (integerp x) (and (= x x) (< (abs x) 1.0e+INF)))
+             (or (integerp div) (and (= div div) (< (abs div) 1.0e+INF))))
+    (let ((a x) (b div) (shift 0))
+      (when (floatp a)
+        (while (/= a (nelisp--native-truncate a))
+          (setq a (* a 2.0) shift (1- shift)))
+        (setq a (nelisp--native-truncate a)))
+      (when (floatp b)
+        (while (/= b (nelisp--native-truncate b))
+          (setq b (* b 2.0) shift (1+ shift)))
+        (setq b (nelisp--native-truncate b)))
+      (if (>= shift 0)
+          (cons (ash a shift) b)
+        (cons a (ash b (- shift)))))))
+
 (defun floor (x &optional div)
   "Return the largest integer <= X (1-arg) or <= X/DIV (2-arg)."
   (if (and (null div) (numberp x))
@@ -30433,7 +30501,9 @@ Return the decoded unibyte string, or nil for invalid base64 data."
   (nelisp--check-number x)
   (when div
     (nelisp--check-number div)
-    (when (= div 0) (signal 'arith-error nil)))
+    (when (= div 0) (signal 'arith-error nil))
+    (let ((exact (nelisp--exact-quotient x div)))
+      (when exact (setq x (car exact) div (cdr exact)))))
   (cond
    ((null div) (nelisp--native-floor x))
    ((and (integerp x) (integerp div)) (nelisp--int-floor-div x div))
@@ -30449,7 +30519,9 @@ A half is rounded to the even neighbour, as in Emacs."
   (nelisp--check-number x)
   (when div
     (nelisp--check-number div)
-    (when (= div 0) (signal 'arith-error nil)))
+    (when (= div 0) (signal 'arith-error nil))
+    (let ((exact (nelisp--exact-quotient x div)))
+      (when exact (setq x (car exact) div (cdr exact)))))
   (if (and div (integerp x) (integerp div))
       ;; Exact integer path: floor quotient, remainder has the sign of DIV.
       (let* ((q (nelisp--int-floor-div x div))
@@ -30476,7 +30548,9 @@ A half is rounded to the even neighbour, as in Emacs."
   (nelisp--check-number x)
   (when div
     (nelisp--check-number div)
-    (when (= div 0) (signal 'arith-error nil)))
+    (when (= div 0) (signal 'arith-error nil))
+    (let ((exact (nelisp--exact-quotient x div)))
+      (when exact (setq x (car exact) div (cdr exact)))))
   (cond
    ((null div) (nelisp--native-ceiling x))
    ((and (integerp x) (integerp div))
@@ -30491,7 +30565,9 @@ A half is rounded to the even neighbour, as in Emacs."
   (nelisp--check-number x)
   (when div
     (nelisp--check-number div)
-    (when (= div 0) (signal 'arith-error nil)))
+    (when (= div 0) (signal 'arith-error nil))
+    (let ((exact (nelisp--exact-quotient x div)))
+      (when exact (setq x (car exact) div (cdr exact)))))
   (cond
    ((null div) (nelisp--native-truncate x))
    ((and (integerp x) (integerp div)) (/ x div))
@@ -31711,6 +31787,11 @@ leading zeros, counting a non-digit first character as a sign."
       (setq body (concat (char-to-string (aref digits (% magnitude base))) body)
             magnitude (/ magnitude base)))
     (when (and (= (length body) 0) (not (eq precision 0))) (setq body "0"))
+    ;; editfns.c counts the minus sign of a text it did not get from sprintf
+    ;; (a bignum, or %b) against the precision: one zero fewer.
+    (when (and negative precision
+               (or (= conv 98) (= conv 66) (not (fixnump value))))
+      (setq precision (1- precision)))
     (when (and precision (< (length body) precision))
       (setq body (concat (make-string (- precision (length body)) 48) body)))
     (if negative (concat "-" body) body)))
@@ -31919,7 +32000,7 @@ argument end extends over right padding (textprop.c:2123)."
                                (mag (if neg (substring body 1) body)))
                           ;; C `#' writes no radix prefix for the value zero,
                           ;; however many zeros the precision asked for.
-                          (unless (or (string= mag "0") (= (length mag) 0)
+                          (unless (or (= (length mag) 0)
                                       (and (/= conv 111) (< (abs arg) 1)))
                             (setq mag (cond ((= conv 98) (concat "0b" mag))
                                             ((= conv 66) (concat "0B" mag))
@@ -32411,7 +32492,11 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
             (list stream)))
   (let ((s (or stream standard-output)))
     (if (or (null s) (eq s t))
-        (nelisp--native-princ object)
+        (progn
+          (nelisp--native-princ object)
+          (setq nelisp--stdout-bol
+                (and (stringp object) (> (length object) 0)
+                     (eq (aref object (1- (length object))) ?\n))))
       ;; A string without text properties prints as itself; skip the
       ;; copy `prin1-to-string' would make.
       (nelisp--emit-to-stream
@@ -32430,21 +32515,35 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
             (list stream)))
   (let ((s (or stream standard-output)))
     (if (or (null s) (eq s t))
-        (nelisp--native-prin1 object)
+        (progn (nelisp--native-prin1 object) (setq nelisp--stdout-bol nil))
       (nelisp--emit-to-stream (prin1-to-string object) s)))
   object)
 
-(defun terpri (&optional stream _ensure)
+(defvar nelisp--stdout-bol nil
+  "Non-nil when the last thing `princ' or `terpri' wrote to stdout was a
+newline (print.c `printchar_stdout_last').")
+
+(defun terpri (&optional stream ensure)
   "Output a newline to STREAM or `standard-output' (Doc 22 A9).
-The LATER definition is the live one -- an earlier copy in this file
-already had this check and it never ran.  ENSURE is accepted, unused."
+With ENSURE only when not already at the beginning of a line; the value
+is non-nil if a newline was written."
   (when (and stream (not (nelisp--valid-print-stream-p stream)))
     (signal (if (symbolp stream) 'void-function 'invalid-function) (list stream)))
-  (let ((s (or stream standard-output)))
-    (if (or (null s) (eq s t))
-        (nelisp--native-terpri)
-      (nelisp--emit-to-stream "\n" s)))
-  t)
+  (let* ((s (or stream standard-output))
+         (stdout (or (null s) (eq s t))))
+    (when (and ensure (functionp s) (not stdout))
+      (signal 'error (list "Unsupported function argument" s)))
+    (if (and ensure
+             (cond (stdout nelisp--stdout-bol)
+                   ((markerp s)
+                    (with-current-buffer (marker-buffer s)
+                      (save-excursion (goto-char s) (bolp))))
+                   (t (with-current-buffer s (bolp)))))
+        nil
+      (if stdout
+          (progn (nelisp--native-terpri) (setq nelisp--stdout-bol t))
+        (nelisp--emit-to-stream "\n" s))
+      t)))
 
 (unless (fboundp 'print)
   (defun print (object &optional stream)
@@ -39474,7 +39573,9 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
       (signal 'wrong-type-argument (list 'symbolp variable)))
     (when (eq (indirect-variable variable) variable)
       (signal 'error (list "Cannot undeclare a variable that is not an alias" variable)))
-    (makunbound variable)))
+    (makunbound variable)
+    ;; eval.c Finternal_delete_indirect_variable also drops the doc string.
+    (put variable 'variable-documentation nil)))
 
 ;; GNU DEFVAR_PER_BUFFER (buffer.c) and bindings.el: these variables become
 ;; local to a buffer on assignment.  Missing ones get GNU's initial default;
