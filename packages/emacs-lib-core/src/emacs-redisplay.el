@@ -15579,7 +15579,7 @@ one lazy position shift. The viewport end remains a simple source shift."
                   (setq vec (emacs-redisplay--right-align-glyphs vec body-width)))
                 (emacs-redisplay--fill-row
                  row vec width (nth 1 entry) (nth 2 entry))
-                (when numbers
+                (when (and numbers entry)
                   (emacs-redisplay--record-line-number-row-state
                    row (nth 9 entry) (nth 10 entry) (nth 11 entry) (nth 12 entry)))
                 (setf (emacs-redisplay-glyph-row-pos-delta row)
@@ -15895,6 +15895,7 @@ replacement ranges render once, and overlay strings contribute to row width."
                         (emacs-redisplay--header-line-enabled-p buffer window)))
          (header-rows (+ header-index (if header-p 1 0)))
          (content-height (- height header-rows (if mode-p 1 0)))
+         (eob-prefix nil)
          (row-height (emacs-frame-frame-char-height))
          (tab-key (and tab (list :tab (cdr tab) emacs-redisplay--line-face-generation)))
          (tab-glyphs (and tab-key
@@ -16085,12 +16086,20 @@ replacement ranges render once, and overlay strings contribute to row width."
     (when numbers
       (setq entries (emacs-redisplay--numbered-rows
                      (cl-subseq entries 0 (min (length entries) content-height)) buffer body-width margin point)))
+    ;; GNU gives the rows past the end of the text their `line-prefix' too.
+    (setq eob-prefix
+          (and (emacs-redisplay--ml-local 'line-prefix buffer nil)
+               (vconcat (emacs-redisplay--prefix-glyphs
+                         (with-current-buffer buffer (point-max))
+                         buffer nil body-width))))
     (dotimes (r content-height)
       (let ((entry (pop entries)) (index (+ header-rows r)))
         ;; A row can still hold text when its cache entry is gone.
         (unless (and (not fresh-matrix-p) (null entry) (null (aref cache index))
+                     (null eob-prefix)
+                     (eql (emacs-redisplay-glyph-row-used (aref rows index)) 0)
                      (null (emacs-redisplay-glyph-row-start-pos (aref rows index))))
-	  (let* ((vec (or (car entry) []))
+	  (let* ((vec (or (car entry) eob-prefix []))
 	         (resolved-levels nil)
 		 (row (aref rows (+ header-rows r)))
 		 (old-hash (emacs-redisplay-glyph-row-hash row))
@@ -16186,10 +16195,13 @@ replacement ranges render once, and overlay strings contribute to row width."
               ;; populated, now empty row needs a separate clear pass.  Rows
               ;; that count as fresh can still hold text when the window's
               ;; whole matrix is built again.
-              (unless (or entry (and fresh-matrix-p (null (emacs-redisplay-glyph-row-start-pos row))))
+              (unless (or entry eob-prefix
+                          (and fresh-matrix-p
+                               (null (emacs-redisplay-glyph-row-start-pos row))
+                               (eql (emacs-redisplay-glyph-row-used row) 0)))
 		(emacs-redisplay--clear-row row)
                 (when numbers (emacs-redisplay--clear-line-number-row-state row)))
-              (when entry
+              (when (or entry eob-prefix)
 		(let ((ordered (if bidi-enabled
 				   (emacs-redisplay--bidi-reorder-glyphs-with-levels
 				    vec (if (eq dir 'right-to-left) 1 0))
