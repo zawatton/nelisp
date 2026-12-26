@@ -17,6 +17,9 @@
 (defvar par-n3m--received nil)
 (defvar par-n3m--port nil)
 ;; No program stands in for the library either.
+;; GNU builds a native trampoline the first time a primitive is redefined, which
+;; needs the toolchain: do it before PATH is emptied.
+(cl-letf (((symbol-function 'gnutls-available-p) #'ignore)) nil)
 (setq exec-path nil url-show-status nil)
 (setenv "PATH" "/nonexistent")
 
