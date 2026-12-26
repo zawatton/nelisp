@@ -1211,7 +1211,9 @@ ns-prefix-violation 2483
 # 2026-12-26 integration: 4892 -> 4894 (langs2): two more runtime primitive
 # calls from the packages (the child image arguments and comment skipping).
 # 2026-12-26 integration: 4894 -> 4895, names the arm64img runtime code adds.
-ns-private-escape 4913
+# 2026-12-27 r189: 4913 -> 3748: the generated table of native rows no longer counts (1165 names then,
+# 1525 after the 362 rows of build 11); see nl-ns-inventory--generated-row-table.  No reference was removed.
+ns-private-escape 3748
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.

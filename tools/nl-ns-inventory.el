@@ -164,11 +164,30 @@ CURRENT-KEYS holds the keys the tree has now.  Return the findings left."
     (princ (format "ns-inventory: re-keyed %d pin(s)\n" (length moved)))
     (nreverse left)))
 
+(defconst nl-ns-inventory--generated-row-table "lisp/nelisp-fxir-native-data.el"
+  "The generated table of native rows.
+It names the function each row was compiled from, so every private function
+that gets a row would count as a private reference: 360 of them came with the
+362 rows of r189 (2026-12-27).  The table is written by tools/ai/compall-gen.el
+from the pin files, no one references anything by it.")
+
+(defun nl-ns-inventory--without-row-names (findings)
+  "Return FINDINGS less the private names the generated row table lists."
+  (delq nil
+        (mapcar (lambda (finding)
+                  (unless (and (eq (plist-get finding :kind) 'ns-private-escape)
+                               (string-suffix-p
+                                nl-ns-inventory--generated-row-table
+                                (plist-get finding :file)))
+                    finding))
+                findings)))
+
 (defun nl-ns-inventory-run ()
   "Scan the tree, print the inventory, enforce the baseline."
   (nl-ns-inventory--declare-overrides)
   (let* ((files (nl-ns-inventory--files))
-         (findings (nl-ns-check-files files))
+         (findings (nl-ns-inventory--without-row-names
+                    (nl-ns-check-files files)))
          (baseline (nl-ns-inventory--baseline))
          (pins (nl-ns-inventory--pins))
          (current-keys (make-hash-table :test #'equal))
