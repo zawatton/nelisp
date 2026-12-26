@@ -19,5 +19,5 @@
           (cxman4-capture-call #'bindat-length spec))
     (list (bindat-get-field struct 'b)
           (bindat-get-field struct 'missing)
-          (cxman4-capture-call #'bindat-get-field struct))))
+          (cxman4-capture-call #'bindat-get-field 17 'a))))
   (terpri))
