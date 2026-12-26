@@ -174,3 +174,10 @@
 - GNU `src/buffer.c` `Fmove_overlay` validates overlay/buffer, normalizes and clips endpoints, then updates overlay/tree state. GNU byte-compiled 100K-call loop was 811 instructions/op after empty-loop subtraction. Runtime short/long/multibyte: 26,890.8/26,910.8/26,815.6. Top: `m5_fx_run_body` 10,757, `m5_fx_call_subr_resolved` 3,256, `m5_fx_callout_prepared` 1,181; runtime about 33x GNU.
 - Design: native entry for integer endpoints in the overlay's existing live buffer, reuse sort/tree update, decline marker/cross-buffer/dead/evaporate/property/error cases. Target 10k–14k instructions/op by avoiding generic dispatch and keeping interval maintenance. Next: profile `overlays-at` and `overlays-in`.
 - `par-move-overlay-speed3` matches 7/7; golden matches 167 bytes. Totals: 33 committed rows / 484 outputs, 32 fully equal rows / 474 equal outputs plus substitution at 9/10. Fixed remains 7 named functions / 5 groups.
+
+
+## Overlay query design gate
+
+- GNU 100K-call byte-compiled profiles with 16 overlays in a 4,096-character buffer: `overlays-at` 637 instructions/op, `overlays-in` 3,193 after empty-loop subtraction. Runtime: 3,812.4 and 10,541.7 (6.0x and 3.3x). Top `overlays-at`: `nelisp-ov--at` 2,514, `overlays-at` 284, guarded `nelisp-ov--at` 233. Top `overlays-in`: `nelisp-ov--in` 5,534, `nreverse` 1,156, `nc_boxed_subr_call` 487.
+- Runtime owners scan all sorted overlays with `cl-remove-if-not`. Design: per-buffer interval index maintained by make/move/delete and endpoint changes; O(log overlays + matches) queries with GNU result order, target below 1,000 instructions for a 16-overlay sparse query. A sorted-list early stop is a smaller interim path but still O(n); do not use it as the final design. Next: profile `next-overlay-change` and `next-single-property-change`.
+- `par-overlay-queries-speed3` passes 7/7; golden matches 165 bytes. Totals: 34 committed rows / 491 outputs, 33 fully equal rows / 481 equal outputs plus substitution 9/10. Fixed remains 7 named functions / 5 groups.
