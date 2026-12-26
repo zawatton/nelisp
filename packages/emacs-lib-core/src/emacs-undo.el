@@ -247,3 +247,15 @@ returned."
 (provide 'emacs-undo)
 
 ;;; emacs-undo.el ends here
+(defun emacs-undo--boundary-arity-advice (original &rest args)
+  "Report undo-boundary argument errors with its public name."
+  (unless (null args)
+    (signal 'wrong-number-of-arguments
+            (list 'undo-boundary (length args))))
+  (funcall original))
+
+(defun emacs-undo--auto-amalgamate-arity-advice (original &rest args) "Report undo-auto-amalgamate argument errors with GNU arity data." (unless (null args) (signal 'wrong-number-of-arguments (list '(0 . 0) (length args)))) (funcall original))
+
+(advice-add 'undo-boundary :around (function emacs-undo--boundary-arity-advice))
+(advice-add 'undo-auto-amalgamate :around
+            (function emacs-undo--auto-amalgamate-arity-advice))
