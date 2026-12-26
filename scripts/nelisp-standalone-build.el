@@ -3980,6 +3980,8 @@ once per call site).  Each line is UNIT TAB DEFUN TAB IDIOM TAB COUNT, one
 per defun and idiom with a nonzero count, plus UNIT TAB DEFUN TAB defun TAB 1
 for every defun; DEFUN is `-' for code outside any defun.  A unit compiled
 twice appears twice; readers keep the last occurrence of each unit."
+  ;; The dump and the census read what the compiler gets (Doc 252 forms).
+  (setq source (nelisp-value-layout-lower source))
   (nelisp-standalone--box-dump-record name source)
   (let ((file (getenv "NELISP_BOX_CENSUS")))
     (when (and file (not (string= file "")))
