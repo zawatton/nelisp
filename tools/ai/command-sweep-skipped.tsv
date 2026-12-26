@@ -713,3 +713,15 @@ run-scheme	external process
 emoji-search	window-system command
 tab-bar-touchscreen-begin	window-system command
 shr-render-region	optional libxml build feature unavailable in GNU
+ediff-buffers	window-system command
+ediff-merge-buffers	window-system command
+ediff-merge-revisions	window-system command
+ediff-merge-revisions-with-ancestor	window-system command
+ediff-revision	window-system command
+ediff-windows-linewise	window-system command
+ediff-windows-wordwise	window-system command
+erevision	window-system command
+smerge-ediff	window-system command
+vc-resolve-conflicts	window-system command
+vc-version-ediff	window-system command
+ebuffers	window-system command

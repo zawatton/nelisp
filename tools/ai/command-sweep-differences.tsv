@@ -103,21 +103,13 @@ ebnf-spool-region	3	\u0007NAME ebnf-spool-region	NAME ebnf-spool-region
 ebnf-syntax-buffer	3	\u0007NAME ebnf-syntax-buffer	NAME ebnf-syntax-buffer
 ebnf-syntax-file	1	Parsing...2.57%	Parsing...2.84%
 ebnf-syntax-region	3	\u0007NAME ebnf-syntax-region	NAME ebnf-syntax-region
-ebuffers	1		NAME ebuffers
 ebuffers3	1	Computing differences ...	NAME ebuffers3
-ediff-buffers	1		NAME ediff-buffers
 ediff-buffers3	1	Computing differences ...	NAME ediff-buffers3
 ediff-customize	73	"\ 264 265 (face (:underline t)) 281 286 (custom-data tools) 289 294 (custom-data ediff) 320 369 (face custom-state) 473 476 (display (space :align-to 3)) 606 609 (display (space :align-to 3)) 743 746 (display (space :align-to 3)) 876 879 (display (space :align-to 3)) 965 993 (custom-data ediff-coding-system-for-read) 995 998 (display (space :align-to 3)) 1092 1121 (custom-data ediff-coding-system-for-write) 1123 1126 (display (space :align-to 3)) 1211 1230 (custom-data ediff-keep-variants) 1232 1235 (display (space :align-to 3)) 1320 1358 (custom-data ediff-make-buffers-readonly-at-startup) 1360 1363 (display (space :align-to 3)) 1437 1452 (custom-data ediff-metachars) 1454 1457 (display (space :align-to 3)) 1553 1590 (custom-data ediff-no-emacs-help-in-control-buffer) 1592 1595 (display (space :align-to 3)) 1678 1698 (custom-data ediff-temp-file-mode) 1700 1703 (display (space :align-to 3)) 1752 1770 (custom-data ediff-use-last-dir) 1772 1775 (display (space :align-to 3)) 1862 1891 (custom-data ediff-version-control-package) 1893 1896 (display (space :align-to 3)) 1932 1943 (face custom-group-subtitle) 1944 1954 (custom-data ediff-diff) 1955 1961 (display (space :align-to 20)) 1986 2004 (custom-data ediff-highlighting) 2007 2013 (display (space :align-to 20)) 2059 2069 (custom-data ediff-hook) 2070 2076 (display (space :align-to 20)) 2097 2108 (custom-data ediff-merge) 2109 2115 (display (space :align-to 20)) 2135 2145 (custom-data ediff-mult) 2146 2152 (display (space :align-to 20)) 2208 2214 (display (space :align-to 20)) 2236 2248 (custom-data ediff-window) 2249 2255 (display (space :align-to 20)) 2283 2284 (face (:underline t)))"""	"\ 264 265 (face (:underline t)) 281 286 (custom-data tools) 289 294 (custom-data ediff) 320 369 (face custom-state) 473 476 (display (space :align-to 3)) 606 609 (display (space :align-to 3)) 743 746 (display (space :align-to 3)) 876 879 (display (space :align-to 3)) 965 993 (custom-data ediff-coding-system-for-read) 995 998 (display (space :align-to 3)) 1092 1121 (custom-data ediff-coding-system-for-write) 1123 1126 (display (space :align-to 3)) 1211 1230 (custom-data ediff-keep-variants) 1232 1235 (display (space :align-to 3)) 1320 1358 (custom-data ediff-make-buffers-readonly-at-startup) 1360 1363 (display (space :align-to 3)) 1437 1452 (custom-data ediff-metachars) 1454 1457 (display (space :align-to 3)) 1553 1590 (custom-data ediff-no-emacs-help-in-control-buffer) 1592 1595 (display (space :align-to 3)) 1678 1698 (custom-data ediff-temp-file-mode) 1700 1703 (display (space :align-to 3)) 1752 1770 (custom-data ediff-use-last-dir) 1772 1775 (display (space :align-to 3)) 1862 1891 (custom-data ediff-version-control-package) 1893 1896 (display (space :align-to 3)) 1932 1943 (face custom-group-subtitle) 1944 1954 (custom-data ediff-diff) 1955 1957 (display (space :align-to 20)) 1957 1961 (display (space :align-to 20)) 1986 2004 (custom-data ediff-highlighting) 2007 2009 (display (space :align-to 20)) 2009 2013 (display (space :align-to 20)) 2059 2069 (custom-data ediff-hook) 2070 2072 (display (space :align-to 20)) 2072 2076 (display (space :align-to 20)) 2097 2108 (custom-data ediff-merge) 2109 2111 (display (space :align-to 20)) 2111 2115 (display (space :align-to 20)) 2135 2145 (custom-data ediff-mult) 2146 2148 (display (space :align-to 20)) 2148 2152 (display (space :align-to 20)) 2208 2210 (display (space :align-to 20)) 2210 2214 (display (space :align-to 20)) 2236 2248 (custom-data ediff-window) 2249 2251 (display (space :align-to 20)) 2251 2255 (display (space :align-to 20)) 2283 2284 (face (:underline t)))"""
 ediff-documentation	1	Type i to search for a specific topic	NAME ediff-documentation
-ediff-merge-buffers	1		NAME ediff-merge-buffers
 ediff-merge-buffers-with-ancestor	1	Computing differences ...	NAME ediff-merge-buffers-with-ancestor
-ediff-merge-revisions	1		NAME ediff-merge-revisions
-ediff-merge-revisions-with-ancestor	1		NAME ediff-merge-revisions-with-ancestor
 ediff-patch-buffer	1	Applying patch ... 	NAME ediff-patch-buffer
 ediff-patch-file	4	\u0007NAME ediff-patch-file	NAME ediff-patch-file
-ediff-revision	1		NAME ediff-revision
-ediff-windows-linewise	1		NAME ediff-windows-linewise
-ediff-windows-wordwise	1		NAME ediff-windows-wordwise
 edit-abbrevs	2	"TEXT \(elisp-byte-code-mode-abbrev-table)"""	"TEXT \(calc-trail-mode-abbrev-table)"""
 edit-kbd-macro	9	MATCH (51 52 #<killed buffer>)	MATCH nil
 edit-last-kbd-macro	18	MATCH (70 71 #<killed buffer>)	MATCH (0 19 18 19)
@@ -154,7 +146,6 @@ epa-verify-file	2	Verifying cxcmd-file......0%	NAME epa-verify-file
 epa-verify-region	2	Verifying......	NAME epa-verify-region
 epatch	4	\u0007NAME epatch	NAME epatch
 epatch-buffer	1	Applying patch ... 	NAME epatch-buffer
-erevision	1		NAME erevision
 ethio-input-special-character	1	Input number: 1.\\xf6\\xa0\\x87\\x81  2.\\xf6\\xa0\\x87\\x82  3.\\xf6\\xa0\\x87\\x83  4.\\xf6\\xa0\\x87\\x84  5.\\xf6\\xa0\\x87\\x80	NAME ethio-input-special-character
 ethio-replace-space	1	Replace spaces to: 1 (sg col), 2 (dbl col), 3 (Ethiopic)	NAME ethio-replace-space
 eudc-expand-inline	9	MATCH (1 1 1 1)	MATCH (1 1 1 1 #<buffer *command-sweep*>)
@@ -445,7 +436,6 @@ set-goal-column	10	MATCH (23 24 #<killed buffer>)	MATCH nil
 set-selective-display	1	NAME set-selective-display	selective-display set to nil.NAME set-selective-display
 sieve-manage	10	MATCH (0 1)	MATCH nil
 skeleton-pair-insert-maybe	1	\u0007NAME skeleton-pair-insert-maybe	NAME skeleton-pair-insert-maybe
-smerge-ediff	1		NAME smerge-ediff
 smiley-buffer	12	"ERROR \Wrong type argument: stringp, nil\"""""	"ERROR \Cannot open load file: No such file or directory, smiley\"""""
 smiley-region	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, smiley\"""""
 snake	3	\u0003\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0003	\u0003\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0002\u0000\u0000\u0003
@@ -499,7 +489,6 @@ vc-diff	2	No changes between working revision and workfile	NAME vc-diff
 vc-ediff	31	  -rw-------  1 agent agent     23 Dec 26 16:29 #%2Amerge%2A#161249-3#	  -rw-------  1 agent agent     23 Dec 26 16:43 #%2Aediff-merge%2A#xDjn0o#
 vc-move-working-tree	9	MATCH (0 1)	MATCH (32 33)
 vc-prepare-patch	1	Prepared 1 patch...	NAME vc-prepare-patch
-vc-resolve-conflicts	1		NAME vc-resolve-conflicts
 vc-restore	3	Reverting /workspace/nelisp/...	NAME vc-restore
 vc-revert	3	No changes between working revision and workfile	NAME vc-revert
 vc-revert-revision	11	"MESSAGES (\Mark set\"" #(\""Edit log message for new revision.  Type C-c C-c when done\"" 41 48 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (\Mark set\"" #(\""Edit log message for new revision.  Type C-c C-c when done\"" 41 42 (font-lock-face help-key-binding face help-key-binding) 42 43 (face help-key-binding font-lock-face help-key-binding) 43 44 (font-lock-face help-key-binding face help-key-binding) 44 45 (face help-key-binding font-lock-face help-key-binding) 45 46 (font-lock-face help-key-binding face help-key-binding) 46 47 (face help-key-binding font-lock-face help-key-binding) 47 48 (font-lock-face help-key-binding face help-key-binding)))"""
@@ -507,7 +496,6 @@ vc-root-diff	2	fatal: not a git repository (or any of the parent directories): .
 vc-root-version-diff	2	fatal: not a git repository (or any of the parent directories): .git	NAME vc-root-version-diff
 vc-switch-working-tree	9	MATCH (51 52 #<killed buffer>)	MATCH (0 0)
 vc-version-diff	3	"TEXT \warning: refname 'a' is ambiguous."""	"TEXT \\"""""
-vc-version-ediff	2		NAME vc-version-ediff
 view-buffer	2	"TEXT \\"""""	"TEXT \alpha beta"""
 view-emacs-FAQ	2	"TEXT #(\File: efaq.info,  Node: Top,  Next: FAQ notation,  Up: (dir)"""	"TEXT \alpha beta"""
 view-emacs-debugging	2	"TEXT #(\Debugging GNU Emacs"""	"TEXT \alpha beta"""
