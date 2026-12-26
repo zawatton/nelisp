@@ -3333,6 +3333,9 @@ for more information."
                (message "Missing `lexical-binding' cookie in %S" source))))))
     (default-toplevel-value 'lexical-binding)))
 
+(defconst hack-local-variable-regexp
+  "[ \t]*\\([^][;\"'?()\\ \t\n]+\\)[ \t]*:[ \t]*")
+
 (defun hack-local-variables--find-variables (&optional handle-mode)
   "Return all local variables in the current buffer.
 If HANDLE-MODE is nil, we gather all the specified local

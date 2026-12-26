@@ -4,7 +4,8 @@
   (require 'emacs-load)
   (require 'emacs-buffer)
   (require 'emacs-cc-census-buffer-w202)
-  (require 'emacs-cc-eval-region-1))
+  (require 'emacs-cc-eval-region-1)
+  (condition-case nil (require 'emacs-files-gnu) (error nil)))
 
 (defvar par-rss-result)
 (defvar par-rss-inner)

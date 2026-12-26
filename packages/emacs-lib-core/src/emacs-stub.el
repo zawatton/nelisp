@@ -1273,7 +1273,27 @@ nadvice, etc.; the runtime previously left it void."
   (defun looking-at (regexp) (ignore regexp) nil))
 
 (unless (fboundp 'looking-back)
-  (defun looking-back (regexp &optional limit greedy) (ignore regexp limit greedy) nil))
+  (defun looking-back (regexp &optional limit greedy)
+  "Return non-nil if text before point matches REGEXP.
+LIMIT, if non-nil, bounds the backward search.  GREEDY extends the match."
+  (let ((start (point))
+        (pos (save-excursion
+               (and (re-search-backward (concat "\\(?\:" regexp "\\)\\=") limit t)
+                    (point)))))
+    (if (and greedy pos)
+        (save-restriction
+          (narrow-to-region (point-min) start)
+          (while (and (> pos (point-min))
+                      (save-excursion
+                        (goto-char pos)
+                        (backward-char 1)
+                        (looking-at (concat "\\(?:" regexp "\\)\\'"))))
+            (setq pos (1- pos)))
+          (save-excursion
+            (goto-char pos)
+            (looking-at (concat "\\(?:" regexp "\\)\\'"))))
+      (not (null pos))))
+))
 
 ;; Buffer cursor / point primitives — stubs returning sentinels
 (unless (fboundp 'point)
