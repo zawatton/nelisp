@@ -5,11 +5,11 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 137 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 130; equal: 114; different: 27; fixed: 27; known differences left in runnable comparisons: 0.
+- Executable focused groups compared: 131; equal: 115; different: 27; fixed: 27; known differences left in runnable comparisons: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 87 `par-cxman3-*` rows; all 87 pass.
+- Custom inventory: 88 `par-cxman3-*` rows; all 88 pass.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 87 fixtures reproduced byte-for-byte.
+- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 88 fixtures reproduced byte-for-byte.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
 
 ## Finished
@@ -92,6 +92,7 @@
 - `compare-buffer-substrings` orders multibyte buffer ranges, accepts marker endpoints, and reports symbol-based arity data (`par-cxman3-compare-buffer-substrings`).
 - `beginning-of-line` and `end-of-line` preserve movement results, use GNU's fixnum error data, and report symbol-based arity data (`par-cxman3-line-motion`).
 - Word search skips embedded word fragments, searches both directions, preserves no-error results, and matches invalid argument behavior (`par-cxman3-word-search`).
+- Lax word search ignores punctuation differences in both directions and matches no-error, type, count, and arity cases (`par-cxman3-word-search-lax`).
 - `compare-strings` matches equal and differing multibyte ranges, case-folded comparison, and invalid range/type behavior (`par-cxman3-compare-strings`).
 - `count-words` and `count-words-region` match on full, partial, empty, marker, and invalid ranges (`par-cxman3-count-words`).
 - `beginning-of-defun` and `end-of-defun` move across Lisp definitions with positive/negative counts and match wrong type/arity cases (`par-cxman3-defun-motion`).
