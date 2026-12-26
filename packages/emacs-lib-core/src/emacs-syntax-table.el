@@ -403,6 +403,11 @@ two entries cover the alternation of `with-syntax-table'.")
 Like GNU `char-syntax' this ignores `syntax-table' text properties."
   (unless (and (integerp char) (<= 0 char) (<= char #x3fffff))
     (emacs-syntax-table--check-character char))
+  ;; syntax.c Fchar_syntax: in a unibyte buffer 128..255 is a raw byte.
+  (when (and (null table) (< 127 char) (< char 256)
+             (fboundp 'nelisp--buffer-multibyte-p)
+             (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
+    (setq char (+ char #x3fff00)))
   (let* ((tbl (or table
                   ;; Same result as `emacs-syntax-table-current' with the
                   ;; standalone no-buffer-local-table shortcut inlined.

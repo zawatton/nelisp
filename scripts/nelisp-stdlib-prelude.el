@@ -7066,7 +7066,7 @@ text beyond could change it.  Errors are left to Lisp."
                         lo hi 5 0 runs))
          (flags (+ (if sexpflag 1 0) (if parse-sexp-ignore-comments 2 0)
                    (if (> lo (point-min)) 4 0)
-                   (if (bound-and-true-p comment-end-can-be-escaped) 8 0)))
+                   (if (bound-and-true-p comment-end-can-be-escaped) 16 0)))
          (result 'run) (misses 0))
     (while (eq result 'run)
       (aset state 8 5)
