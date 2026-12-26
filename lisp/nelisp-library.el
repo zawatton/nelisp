@@ -7,6 +7,7 @@
 
 (declare-function nelisp-library--windows-relocatable "nelisp-library-windows" (plan output))
 (declare-function nelisp-library--windows-shared "nelisp-library-windows" (plan output))
+(declare-function nelisp-library-windows-executable "nelisp-library-windows" (plan output))
 (declare-function nelisp-library--import-lib-name "nelisp-library-windows" (output))
 (declare-function nelisp-library--module-definition-name "nelisp-library-windows" (output))
 
@@ -165,9 +166,32 @@
            (unit (nelisp-aot-compile-to-link-unit (cons 'seq adapted) :format format)))
       (nelisp-library--public-symbols unit exports))))
 
+(defun nelisp-library--check-image-keys (spec)
+  "Reject keys of SPEC which its kind of output cannot use."
+  (let* ((kind (plist-get spec :kind))
+         (executable (eq kind 'executable))
+         (windows (eq (plist-get spec :target) 'windows-x86_64)))
+    (when (and executable (not windows))
+      (error "Executables require :target windows-x86_64"))
+    (dolist (key (cond (executable '(:exports))
+                       ((and windows (eq kind 'shared)) '(:entry :subsystem))
+                       (t '(:entry :subsystem :icon :version-info :manifest))))
+      (when (plist-member spec key)
+        (error "%S does not apply to %S output" key kind)))
+    (unless (memq (plist-get spec :subsystem) '(nil console gui))
+      (error "Invalid :subsystem: %S" (plist-get spec :subsystem)))))
+
+(defun nelisp-library--entry (entry definitions)
+  "Return the export of an executable's ENTRY function from DEFINITIONS."
+  (let ((form (and entry (symbolp entry) (gethash entry definitions))))
+    (unless (and form (null (nth 2 form)))
+      (error "Executable :entry must name a function without arguments: %S" entry))
+    (list (list :name (symbol-name entry) :function entry :args nil :return 'i32))))
+
 (defun nelisp-library--prepare (spec)
   "Validate SPEC and return the normalized spec and its source forms."
-  (nelisp-library--plist spec '(:name :kind :target :sources :exports :imports :version :output))
+  (nelisp-library--plist spec '(:name :kind :target :sources :exports :imports :version :output
+                                :entry :subsystem :icon :version-info :manifest))
   (let* ((name (plist-get spec :name))
          (kind (plist-get spec :kind))
          (target (plist-get spec :target))
@@ -178,9 +202,11 @@
          (definitions (make-hash-table :test 'eq)))
     (unless (and (stringp name) (string-match-p "\\`[A-Za-z0-9_][A-Za-z0-9_.-]*\\'" name))
       (error "Invalid library :name: %S" name))
-    (unless (memq kind '(object static shared)) (error "Invalid library :kind: %S" kind))
+    (unless (memq kind '(object static shared executable))
+      (error "Invalid library :kind: %S" kind))
     (unless (memq target '(linux-x86_64 windows-x86_64))
       (error "Unsupported library :target: %S" target))
+    (nelisp-library--check-image-keys spec)
     (unless (and sources (proper-list-p sources) (cl-every #'stringp sources))
       (error "Library :sources must be a nonempty list of paths"))
     (unless (and (stringp version) (string-match-p "\\`[A-Za-z0-9][A-Za-z0-9.+_-]*\\'" version))
@@ -199,7 +225,12 @@
       (list :name name :kind kind :target target :version version
             :output (expand-file-name output) :source-directory default-directory
             :imports (plist-get spec :imports)
-            :exports (nelisp-library--exports (plist-get spec :exports) definitions)
+            :exports (if (eq kind 'executable)
+                         (nelisp-library--entry (plist-get spec :entry) definitions)
+                       (nelisp-library--exports (plist-get spec :exports) definitions))
+            :subsystem (plist-get spec :subsystem)
+            :icon (and (plist-get spec :icon) (expand-file-name (plist-get spec :icon)))
+            :version-info (plist-get spec :version-info) :manifest (plist-get spec :manifest)
             :forms forms))))
 
 (defun nelisp-library--run (tool &rest arguments)
@@ -302,7 +333,8 @@
                    ('(linux-x86_64 . shared) "\\.so\\(?:\\.[0-9]+\\)*")
                    ('(windows-x86_64 . object) "\\.obj")
                    ('(windows-x86_64 . static) "\\.lib")
-                   ('(windows-x86_64 . shared) "\\.dll")))
+                   ('(windows-x86_64 . shared) "\\.dll")
+                   ('(windows-x86_64 . executable) "\\.exe")))
          (case-fold-search nil))
     (unless (string-match-p (concat suffix "\\'") name)
       (error "Invalid output filename for %S %S: %s" target kind name))
@@ -339,7 +371,9 @@
 (defun nelisp-library-build (spec)
   "Compile the restricted AOT library described by SPEC.
 SPEC is a plist with :name, :kind, :target, :sources, :exports, :imports,
-:version and :output. See docs/libraries.org for the C types, the import
+:version and :output.  Windows executables take :entry in place of
+:exports.  :subsystem, :icon, :version-info and :manifest describe Windows
+images.  See docs/libraries.org for the C types, the import
 grammar and examples. Return the absolute path of the primary artifact."
   (let* ((plan (nelisp-library--prepare spec))
          (output (plist-get plan :output))
@@ -348,8 +382,8 @@ grammar and examples. Return the absolute path of the primary artifact."
          (kind (plist-get plan :kind))
          (lock (expand-file-name (concat ".nelisp-library-" (plist-get plan :name) ".lock")
                                  destination)))
-    (when (and (plist-get plan :imports) (not (eq kind 'shared)))
-      (error "Only shared library builds accept :imports"))
+    (when (and (plist-get plan :imports) (not (memq kind '(shared executable))))
+      (error "Only shared library and executable builds accept :imports"))
     (make-directory destination t)
     ;; Builds of the same package in this directory publish the header,
     ;; pkg-config file, and binary together without competing writers.
@@ -376,10 +410,14 @@ grammar and examples. Return the absolute path of the primary artifact."
              (nelisp-library--windows-relocatable plan filename))
             ('(windows-x86_64 . shared)
              (require 'nelisp-library-windows)
-             (nelisp-library--windows-shared plan filename)))
+             (nelisp-library--windows-shared plan filename))
+            ('(windows-x86_64 . executable)
+             (require 'nelisp-library-windows)
+             (nelisp-library-windows-executable plan filename)))
           (let* ((import (and (eq target 'windows-x86_64) (eq kind 'shared)
                               (nelisp-library--import-lib-name filename)))
-                 (companions (nelisp-library--write-metadata plan filename import))
+                 (companions (unless (eq kind 'executable)
+                               (nelisp-library--write-metadata plan filename import)))
                  (files (append companions
                                 (and import
                                      (list import (nelisp-library--module-definition-name filename)))

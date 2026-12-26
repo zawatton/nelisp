@@ -3,6 +3,7 @@
 (require 'nelisp-library)
 (require 'nelisp-pe-write)
 (require 'nelisp-coff-archive)
+(require 'nelisp-pe-resource)
 (require 'nelisp-static-linker)
 
 (defun nelisp-library--unwind-info (frame allocation-end saves prologue-end)
@@ -88,18 +89,77 @@
   "Return the module-definition filename for DLL OUTPUT."
   (concat (file-name-sans-extension output) ".def"))
 
+(defun nelisp-library--windows-imports (plan)
+  "Return the normalized imports of PLAN with checked DLL names."
+  (let ((imports (nelisp-library--imports (plist-get plan :imports))))
+    (dolist (entry imports imports)
+      (unless (string-match-p "\\`[A-Za-z0-9_.-]+\\'" (car entry))
+        (error "Invalid imported DLL name: %S" (car entry))))))
+
+(defun nelisp-library--windows-resources (plan output)
+  "Return the resources of PLAN for the image OUTPUT.
+An executable always has version information and a manifest.  A DLL has
+only the resources that its specification asks for."
+  (let* ((dll (eq (plist-get plan :kind) 'shared))
+         (name (plist-get plan :name))
+         (version (plist-get plan :version))
+         (info (plist-get plan :version-info))
+         (manifest (plist-get plan :manifest))
+         (icon (plist-get plan :icon)))
+    (append
+     (when icon
+       (nelisp-pe-resource-icon
+        (with-temp-buffer
+          (set-buffer-multibyte nil)
+          (insert-file-contents-literally icon)
+          (buffer-string))))
+     (when (or info (not dll))
+       (list (nelisp-pe-resource-version
+              ;; The first value of a key counts, so INFO overrides these.
+              (append info (list :version version :product name :description name
+                                 :internal-name name
+                                 :original-filename (file-name-nondirectory output)))
+              dll)))
+     (when (or manifest (not dll))
+       (list (nelisp-pe-resource-manifest
+              (if (stringp manifest) manifest
+                (append manifest (list :name name :version version)))
+              dll))))))
+
+(defun nelisp-library-windows-executable (plan output)
+  "Write the Windows program in PLAN to staged OUTPUT.
+Its entry point passes the result of the :entry function to ExitProcess."
+  (let* ((start 'nelisp-executable-start)
+         (entry (plist-get (car (plist-get plan :exports)) :function))
+         (imports (nelisp-library--windows-imports plan))
+         (kernel (cl-find "kernel32.dll" imports :key (lambda (library) (downcase (car library)))
+                          :test #'equal)))
+    (when (cl-find start (plist-get plan :forms) :key #'cadr)
+      (error "Reserved entry point name: %S" start))
+    (cond ((null kernel) (setq imports (cons (list "KERNEL32.dll" "ExitProcess") imports)))
+          ((not (member "ExitProcess" (cdr kernel))) (nconc kernel (list "ExitProcess"))))
+    (let ((unit (nelisp-library--windows-unit
+                 (append (list :forms (append (plist-get plan :forms)
+                                              `((defun ,start () (extern-call ExitProcess (,entry)))))
+                               :exports (list (list :name (symbol-name start) :function start
+                                                    :args nil :return 'void)))
+                         plan))))
+      (nelisp-library--check-imports unit imports)
+      (nelisp-link-units-pe32
+       output (list (nelisp-link-unit-from-aot (plist-get plan :name) unit))
+       (symbol-name start) imports
+       (list :subsystem (plist-get plan :subsystem) :aslr t :unwind (plist-get unit :unwind)
+             :resources (nelisp-library--windows-resources plan output))))))
+
 (defun nelisp-library--windows-shared (plan output)
   "Write the DLL, import library and .def file from PLAN at staged OUTPUT."
-  (let* ((imports (nelisp-library--imports (plist-get plan :imports)))
+  (let* ((imports (nelisp-library--windows-imports plan))
          (exports (mapcar (lambda (e) (plist-get e :name)) (plist-get plan :exports)))
          (unit (nelisp-library--windows-unit plan))
          (entry "$nelisp$dllmain")
          (text (plist-get unit :text))
          (dll-name (file-name-nondirectory output)))
     (nelisp-library--check-imports unit imports)
-    (dolist (entry imports)
-      (unless (string-match-p "\\`[A-Za-z0-9_.-]+\\'" (car entry))
-        (error "Invalid imported DLL name: %S" (car entry))))
     (when (cl-find entry (plist-get unit :symbols) :test #'equal
                    :key (lambda (symbol) (plist-get symbol :name)))
       (error "Reserved DLL entry symbol: %s" entry))
@@ -111,7 +171,8 @@
                      (plist-get unit :symbols)))
     (nelisp-link-units-pe32-dll
      output (list (nelisp-link-unit-from-aot (plist-get plan :name) unit)) exports
-     imports (list :entry entry :dll-name dll-name :unwind (plist-get unit :unwind)))
+     imports (list :entry entry :dll-name dll-name :unwind (plist-get unit :unwind)
+                   :resources (nelisp-library--windows-resources plan output)))
     (nelisp-coff-write-file (nelisp-library--module-definition-name output)
                             (nelisp-coff-module-definition dll-name exports))
     (nelisp-coff-write-file (nelisp-library--import-lib-name output)

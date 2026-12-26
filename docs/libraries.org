@@ -18,13 +18,18 @@ header and pkg-config file beside it.
 | Key | Value |
 |-----+-------|
 | =:name= | Library name, also the basename of =.h= and =.pc=. |
-| =:kind= | =object=, =static= or =shared=. |
+| =:kind= | =object=, =static=, =shared= or, for Windows, =executable=. |
 | =:target= | =linux-x86_64= or =windows-x86_64=. |
 | =:sources= | Nonempty list of AOT source paths, resolved against =default-directory=. Each file contains top-level four-element =defun= forms or =data-blob= definitions. All source files form one link unit. |
-| =:exports= | Nonempty list of export plists. |
-| =:imports= | Shared-library dependencies as lists of =(LIBRARY SYMBOL ...)=. Used by shared builds. For objects and archives the consumer linker resolves undefined references. |
+| =:exports= | Nonempty list of export plists. Executables have none. |
+| =:entry= | Executables only: the function without arguments whose low 32 result bits become the exit code. |
+| =:imports= | Shared-library dependencies as lists of =(LIBRARY SYMBOL ...)=. Used by shared and executable builds. For objects and archives the consumer linker resolves undefined references. |
 | =:version= | Package version string. Defaults to ="0.0.0"=. |
 | =:output= | Path of the main artifact. The basename becomes the ELF SONAME or PE DLL name for shared output. |
+| =:subsystem= | Executables only: =console= (default) or =gui=, which opens no console window. |
+| =:icon= | Path of an =.ico= file for a Windows program or DLL. |
+| =:version-info= | Plist of version resource strings, see [[*Windows programs and resources][below]]. |
+| =:manifest= | Manifest options as a plist, or the XML text of a manifest. |
 
 Each export is =(:name PUBLIC :function LISP-NAME :args (TYPE ...) :return TYPE)=.
 The =:function= defaults to the Lisp symbol spelled like =PUBLIC=, and an
@@ -163,6 +168,44 @@ To build without GNU Emacs, replace =emacs -Q --batch= by
 
 The PE outputs include x86-64 unwind information in =.pdata= and =.xdata=.
 Place the DLL beside the consumer executable or on its DLL search path.
+
+** Windows programs and resources
+
+An executable links the same restricted AOT code with an entry point that
+calls =ExitProcess=. Save =program.el= at the checkout root.
+
+#+begin_src emacs-lisp
+(defun main () (extern-call MessageBoxA 0 (data-addr text) (data-addr text) 0))
+(data-blob text (72 101 108 108 111 0) rodata)
+#+end_src
+
+#+begin_src emacs-lisp
+(nelisp-library-build
+ (list :name "hello" :kind 'executable :target 'windows-x86_64
+       :sources '("program.el") :entry 'main :subsystem 'gui
+       :imports '(("USER32.dll" MessageBoxA))
+       :icon "hello.ico" :version "1.2.3"
+       :version-info '(:company "Example" :copyright "Copyright Example")
+       :manifest '(:dpi-aware t :common-controls t)
+       :output "out/hello.exe"))
+#+end_src
+
+An executable always gets a version resource, made from =:name= and
+=:version=, and a manifest. The manifest asks for no elevation and declares
+Windows 10, long paths and UTF-8 as the process code page. A DLL gets
+only the resources that you name. Windows may load the program at any
+address (high-entropy ASLR), and data pages are not executable.
+
+=:version-info= takes =:version=, =:product-version=, =:product=,
+=:description=, =:company=, =:copyright=, =:trademarks=, =:comments=,
+=:internal-name= and =:original-filename= as strings, and =:language= as a
+number (default =#x409=). =:manifest= takes =:name=, =:version=, =:level=
+(=asInvoker=, =highestAvailable= or =requireAdministrator=),
+=:dpi-aware= and =:common-controls=. Set =:dpi-aware= only when the
+program scales its own windows.
+
+=nelisp-link-units-pe32= accepts =:subsystem=, =:resources= and =:aslr=
+in its options for programs that are linked without this module.
 
 ** pkg-config
 
