@@ -701,17 +701,21 @@ Shared by string splitting and numeric parsing."
   "Return the index of the first occurrence of NEEDLE in HAYSTACK at
 or after FROM (default 0), or nil if there is no match.
 
-Empty NEEDLE returns FROM (matching host Emacs / Rust `str::find').
-NEEDLE longer than HAYSTACK returns nil."
-  (let* ((needle (if (and (multibyte-string-p haystack)
-                         (not (multibyte-string-p needle)))
-                    (string-to-multibyte needle)
-                  needle))
+Empty NEEDLE returns FROM. FROM must be between zero and the
+length of HAYSTACK, inclusive. NEEDLE longer than the remaining
+HAYSTACK returns nil."
+  (let* ((needle-multibyte (multibyte-string-p needle))
+         (haystack-multibyte (multibyte-string-p haystack))
+         (needle (if (and haystack-multibyte (not needle-multibyte))
+                     (string-to-multibyte needle) needle))
+         (haystack (if (and needle-multibyte (not haystack-multibyte))
+                       (string-to-multibyte haystack) haystack))
          (nlen (length needle))
          (hlen (length haystack))
          (start (or from 0)))
     (cond
-     ((> start hlen) nil)
+     ((or (< start 0) (> start hlen))
+      (signal 'args-out-of-range (list start)))
      ((= nlen 0) start)
      ((> nlen hlen) nil)
      (t
