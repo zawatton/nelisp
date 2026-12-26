@@ -127,3 +127,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-seq search and predicate forms | `cl-search`, `cl-mismatch`, `cl-position-if`, `cl-count-if-not`, `cl-remove-if-not`, substitute/delete variants | 12 | 12 | 0 | Covers list/string/vector search, from-end, unequal lengths and destructive/non-destructive predicate operations; all match. |
 
 | subr-x additional macros and helpers | `thread-first`, `thread-last`, `named-let`, string/display helpers | 13 | 13 | 0 | Covers expansion, lexical named loop, truncation, glyph splitting, display properties and buffer modified state; all match. |
+
+| cl-macs control macros | `cl-case`, `cl-ecase`, `cl-typecase`, `cl-dolist`, `cl-dotimes`, `cl-psetq`, `cl-shiftf`, `cl-callf` | 12 | 12 | 0 | Includes normalized expansion, default/error branches, list/type dispatch, loops and parallel/destructive place updates; all match. |

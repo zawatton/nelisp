@@ -283,3 +283,6 @@ Additional `seq` API row: 12 calls cover `seq-doseq` normalized expansion and be
 
 
 `cl-extra` property/fresh-line follow-up was stopped after two harness failures before comparison: the cases list left the `let` binding list open, and a closing parenthesis at end of file only changed the error to “let bindings can have only one value-form”. Minimal failing shape: `(let ((cases (quote ((remprop-head ...) ...)))) (dolist ...))`. Removed the incomplete row and moved to the next API group. Counts remain 859 files, 845 runnable, 157,368 compared, 157,363 equal, 5 left.
+
+
+`cl-macs` control-macro row added after reading GNU `cl-macs.el`: 12 guarded calls cover expansion, `cl-case`/`cl-ecase`, typecase variants, `cl-dolist`, `cl-dotimes`, `cl-psetq`, `cl-shiftf`, and `cl-callf`. Runtime row and Anvil golden check pass. Counts: 860 files, 846 runnable, 157,380 compared, 157,375 equal, 5 left.
