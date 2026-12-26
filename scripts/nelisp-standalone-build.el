@@ -32405,14 +32405,17 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; or 0.  The function cell of the symbol `nelisp--vm-mapc' holds [builtin loop builtin loop ...]; the
     ;; symbol word is kept at block +5888 (symbols never move, and an interned symbol with a function is a
     ;; root).  `symbol-function' gives a builtin as the word its subr object (kind 20) holds at +8.
-    (defun wf_vl_loop_at (vec f i n)
-      (if (>= i n) 0
-        (let* ((b (nl_vector_slot_word vec i)))
-          (if (if (= b f) 1
-                (if (if (= (logand f 7) 6) (= (logand (ptr-read-u64 f -6) 63) 20) 0)
-                    (= b (ptr-read-u64 f 2)) 0))
-              (nl_vector_slot_word vec (+ i 1))
-            (wf_vl_loop_at vec f (+ i 2) n)))))
+    (defun wf_vl_loop_at (vec f n)
+      (let* ((g (if (if (= (logand f 7) 6) (= (logand (ptr-read-u64 f -6) 63) 20) 0)
+                    (ptr-read-u64 f 2) f))
+             (i 0) (loop 0))
+        (seq
+         (while (< i n)
+           (let* ((b (nl_vector_slot_word vec i)))
+             (if (if (= b g) 1 (= b f))
+                 (seq (setq loop (nl_vector_slot_word vec (+ i 1))) (setq i n))
+               (setq i (+ i 2)))))
+         loop)))
     (defun wf_vl_loopfn (fw)
       (if (if (/= (logand fw 7) 6) 1 (< fw 4096)) 0
         (let* ((slot (+ (data-addr nl_vmproto_mode) 5888))
@@ -32429,7 +32432,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              0)
            (let* ((vec (if (= (logand sym 7) 6) (ptr-read-u64 sym 18) 0)))
              (if (/= (nl_la_vector_p vec) 1) 0
-               (wf_vl_loop_at vec f 0 (nl_vector_length vec))))))))
+               (wf_vl_loop_at vec f (nl_vector_length vec))))))))
     ;; The loop for a call of FW whose second argument is A2: the `maphash' loop
     ;; (slot 5) takes a hash table, the others a cons.
     (defun wf_vl_loopfn2 (fw a2)
