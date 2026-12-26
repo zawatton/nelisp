@@ -4415,10 +4415,16 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
         (signal 'file-error (list "Cannot open load file" resolved))))
      (t
       (let ((elc-path (string-suffix-p ".elc" resolved)))
-        (if (and (not elc-path)
-                 (eq (aref resolved (1- (length resolved))) ?n)
-                 (string-suffix-p ".eln" resolved))
-            (emacs-load--load-eln resolved nil)
+        (cond
+         ((and (not elc-path)
+               (eq (aref resolved (1- (length resolved))) ?n)
+               (string-suffix-p ".eln" resolved))
+          (emacs-load--load-eln resolved nil))
+         ((and (not elc-path)
+               (eq (aref resolved (1- (length resolved))) ?o)
+               (string-suffix-p ".so" resolved))
+          (emacs-load--load-module resolved))
+         (t
           (let* (;; GNU can recognize a compiled header in a file of any name.
                  ;; Read the bytes once before deciding how to decode them.
                  (source (if (and elc-path (fboundp 'nelisp--syscall-read-file))
@@ -4449,7 +4455,7 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                        (not (and requested (string-suffix-p ".elc" requested))))
                   (emacs-load--eval-jit-elc source resolved version)
                 (emacs-load--eval-elc source resolved version)))
-             (t (nelisp--load-resolved-source source resolved)))))))))
+             (t (nelisp--load-resolved-source source resolved))))))))))
 
   (defun nelisp--load-resolved-source (source resolved)
     "Prepare and evaluate Lisp source read from RESOLVED."
@@ -4608,7 +4614,8 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
         (if (and must-suffix
                  (not (or (file-name-directory file)
                           (string-suffix-p ".el" file)
-                          (string-suffix-p ".elc" file))))
+                          (string-suffix-p ".elc" file)
+                          (string-suffix-p ".so" file))))
             suffixes
           (append suffixes representations)))))
 
@@ -4773,6 +4780,21 @@ Return the artifact path, its cache name, and its source."
                                 (setq eln candidate)))))
                         (and eln (list eln name source)))))
                 (file-error nil)))))))))
+
+  (defun emacs-load--load-module (file)
+    "Load the dynamic module FILE (lread.c Fload)."
+    (when (eq user-init-file t) (setq user-init-file file))
+    (let ((load-file-name file)
+          (load-true-file-name file)
+          (inhibit-file-name-operation nil)
+          (load-in-progress t)
+          (current-load-list (list file))
+          (nelisp--lh-file file)
+          (nelisp--lh-parked nil)
+          (nelisp--lh-seg nil))
+      (module-load file)
+      (nelisp--lh-record file (cdr (nreverse current-load-list)))
+      :compiled))
 
   (defun emacs-load--load-eln (eln elc)
     "Load ELN under ELC's history key, or under its own key for a direct load."
@@ -5313,6 +5335,10 @@ Unlike `load', this never searches `load-path' or adds a suffix."
   ;; emacs-fns selected source-only defaults before this loader existed.
   (when (equal load-suffixes '(".el"))
     (setq load-suffixes '(".elc" ".el")))
+  ;; lread.c syms_of_lread, HAVE_MODULES.
+  (setq module-file-suffix ".so")
+  (unless (member module-file-suffix load-suffixes)
+    (setq load-suffixes (cons module-file-suffix load-suffixes)))
   (provide 'nelisp-elc-load)
 
 )

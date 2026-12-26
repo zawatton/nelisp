@@ -185,7 +185,9 @@ equality test and the port-count test both check it.")
    '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
      "nl_native_limple_subr_v2" "nl_subr_argv_call")
    ;; LIMPLE borrows the evaluator's existing catch chain and EQ service.
-   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
+   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"
+     ;; C code of a dynamic module enters Lisp here.
+     "nelisp_module_callback_entry"))
   "Runtime symbols a stub can be pointed at, in `nelisp--native-symbol-addr' order.
 
 The index is the contract: the builtin selects from a chain of

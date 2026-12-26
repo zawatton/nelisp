@@ -98,7 +98,8 @@ Stateless: every answer is read from, or written to, the core channel."
       (process-put process :sentinel (cadr args))
       (or (cadr args) 'internal-default-process-sentinel))
      ((eq name 'delete-process)
-      (nelisp-process-buffer-delete process))
+      (prog1 (nelisp-process-buffer-delete process)
+        (emacs-cc-pipe-process-1--close process)))
      (t (let ((base (get name 'emacs-process-events--base)))
           (if base (apply base args)
             (signal 'void-function (list name))))))))
@@ -181,6 +182,90 @@ defined here, so the core file stays the only owner of the pipe object."
                (not (memq name emacs-cc-pipe-process-1--advised)))
       (push name emacs-cc-pipe-process-1--advised)
       (advice-add name :around (emacs-cc-pipe-process-1--pipe-around name)))))
+
+;; A pipe process gets operating-system descriptors only when somebody asks
+;; for its write end, which in GNU is what `open_channel' of the module
+;; interface returns (process.c open_channel_for_module).
+
+(defvar emacs-cc-pipe-process-1--channels nil
+  "Pipe processes with descriptors, as (READ-FD WRITE-FD PROCESS PENDING).
+PENDING has the bytes of an incomplete character at the end of the input.")
+
+(defun emacs-cc-pipe-process-1--open-channel (process)
+  "Return a new descriptor whose output PROCESS receives."
+  (unless (processp process)
+    (signal 'wrong-type-argument (list 'processp process)))
+  (unless (eq (process-type process) 'pipe)
+    (signal 'wrong-type-argument (list 'pipe-process-p process)))
+  (let ((channel (seq-find (lambda (entry) (eq (nth 2 entry) process))
+                           emacs-cc-pipe-process-1--channels)))
+    (unless channel
+      (let ((pair (nl-ffi-malloc 8)))
+        (unwind-protect
+            (let ((status (syscall-direct 293 pair #x80000 0 0 0 0))) ; pipe2, O_CLOEXEC
+              (when (< status 0)
+                (signal 'file-error (list "Creating pipe" (- status))))
+              (setq channel (list (ptr-read-u32 pair 0) (ptr-read-u32 pair 4)
+                                  process ""))
+              ;; Only the read end must not block: fcntl F_SETFL O_NONBLOCK.
+              (syscall-direct 72 (car channel) 4 #x800 0 0 0)
+              (push channel emacs-cc-pipe-process-1--channels))
+          (nl-ffi-free pair))))
+    ;; F_DUPFD_CLOEXEC, as emacs_dup.
+    (let ((fd (syscall-direct 72 (nth 1 channel) 1030 0 0 0 0)))
+      (when (< fd 0) (signal 'file-error (list "Duplicating file descriptor" (- fd))))
+      fd)))
+
+(defun emacs-cc-pipe-process-1--read (channel)
+  "Deliver what CHANNEL's descriptor has to its process's filter."
+  (let* ((process (nth 2 channel)) (size 4096) (buffer (nl-ffi-malloc size))
+         (bytes nil) (count 1))
+    (unwind-protect
+        (while (> count 0)
+          (setq count (syscall-direct 0 (car channel) buffer size 0 0 0))
+          (when (> count 0) (push (ptr-read-bytes buffer count) bytes)))
+      (nl-ffi-free buffer))
+    (when bytes
+      (let* ((coding (or (car (process-coding-system process)) 'utf-8-unix))
+             (input (apply #'concat (nth 3 channel) (nreverse bytes)))
+             (end (if (eq (coding-system-type coding) 'utf-8)
+                      (emacs-cc-pipe-process-1--complete input) (length input)))
+             (text (decode-coding-string (substring input 0 end) coding)))
+        (setcar (nthcdr 3 channel) (substring input end))
+        (unless (equal text "") (funcall (process-filter process) process text))
+        t))))
+
+(defun emacs-cc-pipe-process-1--complete (bytes)
+  "Return the length of BYTES without an incomplete UTF-8 sequence at its end."
+  (let* ((end (length bytes)) (start end) (byte nil))
+    (while (and (> start 0) (< (- end start) 4)
+                (progn (setq start (1- start) byte (aref bytes start))
+                       (= (logand byte #xc0) #x80))))
+    (if (and byte (< (- end start)
+                     (cond ((< byte #xc0) 1) ((< byte #xe0) 2) ((< byte #xf0) 3) (t 4))))
+        start
+      end)))
+
+(defun emacs-cc-pipe-process-1--dispatch (process just-this-one)
+  "Read all pipe descriptors once, or only PROCESS's with JUST-THIS-ONE.
+Return non-nil if PROCESS, or any process if PROCESS is nil, had input."
+  (let ((any nil))
+    (dolist (channel (copy-sequence emacs-cc-pipe-process-1--channels))
+      (when (and (or (null just-this-one) (null process) (eq process (nth 2 channel)))
+                 (not (eq (process-filter (nth 2 channel)) t))
+                 (emacs-cc-pipe-process-1--read channel)
+                 (or (null process) (eq process (nth 2 channel))))
+        (setq any t)))
+    any))
+
+(defun emacs-cc-pipe-process-1--close (process)
+  "Close PROCESS's descriptors."
+  (dolist (channel emacs-cc-pipe-process-1--channels)
+    (when (eq (nth 2 channel) process)
+      (syscall-direct 3 (car channel) 0 0 0 0 0)
+      (syscall-direct 3 (nth 1 channel) 0 0 0 0 0)
+      (setq emacs-cc-pipe-process-1--channels
+            (remq channel emacs-cc-pipe-process-1--channels)))))
 
 ;; The core file notifies a closing pipe itself; only the constructor
 ;; validation is advised here, once the core has loaded (lazily).

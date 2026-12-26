@@ -1,0 +1,7 @@
+(defalias 'lh-a (lambda () 1))
+(funcall 'defalias 'lh-b (lambda () 1))
+(mapc (lambda (x) (defalias x #'ignore)) '(lh-c lh-d))
+(defun lh-e () 1)
+(let () (defun lh-f () 1))
+(fset 'lh-g #'ignore)
+(provide 'lh)

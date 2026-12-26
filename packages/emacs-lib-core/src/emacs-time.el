@@ -97,6 +97,10 @@ there; exclude standalone explicitly via
 (when (emacs-time--install-float-time-p)
   (emacs-time--install-float-time))
 
+;; GNU loaddefs.el; calendar/time-date.el repeats it.
+(unless (fboundp 'time-to-seconds)
+  (defalias 'time-to-seconds #'float-time))
+
 (defun emacs-time--to-number (tv)
   "Convert an Emacs time value TV to a comparable number of seconds.
 Handles an integer / float (seconds), a (TICKS . HZ) pair, and the

@@ -1,0 +1,7 @@
+(setq load-prefer-newer t)
+(advice-add 'kill-emacs :override #'ignore)
+(load (expand-file-name "tools/nl-ns-inventory.el") nil t)
+(let ((standard-output #'external-debugging-output))
+(dolist (f (nl-ns-check-files (nl-ns-inventory--files)))
+  (when (memq (plist-get f :kind) '(ns-prefix-violation ns-private-escape))
+    (princ (format "@@ %s %s %s\n" (plist-get f :kind) (plist-get f :subject) (or (plist-get f :files) (plist-get f :file)))))))

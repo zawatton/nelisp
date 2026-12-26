@@ -1,0 +1,2 @@
+#!/bin/bash
+exec gdb -q -batch -x /tmp/seg.gdb --args /tmp/nelisp-dynamic-2 "$@"

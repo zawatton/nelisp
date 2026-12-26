@@ -2433,6 +2433,8 @@ Ready fds wake immediately."
                  emacs-process--adaptive-skip-current
                  (fboundp 'emacs-process-adaptive-clear-current))
         (emacs-process-adaptive-clear-current))
+      ;; Other threads run while this one waits, as in GNU's thread_select.
+      (when (bound-and-true-p emacs-cc-thread-1--runnable) (thread-yield))
       (when (fboundp 'emacs-process-dispatch-pending)
         (when (emacs-process-dispatch-pending process just-this-one
                                               (null process))
@@ -2473,6 +2475,9 @@ Ready fds wake immediately."
                      (and deadline (>= (float-time) deadline))))
       (unless done
         (let* ((maximum (if deadline (max 0 (- deadline (float-time))) 3600.0))
+               (maximum (if (bound-and-true-p emacs-cc-thread-1--runnable)
+                            (min maximum 0.001)
+                          maximum))
                (timer-delay
                 (and (not no-timers) (fboundp 'emacs-timer-next-delay)
                      (emacs-timer-next-delay maximum)))

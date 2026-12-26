@@ -102,8 +102,10 @@ reads it to report a variable defined in C source code."
     ;; itself, or t (no documentation) for a primitive DOC does not list.
     (let ((name (and (fboundp 'subr-name) (subrp function)
                      (subr-name function))))
-      (or (and name (gethash name (emacs-cc-doc-1--subr-docs)))
-          t))))
+      (if (module-function-p function)
+          (aref function 3)
+        (or (and name (gethash name (emacs-cc-doc-1--subr-docs)))
+            t)))))
 
 (unless (fboundp 'Snarf-documentation)
   (defun Snarf-documentation (filename)

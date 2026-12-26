@@ -411,7 +411,7 @@ lisp/nelisp-runtime-prims-decl.el
 # helpers moved out of the prelude).
 # 2026-11-12: +2, lisp/nelisp-com-dsl.el and lisp/nelisp-com-wstr-lib.el.
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
-kernel-files 149
+kernel-files 150
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -454,6 +454,10 @@ pinned-kernel-touch lisp/nelisp-cc-cons-prepend-clone.el
 # BSS descriptor records of caller-owned pinned slots, plus syscall-direct.
 pinned-kernel-touch lisp/nelisp-cc-eln-callback.el
 pinned-kernel-touch lisp/nelisp-cc-eln-callback7.el
+# module-callback: the entry a dynamic module's C code calls back through
+# (GNU emacs-module.c).  ptr-write-u64 into its own four root words, the catch
+# chain head and the exit stash; everything else of the interface is Lisp.
+pinned-kernel-touch lisp/nelisp-cc-module-callback.el
 # evalport-aot-apply: alloc-bytes scratch frames for AOT funcall/apply entries.
 pinned-kernel-touch lisp/nelisp-cc-evalport-aot-apply.el
 # evalport-env-leaves-bind-trace: alloc-bytes records and ptr-write-u64 stores

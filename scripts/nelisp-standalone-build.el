@@ -259,6 +259,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-aot-bytecode)
 (require 'nelisp-cc-eln-callback)
 (require 'nelisp-cc-eln-callback7)
+(require 'nelisp-cc-module-callback)
 
 (defconst nelisp-standalone--word-bytes (nelisp-value-width-constant lp64 :word-bytes))
 (defconst nelisp-standalone--fixnum-min (nelisp-value-width-constant lp64 :fixnum-min))
@@ -30366,7 +30367,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                (def (if (= tag 4)
                         (nelisp_env_lookup_function_raw_w env (+ env 64) fn 0)
                       fn))
-               (kind (nl_val_tag def)))
+               ;; An undefined name answers the unbound word 2, whose low
+               ;; bits are those of a cons; the ordinary path signals for it.
+               (kind (if (< def 4096) 0 (nl_val_tag def))))
           (if (or (= kind 17) (= kind 20)
                   (if (= kind 7) (/= (nl_eic_builtin_name def) 0) 0))
               (wf_bytecode_apply_words env fw args argc fn def kind out)
@@ -45888,6 +45891,8 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            ((or (= tag 5) (= tag 6) (= tag 8) (= tag 14) (= tag 15))
             (if (or (= keyboard 0) (= keyboard 3)) 7 3))
            ((or (= tag 7) (= tag 18) (= tag 20) (= tag 23)) 0)
+           ;; Lisp reads a module function's interactive form.
+           ((= tag 12) (if (= (nl_module_function_p fun) 1) 0 3))
            (t 3)))))
     (defun bf_commandp_detail_w (original fun specs keys env)
       (if (or (= fun 0) (/= (nl_val_tag keys) 8)) 0
@@ -46111,6 +46116,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (cond
           ((= tag -1) 0)
           ((or (= tag 17) (= tag 18) (= tag 20) (= tag 23)) 7)
+          ((= tag 12) (if (= (nl_module_function_p def) 1) 7 3))
           ((= tag 7)
            (if (= (nl_n3_special_object def) 1) 3
              (let* ((head (nl_cons_car_word def)))
@@ -53051,7 +53057,8 @@ extern arms in dynamic builds."
          (append (nelisp-standalone--target-bytecode-helpers)
                  (nelisp-aot-bytecode-dsl-defuns)
                  nelisp-cc-eln-callback--source
-                 nelisp-cc-eln-callback7--source)
+                 nelisp-cc-eln-callback7--source
+                 nelisp-cc-module-callback--source)
          nelisp-standalone--applyfn-bf-helpers
          (nelisp-standalone--special-form-p-helper)
          nelisp-standalone--applyfn-fast-list-helpers
@@ -55551,9 +55558,12 @@ before feat/windows-spawn; Windows targets get a CreateProcessW spawn-model
       ;; GNU deliberately forbids throwing to nil, including catch nil.
       ;; Doc 216 S6.2: NODE+16 is the catch's tag -- a WORD for a
       ;; special-form catch, a 32-byte tag slot for a bytecode or native one.
+      ;; A module callback's node catches everything; it has its own address
+      ;; in place of a tag (nelisp-cc-module-callback.el).
       (if (if (= (sexp-tag tagw) 0) 1 (= node 0)) 0
-        (if (= (nl_ct_tag_eq_w (heap-read-u64 node 16) tagw) 1) 1
-          (nl_ct_target_p (heap-read-u64 node 8) tagw))))
+        (if (= (heap-read-u64 node 16) node) 1
+          (if (= (nl_ct_tag_eq_w (heap-read-u64 node 16) tagw) 1) 1
+            (nl_ct_target_p (heap-read-u64 node 8) tagw)))))
     ;; EQ on two tags, each a WORD or a 32-byte tag slot: the same WORD,
     ;; else the view comparison of `nl_ct_tag_eq' with each side as a view
     ;; (`nl_val_load' materializes an immediate, direct cons or vectorlike
@@ -65328,7 +65338,8 @@ one bounded copy loop. Other targets retain the original chunk defuns, using CHU
    '("nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
      "nl_native_limple_subr_v2" "nl_subr_argv_call")
    ;; LIMPLE borrows the evaluator's existing catch chain and EQ service.
-   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
+   '("nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"
+     "nelisp_module_callback_entry"))
   "Runtime symbols the in-process loader can point a stub at.
 
 A stub is `movabs rax, ADDR; jmp rax', and ADDR comes from `data-addr',
@@ -68242,13 +68253,22 @@ gets no native definitions and is gated by
      ;; parks a registered worker while a request is live.  COUNTER/EXPECTED/
      ;; ENV are helper ARGS, never runtime let locals across that call; `status'
      ;; remains the sole across-call local, matching the shipped while loop.
-     '(defun nl_thread_join_wait (counter expected env _pad)
+     ;; GIVE, when nonzero, is a counter to add one to first: Lisp threads
+     ;; (emacs-cc-thread-1.el) hand the global lock over with it, so that the
+     ;; next holder never runs while the caller still evaluates.  A wait of
+     ;; more than some microseconds sleeps in poll(2), a millisecond a time.
+     '(defun nl_thread_join_wait (counter expected env give)
         (let ((status 0))
           (seq
-           (while (= status 0)
+           (if (= give 0) 0 (atomic-fetch-add give 1))
+           (while (< status 1)
              (if (>= (heap-read-u64 counter 0) expected)
                  (setq status 1)
-               (nl_thread_park_safepoint env)))
+               (seq
+                (nl_thread_park_safepoint env)
+                (if (< (- 0 status) 4096)
+                    (setq status (- status 1))
+                  (syscall-direct 7 0 0 1 0 0 0)))))
            (heap-read-u64 counter 0))))
      '(defun nl_thread_join_finish_w (value _pad _c _d)
         (seq (wf_write_int_w 0 value)))
@@ -68256,7 +68276,8 @@ gets no native definitions and is gated by
      '(defun nl_thread_join_impl_w (args env _pad)
         (nl_thread_join_finish_w
          (nl_thread_join_wait
-          (wf_argval args 0) (wf_argval args 1) env 0)
+          (wf_argval args 0) (wf_argval args 1) env
+          (if (= (nl_word_tag64 (wf_arg_word args 2)) 2) (wf_argval args 2) 0))
          0 0 0))
       '(defun nl_thread_join_impl (args env out) (nl_abi_word_to_rc (nl_thread_join_impl_w args env 0) out))
      ;; Begin/end the bounded parallel section (the public primitive retains
@@ -77939,8 +77960,11 @@ tails run against a private box), and the (rc, OUT) adapter F."
                                 (heap-read-u64 (wf_word_view func_ptr) 8))
                                args_list_ptr env
                                (if (= orig 0) func_ptr orig))
-                            (seq (nl_apply_stash_invalid_function
-                                  env (if (= orig 0) func_ptr orig)) 0)))
+                            (if (= (nl_module_function_p func_ptr) 1)
+                                (nl_module_function_apply_w
+                                 func_ptr args_list_ptr env 0)
+                              (seq (nl_apply_stash_invalid_function
+                                    env (if (= orig 0) func_ptr orig)) 0))))
                         ((and (memq (car tree) '(nl_cons_stash_void_function
                                                  nl_apply_stash_invalid_function))
                               (equal (cdr tree) '(env func_ptr)))

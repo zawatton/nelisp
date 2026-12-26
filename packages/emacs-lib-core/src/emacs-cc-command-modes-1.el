@@ -53,6 +53,7 @@
               (let ((spec (aref command 5)))
                 (when (and (vectorp spec) (> (length spec) 1))
                   (aref spec 1)))))
+           ((module-function-p command) (aref command 5))
            ((autoloadp command)
             (let ((metadata (nth 3 command)))
               (and (consp metadata) metadata)))
