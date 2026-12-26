@@ -3805,7 +3805,9 @@
                (let* ((start (if (= nested 1) (nl_sc_nest_start p q style) 0)))
                  (if (> start 0)
                      (seq (setq depth (+ depth 1)) (setq q (+ q start)))
-                   (setq q (+ q (if (if (/= (logand (ptr-read-u64 p 40) 8) 0)
+                   ;; syntax.c forw_comment: with `comment-end-can-be-escaped'
+                   ;; (flag 16) an escape also takes the next character.
+                   (setq q (+ q (if (if (/= (logand (ptr-read-u64 p 40) 16) 0)
                                         (= (nl_sc_quote_p p q) 1)
                                       0)
                                     2
