@@ -41,11 +41,11 @@ SYMBOL has no local binding or its local binding has no value."
   (and (fboundp 'buffer-local-variables)
        (symbol-function 'buffer-local-variables)))
 
-(defun buffer-local-variables (&optional buffer)
+(defun emacs-cc-census-buffer-w101--buffer-local-variables (&optional buffer)
   "Return a fresh alist of BUFFER's buffer-local variables.
 A locally unbound variable appears as a symbol rather than a cons.
 BUFFER defaults to the current buffer.  Changing the returned conses
- does not change any variable value."
+does not change any variable value."
   (let* ((buffer (emacs-cc-census-buffer-w101--buffer buffer))
          (current (eq buffer (current-buffer)))
          (native (and (functionp emacs-cc-census-buffer-w101--native-buffer-local-variables)
@@ -98,6 +98,15 @@ BUFFER defaults to the current buffer.  Changing the returned conses
               result)))
     result))
 
+(defun emacs-cc-census-buffer-w101--buffer-local-variables-around
+    (original &optional buffer)
+  "Use the census implementation for BUFFER's local variables.
+ORIGINAL is retained for the native snapshot used by that implementation."
+  (ignore original)
+  (emacs-cc-census-buffer-w101--buffer-local-variables buffer))
+
+(advice-add 'buffer-local-variables :around
+            #'emacs-cc-census-buffer-w101--buffer-local-variables-around)
 (unless (fboundp 'capitalize-word)
   (defun capitalize-word (arg)
     "Capitalize ARG words from point, advancing over them.
