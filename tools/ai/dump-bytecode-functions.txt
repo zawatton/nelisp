@@ -248,3 +248,5 @@ emacs-pcase--overriding-macroexpander
 emacs-special-buffers--buffer-for-log
 emacs-string--towlower
 emacs-syntax-table--run-after
+xor
+define-derived-mode
