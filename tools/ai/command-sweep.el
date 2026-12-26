@@ -60,7 +60,12 @@
         (lisp-interaction-mode))))
   ;; The harness's default prepared answer for `read-buffer' is "a".  Make it
   ;; a valid completion on both runtimes so this exercises the command itself.
-  (get-buffer-create "a"))
+  (get-buffer-create "a")
+  ;; Batch GNU starts with its message log buffer, which can be the selected
+  ;; alternate after a command kills the fixture buffer.
+  (with-current-buffer (get-buffer-create "*Messages*")
+    (unless (eq major-mode 'messages-buffer-mode)
+      (setq major-mode 'messages-buffer-mode))))
 
 (defun command-sweep--command-text (name default-text)
   "Return prepared text for NAME, preserving DEFAULT-TEXT otherwise."
