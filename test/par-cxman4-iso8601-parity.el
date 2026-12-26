@@ -1,0 +1,17 @@
+;;; par-cxman4-iso8601-parity.el --- ISO 8601 parsing -*- lexical-binding: t; -*-
+(require 'iso8601)
+
+(prin1 (iso8601-parse "2024-03-02")) (terpri)
+(prin1 (condition-case err (iso8601-parse "")
+         (error (list (car err) (cdr err))))) (terpri)
+(prin1 (condition-case err (iso8601-parse 17)
+         (error (list (car err) (cdr err))))) (terpri)
+(prin1 (iso8601-parse-duration "P2DT3H")) (terpri)
+(prin1 (iso8601-parse-duration "P0D")) (terpri)
+(prin1 (condition-case err (iso8601-parse-duration 17)
+         (error (list (car err) (cdr err))))) (terpri)
+(prin1 (iso8601-parse-interval "2024-03-02/2024-03-03")) (terpri)
+(prin1 (condition-case err (iso8601-parse-interval "bad")
+         (error (list (car err) (cdr err))))) (terpri)
+(prin1 (condition-case err (iso8601-parse-interval 17)
+         (error (list (car err) (cdr err))))) (terpri)

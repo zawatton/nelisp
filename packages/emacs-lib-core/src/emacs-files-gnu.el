@@ -6288,18 +6288,21 @@ is non-nil."
   (interactive "sKill buffers matching this regular expression: \nP")
   (kill-matching-buffers regexp internal-too t))
 
-(defun rename-auto-save-file ()
-  "Adjust current buffer's auto save file name for current conditions.
+(defun rename-auto-save-file (&rest arguments)
+  "Adjust current buffer\s auto save file name for current conditions.
 Also rename any existing auto save file, if it was made in this session."
+  (unless (null arguments)
+    (signal 'wrong-number-of-arguments
+            (list '(0 . 0) (length arguments))))
   (let ((osave buffer-auto-save-file-name))
     (setq buffer-auto-save-file-name
-	  (make-auto-save-file-name))
-    (if (and osave buffer-auto-save-file-name
-	     (not (string= buffer-auto-save-file-name buffer-file-name))
-	     (not (string= buffer-auto-save-file-name osave))
-	     (file-exists-p osave)
-	     (recent-auto-save-p))
-	(rename-file osave buffer-auto-save-file-name t))))
+          (make-auto-save-file-name))
+    (when (and osave buffer-auto-save-file-name
+               (not (string= buffer-auto-save-file-name buffer-file-name))
+               (not (string= buffer-auto-save-file-name osave))
+               (file-exists-p osave)
+               (recent-auto-save-p))
+      (rename-file osave buffer-auto-save-file-name t))))
 
 (defun make-auto-save-file-name ()
   "Return file name to use for auto-saves of current buffer.
