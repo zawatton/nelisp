@@ -3150,9 +3150,15 @@ Return (COLUMN POSITION PREVIOUS-COLUMN), point unmoved."
                 tab (string-search "\t" text from)))
         (+ col (string-width text from))))))
 
-(when (and (fboundp 'current-column) (subrp (symbol-function 'current-column))
-           (fboundp 'files--native-buffer-p))
-  (fset 'current-column #'files--current-column)
+;; `current-column' may already carry the arity check, which hides the
+;; primitive; keep the check around the replacement.
+(when (and (fboundp 'current-column) (fboundp 'files--native-buffer-p))
+  (fset 'current-column
+        (if (fboundp 'emacs-buffer-builtins--checked-subr-arity)
+            (apply-partially #'emacs-buffer-builtins--checked-subr-arity
+                             'current-column
+                             (symbol-function 'files--current-column))
+          #'files--current-column))
   ;; The byte-code current-column opcode calls the captured provider.
   (when (fboundp 'nelisp--bytecode-current-column)
     (fset 'nelisp--bytecode-current-column #'files--current-column))
