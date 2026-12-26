@@ -489,13 +489,8 @@ nelisp--float-mod
 nelisp--lock-user
 nelisp-process-buffer-deliver
 nelisp-process-buffer-finish
-nelisp--copy-file-owner
 nelisp--copy-local-file
-nelisp--lock-boot-time
-nlre--anchor-bol-p
 # The network adapter's error texts.
-nelisp--errno-text
-nelisp-backtrace--note-signal
-nelisp-backtrace--records
-nelisp--forward-comment-fast
 nelisp--forward-comment-run
+nelisp--forward-comment-fast
+nlre--anchor-bol-p
