@@ -1662,7 +1662,13 @@ matches the `files.el' convention of dispatching `start-file-process' on
               (plist-get plist :filter)
               (plist-get plist :sentinel)
               (let ((type (plist-get plist :connection-type)))
-                (if (eq type 'pipe) nil
+                ;; (STDIN . STDOUT) with a pipe on either side: there
+                ;; is one channel for both here, and a pty would turn
+                ;; `process-send-eof' on the piped side into a mere
+                ;; flush, leaving the child waiting for input.
+                (if (or (eq type 'pipe)
+                        (and (consp type) (memq 'pipe (list (car type) (cdr type)))))
+                    nil
                   (or (eq type 'pty)
                       (and (boundp 'process-connection-type) process-connection-type))))
               (plist-get plist :stderr))))
