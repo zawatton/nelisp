@@ -2740,8 +2740,8 @@ deterministic against-the-bug gate for both emitted cache implementations."
 
 ;; Doc 194 S5.3/P3 exit criterion: the eight `nelisp-socket-*' names (six
 ;; Phase 1 primitives + `nelisp-socket-poll'/`nelisp-socket-connect-error',
-;; added this phase) must carry real arms on `linux-x86_64' and
-;; `windows-x86_64'.  On the three remaining targets they must raise the
+;; added this phase) must carry real arms on `linux-x86_64', `linux-aarch64'
+;; and `windows-x86_64'.  On the two remaining targets they must raise the
 ;; catchable `nelisp-unsupported-primitive' form -- not compile a real
 ;; (wrong-platform) call, not silently fail to link.  This is "the
 ;; existing target-swap harness Phase 1's own gate uses" the design doc
@@ -2756,7 +2756,7 @@ deterministic against-the-bug gate for both emitted cache implementations."
 ;; later made availability per name and gave `windows-x86_64' all eight real
 ;; implementations, so the tests below state both sides of that contract.
 (ert-deftest nelisp-standalone-target-socket-dispatch-supported-targets-real ()
-  "Both x86-64 targets get real call forms for all eight socket primitives."
+  "Linux and 64-bit x86 Windows have real call forms for all eight socket primitives."
   (let ((expected
          '(((:lit "nelisp-socket-listen") :word . (nl_socket_listen_impl_w args 0))
            ((:lit "nelisp-socket-accept") :word . (nl_socket_accept_impl_w args 0))
@@ -2767,15 +2767,30 @@ deterministic against-the-bug gate for both emitted cache implementations."
            ((:lit "nelisp-socket-poll") :word . (nl_socket_poll_impl_w args 0))
            ((:lit "nelisp-socket-connect-error") :word .
             (nl_socket_connect_error_impl_w args 0)))))
-    (dolist (target '(linux-x86_64 windows-x86_64))
+    (dolist (target '(linux-x86_64 linux-aarch64 windows-x86_64))
       (let ((nelisp-standalone--target target))
         (should (equal (nelisp-standalone--socket-dispatch-arms)
                        expected))))))
 
+(ert-deftest nelisp-standalone-target-arm64-socket-system-calls ()
+  "arm64 Linux has the socket forms of x86-64 with its own system calls."
+  (let ((calls (lambda (target)
+                 (let ((nelisp-standalone--target target) (found nil))
+                   (cl-labels ((walk (x)
+                                 (when (consp x)
+                                   (when (and (eq (car x) 'syscall-direct) (integerp (cadr x)))
+                                     (push (cadr x) found))
+                                   (while (consp x) (walk (car x)) (setq x (cdr x))))))
+                     (walk (nelisp-standalone--socket-impl-forms)))
+                   (sort (delete-dups found) #'<)))))
+    (should (equal (funcall calls 'linux-x86_64) '(7 41 42 48 49 50 54 55 288)))
+    ;; ppoll, socket, bind, listen, connect, setsockopt, getsockopt, shutdown, accept4.
+    (should (equal (funcall calls 'linux-aarch64) '(73 198 200 201 203 208 209 210 242)))))
+
 (ert-deftest nelisp-standalone-target-socket-dispatch-unsupported-targets ()
   "Every socket primitive -- including the two P3 additions -- raises the
-catchable `nelisp-unsupported-primitive' signal form on linux-aarch64,
-macos-aarch64, and windows-aarch64, never a real call form.
+catchable `nelisp-unsupported-primitive' signal form on macos-aarch64 and
+windows-aarch64, never a real call form.
 
 `nelisp-standalone--applyfn-unsupported-primitive-form' is NOT a pure
 function returning an `equal'-stable constant across separate calls (it
@@ -2798,7 +2813,7 @@ real) native call\"."
                            "nelisp-socket-connect" "nelisp-socket-send"
                            "nelisp-socket-recv" "nelisp-socket-close"
                            "nelisp-socket-poll" "nelisp-socket-connect-error")))
-    (dolist (target '(linux-aarch64 macos-aarch64 windows-aarch64))
+    (dolist (target '(macos-aarch64 windows-aarch64))
       (let* ((nelisp-standalone--target target)
              (arms (nelisp-standalone--socket-dispatch-arms))
              (names (mapcar (lambda (a) (cadr (car a))) arms))
@@ -2952,8 +2967,8 @@ real) native call\"."
                      nl_thread_atomic_read_impl_w nl_thread_spawn_impl_w
                      nl_thread_join_impl_w nl_thread_gc_inhibit_impl_w)))))
 
-(ert-deftest nelisp-standalone-target-thread-non-linux-x86-64-unsupported ()
-  "Every non-Linux-x86_64 target installs only unsupported-signal arms."
+(ert-deftest nelisp-standalone-target-thread-non-linux-unsupported ()
+  "Every non-Linux target installs only unsupported-signal arms."
   (let ((real-impls '(nl_thread_shared_alloc_impl nl_thread_atomic_add_impl
                       nl_thread_atomic_read_impl nl_thread_spawn_impl
                       nl_thread_join_impl nl_thread_gc_inhibit_impl))
@@ -2963,8 +2978,7 @@ real) native call\"."
                           "nelisp-thread-spawn"
                           "nelisp-thread-join"
                           "nelisp-thread-gc-inhibit")))
-    (dolist (target '(windows-x86_64 windows-aarch64 macos-aarch64
-                     linux-aarch64))
+    (dolist (target '(windows-x86_64 windows-aarch64 macos-aarch64))
       (let* ((nelisp-standalone--target target)
              (arms (nelisp-standalone--thread-dispatch-arms))
              (shared (cdr (car arms))))
@@ -3392,16 +3406,18 @@ A name that the headers lack gives nil."
   (skip-unless (and (executable-find "gcc")
                     (executable-find "aarch64-linux-gnu-gcc")
                     (string-prefix-p "x86_64" system-configuration)))
-  (let ((names '("write" "mmap" "munmap" "ioctl" "getpid" "clone" "fork" "exit"
+  (let ((names '("write" "open" "close" "lseek" "mmap" "munmap" "ioctl" "pwrite64" "getpid" "clone" "clone" "fork" "exit"
                  "pivot_root" "mount" "gettid" "exit_group" "unshare")))
     (should (equal (mapcar #'car nelisp-standalone--linux-aarch64-syscall-table)
                    (nelisp-standalone-target-test--syscall-numbers "gcc" names)))
     (should (equal (mapcar (lambda (row) (nth 2 row))
                            nelisp-standalone--linux-aarch64-syscall-table)
-                   ;; arm64 has no fork; clone does its work.
+                   ;; arm64 has no fork and no open; clone and openat do their work.
                    (nelisp-standalone-target-test--syscall-numbers
-                    "aarch64-linux-gnu-gcc" (cl-substitute "clone" "fork" names
-                                                           :test #'equal))))))
+                    "aarch64-linux-gnu-gcc"
+                    (cl-substitute "openat" "open"
+                                   (cl-substitute "clone" "fork" names :test #'equal)
+                                   :test #'equal))))))
 
 (ert-deftest nelisp-standalone-target/linux-aarch64-syscall-walk ()
   (let* ((call '(syscall-direct 9 0 n 3 34 -1 0))
@@ -3409,6 +3425,7 @@ A name that the headers lack gives nil."
                          (syscall-direct 57 0 0 0 0 0 0)
                          (syscall-direct 56 -100 path 0 0 0 0)
                          (syscall-direct 56 768 sp 0 0 0 0)
+                         (syscall-direct 2 path 2 0 0 0 0)
                          (syscall-direct nr 9 0 0 0 0 0))
                        . ,(make-list 3000 call)))
          (copy (copy-tree source)))
@@ -3421,7 +3438,8 @@ A name that the headers lack gives nil."
                           (syscall-direct 57 fd 0 0 0 0 0)
                           (syscall-direct 220 17 0 0 0 0 0)
                           (syscall-direct 56 -100 path 0 0 0 0)
-                          (syscall-direct 220 768 sp 0 0 0 0)
+                          (syscall-direct 220 331520 sp 0 0 0 0)
+                          (syscall-direct 56 -100 path 2 0 0 0)
                           (syscall-direct nr 9 0 0 0 0 0))))
         (should (equal (car (last actual)) '(syscall-direct 222 0 n 3 34 -1 0)))
         ;; Doing it twice changes nothing more.

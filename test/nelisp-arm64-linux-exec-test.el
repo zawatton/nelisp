@@ -19,6 +19,7 @@
 (require 'nelisp-elf-write)
 (require 'nelisp-static-linker)
 (require 'nelisp-aot-compiler)
+(require 'nelisp-signal-compiler)
 (require 'nelisp-arm64-test-support
          (expand-file-name "nelisp-arm64-test-support"
                            (file-name-directory
@@ -571,6 +572,211 @@ They were below the stack pointer, where the next call overwrote them."
                "int main(void){printf(\"%ld\\n\", halves(1.5,2.5));"
                "return 0;}\n"))
       (cons 0 (format "%d\n" (+ 123 321000 6)))))))
+
+(defun nelisp-arm64-exec-test--run-on (cpu file)
+  "Run FILE as `nelisp-arm64-test-run', emulated machines being a CPU."
+  (let ((process-environment (cons (concat "QEMU_CPU=" cpu)
+                                   process-environment)))
+    (nelisp-arm64-test-run file)))
+
+(ert-deftest nelisp-arm64-linux-atomics-between-threads ()
+  "Four threads add to one counter and take turns under a lock.
+The Cortex-A72 has no LSE instructions, so it also shows that the program
+needs none.  The lock guards a plain counter and an owner word: a second
+owner inside it, or a lost update, changes the output."
+  (nelisp-arm64-exec-test--with-dir dir
+    (nelisp-aot-compile-to-object
+     '(seq (defun add_many (p n)
+             (let* ((i 0))
+               (seq (while (< i n)
+                      (seq (atomic-fetch-add p 3) (setq i (+ i 1)))) 0)))
+           (defun lock_many (lock n me)
+             (let* ((i 0) (bad 0))
+               (seq (while (< i n)
+                      (seq
+                       (while (= (atomic-compare-exchange lock 0 1) 0) 0)
+                       (if (= (ptr-read-u64 lock 16) 0) 0 (setq bad (+ bad 1)))
+                       (ptr-write-u64 lock 16 me)
+                       (ptr-write-u64 lock 8 (+ (ptr-read-u64 lock 8) 1))
+                       (if (= (ptr-read-u64 lock 16) me) 0 (setq bad (+ bad 1)))
+                       (ptr-write-u64 lock 16 0)
+                       (if (= (atomic-compare-exchange lock 1 0) 1) 0
+                         (setq bad (+ bad 1)))
+                       (setq i (+ i 1))))
+                    bad)))
+           (defun one_add (p d) (atomic-fetch-add p d))
+           (defun one_cas (p e v) (atomic-compare-exchange p e v)))
+     (expand-file-name "n.o" dir) :arch 'aarch64)
+    (with-temp-file (expand-file-name "c.c" dir)
+      (insert "#include <stdio.h>\n#include <pthread.h>\n"
+              "long add_many(long*,long);long lock_many(long*,long,long);\n"
+              "long one_add(long*,long);long one_cas(long*,long,long);\n"
+              "static long sum, box[3], bad[4];\n"
+              "static void *work(void *a){long me=(long)a;add_many(&sum,20000);"
+              "bad[me]=lock_many(box,5000,me+1);return 0;}\n"
+              "int main(void){pthread_t t[4];\n"
+              "for(long i=0;i<4;i++)pthread_create(t+i,0,work,(void*)i);\n"
+              "for(int i=0;i<4;i++)pthread_join(t[i],0);\n"
+              "printf(\"%ld %ld %ld %ld\\n\",sum,box[0],box[1],"
+              "bad[0]+bad[1]+bad[2]+bad[3]);\n"
+              "long v=-7,r=one_add(&v,-5);printf(\"%ld %ld\\n\",r,v);\n"
+              "r=one_cas(&v,-12,1L<<62);printf(\"%ld %ld\\n\",r,v);\n"
+              "r=one_cas(&v,5,6);printf(\"%ld %ld\\n\",r,v);return 0;}\n"))
+    (nelisp-arm64-exec-test--tool dir "gcc" "-O1" "-static" "-Wall" "-Werror"
+                                  "-pthread" "-o" "t" "c.c" "n.o")
+    (dolist (cpu '("cortex-a72" "max"))
+      (ert-info (cpu)
+        (should (equal (nelisp-arm64-exec-test--run-on
+                        cpu (expand-file-name "t" dir))
+                       (cons 0 (format "%d 0 %d 0\n-7 -12\n1 %d\n0 %d\n"
+                                       (* 4 3 20000) (* 4 5000)
+                                       (ash 1 62) (ash 1 62)))))))))
+
+(ert-deftest nelisp-arm64-linux-code-sync ()
+  "Code rewritten in place runs in its new form after `code-sync'.
+The emulator keeps its caches coherent, so this shows that the loop covers
+the bytes and nothing else is touched, not that a processor would miss it;
+the instructions themselves are compared with GNU as."
+  (nelisp-arm64-exec-test--with-dir dir
+    (should
+     (equal
+      (nelisp-arm64-exec-test--link-with-c
+       dir
+       ;; MOVZ X0, #N; RET at an address that is not line aligned.
+       '(seq (defun rewrite (page n)
+               (let* ((i 0) (sum 0) (at (+ page 60)))
+                 (seq (while (< i n)
+                        (seq (ptr-write-u32 at 0 (+ 3531603968 (* i 32)))
+                             (ptr-write-u32 at 4 3596551104)
+                             (setq sum (+ sum (code-sync at 8)))
+                             (setq sum (+ sum (call-ptr at 0)))
+                             (setq i (+ i 1))))
+                      (code-sync 8 0)
+                      sum))))
+       (concat "#include <stdio.h>\n#include <sys/mman.h>\n"
+               "long rewrite(char*,long);\nint main(void){"
+               "char *p=mmap(0,65536,7,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);"
+               "printf(\"%ld\\n\", rewrite(p,1000));return 0;}\n"))
+      (cons 0 (format "%d\n" (/ (* 999 1000) 2)))))))
+
+(ert-deftest nelisp-arm64-linux-signal-handler-and-restorer ()
+  "A handler and a restorer made here take signals and return from them.
+The action is installed with the raw system call, so neither the C library's
+handler wrapper nor its restorer takes part.  The program checks that the
+registers and the signal mask of the interrupted code come back."
+  (nelisp-arm64-exec-test--with-dir dir
+    (let ((handler (nelisp-signal-compile
+                    '(signo info context)
+                    ;; siginfo's sival_ptr names the state.
+                    '(let* ((state (ptr-read-u64 info 24)))
+                       (seq (atomic-fetch-add state signo)
+                            (atomic-or-u64 (+ state 8) (shl 1 (ptr-read-u64 state 24)))
+                            (ptr-write-u64 state 16 (syscall-direct 39 0 0 0 0 0 0))
+                            (if (= (ptr-read-u64 context 0) 0) 0
+                              (syscall-direct 231 9 0 0 0 0 0))))
+                    'aarch64))
+          (restorer (nelisp-signal-restorer-bytes 'aarch64))
+          (bytes (lambda (s) (mapconcat #'number-to-string (append s nil) ","))))
+      (with-temp-file (expand-file-name "c.c" dir)
+        (insert "#define _GNU_SOURCE\n#include <stdio.h>\n#include <string.h>\n"
+                "#include <signal.h>\n#include <unistd.h>\n"
+                "#include <sys/mman.h>\n#include <sys/syscall.h>\n"
+                "static const unsigned char h[]={" (funcall bytes handler) "};\n"
+                "static const unsigned char r[]={" (funcall bytes restorer) "};\n"
+                "int main(void){char *p=mmap(0,65536,3,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);"
+                "memcpy(p,h,sizeof h);memcpy(p+8192,r,sizeof r);"
+                "mprotect(p,65536,5);__builtin___clear_cache(p,p+65536);\n"
+                ;; SA_SIGINFO | SA_RESTORER; every signal is masked meanwhile.
+                "unsigned long a[4]={(unsigned long)p,0x04000004,"
+                "(unsigned long)p+8192,-1};long s[4]={0};\n"
+                "if(syscall(SYS_rt_sigaction,SIGUSR1,a,0,8))return 2;\n"
+                "register long keep asm(\"x21\")=0x1234567;\n"
+                "for(int i=0;i<50;i++){s[3]=i;union sigval v;v.sival_ptr=s;"
+                "if(sigqueue(getpid(),SIGUSR1,v))return 3;"
+                "asm volatile(\"\":\"+r\"(keep));}\n"
+                "sigset_t m;sigprocmask(0,0,&m);\n"
+                "printf(\"%ld %lx %d %lx %d\\n\",s[0],s[1],s[2]==getpid(),keep,"
+                "sigismember(&m,SIGUSR1)+sigismember(&m,SIGINT));return 0;}\n"))
+      (nelisp-arm64-exec-test--tool dir "gcc" "-O1" "-static" "-Wall" "-Werror"
+                                    "-o" "t" "c.c")
+      (should (equal (nelisp-arm64-test-run (expand-file-name "t" dir))
+                     (cons 0 (format "%d %x 1 1234567 0\n"
+                                     (* 50 10) (1- (ash 1 50)))))))))
+
+(ert-deftest nelisp-arm64-signal-scan-rejects-forbidden-code ()
+  "Calls, register branches, PC-relative data and escaping branches fail."
+  (cl-flet ((word (w) (unibyte-string (logand w 255) (logand (ash w -8) 255)
+                                      (logand (ash w -16) 255) (ash w -24))))
+    (let ((ret (word #xd65f03c0)))
+      (should (= (nelisp-signal-scan-bytes-arm64 ret) 1))
+      (should (= (nelisp-signal-scan-bytes-arm64 (concat (word #x54000020) ret)) 2))
+      (dolist (bad (list #x94000001 #xd63f0120 #xd61f0120 #xd65f03c0 #x10000000
+                         #x90000000 #x58000000 #x14000002 #x17ffffff #x54000040
+                         #xb5ffffe0 #x37ffffe0))
+        (ert-info ((format "%x" bad))
+          (should-error (nelisp-signal-scan-bytes-arm64 (concat (word bad) ret)))))
+      (should-error (nelisp-signal-scan-bytes-arm64 ""))
+      (should-error (nelisp-signal-scan-bytes-arm64 (substring ret 1))))))
+
+;;;; Machine code of the build driver
+
+(defconst nelisp-arm64-exec-test--scan-driver "
+#include <stdio.h>
+#include <sys/mman.h>
+const unsigned char *scan(const unsigned char *cursor, const unsigned char *end);
+int main(void)
+{
+  static const char set[] = \"((((\\\"\\\"ab )\";
+  /* The text ends at an unmapped page: reading past END is a fault. */
+  unsigned char *m = mmap(0, 131072, 3, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0), *end = m + 65536;
+  unsigned long long s = 88172645463325252ULL, h = 1469598103934665603ULL;
+  long calls = 0;
+  munmap(end, 65536);
+  for (int len = 0; len < 90; len++)
+    for (int sparse = 0; sparse < 12; sparse++) {
+      unsigned char *p = end - len;
+      for (int k = 0; k < len; k++) {
+        s ^= s << 13; s ^= s >> 7; s ^= s << 17;
+        p[k] = (s >> 40) % (1 + 4 * sparse) ? 'x' + (s >> 20) % 3 : set[(s >> 30) % 11];
+      }
+      while (p < end) {
+        const unsigned char *q = scan(p, end);
+        if (q < p || q > end || (q < end && *q != '(')) return 1;
+        for (const unsigned char *r = p; r < q; r++) if (*r == '(' && r[1] != '\"') return 2;
+        h = (h ^ (end - q)) * 1099511628211ULL; calls++;
+        p = (unsigned char *) q + 1;
+      }
+    }
+  printf(\"%ld %llx\\n\", calls, h);
+  return 0;
+}
+" "Walks random texts with SCAN, checks each answer and prints a hash of all.")
+
+(ert-deftest nelisp-arm64-linux-source-scan-matches-x86-64 ()
+  "The load prefilter of arm64 stops where the one of x86-64 does."
+  (skip-unless (string-match-p "\\`x86_64" system-configuration))
+  (let ((host (nelisp-arm64-test-need (executable-find "gcc") "gcc for the host"))
+        (cross (nelisp-arm64-test-need (nelisp-arm64-test-tool "gcc") "AArch64 gcc")))
+    (nelisp-arm64-exec-test--with-dir dir
+      (write-region nelisp-arm64-exec-test--scan-driver nil (expand-file-name "t.c" dir) nil 'silent)
+      (let ((outputs
+             (cl-loop
+              for (target . gcc) in `((linux-x86_64 . ,host) (linux-aarch64 . ,cross))
+              for unit = (let ((nelisp-standalone--target target)) (nelisp-standalone--source-loop-scan-unit))
+              for text = (cdr (assq 'text (plist-get unit :sections)))
+              for file = (expand-file-name (symbol-name target) dir)
+              do (write-region (concat ".text\n.balign 16\n.globl scan\nscan:\n.byte " (mapconcat #'number-to-string text ",")
+                                       "\n.section .note.GNU-stack,\"\",%progbits\n")
+                               nil (concat file ".s") nil 'silent)
+              do (with-temp-buffer
+                   (unless (eql 0 (call-process gcc nil t nil "-O1" "-static" "-o" file
+                                                (expand-file-name "t.c" dir) (concat file ".s")))
+                     (ert-fail (buffer-string))))
+              collect (if (eq target 'linux-aarch64) (nelisp-arm64-test-run file)
+                        (with-temp-buffer (cons (call-process file nil t) (buffer-string)))))))
+        (should (equal 0 (car (car outputs))))
+        (should (> (string-to-number (cdr (car outputs))) 1000))
+        (should (equal (car outputs) (cadr outputs)))))))
 
 (provide 'nelisp-arm64-linux-exec-test)
 

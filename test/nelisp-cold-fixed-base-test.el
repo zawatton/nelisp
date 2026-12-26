@@ -50,9 +50,9 @@ target-neutral stubs of the same name)."
                 "nl_os_alloc_first" "(defun nelisp-standalone--linux-alloc-chunk-form"))
         (ireg (nelisp-cold-fixed-base-test--defun "nl_intern_region_init")))
     (should (nelisp-cold-fixed-base-test--has
-             f "nelisp-standalone--cold-fixed-base #x200000000000"
-             "nelisp-standalone--cold-fixed-ib #x200040000000"
-             "(nl_os_alloc_first ,nelisp-standalone--cold-fixed-base ,size)"))
+             f "nelisp-standalone--cold-fixed-base ()" "#x2000000000 #x200000000000))"
+             "nelisp-standalone--cold-fixed-ib ()" "(+ (nelisp-standalone--cold-fixed-base) #x40000000)"
+             "(nl_os_alloc_first ,(nelisp-standalone--cold-fixed-base) ,size)"))
     ;; 1048610 = MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE
     (should (nelisp-cold-fixed-base-test--has
              fx "(syscall-direct 9 addr size 3 1048610 -1 0)" "(syscall-direct 11 p size"
@@ -60,7 +60,7 @@ target-neutral stubs of the same name)."
     ;; fallback to the kernel-chosen chunk
     (should (nelisp-cold-fixed-base-test--has first "nl_os_alloc_fixed" "(nl_os_alloc_chunk size)"))
     (should (nelisp-cold-fixed-base-test--has
-             ireg "(nl_os_alloc_fixed ,nelisp-standalone--cold-fixed-ib"
+             ireg "(nl_os_alloc_fixed ,(nelisp-standalone--cold-fixed-ib)"
              "(syscall-direct 9 0 ,(nelisp-intern-layout :intern-bytes) 3 34 -1 0)"))))
 
 (ert-deftest nelisp-cold-fixed-base-writer-prebiases-content-and-intern ()
@@ -71,12 +71,12 @@ target-neutral stubs of the same name)."
     (should (nelisp-cold-fixed-base-test--has b "(syscall-direct 2 cpath 2 0 0 0 0)"))
     (should (nelisp-cold-fixed-base-test--has
              w "(nl_cold_bias_file cpath tbl tlen ctotal ib"
-             "(nl_cold_sparse_write fd ib isz (- ,nelisp-standalone--cold-fixed-ib ib))"
+             "(nl_cold_sparse_write fd ib isz (- ,(nelisp-standalone--cold-fixed-ib) ib))"
              "(ptr-write-u64 hdr 64 ,nelisp-standalone--cold-mapped-magic)"))
     (should (nelisp-cold-fixed-base-test--has
-             b "(syscall-direct 9 0 len 3 1 fd 4096)"
-             ",(+ nelisp-standalone--cold-fixed-base 1024)"
-             ",nelisp-standalone--cold-fixed-ib" "(> (+ f 8) ctotal)"))
+             b "(syscall-direct 9 0 len 3 1 fd ,(nelisp-standalone--cold-page))"
+             ",(+ (nelisp-standalone--cold-fixed-base) 1024)"
+             ",(nelisp-standalone--cold-fixed-ib)" "(> (+ f 8) ctotal)"))
     (should (nelisp-cold-fixed-base-test--has sp "(+ w1 bias)"))))
 
 (ert-deftest nelisp-cold-fixed-base-loader-fast-path-maps-and-skips-relocation ()
@@ -90,7 +90,7 @@ target-neutral stubs of the same name)."
     (should (nelisp-cold-fixed-base-test--has ld "(nl_cold_read_mapped_relocations fd tbl tlen slots-off fast)"))
     ;; 18 = MAP_PRIVATE|MAP_FIXED over whole pages of the content
     (should (nelisp-cold-fixed-base-test--has
-             rc "(syscall-direct 9 (+ base 4096) l 3 18 fd\n"
+             rc "(syscall-direct 9 (+ base ,(nelisp-standalone--cold-page)) l 3 18 fd (+ fco head))"
              "(+ (nl_boot_application_origin) (+ fco head))"
              "(= sz image-end)" "(= sz (+ image-end 32))"
              "(nl_artifact_image_footer_p fd ib image-end)"))))
@@ -111,14 +111,14 @@ target-neutral stubs of the same name)."
              tv "(/= (heap-read-u64 trl 8) ,(if (nelisp-standalone--cold-mapped-p) nelisp-standalone--cold-mapped-version 4))"))
     (should (nelisp-cold-fixed-base-test--has
              ld "(/= (heap-read-u64 ib0 64) ,nelisp-standalone--cold-mapped-magic)"
-             "(/= fco ,nelisp-standalone--cold-content-off)" "(/= fixi oldib)"
+             "(/= fco ,(nelisp-standalone--cold-content-off))" "(/= fixi oldib)"
              "(liveonly (if (= (heap-read-u64 trl 8) ,nelisp-standalone--cold-mapped-version) 1 0))"))
     (should (nelisp-cold-fixed-base-test--has
-             f "(defun nelisp-standalone--cold-mapped-p ()" "'linux-x86_64"
+             f "(defun nelisp-standalone--cold-mapped-p ()" "'(linux-x86_64 linux-aarch64)"
              "not a complete version 6 packed image"))))
 
 (ert-deftest nelisp-cold-v6-other-platforms-keep-v4-sparse-reader ()
-  (dolist (target '(linux-aarch64 macos-x86_64 macos-aarch64 windows-x86_64))
+  (dolist (target '(macos-x86_64 macos-aarch64 windows-x86_64))
     (let* ((nelisp-standalone--target target)
            (forms (nelisp-standalone--reader-cold-source-forms))
            (loader (cl-find 'nl_cold_load_arena forms :key #'cadr))
@@ -128,15 +128,16 @@ target-neutral stubs of the same name)."
       (should-not (cl-find 'nl_cold_map_slots forms :key #'cadr))
       (should-not (cl-find 'nl_cold_write_slots forms :key #'cadr)))))
 
-(ert-deftest nelisp-cold-v6-header-checks-each-field ()
-  (let* ((nelisp-standalone--target 'linux-x86_64)
+(defun nelisp-cold-fixed-base-test--header-checks (target)
+  (let* ((nelisp-standalone--target target)
+         (page (nelisp-standalone--cold-page))
          (forms (nelisp-standalone--reader-cold-source-forms))
          (loader (cl-find 'nl_cold_load_arena forms :key #'cadr))
-         (fixed-ib nelisp-standalone--cold-fixed-ib)
-         (fixed-base nelisp-standalone--cold-fixed-base)
+         (fixed-ib (nelisp-standalone--cold-fixed-ib))
+         (fixed-base (nelisp-standalone--cold-fixed-base))
          (size (nelisp-intern-layout :table-bytes))
          (magic nelisp-standalone--cold-mapped-magic)
-         (fields `((ib0 . 0) (fco . 5120) (slen . 4096) (slots-off . 12288)
+         (fields `((ib0 . 0) (fco . ,(+ page 1024)) (slen . 4096) (slots-off . ,(* 3 page))
                    (slots-len . ,size) (oldib . ,fixed-ib)
                    (fixi . ,fixed-ib) (fixb . ,fixed-base)))
          (mutations `((nil)
@@ -145,8 +146,8 @@ target-neutral stubs of the same name)."
                       ((fixi . 4096) (oldib . 4096))
                       ((fixb . 4096))
                       ((slots-len . ,(- size 4096)))
-                      ((slots-off . 12289))
-                      ((slots-off . 8192))
+                      ((slots-off . ,(1+ (* 3 page))))
+                      ((slots-off . ,(if (= page 4096) 8192 page)))
                       ((slots-off . ,(ash 1 35)))))
          (guard
           (cl-labels ((find-guard (form)
@@ -167,6 +168,21 @@ target-neutral stubs of the same name)."
                                        unless (= index i) collect predicate)))
                  (should (= (eval guard state) 1))
                  (should (= (eval `(if (or ,@pruned) 1 0) state) 0)))))))
+
+(ert-deftest nelisp-cold-v6-header-checks-each-field ()
+  (nelisp-cold-fixed-base-test--header-checks 'linux-x86_64))
+
+(ert-deftest nelisp-cold-v6-header-checks-each-field-arm64 ()
+  (nelisp-cold-fixed-base-test--header-checks 'linux-aarch64))
+
+(ert-deftest nelisp-cold-page-serves-every-page-size ()
+  "The mapped extents of an image are aligned for every page size of a target."
+  (dolist (row '((linux-x86_64 4096) (linux-aarch64 4096 16384 65536)))
+    (let ((nelisp-standalone--target (car row)))
+      (dolist (page (cdr row))
+        (should (= (mod (nelisp-standalone--cold-page) page) 0))
+        (should (= (mod (nelisp-standalone--cold-fixed-base) page) 0))
+        (should (= (mod (nelisp-standalone--cold-content-off) page) 1024))))))
 
 (provide 'nelisp-cold-fixed-base-test)
 ;;; nelisp-cold-fixed-base-test.el ends here

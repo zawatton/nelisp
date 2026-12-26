@@ -335,9 +335,10 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   (if (nelisp-standalone--opcount-p)
       ;; Counting build: no batch loop; every opcode runs through the full arm below.
       '(+ (shl pc 17) sp)
-  ;; The loop is x86-64 machine code: other architectures keep the older loop.
+  ;; The loop is machine code for x86-64 and arm64 Linux: other targets keep the older loop.
   (if (or (not (nelisp-standalone--vmproto-p))
-          (not (eq (nelisp-standalone--target-arch) 'x86_64)))
+          (not (or (eq (nelisp-standalone--target-arch) 'x86_64)
+                   (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64))))
       '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
     '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
              (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
@@ -374,7 +375,9 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (defun nelisp-standalone--vmproto-units (units)
   (if (not (nelisp-standalone--vmproto-p)) units
     (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
-    (append units (list (funcall 'nelisp-vmproto-unit (nelisp-standalone--target-abi))))))
+    (append units (list (funcall 'nelisp-vmproto-unit
+                                (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64) 'linux-aarch64
+                                  (nelisp-standalone--target-abi)))))))
 
 (defconst nelisp-standalone--repo-root
   (file-name-directory
@@ -508,19 +511,32 @@ only for the identical unit.")
 
 
 
-;; Doc 242 S2: fixed bases of chunk 0 and the intern region (linux-x86_64 only).
-(defconst nelisp-standalone--cold-fixed-base #x200000000000
-  "Preferred chunk-0 base (32 TiB); reserved with MAP_FIXED_NOREPLACE.")
-(defconst nelisp-standalone--cold-fixed-ib #x200040000000
-  "Preferred intern-region base (chunk 0 + 1 GiB).")
-(defconst nelisp-standalone--cold-content-off 5120
-  "File offset of the content in a version-5 cold image (== 1024 mod 4096).")
+;; Doc 242 S2: fixed bases of chunk 0 and the intern region (Linux only).
+(defun nelisp-standalone--cold-fixed-base ()
+  "Preferred chunk-0 base; reserved with MAP_FIXED_NOREPLACE.
+32 TiB on x86-64.  An arm64 kernel may give a process only 39 bits (512 GiB)
+of address space, so 128 GiB there; where even that is not free, the loader
+relocates."
+  (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64)
+      #x2000000000 #x200000000000))
+(defun nelisp-standalone--cold-fixed-ib ()
+  "Preferred intern-region base (chunk 0 + 1 GiB)."
+  (+ (nelisp-standalone--cold-fixed-base) #x40000000))
+(defun nelisp-standalone--cold-page ()
+  "Unit in which a cold image is laid out and mapped.
+arm64 kernels use pages of 4, 16 or 64 KiB; a multiple of the largest can be
+mapped under each of them, so one image serves all three."
+  (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64) 65536 4096))
+(defun nelisp-standalone--cold-content-off ()
+  "File offset of the content in a mapped cold image.
+Congruent to 1024, the offset of the content in chunk 0, modulo the page."
+  (+ 1024 (nelisp-standalone--cold-page)))
 (defconst nelisp-standalone--cold-mapped-version 6)
 (defconst nelisp-standalone--cold-mapped-magic #x36425553) ; SUB6
 
 (defun nelisp-standalone--cold-mapped-p ()
-  "Non-nil when the target uses the Linux x86-64 mapped image format."
-  (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+  "Non-nil when the target uses the Linux mapped image format."
+  (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64)))
 
 (defconst nelisp-standalone--linux-arena-size
   (let* ((env (getenv "NELISP_LINUX_ARENA_SIZE"))
@@ -2617,6 +2633,9 @@ standalone units can call each other."
 
 (defconst nelisp-standalone--inline-boundaries
   '(nl_apply_function nl_apply_function_w
+    ;; Its first argument must stay a call argument: inlined, it would be a
+    ;; slot of the frame that parent and child share after clone.
+    nl_thread_spawn_after_clone
     ;; This literal-only resolver must return before a handler can collect.
     ;; Its uninitialized temporary frame is safe only across this boundary.
     nl_apply_builtin_name_key
@@ -4053,17 +4072,34 @@ twice appears twice; readers keep the last occurrence of each unit."
         (setcar range (funcall map (car range)))
         (setcar (cdr range) (funcall map (nth 1 range) t))))))
 
+(defun nelisp-standalone--acquire-load (address &optional offset)
+  "Return a form that loads the u64 at ADDRESS plus OFFSET, before later loads.
+Another thread writes its result, then this word.  x86-64 loads are never
+reordered with later loads, so a plain one will do; on arm64 the result could
+be read first.  Reading by adding 0 costs a write, which polling can afford."
+  (if (memq (nelisp-standalone-arena-rewrite-target) '(linux-aarch64))
+      `(atomic-fetch-add ,(if offset `(+ ,address ,offset) address) 0)
+    `(heap-read-u64 ,address ,(or offset 0))))
+
 ;; Many helpers are shared by every target and spell a Linux system call with
 ;; its x86-64 number.  arm64 Linux numbers the calls differently, and it has no
 ;; fork.  A row has a shape where the number may also occur with its arm64
 ;; meaning, as openat 56 and close 57 do in the forms written for arm64.
 (defconst nelisp-standalone--linux-aarch64-syscall-table
   '((1 (2) 64)                          ; write to stderr
+    (2 nil 56 :before (-100))           ; open = openat (AT_FDCWD)
+    (3 nil 57)                          ; close
+    (8 nil 62)                          ; lseek
     (9 nil 222)                         ; mmap
     (11 nil 215)                        ; munmap
     (16 nil 29)                         ; ioctl
+    (18 nil 68)                         ; pwrite64
     (39 (0 0 0 0 0 0) 172)              ; getpid
-    (56 (768) 220)                      ; clone (thread; no tid pointers)
+    ;; clone for a thread: qemu-user refuses anything but the flags of the C
+    ;; library, CLONE_VM|FS|FILES|SIGHAND|THREAD|SYSVSEM (its other three only
+    ;; say where to put the thread pointer and the tids).
+    (56 (768) 220 :flags 331520)
+    (56 (1792) 220 :flags 331520)
     (57 (0 0 0 0 0 0) 220 :args (17 0 0 0 0 0)) ; fork = clone (SIGCHLD)
     (60 nil 93)                         ; exit
     (155 nil 41)                        ; pivot_root
@@ -4071,8 +4107,10 @@ twice appears twice; readers keep the last occurrence of each unit."
     (186 (0 0 0 0 0 0) 178)             ; gettid
     (231 nil 94)                        ; exit_group
     (272 nil 97))                       ; unshare
-  "Rows (X86-NUMBER SHAPE ARM64-NUMBER [:args ARGS]).
-SHAPE is a list that the call's first arguments must equal, or nil.")
+  "Rows (X86-NUMBER SHAPE ARM64-NUMBER [:args ARGS] [:before ARGS] [:flags N]).
+SHAPE is a list that the call's first arguments must equal, or nil.
+:args replaces the arguments; :flags N replaces the first one; :before goes in front of them, and as many
+unused ones at the end are dropped.")
 
 (defun nelisp-standalone--linux-aarch64-syscalls (source)
   "Return SOURCE with x86-64 system call numbers made arm64 ones.
@@ -4084,17 +4122,24 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
            (work (list (list source result nil))))
       (while work
         (let* ((task (pop work)) (node (car task)) (parent (cadr task))
-               (row (and (eq (car-safe node) 'syscall-direct)
-                         (integerp (car-safe (cdr node)))
-                         (assq (cadr node)
-                               nelisp-standalone--linux-aarch64-syscall-table)))
-               (args (and row (cddr node))))
-          (when (and row
-                     (equal (nth 1 row)
-                            (cl-subseq args 0 (length (nth 1 row)))))
+               (args (and (eq (car-safe node) 'syscall-direct)
+                          (integerp (car-safe (cdr node)))
+                          (cddr node)))
+               (row (and args
+                         (cl-find-if
+                          (lambda (row)
+                            (and (eq (car row) (cadr node))
+                                 (equal (nth 1 row)
+                                        (cl-subseq args 0 (length (nth 1 row))))))
+                          nelisp-standalone--linux-aarch64-syscall-table))))
+          (when row
             (setq node `(syscall-direct
                          ,(nth 2 row)
-                         ,@(or (plist-get (nthcdr 3 row) :args) args))))
+                         ,@(or (plist-get (nthcdr 3 row) :args)
+                               (let ((flags (plist-get (nthcdr 3 row) :flags)))
+                                 (and flags (cons flags (cdr args))))
+                               (let ((before (plist-get (nthcdr 3 row) :before)))
+                                 (append before (butlast args (length before))))))))
           (let ((value (if (consp node) (cons nil nil) node)))
             (when (consp node)
               (push (list (cdr node) value t) work)
@@ -4190,8 +4235,9 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
          (buf (if (eq arch 'aarch64)
                   (nelisp-asm-arm64-make-buffer)
                 (nelisp-asm-x86_64-make-buffer resolved-abi)))
-         ;; smap1: liveness stack-map records of this unit (x86_64 only); nil = off.
-         (smap-cell (and (eq arch 'x86_64)
+         ;; smap1: liveness stack-map records of this unit (x86_64 and arm64 Linux); nil = off.
+         (smap-cell (and (or (eq arch 'x86_64)
+                             (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64))
                          (not (equal (getenv "NELISP_STACKMAP") "0"))
                          (list nil)))
          ;; A fresh unit owns this label set. Keep duplicate checking O(1)
@@ -4245,7 +4291,9 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
 EXPORTED lists the defun names (strings) of the unit."
     (let* ((arm64-linked (when (eq arch 'aarch64)
                            (nelisp-standalone--arm64-link-unit-text+relocs buf)))
-           (smap-fixups (and smap-cell (copy-sequence (nelisp-asm-x86_64-buffer-fixups buf))))
+           ;; The arm64 records find their calls in the text.
+           (smap-fixups (and smap-cell (not (eq arch 'aarch64))
+                             (copy-sequence (nelisp-asm-x86_64-buffer-fixups buf))))
            (text (if (eq arch 'aarch64)
                      (car arm64-linked)
                    (nelisp-asm-x86_64-resolve-fixups buf)))
@@ -4310,8 +4358,9 @@ EXPORTED lists the defun names (strings) of the unit."
           ;; The sidecar rides on the unit plist, so the unit cache keeps it.
           (append unit
                   (list :stackmap
-                        (nelisp-aot-compiler--stackmap-finish
-                         (car smap-cell) text relocs0 smap-fixups)))))))
+                        (let ((nelisp-aot-compiler--arch arch))
+                          (nelisp-aot-compiler--stackmap-finish
+                           (car smap-cell) text relocs0 smap-fixups))))))))
 
 ;; -------------------------------------------------------------------
 ;; Split compile of a large unit: each part parses and inlines the shared
@@ -4466,7 +4515,9 @@ label numbers of different parts stay distinct.  STACKMAP holds the records."
       (aset buf 4 relocs))
     (nelisp-standalone--unit-from-buffer
      name buf arch
-     (and (eq arch 'x86_64) (not (equal (getenv "NELISP_STACKMAP") "0"))
+     (and (or (eq arch 'x86_64)
+              (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64))
+          (not (equal (getenv "NELISP_STACKMAP") "0"))
           (list records))
      nil exported)))
 
@@ -8844,7 +8895,7 @@ it shares with cons and symbol blocks.")
     ;; literals are < arena base so they stay literal.  Called from
     ;; `nl_arena_init' AFTER nl_arena_base is seeded.
     (defun nl_intern_region_init ()
-      (let ((rbase (let ((fx (nl_os_alloc_fixed ,nelisp-standalone--cold-fixed-ib ,(nelisp-intern-layout :intern-bytes))))
+      (let ((rbase (let ((fx (nl_os_alloc_fixed ,(nelisp-standalone--cold-fixed-ib) ,(nelisp-intern-layout :intern-bytes))))
                      (if (= fx 0) (syscall-direct 9 0 ,(nelisp-intern-layout :intern-bytes) 3 34 -1 0) fx))))
         (if (< rbase 4096)
             0
@@ -9012,7 +9063,7 @@ This is the linux completion of Stage 8: pressure is bounded by chunk growth,
 addressing by a runtime base, never by a fixed reservation."
   (let ((size nelisp-standalone--linux-arena-size))
     `(defun nl_arena_init ()
-       (let ((base (nl_os_alloc_first ,nelisp-standalone--cold-fixed-base ,size)))
+       (let ((base (nl_os_alloc_first ,(nelisp-standalone--cold-fixed-base) ,size)))
          (if (= base 0)
              (nl_os_alloc_fail)
            (seq
@@ -9178,13 +9229,23 @@ addressing by a runtime base, never by a fixed reservation."
 Same shape as `nelisp-standalone--linux-alloc-chunk-form' but with the
 aarch64 Linux syscall numbers (mmap=222, munmap=215, exit_group=94 —
 arm64 Linux has no legacy x86 numbering)."
-  '((defun nl_os_alloc_chunk (size)
+  `((defun nl_os_alloc_chunk (size)
       (let ((p (syscall-direct 222 0 size 3 34 -1 0)))
         (if (< p 4096) 0 p)))
+    ;; The fixed reservations a mapped cold image needs, as on x86-64.
+    ,@(cl-remove-if-not (lambda (form)
+                          (memq (cadr form) '(nl_os_alloc_fixed nl_os_alloc_first)))
+                        (nelisp-standalone--linux-alloc-chunk-form))
     (defun nl_os_free_chunk (base size)
       (syscall-direct 215 base size 0 0 0 0))  ; munmap(base, size)
+    ;; madvise rounds the length UP to whole pages, so with 64 KiB pages a
+    ;; 32 KiB block would take its neighbour along.  An empty request at the
+    ;; end fails (EINVAL) unless the end lies on a page boundary.
     (defun nl_os_discard_free_pages (base size)
-      (syscall-direct 233 base size 4 0 0 0))
+      (if (if (= (logand (+ base size) 65535) 0) 1
+            (= (syscall-direct 233 (+ base size) 0 4 0 0 0) 0))
+          (syscall-direct 233 base size 4 0 0 0)
+        -22))
     (defun nl_os_empty_chunk_reclaim_p () 0)
     (defun nl_os_reclaim_empty_chunk (_base _size) 1)
     ;; mmap demand-pages on first touch, so explicit range commit is a no-op.
@@ -9192,16 +9253,6 @@ arm64 Linux has no legacy x86 numbering)."
     ;; Exit code 88 = standalone arena allocation failure.
     (defun nl_os_alloc_fail ()
       (syscall-direct 94 88 0 0 0 0 0))))
-
-(defun nelisp-standalone--linux-aarch64-intern-region-init-form ()
-  "Return arm64 Linux `nl_intern_region_init' (mmap=222)."
-  `(defun nl_intern_region_init ()
-     (let ((rbase (syscall-direct 222 0 ,(nelisp-intern-layout :intern-bytes) 3 34 -1 0)))
-       (if (< rbase 4096)
-           0
-         (seq
-          (ptr-write-u64 ,(nelisp-intern-layout :base-address) 0 rbase)
-          (ptr-write-u64 ,(nelisp-intern-layout :cursor-address) 0 (+ rbase ,(nelisp-intern-layout :table-bytes))))))))
 
 (defun nelisp-standalone--windows-arena-init-form ()
   "Return the Windows `nl_arena_init' form using VirtualAlloc(NULL, ...)."
@@ -9500,7 +9551,6 @@ leaves the previous dispatch intact.  The final 32 bytes retain GC telemetry."
                           ((or 'windows-x86_64 'windows-aarch64)
                            (nelisp-standalone--windows-intern-region-init-form))
                           ('macos-aarch64 (nelisp-standalone--macos-intern-region-init-form))
-                          ('linux-aarch64 (nelisp-standalone--linux-aarch64-intern-region-init-form))
                           (_ nil)))
            (try-alloc-form (pcase (nelisp-standalone-arena-rewrite-target)
                              ((or 'windows-x86_64 'windows-aarch64)
@@ -10019,6 +10069,18 @@ REPL-facing module it feeds."
 ;; CharTable never occurs as false: the reader's own char-table command smoke
 ;; keeps tag-9 values in the global mirror.  Their owned child blocks therefore
 ;; have to be enumerated just like every other live box.
+(defun nelisp-standalone--smap-geometry (key)
+  "Return the offset KEY names in the frames that the stack-map walk reads.
+Spill block of `nl_gc_scan_regs' (gc-regs.o), from its lowest address: `:fp'
+the frame pointer, `:ret' the return address, `:spill' its size.  Compiled
+frames, from the frame pointer: `:link' the return address, `:up' the caller's
+part.  `:stride' is the distance of two slots; `:extra' counts the map's words
+that are no slots (rbx and its padding)."
+  (plist-get (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64)
+                 '(:fp 80 :ret 88 :spill 96 :link 16 :up 32 :stride 16 :extra 0)
+               '(:fp 56 :ret 72 :spill 80 :link 8 :up 16 :stride 8 :extra 2))
+             key))
+
 (defconst nelisp-standalone--gc-source
   `(seq
 
@@ -13466,8 +13528,8 @@ REPL-facing module it feeds."
       ;; M is the map of the frame whose rbp is HI and whose words lie in [LO, HI).
       (let* ((fixed (heap-read-u16 m 0)) (a (heap-read-u16 m 2)) (sl (heap-read-u16 m 4))
              (inv (heap-read-u64 st 160)) (verbose (heap-read-u64 st 168))
-             (words (- fixed 2)) (i 0) (bit 0) (w 0) (kind 0) (role 0) (slotoff 0))
-        (if (< (/ (- hi lo) 8) fixed)
+             (words (- fixed ,(nelisp-standalone--smap-geometry :extra))) (i 0) (bit 0) (w 0) (kind 0) (role 0) (slotoff 0))
+        (if (< (/ (- hi lo) ,(nelisp-standalone--smap-geometry :stride)) fixed)
             (nl_stackmap_inc st 40)
           (seq
            (nl_stackmap_inc st 24)
@@ -13479,7 +13541,7 @@ REPL-facing module it feeds."
               (if (= bit 1)
                   (if (>= i sl) (nl_stackmap_inc st 128) 0)
                 (seq
-                 (setq w (heap-read-u64 (- hi (* 8 (+ i 1))) 0))
+                 (setq w (heap-read-u64 (- hi (* ,(nelisp-standalone--smap-geometry :stride) (+ i 1))) 0))
                  (setq kind (nl_stackmap_classify w))
                  (if (> kind 0)
                      (seq
@@ -13498,9 +13560,11 @@ REPL-facing module it feeds."
     (defun nl_stackmap_shadow (p0 top)
       (let* ((st (data-addr nl_stackmap_state)))
         (if (= (heap-read-u64 st 0) 0) 0
-          (if (< top (+ p0 80)) 0
+          (if (< top (+ p0 ,(nelisp-standalone--smap-geometry :spill))) 0
             (let* ((tab (nl_stackmap_base))
-                   (ret (heap-read-u64 p0 72)) (lo (+ p0 80)) (hi (heap-read-u64 p0 56))
+                   (ret (heap-read-u64 p0 ,(nelisp-standalone--smap-geometry :ret)))
+                   (lo (+ p0 ,(nelisp-standalone--smap-geometry :spill)))
+                   (hi (heap-read-u64 p0 ,(nelisp-standalone--smap-geometry :fp)))
                    (go 1) (cur 0) (f 0) (m 0) (fl 0))
               (seq
                (nl_stackmap_inc st 48)
@@ -13519,8 +13583,8 @@ REPL-facing module it feeds."
                                         (nl_stackmap_inc st (+ 384 (* 8 (if (= (logand fl 1) 1) (sar fl 8) 0)))))))
                           (nl_stackmap_frame st f m lo hi ret))
                         (setq cur hi)
-                        (setq ret (heap-read-u64 cur 8))
-                        (setq lo (+ cur 16))
+                        (setq ret (heap-read-u64 cur ,(nelisp-standalone--smap-geometry :link)))
+                        (setq lo (+ cur ,(nelisp-standalone--smap-geometry :up)))
                         (setq hi (heap-read-u64 cur 0)))))))
                (ptr-write-u64 st 56 (+ (heap-read-u64 st 56) (/ (- top lo) 8)))
                0))))))
@@ -13612,45 +13676,76 @@ REPL-facing module it feeds."
                0))
            (setq p (+ p 8)))
          0)))
-    (defun nl_stackmap_scan_frame (st m lo hi mode)
-      ;; smap2: M is the map of the frame whose rbp is HI and whose words lie in [LO, HI).  Words of the fixed
-      ;; region (rbp-8 .. rbp-8*fixed) whose map bit is clear are skipped (mode 3: overwritten with a poison
-      ;; word that names no heap object); the callee-saved-register save slot (rbx, index fixed-2) is always
-      ;; scanned; everything below the fixed region (temps, alignment pads, outgoing arguments) is scanned whole.
-      (let* ((fixed (heap-read-u16 m 0)) (words (- fixed 2))
-             (flags (heap-read-u64 st 328)) (drop (heap-read-u64 st 336))
-             (pat (if (= (logand flags 1) 1) 2301022393485680556 2210667830455426733))
-             (rs lo) (j 0) (i 0) (bit 0) (wa 0))
-        (seq
-         (while (< j fixed)
-           (seq
-            (setq i (- (- fixed 1) j))
-            (setq wa (- hi (* 8 (+ i 1))))
-            (setq bit (logand (shr (heap-read-u8 m (+ 8 (/ i 8))) (logand i 7)) 1))
-            (if (= i words) (setq bit 1)
-              (if (= bit 1)
-                  (if (> drop 0)
-                      (seq (ptr-write-u64 st 344 (+ 1 (heap-read-u64 st 344)))
-                           (if (= (heap-read-u64 st 344) drop) (setq bit 0) 0))
+    ,(if (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64)
+         ;; arm64: slot I is the low half of the 16 bytes at x29-16*(I+1).  The prologue and the pushes leave
+         ;; the high half as it was, so it holds whatever an earlier call left there and is never scanned; no
+         ;; register is saved in the frame.  Below the slots lie the pushed temporaries, scanned whole.
+         '(defun nl_stackmap_scan_frame (st m lo hi mode)
+            (let* ((fixed (heap-read-u16 m 0)) (flags (heap-read-u64 st 328)) (drop (heap-read-u64 st 336))
+                   (pat (if (= (logand flags 1) 1) 2301022393485680556 2210667830455426733))
+                   (rs lo) (j 0) (i 0) (bit 0) (wa 0))
+              (seq
+               (while (< j fixed)
+                 (seq
+                  (setq i (- (- fixed 1) j))
+                  (setq wa (- hi (* 16 (+ i 1))))
+                  (setq bit (logand (shr (heap-read-u8 m (+ 8 (/ i 8))) (logand i 7)) 1))
+                  (if (= bit 1)
+                      (if (> drop 0)
+                          (seq (ptr-write-u64 st 344 (+ 1 (heap-read-u64 st 344)))
+                               (if (= (heap-read-u64 st 344) drop) (setq bit 0) 0))
+                        0)
                     0)
-                0))
-            (if (= bit 1) 0
-              (seq (if (< rs wa) (nl_gc_conserv_scan_range rs wa) 0)
-                   (setq rs (+ wa 8))
-                   (nl_stackmap_inc st 376)
-                   (if (= mode 3) (ptr-write-u64 wa 0 pat) 0)))
-            (setq j (+ j 1))))
-         (if (< rs hi) (nl_gc_conserv_scan_range rs hi) 0)
-         0)))
+                  (if (< rs wa) (nl_gc_conserv_scan_range rs wa) 0)
+                  (setq rs (+ wa 16))
+                  (if (= mode 3) (ptr-write-u64 wa 8 pat) 0)
+                  (if (= bit 1) (nl_gc_conserv_scan_range wa (+ wa 8))
+                    (seq (nl_stackmap_inc st 376)
+                         (if (= mode 3) (ptr-write-u64 wa 0 pat) 0)))
+                  (setq j (+ j 1))))
+               (if (< rs hi) (nl_gc_conserv_scan_range rs hi) 0)
+               0)))
+       '(defun nl_stackmap_scan_frame (st m lo hi mode)
+           ;; smap2: M is the map of the frame whose rbp is HI and whose words lie in [LO, HI).  Words of the fixed
+           ;; region (rbp-8 .. rbp-8*fixed) whose map bit is clear are skipped (mode 3: overwritten with a poison
+           ;; word that names no heap object); the callee-saved-register save slot (rbx, index fixed-2) is always
+           ;; scanned; everything below the fixed region (temps, alignment pads, outgoing arguments) is scanned whole.
+           (let* ((fixed (heap-read-u16 m 0)) (words (- fixed 2))
+                  (flags (heap-read-u64 st 328)) (drop (heap-read-u64 st 336))
+                  (pat (if (= (logand flags 1) 1) 2301022393485680556 2210667830455426733))
+                  (rs lo) (j 0) (i 0) (bit 0) (wa 0))
+             (seq
+              (while (< j fixed)
+                (seq
+                 (setq i (- (- fixed 1) j))
+                 (setq wa (- hi (* 8 (+ i 1))))
+                 (setq bit (logand (shr (heap-read-u8 m (+ 8 (/ i 8))) (logand i 7)) 1))
+                 (if (= i words) (setq bit 1)
+                   (if (= bit 1)
+                       (if (> drop 0)
+                           (seq (ptr-write-u64 st 344 (+ 1 (heap-read-u64 st 344)))
+                                (if (= (heap-read-u64 st 344) drop) (setq bit 0) 0))
+                         0)
+                     0))
+                 (if (= bit 1) 0
+                   (seq (if (< rs wa) (nl_gc_conserv_scan_range rs wa) 0)
+                        (setq rs (+ wa 8))
+                        (nl_stackmap_inc st 376)
+                        (if (= mode 3) (ptr-write-u64 wa 0 pat) 0)))
+                 (setq j (+ j 1))))
+              (if (< rs hi) (nl_gc_conserv_scan_range rs hi) 0)
+              0))))
     (defun nl_stackmap_maponly (p0 top mode)
       ;; smap2: the map-only collection scan.  Same walk geometry as `nl_stackmap_shadow'.  A frame without an
       ;; exact site, or with a region shorter than its map's fixed part (or a private-let function while
       ;; state word 41 bit 1 is set), is scanned whole; so are the spill block and the unwalked tail.
       (let* ((st (data-addr nl_stackmap_state)) (tab (nl_stackmap_base))
-             (ret (heap-read-u64 p0 72)) (lo (+ p0 80)) (hi (heap-read-u64 p0 56))
+             (ret (heap-read-u64 p0 ,(nelisp-standalone--smap-geometry :ret)))
+             (lo (+ p0 ,(nelisp-standalone--smap-geometry :spill)))
+             (hi (heap-read-u64 p0 ,(nelisp-standalone--smap-geometry :fp)))
              (flags (heap-read-u64 st 328)) (go 1) (cur 0) (f 0) (m 0)
              (entry (ptr-read-u64 (data-addr nl_vmproto_mode) 2168)))
-        (if (< top (+ p0 80))
+        (if (< top (+ p0 ,(nelisp-standalone--smap-geometry :spill)))
             (nl_gc_conserv_scan_range p0 top)
           (seq
            (nl_gc_conserv_scan_range p0 lo)
@@ -13675,14 +13770,14 @@ REPL-facing module it feeds."
                     (setq m (if (= f 0) 0 (nl_stackmap_map tab f ret)))
                     (if (= m 0)
                         (seq (nl_stackmap_inc st 368) (nl_gc_conserv_scan_range lo hi))
-                      (if (< (/ (- hi lo) 8) (heap-read-u16 m 0))
+                      (if (< (/ (- hi lo) ,(nelisp-standalone--smap-geometry :stride)) (heap-read-u16 m 0))
                           (seq (nl_stackmap_inc st 304) (nl_gc_conserv_scan_range lo hi))
                         (if (and (= (logand flags 2) 2) (= (logand (heap-read-u8 m 6) 2) 2))
                             (seq (nl_stackmap_inc st 368) (nl_gc_conserv_scan_range lo hi))
                           (seq (nl_stackmap_inc st 360) (nl_stackmap_scan_frame st m lo hi mode)))))
                     (setq cur hi)
-                    (setq ret (heap-read-u64 cur 8))
-                    (setq lo (+ cur 16))
+                    (setq ret (heap-read-u64 cur ,(nelisp-standalone--smap-geometry :link)))
+                    (setq lo (+ cur ,(nelisp-standalone--smap-geometry :up)))
                     (setq hi (heap-read-u64 cur 0)))))
            (if (< lo top) (nl_gc_conserv_scan_range lo top) 0)
            0))))
@@ -21487,7 +21582,7 @@ list groups retain the original leaves/default exactly."
       (seq
 
       (let* ((cpath (nl_bi_make_cpath (wf_arg_ptr args 0)))
-             (hdr (alloc-bytes ,(if (nelisp-standalone--cold-mapped-p) 5120 64) 8))   ; alloc the header FIRST so all used/total
+             (hdr (alloc-bytes ,(if (nelisp-standalone--cold-mapped-p) (nelisp-standalone--cold-content-off) 64) 8))   ; alloc the header FIRST so all used/total
                                         ; computations below see a stable cursor (no
                                         ; alloc between computing `total' and writing
                                         ; the regions -- otherwise the 64B header bump
@@ -21553,7 +21648,7 @@ list groups retain the original leaves/default exactly."
                  (wf_write_int_w 0 -1))
           (seq
            (nl_build_digest_trailer trl)
-           ,@(when (nelisp-standalone--cold-mapped-p) '((nl_cold_zero hdr 5120)))
+           ,@(when (nelisp-standalone--cold-mapped-p) `((nl_cold_zero hdr ,(nelisp-standalone--cold-content-off))))
            ;; Version 2: the stream dump writes only included blocks with their
            ;; marks cleared, so the image has no free block and no hole run.
            ;; Doc 241 S1/S3: version 4 = sparse intern section + packed relocation
@@ -21565,13 +21660,13 @@ list groups retain the original leaves/default exactly."
            (ptr-write-u64 hdr 16 isz)
            (ptr-write-u64 hdr 32 goff) (ptr-write-u64 hdr 40 foff) (ptr-write-u64 hdr 48 uoff)
            ,@(if (nelisp-standalone--cold-mapped-p)
-                 `((ptr-write-u64 hdr 56 (if (= dense 1) ib ,nelisp-standalone--cold-fixed-ib))
+                 `((ptr-write-u64 hdr 56 (if (= dense 1) ib ,(nelisp-standalone--cold-fixed-ib)))
                    ;; Linux sub-header at offset 64 (dense v2 writes none).
                    (if (= dense 1) 0
                      (seq (ptr-write-u64 hdr 64 ,nelisp-standalone--cold-mapped-magic)
-                          (ptr-write-u64 hdr 72 ,nelisp-standalone--cold-fixed-base)
-                          (ptr-write-u64 hdr 80 ,nelisp-standalone--cold-fixed-ib)
-                          (ptr-write-u64 hdr 88 ,nelisp-standalone--cold-content-off))))
+                          (ptr-write-u64 hdr 72 ,(nelisp-standalone--cold-fixed-base))
+                          (ptr-write-u64 hdr 80 ,(nelisp-standalone--cold-fixed-ib))
+                          (ptr-write-u64 hdr 88 ,(nelisp-standalone--cold-content-off)))))
                '((ptr-write-u64 hdr 56 ib)))
            (setq fd (nl_os_open_write_truncate cpath))
            (if (< fd 0)
@@ -21682,7 +21777,7 @@ list groups retain the original leaves/default exactly."
                    ;; AOT arithmetic evaluates the right operand first.
                    ;; Keep stream writes in separate statements.
                    ,@(if (nelisp-standalone--cold-mapped-p)
-                         `((setq written (nl_fa_write_all fd hdr (if (= dense 1) 64 5120) 0))
+                         `((setq written (nl_fa_write_all fd hdr (if (= dense 1) 64 ,(nelisp-standalone--cold-content-off)) 0))
                            ;; dense: raw table first; v5: the packed relocation
                            ;; section follows the trailer (fast loads never read it).
                            (setq rw (if (= dense 1) (nl_fa_write_all fd tbl (* tlen 8) 0) 1))
@@ -21692,7 +21787,7 @@ list groups retain the original leaves/default exactly."
                            (setq written (+ written cw))
                            (setq iw (if (= dense 1)
                                         (nl_fa_write_all fd ib isz 0)
-                                      (nl_cold_sparse_write fd ib isz (- ,nelisp-standalone--cold-fixed-ib ib))))
+                                      (nl_cold_sparse_write fd ib isz (- ,(nelisp-standalone--cold-fixed-ib) ib))))
                            (setq esz (if (= dense 1) isz (if (= iw 0) isz iw)))
                            (setq written (+ written iw))
                            (setq written (+ written (nl_fa_write_all fd trl 48 0)))
@@ -21741,11 +21836,11 @@ list groups retain the original leaves/default exactly."
                   (nl_dump_oor_error_w oor)
               (if (= cok 0)
                   (wf_write_int_w 0 -1)
-                (if (and (= written (+ ,(if (nelisp-standalone--cold-mapped-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48)))))
+                (if (and (= written (+ ,(if (nelisp-standalone--cold-mapped-p) `(if (= dense 1) 64 ,(nelisp-standalone--cold-content-off)) 64) (+ rw (+ ctotal (+ esz 48)))))
                          ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                               '(/= crc 0)
                             '(>= crc 0)))
-                    (wf_write_int_w 0 (+ ,(if (nelisp-standalone--cold-mapped-p) '(if (= dense 1) 64 5120) 64) (+ rw (+ ctotal (+ esz 48)))))
+                    (wf_write_int_w 0 (+ ,(if (nelisp-standalone--cold-mapped-p) `(if (= dense 1) 64 ,(nelisp-standalone--cold-content-off)) 64) (+ rw (+ ctotal (+ esz 48)))))
                   ;; S2.12: a short write or failed close is a file-error,
                   ;; never a byte count.
                   (nl_dump_file_error_w 5 1 (wf_arg_ptr args 0))))))))))
@@ -27057,11 +27152,11 @@ errors.  No activation, root, debugger or profiler layout changes."
 
 (defun nelisp-standalone--target-bytecode-helpers ()
   "`nelisp-standalone--applyfn-bytecode-helpers' for the current target.
-Readonly data blobs exist only in Linux x86-64 objects (see
+Only the Linux targets keep these bytes in a readonly data blob (see
 `nelisp-standalone--copy-lit-u64-defuns'); elsewhere the \"equal\" name
 bytes are written into a fresh 8-byte buffer instead."
   (nelisp-standalone--callee-mode-forms
-   (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+   (if (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64))
       nelisp-standalone--applyfn-bytecode-helpers
     (cons '(defun wf_bytecode_name_equal_addr ()
              (let* ((b (alloc-bytes 8 8)))
@@ -48208,7 +48303,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; GNU lread.c:readevalloop_eager_expand_eval. This is evaluator glue,
     ;; not a new Lisp native: macro expansion remains the genuine Lisp
     ;; internal-macroexpand-for-load, including its error/abort behavior.
-    ,@(when (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+    ,@(when (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64))
         '((defun nl_load_loop_source_head_p (cursor end)
          (let* ((p cursor))
            (seq
@@ -48237,7 +48332,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       0)))
               0))))))
     (defun nl_load_loop_source_p (source _pad)
-      ,(if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+      ,(if (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64))
            '(let* ((cursor (nl_bi_strptr source))
                    (end (+ cursor (m5_strlen source)))
                    (match 0))
@@ -50359,7 +50454,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (syscall-direct 60 0 0 0 0 0 0))))
     ;; spin (COMPILED, iterative) until *ADDR == 0 — the spawn handshake wait.
     (defun nl_spin_zero (addr)
-      (while (> (heap-read-u64 addr 0) 0) 0))
+      (while (> ,(nelisp-standalone--acquire-load 'addr) 0) 0))
     (defun nl_thread_spawn_rollback (child-env stack)
       ;; Called only before a child exists. Never erase another ADD's owner.
       (if (= (nl_thread_registry_rollback_startup child-env) 0)
@@ -50369,16 +50464,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
            (bf_signal_memory_full) 0)
         (seq (bf_signal_memory_full) 0)))
     (defun nl_thread_spawn_dispatch (child-env stack)
-      (let* ((box (ptr-read-u64 child-env 168)))
-        (seq
-         (ptr-write-u64 268435688 0 box)
-         (let* ((tid (syscall-direct 56 768 (+ stack 67108864) 0 0 0 0)))
-           (if (= tid 0) (nl_thread_run box)
-             (if (< tid 0)
-                 (seq (ptr-write-u64 268435688 0 0)
-                      (nl_thread_spawn_rollback child-env stack))
-               ;; Ownership transferred: delayed ACK cannot release child roots.
-               (seq (nl_spin_zero 268435688) (nl_imm_int 1))))))))
+      (seq
+       (ptr-write-u64 268435688 0 (ptr-read-u64 child-env 168))
+       ;; The child runs on with this frame pointer.  A local bound to the
+       ;; clone result would be one stack slot that both tasks write: when the
+       ;; child's 0 came between the parent's write and its test, the parent
+       ;; ran the thread's form as well.  As the first argument the result
+       ;; goes from a register to each task's own stack.
+       (nl_thread_spawn_after_clone
+        (syscall-direct 56 768 (+ stack 67108864) 0 0 0 0) child-env stack)))
+    (defun nl_thread_spawn_after_clone (tid child-env stack)
+      (if (= tid 0) (nl_thread_run (ptr-read-u64 child-env 168))
+        (if (< tid 0)
+            (seq (ptr-write-u64 268435688 0 0)
+                 (nl_thread_spawn_rollback child-env stack))
+          ;; Ownership transferred: delayed ACK cannot release child roots.
+          (seq (nl_spin_zero 268435688) (nl_imm_int 1)))))
     (defun nl_thread_spawn_start (child-env)
       (if (< child-env 4096) 0
         (let* ((stack (syscall-direct 9 0 67108864 3 34 -1 0)))
@@ -50405,7 +50506,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; overflows the native stack on a long spin — so the parent joins N
     ;; concurrent threads in O(1) stack.
     (defun nl_spin_until (addr target)
-      (while (< (heap-read-u64 addr 0) target) 0))
+      (while (< ,(nelisp-standalone--acquire-load 'addr) target) 0))
     ;; Doc 215 builtin word ABI: bf_thread_join_w returns the result WORD (0 = signal stashed).
     (defun bf_thread_join_w (args env _pad)
       (seq (nl_spin_until (wf_argval args 0) (wf_argval args 1))
@@ -58346,9 +58447,9 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
 ;; lost, but register promotion would lose them.  `nl_gc_scan_regs (TOP)' pushes
 ;; the callee-saved registers and calls `nl_gc_conserv_scan (rsp, TOP)', so the
 ;; scan starts at the spilled values; rcx and r11 are saved too, as in
-;; `nl_os_float_time' (the extern-call model keeps them intact).  On arm64 the
-;; stub only tail-calls the scan from the caller's sp, the old behaviour, until
-;; a spill is written and run on that hardware.
+;; `nl_os_float_time' (the extern-call model keeps them intact).  On arm64 Linux
+;; it is x19-x30; the other two arm64 targets only tail-call the scan from the
+;; caller's sp until a spill is written and run there.
 ;; `nl_gc_regs_selftest (MODE)' (x86_64 Linux) loads the sentinels BASE+1..BASE+5
 ;; into rbx r12 r13 r14 r15 and, for MODE 0, calls `nl_gc_scan_regs' with a TOP that
 ;; ends the scan at the spilled block (nine words: the alignment pad, r11, rcx,
@@ -58452,7 +58553,30 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
          (setq relocs
                (list (list :offset (+ 4 8 4 3 5 1) :type 'pc32 :symbol "nl_gc_conserv_scan"
                            :addend 0 :section 'text)))))
-      ((or 'macos-aarch64 'linux-aarch64 'windows-aarch64)
+      ('linux-aarch64
+       (require 'nelisp-asm-arm64)
+       (let* ((buf (nelisp-asm-arm64-make-buffer)) (reloc-off nil))
+         ;; The block of `nelisp-standalone--smap-geometry': x19-x28, x29, x30.
+         (nelisp-asm-arm64-sub-imm buf 'sp 'sp 96)
+         (cl-loop for reg in '(x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 x30)
+                  for off from 0 by 8
+                  do (nelisp-asm-arm64-str-imm buf reg 'sp off))
+         (nelisp-asm-arm64-mov-reg-reg buf 'x1 'x0)  ; TOP
+         (nelisp-asm-arm64-add-imm buf 'x0 'sp 0)    ; P0 = the spilled registers
+         (setq reloc-off (nelisp-asm-arm64-buffer-pos buf))
+         (nelisp-asm-arm64-emit-reloc buf 'b26-pc "nl_gc_conserv_scan")
+         (nelisp-asm-arm64--emit-word buf #x94000000) ; bl nl_gc_conserv_scan
+         (nelisp-heap-accessors-arm64-ldr-imm buf 'x30 'sp 88)
+         (nelisp-asm-arm64-add-imm buf 'sp 'sp 96)    ; the others are unchanged
+         (nelisp-asm-arm64-ret buf)
+         (setq selftest-offset (nelisp-asm-arm64-buffer-pos buf))
+         (nelisp-asm-arm64-mov-imm64 buf 'x0 0)       ; no self-test on this target
+         (nelisp-asm-arm64-ret buf)
+         (nelisp-asm-arm64-resolve-fixups buf)
+         (setq text (nelisp-asm-arm64-buffer-bytes buf))
+         (setq relocs (list (list :offset reloc-off :type 'b26-pc
+                                  :symbol "nl_gc_conserv_scan" :addend 0 :section 'text)))))
+      ((or 'macos-aarch64 'windows-aarch64)
        (require 'nelisp-asm-arm64)
        (let* ((buf (nelisp-asm-arm64-make-buffer)) (reloc-off nil))
          (nelisp-asm-arm64-mov-reg-reg buf 'x1 'x0)  ; TOP
@@ -58483,7 +58607,7 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
 ;; the call (`nelisp-aot-compiler--stackmap-finish'); `--compile-to-unit' keeps the
 ;; result on the unit plist as `:stackmap', so the content-addressed unit cache
 ;; carries it.  This unit is built from the final, ordered unit list and holds:
-;;   +0   nl_stackmap_base: `lea rax,[rip+9]; ret' -- returns the table address
+;;   +0   nl_stackmap_base: `lea rax,[rip+9]; ret' (`adr x0,.+16; ret') -- returns the table address
 ;;   +16  header   u32 'NLSM' u16 version u16 flags u32 nfuncs u32 nsites
 ;;                 u32 maps_off u32 total_size                          (24 bytes)
 ;;        func[i]  i32 start_rel (pc32: &function - &this field) u32 sites_off
@@ -58493,7 +58617,8 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
 ;; Site arrays with identical bytes share their offset; header nsites is
 ;; the physical array size, while each function retains its logical count.
 ;;        map      u16 fixed_words u16 params u16 slots u8 flags u8 0, live bits
-;;                 (bit i = word at rbp-8(i+1) may be read after the call)
+;;                 (bit i = word at rbp-8(i+1) may be read after the call;
+;;                 arm64: the word at x29-16(i+1), and fixed_words counts slots only)
 ;; Functions are listed in link order, so the table is address-sorted by
 ;; construction; the runtime checks that at enable time.  `nl_stackmap_state' is
 ;; the unit's own 1 KB bss block (mode, counters, log buffer).  The table is plain
@@ -58527,7 +58652,9 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
     ;; address at P0+72).  Win64 pushes a different set (rbx rbp rdi rsi r12-r15) and its records are all
     ;; ABI-full anyway, so every other target gets an empty table: the collector's default stays the
     ;; conservative whole-window scan there.
-    (unless (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64) (setq funcs nil))
+    ;; arm64 Linux has its own block (`nelisp-standalone--smap-geometry').
+    (unless (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64))
+      (setq funcs nil))
     (let* ((nf (length funcs))
            (funcs-off 24)
            (sites-off (+ funcs-off (* 12 nf)))
@@ -58538,7 +58665,7 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
         (let* ((reason (plist-get f :reason))
                (sites (plist-get f :sites))
                (words (plist-get f :words))
-               (fixed (+ words 2))
+               (fixed (+ words (nelisp-standalone--smap-geometry :extra)))
                (ridx (and reason (1+ (or (cl-position reason nelisp-standalone--stackmap-reasons) 19)))))
           (cl-incf calls (or (plist-get f :ncalls) 0))
           (if reason (progn (cl-incf full-funcs) (puthash reason (1+ (gethash reason reasons-count 0)) reasons-count))
@@ -58603,7 +58730,8 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
                              (nelisp-standalone--stackmap-le maps-off 4)
                              (nelisp-standalone--stackmap-le total 4)))
              (thunk (if (memq arch '(aarch64))
-                        (concat (unibyte-string #x00 #x00 #x80 #xd2 #xc0 #x03 #x5f #xd6) (apply #'unibyte-string (make-list 8 #xcc)))
+                        (concat (unibyte-string #x80 #x00 #x00 #x10 #xc0 #x03 #x5f #xd6) ; adr x0, .+16; ret
+                                 (apply #'unibyte-string (make-list 8 #xcc)))
                       (concat (unibyte-string #x48 #x8d #x05 9 0 0 0 #xc3) (apply #'unibyte-string (make-list 8 #xcc)))))
              (text (concat thunk header
                            (apply #'concat (nreverse func-chunks))
@@ -58619,7 +58747,7 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
          (list (cons 'text text) (cons 'bss 1024))
          (list (nelisp-link-symbol "nl_stackmap_base" 0 :size 8 :section 'text :bind 'global :type 'func)
                (nelisp-link-symbol "nl_stackmap_state" 0 :section 'bss :bind 'global :type 'object))
-         (if (eq arch 'aarch64) nil (nreverse relocs)))))))
+         (nreverse relocs))))))
 
 ;; layout (2026-10-28): the defuns of the committed hot-order list are linked
 ;; first, each at its address residue (`nelisp-link-layout-units'), so their
@@ -59964,15 +60092,47 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
      relocs)))
 
 (defun nelisp-standalone--source-loop-scan-unit ()
-  "Build the Linux x86-64 source-load prefilter. SSE2 is part of the x86-64 baseline."
-  (let ((name (nelisp-standalone--target-object-name "source-loop-scan.o")))
-    (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+  "Build the source-load prefilter of the Linux targets.
+SSE2 is part of the x86-64 baseline, Advanced SIMD of the arm64 one."
+  (let ((name (nelisp-standalone--target-object-name "source-loop-scan.o"))
+        (target (nelisp-standalone-arena-rewrite-target)))
+    (if (memq target '(linux-x86_64 linux-aarch64))
         (nelisp-link-unit-make
          name
          (list (cons 'text
                      ;; Inputs are CURSOR and END. Return the next open
                      ;; paren or END, skipping a following double quote in
                      ;; full blocks. Never read beyond END.
+                     (if (eq target 'linux-aarch64)
+                         (mapconcat
+                          (lambda (word) (nelisp-standalone--stackmap-le word 4))
+                          '(#x4f01e500            ; movi v0.16b, #0x28
+                            #x4f01e442            ; movi v2.16b, #0x22
+                            #xd1004022            ; sub  x2, x1, #16
+                            #xeb02001f            ; cmp  x0, x2             <- 0c
+                            #x54000182            ; b.hs 40
+                            #x3dc00001            ; ldr  q1, [x0]
+                            #x3cc01003            ; ldur q3, [x0, #1]
+                            #x6e208c21            ; cmeq v1.16b, v1.16b, v0.16b
+                            #x6e228c63            ; cmeq v3.16b, v3.16b, v2.16b
+                            #x4e631c21            ; bic  v1.16b, v1.16b, v3.16b
+                            #x0f0c8421            ; shrn v1.8b, v1.8h, #4   (four bits a byte)
+                            #x9e660023            ; fmov x3, d1
+                            #xb5000143            ; cbnz x3, 58
+                            #x91004000            ; add  x0, x0, #16
+                            #x17fffff5            ; b    0c
+                            #x91000400            ; add  x0, x0, #1         <- 3c
+                            #xeb01001f            ; cmp  x0, x1             <- 40
+                            #x54000082            ; b.hs 54
+                            #x39400003            ; ldrb w3, [x0]
+                            #x7100a07f            ; cmp  w3, #0x28
+                            #x54ffff61            ; b.ne 3c
+                            #xd65f03c0            ; ret                     <- 54
+                            #xdac00063            ; rbit x3, x3             <- 58
+                            #xdac01063            ; clz  x3, x3
+                            #x8b430800            ; add  x0, x0, x3, lsr #2
+                            #xd65f03c0)           ; ret
+                          "")
                      (unibyte-string
                     #xb8 #x28 #x28 #x28 #x28       ; mov    $0x28282828,%eax
                     #x66 #x0f #x6e #xc0            ; movd   %eax,%xmm0
@@ -60003,7 +60163,7 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
                     #xc3                           ; ret
                     #x0f #xbc #xc0                 ; bsf    %eax,%eax
                     #x48 #x8d #x04 #x07            ; lea    (%rdi,%rax,1),%rax
-                    #xc3)))                        ; ret
+                    #xc3))))                       ; ret
          (list (nelisp-link-symbol "nl_load_source_next_paren" 0
                                    :section 'text :bind 'global :type 'func))
          nil)
@@ -67057,11 +67217,11 @@ the prelude's source fixes both without a second change."
 (defun nelisp-standalone--socket-forms ()
   "Return the native socket units for the CURRENT `nelisp-standalone--target'.
 The target-independent address parsers/builders and argument/error helpers are
-emitted for `linux-x86_64' and `windows-x86_64'.  See this file's socket section
+emitted for the Linux targets and `windows-x86_64'.  See this file's socket section
 banner comment just above for the raw-memory boundary, and
 `nelisp-standalone--socket-dispatch-arms' for per-name target availability."
   (if (not (memq (nelisp-standalone-arena-rewrite-target)
-                 '(linux-x86_64 windows-x86_64)))
+                 '(linux-x86_64 linux-aarch64 windows-x86_64)))
       nil
     (append
      (list
@@ -67375,6 +67535,26 @@ banner comment just above for the raw-memory boundary, and
      (nelisp-standalone--socket-impl-forms)
      nil)))
 
+(defun nelisp-standalone--linux-aarch64-socket-form (form)
+  "Return the socket FORM written for x86-64 Linux with arm64 system calls.
+The x86-64 numbers have other meanings in forms written for arm64, so these
+rows are not in `nelisp-standalone--linux-aarch64-syscall-table'.  arm64 has
+no `poll': `ppoll' takes the time as a struct timespec, null for ever."
+  (pcase form
+    (`(syscall-direct 7 ,fds ,count ,timeout 0 0 0)
+     `(let* ((ts (alloc-bytes 16 8)))
+        (seq (ptr-write-u64 ts 0 (/ ,timeout 1000))
+             (ptr-write-u64 ts 8 (* (- ,timeout (* (/ ,timeout 1000) 1000)) 1000000))
+             (syscall-direct 73 ,fds ,count (if (< ,timeout 0) 0 ts) 0 0 0))))
+    (`(syscall-direct ,(and nr (pred integerp)) . ,args)
+     `(syscall-direct ,(or (cdr (assq nr '((41 . 198) (42 . 203) (48 . 210) (49 . 200) (50 . 201)
+                                          (54 . 208) (55 . 209) (288 . 242))))
+                           (error "standalone: no arm64 number for socket system call %d" nr))
+                      ,@args))
+    ((pred consp) (cons (nelisp-standalone--linux-aarch64-socket-form (car form))
+                        (nelisp-standalone--linux-aarch64-socket-form (cdr form))))
+    (_ form)))
+
 (defun nelisp-standalone--socket-impl-forms ()
   "Return the eight `nelisp-socket-*' implementations for this target.
 
@@ -67385,7 +67565,8 @@ construction, the error signaller, optional-argument decoding -- and is
 identical wherever sockets exist at all.  Only what is below touches the
 OS, and only that needs a second implementation.
 
-linux-x86_64 implements all eight names through raw syscalls.
+linux-x86_64 implements all eight names through raw syscalls, and linux-aarch64
+takes its forms with the numbers changed (`nelisp-standalone--linux-aarch64-socket-form').
 windows-x86_64 implements all eight over WS2_32.  Its AF_INET6 value is 23;
 SOCKET is a handle closed by `closesocket'; NOWAIT uses
 `ioctlsocket(FIONBIO)' rather than a socket type flag; common WSAE* values are
@@ -67393,6 +67574,10 @@ mapped to POSIX errno numbers at the Windows boundary before the shared
 signaller receives their negative form; and one reader-startup
 `WSAStartup(2.2)' call precedes user code.  See docs/design/138."
   (pcase (nelisp-standalone-arena-rewrite-target)
+    ('linux-aarch64
+     (mapcar #'nelisp-standalone--linux-aarch64-socket-form
+             (let ((nelisp-standalone--target 'linux-x86_64))
+               (nelisp-standalone--socket-impl-forms))))
     ('linux-x86_64
      (list
       ;; nelisp-socket-listen HOST PORT &optional NOWAIT -> listen-fd.
@@ -68250,20 +68435,20 @@ signaller receives their negative form; and one reader-startup
   "Return the eight `nelisp-socket-*' `nelisp_apply_function' dispatch
 arms (six Phase 1 primitives + two doc 194 P3 additions, `nelisp-socket-
 poll'/`nelisp-socket-connect-error').  Availability is deliberately per name,
-not one all-or-nothing target boolean: linux-x86_64 and windows-x86_64 have
+not one all-or-nothing target boolean: the Linux targets and windows-x86_64 have
 all eight real arms.  Every absent name
 routes to the SAME catchable `nelisp-unsupported-primitive' form as the
 unknown-builtin default, so a partial target arm remains honestly unsupported
 instead of referencing an implementation that was never emitted."
   (let ((entries
-         '(("nelisp-socket-listen" nl_socket_listen_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-accept" nl_socket_accept_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-connect" nl_socket_connect_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-send" nl_socket_send_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-recv" nl_socket_recv_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-close" nl_socket_close_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-poll" nl_socket_poll_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-connect-error" nl_socket_connect_error_impl linux-x86_64 windows-x86_64)))
+         '(("nelisp-socket-listen" nl_socket_listen_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-accept" nl_socket_accept_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-connect" nl_socket_connect_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-send" nl_socket_send_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-recv" nl_socket_recv_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-close" nl_socket_close_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-poll" nl_socket_poll_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-connect-error" nl_socket_connect_error_impl linux-x86_64 linux-aarch64 windows-x86_64)))
         (sig (list :word 'seq
                    (nelisp-standalone--applyfn-unsupported-primitive-form) 0)))
     (mapcar
@@ -68968,10 +69153,11 @@ belongs to the caller, just as `nelisp-tls-connect' does not open it."
 
 (defun nelisp-standalone--thread-forms ()
   "Return Doc 199 Tier-2/Tier-3a native worker units for the current target.
-Only `linux-x86_64' receives raw mmap/clone/exit syscalls.  Every other target
+Only Linux receives raw mmap/clone/exit syscalls.  Every other target
 gets no native definitions and is gated by
 `nelisp-standalone--thread-dispatch-arms', matching the socket precedent."
-  (if (not (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+  (if (not (memq (nelisp-standalone-arena-rewrite-target)
+                 '(linux-x86_64 linux-aarch64)))
       nil
     (list
      ;; GC-free registry worker ID 1.  Recursion consumes only the private
@@ -69090,8 +69276,8 @@ gets no native definitions and is gated by
           (heap-read-u64 launch 24)
           (heap-read-u64 launch 40))
          (syscall-direct 60 0 0 0 0 0 0)))
-     '(defun nl_thread_spawn_wait_ack (launch)
-        (while (< (heap-read-u64 launch 32) 1) 0))
+     `(defun nl_thread_spawn_wait_ack (launch)
+        (while (< ,(nelisp-standalone--acquire-load 'launch 32) 1) 0))
      ;; The clone result must not be bound by `let*': the compiler stores a
      ;; runtime let in the caller's rbp-relative frame, which clone shares,
      ;; and the child's 0 would race the parent's tid in that one slot.  Used
@@ -69122,9 +69308,9 @@ gets no native definitions and is gated by
                                          (wf_argval args 1)))))
       '(defun nl_thread_atomic_add_impl (args out) (nl_abi_word_to_rc (nl_thread_atomic_add_impl_w args 0) out))
      ;; Join polling is intentionally a plain aligned u64 load on x86_64.
-     '(defun nl_thread_atomic_read_impl_w (args _pad)
+     `(defun nl_thread_atomic_read_impl_w (args _pad)
         (seq
-         (wf_write_int_w 0 (heap-read-u64 (wf_argval args 0) 0))))
+         (wf_write_int_w 0 ,(nelisp-standalone--acquire-load '(wf_argval args 0)))))
       '(defun nl_thread_atomic_read_impl (args out) (nl_abi_word_to_rc (nl_thread_atomic_read_impl_w args 0) out))
      ;; WORKER-ID STACK-TOP A0 A1 A2.  STACK-TOP=0 asks this primitive to
      ;; mmap its own stack (64 KiB for Tier 2, 64 MiB for Tier 3a); a nonzero top
@@ -69185,12 +69371,12 @@ gets no native definitions and is gated by
      ;; (emacs-cc-thread-1.el) hand the global lock over with it, so that the
      ;; next holder never runs while the caller still evaluates.  A wait of
      ;; more than some microseconds sleeps in poll(2), a millisecond a time.
-     '(defun nl_thread_join_wait (counter expected env give)
+     `(defun nl_thread_join_wait (counter expected env give)
         (let ((status 0))
           (seq
            (if (= give 0) 0 (atomic-fetch-add give 1))
            (while (< status 1)
-             (if (>= (heap-read-u64 counter 0) expected)
+             (if (>= ,(nelisp-standalone--acquire-load 'counter) expected)
                  (setq status 1)
                (seq
                 (nl_thread_park_safepoint env)
@@ -69273,7 +69459,7 @@ gets no native definitions and is gated by
 
 (defun nelisp-standalone--thread-dispatch-arms ()
   "Return the Doc 199 `nelisp-thread-*' apply-function dispatch arms.
-The raw native units are linked only for `linux-x86_64'.  On every other
+The raw native units are linked only for Linux.  On every other
 target the same installed names signal catchable
 `nelisp-unsupported-primitive', exactly like the socket family."
   (let ((names '("nelisp-thread-shared-alloc"
@@ -69282,7 +69468,8 @@ target the same installed names signal catchable
                  "nelisp-thread-spawn"
                  "nelisp-thread-join"
                  "nelisp-thread-gc-inhibit")))
-    (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+    (if (memq (nelisp-standalone-arena-rewrite-target)
+              '(linux-x86_64 linux-aarch64))
         (list
          `((:lit "nelisp-thread-shared-alloc") :word .
            (nl_thread_shared_alloc_impl_w args 0))
@@ -70516,10 +70703,10 @@ Keep this source-only boundary usable by Windows preflight and host controls."
       (if (= snap 0) 0 (nl_os_free_chunk snap (+ (ptr-read-u64 snap 0) 16))))
     ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
          '(defun nl_cold_reject_restore (_base _ds _snap _ml) 0)
-       '(defun nl_cold_reject_restore (base ds snap ml)
+       `(defun nl_cold_reject_restore (base ds snap ml)
           (seq
            (if (> ml 0)
-               (syscall-direct 9 (+ base 4096) ml 3 50 -1 0)
+               (syscall-direct 9 (+ base ,(nelisp-standalone--cold-page)) ml 3 50 -1 0)
              0)
            (if (= snap 0) 0
              (let ((n8 (ptr-read-u64 snap 0)) (i 0))
@@ -70567,7 +70754,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
     ,@(unless (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 windows-x86_64))
         (nelisp-standalone--cold-domain-forms))
     ,@(when (nelisp-standalone--cold-mapped-p)
-        `(;; Linux mapped cold image (x86-64): see the layout note
+        `(;; Linux mapped cold image: see the layout note
           ;; at `nl_cold_load_arena'.
           (defun nl_cold_force_reloc_p ()
             (let ((sp (heap-read-u64 268435600 0)) (i 0) (hit 0))
@@ -70624,6 +70811,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                 (seq (ptr-write-u64 (+ b ,(nelisp-intern-layout :control-base)) 0 rb)
                      (ptr-write-u64 (+ b ,(nelisp-intern-layout :control-cursor)) 0 (+ rb ,(nelisp-intern-layout :table-bytes)))
                      0))))
+          ;; The numbers below are those of 4 KiB; arm64 lays the image out in
+          ;; units of 64 KiB (`nelisp-standalone--cold-page').
           ;; Content of a version-5 image at file offset FCO.  FAST = 1: bytes
           ;; [0,3072) are read (the first page of chunk 0 also holds the control
           ;; block), whole pages from content byte 3072 are mapped MAP_PRIVATE|
@@ -70642,9 +70831,9 @@ Keep this source-only boundary usable by Windows preflight and host controls."
               (heap-read-u64 (+ (data-addr nl_float_state) 120) 0)))
           (defun nl_cold_read_content (fd base ds slen fco fast image-end ib)
             (let* ((sz (nl_cold_extent fd)) (ok 1)
-                   (head (if (< slen 3072) slen 3072))
+                   (head (if (< slen ,(- (nelisp-standalone--cold-page) 1024)) slen ,(- (nelisp-standalone--cold-page) 1024)))
                    (r (- slen head))
-                   (l (* (/ r 4096) 4096)))
+                   (l (* (/ r ,(nelisp-standalone--cold-page)) ,(nelisp-standalone--cold-page))))
               (seq
                ;; Substrate images have one additional, sealed footer. The
                ;; artifact bootstrap checks its checksum before this restore.
@@ -70661,9 +70850,9 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                        (seq
                         (if (< (nl_fa_read_all fd ds head 0) head) (setq ok 0) 0)
                         (if (and (= ok 1) (> l 0))
-                            (if (= (syscall-direct 9 (+ base 4096) l 3 18 fd
+                            (if (= (syscall-direct 9 (+ base ,(nelisp-standalone--cold-page)) l 3 18 fd
                                                    (+ (nl_boot_application_origin) (+ fco head)))
-                                   (+ base 4096))
+                                   (+ base ,(nelisp-standalone--cold-page)))
                                 (if (< (nl_cold_seek fd (+ fco (+ head l))) 0)
                                     (setq ok 0) 0)
                               (setq ok 0))
@@ -70680,7 +70869,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; 96 and 104 locate this page-aligned extent, with no bytes after it.
           (defun nl_cold_write_slots (fd ib hdr)
             (let* ((end (syscall-direct 8 fd 0 1 0 0 0))
-                   (off (nl_align_up end 4096))
+                   (off (nl_align_up end ,(nelisp-standalone--cold-page)))
                    (len ,(nelisp-intern-layout :table-bytes)))
               (if (< end 0) 0
                 (seq
@@ -70693,12 +70882,12 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; The normal writer already has absolute name pointers at the
           ;; preferred base. Only a relocated writer rebiases the file copy.
           (defun nl_cold_bias_slots (fd off from)
-            (if (= from ,nelisp-standalone--cold-fixed-ib) 1
+            (if (= from ,(nelisp-standalone--cold-fixed-ib)) 1
               (let* ((len ,(nelisp-intern-layout :table-bytes))
                      (m (syscall-direct 9 0 len 3 1 fd off)))
                 (if (< m 4096) 0
                   (let ((p m) (end (+ m len))
-                        (delta (- ,nelisp-standalone--cold-fixed-ib from)))
+                        (delta (- ,(nelisp-standalone--cold-fixed-ib) from)))
                     (seq
                      (while (< p end)
                        (seq (if (= (ptr-read-u64 p 0) 0) 0
@@ -70713,7 +70902,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                    (+ (nl_boot_application_origin) off)) ib)
                 1 0))
           (defun nl_cold_slots_follow_p (end slots-off)
-            (if (and (> end 0) (= (nl_align_up end 4096) slots-off)) 1 0))
+            (if (and (> end 0) (= (nl_align_up end ,(nelisp-standalone--cold-page)) slots-off)) 1 0))
           (defun nl_cold_read_mapped_relocations (fd tbl tlen slots-off fast)
             (if (= fast 0)
                 (let ((status (nl_cold_reloc_read fd tbl tlen)))
@@ -70738,7 +70927,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
             (let ((fd (syscall-direct 2 cpath 2 0 0 0 0)))
               (if (< fd 0) 0
                 (let* ((len (+ 1024 ctotal))
-                       (m (syscall-direct 9 0 len 3 1 fd 4096)))
+                       (m (syscall-direct 9 0 len 3 1 fd ,(nelisp-standalone--cold-page))))
                   (if (< m 4096) (seq (syscall-direct 3 fd 0 0 0 0 0) 0)
                     (let ((cb (+ m 1024)) (i 0) (ok 1))
                       (seq
@@ -70752,8 +70941,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                     (raw (- o ptag)))
                                (ptr-write-u64 fa 0
                                               (if (< raw ctotal)
-                                                  (+ o ,(+ nelisp-standalone--cold-fixed-base 1024))
-                                                (+ (- o ctotal) ,nelisp-standalone--cold-fixed-ib))))))
+                                                  (+ o ,(+ (nelisp-standalone--cold-fixed-base) 1024))
+                                                (+ (- o ctotal) ,(nelisp-standalone--cold-fixed-ib)))))))
                          (setq i (+ i 1)))
                        (syscall-direct 11 m len 0 0 0 0)
                        (if (= ok 1) (setq ok (nl_cold_bias_slots fd slots-off ib)) 0)
@@ -70853,12 +71042,12 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                               (slots-len (heap-read-u64 ib0 104))
                               (bad-layout
                                (if (or (/= (heap-read-u64 ib0 64) ,nelisp-standalone--cold-mapped-magic)
-                                       (/= fco ,nelisp-standalone--cold-content-off)
+                                       (/= fco ,(nelisp-standalone--cold-content-off))
                                        (/= fixi oldib)
-                                       (/= fixi ,nelisp-standalone--cold-fixed-ib)
-                                       (/= fixb ,nelisp-standalone--cold-fixed-base)
+                                       (/= fixi ,(nelisp-standalone--cold-fixed-ib))
+                                       (/= fixb ,(nelisp-standalone--cold-fixed-base))
                                        (/= slots-len ,(nelisp-intern-layout :table-bytes))
-                                       (/= (logand slots-off 4095) 0)
+                                       (/= (logand slots-off ,(1- (nelisp-standalone--cold-page))) 0)
                                        (<= slots-off (+ fco slen))
                                        (> slots-off 17179869184))
                                    1 0)))
@@ -70917,8 +71106,10 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                         '(if (and (= force 0) (= base fixb) (= ib fixi)) 1 0)
                                       0))
                              ;; bytes `nl_cold_read_content' maps at BASE+4096
-                             (ml (if (and (= fast 1) (> slen 3072))
-                                     (* (/ (- slen 3072) 4096) 4096)
+                             (ml (if (and (= fast 1) (> slen ,(- (nelisp-standalone--cold-page) 1024)))
+                                     (* (/ (- slen ,(- (nelisp-standalone--cold-page) 1024))
+                                           ,(nelisp-standalone--cold-page))
+                                        ,(nelisp-standalone--cold-page))
                                    0))
                              ;; live pre-load allocations in [DS, cursor)
                              ;; are saved only when no new chunk was made
@@ -70987,8 +71178,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                     (if (= ,(if (nelisp-standalone--cold-mapped-p)
                                                  `(if (= fast 1) 1
                                                     (nl_cold_reloc_rebase tbl tlen ds slen ib
-                                                                          ,(+ nelisp-standalone--cold-fixed-base 1024)
-                                                                          ,nelisp-standalone--cold-fixed-ib))
+                                                                          ,(+ (nelisp-standalone--cold-fixed-base) 1024)
+                                                                          ,(nelisp-standalone--cold-fixed-ib)))
                                                '(nl_cold_reloc_unpack tbl tlen ds slen ib)) 0) 1 0))
                                   (seq (nl_cold_reject_scrub ds slen tbl tlen ib isz)
                                      (if (= base base0) (nl_cold_reject_restore base ds snap ml) 0)
@@ -79785,10 +79976,10 @@ remains the reference. No production hit/fallback counters are emitted."
          ;; The cold name check for a cell whose name has NO static id: only the
          ;; specs without one are candidates, and `desc' already names which.
          (dispatch-zero 0)
-         ;; Readonly data blobs exist only in Linux x86-64 objects (as in
+         ;; Only the Linux targets keep this table in readonly data blobs (as in
          ;; `nelisp-standalone--copy-lit-u64-defuns'); other targets read the
          ;; same descriptors from an inline chain over the static ids.
-         (rodata-p (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+         (rodata-p (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64)))
          (token-ids (and rodata-p (make-string 512 0)))
          (decode-id
           (if rodata-p
@@ -83216,7 +83407,7 @@ BINARY embeds the substrate source, so any change to the substrate, the prelude
 or the runtime sources changes the digest and the loader rejects the old image;
 the driver then falls back to the source path.  (The substrate text is not
 byte-deterministic across generations, so it cannot key the image itself.)
-Linux hosts only; NELISP_STANDALONE_ARTIFACT_IMAGE=0 skips it.  A failed dump
+Linux targets only; NELISP_STANDALONE_ARTIFACT_IMAGE=0 skips it.  A failed dump
 is reported and leaves no image (never a build failure)."
   (let ((image (nelisp-standalone--substrate-image-path binary)))
     (when (file-exists-p image) (delete-file image))
@@ -83224,7 +83415,7 @@ is reported and leaves no image (never a build failure)."
             (equal (getenv "NELISP_STANDALONE_COLD_IMAGE") "0")
             (not (memq (nelisp-standalone-arena-rewrite-target)
                        '(linux-x86_64 linux-aarch64)))
-            (not (nelisp-standalone--target-runnable-on-host-p)))
+            (not (nelisp-standalone--cold-command binary)))
         (message "[standalone-reader] artifact boot image skipped")
       (let* ((default-directory temporary-file-directory)
              (form
@@ -83236,8 +83427,11 @@ is reported and leaves no image (never a build failure)."
                     (nelisp-standalone--cold-build-environment)))
              (status nil) (output nil))
         (with-temp-buffer
-          (setq status (call-process (expand-file-name binary) nil t nil
-                                     "exec-elisp-artifact" "--boot-image-build" form))
+          (setq status
+                (let ((command (nelisp-standalone--cold-command binary)))
+                  (apply #'call-process (car command) nil t nil
+                         (append (cdr command)
+                                 (list "exec-elisp-artifact" "--boot-image-build" form)))))
           (setq output (string-trim (buffer-string))))
         (if (and (eql status 0)
                  (string-match-p "\\`[0-9]+\\'" output)
@@ -83307,6 +83501,27 @@ The Wine prefix selects the coordinator's target OS and is never dumped."
            (list "WINEDEBUG=-all"
                  (concat "WINEPREFIX=" (nelisp-standalone--cold-wine-prefix))))))
     (list "NELISP_NO_RUNTIME_DUMP=1" "PATH=/usr/bin:/bin" "LANG=C.UTF-8" "HOME=/nonexistent")))
+
+;; An arm64 reader built on another machine dumps its images under qemu's
+;; user emulation: the image is the heap that the target's own start-up
+;; builds, so it is made by the target's code, never by a host simulation.
+(defun nelisp-standalone--cold-command (binary)
+  "Command (PROGRAM ARG...) that runs BINARY here, or nil when nothing can.
+NELISP_STANDALONE_COLD_RUNNER names the program: \"wine\" for Windows, or a
+qemu for arm64 Linux, which is otherwise searched for on `exec-path'."
+  (let ((binary (expand-file-name binary))
+        (target (nelisp-standalone-arena-rewrite-target))
+        (runner (getenv "NELISP_STANDALONE_COLD_RUNNER")))
+    (cond
+     ((nelisp-standalone--target-runnable-on-host-p) (list binary))
+     ((eq target 'windows-x86_64)
+      (and (equal runner "wine") (list "wine" binary)))
+     ((eq target 'linux-aarch64)
+      (let ((qemu (if (member runner '(nil ""))
+                      (or (executable-find "qemu-aarch64-static")
+                          (executable-find "qemu-aarch64"))
+                    (executable-find runner))))
+        (and qemu (list qemu binary)))))))
 
 (defun nelisp-standalone--build-cold-image (binary)
   "Dump BINARY's post-prelude heap to `nelisp-standalone--cold-image-path'.
@@ -83428,12 +83643,14 @@ files and directories read by `build-cold-image-2'."
   "Original body of the cold dump (see `nelisp-standalone--build-cold-image')."
   (progn
     (if (or (equal (getenv "NELISP_STANDALONE_COLD_IMAGE") "0")
-            (and (not (nelisp-standalone--target-runnable-on-host-p))
-                 (not (and (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
-                           (equal (getenv "NELISP_STANDALONE_COLD_RUNNER") "wine")))))
+            (not (nelisp-standalone--cold-command binary)))
         (if (member (getenv "NELISP_STANDALONE_NATIVE_COMPILER_COLD") '("1" "template"))
-            (error "Requested cold image needs the target host or NELISP_STANDALONE_COLD_RUNNER=wine")
-          (message "[standalone-reader] cold image skipped"))
+            (error "Requested cold image needs the target host, or wine or qemu (NELISP_STANDALONE_COLD_RUNNER)")
+          (message "[standalone-reader] cold image skipped%s"
+                   (if (and (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64)
+                            (not (nelisp-standalone--cold-command binary)))
+                       ": NO qemu-aarch64 ON THIS HOST, the arm64 reader will start slowly"
+                     "")))
       (let* ((default-directory temporary-file-directory)
              (native-compiler-cold
               (member (getenv "NELISP_STANDALONE_NATIVE_COMPILER_COLD") '("1" "template")))
@@ -83450,7 +83667,6 @@ files and directories read by `build-cold-image-2'."
                   (load (expand-file-name "scripts/nelisp-native-optimizer-bytecode.el"
                                           nelisp-standalone--repo-root) nil t t))
                 (nelisp-standalone--target-file "nelisp-optimizer-bytecode.el")))
-             (runner (getenv "NELISP_STANDALONE_COLD_RUNNER"))
              (form
               (if native-compiler-cold
                   (format
@@ -83489,9 +83705,9 @@ files and directories read by `build-cold-image-2'."
              (status nil) (output nil))
         (with-temp-buffer
           (setq status
-                (if (equal runner "wine")
-                    (call-process "wine" nil t nil (expand-file-name binary) "--eval" form)
-                  (call-process (expand-file-name binary) nil t nil "--eval" form)))
+                (let ((command (nelisp-standalone--cold-command binary)))
+                  (apply #'call-process (car command) nil t nil
+                         (append (cdr command) (list "--eval" form)))))
           (setq output (string-trim (buffer-string))))
         (unless (eql status 0)
           (when (file-exists-p image) (delete-file image))
@@ -85992,7 +86208,7 @@ actually runs a handler for.  Re-proving Task A's fix here (not just in
 this smoke's own manual probe history) means a future regression in
 `nelisp-standalone--applyfn-build-dispatch''s default arm fails THIS gate
 too, not only a standalone probe nobody re-runs."
-  (if (not (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 windows-x86_64)))
+  (if (not (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64 windows-x86_64)))
       (nelisp-standalone--reader-unsupported-socket-smoke)
     (let* ((script (make-temp-file "nelisp-socket-smoke-" nil ".el"))
          (jp-out "日本語")
@@ -86110,7 +86326,7 @@ pattern, this file's sibling).
    ADAPTER layer (not the raw primitives) on `::1', including the
    `:family \\='ipv6' + `:host nil' loopback-default-becomes-::1' case
    (SCOPE item 5)."
-  (if (not (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 windows-x86_64)))
+  (if (not (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64 windows-x86_64)))
       (nelisp-standalone--reader-unsupported-socket-smoke)
     (let* ((script (make-temp-file "nelisp-ipv6-socket-smoke-" nil ".el"))
          (jp-out "日本語")

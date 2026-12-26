@@ -523,6 +523,13 @@ ifneq ($(filter arm64 aarch64,$(NELISP_HOST_UNAME_M)),)
 NELISP_NATIVE_STANDALONE_TARGET := macos-aarch64
 endif
 endif
+# Linux on AArch64 likewise: without this a bare build made an x86-64 ELF
+# that the host could not run.
+ifeq ($(NELISP_HOST_UNAME_S),Linux)
+ifneq ($(filter arm64 aarch64,$(NELISP_HOST_UNAME_M)),)
+NELISP_NATIVE_STANDALONE_TARGET := linux-aarch64
+endif
+endif
 # Windows detected the same way, and for the same reason.  `$(OS)' alone was
 # not enough: MSYS2's /usr/bin/make, started from git-bash, does not carry
 # `OS=Windows_NT' through, so `$(OS)' is empty and the fallback below chose
@@ -564,7 +571,7 @@ STANDALONE_GATE_TARGET ?= $(or $(NELISP_STANDALONE_TARGET),$(NELISP_NATIVE_STAND
 # cross-builds), and the remaining 36 hardcoded `./target/nelisp' with no
 # `.exe' case at all -- so the aggregate had never once run against a
 # windows-native build, and said nothing about that.  Doc 201 §6.7.
-STANDALONE_BIN = ./target/nelisp$(if $(filter windows%,$(STANDALONE_GATE_TARGET)),.exe,)
+STANDALONE_BIN = ./target/nelisp$(if $(filter linux-aarch64,$(STANDALONE_GATE_TARGET)),-aarch64,)$(if $(filter windows%,$(STANDALONE_GATE_TARGET)),.exe,)
 
 # Private fixture binary for `native-symbol-test'
 # (test/nelisp-native-symbol-build.el); the other gates read `target/nelisp'.
@@ -633,6 +640,13 @@ standalone-reader:
 	  $(NELISP_BUILD_EMACS) --batch -Q -L lisp -L src -L scripts \
 	  --eval '(setq load-prefer-newer t)' \
 	  -l nelisp-standalone-build -f nelisp-standalone-build-reader
+
+# A sample of comparison rows and the thread checks on the Linux AArch64
+# reader, under qemu-aarch64 on another host.  Builds the reader (about the
+# time of `standalone-reader').  Skips, loudly, without qemu.
+.PHONY: arm64-qemu-sample
+arm64-qemu-sample:
+	$(NELISP_BASH) tools/ai/arm64-qemu-sample.sh --build
 
 # Read-only twin of `standalone-reader': the same stamp tool, target argument
 # and build command (the key covers EMACS, which make exports, and the build
