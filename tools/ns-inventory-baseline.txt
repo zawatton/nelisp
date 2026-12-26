@@ -867,7 +867,8 @@ ns-collision-divergent 729
 # 2026-12-26 (editmerge1): 2418 -> 2423 (+5).  The hook runner references and their aliases in the prelude, and the
 # files--undo-auto-* variables which emacs-buffer-builtins.el and emacs-edit-builtins.el declare before
 # files-standalone-buffer.el, their owner, is loaded.
-ns-prefix-violation 2433
+# 2026-12-26 cxpkg1: +5 findings from private safe-hook helpers in emacs-cc-macros-1.el; all remain in that command-loop owner unit.
+ns-prefix-violation 2438
 # 328 -> 329 on 2026-10-20 (prim-alias): the same GNU public built-in
 # variable is intentionally initialized in the buffer-local provider.
 # 322 -> 328 on 2026-09-21 (segment F): +6, from the `rx'/`rx-to-string'/

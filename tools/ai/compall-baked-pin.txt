@@ -589,3 +589,9 @@ emacs-cc-print-1--prin1-to-string-current
 emacs-cc-print-1--escape-byte8
 nelisp--var-probe-reference
 emacs-edit--self-insert-hooked
+
+# Safe command-hook dispatch helpers added for package test coverage.
+emacs-cc-macros-1--run-safe-hooks
+emacs-cc-macros-1--safe-remove-hook-function
+emacs-cc-macros-1--safe-run-hook-function
+emacs-cc-macros-1--safe-run-hook-value
