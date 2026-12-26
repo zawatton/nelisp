@@ -1,0 +1,21 @@
+(defun cxman3-narrow-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "aλbc")
+  (let ((wide (list (buffer-narrowed-p) (point-min) (point-max))))
+    (narrow-to-region 2 4)
+    (let ((narrow (list (buffer-narrowed-p) (point-min) (point-max)
+                        (buffer-substring (point-min) (point-max)))))
+      (widen)
+      (prin1 (list wide narrow (buffer-narrowed-p)
+                   (cxman3-narrow-capture (lambda () (narrow-to-region "x" 2)))))
+      (terpri))))
+(with-temp-buffer
+  (insert "abcd")
+  (narrow-to-region 2 4)
+  (save-restriction
+    (widen)
+    (goto-char (point-min)))
+  (prin1 (list (point-min) (point-max) (point)))
+  (terpri))
