@@ -8,7 +8,7 @@
 - Dedicated source attribution row: 1 compared, 1 equal.
 - `describe-mode` fundamental-mode buffer row: 1 compared, 0 equal (268/318 lines match); GNU source header attribution fixed, remaining minor-mode listing and text differences remain.
 - Apropos row: 1 compared, 1 equal for `apropos-command` and `apropos-variable` on controlled symbols; other variants not covered.
-- Face row: 1 compared, 0 equal; `default` source attribution fixed, one `Fontset` value mismatch remains.
+- Face row: 1 compared, 0 equal; `default` source attribution fixed, one `Fontset` value mismatch remains. Symbol row: `describe-symbol fill-column` matches (1/1).
 - Other numbered command families: not yet compared (0/0/0); see parity ledger.
 
 ## Commits
