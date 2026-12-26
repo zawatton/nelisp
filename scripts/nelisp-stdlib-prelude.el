@@ -1317,6 +1317,14 @@ SUBLIST (compared by `eq') removed, not an approximation."
         (push (pop list) res))
       (nreverse res))))
 
+(defun nelisp--org-agenda-to-appt-preserve-match-data (original &rest args)
+  "Update appointment reminders without exposing internal regexp matches."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'org-agenda
+  '(advice-add 'org-agenda-to-appt :around
+               #'nelisp--org-agenda-to-appt-preserve-match-data))
+
 (defvar nelisp--buffer-multibyte-table (make-hash-table :test 'eq)
   "BUFFER -> multibyte flag (t/nil).  Absent means multibyte (t).")
 (defvar enable-multibyte-characters t)

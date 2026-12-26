@@ -323,7 +323,6 @@ occur-edit-mode	10	MATCH (33 34 #<killed buffer>)	MATCH nil
 occur-menu-map	12	"ERROR \occur-menu-map must be bound to an event with parameters\"""""	ERROR nil
 org-agenda	18	MATCH (8 11 nil nil 9 9 9 10 10 11)	MATCH (0 19 18 19)
 org-agenda-list	16	MATCH (8 11 nil nil 9 9 9 10 10 11)	MATCH (0 19 18 19)
-org-agenda-to-appt	10	MATCH nil	MATCH (0 15 0 13 2 12)
 org-babel-load-file	1	Tangled 0 code blocks from cxcmd-file	NAME org-babel-load-file
 org-capture-string	1	Initial text: NAME org-capture-string	
 org-customize	1	Creating group...	Problems while trying to load export backend \u2018odt\u2019
