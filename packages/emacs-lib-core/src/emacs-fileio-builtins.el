@@ -432,9 +432,14 @@ Unknown variables remain unchanged.  A pair of dollar signs becomes one
 literal dollar sign; substituted values are never expanded recursively."
   (unless (stringp filename)
     (signal 'wrong-type-argument (list 'stringp filename)))
-  ;; A "/:" quoted name is protected by `file-name-non-special' in
-  ;; `file-name-handler-alist', not here (GNU fileio.c does no such test).
-  (let* ((windows-p (eq system-type 'windows-nt))
+  ;; A "/:" quoted name is protected only by its handler
+  ;; (`file-name-non-special'), never unconditionally (GNU fileio.c).
+  (if (and (>= (length filename) 2)
+           (eq (aref filename 0) ?/) (eq (aref filename 1) ?:)
+           (fboundp 'find-file-name-handler)
+           (find-file-name-handler filename 'substitute-in-file-name))
+      filename
+    (let* ((windows-p (eq system-type 'windows-nt))
            (name (if windows-p (subst-char-in-string ?\\ ?/ filename)
                    filename))
            (shadow (emacs-fileio--first-embedded-absolute name windows-p)))
@@ -490,7 +495,7 @@ literal dollar sign; substituted values are never expanded recursively."
               (if (and (not (eq expanded shadowed))
                        (not (multibyte-string-p name)))
                   (string-as-unibyte shadowed)
-                shadowed)))))))
+                shadowed))))))))
 
 (dolist (--name-- emacs-fileio-builtins--handler-passthrough-ops)
   (when (and (emacs-fileio-builtins--install-function-p --name--)
