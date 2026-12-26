@@ -1,0 +1,1 @@
+(defconst cxhelp1-theme-cases '(adwait deeper-blu dichromac leuve leuven-dar light-blu manoj-dar misterios modus-operand modus-operandi-deuteranopi modus-operandi-tinte modus-operandi-tritanopi modus-vivend modus-vivendi-deuteranopi modus-vivendi-tinte modus-vivendi-tritanopi newcomers-preset tang tango-dar tsdh-dar tsdh-ligh wheatgras whiteboar womba))

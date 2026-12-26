@@ -15,7 +15,7 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 | help-go-back, view-lossage, C-h C-h | 0 | 0 | 0 | 0 | Not yet scripted. |
 | menu bar, tmm-menubar, easy-menu, widget-insert | 2 rows; 107 global entries | 2 | 2 | 0 | Fixed startup ordering in `nemacs-init`: GNU loaddefs and Ediff hooks load after startup, and VC entry is attached to the existing tools map. Menu row passes. `easy-menu-create-menu` and `widget-insert` of a string also match. `tmm-menubar` interaction remains untested in batch. |
 | customize-variable, customize-group, customize-face, customize-save-variable | variable, group, face buffers + scratch save | 1 | 1 | 0 | `customize-variable`, `customize-group`, and `customize-face` buffers plus `customize-save-variable` output match. The test binds both `custom-file` and `user-init-file` to an existing scratch file, as GNU `custom-file` requires under `-Q`. Group and face cases remain. |
-| custom-theme-load, load-theme | 0 | 0 | 0 | 0 | GNU source tree has 24 themes under `$GNU_SRC/etc/themes`, but both default theme paths resolve `tango-theme` to nil. Need explicitly make GNU theme files available to both test runtimes. |
+| custom-theme-load, load-theme | 24 themes | 1 | 1 | 0 | `test/cxhelp1-theme-cases.el` enumerates all 24 GNU 31.1 `etc/themes/*-theme.el` names. The parity row explicitly adds the staged GNU theme directory to both load paths; every theme loads and disables successfully. |
 
 ## Fixed causes
 
