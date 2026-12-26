@@ -137,3 +137,4 @@
 - `set-left-margin` and `current-left-margin` agree for a text range, and invalid range/arity errors match (`par-cxman3-margins`). Custom inventory 130 rows; totals 182 compared, 160 equal, 40 different, 46 fixed.
 - `activate-mark`/`deactivate-mark` transition `mark-active`, preserve the mark position, and accept the optional force argument as GNU does (`par-cxman3-deactivate-mark`). Custom inventory 131 rows; totals 183 compared, 161 equal, 40 different, 46 fixed.
 - `regexp-opt-charset` matches class compression, singleton and empty inputs, plus invalid list types (`par-cxman3-regexp-opt-charset`, loading GNU `regexp-opt`). Custom inventory 132 rows; totals 184 compared, 162 equal, 40 different, 46 fixed.
+- The manual `object-intervals` example matches with one and two text properties, plus invalid type/arity cases (`par-cxman3-object-intervals`). Custom inventory 133 rows; totals 185 compared, 163 equal, 40 different, 46 fixed.
