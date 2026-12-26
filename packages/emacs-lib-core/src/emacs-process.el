@@ -1760,6 +1760,9 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
                         (eq (aref process 0) :emacs-process-events))))
       (when (emacs-process-events-dispatch-pending process just-this-one)
         (setq any t)))
+    (when (fboundp 'nelisp-net-dispatch)
+      (when (nelisp-net-dispatch process just-this-one)
+        (setq any t)))
     any))
 
 (defun emacs-process-wait-source-p (&optional process)
@@ -1767,7 +1770,9 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
   (let ((sources (if process (list process)
                    (append (emacs-process--native-live-processes)
                            (and (boundp 'emacs-process-events--all)
-                                emacs-process-events--all))))
+                                emacs-process-events--all)
+                           (and (fboundp 'nelisp-net-live-processes)
+                                (nelisp-net-live-processes)))))
         (live nil))
     (dolist (target sources)
       (when (cond
@@ -1775,6 +1780,8 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
               (if (emacs-process--native-metadata-cell target)
                   (not (emacs-process--native-metadata target :sentinel-fired))
                 (memq (emacs-process--native-status-symbol target) '(run stop))))
+             ((emacs-process--network-process-p target)
+              (nelisp-net-source-p target))
              ((and (vectorp target) (> (length target) 4)
                    (eq (aref target 0) :emacs-process-events))
               (memq (aref target 4) '(run open listen connect stop))))
@@ -1832,6 +1839,18 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
         (push (aref process 2) fds))
       (when (and (fboundp 'emacs-process-events--all-fds) (not just-this-one))
         (setq fds (append (emacs-process-events--all-fds) fds)))
+      (when (fboundp 'nelisp-net-live-processes)
+        (dolist (target (if (and process just-this-one)
+                            (and (emacs-process--network-process-p process)
+                                 (nelisp-net-source-p process)
+                                 (list process))
+                          (nelisp-net-live-processes)))
+          ;; A connect in progress completes on writability: keep it on
+          ;; the short polling cadence instead.
+          (if (eq (aref target 2) 'connect)
+              (setq status-poll t)
+            (unless (eq (nelisp-net--get target :filter) t)
+              (push (aref target 3) fds)))))
       (when fds
         (let* ((count (length fds))
                (owner (nl-ffi-memory-allocate (* count 8)))

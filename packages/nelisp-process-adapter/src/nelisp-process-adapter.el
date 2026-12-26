@@ -1917,6 +1917,23 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
 
 ;;; Decoding
 
+(defun nelisp-net--detect-eol (proc coding bytes)
+  "Fix the end-of-line type of PROC's coding systems from the first BYTES.
+GNU's `read_process_output' records the type it detected for a decoding
+system that left it open; the encoding system then defaults to Unix."
+  (if (or (not (fboundp 'coding-system-eol-type))
+          (not (vectorp (coding-system-eol-type coding)))
+          (not (string-match-p "\n" bytes)))
+      coding
+    (let ((found (coding-system-change-eol-conversion
+                  coding (if (string-match-p "\r\n" bytes) 'dos 'unix)))
+          (encoding (nelisp-net--get proc :encoding)))
+      (nelisp-net--set proc :decoding found)
+      (when (and encoding (vectorp (coding-system-eol-type encoding)))
+        (nelisp-net--set proc :encoding (coding-system-change-eol-conversion
+                                         encoding 'unix)))
+      found)))
+
 (defun nelisp-net--incomplete-utf-8 (bytes)
   "Return how many bytes at the end of BYTES start an unfinished character."
   (let* ((n (length bytes)) (i (1- n)) (back 1) (result 0))
@@ -1953,7 +1970,8 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
             (nelisp-net--set proc :carry (substring bytes (- keep)))
             (setq bytes (substring bytes 0 (- keep))))))
       (prog1 (decode-coding-string bytes coding t)
-        (setq last-coding-system-used coding)))))
+        (setq last-coding-system-used
+              (nelisp-net--detect-eol proc coding bytes))))))
 
 (defun nelisp-net--read (proc)
   "Read once from PROC.  Return t if output was delivered, `eof' at the end."
@@ -2108,12 +2126,17 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
   (nelisp-net--require-running proc)
   (unless (nelisp-net--get proc :eof)
     (let* ((coding (nelisp-net--get proc :encoding))
-           (bytes (if (and coding (not (memq coding '(binary no-conversion)))
-                           (or (multibyte-string-p string)
-                               (not (string-match-p "-unix\\'\\|^raw-text\\'"
-                                                    (symbol-name coding)))))
-                      (encode-coding-string string coding t)
-                    string))
+           (bytes (cond
+                   ((memq coding '(nil binary no-conversion))
+                    ;; No conversion keeps the internal (UTF-8) bytes.
+                    (if (multibyte-string-p string)
+                        (encode-coding-string string 'utf-8-unix t)
+                      string))
+                   ((or (multibyte-string-p string)
+                        (not (string-match-p "-unix\\'\\|^raw-text\\'"
+                                             (symbol-name coding))))
+                    (encode-coding-string string coding t))
+                   (t string)))
            (len (string-bytes bytes))
            (sent 0))
       (when coding (setq last-coding-system-used coding))
@@ -2152,6 +2175,33 @@ a UTF-8 locale, where GNU has `utf-8-unix'."
     (nelisp-net--unregister proc)
     (when listed (nelisp-net--notify proc "deleted\n")))
   nil)
+
+;;; Hooks for the command loop's wait
+
+(defun nelisp-net-live-processes ()
+  "Return the network processes a wait can service, in descriptor order."
+  (let ((out nil))
+    (dolist (p nelisp-process-adapter--live)
+      (when (and (nelisp--network-process-p p) (>= (aref p 3) 0))
+        (setq out (cons p out))))
+    (sort out (lambda (a b) (< (aref a 3) (aref b 3))))))
+
+(defun nelisp-net-dispatch (&optional process just-this-one)
+  "Service the network connections without waiting.
+Return non-nil if PROCESS (or, when nil, any connection) delivered output."
+  (let ((any nil))
+    (unless (and process just-this-one (not (nelisp--network-process-p process)))
+      (dolist (p (if (and process just-this-one)
+                     (list process)
+                   (nelisp-net-live-processes)))
+        (when (and (nelisp-net--service p)
+                   (or (null process) (eq p process)))
+          (setq any t))))
+    any))
+
+(defun nelisp-net-source-p (process)
+  "Return non-nil while the network PROCESS can produce output or status."
+  (>= (aref process 3) 0))
 
 ;;; The public process functions, on network processes
 
