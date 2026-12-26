@@ -98,9 +98,142 @@
            (when (/= live 0) (wf_dirty_fx_vector live))
            r))))
 
+    ;; Leaf predicates.  A byte-code predicate of two required arguments whose
+    ;; code is one straight run of the operations below (stack references, dup,
+    ;; car, cdr, car-safe, cdr-safe, constants, not, = > < <= >=, string= and
+    ;; string<) has no effect and calls nothing, so while its operands are plain
+    ;; its value can be read off without the call.  Everything a call can show
+    ;; stays with the call: the first comparison and every 256th run it (quit,
+    ;; collection, the debugger and profiler switches), and so does every one
+    ;; whose operands are not plain (errors, markers, symbols, NaN rules aside).
+    ;; STATE +128 comparisons left before the next real call, +136 the first
+    ;; code byte, +144 the comparison opcode of (lambda (a b) (OP a b)) or 0,
+    ;; +152 the constants, +160 declines left before the leaf is given up,
+    ;; +168 eight stack words.  The raw code and constants addresses are taken
+    ;; again after each real call; nothing here allocates.
+    (defun nl_sort_leaf_check (code len nconst)
+      ;; 1 when the LEN bytes at CODE are such a run that keeps within the stack.
+      (let* ((i 0) (sp 2) (ok 1) (last (- len 1)))
+        (seq
+         (while (and (= ok 1) (< i last))
+           (let* ((op (ptr-read-u8 code i)))
+             (seq
+              (cond
+               ((>= op 192) (if (< (- op 192) nconst) (setq sp (+ sp 1)) (setq ok 0)))
+               ((= op 137) (setq sp (+ sp 1)))
+               ((and (>= op 1) (<= op 5)) (if (< op sp) (setq sp (+ sp 1)) (setq ok 0)))
+               ((or (= op 64) (= op 65) (= op 63) (= op 160) (= op 161)) 0)
+               ((or (and (>= op 85) (<= op 89)) (= op 152) (= op 153))
+                (if (>= sp 2) (setq sp (- sp 1)) (setq ok 0)))
+               (t (setq ok 0)))
+              (if (> sp 8) (setq ok 0) 0)
+              (setq i (+ i 1)))))
+         (if (and (= ok 1) (and (>= sp 1) (= (ptr-read-u8 code last) 135))) 1 0))))
+    (defun nl_sort_leaf_arm (state)
+      ;; Take the addresses of the predicate again and answer 1, or 0 when it is
+      ;; not a leaf or a mode is on that a real call must see.
+      (let* ((env (ptr-read-u64 state 16)) (pred (ptr-read-u64 state 8))
+             (rp (+ (nl_word_payload pred) 16))
+             (dw (ptr-read-u64 rp 0)) (codew (ptr-read-u64 rp 8))
+             (constants (ptr-read-u64 rp 16)))
+        (if (or (/= (logand (ptr-read-u64 env 112) 2097156) 0)
+                (= (ptr-read-u64 (data-addr nl_prof_state) 8) env)
+                (/= (logand dw 3) 1) (/= (sar dw 2) 514)
+                (/= (logand codew 7) 4) (/= (logand constants 7) 6))
+            0
+          (let* ((header (- codew 4)) (bytes (ptr-read-u64 header 8))
+                 (len (if (< bytes 0)
+                          (logand (ptr-read-u64 header 0) 9223372036854775807) bytes))
+                 (code (ptr-read-u64 header 24)))
+            (if (or (< len 2) (> len 16)) 0
+              (if (= (nl_sort_leaf_check code len (vector-len constants)) 0) 0
+                (seq
+                 (ptr-write-u64 state 128 255)
+                 (ptr-write-u64 state 136 code)
+                 (ptr-write-u64 state 144
+                   (if (and (= len 4) (and (= (ptr-read-u8 code 0) 1) (= (ptr-read-u8 code 1) 1)))
+                       (ptr-read-u8 code 2) 0))
+                 (ptr-write-u64 state 152 (+ (nl_word_payload constants) 8))
+                 1)))))))
+    (defun nl_sort_leaf_binary (op a b)
+      ;; The value of one comparison opcode, 0 when the operands are not plain.
+      (cond
+       ((and (= (logand a 3) 1) (= (logand b 3) 1))
+        (cond ((= op 87) (if (< a b) 7 3)) ((= op 86) (if (> a b) 7 3))
+              ((= op 85) (if (= a b) 7 3)) ((= op 88) (if (<= a b) 7 3))
+              ((= op 89) (if (>= a b) 7 3)) (t 0)))
+       ((>= op 152)
+        (if (and (= (logand a 7) 4) (= (logand b 7) 4))
+            (if (= op 153) (if (< (m5_sort_string_order a b) 0) 7 3)
+              (if (= (m5_streq a b) 1) 7 3))
+          0))
+       ((and (= (wf_num_tag_ok (nl_val_tag a)) 1) (= (wf_num_tag_ok (nl_val_tag b)) 1))
+        ;; 2 is unordered (a NaN): every comparison is false.
+        (let* ((r (nl_number_order_words a b)))
+          (cond ((= r 2) 3)
+                ((= op 87) (if (< r 0) 7 3)) ((= op 86) (if (> r 0) 7 3))
+                ((= op 85) (if (= r 0) 7 3)) ((= op 88) (if (<= r 0) 7 3))
+                (t (if (>= r 0) 7 3)))))
+       (t 0)))
+    (defun nl_sort_leaf_run (state a b)
+      (let* ((ip (ptr-read-u64 state 136)) (sp (+ state 184)) (r -1))
+        (seq
+         (ptr-write-u64 sp -16 a) (ptr-write-u64 sp -8 b)
+         (while (= r -1)
+           (let* ((op (ptr-read-u8 ip 0)) (top (ptr-read-u64 sp -8)))
+             (seq
+              (setq ip (+ ip 1))
+              (cond
+               ((< op 6)
+                (seq (ptr-write-u64 sp 0 (ptr-read-u64 sp (- -8 (* op 8)))) (setq sp (+ sp 8))))
+               ((< op 66)
+                (if (= op 63) (ptr-write-u64 sp -8 (if (= top 3) 7 3))
+                  (if (= (logand top 7) 2)
+                      (ptr-write-u64 sp -8 (ptr-read-u64 (- top 2) (* (- op 64) 8)))
+                    (if (= top 3) 0 (setq r 0)))))
+               ((= op 135) (setq r top))
+               ((= op 137) (seq (ptr-write-u64 sp 0 top) (setq sp (+ sp 8))))
+               ((>= op 192)
+                (seq (ptr-write-u64 sp 0 (ptr-read-u64 (ptr-read-u64 state 152) (* (- op 192) 8)))
+                     (setq sp (+ sp 8))))
+               ((>= op 160)
+                (if (= (logand top 7) 2)
+                    (ptr-write-u64 sp -8 (ptr-read-u64 (- top 2) (* (- op 160) 8)))
+                  ;; A legacy view may be a cons: only the call knows.
+                  (if (= (logand top 7) 0) (setq r 0) (ptr-write-u64 sp -8 3))))
+               (t (let* ((v (nl_sort_leaf_binary op (ptr-read-u64 sp -16) top)))
+                    (if (= v 0) (setq r 0)
+                      (seq (setq sp (- sp 8)) (ptr-write-u64 sp -8 v))))))))) 
+         r)))
+    (defun nl_sort_leaf_call (state a b)
+      ;; The real call, then the leaf again unless too many operands declined.
+      (let* ((left (ptr-read-u64 state 160))
+             (r (nl_sort_compare_callback state a b)))
+        (seq
+         (when (> (ptr-read-u64 state 128) 0) (setq left (- left 1)))
+         (ptr-write-u64 state 160 left)
+         (when (/= r 0)
+           (when (or (< left 0) (= (nl_sort_leaf_arm state) 0)) (ptr-write-u64 state 0 0)))
+         r)))
+    (defun nl_sort_leaf_order (state a b)
+      (let* ((left (ptr-read-u64 state 128)) (op (ptr-read-u64 state 144)) (r 0))
+        (seq
+         (when (> left 0)
+           (setq r (if (/= op 0) (nl_sort_leaf_binary op a b) (nl_sort_leaf_run state a b))))
+         (if (= r 0)
+             (let* ((v (nl_sort_leaf_call state a b)))
+               (if (= v 0) -1 (if (= (nl_val_tag v) 0) 0 1)))
+           (seq (ptr-write-u64 state 128 (- left 1)) (if (= r 3) 0 1))))))
+
     (defun nl_sort_run_order (state a b)
       (let* ((mode (ptr-read-u64 state 0)))
         (cond
+         ((= mode 8)
+          ;; (lambda (a b) (< a b)) on fixnums, without another call.
+          (if (and (= (ptr-read-u64 state 144) 87) (and (= (logand a 3) 1) (= (logand b 3) 1))
+                   (> (ptr-read-u64 state 128) 0))
+              (seq (ptr-write-u64 state 128 (- (ptr-read-u64 state 128) 1)) (if (< a b) 1 0))
+            (nl_sort_leaf_order state a b)))
          ((and (= (logand a 3) 1) (= (logand b 3) 1)
                (or (= mode 1) (= mode 2)))
           (if (if (= mode 1) (< a b) (> a b)) 1 0))
@@ -321,7 +454,7 @@
          (nl_sort_merge_runs state (+ data (* start 8)) na nb))))
 
     (defun nl_sort_timsort (data delta temp tempdelta n pred mode env ca live)
-      (let* ((state (alloc-bytes 128 8))
+      (let* ((state (alloc-bytes 240 8))
              (stack (if (>= n 64) (alloc-bytes 1536 8) (alloc-bytes 24 8)))
              (i 0) (count 0) (ok 1) (minimum n) (carry 0)
              (roots (if (and (= mode 0) (>= pred 4096) (= (nl_val_tag pred) 17))
@@ -349,7 +482,11 @@
            (ptr-write-u64 roots 8 pred)
            (wf_cb_reserve env roots pred)
            (ptr-write-u64 roots 64 3)
-           (when (> n 1) (nl_prepcall_begin env roots 8 2)))
+           (ptr-write-u64 state 128 0) (ptr-write-u64 state 144 0) (ptr-write-u64 state 160 16)
+           ;; Mode 8: a leaf predicate.  The first comparison is still a real call.
+           (when (> n 1)
+             (when (and (= (nl_prepcall_begin env roots 8 2) 1) (= (nl_sort_leaf_arm state) 1))
+               (ptr-write-u64 state 128 0) (ptr-write-u64 state 0 8))))
          (while (>= minimum 64)
            (setq carry (logior carry (logand minimum 1)) minimum (shr minimum 1)))
          (setq minimum (+ minimum carry))
@@ -391,16 +528,17 @@
           (let* ((tail sequence) (i 0) (invalidated 0))
             (seq
              (wf_dirty_escape)
-             (while (and (< i n) (= (nl_val_tag tail) 7))
-               (let* ((address (nl_word_payload tail)) (value (ptr-read-u64 values (* i 8))))
+             (while (and (< i n) (if (= (logand tail 7) 2) 1 (= (nl_val_tag tail) 7)))
+               (let* ((address (if (= (logand tail 7) 2) (- tail 2) (nl_word_payload tail)))
+                      (value (ptr-read-u64 values (* i 8))))
                  (seq
-                  (when (and (= invalidated 0)
-                             (= (nl_fx_cons_dependency_matches address 1) 1)
-                             (/= value (ptr-read-u64 address 0)))
-                    (nl_fx_epoch_bump)
-                    (setq invalidated 1))
-                  (ptr-write-u64 address 0 value)
-                  (setq tail (nl_cons_cdr_word tail) i (+ i 1)))))
+                  (when (/= value (ptr-read-u64 address 0))
+                    (when (and (= invalidated 0)
+                               (= (nl_fx_cons_dependency_matches address 1) 1))
+                      (nl_fx_epoch_bump)
+                      (setq invalidated 1))
+                    (ptr-write-u64 address 0 value))
+                  (setq tail (ptr-read-u64 address 8) i (+ i 1)))))
              sequence))
         (let* ((result 3) (root (m5_fx_arg_words env 1)) (i (- n 1)))
           (if (= root 0) 0
@@ -446,6 +584,10 @@
                        delta (if (= keyed 1) (- values keys) 0)
                        temp (+ data (* (+ value-slots key-slots) 8)))
                  (when (= live 0)
+                   ;; Direct conses, which the reader and `cons' build, in line.
+                   (while (and (< i n) (= (logand tail 7) 2))
+                     (seq (ptr-write-u64 values (* i 8) (ptr-read-u64 (- tail 2) 0))
+                          (setq tail (ptr-read-u64 (- tail 2) 8) i (+ i 1))))
                    (while (< i n)
                      (seq
                       (ptr-write-u64 values (* i 8)
