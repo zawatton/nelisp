@@ -253,6 +253,7 @@ KIND is either `function' or `variable'."
 (defconst emacs-help--gnu-source-file-map
   '(
     (default defface "faces.el")
+    (bookmark-locate defun "bookmark.el")
     (fundamental-mode defun "simple.el")
     (command-apropos defun "apropos.el")
     (display-time-world defun "time.el")
@@ -261,6 +262,7 @@ KIND is either `function' or `variable'."
     (edit-bookmarks defun "bookmark.el")
     (epatch defun "ediff.el")
     (gnus-batch-kill defun "gnus-kill.el")
+    (kmacro-end-call-mouse defun "kmacro.el")
     (kmacro-exec-ring-item defun "kmacro.el")
     (list-bookmarks defun "bookmark.el")
     (pcomplete/dir defun "pcmpl-unix.el")
@@ -295,16 +297,17 @@ KIND is either `function' or `variable'."
   "GNU 31.1 source file names missing from runtime bootstrap load history.")
 
 (defun emacs-help--find-object-source-file (original object type &optional also-c-source)
-  "Call ORIGINAL, filling runtime source gaps from GNU's source index."
-  (or (funcall original object type also-c-source)
-      (let ((entry (assq object emacs-help--gnu-source-file-map)))
-        (when (and entry (eq type (cadr entry)))
-          (let* ((library (file-name-sans-extension (caddr entry)))
-                 (compiled (locate-library library))
-                 (source (and compiled
-                              (expand-file-name (caddr entry)
-                                                (file-name-directory compiled)))))
-            (if (and source (file-readable-p source)) source compiled))))))
+  "Prefer GNU source-map entries, falling back to ORIGINAL."
+  (let* ((entry (assq object emacs-help--gnu-source-file-map))
+         (mapped
+          (when (and entry (eq type (cadr entry)))
+            (let* ((library (file-name-sans-extension (caddr entry)))
+                   (compiled (locate-library library))
+                   (source (and compiled
+                                (expand-file-name (caddr entry)
+                                                  (file-name-directory compiled)))))
+              (if (and source (file-readable-p source)) source compiled)))))
+    (or mapped (funcall original object type also-c-source))))
 
 (advice-add 'find-lisp-object-file-name :around
             #'emacs-help--find-object-source-file)

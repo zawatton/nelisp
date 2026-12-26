@@ -2,7 +2,7 @@
 
 ## Counts
 
-- describe-function / describe-variable census: 400 compared, 162 equal, 89 newly equal after source fixes, 238 left; 0 regressions in before/after output comparison.
+- describe-function / describe-variable census: 400 compared, 163 equal, 90 newly equal after source fixes, 237 left; 0 regressions in before/after output comparison.
 - Menu/easy-menu/widget rows: 2 compared, 2 equal; census inspected 107 global menu entries with no unresolved commands/keymaps. `tmm-menubar` interactive selection remains untested in batch.
 - Key family row: bound user command matches across `describe-key`, `describe-key-briefly`, and `where-is-internal`; `C-h C-h` resolves correctly but its help differs in implementation kind (GNU byte-code, runtime interpreted). This is recorded as the gui2-owned metadata group.
 - Dedicated source attribution row: 1 compared, 1 equal.
