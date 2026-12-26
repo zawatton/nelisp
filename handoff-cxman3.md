@@ -120,3 +120,4 @@
 - Before the last push, run ERT for touched files, the required `unsafe-inventory ns-gate lisp-byte-compile emacs-compat reader-surface-audit native-inventory ns-inventory` gates, `tools/ai/preflight.sh`, and tier-precheck against `origin/lane/cloud-base-r188c`.
 - Likely conflict points: `scripts/nelisp-stdlib-prelude.el`, `packages/emacs-lib-core/src/emacs-edit-builtins.el`, `packages/emacs-lib-core/src/files-standalone-buffer.el`, and `handoff-cxman3.md`.
 - `coding-system-p`, `coding-system-base`, `coding-system-eol-type`, and `coding-system-get` match GNU for UTF-8 and Latin-1 properties plus invalid symbols/types (`par-cxman3-coding-systems`). Custom inventory 134 rows; latest 134 comparisons, 134 equal, 0 left.
+- GNU `regexp-opt` examples match for common prefixes, grouped capture output, a multibyte alternative, and invalid list elements (`par-cxman3-regexp-opt`). Custom inventory 135 rows; latest 135 comparisons, 135 equal, 0 left.
