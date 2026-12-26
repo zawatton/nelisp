@@ -974,7 +974,8 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
 ;; NeLisp strings are internally UTF-8 multibyte (verified via
 ;; (string-bytes "あ") = 3), so for 'utf-8 the encode is identity.
 ;; Other codings unsupported (= error if requested).
-(unless (fboundp 'encode-coding-string)
+(when (or (not (fboundp 'encode-coding-string))
+           (fboundp 'nelisp--env-globals-op))
   (unless (fboundp 'nelisp--check-symbol)
     (defun nelisp--check-symbol (x)
       (unless (symbolp x) (signal 'wrong-type-argument (list 'symbolp x)))
@@ -1002,9 +1003,11 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
     ;; difference -- `length' must count bytes here.  Same change as the
     ;; prelude's own copy of this function; they are read by different
     ;; consumers and both were wrong (v1.2.1 parity gap 6).
-    (if (fboundp 'string-as-unibyte) (string-as-unibyte str) str)))
+    (prog1 (if (fboundp 'string-as-unibyte) (string-as-unibyte str) str)
+      (setq last-coding-system-used coding))))
 
-(unless (fboundp 'decode-coding-string)
+(when (or (not (fboundp 'decode-coding-string))
+           (fboundp 'nelisp--env-globals-op))
   (defun decode-coding-string (str coding &optional _nocopy)
     (nelisp--check-string str)
     (nelisp--check-symbol coding)
@@ -1023,7 +1026,8 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
                             coding))))
     ;; The mirror of `encode-coding-string' above: no byte conversion, but
     ;; the result is multibyte, so `length' counts characters.
-    (if (fboundp 'string-as-multibyte) (string-as-multibyte str) str)))
+    (prog1 (if (fboundp 'string-as-multibyte) (string-as-multibyte str) str)
+      (setq last-coding-system-used coding))))
 
 ;; feat/standalone-agent-segC-prelude item 3: same as the prelude's
 ;; copy -- see that file for the full rationale, including the two
