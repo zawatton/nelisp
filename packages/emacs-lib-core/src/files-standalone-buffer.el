@@ -858,25 +858,51 @@ every plain insertion sets up."
       nil))
 
 (when (files--install-fallback-function-p 'buffer-modified-p)
-  (defun buffer-modified-p (&optional buffer)
-    "Return BUFFER's fallback modified flag, defaulting to the current buffer."
-    (let ((current (and (not buffer) files--buffer-initial-tick
-                        (not files--native-buffer-modified-p)
-                        (eq (symbol-function 'buffer-modified-tick)
-                            'emacs-buffer-builtins-bridge-buffer-modified-tick)
-                        emacs-buffer-builtins--native-buffer-modified-tick
-                        (current-buffer))))
-      (if (not (and current (nelisp-buffer-p current)))
-          (files--buffer-modified-value buffer)
-        ;; Slot 7 of the sidecar record is its base buffer, slot 9 the tick
-        ;; delta of property changes; the struct accessors cost over 1 us.
-        (let ((ext (gethash current emacs-buffer--state)))
-          (if (and ext (aref ext 7))
+  (defvar files--buffer-autosaved-ticks (make-hash-table :test 'eq :weakness 'key))
+
+(defun buffer-modified-p (&rest arguments)
+  "Return BUFFER's fallback modified flag, defaulting to the current buffer."
+  (when (> (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'buffer-modified-p (length arguments))))
+  (let* ((buffer (car arguments))
+         (current (and (not buffer) files--buffer-initial-tick
+                       (not files--native-buffer-modified-p)
+                       (eq (symbol-function 'buffer-modified-tick)
+                           'emacs-buffer-builtins-bridge-buffer-modified-tick)
+                       emacs-buffer-builtins--native-buffer-modified-tick
+                       (current-buffer)))
+         (modified
+          (if (not (and current (nelisp-buffer-p current)))
               (files--buffer-modified-value buffer)
-            (< (or (cdr (assq current files--buffer-save-ticks))
-                   files--buffer-initial-tick)
-               (+ 1 (nelisp-buffer-tick current)
-                  (if ext (aref ext 9) 0)))))))))
+            (let ((ext (gethash current emacs-buffer--state)))
+              (if (and ext (aref ext 7))
+                  (files--buffer-modified-value buffer)
+                (< (or (cdr (assq current files--buffer-save-ticks))
+                       files--buffer-initial-tick)
+                   (+ 1 (nelisp-buffer-tick current)
+                      (if ext (aref ext 9) 0)))))))
+         (target (or buffer (current-buffer)))
+         (saved (and modified
+                     (gethash target files--buffer-autosaved-ticks))))
+    (if (and saved (fboundp 'buffer-modified-tick)
+             (= saved (buffer-modified-tick target)))
+        'autosaved
+      modified)))
+
+(defun restore-buffer-modified-p (&rest arguments)
+  "Restore the fallback modified flag to FLAG without modification hooks."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'restore-buffer-modified-p (length arguments))))
+  (let ((flag (car arguments)))
+    (files--lock-for-modified flag)
+    (files--set-buffer-modified-value flag)
+    (if (eq flag 'autosaved)
+        (puthash (current-buffer) (buffer-modified-tick)
+                 files--buffer-autosaved-ticks)
+      (remhash (current-buffer) files--buffer-autosaved-ticks))
+    flag)))
 
 (defun files--lock-for-modified (flag)
   "Lock or unlock the visited file when the modified flag becomes FLAG.
@@ -895,11 +921,7 @@ This is GNU buffer.c's `restore_buffer_modified_p'."
     nil))
 
 (when (files--install-fallback-function-p 'restore-buffer-modified-p)
-  (defun restore-buffer-modified-p (flag)
-    "Restore the fallback modified flag to FLAG without modification hooks."
-    (files--lock-for-modified flag)
-    (files--set-buffer-modified-value flag)
-    flag)
+  (put 'restore-buffer-modified-p 'emacs-stub-bulk nil)
   (put 'restore-buffer-modified-p 'emacs-stub-bulk nil))
 
 (defun files--read-file-text (filename &optional raw)

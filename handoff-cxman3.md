@@ -5,9 +5,9 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 137 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 138; equal: 121; different: 32; fixed: 32; known differences left in runnable comparisons: 0.
+- Executable focused groups compared: 139; equal: 121; different: 33; fixed: 33; known differences left in runnable comparisons: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 95 `par-cxman3-*` rows; all 95 pass.
+- Custom inventory: 96 `par-cxman3-*` rows; all 96 pass.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
 - GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: previous 89 fixtures reproduced byte-for-byte; the new normalized row emits no path data.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
@@ -109,5 +109,5 @@
 
 - Decide and implement a portable comparison contract for default entries in `buffer-local-variables`, then continue per-name cases and manual examples across the remaining definitions.
 
-- Latest item: `barf-if-buffer-read-only` now matches GNU's `fixnump` type error and symbol-based arity data; writable, inhibited, text-property, and read-only cases match.
+- Latest item: `restore-buffer-modified-p 'autosaved` now preserves GNU's `autosaved` result until the next text tick; wrong-arity data names the function. Both modified-state rows pass.
 - Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.
