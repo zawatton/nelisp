@@ -1117,7 +1117,12 @@ ns-prefix-violation 2433
 # state of files-standalone-buffer.el; the build names them in its tables.
 # 2026-12-26 (editmerge1): 4673 -> 4683 (+10).  The regenerated native rows of the editing lane name the private
 # builtins and helpers which their functions call.
-ns-private-escape 4692
+# 4650 -> 4658: the wasm Lisp front end (Doc 192 sec 8) names the private
+# helpers of its own prelude in the code it generates for cl-defstruct
+# (six, nlw---struct-ref and the like, and nlw--copy-sequence), reuses the
+# compiler's --lisp-float-bits and binds macroexp--dynvars for the expander.
+# Merge of cloud/wasm2 into the r188 cloud base: the sum of both reasons above.
+ns-private-escape 4700
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'

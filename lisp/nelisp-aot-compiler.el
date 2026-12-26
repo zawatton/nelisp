@@ -156,6 +156,22 @@
 (declare-function nelisp-asm-wasm-op-else "nelisp-asm-wasm" (buf))
 (declare-function nelisp-asm-wasm-op-f64-reinterpret-i64 "nelisp-asm-wasm" (buf))
 (declare-function nelisp-asm-wasm-op-f64-sqrt "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-eq "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-lt "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-gt "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-le "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-ge "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-abs "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-ceil "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-floor "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-trunc "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-nearest "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-add "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-sub "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-mul "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-div "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-convert-i64-s "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-i64-trunc-sat-f64-s "nelisp-asm-wasm" (buf))
 (declare-function nelisp-asm-wasm-op-global-get "nelisp-asm-wasm" (buf index))
 (declare-function nelisp-asm-wasm-op-global-set "nelisp-asm-wasm" (buf index))
 (declare-function nelisp-asm-wasm-op-i32-add "nelisp-asm-wasm" (buf))
@@ -32309,68 +32325,17 @@ also returns the slot pointer)."
 (defun nelisp-aot-compiler--wasm-collect-handler-local-ids (node)
   "Return handler-site IDs nested in NODE."
   (let ((acc nil))
+    ;; Every slot of every node: a handler can sit in any value position
+    ;; (a store's value, a call's argument, a `tee').
     (cl-labels ((walk (n)
-                  (when n
-                    (let ((tag (nelisp-aot-compiler--ir-kind-tag n)))
-                      (cond
-                       ((= tag 67)
-                        (walk (nelisp-aot-compiler--ir-get n :b))
-                        (walk (nelisp-aot-compiler--ir-get n :a)))
-                       ((memq tag '(2 3 61))
-                        (dolist (field (pcase tag (2 '(:ptr :expected :new-val)) (3 '(:ptr :delta)) (_ '(:ptr))))
-                          (walk (nelisp-aot-compiler--ir-get n field))))
-                       ((= tag 106)
-                        (push (nelisp-aot-compiler--ir-get n :id) acc)
-                        (walk (nelisp-aot-compiler--ir-get n :tag))
-                        (walk (nelisp-aot-compiler--ir-get n :body)))
-                       ((= tag 108)
-                        (push (nelisp-aot-compiler--ir-get n :id) acc)
-                        (walk (nelisp-aot-compiler--ir-get n :body))
-                        (dolist (clause (nelisp-aot-compiler--ir-get n :clauses))
-                          (walk (plist-get clause :selector))
-                          (walk (plist-get clause :body))))
-                       ((memq tag '(54 88 33))
-                        (mapc #'walk (nelisp-aot-compiler--ir-get n :forms)))
-                       ((memq tag '(31 32 89))
-                        (when (nelisp-aot-compiler--ir-get n :value-ir)
-                          (walk (nelisp-aot-compiler--ir-get n :value-ir)))
-                        (dolist (binding (or (nelisp-aot-compiler--ir-get n :bindings) nil))
-                          (walk (nth 2 binding)))
-                        (walk (nelisp-aot-compiler--ir-get n :body)))
-                       ((memq tag '(1 10))
-                        (walk (nelisp-aot-compiler--ir-get n :a))
-                        (walk (nelisp-aot-compiler--ir-get n :b)))
-                       ((= tag 29)
-                        (walk (nelisp-aot-compiler--ir-get n :test))
-                        (walk (nelisp-aot-compiler--ir-get n :then))
-                        (walk (nelisp-aot-compiler--ir-get n :else)))
-                       ((= tag 86)
-                        (walk (nelisp-aot-compiler--ir-get n :test))
-                        (mapc #'walk (nelisp-aot-compiler--ir-get n :body)))
-                       ((= tag 11)
-                        (dolist (clause (nelisp-aot-compiler--ir-get n :clauses))
-                          (unless (eq (car clause) 'always)
-                            (walk (car clause)))
-                          (walk (cdr clause))))
-                       ((= tag 5)
-                        (walk (nelisp-aot-compiler--ir-get n :fn-value))
-                        (mapc #'walk (nelisp-aot-compiler--ir-get n :args)))
-                       ((= tag 23)
-                        (mapc #'walk (nelisp-aot-compiler--ir-get n :args)))
-                       ((= tag 104)
-                        (mapc #'walk (nelisp-aot-compiler--ir-get n :args)))
-                       ((= tag 78)
-                        (dolist (field '(:nr :a0 :a1 :a2 :a3 :a4 :a5))
-                          (walk (nelisp-aot-compiler--ir-get n field))))
-                       ((memq tag '(105 107))
-                        (when (nelisp-aot-compiler--ir-get n :tag)
-                          (walk (nelisp-aot-compiler--ir-get n :tag)))
-                        (when (nelisp-aot-compiler--ir-get n :value)
-                          (walk (nelisp-aot-compiler--ir-get n :value)))
-                        (when (nelisp-aot-compiler--ir-get n :body)
-                          (walk (nelisp-aot-compiler--ir-get n :body)))
-                        (dolist (cleanup (or (nelisp-aot-compiler--ir-get n :cleanups) nil))
-                          (walk cleanup))))))))
+                  (cond
+                   ((and (vectorp n) (> (length n) 0))
+                    (when (memq (nelisp-aot-compiler--ir-kind-tag n) '(106 108))
+                      (push (nelisp-aot-compiler--ir-get n :id) acc))
+                    (mapc #'walk (append n nil)))
+                   ((consp n)
+                    (walk (car n))
+                    (walk (cdr n))))))
       (walk node))
     (nreverse (delete-dups (nreverse acc)))))
 
@@ -32542,6 +32507,42 @@ also returns the slot pointer)."
        (nelisp-asm-wasm-op-i64-extend-i32-u buf))
       (_
        (nelisp-asm-wasm-op-i64-const buf -38)))))
+
+(defun nelisp-aot-compiler--wasm-emit-f64 (node buf ctx)
+  "Emit NODE, an f64-class value, leaving one f64 on the wasm stack."
+  (pcase (nelisp-aot-compiler--ir-kind node)
+    ('bits-to-f64
+     (nelisp-aot-compiler--wasm-emit-value
+      (nelisp-aot-compiler--ir-get node :int-expr) buf ctx)
+     (nelisp-asm-wasm-op-f64-reinterpret-i64 buf))
+    ('i64-to-f64
+     (nelisp-aot-compiler--wasm-emit-value
+      (nelisp-aot-compiler--ir-get node :int-expr) buf ctx)
+     (nelisp-asm-wasm-op-f64-convert-i64-s buf))
+    ('f64-binop
+     (nelisp-aot-compiler--wasm-emit-f64
+      (nelisp-aot-compiler--ir-get node :a) buf ctx)
+     (nelisp-aot-compiler--wasm-emit-f64
+      (nelisp-aot-compiler--ir-get node :b) buf ctx)
+     (pcase (nelisp-aot-compiler--ir-get node :op)
+       ('f64-add (nelisp-asm-wasm-op-f64-add buf))
+       ('f64-sub (nelisp-asm-wasm-op-f64-sub buf))
+       ('f64-mul (nelisp-asm-wasm-op-f64-mul buf))
+       ('f64-div (nelisp-asm-wasm-op-f64-div buf))))
+    ('f64-call
+     (nelisp-aot-compiler--wasm-emit-f64
+      (nelisp-aot-compiler--ir-get node :arg) buf ctx)
+     (pcase (nelisp-aot-compiler--ir-get node :name)
+       ('sqrt (nelisp-asm-wasm-op-f64-sqrt buf))
+       ('fabs (nelisp-asm-wasm-op-f64-abs buf))
+       ('floor (nelisp-asm-wasm-op-f64-floor buf))
+       ('ceil (nelisp-asm-wasm-op-f64-ceil buf))
+       ('trunc (nelisp-asm-wasm-op-f64-trunc buf))
+       ('nearbyint (nelisp-asm-wasm-op-f64-nearest buf))
+       (name (signal 'nelisp-aot-compiler-error
+                     (list :wasm-f64-call-unsupported name)))))
+    (kind (signal 'nelisp-aot-compiler-error
+                  (list :wasm-unsupported-f64 kind)))))
 
 (defun nelisp-aot-compiler--wasm-emit-value (node buf ctx)
   "Emit wasm P1 code for value NODE into BUF."
@@ -32871,20 +32872,29 @@ also returns the slot pointer)."
        (nelisp-aot-compiler--ir-get node :int-expr) buf ctx)
       (nelisp-asm-wasm-op-f64-reinterpret-i64 buf))
      ((= tag 100)
-      (let ((f64-expr (nelisp-aot-compiler--ir-get node :f64-expr)))
-        (unless (eq (nelisp-aot-compiler--ir-kind f64-expr) 'f64-call)
-          (signal 'nelisp-aot-compiler-error
-                  (list :wasm-f64-bits-unsupported f64-expr)))
-        (nelisp-aot-compiler--wasm-emit-value f64-expr buf ctx)
-        (nelisp-asm-wasm-op-i64-reinterpret-f64 buf)))
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :f64-expr) buf ctx)
+      (nelisp-asm-wasm-op-i64-reinterpret-f64 buf))
+     ((= tag 26)
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :a) buf ctx)
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :b) buf ctx)
+      (nelisp-aot-compiler--wasm-emit-bool-to-i64
+       buf
+       (pcase (nelisp-aot-compiler--ir-get node :op)
+         ('f64-lt #'nelisp-asm-wasm-op-f64-lt)
+         ('f64-gt #'nelisp-asm-wasm-op-f64-gt)
+         ('f64-le #'nelisp-asm-wasm-op-f64-le)
+         ('f64-ge #'nelisp-asm-wasm-op-f64-ge)
+         (op (signal 'nelisp-aot-compiler-error
+                     (list :wasm-unsupported-cmp op))))))
+     ((= tag 27)
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :f64-expr) buf ctx)
+      (nelisp-asm-wasm-op-i64-trunc-sat-f64-s buf))
      ((= tag 25)
-      (let ((name (nelisp-aot-compiler--ir-get node :name)))
-        (unless (eq name 'sqrt)
-          (signal 'nelisp-aot-compiler-error
-                  (list :wasm-f64-call-unsupported name)))
-        (nelisp-aot-compiler--wasm-emit-value
-         (nelisp-aot-compiler--ir-get node :arg) buf ctx)
-        (nelisp-asm-wasm-op-f64-sqrt buf)))
+      (nelisp-aot-compiler--wasm-emit-f64 node buf ctx))
      ((= tag 78)
       (nelisp-aot-compiler--wasm-emit-syscall-direct-node node buf ctx))
      ((= tag 99)
@@ -32975,7 +32985,11 @@ also returns the slot pointer)."
                 (append function-index-names
                         (list (cons (if (stringp name) name (symbol-name name))
                                     index))))
-          (setq table-indices (append table-indices (list (cons name index))))
+          ;; A function handle is the funcref table slot, which does not
+          ;; count the imports that precede the defuns in the index space.
+          (setq table-indices
+                (append table-indices
+                        (list (cons name (- index (length imports))))))
           (setq index (1+ index))))
       (let* ((layout (and data-blobs
                           (nelisp-aot-compiler--wasm-patch-data-relocs

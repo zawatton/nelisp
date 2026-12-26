@@ -3,5 +3,5 @@
 (defconst nelisp-native-template-library-sha256 "e5a1756325cb250bb3734b308ab51cf930b590aabd50fe8b71863b9dd434e240")
 (defconst nelisp-native-template-library-source-key "5d6fb0aec02bb5ce30617abbe1e8f897ffc89b94e5701d60822419f37995d43a")
 (defconst nelisp-native-template-library-inventory "147da590c9f5bdcf190b5b410c6af878c793ac89e07eafa4ae9f05a9b7aa7bcb")
-(defconst nelisp-native-template-compiler-source-key "eab1ed9cf15a97b09a6ee867f18cd678ab908fa54b393d2de67a0284164dbff7")
+(defconst nelisp-native-template-compiler-source-key "661236edb3ee56e42ba10d88aefc9aa50e21eec87c7a555f09a1841337b4b410")
 (provide 'nelisp-native-template-pin)
