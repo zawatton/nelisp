@@ -694,4 +694,13 @@ FUN is then called once."
   (advice-add 'customize-mark-as-set :around
               #'nelisp-emacs-subr-extras--customize-mark-as-set-preserve-match-data))
 
+
+(defun nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data
+    (original &rest args)
+  "Preserve match data while checking comments."
+  (save-match-data (apply original args)))
+
+(with-eval-after-load 'checkdoc
+  (advice-add 'checkdoc-comments :around
+              #'nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data))
 ;;; emacs-subr-extras.el ends here
