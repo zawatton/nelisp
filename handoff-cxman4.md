@@ -3,7 +3,7 @@
 ## Progress
 
 - Census: 97 marked blocks; 222 result/error/print marks; 211 marks have a candidate Lisp form and 11 are unparsed interactive/output-only marks. 968 definition directives; 960 unique names.
-- Compared: 171 rows / 498 calls over 120 names. Equal after source reload: 498 calls; differences found: 60; fixed: 60; left: 0. `set-buffer-major-mode` now owns its arity check in the Lisp buffer layer, overriding the primitive with equivalent buffer selection behavior and GNU error data. The row passes with `--load-source packages/emacs-lib-core/src/emacs-cc-buffer-1.el`.
+- Compared: 174 rows / 507 calls over 123 names. Equal: 507 calls; differences found/fixed: 60/60; left: 0 known differences. `set-buffer-major-mode` now owns its arity check in the Lisp buffer layer, overriding the primitive with equivalent buffer selection behavior and GNU error data. Path string row adds normal, edge, and wrong-arity calls for `parse-colon-path`, `file-name-as-directory`, and `directory-file-name`; 3/3 rows match.
 - Keymap ERT: 80/80 passed. Command builtins ERT: 27/28 passed; the remaining test reaches EOF while seeking `suppress-keymap` in its shim source. GNU goldens are byte-identical from unrelated directories.
 - `manual-examples.py` emits 109 safe candidate calls across 8 chapters; 113 forms are excluded for interaction or unstable host state. GNU and runtime batch sweeps completed in parallel with per-file time limits: 109/109 safe candidates match. The emitted scripts are temporary sweep evidence, not stable checked-in golden rows.
 

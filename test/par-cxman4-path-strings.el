@@ -1,0 +1,17 @@
+;;; par-cxman4-path-strings.el --- Path string parity -*- lexical-binding: t; -*-
+
+(prin1 (list (parse-colon-path ":alpha::beta:")
+             (parse-colon-path "")
+             (condition-case err (parse-colon-path)
+               (error (list (car err) (cdr err))))))
+(terpri)
+(prin1 (list (file-name-as-directory "alpha/beta")
+             (file-name-as-directory "é")
+             (condition-case err (file-name-as-directory)
+               (error (list (car err) (cdr err))))))
+(terpri)
+(prin1 (list (directory-file-name "alpha/beta/")
+             (directory-file-name "/")
+             (condition-case err (directory-file-name)
+               (error (list (car err) (cdr err))))))
+(terpri)
