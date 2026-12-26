@@ -23,6 +23,8 @@ posn-at-x-y 88 !wrong-type-argument frame-live-p $1
 posn-at-x-y 89-112 !wrong-type-argument frame-live-p $3
 preceding-char 0 =110
 preceding-char 1 !wrong-number-of-arguments #<subr preceding-char> 1
+prefix-numeric-value 0 !wrong-number-of-arguments #<subr prefix-numeric-value> 0
+prefix-numeric-value 1 !wrong-number-of-arguments #<subr prefix-numeric-value> 2
 prefix-numeric-value 2-3,11-29 =1
 prefix-numeric-value 4 =0
 prefix-numeric-value 5-8 =$1
@@ -38,12 +40,16 @@ previous-char-property-change 66-81,83-84 !wrong-type-argument integer-or-marker
 previous-frame 3,31 !wrong-type-argument frame-live-p t
 previous-frame 4,32 !wrong-type-argument frame-live-p 0
 previous-frame 5-29,33-57 !wrong-type-argument frame-live-p $1
+previous-overlay-change 0 !wrong-number-of-arguments #<subr previous-overlay-change> 0
+previous-overlay-change 1 !wrong-number-of-arguments #<subr previous-overlay-change> 2
 previous-overlay-change 2 !wrong-type-argument integer-or-marker-p nil
 previous-overlay-change 3 !wrong-type-argument integer-or-marker-p t
 previous-overlay-change 4,6-10 =1
 previous-overlay-change 5 =$1
 previous-overlay-change 11-26,28-29 !wrong-type-argument integer-or-marker-p $1
 previous-overlay-change 27 !error "Marker does not point anywhere"
+previous-property-change 0 !wrong-number-of-arguments #<subr previous-property-change> 0
+previous-property-change 1 !wrong-number-of-arguments #<subr previous-property-change> 4
 previous-property-change 2,30 !wrong-type-argument integer-or-marker-p nil
 previous-property-change 3,31,86 !wrong-type-argument integer-or-marker-p t
 previous-property-change 4,32 !args-out-of-range 0 0
@@ -59,6 +65,9 @@ previous-property-change 87 =0
 previous-property-change 88 =$1
 previous-property-change 89-91 =$3
 previous-property-change 94-109,111-112 !wrong-type-argument integer-or-marker-p $3
+previous-single-char-property-change 0 !wrong-number-of-arguments #<subr previous-single-char-property-change> 0
+previous-single-char-property-change 1 !wrong-number-of-arguments #<subr previous-single-char-property-change> 1
+previous-single-char-property-change 2 !wrong-number-of-arguments #<subr previous-single-char-property-change> 5
 previous-single-char-property-change 3,31 !wrong-type-argument integer-or-marker-p nil
 previous-single-char-property-change 4,32 !wrong-type-argument integer-or-marker-p t
 previous-single-char-property-change 5,7,9,11 =1
@@ -74,6 +83,9 @@ previous-single-char-property-change 89-96,102-108,110-112 !wrong-type-argument 
 previous-single-char-property-change 97 !args-out-of-range $1 $1
 previous-single-char-property-change 98-101 =0
 previous-single-char-property-change 109 !error "Selecting deleted buffer"
+previous-single-property-change 0 !wrong-number-of-arguments #<subr previous-single-property-change> 0
+previous-single-property-change 1 !wrong-number-of-arguments #<subr previous-single-property-change> 1
+previous-single-property-change 2 !wrong-number-of-arguments #<subr previous-single-property-change> 5
 previous-single-property-change 3,31 !wrong-type-argument integer-or-marker-p nil
 previous-single-property-change 4,32 !wrong-type-argument integer-or-marker-p t
 previous-single-property-change 5,33 !args-out-of-range 0 0
@@ -130,7 +142,7 @@ prin1-to-string 27,55 ="#<marker in no buffer>"
 prin1-to-string 28,56 ="#s(hash-table)"
 prin1-to-string 29,57 ="#[(&rest _) (nil) (t)]"
 prin1-to-string 87 !wrong-type-argument consp 0
-prin1-to-string 88,104 !wrong-type-argument consp $1
+prin1-to-string 88,104-106 !wrong-type-argument consp $1
 prin1-to-string 89-103,107-112 !wrong-type-argument consp $3
 1princ 2,30 =nil
 princ 3,31 =t
@@ -311,6 +323,9 @@ put 5,33 !wrong-type-argument symbolp 0
 put 6-19,22-30,34-46,49-111 !wrong-type-argument symbolp $1
 put 20-21 =$1
 put 31-32,47-48 =$2
+put-text-property 0 !wrong-number-of-arguments #<subr put-text-property> 0
+put-text-property 1 !wrong-number-of-arguments #<subr put-text-property> 3
+put-text-property 2 !wrong-number-of-arguments #<subr put-text-property> 6
 put-text-property 3,31,58 !wrong-type-argument integer-or-marker-p nil
 put-text-property 4,32,59 !wrong-type-argument integer-or-marker-p t
 put-text-property 5-11,85-111 =nil
@@ -338,7 +353,12 @@ query-font 2 !wrong-type-argument font-object nil
 query-font 3 !wrong-type-argument font-object t
 query-font 4 !wrong-type-argument font-object 0
 query-font 5-29 !wrong-type-argument font-object $1
+raise-frame 0,2 =nil
+raise-frame 3 !wrong-type-argument frame-live-p t
+raise-frame 4 !wrong-type-argument frame-live-p 0
+raise-frame 5-20 !wrong-type-argument frame-live-p $1
 random 0,2-3,5,7,9,11-29 =integer
+random 1 !wrong-number-of-arguments #<subr random> 2
 random 4 !args-out-of-range 0
 random 6,8,10 !args-out-of-range $1
 rassoc 0 !wrong-number-of-arguments #<subr rassoc> 0
@@ -379,6 +399,7 @@ re-search-forward 5-13,19-29,33-41,47-81,83-112 !wrong-type-argument stringp $1
 re-search-forward 14,42 =3
 re-search-forward 15,17-18,43,45-46 !search-failed $1
 read 0,2 =rf-input
+read 1 !wrong-number-of-arguments #<subr read> 2
 read 4 !invalid-function 0
 read 5-13,21-25,28 !invalid-function $1
 read 14,29 !end-of-file
@@ -387,6 +408,8 @@ read 16 =aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 read 17 =日本語é
 read 19-20 !void-function $1
 read 26 !end-of-file $1
+read-from-string 0 !wrong-number-of-arguments #<subr read-from-string> 0
+read-from-string 1 !wrong-number-of-arguments #<subr read-from-string> 4
 read-from-string 2,30 !wrong-type-argument stringp nil
 read-from-string 3,31 !wrong-type-argument stringp t
 read-from-string 4,32 !wrong-type-argument stringp 0
@@ -396,6 +419,7 @@ read-from-string 15,43 =(abc . 3)
 read-from-string 16,44 =(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100011]
 read-from-string 17,45 =(日本語é . 4)
 read-positioning-symbols 0,2 =#<symbol rf-input at 0>
+read-positioning-symbols 1 !wrong-number-of-arguments #<subr read-positioning-symbols> 2
 read-positioning-symbols 4 !invalid-function 0
 read-positioning-symbols 5-13,21-25,28 !invalid-function $1
 read-positioning-symbols 14,29 !end-of-file
@@ -406,6 +430,7 @@ read-positioning-symbols 19-20 !void-function $1
 read-positioning-symbols 26 !end-of-file $1
 recent-auto-save-p 0 =nil
 recent-keys 0,2-29 =vector
+recenter 0,2-84 !error "\x2018recenter\x2019ing a window that does not display current-buffer"
 record 0 !wrong-number-of-arguments #<subr record> 0
 record 1 =#s(nil)
 record 2 =#s(t)

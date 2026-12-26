@@ -138,19 +138,20 @@ This is minibuf.c's notion: the minibuffer stack lives in
 (unless (fboundp 'internal-complete-buffer)
   (defun internal-complete-buffer (string predicate flag)
     "Perform completion on buffer names."
-    (let ((collection (emacs-cc-minibuf-1--buffer-names)))
-      (cond ((null flag) (try-completion string collection predicate))
-            ;; minibuf.c: empty input does not offer the internal
-            ;; buffers, whose names start with a space.
-            ((eq flag t)
-             (let ((names (all-completions string collection predicate)))
-               (if (> (length string) 0)
-                   names
-                 (let (shown)
-                   (dolist (name names (nreverse shown))
-                     (unless (and (> (length name) 0) (eq (aref name 0) ?\s))
-                       (push name shown)))))))
-            (t (test-completion string collection predicate))))))
+    (cond ((null flag) (try-completion string (emacs-cc-minibuf-1--buffer-names) predicate))
+          ;; minibuf.c: empty input does not offer the internal buffers,
+          ;; whose names start with a space.
+          ((eq flag t)
+           (let ((names (all-completions string (emacs-cc-minibuf-1--buffer-names) predicate)))
+             (if (> (length string) 0)
+                 names
+               (let (shown)
+                 (dolist (name names (nreverse shown))
+                   (unless (and (> (length name) 0) (eq (aref name 0) ?\s))
+                     (push name shown)))))))
+          ((eq flag 'lambda) (test-completion string (emacs-cc-minibuf-1--buffer-names) predicate))
+          ((eq flag 'metadata) '(metadata (category . buffer) (cycle-sort-function . identity)))
+          (t nil))))
 
 (unless (fboundp 'minibuffer-contents-no-properties)
   (defun minibuffer-contents-no-properties ()

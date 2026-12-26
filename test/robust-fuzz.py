@@ -17,6 +17,19 @@ they need objects or native data the runtime does not have:
   - running out of arena space ends the process (status 88) wherever no
     size check precedes the allocation; GNU signals an error.
 
+Design note, signalling memory-full instead of status 88 (not implemented):
+  - keep a reserve chunk that ordinary allocation cannot use;
+  - on exhaustion the allocator collects once, then releases the reserve and
+    sets a flag instead of exiting; it does not signal itself, because native
+    code that allocates may not run Lisp or unwind;
+  - eval and funcall test the flag where they test for quit and signal
+    `memory-signal-data', preallocated at startup as GNU does, so signalling
+    allocates nothing;
+  - the reserve is restored by the next collection that frees enough; a second
+    exhaustion without it still exits 88;
+  - single requests larger than the reserve need a size check that signals
+    before allocating (make-string, make-vector, concat, expt, format widths).
+
 One process per function, 20 s each.  After a crash or a hang the function is
 started again from the next case.
 """

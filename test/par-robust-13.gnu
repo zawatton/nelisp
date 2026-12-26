@@ -7,11 +7,17 @@ set-keymap-parent 3,31 !wrong-type-argument keymapp nil
 set-keymap-parent 4,32 !wrong-type-argument keymapp t
 set-keymap-parent 5,33 !wrong-type-argument keymapp 0
 set-keymap-parent 6-30,34-84 !wrong-type-argument keymapp $1
+set-marker 0 !wrong-number-of-arguments #<subr set-marker> 0
+set-marker 1 !wrong-number-of-arguments #<subr set-marker> 1
+set-marker 2 !wrong-number-of-arguments #<subr set-marker> 4
 set-marker 3,31 !wrong-type-argument markerp nil
 set-marker 4,32 !wrong-type-argument markerp t
 set-marker 5,33 !wrong-type-argument markerp 0
 set-marker 6-27,29-30,34-54,56-85,109 !wrong-type-argument markerp $1
 set-marker 28,55 =$1
+set-marker-insertion-type 0 !wrong-number-of-arguments #<subr set-marker-insertion-type> 0
+set-marker-insertion-type 1 !wrong-number-of-arguments #<subr set-marker-insertion-type> 1
+set-marker-insertion-type 2 !wrong-number-of-arguments #<subr set-marker-insertion-type> 3
 set-marker-insertion-type 3,31 !wrong-type-argument markerp nil
 set-marker-insertion-type 4,32 !wrong-type-argument markerp t
 set-marker-insertion-type 5,33 !wrong-type-argument markerp 0
@@ -91,6 +97,8 @@ set-safe-terminal-coding-system-internal 3 !coding-system-error t
 set-safe-terminal-coding-system-internal 4 !wrong-type-argument symbolp 0
 set-safe-terminal-coding-system-internal 5-18,21-29 !wrong-type-argument symbolp $1
 set-safe-terminal-coding-system-internal 19-20 !coding-system-error $1
+set-standard-case-table 0 !wrong-number-of-arguments #<subr set-standard-case-table> 0
+set-standard-case-table 1 !wrong-number-of-arguments #<subr set-standard-case-table> 2
 set-standard-case-table 2 !wrong-type-argument case-table-p nil
 set-standard-case-table 3 !wrong-type-argument case-table-p t
 set-standard-case-table 4 !wrong-type-argument case-table-p 0
@@ -108,6 +116,9 @@ set-terminal-parameter 3,31 =nil
 set-terminal-parameter 4,32 !wrong-type-argument terminal-live-p t
 set-terminal-parameter 5,33 !wrong-type-argument terminal-live-p 0
 set-terminal-parameter 6-30,34-111 !wrong-type-argument terminal-live-p $1
+set-text-properties 0 !wrong-number-of-arguments #<subr set-text-properties> 0
+set-text-properties 1 !wrong-number-of-arguments #<subr set-text-properties> 2
+set-text-properties 2 !wrong-number-of-arguments #<subr set-text-properties> 5
 set-text-properties 3,31,58 !wrong-type-argument integer-or-marker-p nil
 set-text-properties 4,32,59 !wrong-type-argument integer-or-marker-p t
 set-text-properties 5-11,85-102,106-111 =nil
@@ -147,7 +158,9 @@ set-window-dedicated-p 5,33 !wrong-type-argument window-live-p 0
 set-window-dedicated-p 6-30,34-84 !wrong-type-argument window-live-p $1
 set-window-dedicated-p 31 =$2
 set-window-display-table 3 =nil
-set-window-display-table 58 !wrong-type-argument window-live-p $1
+set-window-display-table 4,32 !wrong-type-argument window-live-p t
+set-window-display-table 5,33 !wrong-type-argument window-live-p 0
+set-window-display-table 6-30,34-84 !wrong-type-argument window-live-p $1
 set-window-fringes 3,31 =nil
 set-window-fringes 4,32 !wrong-type-argument window-live-p t
 set-window-fringes 5,33 !wrong-type-argument window-live-p 0
@@ -202,8 +215,14 @@ set-window-scroll-bars 3,31 !wrong-type-argument window-live-p t
 set-window-scroll-bars 4,32 !wrong-type-argument window-live-p 0
 set-window-scroll-bars 5-29,33-112 !wrong-type-argument window-live-p $1
 set-window-start 3 =nil
+set-window-start 4,32 !wrong-type-argument window-live-p t
+set-window-start 5,33 !wrong-type-argument window-live-p 0
+set-window-start 6-30,34-112 !wrong-type-argument window-live-p $1
 set-window-start 31 =$2
 set-window-vscroll 3 !wrong-type-argument numberp nil
+set-window-vscroll 4,32 !wrong-type-argument window-live-p t
+set-window-vscroll 5,33 !wrong-type-argument window-live-p 0
+set-window-vscroll 6-30,34-112 !wrong-type-argument window-live-p $1
 set-window-vscroll 31 =0
 setcar 0 !wrong-number-of-arguments #<subr setcar> 0
 setcar 1 !wrong-number-of-arguments #<subr setcar> 1
@@ -254,6 +273,8 @@ sin 11 =0.9974949866040544
 sin 12 =-0.0e+NaN
 sin 13 =$1
 sin 14-29 !wrong-type-argument numberp $1
+single-key-description 0 !wrong-number-of-arguments #<subr single-key-description> 0
+single-key-description 1 !wrong-number-of-arguments #<subr single-key-description> 3
 single-key-description 2,30 ="<nil>"
 single-key-description 3,31 ="<t>"
 single-key-description 4,8,32,36 ="C-@"
@@ -265,21 +286,29 @@ single-key-description 19,47 ="<rf-sym>"
 single-key-description 20,48 ="<:rf-key>"
 single-key-description 21,49 !error "Two bases given in one event"
 single-key-description 23,51 ="C-a..C-b"
+skip-chars-backward 0 !wrong-number-of-arguments #<subr skip-chars-backward> 0
+skip-chars-backward 1 !wrong-number-of-arguments #<subr skip-chars-backward> 3
 skip-chars-backward 2,30 !wrong-type-argument stringp nil
 skip-chars-backward 3,31 !wrong-type-argument stringp t
 skip-chars-backward 4,32 !wrong-type-argument stringp 0
 skip-chars-backward 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
 skip-chars-backward 14-18,42-46 =0
+skip-chars-forward 0 !wrong-number-of-arguments #<subr skip-chars-forward> 0
+skip-chars-forward 1 !wrong-number-of-arguments #<subr skip-chars-forward> 3
 skip-chars-forward 2,30 !wrong-type-argument stringp nil
 skip-chars-forward 3,31 !wrong-type-argument stringp t
 skip-chars-forward 4,32 !wrong-type-argument stringp 0
 skip-chars-forward 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
 skip-chars-forward 14-18,42-46 =0
+skip-syntax-backward 0 !wrong-number-of-arguments #<subr skip-syntax-backward> 0
+skip-syntax-backward 1 !wrong-number-of-arguments #<subr skip-syntax-backward> 3
 skip-syntax-backward 2,30 !wrong-type-argument stringp nil
 skip-syntax-backward 3,31 !wrong-type-argument stringp t
 skip-syntax-backward 4,32 !wrong-type-argument stringp 0
 skip-syntax-backward 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
 skip-syntax-backward 14-18,42-46 =0
+skip-syntax-forward 0 !wrong-number-of-arguments #<subr skip-syntax-forward> 0
+skip-syntax-forward 1 !wrong-number-of-arguments #<subr skip-syntax-forward> 3
 skip-syntax-forward 2,30 !wrong-type-argument stringp nil
 skip-syntax-forward 3,31 !wrong-type-argument stringp t
 skip-syntax-forward 4,32 !wrong-type-argument stringp 0
@@ -299,6 +328,8 @@ sort-charsets 15-18,24,26-27,29 !wrong-type-argument listp $1
 sort-charsets 21 !wrong-type-argument charsetp 1
 sort-charsets 22 !circular-list #1=(3 1 2 . #1#)
 sort-charsets 23 !wrong-type-argument listp 2
+special-variable-p 0 !wrong-number-of-arguments #<subr special-variable-p> 0
+special-variable-p 1 !wrong-number-of-arguments #<subr special-variable-p> 2
 special-variable-p 2-3,20 =t
 special-variable-p 4 !wrong-type-argument symbolp 0
 special-variable-p 5-18,21-29 !wrong-type-argument symbolp $1

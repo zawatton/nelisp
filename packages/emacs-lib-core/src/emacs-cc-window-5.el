@@ -164,9 +164,9 @@ cells, so each new pixel size becomes the nearest number of cells."
 (unless (fboundp 'window-scroll-bar-height)
   (defun window-scroll-bar-height (&optional window)
     "Return the height in pixels of WINDOW's horizontal scrollbar."
-    (let ((win (or window (selected-window))))
-      (unless (window-live-p win) (signal 'wrong-type-argument (list 'window-live-p win)))
-      0)))
+    ;; GNU does not check WINDOW here: batch frames have no scroll bars.
+    (ignore window)
+    0))
 (unless (fboundp 'window-scroll-bars)
   (defun window-scroll-bars (&optional window)
     "Get width and type of scroll bars of window WINDOW."

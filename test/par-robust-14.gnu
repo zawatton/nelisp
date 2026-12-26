@@ -16,6 +16,7 @@ sqrt 9 =1099511627776.0
 sqrt 11 =1.224744871391589
 sqrt 12-13 =$1
 sqrt 14-29 !wrong-type-argument numberp $1
+standard-case-table 1 !wrong-number-of-arguments #<subr standard-case-table> 1
 store-kbd-macro-event 2-29 =nil
 string 0 =""
 string 1,29,31-32,57-111 !wrong-type-argument characterp nil
@@ -58,6 +59,9 @@ string-collate-lessp 3-4,15-21 =nil
 string-collate-lessp 5,33 !wrong-type-argument stringp 0
 string-collate-lessp 6-14,22-30,34-41,49-112 !wrong-type-argument stringp $1
 string-collate-lessp 31-32,42-48 !wrong-type-argument stringp $2
+string-distance 0 !wrong-number-of-arguments #<subr string-distance> 0
+string-distance 1 !wrong-number-of-arguments #<subr string-distance> 1
+string-distance 2 !wrong-number-of-arguments #<subr string-distance> 4
 string-distance 3,31 !wrong-type-argument stringp nil
 string-distance 4,32 !wrong-type-argument stringp t
 string-distance 5,33 !wrong-type-argument stringp 0
@@ -71,6 +75,9 @@ string-equal 3-4,15-21 =t
 string-equal 5,33 !wrong-type-argument stringp 0
 string-equal 6-14,22-30,34-41,49-84 !wrong-type-argument stringp $1
 string-equal 31-32,42-48 !wrong-type-argument stringp $2
+string-lessp 0 !wrong-number-of-arguments #<subr string-lessp> 0
+string-lessp 1 !wrong-number-of-arguments #<subr string-lessp> 1
+string-lessp 2 !wrong-number-of-arguments #<subr string-lessp> 3
 string-lessp 3-4,15-21 =nil
 string-lessp 5,33 !wrong-type-argument stringp 0
 string-lessp 6-14,22-30,34-41,49-84 !wrong-type-argument stringp $1
@@ -99,6 +106,9 @@ string-match 6-14,20-30,34-41,47-112 !wrong-type-argument stringp $1
 string-match 15-16,18-19 =0
 string-match 17 !invalid-regexp "Regular expression too big"
 string-match 42-46 !wrong-type-argument stringp $2
+string-search 0 !wrong-number-of-arguments #<subr string-search> 0
+string-search 1 !wrong-number-of-arguments #<subr string-search> 1
+string-search 2 !wrong-number-of-arguments #<subr string-search> 4
 string-search 3,31 !wrong-type-argument stringp nil
 string-search 4,32 !wrong-type-argument stringp t
 string-search 5,33 !wrong-type-argument stringp 0
@@ -126,6 +136,8 @@ string-to-multibyte 15 ="abc"
 string-to-multibyte 16 ="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100002]
 string-to-multibyte 17 =$1
 string-to-multibyte 18 ="\310\377\0"
+string-to-number 0 !wrong-number-of-arguments #<subr string-to-number> 0
+string-to-number 1 !wrong-number-of-arguments #<subr string-to-number> 3
 string-to-number 2,30 !wrong-type-argument stringp nil
 string-to-number 3,31 !wrong-type-argument stringp t
 string-to-number 4,32 !wrong-type-argument stringp 0
@@ -143,10 +155,15 @@ string-to-unibyte 4 !wrong-type-argument stringp 0
 string-to-unibyte 5-13,19-29 !wrong-type-argument stringp $1
 string-to-unibyte 14-16,18 =$1
 string-to-unibyte 17 !error "Cannot convert character at index 0 to unibyte"
+string-version-lessp 0 !wrong-number-of-arguments #<subr string-version-lessp> 0
+string-version-lessp 1 !wrong-number-of-arguments #<subr string-version-lessp> 1
+string-version-lessp 2 !wrong-number-of-arguments #<subr string-version-lessp> 3
 string-version-lessp 3-4,15-21 =nil
 string-version-lessp 5,33 !wrong-type-argument stringp 0
 string-version-lessp 6-14,22-30,34-41,49-84 !wrong-type-argument stringp $1
 string-version-lessp 31-32,42-48 !wrong-type-argument stringp $2
+string-width 0 !wrong-number-of-arguments #<subr string-width> 0
+string-width 1 !wrong-number-of-arguments #<subr string-width> 4
 string-width 2,30 !wrong-type-argument stringp nil
 string-width 3,31 !wrong-type-argument stringp t
 string-width 4,32 !wrong-type-argument stringp 0
@@ -160,10 +177,14 @@ stringp 0 !wrong-number-of-arguments #<subr stringp> 0
 stringp 1 !wrong-number-of-arguments #<subr stringp> 2
 stringp 2-13,19-29 =nil
 stringp 14-18 =t
+subr-arity 0 !wrong-number-of-arguments #<subr subr-arity> 0
+subr-arity 1 !wrong-number-of-arguments #<subr subr-arity> 2
 subr-arity 2 !wrong-type-argument subrp nil
 subr-arity 3 !wrong-type-argument subrp t
 subr-arity 4 !wrong-type-argument subrp 0
 subr-arity 5-29 !wrong-type-argument subrp $1
+subr-name 0 !wrong-number-of-arguments #<subr subr-name> 0
+subr-name 1 !wrong-number-of-arguments #<subr subr-name> 2
 subr-name 2 !wrong-type-argument subrp nil
 subr-name 3 !wrong-type-argument subrp t
 subr-name 4 !wrong-type-argument subrp 0
@@ -207,6 +228,8 @@ substring 16,44 ="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 substring 17,45 ="\x65e5\x672c\x8a9e\x00e9"
 substring 18,46 ="\310\377\0"
 substring 24,52 =[1 2]
+substring-no-properties 0 !wrong-number-of-arguments #<subr substring-no-properties> 0
+substring-no-properties 1 !wrong-number-of-arguments #<subr substring-no-properties> 4
 substring-no-properties 2,30 !wrong-type-argument stringp nil
 substring-no-properties 3,31 !wrong-type-argument stringp t
 substring-no-properties 4,32 !wrong-type-argument stringp 0
@@ -255,6 +278,8 @@ symbol-value 20 =$1
 symbol-with-pos-p 0 !wrong-number-of-arguments #<subr symbol-with-pos-p> 0
 symbol-with-pos-p 1 !wrong-number-of-arguments #<subr symbol-with-pos-p> 2
 symbol-with-pos-p 2-29 =nil
+symbol-with-pos-pos 0 !wrong-number-of-arguments #<subr symbol-with-pos-pos> 0
+symbol-with-pos-pos 1 !wrong-number-of-arguments #<subr symbol-with-pos-pos> 2
 symbol-with-pos-pos 2 !wrong-type-argument symbol-with-pos-p nil
 symbol-with-pos-pos 3 !wrong-type-argument symbol-with-pos-p t
 symbol-with-pos-pos 4 !wrong-type-argument symbol-with-pos-p 0
@@ -263,16 +288,22 @@ symbolp 0 !wrong-number-of-arguments #<subr symbolp> 0
 symbolp 1 !wrong-number-of-arguments #<subr symbolp> 2
 symbolp 2-3,19-20 =t
 symbolp 4-18,21-29 =nil
+syntax-class-to-char 0 !wrong-number-of-arguments #<subr syntax-class-to-char> 0
+syntax-class-to-char 1 !wrong-number-of-arguments #<subr syntax-class-to-char> 2
 syntax-class-to-char 2 !wrong-type-argument fixnump nil
 syntax-class-to-char 3 !wrong-type-argument fixnump t
-syntax-class-to-char 4 =32
+syntax-class-to-char 4,8 =32
 syntax-class-to-char 5 =46
 syntax-class-to-char 6-7 !args-out-of-range 15 $1
-syntax-class-to-char 11-29 !wrong-type-argument fixnump $1
+syntax-class-to-char 9-29 !wrong-type-argument fixnump $1
+syntax-table 1 !wrong-number-of-arguments #<subr syntax-table> 1
 syntax-table-p 2-29 =nil
 system-groups 0 =cons
 system-name 0 =string
 system-users 0 =cons
+take 0 !wrong-number-of-arguments #<subr take> 0
+take 1 !wrong-number-of-arguments #<subr take> 1
+take 2 !wrong-number-of-arguments #<subr take> 3
 take 3,31 !wrong-type-argument integerp nil
 take 4,32 !wrong-type-argument integerp t
 take 5,7,9,11,33-34,36,38,58 =nil
@@ -297,6 +328,7 @@ tan 11 =14.101419947171719
 tan 12 =-0.0e+NaN
 tan 13 =$1
 tan 14-29 !wrong-type-argument numberp $1
+terminal-coding-system 0,2 =utf-8-unix
 terminal-live-p 2 =t
 terminal-live-p 3-29 =nil
 terminal-name 0,2 ="initial_terminal"
@@ -337,6 +369,9 @@ text-properties-at 58 !wrong-type-argument buffer-or-string-p t
 text-properties-at 59 !wrong-type-argument buffer-or-string-p 0
 text-properties-at 60 !wrong-type-argument buffer-or-string-p $1
 text-properties-at 61-68,74-80,82-84 !wrong-type-argument buffer-or-string-p $2
+text-property-any 0 !wrong-number-of-arguments #<subr text-property-any> 0
+text-property-any 1 !wrong-number-of-arguments #<subr text-property-any> 3
+text-property-any 2 !wrong-number-of-arguments #<subr text-property-any> 6
 text-property-any 3,31,58 !wrong-type-argument integer-or-marker-p nil
 text-property-any 4,32,59 !wrong-type-argument integer-or-marker-p t
 text-property-any 5-11,85-111 =nil
@@ -346,6 +381,9 @@ text-property-any 33 !args-out-of-range 0 $2
 text-property-any 34-38,61-65 !args-out-of-range $1 $2
 text-property-any 60 !args-out-of-range $1 0
 text-property-any 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
+text-property-not-all 0 !wrong-number-of-arguments #<subr text-property-not-all> 0
+text-property-not-all 1 !wrong-number-of-arguments #<subr text-property-not-all> 3
+text-property-not-all 2 !wrong-number-of-arguments #<subr text-property-not-all> 6
 text-property-not-all 3,31,58 !wrong-type-argument integer-or-marker-p nil
 text-property-not-all 4,32,59 !wrong-type-argument integer-or-marker-p t
 text-property-not-all 5-11,85-111 =nil
@@ -356,6 +394,7 @@ text-property-not-all 34-38,61-65 !args-out-of-range $1 $2
 text-property-not-all 60 !args-out-of-range $1 0
 text-property-not-all 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
 text-quoting-style 0 =curve
+text-quoting-style 1 !wrong-number-of-arguments #<subr text-quoting-style> 1
 this-command-keys 0 =string
 this-command-keys-vector 0 =vector
 this-single-command-keys 0 =vector

@@ -29,7 +29,7 @@
 (unless (fboundp 'compose-region-internal)
   (defun compose-region-internal (start end &optional components modification-func)
     "Internal use only.\n\nCompose text in the region between START and END.\nOptional 3rd and 4th arguments are COMPONENTS and MODIFICATION-FUNC\nfor the composition.  See `compose-region' for more details."
-    (ignore components modification-func)
+    (ignore modification-func)
     (unless (and (or (integerp start) (markerp start))
                  (or (integerp end) (markerp end)))
       (signal 'wrong-type-argument
@@ -38,6 +38,9 @@
     (let ((lo (min start end)) (hi (max start end)))
       (unless (and (<= (point-min) lo) (<= hi (point-max)))
         (signal 'args-out-of-range (list (current-buffer) lo hi)))
+      (unless (or (null components) (fixnump components) (consp components)
+                  (stringp components) (vectorp components))
+        (signal 'wrong-type-argument (list 'vectorp components)))
       (when (< lo hi)
         (put-text-property lo hi 'composition (list (list (- hi lo)))))
       nil)))

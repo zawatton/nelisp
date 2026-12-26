@@ -11,15 +11,15 @@
 ;; window-discard-buffer-from-window: not run (ends the row process in GNU)
 (rf-row 'window-display-table 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-end 0 2 nil '(1)) ; differs: 1 error-data
-(rf-row 'window-frame 0 1 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 27 no-error, 2 value
+(rf-row 'window-frame 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 value
 (rf-row 'window-fringes 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-header-line-height 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-hscroll 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-left-child 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-left-column 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'window-line-height 0 2 nil '(1 3 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 31 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57)) ; differs: 1 error-data, 40 spurious-error
+(rf-row 'window-line-height 0 2 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-lines-pixel-dimensions 0 6 nil '(1)) ; differs: 1 error-data
-(rf-row 'window-list 0 3 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85)) ; differs: 1 error-data, 54 error-symbol, 31 value
+(rf-row 'window-list 0 3 nil '(0 1 2 30 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85)) ; differs: 1 error-data, 31 value
 (rf-row 'window-list-1 0 3 nil '(0 1 2 30 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 1 error-data, 58 value
 (rf-row 'window-live-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'window-margins 0 1 nil '(1)) ; differs: 1 error-data
@@ -50,7 +50,7 @@
 (rf-row 'window-resize-apply 0 2 nil '(0 1 2 30 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 1 error-data, 30 value
 (rf-row 'window-resize-apply-total 0 2 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-right-divider-width 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'window-scroll-bar-height 0 1 nil '(1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 27 spurious-error
+(rf-row 'window-scroll-bar-height 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-scroll-bar-width 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-scroll-bars 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-start 0 1 nil '(1)) ; differs: 1 error-data
@@ -65,9 +65,9 @@
 (rf-row 'window-total-width 0 2 nil '(0 1 2 30 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 1 error-data, 30 in-row
 (rf-row 'window-use-time 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-valid-p 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'window-vscroll 0 2 nil '(1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57)) ; differs: 55 error-data
+(rf-row 'window-vscroll 0 2 nil '(1)) ; differs: 1 error-data
 (rf-row 'windowp 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'write-char 1 2 nil '(0 1 6 8 9 10 34 36 37 38 81 82)) ; differs: 7 error-data, 1 no-error, 4 spurious-error
+(rf-row 'write-char 1 2 nil '(6 8 9 10 34 36 37 38 81 82)) ; differs: 5 error-data, 1 no-error, 4 spurious-error
 (rf-row 'write-region 3 7 nil '(0 1 2 17 98)) ; differs: 5 error-data
 (rf-row 'zlib-available-p 0 0 nil '(1)) ; differs: 1 error-data
-(rf-row 'zlib-decompress-region 2 3 nil '(0 1 2 5 6 7 8 9 10 11 33 34 35 36 37 38 60 61 62 63 64 65 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 21 error-data, 29 no-error
+(rf-row 'zlib-decompress-region 2 3 nil '(0 1 2 5 7 8 9 10 11 33 34 35 36 37 38 60 61 62 63 64 65)) ; differs: 21 error-data

@@ -1,16 +1,23 @@
 buffer-list 0,2-29 =cons
+buffer-list 1 !wrong-number-of-arguments #<subr buffer-list> 2
+buffer-live-p 0 !wrong-number-of-arguments #<subr buffer-live-p> 0
+buffer-live-p 1 !wrong-number-of-arguments #<subr buffer-live-p> 2
 buffer-live-p 2-29 =nil
 buffer-local-toplevel-value 2,30 !void-variable nil
 buffer-local-toplevel-value 3,31 !void-variable t
 buffer-local-toplevel-value 4,32 !wrong-type-argument symbolp 0
 buffer-local-toplevel-value 5-18,21-29,33-46,49-57,81 !wrong-type-argument symbolp $1
 buffer-local-toplevel-value 19-20,47-48 !void-variable $1
+buffer-local-value 0 !wrong-number-of-arguments #<subr buffer-local-value> 0
+buffer-local-value 1 !wrong-number-of-arguments #<subr buffer-local-value> 1
+buffer-local-value 2 !wrong-number-of-arguments #<subr buffer-local-value> 3
 buffer-local-value 3 !wrong-type-argument bufferp nil
 buffer-local-value 4 !wrong-type-argument bufferp t
 buffer-local-value 5,33 !wrong-type-argument symbolp 0
 buffer-local-value 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
 buffer-local-value 20-21 !wrong-type-argument bufferp $1
 buffer-local-value 31-32,47-48 !wrong-type-argument bufferp $2
+buffer-local-variables 1 !wrong-number-of-arguments #<subr buffer-local-variables> 2
 buffer-local-variables 3 !wrong-type-argument bufferp t
 buffer-local-variables 4 !wrong-type-argument bufferp 0
 buffer-local-variables 5-25,27-29 !wrong-type-argument bufferp $1
@@ -19,13 +26,14 @@ buffer-modified-p 3 !wrong-type-argument bufferp t
 buffer-modified-p 4 !wrong-type-argument bufferp 0
 buffer-modified-p 5-25,27-29 !wrong-type-argument bufferp $1
 buffer-modified-p 26 =nil
-buffer-modified-tick 0 =2013
-buffer-modified-tick 2 =2021
+buffer-modified-tick 0 =2069
+buffer-modified-tick 2 =2077
 buffer-modified-tick 3 !wrong-type-argument bufferp t
 buffer-modified-tick 4 !wrong-type-argument bufferp 0
 buffer-modified-tick 5-25,27-29 !wrong-type-argument bufferp $1
 buffer-modified-tick 26 =1
 buffer-name 0,2 ="rf-work"
+buffer-name 1 !wrong-number-of-arguments #<subr buffer-name> 2
 buffer-name 3 !wrong-type-argument bufferp t
 buffer-name 4 !wrong-type-argument bufferp 0
 buffer-name 5-25,27-29 !wrong-type-argument bufferp $1
@@ -110,6 +118,8 @@ call-process-region 85 !wrong-type-argument stringp t
 call-process-region 86 !wrong-type-argument stringp 0
 call-process-region 87-94,100-110 !wrong-type-argument stringp $3
 cancel-kbd-macro-events 0 =nil
+capitalize 0 !wrong-number-of-arguments #<subr capitalize> 0
+capitalize 1 !wrong-number-of-arguments #<subr capitalize> 2
 capitalize 2 !wrong-type-argument char-or-string-p nil
 capitalize 3 !wrong-type-argument char-or-string-p t
 capitalize 4 =0
@@ -119,6 +129,7 @@ capitalize 15 ="Abc"
 capitalize 16 ="Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100002]
 capitalize 17 ="\x65e5\x672c\x8a9e\x00e9"
 capitalize 18 ="\310\377\0"
+capitalize-region 2 !wrong-number-of-arguments #<subr capitalize-region> 4
 capitalize-region 3,31,58 !wrong-type-argument integer-or-marker-p nil
 capitalize-region 4,32,59 !wrong-type-argument integer-or-marker-p t
 capitalize-region 5 !args-out-of-range #<buffer rf-work> 0 0
@@ -134,7 +145,7 @@ capitalize-region 86-112 !error "The mark is not set now, so there is no region"
 capitalize-word 2 !wrong-type-argument fixnump nil
 capitalize-word 3 !wrong-type-argument fixnump t
 capitalize-word 4-8 =nil
-capitalize-word 11-29 !wrong-type-argument fixnump $1
+capitalize-word 9-29 !wrong-type-argument fixnump $1
 car 0 !wrong-number-of-arguments #<subr car> 0
 car 1 !wrong-number-of-arguments #<subr car> 2
 car 2 =nil
@@ -142,6 +153,9 @@ car 3 !wrong-type-argument listp t
 car 4 !wrong-type-argument listp 0
 car 5-20,24-29 !wrong-type-argument listp $1
 car 21-23 =1
+car-less-than-car 0 !wrong-number-of-arguments #<subr car-less-than-car> 0
+car-less-than-car 1 !wrong-number-of-arguments #<subr car-less-than-car> 1
+car-less-than-car 2 !wrong-number-of-arguments #<subr car-less-than-car> 3
 car-less-than-car 3 !wrong-type-argument number-or-marker-p nil
 car-less-than-car 4,32 !wrong-type-argument listp t
 car-less-than-car 5,33 !wrong-type-argument listp 0
@@ -150,6 +164,8 @@ car-less-than-car 22-24 =nil
 car-less-than-car 31,49-51 !wrong-type-argument listp $2
 car-safe 2-20,24-29 =nil
 car-safe 21-23 =1
+case-table-p 0 !wrong-number-of-arguments #<subr case-table-p> 0
+case-table-p 1 !wrong-number-of-arguments #<subr case-table-p> 2
 case-table-p 2-29 =nil
 category-docstring 2,30 !wrong-type-argument categoryp nil
 category-docstring 3,31 !wrong-type-argument categoryp t
@@ -176,6 +192,8 @@ cdr-safe 2-20,24-29 =nil
 cdr-safe 21 =(2 3)
 cdr-safe 22 =#1=(2 3 1 . #1#)
 cdr-safe 23 =2
+ceiling 0 !wrong-number-of-arguments #<subr ceiling> 0
+ceiling 1 !wrong-number-of-arguments #<subr ceiling> 3
 ceiling 2,30 !wrong-type-argument numberp nil
 ceiling 3,31,58 !wrong-type-argument numberp t
 ceiling 4,32,63,65,67 =0
@@ -213,6 +231,9 @@ char-charset 60 !wrong-type-argument symbolp $1
 char-charset 61-73,79-84 !wrong-type-argument symbolp $2
 char-charset 74-75 !coding-system-error $2
 char-charset 76-78 !wrong-type-argument charsetp $1
+char-equal 0 !wrong-number-of-arguments #<subr char-equal> 0
+char-equal 1 !wrong-number-of-arguments #<subr char-equal> 1
+char-equal 2 !wrong-number-of-arguments #<subr char-equal> 3
 char-equal 3,31,58 !wrong-type-argument characterp nil
 char-equal 4,32,59 !wrong-type-argument characterp t
 char-equal 5-6 =t
@@ -226,6 +247,8 @@ char-resolve-modifiers 3 !wrong-type-argument fixnump t
 char-resolve-modifiers 4 =0
 char-resolve-modifiers 5,7-8 =$1
 char-resolve-modifiers 9-29 !wrong-type-argument fixnump $1
+char-syntax 0 !wrong-number-of-arguments #<subr char-syntax> 0
+char-syntax 1 !wrong-number-of-arguments #<subr char-syntax> 2
 char-syntax 2 !wrong-type-argument characterp nil
 char-syntax 3 !wrong-type-argument characterp t
 char-syntax 4-5 =46
@@ -256,10 +279,14 @@ char-to-string 3 !wrong-type-argument characterp t
 char-to-string 4 ="\0"
 char-to-string 5 ="\1"
 char-to-string 6,8-29 !wrong-type-argument characterp $1
+char-width 0 !wrong-number-of-arguments #<subr char-width> 0
+char-width 1 !wrong-number-of-arguments #<subr char-width> 2
 char-width 2 !wrong-type-argument characterp nil
 char-width 3 !wrong-type-argument characterp t
 char-width 4-5 =2
 char-width 6-29 !wrong-type-argument characterp $1
+characterp 0 !wrong-number-of-arguments #<subr characterp> 0
+characterp 1 !wrong-number-of-arguments #<subr characterp> 3
 characterp 2-3,6-31,34-57 =nil
 characterp 4-5,32-33,58-84 =t
 charset-after 0,2,5 =ascii
@@ -283,7 +310,19 @@ check-coding-system 3 !coding-system-error t
 check-coding-system 4 !wrong-type-argument symbolp 0
 check-coding-system 5-18,21-29 !wrong-type-argument symbolp $1
 check-coding-system 19-20 !coding-system-error $1
-check-coding-systems-region 85 =nil
+check-coding-systems-region 3,31,58 !wrong-type-argument integer-or-marker-p nil
+check-coding-systems-region 4,32,59 !wrong-type-argument integer-or-marker-p t
+check-coding-systems-region 5 !args-out-of-range 0 0
+check-coding-systems-region 6,15-19,42-46,85-111 =nil
+check-coding-systems-region 7-11 !args-out-of-range $1 $1
+check-coding-systems-region 12-14,20-27,29-30,39-41,47-54,56-57 !wrong-type-argument integer-or-marker-p $1
+check-coding-systems-region 28,55,82 !error "Marker does not point anywhere"
+check-coding-systems-region 33 !args-out-of-range 0 $2
+check-coding-systems-region 34-38,61-65 !args-out-of-range $1 $2
+check-coding-systems-region 60 !args-out-of-range $1 0
+check-coding-systems-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
+cl-type-of 0 !wrong-number-of-arguments #<subr cl-type-of> 0
+cl-type-of 1 !wrong-number-of-arguments #<subr cl-type-of> 2
 cl-type-of 2 =null
 cl-type-of 3 =boolean
 cl-type-of 4-8 =fixnum
@@ -302,6 +341,8 @@ clear-charset-maps 0 =nil
 clear-composition-cache 0 =nil
 clear-face-cache 0,2-29 =nil
 clear-font-cache 0 =nil
+clear-string 0 !wrong-number-of-arguments #<subr clear-string> 0
+clear-string 1 !wrong-number-of-arguments #<subr clear-string> 2
 clear-string 2 !wrong-type-argument stringp nil
 clear-string 3 !wrong-type-argument stringp t
 clear-string 4 !wrong-type-argument stringp 0
@@ -311,8 +352,12 @@ close-font 2,30 !wrong-type-argument font-object nil
 close-font 3,31 !wrong-type-argument font-object t
 close-font 4,32 !wrong-type-argument font-object 0
 close-font 5-24,26-29,33-52,54-84 !wrong-type-argument font-object $1
+closurep 0 !wrong-number-of-arguments #<subr closurep> 0
+closurep 1 !wrong-number-of-arguments #<subr closurep> 2
 closurep 2-28 =nil
 closurep 29 =t
+clrhash 0 !wrong-number-of-arguments #<subr clrhash> 0
+clrhash 1 !wrong-number-of-arguments #<subr clrhash> 2
 clrhash 2 !wrong-type-argument hash-table-p nil
 clrhash 3 !wrong-type-argument hash-table-p t
 clrhash 4 !wrong-type-argument hash-table-p 0

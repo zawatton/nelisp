@@ -1,3 +1,6 @@
+make-list 0 !wrong-number-of-arguments #<subr make-list> 0
+make-list 1 !wrong-number-of-arguments #<subr make-list> 1
+make-list 2 !wrong-number-of-arguments #<subr make-list> 3
 make-list 3,31 !wrong-type-argument wholenump nil
 make-list 4,32 !wrong-type-argument wholenump t
 make-list 5,33 =nil
@@ -37,6 +40,13 @@ make-local-variable 5-18,21-29 !wrong-type-argument symbolp $1
 make-local-variable 19 =$1
 make-local-variable 20 !setting-constant $1
 make-marker 0 =#<marker in no buffer>
+make-marker 1 !wrong-number-of-arguments #<subr make-marker> 1
+make-mutex 3 !wrong-type-argument stringp t
+make-mutex 4 !wrong-type-argument stringp 0
+make-mutex 5-13,19-29 !wrong-type-argument stringp $1
+make-overlay 0 !wrong-number-of-arguments #<subr make-overlay> 0
+make-overlay 1 !wrong-number-of-arguments #<subr make-overlay> 1
+make-overlay 2 !wrong-number-of-arguments #<subr make-overlay> 6
 make-overlay 3,31,58 !wrong-type-argument integer-or-marker-p nil
 make-overlay 4,32,59 !wrong-type-argument integer-or-marker-p t
 make-overlay 5-7,9,11,33-34,36,38,60-61,63,65,85 =#<overlay from 1 to 1 in rf-work>
@@ -51,6 +61,12 @@ make-overlay 87 !wrong-type-argument bufferp 0
 make-overlay 88 !wrong-type-argument bufferp $1
 make-overlay 89-108,110-112 !wrong-type-argument bufferp $3
 make-overlay 109 !error "Attempt to create overlay in a dead buffer"
+make-pipe-process 0 =nil
+make-pipe-process 1-28,84-111 !malformed-keyword-arg-list
+make-pipe-process 29-83 !error "Missing :name keyword parameter"
+make-process 0 =nil
+make-process 1-28,84-111 !malformed-keyword-arg-list
+make-process 29-83 !error "Missing :name keyword parameter"
 make-record 0 !wrong-number-of-arguments #<subr make-record> 0
 make-record 1 !wrong-number-of-arguments #<subr make-record> 2
 make-record 2 !wrong-number-of-arguments #<subr make-record> 4
@@ -116,6 +132,9 @@ make-record 108 =#s(1 #<killed buffer>)
 make-record 109 =#s(1 #<marker in no buffer>)
 make-record 110 =#s(1 #s(hash-table))
 make-record 111 =#s(1 #[(&rest _) (nil) (t)])
+make-serial-process 0 =nil
+make-serial-process 1-28,84-111 !malformed-keyword-arg-list
+make-serial-process 29-83 !error "No port specified"
 make-sparse-keymap 0,2 =(keymap)
 make-sparse-keymap 3 =(keymap t)
 make-sparse-keymap 4 =(keymap 0)
@@ -182,6 +201,8 @@ make-temp-file-internal 4,32 !wrong-type-argument stringp t
 make-temp-file-internal 5,33 !wrong-type-argument stringp 0
 make-temp-file-internal 6-14,20-30,34-41,47-111 !wrong-type-argument stringp $1
 make-temp-file-internal 42-46 !wrong-type-argument stringp $2
+make-temp-name 0 !wrong-number-of-arguments #<subr make-temp-name> 0
+make-temp-name 1 !wrong-number-of-arguments #<subr make-temp-name> 2
 make-temp-name 2 !wrong-type-argument stringp nil
 make-temp-name 3 !wrong-type-argument stringp t
 make-temp-name 4 !wrong-type-argument stringp 0
@@ -191,6 +212,12 @@ make-terminal-frame 3 !wrong-type-argument listp t
 make-terminal-frame 4 !wrong-type-argument listp 0
 make-terminal-frame 5-20,23-29 !wrong-type-argument listp $1
 make-terminal-frame 22 !circular-list #1=(3 1 2 . #1#)
+make-thread 58 !wrong-type-argument stringp t
+make-thread 59 !wrong-type-argument stringp 0
+make-thread 60 !wrong-type-argument stringp $1
+make-thread 61-68,74-84 !wrong-type-argument stringp $2
+make-variable-buffer-local 0 !wrong-number-of-arguments #<subr make-variable-buffer-local> 0
+make-variable-buffer-local 1 !wrong-number-of-arguments #<subr make-variable-buffer-local> 2
 make-variable-buffer-local 2 !setting-constant nil
 make-variable-buffer-local 3 !setting-constant t
 make-variable-buffer-local 4 !wrong-type-argument symbolp 0
@@ -264,6 +291,8 @@ map-keymap-internal 4,59 !wrong-type-argument keymapp t
 map-keymap-internal 5,60 !wrong-type-argument keymapp 0
 map-keymap-internal 6-15,20-21,26 !wrong-type-argument keymapp $1
 map-keymap-internal 16-19,22-25,27-57,61-84 !wrong-type-argument keymapp $2
+mapatoms 0 !wrong-number-of-arguments #<subr mapatoms> 0
+mapatoms 1 !wrong-number-of-arguments #<subr mapatoms> 3
 mapatoms 2,30 !void-function nil
 mapatoms 3,31 !void-function t
 mapatoms 4,32 !invalid-function 0
@@ -274,6 +303,8 @@ mapatoms 58 !wrong-type-argument obarrayp t
 mapatoms 59 !wrong-type-argument obarrayp 0
 mapatoms 60 !wrong-type-argument obarrayp $1
 mapatoms 61-84 !wrong-type-argument obarrayp $2
+mapbacktrace 0 !wrong-number-of-arguments #<subr mapbacktrace> 0
+mapbacktrace 1 !wrong-number-of-arguments #<subr mapbacktrace> 3
 mapbacktrace 2,30 !void-function nil
 mapbacktrace 3,31 !void-function t
 mapbacktrace 4,32 !invalid-function 0
@@ -293,6 +324,9 @@ mapc 23,77 !circular-list #1=(3 1 2 . #1#)
 mapc 24,78 !wrong-type-argument listp 2
 mapc 27-29,31-57,61-68,74-75,81-83 !wrong-type-argument sequencep $2
 mapc 69,80 =$2
+mapcan 0 !wrong-number-of-arguments #<subr mapcan> 0
+mapcan 1 !wrong-number-of-arguments #<subr mapcan> 1
+mapcan 2 !wrong-number-of-arguments #<subr mapcan> 3
 mapcan 3,15,26,58,69,80 =nil
 mapcan 4,59 !wrong-type-argument sequencep t
 mapcan 5,60 !wrong-type-argument sequencep 0
@@ -312,6 +346,9 @@ mapcar 16-19,22,25,70-73,76,79 !invalid-function $1
 mapcar 23,77 !circular-list #1=(3 1 2 . #1#)
 mapcar 24,78 !wrong-type-argument listp 2
 mapcar 27-29,31-57,61-68,74-75,81-83 !wrong-type-argument sequencep $2
+mapconcat 0 !wrong-number-of-arguments #<subr mapconcat> 0
+mapconcat 1 !wrong-number-of-arguments #<subr mapconcat> 1
+mapconcat 2 !wrong-number-of-arguments #<subr mapconcat> 4
 mapconcat 3,26,58,80 =""
 mapconcat 4,59 !wrong-type-argument sequencep t
 mapconcat 5,60 !wrong-type-argument sequencep 0
@@ -332,11 +369,15 @@ maphash 6-15,20-21,26 !wrong-type-argument hash-table-p $1
 maphash 16-19,22-25,27-28,30-57,61-82,84 !wrong-type-argument hash-table-p $2
 maphash 29,83 =nil
 mark-marker 0 =#<marker in no buffer>
+marker-buffer 0 !wrong-number-of-arguments #<subr marker-buffer> 0
+marker-buffer 1 !wrong-number-of-arguments #<subr marker-buffer> 2
 marker-buffer 2 !wrong-type-argument markerp nil
 marker-buffer 3 !wrong-type-argument markerp t
 marker-buffer 4 !wrong-type-argument markerp 0
 marker-buffer 5-26,28-29 !wrong-type-argument markerp $1
 marker-buffer 27 =nil
+marker-insertion-type 0 !wrong-number-of-arguments #<subr marker-insertion-type> 0
+marker-insertion-type 1 !wrong-number-of-arguments #<subr marker-insertion-type> 2
 marker-insertion-type 2 !wrong-type-argument markerp nil
 marker-insertion-type 3 !wrong-type-argument markerp t
 marker-insertion-type 4 !wrong-type-argument markerp 0
@@ -346,6 +387,8 @@ marker-last-position 2 !wrong-type-argument markerp nil
 marker-last-position 3 !wrong-type-argument markerp t
 marker-last-position 4 !wrong-type-argument markerp 0
 marker-last-position 5-26,28-29 !wrong-type-argument markerp $1
+marker-position 0 !wrong-number-of-arguments #<subr marker-position> 0
+marker-position 1 !wrong-number-of-arguments #<subr marker-position> 2
 marker-position 2 !wrong-type-argument markerp nil
 marker-position 3 !wrong-type-argument markerp t
 marker-position 4 !wrong-type-argument markerp 0
@@ -376,6 +419,8 @@ match-end 3 !wrong-type-argument fixnump t
 match-end 6,8 !args-out-of-range $1 0
 match-end 7 =nil
 match-end 9-29 !wrong-type-argument fixnump $1
+matching-paren 0 !wrong-number-of-arguments #<subr matching-paren> 0
+matching-paren 1 !wrong-number-of-arguments #<subr matching-paren> 2
 matching-paren 2 !wrong-type-argument characterp nil
 matching-paren 3 !wrong-type-argument characterp t
 matching-paren 4-5 =nil
@@ -390,7 +435,11 @@ max 26,54,81 !error "Marker does not point anywhere"
 max 61,63,65-67 =$2
 max 68-80,82-83 !wrong-type-argument number-or-marker-p $2
 max-char 0,2 =4194303
+max-char 1 !wrong-number-of-arguments #<subr max-char> 2
 max-char 3-29 =1114111
+md5 0 !wrong-number-of-arguments #<subr md5> 0
+md5 1 !wrong-number-of-arguments #<subr md5> 6
+md5 2,30 !error "Invalid object argument" "nil"
 md5 3,31 !error "Invalid object argument" t
 md5 4,32 !error "Invalid object argument" 0
 md5 5-13,19-20,22-25,27-29,33-41,47-48,50-53,55-112 !error "Invalid object argument" $1
@@ -422,6 +471,9 @@ memq 6-15,20-21,26 !wrong-type-argument listp $1
 memq 16-19,24-25,27-57,61-75,79-84 !wrong-type-argument listp $2
 memq 23 !circular-list #1=(3 1 2 . #1#)
 memq 76-78 =$2
+memql 0 !wrong-number-of-arguments #<subr memql> 0
+memql 1 !wrong-number-of-arguments #<subr memql> 1
+memql 2 !wrong-number-of-arguments #<subr memql> 3
 memql 3,22,58 =nil
 memql 4,59 !wrong-type-argument listp t
 memql 5,60 !wrong-type-argument listp 0
@@ -430,11 +482,15 @@ memql 16-19,24-25,27-57,61-75,79-84 !wrong-type-argument listp $2
 memql 23 !circular-list #1=(3 1 2 . #1#)
 memql 76-78 =$2
 menu-bar-menu-at-x-y 4,6-8,10-57,59,61-62,64-85 =nil
+merge-face-attribute 0 !wrong-number-of-arguments #<subr merge-face-attribute> 0
+merge-face-attribute 1 !wrong-number-of-arguments #<subr merge-face-attribute> 2
+merge-face-attribute 2 !wrong-number-of-arguments #<subr merge-face-attribute> 4
 merge-face-attribute 3,58 =nil
 merge-face-attribute 4,59 =t
 merge-face-attribute 5,60 =0
 merge-face-attribute 6-15,20-21,26,85-111 =$1
 merge-face-attribute 16-19,22-25,27-57,61-84 =$2
+message 0 !wrong-number-of-arguments #<subr message> 0
 message 1,29 =nil
 message 2,30 !wrong-type-argument stringp t
 message 3,31 !wrong-type-argument stringp 0
@@ -474,18 +530,23 @@ minibufferp 3,31 !wrong-type-argument bufferp t
 minibufferp 4,32 !wrong-type-argument bufferp 0
 minibufferp 5-13,19-25,27-29,33-41,47-53,55-57 !wrong-type-argument bufferp $1
 minor-mode-key-binding 2-84 =nil
+mod 0 !wrong-number-of-arguments #<subr mod> 0
+mod 1 !wrong-number-of-arguments #<subr mod> 1
+mod 2 !wrong-number-of-arguments #<subr mod> 3
 mod 3,31,58 !wrong-type-argument number-or-marker-p nil
 mod 4,32,59 !wrong-type-argument number-or-marker-p t
 mod 5,60 !arith-error
 mod 6-11,33-38,61 =0
 mod 12 =0.0
+mod 13,40 =-0.0e+NaN
+mod 14,41,62,64 =$1
 mod 15-27,29-30,42-54,56-57 !wrong-type-argument number-or-marker-p $1
 mod 28,55,82 !error "Marker does not point anywhere"
 mod 39 =0.5
-mod 62,64 =$1
 mod 63 =-2305843009213693951
 mod 65 =-1208925819614629174706175
-mod 66 =1.0
+mod 66-67 =1.0
+mod 68 =$2
 mod 69-81,83-84 !wrong-type-argument number-or-marker-p $2
 modify-category-entry 3,31 !wrong-type-argument consp nil
 modify-category-entry 4,32 !wrong-type-argument consp t
@@ -499,6 +560,9 @@ modify-category-entry 24,33,51,61-84 !wrong-type-argument categoryp $2
 modify-category-entry 58 !wrong-type-argument categoryp nil
 modify-category-entry 59 !wrong-type-argument categoryp t
 modify-frame-parameters 3 =nil
+modify-frame-parameters 4,32 !wrong-type-argument frame-live-p t
+modify-frame-parameters 5,33 !wrong-type-argument frame-live-p 0
+modify-frame-parameters 6-21,34-48,58-84 !wrong-type-argument frame-live-p $1
 modify-frame-parameters 31 !wrong-type-argument listp $2
 modify-syntax-entry 3,31 !wrong-type-argument characterp nil
 modify-syntax-entry 4,32 !wrong-type-argument characterp t
@@ -524,6 +588,9 @@ module-load 5-13,19-29 !wrong-type-argument stringp $1
 module-load 14 !module-not-gpl-compatible $1
 module-load 18 !module-open-failed $1 "\310\377: cannot open shared object file: No such file or directory"
 mouse-position-in-root-frame 0 =(0 . 0)
+move-overlay 0 !wrong-number-of-arguments #<subr move-overlay> 0
+move-overlay 1 !wrong-number-of-arguments #<subr move-overlay> 2
+move-overlay 2 !wrong-number-of-arguments #<subr move-overlay> 5
 move-overlay 3,31 !wrong-type-argument overlayp nil
 move-overlay 4,32 !wrong-type-argument overlayp t
 move-overlay 5,33 !wrong-type-argument overlayp 0
