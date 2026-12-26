@@ -21,6 +21,8 @@ Two focused codec cases pass in the source-loaded runtime: `(decode-coding-strin
 
 `par-char-around` remains at four differences after loading `emacs-syntax-table.el`. Its compiled reader retains default syntax codes after the test changes a private syntax table; the Lisp mutation owner does not change the result. Minimal case is the row's compiled lambda reading `char-syntax` after `(modify-syntax-entry ?% "w" table)`. This appears to be native compiled syntax-table lookup behavior and needs owner tracing.
 
+`par-pt1-timefmt` is down to one mismatch after loading `nelisp-timefns.el`: `(format-time-string (propertize "%Y-%m" 'face 'b) 0 t)` returns a propertized string in the compiled test call, while GNU returns plain text. The Lisp time formatter already strips format-string properties; the unchanged result after source loading points to the compiled call bypassing that wrapper.
+
 Three watcher defects were fixed in two commits. The standalone `makunbound` wrapper now overrides the substrate primitive when the env globals bridge exists and notifies watchers before clearing a local value. The watcher notifier uses `local-variable-if-set-p` so automatic buffer-local variables report the current buffer. `set-default-toplevel-value` sends an internal `set-default` marker, which the notifier reports to user callbacks as GNU's `set` with no buffer. GNU source for these paths is `src/data.c` (`notify_variable_watchers` and `Fmakunbound`). The focused watcher row matches all 15 GNU rows after loading the current source owners.
 
 ## Next step
