@@ -1,0 +1,18 @@
+;;; par-cxman4-make-composed-keymap.el --- composed keymap parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let ((first (make-sparse-keymap))
+      (second (make-sparse-keymap))
+      (parent (make-sparse-keymap))
+      (overlay (make-sparse-keymap)))
+  (define-key first [?a] 'alpha)
+  (define-key second [?b] 'beta)
+  (define-key parent [?x] 'parent-x)
+  (define-key overlay [?x] nil)
+  (prin1 (list
+          (let ((map (make-composed-keymap (list first second))))
+            (list (keymapp map) (lookup-key map [?a]) (lookup-key map [?b])))
+          (lookup-key (make-composed-keymap overlay parent) [?x])
+          (cxman4-capture-call #'make-composed-keymap 17)))
+  (terpri))
