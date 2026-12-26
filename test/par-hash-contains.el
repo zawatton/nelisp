@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (let ((table (make-hash-table)))
   (puthash (intern "present") nil table)
   (princ (format "present %S missing %S\n"
