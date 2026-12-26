@@ -2042,6 +2042,9 @@ Return non-nil when the frame is open."
               (run-at-time 0.2 nil
                            #'nelisp-gui-frontend--realize-initial-toolbar-if-due
                            frame))
+            ;; The baked image holds the window-system primitives aside.
+            (when (fboundp 'nemacs-window-system-names-restore)
+              (nemacs-window-system-names-restore))
             ;; GNU's GTK build answers `x-file-dialog' with a GTK file chooser.
             (require 'nelisp-gui-dialog)
             (nelisp-gui-dialog-install)
