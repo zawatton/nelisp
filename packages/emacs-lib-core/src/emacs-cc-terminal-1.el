@@ -13,9 +13,12 @@
   (defun frame-initial-p (&optional frame)
     "Return non-nil if FRAME is the initial frame."
     (setq frame (or frame (selected-frame)))
-    (and (framep frame)
-         (or (eq frame (car (last (frame-list))))
-             (eq frame (car (frame-list))))))
+    (if (framep frame)
+        (or (eq frame (car (last (frame-list))))
+            (eq frame (car (frame-list))))
+      ;; terminal.c: a terminal answers for the frame it holds.
+      (and (terminal-live-p frame)
+           (equal (terminal-name frame) "initial_terminal"))))
 )
 
 (unless (fboundp 'terminal-list)
