@@ -101,7 +101,7 @@ crt0-arm64 の svc#0 規約 / `nelisp-aot-compiler--os` による syscall 規約
 | コンパイラ自身のカーネル                  | 済   | kernels（240 objects、1517 defuns）          |
 | reader の時計（float-time 等 4 個）       | 済   | exec（C ライブラリと比較）                   |
 | 共有フォームの syscall 番号変換           | 済   | nelisp-standalone-target-test（両カーネルヘッダと比較） |
-| standalone reader                         | 済   | 手動: test/par-*.el 58 本中 55 本が GNU と一致 |
+| standalone reader                         | 済   | 手動: x86-64 で通る test/par-*.el 56 本中 53 本が GNU と一致 |
 
 ** 全ターゲット共有フォームの syscall 番号
 共有フォームは x86-64 の番号で書かれている（mmap 9、fork 57 など）。arm64 Linux 向けの
@@ -120,6 +120,9 @@ crt0-arm64 の svc#0 規約 / `nelisp-aot-compiler--os` による syscall 規約
   =(string-to-number "0.0e+NaN")= の符号が arm64 で逆になる（=(- (/ 0.0 0.0))= が
   x86 の既定 NaN の符号を前提にしている）。libm の無い静的 reader では =(expt 10.0 0)= が
   1.0 でなく 1 を返す（機械に依らない）。
+- 一致しない 3 本: 上の 2 件による par-json-floats と par-json-random、および
+  par-hashsort1（弱いハッシュ表のキーが 1 個だけ GC 後に残る。保守的な stack 走査に
+  残った語と見られるが未確定。500 個で試すと正しく消える）。
 - cold image / boot image を aarch64 では作らないので、起動が遅い。
 - 4 KiB を超えるページの実カーネルと arm64 実機では未確認。
 - =scripts/compile-elisp-objects.el= の =:requires-arch x86_64= は 208 行残っているが、
