@@ -2692,3 +2692,51 @@ this definition)."
   (let ((object (car arguments)))
     (and (obarrayp object)
          (numberp (abbrev-table-get object :abbrev-table-modiff)))))
+
+(defun abbrev-symbol (&rest arguments)
+  "Return the symbol for ABBREV in abbrev TABLE, if defined."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments (list '(1 . 2) (length arguments))))
+  (let* ((abbrev (car arguments))
+         (table (if (cadr arguments) (cadr arguments)
+                  (current-buffer-abbrev-table)))
+         (case-fixed (abbrev-table-get table :case-fixed))
+         (symbol (or (intern-soft abbrev table)
+                     (and (not case-fixed)
+                          (intern-soft (downcase abbrev) table)))))
+    (and symbol (boundp symbol) (symbol-value symbol) symbol)))
+(defun abbrev-expansion (&rest arguments)
+  "Return the expansion of ABBREV in an abbrev TABLE."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments (list '(1 . 2) (length arguments))))
+  (let ((symbol (apply #'abbrev-symbol arguments)))
+    (and symbol (symbol-value symbol))))
+
+(defun define-abbrev (&rest arguments)
+  "Define ABBREV in TABLE with EXPANSION and optional properties."
+  (when (< (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list '(3 . 4) (length arguments))))
+  (let* ((table (nth 0 arguments))
+         (abbrev (nth 1 arguments))
+         (expansion (nth 2 arguments))
+         (hook (nth 3 arguments))
+         (props (nthcdr 4 arguments))
+         (symbol (intern abbrev table)))
+    (set symbol expansion)
+    (fset symbol hook)
+    (while (consp props)
+      (put symbol (pop props) (pop props)))
+    (abbrev-table-put table :abbrev-table-modiff
+                      (1+ (abbrev-table-get table :abbrev-table-modiff)))
+    abbrev))
+(defun abbrev-get (&rest arguments)
+  "Return PROP from abbreviation symbol ABBREV."
+  (unless (= (length arguments) 2)
+    (signal 'wrong-number-of-arguments (list 'abbrev-get (length arguments))))
+  (get (car arguments) (cadr arguments)))
+(defun abbrev-put (&rest arguments)
+  "Set PROP to VALUE on abbreviation symbol ABBREV."
+  (unless (= (length arguments) 3)
+    (signal 'wrong-number-of-arguments (list 'abbrev-put (length arguments))))
+  (put (car arguments) (cadr arguments) (nth 2 arguments)))
