@@ -9,6 +9,8 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
 | `par-cxelisp1-commandp-advice` plus three `par-obarray-*` rows | 45 outputs | 45 | 1 | Subr-before-closure classification fixed; all four official comparison rows now pass on the rebuilt dynamic image. |
 | `par-pbuf-case-undo` | 52 outputs | 52 | 1 | Case wrapper now adds undo only if the primitive left the undo list unchanged; unchanged text cases still record one group. |
+| Requested-library table rerun (`par-cxelisp1-*`) | 55 table files, 840 outputs | 840 | 0 new fixes in this rerun | All selected current library rows match; this remains partial per-function coverage, not the full public-name census. |
+| Closure environment raw views | 55 outputs across `par-nested-env`, `par-nested-env2`, and `par-startup` | 48 | 0 | Seven outputs remain; GNU cconv trims captured environments when lexical pairs are present. Needs a representation/trimming design decision. |
 | All repository plus new `par-*.el` row files | 826 row files | 797 runnable row files matched | 6 | 9 complete mismatches, 4 rows aborted/crashed, 16 excluded by runner. `file-name-base`, `buffer-enable-undo`, and an indirect-buffer probe now match. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
