@@ -1,9 +1,9 @@
 ## Progress
 
-- Current `par-cxman4` sweep: 239 row files; 238 eligible rows completed, 200 matched and 38 differ. The excluded `format-time` suffix is covered by the equivalent passing `time-format` row.
-- Those rows contain 686 comparable output cases: 582 equal and 104 differ. Cumulative fixed count from the prior census: 86. The current unresolved row names are listed below.
-- Manual census: 97 marked blocks, 222 result/error/print marks, 219 parsed forms and 3 unparsed transcripts or generic errors. The safe GNU/runtime form sweep matches 117/117 calls. 371 of 615 callable directives have a test call; 244 still need normal, edge and wrong-argument coverage. Many are interactive, window-dependent or host-specific, but those properties do not excuse safe callable gaps.
-- Next: resolve the remaining 38 row differences, beginning with primitive and compiled-function identity behavior, then continue safe-call coverage for the 245 unmentioned names.
+- Current `par-cxman4` sweep: 240 row files; 239 eligible rows completed, 201 matched and 38 differ. The excluded `format-time` suffix is covered by the equivalent passing `time-format` row.
+- Those rows contain 689 comparable output cases: 585 equal and 104 differ. Cumulative fixed count from the prior census: 86. The current unresolved row names are listed below.
+- Manual census: 97 marked blocks, 222 result/error/print marks, 219 parsed forms and 3 unparsed transcripts or generic errors. The safe GNU/runtime form sweep matches 117/117 calls. 372 of 615 callable directives have a test call; 243 still need normal, edge and wrong-argument coverage. Many are interactive, window-dependent or host-specific, but those properties do not excuse safe callable gaps.
+- Next: resolve the remaining 38 row differences, beginning with primitive and compiled-function identity behavior, then continue safe-call coverage for the 243 unmentioned names.
 
 - Census: 97 marked blocks; 222 result/error/print marks; 219 marks have a candidate Lisp form and 3 remain unparsed (two keyboard-prefix transcript outputs and one generic file-lock error with no executable input). 968 definition directives; 960 unique names.
 - Historical aggregate from the earlier sweep: 395 rows / 1440 calls over 397 names; 1401 equal, 125 differed, 83 fixed, and 47 left at that point. The current sweep and remaining row list above supersede those counts.
@@ -81,3 +81,4 @@ Most remaining error differences require a runtime representation decision: nati
 \n\nExpanded deterministic SMIE coverage: `smie-setup`, `smie-rule-next-p`, `smie-rule-prev-p`, `smie-rule-bolp`, and `smie-rule-hanging-p` now have normal, edge and wrong-argument/type cases; all four added rows match GNU. Goldens matched from unrelated working directories.
 \n\nAdded safe deterministic coverage for `iso8601-parse`, `iso8601-parse-duration`, and `iso8601-parse-interval` (nine cases), plus `backup-buffer` and `rename-auto-save-file` (three cases each). All three rows match GNU. Changed `rename-auto-save-file` to signal GNUs `(0 . 0)` arity interval explicitly; its stale-dump row matches after loading the updated owner.
 \n\nFixed `process-send-region` wrong-arity data at its process-events owner and added normal marker-region, empty-region and wrong-argument tests. The row matches GNU; the subprocess fixture sends and tears down without waiting on process I/O.
+\n\nAdded portable normal, zero and wrong-type calls for `seconds-to-string`; all three match GNU, and the golden matches from an unrelated directory.
