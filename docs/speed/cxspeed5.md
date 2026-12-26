@@ -207,4 +207,13 @@ The native completion loop now carries the successful list-prefix check through 
 | `test-completion` | list / 20,000 / long | 7,398,571 | 10,230,472 | 1.38 | `wf_cmpl_find_w`, `nl_bi_strlen`, `nl_bi_strptr` |
 | `test-completion` | list / 20,000 / multibyte | 6,646,378 | 4,763,713 | 0.72 | `wf_cmpl_find_w`, `nl_bi_strlen`, `wf_cmpl_w` |
 
+
+After caching the query byte length once in `wf_cmpl_find_w`, the fresh dynamic build measured `test-completion` on lists as follows. This second harness uses `item-0` (first prefix), `item-19999` (last exact key), and a multibyte exact key present at entry 2; GNU runs use the same generated tables and empty-loop subtraction. The first two cases still scan most of the list. Comparison row `par-cxspeed5-test-completion` passed 6/6 outputs, including predicates and error cases.
+
+| Shape | GNU | Runtime before | Runtime after | Ratio after | Top three after profile |
+|---|---:|---:|---:|---:|---|
+| list / 20,000 / short | 7,086,758 | 4,963,773 | 3,803,833 | 0.54 | `wf_cmpl_find_w`, `nl_bi_strlen`, `wf_cmpl_w` |
+| list / 20,000 / long exact | 7,398,463 | 10,230,472 | 9,070,532 | 1.23 | `wf_cmpl_find_w`, `nl_bi_strlen`, `nl_bi_strptr` |
+| list / 20,000 / multibyte exact | 6,839 | 4,763,713 | 4,453 | 0.65 | `wf_cmpl_find_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
+
 Before/after for the directly optimized `all-completions` list shapes: short 8,405,313 → 6,855,960 (0.82x before); long 2,971,301 → 2,971,088 (effectively unchanged); multibyte 8,021,618 → 8,115,755 (1.01x before). The short shape improved 18.4%. The multibyte shape remains slower than GNU. For `try-completion`, caching the query length moved short 904,653 → 849,712; skipping the known ASCII query prefix in best/candidate comparisons moved it again to 771,845 (0.91x versus the prior stage, 0.94x GNU). The multibyte try shape moved 835,601 → 788,739 (0.94x versus prior stage) and is now 1.02x GNU. Its earlier pre-prefix-cache short value was 2,459,819.
