@@ -108,10 +108,10 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 133 `par-cxman3-*` rows. Final source-loaded sweep ran each row in a separate process with a 180-second limit and four workers: 133 compared, 133 equal, 0 different, 0 left.
+- Current test inventory: 136 `par-cxman3-*` rows. Final source-loaded sweep ran each row in a separate process with a 180-second limit and four workers: 133 compared, 133 equal, 0 different, 0 left.
 - GNU golden portability sweep from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`: 133/133 byte-identical.
-- Distinct documented names referenced by current rows: 262. Of 541 callable/command definition forms, 251 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
-- Difference fixes recorded through this checkpoint: 48 mismatch groups fixed, 0 open in the current focused rows. Latest source additions include symbol-based arity wrappers for zero-argument buffer readers and the editing fallback fixture used when loading updated Lisp over the older prebuilt runtime.
+- Distinct documented names referenced by current rows: 266. Of 541 callable/command definition forms, 255 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
+- Difference fixes recorded through this checkpoint: 49 mismatch groups fixed, 0 open in the current focused rows. Latest source additions include symbol-based arity wrappers for zero-argument buffer readers and the editing fallback fixture used when loading updated Lisp over the older prebuilt runtime.
 - Skipped only commands that require a window system. Tree-sitter examples that need a grammar or node setup are not yet covered.
 
 ## Next
@@ -121,3 +121,4 @@
 - Likely conflict points: `scripts/nelisp-stdlib-prelude.el`, `packages/emacs-lib-core/src/emacs-edit-builtins.el`, `packages/emacs-lib-core/src/files-standalone-buffer.el`, and `handoff-cxman3.md`.
 - `coding-system-p`, `coding-system-base`, `coding-system-eol-type`, and `coding-system-get` match GNU for UTF-8 and Latin-1 properties plus invalid symbols/types (`par-cxman3-coding-systems`). Custom inventory 134 rows; latest 134 comparisons, 134 equal, 0 left.
 - GNU `regexp-opt` examples match for common prefixes, grouped capture output, a multibyte alternative, and invalid list elements (`par-cxman3-regexp-opt`). Custom inventory 135 rows; latest 135 comparisons, 135 equal, 0 left.
+- `match-substitute-replacement` now reports GNU’s `(1 . 5)` arity range through a standalone named wrapper; replacement expansion and invalid type cases match (`par-cxman3-match-substitute-replacement`). Latest inventory: 136 rows, with the new comparison equal to GNU.
