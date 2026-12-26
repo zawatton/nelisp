@@ -188,3 +188,10 @@
 - An early-stop attempt in `emacs-buffer-overlays-at` / `emacs-buffer-overlays-in` had no effect on public instruction profiles: `overlays-at` 3,812.4→3,842.3; `overlays-in` 10,541.7→10,542.5. Top work remains the generated `nelisp-ov--at` / `nelisp-ov--in` entries. The source definitions are present only in generated `lisp/nelisp-fxir-native-data.el`, which is prohibited for direct edits; the attempted source edits were reverted.
 - Source-route design: locate/expose the true overlay-query source to the native generator, then implement a general interval-index scan there; target O(log n + matches). No untested code remains. `par-overlay-queries-speed3` passes 7/7.
 - Corrected totals after this row: 35 committed rows / 498 outputs, 34 fully equal rows / 488 equal outputs plus substitution at 9/10.
+
+
+## Next-boundary query design gates
+
+- `next-overlay-change`, 4,096 chars/16 overlays: GNU 416.6 instructions/op; runtime 6,360.9 (15.3x). Short/multibyte GNU 331.6; runtime 3,942.0/3,945.6. Top long runtime `nelisp-ov--next-boundary` 3,858, `nelisp-ov--next-change` 476, `nc_late_special_p` 384. Design: editable source owner plus endpoint index updated on create/move/delete; O(log overlays), target <1,000.
+- `next-single-property-change`: GNU short/long/multibyte 595/618/595; runtime 7,276.1/7,352.2/7,390.9. Top `nelisp--tp-scan-fwd` 3,063, `nelisp--tp-textget` 1,164, public wrapper 1,046. Design: expose source owner and query the existing property-span tree directly, O(log spans), target <1,000; generated native rows remain untouched.
+- `par-next-changes-speed3` matches 8/8; golden matches 189 bytes. Totals: 36 committed rows / 506 outputs, 35 fully equal rows / 496 equal outputs plus substitution 9/10. Fixed remains 7 named functions / 5 groups. Next: `text-property-any` and `get-text-property`.

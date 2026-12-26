@@ -364,3 +364,12 @@ Runtime owners `emacs-buffer-overlays-at` and `emacs-buffer-overlays-in` filter 
 
 
 The first source attempt added an early stop to `emacs-buffer-overlays-at` / `emacs-buffer-overlays-in`, but the public call profile did not change: `overlays-at` 3,812.4→3,842.3 and `overlays-in` 10,541.7→10,542.5. Callgrind still attributes the work to `nelisp-ov--at` / `nelisp-ov--in` native entries. Those names appear only in generated `lisp/nelisp-fxir-native-data.el`; the source definitions are not present in the visible non-generated tree. The attempted source edits were reverted. Keep generated rows untouched. The actionable design is to expose the actual source owner to the native generator, then optimize its interval scan; expected cost remains O(log n + matches).
+
+
+## `next-overlay-change` and `next-single-property-change` instruction profile/design
+
+With a 4,096-character buffer and 16 overlays, GNU `next-overlay-change` is 416.6 instructions/op after empty-loop subtraction; runtime is 6,360.9 (15.3x). Short and multibyte overlay cases are GNU 331.6 vs runtime 3,942.0/3,945.6. Runtime top on long: `nelisp-ov--next-boundary` 3,858, `nelisp-ov--next-change` 476, `nc_late_special_p` 384.
+
+For a `face` interval in the same shapes, GNU `next-single-property-change` is 595/618/595 instructions/op; runtime is 7,276.1/7,352.2/7,390.9 (12.2x/11.9x/12.4x). Runtime top: `nelisp--tp-scan-fwd` 3,063, `nelisp--tp-textget` 1,164, and `next-single-property-change` 1,046. The runtime's FXIR source entries have no editable non-generated definition in the tree; direct edits to generated rows are prohibited.
+
+Design: expose query definitions at a non-generated source owner. For overlays, maintain endpoint order/index across create/move/delete and return the first endpoint after POS in O(log n); expected under 1,000 instructions for 16 overlays. For text properties, query the existing property-span tree for the next boundary directly, without repeated per-position text-get; expected O(log spans), under 1,000 instructions for a small span set. `par-next-changes-speed3` matches 8/8, and the GNU golden check is stable.
