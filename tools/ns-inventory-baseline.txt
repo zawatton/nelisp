@@ -327,6 +327,13 @@
 # (A13, 23853ad48) while the emacs-lib import kept its own copies, each
 # under `(unless (fboundp ...))', so on NeLisp the prelude's wins and on
 # GNU Emacs neither runs.  Pinned below.
+# ns-private-escape 4650 -> 4711 (2026-12-26, Doc 151 section 4).
+# lisp/nelisp-mach-o-codesign.el and lisp/nelisp-mach-o-image.el are parts of
+# the Mach-O writer and use its constants, byte emitters and string helpers
+# (`nelisp-mach-o--', 12 and 40 names), and the passes of the static linker, as
+# `nelisp-link-units-dynamic' does (`nelisp-link--', 7 names).  Copies would be
+# second definitions of the same format constants.
+#
 # comp-subr-list is now defined once with a value (emacs-c-vars-gnu.el).
 ns-collision 571
 # 354 -> 344 on 2026-11-05 (cl-gnu P3): native pcase deleted; GNU pcase.el is the only pcase.
@@ -1129,7 +1136,9 @@ ns-prefix-violation 2433
 # lisp/nelisp-application-make.el checks its specification with the functions
 # of lisp/nelisp-library.el and lisp/nelisp-library-windows.el.
 # 2026-12-26 r189: 4692 + 40, the lib2 merge adds its reviewed +33 and +7 above.
-ns-private-escape 4732
+
+# 2026-12-26 r189: 4732 + 61, the macos1 merge (reason above).
+ns-private-escape 4793
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'

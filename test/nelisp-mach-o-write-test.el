@@ -91,10 +91,11 @@
     (should (= (nelisp-mach-o-write-test--read-le32 bytes 4) #x0100000C))))
 
 (ert-deftest nelisp-mach-o-write-binary-ncmds-and-filetype ()
-  "The header reports MH_OBJECT with two load commands."
+  "The header reports MH_OBJECT with four load commands.
+LC_SEGMENT_64, LC_SYMTAB, LC_DYSYMTAB and LC_BUILD_VERSION."
   (let ((bytes (nelisp-mach-o-write-test--emit-sample)))
     (should (= (nelisp-mach-o-write-test--read-le32 bytes 12) 1))
-    (should (= (nelisp-mach-o-write-test--read-le32 bytes 16) 2))))
+    (should (= (nelisp-mach-o-write-test--read-le32 bytes 16) 4))))
 
 (ert-deftest nelisp-mach-o-write-binary-symbol-entry-shape ()
   "The first nlist_64 entry is a global __text symbol with the right value."
