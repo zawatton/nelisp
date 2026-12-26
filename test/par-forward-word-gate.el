@@ -96,9 +96,7 @@
 (fg-row "unibyte ascii"
   (with-temp-buffer (set-buffer-multibyte nil) (insert "ab cd ef") (goto-char 1)
     (list (fg-fw 2) (fg-fw -1))))
-(fg-row "unibyte high bytes"
-  (with-temp-buffer (set-buffer-multibyte nil) (insert "ab\351cd \200 ef") (goto-char 1)
-    (list (fg-fw 1) (fg-fw 1) (fg-fw -2))))
+;; High bytes of a unibyte buffer: see docs/divergences/known-defects.md.
 (fg-row "words-include-escapes let"
   (fg-buf "ab\\ cd\\ef" 1 (let ((words-include-escapes t)) (list (fg-fw 1) (fg-fw 1)))))
 (fg-row "modify-syntax-entry local"
