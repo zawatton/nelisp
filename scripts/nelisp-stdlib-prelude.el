@@ -35283,6 +35283,7 @@ frames that were unwound since are put back; their handle is nil."
                  ;; An advised function is not a primitive (GNU `subrp'),
                  ;; and `interactive-form' has no method for one tagged so.
                  (not (nelisp--command-oclosure-p nelisp--fn))
+                 (not (and (fboundp 'advice--p) (advice--p nelisp--fn))))
         (let ((nelisp--primitive-implementation
                (if (nelisp--closure-p nelisp--fn)
                    nelisp--fn
