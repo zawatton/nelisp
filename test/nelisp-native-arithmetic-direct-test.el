@@ -66,10 +66,12 @@
     ;; nelisp--keymap-modes-off-p) and the hook runners (8): 241.
     ;; Then +24 for the filling entries nelisp--fl-* (nl_fl_w): 265.  No
     ;; other row changed (the hash without them is the previous pin).
+    ;; r189 integration: native1 changed concat and the string-as/make/to
+    ;; multibyte and unibyte rows (`bf_string_own_word'); the count stays 265.
     (should (eq (cadar table) :word))
     (should (= (length table) 265))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "74e18fd63f10893b72f40bc3a41680f8df9a4985858762bab29d5fa7177d9332"))))
+                   "7d5b7beae53856b978e84189318deb7b0a0fd799c4c9f5f01f61b50bb5053a36"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)
