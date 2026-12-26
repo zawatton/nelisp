@@ -428,6 +428,42 @@ The x86-64 output is compared where it can run."
 
 ;;;; Frames
 
+(ert-deftest nelisp-arm64-linux-syscalls-match-c ()
+  "`syscall-direct' passes six arguments and returns -errno, as C sees it.
+The C side makes the same calls through its library, then compares."
+  (nelisp-arm64-exec-test--with-dir dir
+    (should
+     (equal
+      (nelisp-arm64-exec-test--link-with-c
+       dir
+       '(seq (defun raw_syscall (nr a b c d e f)
+               (syscall-direct nr a b c d e f))
+             (defun map_page (fd)
+               (syscall-direct 222 0 65536 1 2 fd 65536)))
+       (concat
+        "#define _GNU_SOURCE\n#include <stdio.h>\n#include <errno.h>\n"
+        "#include <string.h>\n#include <unistd.h>\n#include <sys/mman.h>\n"
+        "#include <sys/syscall.h>\n"
+        "long raw_syscall(long,long,long,long,long,long,long);\n"
+        "long map_page(long);\n"
+        "static long viac(long nr,long a,long b,long c){"
+        "long r=syscall(nr,a,b,c);return r<0?-errno:r;}\n"
+        "int main(void){"
+        ;; A mapping needs all six arguments, the file offset last.
+        "int fd=memfd_create(\"x\",0);char block[65536];"
+        "for(int i=0;i<2;i++){memset(block,'a'+i,sizeof block);"
+        "if(write(fd,block,sizeof block)!=sizeof block)return 2;}"
+        "char*p=(char*)map_page(fd);if((long)p<0)return 3;"
+        "char want[65536];if(pread(fd,want,65536,65536)!=65536)return 4;"
+        "printf(\"%d\\n\",memcmp(p,want,65536));"
+        "printf(\"%d\\n\",raw_syscall(SYS_close,-1,0,0,0,0,0)"
+        "==viac(SYS_close,-1,0,0));"
+        "printf(\"%d\\n\",raw_syscall(SYS_getpid,0,0,0,0,0,0)==getpid());"
+        "printf(\"%d\\n\",raw_syscall(SYS_lseek,fd,-1,0,0,0,0)"
+        "==viac(SYS_lseek,fd,-1,0));"
+        "return 0;}\n"))
+      '(0 . "0\n1\n1\n1\n")))))
+
 (ert-deftest nelisp-arm64-linux-frame-alloc ()
   "`frame-alloc' blocks are aligned, disjoint and survive calls.
 Sizes round up to whole slots, and one frame is larger than an immediate."
