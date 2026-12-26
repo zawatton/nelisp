@@ -1109,23 +1109,24 @@ plist with `:status' set to `not-found'."
 With REVERSE non-nil, sort in descending order.  The result preserves a
 trailing newline when the input region has one and includes
 `:line-count' for frontend status messages."
-  (let* ((s (min start end))
-         (e (max start end))
-         (text (nelisp-ec-buffer-substring s e))
-         (trailing-nl (and (> (length text) 0)
-                           (eq (aref text (1- (length text))) ?\n)))
-         (chunk (if trailing-nl
-                    (substring text 0 (1- (length text)))
-                  text))
-         (lines (split-string chunk "\n"))
-         (sorted (sort (copy-sequence lines) #'string<))
-         (ordered (if reverse (nreverse sorted) sorted))
-         (rejoined (concat (mapconcat #'identity ordered "\n")
-                           (if trailing-nl "\n" ""))))
-    (append (emacs-edit-transform-region-direct
-             s e (lambda (_old) rejoined))
-            (list :line-count (length lines)
-                  :status 'sorted))))
+  (save-match-data
+    (let* ((s (min start end))
+           (e (max start end))
+           (text (nelisp-ec-buffer-substring s e))
+           (trailing-nl (and (> (length text) 0)
+                             (eq (aref text (1- (length text))) ?\n)))
+           (chunk (if trailing-nl
+                      (substring text 0 (1- (length text)))
+                    text))
+           (lines (split-string chunk "\n"))
+           (sorted (sort (copy-sequence lines) (function string<)))
+           (ordered (if reverse (nreverse sorted) sorted))
+           (rejoined (concat (mapconcat (function identity) ordered "\n")
+                             (if trailing-nl "\n" ""))))
+      (append (emacs-edit-transform-region-direct
+               s e (lambda (_old) rejoined))
+              (list :line-count (length lines)
+                    :status (quote sorted))))))
 
 (defun emacs-edit-delete-blank-lines-direct ()
   "Delete blank lines around point and return an edit plist.
