@@ -68862,8 +68862,18 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; MAP_FIXED at BASE+4096 (file offset FCO+3072 is page aligned), the
           ;; remaining tail is read.  FAST = 0: one read.  The file size must cover
           ;; FCO+SLEN, so no mapped page lies beyond EOF.  1 = ok, 0 = failed.
+          ;; File positions of an image count from its own start: the image of
+          ;; an application program lies inside the executable.
+          (defun nl_cold_seek (fd offset)
+            (- (syscall-direct 8 fd (+ (nl_boot_application_origin) offset) 0 0 0 0)
+               (nl_boot_application_origin)))
+          (defun nl_cold_position (fd)
+            (- (syscall-direct 8 fd 0 1 0 0 0) (nl_boot_application_origin)))
+          (defun nl_cold_extent (fd)
+            (if (= (nl_boot_application_origin) 0) (syscall-direct 8 fd 0 2 0 0 0)
+              (heap-read-u64 (+ (data-addr nl_float_state) 120) 0)))
           (defun nl_cold_read_content (fd base ds slen fco fast image-end ib)
-            (let* ((sz (syscall-direct 8 fd 0 2 0 0 0)) (ok 1)
+            (let* ((sz (nl_cold_extent fd)) (ok 1)
                    (head (if (< slen 3072) slen 3072))
                    (r (- slen head))
                    (l (* (/ r 4096) 4096)))
@@ -68876,16 +68886,17 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                  (= (nl_artifact_image_footer_p fd ib image-end) 1))))
                    0 (setq ok 0))
                (if (= ok 1)
-                   (if (< (syscall-direct 8 fd fco 0 0 0 0) 0) (setq ok 0) 0)
+                   (if (< (nl_cold_seek fd fco) 0) (setq ok 0) 0)
                  0)
                (if (= ok 1)
                    (if (= fast 1)
                        (seq
                         (if (< (nl_fa_read_all fd ds head 0) head) (setq ok 0) 0)
                         (if (and (= ok 1) (> l 0))
-                            (if (= (syscall-direct 9 (+ base 4096) l 3 18 fd (+ fco head))
+                            (if (= (syscall-direct 9 (+ base 4096) l 3 18 fd
+                                                   (+ (nl_boot_application_origin) (+ fco head)))
                                    (+ base 4096))
-                                (if (< (syscall-direct 8 fd (+ fco (+ head l)) 0 0 0 0) 0)
+                                (if (< (nl_cold_seek fd (+ fco (+ head l))) 0)
                                     (setq ok 0) 0)
                               (setq ok 0))
                           0)
@@ -68930,7 +68941,8 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           ;; A writable private view leaves the file and other processes
           ;; untouched. The file descriptor pins the inode even across rename.
           (defun nl_cold_map_slots (fd ib off)
-            (if (= (syscall-direct 9 ib ,(nelisp-intern-layout :table-bytes) 3 18 fd off) ib)
+            (if (= (syscall-direct 9 ib ,(nelisp-intern-layout :table-bytes) 3 18 fd
+                                   (+ (nl_boot_application_origin) off)) ib)
                 1 0))
           (defun nl_cold_slots_follow_p (end slots-off)
             (if (and (> end 0) (= (nl_align_up end 4096) slots-off)) 1 0))
@@ -68938,11 +68950,11 @@ Keep this source-only boundary usable by Windows preflight and host controls."
             (if (= fast 0)
                 (let ((status (nl_cold_reloc_read fd tbl tlen)))
                   (if (= status 1)
-                      (if (= (nl_cold_slots_follow_p (syscall-direct 8 fd 0 1 0 0 0) slots-off) 1) 1 2)
+                      (if (= (nl_cold_slots_follow_p (nl_cold_position fd) slots-off) 1) 1 2)
                     status))
               ;; The fixed-base path still skips the relocation stream. Read
               ;; its header to prove the slot extent follows the entire stream.
-              (let* ((p (+ tbl 48)) (start (syscall-direct 8 fd 0 1 0 0 0))
+              (let* ((p (+ tbl 48)) (start (nl_cold_position fd))
                      (got (nl_fa_read_all fd p 16 0))
                      (magic (ptr-read-u64 p 0)) (len (ptr-read-u64 p 8)))
                 (seq
@@ -69048,7 +69060,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           -1
         (let* ((fd ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                         '(nl_boot_image_open_pinned override)
-                      '(nl_os_open_read override))))
+                      '(nl_cold_open override))))
           (if (< fd 0) -1
             (let* ((base0 (heap-read-u64 (data-addr nl_arena_base) 0))
                    (ib0 (heap-read-u64 (+ base0 ,(nelisp-intern-layout :control-base)) 0)))
@@ -69184,7 +69196,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
                                         ;; anonymous slot array available.
                                         (let ((section (+ fco slen)))
                                           (setq iok
-                                                (if (= (syscall-direct 8 fd section 0 0 0 0) section)
+                                                (if (= (nl_cold_seek fd section) section)
                                                     (nl_cold_read_intern fd ib isz oldib) 0))))
                                     0)))
                             (nl_os_close_handle fd)
@@ -69293,7 +69305,7 @@ Keep this source-only boundary usable by Windows preflight and host controls."
           0
         (let* ((fd ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                         '(if (< override 0) 0 (nl_os_open_read override))
-                      '(nl_os_open_read override))))
+                      '(nl_cold_open override))))
           (if (< fd 0) 0
             (let* ((hdr ,(if (eq (nelisp-standalone-arena-rewrite-target) 'windows-x86_64)
                              '(if (< override 0) (+ (- 0 override) 67712) (alloc-bytes 64 8))
@@ -70648,11 +70660,15 @@ correctly."
             ;; Linux/`sp'-passthrough, no allocation).
             (sp0 (nl_os_argv_init sp))
             (argc (if (= sp0 0) 1 (logand (heap-read-u64 sp0 0) 4294967295)))
+            ;; A program that carries an application (docs/executables.org).
+            ;; Its command line belongs to the application, so no word of it
+            ;; is an option here: BASE_IDX0 below starts after the last one.
+            (app (if (= sp0 0) 0 (nl_boot_application sp0)))
             (slot0 (if (= sp0 0) 0 (heap-read-u64 sp0 8)))
             (slot1 (if (= sp0 0) 0 (heap-read-u64 sp0 16)))
             (slot2 (if (= sp0 0) 0 (heap-read-u64 sp0 24)))
             (slot3 (if (= sp0 0) 0 (heap-read-u64 sp0 32)))
-            (argv_shifted_p (nl_cli_argv_shifted_p argc slot0 slot1))
+            (argv_shifted_p (if (= app 0) (nl_cli_argv_shifted_p argc slot0 slot1) 0))
             ;; Normal layout: [argc argv0 argv1 argv2 argv3].
             ;; Some macOS LC_MAIN entries expose argv+1 in the start shim:
             ;; [argc argv1 argv2 argv3 ...].  Select the shared logical view.
@@ -70678,7 +70694,7 @@ correctly."
             ;; the runtime-image/artifact FORM scanners, which start at a
             ;; fixed physical offset and are out of scope for `-L') still
             ;; need them.
-            (base_idx0 (if (= argv_shifted_p 1) 0 1))
+            (base_idx0 (if (/= app 0) argc (if (= argv_shifted_p 1) 0 1)))
             ;; `--cold-load-from PATH' as the LEADING pair is a boot option,
             ;; not a command: it is consumed here and the rest of argv is
             ;; dispatched exactly as if the pair were absent, so
@@ -70731,8 +70747,9 @@ correctly."
                        '(if (/= cold_override 0) 0
                           (if (= path 0) 0 (nl_artifact_boot_image_p path sp0 argc)))
                      0))
-            (runtime_image 0)
+            (runtime_image app)
             (cold_image
+             (if (/= app 0) app
              (if (/= cold_override 0) cold_override
                (if (= path 0)
                    (seq
@@ -70760,7 +70777,7 @@ correctly."
                     (if (or (= (nl_cli_leading_option_p sp0 base_idx eff_idx 0) 1)
                             (= (nl_cli_no_runtime_dump_env_p sp0 argc) 1)) 0
                       (setq runtime_image (nl_boot_runtime_companion)))
-                    (if (= runtime_image 0) (nl_boot_image_companion) runtime_image)))))))
+                    (if (= runtime_image 0) (nl_boot_image_companion) runtime_image))))))))
             ;; flat-arena cold loader: BEFORE any boot alloc, if the marker image
             ;; exists (or `--cold-load-from PATH' named an image), load it into
             ;; the arena + bump the cursor past it so every following alloc
@@ -70776,8 +70793,9 @@ correctly."
             (_cl (nl_cold_load_arena cold_image))
             ;; Only the executable's own companion image may fall back to a
             ;; normal boot; an explicitly named one is fatal, as in GNU.
-            (_cl_fatal (if (= cold_override 0) 0
-                         (if (< _cl 0) (nl_cold_load_fatal cold_override) 0)))
+            (_cl_fatal (if (>= _cl 0) 0
+                         (if (/= app 0) (nl_boot_application_fatal)
+                           (if (= cold_override 0) 0 (nl_cold_load_fatal cold_override)))))
             ;; 1 = the substrate image really restored: the dispatch tail alone
             ;; is the command source.  Any failure (-1) keeps the full source.
             (_tail (if (= _abi 1) (if (< _cl 0) 0 1) 0))
@@ -70823,6 +70841,7 @@ correctly."
             (ctx (alloc-bytes 184 8))
             (builtin_buf (alloc-bytes 8 1)) (builtin_sym (alloc-bytes 32 8))
             (src (alloc-bytes 32 8)) (cursor (alloc-bytes 32 8))
+            (app_src (alloc-bytes 32 8))
             ;; Doc 147 Phase 1.5 Group P — RAW parse-pool buffer (32768*32
             ;; bytes); `pool' IS the base, slot N @ pool+N*32.
             (result (alloc-bytes 32 8)) (pool (alloc-bytes (* 32768 32) 8)) (out (alloc-bytes 32 8))
@@ -70904,6 +70923,7 @@ correctly."
         (nl_symcells_attach globals)
         ;; Doc 226 D9 stage 3.1: the shared unbound view that new symbol objects' void cells point at.
         (nl_sym_unbound)
+        (if (= app 0) 0 (nl_boot_application_source app app_src))
         (if (= cold_override 0) (nl_boot_image_release cold_image) 0)
         ;; Doc 221 M03/M17: static symbol ids (GNU lispsym) for dispatch.
         (nl_static_syms_init)
@@ -70967,7 +70987,7 @@ correctly."
         ;; saw `nelisp-standalone-argv' as unbound and fell through.  Building
         ;; the list unconditionally here is cheap (nil for non-artifact/
         ;; runtime-image commands) and sidesteps the deep-nesting bug entirely.
-        (nl_argv_list_from argc sp0 1 argv_list)
+        (nl_argv_list_from argc sp0 (if (= app 0) 1 argc) argv_list)
         (nl_env_set_value ctx argv_sym argv_list)
         ;; Doc 138 socket slice 1: the Windows implementation requires one
         ;; successful WSAStartup before any other WS2_32 call.  This splice is
@@ -71019,7 +71039,8 @@ correctly."
                           ,(length (encode-coding-string "command-line-args" 'utf-8 t))
                           cla_sym)
         (nl_argv_cstr_to_str (nl_argv_word sp0 0) argv0_str)
-        (nl_cla_list_from argc sp0 1 cla_rest)
+        (if (= app 0) (nl_cla_list_from argc sp0 1 cla_rest)
+          (nl_argv_list_from argc sp0 1 cla_rest))
         (nelisp_cons_construct argv0_str cla_rest cla_value)
         (nl_env_set_value ctx cla_sym cla_value)
         ;; rec_max 16000: Doc 152 Stage 3 rooting adds root-depth 3N+6 per
@@ -71208,6 +71229,14 @@ correctly."
              (ptr-write-u64 sp0 16 slot0))
           0)
         (cond
+         ((/= app 0)
+          (let ((app_name (alloc-bytes 16 1)))
+            (seq
+             ,@(nelisp-standalone--byte-write-forms 'app_name "<application>")
+             (nl_eval_source_all app_src cursor result pool out ctx builtin_sym 1
+                                 app_name ,(length "<application>"))
+             (if (= (heap-read-u64 268435464 0) 0) 0
+               (- (heap-read-u64 268435464 0) 1)))))
          ((and (= path 0)
                (= (nl_cli_leading_option_p sp0 base_idx eff_idx 1) 1)) 0)
          ((= path 0)

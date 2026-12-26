@@ -380,7 +380,9 @@
 # for a literal under a custom table; `m5_rx_uclass_image' reads the same two words.
 # 2026-12-26 (r187): +1, `m5_rx_buffer_search' stores the empty canonical word of the regexp scratch on a branch of
 # its own for programs without tables; the same word is written on the other branches.
-unsafe-call 8526
+# 8526 -> 8535 on 2026-12-26 (Doc 257 step b): the application start in
+# scripts/nelisp-boot-image.el; see its `pinned-kernel-call' line.
+unsafe-call 8535
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -756,7 +758,10 @@ pinned-kernel-call lisp/nelisp-stdlib-filesystem-access.el 5
 
 # 2026-11-12 (user-approved): 8 -> 13, boot-image integrity check: length and
 # checksum reads of the artifact heap image (3742b98e6).
-pinned-kernel-call scripts/nelisp-boot-image.el 29
+# 2026-12-26: 29 -> 41 (+12), Doc 257 step b.  An executable that contains its
+# application is recognized, checked and opened before the first Lisp form can
+# run: marker and footer reads, file positions and the damage message.
+pinned-kernel-call scripts/nelisp-boot-image.el 41
 
 pinned-kernel-call scripts/nelisp-startup-trace.el 6
 # Same commit, kernel files whose measured count had outgrown their pin:
