@@ -35,9 +35,17 @@ If the text under POSITION (which defaults to point) has the
           (here (current-buffer)))
       (unless (eq other here)
         (let ((a (with-current-buffer here (buffer-substring (point-min) (point-max))))
-              (b (with-current-buffer other (buffer-substring (point-min) (point-max)))))
-          (with-current-buffer here (let ((inhibit-read-only t)) (erase-buffer) (insert b)))
-          (with-current-buffer other (let ((inhibit-read-only t)) (erase-buffer) (insert a)))))
+              (b (with-current-buffer other (buffer-substring (point-min) (point-max))))
+              ;; GNU swaps the text objects, so each buffer takes the other's
+              ;; multibyteness too (tar-mode.el depends on that).
+              (am (buffer-local-value 'enable-multibyte-characters here))
+              (bm (buffer-local-value 'enable-multibyte-characters other)))
+          (with-current-buffer here
+            (let ((inhibit-read-only t))
+              (erase-buffer) (set-buffer-multibyte bm) (insert b)))
+          (with-current-buffer other
+            (let ((inhibit-read-only t))
+              (erase-buffer) (set-buffer-multibyte am) (insert a)))))
       t)))
 
 (unless (fboundp 'bury-buffer-internal)
