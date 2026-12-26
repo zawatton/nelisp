@@ -30,7 +30,7 @@ processes.
 | f | `v0.20.0` / `de6d4d40ddc8` | pass/pass | pass/pass (2) | 134 | 132 → 134 | 87/142 → 70/150 | 273,236,109/312,821,813 |
 | ht | `2.3` / `2eddb85a6650` | pass/pass | pass/pass (1) | 41 | 41 → 41 | 73/145 | 239,295,543/270,392,898 |
 | yasnippet | `0.14.0` / `3bf9a3b1af37` | pass/pass | pass/pass (3) | 82 | 36 → 36 | 143/592 | 469,007,835/1,437,552,360 |
-| markdown-mode | `v2.6` / `193b61605f44` | pass/pass | pass/pass (3) | 536 | 466 → 466 | 107/504 | 494,083,739/740,775,290 |
+| markdown-mode | `v2.6` / `193b61605f44` | pass/pass | pass/pass (3) | 536 | 466 → 468 | 107/504 | 494,083,739/740,775,290 |
 | avy | `0.5.0` / `f2cf43b5372a` | pass/pass | pass/pass (5) | 2 | 2 → 2 | 84/77 | 233,163,402/184,456,534 |
 | rainbow-delimiters | `2.1.5` / `7919681b0d88` | pass/pass | pass/pass (2) | 24 | 14 → 14 | 24/71 | 66,661,567/116,074,021 |
 | which-key | `v3.6.0` / `1217db8c6356` | pass/pass | pass/pass (2) | 8 | 8 → 8 | 77/124 | 265,578,494/241,393,071 |
@@ -48,5 +48,7 @@ attempt before adding `async`, so that timing ended on the missing-dependency
 path. Timings are local observations and are not performance claims.
 
 The ten added packages are pinned in `tools/ai/package-check.tsv`; their sources and test dependencies remain under `/tmp`. All 24 package production sets compiled without GNU or runtime errors. New-package load times are single-run samples except `f`, which has before and after samples. `*` records a load attempt that ended on the same Magit setup error as its test suite. Callgrind totals are local `-Q --batch -L <package> ... --eval (require ...)` process instruction references, including runtime startup.
+
+Two Markdown command tests now pass with the runtime `emacs-process.el` source loaded: the process-region temp path was missing the separator when `temporary-file-directory` was `/tmp`. Its runtime count moved 466 → 468. The remaining 68 failures include external/live-preview issues, 2 fill-paragraph cases, and 50 font-lock cases that pass when selected alone but fail after the fill tests in the full suite; this interaction still needs a runtime cause.
 
 The largest runtime/GNU load-time ratios were Helm (643/118 ms), Markdown (504/107 ms), and YASnippet (592/143 ms). Their call graphs point to different runtime costs: Helm spends most time in reader escape dispatch and list calls, Markdown in reader string builders and evaluation, and YASnippet in interpreted function-call dispatch (`m5_fx_interp_call_w`, `m5_fx_funcall_site_slow`, and `m5_fx_call_list`). These are local measurements on this Cloud machine.
