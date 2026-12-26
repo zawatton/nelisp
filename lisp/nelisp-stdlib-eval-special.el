@@ -167,10 +167,14 @@ of TEST itself is returned."
 
 (defmacro eval-when-compile (&rest body)
   "Interpreter-mode stub: evaluate BODY immediately as `progn'."
+  (unless (listp body)
+    (signal 'wrong-type-argument (list 'listp body)))
   (cons 'progn body))
 
 (defmacro eval-and-compile (&rest body)
   "Interpreter-mode stub: evaluate BODY immediately as `progn'."
+  (unless (listp body)
+    (signal 'wrong-type-argument (list 'listp body)))
   (cons 'progn body))
 
 ;;;; --- buffer/syntax `with-*' family (interpreter-mode stubs) ----------
