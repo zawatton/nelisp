@@ -24175,16 +24175,25 @@ eval applyfn.")
     ;; list (walk to the end), and a negative Bignum behaves like any
     ;; negative fixnum (identity for `nthcdr', clamp-to-0 for `nth' --
     ;; both walks already implement that for a plain negative fixnum).
+    ;; A long walk may go round a cycle, so it takes `nthcdr''s walk, as
+    ;; Fnth is Fcar of Fnthcdr.  R is 0 when the walk failed.
+    (defun wf_nth_reached_w (r)
+      (if (= r 0) 0
+        (if (= (wf_bytecode_w_consp r) 1) (nl_cons_car_word r)
+          (if (= (wf_bytecode_w_nilp r) 1) 3
+            (nl_abi_fail (bf_wrong_type_listp r) 0)))))
     (defun wf_nth_w (args _pad)
       (let* ((np (wf_arg_word args 0)) (tag (nl_word_tag64 np)))
         (if (= tag 2)
-            (bf_elt_list_walk_w (wf_arg_ptr args 1) (nl_word_payload np) 0)
+            (if (> (nl_word_payload np) 65536)
+                (wf_nth_reached_w
+                 (bf_nthcdr_walk_w (nl_word_payload np) (wf_arg_word args 1) 0))
+              (bf_elt_list_walk_w (wf_arg_ptr args 1) (nl_word_payload np) 0))
           (if (= tag 13)
-              (bf_elt_list_walk_w (wf_arg_ptr args 1)
-                                  (if (= (nl_big_sign np) 0)
-                                      4611686018427387903
-                                    -1)
-                                  0)
+              (if (= (nl_big_sign np) 0)
+                  (wf_nth_reached_w
+                   (bf_nthcdr_walk_w 4611686018427387903 (wf_arg_word args 1) np))
+                (bf_elt_list_walk_w (wf_arg_ptr args 1) -1 0))
             (nl_abi_fail (bf_wrong_type_integerp np) 0)))))
     (defun wf_nthcdr_w (args _pad)
       (let* ((np (wf_arg_word args 0)) (tag (nl_word_tag64 np)))
