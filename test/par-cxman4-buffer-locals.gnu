@@ -1,0 +1,1 @@
+(((cxman4-local-test-value cxman4-local-test-value) (wrong-number-of-arguments (#<subr make-local-variable> 0))) ((nil nil) (wrong-number-of-arguments (#<subr local-variable-p> 0))) ((cxman4-local-test-value cxman4-local-test-value) (wrong-number-of-arguments (#<subr kill-local-variable> 0))) ((17 fundamental-mode) (wrong-type-argument (bufferp 17))))
