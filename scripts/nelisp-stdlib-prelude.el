@@ -10888,7 +10888,7 @@ If t, the next warning begins a series (and stores a marker here).
 A symbol with a function definition is like t, except
 also call that function before the next warning."))
 ;; File locks, as GNU filelock.c: a `.#NAME' symlink whose target is
-;; "USER@HOST.PID".  `file-locked-p' answers nil, t (ours) or the user.
+;; "USER@HOST.PID:BOOT".  `file-locked-p' answers nil, t (ours) or the user.
 ;; `create-lockfiles' belongs to the C-variable unit; unbound means t.
 (defun nelisp--lock-file-name (filename)
   (if (fboundp 'make-lock-file-name)
@@ -10901,6 +10901,13 @@ also call that function before the next warning."))
 (defun nelisp--lock-user ()
   (or (and (fboundp 'user-login-name) (user-login-name))
       (getenv "LOGNAME") (getenv "USER") ""))
+(defun nelisp--lock-boot-time ()
+  "Seconds since the epoch at which the system booted, or 0 if unknown."
+  (let ((stat (and (fboundp 'nelisp--syscall-read-file)
+                   (nelisp--syscall-read-file "/proc/stat"))))
+    (if (and stat (string-match "^btime \\([0-9]+\\)" stat))
+        (string-to-number (match-string 1 stat))
+      0)))
 (defun nelisp--lock-owner (lfname)
   "Who holds the lock file LFNAME: nil (nobody), t (this process) or a user.
 A lock of a dead process on this host is removed."
@@ -10908,17 +10915,22 @@ A lock of a dead process on this host is removed."
     (cond
      ((null info) nil)
      ((not (string-match
-            "\\`\\(.*\\)@\\([^@]*\\)\\.\\([0-9]+\\)\\(?::-?[0-9]+\\)?\\'" info))
+            "\\`\\(.*\\)@\\([^@]*\\)\\.\\([0-9]+\\)\\(?::\\(-?[0-9]+\\)\\)?\\'" info))
       nil)
      (t
       (let ((user (match-string 1 info))
             (host (match-string 2 info))
-            (pid (string-to-number (match-string 3 info))))
+            (pid (string-to-number (match-string 3 info)))
+            (boot (string-to-number (or (match-string 4 info) "0"))))
         (cond
          ((not (equal host (nelisp--lock-host))) user)
          ((= pid (emacs-pid)) t)
          ;; kill(2) with signal 0: ESRCH (-3) means the owner is gone.
-         ((and (> pid 0) (/= (syscall-direct 62 pid 0 0 0 0 0) -3)) user)
+         ;; A lock written before the last boot is stale too.
+         ((and (> pid 0) (/= (syscall-direct 62 pid 0 0 0 0 0) -3)
+               (or (= boot 0)
+                   (<= (abs (- boot (nelisp--lock-boot-time))) 1)))
+          user)
          (t (nelisp--syscall-path 87 lfname) nil)))))))
 (unless (fboundp 'lock-file)
   (defun lock-file (filename)
@@ -10933,8 +10945,11 @@ A lock of a dead process on this host is removed."
           (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
                  (owner (and lfname (nelisp--lock-owner lfname)))
                  (info (and lfname
-                            (format "%s@%s.%d" (nelisp--lock-user)
-                                    (nelisp--lock-host) (emacs-pid)))))
+                            (let ((boot (nelisp--lock-boot-time)))
+                              (concat
+                               (format "%s@%s.%d" (nelisp--lock-user)
+                                       (nelisp--lock-host) (emacs-pid))
+                               (if (= boot 0) "" (format ":%d" boot)))))))
             (cond
              ((null lfname))
              ;; Errors such as a missing directory are ignored, as in GNU.
