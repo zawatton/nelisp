@@ -134,9 +134,19 @@ crt0-arm64 の svc#0 規約 / `nelisp-aot-compiler--os` による syscall 規約
   動的 reader は libm・=nl-ffi-call=・=ptr-call-typed= を使い、=expt= や =sin= は
   GNU と一致する。静的 reader は libm を呼べず、=expt= や =exp= は Lisp の級数で、
   最後の桁が違うことがある（=(expt 10.0 -23)= が =1.0000000000000001e-23=）。
-- par-natcall-varref は両機械で "Cannot initialize the NeLisp native compiler"。
+- dump 付き全 row（763 本、arm64 は qemu、1 本 180 秒まで）: 701 本一致、62 本不一致。
+  うち 10 本は x86-64 でも不一致。arm64 だけの 52 本の内訳: native compiler 系 23、
+  =nl-ffi-memory= が x86-64 を要求 3、memory-full 1、残り 25 本（10 本前後は qemu の
+  時間切れ、process 系と =par-json-motion= などは出力の違い。emulation で bake した
+  dump でも同じ）。
+- par-natcall-varref は x86-64 では新しい dump で 12/12 一致する（以前の失敗は古い
+  dump）。arm64 は native compiler が x86-64 を要求するので不一致。
+- arm64 の =while= は、呼び出しの無いループの slot を x19..x26 に置く（積算ループ
+  1 周 27 → 21 命令）。
 - x86-64 だけの最適化: fx の dense dispatch（arm64 の compiler に jump table が要る）、
-  =--nelisp-context= の特殊化版、register 昇格、=nl_gc_linux_vsize=。
+  =--nelisp-context= の特殊化版、ループ以外の register 昇格、=nl_gc_linux_vsize=。
+- cross bake は FX provider の replay を同じ linkage の host reader で行う（47 分 →
+  22 分）。emulation との差は provider 名が約 10 個。
 - 解釈実行される Lisp が渡す生の番号（=nelisp--syscall=、=syscall-direct=）は変換しない。
   例: =emacs-time.el= の 201、=nelisp-async.el= の poll 7。
 - 拒否する（誤った答えは出さない）: 可変長引数
