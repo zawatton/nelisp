@@ -128,12 +128,15 @@ If this functionality is unsupported, return nil."
 Arguments are specified as keyword/argument pairs.  See the GNU Emacs
 manual for the supported :port, :speed, :name, :buffer and other options."
     (let ((port (plist-get args :port)) (speed (plist-get args :speed)))
-      (unless port (error "Missing :port argument"))
-      (unless (plist-member args :speed) (error "Missing :speed argument"))
-      (if (fboundp 'emacs-process-make-serial-process)
+      (when (= 1 (% (length args) 2)) (signal 'malformed-keyword-arg-list nil))
+      (when args
+        (unless port (error "No port specified"))
+        (unless (plist-member args :speed) (error ":speed not specified")))
+      (if (and args (fboundp 'emacs-process-make-serial-process))
           (apply #'emacs-process-make-serial-process args)
-        (signal 'file-missing (list "Opening serial port"
-                                    "No such file or directory" port))
+        (when args
+          (signal 'file-missing (list "Opening serial port"
+                                      "No such file or directory" port)))
         speed))))
 
 (unless (fboundp 'network-interface-info)

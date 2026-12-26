@@ -58,7 +58,13 @@
 (unless (fboundp 'font-spec)
   (defun font-spec (&rest rest)
     "Return a newly created font-spec with arguments as properties."
-    (unless (zerop (% (length rest) 2)) (signal 'wrong-number-of-arguments (list 'font-spec (length rest))))
+    (let ((tail rest))
+      (while tail
+        (unless (symbolp (car tail))
+          (signal 'wrong-type-argument (list 'symbolp (car tail))))
+        (unless (cdr tail)
+          (error "No value for key `%S'" (car tail)))
+        (setq tail (cddr tail))))
     (let ((x (cons 'emacs-cc-font-2--font-spec (cons nil rest)))) x)))
 (unless (fboundp 'font-variation-glyphs)
   (defun font-variation-glyphs (font-object character)

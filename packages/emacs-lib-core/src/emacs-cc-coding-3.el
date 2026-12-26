@@ -28,33 +28,51 @@ list of positions.
 If optional 5th argument STRING is non-nil, it is a string to search
 for un-encodable characters.  In that case, START and END are indexes
 to the string and treated as in `substring'."
-    (unless (or (null string) (stringp string))
-      (signal 'wrong-type-argument (list 'stringp string)))
-    (when (and string
-               (null start) (setq start 0)) nil)
-    (when (and string
-               (null end) (setq end (length string))) nil)
-    (when (and (not string) (null start) (setq start (point-min))) nil)
-    (when (and (not string) (null end) (setq end (point-max))) nil)
-    (when (and string
-               (or (not (integerp start)) (not (integerp end))
-                   (< start 0) (< end start) (> end (length string))))
-      (signal 'args-out-of-range (list string start end)))
-    (when (and (not string)
-               (or (not (integerp start)) (not (integerp end))
-                   (< start (point-min)) (> end (point-max)) (> start end)))
-      (signal 'args-out-of-range (list (current-buffer) start end)))
-    (unless (or (memq coding-system '(ascii us-ascii latin-1 iso-latin-1
-                                           utf-8 utf-8-unix utf-8-dos
-                                           utf-8-mac no-conversion))
+    ;; coding.c checks in this order: coding system, region or string, COUNT.
+    (unless (symbolp coding-system)
+      (signal 'wrong-type-argument (list 'symbolp coding-system)))
+    (unless (or (memq coding-system '(nil ascii us-ascii latin-1 iso-latin-1
+                                          utf-8 utf-8-unix utf-8-dos
+                                          utf-8-mac no-conversion))
                 (and (fboundp 'coding-system-p)
                      (coding-system-p coding-system)))
       (signal 'coding-system-error (list coding-system)))
+    (if string
+        (progn
+          (unless (stringp string)
+            (signal 'wrong-type-argument (list 'stringp string)))
+          (let ((size (length string))
+                (from (or start 0))
+                (to end))
+            (unless to (setq to size))
+            (unless (integerp from)
+              (signal 'wrong-type-argument (list 'integerp from)))
+            (unless (integerp to)
+              (signal 'wrong-type-argument (list 'integerp to)))
+            (when (< from 0) (setq from (+ from size)))
+            (when (< to 0) (setq to (+ to size)))
+            (unless (and (<= 0 from) (<= from to) (<= to size))
+              (signal 'args-out-of-range (list string start end)))
+            (setq start from end to)))
+      (let ((from (cond ((markerp start) (marker-position start))
+                        ((integerp start) start)
+                        (t (signal 'wrong-type-argument
+                                   (list 'integer-or-marker-p start)))))
+            (to (cond ((markerp end) (marker-position end))
+                      ((integerp end) end)
+                      (t (signal 'wrong-type-argument
+                                 (list 'integer-or-marker-p end))))))
+        (when (< to from) (setq from (prog1 to (setq to from))))
+        (unless (and (<= (point-min) from) (<= to (point-max)))
+          (signal 'args-out-of-range (list (current-buffer) start end)))
+        (setq start from end to)))
+    (when (and count (not (and (fixnump count) (>= count 0))))
+      (signal 'wrong-type-argument (list 'wholenump count)))
     (let ((index start) (found nil) (remaining count))
       (while (and (< index end) (not (and count (<= remaining 0))))
         (let ((character (if string (aref string index)
                            (char-after index))))
-          (when (and character
+          (when (and character coding-system
                      (emacs-cc-coding-3--unencodable-p character coding-system))
             (if count
                 (setq found (cons index found)

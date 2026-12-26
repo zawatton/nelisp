@@ -58,13 +58,25 @@ message line to stderr, whatever the text is."
         (1+ (nelisp--gb-c2b buffer (1- pos)))))))
 
 (unless (fboundp 'replace-region-contents)
+  ;; buffer.c validate_region: either order, markers or integers.
+  (defun emacs-cc-editfns-2--validate-region (b e)
+    (let ((beg (cond ((markerp b) (marker-position b))
+                     ((integerp b) b)
+                     (t (signal 'wrong-type-argument (list 'integer-or-marker-p b)))))
+          (end (cond ((markerp e) (marker-position e))
+                     ((integerp e) e)
+                     (t (signal 'wrong-type-argument (list 'integer-or-marker-p e))))))
+      (when (< end beg)
+        (setq beg (prog1 end (setq end beg))))
+      (unless (and (<= (point-min) beg) (<= end (point-max)))
+        (signal 'args-out-of-range (list (current-buffer) b e)))
+      (cons beg end)))
+
   (defun replace-region-contents (beg end source &optional max-secs _max-costs inherit)
     "Replace BEG..END with SOURCE, returning non-nil on a comparison replacement."
-    (let ((start-check (if (markerp beg) (marker-position beg) beg))
-          (end-check (if (markerp end) (marker-position end) end)))
-      (unless (and (integerp start-check) (integerp end-check)
-                   (<= (point-min) start-check end-check) (<= end-check (point-max)))
-        (signal 'args-out-of-range (list (current-buffer) start-check end-check))))
+    (let ((region (emacs-cc-editfns-2--validate-region beg end)))
+      (unless (markerp beg) (setq beg (car region)))
+      (unless (markerp end) (setq end (cdr region))))
     ;; GNU calls a function SOURCE with the buffer narrowed to the region
     ;; and replaces with what it returns.
     (when (and (functionp source) (not (stringp source)))
@@ -75,9 +87,11 @@ message line to stderr, whatever the text is."
                        (funcall source)))))
     (let* ((text (cond ((stringp source) source)
                        ((bufferp source) (with-current-buffer source (buffer-substring (point-min) (point-max))))
-                       ((and (vectorp source) (= (length source) 3) (bufferp (aref source 0)))
-                        (with-current-buffer (aref source 0)
-                          (buffer-substring (aref source 1) (aref source 2))))
+                       ((vectorp source)
+                        (let ((from (aref source 0))
+                              (s (aref source 1))
+                              (e (aref source 2)))
+                          (with-current-buffer from (buffer-substring s e))))
                        (t (signal 'wrong-type-argument (list '(or string buffer vector) source)))))
            (finish (if (markerp end) (marker-position end) end))
            (start (if (markerp beg) (marker-position beg) beg))
@@ -113,14 +127,10 @@ message line to stderr, whatever the text is."
 (unless (fboundp 'translate-region-internal)
   (defun translate-region-internal (start end table)
     "Translate characters between START and END according to TABLE; return count changed."
-    ;; editfns.c validate_region accepts the bounds in either order.
-    (when (and (integerp start) (integerp end) (> start end))
-      (setq start (prog1 end (setq end start))))
-    (unless (and (integerp start) (integerp end)
-                 (<= (point-min) start end) (<= end (point-max)))
-      (signal 'args-out-of-range (list (current-buffer) start end)))
+    (let ((region (emacs-cc-editfns-2--validate-region start end)))
+      (setq start (car region) end (cdr region)))
     (unless (or (stringp table) (char-table-p table))
-      (signal 'args-out-of-range (list (current-buffer) start end)))
+      (error "Not a translation table"))
     ;; editfns.c Ftranslate_region_internal: modify_text (START, END)
     ;; checks the region once, before any change; each
     ;; character is then replaced in place, keeping its properties and

@@ -196,23 +196,26 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
 (when (emacs-process-builtins--install-function-p 'make-process)
   (defun make-process (&rest args)
     "Create a subprocess described by the keyword options in ARGS."
-    (let* ((command (plist-get args :command))
-           (program (car-safe command)))
-      (when args
+    ;; process.c: no arguments make nothing, a key without a value is an error.
+    (when (= 1 (% (length args) 2))
+      (signal 'malformed-keyword-arg-list nil))
+    (when args
+      (let* ((command (plist-get args :command))
+             (program (car-safe command)))
         (unless (plist-member args :name)
           (error "Missing :name keyword parameter"))
         (unless (stringp (plist-get args :name))
-          (error ":name value not a string")))
-      (when (and (stringp program)
-                 (not (emacs-process--program-name-absolute-p program)))
-        (setq args (plist-put (copy-sequence args) :command
-                              (cons (emacs-process--resolve-required-program program)
-                                    (cdr command)))))
-      (let ((process (emacs-process-builtins--initialize-command
-                      (apply #'emacs-process-make-process args) command args)))
-        (when (plist-get args :noquery)
-          (set-process-query-on-exit-flag process nil))
-        process)))
+          (error ":name value not a string"))
+        (when (and (stringp program)
+                   (not (emacs-process--program-name-absolute-p program)))
+          (setq args (plist-put (copy-sequence args) :command
+                                (cons (emacs-process--resolve-required-program program)
+                                      (cdr command)))))
+        (let ((process (emacs-process-builtins--initialize-command
+                        (apply #'emacs-process-make-process args) command args)))
+          (when (plist-get args :noquery)
+            (set-process-query-on-exit-flag process nil))
+          process))))
   ;; The facade passes the directory straight to its POSIX spawn provider.
   ;; Prevent the adapter wrapper below from adding a second chdir via sh.
   (put 'make-process 'emacs-process-builtins--core (symbol-function 'make-process)))
@@ -232,6 +235,9 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
     (unless (and (symbolp core) (string-prefix-p "emacs-process-" (symbol-name core)))
       (fset 'make-process
             (lambda (&rest args)
+              ;; process.c: a key without a value is an error.
+              (when (= 1 (% (length args) 2))
+                (signal 'malformed-keyword-arg-list nil))
               (when (plist-member args :coding)
                 (let ((coding (plist-get args :coding)))
                   (check-coding-system (if (consp coding) (car coding) coding))

@@ -282,12 +282,13 @@ on the real frame.  Return the store, or nil."
 
   (defun internal-get-lisp-face-attribute (symbol keyword &optional frame)
     "Return SYMBOL's KEYWORD attribute on FRAME, or its defaults for t."
-    (unless (symbolp symbol)
-      (signal 'wrong-type-argument (list 'symbolp symbol)))
-    (unless (symbolp keyword)
-      (signal 'wrong-type-argument (list 'symbolp keyword)))
+    (when (stringp symbol) (setq symbol (intern symbol)))
+    (unless (symbolp symbol) (signal 'error (list "Invalid face" symbol)))
     (let* ((attributes (emacs-cc-xfaces-1--lface symbol frame t))
-           (index (gethash keyword nelisp--lface-attr-indices)))
+           (index (progn
+                    (unless (symbolp keyword)
+                      (signal 'wrong-type-argument (list 'symbolp keyword)))
+                    (gethash keyword nelisp--lface-attr-indices))))
       (unless index
         (signal 'error (list "Invalid face attribute name" keyword)))
       (let ((value (aref attributes index)))

@@ -1437,6 +1437,8 @@ error.  See `add-hook' for what a hook's value may be.
 
 (fn &rest HOOKS)"
     (dolist (hook hooks)
+      (unless (symbolp hook)
+        (signal 'wrong-type-argument (list 'symbolp hook)))
       (nelisp--run-hook-value (if (boundp hook) (symbol-value hook) nil) nil 'all hook))
     nil))
 

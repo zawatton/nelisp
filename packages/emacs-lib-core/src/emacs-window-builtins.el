@@ -557,6 +557,8 @@ With PAGE, AMOUNT stands for that many rows of the default height."
 (when (emacs-window-builtins--install-function-p 'window-list)
   (defun window-list (&optional frame minibuf window)
     "Return FRAME's live windows in cyclic order starting with WINDOW."
+    (when (and frame (not (framep frame)))
+      (error "Window is on a different frame"))
     (let* ((frame (emacs-window-builtins--frame frame))
            (w (emacs-window-builtins--window
                (or window (and (emacs-window-builtins--frame-live-p frame)
@@ -1206,6 +1208,8 @@ from the top is a count of rows."
     (interactive "P")
     (let* ((w (emacs-window-builtins--window nil))
            (buffer (window-buffer w)))
+      (when (and (bufferp buffer) (not (eq buffer (current-buffer))))
+        (error "`recenter'ing a window that does not display current-buffer"))
       (if (nelisp-ec-buffer-p buffer)
           (emacs-window-recenter w arg)
         (with-current-buffer buffer

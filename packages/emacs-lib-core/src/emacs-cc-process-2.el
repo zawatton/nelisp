@@ -148,6 +148,7 @@
 (unless (fboundp 'serial-process-configure)
   (defun serial-process-configure (&rest args)
     "Configure speed, bytesize, and related attributes of a serial process."
+    (when (= 1 (% (length args) 2)) (signal 'malformed-keyword-arg-list nil))
     (let* ((process (or (plist-get args :process)
                         (plist-get args :name)
                         (plist-get args :buffer)

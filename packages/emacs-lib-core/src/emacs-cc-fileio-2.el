@@ -27,6 +27,8 @@
   (defun set-binary-mode (stream mode)
     "Switch STREAM to binary I/O mode or text I/O mode."
     (ignore mode)
+    (unless (symbolp stream)
+      (signal 'wrong-type-argument (list 'symbolp stream)))
     (unless (memq stream '(stdin stdout stderr))
       (signal 'error (list "unsupported stream" stream)))
     t))

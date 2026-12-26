@@ -219,8 +219,12 @@ NAME is the owning process name; GNU calls a stderr buffer's channel
     (nelisp-process-kind--call 'process-mark (list process)
                                #'nelisp-process-buffer-mark))
   (defun make-pipe-process (&rest options)
-    (nelisp-process-kind--call 'make-pipe-process options
-                               #'nelisp-process-buffer-make))
+    (cond
+     ((null options) nil)
+     ((= 1 (% (length options) 2)) (signal 'malformed-keyword-arg-list nil))
+     ((not (plist-member options :name)) (error "Missing :name keyword parameter"))
+     (t (nelisp-process-kind--call 'make-pipe-process options
+                               #'nelisp-process-buffer-make))))
   (defun process-get (process key)
     (nelisp-process-kind--call 'process-get (list process key)
                                #'nelisp-process-buffer-get))

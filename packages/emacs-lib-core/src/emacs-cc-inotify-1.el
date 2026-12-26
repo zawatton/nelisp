@@ -19,9 +19,9 @@
 (unless (fboundp 'inotify-add-watch)
   (defun inotify-add-watch (filename aspect callback)
     "Add a watch for FILE-NAME to inotify."
-    (unless (stringp filename)
-      (signal 'wrong-type-argument (list 'stringp filename)))
     (let ((aspects (emacs-cc-inotify-1--aspects aspect)))
+      (unless (stringp filename)
+        (signal 'wrong-type-argument (list 'stringp filename)))
       (unless (file-exists-p filename)
         (emacs-cc-inotify-1--fail "Could not add watch for file" "No such file or directory" filename))
       (when (and (memq 'onlydir aspects) (not (file-directory-p filename)))
