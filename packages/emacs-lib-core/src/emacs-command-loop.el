@@ -2673,7 +2673,8 @@ read input is empty."
 parity; the substrate has no recent-keys ring yet."
   (ignore keep-record)
   (setq emacs-command-loop--this-command-keys ""
-        emacs-command-loop--this-command-key-events []))
+        emacs-command-loop--this-command-key-events [])
+  nil)
 
 (defun emacs-command-loop-record-key (event)
   "Append EVENT to the current command-keys accumulator.

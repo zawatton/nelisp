@@ -152,8 +152,11 @@ There GNU only sleeps for SECONDS and returns t; NODISP is ignored."
     #'emacs-command-loop-this-command-keys-vector))
 
 (when (emacs-command-loop-builtins--install-function-p 'clear-this-command-keys)
-  (defalias 'clear-this-command-keys
-    #'emacs-command-loop-clear-this-command-keys))
+  (defun clear-this-command-keys (&rest arguments)
+    (unless (<= 0 (length arguments) 1)
+      (signal 'wrong-number-of-arguments
+              (list 'clear-this-command-keys (length arguments))))
+    (apply #'emacs-command-loop-clear-this-command-keys arguments)))
 
 (when (emacs-command-loop-builtins--install-function-p 'recent-keys)
   (defalias 'recent-keys #'emacs-command-loop-recent-keys))

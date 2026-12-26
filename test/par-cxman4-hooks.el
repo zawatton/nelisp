@@ -1,4 +1,15 @@
 ;;; par-cxman4-hooks.el --- Hook list parity -*- lexical-binding: t; -*-
+(let ((test-file (or load-file-name buffer-file-name)))
+  (when (and test-file (fboundp 'nelisp--syscall-path-int))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "../lisp/nelisp-stdlib-misc.el" (file-name-directory test-file)))
+      (dolist (definition '("(defun add-hook (hook function &optional depth local)" "(defun remove-hook (hook function &optional local)" "(defvar nelisp-stdlib-misc--add-hook-implementation" "(defvar nelisp-stdlib-misc--remove-hook-implementation" "(defun add-hook (&rest arguments)" "(defun remove-hook (&rest arguments)"))
+        (goto-char (point-min))
+        (search-forward definition)
+        (backward-char (length definition))
+        (eval (read (current-buffer)))))))
+
+
 
 (defvar par-cxman4-hook nil)
 (prin1 (let ((par-cxman4-hook nil))
