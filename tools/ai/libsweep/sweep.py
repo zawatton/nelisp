@@ -3,7 +3,7 @@
 
   python3 tools/ai/libsweep/sweep.py --out DIR [--jobs 4] [--lib REL ...]
 
-leim/ (input-method data), play/ and obsolete/ are not swept.
+leim/, play/ and obsolete/ are swept only with --area.
 
 DIR gets gnu/REL.out, nl/REL.out (raw transcripts), results.json and
 failures.tsv.  GNU transcripts are kept and reused across runs.
@@ -26,15 +26,17 @@ def run_one(side, rel, how, names, args):
         return out.read_text(errors='replace')
     out.parent.mkdir(parents=True, exist_ok=True)
     lib = Path(rel).stem
-    if rel.startswith('term/'):
-        # term/ is not on load-path: GNU loads these as "term/NAME".
-        lib, how = 'term/' + lib, 'load'
+    if rel.startswith(('term/', 'leim/quail/', 'leim/ja-dic/')):
+        # These directories are not on load-path: GNU loads "term/NAME",
+        # "quail/NAME".
+        lib, how = str(Path(rel).with_suffix('')).removeprefix('leim/'), 'load'
     with tempfile.TemporaryDirectory() as tmp:
         namefile = Path(tmp) / 'names'
         namefile.write_text('(' + ' '.join(lisp_string(n) for n in names) + ')')
         env = dict(os.environ, LC_ALL='C.UTF-8', LANG='C.UTF-8', TZ='UTC', HOME=tmp, TMPDIR=tmp,
                    LS_LIB=lib, LS_HOW=how, LS_NAMES=str(namefile),
-                   NELISP_HOME=str(ROOT), NELISP_GNU_LISP=str(LISP))
+                   NELISP_HOME=str(ROOT), NELISP_GNU_LISP=str(LISP),
+                   LS_EXTRA=str(args.extra or ''))
         load = f'(load {lisp_string(str(HERE / "probe.el"))} nil t t)'
         if side == 'gnu':
             cmd = ['emacs', '-Q', '--batch', '--eval', load]
@@ -63,7 +65,7 @@ def run_one(side, rel, how, names, args):
 
 
 def parse(text):
-    r = {'load': None, 'messages': [], 'names': {}, 'cmds': {}, 'exit': None, 'done': False}
+    r = {'load': None, 'messages': [], 'names': {}, 'cmds': {}, 'facts': {}, 'exit': None, 'done': False}
     state = 'pre'
     for line in text.split('\n'):
         if line == '@@BEGIN':
@@ -76,6 +78,9 @@ def parse(text):
             r['done'], state = True, 'done'
         elif state == 'load' and line:
             r['messages'].append(line)
+        elif line.startswith('@@X '):
+            key, _, val = line[4:].partition('\t')
+            r['facts'][key] = val
         elif line.startswith('@@N '):
             key, val = line[4:].rsplit(' ', 1)
             r['names'][key] = val
@@ -128,6 +133,9 @@ def compare(gnu, nl):
             same = same_spec(want.get(what), got.get(what)) if what == 'iform' else want.get(what) == got.get(what)
             if not same:
                 diffs.append((what, f'{key} gnu={want.get(what)} nl={got.get(what)}'))
+    for key in sorted(set(gnu['facts']) | set(nl['facts'])):
+        if gnu['facts'].get(key) != nl['facts'].get(key):
+            diffs.append(('fact', f"{key} gnu={gnu['facts'].get(key)} nl={nl['facts'].get(key)}"))
     for key in nl['cmds']:
         if key not in gnu['cmds'] and gnu['names'].get(key) == 'bound':
             diffs.append(('extra-command', key))
@@ -142,12 +150,17 @@ def main():
     p.add_argument('--jobs', type=int, default=4)
     p.add_argument('--timeout', type=float, default=60)
     p.add_argument('--lib', action='append', help='library path below vendor/emacs-lisp')
+    p.add_argument('--area', choices=('leim', 'play', 'obsolete'),
+                   help='sweep this directory instead of the main set')
+    p.add_argument('--extra', type=Path,
+                   help='Lisp run after the names; its "@@X key<TAB>value" lines are compared')
     p.add_argument('--load-source', action='append', default=[],
                    help='Lisp file the runtime loads first (to try a fix without a build)')
     args = p.parse_args()
     args.out = args.out.resolve()
     args.binary, args.dump = args.binary.resolve(), args.dump.resolve()
     args.load_source = [str(Path(s).resolve()) for s in args.load_source]
+    args.extra = args.extra.resolve() if args.extra else None
     args.out.mkdir(parents=True, exist_ok=True)
     namesfile = args.out / 'names.tsv'
     if not namesfile.exists():
@@ -155,7 +168,14 @@ def main():
     libs = []
     for line in namesfile.read_text().splitlines():
         rel, how, *names = line.split('\t')
-        if not args.lib or rel in args.lib:
+        top = rel.split('/')[0]
+        if args.lib:
+            wanted = rel in args.lib
+        elif args.area:
+            wanted = top == args.area
+        else:
+            wanted = top not in ('leim', 'play', 'obsolete')
+        if wanted:
             libs.append((rel, how, names))
 
     def one(item):
