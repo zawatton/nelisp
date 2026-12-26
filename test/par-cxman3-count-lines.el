@@ -1,0 +1,10 @@
+(defun cxman3-count-lines-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "a\n\nλ\n")
+  (let ((start (copy-marker 1)) (end (copy-marker (point-max))))
+    (prin1 (list (count-lines start end) (count-lines end start)
+                 (count-lines 2 3)
+                 (cxman3-count-lines-capture (lambda () (count-lines "x" 2)))))
+    (terpri)))
