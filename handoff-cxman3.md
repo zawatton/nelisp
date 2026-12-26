@@ -108,7 +108,7 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 136 `par-cxman3-*` rows. Final source-loaded sweep ran each row in a separate process with a 180-second limit and four workers: 136 compared, 136 equal, 0 different, 0 left.
+- Current test inventory: 137 `par-cxman3-*` rows. Last full source-loaded sweep: 136 compared, 136 equal, 0 different, 0 left; added `par-cxman3-buffer-selection` separately and it matches GNU. Full sweep still needs rerunning before the final push.
 - GNU golden portability sweep from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`: 136/136 byte-identical.
 - Distinct documented names referenced by current rows: 266. Of 541 callable/command definition forms, 255 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
 - Difference fixes recorded through this checkpoint: 49 mismatch groups fixed, 0 open in the current focused rows. Latest source additions include symbol-based arity wrappers for zero-argument buffer readers and the editing fallback fixture used when loading updated Lisp over the older prebuilt runtime.
@@ -116,7 +116,7 @@
 
 ## Next
 
-- Continue three-call coverage for the remaining callable names, prioritizing buffer and text operations, then run the extracted manual examples individually. Keep each source-loaded comparison isolated and GNU-derived.
+- Continue three-call coverage for the remaining callable names, prioritizing buffer and text operations, then run the extracted manual examples individually. Keep each source-loaded comparison isolated and GNU-derived. `par-cxman3-buffer-selection` covers normal, excluded-buffer, and bad-argument cases for `buffer-list`, `other-buffer`, `bury-buffer`, and `unbury-buffer` (GNU row passes).
 - Before the last push, run ERT for touched files, the required `unsafe-inventory ns-gate lisp-byte-compile emacs-compat reader-surface-audit native-inventory ns-inventory` gates, `tools/ai/preflight.sh`, and tier-precheck against `origin/lane/cloud-base-r188c`.
 - Likely conflict points: `scripts/nelisp-stdlib-prelude.el`, `packages/emacs-lib-core/src/emacs-edit-builtins.el`, `packages/emacs-lib-core/src/files-standalone-buffer.el`, and `handoff-cxman3.md`.
 - `coding-system-p`, `coding-system-base`, `coding-system-eol-type`, and `coding-system-get` match GNU for UTF-8 and Latin-1 properties plus invalid symbols/types (`par-cxman3-coding-systems`). Custom inventory 134 rows; latest 134 comparisons, 134 equal, 0 left.
