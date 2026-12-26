@@ -41,7 +41,7 @@
                  (while plist
                    (push (symbol-name (car plist)) out)
                    (setq plist (cddr plist)))
-                 (nreverse out)))
+                 (sort (nreverse out) (function string<))))
          (valuep (boundp symbol))
          (props '(custom-type risky-local-variable safe-local-variable
                   permanent-local local-variable-if-set-p
