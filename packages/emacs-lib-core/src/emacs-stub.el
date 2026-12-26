@@ -2096,7 +2096,7 @@ Standalone: returns FILENAME unchanged (no directory arithmetic)."
 Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
     filename))
 
-(unless (fboundp 'executable-find)
+(when (fboundp 'nelisp--write-stdout-bytes)
   (defun executable-find (command &optional remote)
     "Search for COMMAND in `exec-path' and return the absolute file name.
 Return nil if COMMAND is not found anywhere in `exec-path'.
