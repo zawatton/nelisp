@@ -7,7 +7,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
-| All repository plus new `par-*.el` row files | 783 row files | 699 row files matched | 2 | 69 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
+| All repository plus new `par-*.el` row files | 785 row files | 701 row files matched | 2 | 69 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
@@ -24,6 +24,8 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused nested generator delegation | 1 row | 0 | 0 | GNU yields `(yield-from (7))`; runtime fails with `void-variable cps-lexical-error-…`, both with and without loading `emacs-cc-alloc-1.el`. |
 | Direct map probes | 19 forms including direct `eval` and `map-put` | 14 | 0 | Improper dotted calls report GNU `invalid-function` versus runtime `void-function`; valid macroexpansion comparisons still match after both sides require `gv` and `map`. |
 | Direct cl-generic probes | 10 forms | 10 | 0 | No differences in dispatch, methods, defaults, or setf probes. |
+| AVL tree probes | 13 outputs | 13 | 0 | Insert, flatten, member/member-p, first/last, size, copy, mapcar, delete, and clear matched. |
+| Thunk probes | 10 outputs | 10 | 0 | Delay caching, lazy thunk-let, thunk-let*, empty thunk-let, and bad force matched. |
 
 ## Failed step (skip to next)
 
@@ -36,4 +38,4 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 - RX timeouts from the 60-second sweep passed at longer limits: `par-rx-route-zero` 22/22 in 69.40 s and `par-rx-route-zero3` 12/12 in 61.47 s.
 - Generator cleanup remains unresolved: earlier probes report missing `make-finalizer`; the existing GC finalizer registry is not equivalent to GNU finalizer object semantics. A new minimal `iter-yield-from` row fails with `void-variable cps-lexical-error-…` even after loading `emacs-cc-alloc-1.el`; generated lexical variable/closure handling is a separate cause.
 
-Next step: take the next small target library sweep in `avl-tree` and `thunk`; return to the evaluator dotted-call and nested CPS closure causes after that, with exact rows retained.
+Next step: take a small `inline` and `nadvice` sweep; return to the evaluator dotted-call and nested CPS closure causes after that, with exact rows retained.
