@@ -62423,11 +62423,22 @@ Native-compiled Lisp and ordinary runtime lambdas are not byte-code entries."
                  (push (cons name nil) entries))))
             ((and (byte-code-function-p fn)
                   (not (native-comp-function-p fn)))
-             (let ((arity (func-arity fn)))
+             (let* ((formals (condition-case nil (help-function-arglist symbol t) (error nil)))
+                    (arity
+                     (if (and formals (listp formals))
+                         (let ((minimum 0) (maximum 0) optional rest)
+                           (dolist (arg formals)
+                             (cond ((eq arg '&optional) (setq optional t))
+                                   ((memq arg '(&rest &body)) (setq rest t))
+                                   ((memq arg '(&key &allow-other-keys &aux &whole &environment)))
+                                   (t (unless optional (setq minimum (1+ minimum)))
+                                      (unless rest (setq maximum (1+ maximum))))))
+                           (cons minimum (if rest 'many maximum)))
+                       (func-arity fn))))
                (when (and (integerp (car arity)) (or (integerp (cdr arity)) (eq (cdr arity) 'many)))
-                 (push (cons symbol (cons (car arity) (cdr arity))) entries)))))))))
+                 (push (cons symbol arity) entries)))))))))
     (format
-     "\n(defvar nelisp--subr-arity-names nil)\n(defun nelisp-subr-arity-finalize-trusted-providers ()\n  \"Register GNU callable identities after trusted providers are installed.\nCall only during bootstrap or image finalization, before user code runs.\"\n  (dolist (entry '%S)\n    (let ((name (car entry)) (arity (cdr entry)))\n      (when (fboundp name)\n        (let ((fn (symbol-function name)) (hops 0))\n          ;; A trusted provider may install an alias, e.g. map-char-table.\n          (while (and fn (symbolp fn) (fboundp fn) (< hops 8))\n            (setq fn (symbol-function fn) hops (1+ hops)))\n          (let ((key\n                 (cond ((and (fboundp 'nelisp--closure-p)\n                        (fboundp 'nelisp--closure-cons)\n                        (nelisp--closure-p fn))\n                   (let ((raw (nelisp--closure-cons fn)))\n                     (when (consp raw)\n                       (cond\n                        ((eq (car raw) 'closure) (cdddr raw))\n                        ((eq (car raw) 'lambda) (cddr raw))))))\n                  ((and (fboundp 'interpreted-function-p)\n                        (interpreted-function-p fn))\n                   (aref fn 1))\n                  ((and (consp fn) (memq (car fn) '(lambda closure)))\n                   (if (eq (car fn) 'closure) (cdddr fn) (cddr fn)))\n                  ((byte-code-function-p fn) fn))))\n            ;; Preserve the first captured key; later user definitions stay ordinary.\n            (when (and key (not (assq key nelisp--subr-arity-names)))\n              (push (cons key (if arity (cons arity 'byte-code-arity) name))\n                  nelisp--subr-arity-names)))))))\n  (length nelisp--subr-arity-names))\n(nelisp-subr-arity-finalize-trusted-providers)\n"
+     "\n(defvar nelisp--subr-arity-names nil)\n(defun nelisp-subr-arity-finalize-trusted-providers ()\n  \"Register GNU callable identities after trusted providers are installed.\nCall only during bootstrap or image finalization, before user code runs.\"\n  (dolist (entry '%S)\n    (let ((name (car entry)) (arity (cdr entry)))\n      (when (fboundp name)\n        (let ((fn (symbol-function name)) (hops 0))\n          ;; A trusted provider may install an alias, e.g. map-char-table.\n          (while (and fn (symbolp fn) (fboundp fn) (< hops 8))\n            (setq fn (symbol-function fn) hops (1+ hops)))\n          (let ((key\n                 (cond ((and (fboundp 'nelisp--closure-p)\n                        (fboundp 'nelisp--closure-cons)\n                        (nelisp--closure-p fn))\n                   (let ((raw (nelisp--closure-cons fn)))\n                     (when (consp raw)\n                       (cond\n                        ((eq (car raw) 'closure) (cdddr raw))\n                        ((eq (car raw) 'lambda) (cddr raw))))))\n                  ((and (fboundp 'interpreted-function-p)\n                        (interpreted-function-p fn))\n                   (aref fn 1))\n                  ((and (consp fn) (memq (car fn) '(lambda closure)))\n                   (if (eq (car fn) 'closure) (cdddr fn) (cddr fn)))\n                  ((byte-code-function-p fn) fn))))\n            ;; Preserve the first captured key; later user definitions stay ordinary.\n            (when (and key (not (assq key nelisp--subr-arity-names)))\n              (push (cons key (if arity arity name))\n                  nelisp--subr-arity-names)))))))\n  (length nelisp--subr-arity-names))\n(nelisp-subr-arity-finalize-trusted-providers)\n"
      (sort entries (lambda (a b) (string< (symbol-name (car a))
                                           (symbol-name (car b))))))))
 
