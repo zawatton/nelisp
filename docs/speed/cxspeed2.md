@@ -73,3 +73,21 @@ Byte-compiled predicate loops, 100K calls per sample, three samples, empty-loop 
 | `looking-at-p` | multibyte | 0.0114 | 0.0862 | 7.6x | Runtime regex dispatch plus multibyte matching. |
 
 `par-looking-at-p-speed2` matched GNU on 5/5 rows including invalid regexp data. Existing profile restrictions leave this as a census result; no speculative matcher change was made.
+
+## Insertion and substitution census
+
+Byte-compiled loops, 2K calls/sample, three samples, empty-loop subtraction. Insertions are performed at point-max so each call extends the buffer; `subst-char-in-region` alternates the replacement character each pass so every call changes the region. Times are total adjusted seconds per 2K calls.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `insert-and-inherit` | short ASCII | 0.0005 | 0.0104 | 20.8x | Runtime Lisp loop over inserted chars and inherited properties. |
+| `insert-and-inherit` | long ASCII | 0.0009 | 0.0175 | 19.4x | Same property inheritance loop. |
+| `insert-and-inherit` | multibyte | 0.0009 | 0.0186 | 20.7x | Same loop plus multibyte insertion. |
+| `insert-char` | short ASCII | 0.0004 | 0.0258 | 64.5x | Runtime builds a repeated string then calls `nelisp-insert`. |
+| `insert-char` | long ASCII | 0.0008 | 0.0189 | 23.6x | Same string construction and insertion. |
+| `insert-char` | multibyte | 0.0008 | 0.0142 | 17.8x | Character conversion plus insertion. |
+| `subst-char-in-region` | short ASCII | 0.0228 | 0.1774 | 7.8x | Region scan and character replacement. |
+| `subst-char-in-region` | long ASCII | 5.3152 | 20.1782 | 3.8x | Long region scan. |
+| `subst-char-in-region` | multibyte | 2.9524 | 35.4316 | 12.0x | Multibyte region traversal and replacement. |
+
+`par-insert-speed2` matched GNU on 7/7 semantic and error rows. The runtime `insert-char` implementation builds a string on every call; a direct repeated-character insertion design may reduce allocation, but requires instruction-profile evidence and full buffer/undo/property/error semantics before changing it.

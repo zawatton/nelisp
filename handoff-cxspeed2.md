@@ -13,3 +13,5 @@
 - Next: continue with `looking-at-p`, then insertion and buffer substring primitives. Predicate ratios are shape-sensitive; obtain instruction evidence before touching runtime code.
 - New census: `looking-at-p` is compared on 3 shapes; its 5/5 semantic rows match. Totals now 15 committed rows / 365 outputs; 2 functions fixed, 3 further functions censused (`bolp`, `eolp`, `looking-at-p`), 23 requested functions still lack a committed census.
 - Next: `insert-and-inherit`, `insert-char`, and `subst-char-in-region`; profile tool constraints remain unchanged.
+- New census: `insert-and-inherit`, `insert-char`, and `subst-char-in-region` have nine shape timings and a 7/7 semantic row. Totals: 16 committed rows / 372 outputs; fixed 2; censused but unchanged 6; 20 requested functions still lack a committed census row.
+- Next: `buffer-substring` and `buffer-substring-no-properties`. For `insert-char`, a repeated-character insertion path is a design candidate; do not implement without instruction evidence.
