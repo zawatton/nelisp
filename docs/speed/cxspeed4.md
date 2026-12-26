@@ -1,6 +1,6 @@
 # Part 4 speed census
 
-Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1. Valgrind 3.24 was extracted to `/tmp`; all rows below use local Callgrind instruction counts with an empty loop subtracted. The GNU harness uses a matching warm body in both measured and empty runs. Compared: 126/138 shape rows; at or below GNU: 6; fixed: 0; left: 12. Local counts are evidence only.
+Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1. Valgrind 3.24 was extracted to `/tmp`; all rows below use local Callgrind instruction counts with an empty loop subtracted. The GNU harness uses a matching warm body in both measured and empty runs. Compared: 132/138 shape rows; at or below GNU: 6; fixed: 0; left: 6. Local counts are evidence only.
 
 | Item | Shape | GNU instructions/call | Runtime instructions/call | Ratio | Runtime top three functions |
 |---|---|---:|---:|---:|---|
@@ -130,12 +130,12 @@ Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1.
 | yank-pop | short / 10,000 lines | 6253212.0 | 16585028.4 | 2.652 | m5_fx_run_body, m5_fx_call_subr_resolved, nl_directcall_invoke_id |
 | yank-pop | long / 10,000 lines | 24497982.8 | 20155430.9 | 0.823 | m5_fx_run_body, m5_fx_call_subr_resolved, nl_directcall_invoke_id |
 | yank-pop | multibyte / 10,000 lines | 9898372.2 | 17668886.0 | 1.785 | m5_fx_run_body, m5_fx_call_subr_resolved, nl_directcall_invoke_id |
-| kill-rectangle | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| kill-rectangle | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| kill-rectangle | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| kill-rectangle | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| kill-rectangle | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| kill-rectangle | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| kill-rectangle | short / small buffer | 416532.8 | 3578821.5 | 8.592 | wf_vmproto_run, m5_fx_run_body, nl_n4_push_words |
+| kill-rectangle | long / small buffer | 544384.3 | 4077943.9 | 7.491 | wf_vmproto_run, m5_fx_run_body, nl_n4_push_words |
+| kill-rectangle | multibyte / small buffer | 446862.4 | 3936853.9 | 8.810 | wf_vmproto_run, m5_fx_run_body, nl_n4_push_words |
+| kill-rectangle | short / 10,000 lines | 321187674.1 | 2910385445.8 | 9.061 | wf_vmproto_run, m5_fx_run_body, nl_n4_push_words |
+| kill-rectangle | long / 10,000 lines | 532390178.0 | 3336376370.0 | 6.267 | wf_vmproto_run, m5_fx_run_body, nl_n4_push_words |
+| kill-rectangle | multibyte / 10,000 lines | 430893509.0 | 3193582925.0 | 7.412 | wf_vmproto_run, m5_fx_run_body, nl_n4_push_words |
 | string-rectangle | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
 | string-rectangle | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
 | string-rectangle | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
