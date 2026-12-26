@@ -4,10 +4,10 @@
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
-- Current custom rows reference 208 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 160; equal: 138; different: 39; fixed: 39; known differences left in runnable comparisons: 0.
+- Current custom rows reference 212 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
+- Executable focused groups compared: 161; equal: 139; different: 39; fixed: 39; known differences left in runnable comparisons: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 108 `par-cxman3-*` rows; all 108 pass.
+- Custom inventory: 109 `par-cxman3-*` rows; all 109 pass.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
 - GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 108 fixtures reproduced byte-for-byte.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
@@ -109,5 +109,5 @@
 
 - Decide and implement a portable comparison contract for default entries in `buffer-local-variables`, then continue per-name cases and manual examples across the remaining definitions.
 
-- Latest item: `char-to-name` now reports GNU's `(1 . 1)` arity range alongside `char-from-name`'s `(1 . 2)`; names, unknown values, type and arity cases match.
+- Latest item: field boundary and string functions match marked and unmarked field positions, constrained movement, and invalid argument behavior.
 - Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.
