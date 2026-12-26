@@ -135,3 +135,15 @@ This is local wall time per call in microseconds. `perf stat` and callgrind were
 | `cl-loop` | list form | 1.575 | 5.424 | 5.424 | 3.4× | no dynamic call (macro/native or ELP unavailable) |
 
 The strongest repeatable improvement was `string<`: short −41%, long −5%, multibyte −49%. It remains slower than GNU in all three shapes. The table is local evidence, not instruction counts. See [handoff-cxspeed1.md](../../handoff-cxspeed1.md) for comparison rows, profile limits, and native-entry designs still needed.
+
+## Callgrind instruction profiles
+
+Profiles use 300 measured iterations after 20 warmups; counts are local evidence and include runtime dispatch. In order to run the r188d profiler on this r188c branch, its script was copied from `FETCH_HEAD` into `/tmp/cxspeed/tools/ai` and given `--root .`. `perf` remains unavailable. Explicit `valgrind --tool=callgrind` works despite the wrapper's default memcheck check failing.
+
+| Function shape | Instructions/call | Top three visible functions (instructions/call) |
+|---|---:|---|
+| `substring` multibyte slice | 10,266.6 | `m5_fx_run_body` 1,055; `nl_alloc_bytes` 837; `nl_chunk_try_alloc` 748 |
+| `mapcan` 8-element result | 20,824.8 | `wf_cb_lean_call` 2,808; `nconc` 2,390; `wf_mapcar_step` 1,653 |
+| `string<` long common prefix | 7,914.9 | `nl_bi_strptr` 3,078; `nl_string_read64` 2,394; `bf_str_lt_bytes` 2,121 |
+| `string-to-number` short multibyte | 31,601.6 | `wf_bytecode_w_fast_run` 5,155; `nelisp--string-to-number-walk` 3,616; `wf_bytecode_execute_frame` 2,920 |
+| `string-to-number` long | 13,498.8 | `nl_bi_strptr` 5,125; `nl_string_read64` 2,625; `nl_read_int_or_bignum_w` 1,406 |
