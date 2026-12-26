@@ -1635,17 +1635,22 @@ left to frontends."
 (when (emacs-keymap-builtins--easy-menu-install-p 'easy-menu-do-define)
   (defun easy-menu-do-define (symbol maps doc menu)
     "Define easymenu MENU in MAPS.
-In standalone/batch this preserves the menu keymap and installs menu-bar
-bindings.  Popup display is intentionally represented by a no-display
-interactive command because no GUI menu adapter is active here."
+The command is GNU's: `x-popup-menu' decides what a session without a
+menu adapter can show."
     (let ((keymap (easy-menu-create-menu (car menu) (cdr menu))))
       (when symbol
         (set symbol keymap)
         (defalias symbol
-          (lambda (&optional _event)
+          (lambda (event)
             (:documentation doc)
-            (interactive)
-            nil))
+            (interactive "@e")
+            (x-popup-menu event
+                          (or (and (symbolp keymap)
+                                   (funcall (or (plist-get (get keymap 'menu-prop)
+                                                           :filter)
+                                                #'identity)
+                                            (symbol-function keymap)))
+                              keymap))))
         ;; GNU keeps menu commands out of M-x completion while preserving
         ;; their command identity for key bindings and direct invocation.
         (function-put symbol 'completion-predicate #'ignore))
