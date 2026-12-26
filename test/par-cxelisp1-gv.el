@@ -1,0 +1,37 @@
+;;; -*- lexical-binding: t; -*-
+(require 'gv)
+(require 'cl-lib)
+(require 'macroexp)
+(defun cx-gv-normalize (x table)
+  (cond ((symbolp x) (let ((name (symbol-name x)))
+    (if (or (intern-soft name) (gethash x table)) x
+      (let ((g (intern (format "cx-g%u" (hash-table-count table))))) (puthash x g table) g))))
+   ((consp x) (cons (cx-gv-normalize (car x) table) (cx-gv-normalize (cdr x) table)))
+   ((vectorp x) (mapcar (lambda (e) (cx-gv-normalize e table)) (append x nil))) (t x)))
+(defconst cx-gv-forms
+  '((setf (car x) 2)
+    (setf (nth 1 x) 8)
+    (setf (aref x 1) 9)
+    (cl-incf (car x))
+    (cl-pushnew 3 (car x))
+    (push 4 (car x))
+    (pop (car x))
+    (setf (gethash 'k x) 5)
+    (cl-rotatef (car x) (cadr x))
+    (cl-psetf (car x) 4 (cadr x) 5)))
+(dolist (form cx-gv-forms)
+  (prin1 (list 'expand form
+    (condition-case err (cx-gv-normalize (macroexpand-all form) (make-hash-table :test #'eq)) (error (list 'error err)))))
+  (terpri))
+(defconst cx-gv-behaviors
+  '((setf (car x) 2) (cl-incf (car x)) (push 4 (car x)) (pop (car x)) (cl-rotatef (car x) (cadr x))))
+(dolist (form cx-gv-behaviors)
+  (let* ((lambda-form `(lambda ()
+                        (let ((x '(1 2)))
+                          (let ((r ,form)) (list r x)))))
+         (interpreted (eval lambda-form t))
+         (compiled (byte-compile (eval lambda-form t))))
+    (prin1 (list 'behavior form
+      (condition-case err (funcall interpreted) (error (list 'error err)))
+      (condition-case err (funcall compiled) (error (list 'error err)))))
+    (terpri)))

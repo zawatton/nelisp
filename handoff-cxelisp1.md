@@ -185,3 +185,6 @@ Second `seq` edge row: `par-cxelisp1-seq-more` covers `seq-map`, `seq-take`, `se
 
 
 Macro/compiled parity added: `par-cxelisp1-pcase` covers ten normalized macroexpansions (gensyms normalized by object identity) and four interpreted versus byte-compiled behavior triplets. All 14 outputs match. Counts now: 840 `par-*.el` files, 826 runnable rows, 156,987 expected/actual outputs, 156,981 equal, 6 left.
+
+
+`gv` coverage added: ten normalized place macroexpansions plus five interpreted/byte-compiled mutation cases (15 outputs), all match GNU. Counts now: 841 `par-*.el` files, 827 runnable rows, 157,002 expected/actual outputs, 156,996 equal, 6 left.
