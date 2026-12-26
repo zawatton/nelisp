@@ -1281,15 +1281,22 @@ renaming, local-variable resets and hooks), which callers such as
   "Return the line-end type of TEXT as GNU's `detect_eol' sees it.
 The value is `dos', `mac', `unix' (LF seen, or LF mixed with other kinds)
 or nil when TEXT has no line end at all.  When the first LF is a bare one,
-the normal case, only the first line is read.  Otherwise a CR in TEXT costs
-at most three more scans; nothing loops per line.  Like GNU the answer depends only on
-which kinds of line end occur: a bare LF together with CR or CRLF gives
-`unix', CR together with CRLF gives `dos' (stray CRs are tolerated)."
+the normal case, only the first line is read.  Otherwise scan later LF
+positions directly, avoiding a regexp scan of all-CRLF files."
   (let ((lf (string-search "\n" text)))
     (cond
      ((and lf (or (= lf 0) (/= (aref text (1- lf)) ?\r))) 'unix)
      ((and (null lf) (not (string-search "\r" text))) nil)
-     ((string-match-p "[^\r]\n" text) 'unix)
+     ((and lf
+           (let ((pos (string-search "\n" text (1+ lf)))
+                 bare)
+             (while (and pos (not bare))
+               (unless (= (aref text (1- pos)) ?\r)
+                 (setq bare t))
+               (unless bare
+                 (setq pos (string-search "\n" text (1+ pos)))))
+             bare))
+      'unix)
      (lf 'dos)
      (t 'mac))))
 
