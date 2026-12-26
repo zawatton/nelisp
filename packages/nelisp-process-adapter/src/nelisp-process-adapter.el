@@ -633,7 +633,7 @@ deadline, and the caller's own wait deadline -- whichever is soonest."
     (when wait-deadline (setq gap (min gap (max 0.0 (- wait-deadline now)))))
     (max gap 0.0)))
 
-(defun nelisp-process-adapter--wait (process seconds millisec just-this-one)
+(defun nelisp-process-adapter--wait (process wait-seconds millisec just-this-one)
   "The shared wait loop behind `accept-process-output'/
 `nelisp--repl-idle-pump' (Doc 184 S2/S3.3).  PROCESS narrows polling to
 one process; nil polls every live process.  SECONDS/MILLISEC bound the
@@ -650,9 +650,9 @@ received before the deadline."
          ;; claim: this wait loop still fires due timers with an empty
          ;; poll set).  Only a non-nil PROCESS ever makes TARGETS non-nil.
          (targets (if process (list process) nelisp-process-adapter--live))
-         (have-timeout (or (numberp seconds) (numberp millisec)))
+         (have-timeout (or (numberp wait-seconds) (numberp millisec)))
          (timeout-secs (and have-timeout
-                            (+ (if (numberp seconds) seconds 0)
+                            (+ (if (numberp wait-seconds) wait-seconds 0)
                                (/ (if (numberp millisec) millisec 0) 1000.0))))
          (deadline (and timeout-secs (+ (nelisp-async-core--now) timeout-secs)))
          (got nil))
@@ -684,12 +684,12 @@ received before the deadline."
            (nelisp-process-adapter--sleep-gap nd deadline targets)))))
     got))
 
-(defun accept-process-output (&optional process seconds millisec just-this-one)
+(defun accept-process-output (&optional process wait-seconds millisec just-this-one)
   "Doc 184 P2: standard-name `accept-process-output' that actually reads
 PROCESS/SECONDS/MILLISEC/JUST-THIS-ONE, closing S1.3's measured defect
 (the prelude's own version read none of them, via `&rest _args', and
 unconditionally blocking-waited + drained every pending process)."
-  (nelisp-process-adapter--wait process seconds millisec just-this-one))
+  (nelisp-process-adapter--wait process wait-seconds millisec just-this-one))
 
 ;;; REPL idle pump (Doc 184 P3) --------------------------------------------
 ;; Wired into `--repl''s blank-line read step by `nl_repl_loop'
