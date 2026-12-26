@@ -1,3 +1,4 @@
+;; -*- lexical-binding: t; -*-
 (defun cxman3-insert-buffer-capture (thunk)
   (condition-case err (funcall thunk)
     (error (list 'error (car err) (cdr err)))))
