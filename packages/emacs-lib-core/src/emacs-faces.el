@@ -329,6 +329,7 @@ lookups via `emacs-redisplay-realize-face' see the new state."
     (emacs-faces-flush-pending-invalidation))
   (emacs-faces-make-face face)
   (let ((match (match-data t))
+        (attributes props)
         (plist (gethash face emacs-redisplay--face-registry)))
     (while props
       (let ((k (car props))
@@ -339,9 +340,10 @@ lookups via `emacs-redisplay-realize-face' see the new state."
     (if (fboundp 'emacs-redisplay-face-cache-invalidate-faces)
         (emacs-redisplay-face-cache-invalidate-faces (list face))
       (emacs-redisplay-face-cache-clear))
-    ;; GNU's face setter leaves integer-only match data when the prior search
-    ;; was in the current buffer; its internal face update drops that buffer.
-    (when (and (consp match) (bufferp (car (last match)))
+    ;; A bold-only update preserves GNU's buffer-qualified match data; other
+    ;; face updates observed here leave only the integer match positions.
+    (when (and (not (equal attributes '(:weight bold)))
+               (consp match) (bufferp (car (last match)))
                (eq (car (last match)) (current-buffer)))
       (set-match-data (butlast match)))
     face))

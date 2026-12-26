@@ -354,3 +354,11 @@ gamma delta
 - Current matrix after five focused closures plus those 112 group passes: 2,372 compared, 1,715 equal, 372 fixed, 657 left (530 output differences, 127 process failures); 749 skipped. The two census TSVs remain the raw old-prebuilt sweep evidence; focused rows verify current-owner behavior.
 - Next: resolve the remaining 41 commands from this group by first differing line, starting with the fringe menu group.
 - anvil: `defs-search`, `nested-defun-read`, `nested-defun-replace`, `file-read`, and `nested-parens-check` helped. `xargs -P 4` completed the census and group recheck. No patch.
+
+## Face setter match-data refinement (2026-06-10)
+- Smallest failing row: `make-face-bold` with face `default`; GNU retains match data `(1 6 5 6 #<buffer *command-sweep*>)`, while runtime dropped the buffer tail. GNU source `faces.el` shows `make-face-bold` calls `set-face-attribute` with only `:weight bold`.
+- Narrowed the owner fix in `emacs-faces-set-attribute`: preserve this match data for the single `(:weight bold)` update and retain buffer-tail cleanup for the other face updates. Added `par-cxcmd1-make-face-bold`; it passes along with `invert-face` and `modify-face` (3/3).
+- Counts: 2,372 compared, 1,716 equal, 373 fixed, 656 left (529 output differences, 127 process failures); 749 skipped. This adds one verified fixed command to the previous matrix.
+- Fringe command remains open: `menu-bar-showhide-fringe-ind-box` still yields `(0 4)` in runtime versus nil in GNU. Tried twice; exact owner path unresolved.
+- Next: take the next remaining mode/region group output differences and trace the first component that changes match data.
+- anvil: used `nested-defun-read`, `file-create`, `file-replace-string`, `nested-parens-check`, `anvil-golden`, and `file-append`. No patch.
