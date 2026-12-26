@@ -2202,36 +2202,42 @@ Falls back to a read-based existence check when the reader exposes no
             (files--rdf-nonempty-p path))))))
 
 (when (files--install-fallback-function-p 'file-exists-p)
-  (defun file-exists-p (filename)
-    "Return non-nil if FILENAME exists, via access(2) F_OK when available."
+  (defun file-exists-p (&rest arguments)
+  "Return non-nil if FILENAME exists, via access(2) F_OK when available."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'file-exists-p (length arguments))))
+  (let ((filename (car arguments)))
     (let ((local (if (and (eq system-type 'gnu/linux)
-                          (fboundp 'nelisp--local-file-test)
-                          (or (null file-name-handler-alist)
-                              (and (fboundp 'nelisp--local-file-name-operation-p)
-                                   (nelisp--local-file-name-operation-p
-                                    filename default-directory 'file-exists-p))))
-                     (nelisp--local-file-test filename default-directory nil)
-                   1)))
+                         (fboundp 'nelisp--local-file-test)
+                         (or (null file-name-handler-alist)
+                             (and (fboundp 'nelisp--local-file-name-operation-p)
+                                  (nelisp--local-file-name-operation-p
+                                   filename default-directory 'file-exists-p))))
+                    (nelisp--local-file-test filename default-directory nil)
+                  1)))
       (if (eq local 1)
           (files--file-access-p filename 'file-exists-p files--ok-exist)
-        local))))
+        local)))))
 (when (files--install-fallback-function-p 'file-readable-p)
-  (defun file-readable-p (filename)
-    "Return non-nil if FILENAME is readable, via access(2) R_OK."
-    (files--file-access-p filename 'file-readable-p files--ok-read)))
+  (defun file-readable-p (&rest arguments)
+  "Return non-nil if FILENAME is readable, via access(2) R_OK."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'file-readable-p (length arguments))))
+  (files--file-access-p (car arguments) 'file-readable-p files--ok-read)))
 (when (files--install-fallback-function-p 'file-writable-p)
-  (defun file-writable-p (filename)
-    "Return non-nil if FILENAME is writable, via access(2) W_OK.
-As GNU fileio.c does, a FILENAME that does not exist is writable when
-its directory exists and is writable, so a new file can be created."
+  (defun file-writable-p (&rest arguments)
+  "Return non-nil if FILENAME is writable, via access(2) W_OK."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'file-writable-p (length arguments))))
+  (let ((filename (car arguments)))
     (or (files--access-ok-p filename files--ok-write)
         (and (not (files--access-ok-p filename files--ok-exist))
-             ;; Keep DIR's slash: access(2) then fails on a non-directory
-             ;; parent (ENOTDIR), where GNU answers nil.
              (let ((dir (file-name-directory
                          (files--expand-file-name filename))))
-               (and dir
-                    (files--access-ok-p dir files--ok-write)))))))
+               (and dir (files--access-ok-p dir files--ok-write))))))))
 (when (files--install-fallback-function-p 'file-executable-p)
   (defun file-executable-p (filename)
     "Return non-nil if FILENAME is executable/searchable, via access(2) X_OK."
@@ -3041,40 +3047,44 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
         n))))
 
 (when (files--install-fallback-function-p 'file-directory-p)
-  (defun file-directory-p (filename)
-    "Return non-nil if FILENAME names a directory, following symlinks."
+  (defun file-directory-p (&rest arguments)
+  "Return non-nil if FILENAME names a directory, following symlinks."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'file-directory-p (length arguments))))
+  (let ((filename (car arguments)))
     (let ((local (if (and (eq system-type 'gnu/linux)
-                          (fboundp 'nelisp--local-file-test)
-                          (or (null file-name-handler-alist)
-                              (and (fboundp 'nelisp--local-file-name-operation-p)
-                                   (nelisp--local-file-name-operation-p
-                                    filename default-directory 'file-directory-p
-                                    'directory-file-name))))
-                     (nelisp--local-file-test filename default-directory t)
-                   1)))
-      (if (eq local 1)
-        (let* ((stat-field (and (eq system-type 'gnu/linux)
-                                (fboundp 'nelisp--syscall-stat-field)))
-               ;; A trailing slash on Linux either resolves to a directory or
-               ;; makes stat fail. The local predicate needs only that distinction;
-               ;; handlers still receive the GNU directory-file-name spelling.
-               (path (if (and stat-field (null file-name-handler-alist))
-                         (files--expand-file-name filename)
-                       (files--expanded-directory-file-name filename)))
-               (handler (and file-name-handler-alist
-                             (find-file-name-handler path 'file-directory-p))))
-          (cond
-           (handler (funcall handler 'file-directory-p path))
-           (stat-field
-            (= (logand (nelisp--syscall-stat-field path 24) #o170000) #o040000))
-           (files--native-file-directory-p
-            (funcall files--native-file-directory-p path))
-           ((fboundp 'nelisp--syscall-path-int)
-            (= 0 (nelisp--syscall-path-int files--syscall-access
-                                           (concat path "/.") files--ok-exist)))
-           (t (let ((length (length filename)))
-                (and (> length 0) (eq (aref filename (1- length)) ?/))))))
-        local))))
+                         (fboundp 'nelisp--local-file-test)
+                         (or (null file-name-handler-alist)
+                             (and (fboundp 'nelisp--local-file-name-operation-p)
+                                  (nelisp--local-file-name-operation-p
+                                   filename default-directory 'file-directory-p
+                                   'directory-file-name))))
+                    (nelisp--local-file-test filename default-directory t)
+                  1)))
+      (and
+       (if (eq local 1)
+           (let* ((stat-field (and (eq system-type 'gnu/linux)
+                                   (fboundp 'nelisp--syscall-stat-field)))
+                  (path (if (and stat-field (null file-name-handler-alist))
+                            (files--expand-file-name filename)
+                          (files--expanded-directory-file-name filename)))
+                  (handler (and file-name-handler-alist
+                                (find-file-name-handler path 'file-directory-p))))
+             (cond
+              (handler (funcall handler 'file-directory-p path))
+              (stat-field
+               (= (logand (nelisp--syscall-stat-field path 24) #o170000) #o040000))
+              (files--native-file-directory-p
+               (funcall files--native-file-directory-p path))
+              ((fboundp 'nelisp--syscall-path-int)
+               (= 0 (nelisp--syscall-path-int files--syscall-access
+                                              (concat path "/.") files--ok-exist)))
+              (t (let ((length (length filename)))
+                   (and (> length 0) (eq (aref filename (1- length)) ?/)))))
+         local)
+       t))))
+))
 ;; Only fill when the runtime has no `make-directory': current NeLisp ships a
 ;; real one, and the old no-op broke `make-directory' with PARENTS and
 ;; `make-temp-file' DIR-FLAG (audit 2026-09-29).
