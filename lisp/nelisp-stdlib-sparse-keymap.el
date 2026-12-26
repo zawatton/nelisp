@@ -81,6 +81,10 @@ Follow actual function cells without loading or calling their definitions."
       (let ((event (aref events index)))
         (unless (or (symbolp event) (and (integerp event) (>= event 0)))
           (error "Unsupported sparse key event: %S" event))
+        ;; GNU keymap lookup canonicalizes event symbols, including fresh
+        ;; uninterned symbols, before comparing them with stored bindings.
+        (when (symbolp event)
+          (setq event (intern (symbol-name event))))
         ;; Meta events address the actual escape-prefix map.  Use the real
         ;; public override when present, otherwise the existing ESC parser.
         (when (and (integerp event) (/= 0 (logand event 134217728)))
