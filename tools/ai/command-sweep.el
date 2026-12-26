@@ -141,7 +141,8 @@
                                 messages))))))))
           (error (setq err (error-message-string e)))))
       (princ (format "NAME %s\nTEXT %S\nPOINT %S\nMARK %S\nKILL %S\nMESSAGES %S\nMATCH %S\nMODE %S\nVARS %S\nERROR %S\n"
-                     name (buffer-string) (point) (mark t)
+                     name (buffer-substring-no-properties (point-min) (point-max))
+                     (point) (mark t)
                      (and kill-ring (car kill-ring))
                      (nreverse messages) (match-data t)
                      major-mode

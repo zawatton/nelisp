@@ -3,9 +3,9 @@
 ## Counts
 
 - Bounded text batch: 41 compared, 41 equal
-- Filtered census: 2,478 compared, 1,555 equal, 923 left
-- Left = 799 output differences plus 124 process failures
-- Fixed commands: 12 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system, encode-coding-region, decode-coding-region, make-symbolic-link, add-change-log-entry, base64-encode-region, clone-indirect-buffer, transpose-sexps, defining-kbd-macro, kmacro-start-macro, kmacro-start-macro-or-insert-counter, start-kbd-macro, copy-to-buffer)
+- Filtered census: 2,478 compared, 1,557 equal, 921 left
+- Left = 797 output differences plus 124 process failures
+- Fixed commands: 12 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system, encode-coding-region, decode-coding-region, make-symbolic-link, add-change-log-entry, base64-encode-region, clone-indirect-buffer, transpose-sexps, defining-kbd-macro, kmacro-start-macro, kmacro-start-macro-or-insert-counter, start-kbd-macro, copy-to-buffer, display-time-world, world-clock)
 - GNU command universe discovered: 3,121
 - Safety-skipped commands: 643, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
