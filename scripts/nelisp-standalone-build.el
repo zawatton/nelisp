@@ -59838,7 +59838,9 @@ Only directories that exist are listed: a path that cannot be read is
 indistinguishable from one that is simply empty once the search runs, and
 listing it would make the load-path lie about what is reachable."
   (let ((dirs (append
-               (list (expand-file-name "lisp" nelisp-standalone--repo-root)
+               (list (expand-file-name "packages/emacs-lib-core/src"
+                                       nelisp-standalone--repo-root)
+                     (expand-file-name "lisp" nelisp-standalone--repo-root)
                      (expand-file-name "src" nelisp-standalone--repo-root)
                      ;; Doc 205 P1.  Seven of this file's own eight `require'
                      ;; forms resolve under lisp/; the eighth,
@@ -61373,7 +61375,8 @@ skipped and re-run once cl-preloaded has defined the base types."
      "                                (list 'quote (cdr def)) 'args)))))))\n"
      ;; cl-lib is not preloaded in GNU: forget the feature the prelude
      ;; provides natively so `require' loads GNU's.
-     "\n(setq features (delq 'cl-lib features))\n")))
+     "\n(setq features (delq 'cl-lib features))\n"
+     "\n(require 'emacs-undo-builtins)\n")))
 
 ;; GNU Emacs 31.1 subr.el definitions the runtime had no provider for (a
 ;; 2026-11-23 audit of every subr.el function against the reader image:
@@ -61882,6 +61885,7 @@ resolved fine.  Same feature, different answer per entry point."
    ;; Keep the historical require for every bootstrap consumer by default;
    ;; the reader defers it until its regexp provider has been installed.
    (unless defer-easy-mmode "(require 'easy-mmode)\n")
+   "\n\n"
    "\n"))
 
 (defun nelisp-standalone--faces-src ()
