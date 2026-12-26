@@ -37,8 +37,7 @@ SYMBOL has no local binding or its local binding has no value."
         (buffer-local-value symbol buffer))
        (t (signal 'void-variable (list symbol)))))))
 
-(progn
-  (defconst emacs-cc-census-buffer-w101--standard-local-symbols
+(defconst emacs-cc-census-buffer-w101--standard-local-symbols
   '(buffer-auto-save-file-format buffer-auto-save-file-name buffer-backed-up
     buffer-display-count buffer-display-time buffer-file-format buffer-file-name
     buffer-file-truename buffer-invisibility-spec buffer-read-only buffer-saved-size
@@ -72,7 +71,7 @@ does not change any variable value."
                 (cons symbol (buffer-local-value symbol buffer))
               (void-variable symbol))
             result))
-    result)))
+    result))
 
 (unless (fboundp 'capitalize-word)
   (defun capitalize-word (arg)
