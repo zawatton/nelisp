@@ -1,0 +1,37 @@
+;; -*- lexical-binding: t -*-
+(require 'xref)
+(setq inhibit-message t create-lockfiles nil)
+(defvar v-root (file-name-as-directory (make-temp-file "v2" t)))
+(setq default-directory v-root)
+(defun v-norm (s)
+  (replace-regexp-in-string (regexp-quote (directory-file-name v-root)) "ROOT" s t t))
+(defmacro v (label &rest body)
+  `(let ((v (condition-case e (progn ,@body) (error (list 'ERR (car e) (cdr e))))))
+     (princ (format "%s: %s\n" ,label (v-norm (prin1-to-string v))))))
+(write-region "(defun v-alpha () 1)\n(v-alpha)\n;; v-alpha-not\n" nil "a.el" nil 'silent)
+(write-region "(v-alpha)\n" nil "b.txt" nil 'silent)
+
+(defvar v-hello (expand-file-name "HELLO" data-directory))
+(v "hello-readable" (file-readable-p v-hello))
+(v "hello-size" (file-attribute-size (file-attributes v-hello)))
+(v "hello-text"
+   (with-temp-buffer
+     (insert-file-contents-literally v-hello)
+     (goto-char (point-min))
+     (list (buffer-substring-no-properties (point) (line-end-position))
+           (and (search-forward "Japanese" nil t) t))))
+
+(v "libraries" (list (require 'semantic/symref) (require 'semantic/symref/grep)))
+(v "tool" (semantic-symref-detect-symref-tool))
+(set-buffer (get-buffer-create "v"))
+(emacs-lisp-mode)
+(setq default-directory v-root)
+(v "references"
+   (sort (mapcar (lambda (x)
+                   (let ((loc (xref-item-location x)))
+                     (list (substring-no-properties (xref-item-summary x))
+                           (file-name-nondirectory (xref-location-group loc))
+                           (xref-location-line loc))))
+                 (xref-references-in-directory-semantic "v-alpha" v-root))
+         (lambda (a b) (< (nth 2 a) (nth 2 b)))))
+(v "no-hits" (xref-references-in-directory-semantic "v-nothing" v-root))
