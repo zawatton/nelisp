@@ -106,7 +106,7 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 152 `par-cxman3-*` rows. The latest full sweep before the newest get-buffer / compare-buffer-substrings rows covered 148/148; both later rows pass with owner sources loaded and have portable GNU goldens.
+- Current test inventory: 153 `par-cxman3-*` rows. `get-buffer`, `get-buffer-create`, compare-buffer-substrings, and ensure-empty-lines pass focused owner-source comparisons and portable baselines; the last complete sweep remains 148 rows.
 - Distinct documented names referenced by current rows: 264. Of 541 callable/command definition forms, 264 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. All 74 example blocks (150 result marks) have been executed in GNU and NeLisp. 66 blocks match; 8 remain: 5 tree-sitter setup blocks and 3 context-dependent buffer/search blocks. The manual harness is temporary under `/tmp/cxman3-examples`.
 - Difference fixes recorded through this checkpoint: 58 mismatch groups fixed, 0 open in the checked focused rows. `buffer-swap-text` now returns GNU’s `nil` and rejects direct swaps involving indirect buffers or bases with indirect children. `insert-buffer-substring-as-yank` now reports GNU’s `(1 . 3)` arity range. `get-buffer` now rejects nil and other non-buffer, non-string values with GNU’s `stringp` type error.
 - Skipped only commands that require a window system. Tree-sitter examples that need a grammar or node setup are not yet covered.
