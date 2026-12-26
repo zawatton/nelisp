@@ -95,3 +95,143 @@ crt0-arm64 の svc#0 規約 / `nelisp-aot-compiler--os` による syscall 規約
 - linux-x86_64: standalone-reader-test 5/5 PASS（thunk/linker 共有コード変更後）。
 - windows-x86_64: リンク成功（機械語 amd64 維持）。
 - make compile (error-on-warn): clean。
+
+* §4 macOS（Apple silicon）の Mach-O（2026-12-26）
+
+*この節の成果物は、実機の Mac では一度も動かしていない。* Linux 上で LLVM の道具と
+比較し、dyld の代役（=test/fixtures/macho-emulate.py=、Unicorn 使用）で実行しただけである。
+カーネルと dyld が受け入れるかどうかは未確認。実機では次を実行する:
+
+#+begin_src sh
+emacs --batch -Q -L lisp -L src -L scripts \
+  -l nelisp-macho-image-acceptance -f nelisp-macho-image-acceptance-emit
+sh scripts/macho-image-acceptance.sh
+#+end_src
+
+ファイルの役割:
+- =lisp/nelisp-mach-o-write.el= : MH_OBJECT と、形が固定の MH_EXECUTE（従来の reader 用）。
+- =lisp/nelisp-mach-o-codesign.el= : ad-hoc 署名。既存ファイルにも後から付けられる。
+- =lisp/nelisp-mach-o-image.el= : 一般の MH_EXECUTE / MH_DYLIB / MH_BUNDLE。
+  リンカ単位からの入口は =nelisp-mach-o-image-link=。
+
+** 4.1 形式の調査: あるもの・無いもの
+
+「済」は今回以前からあったもの、「追加」は今回書いたもの。「固定」= =nelisp-mach-o-write-executable=、
+「一般」= =nelisp-mach-o-image-link=。
+
+| 要素                                   | .o   | 固定の実行形式 | 一般の実行形式 | .dylib |
+|----------------------------------------+------+----------------+----------------+--------|
+| LC_SEGMENT_64（__TEXT/__DATA/__LINKEDIT） | 済 | 済             | 追加           | 追加   |
+| __PAGEZERO（4 GiB）                    | 不要 | 済             | 追加           | 不要   |
+| __DATA_CONST（SG_READ_ONLY）           | 不要 | 無し           | 追加           | 追加   |
+| __stubs / __got と間接シンボル表       | 不要 | 無し           | 追加           | 追加   |
+| LC_SYMTAB                              | 済   | 済（2 個固定） | 追加           | 追加   |
+| LC_DYSYMTAB                            | 追加 | 済             | 追加           | 追加   |
+| LC_BUILD_VERSION                       | 追加 | 済             | 追加           | 追加   |
+| LC_MAIN / LC_LOAD_DYLINKER             | 不要 | 済             | 追加           | 不要   |
+| LC_ID_DYLIB（install name、版）        | 不要 | 不要           | 不要           | 追加   |
+| LC_LOAD_DYLIB                          | 不要 | libSystem のみ | 追加（任意、weak 可） | 追加 |
+| LC_RPATH                               | 不要 | 無し           | 追加           | 追加   |
+| LC_DYLD_CHAINED_FIXUPS                 | 不要 | 空の表のみ     | 追加（bind と rebase） | 追加 |
+| LC_DYLD_EXPORTS_TRIE                   | 不要 | 2 名固定       | 追加（任意の名前） | 追加 |
+| LC_FUNCTION_STARTS / LC_DATA_IN_CODE   | 不要 | 済             | 追加（後者は空） | 追加 |
+| LC_CODE_SIGNATURE                      | 不要 | 追加           | 追加           | 追加   |
+
+再配置（.o、arm64）:
+
+| 種類                          | 状態 | 備考                                             |
+|-------------------------------+------+--------------------------------------------------|
+| UNSIGNED（64 bit）            | 済   | addend は区画の中に置く。追加（以前は拒否）      |
+| BRANCH26 / PAGE21 / PAGEOFF12 | 済   | NeLisp のリンカが PAGEOFF12 を解くのは ADD だけ   |
+| GOT_LOAD_PAGE21 / PAGEOFF12   | 追加 | 型名 =adr-got-page= / =ld64-got-lo12-nc=         |
+| ADDEND                        | 済   | 符号付き 24 bit。範囲外を黙って切り捨てていた→拒否 |
+| SUBTRACTOR / POINTER_TO_GOT / TLVP / AUTHENTICATED | 無し | コンパイラが必要としない |
+
+*束縛の方式*: dyld には二つの方式がある。古い LC_DYLD_INFO_ONLY（bind opcode 列）と
+LC_DYLD_CHAINED_FIXUPS である。後者だけを書く。bind と rebase が一つの表で済み、opcode 列
+より簡単だからである。ポインタ形式は ld64.lld と同じ =DYLD_CHAINED_PTR_64=（2）、
+最小の版は 12.0 とした。遅延束縛はしない。
+
+*署名*: ld64 と ld64.lld が書く "linker signed" 形式。SuperBlob の中は CodeDirectory v2.4
+一つだけで、4096 バイトごとの SHA-256 を持つ（VM ページの 16 KiB とは無関係）。
+ld64.lld が署名したファイルに署名し直すと、全バイトが一致する。entitlements、
+CMS、universal binary は未対応。
+
+*固定の実行形式の弱点*: fixup の表が空なのに MH_PIE が立っている。データの中の絶対番地
+（=abs64=）は、dyld がずらした分だけ狂う。=nelisp-link-units-macho-exec= はこれを検査しない。
+reader の件数は 4.4 を見よ。=nelisp-mach-o-image-link= は rebase にする。
+コード中の =abs64= は、書き込み可能なコードページを要求するので拒否する。
+
+*書けないもの*: スレッド局所変数、__compact_unwind / __eh_frame（例外と backtrace が
+通らない）、dSYM、weak 定義の合体（weak は静的に解決し、普通の名前として輸出する）、
+再輸出、x86_64 の一般形式、255 を超える addend を持つ bind。
+
+** 4.2 実行時が守るべき違い
+
+| 項目 | Linux | macOS（Apple silicon） | 今の NeLisp |
+|------+-------+-------------------------+-------------|
+| ページ | 4 KiB（x86-64）。arm64 は 4/16/64 KiB | 16 KiB。mmap の FIXED、mprotect、区画の境界はすべて 16 KiB 単位 | Mach-O は 16 KiB で配置する。実行時の 4096 固定は =nelisp-native-load.el=、=nelisp-native-unit.el=、=nelisp-native-callsite.el=、=nelisp-write-tracker*.el=、=nelisp-dirty-pages.el=、=nl-ffi-loader.el=、=nl-ffi-memory.el= にある |
+| W^X | RW→RX の mprotect で済む | 書き込みと実行を兼ねるページは作れない。JIT は =MAP_JIT=（0x800）で確保し、=pthread_jit_write_protect_np= をスレッドごとに切り替える。hardened runtime では =com.apple.security.cs.allow-jit= が要る。静的なコードは署名済みファイルから読む（dlopen） | =MAP_JIT= も切り替えも無い。=nelisp-native-load.el= は mmap RW → mprotect RX で、x86-64 専用なので macOS では動かない。代わりは .dylib を書いて dlopen する道で、=nelisp-mach-o-image-link= がその形式を書く |
+| 命令キャッシュ | x86-64 は自動、arm64 は dc cvau / ic ivau | =sys_icache_invalidate= | どこにも無い。arm64 で実行時にコードを書く前に必要 |
+| x18 | arm64 Linux では一時レジスタ | OS の予約。値は割り込みで壊れうる | 符号化表に名前があるだけで、コード生成は使わない |
+| x29 | 任意 | 常に正しい frame record を指すこと | x29 を push するが、frame record の並び（x29、x30 が隣接）ではない。backtrace は途切れる |
+| 可変長引数 | 固定引数の続きのレジスタ | 可変部分は必ずスタック、8 バイトずつ | *誤りがある*: =(extern-call F X (:varargs ...))= は =darwin= でもレジスタで渡す。printf、open(O_CREAT)、fcntl、ioctl が該当する。直す場所はコンパイラで、cloud/arm64 の担当 |
+| スタック渡しの引数 | 8 バイト単位に広げる | 本来の大きさと境界に詰める | 引数はすべて 64 bit なので、9 個目以降に int などを取る C 関数だけが問題 |
+| 小さい引数と戻り値 | 上位は不定 | 呼ぶ側が 32 bit まで拡張する | int を返す関数の上位 32 bit は不定。呼ぶ側で符号拡張すること |
+| システムコール | 番号は安定した約束 | 番号は約束されていない。正式な入口は libSystem だけ。svc #0x80、番号は x16、誤りは carry と正の errno | svc を直接使う。4.3 |
+| 署名 | 不要 | 必須。無ければ SIGKILL | NeLisp が書く。署名済みファイルをその場で書き換えないこと（新しい inode にする） |
+| 起動 | スタックに argc/argv/envp | LC_MAIN: main(argc, argv, envp, apple) を dyld が呼ぶ | 固定の reader は対応済み |
+| 名前 | そのまま | C の名前の前に =_= が付く | =_= で始まらない名前に付ける。C の =_exit= は =__exit= と書く |
+
+** 4.3 生のシステムコールを使う部分
+
+*Darwin の番号に対応済み*（それでも svc を直接使うので、正式な入口ではない）:
+=scripts/nelisp-standalone-build.el= の per-target 部分（mmap 197、munmap 73、stat64 338、
+getdirentries64 344 など、=nl_os_*=）、=nelisp-aot-compiler.el= の =syscall-direct= /
+=write= / =exit=、=emacs-process-posix-signals.el=、=emacs-cc-census-files-w401.el=。
+
+=syscall-direct= を Lisp から呼ぶと、*番号は翻訳されない*（=nl_os_interpreted_syscall= が
+特別扱いするのは execve だけ）。Linux x86-64 の番号は Darwin では別の呼び出しになる。
+例: 1 は write ではなく *exit*、9 は mmap ではなく link、2 は open ではなく fork。
+
+| Linux x86-64 の番号のまま | 用途 | OS の検査 |
+|---------------------------+------+-----------|
+| =nelisp-x11.el=、=nelisp-gui-xcb.el= | write 1、read 0、poll 7、socket 41 | 無し。write が exit になる |
+| =nelisp-dired.el=、=emacs-cc-dired-1.el= | open 2、getdents64 217、stat 4 | 無し |
+| =nelisp-async.el= | poll 7、read 0、ioctl 16 | 無し |
+| =emacs-fns.el=（端末の raw mode、大きさ） | open 2、ioctl 16、poll 7 | 無し |
+| =emacs-cc-print-1.el=（標準エラー 1 文字） | mmap 9、write 1 | 無し。先の 9 が失敗して止まる |
+| =nelisp-stdlib-prelude.el=（=nelisp--copy-file-times=） | mmap 9、utimensat 280 | 無し |
+| =nemacs-runtime-cdb.el= | open 2、pread64 17、close 3 | 無し |
+| =nelisp-native-raw-file.el= | mmap 9、open 2、pread64 17 | 無し |
+| =emacs-process.el= の drain/close | read 0、close 3 | 一部だけ |
+| =emacs-process-posix-spawn.el= | fork 57、execve 59、dup2 33、wait4 61 | pty と discard だけ |
+| =emacs-load.el=、=nelisp-stdlib-filesystem-access.el=、=nelisp-native-cache.el= | access 21、faccessat2 439、openat 257 | あり |
+| =nelisp-write-tracker*.el=、=nelisp-pagemap-scan.el=、=nelisp-eln-*.el=、=nl-ffi-loader.el= | mprotect 10、gettid 186、sigaction 13 | Linux x86-64 専用の機能 |
+| =nelisp-cc-alloc-mem.el=、=nelisp-cc-eln-callback*.el=、=nelisp-cc-mirror-lookup-entry.el= | mmap 9、munmap 11、gettid 186、exit_group 231 | native unit に番号が直書き |
+
+「検査」は定義の中に =system-type= などの条件があるかを読んで判断した。呼び出し元が
+先に止める場合までは追っていない。macOS での実行では確かめていない。
+
+*勧める順*: (1) 「無し」の行を =nl_os_*= か名前付きの =nelisp--syscall= に移す。
+(2) reader を =nelisp-mach-o-image-link= でリンクし、=nl_os_*= の中身を libSystem の
+=extern-call= に替える。(3) 可変長引数を直す。open、fcntl、ioctl は (2) の前に必要。
+
+** 4.4 確かめたこと
+
+=test/nelisp-mach-o-image-test.el=（11 件）と =test/par-mach-o-image.el=。期待値は手で書かず、
+llvm-mc か ld64.lld（LLVM 18）に同じ入力を与えて比べる。
+
+| 対象 | 比べる相手 |
+|------+------------|
+| 署名 | ld64.lld の署名と全バイト。別に Python の hashlib で全ページを再計算 |
+| .o のシンボル、再配置、区画の中身 | llvm-mc が同じソースから作った .o |
+| 3 ページ・2952 個のポインタ鎖 | ld64.lld の鎖 |
+| exports trie（308 名、互いに前置詞になる名前を含む） | ld64.lld の trie を llvm-objdump で読んだ結果 |
+| 実行形式と .dylib の動作 | 同じ .o を ld64.lld でリンクしたもの（どちらも代役の dyld で実行） |
+| .dylib をリンカの入力にする | ld64.lld が install name と版を読む。輸出しない名前は見えない |
+| 生成側の Lisp | GNU Emacs と NeLisp が同じバイト列を書く |
+
+=rcodesign= は pip にも apt にも無く、使っていない。=codesign=、dyld、macOS のカーネルでは
+何も確かめていない。
+
