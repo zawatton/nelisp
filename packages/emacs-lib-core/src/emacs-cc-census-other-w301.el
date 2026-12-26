@@ -117,7 +117,7 @@ Unless RAW is non-nil, substitute command keys in the resulting string."
               (concat label " .. "
                       (emacs-cc-census-other-w301--index-description end))))
       (princ label)
-      (princ (if (< (length label) 8) "\t\t" "\t"))
+      (indent-to 16 1)
       (funcall (or describer #'princ) value)
       (terpri))))
 
@@ -125,29 +125,30 @@ Unless RAW is non-nil, substitute command keys in the resulting string."
   (defun describe-vector (vector &optional describer)
     "Insert a description of VECTOR's non-nil contents in the current buffer.
 Group consecutive equal values.  DESCRIBER defaults to `princ'."
-    (unless (or (vectorp vector) (char-table-p vector))
-      (signal 'wrong-type-argument (list 'vector-or-char-table-p vector)))
-    (let ((standard-output (current-buffer)) (started nil))
-      (if (char-table-p vector)
-          (map-char-table
-           (lambda (range value)
-             (when value
-               (unless started (terpri) (setq started t))
-               (emacs-cc-census-other-w301--describe-range
-                (if (consp range) (car range) range)
-                (if (consp range) (cdr range) range) value describer)))
-           vector)
-        (let ((index 0) (size (length vector)))
-          (while (< index size)
-            (let ((start index) (value (aref vector index)))
-              (setq index (1+ index))
-              (while (and (< index size) (equal value (aref vector index)))
-                (setq index (1+ index)))
-              (when value
-                (unless started (terpri) (setq started t))
-                (emacs-cc-census-other-w301--describe-range
-                 start (1- index) value describer)))))))
-    nil))
+    (save-match-data
+      (unless (or (vectorp vector) (char-table-p vector))
+	(signal 'wrong-type-argument (list 'vector-or-char-table-p vector)))
+      (let ((standard-output (current-buffer)) (started nil))
+	(if (char-table-p vector)
+            (map-char-table
+             (lambda (range value)
+               (when value
+		 (unless started (terpri) (setq started t))
+		 (emacs-cc-census-other-w301--describe-range
+                  (if (consp range) (car range) range)
+                  (if (consp range) (cdr range) range) value describer)))
+             vector)
+          (let ((index 0) (size (length vector)))
+            (while (< index size)
+              (let ((start index) (value (aref vector index)))
+		(setq index (1+ index))
+		(while (and (< index size) (equal value (aref vector index)))
+                  (setq index (1+ index)))
+		(when value
+                  (unless started (terpri) (setq started t))
+                  (emacs-cc-census-other-w301--describe-range
+                   start (1- index) value describer)))))))
+      nil)))
 
 (unless (fboundp 'funcall-with-delayed-message)
   (defun funcall-with-delayed-message (timeout message function)
