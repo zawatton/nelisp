@@ -701,3 +701,12 @@ With HIGHEST non-nil, return only the most likely one."
 (eval-after-load 'textsec
   '(advice-add 'textsec-scripts :around
                 (function emacs-cc-coding--textsec-scripts-around)))
+(defun emacs-cc-coding--locale-info-arity-around (original &rest args)
+  "Match locale-info wrong-arity error data."
+  (unless (= (length args) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'locale-info (length args))))
+  (apply original args))
+
+(advice-add 'locale-info :around
+            (function emacs-cc-coding--locale-info-arity-around))
