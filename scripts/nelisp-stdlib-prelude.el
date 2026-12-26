@@ -29463,6 +29463,7 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
       (signal 'wrong-type-argument (list 'listp error-descriptor)))
     (if (not (consp error-descriptor))
         "peculiar error"
+      (nelisp--circular-error error-descriptor)
       (let* ((errname (car error-descriptor))
              (_ (unless (symbolp errname)
                   (signal 'wrong-type-argument (list 'symbolp errname))))
