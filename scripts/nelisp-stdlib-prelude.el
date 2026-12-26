@@ -11246,7 +11246,7 @@ Minimal: PLACE is evaluated twice (cl-generic's places are side-effect free)."
 ;; `shared-shadowing' entry -- there is no reason to shadow a host
 ;; value this runtime never runs alongside.
 (unless (boundp 'buffer-file-coding-system)
-  (defvar buffer-file-coding-system nil
+  (defvar buffer-file-coding-system 'utf-8-unix
     "This runtime's global stand-in for Emacs's per-buffer variable of the
 same name.  Set by `set-buffer-file-coding-system' (below); never
 consulted by `insert-file-contents'/`write-region' to actually convert

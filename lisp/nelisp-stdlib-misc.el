@@ -1861,8 +1861,61 @@ OBJECT is a buffer or nil."
   (defun text-properties-at (pos &optional object)
     (and (stringp object)
          (nelisp--tp-plist-at pos (gethash object nelisp--tp-string-properties)))))
+(defun read-buffer-file-coding-system ()
+  "Read a coding system suitable for saving the current buffer."
+  (let* ((bcss (find-coding-systems-region (point-min) (point-max)))
+         (css-table
+          (unless (equal bcss '(undecided))
+            (append '("dos" "unix" "mac")
+                    (delq nil (mapcar (lambda (cs)
+                                        (if (memq (coding-system-base cs) bcss)
+                                            (symbol-name cs)))
+                                      coding-system-list)))))
+         (combined-table
+          (if css-table
+              (completion-table-in-turn css-table coding-system-alist)
+            coding-system-alist))
+         (auto-cs
+          (unless find-file-literally
+            (save-excursion
+              (save-restriction
+                (widen)
+                (goto-char (point-min))
+                (funcall set-auto-coding-function
+                         (or buffer-file-name "") (buffer-size))))))
+         (preferred
+          (let ((bfcs (default-value 'buffer-file-coding-system)))
+            (cons (and (or (equal bcss '(undecided))
+                           (memq (coding-system-base bfcs) bcss))
+                       bfcs)
+                  (mapcar (lambda (cs)
+                            (and (coding-system-p cs)
+                                 (coding-system-get cs :mime-charset)
+                                 (or (equal bcss '(undecided))
+                                     (memq (coding-system-base cs) bcss))
+                                 cs))
+                          (coding-system-priority-list)))))
+         (default
+          (let ((current (coding-system-base buffer-file-coding-system)))
+            (or auto-cs
+                (car (delq nil
+                           (mapcar (lambda (cs)
+                                     (if (eq current (coding-system-base cs))
+                                         nil
+                                       cs))
+                                   preferred))))))
+         (completion-ignore-case t)
+         (completion-pcm--delim-wild-regex
+          (concat "\\(?:" completion-pcm--delim-wild-regex
+                  "\\|\\([[:alpha:]]\\)[[:digit:]]\\)"))
+         (cs (completing-read
+              (format-prompt "Coding system for saving file" default)
+              combined-table nil t nil 'coding-system-history
+              (if default (symbol-name default)))))
+    (unless (zerop (length cs)) (intern cs))))
+
 (unless (boundp 'buffer-file-coding-system)
-  (defvar buffer-file-coding-system nil
+  (defvar buffer-file-coding-system 'utf-8-unix
     "See the prelude's copy for the full rationale."))
 (unless (fboundp 'set-buffer-file-coding-system)
   (defun set-buffer-file-coding-system (coding-system &optional _nomodify
