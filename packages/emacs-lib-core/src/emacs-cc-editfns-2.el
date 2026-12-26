@@ -98,10 +98,16 @@ message line to stderr, whatever the text is."
           (setq text (substring text pre (- nlen suf))
                 start (+ start pre)
                 finish (- finish suf))))
-      (goto-char start)
-      (delete-region start finish)
-      (goto-char start)
-      (if inherit (insert-before-markers-and-inherit text) (insert text))
+      ;; insdel.c replace_range: a marker at START stays there and one at
+      ;; the end of the region ends up after the new text.
+      (if (= start finish)
+          (progn (goto-char start)
+                 (if inherit (insert-and-inherit text) (insert text)))
+        (goto-char finish)
+        (if inherit
+            (insert-before-markers-and-inherit text)
+          (insert-before-markers text))
+        (delete-region start finish))
       ;; Point as GNU leaves it: unchanged before the region, at the end
       ;; of the new text inside it, shifted by the size change after it.
       (goto-char (cond ((<= opoint start) opoint)
