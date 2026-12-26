@@ -15,3 +15,5 @@
 - Next: `insert-and-inherit`, `insert-char`, and `subst-char-in-region`; profile tool constraints remain unchanged.
 - New census: `insert-and-inherit`, `insert-char`, and `subst-char-in-region` have nine shape timings and a 7/7 semantic row. Totals: 16 committed rows / 372 outputs; fixed 2; censused but unchanged 6; 20 requested functions still lack a committed census row.
 - Next: `buffer-substring` and `buffer-substring-no-properties`. For `insert-char`, a repeated-character insertion path is a design candidate; do not implement without instruction evidence.
+- Substring status: `buffer-substring` and `buffer-substring-no-properties` now have a 5/5 semantic comparison, but no timing. A minimal byte-compiled timing driver failed twice parsing (`bs-run-one` form and final `bs-run` form); no further retry of that harness. Next: census `make-marker` and marker setters using a fresh small driver.
+- Totals: 17 committed rows / 377 matched outputs; fixed 2 functions; 8 additional requested functions semantically covered or censused; 18 requested functions still lack a committed timing row.

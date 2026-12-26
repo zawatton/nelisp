@@ -91,3 +91,7 @@ Byte-compiled loops, 2K calls/sample, three samples, empty-loop subtraction. Ins
 | `subst-char-in-region` | multibyte | 2.9524 | 35.4316 | 12.0x | Multibyte region traversal and replacement. |
 
 `par-insert-speed2` matched GNU on 7/7 semantic and error rows. The runtime `insert-char` implementation builds a string on every call; a direct repeated-character insertion design may reduce allocation, but requires instruction-profile evidence and full buffer/undo/property/error semantics before changing it.
+
+## Substring census status
+
+The semantic comparison passes 5/5 rows. The GNU implementation is `Fbuffer_substring` / `Fbuffer_substring_no_properties` in `src/editfns.c`; the runtime routes `buffer-substring` through its stub/native boundary and has a Lisp definition for `buffer-substring-no-properties`. The byte-compiled timing driver failed twice with EOF during parsing (`bs-run-one` did not close before `bs-run`, then `bs-run` did not close before EOF); the measurement is left for a corrected harness rather than guessed.
