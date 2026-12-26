@@ -2233,12 +2233,17 @@ string if no read is in progress."
   "Abort the current minibuffer read with `quit'.
 With the built-in reader this queues an :abort sentinel; otherwise it
 signals `quit' immediately."
+  (interactive)
   (cond
    (emacs-minibuffer--read-fn
     (signal 'quit nil))
-   (t
+   ((and (boundp 'emacs-command-loop--recursion-depth)
+         (> emacs-command-loop--recursion-depth 0))
     (push :abort emacs-minibuffer--input-queue)
-    nil)))
+    nil)
+   (t
+    (signal 'user-error (list "No recursive edit is in progress")))))
+(defalias 'abort-recursive-edit #'emacs-minibuffer-abort-recursive-edit)
 
 
 ;;; F. ERT helpers (not part of the public Emacs API)

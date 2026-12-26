@@ -1,0 +1,832 @@
+command	line	gnu	runtime
+Buffer-menu-isearch-buffers	2	"TEXT \\"""""	"TEXT \Package cdl is deprecated"""
+Buffer-menu-isearch-buffers-regexp	2	"TEXT \\"""""	"TEXT \Package cdl is deprecated"""
+Buffer-menu-mode-menu	12	"ERROR \Buffer-menu-mode-menu must be bound to an event with parameters\"""""	ERROR nil
+Buffer-menu-unmark-all-buffers	1	Remove marks (RET means all):	NAME Buffer-menu-unmark-all-buffers
+Helper-help	2	\u0007NAME Helper-help	NAME Helper-help
+Info-directory	1	Composing main Info directory...	NAME Info-directory
+Info-goto-emacs-command-node	12	"ERROR \Wrong type argument: commandp, a\"""""	"ERROR \Wrong type argument: commandp, command-sweep-main\"""""
+Info-goto-emacs-key-command-node	2	"TEXT #(\File: emacs.info,  Node: Concept Index,  Prev: Variable Index,  Up: Top"""	"TEXT \alpha beta"""
+abbrev-suggest-show-report	8	"\ 188 204 (font-lock-face help-key-binding face help-key-binding))"""	"\ 188 192 (font-lock-face help-key-binding face help-key-binding) 192 204 (font-lock-face help-key-binding face help-key-binding))"""
+about-emacs	2	"TEXT \This is GNU Emacs, one component of the GNU/Linux operating system."""	"TEXT \alpha beta"""
+activate-transient-input-method	9	MATCH nil	MATCH (0 19 18 19)
+add-change-log-entry	2	"TEXT \2026-12-26    <agent@859c476279d7>"""	"TEXT \2026-12-26    <agent@debian>"""
+add-file-local-variable	13	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 50 (font-lock-face help-key-binding face help-key-binding)))"""	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 39 (font-lock-face help-key-binding face help-key-binding) 39 50 (font-lock-face help-key-binding face help-key-binding)))"""
+add-file-local-variable-prop-line	10	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 50 (font-lock-face help-key-binding face help-key-binding)))"""	"MESSAGES (#(\For this change to take effect use M-x normal-mode\"" 35 39 (font-lock-face help-key-binding face help-key-binding) 39 50 (font-lock-face help-key-binding face help-key-binding)))"""
+add-name-to-file	12	"ERROR \Adding new name: No such file or directory, /tmp/cxcmd-file, /tmp/cxcmd-file\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 71\"""""
+allout-outlinify-sticky	15	MATCH (0 0)	MATCH nil
+analyze-text-conversion	12	"ERROR \Symbol\u2019s value as variable is void: text-conversion-edits\"""""	ERROR nil
+antlr-show-makefile-rules	9	MATCH (21 22 #<killed buffer>)	MATCH nil
+apropos-local-variable	12	  Non-nil if Abbrev mode is enabled.	  Non-nil if Abbrev mode is enabled (parity fallback).
+apropos-variable	1	Type C-x 1 to remove help window.  	NAME apropos-variable
+arp	9	MATCH nil	MATCH (6 8)
+artist-mode	12	"MESSAGES (\\"" #(\""Type M-x picture-mode-exit in this buffer to return it to Text mode.\"" 5 26 (face help-key-binding font-lock-face help-key-binding)) \""\"" \""Artist mode enabled in current buffer\"")"""	"MESSAGES (\\"" #(\""Type M-x picture-mode-exit in this buffer to return it to Text mode.\"" 5 9 (font-lock-face help-key-binding face help-key-binding) 9 26 (font-lock-face help-key-binding face help-key-binding)) \""\"" \""Artist mode enabled in current buffer\"")"""
+authinfo-mode	9	MATCH nil	MATCH (69 70 69 70)
+auto-compression-mode	10	MATCH nil	MATCH (0 19 18 19)
+auto-encryption-mode	10	MATCH nil	MATCH (0 19 18 19)
+auto-image-file-mode	10	MATCH nil	MATCH (0 19 18 19)
+auto-insert-mode	10	MATCH nil	MATCH (0 19 18 19)
+base64-encode-region	5	POINT 1	POINT 9
+bash-ts-mode	1	NAME bash-ts-mode	Cloning repository
+benchmark	1	Elapsed time: 0.008993s	NAME benchmark
+blink-cursor-mode	10	MATCH nil	MATCH (0 19 18 19)
+bovine-grammar-mode	9	MATCH (0 9)	MATCH nil
+bs-customize	50	"\ 264 265 (face (:underline t)) 281 292 (custom-data convenience) 295 297 (custom-data bs) 323 372 (face custom-state) 504 532 (custom-data bs-alternative-configuration) 534 537 (display (space :align-to 3)) 592 595 (face help-key-binding font-lock-face help-key-binding) 628 655 (custom-data bs-cycle-configuration-name) 657 660 (display (space :align-to 3)) 742 764 (custom-data bs-default-action-list) 766 769 (display (space :align-to 3)) 847 871 (custom-data bs-default-configuration) 873 876 (display (space :align-to 3)) 958 978 (custom-data bs-default-sort-name) 980 983 (display (space :align-to 3)) 1031 1057 (custom-data bs-must-always-show-regexp) 1059 1062 (display (space :align-to 3)) 1137 1154 (custom-data bs-sort-functions) 1156 1159 (display (space :align-to 3)) 1229 1240 (face custom-group-subtitle) 1241 1254 (custom-data bs-appearance) 1255 1261 (display (space :align-to 20)) 1321 1322 (face (:underline t)))"""	"\ 264 265 (face (:underline t)) 281 292 (custom-data convenience) 295 297 (custom-data bs) 323 372 (face custom-state) 504 532 (custom-data bs-alternative-configuration) 534 537 (display (space :align-to 3)) 592 595 (face help-key-binding font-lock-face help-key-binding) 628 655 (custom-data bs-cycle-configuration-name) 657 660 (display (space :align-to 3)) 742 764 (custom-data bs-default-action-list) 766 769 (display (space :align-to 3)) 847 871 (custom-data bs-default-configuration) 873 876 (display (space :align-to 3)) 958 978 (custom-data bs-default-sort-name) 980 983 (display (space :align-to 3)) 1031 1057 (custom-data bs-must-always-show-regexp) 1059 1062 (display (space :align-to 3)) 1137 1154 (custom-data bs-sort-functions) 1156 1159 (display (space :align-to 3)) 1229 1240 (face custom-group-subtitle) 1241 1254 (custom-data bs-appearance) 1255 1257 (display (space :align-to 20)) 1257 1261 (display (space :align-to 20)) 1321 1322 (face (:underline t)))"""
+bubbles	3	 +OO++OO+OO	 O+O+O+O+O+
+buffer-menu	4	 %* *Messages*                0                  	 %  *Messages*              913                  
+c-guess-install	1	New style name (empty for default name): NAME c-guess-install	NAME c-guess-install
+c-macro-expand	4	"TEXT \""	TEXT #(\""/* Preprocessor terminated with status 2"""
+c-or-c++-ts-mode	1	NAME c-or-c++-ts-mode	Cloning repository
+c-ts-mode	1	NAME c-ts-mode	Cloning repository
+calc	9	MATCH (68 69 #<killed buffer>)	MATCH (1 6 #<buffer *Calculator*>)
+calc-dispatch	12	MATCH (0 0)	MATCH nil
+calc-embedded	9	MATCH (28 33 #<buffer *Calculator*>)	MATCH (0 19 18 19)
+calc-keypad	9	MODE lisp-interaction-mode	MODE fundamental-mode
+canlock-verify	9	MATCH (24 24 #<buffer *command-sweep*>)	MATCH nil
+cheat-sheet	16	MATCH (62 63 #<killed buffer>)	MATCH nil
+check-declare-directory	9	MATCH nil	MATCH (18 21)
+checkdoc-dired	12	"ERROR \Symbol\u2019s function definition is void: dired-marker-regexp\"""""	"ERROR \No file on this line\"""""
+checkdoc-eval-current-buffer	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME checkdoc-eval-current-buffer
+checkdoc-interactive	3	"TEXT \alpha beta"""	"TEXT \\"""""
+checkdoc-ispell-interactive	4	"TEXT \alpha beta"""	"TEXT \\"""""
+checkdoc-ispell-message-interactive	4	"TEXT \alpha beta"""	"TEXT \\"""""
+checkdoc-message-interactive	3	"TEXT \alpha beta"""	"TEXT \\"""""
+checkdoc-package-keywords	10	MATCH nil	MATCH (0 19 18 19)
+cl-font-lock-built-in-mode	10	MATCH nil	MATCH (0 19 18 19)
+cl-old-struct-compat-mode	10	MATCH nil	MATCH (0 19 18 19)
+clean-buffer-list	1	[2026-12-26 16:42:24] \u2018*scratch*\u2019 [0 259200]	[2026-12-26 16:44:02] \u2018*scratch*\u2019 [0 259200]
+clone-indirect-buffer	6	MARK 6	MARK nil
+close-display-connection	12	"ERROR \Symbol\u2019s function definition is void: x-close-connection\"""""	"ERROR \Wrong type argument: frame-live-p, \\\""a\\\""\"""""
+cmake-ts-mode	1	NAME cmake-ts-mode	Cloning repository
+column-number-mode	10	MATCH nil	MATCH (0 19 18 19)
+comint-redirect-send-command	1	Command: NAME comint-redirect-send-command	NAME comint-redirect-send-command
+comint-run	2	"TEXT \alpha beta"""	"TEXT \\"""""
+complete-tag	9	MATCH (45 46 #<killed buffer>)	MATCH nil
+compose-last-chars	12	"ERROR \compose-last-chars must be bound to an event with parameters\"""""	ERROR nil
+conf-space-keywords	1	Conf Space keyword regexp: NAME conf-space-keywords	NAME conf-space-keywords
+context-menu-mode	10	MATCH nil	MATCH (0 19 18 19)
+context-menu-open	9	MATCH (17 18 #<killed buffer>)	MATCH (1 6 #<buffer *command-sweep*>)
+copy-to-buffer	2	"TEXT \alpha beta"""	"TEXT \\"""""
+cperl-mode	9	MATCH nil	MATCH (8 13 10 13)
+css-lookup-symbol	9	MATCH (0 5)	MATCH (5 10 6 10)
+css-mode	9	MATCH nil	MATCH (0 0 0 0)
+css-ts-mode	1	NAME css-ts-mode	Cloning repository
+cua-mode	10	MATCH nil	MATCH (0 19 18 19)
+cua-selection-mode	10	MATCH nil	MATCH (0 19 18 19)
+custom-theme-visit-theme	7	MATCH nil	MATCH (1 2)
+customize	40	"\ 264 265 (face (:underline t)) 265 270 (custom-data emacs) 333 382 (face custom-state) 410 417 (custom-data editing) 418 424 (display (space :align-to 20)) 456 467 (custom-data convenience) 468 474 (display (space :align-to 20)) 516 521 (custom-data files) 522 528 (display (space :align-to 20)) 556 560 (custom-data text) 561 567 (display (space :align-to 20)) 600 604 (custom-data data) 605 611 (display (space :align-to 20)) 651 659 (custom-data external) 660 666 (display (space :align-to 20)) 716 722 (display (space :align-to 20)) 779 790 (custom-data programming) 791 797 (display (space :align-to 20)) 842 854 (custom-data applications) 855 861 (display (space :align-to 20)) 893 904 (custom-data development) 905 911 (display (space :align-to 20)) 954 965 (custom-data environment) 966 972 (display (space :align-to 20)) 1009 1014 (custom-data faces) 1015 1021 (display (space :align-to 20)) 1050 1054 (custom-data help) 1055 1061 (display (space :align-to 20)) 1094 1104 (custom-data multimedia) 1105 1111 (display (space :align-to 20)) 1164 1169 (custom-data local) 1170 1176 (display (space :align-to 20)) 1202 1211 (custom-data ring-bell) 1212 1218 (display (space :align-to 20)) 1256 1257 (face (:underline t)))"""	"\ 264 265 (face (:underline t)) 265 270 (custom-data emacs) 333 382 (face custom-state) 410 417 (custom-data editing) 418 420 (display (space :align-to 20)) 420 424 (display (space :align-to 20)) 456 467 (custom-data convenience) 468 470 (display (space :align-to 20)) 470 474 (display (space :align-to 20)) 516 521 (custom-data files) 522 524 (display (space :align-to 20)) 524 528 (display (space :align-to 20)) 556 560 (custom-data text) 561 563 (display (space :align-to 20)) 563 567 (display (space :align-to 20)) 600 604 (custom-data data) 605 607 (display (space :align-to 20)) 607 611 (display (space :align-to 20)) 651 659 (custom-data external) 660 662 (display (space :align-to 20)) 662 666 (display (space :align-to 20)) 716 718 (display (space :align-to 20)) 718 722 (display (space :align-to 20)) 779 790 (custom-data programming) 791 793 (display (space :align-to 20)) 793 797 (display (space :align-to 20)) 842 854 (custom-data applications) 855 857 (display (space :align-to 20)) 857 861 (display (space :align-to 20)) 893 904 (custom-data development) 905 907 (display (space :align-to 20)) 907 911 (display (space :align-to 20)) 954 965 (custom-data environment) 966 968 (display (space :align-to 20)) 968 972 (display (space :align-to 20)) 1009 1014 (custom-data faces) 1015 1017 (display (space :align-to 20)) 1017 1021 (display (space :align-to 20)) 1050 1054 (custom-data help) 1055 1057 (display (space :align-to 20)) 1057 1061 (display (space :align-to 20)) 1094 1104 (custom-data multimedia) 1105 1107 (display (space :align-to 20)) 1107 1111 (display (space :align-to 20)) 1164 1169 (custom-data local) 1170 1172 (display (space :align-to 20)) 1172 1176 (display (space :align-to 20)) 1202 1211 (custom-data ring-bell) 1212 1214 (display (space :align-to 20)) 1214 1218 (display (space :align-to 20)) 1256 1257 (face (:underline t)))"""
+customize-apropos-groups	4	Creating customization items ... 3%	Creating customization items ... 2%
+customize-changed	9	MATCH nil	MATCH (1 2)
+customize-changed-options	9	MATCH nil	MATCH (1 2)
+customize-mode	59	"\ 264 265 (face (:underline t)) 281 286 (custom-data emacs) 289 293 (custom-data text) 350 399 (face custom-state) 410 424 (custom-data separator-line) 441 444 (display (space :align-to 3)) 477 495 (custom-data string-edit-prompt) 512 515 (display (space :align-to 3)) 565 579 (custom-data text-mode-hook) 581 584 (display (space :align-to 3)) 660 692 (custom-data text-mode-ispell-word-completion) 694 697 (display (space :align-to 3)) 750 761 (face custom-group-subtitle) 762 765 (custom-data bib) 766 772 (display (space :align-to 20)) 807 814 (custom-data columns) 815 821 (display (space :align-to 20)) 840 847 (custom-data ebnf2ps) 848 854 (display (space :align-to 20)) 909 917 (custom-data enriched) 918 924 (display (space :align-to 20)) 970 973 (custom-data lpr) 974 980 (display (space :align-to 20)) 1017 1028 (custom-data markdown-ts) 1029 1035 (display (space :align-to 20)) 1089 1108 (custom-data markdown-ts-convert) 1111 1117 (display (space :align-to 20)) 1163 1178 (custom-data markdown-ts-toc) 1179 1185 (display (space :align-to 20)) 1236 1241 (custom-data nroff) 1242 1248 (display (space :align-to 20)) 1261 1269 (custom-data outlines) 1270 1276 (display (space :align-to 20)) 1313 1320 (custom-data picture) 1321 1327 (display (space :align-to 20)) 1392 1398 (display (space :align-to 20)) 1425 1433 (custom-data ps-print) 1434 1440 (display (space :align-to 20)) 1473 1479 (custom-data refbib) 1480 1486 (display (space :align-to 20)) 1547 1552 (custom-data refer) 1553 1559 (display (space :align-to 20)) 1602 1610 (custom-data relax-ng) 1611 1617 (display (space :align-to 20)) 1652 1655 (custom-data rst) 1656 1662 (display (space :align-to 20)) 1709 1715 (display (space :align-to 20)) 1757 1760 (custom-data tex) 1761 1767 (display (space :align-to 20)) 1803 1810 (custom-data tildify) 1811 1817 (display (space :align-to 20)) 1875 1879 (custom-data view) 1880 1886 (display (space :align-to 20)) 1926 1927 (face (:underline t)))"""	"\ 264 265 (face (:underline t)) 281 286 (custom-data emacs) 289 293 (custom-data text) 350 399 (face custom-state) 410 424 (custom-data separator-line) 441 444 (display (space :align-to 3)) 477 495 (custom-data string-edit-prompt) 512 515 (display (space :align-to 3)) 565 579 (custom-data text-mode-hook) 581 584 (display (space :align-to 3)) 660 692 (custom-data text-mode-ispell-word-completion) 694 697 (display (space :align-to 3)) 750 761 (face custom-group-subtitle) 762 765 (custom-data bib) 766 768 (display (space :align-to 20)) 768 772 (display (space :align-to 20)) 807 814 (custom-data columns) 815 817 (display (space :align-to 20)) 817 821 (display (space :align-to 20)) 840 847 (custom-data ebnf2ps) 848 850 (display (space :align-to 20)) 850 854 (display (space :align-to 20)) 909 917 (custom-data enriched) 918 920 (display (space :align-to 20)) 920 924 (display (space :align-to 20)) 970 973 (custom-data lpr) 974 976 (display (space :align-to 20)) 976 980 (display (space :align-to 20)) 1017 1028 (custom-data markdown-ts) 1029 1031 (display (space :align-to 20)) 1031 1035 (display (space :align-to 20)) 1089 1108 (custom-data markdown-ts-convert) 1111 1113 (display (space :align-to 20)) 1113 1117 (display (space :align-to 20)) 1163 1178 (custom-data markdown-ts-toc) 1179 1181 (display (space :align-to 20)) 1181 1185 (display (space :align-to 20)) 1236 1241 (custom-data nroff) 1242 1244 (display (space :align-to 20)) 1244 1248 (display (space :align-to 20)) 1261 1269 (custom-data outlines) 1270 1272 (display (space :align-to 20)) 1272 1276 (display (space :align-to 20)) 1313 1320 (custom-data picture) 1321 1323 (display (space :align-to 20)) 1323 1327 (display (space :align-to 20)) 1392 1394 (display (space :align-to 20)) 1394 1398 (display (space :align-to 20)) 1425 1433 (custom-data ps-print) 1434 1436 (display (space :align-to 20)) 1436 1440 (display (space :align-to 20)) 1473 1479 (custom-data refbib) 1480 1482 (display (space :align-to 20)) 1482 1486 (display (space :align-to 20)) 1547 1552 (custom-data refer) 1553 1555 (display (space :align-to 20)) 1555 1559 (display (space :align-to 20)) 1602 1610 (custom-data relax-ng) 1611 1613 (display (space :align-to 20)) 1613 1617 (display (space :align-to 20)) 1652 1655 (custom-data rst) 1656 1658 (display (space :align-to 20)) 1658 1662 (display (space :align-to 20)) 1709 1711 (display (space :align-to 20)) 1711 1715 (display (space :align-to 20)) 1757 1760 (custom-data tex) 1761 1763 (display (space :align-to 20)) 1763 1767 (display (space :align-to 20)) 1803 1810 (custom-data tildify) 1811 1813 (display (space :align-to 20)) 1813 1817 (display (space :align-to 20)) 1875 1879 (custom-data view) 1880 1882 (display (space :align-to 20)) 1882 1886 (display (space :align-to 20)) 1926 1927 (face (:underline t)))"""
+customize-rogue	3	Creating customization items ... 8%	Creating customization items ... 3%
+customize-themes	6	[ Save Theme Settings ]	 Note: Your custom settings take precedence over theme settings.
+customize-unsaved	9	MATCH nil	MATCH (1 2)
+cvs-checkout	2	Running cvs checkout ...	NAME cvs-checkout
+cycle-spacing	9	MATCH nil	MATCH (0 4)
+dbus-handle-event	1	NAME dbus-handle-event	DBus-Event nil
+dbx	9	MODE comint-mode	MODE gud-mode
+decode-coding-region	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
+define-global-abbrev	1	Define global abbrev: NAME define-global-abbrev	NAME define-global-abbrev
+define-mode-abbrev	1	Define mode abbrev: NAME define-mode-abbrev	NAME define-mode-abbrev
+defining-kbd-macro	9	MESSAGES nil	"MESSAGES (\Defining kbd macro...\"")"""
+delete-selection-mode	10	MATCH nil	MATCH (0 19 18 19)
+delimit-columns-customize	18	Parent groups: [Text] [Convenience]	Parent groups: [Convenience] [Text]
+describe-buffer-case-table	9	MATCH (73647 73647 #<buffer *Help*>)	MATCH (73651 73651 #<buffer *Help*>)
+describe-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
+describe-copying	681	MATCH (12 15)	MATCH (0 23 0 11 11 23)
+describe-current-coding-system	9	MATCH (170 170 #<buffer *Help*>)	MATCH (191 191 #<buffer *Help*>)
+describe-current-coding-system-briefly	1	F[U:],K[U:],T[U:],P>[=:],P<[=:], default F[U:],P>[U:],P<[U:]	F[=:],K[=:],T[-:],P>[=:],P<[=:], default F[=:],P>[-:],P<[U:]
+describe-current-display-table	10	MATCH (60 61 #<killed buffer>)	MATCH (611 611 #<buffer *Help*>)
+describe-distribution	2	"TEXT #(\\t\t\t\t\t\t-*- text -*-"""	"TEXT \alpha beta"""
+describe-gnu-project	9	MATCH nil	MATCH (69 70 69 70)
+describe-minor-mode-from-indicator	9	MATCH nil	MATCH (0 4)
+describe-no-warranty	681	MATCH (30784 30806 #<buffer COPYING>)	MATCH (0 19 18 19)
+describe-package	9	MATCH (1 6 5 6)	MATCH (0 19 18 19)
+describe-theme	10	MATCH (60 61 #<killed buffer>)	MATCH (40 40 #<buffer *Help*>)
+desktop-change-dir	3	"TEXT \Not reloading the desktop"""	"TEXT \Package cdl is deprecated"""
+desktop-clear	2	"TEXT \\"""""	"TEXT \Package cdl is deprecated"""
+diary-icalendar-export-file	10	MATCH (0 0)	MATCH (75 76 #<killed buffer>)
+diary-icalendar-export-region	1	cxcmd-file changed on disk; really edit the buffer? (y, n, r or C-h) 	iCalendar export completed successfully.
+diary-icalendar-import-file	2	Parsing and indexing iCalendar data in  *UNFOLDED:cxcmd-file...Done.	Warning (emacs): Errors while parsing nil; see buffer *icalendar-errors*
+dictionary	9	MATCH (0 8)	MATCH nil
+diff-buffer-with-file	12	"ERROR \Wrong type argument: stringp, nil\"""""	"ERROR \Buffer is not visiting a file\"""""
+dired	4	  -rw------- 1 agent agent 647 Dec 26 16:42 cxcmd-file	  -rw------- 1 agent agent 583 Dec 26 16:44 cxcmd-file
+dired-at-point	4	  -rw------- 1 agent agent  647 Dec 26 16:42 cxcmd-file	  -rw------- 1 agent agent  583 Dec 26 16:44 cxcmd-file
+dired-from-menubar	4	  -rw------- 1 agent agent 647 Dec 26 16:42 cxcmd-file	  -rw------- 1 agent agent 583 Dec 26 16:44 cxcmd-file
+dired-jump	3	  -rw-------  1 agent agent     23 Dec 26 16:23 #%2Aediff-merge%2A#1Nw2qq#	  -rw-------  1 agent agent     23 Dec 26 16:42 #%2Aediff-merge%2A#08MJHr#
+dired-other-tab	4	  -rw------- 1 agent agent 647 Dec 26 16:42 cxcmd-file	  -rw------- 1 agent agent 583 Dec 26 16:44 cxcmd-file
+disable-command	12	"ERROR \Invalid command name \u2018a\u2019\"""""	"ERROR \Invalid command name \u2018command-sweep-main\u2019\"""""
+display-about-screen	2	"TEXT \This is GNU Emacs, one component of the GNU/Linux operating system."""	"TEXT \alpha beta"""
+display-battery-mode	11	MATCH nil	MATCH (0 19 18 19)
+display-time-mode	10	MATCH nil	MATCH (0 19 18 19)
+display-time-world	2	"TEXT #(\Seattle  Friday 25 December 23:42 PST"""	"TEXT #(\Seattle  Friday 25 December 23:44 PST"""
+dns-lookup-host	11	"ERROR \Searching for program: No such file or directory, host\"""""	ERROR nil
+doc-file-to-man	19	UID:44280508374744296	UID:240598145
+doc-view-minor-mode	11	MATCH (31 32 #<killed buffer>)	MATCH nil
+dockerfile-ts-mode	1	NAME dockerfile-ts-mode	Cloning repository
+dynamic-completion-mode	2		NAME dynamic-completion-mode
+ebnf-apply-style	1	Apply style: NAME ebnf-apply-style	NAME ebnf-apply-style
+ebnf-customize	4	Creating group entries...done	Creating group entries...80%
+ebnf-delete-style	1	Delete style name: NAME ebnf-delete-style	NAME ebnf-delete-style
+ebnf-eps-buffer	3	\u0007NAME ebnf-eps-buffer	NAME ebnf-eps-buffer
+ebnf-eps-file	1	Parsing...2.57%	Parsing...2.84%
+ebnf-eps-region	3	\u0007NAME ebnf-eps-region	NAME ebnf-eps-region
+ebnf-find-style	1	Style name: NAME ebnf-find-style	NAME ebnf-find-style
+ebnf-insert-style	1	Style name: NAME ebnf-insert-style	NAME ebnf-insert-style
+ebnf-merge-style	1	Style name: NAME ebnf-merge-style	NAME ebnf-merge-style
+ebnf-print-buffer	3	\u0007NAME ebnf-print-buffer	NAME ebnf-print-buffer
+ebnf-print-file	1	Parsing...2.57%	Parsing...2.84%
+ebnf-print-region	3	\u0007NAME ebnf-print-region	NAME ebnf-print-region
+ebnf-push-style	1	Push style: NAME ebnf-push-style	NAME ebnf-push-style
+ebnf-reset-style	1	Reset style: NAME ebnf-reset-style	NAME ebnf-reset-style
+ebnf-spool-buffer	3	\u0007NAME ebnf-spool-buffer	NAME ebnf-spool-buffer
+ebnf-spool-file	1	Parsing...2.57%	Parsing...2.84%
+ebnf-spool-region	3	\u0007NAME ebnf-spool-region	NAME ebnf-spool-region
+ebnf-syntax-buffer	3	\u0007NAME ebnf-syntax-buffer	NAME ebnf-syntax-buffer
+ebnf-syntax-file	1	Parsing...2.57%	Parsing...2.84%
+ebnf-syntax-region	3	\u0007NAME ebnf-syntax-region	NAME ebnf-syntax-region
+ebuffers	1		NAME ebuffers
+ebuffers3	1	Computing differences ...	NAME ebuffers3
+ediff-buffers	1		NAME ediff-buffers
+ediff-buffers3	1	Computing differences ...	NAME ediff-buffers3
+ediff-customize	73	"\ 264 265 (face (:underline t)) 281 286 (custom-data tools) 289 294 (custom-data ediff) 320 369 (face custom-state) 473 476 (display (space :align-to 3)) 606 609 (display (space :align-to 3)) 743 746 (display (space :align-to 3)) 876 879 (display (space :align-to 3)) 965 993 (custom-data ediff-coding-system-for-read) 995 998 (display (space :align-to 3)) 1092 1121 (custom-data ediff-coding-system-for-write) 1123 1126 (display (space :align-to 3)) 1211 1230 (custom-data ediff-keep-variants) 1232 1235 (display (space :align-to 3)) 1320 1358 (custom-data ediff-make-buffers-readonly-at-startup) 1360 1363 (display (space :align-to 3)) 1437 1452 (custom-data ediff-metachars) 1454 1457 (display (space :align-to 3)) 1553 1590 (custom-data ediff-no-emacs-help-in-control-buffer) 1592 1595 (display (space :align-to 3)) 1678 1698 (custom-data ediff-temp-file-mode) 1700 1703 (display (space :align-to 3)) 1752 1770 (custom-data ediff-use-last-dir) 1772 1775 (display (space :align-to 3)) 1862 1891 (custom-data ediff-version-control-package) 1893 1896 (display (space :align-to 3)) 1932 1943 (face custom-group-subtitle) 1944 1954 (custom-data ediff-diff) 1955 1961 (display (space :align-to 20)) 1986 2004 (custom-data ediff-highlighting) 2007 2013 (display (space :align-to 20)) 2059 2069 (custom-data ediff-hook) 2070 2076 (display (space :align-to 20)) 2097 2108 (custom-data ediff-merge) 2109 2115 (display (space :align-to 20)) 2135 2145 (custom-data ediff-mult) 2146 2152 (display (space :align-to 20)) 2208 2214 (display (space :align-to 20)) 2236 2248 (custom-data ediff-window) 2249 2255 (display (space :align-to 20)) 2283 2284 (face (:underline t)))"""	"\ 264 265 (face (:underline t)) 281 286 (custom-data tools) 289 294 (custom-data ediff) 320 369 (face custom-state) 473 476 (display (space :align-to 3)) 606 609 (display (space :align-to 3)) 743 746 (display (space :align-to 3)) 876 879 (display (space :align-to 3)) 965 993 (custom-data ediff-coding-system-for-read) 995 998 (display (space :align-to 3)) 1092 1121 (custom-data ediff-coding-system-for-write) 1123 1126 (display (space :align-to 3)) 1211 1230 (custom-data ediff-keep-variants) 1232 1235 (display (space :align-to 3)) 1320 1358 (custom-data ediff-make-buffers-readonly-at-startup) 1360 1363 (display (space :align-to 3)) 1437 1452 (custom-data ediff-metachars) 1454 1457 (display (space :align-to 3)) 1553 1590 (custom-data ediff-no-emacs-help-in-control-buffer) 1592 1595 (display (space :align-to 3)) 1678 1698 (custom-data ediff-temp-file-mode) 1700 1703 (display (space :align-to 3)) 1752 1770 (custom-data ediff-use-last-dir) 1772 1775 (display (space :align-to 3)) 1862 1891 (custom-data ediff-version-control-package) 1893 1896 (display (space :align-to 3)) 1932 1943 (face custom-group-subtitle) 1944 1954 (custom-data ediff-diff) 1955 1957 (display (space :align-to 20)) 1957 1961 (display (space :align-to 20)) 1986 2004 (custom-data ediff-highlighting) 2007 2009 (display (space :align-to 20)) 2009 2013 (display (space :align-to 20)) 2059 2069 (custom-data ediff-hook) 2070 2072 (display (space :align-to 20)) 2072 2076 (display (space :align-to 20)) 2097 2108 (custom-data ediff-merge) 2109 2111 (display (space :align-to 20)) 2111 2115 (display (space :align-to 20)) 2135 2145 (custom-data ediff-mult) 2146 2148 (display (space :align-to 20)) 2148 2152 (display (space :align-to 20)) 2208 2210 (display (space :align-to 20)) 2210 2214 (display (space :align-to 20)) 2236 2248 (custom-data ediff-window) 2249 2251 (display (space :align-to 20)) 2251 2255 (display (space :align-to 20)) 2283 2284 (face (:underline t)))"""
+ediff-documentation	1	Type i to search for a specific topic	NAME ediff-documentation
+ediff-merge-buffers	1		NAME ediff-merge-buffers
+ediff-merge-buffers-with-ancestor	1	Computing differences ...	NAME ediff-merge-buffers-with-ancestor
+ediff-merge-revisions	1		NAME ediff-merge-revisions
+ediff-merge-revisions-with-ancestor	1		NAME ediff-merge-revisions-with-ancestor
+ediff-patch-buffer	1	Applying patch ... 	NAME ediff-patch-buffer
+ediff-patch-file	4	\u0007NAME ediff-patch-file	NAME ediff-patch-file
+ediff-revision	1		NAME ediff-revision
+ediff-windows-linewise	1		NAME ediff-windows-linewise
+ediff-windows-wordwise	1		NAME ediff-windows-wordwise
+edit-abbrevs	2	"TEXT \(elisp-byte-code-mode-abbrev-table)"""	"TEXT \(calc-trail-mode-abbrev-table)"""
+edit-kbd-macro	9	MATCH (51 52 #<killed buffer>)	MATCH nil
+edit-last-kbd-macro	18	MATCH (70 71 #<killed buffer>)	MATCH (0 19 18 19)
+edit-picture	10	"MESSAGES (\\"" #(\""Type C-c C-c in this buffer to return it to Text mode.\"" 5 12 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (\\"" #(\""Type C-c C-c in this buffer to return it to Text mode.\"" 5 12 (font-lock-face help-key-binding face help-key-binding)))"""
+edit-tab-stops	10	MATCH (56 57 #<killed buffer>)	MATCH nil
+edit-tab-stops-note-changes	3	"TEXT \Tab stops installed"""	"TEXT \Package cdl is deprecated"""
+editorconfig-mode	10	MATCH nil	MATCH (0 19 18 19)
+eglot	9	MATCH (0 1)	MATCH (50 54)
+eglot-manual	2	"TEXT #(\File: eglot.info,  Node: Top,  Next: Quick Start,  Up: (dir)"""	"TEXT \alpha beta"""
+eldoc-doc-buffer	9	MATCH (8 9 #<killed buffer>)	MATCH nil
+electric-indent-mode	10	MATCH nil	MATCH (0 19 18 19)
+electric-layout-mode	10	MATCH nil	MATCH (0 19 18 19)
+electric-pair-mode	10	MATCH nil	MATCH (0 19 18 19)
+electric-quote-mode	10	MATCH nil	MATCH (0 19 18 19)
+elisp-eval-region-or-buffer	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME elisp-eval-region-or-buffer
+elisp-index-search	1	Found \u2018--disable-build-details option to configure\u2019 in Index.  (4838 total; use \u2018,\u2019 for next)	NAME elisp-index-search
+elixir-ts-mode	1	NAME elixir-ts-mode	Cloning repository
+elp-instrument-list	12	"ERROR \Wrong type argument: listp, \\\""a\\\""\"""""	"ERROR \Wrong type argument: listp, a\"""""
+emacs-build-description	3	In GNU Emacs 31.1 (build 1, x86_64-pc-linux-gnu) of 2026-11-25 built	In GNU Emacs 31.1 (build 1, x86_64-pc-linux-gnu) of 2026-12-26 built
+emacs-index-search	1	Found \u2018? (Package Menu)\u2019 in Key Index.  (4197 total; use \u2018,\u2019 for next)	NAME emacs-index-search
+emacs-lisp-mode-menu	12	"ERROR \emacs-lisp-mode-menu must be bound to an event with parameters\"""""	ERROR nil
+emerge-buffers	1	NAME emerge-buffers	Auto-saving...done
+emerge-buffers-with-ancestor	1	NAME emerge-buffers-with-ancestor	Auto-saving...done
+emerge-files	1	Auto-saving...	Auto-saving...done
+emerge-files-with-ancestor	1	Auto-saving...	Auto-saving...done
+emerge-merge-directories	9	MATCH nil	MATCH (20 21)
+emerge-revisions	1	Auto-saving...	Auto-saving...done
+emerge-revisions-with-ancestor	1	Auto-saving...	Auto-saving...done
+emoji-describe	10	MATCH nil	MATCH (0 70 63 70 64 70)
+emoji-insert	9	MATCH (0 0 nil nil nil nil nil nil 0 0)	MATCH (5 6 nil nil nil nil nil nil 5 6 #<killed buffer>)
+emoji-list	4	\ud83d\ude00\ud83d\ude03\ud83d\ude04\ud83d\ude01\ud83d\ude06\ud83d\ude05\ud83e\udd23\ud83d\ude02\ud83d\ude42\ud83d\ude43\ud83e\udee0\ud83d\ude09\ud83d\ude0a\ud83d\ude07	
+emoji-list-select	7	MATCH nil	MATCH (0 70 63 70 64 70)
+emoji-search	9	MATCH nil	MATCH (0 70 63 70 64 70)
+emoji-zoom-reset	9	MATCH nil	MATCH (0 70 63 70 64 70)
+enable-command	12	"ERROR \Invalid command name \u2018a\u2019\"""""	"ERROR \Invalid command name \u2018command-sweep-main\u2019\"""""
+encode-coding-region	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
+encode-hz-buffer	6	MARK 1	MARK 6
+encode-hz-region	12	ERROR nil	"ERROR \Invalid coding system: iso-2022-7bit\"""""
+epa-decrypt-file	2	Decrypting cxcmd-file......0%	NAME epa-decrypt-file
+epa-decrypt-region	2	Decrypting......0%	NAME epa-decrypt-region
+epa-search-keys	3	Searching keys...	NAME epa-search-keys
+epa-sign-file	13	"ERROR \GPG error: \\\""Sign failed\\\"", \\\""Exit\\\""\"""""	"ERROR \Invalid coding system: raw-text\"""""
+epa-sign-region	13	"ERROR \GPG error: \\\""Sign failed\\\"", \\\""Exit\\\""\"""""	"ERROR \Invalid coding system: raw-text\"""""
+epa-verify-file	2	Verifying cxcmd-file......0%	NAME epa-verify-file
+epa-verify-region	2	Verifying......	NAME epa-verify-region
+epatch	4	\u0007NAME epatch	NAME epatch
+epatch-buffer	1	Applying patch ... 	NAME epatch-buffer
+erevision	1		NAME erevision
+etags-regen-mode	10	MATCH nil	MATCH (0 19 18 19)
+ethio-input-special-character	1	Input number: 1.\\xf6\\xa0\\x87\\x81  2.\\xf6\\xa0\\x87\\x82  3.\\xf6\\xa0\\x87\\x83  4.\\xf6\\xa0\\x87\\x84  5.\\xf6\\xa0\\x87\\x80	NAME ethio-input-special-character
+ethio-replace-space	1	Replace spaces to: 1 (sg col), 2 (dbl col), 3 (Ethiopic)	NAME ethio-replace-space
+eudc-edit-hotlist	13	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
+eudc-expand-inline	9	MATCH (1 1 1 1)	MATCH (1 1 1 1 #<buffer *command-sweep*>)
+eudc-expand-try-all	9	MATCH (1 1 1 1)	MATCH (1 1 1 1 #<buffer *command-sweep*>)
+eudc-get-phone	1	Surname: NAME eudc-get-phone	NAME eudc-get-phone
+eudc-insert-record-at-point-into-bbdb	9	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
+eudc-load-eudc	9	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
+eudc-query-form	10	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
+eudc-set-server	9	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
+eudc-try-bbdb-insert	9	MATCH nil	MATCH (10 11 #<buffer  *Custom-Work*>)
+eval-buffer	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME eval-buffer
+f90-mode	9	MATCH nil	MATCH (9 10 #<buffer  *Custom-Work*>)
+fetch-bytecode	12	ERROR nil	"ERROR \Wrong type argument: commandp, fetch-bytecode\"""""
+ff-find-other-file	10	MODE lisp-interaction-mode	MODE fundamental-mode
+ff-find-related-file	10	MODE lisp-interaction-mode	MODE fundamental-mode
+ffap	17	UID:44280508374744296	UID:240598145
+ffap-bindings	9	MATCH nil	MATCH (69 70 69 70)
+ffap-next	10	MATCH nil	MATCH (69 70 69 70)
+fido-mode	10	MATCH nil	MATCH (0 19 18 19)
+fido-vertical-mode	10	MATCH nil	MATCH (0 19 18 19)
+file-cache-add-directory	1	Filecache: cached 5247 file names.	Filecache: cached 5268 file names.
+file-cache-add-directory-using-find	9	MATCH (1 16 #<killed buffer>)	MATCH (1584 1642 #<killed buffer>)
+file-cache-add-directory-using-locate	1	Add files using locate string: NAME file-cache-add-directory-using-locate	NAME file-cache-add-directory-using-locate
+file-name-shadow-mode	10	MATCH nil	MATCH (0 19 18 19)
+file-notify-handle-event	12	"ERROR \file-notify-handle-event must be bound to an event with parameters\"""""	"ERROR \Not a valid file-notify-event\"""""
+find-alternate-file	17	UID:44280508374744296	UID:240598145
+find-file	17	UID:44280508374744296	UID:240598145
+find-file-at-point	17	UID:44280508374744296	UID:240598145
+find-file-existing	17	UID:44280508374744296	UID:240598145
+find-file-literally	17	UID:44280508374744296	UID:240598145
+find-file-other-tab	17	UID:44280508374744296	UID:240598145
+find-file-read-only	17	UID:44280508374744296	UID:240598145
+find-file-read-only-other-tab	17	UID:44280508374744296	UID:240598145
+find-function-mode	10	MATCH nil	MATCH (0 19 18 19)
+find-function-on-key	2	"TEXT \alpha beta"""	"TEXT \;;; emacs-edit-builtins.el --- Editing commands + kill-ring (Track E MVP)  -*- lexical-binding: t; -*-"""
+find-grep	3	"TEXT \alpha beta"""	"TEXT \\"""""
+find-grep-dired	1	Find-grep (grep regexp): NAME find-grep-dired	NAME find-grep-dired
+find-lisp-find-dired-filter	1	Set filter to regexp: NAME find-lisp-find-dired-filter	NAME find-lisp-find-dired-filter
+find-name-dired	1	Find-name (filename wildcard): NAME find-name-dired	NAME find-name-dired
+finder-by-keyword	44	MATCH (81 82 #<killed buffer>)	MATCH (0 19 18 19)
+finder-list-keywords	44	MATCH (81 82 #<killed buffer>)	MATCH (0 19 18 19)
+finger	10	"ERROR \a/79 Temporary failure in name resolution\"""""	"ERROR \Wrong type argument: stringp, 79\"""""
+font-show-log	1	Font logging is currently suppressed	NAME font-show-log
+format-find-file	17	UID:44280508374744296	UID:240598145
+format-insert-file	17	UID:44280508374744296	UID:240598145
+forms-find-file	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer cxcmd-file>.	NAME forms-find-file
+forms-mode	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME forms-mode
+fortran-mode	9	MATCH nil	MATCH (13 14)
+full-calc	9	MATCH (68 69 #<killed buffer>)	MATCH (1 6 #<buffer *Calculator*>)
+fullwidth-region	6	MARK 6	MARK 5
+fullwidth-word	2	"TEXT \\uff41\uff4c\uff50\uff48\uff41 beta"""	"TEXT \alpha beta"""
+gdb	9	MODE comint-mode	MODE gud-mode
+gdb-enable-debug	10	MATCH nil	MATCH (0 19 18 19)
+global-auto-revert-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-completion-preview-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-cwarn-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-display-fill-column-indicator-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-display-line-numbers-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-ede-mode	1	Global Ede mode enabled	NAME global-ede-mode
+global-eldoc-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-font-lock-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-goto-address-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-hi-lock-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-highlight-changes-mode	10	MATCH (0 1)	MATCH (0 19 18 19)
+global-hl-line-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-prettify-symbols-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-reveal-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-so-long-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-subword-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-superword-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-tab-line-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-visual-line-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-visual-wrap-prefix-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-whitespace-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-whitespace-newline-mode	10	MATCH nil	MATCH (0 19 18 19)
+global-whitespace-toggle-options	3	"TEXT \alpha beta"""	"TEXT \\"""""
+global-word-wrap-whitespace-mode	10	MATCH nil	MATCH (0 19 18 19)
+go-mod-ts-mode	1	NAME go-mod-ts-mode	Cloning repository
+go-ts-mode	1	NAME go-ts-mode	Cloning repository
+go-work-ts-mode	1	NAME go-work-ts-mode	Cloning repository
+gomoku	16	   .   .   .   .   .   .   O   .   .   .   .   .   .   .   .   .   .   .   .	   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
+grep	3	"TEXT \alpha beta"""	"TEXT \\"""""
+grep-find	3	"TEXT \alpha beta"""	"TEXT \\"""""
+gud-gdb	9	MODE comint-mode	MODE gud-mode
+gud-tooltip-mode	10	MATCH nil	MATCH (0 19 18 19)
+guiler	9	MODE comint-mode	MODE gud-mode
+halfwidth-word	12	ERROR nil	"ERROR \Args out of range: #<buffer *command-sweep*>, #<marker at 1 in *command-sweep*>, 6\"""""
+handle-focus-in	12	"ERROR \handle-focus-in must be bound to an event with parameters\"""""	"ERROR \handle-focus-in should handle focus-in events\"""""
+handle-focus-out	12	"ERROR \handle-focus-out must be bound to an event with parameters\"""""	"ERROR \handle-focus-out should handle focus-out events\"""""
+handwrite	7	%%CreationDate: Sat Dec 26 16:42:52 2026	%%CreationDate: Sat Dec 26 16:44:53 2026
+heex-ts-mode	1	NAME heex-ts-mode	Cloning repository
+help-make-xrefs	9	MATCH nil	MATCH (24 24 #<buffer *command-sweep*>)
+help-quick	16	MATCH (62 63 #<killed buffer>)	MATCH nil
+help-quick-toggle	16	MATCH (62 63 #<killed buffer>)	MATCH nil
+help-with-tutorial	2		NAME help-with-tutorial
+hexl-find-file	2	"TEXT \00000000: 4245 4749 4e3a 5643 414c 454e 4441 520d  BEGIN:VCALENDAR."""	"TEXT \\"""""
+hexl-mode	2	"TEXT \00000000: 616c 7068 6120 6265 7461 0a67 616d 6d61  alpha beta.gamma"""	"TEXT \\"""""
+hexlify-buffer	2	"TEXT \00000000: 616c 7068 6120 6265 7461 0a67 616d 6d61  alpha beta.gamma"""	"TEXT \\"""""
+highlight-changes-mode	1	Highlight Changes mode requires color or grayscale display	Highlight-Changes mode enabled in current buffer
+highlight-compare-buffers	1	Highlight Changes mode requires color or grayscale display	NAME highlight-compare-buffers
+highlight-compare-with-file	1	Highlight Changes mode requires color or grayscale display	NAME highlight-compare-with-file
+hippie-expand	2	\u0007NAME hippie-expand	NAME hippie-expand
+html-ts-mode	1	NAME html-ts-mode	Cloning repository
+htmlfontify-copy-and-link-dir	10	MATCH nil	MATCH (1 2)
+ibuffer	11	 *%  *Messages*                65                  	  %  *Messages*              1015                  
+ibuffer-jump	11	 *%  *Messages*                65                  	  %  *Messages*              1015                  
+ibuffer-list-buffers	14	MATCH (66 67 #<killed buffer>)	MATCH (0 1)
+icomplete-mode	10	MATCH nil	MATCH (0 19 18 19)
+icomplete-vertical-mode	10	MATCH nil	MATCH (0 19 18 19)
+ido-dired	4	  -rw------- 1 agent agent 669 Dec 26 16:42 cxcmd-file	  -rw------- 1 agent agent 605 Dec 26 16:44 cxcmd-file
+ido-display-file	17	UID:44280508374744296	UID:240598145
+ido-find-alternate-file	17	UID:44280508374744296	UID:240598145
+ido-find-file	17	UID:44280508374744296	UID:240598145
+ido-find-file-in-dir	17	UID:44280508374744296	UID:240598145
+ido-find-file-read-only	17	UID:44280508374744296	UID:240598145
+ido-insert-file	18	UID:44280508374744296	UID:240598145
+ido-kill-buffer	2	"TEXT \alpha beta"""	"TEXT \Package cdl is deprecated"""
+ielm	8	MATCH (71 72)	MATCH nil
+ifconfig	9	MATCH nil	MATCH (6 8)
+image-crop	12	"ERROR \SVG support is needed to crop and cut images\"""""	"ERROR \No recognizable image under point\"""""
+image-cut	12	"ERROR \SVG support is needed to crop and cut images\"""""	"ERROR \No recognizable image under point\"""""
+image-dired-dired-edit-comment-and-tags	3	Uses keymap \u2018widget-field-keymap\u2019, which is not currently defined.	Edit comments and tags for each image.  Separate multiple tags
+image-dired-mark-tagged-files	1	Mark tagged files (regexp): NAME image-dired-mark-tagged-files	0 files with matching tag marked
+imenu	8	MODE lisp-interaction-mode	MODE fundamental-mode
+imenu-add-to-menubar	1	Imenu menu item name: NAME imenu-add-to-menubar	NAME imenu-add-to-menubar
+inferior-lisp	2	"TEXT \alpha beta"""	"TEXT \\"""""
+inferior-octave	7	MATCH nil	MATCH (0 1)
+inferior-tcl	2	"TEXT \alpha beta"""	"TEXT \\"""""
+info	1	Composing main Info directory...	NAME info
+info-apropos	1	Index apropos: NAME info-apropos	NAME info-apropos
+info-display-manual	1	Composing main Info directory...	NAME info-display-manual
+info-emacs-bug	2	"TEXT #(\File: emacs.info,  Node: Bugs,  Next: Contributing,  Prev: Lossage,  Up: Top"""	"TEXT \alpha beta"""
+info-emacs-manual	2	"TEXT #(\File: emacs.info,  Node: Top,  Next: Distrib,  Up: (dir)"""	"TEXT \alpha beta"""
+info-xref-check-all	1	Looking at /workspace/nelisp-toolchain/emacs-31.1/share/info/auth.info.gz	NAME info-xref-check-all
+insert-abbrevs	3	"TEXT \(elisp-byte-code-mode-abbrev-table)"""	"TEXT \(calc-trail-mode-abbrev-table)"""
+insert-file	18	UID:44280508374744296	UID:240598145
+insert-file-literally	18	UID:44280508374744296	UID:240598145
+invert-face	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+isearch-del-char	2	\u0007NAME isearch-del-char	NAME isearch-del-char
+isearch-delete-char	1	\u0007NAME isearch-delete-char	NAME isearch-delete-char
+isearch-describe-bindings	10	MATCH (60 61 #<killed buffer>)	MATCH (24 24 #<buffer *Help*>)
+isearch-describe-mode	1	Type C-x 1 to delete the help window, C-M-v to scroll help.	No library /workspace/nelisp/build/nemacs-bootstrap.el.bytecode/vendor/emacs-lisp/isearch.elc in search path
+isearch-edit-string	3	"TEXT \alpha beta"""	"TEXT \\"""""
+isearch-emoji-by-name	3	"TEXT \alpha beta"""	"TEXT \\"""""
+isearch-exit	3	"TEXT \alpha beta"""	"TEXT \\"""""
+isearch-menu-bar-map	12	"ERROR \isearch-menu-bar-map must be bound to an event with parameters\"""""	ERROR nil
+isearch-mode-help	1	Type C-x 1 to delete the help window, C-M-v to scroll help.	No library /workspace/nelisp/build/nemacs-bootstrap.el.bytecode/vendor/emacs-lisp/isearch.elc in search path
+isearch-quote-char	1	I-search backward: a	NAME isearch-quote-char
+isearch-ring-advance	3	"TEXT \alpha beta"""	"TEXT \\"""""
+isearch-ring-retreat	3	"TEXT \alpha beta"""	"TEXT \\"""""
+isearch-tmm-menubar	3	"TEXT \alpha beta"""	"TEXT \\"""""
+isearch-xterm-paste	12	"ERROR \isearch-xterm-paste must be bound to an event with parameters\"""""	ERROR nil
+isearch-yank-from-kill-ring	3	"TEXT \alpha beta"""	"TEXT \\"""""
+isearch-yank-pop	3	"TEXT \alpha beta"""	"TEXT \\"""""
+isearch-yank-until-char	1	Yank until character: 	NAME isearch-yank-until-char
+isearchb-activate	1	Package iswitchb is deprecated	NAME isearchb-activate
+iswitchb-mode	1	Package iswitchb is deprecated	NAME iswitchb-mode
+iwconfig	9	MATCH nil	MATCH (6 8)
+japanese-zenkaku-region	6	MARK 6	MARK 5
+java-ts-mode	1	NAME java-ts-mode	Cloning repository
+jdb	9	MODE comint-mode	MODE gud-mode
+jit-lock-debug-mode	10	MATCH nil	MATCH (0 19 18 19)
+js-base-mode	9	MATCH nil	MATCH (0 7 0 3)
+js-ts-mode	1	NAME js-ts-mode	Cloning repository
+json-ts-mode	1	NAME json-ts-mode	Cloning repository
+key-translate-remove	12	ERROR nil	"ERROR \Wrong type argument: char-table-p, nil\"""""
+kill-buffer	2	"TEXT \alpha beta"""	"TEXT \Package cdl is deprecated"""
+kill-current-buffer	2	"TEXT \\"""""	"TEXT \Package cdl is deprecated"""
+kill-matching-buffers	1	Kill buffers matching this regular expression: NAME kill-matching-buffers	NAME kill-matching-buffers
+kill-matching-buffers-no-ask	1	Kill buffers matching this regular expression: NAME kill-matching-buffers-no-ask	NAME kill-matching-buffers-no-ask
+kill-ring-deindent-mode	10	MATCH nil	MATCH (0 19 18 19)
+kill-some-buffers	2	"TEXT #(\;; This buffer is for text that is not saved, and for Lisp evaluation."""	"TEXT \\"""""
+kkc-region	1	Loading /tmp/cxcmd-home/.emacs.d/kkcrc...	NAME kkc-region
+kmacro-keymap	12	"ERROR \Wrong type argument: commandp, kmacro-keymap\"""""	"ERROR \Invalid function: kmacro-keymap\"""""
+kmacro-name-last-macro	1	Name for last kbd macro: NAME kmacro-name-last-macro	NAME kmacro-name-last-macro
+kmacro-start-macro	9	MESSAGES nil	"MESSAGES (\Defining kbd macro...\"")"""
+kmacro-start-macro-or-insert-counter	9	MESSAGES nil	"MESSAGES (\Defining kbd macro...\"")"""
+less-css-mode	9	MATCH nil	MATCH (0 0 0 0)
+lgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""
+line-number-mode	10	MATCH nil	MATCH (0 19 18 19)
+lisp-complete-symbol	2	"TEXT \custom--sort-alphabetically beta"""	"TEXT \-alpha beta"""
+lisp-interaction-mode-menu	12	"ERROR \lisp-interaction-mode-menu must be bound to an event with parameters\"""""	ERROR nil
+lisp-mode-menu	12	"ERROR \lisp-mode-menu must be bound to an event with parameters\"""""	ERROR nil
+list-colors-display	10	MATCH (60 61 #<killed buffer>)	MATCH nil
+list-dynamic-libraries	1	No dynamic libraries found	NAME list-dynamic-libraries
+list-faces-display	10	MATCH (60 61 #<killed buffer>)	MATCH (105 105 #<buffer *Faces*>)
+list-input-methods	9	MATCH (23482 23487 nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil 23483 23486 #<buffer *Help*>)	MATCH (32 32 #<buffer *Help*>)
+list-load-path-shadows	1	NAME list-load-path-shadows	This site has duplicate Lisp libraries with the same name.
+list-multisession-values	7	MATCH nil	MATCH (69 70 69 70)
+list-threads	2	"TEXT #(\Main                 Running    """	"TEXT \alpha beta"""
+list-timers	4	"\ 0 1 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28689 678407 nil undo-auto--boundary-timer nil nil 891000 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"" help-echo \""* marks idle timers\"" timer [nil 27439 28689 678407 nil undo-auto--boundary-timer nil nil 891000 nil]) 1 2 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28689 678407 nil undo-auto--boundary-timer nil nil 891000 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"") 2 7 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28689 678407 nil undo-auto--boundary-timer nil nil 891000 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"" display (space :align-to 7)) 7 19 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28689 678407 nil undo-auto--boundary-timer nil nil 891000 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Next\"" help-echo \""Time until next invocation\"") 19 20 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28689 678407 nil undo-auto--boundary-timer nil nil 891000 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Next\"") 20 32 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28689 678407 nil undo-auto--boundary-timer nil nil 891000 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Repeat\"" help-echo \""Runs once\"") 32 33 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28689 678407 nil undo-auto--boundary-timer nil nil 891000 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Repeat\"") 33 58 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28689 678407 nil undo-auto--boundary-timer nil nil 891000 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Function\"" help-echo \""Function called by timer\"") 58 59 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28689 678407 nil undo-auto--boundary-timer nil nil 891000 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil) 59 63 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"" help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil]) 63 64 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"") 64 66 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"" display (space :align-to 7)) 66 78 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Next\"" help-echo \""Time until next invocation\"") 78 79 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Next\"") 79 91 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Repeat\"" help-echo \""Repeat:            t\"") 91 92 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Repeat\"") 92 111 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Function\"" help-echo \""Function called by timer\"") 111 112 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil))"""	"\ 0 1 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28823 838933 nil undo-auto--boundary-timer nil nil 0 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"" help-echo \""* marks idle timers\"" timer [nil 27439 28823 838933 nil undo-auto--boundary-timer nil nil 0 nil]) 1 2 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28823 838933 nil undo-auto--boundary-timer nil nil 0 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"") 2 7 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28823 838933 nil undo-auto--boundary-timer nil nil 0 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"" display (space :align-to 7)) 7 19 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28823 838933 nil undo-auto--boundary-timer nil nil 0 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Next\"" help-echo \""Time until next invocation\"") 19 20 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28823 838933 nil undo-auto--boundary-timer nil nil 0 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Next\"") 20 32 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28823 838933 nil undo-auto--boundary-timer nil nil 0 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Repeat\"" help-echo \""Runs once\"") 32 33 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28823 838933 nil undo-auto--boundary-timer nil nil 0 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Repeat\"") 33 58 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28823 838933 nil undo-auto--boundary-timer nil nil 0 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Function\"" help-echo \""Function called by timer\"") 58 59 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks idle timers\"" timer [nil 27439 28823 838933 nil undo-auto--boundary-timer nil nil 0 nil])) #(\""       10.0s\"" 0 12 (help-echo \""Time until next invocation\"")) #(\""           -\"" 0 12 (help-echo \""Runs once\"")) #(\""undo-auto--boundary-timer\"" 0 25 (help-echo \""Function called by timer\""))] tabulated-list-id nil) 59 63 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"" help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil]) 63 64 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"") 64 66 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Idle\"" display (space :align-to 7)) 66 78 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Next\"" help-echo \""Time until next invocation\"") 78 79 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Next\"") 79 91 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Repeat\"" help-echo \""Repeat:            t\"") 91 92 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Repeat\"") 92 111 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil tabulated-list-column-name \""Function\"" help-echo \""Function called by timer\"") 111 112 (tabulated-list-entry [#(\""   *\"" 0 4 (help-echo \""* marks idle timers\"" timer [nil 0 0 125000 t show-paren-function nil idle 0 nil])) #(\""        0.1s\"" 0 12 (help-echo \""Time until next invocation\"")) \""           t\"" #(\""show-paren-function\"" 0 19 (help-echo \""Function called by timer\""))] tabulated-list-id nil))"""
+lldb	8	MATCH nil	MATCH (683 684)
+load-file	1	Loading /tmp/cxcmd-file...	NAME load-file
+load-library	9	MATCH (1 6 5 6)	MATCH (1 6 5 6 #<buffer *command-sweep*>)
+lost-selection-mode	10	MATCH nil	MATCH (0 19 18 19)
+lua-ts-inferior-lua	2	"TEXT \alpha beta"""	"TEXT \\"""""
+lua-ts-mode	1	NAME lua-ts-mode	Cloning repository
+mairix-edit-saved-searches	12	MATCH nil	MATCH (1 2)
+mairix-search	9	MATCH nil	MATCH (1 2)
+mairix-search-from-this-article	9	MATCH nil	MATCH (1 2)
+mairix-search-thread-this-article	9	MATCH nil	MATCH (1 2)
+mairix-update-database	10	MATCH nil	MATCH (1 2)
+mairix-use-saved-search	9	MATCH nil	MATCH (1 2)
+mairix-widget-search-based-on-article	9	MATCH nil	MATCH (1 2)
+make-face-bold	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+make-face-bold-italic	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+make-face-italic	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+make-face-unbold	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+make-face-unitalic	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+make-indirect-buffer	12	"ERROR \No such buffer: \u2018a\u2019\"""""	"ERROR \Buffer name \u2018*command-sweep*\u2019 is in use\"""""
+make-symbolic-link	12	ERROR nil	"ERROR \Command-loop error: unsupported-interactive-code, 71\"""""
+makefile-automake-mode	9	MATCH nil	MATCH (139 144)
+makefile-bsdmake-mode	9	MATCH nil	MATCH (139 144)
+makefile-gmake-mode	9	MATCH nil	MATCH (139 144)
+makefile-imake-mode	9	MATCH nil	MATCH (139 144)
+makefile-makepp-mode	9	MATCH nil	MATCH (139 144)
+makefile-mode	9	MATCH nil	MATCH (139 144)
+malloc-info	4	"  <size from=\1665\"" to=\""1665\"" total=\""1665\"" count=\""1\""/>"""	"  <size from=\33\"" to=\""33\"" total=\""15114\"" count=\""458\""/>"""
+memory-report	2	Gathering data...done	NAME memory-report
+menu-bar-mode	1	Menu-Bar mode enabled	Menu-Bar mode disabled
+menu-bar-read-lispintro	2	"TEXT #(\File: eintr.info,  Node: Top,  Next: Preface,  Up: (dir)"""	"TEXT \alpha beta"""
+menu-bar-read-lispref	2	"TEXT #(\File: elisp.info,  Node: Top,  Next: Introduction,  Up: (dir)"""	"TEXT \alpha beta"""
+menu-bar-select-buffer	2	"TEXT \\"""""	"TEXT \Package cdl is deprecated"""
+menu-bar-showhide-fringe-ind-box	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-fringe-ind-customize	16	   Visually indicate buffer boundaries and scrolling. Hide	    Hide
+menu-bar-showhide-fringe-ind-left	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-fringe-ind-mixed	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-fringe-ind-none	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-fringe-ind-right	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-fringe-menu-customize	2	NAME menu-bar-showhide-fringe-menu-customize	Creating customization items ...done
+menu-bar-showhide-fringe-menu-customize-disable	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-fringe-menu-customize-left	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-fringe-menu-customize-reset	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-fringe-menu-customize-right	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-tool-bar-menu-customize-disable	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-tool-bar-menu-customize-enable-bottom	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-tool-bar-menu-customize-enable-left	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-tool-bar-menu-customize-enable-right	9	MATCH nil	MATCH (1 2)
+menu-bar-showhide-tool-bar-menu-customize-enable-top	9	MATCH nil	MATCH (1 2)
+menu-find-file-existing	2	"TEXT \alpha beta"""	"TEXT \\"""""
+menu-set-font	9	MATCH nil	MATCH (0 4)
+merge-frames	8	MODE lisp-interaction-mode	MODE fundamental-mode
+message-bold-region	9	MATCH nil	MATCH (206 212 208 212)
+message-bounce	2	"TEXT \""	TEXT \""alpha beta"""
+message-followup	2	"TEXT \Subject: Re: none"""	"TEXT \alpha beta"""
+message-forward	4	From: agent@859c476279d7.mail-host-address-is-not-set	From: agent@debian.mail-host-address-is-not-set
+message-goto-eoh	10	MATCH nil	MATCH (206 212 208 212)
+message-recover	4	MARK 1	MARK nil
+message-reply	2	"TEXT \Subject: Re: none"""	"TEXT \alpha beta"""
+message-resend	10	MATCH (120 121 #<buffer  *message resend*>)	MATCH (0 19 18 19)
+message-supersede	9	MATCH nil	MATCH (206 212 208 212)
+message-unbold-region	9	MATCH nil	MATCH (206 212 208 212)
+message-wide-reply	2	"TEXT \Subject: Re: none"""	"TEXT \alpha beta"""
+mh-fully-kill-draft	9	MATCH nil	MATCH (206 212 208 212)
+mh-version	1	No MH variant found on the system	NAME mh-version
+mhtml-mode	9	MATCH nil	MATCH (0 10)
+mhtml-ts-mode	1	NAME mhtml-ts-mode	Cloning repository
+midnight-mode	10	MATCH nil	MATCH (0 19 18 19)
+minibuffer-choose-completion-or-exit	3	\u0007NAME minibuffer-choose-completion-or-exit	NAME minibuffer-choose-completion-or-exit
+minibuffer-complete	2	\u0007NAME minibuffer-complete	NAME minibuffer-complete
+minibuffer-complete-and-exit	2	\u0007NAME minibuffer-complete-and-exit	NAME minibuffer-complete-and-exit
+minibuffer-complete-defaults	2	\u0007NAME minibuffer-complete-defaults	NAME minibuffer-complete-defaults
+minibuffer-complete-history	2	\u0007NAME minibuffer-complete-history	NAME minibuffer-complete-history
+minibuffer-complete-word	2	\u0007NAME minibuffer-complete-word	NAME minibuffer-complete-word
+minibuffer-depth-indicate-mode	10	MATCH nil	MATCH (0 19 18 19)
+minibuffer-electric-default-mode	10	MATCH nil	MATCH (0 19 18 19)
+minibuffer-insert-file-name-at-point	9	MATCH nil	MATCH (69 70 69 70)
+minibuffer-nonselected-mode	10	MATCH nil	MATCH (0 19 18 19)
+minibuffer-regexp-mode	10	MATCH nil	MATCH (0 19 18 19)
+minor-mode-menu-from-indicator	9	MATCH nil	MATCH (0 4)
+mml-attach-file	2	"TEXT \alpha beta"""	"TEXT \<#part type=a filename=\\\""/tmp/cxcmd-file\\\"" disposition=a description=a>"""
+mode-line-bury-buffer	12	"ERROR \mode-line-bury-buffer must be bound to an event with parameters\"""""	ERROR nil
+mode-line-change-eol	12	"ERROR \mode-line-change-eol must be bound to an event with parameters\"""""	ERROR nil
+mode-line-minor-mode-help	9	MATCH nil	MATCH (0 4)
+mode-line-next-buffer	12	"ERROR \mode-line-next-buffer must be bound to an event with parameters\"""""	ERROR nil
+mode-line-other-buffer	2	"TEXT \\"""""	"TEXT \Package cdl is deprecated"""
+mode-line-previous-buffer	12	"ERROR \mode-line-previous-buffer must be bound to an event with parameters\"""""	ERROR nil
+mode-line-toggle-modified	12	"ERROR \mode-line-toggle-modified must be bound to an event with parameters\"""""	ERROR nil
+mode-line-toggle-read-only	12	"ERROR \mode-line-toggle-read-only must be bound to an event with parameters\"""""	ERROR nil
+mode-line-unbury-buffer	12	"ERROR \mode-line-unbury-buffer must be bound to an event with parameters\"""""	ERROR nil
+mode-line-widen	12	"ERROR \mode-line-widen must be bound to an event with parameters\"""""	ERROR nil
+modify-face	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+modify-syntax-entry	1	Set syntax for character: 	NAME modify-syntax-entry
+mpc	12	"ERROR \make client process failed: Connection refused, :name, MPC, :buffer,  *mpc-localhost:6600*, :host, localhost, :service, 6600, :family, nil\"""""	"ERROR \Wrong type argument: stringp, 6600\"""""
+mpuz	5	     E B A	     J A G
+msb-mode	10	MATCH nil	MATCH (0 19 18 19)
+mule-diag	10	MATCH (47330 47347 nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil 47331 47346 #<buffer *Mule-Diagnosis*>)	MATCH (23593 23610 nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil nil 23594 23609 #<buffer *Mule-Diagnosis*>)
+name-last-kbd-macro	1	Name for last kbd macro: NAME name-last-kbd-macro	NAME name-last-kbd-macro
+netstat	9	MATCH nil	MATCH (6 8)
+nndiary-generate-nov-databases	12	"ERROR \Opening directory: No such file or directory, /tmp/cxcmd-home/News/diary\"""""	"ERROR \Cannot open load file: No such file or directory, nndiary\"""""
+nnfolder-generate-active-file	12	"ERROR \Opening directory: No such file or directory, /tmp/cxcmd-home/Mail\"""""	"ERROR \Cannot open load file: No such file or directory, nnfolder\"""""
+nnml-generate-nov-databases	12	"ERROR \Opening directory: No such file or directory, /tmp/cxcmd-home/Mail\"""""	"ERROR \Cannot open load file: No such file or directory, nnml\"""""
+nonincremental-re-search-backward	1	Search for regexp: NAME nonincremental-re-search-backward	NAME nonincremental-re-search-backward
+nonincremental-re-search-forward	1	Search for regexp: NAME nonincremental-re-search-forward	NAME nonincremental-re-search-forward
+nonincremental-search-backward	1	Search backwards for string: NAME nonincremental-search-backward	NAME nonincremental-search-backward
+nonincremental-search-forward	1	Search for string: NAME nonincremental-search-forward	NAME nonincremental-search-forward
+nslookup	2	"TEXT \alpha beta"""	"TEXT \\"""""
+nslookup-host	11	"ERROR \Searching for program: No such file or directory, nslookup\"""""	ERROR nil
+occur-edit-mode	10	MATCH (33 34 #<killed buffer>)	MATCH nil
+occur-menu-map	12	"ERROR \occur-menu-map must be bound to an event with parameters\"""""	ERROR nil
+octave-mode	9	MATCH nil	MATCH (0 1)
+org-agenda	18	MATCH (8 11 nil nil 9 9 9 10 10 11)	MATCH (0 19 18 19)
+org-agenda-list	16	MATCH (8 11 nil nil 9 9 9 10 10 11)	MATCH (0 19 18 19)
+org-agenda-to-appt	10	MATCH nil	MATCH (0 15 0 13 2 12)
+org-babel-load-file	1	Tangled 0 code blocks from cxcmd-file	NAME org-babel-load-file
+org-calendar-goto-agenda	9	MATCH nil	MATCH (0 15 0 13 2 12)
+org-capture-import-remember-templates	9	MATCH nil	MATCH (0 15 0 13 2 12)
+org-capture-string	1	Initial text: NAME org-capture-string	
+org-customize	1	Creating group...	Problems while trying to load export backend \u2018odt\u2019
+org-cycle-agenda-files	9	MATCH nil	MATCH (0 15 0 13 2 12)
+org-koma-letter-export-as-latex	1	NAME org-koma-letter-export-as-latex	Problems while trying to load export backend \u2018odt\u2019
+org-koma-letter-export-to-latex	1	NAME org-koma-letter-export-to-latex	Problems while trying to load export backend \u2018odt\u2019
+org-search-view	4	"\ 0 13 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t face org-agenda-structure) 13 14 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t) 14 15 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t face org-agenda-structure-filter) 15 16 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search) 16 23 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 23 24 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 24 25 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 25 27 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 27 28 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 28 29 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 29 30 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 30 48 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 48 49 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 49 50 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 50 51 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 51 53 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 53 54 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 54 55 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 55 56 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 56 76 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 76 77 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 77 80 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 80 81 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 81 82 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 82 83 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 83 102 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 102 103 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search))"""	"\ 0 13 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t face org-agenda-structure) 13 14 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t) 14 15 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search org-agenda-structural-header t face org-agenda-structure-filter) 15 16 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search) 16 23 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 23 24 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 24 28 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 28 29 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 29 49 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 49 50 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 50 54 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 54 55 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 55 77 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 77 80 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 80 81 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 81 82 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search font-lock-face help-key-binding face org-agenda-structure-secondary) 82 102 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search face org-agenda-structure-secondary) 102 103 (org-series-cmd nil org-redo-cmd (org-search-view nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"" nil) org-agenda-type search))"""
+org-store-agenda-views	2	"TEXT \alpha beta"""	"TEXT \\"""""
+org-submit-bug-report	1	Formatting bug report buffer...	NAME org-submit-bug-report
+org-switchb	7	MATCH nil	MATCH (0 15 0 13 2 12)
+org-tags-view	4	"\ 0 26 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t short-heading \""Match: a\"" face org-agenda-structure) 26 27 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t) 27 28 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t face org-agenda-structure-filter) 28 29 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags) 29 36 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 36 39 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags font-lock-face help-key-binding face org-agenda-structure-secondary) 39 40 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 40 41 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags font-lock-face help-key-binding face org-agenda-structure-secondary) 41 42 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 42 58 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 58 59 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags))"""	"\ 0 26 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t short-heading \""Match: a\"" face org-agenda-structure) 26 27 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t) 27 28 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags org-agenda-structural-header t face org-agenda-structure-filter) 28 29 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags) 29 36 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 36 39 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags font-lock-face help-key-binding face org-agenda-structure-secondary) 39 40 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 40 41 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags font-lock-face help-key-binding face org-agenda-structure-secondary) 41 58 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags face org-agenda-structure-secondary) 58 59 (org-series-cmd nil org-redo-cmd (org-tags-view 'nil (if current-prefix-arg nil \""a\"")) org-last-args (nil \""a\"") org-agenda-type tags))"""
+org-todo-list	4	"\ 0 34 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t short-heading \""ToDo: ALL\"" face org-agenda-structure) 34 35 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t) 35 38 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t face org-agenda-structure-filter) 38 39 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo) 39 48 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 48 49 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo font-lock-face help-key-binding face org-agenda-structure-secondary) 49 50 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 50 57 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 57 58 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 58 60 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 60 61 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo font-lock-face help-key-binding face org-agenda-structure-secondary) 61 62 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 62 89 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 89 90 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo))"""	"\ 0 34 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t short-heading \""ToDo: ALL\"" face org-agenda-structure) 34 35 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t) 35 38 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo org-agenda-structural-header t face org-agenda-structure-filter) 38 39 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo) 39 48 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 48 49 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo font-lock-face help-key-binding face org-agenda-structure-secondary) 49 60 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 60 61 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo font-lock-face help-key-binding face org-agenda-structure-secondary) 61 89 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo face org-agenda-structure-secondary) 89 90 (org-series-cmd nil org-redo-cmd (org-todo-list (or (and (numberp current-prefix-arg) current-prefix-arg) nil current-prefix-arg nil)) org-last-args nil org-agenda-type todo))"""
+org-toggle-sticky-agenda	9	MATCH nil	MATCH (0 15 0 13 2 12)
+org-version	1	Org mode version 9.8.7 (release_9.8.7 @ /workspace/nelisp-toolchain/emacs-31.1/share/emacs/31.1/lisp/org/)	Org mode version 9.8.7 (release_9.8.7 @ /workspace/nelisp/vendor/emacs-lisp/org/)
+outlineify-sticky	15	MATCH (0 0)	MATCH nil
+outlinify-sticky	15	MATCH (0 0)	MATCH nil
+package-autoremove	1	"Setting \u2018package-selected-packages\u2019 temporarily since \emacs -q\"" would overwrite customizations"""	Nothing to autoremove
+package-autosuggest	9	MATCH nil	MATCH (69 70 69 70)
+package-autosuggest-mode	10	MATCH nil	MATCH (0 19 18 19)
+package-delete	9	MATCH nil	MATCH (69 70 69 70)
+package-import-keyring	13	"ERROR \GPG error: \\\""Import keys failed\\\"", \\\""No data (no armored data)\\\""\"""""	"ERROR \Invalid coding system: raw-text\"""""
+package-initialize	9	MATCH nil	MATCH (0 19 18 19)
+package-report-bug	9	MATCH nil	MATCH (69 70 69 70)
+package-upgrade	1	Importing package-keyring.gpg...	Using a proxy for https...
+package-vc-install-selected-packages	9	MATCH nil	MATCH (69 70 69 70)
+package-vc-upgrade-all	10	MATCH nil	MATCH (69 70 69 70)
+pcomplete	1	Hit space to flush	NAME pcomplete
+pcomplete-continue	1	Hit space to flush	NAME pcomplete-continue
+pcomplete-expand	2	"TEXT \\"""""	"TEXT \alpha beta"""
+pcomplete-expand-and-complete	1	Hit space to flush	NAME pcomplete-expand-and-complete
+pcomplete-help	1	"(file-missing \Searching for program\"" \""No such file or directory\"" \""man\"")"""	NAME pcomplete-help
+pcomplete-list	1	Hit space to flush	NAME pcomplete-list
+pcomplete-reverse	1	Hit space to flush	NAME pcomplete-reverse
+pdb	9	MODE comint-mode	MODE gud-mode
+pending-delete-mode	10	MATCH nil	MATCH (0 19 18 19)
+php-ts-mode-run-php-webserver	10	MATCH nil	MATCH (0 7 0 3)
+picture-mode	10	"MESSAGES (\\"" #(\""Type C-c C-c in this buffer to return it to Text mode.\"" 5 12 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (\\"" #(\""Type C-c C-c in this buffer to return it to Text mode.\"" 5 12 (font-lock-face help-key-binding face help-key-binding)))"""
+ping	11	"ERROR \Searching for program: No such file or directory, ping\"""""	ERROR nil
+posix-search-backward	1	Posix search backward: NAME posix-search-backward	NAME posix-search-backward
+posix-search-forward	1	Posix search: NAME posix-search-forward	NAME posix-search-forward
+pr-customize	4	Creating group entries...done	Creating group entries...42%
+pr-ps-buffer-preview	2	Formatting... 47%	NAME pr-ps-buffer-preview
+pr-ps-buffer-print	2	Formatting... 47%	NAME pr-ps-buffer-print
+pr-ps-buffer-ps-print	2	Formatting... 47%	NAME pr-ps-buffer-ps-print
+pr-ps-buffer-using-ghostscript	2	Formatting... 47%	NAME pr-ps-buffer-using-ghostscript
+pr-ps-fast-fire	2	Formatting... 47%	NAME pr-ps-fast-fire
+pr-ps-file-preview	9	MATCH (412 413)	MATCH nil
+pr-ps-file-up-preview	9	MATCH (412 413)	MATCH nil
+pr-ps-file-up-ps-print	9	MATCH (412 413)	MATCH nil
+pr-ps-file-using-ghostscript	9	MATCH (412 413)	MATCH nil
+pr-ps-mode-preview	2	\u0007NAME pr-ps-mode-preview	NAME pr-ps-mode-preview
+pr-ps-mode-print	2	\u0007NAME pr-ps-mode-print	NAME pr-ps-mode-print
+pr-ps-mode-ps-print	2	\u0007NAME pr-ps-mode-ps-print	NAME pr-ps-mode-ps-print
+pr-ps-mode-using-ghostscript	2	\u0007NAME pr-ps-mode-using-ghostscript	NAME pr-ps-mode-using-ghostscript
+pr-ps-region-preview	2	Formatting...done	NAME pr-ps-region-preview
+pr-ps-region-print	2	Formatting...done	NAME pr-ps-region-print
+pr-ps-region-ps-print	2	Formatting...done	NAME pr-ps-region-ps-print
+pr-ps-region-using-ghostscript	2	Formatting...done	NAME pr-ps-region-using-ghostscript
+pr-txt-mode	2	\u0007NAME pr-txt-mode	NAME pr-txt-mode
+prefer-coding-system	12	"ERROR \Invalid coding system \u2018a\u2019\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
+prepare-user-lisp	12	"ERROR \No such directory: \\\""~/.emacs.d/user-lisp/\\\""\"""""	"ERROR \No such directory: \\\""/workspace/nelisp/.lane-tmp/home/.emacs.d/user-lisp/\\\""\"""""
+prepend-to-buffer	2	"TEXT \alpha beta"""	"TEXT \alphaalpha beta"""
+prettify-special-glyphs-mode	10	MATCH nil	MATCH (0 19 18 19)
+proced	5	"TEXT #(\  agent 183344 94.7  0.1  16:43 00:00 emacs -Q --batch -l tools/ai/command-sweep.el --eval (command-sweep-main)"""	"TEXT \\"""""
+project-any-command	1	\u0007NAME project-any-command	NAME project-any-command
+project-customize-dirlocals	2	"TEXT #(\This buffer is for customizing the Directory Local Variables in:"""	"TEXT \alpha beta"""
+project-dired	2	"TEXT #(\  /workspace/nelisp:"""	"TEXT \alpha beta"""
+project-execute-extended-command	9	MATCH (0 1)	MATCH (32 33)
+project-find-dir	9	MATCH (0 0)	MATCH (32 33)
+project-find-file	2	"TEXT \\"""""	"TEXT \alpha beta"""
+project-find-matching-buffer	2	"TEXT #(\  /workspace/nelisp:"""	"TEXT \alpha beta"""
+project-kill-buffers	9	MATCH (0 1)	MATCH (32 33)
+project-list-buffers	9	MATCH (0 1)	MATCH (32 33)
+project-or-external-find-file	2	"TEXT \\"""""	"TEXT \alpha beta"""
+project-prefix-or-any-command	1	\u0007NAME project-prefix-or-any-command	NAME project-prefix-or-any-command
+project-query-replace-regexp	1	Mark set	NAME project-query-replace-regexp
+project-remember-project	1	Current project remembered	NAME project-remember-project
+project-root-find-file	2	"TEXT \\"""""	"TEXT \alpha beta"""
+project-search	1	Search (regexp): NAME project-search	NAME project-search
+project-switch-to-buffer	2	"TEXT \\"""""	"TEXT \alpha beta"""
+project-vc-dir	1	fatal: ambiguous argument 'origin/cloud/cxcmd1': unknown revision or path not in the working tree.	NAME project-vc-dir
+ps-line-lengths	15	      ps-paper-type          'a4	      ps-paper-type          'letter
+ps-mode	10	MATCH (31 32 #<killed buffer>)	MATCH nil
+ps-nb-pages-buffer	15	      ps-paper-type          'a4	      ps-paper-type          'letter
+ps-nb-pages-region	15	      ps-paper-type          'a4	      ps-paper-type          'letter
+ps-print-buffer	2	Formatting... 47%	NAME ps-print-buffer
+ps-print-buffer-with-faces	2	Collecting face information...	NAME ps-print-buffer-with-faces
+ps-print-customize	18	Parent groups: [Text] [PostScript]	Parent groups: [PostScript] [Text]
+ps-print-region	2	Formatting...done	NAME ps-print-region
+ps-print-region-with-faces	2	Collecting face information...	NAME ps-print-region-with-faces
+ps-spool-buffer	2	Formatting... 47%	NAME ps-spool-buffer
+ps-spool-buffer-with-faces	2	Collecting face information...	NAME ps-spool-buffer-with-faces
+ps-spool-region	2	Formatting...done	NAME ps-spool-region
+ps-spool-region-with-faces	2	Collecting face information...	NAME ps-spool-region-with-faces
+python-fix-imports	1	NAME python-fix-imports	(No changes in Python imports needed)
+python-sort-imports	12	"ERROR \python exited with status 1 (maybe isort is missing?)\"""""	"ERROR \python exited with status 2 (maybe isort is missing?)\"""""
+python-ts-mode	1	NAME python-ts-mode	Cloning repository
+quit-windows-on	12	"ERROR \No such live buffer a\"""""	ERROR nil
+quoted-insert	2	"TEXT \aalpha beta"""	"TEXT \alpha beta"""
+re-search-backward	1	RE search backward: NAME re-search-backward	NAME re-search-backward
+re-search-forward	1	RE search: NAME re-search-forward	NAME re-search-forward
+read-abbrev-file	1	Loading /tmp/cxcmd-file...	NAME read-abbrev-file
+read-color	9	MATCH nil	MATCH (0 4)
+recentf	1	Loading /tmp/cxcmd-home/.emacs.d/recentf.eld...	Cleaning up the recentf list...
+recentf-mode	1	Loading /tmp/cxcmd-home/.emacs.d/recentf.eld...	Cleaning up the recentf list...
+recentf-open	1	Loading /tmp/cxcmd-home/.emacs.d/recentf.eld...	Cleaning up the recentf list...
+recover-session-finish	12	"ERROR \Symbol\u2019s function definition is void: dired-get-filename\"""""	"ERROR \No file on this line\"""""
+reftex-index-phrases-mode	10	MODE reftex-index-phrases-mode	MODE text-mode
+remember	8	MATCH (24 25 #<killed buffer>)	MATCH nil
+remove-hook	9	MATCH (1 6 5 6 #<buffer *command-sweep*>)	MATCH nil
+repeat-matching-complex-command	1	Redo Command (regexp): NAME repeat-matching-complex-command	NAME repeat-matching-complex-command
+repeat-mode	1	Repeat mode is enabled for 25 commands and 12 keymaps; see \u2018describe-repeat-maps\u2019	Repeat mode is enabled for 34 commands and 16 keymaps; see \u2018describe-repeat-maps\u2019
+replace-buffer-contents	12	"ERROR \Wrong type argument: (or string buffer vector), nil\"""""	ERROR nil
+replace-buffer-in-windows	12	"ERROR \No such live buffer a\"""""	ERROR nil
+replace-regexp-as-diff	3	"TEXT \diff -u --label \\\\*command-sweep\\\\*\\\\~ --label \\\\*command-sweep\\\\* /tmp/buffer-content-Oqpbor /tmp/buffer-content-tNS6er"""	"TEXT \diff -u --label \\\\*command-sweep\\\\*\\\\~ --label \\\\*command-sweep\\\\* /tmp/buffer-content-199049-1 /tmp/buffer-content-199049-2"""
+replace-region-contents	12	"ERROR \Cannot replace a buffer with itself\"""""	ERROR nil
+report-emacs-bug	1	Bug Subject: NAME report-emacs-bug	NAME report-emacs-bug
+repunctuate-sentences	1	Mark set	NAME repunctuate-sentences
+revert-buffer-with-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
+rgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""
+rng-nxml-mode-init	10	MATCH (6 7 #<buffer *command-sweep*>)	MATCH nil
+rng-validate-mode	11	MATCH (6 7 #<buffer *command-sweep*>)	MATCH nil
+rot13-region	6	MARK 6	MARK 5
+route	9	MATCH nil	MATCH (6 8)
+rsh	1	Open rsh connection to host: NAME rsh	NAME rsh
+rst-minor-mode	10	MATCH nil	MATCH (0 26 4 26)
+rst-mode	9	MATCH nil	MATCH (0 26 4 26)
+ruby-ts-mode	1	NAME ruby-ts-mode	Cloning repository
+run-at-time	1	Run at time: NAME run-at-time	NAME run-at-time
+run-lisp	2	"TEXT \alpha beta"""	"TEXT \\"""""
+run-octave	7	MATCH nil	MATCH (0 1)
+run-php	2	"TEXT \alpha beta"""	"TEXT \\"""""
+run-prolog	2	"TEXT \alpha beta"""	"TEXT \\"""""
+run-scheme	2	"TEXT \alpha beta"""	"TEXT \\"""""
+run-with-timer	1	Run after delay (seconds): NAME run-with-timer	NAME run-with-timer
+rust-ts-mode	1	NAME rust-ts-mode	Cloning repository
+rzgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""
+savehist-mode	10	MATCH (0 0 0 0 0 0)	MATCH (0 19 18 19)
+scratch-buffer	8	MODE lisp-interaction-mode	MODE fundamental-mode
+scss-mode	9	MATCH nil	MATCH (0 0 0 0)
+sdb	9	MODE comint-mode	MODE gud-mode
+search-backward	1	Search backward: NAME search-backward	NAME search-backward
+search-backward-regexp	1	RE search backward: NAME search-backward-regexp	NAME search-backward-regexp
+search-emacs-glossary	2	"TEXT #(\File: emacs.info,  Node: Glossary,  Next: Acknowledgments,  Prev: Manifesto,  Up: Top"""	"TEXT \alpha beta"""
+search-forward	1	Search: NAME search-forward	NAME search-forward
+search-forward-help-for-help	9	MATCH (34 35 #<killed buffer>)	MATCH nil
+search-forward-regexp	1	RE search: NAME search-forward-regexp	NAME search-forward-regexp
+select-tags-table	9	MATCH (9 10 #<killed buffer>)	MATCH nil
+self-insert-and-exit	1	\u0007NAME self-insert-and-exit	NAME self-insert-and-exit
+self-insert-command	1	\u0007NAME self-insert-command	NAME self-insert-command
+semantic-mode	1	Semantic mode enabled	NAME semantic-mode
+server-force-delete	1	"Connection file \/tmp/emacs1000/server\"" deleted"""	"Connection file \/tmp/cxcmd-home/.emacs.d/server/server\"" deleted"""
+server-mode	1	Server mode enabled	NAME server-mode
+set-background-color	9	MATCH nil	MATCH (0 4)
+set-border-color	9	MATCH nil	MATCH (0 4)
+set-clipboard-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
+set-cursor-color	9	MATCH nil	MATCH (0 4)
+set-face-background	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+set-face-background-pixmap	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+set-face-extend	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+set-face-font	12	"ERROR \Symbol\u2019s function definition is void: fontset-list\"""""	"ERROR \Window system is not in use or not initialized\"""""
+set-face-foreground	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+set-face-inverse-video	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+set-face-inverse-video-p	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+set-face-stipple	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+set-face-underline	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
+set-file-name-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
+set-foreground-color	9	MATCH nil	MATCH (0 4)
+set-goal-column	10	MATCH (23 24 #<killed buffer>)	MATCH nil
+set-selection-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
+set-selective-display	1	NAME set-selective-display	selective-display set to nil.NAME set-selective-display
+sh-base-mode	9	MATCH nil	MATCH (0 1)
+sh-mode	12	MATCH nil	MATCH (0 1)
+shadow-define-literal-group	9	MATCH nil	MATCH (0 0)
+show-paren-mode	10	MATCH nil	MATCH (0 19 18 19)
+shr-render-region	2	"TEXT \alpha beta"""	"TEXT \ beta"""
+sieve-manage	10	MATCH (0 1)	MATCH nil
+size-indication-mode	10	MATCH nil	MATCH (0 19 18 19)
+skeleton-pair-insert-maybe	1	\u0007NAME skeleton-pair-insert-maybe	NAME skeleton-pair-insert-maybe
+smerge-ediff	1		NAME smerge-ediff
+smiley-buffer	12	"ERROR \Wrong type argument: stringp, nil\"""""	"ERROR \Cannot open load file: No such file or directory, smiley\"""""
+smiley-region	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, smiley\"""""
+snake	3	\u0003\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0003	\u0003\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0002\u0000\u0000\u0003
+so-long	9	"MESSAGES (#(\Changed to so-long-mode (from text-mode) on account of line length.  C-c C-c to revert.\"" 69 76 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (#(\Changed to so-long-mode (from text-mode) on account of line length.  C-c C-c to revert.\"" 69 76 (font-lock-face help-key-binding face help-key-binding)))"""
+so-long-commentary	1	uncompressing so-long.el.gz...	NAME so-long-commentary
+so-long-customize	4	Creating group entries...done	Creating group entries...94%
+so-long-mode	9	"MESSAGES (#(\Changed to so-long-mode (from text-mode) on account of line length.  C-c C-c to revert.\"" 69 76 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (#(\Changed to so-long-mode (from text-mode) on account of line length.  C-c C-c to revert.\"" 69 76 (font-lock-face help-key-binding face help-key-binding)))"""
+sort-columns	2	"TEXT \alpha beta"""	"TEXT \emacs-process-call-process: 1: cannot open /tmpemacs-process-region-199747-1: No such file"""
+sort-regexp-fields	1	Regexp specifying records to sort: NAME sort-regexp-fields	NAME sort-regexp-fields
+spam-initialize	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, spam\"""""
+spam-report-agentize	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, spam-report\"""""
+spam-report-deagentize	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, spam-report\"""""
+spook	1	Checking authorization...	NAME spook
+sql-connect	9	MATCH nil	MATCH (69 70 69 70)
+sql-mode	9	MATCH nil	MATCH (69 70 69 70)
+sql-product-interactive	9	MATCH nil	MATCH (69 70 69 70)
+srecode-template-mode	10	MODE srecode-template-mode	MODE text-mode
+srt-mode	10	MODE srecode-template-mode	MODE text-mode
+start-kbd-macro	9	MESSAGES nil	"MESSAGES (\Defining kbd macro...\"")"""
+strokes-decode-buffer	1	Strokifying *command-sweep*...	Strokifying #<buffer *command-sweep*>...
+strokes-mode	10	MATCH (1921 2000 #<buffer  *strokes*>)	MATCH (0 19 18 19)
+submit-emacs-patch	1	Write a description of the patch and use C-c C-c to send it	NAME submit-emacs-patch
+system-taskbar-mode	2	Warning (emacs): \u2018system-taskbar\u2019 could not be initialized	System-Taskbar mode enabled
+tab-bar-duplicate-tab	8	MODE lisp-interaction-mode	MODE fundamental-mode
+tab-bar-history-mode	10	MATCH nil	MATCH (0 19 18 19)
+tab-bar-menu-bar	12	"ERROR \tab-bar-menu-bar must be bound to an event with parameters\"""""	ERROR nil
+tab-bar-new-tab	8	MODE lisp-interaction-mode	MODE fundamental-mode
+tab-bar-new-tab-to	8	MODE lisp-interaction-mode	MODE fundamental-mode
+tab-bar-select-tab-by-name	8	MODE lisp-interaction-mode	MODE fundamental-mode
+tab-bar-switch-to-tab	8	MODE lisp-interaction-mode	MODE fundamental-mode
+tab-bar-touchscreen-begin	9	MATCH nil	MATCH (0 5)
+tab-duplicate	8	MODE lisp-interaction-mode	MODE fundamental-mode
+tab-list	16	"\ 11 37 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271014.1112168) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #<window-configuration>) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl #<buffer *scratch*>) (wc-bbl))) 37 46 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271014.1112168) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #<window-configuration>) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl #<buffer *scratch*>) (wc-bbl)) help-echo \""mouse-2: select this window configuration\"" mouse-face highlight) 46 47 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271014.1112168) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #<window-configuration>) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl #<buffer *scratch*>) (wc-bbl))))"""	"\ 11 37 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271173.738149) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (last . t) (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #s(emacs-window-configuration #s(emacs-window 1 t #<buffer *scratch*> 1 1 80 24 nil nil nil ((emacs-window-builtins--original . #s(emacs-window 1 t #<buffer *scratch*> 1 1 2 24 #s(emacs-window 4 nil nil 1 1 80 24 nil horizontal (#s(emacs-window 3 t #<buffer  *Tabs*<F1>> 37 1 80 24 nil nil nil ((next-buffers) (prev-buffers (#<buffer *scratch*> 1 1)) (quit-restore other (#<buffer *scratch*> 1 #<marker at 1 in *scratch*> 80) #11 #<buffer  *Tabs*<F1>>) (new-normal . 1.0) (new-pixel . 80) (new-total . 80)) nil 0 3 0 (3))) ((new-normal) (new-pixel . 80) (new-total . 80)) t 0 0 0 (2)) nil nil ((new-normal) (new-total . 2) (new-pixel . 2) (window-atom)) t 0 1 0 (2)))) nil 0 1 0 (0)) 1)) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl) (wc-bbl))) 37 46 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271173.738149) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (last . t) (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #s(emacs-window-configuration #s(emacs-window 1 t #<buffer *scratch*> 1 1 80 24 nil nil nil ((emacs-window-builtins--original . #s(emacs-window 1 t #<buffer *scratch*> 1 1 2 24 #s(emacs-window 4 nil nil 1 1 80 24 nil horizontal (#s(emacs-window 3 t #<buffer  *Tabs*<F1>> 37 1 80 24 nil nil nil ((next-buffers) (prev-buffers (#<buffer *scratch*> 1 1)) (quit-restore other (#<buffer *scratch*> 1 #<marker at 1 in *scratch*> 80) #11 #<buffer  *Tabs*<F1>>) (new-normal . 1.0) (new-pixel . 80) (new-total . 80)) nil 0 3 0 (3))) ((new-normal) (new-pixel . 80) (new-total . 80)) t 0 0 0 (2)) nil nil ((new-normal) (new-total . 2) (new-pixel . 2) (window-atom)) t 0 1 0 (2)))) nil 0 1 0 (0)) 1)) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl) (wc-bbl)) mouse-face highlight help-echo \""mouse-2: select this window configuration\"") 46 47 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271173.738149) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (last . t) (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #s(emacs-window-configuration #s(emacs-window 1 t #<buffer *scratch*> 1 1 80 24 nil nil nil ((emacs-window-builtins--original . #s(emacs-window 1 t #<buffer *scratch*> 1 1 2 24 #s(emacs-window 4 nil nil 1 1 80 24 nil horizontal (#s(emacs-window 3 t #<buffer  *Tabs*<F1>> 37 1 80 24 nil nil nil ((next-buffers) (prev-buffers (#<buffer *scratch*> 1 1)) (quit-restore other (#<buffer *scratch*> 1 #<marker at 1 in *scratch*> 80) #11 #<buffer  *Tabs*<F1>>) (new-normal . 1.0) (new-pixel . 80) (new-total . 80)) nil 0 3 0 (3))) ((new-normal) (new-pixel . 80) (new-total . 80)) t 0 0 0 (2)) nil nil ((new-normal) (new-total . 2) (new-pixel . 2) (window-atom)) t 0 1 0 (2)))) nil 0 1 0 (0)) 1)) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl) (wc-bbl))))"""
+tab-new	8	MODE lisp-interaction-mode	MODE fundamental-mode
+tab-new-to	8	MODE lisp-interaction-mode	MODE fundamental-mode
+tab-switch	8	MODE lisp-interaction-mode	MODE fundamental-mode
+tab-switcher	16	"\ 11 37 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271014.3688745) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #<window-configuration>) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl #<buffer *scratch*>) (wc-bbl))) 37 46 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271014.3688745) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #<window-configuration>) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl #<buffer *scratch*>) (wc-bbl)) help-echo \""mouse-2: select this window configuration\"" mouse-face highlight) 46 47 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271014.3688745) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #<window-configuration>) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl #<buffer *scratch*>) (wc-bbl))))"""	"\ 11 37 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271174.074481) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (last . t) (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #s(emacs-window-configuration #s(emacs-window 1 t #<buffer *scratch*> 1 1 80 24 nil nil nil ((emacs-window-builtins--original . #s(emacs-window 1 t #<buffer *scratch*> 1 1 2 24 #s(emacs-window 4 nil nil 1 1 80 24 nil horizontal (#s(emacs-window 3 t #<buffer  *Tabs*<F1>> 37 1 80 24 nil nil nil ((next-buffers) (prev-buffers (#<buffer *scratch*> 1 1)) (quit-restore other (#<buffer *scratch*> 1 #<marker at 1 in *scratch*> 80) #11 #<buffer  *Tabs*<F1>>) (new-normal . 1.0) (new-pixel . 80) (new-total . 80)) nil 0 3 0 (3))) ((new-normal) (new-pixel . 80) (new-total . 80)) t 0 0 0 (2)) nil nil ((new-normal) (new-total . 2) (new-pixel . 2) (window-atom)) t 0 1 0 (2)))) nil 0 1 0 (0)) 1)) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl) (wc-bbl))) 37 46 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271174.074481) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (last . t) (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #s(emacs-window-configuration #s(emacs-window 1 t #<buffer *scratch*> 1 1 80 24 nil nil nil ((emacs-window-builtins--original . #s(emacs-window 1 t #<buffer *scratch*> 1 1 2 24 #s(emacs-window 4 nil nil 1 1 80 24 nil horizontal (#s(emacs-window 3 t #<buffer  *Tabs*<F1>> 37 1 80 24 nil nil nil ((next-buffers) (prev-buffers (#<buffer *scratch*> 1 1)) (quit-restore other (#<buffer *scratch*> 1 #<marker at 1 in *scratch*> 80) #11 #<buffer  *Tabs*<F1>>) (new-normal . 1.0) (new-pixel . 80) (new-total . 80)) nil 0 3 0 (3))) ((new-normal) (new-pixel . 80) (new-total . 80)) t 0 0 0 (2)) nil nil ((new-normal) (new-total . 2) (new-pixel . 2) (window-atom)) t 0 1 0 (2)))) nil 0 1 0 (0)) 1)) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl) (wc-bbl)) mouse-face highlight help-echo \""mouse-2: select this window configuration\"") 46 47 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271174.074481) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (last . t) (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #s(emacs-window-configuration #s(emacs-window 1 t #<buffer *scratch*> 1 1 80 24 nil nil nil ((emacs-window-builtins--original . #s(emacs-window 1 t #<buffer *scratch*> 1 1 2 24 #s(emacs-window 4 nil nil 1 1 80 24 nil horizontal (#s(emacs-window 3 t #<buffer  *Tabs*<F1>> 37 1 80 24 nil nil nil ((next-buffers) (prev-buffers (#<buffer *scratch*> 1 1)) (quit-restore other (#<buffer *scratch*> 1 #<marker at 1 in *scratch*> 80) #11 #<buffer  *Tabs*<F1>>) (new-normal . 1.0) (new-pixel . 80) (new-total . 80)) nil 0 3 0 (3))) ((new-normal) (new-pixel . 80) (new-total . 80)) t 0 0 0 (2)) nil nil ((new-normal) (new-total . 2) (new-pixel . 2) (window-atom)) t 0 1 0 (2)))) nil 0 1 0 (0)) 1)) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl) (wc-bbl))))"""
+tabulated-list-col-sort	12	"ERROR \tabulated-list-col-sort must be bound to an event with parameters\"""""	ERROR nil
+tabulated-list-narrow-current-column	9	MATCH nil	MATCH (0 4)
+tabulated-list-widen-current-column	9	MATCH nil	MATCH (0 4)
+tags-apropos	1	Tags apropos (regexp): NAME tags-apropos	Starting a new list of tags tables
+tags-search	1	Tags search (regexp): NAME tags-search	Starting a new list of tags tables
+talk-connect	1	Talk to display: NAME talk-connect	NAME talk-connect
+tar-mode	6	POINT 1	POINT 24
+temp-buffer-resize-mode	10	MATCH nil	MATCH (0 19 18 19)
+tetris	3	\t\t\b\u0007\u0007\u0007\u0007\u0005\u0007\u0007\u0007\u0007\u0007\b\t\b\u0003\u0003\u0007\u0007\b\t\t\t\t\t\t\t\t\t	\t\t\b\u0007\u0007\u0007\u0006\u0006\u0006\u0006\u0007\u0007\u0007\b\t\b\u0000\u0000\u0007\u0007\b\t\t\t\t\t\t\t\t\t
+text-mode-menu	12	"ERROR \text-mode-menu must be bound to an event with parameters\"""""	ERROR nil
+text-scale-adjust	1	Use +, =, -, 0, C-+, C-=, C--, C-0 for further adjustment	NAME text-scale-adjust
+text-scale-pinch	12	"ERROR \text-scale-pinch must be bound to an event with parameters\"""""	"ERROR \\u2018text-scale-pinch\u2019 bound to bad event type\"""""
+thread-handle-event	12	"ERROR \thread-handle-event must be bound to an event with parameters\"""""	ERROR nil
+timeclock-change	9	MATCH nil	MATCH (27 30)
+timeclock-in	9	MATCH (27 30)	MATCH (573 594 573 574 575 579 580 582 583 585 586 588 589 591 592 594 594 594 #<killed buffer>)
+timeclock-mode-line-display	11	MATCH nil	MATCH (0 19 18 19)
+timeclock-out	9	MATCH nil	MATCH (27 30)
+timeclock-reread-log	9	MATCH (573 594 573 574 575 579 580 582 583 585 586 588 589 591 592 594 594 594 #<killed buffer>)	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
+timeclock-status-string	9	MATCH nil	MATCH (0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)
+timeclock-when-to-leave-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
+timeclock-workday-elapsed-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
+timeclock-workday-remaining-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
+todo-mode	10	MATCH (18 19 #<killed buffer>)	MATCH nil
+toggle-case-fold-search	10	MATCH nil	MATCH (0 19 18 19)
+toggle-debug-on-error	10	MATCH nil	MATCH (0 19 18 19)
+toggle-debug-on-quit	10	MATCH nil	MATCH (0 19 18 19)
+toggle-indicate-empty-lines	10	MATCH nil	MATCH (0 19 18 19)
+toggle-uniquify-buffer-names	10	MATCH nil	MATCH (0 19 18 19)
+toggle-viper-mode	9	MATCH nil	MATCH (4 7 4 7)
+toml-ts-mode	1	NAME toml-ts-mode	Cloning repository
+tooltip-mode	10	MATCH nil	MATCH (0 19 18 19)
+touch-screen-hold	12	"ERROR \touch-screen-hold must be bound to an event with parameters\"""""	ERROR nil
+traceroute	1	Target: NAME traceroute	NAME traceroute
+transpose-sexps	9	MATCH (1 2 #<buffer *command-sweep*>)	MATCH (6 6 #<buffer *command-sweep*>)
+treesit-install-language-grammar	2	Cloning repository	NAME treesit-install-language-grammar
+tty-tip-mode	10	MATCH nil	MATCH (0 19 18 19)
+tumme	1	Marking matching files...	NAME tumme
+type-break-mode	10	MATCH (0 2)	MATCH (0 19 18 19)
+typescript-ts-base-mode	9	MATCH nil	MATCH (0 7 0 3)
+undefined	2	\u0007NAME undefined	NAME undefined
+unfill-paragraph	2	"TEXT \alpha beta gamma delta"""	"TEXT \alpha beta"""
+update-directory-autoloads	1	Package autoload is deprecated	NAME update-directory-autoloads
+vc-apply-root-to-other-working-tree	9	MATCH (51 52 #<killed buffer>)	MATCH (0 0)
+vc-apply-to-other-working-tree	9	MATCH (51 52 #<killed buffer>)	MATCH (0 0)
+vc-auto-revert-mode	10	MATCH nil	MATCH (0 19 18 19)
+vc-cherry-pick	12	"MESSAGES (\Mark set\"" #(\""Edit log message for copied revision.  Type C-c C-c when done\"" 44 51 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (\Mark set\"" #(\""Edit log message for copied revision.  Type C-c C-c when done\"" 44 45 (font-lock-face help-key-binding face help-key-binding) 45 46 (face help-key-binding font-lock-face help-key-binding) 46 47 (font-lock-face help-key-binding face help-key-binding) 47 48 (face help-key-binding font-lock-face help-key-binding) 48 49 (font-lock-face help-key-binding face help-key-binding) 49 50 (face help-key-binding font-lock-face help-key-binding) 50 51 (font-lock-face help-key-binding face help-key-binding)))"""
+vc-create-branch	13	MATCH (40 46 40 41 42 46)	MATCH (0 0 0 0 0 0)
+vc-delete-working-tree	9	MATCH (0 1)	MATCH (32 33)
+vc-diff	2	No changes between working revision and workfile	NAME vc-diff
+vc-ediff	31	  -rw-------  1 agent agent     23 Dec 26 16:29 #%2Amerge%2A#161249-3#	  -rw-------  1 agent agent     23 Dec 26 16:43 #%2Aediff-merge%2A#xDjn0o#
+vc-move-working-tree	9	MATCH (0 1)	MATCH (32 33)
+vc-prepare-patch	1	Prepared 1 patch...	NAME vc-prepare-patch
+vc-resolve-conflicts	1		NAME vc-resolve-conflicts
+vc-restore	3	Reverting /workspace/nelisp/...	NAME vc-restore
+vc-revert	3	No changes between working revision and workfile	NAME vc-revert
+vc-revert-revision	11	"MESSAGES (\Mark set\"" #(\""Edit log message for new revision.  Type C-c C-c when done\"" 41 48 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (\Mark set\"" #(\""Edit log message for new revision.  Type C-c C-c when done\"" 41 42 (font-lock-face help-key-binding face help-key-binding) 42 43 (face help-key-binding font-lock-face help-key-binding) 43 44 (font-lock-face help-key-binding face help-key-binding) 44 45 (face help-key-binding font-lock-face help-key-binding) 45 46 (font-lock-face help-key-binding face help-key-binding) 46 47 (face help-key-binding font-lock-face help-key-binding) 47 48 (font-lock-face help-key-binding face help-key-binding)))"""
+vc-root-diff	2	fatal: not a git repository (or any of the parent directories): .git	NAME vc-root-diff
+vc-root-version-diff	2	fatal: not a git repository (or any of the parent directories): .git	NAME vc-root-version-diff
+vc-switch-working-tree	9	MATCH (51 52 #<killed buffer>)	MATCH (0 0)
+vc-version-diff	3	"TEXT \warning: refname 'a' is ambiguous."""	"TEXT \\"""""
+vc-version-ediff	2		NAME vc-version-ediff
+vhdl-mode	10	MATCH nil	MATCH (0 8 0 8 8 8)
+view-buffer	2	"TEXT \\"""""	"TEXT \alpha beta"""
+view-emacs-FAQ	2	"TEXT #(\File: efaq.info,  Node: Top,  Next: FAQ notation,  Up: (dir)"""	"TEXT \alpha beta"""
+view-emacs-debugging	2	"TEXT #(\Debugging GNU Emacs"""	"TEXT \alpha beta"""
+view-emacs-problems	2	"TEXT #(\Known Problems with GNU Emacs"""	"TEXT \alpha beta"""
+view-emacs-todo	2	"TEXT #(\Emacs TODO List                                                   -*-outline-*-"""	"TEXT \alpha beta"""
+view-external-packages	2	"TEXT #(\File: efaq.info,  Node: Packages that do not come with Emacs,  Next: Spell-checkers,  Prev: Finding a package with particular functionality,  Up: Finding Emacs and related packages"""	"TEXT \alpha beta"""
+view-hello-file	1	Enriched: decoding document...	NAME view-hello-file
+view-order-manuals	2	"TEXT #(\File: emacs.info,  Node: Distrib,  Next: Intro,  Prev: Top,  Up: Top"""	"TEXT \alpha beta"""
+viper-mode	9	MATCH nil	MATCH (4 7 4 7)
+which-function-mode	10	MATCH nil	MATCH (0 19 18 19)
+which-key-dump-bindings	1	Prefix: NAME which-key-dump-bindings	NAME which-key-dump-bindings
+which-key-mode	10	MATCH nil	MATCH (0 19 18 19)
+which-key-show-full-minor-mode-keymap	3	 a (1 of 26) [C-h paging/help]	 a (1 of 28) [C-h paging/help]
+which-key-show-minor-mode-keymap	3	 a (1 of 26) [C-h paging/help]	 a (1 of 28) [C-h paging/help]
+which-key-show-top-level	3	 Top-level bindings (1 of 26) [C-h paging/help]	 Top-level bindings (1 of 28) [C-h paging/help]
+which-key-undo-key	3	 Top-level bindings (1 of 26) [C-h paging/help]	 Top-level bindings (1 of 28) [C-h paging/help]
+whitespace-toggle-options	3	"TEXT \alpha beta"""	"TEXT \\"""""
+whois	1	Whois: NAME whois	NAME whois
+whois-reverse-lookup	1	Whois: NAME whois-reverse-lookup	NAME whois-reverse-lookup
+widget-minor-mode	10	MATCH nil	MATCH (1 2)
+wisent-grammar-mode	9	MATCH (0 9)	MATCH nil
+woman	5	\u0007NAME woman	NAME woman
+woman-dired-find-file	13	"ERROR \Symbol\u2019s function definition is void: dired-get-filename\"""""	"ERROR \No file on this line\"""""
+word-search-backward	1	Word search backward: NAME word-search-backward	NAME word-search-backward
+word-search-backward-lax	1	Word search backward: NAME word-search-backward-lax	NAME word-search-backward-lax
+word-search-forward	1	Word search: NAME word-search-forward	NAME word-search-forward
+word-search-forward-lax	1	Word search: NAME word-search-forward-lax	NAME word-search-forward-lax
+world-clock	2	"TEXT #(\Seattle  Friday 25 December 23:43 PST"""	"TEXT #(\Seattle  Friday 25 December 23:46 PST"""
+xdb	9	MODE comint-mode	MODE gud-mode
+xref-find-apropos	9	MATCH (1 6 5 6 #<buffer *command-sweep*>)	MATCH nil
+xref-find-definitions	9	MATCH (19 21)	MATCH nil
+xref-find-references	1	Searching /workspace/nelisp/...	NAME xref-find-references
+yaml-ts-mode	1	NAME yaml-ts-mode	Cloning repository
+zrgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""
