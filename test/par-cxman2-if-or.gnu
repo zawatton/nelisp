@@ -1,0 +1,6 @@
+(if-normal yes)
+(if-edge nil)
+(if-wrong (ERR wrong-number-of-arguments (if 0)))
+(or-normal yes)
+(or-edge nil)
+(or-value 0)
