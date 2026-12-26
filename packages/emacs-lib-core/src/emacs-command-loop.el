@@ -2591,17 +2591,19 @@ non-menu mirror)."
     (setq emacs-command-loop--quit-flag nil)
     (signal 'emacs-command-loop-quit nil))
   (unless (or (emacs-command-loop-pending-p)
-              (emacs-command-loop-macro-pending-p))
+              (and emacs-command-loop--macro
+                   (emacs-command-loop-macro-pending-p)))
     ;; A timed read waits out SECONDS, running timers and processes, even
     ;; where there is no input source to poll.
     (when (or emacs-command-loop-input-poll-function seconds)
       (emacs-command-loop-wait seconds 'read)))
-  (let* ((from-macro (and (not (emacs-command-loop-pending-p))
+  (let* ((queued (emacs-command-loop-pending-p))
+         (from-macro (and (not queued) emacs-command-loop--macro
                           (emacs-command-loop-macro-pending-p)))
          ;; The queue the frontends fill: what was typed.
-         (typed (and emacs-command-loop--unread-events
+         (typed (and defining-kbd-macro emacs-command-loop--unread-events
                      (not (bound-and-true-p unread-post-input-method-events))))
-         (ev (if (or from-macro (emacs-command-loop-pending-p))
+         (ev (if (or from-macro queued)
                  (emacs-command-loop--pop-event)
                ;; Internal readers use this condition to finish timed reads
                ;; or signal EOF.  Public bridges translate timeouts to nil.
@@ -2609,8 +2611,7 @@ non-menu mirror)."
     ;; keyboard.c read_char stores what was typed into the macro being
     ;; defined, never what a playing macro or `unread-command-events'
     ;; supplies.
-    (when (and (bound-and-true-p defining-kbd-macro)
-               typed
+    (when (and typed
                (not (bound-and-true-p executing-kbd-macro))
                (fboundp 'store-kbd-macro-event))
       (store-kbd-macro-event ev))
