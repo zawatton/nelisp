@@ -115,3 +115,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | iso8601 | `iso8601-valid-p`, `iso8601-parse` | 12 | 12 | 0 | Covers date validity, time/offset/fraction syntax, invalid and truncated input, nil/wrong type; all match GNU. |
 
 | parse-time | `parse-time-string` | 12 | 12 | 0 | RFC/date/time/zone forms, empty, nil, wrong type and malformed input all match. |
+
+| url-util | percent encoding, query parsing/building, URL helpers | 14 | 14 | 0 | Covers escaping, malformed escapes, query forms, normalization, domains, filenames/extensions and type errors; all match. |

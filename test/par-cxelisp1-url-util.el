@@ -1,0 +1,4 @@
+;;; -*- lexical-binding: t; -*-
+(require (quote url-util))
+(let ((cases (quote ((hexify (url-hexify-string "a b/λ")) (hexify-empty (url-hexify-string "")) (unhex (url-unhex-string "a%20b")) (unhex-plus (url-unhex-string "a+b")) (unhex-invalid (url-unhex-string "%Q1")) (parse-query (url-parse-query-string "a=1&b=two+words&c")) (parse-empty (url-parse-query-string "")) (build-query (url-build-query-string (quote (("a" . "1") ("b" . "two words"))))) (normalize (url-normalize-url "HTTP://Example.COM/a/../b")) (domain (url-domain "https://user@example.com:8080/a")) (filename (url-file-nondirectory "/a/b.txt")) (extension (url-file-extension "/a/b.txt?x=1")) (nil (url-hexify-string nil)) (wrong (url-unhex-string 42)))))) (dolist (case cases) (condition-case err (princ (format "%S %S\n" (car case) (eval (cadr case)))) (error (princ (format "%S (error %S %S)\n" (car case) (car err) (cdr err))))))
+)

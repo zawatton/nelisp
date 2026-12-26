@@ -247,3 +247,6 @@ Current status: 852 compared test files, 838 runnable, 157,235 expected outputs,
 
 
 `parse-time` row added: 12 guarded `parse-time-string` cases cover RFC and ISO-like forms, date/time, offsets, unknown zones, empty/nil/wrong type and malformed input. `par-cxelisp1-parse-time-strings` passes 12/12. The first runner attempt showed `-time` rows are intentionally excluded by the harness; renamed the row to avoid that reserved suffix. Counts now: 855 `par-*.el` files, 841 runnable rows, 157,290 expected/actual outputs, 157,285 equal, 5 left.
+
+
+`url-util` row added after reading GNU `url-util.el` definitions: 14 calls cover escaping/unescaping, query parsing and building, URL normalization, domain and filename helpers, and bad types. `par-cxelisp1-url-util` passes 14/14. Counts now: 856 `par-*.el` files, 842 runnable rows, 157,304 expected/actual outputs, 157,299 equal, 5 left.
