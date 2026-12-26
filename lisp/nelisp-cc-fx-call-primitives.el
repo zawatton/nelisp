@@ -9762,26 +9762,60 @@
                 (<= p (ptr-read-u64 out 16)) (> p (+ (ptr-read-u64 out 24) 1)))
             2 3)))
     ;; A name found in the plist itself; `category', aliases and defaults are left to Lisp.
-    (defun nl_fl_get_prop (st env b r out args argc)
-      (let* ((p (nl_fl_pos (nl_fl_arg args argc 0))) (key (nl_word_canon (nl_fl_arg args argc 1)))
-             (object (nl_fl_arg args argc 2)) (root (ptr-read-u64 r 80)))
-        (if (or (< argc 2) (> argc 3) (if (= object 3) 0 (/= object b))
-                (<= p (ptr-read-u64 out 16)) (> p (+ (ptr-read-u64 out 24) 1))
-                (= (nl_ec_nil env st 5 out) 0))
+    ;; The plist at KEY in the list L: the value, nil, or 2 where `category' or
+    ;; an odd list makes the Lisp definition answer.
+    (defun nl_fl_plist_get (st l key)
+      (let* ((answer 3))
+        (seq
+         (while (= (nl_ec_consp l) 1)
+           (let* ((rest (nl_cons_cdr_word l)) (k (nl_word_canon (nl_cons_car_word l))))
+             (if (= (nl_ec_consp rest) 0) (seq (setq l 3) (setq answer 2))
+               (if (= k key) (seq (setq answer (nl_cons_car_word rest)) (setq l 3))
+                 (seq (if (= k (nl_word_canon (nl_vector_slot_word (nl_vector_slot_word st 3) 0)))
+                          (setq answer 2) 0)
+                      (setq l (nl_cons_cdr_word rest)))))))
+         answer)))
+
+    ;; `get-text-property' of a string: the same interval tree as a buffer's,
+    ;; held under the string in `nelisp--tp-string-properties', counted from 0.
+    (defun nl_fl_string_get (st env out pos key object)
+      (let* ((table (nl_ec_val env st 17 out))
+             (length (logand (ptr-read-u64 (- object 4) 0) 9223372036854775807)))
+        (if (or (/= (logand pos 3) 1) (= table 0) (= (nl_ec_nil env st 5 out) 0)
+                (= (nl_ec_nil env st 6 out) 0))
             2
-          (if (or (= root 3) (> p (ptr-read-u64 out 32))) 3
-            (if (= (nl_ec_nil env st 6 out) 0) 2
-              (let* ((node (nl_fl_node root (- p 1) out))
-                     (l (if (= node 0) 3 (nl_tp_slot node 3))) (answer (if (= node 0) 2 3)))
-                (seq
-                 (while (= (nl_ec_consp l) 1)
-                   (let* ((rest (nl_cons_cdr_word l)) (k (nl_word_canon (nl_cons_car_word l))))
-                     (if (= (nl_ec_consp rest) 0) (seq (setq l 3) (setq answer 2))
-                       (if (= k key) (seq (setq answer (nl_cons_car_word rest)) (setq l 3))
-                         (seq (if (= k (nl_word_canon (nl_vector_slot_word (nl_vector_slot_word st 3) 0)))
-                                  (setq answer 2) 0)
-                              (setq l (nl_cons_cdr_word rest)))))))
-                 answer)))))))
+          (let* ((p (sar pos 2)))
+            (if (or (< p 0) (> p length)) 2
+              (if (= table 3) 3
+                (let* ((h (nl_ht_fast_hdr table)))
+                  (if (= h 0) 2
+                    (let* ((mode (- -101 (sar (ptr-read-u64 h 48) 2)))
+                           (i (nl_ht_find_index table object (nl_ht_hash object mode) mode))
+                           (root (if (< i 0) 3 (nl_ht_entry_value table (+ i 1)))))
+                      (if (= root 3) 3
+                        (if (/= (nl_tp_vec_len root) 6) 2
+                          (let* ((node (nl_fl_node root p out)))
+                            (if (= node 0) 3
+                              (nl_fl_plist_get st (nl_tp_slot node 3) key))))))))))))))
+
+    (defun nl_fl_get_prop (st env b r out args argc)
+      (let* ((key (nl_word_canon (nl_fl_arg args argc 1)))
+             (object (nl_fl_arg args argc 2)))
+        (if (if (= argc 3)
+                (if (= (logand object 7) 4)
+                    (if (= (nl_val_tag object) 5) 1 (= (nl_val_tag object) 14))
+                  0)
+              0)
+            (nl_fl_string_get st env out (nl_fl_arg args argc 0) key object)
+          (let* ((p (nl_fl_pos (nl_fl_arg args argc 0))) (root (ptr-read-u64 r 80)))
+            (if (or (< argc 2) (> argc 3) (if (= object 3) 0 (/= object b))
+                    (<= p (ptr-read-u64 out 16)) (> p (+ (ptr-read-u64 out 24) 1))
+                    (= (nl_ec_nil env st 5 out) 0))
+                2
+              (if (or (= root 3) (> p (ptr-read-u64 out 32))) 3
+                (if (= (nl_ec_nil env st 6 out) 0) 2
+                  (let* ((node (nl_fl_node root (- p 1) out)))
+                    (if (= node 0) 2 (nl_fl_plist_get st (nl_tp_slot node 3) key))))))))))
     ;; category.c Fchar_category_set.
     (defun nl_fl_category (st env out w)
       (if (or (/= (logand w 3) 1) (< w 0) (> w 16777213)) 2
