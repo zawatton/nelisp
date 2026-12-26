@@ -4282,17 +4282,17 @@ standalone-reader-network-process-smoke: standalone-reader
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_2)' \
-	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 55901)) (cli (open-network-stream "cli" nil "127.0.0.1" 55901)) (status-immediate (process-status cli)) (sfd (nelisp-socket-accept lfd))) (process-send-string cli "ping-\346\227\245\346\234\254\350\252\236") (let ((srv-got (nelisp-socket-recv sfd 4096))) (nelisp-socket-send sfd "pong-\343\201\223\343\202\223\343\201\253\343\201\241\343\201\257") (let ((cli-got (nelisp-socket-recv (aref cli 3) 4096))) (delete-process cli) (nelisp-socket-close sfd) (nelisp-socket-close lfd) (list status-immediate (equal srv-got "ping-\346\227\245\346\234\254\350\252\236") (equal cli-got "pong-\343\201\223\343\202\223\343\201\253\343\201\241\343\201\257") (process-status cli) (process-live-p cli) (processp cli)))))' \
+	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 55901)) (cli (make-network-process :name "cli" :host "127.0.0.1" :service 55901)) (status-immediate (process-status cli)) (sfd (nelisp-socket-accept lfd))) (process-send-string cli "ping-\346\227\245\346\234\254\350\252\236") (let ((srv-got (nelisp-socket-recv sfd 4096))) (nelisp-socket-send sfd "pong-\343\201\223\343\202\223\343\201\253\343\201\241\343\201\257") (let ((cli-got (nelisp-socket-recv (aref cli 3) 4096))) (delete-process cli) (nelisp-socket-close sfd) (nelisp-socket-close lfd) (list status-immediate (equal srv-got "ping-\346\227\245\346\234\254\350\252\236") (equal cli-got "pong-\343\201\223\343\202\223\343\201\253\343\201\241\343\201\257") (process-status cli) (process-live-p cli) (processp cli)))))' \
 	  > target/standalone-reader-network-process-smoke-roundtrip.el
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_2)' \
-	  '(list (condition-case err (progn (open-network-stream "bad" nil "127.0.0.1" 1) (quote uncaught)) (file-error (car err))) (condition-case err (let ((p (make-network-process :name "x" :host "127.0.0.1" :service 80 :nowait t))) (prog1 (process-status p) (delete-process p))) (error (quote signalled))) (condition-case err (let ((p (make-network-process :name "x" :host "127.0.0.1" :service 55903 :server t))) (prog1 (process-status p) (delete-process p))) (error (quote signalled))))' \
+	  '(list (condition-case err (progn (make-network-process :name "bad" :host "127.0.0.1" :service 1) (quote uncaught)) (file-error (car err))) (condition-case err (let ((p (make-network-process :name "x" :host "127.0.0.1" :service 80 :nowait t))) (prog1 (process-status p) (delete-process p))) (error (quote signalled))) (condition-case err (let ((p (make-network-process :name "x" :host "127.0.0.1" :service 55903 :server t))) (prog1 (process-status p) (delete-process p))) (error (quote signalled))))' \
 	  > target/standalone-reader-network-process-smoke-refused.el
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_2)' \
-	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 55902)) (net (open-network-stream "netcli" nil "127.0.0.1" 55902)) (sfd (nelisp-socket-accept lfd)) msgs (sub (make-process :name "echo" :command $(PROCESS_ADAPTER_EXIT0_COMMAND) :sentinel (lambda (_p m) (push m msgs))))) (accept-process-output nil 1) (accept-process-output nil 1) (let ((result (list (car msgs) (process-status net) (process-live-p sub)))) (delete-process net) (nelisp-socket-close sfd) (nelisp-socket-close lfd) result))' \
+	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 55902)) (net (make-network-process :name "netcli" :host "127.0.0.1" :service 55902)) (sfd (nelisp-socket-accept lfd)) msgs (sub (make-process :name "echo" :command $(PROCESS_ADAPTER_EXIT0_COMMAND) :sentinel (lambda (_p m) (push m msgs))))) (accept-process-output nil 1) (accept-process-output nil 1) (let ((result (list (car msgs) (process-status net) (process-live-p sub)))) (delete-process net) (nelisp-socket-close sfd) (nelisp-socket-close lfd) result))' \
 	  > target/standalone-reader-network-process-smoke-mixed.el
 	@red_out="$$($(STANDALONE_BIN) --load target/standalone-reader-network-process-smoke-red.el)"; \
 	roundtrip_out="$$($(STANDALONE_BIN) --load target/standalone-reader-network-process-smoke-roundtrip.el)"; \
@@ -4349,7 +4349,7 @@ standalone-reader-hosts-file-smoke: standalone-reader
 	  '(setq nelisp--etc-hosts-file "target/standalone-reader-hosts-file-smoke-fixture.txt")' \
 	  '(setq nelisp-dns-resolver-ip "127.0.0.1")' \
 	  '(setq nelisp-dns-resolver-port 1)' \
-	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 55904)) (cli (open-network-stream "cli" nil "nelisp-p1-fixture-host.invalid" 55904)) (status (process-status cli)) (sfd (nelisp-socket-accept lfd))) (process-send-string cli "via-hosts-file") (let ((got (nelisp-socket-recv sfd 4096))) (delete-process cli) (nelisp-socket-close sfd) (nelisp-socket-close lfd) (list status (equal got "via-hosts-file") (nelisp--hosts-file-lookup "nelisp-p1-fixture-alias.invalid"))))' \
+	  '(let* ((lfd (nelisp-socket-listen "127.0.0.1" 55904)) (cli (make-network-process :name "cli" :host "localhost" :service 55904 :family (quote ipv4))) (status (process-status cli)) (sfd (nelisp-socket-accept lfd))) (process-send-string cli "via-hosts-file") (let ((got (nelisp-socket-recv sfd 4096))) (delete-process cli) (nelisp-socket-close sfd) (nelisp-socket-close lfd) (list status (equal got "via-hosts-file") (nelisp--hosts-file-lookup "nelisp-p1-fixture-alias.invalid"))))' \
 	  > target/standalone-reader-hosts-file-smoke-positive.el
 	@printf '%s\n' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
@@ -4357,7 +4357,7 @@ standalone-reader-hosts-file-smoke: standalone-reader
 	  '(setq nelisp--etc-hosts-file "target/standalone-reader-hosts-file-smoke-fixture.txt")' \
 	  '(setq nelisp-dns-resolver-ip "127.0.0.1")' \
 	  '(setq nelisp-dns-resolver-port 1)' \
-	  '(condition-case err (progn (open-network-stream "cli" nil "nelisp-p1-no-such-fixture-entry.invalid" 80) (quote uncaught)) (file-error (quote caught-file-error)))' \
+	  '(condition-case err (progn (make-network-process :name "cli" :host "nelisp-p1-no-such-fixture-entry.invalid" :service 80) (quote uncaught)) (error (quote caught-lookup-error)))' \
 	  > target/standalone-reader-hosts-file-smoke-fallthrough.el
 	@pos_out="$$($(STANDALONE_BIN) --load target/standalone-reader-hosts-file-smoke-positive.el)"; \
 	start=$$(date +%s%N); \
@@ -4366,7 +4366,7 @@ standalone-reader-hosts-file-smoke: standalone-reader
 	end=$$(date +%s%N); \
 	elapsed_ms=$$(( (end - start) / 1000000 )); \
 	if [ "$$pos_out" = "(open t \"127.0.0.1\")" ] && \
-	   [ "$$fall_rc" = "0" ] && [ "$$fall_out" = "caught-file-error" ] && \
+	   [ "$$fall_rc" = "0" ] && [ "$$fall_out" = "caught-lookup-error" ] && \
 	   [ "$$elapsed_ms" -lt "$(if $(filter windows%,$(STANDALONE_GATE_TARGET)),8000,5000)" ]; then \
 	  echo "[standalone-reader-hosts-file-smoke] PASS: positive(status,roundtrip,alias-lookup)=$$pos_out fallthrough(caught,elapsed_ms)=$$fall_out,$${elapsed_ms}ms (never a hang)"; \
 	else \
@@ -4434,7 +4434,7 @@ standalone-reader-dns-smoke: standalone-reader
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_1)' \
 	  '$(NELISP_PROCESS_ADAPTER_LOAD_2)' \
 	  '(setq nelisp-dns-resolver-ip "1.1.1.1")' \
-	  '(let* ((ip (nelisp--dns-resolve-a "example.com")) (parts (split-string ip "\\.")) (nums (mapcar (lambda (s) (string-to-number s)) parts)) (plausible (and (= (length nums) 4) (not (memq nil (mapcar (lambda (n) (and (>= n 0) (<= n 255))) nums)))))) (let* ((cli (open-network-stream "web" nil ip 80))) (let ((status (process-status cli))) (delete-process cli) (list plausible status))))' \
+	  '(let* ((ip (nelisp--dns-resolve-a "example.com")) (parts (split-string ip "\\.")) (nums (mapcar (lambda (s) (string-to-number s)) parts)) (plausible (and (= (length nums) 4) (not (memq nil (mapcar (lambda (n) (and (>= n 0) (<= n 255))) nums)))))) (let* ((cli (make-network-process :name "web" :host ip :service 80))) (let ((status (process-status cli))) (delete-process cli) (list plausible status))))' \
 	  > target/standalone-reader-dns-smoke-live.el; \
 	live_out="$$(timeout 15 $(STANDALONE_BIN) --load target/standalone-reader-dns-smoke-live.el)"; \
 	if [ "$$live_out" = "(t open)" ]; then \
