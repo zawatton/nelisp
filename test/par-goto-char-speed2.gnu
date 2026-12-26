@@ -1,0 +1,7 @@
+short ascii                    (2 2 999 5 -5 1)
+long ascii                     (2049 2049 4097 4097)
+multibyte                      (3 3 97 4 4)
+marker                         (#<marker in no buffer> 3)
+string error data              (ERR wrong-type-argument (integer-or-marker-p "2"))
+float error data               (ERR wrong-type-argument (integer-or-marker-p 1.5))
+unset marker error data        (ERR error ("Marker does not point anywhere"))
