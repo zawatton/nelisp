@@ -748,4 +748,8 @@ rust-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter gram
 toml-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
 treesit-install-language-grammar	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
 yaml-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
-c++-ts-mode\tnetwork: GNU batch invocation attempted to clone a tree-sitter grammar repository\ncsharp-ts-mode\tnetwork: GNU batch invocation attempted to clone a tree-sitter grammar repository\nphp-ts-mode\tnetwork: GNU batch invocation attempted to clone a tree-sitter grammar repository\ntsx-ts-mode\tnetwork: GNU batch invocation attempted to clone a tree-sitter grammar repository\ntypescript-ts-mode\tnetwork: GNU batch invocation attempted to clone a tree-sitter grammar repository
+c++-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+csharp-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+php-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+tsx-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
+typescript-ts-mode	network: GNU batch invocation attempted to clone a tree-sitter grammar repository
