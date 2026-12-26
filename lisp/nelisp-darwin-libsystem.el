@@ -85,7 +85,11 @@ At 1536: 64 entries of 16 bytes for MAP_JIT mappings: address, length.")
     (104 getgid 0) (105 setuid 1) (106 setgid 1) (107 geteuid 0)
     (108 getegid 0) (109 setpgid 2) (110 getppid 0) (111 getpgrp 0)
     (112 setsid 0) (115 getgroups 2) (121 getpgid 1) (124 getsid 1)
-    (141 setpriority 3) (161 chroot 1) (235 utimes 2))
+    (141 setpriority 3) (161 chroot 1) (235 utimes 2)
+    ;; macOS only, numbers above every Linux one: what Lisp reads instead
+    ;; of /proc.
+    (1001 sysctlbyname 5) (1002 proc_pidinfo 5) (1003 sysctl 6)
+    (1004 proc_pidpath 3) (1005 proc_pid_rusage 3))
   "Rows (NUMBER C-NAME ARGUMENTS [long]) that need no translation.
 The result is an int unless `long'.")
 

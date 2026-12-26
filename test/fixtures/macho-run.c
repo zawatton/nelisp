@@ -45,6 +45,8 @@
 #include <sys/resource.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/sysinfo.h>
+#include <time.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
@@ -909,6 +911,192 @@ VARIADIC (openat, "x3");
 VARIADIC (fcntl, "x2");
 VARIADIC (ioctl, "x2");
 
+/* ---- sysctl and libproc, answered from the host's /proc. */
+
+#define D_KINFO_PROC 648
+#define D_TASKINFO 96
+
+static void put32 (char *b, int off, u32 v) { memcpy (b + off, &v, 4); }
+static void put64 (char *b, int off, u64 v) { memcpy (b + off, &v, 8); }
+
+static long host_file (const char *path, char *b, size_t n)
+{
+  int fd = open (path, O_RDONLY);
+  if (fd < 0) return -1;
+  long got = 0, r;
+  while (got < (long) n - 1 && (r = read (fd, b + got, n - 1 - got)) > 0) got += r;
+  close (fd);
+  b[got] = 0;
+  return got;
+}
+
+/* The numeric fields of /proc/PID/stat after the state, from 0. */
+static int host_stat (int pid, char *comm, char *state, long long *f)
+{
+  char path[64], text[1024];
+  snprintf (path, sizeof path, "/proc/%d/stat", pid);
+  if (host_file (path, text, sizeof text) <= 0) return 0;
+  char *open_ = strchr (text, '('), *close_ = strrchr (text, ')');
+  if (!open_ || !close_) return 0;
+  *close_ = 0;
+  snprintf (comm, 17, "%.16s", open_ + 1);
+  *state = close_[2];
+  char *p = close_ + 3;
+  for (int i = 0; i < 22; i++) f[i] = strtoll (p, &p, 10);
+  return 1;
+}
+
+static int answer (const void *value, size_t size, void *old, size_t *len)
+{
+  if (!old) { *len = size; return 0; }
+  if (*len < size) return (int) fail (12);	/* ENOMEM */
+  memcpy (old, value, size);
+  *len = size;
+  return 0;
+}
+
+static int x_sysctlbyname (const char *name, void *old, size_t *len, void *new_, size_t newlen)
+{
+  struct sysinfo si;
+  char b[32] = { 0 };
+  sysinfo (&si);
+  if (!strcmp (name, "vm.loadavg"))
+    {
+      double l[3] = { 0, 0, 0 };
+      getloadavg (l, 3);
+      for (int i = 0; i < 3; i++) put32 (b, 4 * i, (u32) (l[i] * 2048));
+      put64 (b, 16, 2048);
+      return answer (b, 24, old, len);
+    }
+  if (!strcmp (name, "hw.memsize"))
+    { put64 (b, 0, (u64) si.totalram * si.mem_unit); return answer (b, 8, old, len); }
+  if (!strcmp (name, "hw.pagesize"))
+    { put64 (b, 0, 16384); return answer (b, 8, old, len); }
+  if (!strcmp (name, "vm.page_free_count"))
+    { put32 (b, 0, (u32) ((u64) si.freeram * si.mem_unit / 16384)); return answer (b, 4, old, len); }
+  if (!strcmp (name, "vm.swapusage"))
+    {
+      put64 (b, 0, (u64) si.totalswap * si.mem_unit);
+      put64 (b, 8, (u64) si.freeswap * si.mem_unit);
+      put64 (b, 16, (u64) (si.totalswap - si.freeswap) * si.mem_unit);
+      put32 (b, 24, 16384);
+      return answer (b, 32, old, len);
+    }
+  return (int) fail (2);	/* ENOENT */
+}
+
+static int x_sysctl (int *mib, unsigned int n, void *old, size_t *len, void *new_, size_t newlen)
+{
+  if (n == 3 && mib[0] == 1 && mib[1] == 14 && mib[2] == 0)	/* KERN_PROC_ALL */
+    {
+      DIR *d = opendir ("/proc");
+      struct dirent *e;
+      size_t used = 0;
+      if (!d) return (int) fail (2);
+      while ((e = readdir (d)))
+	{
+	  int pid = atoi (e->d_name);
+	  if (pid <= 0) continue;
+	  if (old && used + D_KINFO_PROC <= *len)
+	    {
+	      memset ((char *) old + used, 0, D_KINFO_PROC);
+	      put32 ((char *) old + used, 40, pid);
+	    }
+	  used += D_KINFO_PROC;
+	}
+      closedir (d);
+      if (old && used > *len) used = *len / D_KINFO_PROC * D_KINFO_PROC;
+      *len = used;
+      return 0;
+    }
+  if (n == 4 && mib[0] == 1 && mib[1] == 14 && mib[2] == 1)	/* KERN_PROC_PID */
+    {
+      char k[D_KINFO_PROC] = { 0 }, comm[17], state, path[64], status[4096];
+      long long f[22];
+      unsigned int uid[3] = { 0 }, gid[3] = { 0 };
+      struct sysinfo si;
+      if (!host_stat (mib[3], comm, &state, f)) { *len = 0; return 0; }
+      snprintf (path, sizeof path, "/proc/%d/status", mib[3]);
+      host_file (path, status, sizeof status);
+      char *u = strstr (status, "\nUid:"), *g = strstr (status, "\nGid:");
+      if (u) sscanf (u + 5, "%u %u %u", &uid[0], &uid[1], &uid[2]);
+      if (g) sscanf (g + 5, "%u %u %u", &gid[0], &gid[1], &gid[2]);
+      sysinfo (&si);
+      put64 (k, 0, (u64) (time (NULL) - si.uptime + f[18] / sysconf (_SC_CLK_TCK)));
+      k[36] = state == 'R' ? 2 : state == 'T' ? 4 : state == 'Z' ? 5 : 3;
+      put32 (k, 40, mib[3]);
+      k[242] = (char) f[15];
+      memcpy (k + 243, comm, 16);
+      put32 (k, 404, gid[2]);
+      put32 (k, 420, uid[1]);
+      put32 (k, 560, (u32) f[0]);
+      put32 (k, 564, (u32) f[1]);
+      put32 (k, 576, (u32) f[4]);
+      return answer (k, D_KINFO_PROC, old, len);
+    }
+  if (n == 3 && mib[0] == 1 && mib[1] == 49)	/* KERN_PROCARGS2 */
+    {
+      static __thread char args[65536];
+      char path[64], exe[4096];
+      snprintf (path, sizeof path, "/proc/%d/exe", mib[2]);
+      long e = readlink (path, exe, sizeof exe - 1);
+      if (e < 0) return (int) fail (22);
+      exe[e] = 0;
+      snprintf (path, sizeof path, "/proc/%d/cmdline", mib[2]);
+      long size = 4 + e + 8;	/* argc, the path, padding */
+      memset (args, 0, sizeof args);
+      memcpy (args + 4, exe, e);
+      size = 4 + (e + 8) / 8 * 8;
+      long got = host_file (path, args + size, sizeof args - size);
+      if (got < 0) return (int) fail (22);
+      int argc = 0;
+      for (long i = 0; i < got; i++) if (!args[size + i]) argc++;
+      put32 (args, 0, argc);
+      return answer (args, size + got, old, len);
+    }
+  return (int) fail (2);
+}
+
+static int x_proc_pidinfo (int pid, int flavor, u64 arg, void *buffer, int size)
+{
+  char b[D_TASKINFO] = { 0 }, comm[17], state;
+  long long f[22];
+  if (!host_stat (pid, comm, &state, f)) { fail (3); return 0; }	/* ESRCH */
+  if (flavor == 4 && size >= D_TASKINFO)	/* PROC_PIDTASKINFO */
+    {
+      put64 (b, 0, (u64) f[19]);
+      put64 (b, 8, (u64) f[20] * sysconf (_SC_PAGESIZE));
+      put32 (b, 84, (u32) f[16]);
+      memcpy (buffer, b, D_TASKINFO);
+      return D_TASKINFO;
+    }
+  fail (22);
+  return 0;
+}
+
+static int x_proc_pidpath (int pid, char *buffer, u32 size)
+{
+  char path[64];
+  snprintf (path, sizeof path, "/proc/%d/exe", pid);
+  long n = readlink (path, buffer, size - 1);
+  if (n < 0) { fail (3); return 0; }
+  buffer[n] = 0;
+  return (int) n;
+}
+
+static int x_proc_pid_rusage (int pid, int flavor, char *b)
+{
+  char comm[17], state;
+  long long f[22];
+  if (!host_stat (pid, comm, &state, f)) return (int) fail (3);
+  u64 tick = 1000000000 / sysconf (_SC_CLK_TCK);
+  memset (b, 0, 96);		/* rusage_info_v0 */
+  put64 (b, 16, (u64) f[10] * tick);
+  put64 (b, 24, (u64) f[11] * tick);
+  put64 (b, 48, (u64) f[8]);
+  return 0;
+}
+
 struct import { const char *name; void *function; int called; };
 #define X(n) { "_" #n, (void *) x_##n, 0 }
 #define V(n) { "_" #n, (void *) v_##n, 0 }
@@ -924,14 +1112,14 @@ static struct import imports[] = {
   X (getpgid), X (getpgrp), X (getpid), X (getppid), X (getpriority), X (getrlimit), X (getrusage), X (getsid),
   X (getsockname), X (getsockopt), X (gettimeofday), X (getuid), X (grantpt), V (ioctl), X (kill), X (lchown),
   X (linkat), X (listen), X (lseek), X (lstat), X (memset), X (mkdir), X (mkdirat), X (mmap), X (mprotect),
-  X (munmap), X (nanosleep), V (openat), X (pipe), X (poll), X (pread), X (pthread_attr_destroy),
+  X (munmap), X (nanosleep), V (openat), X (pipe), X (poll), X (pread), X (proc_pid_rusage), X (proc_pidinfo), X (proc_pidpath), X (pthread_attr_destroy),
   X (pthread_attr_init), X (pthread_attr_setdetachstate), X (pthread_attr_setstack), X (pthread_create),
   X (pthread_jit_write_protect_np), X (pthread_kill), X (pthread_self), X (pthread_sigmask),
   X (pthread_threadid_np), X (ptsname), X (pwrite), X (read), X (readdir), X (readlink), X (readlinkat), X (readv),
   X (realpath), X (recvfrom), X (rename), X (renameat), X (renameatx_np), X (rewinddir), X (rmdir),
   X (sched_yield), X (select), X (sendto), X (setgid), X (setitimer), X (setpgid), X (setpriority), X (setrlimit),
   X (setsid), X (setsockopt), X (setuid), X (shutdown), X (sigaction), X (sigpending), X (sigsuspend), X (socket),
-  X (socketpair), X (stat), X (symlink), X (symlinkat), X (sync), X (sys_icache_invalidate), X (tcdrain),
+  X (socketpair), X (stat), X (symlink), X (symlinkat), X (sync), X (sysctl), X (sysctlbyname), X (sys_icache_invalidate), X (tcdrain),
   X (tcflush), X (tcgetattr), X (tcgetsid), X (tcsendbreak), X (tcsetattr), X (truncate), X (umask), X (uname),
   X (unlink), X (unlinkat), X (unlockpt), X (utimensat), X (utimes), X (wait4), X (write), X (writev) };
 
