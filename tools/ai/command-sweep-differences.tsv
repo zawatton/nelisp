@@ -21,12 +21,10 @@ arp	9	MATCH nil	MATCH (6 8)
 artist-mode	13	MATCH (20 21 #<killed buffer>)	MATCH nil
 authinfo-mode	9	MATCH nil	MATCH (69 70 69 70)
 auto-compression-mode	10	MATCH nil	MATCH (0 19 18 19)
-auto-encryption-mode	10	MATCH nil	MATCH (0 19 18 19)
 auto-image-file-mode	10	MATCH nil	MATCH (0 19 18 19)
 auto-insert-mode	10	MATCH nil	MATCH (0 19 18 19)
 bash-ts-mode	1	NAME bash-ts-mode	Cloning repository
 benchmark	1	Elapsed time: 0.008993s	NAME benchmark
-blink-cursor-mode	10	MATCH nil	MATCH (0 19 18 19)
 bovine-grammar-mode	9	MATCH (0 9)	MATCH nil
 bs-customize	50	"\ 264 265 (face (:underline t)) 281 292 (custom-data convenience) 295 297 (custom-data bs) 323 372 (face custom-state) 504 532 (custom-data bs-alternative-configuration) 534 537 (display (space :align-to 3)) 592 595 (face help-key-binding font-lock-face help-key-binding) 628 655 (custom-data bs-cycle-configuration-name) 657 660 (display (space :align-to 3)) 742 764 (custom-data bs-default-action-list) 766 769 (display (space :align-to 3)) 847 871 (custom-data bs-default-configuration) 873 876 (display (space :align-to 3)) 958 978 (custom-data bs-default-sort-name) 980 983 (display (space :align-to 3)) 1031 1057 (custom-data bs-must-always-show-regexp) 1059 1062 (display (space :align-to 3)) 1137 1154 (custom-data bs-sort-functions) 1156 1159 (display (space :align-to 3)) 1229 1240 (face custom-group-subtitle) 1241 1254 (custom-data bs-appearance) 1255 1261 (display (space :align-to 20)) 1321 1322 (face (:underline t)))"""	"\ 264 265 (face (:underline t)) 281 292 (custom-data convenience) 295 297 (custom-data bs) 323 372 (face custom-state) 504 532 (custom-data bs-alternative-configuration) 534 537 (display (space :align-to 3)) 592 595 (face help-key-binding font-lock-face help-key-binding) 628 655 (custom-data bs-cycle-configuration-name) 657 660 (display (space :align-to 3)) 742 764 (custom-data bs-default-action-list) 766 769 (display (space :align-to 3)) 847 871 (custom-data bs-default-configuration) 873 876 (display (space :align-to 3)) 958 978 (custom-data bs-default-sort-name) 980 983 (display (space :align-to 3)) 1031 1057 (custom-data bs-must-always-show-regexp) 1059 1062 (display (space :align-to 3)) 1137 1154 (custom-data bs-sort-functions) 1156 1159 (display (space :align-to 3)) 1229 1240 (face custom-group-subtitle) 1241 1254 (custom-data bs-appearance) 1255 1257 (display (space :align-to 20)) 1257 1261 (display (space :align-to 20)) 1321 1322 (face (:underline t)))"""
 bubbles	3	 +OO++OO+OO	 O+O+O+O+O+
@@ -49,16 +47,13 @@ checkdoc-ispell-message-interactive	4	"TEXT \alpha beta"""	"TEXT \\"""""
 checkdoc-message-interactive	3	"TEXT \alpha beta"""	"TEXT \\"""""
 checkdoc-package-keywords	10	MATCH nil	MATCH (0 19 18 19)
 cl-font-lock-built-in-mode	10	MATCH nil	MATCH (0 19 18 19)
-cl-old-struct-compat-mode	10	MATCH nil	MATCH (0 19 18 19)
 clean-buffer-list	1	[2026-12-26 16:42:24] \u2018*scratch*\u2019 [0 259200]	[2026-12-26 16:44:02] \u2018*scratch*\u2019 [0 259200]
 close-display-connection	12	"ERROR \Symbol\u2019s function definition is void: x-close-connection\"""""	"ERROR \Wrong type argument: frame-live-p, \\\""a\\\""\"""""
 cmake-ts-mode	1	NAME cmake-ts-mode	Cloning repository
-column-number-mode	10	MATCH nil	MATCH (0 19 18 19)
 comint-redirect-send-command	1	Command: NAME comint-redirect-send-command	NAME comint-redirect-send-command
 comint-run	2	"TEXT \alpha beta"""	"TEXT \\"""""
 complete-tag	9	MATCH (45 46 #<killed buffer>)	MATCH nil
 compose-last-chars	12	"ERROR \compose-last-chars must be bound to an event with parameters\"""""	ERROR nil
-context-menu-mode	10	MATCH nil	MATCH (0 19 18 19)
 context-menu-open	9	MATCH (17 18 #<killed buffer>)	MATCH (1 6 #<buffer *command-sweep*>)
 cperl-mode	9	MATCH nil	MATCH (8 13 10 13)
 css-lookup-symbol	9	MATCH (0 5)	MATCH (5 10 6 10)
@@ -158,10 +153,7 @@ editorconfig-mode	10	MATCH nil	MATCH (0 19 18 19)
 eglot	9	MATCH (0 1)	MATCH (50 54)
 eglot-manual	2	"TEXT #(\File: eglot.info,  Node: Top,  Next: Quick Start,  Up: (dir)"""	"TEXT \alpha beta"""
 eldoc-doc-buffer	9	MATCH (8 9 #<killed buffer>)	MATCH nil
-electric-indent-mode	10	MATCH nil	MATCH (0 19 18 19)
-electric-layout-mode	10	MATCH nil	MATCH (0 19 18 19)
 electric-pair-mode	10	MATCH nil	MATCH (0 19 18 19)
-electric-quote-mode	10	MATCH nil	MATCH (0 19 18 19)
 elisp-eval-region-or-buffer	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME elisp-eval-region-or-buffer
 elisp-index-search	1	Found \u2018--disable-build-details option to configure\u2019 in Index.  (4838 total; use \u2018,\u2019 for next)	NAME elisp-index-search
 elixir-ts-mode	1	NAME elixir-ts-mode	Cloning repository
@@ -218,7 +210,6 @@ fido-vertical-mode	10	MATCH nil	MATCH (0 19 18 19)
 file-cache-add-directory	1	Filecache: cached 5247 file names.	Filecache: cached 5268 file names.
 file-cache-add-directory-using-find	9	MATCH (1 16 #<killed buffer>)	MATCH (1584 1642 #<killed buffer>)
 file-cache-add-directory-using-locate	1	Add files using locate string: NAME file-cache-add-directory-using-locate	NAME file-cache-add-directory-using-locate
-file-name-shadow-mode	10	MATCH nil	MATCH (0 19 18 19)
 file-notify-handle-event	12	"ERROR \file-notify-handle-event must be bound to an event with parameters\"""""	"ERROR \Not a valid file-notify-event\"""""
 find-alternate-file	17	UID:44280508374744296	UID:240598145
 find-file	17	UID:44280508374744296	UID:240598145
@@ -248,25 +239,16 @@ fullwidth-region	6	MARK 6	MARK 5
 fullwidth-word	2	"TEXT \\uff41\uff4c\uff50\uff48\uff41 beta"""	"TEXT \alpha beta"""
 gdb	9	MODE comint-mode	MODE gud-mode
 gdb-enable-debug	10	MATCH nil	MATCH (0 19 18 19)
-global-auto-revert-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-completion-preview-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-cwarn-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-display-fill-column-indicator-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-display-line-numbers-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-ede-mode	1	Global Ede mode enabled	NAME global-ede-mode
-global-eldoc-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-font-lock-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-goto-address-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-hi-lock-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-highlight-changes-mode	10	MATCH (0 1)	MATCH (0 19 18 19)
-global-hl-line-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-prettify-symbols-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-reveal-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-so-long-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-subword-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-superword-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-tab-line-mode	10	MATCH nil	MATCH (0 19 18 19)
-global-visual-line-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-visual-wrap-prefix-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-whitespace-mode	10	MATCH nil	MATCH (0 19 18 19)
 global-whitespace-newline-mode	10	MATCH nil	MATCH (0 19 18 19)
@@ -355,7 +337,6 @@ iwconfig	9	MATCH nil	MATCH (6 8)
 japanese-zenkaku-region	6	MARK 6	MARK 5
 java-ts-mode	1	NAME java-ts-mode	Cloning repository
 jdb	9	MODE comint-mode	MODE gud-mode
-jit-lock-debug-mode	10	MATCH nil	MATCH (0 19 18 19)
 js-base-mode	9	MATCH nil	MATCH (0 7 0 3)
 js-ts-mode	1	NAME js-ts-mode	Cloning repository
 json-ts-mode	1	NAME json-ts-mode	Cloning repository
@@ -371,7 +352,6 @@ kmacro-keymap	12	"ERROR \Wrong type argument: commandp, kmacro-keymap\"""""	"ERR
 kmacro-name-last-macro	1	Name for last kbd macro: NAME kmacro-name-last-macro	NAME kmacro-name-last-macro
 less-css-mode	9	MATCH nil	MATCH (0 0 0 0)
 lgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""
-line-number-mode	10	MATCH nil	MATCH (0 19 18 19)
 lisp-complete-symbol	2	"TEXT \custom--sort-alphabetically beta"""	"TEXT \-alpha beta"""
 lisp-interaction-mode-menu	12	"ERROR \lisp-interaction-mode-menu must be bound to an event with parameters\"""""	ERROR nil
 lisp-mode-menu	12	"ERROR \lisp-mode-menu must be bound to an event with parameters\"""""	ERROR nil
@@ -386,7 +366,6 @@ list-timers	4	"\ 0 1 (tabulated-list-entry [#(\"" \"" 0 1 (help-echo \""* marks 
 lldb	8	MATCH nil	MATCH (683 684)
 load-file	1	Loading /tmp/cxcmd-file...	NAME load-file
 load-library	9	MATCH (1 6 5 6)	MATCH (1 6 5 6 #<buffer *command-sweep*>)
-lost-selection-mode	10	MATCH nil	MATCH (0 19 18 19)
 lua-ts-inferior-lua	2	"TEXT \alpha beta"""	"TEXT \\"""""
 lua-ts-mode	1	NAME lua-ts-mode	Cloning repository
 mairix-edit-saved-searches	12	MATCH nil	MATCH (1 2)
@@ -452,8 +431,6 @@ minibuffer-complete-word	2	\u0007NAME minibuffer-complete-word	NAME minibuffer-c
 minibuffer-depth-indicate-mode	10	MATCH nil	MATCH (0 19 18 19)
 minibuffer-electric-default-mode	10	MATCH nil	MATCH (0 19 18 19)
 minibuffer-insert-file-name-at-point	9	MATCH nil	MATCH (69 70 69 70)
-minibuffer-nonselected-mode	10	MATCH nil	MATCH (0 19 18 19)
-minibuffer-regexp-mode	10	MATCH nil	MATCH (0 19 18 19)
 minor-mode-menu-from-indicator	9	MATCH nil	MATCH (0 4)
 mml-attach-file	2	"TEXT \alpha beta"""	"TEXT \<#part type=a filename=\\\""/tmp/cxcmd-file\\\"" disposition=a description=a>"""
 mode-line-bury-buffer	12	"ERROR \mode-line-bury-buffer must be bound to an event with parameters\"""""	ERROR nil
@@ -552,7 +529,6 @@ pr-ps-region-using-ghostscript	2	Formatting...done	NAME pr-ps-region-using-ghost
 pr-txt-mode	2	\u0007NAME pr-txt-mode	NAME pr-txt-mode
 prepare-user-lisp	12	"ERROR \No such directory: \\\""~/.emacs.d/user-lisp/\\\""\"""""	"ERROR \No such directory: \\\""/workspace/nelisp/.lane-tmp/home/.emacs.d/user-lisp/\\\""\"""""
 prepend-to-buffer	2	"TEXT \alpha beta"""	"TEXT \alphaalpha beta"""
-prettify-special-glyphs-mode	10	MATCH nil	MATCH (0 19 18 19)
 proced	5	"TEXT ""  agent 208787 95.1  0.7  17:43 00:00 target/nelisp -Q --batch -l /tmp/cxcmd1-base64-def.el -l packages/emacs-lib-core/src/emacs-command-loop.el -l /tmp/cxcmd1-transpose-subr-1.el -l tools/ai/command-sweep.el --eval (command-sweep-main)"	"TEXT """""
 project-any-command	1	\u0007NAME project-any-command	NAME project-any-command
 project-customize-dirlocals	2	"TEXT ""This buffer is for customizing the Directory Local Variables in:"	"TEXT ""alpha beta"
@@ -651,10 +627,8 @@ set-selective-display	1	NAME set-selective-display	selective-display set to nil.
 sh-base-mode	9	MATCH nil	MATCH (0 1)
 sh-mode	12	MATCH nil	MATCH (0 1)
 shadow-define-literal-group	9	MATCH nil	MATCH (0 0)
-show-paren-mode	10	MATCH nil	MATCH (0 19 18 19)
 shr-render-region	2	"TEXT \alpha beta"""	"TEXT \ beta"""
 sieve-manage	10	MATCH (0 1)	MATCH nil
-size-indication-mode	10	MATCH nil	MATCH (0 19 18 19)
 skeleton-pair-insert-maybe	1	\u0007NAME skeleton-pair-insert-maybe	NAME skeleton-pair-insert-maybe
 smerge-ediff	1		NAME smerge-ediff
 smiley-buffer	12	"ERROR \Wrong type argument: stringp, nil\"""""	"ERROR \Cannot open load file: No such file or directory, smiley\"""""
@@ -679,7 +653,6 @@ strokes-decode-buffer	1	Strokifying *command-sweep*...	Strokifying #<buffer *com
 strokes-mode	10	MATCH (1921 2000 #<buffer  *strokes*>)	MATCH (0 19 18 19)
 submit-emacs-patch	1	Write a description of the patch and use C-c C-c to send it	NAME submit-emacs-patch
 system-taskbar-mode	2	Warning (emacs): \u2018system-taskbar\u2019 could not be initialized	System-Taskbar mode enabled
-tab-bar-history-mode	10	MATCH nil	MATCH (0 19 18 19)
 tab-bar-menu-bar	12	"ERROR \tab-bar-menu-bar must be bound to an event with parameters\"""""	ERROR nil
 tab-bar-touchscreen-begin	9	MATCH nil	MATCH (0 5)
 tab-list	16	"\ 11 37 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271014.1112168) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #<window-configuration>) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl #<buffer *scratch*>) (wc-bbl))) 37 46 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271014.1112168) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #<window-configuration>) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl #<buffer *scratch*>) (wc-bbl)) help-echo \""mouse-2: select this window configuration\"" mouse-face highlight) 46 47 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271014.1112168) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #<window-configuration>) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl #<buffer *scratch*>) (wc-bbl))))"""	"\ 11 37 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271173.738149) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (last . t) (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #s(emacs-window-configuration #s(emacs-window 1 t #<buffer *scratch*> 1 1 80 24 nil nil nil ((emacs-window-builtins--original . #s(emacs-window 1 t #<buffer *scratch*> 1 1 2 24 #s(emacs-window 4 nil nil 1 1 80 24 nil horizontal (#s(emacs-window 3 t #<buffer  *Tabs*<F1>> 37 1 80 24 nil nil nil ((next-buffers) (prev-buffers (#<buffer *scratch*> 1 1)) (quit-restore other (#<buffer *scratch*> 1 #<marker at 1 in *scratch*> 80) #11 #<buffer  *Tabs*<F1>>) (new-normal . 1.0) (new-pixel . 80) (new-total . 80)) nil 0 3 0 (3))) ((new-normal) (new-pixel . 80) (new-total . 80)) t 0 0 0 (2)) nil nil ((new-normal) (new-total . 2) (new-pixel . 2) (window-atom)) t 0 1 0 (2)))) nil 0 1 0 (0)) 1)) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl) (wc-bbl))) 37 46 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271173.738149) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (last . t) (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #s(emacs-window-configuration #s(emacs-window 1 t #<buffer *scratch*> 1 1 80 24 nil nil nil ((emacs-window-builtins--original . #s(emacs-window 1 t #<buffer *scratch*> 1 1 2 24 #s(emacs-window 4 nil nil 1 1 80 24 nil horizontal (#s(emacs-window 3 t #<buffer  *Tabs*<F1>> 37 1 80 24 nil nil nil ((next-buffers) (prev-buffers (#<buffer *scratch*> 1 1)) (quit-restore other (#<buffer *scratch*> 1 #<marker at 1 in *scratch*> 80) #11 #<buffer  *Tabs*<F1>>) (new-normal . 1.0) (new-pixel . 80) (new-total . 80)) nil 0 3 0 (3))) ((new-normal) (new-pixel . 80) (new-total . 80)) t 0 0 0 (2)) nil nil ((new-normal) (new-total . 2) (new-pixel . 2) (window-atom)) t 0 1 0 (2)))) nil 0 1 0 (0)) 1)) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl) (wc-bbl)) mouse-face highlight help-echo \""mouse-2: select this window configuration\"") 46 47 (tab (tab (name . \""*scratch*\"") (explicit-name) (time . 1798271173.738149) (ws ((min-height . 4) (min-width . 10) (min-height-ignore . 2) (min-width-ignore . 2) (min-height-safe . 1) (min-width-safe . 2) (min-pixel-height . 4) (min-pixel-width . 10) (min-pixel-height-ignore . 2) (min-pixel-width-ignore . 2) (min-pixel-height-safe . 1) (min-pixel-width-safe . 2)) leaf (last . t) (pixel-width . 80) (pixel-height . 24) (total-width . 80) (total-height . 24) (normal-height . 1.0) (normal-width . 1.0) (buffer \""*scratch*\"" (selected . t) (hscroll . 0) (fringes 0 0 nil nil) (margins nil) (scroll-bars nil 0 t nil 0 t nil) (vscroll . 0) (dedicated) (point . 1) (start . 1))) (wc . #s(emacs-window-configuration #s(emacs-window 1 t #<buffer *scratch*> 1 1 80 24 nil nil nil ((emacs-window-builtins--original . #s(emacs-window 1 t #<buffer *scratch*> 1 1 2 24 #s(emacs-window 4 nil nil 1 1 80 24 nil horizontal (#s(emacs-window 3 t #<buffer  *Tabs*<F1>> 37 1 80 24 nil nil nil ((next-buffers) (prev-buffers (#<buffer *scratch*> 1 1)) (quit-restore other (#<buffer *scratch*> 1 #<marker at 1 in *scratch*> 80) #11 #<buffer  *Tabs*<F1>>) (new-normal . 1.0) (new-pixel . 80) (new-total . 80)) nil 0 3 0 (3))) ((new-normal) (new-pixel . 80) (new-total . 80)) t 0 0 0 (2)) nil nil ((new-normal) (new-total . 2) (new-pixel . 2) (window-atom)) t 0 1 0 (2)))) nil 0 1 0 (0)) 1)) (wc-point . #<marker at 1 in *command-sweep*>) (wc-bl) (wc-bbl))))"""
@@ -691,7 +664,6 @@ tags-apropos	1	Tags apropos (regexp): NAME tags-apropos	Starting a new list of t
 tags-search	1	Tags search (regexp): NAME tags-search	Starting a new list of tags tables
 talk-connect	1	Talk to display: NAME talk-connect	NAME talk-connect
 tar-mode	6	POINT 1	POINT 24
-temp-buffer-resize-mode	10	MATCH nil	MATCH (0 19 18 19)
 tetris	3	\t\t\b\u0007\u0007\u0007\u0007\u0005\u0007\u0007\u0007\u0007\u0007\b\t\b\u0003\u0003\u0007\u0007\b\t\t\t\t\t\t\t\t\t	\t\t\b\u0007\u0007\u0007\u0006\u0006\u0006\u0006\u0007\u0007\u0007\b\t\b\u0000\u0000\u0007\u0007\b\t\t\t\t\t\t\t\t\t
 text-mode-menu	12	"ERROR \text-mode-menu must be bound to an event with parameters\"""""	ERROR nil
 text-scale-adjust	1	Use +, =, -, 0, C-+, C-=, C--, C-0 for further adjustment	NAME text-scale-adjust
@@ -707,14 +679,8 @@ timeclock-when-to-leave-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 64
 timeclock-workday-elapsed-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
 timeclock-workday-remaining-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
 todo-mode	10	MATCH (18 19 #<killed buffer>)	MATCH nil
-toggle-case-fold-search	10	MATCH nil	MATCH (0 19 18 19)
-toggle-debug-on-error	10	MATCH nil	MATCH (0 19 18 19)
-toggle-debug-on-quit	10	MATCH nil	MATCH (0 19 18 19)
-toggle-indicate-empty-lines	10	MATCH nil	MATCH (0 19 18 19)
-toggle-uniquify-buffer-names	10	MATCH nil	MATCH (0 19 18 19)
 toggle-viper-mode	9	MATCH nil	MATCH (4 7 4 7)
 toml-ts-mode	1	NAME toml-ts-mode	Cloning repository
-tooltip-mode	10	MATCH nil	MATCH (0 19 18 19)
 touch-screen-hold	12	"ERROR \touch-screen-hold must be bound to an event with parameters\"""""	ERROR nil
 traceroute	1	Target: NAME traceroute	NAME traceroute
 treesit-install-language-grammar	2	Cloning repository	NAME treesit-install-language-grammar
@@ -727,7 +693,6 @@ unfill-paragraph	2	"TEXT \alpha beta gamma delta"""	"TEXT \alpha beta"""
 update-directory-autoloads	1	Package autoload is deprecated	NAME update-directory-autoloads
 vc-apply-root-to-other-working-tree	9	MATCH (51 52 #<killed buffer>)	MATCH (0 0)
 vc-apply-to-other-working-tree	9	MATCH (51 52 #<killed buffer>)	MATCH (0 0)
-vc-auto-revert-mode	10	MATCH nil	MATCH (0 19 18 19)
 vc-cherry-pick	12	"MESSAGES (\Mark set\"" #(\""Edit log message for copied revision.  Type C-c C-c when done\"" 44 51 (face help-key-binding font-lock-face help-key-binding)))"""	"MESSAGES (\Mark set\"" #(\""Edit log message for copied revision.  Type C-c C-c when done\"" 44 45 (font-lock-face help-key-binding face help-key-binding) 45 46 (face help-key-binding font-lock-face help-key-binding) 46 47 (font-lock-face help-key-binding face help-key-binding) 47 48 (face help-key-binding font-lock-face help-key-binding) 48 49 (font-lock-face help-key-binding face help-key-binding) 49 50 (face help-key-binding font-lock-face help-key-binding) 50 51 (font-lock-face help-key-binding face help-key-binding)))"""
 vc-create-branch	13	MATCH (40 46 40 41 42 46)	MATCH (0 0 0 0 0 0)
 vc-delete-working-tree	9	MATCH (0 1)	MATCH (32 33)

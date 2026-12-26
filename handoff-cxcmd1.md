@@ -4,11 +4,11 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Filtered census: 2,477 compared, 1,578 equal, 899 left (recounted after 14 harness fixture differences were cleared and `merge-frames` was skipped as window-system dependent)
-- Left = 775 output differences plus 124 process failures
-- Fixed commands: 33 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit, add-name-to-file, describe-coding-system, prefer-coding-system, revert-buffer-with-coding-system, set-clipboard-coding-system, set-file-name-coding-system, set-selection-coding-system, encode-coding-region, decode-coding-region, make-symbolic-link, add-change-log-entry, base64-encode-region, clone-indirect-buffer, transpose-sexps, defining-kbd-macro, kmacro-start-macro, kmacro-start-macro-or-insert-counter, start-kbd-macro, copy-to-buffer, display-time-world, world-clock, word-search-forward, word-search-backward, word-search-forward-lax, word-search-backward-lax, conf-space-keywords, define-global-abbrev, define-mode-abbrev)
+- Filtered census: 2,477 compared, 1,613 equal, 864 left (14 harness fixture differences cleared, 35 `require` match-data differences cleared, and `merge-frames` skipped as window-system dependent)
+- Left = 740 output differences plus 124 process failures
+- Fixed commands: 68 (the 33 listed earlier plus 35 global mode commands now matching after `require` preserves match data: auto-encryption-mode, blink-cursor-mode, cl-old-struct-compat-mode, column-number-mode, context-menu-mode, electric-indent-mode, electric-layout-mode, electric-quote-mode, file-name-shadow-mode, global-auto-revert-mode, global-display-line-numbers-mode, global-eldoc-mode, global-font-lock-mode, global-hl-line-mode, global-prettify-symbols-mode, global-so-long-mode, global-tab-line-mode, global-visual-line-mode, jit-lock-debug-mode, line-number-mode, lost-selection-mode, minibuffer-nonselected-mode, minibuffer-regexp-mode, prettify-special-glyphs-mode, show-paren-mode, size-indication-mode, tab-bar-history-mode, temp-buffer-resize-mode, toggle-case-fold-search, toggle-debug-on-error, toggle-debug-on-quit, toggle-indicate-empty-lines, toggle-uniquify-buffers, tooltip-mode, vc-auto-revert-mode)
 - GNU command universe discovered: 3,121
-- Safety-skipped commands: 643, listed by name and reason in tools/ai/command-sweep-skipped.tsv
+- Safety-skipped commands: 644, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
 - Process failures and GNU/runtime exit codes: tools/ai/command-sweep-process-failures.tsv
 
@@ -53,4 +53,4 @@ Each row passes when its changed Lisp definition is loaded over the prebuilt run
 
 ## Next step
 
-Profile the apropos rendering path (the runtime completes in 14.6 seconds versus GNU's 0.58 seconds) and remove the command-sweep 2-second false failure without hiding real slowdowns. Then triage the largest remaining difference group, currently 76 match-data mismatches, in parallel batches; add a regression row per cause, fix the owning function, and update the counts.
+Continue the remaining match-data differences. The runtime `require` owner now wraps feature loading in `save-match-data`; this cleared 35 command rows and `par-cxcmd1-require-match-data` passes. Triage the remaining 45 rows from the former global-mode cluster and then the next largest group. The apropos renderer remains much slower (14.6 seconds runtime versus 0.58 seconds GNU) and is still a process failure under the 2-second census limit.
