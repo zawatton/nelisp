@@ -13,6 +13,17 @@
      (list value (mapcar (lambda (r) (replace-regexp-in-string "\\`[0-9]+ " "" r))
                          (par-n3--requests)))))
 
+;; A body which ends with the connection: `url-retrieve-synchronously' can
+;; see the closed process before the sentinel has run and then returns nil,
+;; so what it returns is undefined.  Wait for the callback instead.
+(defun par-n3--until-close (path)
+  (let ((buffer nil))
+    (url-retrieve (par-n3--url path)
+                  (lambda (_status) (setq buffer (current-buffer)))
+                  nil t t)
+    (par-n3--wait (lambda () buffer) 20)
+    (par-n3--response buffer)))
+
 (unwind-protect
     (progn
       (par-n3--start)
@@ -20,7 +31,10 @@
                       "/chunked?n=0" "/chunked?n=5000" "/chunked-slow"
                       "/moved" "/moved-chain?n=4" "/cut"))
         (par-n3--row (list 'sync path)
-          (par-n3--with-request (par-n3--sync path)))
+          (par-n3--with-request
+           (if (member path '("/until-end" "/cut"))
+               (par-n3--until-close path)
+             (par-n3--sync path))))
         (par-n3--close-all))
       ;; Redirections between hosts and schemes.
       (dolist (to '(("https" "http") ("http" "https")))
@@ -60,7 +74,14 @@
       (par-n3--close-all)
       (par-n3--row 'no-keep-alive
         (let ((url-http-attempt-keepalives nil))
-          (dotimes (_ 3) (par-n3--sync "/connection"))
+          (dotimes (_ 3)
+            (par-n3--sync "/connection")
+            ;; The server closes after the answer.  A request made before
+            ;; url.el's sentinel has dropped that connection finds it in the
+            ;; pool, dead, and fails with `stringp nil' from then on.
+            (par-n3--wait
+             (lambda () (not (cl-some #'process-live-p (process-list)))))
+            (accept-process-output nil 0.05))
           (length (delete-dups (mapcar (lambda (r) (car (split-string r)))
                                        (par-n3--requests))))))
       (par-n3--close-all)

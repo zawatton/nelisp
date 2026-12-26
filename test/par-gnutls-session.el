@@ -20,7 +20,7 @@
                                   (file-name-directory load-file-name))
                 (directory-file-name par-tls-directory))
   (let ((tries 0))
-    (while (and (< tries 600) (not (file-exists-p (par-tls-file "ports"))))
+    (while (and (< tries 1200) (not (file-exists-p (par-tls-file "ports"))))
       (setq tries (1+ tries))
       (sleep-for 0.05)))
   (with-temp-buffer
@@ -33,8 +33,15 @@
 
 (defun par-tls-filter (_process text) (setq par-tls-output (concat par-tls-output text)))
 
+(defun par-tls-late (late)
+  "Make the server answer late if LATE, as `:nowait' connections need."
+  (if late
+      (write-region "" nil (par-tls-file "late") nil 'silent)
+    (delete-file (par-tls-file "late"))))
+
 (defun par-tls-connect (peer)
   "Open a TCP connection to PEER, without TLS."
+  (par-tls-late nil)
   (setq par-tls-output "")
   (let ((port (cdr (assoc peer par-tls-ports))))
     (make-network-process :name "par-tls" :host "127.0.0.1" :service port
@@ -44,6 +51,7 @@
 (defun par-tls-connect-nowait (peer parameters)
   "Connect to PEER and shake hands with PARAMETERS without blocking.
 Return (PROCESS RESULT), RESULT being `open' or `failed'."
+  (par-tls-late t)
   (setq par-tls-output "")
   (let ((port (cdr (assoc peer par-tls-ports)))
         (boot (cons 'gnutls-x509pki parameters))

@@ -29,7 +29,7 @@
                                   (file-name-directory load-file-name))
                 (directory-file-name par-n3--dir))
   (let ((ports (expand-file-name "ports" par-n3--dir)) (tries 0))
-    (while (and (< tries 600) (not (file-exists-p ports)))
+    (while (and (< tries 1200) (not (file-exists-p ports)))
       (setq tries (1+ tries))
       (sleep-for 0.05))
     (with-temp-buffer
@@ -83,8 +83,16 @@
     (set-process-sentinel process #'par-n3--sentinel))
   process)
 
+(defun par-n3--late (late)
+  "Make the server answer late if LATE, as `:nowait' connections need."
+  (let ((file (expand-file-name "late" par-n3--dir)))
+    (if late
+        (write-region "" nil file nil 'silent)
+      (delete-file file))))
+
 (defun par-n3--open (peer &rest parameters)
   "Open a TLS stream to PEER, with the filter and sentinel of this file."
+  (par-n3--late (plist-get parameters :nowait))
   (par-n3--watch
    (apply #'open-network-stream "par-n3" nil "localhost" (par-n3--port peer)
           :type 'tls :coding 'binary parameters)))
@@ -240,6 +248,7 @@
                       (:trustfiles (1)) (:crlfiles ("/dev/null"))
                       (:priority "NONSENSE") (:keylist (("/dev/null" "/dev/null")))))
         (par-n3--row (list 'boot-error keys)
+          (par-n3--late t)
           (let ((p (make-network-process
                     :name "par-n3" :host "127.0.0.1" :service (par-n3--port "good")
                     :nowait t :noquery t :sentinel #'par-n3--sentinel
@@ -266,6 +275,7 @@
                          (list 'gnutls-x509pki :hostname "localhost")))
         (dolist (nowait '(nil t))
           (par-n3--row (list 'tls-parameters tls nowait)
+            (par-n3--late nowait)
             (let ((p (make-network-process
                       :name "par-n3" :host "127.0.0.1" :service (par-n3--port "chain")
                       :nowait nowait :tls-parameters tls :noquery t
