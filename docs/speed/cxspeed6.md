@@ -18,9 +18,9 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | locate-file | missing name in one local search directory | 22,183 | 111,029 | 5.01x | — | — | `m5_fx_run_body`, `emacs-load--lookup-handlers-p`, `nl_n4_push_words` | open: canonical candidate expansion and per-entry checks |
 | insert-directory, ls-lisp | 500 files | pending | pending | pending | pending | pending | pending | pending |
 | insert-directory, ls | 500 files | pending | pending | pending | pending | pending | pending | pending |
-| dired | 500 files | pending | pending | pending | pending | pending | pending | pending |
-| dired | 5,000 files | pending | pending | pending | pending | pending | pending | pending |
-| dired-mark-files-regexp | 500 files | pending | pending | pending | pending | pending | pending | pending |
+| dired | 500 files, ls-lisp | 71,986 | 87,978,002 | 1,222.2x | — | — | `m5_rx_g_plain_run`, `nl_bi_strptr`, `nl_string_read64` | open: per-line regexp/property work |
+| dired | 5,000 files | — | failed (>31B Ir, stack overflow twice) | — | — | — | profile failed; see handoff | — |
+| dired-mark-files-regexp | 500 files, matching regexp | 75,102 | failed (callgrind segfault twice) | — | — | — | runtime profile unavailable | — |
 | wdired | 500 files | pending | pending | pending | pending | pending | pending | pending |
 | write-region | small buffer | pending | pending | pending | pending | pending | pending | pending |
 | insert-file-contents | UTF-8 | pending | pending | pending | pending | pending | pending | pending |
