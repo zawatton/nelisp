@@ -3,8 +3,8 @@
 ## Progress
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
-- Current inventory: 154 `par-cxman3-*` rows. Latest source-loaded sweep: 154 compared, 154 equal, 0 different.
-- GNU portability: 154 rows reproduced byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
+- Current inventory: 155 `par-cxman3-*` rows. Latest source-loaded sweep: 154 compared, 154 equal, 0 different; the new newline-and-indent row passed its focused comparison.
+- GNU portability: 155 rows reproduced byte-for-byte (154 full sweep plus the focused new row) from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
 - The rows mention 269 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
 - Difference groups fixed to date: 58. No differences remain in the checked comparisons.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
