@@ -46,7 +46,16 @@
     (par-row (list 'lock-name f) (make-lock-file-name (expand-file-name f))))
   (with-temp-buffer
     (rename-buffer "*par x*")
-    (par-row 'auto-save-nofile (string-match-p "/#%2A?[^/]*#[^#/]*#?\\'\\|#\\*par x\\*#" (make-auto-save-file-name)))))
+    (par-row
+     'auto-save-nofile
+     (let ((dir (file-name-as-directory (make-temp-file "par-auto" t))))
+       (unwind-protect
+           (let ((default-directory dir))
+             (with-temp-buffer
+               (rename-buffer "*par x*")
+               (string-match-p "/#%2A?[^/]*#[^#/]*#?\\'\\|#\\*par x\\*#"
+                               (make-auto-save-file-name))))
+         (delete-directory dir t))))))
 (par-row 'accounts (list (car (last (system-users))) (car (last (system-groups)))))
 (dolist (s '("/:/a//b" "/:/a/~/y" "/:$HOME" "/x//:/a//b"))
   (let ((process-environment '("HOME=/test-home")))
