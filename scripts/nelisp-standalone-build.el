@@ -78418,11 +78418,21 @@ tails run against a private box), and the (rc, OUT) adapter F."
         (if (= fw 0)
             (nl_cons_root_finish env root_mark (seq (wf_bytecode_root_exhausted) 0))
           (nl_eic_callable_slot_w head_ptr tail_ptr env root_mark fw))))
+    ;; A function object in head position is called as it is (eval.c
+    ;; eval_sub); here a subr or closure is a list, not an opaque object.
+    (defun nl_eic_function_object_w (head)
+      (if (= (nl_val_tag head) 7)
+          (let* ((fw (nl_cons_car_word head)))
+            (if (= (logand fw 1) 1) 0
+              (if (= (sexp-name-eq fw "builtin") 1) 1
+                (sexp-name-eq fw "closure"))))
+        0))
     ;; A non-symbol head is evaluated into the rooted FW.
     (defun nl_eic_callable_slot_w (head_ptr tail_ptr env root_mark fw)
       (nl_cons_root_finish
        env root_mark
-       (let* ((w (nelisp_eval_call_w head_ptr env 0)))
+       (let* ((w (if (= (nl_eic_function_object_w head_ptr) 1) head_ptr
+                   (nelisp_eval_call_w head_ptr env 0))))
          (if (= w 0) 0
            (seq (ptr-write-u64 fw 0 w)
                 (nl_eic_eval_args_w tail_ptr env fw 0))))))

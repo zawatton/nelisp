@@ -53,6 +53,9 @@ UNIBYTE is obsolete.  DO-ALLOW-PRINT permits output without PRINTFLAG."
         (let* ((file (or filename (buffer-local-value 'buffer-file-name source)))
                (entire (with-current-buffer source (not (buffer-narrowed-p))))
                (current-load-list (and file (list file)))
+               ;; GNU leaves this alone; code run here still needs it
+               ;; (edebug-tests fails with wrong-type-argument without it).
+               (load-file-name file)
                (nelisp--lh-file file)
                (lexical-binding lexical)
               (standard-input source)

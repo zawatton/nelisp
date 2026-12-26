@@ -1,2 +1,2 @@
-(t nil)
-(t nil)
+t
+t
