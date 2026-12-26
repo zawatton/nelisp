@@ -140,3 +140,24 @@ Byte-compiled loops, 5K calls/sample, three samples, empty-loop subtraction. `ma
 | `overlay-put` | multibyte | 0.0008 | 0.0210 | 26.3x | Update with position bookkeeping. |
 
 `par-overlays-speed2` matched GNU on 5/5 semantic/error rows. The measurements are local timing evidence; profile tools remain unavailable.
+
+## Text property and buffer comparison census
+
+Byte-compiled loops, 1K calls/sample, three samples, empty-loop subtraction. Long buffer comparison processes 1K-character prefixes; multibyte comparison uses a short multibyte buffer. The shorter GNU samples are at timer resolution after subtraction, so their ratios are not meaningful.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `next-single-property-change` | short ASCII | 0.0000 | 0.0032 | below timer resolution | Property boundary lookup. |
+| `next-single-property-change` | long ASCII | 0.0006 | 0.0094 | 15.7x | Property boundary lookup. |
+| `next-single-property-change` | multibyte | 0.0006 | 0.0093 | 15.5x | Boundary lookup and position mapping. |
+| `text-property-any` | short ASCII | 0.0000 | 0.0060 | below timer resolution | Runtime property scan. |
+| `text-property-any` | long ASCII | 0.0006 | 0.0118 | 19.7x | Property scan. |
+| `text-property-any` | multibyte | 0.0012 | 0.0111 | 9.3x | Scan and position mapping. |
+| `get-text-property` | short ASCII | 0.0000 | 0.0013 | below timer resolution | Point property lookup. |
+| `get-text-property` | long ASCII | 0.0005 | 0.0061 | 12.2x | Property lookup and buffer access. |
+| `get-text-property` | multibyte | 0.0006 | 0.0060 | 10.0x | Lookup and position mapping. |
+| `compare-buffer-substrings` | short ASCII | 0.0002 | 0.0038 | 19.0x | Runtime compare dispatch and substring traversal. |
+| `compare-buffer-substrings` | long ASCII | 0.0707 | 0.4227 | 6.0x | Character-by-character comparison. |
+| `compare-buffer-substrings` | multibyte | 0.0641 | 19.4555 | 303.5x | Runtime multibyte compare path; strong shape anomaly. |
+
+`par-text-query-speed2` matched GNU on 5/5 semantic/error rows. The runtime multibyte compare anomaly needs instruction evidence before a fix; no profile facility is available in this environment.

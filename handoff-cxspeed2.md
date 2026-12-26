@@ -21,3 +21,6 @@
 - Next: census `make-overlay`, `move-overlay`, and `overlays-at` with a new compact driver. Marker ratios are noisy and no profile-based fix is supported here.
 - Overlay census: six functions (`make-overlay`, `move-overlay`, `overlays-at`, `overlays-in`, `next-overlay-change`, `overlay-put`) have 18 shape timings; semantic row matched 5/5. Totals: 19 committed rows / 387 matched outputs; fixed 2; 22 of 36 requested functions have timing rows; 14 still need timing.
 - Next: property queries `next-single-property-change`, `text-property-any`, and `get-text-property`, then `compare-buffer-substrings`.
+- Text query census: four functions have 12 shape timings; `par-text-query-speed2` matched 5/5 semantic/error rows. Totals: 20 committed rows / 392 matched outputs; fixed 2 functions; 26/36 requested functions now have timings; 10 still lack timing rows (`goto-char`, both substring functions, `save-excursion`, `save-restriction`, `narrow-to-region`, `set-buffer`, `with-temp-buffer`, `get-buffer`, `generate-new-buffer`).
+- The runtime `compare-buffer-substrings` multibyte timing is a 303.5x local anomaly. Keep the existing no-profile design decision; do not guess at an optimization.
+- Next: `save-excursion`, `save-restriction`, and `narrow-to-region`.
