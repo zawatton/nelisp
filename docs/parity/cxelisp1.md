@@ -6,6 +6,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 
 | Library | Functions | Calls | Equal | Fixed | Left with reason |
 |---|---:|---:|---:|---:|---|
+| process control | `kill-process` through `emacs-process-posix--send` | 129 | 129 | 1 | Fixed: when a child has no private process group and no PTY, signal the child PID directly instead of raising `Child has no private process group`. GNU `process_send_signal` falls back to the immediate subprocess PID when process groups are unavailable. `par-cxelisp1-kill-process` passes 12/12; `par-subprocess` passes 117/117. |
 | `ansi-osc` | `ansi-osc-filter-region`, `ansi-osc-apply-on-region`, title/directory/hyperlink handlers, `ansi-osc-compilation-filter` | 31 | 31 | 0 | Tables cover BEL/ST endings, incomplete controls, empty/unknown codes, Unicode/unibyte input, repeated calls, file/non-file directory URLs, hyperlink boundaries, and compilation modes; no current difference. |
 | json (`json.el`, native) | `json-parse-string` and row-covered parser surface | 19 | 19 | 0 | No differences in `par-json-parse`; this row does not cover every public function or native entry. |
 | json insertion | `json-insert` owner implementation loaded in standalone bootstrap | 644 | 644 | 1 | Fixed: `emacs-cc-json-1.el` was available but not loaded; `par-json-write` now matches 643/643 internal cases, and `par-cxelisp1-json-insert` verifies insertion return value and buffer contents. |

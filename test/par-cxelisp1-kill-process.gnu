@@ -1,0 +1,12 @@
+(kill-process 1 (pipe nil nil) (signal 9))
+(kill-process 2 (pipe nil t) (signal 9))
+(kill-process 3 (pipe t nil) (signal 9))
+(kill-process 4 (pipe t t) (signal 9))
+(kill-process 5 (pty nil nil) (signal 9))
+(kill-process 6 (pty t nil) (signal 9))
+(kill-process 7 (pty nil t) (signal 9))
+(kill-process 8 (pty t t) (signal 9))
+(kill-process 9 (nil nil nil) (signal 9))
+(kill-process 10 (nil nil t) (signal 9))
+(kill-process-exact ("killed
+") signal 9)
