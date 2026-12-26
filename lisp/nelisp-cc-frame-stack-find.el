@@ -731,11 +731,33 @@
                     (nl_capture_local_names_w (nl_cons_cdr_word names) word roots 0)))))))
         (if (= lmode 2) 0 acc))))
 
-    (defun nl_capture_local_declarations_w (frame acc roots)
+    (defun nl_capture_local_filter_names_w (frame names filter acc roots)
+      (if (= (nl_val_tag names) 7)
+          (let* ((item (nl_cons_car_word names))
+                 (tail (nl_cons_cdr_word names)))
+            (if (= (nl_val_tag item) 7)
+                (nl_capture_local_filter_names_w frame tail filter
+                  (nl_capture_local_filter_names_w frame item filter acc roots) roots)
+              (if (= (nl_capture_filter_contains filter item) 1)
+                  (let* ((word (nelisp_cons_construct_w item acc 0)))
+                    (seq (nl_capture_root_set_word roots 0 word)
+                         (nl_capture_local_filter_names_w frame tail filter word roots)))
+                (nl_capture_local_filter_names_w frame tail filter acc roots))))
+        acc))
+
+    (defun nl_capture_local_declarations_w (frame acc roots filtered filter)
       (let* ((names (nelisp_frame_local_names frame)))
         (if (= names 0) acc
-          (nl_capture_local_names_w names acc roots
-            (if (= (nl_capture_local_names_w names acc roots 2) 1) 3 0)))))
+          (if (= filtered 1)
+              (let* ((mode (if (= (nl_capture_local_names_w names acc roots 2) 1) 3 0))
+                     (all-names (nl_capture_local_names_w names 3 roots mode)))
+                (seq
+                 (nl_capture_root_set_word roots 1 acc)
+                 (nl_capture_root_set_word roots 0 all-names)
+                 (nl_capture_local_filter_names_w frame all-names filter
+                   (nl_vector_slot_word roots 1) roots)))
+            (nl_capture_local_names_w names acc roots
+              (if (= (nl_capture_local_names_w names acc roots 2) 1) 3 0))))))
 
     (defun nelisp_frame_scope_mark (frames-ptr)
       (let* ((depth (sar (nelisp_frame_slot_raw_word frames-ptr 1) 2)))
@@ -1149,7 +1171,7 @@
       (if (< i 0) acc
         (let* ((frame (nl_vector_slot_word backing i))
                (captured (nl_capture_walk_frame_w frame acc filtered filter roots))
-               (with-names (nl_capture_local_declarations_w frame captured roots)))
+                (with-names (nl_capture_local_declarations_w frame captured roots filtered filter)))
           (if (= (nelisp_frame_scope_boundary_p frame) 1) with-names
             (nl_capture_walk_frames_w backing (- i 1) with-names filtered filter roots)))))
 
