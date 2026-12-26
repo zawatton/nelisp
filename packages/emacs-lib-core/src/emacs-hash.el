@@ -45,3 +45,11 @@
 (provide 'emacs-hash)
 
 ;;; emacs-hash.el ends here
+
+(defun hash-table-contains-p (key table)
+
+  "Return non-nil if TABLE has an element with KEY."
+
+  (let ((missing (make-symbol "missing")))
+
+    (not (eq (gethash key table missing) missing))))
