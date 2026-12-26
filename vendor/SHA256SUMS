@@ -2301,3 +2301,6 @@ b3046ba7daffe8723c05b5e736cc81999f5903c3d3ef9cfb8a457a611ad3fc74  vendor/emacs-l
 b81f6192f84a421375f62b2972b6298961412e02d120c2473ad5bd244ce5afd5  vendor/emacs-lisp/obsolete/vc-mtn.el
 8384f0b868544a27abd1bb2d4b3d731f3cd7e94d597c1807666b02c7374a8ebb  vendor/emacs-lisp/obsolete/vt-control.el
 8bc615c7ac3b5f8618e20a8653aae0555226f6ee2bcc46d9509948f6e26028b1  vendor/emacs-lisp/obsolete/vt100-led.el
+9c3f69a56d056e38876b03dfc043013c65a8d94ea42fc2ece78d9abded65f93e  vendor/emacs-lisp/cedet/semantic/db-find.el
+3e7e5da10db4ecbb229c0e0f45e721dedce68ebc5d08ad3130479456de51db82  vendor/emacs-lisp/cedet/semantic/db-ref.el
+951f400eb04b5c650b358af24d0691abcf7fe84610856df71d56a4d77d8df56e  vendor/emacs-lisp/cedet/semantic/wisent/comp.el

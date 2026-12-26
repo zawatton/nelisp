@@ -2317,3 +2317,6 @@ emacs-lisp/obsolete/vc-dav.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/ob
 emacs-lisp/obsolete/vc-mtn.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/obsolete/vc-mtn.el	sha256=b81f6192f84a421375f62b2972b6298961412e02d120c2473ad5bd244ce5afd5
 emacs-lisp/obsolete/vt-control.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/obsolete/vt-control.el	sha256=8384f0b868544a27abd1bb2d4b3d731f3cd7e94d597c1807666b02c7374a8ebb
 emacs-lisp/obsolete/vt100-led.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/obsolete/vt100-led.el	sha256=8bc615c7ac3b5f8618e20a8653aae0555226f6ee2bcc46d9509948f6e26028b1
+emacs-lisp/cedet/semantic/db-find.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/cedet/semantic/db-find.el	sha256=9c3f69a56d056e38876b03dfc043013c65a8d94ea42fc2ece78d9abded65f93e
+emacs-lisp/cedet/semantic/db-ref.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/cedet/semantic/db-ref.el	sha256=3e7e5da10db4ecbb229c0e0f45e721dedce68ebc5d08ad3130479456de51db82
+emacs-lisp/cedet/semantic/wisent/comp.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/cedet/semantic/wisent/comp.el	sha256=951f400eb04b5c650b358af24d0691abcf7fe84610856df71d56a4d77d8df56e
