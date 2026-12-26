@@ -37,6 +37,13 @@
 (defconst nelisp-wasm-lisp--type-vector 4)
 (defconst nelisp-wasm-lisp--type-closure 5)
 
+;;; Compiler state
+
+(defvar nelisp-wasm-lisp--functions nil "Alist NAME -> (MANGLED . ARGLIST).")
+(defvar nelisp-wasm-lisp--lambdas nil "Lifted DSL defuns.")
+(defvar nelisp-wasm-lisp--counter 0)
+(defvar nelisp-wasm-lisp--specials nil "Variables the program declared with `defvar'.")
+
 ;;; Static data
 
 (defvar nelisp-wasm-lisp--bytes nil "Static data, newest u64 first.")
@@ -640,6 +647,42 @@ first; `nlw-finish' makes the string."
                 (setq results (ptr-read-u64 results 16))))
              (nlw-finish acc))))))))
 
+(defun nelisp-wasm-lisp--host-runtime ()
+  "Runtime functions writing through the host import `nlw_write'.
+Stream 0 is standard output, 1 the echo area (standard error in batch)."
+  `((defun nlw-write (p-string p-stream)
+      (extern-call nlw_write p-string p-stream))
+    (defun nlw-princ (p-x)
+      (seq (nlw-write (nlw-prin1-to-string p-x ,nelisp-wasm-lisp--t) 0) p-x))
+    (defun nlw-prin1 (p-x)
+      (seq (nlw-write (nlw-prin1-to-string p-x ,nelisp-wasm-lisp--nil) 0) p-x))
+    (defun nlw-terpri ()
+      (seq (nlw-write ,(nelisp-wasm-lisp--string "\n") 0) ,nelisp-wasm-lisp--t))))
+
+(defun nelisp-wasm-lisp--import (name arguments result)
+  "DSL defun calling the host import NAME.
+ARGUMENTS are (VAR TYPE) pairs, TYPE `integer' or `string'; RESULT is
+`integer' or nil.  An integer is passed as its value, a string as the
+address of its object."
+  (let ((entry (assq name nelisp-wasm-lisp--functions))
+        params words)
+    (dolist (argument arguments)
+      (let ((param (nelisp-wasm-lisp--fresh "p")))
+        (push param params)
+        (push (pcase (cadr argument)
+                ('integer `(nlw-int ,param ,(nelisp-wasm-lisp--symbol 'integerp)))
+                ('string `(if (= (nlw-type ,param) ,nelisp-wasm-lisp--type-string)
+                              ,param
+                            ,(nelisp-wasm-lisp--wta 'stringp param)))
+                (type (nelisp-wasm-lisp--unsupported :import-type type)))
+              words)))
+    (let ((call `(extern-call ,name ,@(nreverse words))))
+      `(defun ,(cadr entry) ,(nreverse params)
+         ,(pcase result
+            ('integer `(nlw-box ,call))
+            ('nil `(seq ,call ,nelisp-wasm-lisp--nil))
+            (type (nelisp-wasm-lisp--unsupported :import-type type)))))))
+
 (defun nelisp-wasm-lisp--data-runtime ()
   "Runtime functions for conses, vectors, symbols and integers."
   (let ((nil* nelisp-wasm-lisp--nil)
@@ -938,7 +981,8 @@ first; `nlw-finish' makes the string."
     (symbol-name 1 nlw-symbol-name) (intern 1 nlw-intern)
     (number-to-string 1 nlw-number-to-string)
     (string-to-number 1 nlw-string-to-number)
-    (make-string 2 nlw-make-string))
+    (make-string 2 nlw-make-string)
+    (princ 1 nlw-princ) (prin1 1 nlw-prin1) (terpri 0 nlw-terpri))
   "Primitives with a fixed argument count: (NAME ARITY RUNTIME-FUNCTION).")
 
 (defconst nelisp-wasm-lisp--folds
@@ -951,11 +995,6 @@ first; `nlw-finish' makes the string."
   '((= . nlw-eqn) (< . nlw-lt) (> . nlw-gt) (<= . nlw-le) (>= . nlw-ge)))
 
 ;;; Compiler
-
-(defvar nelisp-wasm-lisp--functions nil "Alist NAME -> (MANGLED . ARGLIST).")
-(defvar nelisp-wasm-lisp--lambdas nil "Lifted DSL defuns.")
-(defvar nelisp-wasm-lisp--counter 0)
-(defvar nelisp-wasm-lisp--specials nil "Variables the program declared with `defvar'.")
 
 (defun nelisp-wasm-lisp--fresh (stem)
   (intern (format "nlw-%s%d" stem (cl-incf nelisp-wasm-lisp--counter))))
@@ -1359,6 +1398,16 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
              (if (memq head '(error user-error))
                  `(nlw-error1 ,(nelisp-wasm-lisp--symbol head) ,text)
                text)))))
+       ((eq head 'message)
+        (arity (>= count 1))
+        (nelisp-wasm-lisp--bind
+         values env
+         (lambda (names)
+           (let ((text (nelisp-wasm-lisp--fresh "m")))
+             `(let ((,text (nlw-format ,(car names)
+                                       ,(nelisp-wasm-lisp--list (cdr names))
+                                       1)))
+                (seq (nlw-write ,text 1) ,text))))))
        ((memq head '(concat mapconcat))
         (nelisp-wasm-lisp--bind
          values env
@@ -1484,8 +1533,8 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
 ;;;###autoload
 (defun nelisp-wasm-lisp-compile (forms file)
   "Compile FORMS, a program in the Lisp subset, to the wasm module FILE.
-The program is `defun', `defvar', `defmacro', `require', `define-error'
-and `nlw-test' forms.  The
+The program is `defun', `defvar', `defmacro', `require', `define-error',
+`nlw-import' and `nlw-test' forms.  The
 module exports `nlw-run', taking K and returning (OK . VALUE) for the
 K-th `nlw-test' form, or (nil . CONDITION) when it signals.  Return the
 number of test forms."
@@ -1498,10 +1547,17 @@ number of test forms."
         nelisp-wasm-lisp--specials nil
         nelisp-wasm-lisp--lambdas nil
         nelisp-wasm-lisp--counter 0)
-  (let (tests defuns)
+  (let (tests defuns imports)
     (dolist (form forms)
       (pcase form
         (`(defmacro . ,_) (eval form t))
+        ;; (nlw-import NAME ((VAR TYPE)...) RESULT BODY...): BODY is the
+        ;; definition for a normal runtime; here the host provides NAME.
+        (`(nlw-import ,name ,arguments ,result . ,_)
+         (push (cons name (cons (nelisp-wasm-lisp--fresh "i")
+                                (mapcar #'car arguments)))
+               nelisp-wasm-lisp--functions)
+         (push (list name arguments result) imports))
         ;; The condition names are static data, so defining them here is enough.
         (`(define-error . ,_) nil)
         (`(defun ,name ,arglist . ,body)
@@ -1522,6 +1578,8 @@ number of test forms."
     (setq tests (nreverse tests))
     (let* ((user (mapcar (lambda (d) (apply #'nelisp-wasm-lisp--defun d))
                          (nreverse defuns)))
+           (stubs (mapcar (lambda (i) (apply #'nelisp-wasm-lisp--import i))
+                          (nreverse imports)))
            (mains
             (cl-loop for test in tests for k from 0
                      collect `(defun ,(intern (format "nlw-form%d" k)) ()
@@ -1541,6 +1599,7 @@ number of test forms."
                               (nelisp-wasm-lisp--function-runtime)
                               (nelisp-wasm-lisp--condition-runtime)
                               (nelisp-wasm-lisp--string-runtime)
+                              (nelisp-wasm-lisp--host-runtime)
                               (nelisp-wasm-lisp--data-runtime)))
              (run `(defun nlw-run (p-k) (catch 0 ,dispatch)))
              ;; After every other form: it covers the symbols they used.
@@ -1548,7 +1607,7 @@ number of test forms."
              (blob (nelisp-wasm-lisp--blob)))
         (nelisp-aot-compile-to-object
          `(seq (data-blob nlw-static ,blob data)
-               ,@runtime ,resolver ,@user ,@(nreverse nelisp-wasm-lisp--lambdas)
+               ,@runtime ,resolver ,@stubs ,@user ,@(nreverse nelisp-wasm-lisp--lambdas)
                ,@mains ,run)
          file :arch 'wasm32 :format 'wasm)))
     (length tests)))
@@ -1563,7 +1622,8 @@ number of test forms."
         (end-of-file nil)))
     ;; The test files define `nlw-test' for the normal runtime.
     (setq forms (cl-remove-if (lambda (f) (and (eq (car-safe f) 'defmacro)
-                                               (eq (nth 1 f) 'nlw-test)))
+                                               (memq (nth 1 f)
+                                                     '(nlw-test nlw-import))))
                               (nreverse forms)))
     (nelisp-wasm-lisp-compile forms file)))
 

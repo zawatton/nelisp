@@ -1,8 +1,13 @@
 // Run a module built by lisp/nelisp-wasm-lisp.el and print each test form's
-// value as `prin1' would.  usage: node wasm-lisp-driver.mjs FILE.wasm COUNT
+// value as `prin1' would.
+// usage: node wasm-lisp-driver.mjs FILE.wasm COUNT [HOST.mjs]
+// HOST.mjs exports a function taking {string} and returning the program's
+// `nlw-import' functions, over BigInts.
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 
-const [, , path, countText] = process.argv;
+const [, , path, countText, hostPath] = process.argv;
 const bytes = fs.readFileSync(path);
 if (!WebAssembly.validate(bytes)) {
   console.error('invalid module');
@@ -13,7 +18,20 @@ class Declined extends Error {}
 let memory;
 const env = {
   nlw_decline: (code) => { throw new Declined(`declined ${code}`); },
+  // `string' is declared below; it only runs after instantiation.
+  nlw_write: (address, stream) => {
+    (stream === 0n ? process.stdout : process.stderr).write(string(Number(address)));
+    if (stream !== 0n) process.stderr.write('\n');
+    return 0n;
+  },
 };
+if (hostPath) {
+  const host = await import(pathToFileURL(resolve(hostPath)).href);
+  const functions = host.default({ string: (a) => string(Number(a)) });
+  for (const [name, f] of Object.entries(functions)) {
+    env[name] = (...args) => f(...args) ?? 0n;
+  }
+}
 
 const { instance } = await WebAssembly.instantiate(bytes, { env });
 memory = instance.exports.memory;
@@ -73,8 +91,8 @@ function print(w) {
 for (let k = 0; k < Number(countText); k += 1) {
   try {
     const result = BigInt.asUintN(64, instance.exports['nlw-run'](BigInt(k)));
-    if (u64(Number(result) + 8) !== 0n) console.log(print(u64(Number(result) + 16)));
+    if (u64(Number(result) + 8) !== 0n) process.stdout.write(`${print(u64(Number(result) + 16))}\n`);
   } catch (e) {
-    console.log(e instanceof Declined ? e.message : `trap: ${e.message}`);
+    process.stdout.write(`${e instanceof Declined ? e.message : `trap: ${e.message}`}\n`);
   }
 }

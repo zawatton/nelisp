@@ -28,10 +28,12 @@
                        (with-temp-buffer
                          (let ((coding-system-for-read 'utf-8))
                            ;; The flag lets node run under `ulimit -v'.
-                           (call-process "node" nil t nil
-                                         "--disable-wasm-trap-handler"
-                                         "tools/wasm-lisp-driver.mjs"
-                                         module (number-to-string count)))
+                           (apply #'call-process "node" nil '(t nil) nil
+                                  "--disable-wasm-trap-handler"
+                                  "tools/wasm-lisp-driver.mjs"
+                                  module (number-to-string count)
+                                  (let ((host (format "test/wasm-lisp-%s.mjs" name)))
+                                    (and (file-exists-p host) (list host)))))
                          (buffer-string))))
       (delete-file module))))
 
@@ -45,6 +47,7 @@
 (nelisp-wasm-lisp-test--deftest "closure")
 (nelisp-wasm-lisp-test--deftest "condition")
 (nelisp-wasm-lisp-test--deftest "string")
+(nelisp-wasm-lisp-test--deftest "host")
 
 (ert-deftest nelisp-wasm-lisp-refuses-outside-the-subset ()
   (let ((module (make-temp-file "nlw" nil ".wasm")))
