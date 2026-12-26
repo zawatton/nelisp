@@ -28,7 +28,14 @@ def screen(command, env, wait, settle):
     env_args = ' '.join(f'{k}={shlex.quote(v)}' for k, v in env.items())
     tmux('new-session', '-d', '-s', 's', '-x', '80', '-y', '24',
          f'env {env_args} {command}; sleep 60')
-    last, same, end = None, 0, time.monotonic() + wait
+    end = time.monotonic() + wait
+    # Start the scenario when the editor shows its first mode line.
+    while time.monotonic() < end and '-UU' not in tmux('capture-pane', '-p', '-t', 's'):
+        time.sleep(0.5)
+    time.sleep(1)
+    tmux('send-keys', '-t', 's', 'C-c', 'd')
+    time.sleep(1)
+    last, same = None, 0
     while time.monotonic() < end:
         time.sleep(0.5)
         pane = tmux('capture-pane', '-p', '-t', 's')
@@ -37,7 +44,7 @@ def screen(command, env, wait, settle):
         now = pane.rstrip('\n') + '\nCURSOR ' + cursor
         same = same + 1 if now == last else 0
         last = now
-        if same * 0.5 >= settle and 'DISP1-READY' not in pane and pane.strip():
+        if same * 0.5 >= settle and pane.strip():
             break
     tmux('kill-server')
     return last.split('\n')

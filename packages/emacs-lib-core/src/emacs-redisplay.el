@@ -11692,9 +11692,12 @@ face registry) must invoke
                  (body-height
                   (and standard (not minibuffer-p) (not noninteractive)
                        (integerp new-start) (integerp new-point)
-                       (if (> (emacs-redisplay--ml-local 'scroll-margin buffer 0) 0)
-                           (display-graphic-p (window-frame window))
-                         (emacs-redisplay--gui-rows-p window))
+                       ;; `scroll-margin' and `scroll-conservatively' hold
+                       ;; on terminals too.
+                       (or (> (emacs-redisplay--ml-local 'scroll-margin buffer 0) 0)
+                           (> (emacs-redisplay--ml-local
+                               'scroll-conservatively buffer 0) 0)
+                           (emacs-redisplay--gui-rows-p window))
                        (window-body-height window)))
                  (margin (and body-height
                               (with-current-buffer buffer
@@ -11702,6 +11705,8 @@ face registry) must invoke
             (cond
              ((and margin
                    (or (> margin 0)
+                       (> (emacs-redisplay--ml-local
+                           'scroll-conservatively buffer 0) 0)
                        (emacs-redisplay--point-outside-possible-p
                         window buffer old-fp new-fp old-matrix)
                        (emacs-redisplay--point-in-cut-row-p old-matrix new-point)))

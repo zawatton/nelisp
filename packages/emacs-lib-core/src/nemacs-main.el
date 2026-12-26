@@ -356,8 +356,19 @@ restored process then creates its own live terminal handles."
               (lambda (prompt)
                 (nemacs-main--read-line-repaint (or prompt "") "")
                 (read-event)))
+        ;; `redisplay' from Lisp paints the screen, as in GNU.
+        (when (boundp 'emacs-redisplay-frontend-function)
+          (setq emacs-redisplay-frontend-function
+                #'nemacs-main--redisplay-on-request))
         (setq nemacs-main--tui-state-prepared-p t)
         nemacs-main--redisplay))))
+
+(defun nemacs-main--redisplay-on-request ()
+  "Paint the terminal frame now, for `redisplay'."
+  ;; The command loop copies point into the window after a command; do it
+  ;; here too, so that the paint follows point.
+  (nemacs-main--sync-selected-window-point)
+  (nemacs-main--repaint-tui))
 
 (defun nemacs-main--mark-tui-frame-clean ()
   "Mark the prepared TUI frame canvas as clean without changing pixels."
