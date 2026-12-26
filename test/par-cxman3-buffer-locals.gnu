@@ -1,0 +1,1 @@
+(nil global-value cxman3-local-sample t global-value cxman3-local-sample nil (error wrong-type-argument (symbolp 9)) (error wrong-number-of-arguments (buffer-local-value 1)) (error wrong-type-argument (symbolp 9)) (error wrong-number-of-arguments (kill-local-variable 0)))
