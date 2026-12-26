@@ -61,3 +61,15 @@ Byte-compiled loops, 10M calls per sample, three repetitions, empty-loop subtrac
 | `eolp` | multibyte | 0.0445 | 1.1737 | 26.4x | Runtime EOL/buffer-boundary path. |
 
 `par-bolp-eolp-speed2` matched GNU on 4/4 shapes, including accessible-bound clamping. The very large, shape-sensitive predicate timings need instruction profiles before editing. No code change is justified from wall time alone.
+
+## `looking-at-p` census
+
+Byte-compiled predicate loops, 100K calls per sample, three samples, empty-loop subtraction. GNU source `src/search.c` routes `looking-at` through `looking_at_1`; the runtime wrapper in `packages/emacs-lib-core/src/emacs-search-builtins.el` calls `looking-at` under `save-match-data` for native buffers.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `looking-at-p` | short ASCII | 0.0182 | 0.0579 | 3.2x | Runtime regex dispatch and match-data save/restore. |
+| `looking-at-p` | long ASCII | 3.6079 | 1.2350 | 0.3x | Greedy regexp scan; runtime faster in this local run. |
+| `looking-at-p` | multibyte | 0.0114 | 0.0862 | 7.6x | Runtime regex dispatch plus multibyte matching. |
+
+`par-looking-at-p-speed2` matched GNU on 5/5 rows including invalid regexp data. Existing profile restrictions leave this as a census result; no speculative matcher change was made.

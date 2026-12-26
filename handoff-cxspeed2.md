@@ -11,3 +11,5 @@
 - Compared: 14 committed rows / 360 outputs matched (including the new `bolp`/`eolp` row); after the char leaf change, the five related rows / 62 outputs also matched. Direct checks for `forward-line`, `beginning-of-line`, `line-number-at-pos`, and `count-lines` matched 3/3 each.
 - Fixed: 2 functions (`char-after`, `char-before`); 2 more censused (`bolp`, `eolp`). Left: 24 requested functions without a committed census row, the complete before/after table, instruction-profile-backed fixes, and final gates.
 - Next: continue with `looking-at-p`, then insertion and buffer substring primitives. Predicate ratios are shape-sensitive; obtain instruction evidence before touching runtime code.
+- New census: `looking-at-p` is compared on 3 shapes; its 5/5 semantic rows match. Totals now 15 committed rows / 365 outputs; 2 functions fixed, 3 further functions censused (`bolp`, `eolp`, `looking-at-p`), 23 requested functions still lack a committed census.
+- Next: `insert-and-inherit`, `insert-char`, and `subst-char-in-region`; profile tool constraints remain unchanged.
