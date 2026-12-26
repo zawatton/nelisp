@@ -31,7 +31,6 @@ Trees they expect: /home/user/base (base), /next (swap trial), /pins (default id
   source. The unit dump and ns-gate were not run after adding them.
 - `docs/design/252-...org` is not updated. The draft is `handoff-value1/doc.org` (placeholder `@FORMS@`, base
   numbers only, no trial table).
-
 ## Open failures (all caused by this branch; list in `ert-reg`, last results in `ert-last-rerun.txt`)
 Rerun stopped after 19 files: 9 pass, 10 fail. The rest of `ert-reg` was not rerun with the macros. Causes seen:
 - `void-function vw-is` / `vw-isnt` / `vw-fixnum-shl`: evalfast, forward-word-leaf, checked-promotion-env.
@@ -47,13 +46,11 @@ Rerun stopped after 19 files: 9 pass, 10 fail. The rest of `ert-reg` was not rer
 3. Build the swap trial. If it runs: bake.sh, par.sh, abi.sh, image2.sh, ir.sh, org.sh, and compare with base.
 4. Default build of the final tree under the base path, then same-runtime.py. Then Doc 252 with the final
    table and order of edits, the gates, preflight. Remove HANDOFF.md and handoff-value1/.
-
 ## Commands that worked
 - `emacs --batch -Q -L lisp -L src -L scripts -l tools/value-layout/unit-sources.el OUT [raw]`; copy a raw OUT to
   X.el and run `python3 tools/value-layout/word-forms.py list X.el` to see tags made by helper functions.
 - `build.sh TREE LOG NELISP_VALUE_LAYOUT_SCRATCH=swap NELISP_REPRODUCIBLE_BUILD=1 NELISP_VERSION=value1
   NELISP_SOURCE_REVISION=de65c00a` (about 24 min, 4.2 GB; two at once at most).
-
 ## Traps
 - The profile `doc252` is refused: views occupy tag 000, nil=3/t=7 are literals, and packed relocations
   store `ptag>>1`, so they cannot hold the odd tags 3/5/7.
