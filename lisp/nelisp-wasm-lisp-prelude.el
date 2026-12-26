@@ -354,6 +354,68 @@
 (defun nlw--format-message (format &rest args)
   (nlw---format format args t))
 
+;;; Records and structures
+
+(defun nlw--copy-sequence (x)
+  (cond
+   ((null x) nil)
+   ((consp x)
+    (let ((copy nil))
+      (while (consp x)
+        (setq copy (cons (car x) copy))
+        (setq x (cdr x)))
+      (unless (null x) (signal 'wrong-type-argument (list 'listp x)))
+      (let ((result nil))
+        (while copy
+          (setq result (cons (car copy) result))
+          (setq copy (cdr copy)))
+        result)))
+   ((vectorp x) (nlw---copy-vector x))
+   ((recordp x) (nlw---copy-record x))
+   ((stringp x) (concat x))
+   (t (signal 'wrong-type-argument (list 'sequencep x)))))
+
+(defun nlw---copy-record (x)
+  (let ((copy (make-record (aref x 0) (1- (length x)) nil)) (i 1))
+    (while (< i (length x))
+      (aset copy i (aref x i))
+      (setq i (1+ i)))
+    copy))
+
+(defun nlw---struct-check (x tags name)
+  (unless (and (recordp x) (memq (aref x 0) tags))
+    (signal 'wrong-type-argument (list name x))))
+
+(defun nlw---struct-ref (x tags name index)
+  (nlw---struct-check x tags name)
+  (aref x index))
+
+(defun nlw---struct-set (x tags name index value)
+  (nlw---struct-check x tags name)
+  (aset x index value))
+
+;; The keyword arguments of a constructor, checked as `cl-defsubst' does.
+(defun nlw---check-keys (args keys)
+  (let ((tail args))
+    (while tail
+      (cond
+       ((or (memq (car tail) keys) (eq (car tail) :allow-other-keys))
+        (unless (cdr tail)
+          (signal 'error (list (format "Missing argument for %s" (car tail)))))
+        (setq tail (cdr (cdr tail))))
+       ((nlw---plist-get args :allow-other-keys) (setq tail nil))
+       (t (signal 'error
+                  (list (format "Keyword argument %s not one of %s"
+                                (car tail) keys))))))))
+
+(defun nlw---plist-tail (plist key)
+  (while (and plist (not (eq (car plist) key)))
+    (setq plist (cdr (cdr plist))))
+  plist)
+
+(defun nlw---plist-get (plist key)
+  (car (cdr (nlw---plist-tail plist key))))
+
 ;;; Hash tables
 
 ;; A table is an object of type 8 with these slots: 0 test, 1 weakness,

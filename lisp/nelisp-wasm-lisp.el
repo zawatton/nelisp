@@ -22,6 +22,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'gv)
 (require 'nelisp-aot-compiler)
 
 (define-error 'nelisp-wasm-lisp-unsupported "Not in the wasm Lisp subset")
@@ -702,6 +703,28 @@ first; `nlw-finish' makes the string."
       (defun nlw-slot (p-o p-i) (ptr-read-u64 p-o (+ 16 (* 8 (sar p-i 2)))))
       (defun nlw-set-slot (p-o p-i p-v)
         (seq (ptr-write-u64 p-o (+ 16 (* 8 (sar p-i 2))) p-v) p-v))
+      (defun nlw-recordp (p-x) (nlw-bool (= (nlw-type p-x) ,rec)))
+      (defun nlw-make-record (p-type p-n p-init)
+        (let ((n (if (= (logand p-n 3) 1) (sar p-n 2) -1)))
+          (seq
+           (if (< n 0) ,(nelisp-wasm-lisp--wta 'wholenump 'p-n) 0)
+           (if (>= n 4095) (nlw-decline 3) 0)
+           (let ((v (nlw-new-object ,(+ (* 4 7) 1) (+ (shl (+ n 1) 2) 1)))
+                 (i 0))
+             (seq (ptr-write-u64 v 16 p-type)
+                  (while (< i n)
+                    (seq (ptr-write-u64 v (+ 24 (* 8 i)) p-init)
+                         (setq i (+ i 1))))
+                  v)))))
+      (defun nlw-record-of-list (p-type p-list)
+        (let ((n (nlw-list-length p-list)) (tail p-list) (i 0))
+          (let ((v (nlw-new-object ,(+ (* 4 7) 1) (+ (shl (+ n 1) 2) 1))))
+            (seq (ptr-write-u64 v 16 p-type)
+                 (while (= (nlw-type tail) ,cons*)
+                   (seq (ptr-write-u64 v (+ 24 (* 8 i)) (ptr-read-u64 tail 8))
+                        (setq tail (ptr-read-u64 tail 16))
+                        (setq i (+ i 1))))
+                 v))))
       (defun nlw-table-p (p-x) (nlw-bool (= (nlw-type p-x) ,tab)))
       ;; A hash code under the test P-TEST (0 eq, 1 eql, 2 equal).
       (defun nlw-sxhash-raw (p-x p-test p-depth)
@@ -789,6 +812,7 @@ address of its object."
         (vec nelisp-wasm-lisp--type-vector)
         (str nelisp-wasm-lisp--type-string)
         (flt nelisp-wasm-lisp--type-float)
+        (rec nelisp-wasm-lisp--type-record)
         (sym nelisp-wasm-lisp--type-symbol))
     `((defun nlw-consp (p-x) (nlw-bool (= (nlw-type p-x) ,cons*)))
       (defun nlw-listp (p-x)
@@ -1045,7 +1069,7 @@ address of its object."
                         (nlw-equal-p (ptr-read-u64 p-a 16) (ptr-read-u64 p-b 16))
                       0)
                   (if (= type ,str) (nlw-string-equal-p p-a p-b)
-                    (if (= type ,vec)
+                    (if (if (= type ,vec) 1 (= type ,rec))
                         (if (= (ptr-read-u64 p-a 8) (ptr-read-u64 p-b 8))
                             (nlw-equal-words p-a p-b (ptr-read-u64 p-a 8) 16)
                           0)
@@ -1073,7 +1097,7 @@ address of its object."
             i)))
       (defun nlw-aref (p-v p-i)
         (let ((type (nlw-type p-v)))
-          (if (= type ,vec)
+          (if (if (= type ,vec) 1 (= type ,rec))
               (let ((i (nlw-vector-index p-v p-i)))
                 (ptr-read-u64 p-v (+ 16 (* 8 i))))
             (if (= type ,str)
@@ -1082,7 +1106,7 @@ address of its object."
               ,(nelisp-wasm-lisp--wta 'arrayp 'p-v)))))
       (defun nlw-aset (p-v p-i p-x)
         (let ((type (nlw-type p-v)))
-          (if (= type ,vec)
+          (if (if (= type ,vec) 1 (= type ,rec))
               (let ((i (nlw-vector-index p-v p-i)))
                 (seq (ptr-write-u64 p-v (+ 16 (* 8 i)) p-x) p-x))
             (if (= type ,str) (nlw-decline 4)
@@ -1104,7 +1128,7 @@ address of its object."
         (if (= p-x ,nil*) 1
           (let ((type (nlw-type p-x)))
             (if (= type ,cons*) (nlw-box (nlw-list-length p-x))
-              (if (if (= type ,vec) 1 (= type ,str))
+              (if (if (= type ,vec) 1 (if (= type ,str) 1 (= type ,rec)))
                   (nlw-box (ptr-read-u64 p-x 8))
                 ,(nelisp-wasm-lisp--wta 'sequencep 'p-x))))))
       (defun nlw-nthcdr (p-n p-list)
@@ -1233,10 +1257,12 @@ address of its object."
     (nlw---float-quotient 3 nlw-float-quotient)
     (nlw---format-float 4 nlw-format-float)
     (nlw---parse-float 3 nlw-parse-float)
-    (type-of 1 nlw-type-of)
+    (type-of 1 nlw-type-of) (recordp 1 nlw-recordp)
+    (make-record 3 nlw-make-record)
     (nlw---new-object 2 nlw-new-object) (nlw---slot 2 nlw-slot)
     (nlw---set-slot 3 nlw-set-slot) (nlw---sxhash 2 nlw-sxhash)
     (nlw---hash-table-object-p 1 nlw-table-p)
+    (nlw---record-of-list 2 nlw-record-of-list)
     (nlw---concat-list 1 nlw-concat-list) (nlw---vector-of-list 1 nlw-vector-of-list)
     (nlw---decline 1 nlw-decline-word)
     (natnump 1 nlw-natnump) (symbolp 1 nlw-symbolp)
@@ -1449,6 +1475,7 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
               ((eq symbol 'list) '((&rest r) r))
               ((eq symbol 'concat) '((&rest r) (nlw---concat-list r)))
               ((eq symbol 'vector) '((&rest r) (nlw---vector-of-list r)))
+              ((eq symbol 'record) '((a &rest r) (nlw---record-of-list a r)))
               ((eq symbol 'funcall) '((f &rest r) (apply f r))))))
         (cond
          (lambda
@@ -1501,7 +1528,10 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
                   (when (and tree (symbolp tree) (not (gethash tree seen)))
                     (puthash tree t seen)
                     (push tree needed))))
-      (walk tree)
+      (walk (mapcar (lambda (form)
+                      (if (eq (car-safe form) 'defmacro) nil
+                        (macroexpand-all form)))
+                    tree))
       (dolist (name (copy-sequence needed)) (puthash name t seen))
       (while needed
         (let ((definition (gethash (pop needed) definitions)))
@@ -1514,6 +1544,115 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
 (defun nelisp-wasm-lisp--library-function (name)
   "The DSL function implementing the GNU function NAME."
   (cadr (assq name nelisp-wasm-lisp--functions)))
+
+(defun nelisp-wasm-lisp--struct (form structs)
+  "Parse the `cl-defstruct' FORM into a plist, given the earlier STRUCTS."
+  (let* ((head (cadr form))
+         (name (if (consp head) (car head) head))
+         (options (and (consp head) (cdr head)))
+         (conc (format "%s-" name))
+         (copier (intern (format "copy-%s" name)))
+         (predicate (intern (format "%s-p" name)))
+         parent constructors no-default slots)
+    (dolist (option options)
+      (pcase option
+        (`(:conc-name ,c) (setq conc (if c (format "%s" c) "")))
+        (`(:copier ,c) (setq copier c))
+        (`(:predicate ,c) (setq predicate c))
+        (`(:constructor nil) (setq no-default t))
+        (`(:constructor ,c) (push (list c t) constructors))
+        (`(:constructor ,c ,args . ,_) (push (list c nil args) constructors))
+        (`(:include ,p)
+         (setq parent (cl-find p structs :key (lambda (s) (plist-get s :name))))
+         (unless parent (nelisp-wasm-lisp--unsupported :include p)))
+        (_ (nelisp-wasm-lisp--unsupported :struct-option option))))
+    (dolist (slot (cddr form))
+      (unless (stringp slot)
+        (push (pcase (if (consp slot) slot (list slot))
+                (`(,n) (list n nil nil))
+                (`(,n ,default . ,props) (list n default (plist-get props :read-only))))
+              slots)))
+    (unless (or no-default (cl-some (lambda (c) (cadr c)) constructors))
+      (push (list (intern (format "make-%s" name)) t) constructors))
+    (list :name name :conc conc :copier copier :predicate predicate
+          :constructors (nreverse constructors)
+          :parent (and parent (plist-get parent :name))
+          :slots (append (and parent (plist-get parent :slots)) (nreverse slots)))))
+
+(defun nelisp-wasm-lisp--struct-constructor (name struct constructor)
+  (pcase-let ((`(,function ,keyword ,arglist) constructor)
+              (slots (plist-get struct :slots)))
+    (if keyword
+        (let ((keys (mapcar (lambda (s) (intern (format ":%s" (car s)))) slots)))
+          `(defun ,function (&rest nlw--args)
+             (nlw---check-keys nlw--args ',keys)
+             (let* ,(cl-loop for slot in slots for key in keys
+                             collect `(,(car slot)
+                                       (if (nlw---plist-tail nlw--args ,key)
+                                           (nlw---plist-get nlw--args ,key)
+                                         ,(cadr slot))))
+               (record ',name ,@(mapcar #'car slots)))))
+      (pcase-let ((`(,required ,optional ,rest)
+                   (nelisp-wasm-lisp--lambda-list arglist)))
+        (when (cl-some #'consp (append required optional))
+          (nelisp-wasm-lisp--unsupported :constructor-default arglist))
+        (let ((bound (append required optional (and rest (list rest)))))
+          `(defun ,function (,@required ,@(and (or optional rest) '(&rest nlw--args)))
+             (let* (,@(cl-loop for var in optional
+                               for slot = (assq var slots)
+                               collect `(,var (if nlw--args (pop nlw--args)
+                                                ,(cadr slot))))
+                    ,@(and rest `((,rest nlw--args)))
+                    ,@(cl-loop for slot in slots
+                               unless (memq (car slot) bound)
+                               collect `(,(car slot) ,(cadr slot))))
+               (record ',name ,@(mapcar #'car slots)))))))))
+
+(defun nelisp-wasm-lisp--expand-structs (forms)
+  "Replace each `cl-defstruct' in FORMS by the functions it defines.
+Their `setf' methods are defined in the host, for `macroexpand-all'."
+  (let (structs)
+    (dolist (form forms)
+      (when (eq (car-safe form) 'cl-defstruct)
+        (push (nelisp-wasm-lisp--struct form structs) structs)))
+    (setq structs (nreverse structs))
+    (cl-loop
+     for form in forms
+     append
+     (if (not (eq (car-safe form) 'cl-defstruct))
+         (list form)
+       (let* ((name (if (consp (cadr form)) (car (cadr form)) (cadr form)))
+              (struct (cl-find name structs :key (lambda (s) (plist-get s :name))))
+              (tags (list name)))
+         ;; The structures that include this one pass its predicate.
+         (dolist (s structs)
+           (when (memq (plist-get s :parent) tags)
+             (push (plist-get s :name) tags)))
+         (append
+          (mapcar (lambda (c) (nelisp-wasm-lisp--struct-constructor name struct c))
+                  (plist-get struct :constructors))
+          (when (plist-get struct :predicate)
+            `((defun ,(plist-get struct :predicate) (x)
+                (and (recordp x) (if (memq (aref x 0) ',tags) t nil)))))
+          (when (plist-get struct :copier)
+            `((defun ,(plist-get struct :copier) (x) (nlw--copy-sequence x))))
+          (cl-loop
+           for slot in (plist-get struct :slots) for index from 1
+           for accessor = (intern (format "%s%s" (plist-get struct :conc) (car slot)))
+           do (let ((tags tags) (name name) (index index)
+                    (read-only (nth 2 slot)) (accessor accessor))
+                (put accessor 'gv-expander
+                     (lambda (do x)
+                       (macroexp-let2 nil v x
+                         (funcall do `(,accessor ,v)
+                                  (lambda (value)
+                                    (if read-only
+                                        `(error "%s is a read-only slot"
+                                                ',accessor)
+                                      `(nlw---struct-set ,v ',tags ',name
+                                                         ,index ,value))))))))
+           collect `(defun ,accessor (x)
+                      (nlw---struct-ref x ',tags ',name ,index))))))))) 
 
 (defun nelisp-wasm-lisp--resolver ()
   "Return the defun mapping a symbol object to its function object, or 0."
@@ -1711,6 +1850,9 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
         `(nlw-sub ,(car values) ,(nelisp-wasm-lisp--fixnum 1)))
        ((eq head 'list)
         (nelisp-wasm-lisp--list values))
+       ((eq head 'record)
+        (arity (>= count 1))
+        `(nlw-record-of-list ,(car values) ,(nelisp-wasm-lisp--list (cdr values))))
        ((eq head 'vector)
         (nelisp-wasm-lisp--bind
          values env
@@ -1862,18 +2004,20 @@ module exports `nlw-run', taking K and returning (OK . VALUE) for the
 K-th `nlw-test' form, or (nil . CONDITION) when it signals.  Return the
 number of test forms."
   (nelisp-wasm-lisp--reset)
-  ;; Host evaluation must precede the static symbols that read it.
+  ;; Host evaluation must precede the static symbols that read it, and
+  ;; the macros their expansion.
   (dolist (form forms)
-    (when (eq (car-safe form) 'define-error)
+    (when (memq (car-safe form) '(define-error defmacro))
       (eval form t)))
   (setq nelisp-wasm-lisp--functions nil
         nelisp-wasm-lisp--specials nil
         nelisp-wasm-lisp--lambdas nil
         nelisp-wasm-lisp--counter 0)
+  (setq forms (nelisp-wasm-lisp--expand-structs forms))
   (let (tests defuns imports)
     (dolist (form (append forms (nelisp-wasm-lisp--library forms)))
       (pcase form
-        (`(defmacro . ,_) (eval form t))
+        (`(defmacro . ,_) nil)
         ;; (nlw-import NAME ((VAR TYPE)...) RESULT BODY...): BODY is the
         ;; definition for a normal runtime; here the host provides NAME.
         (`(nlw-import ,name ,arguments ,result . ,_)
