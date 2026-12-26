@@ -1,0 +1,17 @@
+;;; par-cxman4-runtime-info.el --- runtime information parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let ((gid (group-real-gid))
+      (idle (current-idle-time))
+      (runtime (get-internal-run-time)))
+  (prin1 (list
+          (list (integerp gid) (= gid (group-real-gid))
+                (cxman4-capture-call #'group-real-gid 1))
+          (list (or (null idle) (numberp idle))
+                (or (null (current-idle-time))
+                    (numberp (current-idle-time)))
+                (cxman4-capture-call #'current-idle-time nil nil))
+          (list (consp runtime) (consp (get-internal-run-time))
+                (cxman4-capture-call #'get-internal-run-time 1))))
+  (terpri))
