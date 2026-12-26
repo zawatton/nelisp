@@ -15,6 +15,7 @@
 - `prim-callfloor-perf.py ... --gnu emacs` failed because it expects an absolute GNU executable path; retry with the absolute path failed because `valgrind` is missing. This harness cannot provide the allowed timed fallback.
 - `prim-callfloor-isolated.py` is blocked because `setarch` cannot set personality in this container.
 - `callpath-perf-wall.py floors` expects absent `target/callpath-perf/study-queued/gnu-capped/functions.el` fixtures.
+- The first standalone byte-compiled call-group driver failed twice on unbalanced generated Lisp. Minimal example: generated `(defun cxs3-run ...` remains open; `nested-parens-check` locates the imbalance at line 48. This generated group is abandoned; next use a smaller per-function driver.
 
 ## Evidence and next
 
