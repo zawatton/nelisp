@@ -389,6 +389,28 @@ Arguments nine and later are on the stack."
         "return 0;}\n"))
       '(0 . "kept\n")))))
 
+;;;; Frames
+
+(ert-deftest nelisp-arm64-linux-f64-defun-keeps-its-locals ()
+  "Locals of a defun with f64 parameters lie inside its frame.
+They were below the stack pointer, where the next call overwrote them."
+  (nelisp-arm64-exec-test--with-dir dir
+    (should
+     (equal
+      (nelisp-arm64-exec-test--link-with-c
+       dir
+       '(seq (defun halves ((a :type f64) (b :type f64))
+               (let* ((x (extern-call one)) (y (+ x x)) (z (+ x y)))
+                 (+ (extern-call twist x y z)
+                    (+ (* 1000 (extern-call twist z y x)) (+ x (+ y z)))))))
+       (concat "#include <stdio.h>\nlong halves(double,double);\n"
+               "long one(void){return 1;}\n"
+               "long twist(long a,long b,long c){volatile signed char big[2048];"
+               "for(int i=0;i<2048;i++)big[i]=-1;return a*100+b*10+c+big[a]+1;}\n"
+               "int main(void){printf(\"%ld\\n\", halves(1.5,2.5));"
+               "return 0;}\n"))
+      (cons 0 (format "%d\n" (+ 123 321000 6)))))))
+
 (provide 'nelisp-arm64-linux-exec-test)
 
 ;;; nelisp-arm64-linux-exec-test.el ends here

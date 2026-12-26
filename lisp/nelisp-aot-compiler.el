@@ -30778,9 +30778,10 @@ return reg, untouched by epilogue)."
             ;; 16-byte stride).  Each f64 param spills via STUR D
             ;; at `[x29 - 16*(slot+1)]'.  AAPCS stack stays 16-
             ;; byte aligned because every slot is a multiple of 16.
+            ;; The `let' slots follow, as in the gp frame above.
             (let* ((arity (length param-regs))
-                   (frame-bytes (* 16 arity)))
-              (when (> arity 0)
+                   (frame-bytes (* 16 (+ arity rt-slot-count))))
+              (when (> frame-bytes 0)
                 (nelisp-aot-compiler--arm64-emit-sp-adjust
                  buf 'sub frame-bytes))
               (dotimes (i arity)
