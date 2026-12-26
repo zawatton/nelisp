@@ -170,7 +170,6 @@ fullwidth-region	6	MARK 6	MARK 5
 fullwidth-word	2	"TEXT \\uff41\uff4c\uff50\uff48\uff41 beta"""	"TEXT \alpha beta"""
 global-ede-mode	1	Global Ede mode enabled	NAME global-ede-mode
 global-highlight-changes-mode	10	MATCH (0 1)	MATCH (0 19 18 19)
-global-whitespace-toggle-options	3	"TEXT \alpha beta"""	"TEXT \\"""""
 go-mod-ts-mode	1	NAME go-mod-ts-mode	Cloning repository
 go-ts-mode	1	NAME go-ts-mode	Cloning repository
 go-work-ts-mode	1	NAME go-work-ts-mode	Cloning repository
@@ -507,7 +506,6 @@ which-key-show-full-minor-mode-keymap	3	 a (1 of 26) [C-h paging/help]	 a (1 of 
 which-key-show-minor-mode-keymap	3	 a (1 of 26) [C-h paging/help]	 a (1 of 28) [C-h paging/help]
 which-key-show-top-level	3	 Top-level bindings (1 of 26) [C-h paging/help]	 Top-level bindings (1 of 28) [C-h paging/help]
 which-key-undo-key	3	 Top-level bindings (1 of 26) [C-h paging/help]	 Top-level bindings (1 of 28) [C-h paging/help]
-whitespace-toggle-options	3	"TEXT \alpha beta"""	"TEXT \\"""""
 whois	1	Whois: NAME whois	NAME whois
 whois-reverse-lookup	1	Whois: NAME whois-reverse-lookup	NAME whois-reverse-lookup
 wisent-grammar-mode	9	MATCH (0 9)	MATCH nil
