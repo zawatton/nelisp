@@ -393,7 +393,12 @@
 # 2026-12-26 (r188 merge): 8575 -> 8582.  The per-file lines below already hold these seven reviewed calls: three in
 # scripts/nelisp-standalone-build.el (the synchronous wait helper) and four in scripts/nelisp-stdlib-prelude.el (the
 # genuine user-id functions); the total had not been raised with them.
-unsafe-call 8582
+# 2026-12-26 (arm64 image lane): 8582 -> 8596.  13 in
+# `scripts/nelisp-standalone-build.el' are the arm64 Linux mapped cold image
+# (page trim before madvise) and the thread spawn that reads the clone result
+# from a private slot; 1 in `lisp/nelisp-signal-compiler.el' is the arm64
+# lowering of the same handler calls.  Same kinds as those already present.
+unsafe-call 8596
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -690,7 +695,8 @@ pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 # 2026-12-26 (r188): 7157 -> 7194, the prepared call and the hash-table entries described at the total.
 # 2026-12-26 (editmerge1): 7157 -> 7169, the twelve reads and stores of the native editing lane described at the total.
 # 2026-12-26 (r188): 7206 -> 7209, `nl_bi_process_wait_sync_code': one reserved status word, written, passed to wait4 and read.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7209
+# 2026-12-26 (arm64 image lane): 7209 -> 7222, arm64 cold image and thread spawn.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7222
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1
@@ -799,7 +805,8 @@ pinned-kernel-call lisp/nelisp-value-layout.el 1
 # unsafe-kernel.txt. See Doc 255 for every operation's ownership justification.
 # No aggregate baseline is raised; pre-existing aggregate drift stays visible.
 pinned-kernel-call lisp/nelisp-write-tracker.el 52
-pinned-kernel-call lisp/nelisp-signal-compiler.el 3
+# 2026-12-26 (arm64 image lane): 3 -> 4, the arm64 signal lowering.
+pinned-kernel-call lisp/nelisp-signal-compiler.el 4
 pinned-kernel-call lisp/nelisp-pagemap-scan.el 29
 pinned-kernel-call lisp/nelisp-cc-env-lookup-function.el 10
 pinned-kernel-call lisp/nelisp-cc-nlstr-direct-ops.el 72

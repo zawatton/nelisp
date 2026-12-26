@@ -178,8 +178,9 @@ No reader primitive or caller-supplied loop is admitted."
 (defun nelisp-signal-compile (params body &optional arch)
   "Compile a closed BODY to a SysV x86-64 integer leaf entry.
 ARCH `aarch64' asks for an AArch64 Linux one instead; BODY still names system
-calls by their x86-64 numbers.  PARAMS names up to six raw i64 arguments.  Compilation is a host operation;
-none of its allocations occur in the emitted handler.  No reader native added."
+calls by their x86-64 numbers.  PARAMS names up to six raw i64 arguments.
+Compilation is a host operation; none of its allocations occur in the emitted
+handler.  No reader native added."
   (unless (and (proper-list-p params) (<= (length params) 6)
                (cl-every #'nelisp-signal-compiler--local-p params)
                (= (length params) (length (delete-dups (copy-sequence params)))))
