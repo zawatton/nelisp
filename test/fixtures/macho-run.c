@@ -27,6 +27,7 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <limits.h>
+#include <math.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -912,6 +913,9 @@ struct import { const char *name; void *function; int called; };
 #define X(n) { "_" #n, (void *) x_##n, 0 }
 #define V(n) { "_" #n, (void *) v_##n, 0 }
 static struct import imports[] = {
+#define L(n) { "_" #n, (void *) n, 0 }
+  L (acos), L (asin), L (atan), L (atan2), L (ceil), L (cos), L (exp), L (floor), L (log), L (log10), L (log2),
+  L (pow), L (rint), L (sin), L (sqrt), L (tan), L (trunc),
   X (__error), X (_exit), X (_NSGetExecutablePath), X (accept), X (alarm), X (arc4random_buf), X (bind),
   X (chdir), X (chmod), X (chown), X (chroot), X (clock_getres), X (clock_gettime), X (close), X (closedir),
   X (connect), X (dup), X (dup2), X (execve), X (faccessat), X (fchdir), X (fchmod), X (fchmodat), X (fchown),
