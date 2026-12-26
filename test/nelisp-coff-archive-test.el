@@ -20,13 +20,13 @@
 (ert-deftest nelisp-coff-archive/linker-members ()
   (let* ((long "a-member-with-a-long-name.obj")
          (members (nelisp-coff-archive-test--members
-                   (nelisp-coff-archive-bytes
-                    (list (list "one.obj" "odd" "zeta" "beta") (list long "even" "alpha"))))))
+                   (nelisp-ar-bytes
+                    (list (list "one.obj" "odd" '("zeta" "beta")) (list long "even" '("alpha"))) t))))
     (should (equal (mapcar #'car members) '("/" "/" "//" "one.obj/" "/0")))
     (pcase-let ((`(,first ,second ,names ,one ,two) members))
       (should (equal (nth 2 names) (concat long "\0")))
       (should (equal (nth 2 first)
-                     (concat (mapconcat #'nelisp-coff--be32
+                     (concat (mapconcat #'nelisp-ar--be32
                                         (list 3 (nth 1 one) (nth 1 one) (nth 1 two)) "")
                              "zeta\0beta\0alpha\0")))
       (should (equal (nth 2 second)
@@ -34,9 +34,9 @@
                              (nelisp-coff--le 2 '(2 1 1)) "alpha\0beta\0zeta\0"))))))
 
 (ert-deftest nelisp-coff-archive/rejects-bad-members ()
-  (should-error (nelisp-coff-archive-bytes nil))
-  (should-error (nelisp-coff-archive-bytes '(("a/b.obj" "x"))))
-  (should-error (nelisp-coff-archive-bytes '(("a.obj" "x" "same") ("b.obj" "y" "same"))))
+  (should-error (nelisp-ar-bytes nil t))
+  (should-error (nelisp-ar-bytes '(("a/b.obj" "x")) t))
+  (should-error (nelisp-ar-bytes '(("a.obj" "x" ("same")) ("b.obj" "y" ("same"))) t))
   (should-error (nelisp-coff-import-library-bytes "a.dll" '("same" "same")))
   (should-error (nelisp-coff-import-library-bytes "a.dll" nil)))
 

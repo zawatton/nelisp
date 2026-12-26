@@ -2,6 +2,7 @@
 
 (require 'nelisp-library)
 (require 'nelisp-pe-write)
+(require 'nelisp-ar-write)
 (require 'nelisp-coff-archive)
 (require 'nelisp-pe-resource)
 (require 'nelisp-static-linker)
@@ -63,23 +64,34 @@
         (aset bytes (+ offset index) (logand (ash addend (* -8 index)) #xff)))))
   (nelisp-pe-write-binary path unit))
 
+(defun nelisp-library-windows-archive-bytes (name object exports)
+  "Return the static library of the unibyte string OBJECT, called NAME.obj.
+EXPORTS are the normalized exports of the library."
+  (nelisp-ar-bytes
+   (list (list (concat name ".obj") object
+               (mapcar (lambda (export) (plist-get export :name)) exports)))
+   t))
+
+(defun nelisp-library-windows-object-bytes (unit)
+  "Return the COFF object of UNIT."
+  (let ((file (make-temp-file "nelisp-coff-")))
+    (unwind-protect
+        (progn (nelisp-library--coff-object file unit)
+               (with-temp-buffer
+                 (set-buffer-multibyte nil)
+                 (insert-file-contents-literally file)
+                 (buffer-string)))
+      (delete-file file))))
+
 (defun nelisp-library--windows-relocatable (plan output)
   "Write the Win64 object or static archive in PLAN to staged OUTPUT."
-  (let* ((archive (eq (plist-get plan :kind) 'static))
-         (object (if archive (concat (plist-get plan :name) ".obj") output))
-         (unit (nelisp-library--windows-unit plan)))
-    (nelisp-library--coff-object object unit)
-    (when archive
-      (nelisp-coff-write-file
-       output
-       (nelisp-coff-archive-bytes
-        (list (cons object
-                    (cons (with-temp-buffer
-                            (set-buffer-multibyte nil)
-                            (insert-file-contents-literally object)
-                            (buffer-string))
-                          (mapcar (lambda (export) (plist-get export :name))
-                                  (plist-get plan :exports))))))))))
+  (let ((object (nelisp-library-windows-object-bytes (nelisp-library--windows-unit plan))))
+    (nelisp-coff-write-file
+     output
+     (if (eq (plist-get plan :kind) 'static)
+         (nelisp-library-windows-archive-bytes (plist-get plan :name) object
+                                               (plist-get plan :exports))
+       object))))
 
 (defun nelisp-library--import-lib-name (output)
   "Return the import library filename for DLL OUTPUT."
@@ -151,11 +163,12 @@ Its entry point passes the result of the :entry function to ExitProcess."
        (list :subsystem (plist-get plan :subsystem) :aslr t :unwind (plist-get unit :unwind)
              :resources (nelisp-library--windows-resources plan output))))))
 
-(defun nelisp-library--windows-shared (plan output)
-  "Write the DLL, import library and .def file from PLAN at staged OUTPUT."
+(defun nelisp-library--windows-shared (plan output &optional unit)
+  "Write the DLL, import library and .def file from PLAN at staged OUTPUT.
+UNIT is the compiled PLAN, which this function changes."
   (let* ((imports (nelisp-library--windows-imports plan))
          (exports (mapcar (lambda (e) (plist-get e :name)) (plist-get plan :exports)))
-         (unit (nelisp-library--windows-unit plan))
+         (unit (or unit (nelisp-library--windows-unit plan)))
          (entry "$nelisp$dllmain")
          (text (plist-get unit :text))
          (dll-name (file-name-nondirectory output)))
