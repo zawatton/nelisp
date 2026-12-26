@@ -4457,7 +4457,14 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
         ;; number's.
         (let ((continue t))
           (while (and continue (< i n))
-            (let ((d (nelisp-stdlib--digit-value (aref s i) r)))
+            (let ((d (let* ((ch (aref s i))
+                   (v (cond
+                       ((and (>= ch ?0) (<= ch ?9)) (- ch ?0))
+                       ((and (>= ch ?a) (<= ch ?z)) (+ 10 (- ch ?a)))
+                       ((and (>= ch ?A) (<= ch ?Z)) (+ 10 (- ch ?A)))
+                       (t nil))))
+              (and v (< v r) v))
+))
               (cond
                (d
                 (setq int-part (+ (* int-part r) (* sign d)))
@@ -4485,7 +4492,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
               (setq i (1+ i))
               (let ((continue t))
                 (while (and continue (< i n))
-                  (let ((d (nelisp-stdlib--digit-value (aref s i) 10)))
+                  (let ((d (let ((ch (aref s i))) (and (>= ch ?0) (<= ch ?9) (- ch ?0)))))
                     (cond
                      (d
                       (setq frac-num (+ (* frac-num 10) d))
@@ -4508,7 +4515,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                 (setq i (1+ i))))
               (let ((continue t))
                 (while (and continue (< i n))
-                  (let ((d (nelisp-stdlib--digit-value (aref s i) 10)))
+                  (let ((d (let ((ch (aref s i))) (and (>= ch ?0) (<= ch ?9) (- ch ?0)))))
                     (cond
                      (d
                       (setq exp-val (+ (* exp-val 10) d))

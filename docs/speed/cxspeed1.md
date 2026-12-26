@@ -147,3 +147,9 @@ Profiles use 300 measured iterations after 20 warmups; counts are local evidence
 | `string<` long common prefix | 7,914.9 | `nl_bi_strptr` 3,078; `nl_string_read64` 2,394; `bf_str_lt_bytes` 2,121 |
 | `string-to-number` short multibyte | 31,601.6 | `wf_bytecode_w_fast_run` 5,155; `nelisp--string-to-number-walk` 3,616; `wf_bytecode_execute_frame` 2,920 |
 | `string-to-number` long | 13,498.8 | `nl_bi_strptr` 5,125; `nl_string_read64` 2,625; `nl_read_int_or_bignum_w` 1,406 |
+
+## Rebuilt string-to-number candidate measurement
+
+The change is in `scripts/nelisp-stdlib-prelude.el:nelisp--string-to-number-walk`: inline decimal/alphanumeric decoding removes three per-character helper calls while keeping the selected-radix check. The dynamic reader was rebuilt from the changed source. The comparison row passes 10/10 and `standalone-string-to-number-check.el` passes 932/932.
+
+A byte-compiled 10,000-call loop (empty-loop subtracted, three runs) measured the prebuilt static baseline at 0.637/1.933/4.897 μs and rebuilt dynamic reader at 4.021/1.800/4.060 μs (short/long/multibyte). These binaries have different link modes, so use the figures as local trend evidence only: the changed fallback path is 17% faster for the multibyte case in this run, while the long case changed by 7%; the short fast path is not comparable. The main census remains the comparable source for GNU ratios until equivalent static before/after builds are available.
