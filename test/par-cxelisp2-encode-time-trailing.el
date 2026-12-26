@@ -1,4 +1,6 @@
 ;;; par-cxelisp2-encode-time-trailing.el --- time parity -*- lexical-binding: t; -*-
+(setenv "TZ" "UTC0")
+(set-time-zone-rule "UTC0")
 (let* ((obs (encode-time 0 0 0 1 1 1970 t))
        (obs2 (encode-time 5 0 0 1 1 1970 3600))
        (bad (condition-case e (encode-time '(0 0 0 "1" 1 1970 nil nil t))
