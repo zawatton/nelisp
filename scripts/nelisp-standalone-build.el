@@ -52118,7 +52118,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--join-strings nelisp--gb-delete-interval
       nelisp--hash-set-index nelisp--hash-make nelisp--make-lisp-primitive
       nelisp--region-u8-ref nelisp--region-i64-ref
-      narrow-to-region nelisp--gb-column delete-region buffer-substring buffer-substring-no-properties nelisp--gb-char nelisp--gb-move nelisp--gb-reserve nelisp--gb-insert
+      narrow-to-region delete-region buffer-substring buffer-substring-no-properties nelisp--gb-char nelisp--gb-move nelisp--gb-reserve nelisp--gb-insert
       nelisp--pow unintern
       ;; Schannel TLS (windows-x86_64 only): (nelisp-tls-connect SOCKET
       ;; SERVER-NAME), (nelisp-tls-send CONTEXT STRING) and
@@ -52149,7 +52149,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       alist-get nelisp--readdir-scan-raw)
     ((3 . 3)
       nelisp--local-file-test nelisp--region-u8-set nelisp--region-i64-set
-      nelisp--make-native-sub-char-table
+      nelisp--gb-column nelisp--make-native-sub-char-table
       put aset byte-code make-record nelisp--fmt-float nelisp--native-pin-copy
       nelisp--native-unbox-reference nelisp--raw-aset nelisp--symbol-position-op
       nelisp--string-search nelisp--string-search-chars nelisp--casify-fast nelisp--base64-decode
@@ -52168,14 +52168,13 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((4 . many)
       make-byte-code)
     ((5 . 5)
-      nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file
-      nelisp--gb-move-column)
+      nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file)
     ((5 . 6)
       nelisp--gb-edit)
     ((7 . 7)
       nelisp--rx-exec ptr-call syscall-direct nelisp--tp-seek)
     ((6 . 6)
-      nelisp--split-string)
+      nelisp--split-string nelisp--gb-move-column)
     ((6 . 7) compare-strings)
     ((8 . 8)
       ptr-call-typed)
