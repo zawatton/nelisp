@@ -2,8 +2,8 @@
 
 ## Status
 
-- Compared: 723 (the 720-row census plus three focused rows).
-- Equal: 681; fixed: `par-watcher-set` (one census row, three mismatch causes), focused `par-watcher-makunbound` (1/1), and focused `par-last-coding-used` (1/1).
+- Compared: 724 (the 720-row census plus four focused rows).
+- Equal: 682; fixed: `par-watcher-set` (one census row, three mismatch causes), focused `par-watcher-makunbound` (1/1), focused `par-last-coding-used` (1/1), and focused `par-codec-dos` (1/1).
 - Left: 42 divergent comparisons: 41 census rows plus focused `par-insert-char-invalid-zero` in the rebuilt default runtime.
 - Incomplete: 25; no summary: 24.
 
