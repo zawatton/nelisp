@@ -63,3 +63,6 @@
 
 
 - Fixed Compat `read-multiple-choice` dispatch: GNU 31.1 `src/minibuf.c:Fcompleting_read` always calls `completing-read-function`. The runtime now honors a custom completion reader even when the native GNU-completion session flag is off, while retaining the local path for the default reader. Added `par-cxpkg2-completing-read-function.el/.gnu`; baseline runtime attempted interactive input, changed source matched GNU exactly. Compat full source-overlay sweep is now 210/222 (12 remaining); Company is 130/130. Fixed-cause count is 21. Next cause: glyph normalization’s vector-valued translation table handling.
+
+
+- Fixed the shared Unicode glyph failure in `translate-region-internal`. GNU 31.1 `src/editfns.c:Ftranslate_region_internal` permits translation-table entries that are vectors of replacement characters. The runtime provider already handled those entries, but its `fboundp` guard left a stale native entry active; replaced the guard with a small vector-translation capability probe so the Lisp owner takes over when the native entry fails. Added `par-cxpkg2-translate-region-vector.el/.gnu`; the baseline raised `(wrong-type-argument number-or-marker-p [97 768])`, and the source-loaded runtime matches GNU. Both Compat glyph ERT cases now pass; Compat reached 212/222 (10 left). Fixed-cause count is 22.

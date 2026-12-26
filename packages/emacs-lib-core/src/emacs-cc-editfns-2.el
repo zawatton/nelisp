@@ -109,7 +109,15 @@ message line to stderr, whatever the text is."
                        (t (+ opoint (- (length text) (- finish start))))))
       t)))
 
-(unless (fboundp 'translate-region-internal)
+(unless (and (fboundp 'translate-region-internal)
+             (condition-case nil
+                 (let ((table (make-char-table 'translation-table)))
+                   (set-char-table-range table ?à [97 768])
+                   (with-temp-buffer
+                     (insert "à")
+                     (translate-region-internal 1 (point-max) table)
+                     (equal (buffer-string) "à")))
+               (error nil)))
   (defun translate-region-internal (start end table)
     "Translate characters between START and END according to TABLE; return count changed."
     ;; editfns.c validate_region accepts the bounds in either order.
