@@ -282,3 +282,13 @@ The runtime implementation uses a 64-bit lane detector and one count reduction f
 The 100-call long-buffer Callgrind row measured 86,023 instructions/op. Its top rows were `m5_fx_run_body` 24,801, `m5_fx_call_subr_resolved` 6,683, and `nelisp-itree--insert-node` 6,272; `m5_fx_primitive_run` added 3,125 and `nelisp-itree--insert-fix` 2,943. The current public path pays generic subr dispatch and then interval-tree insertion.
 
 A native integer-endpoint entry should check a live buffer, normalize and clip integer bounds, create the same overlay record, and call the existing interval-tree insertion path. It must decline markers and invalid inputs to the existing Lisp path. The first cost target is removing most of the 9,808 instructions/op in generic subr resolution plus the primitive trampoline, for an expected upper bound near 76,200 instructions/op in this same repeated-insert profile; the tree insertion remains. Do not special-case a position or buffer size. Comparison row `par-make-overlay-speed3` passes 8/8 with reverse/clipped bounds, markers, foreign-buffer marker, dead buffer, and type error.
+
+## `insert-char` capacity path: Callgrind
+
+| Shape | Before instructions/op | After instructions/op | Ratio | Top functions after |
+|---|---:|---:|---:|---|
+| short ASCII, count 1 | 41,292 | 41,322 | 1.0007x | `m5_fx_run_body` 6,643; `wf_bytecode_w_local_cell` 3,923; `m5_fx_call_subr_resolved` 2,133. |
+| long ASCII, count 4,096 | 591,497 | 83,297 | 0.1408x | `nl_gb_insert_char` 12,112; `m5_fx_run_body` 9,038; `wf_bytecode_w_local_cell` 7,014. |
+| multibyte U+00E9, count 4,096 | 752,760 | 233,779 | 0.3106x | `nl_gb_insert_char` 161,059; `m5_fx_run_body` 9,038; `wf_bytecode_w_local_cell` 7,014. |
+
+Both profiles used 100 byte-compiled calls, 10 warmups, empty-loop subtraction, and the same saved dynamic executable and dump before/after. The short path is +0.07%; long ASCII is -85.92%; multibyte is -68.94%. Before, the long path spent 48,177 instructions/op in `wf_concat_strings_w` and 47,311 in `m5_fx_call_subr_resolved`; the native insert-char leaf itself counted only 5,117. After, `nl_gb_insert_char` grows the gap through the existing `nl_gb_grow` helper and retries with the refreshed buffer pointer, so a capacity miss no longer falls back to building and inserting a repeated string.

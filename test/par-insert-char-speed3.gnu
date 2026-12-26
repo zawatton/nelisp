@@ -1,0 +1,7 @@
+short ascii (nil "abx" 4)
+long ascii growth (nil 4097 4098 120 120)
+multibyte growth (4096 8192 233 233)
+inherit (#("abb" 0 3 (face bold)) bold)
+zero and negative (nil nil "ab" 3)
+type error (ERR wrong-type-argument (characterp "x"))
+count type error (ERR wrong-type-argument (fixnump "2"))

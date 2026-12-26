@@ -86,3 +86,11 @@
 ## anvil update
 
 - The definitions index rebuild returned `starting` but status still reports 0 files/defs/refs. `defs-search` and `defs-references` therefore produced no results for the native names; direct source search located the file, then `nested-defun-read` read the runtime owner and `file-read` read test snippets. `file-create`, `file-replace-string`, `nested-parens-check`, and `file-append` handled the test and notes. No Anvil patch was needed.
+
+## `insert-char` capacity path result
+
+- Added `par-insert-char-speed3`; GNU golden is 291 bytes and the rebuilt runtime matched 7/7, covering short, 4,096 ASCII, 4,096 multibyte, inherited insertion, nonpositive counts, and exact character/count errors.
+- The native leaf previously declined when free gap capacity was below `count * encoded-char-width`. It now calls existing `nl_gb_grow`; on success it refreshes the buffer heap pointer and re-enters the native entry. If allocation fails, markers are present, or any other precondition declines, the old Lisp path remains responsible.
+- Same-binary before/after Callgrind: short 41,292 → 41,322 (+0.07%); long ASCII 591,497 → 83,297 (-85.92%); multibyte U+00E9 752,760 → 233,779 (-68.94%). Long before top work included `wf_concat_strings_w` 48,177 and `m5_fx_call_subr_resolved` 47,311; after the leaf is 12,112 instructions/op for ASCII and 161,059 for multibyte.
+- Adjacent rows `par-insert-speed2`, `par-insert-char-stickiness`, `par-pbuf-insert-errors`, `par-gap-newline-count`, and `par-line-motion` matched. `par-selfinsert-hooks` has 2/44 mismatches on both the saved base runtime and after runtime, so those are pre-existing and not a regression.
+- Correction to the preceding row totals: the earlier handoff counted re-runs as new rows. There were 24 committed rows/416 outputs before the two new rows; now there are 26 committed rows/431 outputs. Fixed operations: 4; remaining: make-overlay design/implementation, other slower operations, and final gates. Next: `insert-and-inherit`.

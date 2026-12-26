@@ -2520,7 +2520,12 @@
                                          (uni (if (= (ptr-read-u64 r 32) 3) 0 1))
                                          (cl (if (= uni 1) 1 (nl_gb_enclen ch)))
                                          (cap (logand (ptr-read-u64 h 0) 9223372036854775807)))
-                                    (if (< (- cap zb) (* count cl)) -3
+                                    (if (< (- cap zb) (* count cl))
+                                      (if (= (nl_gb_grow r (* count cl)) 0) -3
+                                        (let* ((h2 (nl_gb_ok r)))
+                                          (if (= h2 0) -3
+                                            (nl_gb_insert_char stk sp argc resw r h2))))
+
                                       (if (if (= pend 3) 0 (if (/= (logand pend 3) 1) 1 (if (< (sar pend 2) 1) 1 (if (> (sar pend 2) (+ len 1)) 1 0)))) -3
                                         (seq
                                          (if (= pend 3) 0
