@@ -85,7 +85,7 @@ for spec in "${dependencies[@]}"; do
   fetch_package "$name" "$url" "$tag" "$commit"
 done
 
-path_args=(-L "${GNU_SRC:?GNU_SRC must be set}/lisp")
+path_args=()
 for path in "${load_paths[@]}"; do [[ ! -d "$path" ]] || path_args+=("-L" "$path"); done
 for name in with-editor cond-let llama el-mock undo-tree queue buttercup; do
   for path in "$WORK/src/$name" "$WORK/src/$name/lisp"; do [[ ! -d "$path" ]] || path_args+=("-L" "$path"); done
