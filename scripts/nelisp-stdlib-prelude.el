@@ -21089,12 +21089,14 @@ MAJOR-MODE and MODE-NAME, installs the syntax table, runs PARENT (or
            (parent-map (and parent (intern (concat (symbol-name parent) "-map"))))
            (parent-syntax (and parent (intern (concat (symbol-name parent) "-syntax-table"))))
            (syntax-table-spec :nelisp-default)
-           (group nil))
+           (group nil)
+           (after-hook nil))
       (while (keywordp (car body))
         (let ((key (pop body)) (val (pop body)))
           (cond
            ((eq key :group) (setq group val))
            ((eq key :syntax-table) (setq syntax-table-spec val))
+           ((eq key :after-hook) (setq after-hook val))
            (t nil))))
       (let* ((hook-form
               `(defvar ,hook nil ,(format "Normal hook run when entering `%s'." child)))
@@ -21135,6 +21137,8 @@ MAJOR-MODE and MODE-NAME, installs the syntax table, runs PARENT (or
                    (setq mode-name ,name)
                    ,@set-syntax-call
                    ,@body)
+                 ,@(when after-hook
+                     `((push (lambda () ,after-hook) delayed-after-hook-functions)))
                  (run-mode-hooks ',hook))))
         `(progn
            ,hook-form
