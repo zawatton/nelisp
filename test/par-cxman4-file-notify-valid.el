@@ -1,0 +1,15 @@
+;;; par-cxman4-file-notify-valid.el --- file watch validity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(require 'filenotify)
+(let* ((dir (make-temp-file "cxman4-watch-" t))
+       (watch (file-notify-add-watch dir '(change) #'ignore)))
+  (unwind-protect
+      (prin1 (list (file-notify-valid-p watch)
+                   (file-notify-valid-p nil)
+                   (cxman4-capture-call #'file-notify-valid-p 17)
+                   (progn (inotify-rm-watch watch)
+                          (file-notify-valid-p watch))))
+    (delete-directory dir t)))
+(terpri)

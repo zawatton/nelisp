@@ -9,7 +9,7 @@
 (defun emacs-cc-inotify-1--aspects (aspect)
   (let ((allowed '(access attrib close-write close-nowrite create delete delete-self
                    modify move-self moved-from moved-to open all-events move close
-                   dont-follow onlydir))
+                   dont-follow onlydir ignored unmount))
         (items (if (listp aspect) aspect (list aspect))))
     (dolist (item items)
       (unless (or (eq item t) (memq item allowed))
@@ -44,3 +44,12 @@
     (and (gethash watch-descriptor emacs-cc-inotify-1--watches) t)))
 
 (provide 'emacs-cc-inotify-1)
+
+;; Make the inotify API visible to `filenotify.el` backend selection.
+(provide 'inotify)
+
+;; Refresh `filenotify' after this compatibility backend loads late.
+(when (and (boundp 'file-notify--library)
+           (null file-notify--library)
+           (fboundp 'inotify-add-watch))
+  (setq file-notify--library 'inotify))
