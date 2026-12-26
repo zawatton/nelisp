@@ -1,0 +1,1 @@
+(value nil (ascii unicode) (ascii unicode) nil nil (ascii) nil (error wrong-type-argument charsetp nil) (error wrong-type-argument charsetp nil) (error wrong-type-argument charsetp nil) (error wrong-type-argument stringp nil))

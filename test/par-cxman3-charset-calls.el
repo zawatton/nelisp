@@ -1,0 +1,20 @@
+;;; -*- lexical-binding: t; -*-
+(let ((old (get-charset-property 'ascii 'cxman3-temp)))
+  (put-charset-property 'ascii 'cxman3-temp 'value)
+  (let ((changed (get-charset-property 'ascii 'cxman3-temp))
+        (mapping (map-charset-chars (lambda (range arg) (cons range arg)) 'ascii 'tag 65 67))
+        (region-charsets (with-temp-buffer
+                           (insert "aλ")
+                           (find-charset-region (point-min) (point-max))))
+        (string-charsets (find-charset-string "aλ")))
+    (put-charset-property 'ascii 'cxman3-temp old)
+    (prin1 (list changed mapping region-charsets string-charsets
+                 (get-charset-property 'ascii 'missing)
+                 (map-charset-chars (lambda (range arg) (cons range arg)) 'ascii nil 65 65)
+                 (with-temp-buffer (find-charset-region 1 1))
+                 (find-charset-string "")
+                 (condition-case e (put-charset-property nil 'p 1) (error (cons 'error e)))
+                 (condition-case e (get-charset-property nil 'p) (error (cons 'error e)))
+                 (condition-case e (map-charset-chars (lambda (range arg) range) nil) (error (cons 'error e)))
+                 (condition-case e (find-charset-string nil) (error (cons 'error e)))))
+    (terpri)))
