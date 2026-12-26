@@ -146,9 +146,11 @@ The switch word stays zero, so the collector never reads a map.")
         (defuns (cl-loop for unit in nelisp-wasm-build--units
                          append (gethash (plist-get unit :name)
                                          nelisp-wasm-build--defuns))))
-    (nelisp-wasm-unit-link defuns (append nelisp-wasm-build--units
-                                          (list nelisp-wasm-build--stackmap))
-                           file :entry '_start :names names)))
+    (prog1 (nelisp-wasm-unit-link defuns (append nelisp-wasm-build--units
+                                                 (list nelisp-wasm-build--stackmap))
+                                  file :entry '_start :names names)
+      ;; A cold image records the digest of the program that wrote it.
+      (nelisp-standalone--stamp-build-digest file))))
 
 (defun nelisp-wasm-build-batch ()
   "Build the module named on the command line."

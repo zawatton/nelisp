@@ -339,9 +339,23 @@ export function createHost(options = {}) {
     if (!(flags & 0x20)) {
       const n = load(fileOf(fd).node);
       view().set(n.data.subarray(offset, Math.min(n.size, offset + length)), p);
+      if (flags & 1) shared.set(p, { n, offset, length });
     }
     return p;
   };
+  // A shared file mapping reaches its file when it is unmapped.
+  const shared = new Map();
+  const flush = (p) => {
+    const m = shared.get(p);
+    if (!m) return;
+    shared.delete(p);
+    const count = Math.min(m.length, m.n.size - m.offset);
+    if (count <= 0) return;
+    if (m.n.shared) resize(m.n, m.n.size);
+    m.n.data.set(view().subarray(p, p + count), m.offset);
+    m.n.mtime = time();
+  };
+  const munmap = (p, length) => { flush(p); return release(p, length); };
 
   // ---- calls --------------------------------------------------------------
   const AT_CWD = -100;
@@ -412,7 +426,7 @@ export function createHost(options = {}) {
     },
     9: mmap,
     10: (_p, _n, protection) => (protection & 4 ? fail(E.ACCES) : 0),
-    11: release,
+    11: munmap,
     16: () => fail(E.NOTTY),
     17: (fd, p, n, at) => readFile(fileOf(fd), p, n, at),
     18: (fd, p, n, at) => writeFile(fileOf(fd), p, n, at),
