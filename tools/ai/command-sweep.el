@@ -56,6 +56,7 @@
          (messages nil)
          (err nil)
          (buf (get-buffer-create "*command-sweep*"))
+         (target (get-buffer-create "*command-sweep-target*"))
          (mode (getenv "COMMAND_SWEEP_MODE")))
     (when mode (setq command-sweep-mode (intern mode)))
     (let ((text (getenv "COMMAND_SWEEP_TEXT")))
@@ -66,6 +67,7 @@
           (command-sweep--read-env "COMMAND_SWEEP_INPUT" command-sweep-input)
           command-sweep-minibuffer-answers
           (command-sweep--read-env "COMMAND_SWEEP_ANSWERS" command-sweep-minibuffer-answers))
+    (with-current-buffer target (erase-buffer))
     (command-sweep--prepare-scratch)
     (with-current-buffer buf
       (erase-buffer)
@@ -115,8 +117,19 @@
                          (lambda (&rest args)
                            (command-sweep--prompt-answer args "/tmp/")))
                         ((symbol-function 'read-buffer)
-                         (lambda (&rest _args)
-                           (command-sweep--answer "*command-sweep-target*")))
+                         (lambda (&rest args)
+                           (let* ((prompt (car args))
+                                  (default (cadr args))
+                                  (buffer-prompt
+                                   (if (and (= (length args) 3)
+                                            (null (nth 2 args))
+                                            (bufferp default))
+                                       (concat (string-remove-suffix ": " prompt)
+                                               " (default " (buffer-name default) "): ")
+                                     prompt)))
+                             (command-sweep--prompt-answer
+                              (cons buffer-prompt (cdr args))
+                              "*command-sweep-target*"))))
                         ((symbol-function 'read-face-name)
                          (lambda (&rest _args) 'default))
                         ((symbol-function 'yes-or-no-p)

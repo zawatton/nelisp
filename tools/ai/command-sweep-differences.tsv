@@ -368,7 +368,6 @@ pr-ps-region-ps-print	2	Formatting...done	NAME pr-ps-region-ps-print
 pr-ps-region-using-ghostscript	2	Formatting...done	NAME pr-ps-region-using-ghostscript
 pr-txt-mode	2	\u0007NAME pr-txt-mode	NAME pr-txt-mode
 prepare-user-lisp	12	"ERROR \No such directory: \\\""~/.emacs.d/user-lisp/\\\""\"""""	"ERROR \No such directory: \\\""/workspace/nelisp/.lane-tmp/home/.emacs.d/user-lisp/\\\""\"""""
-prepend-to-buffer	2	"TEXT \alpha beta"""	"TEXT \alphaalpha beta"""
 proced	5	"TEXT ""  agent 208787 95.1  0.7  17:43 00:00 target/nelisp -Q --batch -l /tmp/cxcmd1-base64-def.el -l packages/emacs-lib-core/src/emacs-command-loop.el -l /tmp/cxcmd1-transpose-subr-1.el -l tools/ai/command-sweep.el --eval (command-sweep-main)"	"TEXT """""
 project-any-command	1	\u0007NAME project-any-command	NAME project-any-command
 project-customize-dirlocals	2	"TEXT ""This buffer is for customizing the Directory Local Variables in:"	"TEXT ""alpha beta"
