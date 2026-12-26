@@ -14,7 +14,8 @@
 
 ## Left / next
 
-1. Diagnose the two Markdown fill-paragraph failures; 50 font-lock cases pass alone but fail after those fill tests. Then isolate the remaining Markdown and Yasnippet failures.
+1. Finish the Markdown fill owner: the source `fill-paragraph` fallback is an MVP and does not provide all GNU paragraph semantics. A trial dispatch to `fill-paragraph-function` made the targeted heading test pass after fill tests but regressed the full Markdown suite from 468 to 443 runtime passes, so it was reverted. A correct fix needs paragraph/fill-prefix semantics together; the full GNU `fill.el` implementation is the reference.
+2. Isolate the remaining Markdown and YASnippet failures; the 50 Markdown font-lock tests pass when selected alone but fail after filling tests in the full suite.
 2. Fix the float NaN identity design and Company’s 5 frontend failures; decide whether `time-to-seconds` should be loaded in the package test runtime or at startup.
 3. Finish Magit-section and Flycheck GNU test setup, then recount all package suites.
 4. Run final gates, preflight, and tier-precheck; update the table and handoff totals, then push.
