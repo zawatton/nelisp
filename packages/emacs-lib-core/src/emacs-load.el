@@ -1444,6 +1444,9 @@ per-form evaluator; names containing `load' are not dependency tokens."
     ;; Lisp-level `prin1-to-string' (~20ms per form), which made loading e.g.
     ;; regexp-opt.el take 1.5s instead of 0.09s.
     (if (or (not (fboundp 'nelisp--eval-source-string))
+            ;; Only the per-form loader expands definition bodies at load
+            ;; time, as lread.c readevalloop does.
+            emacs-load--eager-all
             (nelisp--load-source-large-p source)
             ;; Dependencies may install symbolic macro aliases after this
             ;; decision.  Native whole-source eval does not recognize those
