@@ -2258,3 +2258,5 @@ emacs-lisp/gnus/nnoo.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/gnus/nno
 emacs-lisp/gnus/nnselect.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/gnus/nnselect.el	sha256=08864ae3a11980cbe11dc381809bcf466d56d2807e2b75337820bb0378aa5c5d
 emacs-lisp/gnus/nntp.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/gnus/nntp.el	sha256=de005c9857c041ee9cac3fe930a667440aa00bcddd237f844d5c8eea9eb6a96d
 emacs-lisp/obsolete/iswitchb.el	GNU Emacs 31.1	/usr/local/share/emacs/31.1/lisp/obsolete/iswitchb.el	sha256=7cefb806853d0406b1a62f864f20eb34d02047b556c2e8ccbc58eb433bd5a85b
+emacs-etc/org/OrgOdtContentTemplate.xml	GNU Emacs 31.1	/usr/local/share/emacs/31.1/etc/org/OrgOdtContentTemplate.xml	sha256=f28c233a60ff737c685b9e0153635de72faabe1f26c888c484bf8b9b9a78a0bb
+emacs-etc/org/OrgOdtStyles.xml	GNU Emacs 31.1	/usr/local/share/emacs/31.1/etc/org/OrgOdtStyles.xml	sha256=f17e4250fb6ccdaaa2a980937ed8c3d10097e93c5aee14be6f978ee34da7c1e7
