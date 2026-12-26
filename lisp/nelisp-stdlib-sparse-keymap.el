@@ -4,8 +4,6 @@
 (defvar nelisp-stdlib-sparse-keymap--dialect-owner
   (symbol-function 'nelisp-bytecode-compiler-input-dialect))
 (defvar nelisp-stdlib-sparse-keymap--owners nil)
-(defvar nelisp-stdlib-sparse-keymap--make-original nil)
-(defvar nelisp-stdlib-sparse-keymap--keymap-lookup-original nil)
 (defun nelisp-stdlib-sparse-keymap--finite-list (value)
   "Validate a finite proper keymap spine before traversing its cells."
   (let ((slow value) (fast value))
@@ -193,25 +191,23 @@ Follow actual function cells without loading or calling their definitions."
 (defun nelisp-stdlib-sparse-keymap--lookup (map key &optional accept-default)
   "Resolve scalar events, prefixes and parent bindings in actual sparse maps."
   (nelisp-stdlib-sparse-keymap--live-p)
-  (if (null map) nil
-    (progn
-      (setq map (nelisp-stdlib-sparse-keymap--map map))
-      (let ((events (nelisp-stdlib-sparse-keymap--events key)) (index 0) binding done)
-        (if (= (length events) 0) map
-          (while (and (not done) (< index (length events)))
-            (setq binding (nelisp-stdlib-sparse-keymap--raw map (aref events index) nil))
-            (when (and (null binding) accept-default)
-              (setq binding (nelisp-stdlib-sparse-keymap--raw map t nil)))
-            (setq binding (nelisp-stdlib-sparse-keymap--get-keyelt binding) index (1+ index))
-            (if (= index (length events)) (setq done t)
-              (if (nelisp-stdlib-sparse-keymap--prefix binding)
-                  (setq map (nelisp-stdlib-sparse-keymap--prefix binding))
-                (setq binding index done t))))
-          binding)))))
+  (setq map (nelisp-stdlib-sparse-keymap--map map))
+  (let ((events (nelisp-stdlib-sparse-keymap--events key)) (index 0) binding done)
+    (if (= (length events) 0) map
+      (while (and (not done) (< index (length events)))
+        (setq binding (nelisp-stdlib-sparse-keymap--raw map (aref events index) nil))
+        (when (and (null binding) accept-default)
+          (setq binding (nelisp-stdlib-sparse-keymap--raw map t nil)))
+        (setq binding (nelisp-stdlib-sparse-keymap--get-keyelt binding) index (1+ index))
+        (if (= index (length events)) (setq done t)
+          (if (nelisp-stdlib-sparse-keymap--prefix binding)
+              (setq map (nelisp-stdlib-sparse-keymap--prefix binding))
+            (setq binding index done t))))
+      binding)))
 (defun nelisp-stdlib-sparse-keymap--enumerate (function keymap &optional sort-first)
   "Enumerate actual event bindings after adapting legacy vector-key storage.
 Visit real character-table ranges and inherited bindings without flattening
-prefix maps.  Sorted enumeration is outside this standalone provider."
+  prefix maps.  Sorted enumeration is outside this standalone provider."
   (nelisp-stdlib-sparse-keymap--live-p)
   (if sort-first
       (error "Sorted keymap enumeration provider is unavailable")
@@ -238,44 +234,6 @@ prefix maps.  Sorted enumeration is outside this standalone provider."
             (setq tail (cdr tail))))
         (setq map (nelisp-stdlib-sparse-keymap--parent map))))
     nil))
-(defun nelisp-stdlib-sparse-keymap--make-dispatch (&rest arguments)
-  "Call the saved `make-sparse-keymap' with GNU-compatible arity data."
-  (let ((count (length arguments)))
-    (unless (<= count 1)
-      (signal 'wrong-number-of-arguments (list 'make-sparse-keymap count)))
-    (apply nelisp-stdlib-sparse-keymap--make-original arguments)))
-
-(defun nelisp-stdlib-sparse-keymap--keymapp-dispatch (&rest arguments)
-  "Call `keymapp' with GNU-compatible wrong-arity data."
-  (unless (= (length arguments) 1)
-    (signal 'wrong-number-of-arguments (list 'keymapp (length arguments))))
-  (nelisp-stdlib-sparse-keymap--keymapp (car arguments)))
-(defun nelisp-stdlib-sparse-keymap--make-keymap-dispatch (&rest arguments)
-  "Construct a full keymap with GNU-compatible wrong-arity data."
-  (let ((count (length arguments)))
-    (unless (<= count 1)
-      (signal 'wrong-number-of-arguments (list 'make-keymap count)))
-    (apply #'emacs-keymap-make-keymap arguments)))
-(defun nelisp-stdlib-sparse-keymap--define-dispatch (&rest arguments)
-  "Call the `define-key' implementation with GNU-compatible arity data."
-  (let ((count (length arguments)))
-    (unless (and (<= 3 count) (<= count 4))
-      (signal 'wrong-number-of-arguments (list 'define-key count)))
-    (apply #'nelisp-stdlib-sparse-keymap--define arguments)))
-
-(defun nelisp-stdlib-sparse-keymap--lookup-dispatch (&rest arguments)
-  "Dispatch the public `lookup-key' arguments with GNU-compatible arity data."
-  (let ((count (length arguments)))
-    (unless (and (<= 2 count) (<= count 3))
-      (signal 'wrong-number-of-arguments (list 'lookup-key count)))
-    (apply #'nelisp-stdlib-sparse-keymap--lookup arguments)))
-(defun nelisp-stdlib-sparse-keymap--keymap-lookup-dispatch (&rest arguments)
-  "Call `keymap-lookup' with GNU-compatible wrong-arity data."
-  (let ((count (length arguments)))
-    (unless (and (<= 2 count) (<= count 5))
-      (signal 'wrong-number-of-arguments (list '(2 . 5) count)))
-    (apply nelisp-stdlib-sparse-keymap--keymap-lookup-original arguments)))
-
 (defun nelisp-stdlib-sparse-keymap-install ()
   "Install source-owned sparse key semantics without changing GNU hosts."
   (unless (eq (symbol-function 'nelisp-bytecode-compiler-input-dialect)
@@ -288,6 +246,7 @@ prefix maps.  Sorted enumeration is outside this standalone provider."
     (if (not (eq (plist-get evidence :runtime-evidence) 'standalone-build-verified))
         'preserved
       (unless nelisp-stdlib-sparse-keymap--owners
+        (fset 'keymapp #'nelisp-stdlib-sparse-keymap--keymapp)
         (setq nelisp-stdlib-sparse-keymap--owners
               (mapcar (lambda (name) (cons name (symbol-function name)))
                       '(keymapp nelisp-stdlib-sparse-keymap--keymapp symbol-function fboundp
@@ -296,64 +255,9 @@ prefix maps.  Sorted enumeration is outside this standalone provider."
                         key-parse char-table-p max-char aref aset map-char-table
                         nelisp-stdlib-sparse-keymap--normalize-sequence nelisp-stdlib-sparse-keymap--get-keyelt
                         nelisp-stdlib-sparse-keymap--finite-list))))
-      (unless nelisp-stdlib-sparse-keymap--make-original
-        (setq nelisp-stdlib-sparse-keymap--make-original
-              (cdr (assq 'make-sparse-keymap nelisp-stdlib-sparse-keymap--owners))))
-      (unless nelisp-stdlib-sparse-keymap--keymap-lookup-original
-        (setq nelisp-stdlib-sparse-keymap--keymap-lookup-original
-              (symbol-function 'keymap-lookup)))
       (nelisp-stdlib-sparse-keymap--live-p)
-      (fset 'keymapp #'nelisp-stdlib-sparse-keymap--keymapp-dispatch)
-      (setcdr (assq 'keymapp nelisp-stdlib-sparse-keymap--owners)
-              (symbol-function 'keymapp))
-      (fset 'define-key #'nelisp-stdlib-sparse-keymap--define-dispatch)
-      (fset 'make-sparse-keymap #'nelisp-stdlib-sparse-keymap--make-dispatch)
-      (setcdr (assq 'make-sparse-keymap nelisp-stdlib-sparse-keymap--owners)
-              (symbol-function 'make-sparse-keymap))
-      (fset 'make-keymap #'nelisp-stdlib-sparse-keymap--make-keymap-dispatch)
-      (fset 'keymap-lookup #'nelisp-stdlib-sparse-keymap--keymap-lookup-dispatch)
-      (fset 'lookup-key #'nelisp-stdlib-sparse-keymap--lookup-dispatch)
+      (fset 'define-key #'nelisp-stdlib-sparse-keymap--define)
+      (fset 'lookup-key #'nelisp-stdlib-sparse-keymap--lookup)
       (fset 'map-keymap #'nelisp-stdlib-sparse-keymap--enumerate)
       'installed)))
 (provide 'nelisp-stdlib-sparse-keymap)
-(provide 'nelisp-stdlib-sparse-keymap)
-
-(defvar nelisp-stdlib-sparse-keymap--keymap-set-implementation
-  (symbol-function 'keymap-set))
-(defvar nelisp-stdlib-sparse-keymap--keymap-unset-implementation
-  (symbol-function 'keymap-unset))
-(defun keymap-set (&rest arguments)
-  "Set KEY to DEFINITION in KEYMAP."
-  (unless (= (length arguments) 3)
-    (signal 'wrong-number-of-arguments (list '(3 . 3) (length arguments))))
-  (apply nelisp-stdlib-sparse-keymap--keymap-set-implementation arguments))
-(defun keymap-unset (&rest arguments)
-  "Remove key sequence KEY from KEYMAP."
-  (unless (<= 2 (length arguments) 3)
-    (signal 'wrong-number-of-arguments (list '(2 . 3) (length arguments))))
-  (apply nelisp-stdlib-sparse-keymap--keymap-unset-implementation arguments))
-
-(defvar nelisp-stdlib-sparse-keymap--set-parent-implementation
-  (symbol-function 'set-keymap-parent))
-(defvar nelisp-stdlib-sparse-keymap--parent-implementation
-  (symbol-function 'keymap-parent))
-(defvar nelisp-stdlib-sparse-keymap--copy-implementation
-  (symbol-function 'copy-keymap))
-(defun set-keymap-parent (&rest arguments)
-  "Make PARENT the parent keymap of KEYMAP."
-  (unless (= (length arguments) 2)
-    (signal 'wrong-number-of-arguments
-            (list 'set-keymap-parent (length arguments))))
-  (apply nelisp-stdlib-sparse-keymap--set-parent-implementation arguments))
-(defun keymap-parent (&rest arguments)
-  "Return the parent keymap of KEYMAP."
-  (unless (= (length arguments) 1)
-    (signal 'wrong-number-of-arguments
-            (list 'keymap-parent (length arguments))))
-  (apply nelisp-stdlib-sparse-keymap--parent-implementation arguments))
-(defun copy-keymap (&rest arguments)
-  "Return a copy of KEYMAP."
-  (unless (= (length arguments) 1)
-    (signal 'wrong-number-of-arguments
-            (list 'copy-keymap (length arguments))))
-  (apply nelisp-stdlib-sparse-keymap--copy-implementation arguments))
