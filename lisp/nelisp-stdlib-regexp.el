@@ -857,7 +857,12 @@ the interval and parse the opening brace as a literal."
     (cond
      ((eq c ?.) (cons (list :any) (1+ i)))
      ((eq c ?^) (cons (list :bol) (1+ i)))
-     ((eq c ?$) (cons (list :eol) (1+ i)))
+     ((and (eq c ?$)
+           (or (= (1+ i) n)
+               (and (< (+ i 2) n)
+                    (eq (aref pat (1+ i)) ?\\)
+                    (memq (aref pat (+ i 2)) '(?\) ?|)))))
+      (cons (list :eol) (1+ i)))
      ((eq c ?\[) (nlre--parse-set pat (1+ i) n))
      ((eq c ?\\)
       (when (= (1+ i) n)
@@ -8720,7 +8725,9 @@ The quick paths answer some regexps without compiling them."
           (signal 'args-out-of-range (list s start)))
         (when (< start 0) (setq start (+ (length s) start))))
       (let ((result (if nlre--nat-have
-                        (nlre--nat-sm re s start nil inhibit-modify fold t)
+                        (if (and (> (length re) 0) (eq (aref re 0) ?$))
+                            t
+                          (nlre--nat-sm re s start nil inhibit-modify fold t))
                       t)))
         (when (eq result t)
           (setq result

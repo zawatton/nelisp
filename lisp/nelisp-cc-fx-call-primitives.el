@@ -7030,6 +7030,11 @@
     (defun nl_rxsm_leaf (regexp subject start inhibit predicate env)
       (cond
        ((= (nl_sym_direct_env_p env) 0) 0)
+       ;; A leading dollar is literal in GNU regexp syntax.  Delegate this
+       ;; uncommon shape to the Lisp regexp implementation.
+       ((and (= (m5_string_tag_p (nl_val_tag regexp)) 1)
+             (> (m5_strlen regexp) 0)
+             (= (ptr-read-u8 (nl_bi_strptr regexp) 0) 36)) 0)
        ((= (m5_string_tag_p (nl_val_tag subject)) 0) 0)
        ((if (= start 3) 0 (/= (logand start 3) 1)) 0)
        (t
@@ -7057,7 +7062,6 @@
                                                 (nl_rxsm_absolute_prefix regexp subject n folded inhibit predicate env) 0)))
                                (if (/= prefix 0) prefix
                                  (seq
-                                  ;; Seen before: ask the Lisp entry to compile.
                                   (if (= program 7)
                                       (seq (wf_dirty_fx_vector ring) (ptr-write-u64 ring 2 regexp))
                                     0)
