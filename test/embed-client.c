@@ -64,6 +64,7 @@ static int nested (void *user, const emb_value *a, size_t n, emb_value *result)
   (void) n;
   args[0] = a[0];
   args[1] = emb_integer (1000);
+  CHECK (emb_shutdown () == EMB_STATE);
   if (emb_call ("emb-add", args, 2, &sum) != EMB_OK)
     return 1;
   *result = sum;

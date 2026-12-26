@@ -12,6 +12,16 @@
 
 ;;; Code:
 
+(declare-function nelisp--float-word-half "ext:nelisp-runtime")
+(declare-function ptr-write-u32 "ext:nelisp-runtime")
+(declare-function ptr-write-u64 "ext:nelisp-runtime")
+(declare-function ptr-read-bytes "ext:nelisp-runtime")
+(declare-function ptr-write-u8 "ext:nelisp-runtime")
+(declare-function ptr-write-bytes "ext:nelisp-runtime")
+(declare-function ptr-read-u64 "ext:nelisp-runtime")
+(declare-function ptr-read-u32 "ext:nelisp-runtime")
+(declare-function ptr-call "ext:nelisp-runtime")
+
 (defvar nelisp-embed--registry 0)
 (defvar nelisp-embed--swap 0)
 (defvar nelisp-embed--handles (make-hash-table))

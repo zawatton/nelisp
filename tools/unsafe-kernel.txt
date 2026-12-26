@@ -411,7 +411,8 @@ lisp/nelisp-runtime-prims-decl.el
 # helpers moved out of the prelude).
 # 2026-11-12: +2, lisp/nelisp-com-dsl.el and lisp/nelisp-com-wstr-lib.el.
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
-kernel-files 149
+# 149 -> 152: the three files of the libraries with the complete runtime.
+kernel-files 152
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -535,3 +536,12 @@ pinned-kernel-touch lisp/nelisp-cc-json-writer.el
 # regexp-compile: native regexp compiler; u8/u64 loads and stores in its own
 # scratch arena and on the source string bytes.
 pinned-kernel-touch lisp/nelisp-cc-regexp-compile.el
+# The libraries that contain the runtime: a loader that maps the runtime and
+# its image inside a host process, the request loop that reads C values, and
+# the mmap bookkeeping of that runtime variant.
+lisp/nelisp-embed.el
+lisp/nelisp-embed-serve.el
+scripts/nelisp-library-runtime.el
+pinned-kernel-touch lisp/nelisp-embed-serve.el
+pinned-kernel-touch lisp/nelisp-embed.el
+pinned-kernel-touch scripts/nelisp-library-runtime.el

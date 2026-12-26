@@ -87,3 +87,6 @@ except one registry of 256 KiB at =0x1eff00000000=, which holds the lock.
 
 =test/embed-client.c= and =test/embed-lib.el= are a client and a library.
 =test/embed-lib.gnu= holds what GNU Emacs prints for the same calls.
+=test/embed-test.sh= builds the libraries and runs the client (shared and
+static), the two-library and unload test =test/embed-load.c= and
+=test/embed-ctypes.py=.

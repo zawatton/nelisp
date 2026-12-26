@@ -417,3 +417,21 @@ independently; a call from a second thread; a signal, a throw and
 =kill-emacs= followed by a good call or by destroy; destroy inside a callback
 and with a held handle; strings with NUL and invalid UTF-8; signal handlers,
 working directory, environment and child processes of the host unchanged.
+
+** Step c as built for Linux x86-64
+
+See [[file:../embedding.org][embedding.org]]. Choices made while implementing, which replace
+the proposals above where they differ:
+
+- The library uses a variant of the runtime, built with
+  =NELISP_STANDALONE_LIBRARY=1=, linked at the fixed address
+  =0x1e0000000000=. It is not relocated; if the range is taken,
+  initialization fails with a message.
+- The loader is AOT Lisp (=lisp/nelisp-embed.el=); runtime, image and Lisp
+  files are read-only data of the library. The image is the core image, not
+  the editor image.
+- Lisp runs only on the runtime's own stack, so threads need no
+  registration for the collector. A recursive lock serializes calls.
+- A fatal failure of the runtime (out of memory) still ends the host process:
+  an exit hook would need an indirect call that the prelink proof refuses.
+- Windows is not done.

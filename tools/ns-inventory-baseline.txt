@@ -1120,7 +1120,9 @@ ns-prefix-violation 2433
 # 2026-12-26 (merge of cloud/lib2): 4692 -> 4723, the reviewed raises of Doc 257 steps a and b: the ELF shared
 # library writer uses the constants and encoders of nelisp-elf-write.el, nelisp-library.el was split into interface,
 # build and command, and the application writer and the file name handler checks use private file helpers.
-ns-private-escape 4723
+# +4: nelisp-embed.el is a second writer built on the private helpers of
+# nelisp-library (compile, imports), and the serve loop on the runtime ones.
+ns-private-escape 4727
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'

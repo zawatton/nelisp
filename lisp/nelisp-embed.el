@@ -573,8 +573,9 @@ DIGEST tells two builds of the runtime apart."
 
 (defun nelisp-embed--le (bytes at size)
   (let ((n 0))
-    (dotimes (i size n)
-      (setq n (logior n (ash (aref bytes (+ at i)) (* 8 i)))))))
+    (dotimes (i size)
+      (setq n (logior n (ash (aref bytes (+ at i)) (* 8 i)))))
+    n))
 
 (defun nelisp-embed--symbols (elf names)
   "Return the addresses of the symbols NAMES of the ELF file ELF."
@@ -605,8 +606,9 @@ DIGEST tells two builds of the runtime apart."
 
 (defun nelisp-embed--word64 (n)
   (let ((s (make-string 8 0)))
-    (dotimes (i 8 (string-as-unibyte s))
-      (aset s i (logand (ash n (* -8 i)) 255)))))
+    (dotimes (i 8)
+      (aset s i (logand (ash n (* -8 i)) 255)))
+    (encode-coding-string s 'raw-text-unix)))
 
 (defun nelisp-embed--pad (string)
   "Return STRING filled with zeros to a multiple of 4096 bytes."
