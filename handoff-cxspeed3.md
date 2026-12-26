@@ -2,23 +2,22 @@
 
 ## Progress
 
-- Target primitives: 38 named functions/groups; reliable performance census: 0 / 38 measured; instruction counters unavailable (`perf` and `valgrind` are absent).
-- Comparison rows exercised: 12; stable passing rows: 11; one existing broad file-name row is not a stable GNU fixture in this container (runtime account and auto-save path differ). New embedded-substitution row: 11 / 11 output lines match GNU when loading the branch's current `emacs-fileio-builtins.el` into the older prebuilt runtime.
-- Functions changed: 0; performance fixes: 0; unresolved performance rows: 38. No before/after speed table yet.
+- Target primitives/groups: 38. Completed census groups: 2 / 38 (`funcall` and `apply`), with 14 arity shapes; remaining groups: 36. Measurements are local Callgrind Ir/call after empty-loop subtraction.
+- Comparison rows exercised: 12; 11 stable rows pass. `par-file-names2` contains host-dependent `accounts` and auto-save outputs; loading the branch source into the older pack runtime also removes its three embedded-path divergences.
+- New embedded substitution row: 11 / 11 output rows match GNU with current source loaded. Functions changed: 0; performance fixes: 0.
+- The current-branch standalone build is running (log `/tmp/cxspeed3-build.log`). The table in `docs/speed/cxspeed3.md` is explicitly the prebuilt-runtime baseline; no after table yet.
 
-## Compared rows
+## Callgrind evidence
 
-`par-call1` (85/85), `par-apply-bytecode` (2/2), `par-catch-throw-exit` (1/1), `par-expand-file-name` (64/64), `par-file-name-extension` (17/17), `par-file-attributes-expand` (2/2), `par-file-speed-full` (2/2), `par-file-speed-paths` (16/16), `par-file-speed2` (3/3), `par-expand-file-name-home` (1/1), and `par-substitute-in-file-name-embedded` (11/11 with current source loaded) pass. `par-file-names2` has unrelated host-dependent `accounts`/auto-save output and its old-runtime function differs from branch source; loading current source removes the three embedded-path differences.
+Callgrind 3.24 is extracted under `/tmp/cxspeed3-valgrind`; use `VALGRIND_LIB=/tmp/cxspeed3-valgrind/usr/libexec/valgrind`. The prebuilt runtime call family is 3.76x to 6.41x slower across 0–6 args. A profile of the worst shape (funcall, 0 args) puts the highest exclusive counts in anonymous generated native code, `wf_bytecode_call`, and `wf_bytecode_call_leaf`; `nl_directcall_id` follows. This points to generic bytecode call dispatch. Current branch build and remeasurement come next.
 
-## Failed tool routes
+## Failed routes and workarounds
 
-- `prim-callfloor-perf.py ... --gnu emacs` failed because it expects an absolute GNU executable path; retry with the absolute path failed because `valgrind` is missing. This harness cannot provide the allowed timed fallback.
-- `prim-callfloor-isolated.py` is blocked because `setarch` cannot set personality in this container.
+- `prim-callfloor-perf.py` expects an absolute GNU path; retry then failed before Callgrind was installed. Its expected per-GC `.cg.2` file is absent under Valgrind 3.24, so use the custom dump protocol.
+- `prim-callfloor-isolated.py` initially hit container `setarch -R` denial. A `/tmp` wrapper strips only the unavailable ASLR toggle; Callgrind output is deterministic instruction count evidence.
 - `callpath-perf-wall.py floors` expects absent `target/callpath-perf/study-queued/gnu-capped/functions.el` fixtures.
-- The first standalone byte-compiled call-group driver failed twice on unbalanced generated Lisp. Minimal example: generated `(defun cxs3-run ...` remains open; `nested-parens-check` locates the imbalance at line 48. This generated group is abandoned; next use a smaller per-function driver.
+- A generated multi-case Lisp timing driver failed twice on unbalanced parentheses; the temporary driver was checked with `nested-parens-check` and the call arity sweep now succeeds.
 
-## Evidence and next
+## Next
 
-GNU's `src/fileio.c` `Fsubstitute_in_file_name` says embedded `/~`, `//`, and substituted absolute paths discard the preceding prefix. The current branch source already implements that behavior; the base pack's prebuilt runtime is stale. New row `test/par-substitute-in-file-name-embedded.el` covers short, long, multibyte, environment-shadow, unknown-variable, and wrong-type shapes.
-
-Next build a standalone byte-compiled loop timing harness with empty-loop subtraction, census the 38 requested groups, then profile the worst ratio. Fix only from that profile, add parity rows, run the regressions, and record each commit/push.
+Wait for `target/nelisp-dynamic`, rerun all 14 shapes and profile the worst shape on this branch. Inspect the source owner before changing call dispatch. If direct word dispatch needs a new design, record the expected O(argc) cost with arity/error/backtrace requirements, then move to closures and condition/catch/unwind.
