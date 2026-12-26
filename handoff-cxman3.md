@@ -5,9 +5,9 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 137 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 135; equal: 119; different: 31; fixed: 31; known differences left in runnable comparisons: 0.
+- Executable focused groups compared: 136; equal: 120; different: 31; fixed: 31; known differences left in runnable comparisons: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 92 `par-cxman3-*` rows; all 92 pass.
+- Custom inventory: 93 `par-cxman3-*` rows; all 93 pass.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
 - GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: previous 89 fixtures reproduced byte-for-byte; the new normalized row emits no path data.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
@@ -109,5 +109,5 @@
 
 - Decide and implement a portable comparison contract for default entries in `buffer-local-variables`, then continue per-name cases and manual examples across the remaining definitions.
 
-- Latest item: `region-beginning` and `region-end` now report symbol-based wrong-arity data; active, inactive, narrowed, and unset-mark cases match in `par-cxman3-region-state`.
-- Next: expand per-name normal/edge/wrong-argument coverage from the 137-name subset toward the 693-name census, prioritizing list and sexp motion.
+- Latest item: list motion functions match on nested lists, negative/zero counts, boundary and wrong-argument probes in `par-cxman3-list-motion`.
+- Next: continue broad buffer and text behavior coverage; per-name three-call coverage remains incomplete.
