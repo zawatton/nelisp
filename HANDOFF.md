@@ -1,14 +1,12 @@
 # Handoff: cloud/macos2 (macOS arm64 reader on libSystem)
 
 Task: 5 items, one commit each (the owner's task text has the rules). Base `origin/lane/cloud-base-r188c`.
-
 ## Done and verified
 - cloud/arm64 and cloud/macos1 merged (9bf915c5 is titled as both but holds only arm64; e958bd28 has macos1).
 - Item 2, variadic calls: 63b37c24. ERT for variadic and pointer calls 3/3; the complete
   nelisp-mach-o-image-test.el was not rerun after its last edit.
 - Item 1, the layer alone: all 15 tests of test/nelisp-darwin-libsystem-test.el passed (last seen in parts, not in
   one run). Each runs one native program on the x86-64 kernel and, through the layer, under qemu, and compares.
-
 ## Design
 - One vocabulary everywhere: Linux x86-64 numbers, flags, errno and struct layouts. On macOS
   `nelisp-standalone--target-syscalls` rewrites `(syscall-direct N ..)` to `nl_sys_NAME`, or to
@@ -16,7 +14,6 @@ Task: 5 items, one commit each (the owner's task text has the rules). Base `orig
 - Signal numbers stay native macOS numbers. lisp/nelisp-darwin-libsystem.el is the layer; nelisp-darwin-abi.el its tables.
 - test/fixtures/macho-run.c: strict stand-in for dyld and libSystem (signature, 16 KiB pages, W^X, MAP_JIT, no SVC).
   Env: MACHO_RUN_TRACE=1, MACHO_RUN_COVERAGE=FILE, MACHO_RUN_QEMU=PROGRAM (exec of Mach-O children).
-
 ## Half done (all in the WIP commit)
 - Item 1 build integration, scripts/nelisp-standalone-build.el: units compiled, but the full macOS build has NEVER
   reached the link. First try failed on "no call 56" (clone in nl_thread_spawn_dispatch), fixed in
@@ -24,7 +21,6 @@ Task: 5 items, one commit each (the owner's task text has the rules). Base `orig
 - Item 3: Lisp files moved to the common vocabulary (edits listed in handoff-macos2/item3-edits-applied.py; already
   applied, don't rerun). Only their parentheses were checked; no test, no build since.
 - Item 4: the runner exists; the reader was never started with it. Item 5: not started.
-
 ## Open problems
 - `nl_sys_wait4` passes a continued child on as macOS's status #x137f, but emacs-process-posix-signals.el now expects
   #xffff. Translate it in the layer.
@@ -38,13 +34,11 @@ Task: 5 items, one commit each (the owner's task text has the rules). Base `orig
 - `realpath` and `_NSGetExecutablePath` were not checked against libSystem.tbd; the other imports were.
 - No x86-64 build was made: that the Linux binary is unchanged is not shown.
 - Not run: regen-native-pins after these edits, the final gates, preflight, tier-precheck, comparison tests.
-
 ## Next step
 Run `JOBS=4 bash handoff-macos2/macbuild.sh target/nelisp-macos /tmp/mac.log "$PWD"` (over 10 minutes: use the
 background), fix what the link reports, then start target/nelisp-macos with the runner and `--eval`. After that: update
 the tests above, commit item 1, finish item 3 with its gate, item 4 (macOS heap image made with the runner, 50 comparison
 tests), item 5 (scripts/macho-image-acceptance.sh), Doc 151, final checks.
-
 ## Commands that worked
 - Layer tests: `bash handoff-macos2/layer-test.sh REGEXP TAG` (has the path /home/user/nelisp; log /tmp/t-TAG.log), then
   `python3 handoff-macos2/layer-diff.py /tmp/t-TAG.log` shows the results that differ.
@@ -53,7 +47,6 @@ tests), item 5 (scripts/macho-image-acceptance.sh), Doc 151, final checks.
 - Raw numbers in Lisp by file: `python3 handoff-macos2/raw-calls.py`.
 - Apple's headers and libSystem.tbd: the ziglang wheel from PyPI (lib/libc/include/any-darwin-any, lib/libc/darwin);
   set NELISP_DARWIN_HEADERS to the former for the fixture test in nelisp-darwin-abi-test.el.
-
 ## Traps
 - Literals #x10000000..#x10000fff become arena addresses in every unit (Linux SA_RESTART is one); the layer hides them
   with `nelisp-darwin-libsystem--hide-arena-numbers`.
