@@ -250,3 +250,12 @@ Current status: 852 compared test files, 838 runnable, 157,235 expected outputs,
 
 
 `url-util` row added after reading GNU `url-util.el` definitions: 14 calls cover escaping/unescaping, query parsing and building, URL normalization, domain and filename helpers, and bad types. `par-cxelisp1-url-util` passes 14/14. Counts now: 856 `par-*.el` files, 842 runnable rows, 157,304 expected/actual outputs, 157,299 equal, 5 left.
+
+
+Recount correction from the full sweep: `find test -name 'par-*.el'` reports 855 files, not 856; the four added focused rows contribute 69 outputs, so the current total is 157,304 expected/actual outputs, 157,299 equal, 5 left, 841 runnable and 14 excluded. The `parse-time` suffix is excluded by the harness, so the renamed `parse-time-strings` row is runnable.
+
+Full parallel sweep after these additions: 855 files, 841 completed, 14 excluded. Four rows report mismatch: `par-nested-env2` has three genuine extra-name differences and `par-startup` has two; `par-r96-checker-launch` depends on the `NEMACS_NELISP` override and `par-cxelisp1-kill-process` has one parallel timing difference (the solo 12/12 comparison passed). Both new and recent goldens (base64, iso8601, parse-time-strings, url-util) reproduce byte-identically when GNU runs from `/`.
+
+Remaining closure design issue is narrowed to filtered capture being bypassed when `nl_clx_empty_bindings_p` is true in `nl_env_capture_lexical_filtered_w`; the documented unconditional-filter experiment caused broad special-variable and GC regressions, so no unvalidated change was kept. The next concrete step is to trace this empty-binding fast path separately from local-declaration collection, with the `par-nested-env2` B1/B3/B4 and `par-startup` g-pair cases as regression rows.
+
+Anvil update: used `sexp-read-file`, `nested-defun-read`, `nested-parens-check`, `file-batch`, `file-replace-string`, `defs-search`, `defs-references`, and `anvil-rowdiff`. `anvil-golden` is missing from the refreshed environment PATH; direct GNU batch generation plus byte comparison from `/` worked. No new Anvil patch was needed for this one missing command. The first `nested-defun-read` call used an incorrect parameter name and was corrected from its schema; `file-batch` first attempt omitted the required `content` field, then succeeded.
