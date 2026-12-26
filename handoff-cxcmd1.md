@@ -188,3 +188,12 @@ gamma delta
 - Counts: 2,372 compared, 1,784 equal, 244 fixed, 588 left (464 output differences, 124 process failures); 749 skipped.
 - Next: inspect current active diff rows and take the largest actionable common cause; TSV `Package cdl is deprecated` entries look stale and must be rerun before acting on them.
 - anvil: `defs-search`, `nested-defun-read`, `file-create`, `file-replace-string`, `file-batch`, `nested-parens-check`, `anvil-golden`, and row runner helped. No patch. Setup valgrind still cannot start its missing memcheck tool.
+
+
+## Rerun stale cdl-message group (2026-06-10)
+
+- Rechecked the six next-priority TSV rows after preparing `*Messages*` in the common sweep fixture. All six now match GNU: `Buffer-menu-isearch-buffers`, `Buffer-menu-isearch-buffers-regexp`, `desktop-clear`, `kill-current-buffer`, `menu-bar-select-buffer`, and `mode-line-other-buffer`. The TSV was stale; no runtime function change was needed.
+- Added golden comparison rows for the four additional commands; `mode-line-other-buffer` already has a row. All four pass 1/1; the existing `kill-current-buffer` row also passes.
+- Counts: 2,372 compared, 1,789 equal, 249 fixed, 583 left (459 output differences, 124 process failures); 749 skipped.
+- Next: rerun other high-count TSV groups against the current harness before selecting a runtime fix; prefer actionable repeatable causes and update the TSV only from observed rows.
+- anvil: same tool set as previous entry. No failures or misleading tools in this group; no Anvil patch.
