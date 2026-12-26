@@ -3,10 +3,10 @@
 ## Progress
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
-- Current inventory: 146 `par-cxman3-*` rows. Latest parallel source-loaded sweep covered 143 rows and matched 143/143; the three later yank/sort rows also pass individually. Count across these checks: 146 compared, 146 equal, 0 different.
-- GNU portability: the 143-row sweep and three later goldens reproduced byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`, for 146/146 equal.
+- Current inventory: 148 `par-cxman3-*` rows. Latest source-loaded sweep: 148 compared, 148 equal, 0 different.
+- GNU portability: 148 rows reproduced byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
 - The rows mention 264 of 541 callable or command definitions; three-call coverage for all names remains incomplete. The 74 manual examples have not all been run individually.
-- Difference groups fixed to date: 53. No differences remain in the checked comparisons; full sweeps need rerunning after the newest rows.
+- Difference groups fixed to date: 54. No differences remain in the checked comparisons.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
 - Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
 
@@ -106,7 +106,7 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 148 `par-cxman3-*` rows. Latest full source-loaded and GNU portable sweeps passed 146/146; fill-paragraph passed separately, and buffer-swap-text now passes after correcting its GNU nil return. Rerun full sweeps after this source change.
+- Current test inventory: 148 `par-cxman3-*` rows. Latest source-loaded sweep: 148 compared, 148 equal, 0 different. GNU portable sweep from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`: 148 compared, 148 byte-identical.
 - Distinct documented names referenced by current rows: 264. Of 541 callable/command definition forms, 264 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
 - Difference fixes recorded through this checkpoint: 54 mismatch groups fixed, 0 open in the checked focused rows. `buffer-swap-text` now returns GNU’s `nil` and rejects direct swaps involving indirect buffers or bases with indirect children, with GNU error symbols and messages.
 - Skipped only commands that require a window system. Tree-sitter examples that need a grammar or node setup are not yet covered.
