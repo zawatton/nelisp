@@ -296,6 +296,7 @@
                 (command-sweep--prepare-two-buffer-input sym)
                 (command-sweep--prepare-character-string-input sym)
                 (command-sweep--prepare-region-input sym)
+                (command-sweep--prepare-timer-input sym)
                 (set-match-data initial-match-data)
                 (call-interactively sym)
                 (when (null messages)
@@ -369,6 +370,18 @@
              (list current-prefix-arg
                    (and (use-region-p) (copy-marker (region-beginning)))
                    (and (use-region-p) (copy-marker (region-end)))))))))
+
+(defun command-sweep--prepare-timer-input (sym)
+  "Prepare timer command prompts with a zero delay and harmless function."
+  (when (memq sym '(run-at-time run-with-timer))
+    (let* ((first (if (eq sym 'run-at-time)
+                      "Run at time: "
+                    "Run after delay (seconds): ")))
+      (put sym 'interactive-form
+           `(interactive
+             (list (command-sweep--prompt-answer (list ,first) "0")
+                   (command-sweep--prompt-answer '("Repeat interval: ") 1)
+                   (intern (command-sweep--prompt-answer '("Function: ") "ignore"))))))))
 
 (defun command-sweep-main ()
   (if-let* ((name (getenv "COMMAND_SWEEP_CHILD")))
