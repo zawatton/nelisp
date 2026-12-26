@@ -471,7 +471,12 @@ the Lisp watcher registry."
   (when (and (boundp 'terminal-coding-system)
              (fboundp 'emacs-display--utf-8-locale-p)
              (emacs-display--utf-8-locale-p))
-    (setq-default terminal-coding-system 'utf-8-unix))
+    (setq-default terminal-coding-system 'utf-8-unix)
+    ;; So does `set-default-coding-systems' for the text of new buffers and
+    ;; of processes, which `set-locale-environment' calls at startup.
+    (setq-default buffer-file-coding-system 'utf-8-unix)
+    (setq default-process-coding-system (cons 'utf-8-unix 'utf-8-unix)
+          keyboard-coding-system 'utf-8-unix))
   (when (fboundp 'nelisp--initialize-native-cache-path)
     (nelisp--initialize-native-cache-path))
   ;; files.el caches the HOME regexp in `abbreviated-home-dir' on first
@@ -561,7 +566,7 @@ The r147 external-memory cohort must not depend on incidental loader calls.")
     rx--interval-set-complement rx--normalize-char-pattern rx--pcase-transform
     rx--to-expr rx-to-string ucs-names unibyte-char-to-multibyte
     ;; Original dumped bodies still compiling in public init and fxi on r95.
-    emacs-cc-coding-3--japanese-spec emacs-cc-coding-4--attrs
+    emacs-cc-coding-4--attrs
     emacs-cc-coding-4--attr window-parameter
     ;; The first Japanese language switch calls these dumped definitions.
     emacs-cc-charset--encode-fn use-cjk-char-width-table set-charset-priority

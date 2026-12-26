@@ -107,10 +107,10 @@ Return the buffer text before the edit and the bytes after it."
                    (utf-8-unix "日本語\n" utf-8)
                    (latin-1-unix "café au lait\n" iso-latin-1)))
       (should (eq (files--detect-coding
-                   (encode-coding-string (nth 1 row) (car row)) "x.txt")
+                   (encode-coding-string (nth 1 row) (car row)) nil)
                   (nth 2 row)))))
   (cl-letf (((symbol-function 'files--japanese-p) #'ignore))
-    (should (eq (files--detect-coding (unibyte-string #x93 #xfa 10) "x.txt")
+    (should (eq (files--detect-coding (unibyte-string #x93 #xfa 10) nil)
                 'iso-latin-1))))
 
 (ert-deftest files-coding-test-unknown-bytes-are-kept ()

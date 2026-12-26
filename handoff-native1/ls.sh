@@ -1,0 +1,1 @@
+S=packages/emacs-lib-core/src; export LS="--load-source $S/emacs-cc-coding-3.el --load-source $S/emacs-cc-coding-4.el --load-source $S/emacs-cc-coding-5.el --load-source $S/emacs-cc-coding-6.el --load-source $S/files-standalone-buffer.el"

@@ -86,17 +86,9 @@ The native `insert` accepts an integer past the last character: `(insert 4194304
 ### labeled-restriction-widen
 
 In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
-### coding-cjk-charsets-missing
+### coding-conversion-leftovers
 
-`(encode-coding-string "中" 'big5)` gives bytes in GNU Emacs. NeLisp signals `coding-system-error` for big5, gb2312, gbk, gb18030, euc-kr and utf-7. The Japanese codecs also lack some JIS characters: `(encode-coding-string "€" 'shift_jis)` differs.
-
-### coding-raw-bytes-iso2022-utf16
-
-Raw bytes such as `"\x80\xff"` do not round-trip as in GNU Emacs through iso-2022-jp, euc-jp and utf-16. `(decode-coding-string "\e$B$\"\e(B" 'iso-2022-jp)` does not report the line-end type in `last-coding-system-used`, and utf-16 decoding of an odd number of bytes differs.
-
-### coding-detection-order
-
-`(detect-coding-string "\244\242")` lists `emacs-mule-unix` after `iso-latin-1-unix`; GNU Emacs does not list it. `undecided` detection of a string with a UTF-16 BOM differs.
+Four corners of the conversions differ. Decoding `emacs-mule` text with the old composition sequences (byte 0x80) keeps the bytes. Decoding a multibyte string that has characters above 255 with `raw-text` keeps the characters, where GNU Emacs takes the low byte of each. The `charset` text property that `in-is13194-devanagari` leaves after its post-read conversion differs, and so does the last `charset` interval of cp932 text with six or more intervals.
 
 ### autosave-modified-flag
 
@@ -105,7 +97,3 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 ### call-process-directory-program
 
 `(call-process ".")` signals `(file-error "Searching for program" "Is a directory" ".")` in GNU Emacs and `file-missing` in NeLisp.
-
-### insert-file-contents-cut-character
-
-`insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.
