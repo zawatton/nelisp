@@ -23,10 +23,14 @@
   (defun all-threads () "Return a list of all the live threads."
     (cons (current-thread) emacs-cc-thread-1--threads)))
 (unless (fboundp 'current-thread)
-  (defun current-thread () "Return the current thread."
-    (or emacs-cc-thread-1--current-thread
-        (setq emacs-cc-thread-1--current-thread
-              (record 'thread nil nil)))))
+  (defun current-thread (&rest arguments)
+  "Return the current thread."
+  (unless (null arguments)
+    (signal 'wrong-number-of-arguments
+            (list 'current-thread (length arguments))))
+  (or emacs-cc-thread-1--current-thread
+      (setq emacs-cc-thread-1--current-thread
+            (record 'thread nil nil)))))
 (unless (fboundp 'condition-mutex)
   (defun condition-mutex (cond) "Return the mutex associated with condition variable COND."
     (unless (emacs-cc-thread-1--condition-p cond)
