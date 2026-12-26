@@ -126,4 +126,4 @@
 
 - `get-byte` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but a matching dump bake was attempted twice and both failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue by repairing the bootstrap bundle or finding a compatible cold image, then test the native owner fix.
 
-- Current focused totals: 166 rows; full source-loaded sweep 166 compared, 165 equal, 1 different; 12 newly added GNU outputs portable; 61 mismatch groups fixed, `get-byte` remains.
+- Current focused totals: 171 rows; full source-loaded sweep 171 compared, 170 equal, 1 different; 17 newly added GNU outputs portable; 62 mismatch groups fixed, `get-byte` remains.
