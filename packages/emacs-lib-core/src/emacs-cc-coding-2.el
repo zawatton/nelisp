@@ -136,7 +136,7 @@
                 (while (and p (or (< (car p) 0) (>= (car p) #xA0)))
                   (setq p (cdr p) n (1+ n)))
                 (if (null p)
-                    (setq state 'end c 0)
+                    (setq state 'short c 0)
                   (setq c (pop p))
                   (if (<= n 4)
                       (setq state 'bad)

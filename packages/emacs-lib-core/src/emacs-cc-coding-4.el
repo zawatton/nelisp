@@ -510,7 +510,8 @@ DOS enables the decoder's lookahead after a source CR byte."
              ;; ASCII-compatible system.
              ((and (not (multibyte-string-p string))
                    (coding-system-get coding-system :ascii-compatible-p)
-                   (not (memq (coding-system-type base) '(utf-16 utf-8 iso-2022))))
+                   (not (memq (coding-system-type base)
+                              '(utf-16 utf-8 iso-2022 emacs-mule))))
               (emacs-cc-coding-4--eol-encode string coding-system))
              ;; Encoding with a system that only says how to detect writes
              ;; UTF-8 with its line ends.
@@ -561,6 +562,8 @@ DOS enables the decoder's lookahead after a source CR byte."
         (setq last-coding-system-used
               ;; coding.c reports the name as given.
               coding-system))
+      (when (and (stringp bytes) (stringp string))
+        (setq bytes (emacs-cc-coding-4--identity string bytes (car rest))))
       (if (not (and buffer (stringp bytes)))
           bytes
         (with-current-buffer buffer
