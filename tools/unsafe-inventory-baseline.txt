@@ -401,7 +401,10 @@
 # 65 calls in the collector lisp/nelisp-wasm-lisp-gc.el, 74 more in the front
 # end (floats, records, hash tables, bignums).
 # Merge of cloud/wasm2 into the r188 cloud base: the sum of both reasons above.
-unsafe-call 8860
+# 2026-12-26 (json2/strings2): 8582 -> 8583, reviewed: madvise (MADV_POPULATE_WRITE) in `nl_os_prefault', on a range
+# the allocator has just mapped itself; an older kernel refuses it without effect.
+# Merge of r188d into cloud/wasm3-s: both reviewed raises, 8860 + 1.
+unsafe-call 8861
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -698,7 +701,7 @@ pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 # 2026-12-26 (r188): 7157 -> 7194, the prepared call and the hash-table entries described at the total.
 # 2026-12-26 (editmerge1): 7157 -> 7169, the twelve reads and stores of the native editing lane described at the total.
 # 2026-12-26 (r188): 7206 -> 7209, `nl_bi_process_wait_sync_code': one reserved status word, written, passed to wait4 and read.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7209
+pinned-kernel-call scripts/nelisp-standalone-build.el 7210
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1
