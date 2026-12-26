@@ -1,0 +1,16 @@
+(defun cxman3-inherit-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "ab")
+  (put-text-property 2 3 'face 'bold)
+  (goto-char 2)
+  (insert-and-inherit "λ")
+  (prin1 (list (buffer-string) (get-text-property 2 'face)
+               (get-text-property 3 'face)
+               (cxman3-inherit-capture (lambda () (insert-and-inherit 7)))))
+  (terpri))
+(with-temp-buffer
+  (insert-and-inherit "")
+  (prin1 (list (buffer-string) (point)))
+  (terpri))
