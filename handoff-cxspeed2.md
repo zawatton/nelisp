@@ -7,4 +7,7 @@
 - Harness attempts: the generated combined 34-function driver failed twice (Lisp EOF, then Python generator syntax). The forward-char row draft failed twice and was removed. The paired GNU source-load attempt failed twice on missing load-path dependencies. A later char-access row succeeded and matched.
 - `goto-char` paired dynamic loop medians (2M calls): short old/new 13.02/13.63s, long 12.16/12.52s, multibyte 13.03/13.24s. No change kept.
 - Environment: install is `/workspace/.cxspeed2-home/.nelisp-cloud` because `/home/agent` is read-only. Anvil uses `ANVIL_EMACS=/tmp/cxspeed2-emacs`.
-- Next: census `char-before` and `bolp` with current-dump direct byte-compiled loops, then continue down the function list.
+- Previous count was 13 committed rows / 356 outputs; the new predicate row raises this to 14 / 360.
+- Compared: 14 committed rows / 360 outputs matched (including the new `bolp`/`eolp` row); after the char leaf change, the five related rows / 62 outputs also matched. Direct checks for `forward-line`, `beginning-of-line`, `line-number-at-pos`, and `count-lines` matched 3/3 each.
+- Fixed: 2 functions (`char-after`, `char-before`); 2 more censused (`bolp`, `eolp`). Left: 24 requested functions without a committed census row, the complete before/after table, instruction-profile-backed fixes, and final gates.
+- Next: continue with `looking-at-p`, then insertion and buffer substring primitives. Predicate ratios are shape-sensitive; obtain instruction evidence before touching runtime code.

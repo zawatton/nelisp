@@ -46,3 +46,18 @@ The `nl_gb_fast` leaf handled `char-after` and `char-before` with an explicit in
 - `forward-line`: a leaf would scan newline bytes while tracking character and byte positions, update point, and return remaining lines; decline unsupported buffer states.
 - `beginning-of-line`: a leaf would scan to the requested line start and set PT; field-motion compatibility needs design work.
 - `line-number-at-pos`: a direct nil/fixnum path could clamp/validate, map to byte position and scan from accessible start; marker/absolute/narrowing cases need explicit rules.
+
+## Boundary predicate census
+
+Byte-compiled loops, 10M calls per sample, three repetitions, empty-loop subtraction, GNU Emacs 31.1 and the current branch dump. Approximate wall times vary by process scheduling; ratios are local evidence only.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `bolp` | short ASCII | 0.0292 | 0.0491 | 1.7x | Runtime buffer-point predicate dispatch. |
+| `bolp` | long ASCII | 0.0133 | 0.4584 | 34.5x | Same dispatch; unexpectedly shape sensitive. |
+| `bolp` | multibyte | 0.0145 | 0.8290 | 57.2x | Same dispatch; unexpectedly shape sensitive. |
+| `eolp` | short ASCII | 0.0279 | 0.8207 | 29.4x | Runtime EOL/buffer-boundary path. |
+| `eolp` | long ASCII | 0.0369 | 1.5750 | 42.7x | Runtime EOL/buffer-boundary path. |
+| `eolp` | multibyte | 0.0445 | 1.1737 | 26.4x | Runtime EOL/buffer-boundary path. |
+
+`par-bolp-eolp-speed2` matched GNU on 4/4 shapes, including accessible-bound clamping. The very large, shape-sensitive predicate timings need instruction profiles before editing. No code change is justified from wall time alone.
