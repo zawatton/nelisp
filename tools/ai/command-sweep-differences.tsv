@@ -438,6 +438,7 @@ so-long	10	MATCH (17 18 #<killed buffer>)	MATCH nil
 so-long-commentary	1	uncompressing so-long.el.gz...	NAME so-long-commentary
 so-long-customize	4	Creating group entries...done	Creating group entries...94%
 so-long-mode	10	MATCH (17 18 #<killed buffer>)	MATCH nil
+sort-columns	7	MATCH nil	MATCH (0 4)
 sort-regexp-fields	1	Regexp specifying records to sort: NAME sort-regexp-fields	NAME sort-regexp-fields
 spam-initialize	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, spam\"""""
 spam-report-agentize	12	ERROR nil	"ERROR \Cannot open load file: No such file or directory, spam-report\"""""
