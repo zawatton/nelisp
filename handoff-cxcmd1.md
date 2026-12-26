@@ -415,3 +415,9 @@ gamma delta
 - `cycle-spacing` and tabulated-list helpers already have match-preserving advice in `scripts/nelisp-stdlib-prelude.el`. Loading the whole prelude against the older prebuilt runtime fails with `void-variable: (old)`; a small module extraction was tried and reverted because the command still retained setup match data. This is an old-runtime limitation; no source change retained.
 - Next: resolve `tabulated-list-narrow-current-column`, `tabulated-list-widen-current-column`, and `transpose-lines`, then take the larger text/checkdoc group.
 - anvil: `nested-defun-read`, `file-read`, `file-create`, `file-replace-string`, `nested-parens-check`, and `anvil-rowdiff` helped. The row runner rejected a temporary tabulated-list row as unknown/excluded; the existing `tabulated-list-match-data` row passed. No patch.
+
+## Remaining interactive behavior probes (2026-06-10)
+- With mode-only interactive markers, an existing-outline fixture for `outlinify-sticky` and `outlineify-sticky` matches completely, confirming nested `allout-mode` no longer emits an interactive status message. Their default plain-text case still differs only at `MATCH` (GNU `(0 0)`, runtime nil), likely from `substitute-command-keys`/Allout setup; not counted as fixed.
+- Probed `global-whitespace-toggle-options`: first differences are `MODE text-mode` versus runtime `lisp-interaction-mode`, followed by mode variables. GNU source routes through `whitespace-mode`; the runtime has no indexed source owner. Next take a checkdoc row from the 12-command text group and compare its interactive setup path.
+- Counts remain 2,372 compared, 1,738 equal, 395 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
+- anvil: `nested-defun-read`, `defs-search`, `file-create`, `anvil-rowdiff`, and `anvil-golden` helped. No patch.
