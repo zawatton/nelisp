@@ -39,7 +39,7 @@
                       (par-cxkeys1--stable value)))
               pairs))
       (setq plist (cddr plist)))
-    (mapcar (lambda (pair) (cons (car pair) (if (eq (car pair) 'wrong-number-of-arguments) (cddr pair) (cdr pair))))
+    (mapcar (lambda (pair) (cons (car pair) (let ((d (cdr pair))) (if (and (eq (car pair) 'wrong-number-of-arguments) (consp d) (not (symbolp (car d))) (functionp (car d))) (cons (func-arity (car d)) (cdr d)) d))))
             (sort pairs (lambda (a b)
                           (string< (symbol-name (car a))
                                    (symbol-name (car b))))))))
@@ -103,7 +103,7 @@
   (mapconcat (lambda (event)
                (if (and (consp event) (integerp (car event))
                         (integerp (cdr event)))
-                   (format "<char-range:%d-%d>" (car event) (if (eq (car event) 'wrong-number-of-arguments) (cddr event) (cdr event)))
+                   (format "<char-range:%d-%d>" (car event) (let ((d (cdr event))) (if (and (eq (car event) 'wrong-number-of-arguments) (consp d) (not (symbolp (car d))) (functionp (car d))) (cons (func-arity (car d)) (cdr d)) d)))
                  (key-description (vector event))))
              (append keys nil) " "))
 
@@ -159,7 +159,7 @@
                  (par-cxkeys1--map-parent-name map)))
   (dolist (row (sort (par-cxkeys1--walk map [])
                      (lambda (a b) (string< (car a) (car b)))))
-    (princ (format "  %s => %s\n" (car row) (if (eq (car row) 'wrong-number-of-arguments) (cddr row) (cdr row))))))
+    (princ (format "  %s => %s\n" (car row) (let ((d (cdr row))) (if (and (eq (car row) 'wrong-number-of-arguments) (consp d) (not (symbolp (car d))) (functionp (car d))) (cons (func-arity (car d)) (cdr d)) d))))))
 
 (dolist (entry
          `((global-map ,global-map) (esc-map ,esc-map) (ctl-x-map ,ctl-x-map)

@@ -3,4 +3,4 @@
 two
 " 5) (nil "one
 two") (nil "one
-") (error wrong-number-of-arguments (1)))
+") (error wrong-number-of-arguments (delete-blank-lines 1)))
