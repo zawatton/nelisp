@@ -2354,7 +2354,9 @@ pinned-collision ns-collision-divergent	cl-pushnew	packages/emacs-lib-core/src/n
 pinned-collision ns-collision-divergent	clrhash	lisp/nelisp-stdlib-hash.el scripts/nelisp-stdlib-prelude.el	9b1679767504
 pinned-collision ns-collision-divergent	coding-system-p	packages/emacs-lib-core/src/emacs-cc-coding-1.el packages/emacs-lib-core/src/emacs-parity-shims.el	ca745b26bc5e
 pinned-collision ns-collision-divergent	completion-ignored-extensions	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-parity-core-vars.el	410a990852a9
-pinned-collision ns-collision-divergent	copy-file	packages/emacs-lib-core/src/emacs-fileio-builtins.el scripts/nelisp-stdlib-prelude.el	72abca99fb92
+# macOS: the prelude's copy-file takes KEEP-TIME on darwin too (utimes through
+# the libSystem layer); the two definitions stay divergent as before.
+pinned-collision ns-collision-divergent	copy-file	packages/emacs-lib-core/src/emacs-fileio-builtins.el scripts/nelisp-stdlib-prelude.el	7abd8bab6700
 pinned-collision ns-collision-divergent	copy-marker	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	8b9d9f514b5b
 pinned-collision ns-collision-divergent	copy-sequence	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer.el packages/emacs-lib-core/src/emacs-list.el scripts/nelisp-stdlib-prelude.el	07bdcc4873d6
 pinned-collision ns-collision-divergent	current-active-maps	packages/emacs-lib-core/src/emacs-keymap-builtins.el scripts/nelisp-stdlib-prelude.el	44392a112f91

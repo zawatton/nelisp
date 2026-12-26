@@ -588,3 +588,4 @@ emacs-cc-print-1--prin1-to-string-current
 emacs-cc-print-1--escape-byte8
 nelisp--var-probe-reference
 emacs-edit--self-insert-hooked
+emacs-cc-signal-names-1--darwin

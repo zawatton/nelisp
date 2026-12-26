@@ -411,7 +411,7 @@ lisp/nelisp-runtime-prims-decl.el
 # helpers moved out of the prelude).
 # 2026-11-12: +2, lisp/nelisp-com-dsl.el and lisp/nelisp-com-wstr-lib.el.
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
-kernel-files 149
+kernel-files 150
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -535,3 +535,11 @@ pinned-kernel-touch lisp/nelisp-cc-json-writer.el
 # regexp-compile: native regexp compiler; u8/u64 loads and stores in its own
 # scratch arena and on the source string bytes.
 pinned-kernel-touch lisp/nelisp-cc-regexp-compile.el
+# macOS arm64 system layer (Doc 151 section 4.3): the source of the native
+# nl_sys_* units that call libSystem.  They fill C structures (stat, dirent,
+# sigaction, termios, sockaddr) in scratch buffers, reserve and protect pages,
+# and write code into MAP_JIT memory; no version of that avoids raw memory.
+lisp/nelisp-darwin-libsystem.el
+pinned-kernel-touch lisp/nelisp-darwin-libsystem.el
+# 149 -> 150: the file above.
+
