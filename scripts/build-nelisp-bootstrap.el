@@ -2604,6 +2604,21 @@ AArch64 ELF, so that a runtime for that machine can be cross-baked."
           (list qemu binary))
       (list binary))))
 
+(defun nelisp-bootstrap--provider-binary (binary)
+  "Binary that runs the FX provider source replay for the runtime BINARY.
+The catalogue names definitions of the sources, not machine code, so when
+BINARY only runs under qemu the host's own reader target/nelisp replays them,
+which is many times faster.  NELISP_BOOTSTRAP_PROVIDER_EMULATE keeps BINARY."
+  (let ((host (expand-file-name "target/nelisp" nelisp-bootstrap-repo-root)))
+    (if (and (cdr (nelisp-bootstrap--binary-command binary))
+             (member (getenv "NELISP_BOOTSTRAP_PROVIDER_EMULATE") '(nil ""))
+             (file-executable-p host)
+             ;; An older host reader may predate the sources replayed here.
+             (file-newer-than-file-p host binary)
+             (null (cdr (nelisp-bootstrap--binary-command host))))
+        host
+      binary)))
+
 (defun nelisp-bootstrap--harvest-fx-providers (files output)
   "Discover providers on the normal source replay before compiling FILES.
 The checkpoint baker caches this extra pass by its complete input hashes."
@@ -2613,7 +2628,9 @@ The checkpoint baker caches this extra pass by its complete input hashes."
          (bundle (concat output ".providers-source.el"))
          (dump (concat output ".providers-source.dump"))
          (catalogue (concat output ".fx-providers.el"))
-         (binary (expand-file-name (or (getenv "NELISP_BOOTSTRAP_PROVIDER_BIN") "target/nelisp") root)))
+         (binary (nelisp-bootstrap--provider-binary
+                  (expand-file-name (or (getenv "NELISP_BOOTSTRAP_PROVIDER_BIN") "target/nelisp")
+                                    root))))
     (setenv "NELISP_BOOTSTRAP_FX_PROVIDERS" nil)
     (nelisp-bootstrap--write-bundle files bundle)
     (with-temp-buffer
