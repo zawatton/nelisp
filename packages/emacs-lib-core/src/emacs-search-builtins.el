@@ -317,36 +317,30 @@ via `buffer-substring' (= bridged in Phase 9 to `nelisp-ec-buffer-substring')."
   ;; so the no-properties variant is the same body.
   (defalias 'match-string-no-properties #'match-string))
 
-(defun string-replace (&rest arguments)
+(defun string-replace (from-string to-string in-string)
   "Replace FROM-STRING with TO-STRING in IN-STRING each time it occurs."
-  (unless (= (length arguments) 3)
-    (signal 'wrong-number-of-arguments (list '(3 . 3) (length arguments))))
-  (let ((from-string (nth 0 arguments))
-        (to-string (nth 1 arguments))
-        (in-string (nth 2 arguments)))
-    (when (equal from-string "")
-      (signal 'wrong-length-argument '(0)))
-    (let ((start 0) (result nil) pos)
-      (while (setq pos (string-search from-string in-string start))
-        (unless (= start pos)
-          (push (substring in-string start pos) result))
-        (push to-string result)
-        (setq start (+ pos (length from-string))))
-      (if (null result)
-          in-string
-        (unless (= start (length in-string))
-          (push (substring in-string start) result))
-        (apply #'concat (nreverse result))))))
+  (when (equal from-string "")
+    (signal 'wrong-length-argument '(0)))
+  (let ((start 0) (result nil) pos)
+    (while (setq pos (string-search from-string in-string start))
+      (unless (= start pos)
+        (push (substring in-string start pos) result))
+      (push to-string result)
+      (setq start (+ pos (length from-string))))
+    (if (null result)
+        in-string
+      (unless (= start (length in-string))
+        (push (substring in-string start) result))
+      (apply #'concat (nreverse result)))))
 
 (defvar emacs-search-builtins--raw-replace-regexp-in-string
   (and (fboundp 'replace-regexp-in-string)
        (symbol-function 'replace-regexp-in-string)))
 
-(defun replace-regexp-in-string (&rest arguments)
-  (unless (<= 3 (length arguments) 7)
-    (signal 'wrong-number-of-arguments
-            (list '(3 . 7) (length arguments))))
-  (apply emacs-search-builtins--raw-replace-regexp-in-string arguments))
+(defun replace-regexp-in-string
+    (regexp rep string &optional fixedcase literal subexp start)
+  (apply emacs-search-builtins--raw-replace-regexp-in-string
+         regexp rep string fixedcase literal subexp start))
 
 (provide 'emacs-search-builtins)
 
