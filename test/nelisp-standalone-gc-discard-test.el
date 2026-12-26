@@ -19,6 +19,8 @@
     (pcase (cadr form)
       ('nl_alloc_check (+ nelisp-standalone-gc-discard-test--page 800000))
       ('nl_gc_diag (+ nelisp-standalone-gc-discard-test--page 800256))
+      ;; +312: free bytes that this collection leaves resident.
+      ('nl_strings_state (+ nelisp-standalone-gc-discard-test--page 801000))
       (_ form)))
    ((and (integerp form) (= form 268436160))
     (+ nelisp-standalone-gc-discard-test--page 1000))
@@ -134,6 +136,17 @@
          (t_assert (= (ptr-read-u64 #x35080200 16) 65536) 27)
          (t_assert (= (ptr-read-u64 #x35040000 0) (+ #x20000 2)) 28)
          (t_assert (= (ptr-read-u64 #x35040000 8) 12345) 29)
+         ;; An allowance of one 64 KiB page keeps the first block's page and is
+         ;; used up; the second block is discarded as before.
+         (ptr-write-u64 #x35080200 0 0)
+         (ptr-write-u64 ,(+ nelisp-standalone-gc-discard-test--page 801312) 0 65536)
+         (ptr-write-u64 #x35001000 0 (+ #x20000 2))
+         (ptr-write-u64 #x35021000 0 (+ #x20000 2))
+         (ptr-write-u64 #x35041000 0 8)
+         (nl_gc_relink_free_chunk #x35000000)
+         (t_assert (= (ptr-read-u64 #x35080200 0) 1) 30)
+         (t_assert (= (ptr-read-u64 #x35080200 8) #x35030000) 31)
+         (t_assert (= (ptr-read-u64 ,(+ nelisp-standalone-gc-discard-test--page 801312) 0) 0) 32)
          0))
       (exit (t_run)))))
 

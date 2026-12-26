@@ -1750,6 +1750,26 @@ SUBOP selects the operation: 0=ADD, 5=SUB, 7=CMP, 1=OR, 4=AND."
   "Emit `NOP' (= 0x90, 1 byte)."
   (nelisp-asm-x86_64--append-bytes buf (unibyte-string #x90)))
 
+(defvar nelisp-asm-x86_64-align-log nil
+  "Optional (BUFFER . LIST) collecting `(POS ALIGNMENT LENGTH)' per `-align'.
+`nelisp-asm-x86_64-relax' needs it to pad again after code has moved.")
+
+(defun nelisp-asm-x86_64--nops (n)
+  "Return N bytes of Intel multi-byte NOPs, as GNU as pads."
+  ;; Intel SDM recommended 1..9-byte encodings.
+  (let ((nops ["" "\x90" "\x66\x90" "\x0f\x1f\x00"
+               "\x0f\x1f\x40\x00" "\x0f\x1f\x44\x00\x00"
+               "\x66\x0f\x1f\x44\x00\x00"
+               "\x0f\x1f\x80\x00\x00\x00\x00"
+               "\x0f\x1f\x84\x00\x00\x00\x00\x00"
+               "\x66\x0f\x1f\x84\x00\x00\x00\x00\x00"])
+        (pieces nil))
+    (while (> n 0)
+      (let ((k (min n 9)))
+        (push (encode-coding-string (aref nops k) 'no-conversion t) pieces)
+        (setq n (- n k))))
+    (apply #'concat (nreverse pieces))))
+
 (defun nelisp-asm-x86_64-align (buf alignment)
   "Pad BUF to ALIGNMENT with Intel multi-byte NOPs, as GNU as does.
 The byte count depends only on the current buffer position, preserving
@@ -1757,19 +1777,161 @@ pass-one/pass-two layout.  ALIGNMENT must be a positive power of two."
   (unless (and (integerp alignment) (> alignment 0)
                (= 0 (logand alignment (1- alignment))))
     (error "Invalid code alignment: %S" alignment))
-  (let ((left (logand (- (nelisp-asm-x86_64-buffer-pos buf)) (1- alignment)))
-        ;; Intel SDM recommended 1..9-byte encodings, also used by GNU as.
-        (nops ["" "\x90" "\x66\x90" "\x0f\x1f\x00"
-               "\x0f\x1f\x40\x00" "\x0f\x1f\x44\x00\x00"
-               "\x66\x0f\x1f\x44\x00\x00"
-               "\x0f\x1f\x80\x00\x00\x00\x00"
-               "\x0f\x1f\x84\x00\x00\x00\x00\x00"
-               "\x66\x0f\x1f\x84\x00\x00\x00\x00\x00"]))
-    (while (> left 0)
-      (let ((n (min left 9)))
-        (nelisp-asm-x86_64--append-bytes
-         buf (encode-coding-string (aref nops n) 'no-conversion t))
-        (setq left (- left n))))))
+  (let* ((pos (nelisp-asm-x86_64-buffer-pos buf))
+         (left (logand (- pos) (1- alignment))))
+    (when (eq buf (car nelisp-asm-x86_64-align-log))
+      (push (list pos alignment left) (cdr nelisp-asm-x86_64-align-log)))
+    (unless (= left 0)
+      (nelisp-asm-x86_64--append-bytes buf (nelisp-asm-x86_64--nops left)))))
+
+(defun nelisp-asm-x86_64--relax-count (ends starts pos before)
+  "Number of relaxation events that precede POS.
+ENDS and STARTS are the sorted old event bounds.  With BEFORE, padding of zero
+old length at POS is behind POS rather than in front of it."
+  (let ((lo 0) (hi (length ends)))
+    (while (< lo hi)
+      (let ((mid (ash (+ lo hi) -1)))
+        (if (<= (aref ends mid) pos) (setq lo (1+ mid)) (setq hi mid))))
+    (when before
+      (while (and (> lo 0) (= (aref starts (1- lo)) pos) (= (aref ends (1- lo)) pos))
+        (setq lo (1- lo))))
+    lo))
+
+(defun nelisp-asm-x86_64-relax (buf entries)
+  "Shorten BUF's `jmp'/`jcc' rel32 to rel8 where the target is near.
+ENTRIES names the function entry labels: a jump is shortened only when it and
+its target belong to the same function, because the linker may move functions
+apart.  A `jmp' to the next instruction, and a `jmp' behind another `jmp' with
+no label on it (unreachable), are removed.  Alignment padding recorded in
+`nelisp-asm-x86_64-align-log' is redone.  Labels, fixups and relocations are
+moved; no other instruction changes.  Call before `-resolve-fixups'.
+Return a function (POS &optional BEFORE) mapping old positions to new ones."
+  (let ((bytes (apply #'concat (reverse (aref buf 0))))
+        (labels (make-hash-table :test 'eq))
+        (labelled (make-hash-table :test 'eql))
+        (starts-of-functions nil)
+        (events nil))
+    (dolist (cell (aref buf 2))
+      (unless (gethash (car cell) labels) (puthash (car cell) (cdr cell) labels))
+      (puthash (cdr cell) t labelled))
+    (dolist (name entries)
+      (let ((p (gethash (if (stringp name) (intern name) name) labels)))
+        (when p (push p starts-of-functions))))
+    (setq starts-of-functions (vconcat (sort starts-of-functions #'<)))
+    ;; Events: [START OLDLEN NEWLEN TARGET OPCODE ALIGNMENT FIXUP]; a jump has
+    ;; OPCODE (#xE9 or the #x80..#x8F second byte), padding has ALIGNMENT.
+    (dolist (a (and (eq buf (car nelisp-asm-x86_64-align-log))
+                    (cdr nelisp-asm-x86_64-align-log)))
+      (push (vector (nth 0 a) (nth 2 a) (nth 2 a) nil nil (nth 1 a) nil) events))
+    (dolist (f (aref buf 3))
+      (let* ((slot (car f))
+             (target (and (symbolp (cdr f)) (gethash (cdr f) labels)))
+             (op (and target (>= slot 1)
+                      (cond ((= (aref bytes (1- slot)) #xE9) #xE9)
+                            ((and (>= slot 2) (= (aref bytes (- slot 2)) #x0F)
+                                  (= (logand (aref bytes (1- slot)) #xF0) #x80))
+                             (aref bytes (1- slot)))))))
+        (when op
+          (let ((start (- slot (if (= op #xE9) 1 2)))
+                (len (if (= op #xE9) 5 6)))
+            (push (vector start len len target op nil f) events)))))
+    (setq events (vconcat (sort events
+                                (lambda (a b)
+                                  (or (< (aref a 0) (aref b 0))
+                                      (and (= (aref a 0) (aref b 0))
+                                           (< (aref a 1) (aref b 1))))))))
+    (let* ((n (length events))
+           (starts (make-vector n 0))
+           (ends (make-vector n 0))
+           (delta (make-vector (1+ n) 0))
+           (jmp-end -1)
+           (changed t)
+           map)
+      (dotimes (i n)
+        (let ((e (aref events i)))
+          (aset starts i (aref e 0))
+          (aset ends i (+ (aref e 0) (aref e 1)))
+          (when (aref e 4)
+            (let* ((start (aref e 0))
+                   (end (+ start (aref e 1))))
+              (cond
+               ((and (= (aref e 4) #xE9) (= start jmp-end) (not (gethash start labelled)))
+                (aset e 2 0))
+               ((= (nelisp-asm-x86_64--relax-count
+                    starts-of-functions starts-of-functions start nil)
+                   (nelisp-asm-x86_64--relax-count
+                    starts-of-functions starts-of-functions (aref e 3) nil))
+                (aset e 2 2)))
+              (when (= (aref e 4) #xE9) (setq jmp-end end))))))
+      ;; A jump whose target is what follows it, once the jumps in between are
+      ;; gone, does nothing.  Backwards, so that a removal exposes the one before.
+      (let ((i (1- n)))
+        (while (>= i 0)
+          (let ((e (aref events i)))
+            (when (aref e 4)
+              (let ((q (+ (aref e 0) (aref e 1)))
+                    (j (1+ i)))
+                (while (and (< j n)
+                            (= (aref (aref events j) 0) q)
+                            (aref (aref events j) 4)
+                            (= (aref (aref events j) 2) 0))
+                  (setq q (+ q (aref (aref events j) 1))
+                        j (1+ j)))
+                (when (<= (+ (aref e 0) (aref e 1)) (aref e 3) q) (aset e 2 0)))))
+          (setq i (1- i))))
+      (setq map (lambda (pos &optional before)
+                  (+ pos (aref delta (nelisp-asm-x86_64--relax-count
+                                      ends starts pos before)))))
+      ;; Start short and only ever grow, so this terminates.
+      (while changed
+        (setq changed nil)
+        (dotimes (i n)
+          (let ((e (aref events i)))
+            (when (aref e 5)
+              (aset e 2 (logand (- (+ (aref e 0) (aref delta i))) (1- (aref e 5)))))
+            (aset delta (1+ i) (+ (aref delta i) (- (aref e 2) (aref e 1))))))
+        (dotimes (i n)
+          (let ((e (aref events i)))
+            (when (and (aref e 4) (= (aref e 2) 2))
+              (let ((disp (- (funcall map (aref e 3))
+                             (+ (aref e 0) (aref delta i) 2))))
+                (unless (<= -128 disp 127)
+                  (aset e 2 (aref e 1))
+                  (setq changed t)))))))
+      (let ((pieces nil) (at 0) (gone (make-hash-table :test 'eq)))
+        (dotimes (i n)
+          (let* ((e (aref events i))
+                 (start (aref e 0))
+                 (new (aref e 2)))
+            (push (substring bytes at start) pieces)
+            (setq at (+ start (aref e 1)))
+            (cond
+             ((aref e 5) (push (nelisp-asm-x86_64--nops new) pieces))
+             ((= new (aref e 1)) (push (substring bytes start at) pieces))
+             (t
+              (puthash (aref e 6) t gone)
+              (when (= new 2)
+                (let ((disp (- (funcall map (aref e 3))
+                               (+ start (aref delta i) 2))))
+                  (push (unibyte-string
+                         (if (= (aref e 4) #xE9) #xEB (- (aref e 4) #x10))
+                         (logand disp #xFF))
+                        pieces)))))))
+        (push (substring bytes at) pieces)
+        (let ((out (apply #'concat (nreverse pieces))))
+          (aset buf 0 (list out))
+          (aset buf 1 (length out)))
+      (aset buf 2 (mapcar (lambda (c) (cons (car c) (funcall map (cdr c))))
+                          (aref buf 2)))
+      (aset buf 3 (delq nil (mapcar (lambda (f)
+                                      (unless (gethash f gone)
+                                        (cons (funcall map (car f)) (cdr f))))
+                                    (aref buf 3))))
+      (aset buf 4 (mapcar (lambda (r)
+                            (plist-put (copy-sequence r) :offset
+                                       (funcall map (plist-get r :offset))))
+                          (aref buf 4))))
+      map)))
 
 (defun nelisp-asm-x86_64-int3 (buf)
   "Emit `INT3' (= 0xCC, 1 byte trap/breakpoint)."
