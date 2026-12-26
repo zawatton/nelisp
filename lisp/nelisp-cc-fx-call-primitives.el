@@ -1695,14 +1695,13 @@
                     (if (> hi (+ len 1)) 1
                       (if (< pt lo) 1 (if (> pt hi) 1 (/= (logand (ptr-read-u64 r 96) 3) 1))))))))
             0
-          (if (= (nl_ec_markers_ok (ptr-read-u64 r 48)) 0) 0
-            (let* ((list (nl_ec_val env gate 12 out)))
-              (if (= list 0) 0
-                (if (= list (ptr-read-u64 (+ (nl_word_payload gate) 8) 0)) pt
-                  (if (= (nl_ec_cell env (nl_vector_slot_word gate 12)) 0) 0
-                    (if (= (nl_ec_modified env gate out b r) 0) 0
-                      (if (if (= (nl_ec_nil env gate 17 out) 1) 1 (= (nl_ec_val env gate 17 out) 0)) 0
-                        (if (= (nl_ec_memq (nl_ec_val env gate 16 out) b) 0) 0 pt)))))))))))
+          (let* ((list (nl_ec_val env gate 12 out)))
+            (if (= list 0) 0
+              (if (= list (ptr-read-u64 (+ (nl_word_payload gate) 8) 0)) pt
+                (if (= (nl_ec_cell env (nl_vector_slot_word gate 12)) 0) 0
+                  (if (= (nl_ec_modified env gate out b r) 0) 0
+                    (if (if (= (nl_ec_nil env gate 17 out) 1) 1 (= (nl_ec_val env gate 17 out) 0)) 0
+                      (if (= (nl_ec_memq (nl_ec_val env gate 16 out) b) 0) 0 pt))))))))))
     ;; What simple.el `undo-auto-amalgamate' has to do: 0 decline, 1 only set
     ;; the flag, 2 also drop the boundary of this buffer, 3 also set the cause
     ;; to 0.
@@ -1904,7 +1903,8 @@
                   (if (< lo 1) 1
                     (if (> hi (+ len 1)) 1
                       (if (< s lo) 1 (if (> e hi) 1 (if (> s e) 1 (/= (logand (ptr-read-u64 r 96) 3) 1))))))))) 3
-          (if (= (nl_ec_markers_ok (ptr-read-u64 r 48)) 0) 3
+          ;; A pure insertion only shifts the markers; it does not read them.
+          (if (if (= s e) 0 (= (nl_ec_markers_ok (ptr-read-u64 r 48)) 0)) 3
             (if (if (= str 3) (= s e) 0) 7
               (let* ((list (nl_ec_val env gate 12 out))
                      (tsym (ptr-read-u64 (+ (nl_word_payload gate) 8) 0))
@@ -7577,9 +7577,19 @@
              (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807)
                       (sar (ptr-read-u64 r 152) 2)))
              (b (if (= back 1) (- hi n) lo))
+             ;; The byte to look for: the lead byte of a non-ASCII character is
+             ;; common in its script, so take the last byte of such a string.
+             (a (if (>= (ptr-read-u8 p 0) 128) (- n 1) 0))
+             (c (ptr-read-u8 p a))
              (found -1) (go 1))
         (seq
-         (while (if (= go 1) (if (>= b lo) (<= (+ b n) hi) 0) 0)
+         (while (if (= go 1)
+                    (if (if (= fold 1) 0 (if (>= b lo) (<= (+ b n) hi) 0))
+                        (let* ((q (if (= back 1) (nl_gb_rfindb d gb gapb (+ b a) (+ lo a) c)
+                                    (nl_gb_ffindb d gb gapb (+ b a) (+ (- hi n) a) c))))
+                          (if (< q 0) 0 (seq (setq b (- q a)) 1)))
+                      (if (>= b lo) (<= (+ b n) hi) 0))
+                  0)
            (let* ((k 0) (same 1))
              (seq
               (while (if (= same 1) (< k n) 0)
@@ -7606,6 +7616,24 @@
              (seq (if (if (>= l 97) (<= l 122) 0) (setq found 1) 0)
                   (setq i (+ i 1)))))
          found)))
+    ;; 1 when every non-ASCII character of P is kana or an ideograph, which
+    ;; have no case.
+    (defun nl_ls_caseless_p (p n)
+      (let* ((i 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (< i n) 0)
+           (let* ((x (ptr-read-u8 p i)))
+             (if (< x 128) (setq i (+ i 1))
+               (if (if (>= x 224) (if (< x 240) (<= (+ i 3) n) 0) 0)
+                   (let* ((c (+ (shl (logand x 15) 12)
+                                (+ (shl (logand (ptr-read-u8 p (+ i 1)) 63) 6)
+                                   (logand (ptr-read-u8 p (+ i 2)) 63)))))
+                     (if (if (>= c 12353) (<= c 12438) 0) (setq i (+ i 3))
+                       (if (if (>= c 12449) (<= c 12538) 0) (setq i (+ i 3))
+                         (if (if (>= c 19968) (<= c 40959) 0) (setq i (+ i 3))
+                           (setq ok 0)))))
+                 (setq ok 0)))))
+         ok)))
     ;; The literal scan: the answer word, or 0 with nothing done when this
     ;; cannot say, or when the failed search has to be signalled.
     (defun nl_ls_scan (string bound noerror count backward env)
@@ -7614,7 +7642,7 @@
              (p (nl_bi_strptr string)) (n (m5_strlen string))
              (caps (nl_la_value env 1)) (quiet (nl_la_value env 6))
              (fold-symbol (nl_la_value env 4)))
-        (if (or (= record 0) (if (= word 3) 0 (/= (logand word 3) 1)) (< n 1)
+        (if (or (< n 1) (= record 0) (if (= word 3) 0 (/= (logand word 3) 1))
                 (= (nl_la_vector_p caps) 0) (= (nl_la_bound env quiet) 0)
                 (= (nl_la_bound env fold-symbol) 0)) 0
           (let* ((r (- record 6)) (pend (ptr-read-u64 r 104))
@@ -7634,11 +7662,14 @@
                     (if (= times 0)
                         (if (= word 3) 0 (> limit start))
                       (if (= back 1) (> limit start) (< limit start)))
-                    ;; Beyond ASCII the bytes compare only without folding,
-                    ;; in one representation.
+                    ;; Beyond ASCII the bytes compare only without folding or
+                    ;; when the characters have no case, in one representation.
                     (and (= ascii 0)
-                         (or (/= fold-symbol 3) (= uni 1)
-                             (= (m5_unibyte_tag_p (nl_val_tag string)) 1)))
+                         (or (= uni 1)
+                             (= (m5_unibyte_tag_p (nl_val_tag string)) 1)
+                             (if (= fold-symbol 3) 0
+                               (or (= (nl_ls_caseless_p p n) 0)
+                                   (/= (nl_la_fold_ok env (nl_la_value env 3)) 1)))))
                     (and (= fold 1) (/= (nl_la_fold_ok env (nl_la_value env 3)) 1))) 0
               (if (= times 0) (nl_rxbuf_empty r start env)
                 (let* ((d (ptr-read-u64 h 24))
@@ -7692,13 +7723,20 @@
          (if (or (/= (nl_la_value env 34) 3) (/= (nl_la_value env 8) 7)) 0
            (let* ((spaces (nl_rx_spaces env string)))
              (if (= (nl_ls_foreign_p string env) 1) 0
-               (if (if (= (nl_ls_plain_p (nl_bi_strptr string) (m5_strlen string)
-                                         (if (= spaces 3) 0 1))
-                          1)
-                       (= (nl_ls_repeats_p count) 0)
-                     0)
-                   (nl_rxbuf_leaf string bound noerror count backward env)
-                 (nl_ls_scan string bound noerror count backward env))))))))
+               (let* ((special (if (= (nl_ls_plain_p (nl_bi_strptr string) (m5_strlen string)
+                                                    (if (= spaces 3) 0 1))
+                                     1)
+                                  (nl_ls_repeats_p count)
+                                1))
+                      ;; The scan is faster beyond ASCII, where the leaf runs a
+                      ;; general program.
+                      (answer (if (if (= special 1) 1
+                                    (= (nl_gb_ascii_p (nl_bi_strptr string) 0 (m5_strlen string)) 0))
+                                  (nl_ls_scan string bound noerror count backward env)
+                                0)))
+                 (if (if (= special 0) (= answer 0) 0)
+                     (nl_rxbuf_leaf string bound noerror count backward env)
+                   answer))))))))
     (defun nl_ls_delegate (args env backward)
       (let* ((buf (alloc-bytes 40 8))
              (at (+ (data-addr nl_smd_cache) 712)))
