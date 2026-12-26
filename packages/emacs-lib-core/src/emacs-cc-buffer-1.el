@@ -107,14 +107,16 @@ the file name.  Symbols compare by their names, as with `string-equal'."
                                    (buffer-list)))))
       (or chosen (get-buffer-create "*scratch*")))))
 
-(unless (fboundp 'set-buffer-major-mode)
-  (defun set-buffer-major-mode (buffer)
-    "Set an appropriate major mode for BUFFER."
-    (let ((target (emacs-cc-buffer-1--buffer buffer)))
-      (with-current-buffer target
-        (funcall (if (equal (buffer-name target) "*scratch*")
-                     initial-major-mode (default-value 'major-mode))))
-      nil)))
+(defun set-buffer-major-mode (&rest arguments)
+  "Set an appropriate major mode for BUFFER."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'set-buffer-major-mode (length arguments))))
+  (let* ((buffer (car arguments))
+         (target (emacs-cc-buffer-1--buffer buffer)))
+    (with-current-buffer target
+      (funcall (if (equal (buffer-name target) "*scratch*")
+                   initial-major-mode (default-value 'major-mode))))
+    nil))
 
 (provide 'emacs-cc-buffer-1)
 ;;; emacs-cc-buffer-1.el ends here
