@@ -4,6 +4,7 @@
 (defvar nelisp-stdlib-sparse-keymap--dialect-owner
   (symbol-function 'nelisp-bytecode-compiler-input-dialect))
 (defvar nelisp-stdlib-sparse-keymap--owners nil)
+(defvar nelisp-stdlib-sparse-keymap--make-original nil)
 (defun nelisp-stdlib-sparse-keymap--finite-list (value)
   "Validate a finite proper keymap spine before traversing its cells."
   (let ((slow value) (fast value))
@@ -209,7 +210,7 @@ Follow actual function cells without loading or calling their definitions."
 (defun nelisp-stdlib-sparse-keymap--enumerate (function keymap &optional sort-first)
   "Enumerate actual event bindings after adapting legacy vector-key storage.
 Visit real character-table ranges and inherited bindings without flattening
-  prefix maps.  Sorted enumeration is outside this standalone provider."
+prefix maps.  Sorted enumeration is outside this standalone provider."
   (nelisp-stdlib-sparse-keymap--live-p)
   (if sort-first
       (error "Sorted keymap enumeration provider is unavailable")
@@ -236,6 +237,20 @@ Visit real character-table ranges and inherited bindings without flattening
             (setq tail (cdr tail))))
         (setq map (nelisp-stdlib-sparse-keymap--parent map))))
     nil))
+(defun nelisp-stdlib-sparse-keymap--make-dispatch (&rest arguments)
+  "Call the saved `make-sparse-keymap' with GNU-compatible arity data."
+  (let ((count (length arguments)))
+    (unless (<= count 1)
+      (signal 'wrong-number-of-arguments (list 'make-sparse-keymap count)))
+    (apply nelisp-stdlib-sparse-keymap--make-original arguments)))
+
+(defun nelisp-stdlib-sparse-keymap--define-dispatch (&rest arguments)
+  "Call the `define-key' implementation with GNU-compatible arity data."
+  (let ((count (length arguments)))
+    (unless (and (<= 3 count) (<= count 4))
+      (signal 'wrong-number-of-arguments (list 'define-key count)))
+    (apply #'nelisp-stdlib-sparse-keymap--define arguments)))
+
 (defun nelisp-stdlib-sparse-keymap--lookup-dispatch (&rest arguments)
   "Dispatch the public `lookup-key' arguments with GNU-compatible arity data."
   (let ((count (length arguments)))
@@ -264,8 +279,14 @@ Visit real character-table ranges and inherited bindings without flattening
                         key-parse char-table-p max-char aref aset map-char-table
                         nelisp-stdlib-sparse-keymap--normalize-sequence nelisp-stdlib-sparse-keymap--get-keyelt
                         nelisp-stdlib-sparse-keymap--finite-list))))
+      (unless nelisp-stdlib-sparse-keymap--make-original
+        (setq nelisp-stdlib-sparse-keymap--make-original
+              (cdr (assq 'make-sparse-keymap nelisp-stdlib-sparse-keymap--owners))))
       (nelisp-stdlib-sparse-keymap--live-p)
-      (fset 'define-key #'nelisp-stdlib-sparse-keymap--define)
+      (fset 'define-key #'nelisp-stdlib-sparse-keymap--define-dispatch)
+      (fset 'make-sparse-keymap #'nelisp-stdlib-sparse-keymap--make-dispatch)
+      (setcdr (assq 'make-sparse-keymap nelisp-stdlib-sparse-keymap--owners)
+              (symbol-function 'make-sparse-keymap))
       (fset 'lookup-key #'nelisp-stdlib-sparse-keymap--lookup-dispatch)
       (fset 'map-keymap #'nelisp-stdlib-sparse-keymap--enumerate)
       'installed)))
