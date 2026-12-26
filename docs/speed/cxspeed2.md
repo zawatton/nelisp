@@ -35,3 +35,13 @@ The GNU and runtime result/point pairs matched for short, long, and multibyte in
 | `beginning-of-line` | multibyte | 0.0180 | 0.0782 | 4.3x | Profile unavailable; same two-call Lisp path. |
 
 The GNU and runtime return values and points matched on all three shapes. No change was made. A direct leaf would need to handle nil/fixnum N by scanning to the requested line start and writing point; it should decline unsupported argument types or buffer states. For N=1, expected cost is one point/bounds read, a backward newline scan, one point write, and nil return. A new native leaf needs instruction evidence and a field-motion compatibility design before implementation.
+
+`line-number-at-pos` was measured at a fixed position (200,000 calls per row), median of five runs:
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `line-number-at-pos` | short ASCII | 0.0083 | 0.2770 | 33.4x | Profile unavailable; no Lisp definition in the repo index. |
+| `line-number-at-pos` | long ASCII | 2.7147 | 0.6633 | 0.2x | Runtime is faster for this repeated long-position case. |
+| `line-number-at-pos` | multibyte | 2.6358 | 0.6693 | 0.3x | Runtime is faster for this repeated long-position case. |
+
+GNU/runtime results matched on all three positions (3/3). A direct `line-number-at-pos` leaf for nil/fixnum positions could validate and clamp the character position, convert to byte position, scan newlines from the accessible start, and return one plus the count. Expected cost is one argument decode and a scan proportional to the distance; marker and absolute/narrowing cases should decline unless the entry handles their byte-position rules.
