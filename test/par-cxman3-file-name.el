@@ -1,0 +1,10 @@
+(defun cxman3-file-name-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (let ((empty (buffer-file-name)))
+    (set-visited-file-name "/tmp/cxman3-file")
+    (prin1 (list empty (buffer-file-name)
+                 (cxman3-file-name-capture (lambda () (buffer-file-name 7)))
+                 (cxman3-file-name-capture (lambda () (set-visited-file-name 7)))))
+    (terpri)))
