@@ -1546,6 +1546,24 @@ the whole accessible buffer is decoded.  Return the new count."
         (goto-char opoint))
       length)))
 
+(defun files--read-non-regular (filename visit beg end replace)
+  "The bytes of FILENAME, a device or pipe, up to END (fileio.c).
+Such a file has no size, so reading it whole would not end."
+  (when (or visit (and replace (not (eq replace 'if-regular))))
+    (signal 'file-error (list "not a regular file" filename)))
+  (when beg
+    (signal 'file-error
+            (list "can use a start position only in a regular file" filename)))
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (let ((coding-system-for-read 'no-conversion)
+          (default-directory "/"))
+      (if end
+          (call-process "head" nil t nil "-c"
+                        (number-to-string (truncate end)) filename)
+        (call-process "cat" nil t nil filename)))
+    (buffer-string)))
+
 (defun files--insert-file-contents-1 (filename visit beg end replace)
   "Insert FILENAME for `insert-file-contents' when no handler applies."
   ;; insert-fileio.c: readability, the offsets, and a start position in
@@ -1565,7 +1583,9 @@ the whole accessible buffer is decoded.  Return the new count."
   (setq filename (files--expand-file-name filename))
   (when (file-directory-p filename)
     (signal 'file-error (list "Read error" "Is a directory" filename)))
-  (let* ((coding (and (boundp 'coding-system-for-read) coding-system-for-read))
+  (let* ((irregular (and (file-exists-p filename)
+                         (not (file-regular-p filename))))
+         (coding (and (boundp 'coding-system-for-read) coding-system-for-read))
          ;; fileio.c: `auto-save-coding' is not a coding system; it asks
          ;; for the format auto-save files are written in.
          (coding (if (eq coding 'auto-save-coding) 'utf-8-emacs-unix coding))
@@ -1579,10 +1599,12 @@ the whole accessible buffer is decoded.  Return the new count."
                           (null (and (boundp 'buffer-undo-list) buffer-undo-list))
                           (= (point-min) (point-max))
                           (= (buffer-size) 0)))
-         (text (if (or beg end)
+         (text (cond
+                (irregular (files--read-non-regular filename visit beg end replace))
+                ((or beg end)
                    (files--read-file-range filename (truncate (or beg 0))
-                                           (and end (truncate end)))
-                 (files--read-file-text filename t)))
+                                           (and end (truncate end))))
+                (t (files--read-file-text filename t))))
          (pos (point))
          (eol nil)
          (used nil))
