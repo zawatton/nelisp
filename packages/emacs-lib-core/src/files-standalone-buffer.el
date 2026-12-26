@@ -2746,12 +2746,14 @@ on a symbolic link itself.  Return t on success."
 
 (when (files--install-fallback-function-p 'char-before)
   (defun char-before (&optional pos)
-    "Character before POS (or point) in the fallback current buffer, or nil."
-    (let* ((p (or pos (files--buffer-point-value)))
-           (content (files--buffer-string-value))
-           (idx (- p 2)))
-      (if (and (>= idx 0) (< idx (files--string-length content)))
-          (aref content idx) nil))))
+  "Character before POS (or point) in the fallback current buffer, or nil."
+  (unless (or (null pos) (integer-or-marker-p pos))
+    (signal 'wrong-type-argument (list 'integer-or-marker-p pos)))
+  (let* ((p (or pos (files--buffer-point-value)))
+         (content (files--buffer-string-value))
+         (idx (- p 2)))
+    (if (and (>= idx 0) (< idx (files--string-length content)))
+        (aref content idx) nil))))
 (when (files--install-fallback-function-p 'char-after)
   (defun char-after (&optional pos)
     "Character at POS (or point) in the fallback current buffer, or nil."
