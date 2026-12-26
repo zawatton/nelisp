@@ -24420,8 +24420,7 @@ eval applyfn.")
     (defun wf_append_fast_p (cur)
       (if (= (nl_val_tag (nl_cons_cdr_word cur)) 7)
           (let* ((tg (nl_val_tag (nl_cons_car_word cur))))
-            (if (if (= tg 0) 1
-                  (if (= tg 7) (= (nl_cycle_tail (nl_cons_car_word cur)) 0) 0))
+            (if (if (= tg 0) 1 (if (= tg 7) 1 0))
                 (wf_append_fast_p (nl_cons_cdr_word cur))
               0))
         1))
@@ -24437,17 +24436,34 @@ eval applyfn.")
     ;; Every level that might receive the sentinel (both the recursive
     ;; result here and, at the top, `wf_append_walk''s own eventual
     ;; TAIL_SLOT) now checks for it before treating it as a pointer.
-    (defun wf_append_prepend (s tail_word)
-  (if (= tail_word 0) 0
-    (if (= (nl_val_tag s) 7)
-        (let* ((rest_word (wf_append_prepend (nl_cons_cdr_word s) tail_word)))
-          (if (= rest_word 0) 0
-            (nelisp_cons_construct_w (nl_cons_car_word s) rest_word 0)))
-      (if (= (nl_val_tag s) 0) tail_word
-        (seq (bf_wrong_type_listp (wf_word_view s)) 0)))))
+    (defun wf_append_prepend (s tail_word depth)
+  ;; DEPTH counts down to 0, where the answer is 1: this list is long or
+  ;; circular.  A negative DEPTH never gets there.  Direct cons words (low
+  ;; bits 2) are read in place, which pays for the count.
+  (if (< tail_word 2) tail_word
+    (if (= (logand s 7) 2)
+        (if (= depth 0) 1
+          (let* ((rest_word (wf_append_prepend (ptr-read-u64 s 6) tail_word (- depth 1))))
+            (if (< rest_word 2) rest_word
+              (nelisp_cons_construct_w (ptr-read-u64 s -2) rest_word 0))))
+      (if (= (nl_val_tag s) 7)
+          (if (= depth 0) 1
+            (let* ((rest_word (wf_append_prepend (nl_cons_cdr_word s) tail_word (- depth 1))))
+              (if (< rest_word 2) rest_word
+                (nelisp_cons_construct_w (nl_cons_car_word s) rest_word 0))))
+        (if (= (nl_val_tag s) 0) tail_word
+          (seq (bf_wrong_type_listp (wf_word_view s)) 0))))))
     (defun wf_append_walk (cur)
   (if (= (nl_val_tag (nl_cons_cdr_word cur)) 7)
-      (wf_append_prepend (nl_cons_car_word cur) (wf_append_walk (nl_cons_cdr_word cur)))
+      (let* ((list_word (nl_cons_car_word cur))
+             (tail_word (wf_append_walk (nl_cons_cdr_word cur)))
+             (r (wf_append_prepend list_word tail_word 4096)))
+        (if (= r 1)
+            (let* ((cycle (nl_cycle_tail list_word)))
+              (if (= cycle 0)
+                  (wf_append_prepend list_word tail_word -1)
+                (seq (bf_signal_circular_list cycle) 0)))
+          r))
     (nl_cons_car_word cur)))
     ;; The delegate call resolves the target symbol itself, via
     ;; `nelisp_env_lookup_function', THEN calls `nl_apply_function' with
@@ -24735,7 +24751,9 @@ eval applyfn.")
     ;; `assoc-string' (minibuf.c Fassoc_string) for a string KEY.  The
     ;; case-sensitive walk compares bytes; mixed unibyteness and symbols
     ;; delegate to the Lisp reference.  0 from a walk means delegate.
-    (defun wf_assoc_string_walk_w (kp al unib)
+    (defun wf_assoc_string_walk_w (kp al unib depth)
+      ;; DEPTH bounds the walk; at 0 the Lisp path answers, which detects
+      ;; a circular ALIST.
       (if (= (nl_val_tag al) 7)
           (let* ((e (nl_cons_car_word al))
                  (c (if (= (nl_val_tag e) 7) (nl_cons_car_word e) e))
@@ -24743,12 +24761,14 @@ eval applyfn.")
             (if (= (m5_string_tag_p tc) 1)
                 (if (= (m5_streq kp c) 1) e
                   (if (= (m5_unibyte_tag_p tc) unib)
-                      (wf_assoc_string_walk_w kp (nl_cons_cdr_word al) unib)
+                      (if (= depth 0) 0
+                        (wf_assoc_string_walk_w kp (if (= (logand al 7) 2) (ptr-read-u64 al 6) (nl_cons_cdr_word al)) unib (- depth 1)))
                     0))
               (if (if (= tc 4) 1 (if (= tc 0) 1 (if (= tc 1) 1 (= tc 16)))) 0
-                (wf_assoc_string_walk_w kp (nl_cons_cdr_word al) unib))))
+                (if (= depth 0) 0
+                  (wf_assoc_string_walk_w kp (if (= (logand al 7) 2) (ptr-read-u64 al 6) (nl_cons_cdr_word al)) unib (- depth 1))))))
         3))
-    (defun wf_assoc_string_fold_walk_w (key len alist context)
+    (defun wf_assoc_string_fold_walk_w (key len alist context depth)
       (if (= (nl_val_tag alist) 7)
           (let* ((entry (nl_cons_car_word alist))
                  (name (if (= (nl_val_tag entry) 7)
@@ -24758,9 +24778,11 @@ eval applyfn.")
                 (if (and (= (m5_length name) len)
                          (= (m5_string_compare_range name 0 len key 0 len context) 0))
                     entry
-                  (wf_assoc_string_fold_walk_w key len (nl_cons_cdr_word alist) context))
+                  (if (= depth 0) 0
+                    (wf_assoc_string_fold_walk_w key len (nl_cons_cdr_word alist) context (- depth 1))))
               (if (or (= tag 4) (= tag 0) (= tag 1) (= tag 16)) 0
-                (wf_assoc_string_fold_walk_w key len (nl_cons_cdr_word alist) context))))
+                (if (= depth 0) 0
+                  (wf_assoc_string_fold_walk_w key len (nl_cons_cdr_word alist) context (- depth 1))))))
         3))
     (defun wf_assoc_string_slow_w (args env _pad)
       (let* ((buf (alloc-bytes 32 1)) (sym_slot (alloc-bytes 32 8)))
@@ -24774,10 +24796,8 @@ eval applyfn.")
         (if (= (m5_string_tag_p tk) 0)
             (wf_assoc_string_slow_w args env 0)
           (let* ((alist (wf_arg_word args 1)))
-            (if (/= (nl_cycle_tail alist) 0)
-                (wf_assoc_string_slow_w args env 0)
             (if (or (<= argc 2) (= (nl_val_tag (wf_arg_word args 2)) 0))
-                (let* ((r (wf_assoc_string_walk_w k alist (m5_unibyte_tag_p tk))))
+                (let* ((r (wf_assoc_string_walk_w k alist (m5_unibyte_tag_p tk) 65536)))
                   (if (= r 0) (wf_assoc_string_slow_w args env 0) r))
               (if (/= (nl_val_tag alist) 7) 3
                 (nl_argframe_list_only
@@ -24789,9 +24809,9 @@ eval applyfn.")
                    (if (= context 0) 0
                      (let* ((r (if (and (= (nl_val_tag context) 7)
                                         (= (nl_val_tag (nl_cons_car_word context)) 9))
-                                   (wf_assoc_string_fold_walk_w k (m5_length k) alist context)
+                                   (wf_assoc_string_fold_walk_w k (m5_length k) alist context 65536)
                                  0)))
-                       (if (= r 0) (wf_assoc_string_slow_w args env 0) r))))))))))))
+                       (if (= r 0) (wf_assoc_string_slow_w args env 0) r)))))))))))
     ;; --- plist-get: fast path (PREDICATE omitted, nil, or the symbol
     ;; `eq') reuses the existing `nelisp--plist-get-eq' native raw walk;
     ;; a genuine callable PREDICATE delegates to `nelisp--plist-get-slow'
@@ -40538,9 +40558,18 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (setq left limit)
                        (setq tortoise tail)))))
          found)))
-    (defun m5_improper_tail (p)
+    ;; The atom which ends the list P.  After N conses P may be circular:
+    ;; then ask Brent's walk, and answer a cons of the cycle if it is one.
+    (defun m5_list_end (p n)
+      ;; 0 for a proper list.  Two conses a step, so that the count costs less
+      ;; than it did without.
       (if (= (heap-sexp-tag-word p) 7)
-          (m5_improper_tail (nl_cons_cdr_ptr p))
+          (let* ((q (nl_cons_cdr_ptr p)))
+            (if (= (heap-sexp-tag-word q) 7)
+                (if (= n 0)
+                    (if (= (nl_cycle_tail p) 0) (m5_list_end p -1) p)
+                  (m5_list_end (nl_cons_cdr_ptr q) (- n 1)))
+              (if (= (heap-sexp-tag-word q) 0) 0 q)))
         (if (= (heap-sexp-tag-word p) 0) 0 p)))
     (defun m5_elem_bad_char (node)
       (if (= (nl_val_tag node) 7)
@@ -40581,7 +40610,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (= (heap-sexp-tag-word cur) 7)
           (let* ((a (nl_cons_car_ptr cur)))
             (if (= (heap-sexp-tag-word a) 7)
-                (let* ((t0 (m5_improper_tail a)))
+                (let* ((t0 (m5_list_end a -1)))
                   (if (= t0 0)
                       (m5_concat_bad_tail (nl_cons_cdr_ptr cur))
                     t0))
@@ -40592,20 +40621,35 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((tg (heap-sexp-tag-word a)))
         (if (if (= tg 0) 1 (if (= tg 7) 1 (if (= tg 8) 1 (if (= tg 5) 1 (if (= tg 6) 1 (if (= tg 14) 1 (if (= tg 15) 1 0)))))))
             (if (= tg 7)
-                (if (/= (nl_cycle_tail a) 0) 4
-                  (if (= (m5_improper_tail a) 0)
-                      (if (= (m5_elem_bad_char a) 0) 0 3)
-                    2))
+                ;; One walk answers for a short list of characters; only
+                ;; what it declines is walked again to name the fault.
+                (if (= (m5_chars_ok a 4096) 1) 0
+                  (let* ((end (m5_list_end a 4096)))
+                    (if (= end 0)
+                        (if (= (m5_elem_bad_char a) 0) 0 3)
+                      (if (= (heap-sexp-tag-word end) 7) 4 2))))
               (if (= tg 8)
                   (if (= (m5_vec_bad_char a 0 (vector-len a)) 0) 0 3)
                 0))
           1)))
+    ;; 1 when NODE is a proper list of at most N characters.
+    (defun m5_chars_ok (node n)
+      (if (= (nl_val_tag node) 7)
+          (if (= n 0) 0
+            (let* ((a (nl_cons_car_word node)))
+              (if (= (nl_val_tag a) 2)
+                  (let* ((v (wf_word_int a)))
+                    (if (< v 0) 0
+                      (if (> v 4194303) 0
+                        (m5_chars_ok (nl_cons_cdr_word node) (- n 1)))))
+                0)))
+        (if (= (nl_val_tag node) 0) 1 0)))
     (defun m5_concat_arg_ptr (a)
       (let* ((tg (heap-sexp-tag-word a)))
         (if (= tg 7)
-            (if (/= (nl_cycle_tail a) 0) a
-              (let* ((t0 (m5_improper_tail a)))
-                (if (= t0 0) (m5_elem_bad_char a) t0)))
+            (let* ((end (m5_list_end a 2048)))
+              (if (= end 0) (m5_elem_bad_char a)
+                (if (= (heap-sexp-tag-word end) 7) a end)))
           (if (= tg 8)
               (m5_vec_bad_char a 0 (vector-len a))
             a))))
@@ -49285,42 +49329,50 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
         (seq
          (nl_bf_err_arity_write_wna_sym tag)
          (if (= (symbol-eq tag (nl_exit_tag_w)) 1)
-             (let* ((name (bf_subr_arity_name body env)))
-               (if (= (sexp-tag name) 4)
-                   (cons-set-car (nl_exit_val_w) name)
-                 ;; The binder has not entered the body. Its activation still
-                 ;; identifies the actual closure, including anonymous calls.
-                 ;; GNU reports that closure, rather than the symbol lambda.
-                 (let* ((state (heap-read-u64 env 176))
-                        (depth (if (= state 0) 0 (heap-read-u64 state 0))))
-                   (if (> depth 0)
-                       ;; The activation's operator WORD: a symbol is looked
-                       ;; up in place (the activation holds it).
-                       (let* ((frame (nl_n4_record state (- depth 1)))
-                              (op (heap-read-u64 frame 0))
-                              (kind (nl_val_tag op))
-                              (function
-                               (if (or (= kind 4) (= kind 16))
-                                   (nelisp_env_lookup_function_w env (+ env 64) op 0)
-                                 op)))
-                         ;; A closure is a kind-23 object (wrapping the
-                         ;; (closure ...) cons); older paths may still hold
-                         ;; the bare cons.
-                         ;; GNU's eval_sub reports the call form's symbol
-                         ;; for a subr (original_fun); funcall/apply report
-                         ;; the subr object.  A Lisp primitive called by
-                         ;; name from an interpreted form is that case: the
-                         ;; record was pushed unevaluated (+16 byte 1 is 0).
-                         (if (and (or (= kind 4) (= kind 16))
-                                  (= (logand (heap-read-u64 frame 16) 65280) 0)
-                                  (> function 4096) (= (logand function 1) 0)
-                                  (/= (nl_k23_name (nl_word_canon function)) 0))
-                             (cons-set-car (nl_exit_val_w) op)
-                           (if (and (> function 4096) (= (logand function 1) 0)
-                                    (or (= (nl_val_tag function) 7)
-                                        (/= (nl_cl_unwrap function) function)))
-                               (cons-set-car (nl_exit_val_w) function) 0)))
-                     0))))
+             (let* ((name (bf_subr_arity_name body env))
+                    (named (if (= (sexp-tag name) 4) 1 0))
+                    (state (heap-read-u64 env 176))
+                    (depth (if (= state 0) 0 (heap-read-u64 state 0))))
+               ;; The binder has not entered the body. Its activation still
+               ;; identifies the actual closure, including anonymous calls.
+               ;; GNU reports that closure, rather than the symbol lambda.
+               (if (> depth 0)
+                   ;; The activation's operator WORD: a symbol is looked
+                   ;; up in place (the activation holds it).
+                   (let* ((frame (nl_n4_record state (- depth 1)))
+                          (op (heap-read-u64 frame 0))
+                          (kind (nl_val_tag op))
+                          (function
+                           (if (or (= kind 4) (= kind 16))
+                               (nelisp_env_lookup_function_w env (+ env 64) op 0)
+                             op))
+                          ;; A closure is a kind-23 object (wrapping the
+                          ;; (closure ...) cons); older paths may still hold
+                          ;; the bare cons.
+                          (primitive
+                           (if (and (> function 4096) (= (logand function 1) 0))
+                               (nl_k23_name (nl_word_canon function))
+                             0)))
+                     ;; A registered NAME which the activation does not carry
+                     ;; belongs to a call which made no activation.
+                     (if (and (= named 1)
+                              (or (= primitive 0)
+                                  (/= (symbol-eq name (wf_word_view primitive)) 1)))
+                         (cons-set-car (nl_exit_val_w) name)
+                       ;; GNU's eval_sub reports the call form's symbol for a
+                       ;; subr (original_fun); funcall/apply report the subr
+                       ;; object.  A Lisp primitive called by name from an
+                       ;; interpreted form is that case: the record was pushed
+                       ;; unevaluated (+16 byte 1 is 0).
+                       (if (and (or (= kind 4) (= kind 16))
+                                (= (logand (heap-read-u64 frame 16) 65280) 0)
+                                (/= primitive 0))
+                           (cons-set-car (nl_exit_val_w) op)
+                         (if (and (> function 4096) (= (logand function 1) 0)
+                                  (or (= (nl_val_tag function) 7)
+                                      (/= (nl_cl_unwrap function) function)))
+                             (cons-set-car (nl_exit_val_w) function) 0))))
+                 (if (= named 1) (cons-set-car (nl_exit_val_w) name) 0)))
            0)
          1)))
     (defun bf_wrong_number_of_args (name argc)
