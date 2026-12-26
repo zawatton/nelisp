@@ -2,7 +2,7 @@
 
 (defun cxman4-capture-call (function &rest arguments)
   (condition-case err (apply function arguments)
-    (error (list (car err) (cdr err)))))
+    (error (list (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
 (prin1
  (let ((root (make-temp-file "cxman4-delete-auto-" t)))
    (unwind-protect

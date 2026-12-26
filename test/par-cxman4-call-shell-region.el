@@ -11,5 +11,5 @@
                (buffer-string))))
 (terpri)
 (prin1 (condition-case err (call-shell-region)
-         (error (list (car err) (cdr err)))))
+         (error (list (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
 (terpri)
