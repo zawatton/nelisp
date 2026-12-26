@@ -71,67 +71,55 @@ keymap builtins (`make-keymap', `define-key', ...) silently stay as the
   (unless (or (fboundp 'internal-event-symbol-parse-modifiers)
               (boundp 'nelisp-bootstrap-bytecode-directory))
     (require 'emacs-cc-census-buffer-w202))
-  (defun event-modifiers (event)
-    "Return a list of symbols representing the modifier keys in event EVENT.
-  The elements of the list may include `meta', `control',
-  `shift', `hyper', `super', `alt', `click', `double', `triple', `drag',
-  and `down'.
-  EVENT may be an event or an event type.  If EVENT is a symbol
-  that has never been used in an event that has been read as input
-  in the current Emacs session, then this function may fail to include
-  the `click' modifier."
-    (declare (side-effect-free t))
-    (unless (stringp event)
-      (let ((type event))
-        (if (listp type)
-  	  (setq type (car type)))
-        (if (symbolp type)
-            ;; Don't read event-symbol-elements directly since we're not
-            ;; sure the symbol has already been parsed.
-  	  (cdr (internal-event-symbol-parse-modifiers type))
-          (let ((list nil)
-  	      (char (logand type (lognot (logior ?\M-\0 ?\C-\0 ?\S-\0
-  					         ?\H-\0 ?\s-\0 ?\A-\0)))))
-  	  (if (not (zerop (logand type ?\M-\0)))
-  	      (push 'meta list))
-  	  (if (or (not (zerop (logand type ?\C-\0)))
-  		  (< char 32))
-  	      (push 'control list))
-  	  (if (or (not (zerop (logand type ?\S-\0)))
-  		  (/= char (downcase char)))
-  	      (push 'shift list))
-  	  (or (zerop (logand type ?\H-\0))
-  	      (push 'hyper list))
-  	  (or (zerop (logand type ?\s-\0))
-  	      (push 'super list))
-  	  (or (zerop (logand type ?\A-\0))
-  	      (push 'alt list))
-  	  list))))))
+  (defun emacs-keymap-builtins--event-modifiers-impl (event)
+  "Return the modifier symbols in EVENT."
+  (unless (stringp event)
+    (let ((type event))
+      (if (listp type) (setq type (car type)))
+      (if (symbolp type)
+          (cdr (internal-event-symbol-parse-modifiers type))
+        (let ((list nil)
+              (char (logand type (lognot (logior ?\M-\0 ?\C-\0 ?\S-\0
+                                                  ?\H-\0 ?\s-\0 ?\A-\0)))))
+          (if (not (zerop (logand type ?\M-\0))) (push 'meta list))
+          (if (or (not (zerop (logand type ?\C-\0))) (< char 32))
+              (push 'control list))
+          (if (or (not (zerop (logand type ?\S-\0))) (/= char (downcase char)))
+              (push 'shift list))
+          (or (zerop (logand type ?\H-\0)) (push 'hyper list))
+          (or (zerop (logand type ?\s-\0)) (push 'super list))
+          (or (zerop (logand type ?\A-\0)) (push 'alt list))
+          list)))))
+
+(defun event-modifiers (&rest arguments)
+  "Return a list of symbols representing the modifier keys in event EVENT.
+EVENT may be an event or an event type."
+  (declare (side-effect-free t))
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list '(1 . 1) (length arguments))))
+  (emacs-keymap-builtins--event-modifiers-impl (car arguments))))
 (when (emacs-keymap-builtins--install-function-p 'event-basic-type)
   (unless (or (fboundp 'internal-event-symbol-parse-modifiers)
               (boundp 'nelisp-bootstrap-bytecode-directory))
     (require 'emacs-cc-census-buffer-w202))
-  (defun event-basic-type (event)
-    "Return the basic type of the given event (all modifiers removed).
-  The value is a printing character (not upper case) or a symbol.
-  EVENT may be an event or an event type.  If EVENT is a symbol
-  that has never been used in an event that has been read as input
-  in the current Emacs session, then this function may return nil."
-    (declare (side-effect-free t))
-    (unless (stringp event)
-      (if (consp event)
-          (setq event (car event)))
-      (if (symbolp event)
-          ;; Nothing here parses symbols as they are defined, so
-          ;; parse on demand instead of reading the property.
-          (car (internal-event-symbol-parse-modifiers event))
-        (let* ((base (logand event (1- ?\A-\0)))
-  	     (uncontrolled (if (< base 32) (logior base 64) base)))
-          ;; There are some numbers that are invalid characters and
-          ;; cause `downcase' to get an error.
-          (condition-case ()
-  	    (downcase uncontrolled)
-  	  (error uncontrolled)))))))
+  (defun emacs-keymap-builtins--event-basic-type-impl (event)
+  "Return the basic type of EVENT, with all modifiers removed."
+  (unless (stringp event)
+    (if (consp event) (setq event (car event)))
+    (if (symbolp event)
+        (car (internal-event-symbol-parse-modifiers event))
+      (let* ((base (logand event (1- ?\A-\0)))
+             (uncontrolled (if (< base 32) (logior base 64) base)))
+        (condition-case nil
+            (downcase uncontrolled)
+          (error uncontrolled))))))
+
+(defun event-basic-type (&rest arguments)
+  "Return the basic type of EVENT, with all modifiers removed."
+  (declare (side-effect-free t))
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list '(1 . 1) (length arguments))))
+  (emacs-keymap-builtins--event-basic-type-impl (car arguments))))
 
 (unless (boundp 'overriding-local-map)
   (defvar overriding-local-map emacs-keymap-overriding-local-map))
