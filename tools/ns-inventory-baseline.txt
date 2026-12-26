@@ -2448,7 +2448,7 @@ pinned-collision ns-collision-divergent	kill-all-local-variables	packages/emacs-
 pinned-collision ns-collision-divergent	kill-buffer	packages/emacs-lib-core/src/emacs-fileio.el scripts/nelisp-stdlib-prelude.el	1597f3291318
 pinned-collision ns-collision-divergent	kill-emacs	packages/emacs-lib-core/src/emacs-command-loop-builtins.el scripts/nelisp-stdlib-prelude.el	8d024f032337
 pinned-collision ns-collision-divergent	lexical-binding	lisp/nelisp-stdlib.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-eval.el scripts/nelisp-stdlib-prelude.el	0bb330af284b
-pinned-collision ns-collision-divergent	load	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-load.el	c1aefed1c0a3
+pinned-collision ns-collision-divergent	load	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-load.el	9837e7c0ad18
 pinned-collision ns-collision-divergent	load-in-progress	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-load.el packages/emacs-lib-core/src/emacs-server-polyfills.el packages/emacs-lib-core/src/emacs-vars.el	2196b089687d
 pinned-collision ns-collision-divergent	locale-coding-system	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-server-polyfills.el packages/emacs-lib-core/src/emacs-vars.el scripts/nelisp-stdlib-prelude.el	bc92eb2deb52
 pinned-collision ns-collision-divergent	locate-file	packages/emacs-lib-core/src/emacs-fns.el packages/emacs-lib-core/src/emacs-load.el scripts/nelisp-stdlib-prelude.el	90e59856a538
