@@ -1119,7 +1119,7 @@ ns-prefix-violation 2433
 # builtins and helpers which their functions call.
 # 2026-12-26 (fill2): 4692 -> 4693 (+1).  The characters prologue of build-nelisp-bootstrap.el calls
 # emacs-cc-z-textentry-1--install again, after the category.c install it must win over.
-ns-private-escape 4694
+ns-private-escape 4696
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2437,7 +2437,7 @@ pinned-collision ns-collision-divergent	gc-cons-threshold	packages/emacs-lib-cor
 pinned-collision ns-collision-divergent	generate-new-buffer	packages/emacs-lib-core/src/emacs-server-client-polyfills.el scripts/nelisp-stdlib-prelude.el	2a2e27a30bf3
 pinned-collision ns-collision-divergent	get-buffer	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	af88fc9f37f1
 pinned-collision ns-collision-divergent	get-buffer-create	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	32c60f7034ac
-pinned-collision ns-collision-divergent	get-char-property	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	029b93707661
+pinned-collision ns-collision-divergent	get-char-property	packages/emacs-lib-core/src/emacs-buffer-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	7c460e4ee140
 pinned-collision ns-collision-divergent	get-text-property	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-buffer-builtins.el scripts/nelisp-stdlib-prelude.el	2e2de26b91bf
 pinned-collision ns-collision-divergent	getenv	lisp/nelisp-build-host.el packages/emacs-lib-core/src/emacs-callproc.el scripts/nelisp-stdlib-prelude.el	552d0d1bdd0a
 pinned-collision ns-collision-divergent	glyphless-char-display	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-cc-xdisp-1.el	bbb34fe47d00
@@ -2677,3 +2677,7 @@ pinned-collision ns-collision-divergent	run-hook-with-args-until-success	lisp/ne
 # 2026-12-26: ns-private-escape 4693 -> 4694.  emacs-cc-z-textentry-1.el hands
 # `emacs-buffer-builtins--signal-after-change' to the native edit entries, which
 # call it for the after notifications they do not run themselves.
+# 2026-12-26: get-char-property's digest changes: emacs-buffer-builtins.el answers at
+# once in a buffer without overlays, intervals or default properties.
+# 2026-12-26: ns-private-escape 4694 -> 4696.  get-char-property calls the prelude's
+# `nelisp-ov--native-properties-empty-p', the one owner of that test.

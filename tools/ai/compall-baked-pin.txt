@@ -604,3 +604,5 @@ files--column-char-width
 files--column-display-width
 files--column-scan
 files--column-scan-needed-p
+emacs-buffer-builtins--public-delete
+emacs-buffer-builtins--signal-after-change
