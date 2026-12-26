@@ -133,3 +133,13 @@
 
 - `defs-index-rebuild paths=/workspace/nelisp/lisp,/workspace/nelisp/packages,/workspace/nelisp/scripts` reaches `anvil-defs--collect-files` as a string, but that function iterates paths as a list; the resulting index remains 0 files/defs/refs. Saved `anvil-patch/0001-defs-index-split-comma-roots.patch` to split the comma-separated roots while preserving list callers. Its ERT test passes 1/1 in a patched copy of the installed Anvil source.
 - `defs-search` is now documented as blocked by this path parsing issue. `nested-defun-read`, `file-read`, `file-replace-string`, `nested-parens-check`, and `file-append` remain usable. `anvil-golden --check` still exits 255 on the substitution row without diagnostics.
+
+
+## `bolp` / `eolp` native profile design gate
+
+- GNU C `Fbolp`/`Feolp` source in `src/editfns.c` is one point-boundary comparison plus an adjacent-byte newline check. With a byte-compiled 1M-call GNU driver, Callgrind totals were 339,657,313 call and 332,648,564 empty for each name: about 7 instructions/op after subtraction.
+- Rebuilt runtime before attempt: `bolp` short/long/multibyte 324.9/299.1/342.6 instructions/op; `eolp` 299.7/310.2/345.6. Top two: `nl_gb_fast` 188–190 and `wf_vl_bq` 118–119.
+- Tried a new `nl_gb_leaf_run` helper dispatch; the profile still attributed 188–190 to `nl_gb_fast` and total counts rose to 348.9/332.4/257.3 and 371.9/322.7/366.2. Reverted the helper and dispatcher source edit. No runtime code is pending from this attempt.
+- Design gate: specialize IDs 56/57 within `nl_gb_fast` before generic argument/point decoding, preserving malformed-state declines. Expected saving 20–40 instructions/op from the native leaf and target total around 260–280; share dispatch so neighboring IDs stay within +0.3%. Next: `forward-char` instruction comparison.
+- `par-bolp-eolp-speed3` matches 7/7; `anvil-golden --check` matches 211 bytes. `par-bolp-eolp-speed2`, `par-char-after-before-speed2`, `par-count-lines-speed3`, `par-gap-newline-count`, `par-line-motion`, `par-buffer-base-and-line-motion`, and `par-multibyte-line-end` all matched.
+- Count correction: 29 committed comparison rows / 455 outputs total; 28 fully equal rows / 445 equal outputs, plus the committed substitution blocker at 9/10. New predicate row is 7/7. Fixed: 7 named functions in 5 grouped entries (`char-after`, `char-before`, `count-lines`, `compare-buffer-substrings`, `insert-char`, `bolp`, `eolp`). Left: substitution design/implementation, make-overlay and insert-and-inherit designs, predicate design above, other slower primitives, final gates.
