@@ -1,0 +1,20 @@
+;;; par-cxman4-file-link-resolution.el --- file link parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let* ((dir (make-temp-file "cxman4-links-" t))
+       (file (expand-file-name "target" dir))
+       (link (expand-file-name "link" dir))
+       (missing (expand-file-name "missing" dir)))
+  (unwind-protect
+      (progn
+        (write-region "x" nil file nil 'silent)
+        (make-symbolic-link "target" link)
+        (prin1 (list (list (equal (file-truename link) (file-truename file))
+                           (stringp (file-truename missing))
+                           (cxman4-capture-call #'file-truename 17))
+                     (list (equal (file-chase-links link) file)
+                           (equal (file-chase-links file) file)
+                           (cxman4-capture-call #'file-chase-links 17)))))
+    (delete-directory dir t)))
+(terpri)
