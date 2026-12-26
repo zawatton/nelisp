@@ -265,10 +265,3 @@ affecting TABLE.  Order is bucket order and intentionally unspecified."
 
 ;; nelisp-stdlib-hash.el ends here
 
-;; GNU subr.el 31.1, where `hash-table-contains-p` is a `defsubst`.
-(defun hash-table-contains-p (key table)
-  "Return non-nil if TABLE has an element with KEY."
-  (declare (side-effect-free t)
-           (important-return-value t))
-  (let ((missing (make-symbol "missing")))
-    (not (eq (gethash key table missing) missing))))
