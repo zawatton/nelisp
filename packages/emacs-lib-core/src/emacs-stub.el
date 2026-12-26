@@ -2139,14 +2139,7 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
     "Stub: no text properties in standalone; report no change (LIMIT or nil)."
     (ignore position prop object) limit))
 
-(unless (fboundp 'ding)
-  (defun ding (&optional arg)
-    "Ring the bell: a batch session writes an ASCII BEL, as GNU does."
-    (ignore arg)
-    (when (and noninteractive (fboundp 'nelisp--write-stdout-bytes))
-      (nelisp--write-stdout-bytes "\a"))
-    nil))
-
+;; `ding' is emacs-cc-census-display-w301's; a stub here would shadow it.
 (unless (fboundp 'beep)
   (defalias 'beep #'ding))
 
