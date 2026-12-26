@@ -656,6 +656,13 @@ With PAGE, AMOUNT stands for that many rows of the default height."
   (defalias 'window-width #'emacs-window-window-width))
 
 (when (emacs-window-builtins--install-function-p 'window-body-height)
+  (defun emacs-window-builtins--line-shown-p (window buffer variable)
+    "Non-nil if WINDOW on BUFFER shows the line VARIABLE formats."
+    (let ((parameter (emacs-window-window-parameter window variable)))
+      (and (not (eq parameter 'none))
+           (or parameter (buffer-local-value variable buffer))
+           t)))
+
   (defun window-body-height (&optional window pixelwise)
     "Return live WINDOW's body height in lines or pixels."
     (let* ((w (emacs-window-builtins--window window))
@@ -691,7 +698,17 @@ With PAGE, AMOUNT stands for that many rows of the default height."
                  (pixels (max 1 (- (* (max 1 (- lines mode tab header)) row-height)
                                    extra-tab-pixels))))
             (if pixels-p pixels (max 1 (/ pixels row-height))))
-        (let ((height (max 1 (- lines (if mini 0 1) tab))))
+        ;; A batch window loses its mode and header lines only if it has them.
+        (let* ((buffer (emacs-window-window-buffer w))
+               (mode (if (and (not mini) (> lines 1)
+                              (emacs-window-builtins--line-shown-p
+                               w buffer 'mode-line-format))
+                         1 0))
+               (header (if (and (not mini) (> lines (+ mode tab 1))
+                                (emacs-window-builtins--line-shown-p
+                                 w buffer 'header-line-format))
+                           1 0))
+               (height (max 1 (- lines mode header tab))))
           (if pixels-p (* height (frame-char-height frame)) height))))))
 
 (defvar nelisp-gui-pango-left-fringe)
