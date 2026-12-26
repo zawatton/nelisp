@@ -1091,7 +1091,14 @@ decoded length.
                 (and (fboundp 'coding-system-p) (coding-system-p coding-system)))
       (signal 'coding-system-error (list coding-system)))
     (let* ((raw (buffer-substring start end))
-           (bytes (if (fboundp 'string-as-unibyte) (string-as-unibyte raw) raw))
+           (bytes (cond
+                              ;; coding.c reads the other characters of a
+                              ;; multibyte source as they are.
+                              ((and (fboundp 'coding-system-type) (multibyte-string-p raw)
+                                    (eq (coding-system-type coding-system) 'iso-2022))
+                               raw)
+                              ((fboundp 'string-as-unibyte) (string-as-unibyte raw))
+                              (t raw)))
            (decoded (decode-coding-string
                      bytes (nelisp--coding-region-alias coding-system))))
       (if (and (null destination)

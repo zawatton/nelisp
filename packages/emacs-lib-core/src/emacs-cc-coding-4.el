@@ -249,7 +249,9 @@ DOS enables the decoder's lookahead after a source CR byte."
          (little (eq (emacs-cc-coding-4--attr attrs 'utf-16-endian) 'little))
          (index 0)
          chars)
-    (when (and bom (>= size 2))
+    ;; detect_coding_utf_16 rejects an odd number of bytes, so the
+    ;; signature of a detecting system then stays in the text.
+    (when (and bom (>= size 2) (not (and (consp bom) (= 1 (logand size 1)))))
       (let ((signature (emacs-cc-coding-4--utf-16-unit
                         (aref bytes 0) (aref bytes 1) nil)))
         (when (consp bom)
@@ -270,12 +272,19 @@ DOS enables the decoder's lookahead after a source CR byte."
         (cond ((and low (<= #xDC00 low #xDFFF))
                (push (+ #x10000 (ash (- unit #xD800) 10) (- low #xDC00)) chars)
                (setq index (+ index 2)))
-              ((<= #xD800 unit #xDFFF)
+              ;; A high surrogate without its pair comes out as the two
+              ;; byte values (decode_coding_utf_16); a lone low surrogate
+              ;; is an ordinary unit.
+              ((and low (<= #xD800 unit #xDBFF))
+               (push first chars)
+               (push second chars))
+              ((<= #xD800 unit #xDBFF)
                (push (+ #x3FFF00 first) chars)
                (push (+ #x3FFF00 second) chars))
               (t (push unit chars)))))
     (when (< index size)
-      (push (+ #x3FFF00 (aref bytes index)) chars))
+      (let ((last (aref bytes index)))
+        (push (if (< last 128) last (+ #x3FFF00 last)) chars)))
     (cons coding (nreverse chars))))
 
 (defun emacs-cc-coding-4--utf-16-encode (string coding attrs)
@@ -286,17 +295,17 @@ DOS enables the decoder's lookahead after a source CR byte."
     (when (emacs-cc-coding-4--attr attrs 'utf-bom)
       (setq bytes (if little (list #xFE #xFF) (list #xFF #xFE))))
     (dolist (char (string-to-list text))
-      (if (>= char #x3FFF80)
-          (push (- char #x3FFF00) bytes)
-        (dolist (unit (cond ((< char #x10000) (list char))
-                            ((<= char #x10FFFF)
-                             (let ((offset (- char #x10000)))
-                               (list (+ #xD800 (ash offset -10))
-                                     (+ #xDC00 (logand offset #x3FF)))))
-                            (t (list #xFFFD))))
-          (let ((low (logand unit 255)) (high (ash unit -8)))
-            (push (if little low high) bytes)
-            (push (if little high low) bytes)))))
+      ;; encode_coding_utf_16: what is beyond Unicode, raw bytes included,
+      ;; becomes the default character.
+      (when (> char #x10FFFF)
+        (setq char (emacs-cc-coding-4--attr attrs 'default-char)))
+      (dolist (unit (if (< char #x10000) (list char)
+                      (let ((offset (- char #x10000)))
+                        (list (+ #xD800 (ash offset -10))
+                              (+ #xDC00 (logand offset #x3FF))))))
+        (let ((low (logand unit 255)) (high (ash unit -8)))
+          (push (if little low high) bytes)
+          (push (if little high low) bytes))))
     (apply #'unibyte-string (nreverse bytes))))
 
 ;; Keep the legacy codec outside the eager C-core unit list.
@@ -366,8 +375,15 @@ DOS enables the decoder's lookahead after a source CR byte."
       (setq last-coding-system-used
             (emacs-cc-coding-4--eol-name
              (cond ((not (eq base 'utf-8-auto)) coding)
-                   ((eq bytes string) 'utf-8)
-                   (t 'utf-8-with-signature))
+                   ;; detect_coding keeps `utf-8-auto' for bytes that
+                   ;; are not UTF-8.
+                   ((let ((i (length text)))
+                      (while (and (> i 0) (< (aref text (1- i)) #x3FFF80))
+                        (setq i (1- i)))
+                      (> i 0))
+                    coding)
+                   ((not (eq bytes string)) 'utf-8-with-signature)
+                   (t 'utf-8))
              eol))
       text))
   (defun emacs-cc-coding-4--decode-detected (string coding)
@@ -402,7 +418,16 @@ DOS enables the decoder's lookahead after a source CR byte."
                        (coding-system-p coding-system)))
            (base (and known (coding-system-base coding-system)))
            (attrs (and known (emacs-cc-coding-4--attrs coding-system))))
-      (if (not attrs)
+      (cond
+       ;; code_convert_string: ASCII bytes without CR in an
+       ;; ASCII-compatible system are the result, under the name given.
+       ((and known (not (nth 1 rest))
+             (memq base '(utf-8 utf-8-emacs raw-text emacs-mule))
+             (not (string-match-p "[^[:ascii:]]\\|\r" string)))
+        (setq last-coding-system-used coding-system)
+        (emacs-cc-coding-4--identity string (string-to-multibyte string)
+                                     (car rest)))
+       ((not attrs)
           (if (memq base '(utf-8 utf-8-emacs utf-8-with-signature utf-8-auto
                                  raw-text no-conversion undecided prefer-utf-8))
               (let ((text (emacs-cc-coding-4--identity
@@ -430,7 +455,8 @@ DOS enables the decoder's lookahead after a source CR byte."
                     (setq text (subst-char-in-string ?\r ?\n text)))
                   (setq last-coding-system-used
                         (emacs-cc-coding-4--eol-name coding-system eol))))
-              text))
+              text)))
+       (t
         (let* ((buffer (nth 1 rest))
                (text (emacs-cc-coding-4--decode-registered
                       string coding-system attrs (car rest) buffer)))
@@ -444,7 +470,7 @@ DOS enables the decoder's lookahead after a source CR byte."
               text
             (with-current-buffer buffer
               (save-excursion (insert text)))
-            (length text))))))
+            (length text)))))))
   (defun emacs-cc-coding-4--used (coding string)
     "The coding system `encode-coding-string' reports for CODING and STRING.
 `undecided' and `prefer-utf-8' stay themselves; otherwise an undecided
@@ -479,6 +505,15 @@ line-end type becomes Unix once STRING holds a newline."
              ;; Encoding with a system that only says how to detect writes
              ;; UTF-8 with its line ends.
              ((memq base '(undecided prefer-utf-8))
+              (let ((eol (emacs-cc-coding-4--eol coding-system)))
+                (apply #'emacs-cc-coding-4--encode-next
+                       string (cond ((eq eol 'dos) 'utf-8-dos)
+                                    ((eq eol 'mac) 'utf-8-mac)
+                                    (t 'utf-8-unix))
+                       (and rest (list (car rest))))))
+             ;; The older encoder knows only the canonical names, not
+             ;; aliases such as `mule-utf-8'.
+             ((eq base 'utf-8)
               (let ((eol (emacs-cc-coding-4--eol coding-system)))
                 (apply #'emacs-cc-coding-4--encode-next
                        string (cond ((eq eol 'dos) 'utf-8-dos)
