@@ -29167,17 +29167,20 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
               ;; data is that of the substring while REP runs; shifting a
               ;; copy of the capture vector is far cheaper than
               ;; `match-data--translate'.
-              (let ((str (substring string whole-b whole-e))
-                    (translated (copy-sequence (nlre--caps-vector nlre--last-caps)))
-                    (i 0))
-                (while (< i (length translated))
-                  (let ((cap (aref translated i)))
-                    (when cap
-                      (aset translated i (cons (- (car cap) whole-b)
-                                               (- (cdr cap) whole-b)))))
-                  (setq i (1+ i)))
-                (setq nlre--last-caps translated
-                      nlre--last-buffer nil)
+              (let ((str (substring string whole-b whole-e)))
+                (if (fboundp 'nlre--caps-vector)
+                    (let ((translated (copy-sequence
+                                       (nlre--caps-vector nlre--last-caps)))
+                          (i 0))
+                      (while (< i (length translated))
+                        (let ((cap (aref translated i)))
+                          (when cap
+                            (aset translated i (cons (- (car cap) whole-b)
+                                                     (- (cdr cap) whole-b)))))
+                        (setq i (1+ i)))
+                      (setq nlre--last-caps translated
+                            nlre--last-buffer nil))
+                  (match-data--translate (- whole-b)))
                 (let ((replacement (replace-match
                                     (funcall rep (match-string 0 str))
                                     fixedcase literal str subexp)))
