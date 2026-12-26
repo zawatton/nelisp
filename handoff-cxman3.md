@@ -113,3 +113,4 @@
 - Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.
 - Parallel regression sweep: 25 rows rerun with changed source or fixture loads as needed; 25 passed, 0 failed.
 - Open: native `char-syntax` returns `.` for character 0 where GNU returns `_`; the ASCII inventory row finds 47 differing positions. Wrong arity also reports a closure instead of `(char-syntax 2)`. The source-level syntax-table helper change did not affect direct native dispatch; next step is tracing `nl_syntax_w`'s standard table construction and fallback path.
+- Latest item: `scan-lists` matches GNU on forward and backward scanning, nested multibyte text, wrong start/depth types, and unbalanced input (`par-cxman3-scan-lists`). Custom inventory is now 114 rows; this comparison adds one equal group (166 compared, 141 equal, 42 different, 40 fixed; two open differences remain in `char-syntax`).
