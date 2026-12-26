@@ -4408,7 +4408,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
             (nelisp--string-to-number-walk s radix)))
     (nelisp--string-to-number-walk s radix)))
 
-(defun nelisp--string-to-number-walk (s &optional radix)
+(defun nelisp--string-to-number-walk-core (s &optional radix)
   "The full leading-portion parse behind `string-to-number'."
   (when radix
     (unless (integerp radix) (signal 'wrong-type-argument (list 'fixnump radix)))
@@ -4546,6 +4546,57 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
          ;; double-apply it.
          ((> int-digits 0) int-part)
          (t 0))))))
+
+(defun nelisp--string-to-number-multibyte-integer-prefix (s &optional radix)
+  "Parse an integer prefix from multibyte S; return a fallback marker for floats."
+  (when radix
+    (unless (integerp radix)
+      (signal 'wrong-type-argument (list 'fixnump radix)))
+    (when (or (< radix 2) (> radix 16))
+      (signal 'args-out-of-range (list radix))))
+  (let* ((r (or radix 10))
+         (n (length s))
+         (i 0)
+         (sign 1)
+         (value 0)
+         (digits 0)
+         (continue t)
+         (fallback nil))
+    (while (and (< i n) (memq (aref s i) '(?\s ?\t)))
+      (setq i (1+ i)))
+    (cond
+     ((and (< i n) (eq (aref s i) ?-))
+      (setq sign -1 i (1+ i)))
+     ((and (< i n) (eq (aref s i) ?+))
+      (setq i (1+ i))))
+    (while (and continue (< i n))
+      (let* ((ch (aref s i))
+             (v (cond
+                 ((and (>= ch ?0) (<= ch ?9)) (- ch ?0))
+                 ((and (>= ch ?a) (<= ch ?z)) (+ 10 (- ch ?a)))
+                 ((and (>= ch ?A) (<= ch ?Z)) (+ 10 (- ch ?A)))
+                 (t nil)))
+             (d (and v (< v r) v)))
+        (cond
+         (d
+          (setq value (+ (* value r) (* sign d))
+                digits (1+ digits)
+                i (1+ i)))
+         ((and (= r 10)
+               (or (eq ch ?.) (eq ch ?e) (eq ch ?E)))
+          (setq fallback t continue nil))
+         (t (setq continue nil)))))
+    (if fallback 'nelisp--number-walk-fallback
+      (if (> digits 0) value 0))))
+
+(defun nelisp--string-to-number-walk (s &optional radix)
+  "Parse S through a multibyte integer fast path or the generic walk."
+  (if (multibyte-string-p s)
+      (let ((value (nelisp--string-to-number-multibyte-integer-prefix s radix)))
+        (if (eq value 'nelisp--number-walk-fallback)
+            (nelisp--string-to-number-walk-core s radix)
+          value))
+    (nelisp--string-to-number-walk-core s radix)))
 
 ;; Rust-min (2026-05-06 batch 4): copy-tree + sort.
 

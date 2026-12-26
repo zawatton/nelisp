@@ -157,3 +157,15 @@ A byte-compiled 10,000-call loop (empty-loop subtracted, three runs) measured th
 ### Same-link-mode check and decision
 
 A parent-revision dynamic reader was built in `/tmp/cxspeed-baseline` from commit `9fbc0ad61^`; it passed the same ten-case comparison. With the same byte-compiled 10,000-call driver and three runs, parent/candidate medians were short 1.153/5.359 μs, long 2.554/2.474 μs, and multibyte 8.736/4.693 μs. The inline candidate cut the multibyte path by 46% and changed long by 3%, but made the short fast path 4.6× slower. Since the target requires no worse shape and the short regression is repeatable, the inline source change was reverted. The prior cross-link-mode timing paragraph is superseded by this result.
+
+## Isolated multibyte number-prefix helper
+
+The following split candidate keeps `nelisp--string-to-number-walk-core` unchanged and routes multibyte fallback inputs through a separate integer-prefix scanner. Float markers decline to the existing generic walk. The common whole-number/float fast paths do not enter this helper.
+
+| Shape | Parent dynamic μs | Candidate dynamic μs | Change |
+|---|---:|---:|---:|
+| short `"123.5"` | 1.153 | 1.105 | −4% |
+| long `"123456789012345678901234567890"` | 2.554 | 1.575 | −38% |
+| multibyte `"123é"` | 8.736 | 4.316 | −51% |
+
+These are three-run medians from the same byte-compiled 10,000-iteration driver and matching dynamic builds. GNU parity is not reached (the original census table remains the GNU reference); the helper is retained because it improves the affected and long shapes without regressing short.
