@@ -1,0 +1,17 @@
+(defun cxman3-line-number-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "a\nλb\nc")
+  (let ((marker (copy-marker 4)))
+    (prin1 (list (line-number-at-pos 1) (line-number-at-pos (point-max))
+                 (line-number-at-pos marker)
+                 (cxman3-line-number-capture (lambda () (line-number-at-pos "x")))))
+    (terpri)))
+(with-temp-buffer
+  (insert "a\nb\nc")
+  (narrow-to-region 3 6)
+  (prin1 (list (line-number-at-pos (point-min))
+               (line-number-at-pos (point-min) t)
+               (line-number-at-pos (point-max))))
+  (terpri))
