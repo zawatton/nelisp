@@ -1,0 +1,22 @@
+;;; par-cxman4-file-attributes.el --- file metadata parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let* ((dir (make-temp-file "cxman4-attrs-" t))
+       (file (expand-file-name "file" dir))
+       (missing (expand-file-name "missing" dir)))
+  (unwind-protect
+      (progn
+        (write-region "abc" nil file nil 'silent)
+        (prin1 (list (list (null (nth 0 (file-attributes file)))
+                           (nth 7 (file-attributes file))
+                           (null (file-attributes missing))
+                           (cxman4-capture-call #'file-attributes 17))
+                     (list (integerp (file-nlinks file))
+                           (null (file-nlinks missing))
+                           (cxman4-capture-call #'file-nlinks 17))
+                     (list (file-ownership-preserved-p file)
+                           (file-ownership-preserved-p missing)
+                           (cxman4-capture-call #'file-ownership-preserved-p 17)))))
+    (delete-directory dir t)))
+(terpri)
