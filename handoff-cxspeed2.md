@@ -127,3 +127,9 @@
 - Added the branch-local comparison row with short/long ASCII, multibyte same-width, no-match, reverse markers, and error corners. Direct current-run result: 9/10 outputs equal; multibyte `é` to `á` still fails at `aset`. GNU golden tool check status 255 remains unexplained; direct GNU batch invocation exits 0 and produces the expected output.
 - This is a documented design gate, not a completed speed fix. Keep totals explicit: 28 attempted rows / 448 output rows, 27 complete rows / 438 outputs equal, one attempted row / 9 of 10 equal; fixed functions 4. Left: substitution native design/implementation, two earlier direct-entry designs, remaining measured slow operations, and final gates.
 - `nl_gb_count` remains verified at 14,477 instructions/op in the rebuilt matching image; `par-count-lines-speed3` 8/8 and five neighbor rows all matched. Next after this blocker: take the largest remaining measured operation.
+
+
+### Anvil index tool finding
+
+- `defs-index-rebuild paths=/workspace/nelisp/lisp,/workspace/nelisp/packages,/workspace/nelisp/scripts` reaches `anvil-defs--collect-files` as a string, but that function iterates paths as a list; the resulting index remains 0 files/defs/refs. Saved `anvil-patch/0001-defs-index-split-comma-roots.patch` to split the comma-separated roots while preserving list callers. Its ERT test passes 1/1 in a patched copy of the installed Anvil source.
+- `defs-search` is now documented as blocked by this path parsing issue. `nested-defun-read`, `file-read`, `file-replace-string`, `nested-parens-check`, and `file-append` remain usable. `anvil-golden --check` still exits 255 on the substitution row without diagnostics.

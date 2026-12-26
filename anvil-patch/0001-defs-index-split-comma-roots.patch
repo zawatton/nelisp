@@ -1,0 +1,36 @@
+diff --git a/anvil-defs.el b/anvil-defs.el
+index 0000000..0000000 100644
+--- a/anvil-defs.el
++++ b/anvil-defs.el
+@@ -397,4 +397,7 @@ the dev repos under the project root, else the project root)."
+   (require 'anvil-sexp)
+-  (let* ((roots (or paths anvil-defs-paths (anvil-defs--auto-roots)))
++  (let* ((paths (if (stringp paths)
++                    (split-string paths "," t "[ \t\n]+")
++                  paths))
++         (roots (or paths anvil-defs-paths (anvil-defs--auto-roots)))
+          (regexp (anvil-defs--file-regexp))
+          (acc nil))
+diff --git a/test/anvil-defs-test.el b/test/anvil-defs-test.el
+new file mode 100644
+index 0000000..0000000
+--- /dev/null
++++ b/test/anvil-defs-test.el
+@@ -0,0 +1,17 @@
++(require 'ert)
++(require 'anvil-defs)
++
++(ert-deftest anvil-defs-collect-files-accepts-comma-separated-paths ()
++  (let* ((one (make-temp-file "anvil-defs-one-" t))
++         (two (make-temp-file "anvil-defs-two-" t))
++         (file-one (expand-file-name "one.el" one))
++         (file-two (expand-file-name "two.el" two)))
++    (unwind-protect
++        (progn
++          (with-temp-file file-one (insert "(defun one () nil)\n"))
++          (with-temp-file file-two (insert "(defun two () nil)\n"))
++          (let ((files (anvil-defs--collect-files (concat one "," two))))
++            (should (member file-one files))
++            (should (member file-two files))))
++      (delete-directory one t)
++      (delete-directory two t))))
