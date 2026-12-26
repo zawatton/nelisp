@@ -305,3 +305,14 @@ Forwarder to `next-line' with negated count.  Bound to C-p / <up>."
       (signal 'wrong-number-of-arguments
               (list '(0 . 1) (length arguments))))
     (apply emacs-line-builtins--raw-backward-page arguments)))
+
+(defvar emacs-line-builtins--raw-forward-page
+  (and (fboundp 'forward-page) (symbol-function 'forward-page)))
+
+(when emacs-line-builtins--raw-forward-page
+  (defun forward-page (&rest arguments)
+    "Move forward to page boundary."
+    (when (> (length arguments) 1)
+      (signal 'wrong-number-of-arguments
+              (list '(0 . 1) (length arguments))))
+    (apply emacs-line-builtins--raw-forward-page arguments)))

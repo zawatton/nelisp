@@ -109,5 +109,5 @@
 
 - Decide and implement a portable comparison contract for default entries in `buffer-local-variables`, then continue per-name cases and manual examples across the remaining definitions.
 
-- Latest item: `char-from-name` now reports GNU's `(1 . 2)` arity range; Unicode names, unknown names, wrong type, and wrong arity match.
+- Latest item: `forward-page` and `backward-page` now both report GNU's `(0 . 1)` arity range; normal, repeated, wrong-type, and wrong-arity probes match.
 - Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.

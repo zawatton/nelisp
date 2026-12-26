@@ -10,5 +10,6 @@
       (let ((back (list (backward-page) (point))))
         (prin1 (list forward forward2 back
                      (cxman3-page-motion-probe (lambda () (forward-page 'bad)))
-                     (cxman3-page-motion-probe (lambda () (backward-page 1 2)))))
+                     (cxman3-page-motion-probe (lambda () (backward-page 1 2)))
+                     (cxman3-page-motion-probe (lambda () (forward-page 1 2)))))
         (terpri)))))
