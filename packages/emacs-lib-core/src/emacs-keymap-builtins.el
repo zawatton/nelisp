@@ -1474,6 +1474,16 @@ display filtering is preserved as properties but not invoked here."
           (let ((converted (easy-menu-convert-item item)))
             (when (cdr converted)
               (define-key-after menu (vector (car converted)) (cdr converted))))))
+      ;; Put runtime sparse-keymap prompts where GNU keymap inspection exposes them.
+      (let ((prompt (and (keymapp menu) (consp menu)
+                         (fboundp (intern "keymap-prompt"))
+                         (funcall (symbol-function (intern "keymap-prompt")) menu))))
+        (when (and prompt (not (equal (cadr menu) prompt)))
+          (setq menu
+                (cons (intern "keymap")
+                      (cons prompt
+                            (funcall (symbol-function (intern "delq"))
+                                     prompt (cdr menu)))))))
       (when props
         ;; Properties belong to the private function symbol, not to the
         ;; keymap/list itself (`put' only accepts symbols).

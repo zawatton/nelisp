@@ -1,0 +1,1 @@
+(t "Sample" (keymap "Sample" (Go menu-item "Go" ignore :help "Help text")))\n
