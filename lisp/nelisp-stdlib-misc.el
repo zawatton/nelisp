@@ -2755,3 +2755,11 @@ this definition)."
     (signal 'wrong-number-of-arguments
             (list '(2 . 3) (length arguments))))
   (apply nelisp-stdlib-misc--remove-hook-implementation arguments))
+
+(defvar nelisp-stdlib-misc--provided-mode-derived-implementation
+  (symbol-function 'provided-mode-derived-p))
+(defun provided-mode-derived-p (&rest arguments)
+  "Non-nil if MODE is derived from a member of MODES."
+  (unless arguments
+    (signal 'wrong-number-of-arguments (list '(1 . 2) 0)))
+  (apply nelisp-stdlib-misc--provided-mode-derived-implementation arguments))
