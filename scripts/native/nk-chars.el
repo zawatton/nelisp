@@ -130,7 +130,11 @@ The source is the generated GNU table, never a second Unicode database."
          (setq c 0)
          (while (if (> left 0) (< c 128) 0)
            (seq (if (/= (ptr-read-u8 out c) 254) 0
-                  (let* ((code (nk_chars_syntax_code table c env)))
+                  ;; The walk left c open, so every owned level above
+                  ;; the char-table parent it ended on holds nothing for c:
+                  ;; that parent answers, without walking the levels again.
+                  (let* ((code (nk_chars_syntax_code
+                                (if (= (nl_val_tag live) 9) live table) c env)))
                     (ptr-write-u8 out c (if (< code 0) 255 code))))
                 (setq c (+ c 1))))
          1)))
