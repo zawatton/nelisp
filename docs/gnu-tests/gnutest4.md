@@ -33,6 +33,14 @@ Each of them passes on GNU batch and not here.
 | vc-test-git07, git08 | 2 | hang in `vc-dir-status-files` under `vc-delete-working-tree`: no process is running, the status callback never reported the end. Cause not found: a lost sentinel is the likely one, but no small reproduction |
 | vc-test-git09, git10 | 2 | skipped only because the file is restarted after that hang, so git01 has not run |
 
+## Cost of eager expansion on source loads (not recovered)
+
+Loading `bytecomp.el` from source costs 1209 M instructions with eager
+expansion and 1111 M without (+8.8 %, `tools/ai/native-profile.py`). The
+difference is the full `macroexpand-all` walk in byte code. Running
+`macroexp.el` through the word VM instead costs 1750 M, so the baked choice
+stays. Eager expansion is still on; the old cost is not reached.
+
 <!-- table -->
 
 Tests passing on GNU: 1571; of these passing on NeLisp: 1539.
