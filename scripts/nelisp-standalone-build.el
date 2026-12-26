@@ -52094,7 +52094,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--syscall-path nelisp--syscall-pivot-root nelisp--syscall-stat-field
       nelisp--syscall-statx-buf nelisp-process-write
       nelisp-socket-recv nelisp-socket-send nelisp-spin-until
-      nelisp-thread-atomic-add nelisp-thread-join
+      nelisp-thread-atomic-add
       nelisp--json-insert-bytes
       nelisp--native-sub-char-table-slot nelisp--expand-clean-file-name nelisp--file-name-slice nelisp--file-attribute-list
       nl--nthcdr nl-write-file nth nthcdr ptr-read-bytes ptr-read-u32 ptr-read-u64
@@ -52102,6 +52102,7 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       rassq str-count-nl str-filter-prefix-lines str-kv-line str-line-start string-byte string<
       string= nelisp--unicode-property-ref)
     ((2 . 3)
+      nelisp-thread-join
       try-completion all-completions test-completion assoc assoc-string gethash make-string wrf
       nelisp-process-read-output nelisp-socket-connect nelisp-socket-listen plist-get
       nelisp--string-width-fast)
@@ -68277,7 +68278,11 @@ gets no native definitions and is gated by
         (nl_thread_join_finish_w
          (nl_thread_join_wait
           (wf_argval args 0) (wf_argval args 1) env
-          (if (= (nl_word_tag64 (wf_arg_word args 2)) 2) (wf_argval args 2) 0))
+          ;; GIVE is optional: past the last argument the walk answers
+          ;; the zero word, which has no tag to read.
+          (if (= (wf_arg_word args 2) 0)
+              0
+            (if (= (nl_word_tag64 (wf_arg_word args 2)) 2) (wf_argval args 2) 0)))
          0 0 0))
       '(defun nl_thread_join_impl (args env out) (nl_abi_word_to_rc (nl_thread_join_impl_w args env 0) out))
      ;; Begin/end the bounded parallel section (the public primitive retains
