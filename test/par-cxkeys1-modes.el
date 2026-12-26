@@ -3,7 +3,8 @@
 (dolist (feature '(cc-mode python org calc add-log compile bytecomp diff-mode dired
                   ielm emacs-lisp-mode eshell shell term so-long tab-line
                   json-mode rect vc vc-dir vc-git vc-hg log-view log-edit
-                  calendar replace outline tabulated-list grep buff-menu xref treesit))
+                  calendar replace outline tabulated-list grep buff-menu xref treesit
+                  vc-bzr vc-cvs vc-rcs vc-sccs vc-svn))
   (condition-case err (require feature) (error (princ (format "require %s error=%s\n" feature (car err))))))
 
 (defun par-cxkeys1-mode-snapshot (mode)
@@ -65,7 +66,14 @@
                 read-extended-command-mode sh-base-mode tab-bar-mode
                 tab-switcher-mode treesit-explore-mode vc-git-log-edit-mode
                 vc-git-region-history-mode vc-hg-log-edit-mode
-                xref-edit-mode xref-mouse-mode))
+                xref-edit-mode xref-mouse-mode compilation-shell-minor-mode
+                completion-in-region-mode isearch-mode lisp-mode
+                minibuffer-inactive-mode mode-line-column-line-number-mode
+                python-ts-mode tab-bar-history-mode treesit--explorer-tree-mode
+                vc-bzr-log-view-mode vc-cvs-log-view-mode vc-dir-git-mode
+                vc-hg-region-history-mode vc-rcs-log-view-mode
+                vc-sccs-log-view-mode vc-svn-log-view-mode
+                xref--transient-buffer-mode))
   (par-cxkeys1-mode-snapshot mode))
 
 (define-derived-mode par-cxkeys1-derived-mode nil "CXProbe")
