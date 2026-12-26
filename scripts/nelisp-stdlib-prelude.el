@@ -28918,18 +28918,23 @@ Windows drive path keeps `C:', and a relative path stays relative."
                (or (eq first 92) (and (nelisp--path-drive filename) t)))))))
 (unless (fboundp 'rename-file)
   (defun rename-file (file newname &optional ok-if-already-exists)
-    (nelisp--check-string file)
-    (nelisp--check-string newname)
-    (when (and (not ok-if-already-exists)
-               (file-exists-p (expand-file-name newname)))
-      (signal 'file-already-exists
-              (list "File already exists" (expand-file-name newname))))
-    (let* ((source (expand-file-name file))
-           (target (expand-file-name newname))
-           (rc (nelisp--syscall-path2 82 source target)))
+  (nelisp--check-string file)
+  (nelisp--check-string newname)
+  (let* ((source (expand-file-name file))
+         (target
+          (if (and (> (length newname) 0)
+                   (eq (aref newname (1- (length newname))) ?/))
+              (expand-file-name
+               (file-name-nondirectory (directory-file-name source))
+               newname)
+            (expand-file-name newname))))
+    (when (and (not ok-if-already-exists) (file-exists-p target))
+      (signal (quote file-already-exists)
+              (list "File already exists" target)))
+    (let ((rc (nelisp--syscall-path2 82 source target)))
       (when (< rc 0)
         (nelisp--signal-file-errno "Renaming" rc (list source target))))
-    nil))
+    nil)))
 (defun nelisp--copy-file-times (times path)
   "Give PATH the access and modification times TIMES with utimensat(2).
 TIMES is a list of four integers: seconds and nanoseconds of each."
@@ -35384,9 +35389,22 @@ frames that were unwound since are put back; their handle is nil."
     xw-color-defined-p xw-color-values xw-display-color-p yes-or-no-p zlib-available-p
     zlib-decompress-region))
     (let ((nelisp--fn (and (fboundp nelisp--name) (symbol-function nelisp--name))))
-      (when (and nelisp--fn (nelisp--closure-p nelisp--fn)
+      (when (and nelisp--fn
+                 (or (nelisp--closure-p nelisp--fn)
+                     (and (fboundp 'byte-code-function-p)
+                          (byte-code-function-p nelisp--fn)))
                  (not (nelisp--lisp-primitive-p nelisp--fn)))
-        (fset nelisp--name (nelisp--make-lisp-primitive nelisp--fn nelisp--name))))))
+        (let ((nelisp--primitive-implementation
+               (if (nelisp--closure-p nelisp--fn)
+                   nelisp--fn
+                 (nelisp--closure-make
+                  (list 'closure
+                        (list (cons 'nelisp--primitive-implementation nelisp--fn))
+                        '(&rest args)
+                        '(apply nelisp--primitive-implementation args))))))
+          (fset nelisp--name
+                (nelisp--make-lisp-primitive
+                 nelisp--primitive-implementation nelisp--name)))))))
 ;; Mark before the buffer bridge below captures `set-buffer' and
 ;; `current-buffer': it compares their function cells with EQ.
 (when (fboundp 'nelisp--make-lisp-primitive)
