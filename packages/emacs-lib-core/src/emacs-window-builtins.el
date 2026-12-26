@@ -1351,18 +1351,7 @@ retain its existing shaping provider for that buffer family."
     (emacs-window-builtins--install-pixel-measurement)
   (eval-after-load 'emacs-frame-pixels #'emacs-window-builtins--install-pixel-measurement))
 
-(defun emacs-window-builtins--pos-property-window
-    (original position property &optional object)
-  "Decode a shared window OBJECT at the position-property boundary.
-The buffer property owner handles stickiness; the window shim supplies the
-displayed buffer. GNU position properties use buffer-wide overlays even
-when OBJECT is a window. Host Emacs already implements this variant."
-  (if (emacs-window-p object)
-      (let* ((window (progn (emacs-window--check-leaf object) object))
-             (position (emacs-window-builtins--position position))
-             (buffer (emacs-window-window-buffer window)))
-        (funcall original position property buffer))
-    (funcall original position property object)))
+(defun emacs-window-builtins--pos-property-window (&rest args) "Decode a shared window OBJECT at the position-property boundary. The buffer property owner handles stickiness; the window shim supplies the displayed buffer. Host Emacs already implements this variant." (unless (<= 3 (length args) 4) (signal 'wrong-number-of-arguments (list 'get-pos-property (1- (length args))))) (let ((original (nth 0 args)) (position (nth 1 args)) (property (nth 2 args)) (object (nth 3 args))) (if (emacs-window-p object) (let* ((window (progn (emacs-window--check-leaf object) object)) (position (emacs-window-builtins--position position)) (buffer (emacs-window-window-buffer window))) (funcall original position property buffer)) (funcall original position property object))))
 
 (defun emacs-window-builtins--install-pos-property-window ()
   "Install the native window-object bridge after its property provider."
