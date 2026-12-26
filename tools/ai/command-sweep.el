@@ -129,6 +129,10 @@
            ((equal name "benchmark") '("(+ 1 1)"))
            (t '("node" "needle" "replacement" "" t 1))))
          (rng-state 1)
+         (unread-command-events
+          (cond ((equal name "calc-dispatch") (list ?x))
+                ((member name '("Helper-help" "Helper-describe-bindings"))
+                 (list ?q))))
          (exec-directory
           (let ((emacs (executable-find "emacs")))
             (and emacs (expand-file-name
@@ -147,6 +151,8 @@
     (cl-labels ((answer (&rest _) (if answers (pop answers) "")))
     (condition-case e
         (progn
+          (when (get-buffer "*Messages*")
+            (with-current-buffer "*Messages*" (let ((inhibit-read-only t)) (erase-buffer))))
           (unless (commandp command) (error "Not a command: %s" name))
           (cxcmd2-prepare command)
           (cl-letf (((symbol-function 'read-string) #'answer)
