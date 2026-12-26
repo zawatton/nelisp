@@ -13,3 +13,4 @@ default-value	^shell-file-name$	the configured shell executable and path differ 
 default-value	^(minor-mode-map-alist|emulation-mode-map-alists|menu-bar-mode|special-mode-map)$	optional runtime UI packages install mode maps absent from GNU -Q
 default-value	^(char-script-table|interprogram-paste-function)$	character tables and clipboard integration depend on optional build features
 default-value	^(current-load-list|after-load-alist)$	load bookkeeping reflects the optional files loaded by each runtime
+default-value	^features$	GNU -Q and the runtime preload different optional Lisp packages, so their feature lists differ by build configuration.

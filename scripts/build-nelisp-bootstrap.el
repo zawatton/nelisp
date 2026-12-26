@@ -2097,7 +2097,7 @@ concatenated bootstrap bundle must make the order explicit."
 
 (defconst nelisp-bootstrap--feature-registry-prologue-forms
   '((unless (boundp 'features)
-      (defvar features nil))
+      (setq-default features nil))
     (when (or (fboundp 'nl-write-file)
               (not (boundp 'emacs-version))
               (not (stringp emacs-version)))

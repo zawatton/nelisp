@@ -1,0 +1,13 @@
+;;; par-cxsym1-features.el --- GNU features variable metadata -*- lexical-binding: t; -*-
+(let ((root (expand-file-name ".." (file-name-directory load-file-name))))
+  (load (expand-file-name "packages/emacs-lib-core/src/emacs-c-vars-gnu.el" root)
+        nil t)
+  (when (fboundp 'nelisp--write-stdout-bytes)
+    (load (expand-file-name "lisp/nelisp-stdlib-misc.el" root) nil t)
+    (load (expand-file-name "packages/emacs-lib-core/src/emacs-fns.el" root)
+          nil t)))
+(let ((symbol 'features))
+  (prin1 (list (boundp symbol)
+               (special-variable-p symbol)
+               (and (get symbol 'variable-documentation) t)))
+  (terpri))

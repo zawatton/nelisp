@@ -248,7 +248,12 @@
 (if (boundp 'face-remapping-alist) (internal--define-uninitialized-variable 'face-remapping-alist) (condition-case nil (defvar face-remapping-alist nil) (error nil)))
 (if (boundp 'fast-but-imprecise-scrolling) (internal--define-uninitialized-variable 'fast-but-imprecise-scrolling) (condition-case nil (defvar fast-but-imprecise-scrolling nil) (error nil)))
 (if (boundp 'fast-read-process-output) (internal--define-uninitialized-variable 'fast-read-process-output) (condition-case nil (defvar fast-read-process-output t) (error nil)))
-(if (boundp 'features) (internal--define-uninitialized-variable 'features) (condition-case nil (defvar features '(emacs)) (error nil)))
+(unless (boundp 'features)
+  (setq-default features '(emacs)))
+(when (boundp 'nelisp--special-variables)
+  (remhash 'features nelisp--special-variables))
+(put 'features 'variable-documentation
+     "A list of symbols which are the features of the executing Emacs.\nUsed by `featurep' and `require', and altered by `provide'.")
 (if (boundp 'file-coding-system-alist) (internal--define-uninitialized-variable 'file-coding-system-alist) (condition-case nil (defvar file-coding-system-alist nil) (error nil)))
 (if (boundp 'file-name-coding-system) (internal--define-uninitialized-variable 'file-name-coding-system) (condition-case nil (defvar file-name-coding-system nil) (error nil)))
 (if (boundp 'file-name-handler-alist) (internal--define-uninitialized-variable 'file-name-handler-alist) (condition-case nil (defvar file-name-handler-alist nil) (error nil)))

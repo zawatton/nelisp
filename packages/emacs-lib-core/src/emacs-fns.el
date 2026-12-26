@@ -42,7 +42,7 @@
 ;; at top level first: some standalone eval paths do not reliably handle
 ;; `defvar' inside a function body before the following `setq'.
 (unless (boundp 'features)
-  (defvar features nil))
+  (setq-default features nil))
 
 (defun emacs-fns--standalone-featurep-exact (feature &optional subfeature)
   "Pure-Elisp fallback for `featurep' used by standalone runtimes.

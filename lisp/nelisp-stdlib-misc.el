@@ -682,8 +682,8 @@ section comment for the full contract."
 ;; Emacs's contract).  `provide' is idempotent (`(memq feature
 ;; features)' guards the cons), `featurep' is a 1-line `memq'.
 
-(defvar features nil
-  "List of feature symbols already provided by `provide'.")
+(unless (boundp 'features)
+  (setq-default features nil))
 
 (defun provide (feature)
   "Mark FEATURE (a symbol) as available.  Adds it to `features' if not
