@@ -3,16 +3,16 @@
 ## Progress
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
-- Current inventory: 161 `par-cxman3-*` rows. Latest source-loaded sweep: 154 compared, 154 equal, 0 different; next-line, previous-line, newline, string-as-multibyte, and max-char passed focused comparisons (newline required loading the base definition over the older prebuilt runtime).
+- Current inventory: 163 `par-cxman3-*` rows. Latest source-loaded sweep: 154 compared, 154 equal, 0 different; next-line, previous-line, newline, string-as-multibyte, and max-char passed focused comparisons (newline required loading the base definition over the older prebuilt runtime).
 - GNU portability: 155 rows reproduced byte-for-byte (154 full sweep plus the focused new row) from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
 - The rows mention 269 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
-- Difference groups fixed to date: 58. One focused mismatch remains: `get-byte` wrong-argument cases still come from the older native entry even after loading the corrected Lisp source; expected `wholenump`/`stringp`, actual `fixnump`/`arrayp`.
+- Difference groups fixed to date: 58. One focused mismatch remains: `get-byte` wrong-argument cases still come from the older native entry even after loading the corrected Lisp source; expected `wholenump`/`stringp`, actual `fixnump`/`arrayp`. Loading corrected `charset-priority-list` source now matches its GNU wrong-arity data; the source-loaded wrapper is in `test/cxman3-charset-priority-runtime.el`.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
 - Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
 
 ## Finished
 
-- Added position calls for `previous-line`, newline editing, direct multibyte helpers `string-as-multibyte` and `max-char`, and byte-access behavior for `get-byte`. The prebuilt runtime had an older `newline` implementation with different negative-count error text; loading the base `emacs-edit-builtins.el` definition makes all three row results match GNU.
+- Added position calls for `previous-line`, newline editing, direct multibyte helpers `string-as-multibyte` and `max-char`, byte-access behavior for `get-byte`, and charset query/priority coverage. The prebuilt runtime had an older `newline` implementation with different negative-count error text; loading the base `emacs-edit-builtins.el` definition makes all three row results match GNU.
 
 - Added focused calls for `next-line` covering forward and backward movement, line-boundary behavior, and invalid argument types; GNU and runtime agree.
 
@@ -124,4 +124,4 @@
 
 ## Next
 
-- Native ownership of `get-byte` prevents the source-loaded correction from reaching runtime; resolve with a native build/dispatch change, then run the full parallel sweep.
+- Native ownership of `get-byte` prevents the source-loaded correction from reaching runtime; the dynamic rebuild succeeded, but its dump is rejected as an incomplete version 6 packed image. Rebuild a compatible dump before testing that fix, then run the full parallel sweep.

@@ -407,12 +407,18 @@ FUNCTION is called with two arguments: RANGE (FROM . TO) and ARG."
   (setq emacs-cc-charset--work nil)
   nil)
 
-(defun charset-priority-list (&optional highestp)
+(defun charset-priority-list (&rest args)
   "Return the list of charsets ordered by priority."
-  (if highestp
-      (emacs-cc-charset--name (emacs-cc-charset--from-id (car emacs-cc-charset--ordered)))
-    (mapcar (lambda (id) (emacs-cc-charset--name (emacs-cc-charset--from-id id)))
-            emacs-cc-charset--ordered)))
+  (when (> (length args) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'charset-priority-list (length args))))
+  (let ((highestp (car args)))
+    (if highestp
+        (emacs-cc-charset--name
+         (emacs-cc-charset--from-id (car emacs-cc-charset--ordered)))
+      (mapcar (lambda (id)
+                (emacs-cc-charset--name (emacs-cc-charset--from-id id)))
+              emacs-cc-charset--ordered))))
 
 (defvar emacs-cc-charset--priority-charset-count nil
   "Number of registered charsets when the filtered priority lists were ordered.")
