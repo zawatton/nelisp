@@ -55,9 +55,22 @@
       (emacs-cc-thread-1--type-error 'condition-variable-p cond))
     (aref cond 2))))
 (unless (fboundp 'condition-notify)
-  (defun condition-notify (cond &optional all) "Notify COND, a condition variable."
-    (ignore all) (unless (emacs-cc-thread-1--condition-p cond) (emacs-cc-thread-1--type-error 'condition-variable-p cond))
-    (signal 'error (list "Condition variable’s mutex is not held by current thread"))))
+  (defun condition-notify (&rest arguments)
+  "Notify COND, a condition variable."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments
+            (list 'condition-notify (length arguments))))
+  (let* ((condition (car arguments))
+         (mutex (if (emacs-cc-thread-1--condition-p condition)
+                    (aref condition 1)
+                  (emacs-cc-thread-1--type-error
+                   'condition-variable-p condition)))
+         (state (aref mutex 2)))
+    (unless (and state (eq (car state) (current-thread)))
+      (signal 'error
+              (list "Condition variable’s mutex is not held by current thread")))
+    ;; The synchronous fallback has no waiting threads to wake.
+    nil)))
 (unless (fboundp 'condition-wait)
   (defun condition-wait (cond) "Wait for the condition variable COND to be notified."
     (unless (emacs-cc-thread-1--condition-p cond) (emacs-cc-thread-1--type-error 'condition-variable-p cond))
