@@ -1,6 +1,6 @@
 library	kinds	cause
 emacs-lisp/eieio-datadebug.el	load:1,unbound:3	vendor: data-debug.el not vendored
-eshell/esh-util.el	extra:2	variable bound by the runtime only
+eshell/esh-util.el	extra:2	variable bound by the runtime only (pcomplete preloaded)
 isearchb.el	load:1,messages:1,unbound:10,iform:1,arity:1	vendor: iswitchb.el not vendored
 ldefs-boot.el	iform:2,arity:2	vendor: missing gnus files (autoload interactive-form)
 loaddefs.el	messages:1,iform:2,arity:2	vendor gnus files; and `loaddefs' not in features as in preloaded GNU
@@ -11,7 +11,7 @@ mh-e/mh-search.el	load:1,unbound:71,iform:7,arity:7	vendor: gnus-cite.el not ven
 mh-e/mh-show.el	load:1,unbound:22,iform:5,arity:5	vendor: gnus-cite.el not vendored
 org/ol-gnus.el	load:1,unbound:10	vendor: gnus-sum.el not vendored
 org/org-lint.el	messages:1	vendor: no etc/org ODT styles
-org/org-loaddefs.el	iform:1	not investigated: interactive-form of an autoload prints empty
+org/org-loaddefs.el	iform:1	vendor: no etc/org ODT styles (its message lands in the printed interactive-form)
 org/ox-ascii.el	messages:1	vendor: no etc/org ODT styles
 org/ox-beamer.el	messages:1	vendor: no etc/org ODT styles
 org/ox-html.el	messages:1	vendor: no etc/org ODT styles
@@ -26,15 +26,12 @@ org/ox-publish.el	messages:1	vendor: no etc/org ODT styles
 org/ox-texinfo.el	messages:1	vendor: no etc/org ODT styles
 org/ox.el	messages:1	vendor: no etc/org ODT styles
 progmodes/php-ts-mode.el	load:1,unbound:92,iform:3,arity:3	no libtree-sitter here: runtime signals where GNU without it does not
-subr.el	extra:2	variable bound by the runtime only
-system-sleep.el	messages:1	not investigated: GNU warns it cannot initialize
-term/common-win.el	extra:16	X-only primitives predefined; this GNU is built without X
+subr.el	extra:2	runtime has its own native compiler
 term/haiku-win.el	extra:2	X-only primitives predefined; this GNU is built without X
 term/ns-win.el	extra:1	X-only primitives predefined; this GNU is built without X
 term/pc-win.el	extra:13	X-only primitives predefined; this GNU is built without X
 term/pgtk-win.el	extra:1	X-only primitives predefined; this GNU is built without X
-term/x-win.el	extra:1	X-only primitives predefined; this GNU is built without X
-term/xterm.el	extra:1	X-only primitives predefined; this GNU is built without X
+term/x-win.el	load:1,extra:86	X-only primitives predefined; this GNU is built without X
 textmodes/mhtml-ts-mode.el	load:1,unbound:3,iform:1,arity:1	no libtree-sitter here: runtime signals where GNU without it does not
 url/url-imap.el	load:1,unbound:3	vendor: nnimap.el not vendored
 url/url-news.el	load:1,unbound:3	vendor: nntp.el not vendored
