@@ -4205,9 +4205,12 @@ Keywords supported:  :test :test-not :key
 ;; copy.  Since the second `defun' always wins (unconditional, later in
 ;; the file), the first was pure dead code; removed rather than kept as
 ;; a fallback nothing can reach.
-(defun nelisp--intern-soft-slow (name &optional obarray)
-  (if (not (nelisp--global-obarray-p obarray))
-      (let* ((table (nelisp--obarray-table obarray))
+(defun nelisp--intern-soft-slow (name &optional ob)
+  ;; The parameter is not called `obarray': binding that name would hide the
+  ;; value GNU reads when no OBARRAY is given.
+  (unless ob (setq ob (and (boundp 'obarray) obarray)))
+  (if (not (nelisp--global-obarray-p ob))
+      (let* ((table (nelisp--obarray-table ob))
              (found (gethash (nelisp--obarray-name name) table)))
         (if (and (symbolp name) (not (eq found name))) nil found))
     (cond ((symbolp name)
