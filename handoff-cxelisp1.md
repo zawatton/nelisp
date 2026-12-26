@@ -11,7 +11,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | `par-pbuf-case-undo` | 52 outputs | 52 | 1 | Case wrapper now adds undo only if the primitive left the undo list unchanged; unchanged text cases still record one group. |
 | Requested-library table rerun (`par-cxelisp1-*`) | 55 table files, 840 outputs | 840 | 0 new fixes in this rerun | All selected current library rows match; this remains partial per-function coverage, not the full public-name census. |
 | Closure environment raw views | 55 outputs across `par-nested-env`, `par-nested-env2`, and `par-startup` | 48 | 0 | Seven outputs remain; GNU cconv trims captured environments when lexical pairs are present. Needs a representation/trimming design decision. |
-| All repository plus new `par-*.el` row files | 826 row files | 797 runnable row files matched | 6 | 9 complete mismatches, 4 rows aborted/crashed, 16 excluded by runner. `file-name-base`, `buffer-enable-undo`, and an indirect-buffer probe now match. |
+| All repository plus new `par-*.el` row files (latest full sweep) | 855 row files | 841 runnable, 14 excluded | 2 | 5 genuine closure output differences; `par-r96-checker-launch` needs the `NEMACS_NELISP` override and parallel kill-process mismatch is timing-only. now match. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
