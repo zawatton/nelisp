@@ -1211,7 +1211,9 @@ scan unchanged."
           (last nil)
           (count 0)
           (nelisp--load-file-local-specials nil)
-          (native-probe-available (fboundp 'nelisp--read-all-from-string-native))
+          ;; The native reader drops the text properties of a `#(' string.
+          (native-probe-available (and (fboundp 'nelisp--read-all-from-string-native)
+                                       (not (string-search "#(" source))))
           (byte-source (not (multibyte-string-p source)))
           ;; The source is private to this load. Check the byte encoding and
           ;; whether the reader needs load-file-name once for the whole file.
@@ -1447,6 +1449,8 @@ per-form evaluator; names containing `load' are not dependency tokens."
             ;; Only the per-form loader expands definition bodies at load
             ;; time, as lread.c readevalloop does.
             emacs-load--eager-all
+            ;; Whole-source native eval drops literal string properties.
+            (string-search "#(" source)
             (nelisp--load-source-large-p source)
             ;; Dependencies may install symbolic macro aliases after this
             ;; decision.  Native whole-source eval does not recognize those
