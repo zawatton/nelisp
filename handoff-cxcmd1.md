@@ -4,9 +4,9 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Safety-corrected census: 2,372 compared, 1,776 equal, 596 left; 23 tree-sitter commands that attempted repository clones moved to the network skip list; focused source rows par-cxcmd1-kill-buffer-missing and par-cxcmd1-read-buffer-prompt also pass; 61 additional match-data differences (including 20 file and buffer commands) cleared by preserving interactive-argument evaluation; one harness fixture difference cleared; tabulated-list column commands and two package-command differences also cleared, and 43 commands skipped for process, network, file, window-system, or unavailable optional-build requirements.
-- Left = 472 output differences plus 124 process failures
-- Fixed commands: 236 (includes two region commands resolved by preserving the mark in `translate-region-internal`)
+- Safety-corrected census: 2,372 compared, 1,777 equal, 595 left; 23 tree-sitter commands that attempted repository clones moved to the network skip list; focused source rows par-cxcmd1-kill-buffer-missing and par-cxcmd1-read-buffer-prompt also pass; 61 additional match-data differences (including 20 file and buffer commands) cleared by preserving interactive-argument evaluation; one harness fixture difference cleared; tabulated-list column commands and two package-command differences also cleared, and 43 commands skipped for process, network, file, window-system, or unavailable optional-build requirements.
+- Left = 471 output differences plus 124 process failures
+- Fixed commands: 237 (three region commands resolved by preserving marks in `translate-region-internal` and `replace-region-contents`)
 - GNU command universe discovered: 3,121
 - Safety-skipped commands: 749, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
@@ -58,7 +58,7 @@ Each row passes when its changed Lisp definition is loaded over the prebuilt run
 ## Next step
 - `isearch-edit-string` and related isearch commands are blocked by harness setup after two attempts: first `isearch-mode` in an unrelated temp buffer signaled `move-to-window-line called from unrelated buffer`; second setup in the selected buffer blocked waiting for input/EOF before the command. Minimal case is `isearch-exit` with default text-mode text and prefix nil. Next prepare a real selected window/buffer and a finite active search state, then rerun the individual command.
 
-Current census: 2,372 compared, 1,776 equal, 596 left; 474 output differences plus 124 process failures; 749 skipped; 234 fixed commands. Fixed kill-buffer missing-name error and read-buffer default prompt in two focused rows; full command census rerun pending the runtime build. The interactive `R` fix resolves `unfill-paragraph`; standalone `save-window-excursion` resolves both whitespace toggles, four checkdoc interactive commands, and `type-break-mode`. `sort-columns` text now matches with the fixed process-region definition but retains a match-data difference; `set-goal-column` also has a match-only issue. The focused source-backed reruns passed the five new rows.
+Current census: 2,372 compared, 1,777 equal, 595 left; 474 output differences plus 124 process failures; 749 skipped; 234 fixed commands. Fixed kill-buffer missing-name error and read-buffer default prompt in two focused rows; full command census rerun pending the runtime build. The interactive `R` fix resolves `unfill-paragraph`; standalone `save-window-excursion` resolves both whitespace toggles, four checkdoc interactive commands, and `type-break-mode`. `sort-columns` text now matches with the fixed process-region definition but retains a match-data difference; `set-goal-column` also has a match-only issue. The focused source-backed reruns passed the five new rows.
 ## Remaining design decision and validation
 
 - The 124 process failures are 49 GNU-success/runtime-timeout, 36 timeouts in both, 34 GNU-timeout/runtime-success, and 5 non-timeout exit mismatches. The 512 output rows still include missing runtime libraries (`smiley`, `canlock`, `spam`, Semantic), Dired/checkdoc prompt setup, and match-data differences. The final command inventory and first-difference rows remain in `tools/ai/command-sweep-differences.tsv` and `tools/ai/command-sweep-process-failures.tsv`.
@@ -140,6 +140,15 @@ gamma delta
 - GNU's translate-region-internal edits characters in place (src/editfns.c path); runtime fallback used delete/insert and moved a mark at the region end backward by one. Preserving the saved mark position in packages/emacs-lib-core/src/emacs-cc-editfns-2.el fixes rot13-region and fullwidth-region.
 - Comparison rows par-cxcmd1-rot13-region and par-cxcmd1-fullwidth-region pass 12/12. The focused row explicitly reloads the changed fallback after unbinding its stale dump definition.
 - japanese-zenkaku-region still differs at MARK 5 versus 6 because GNU implements it with japanese-replace-region, outside the shared translator; it remains left.
-- Counts: 2,372 compared, 1,776 equal, 236 fixed, 596 left (472 output differences, 124 process failures); 749 skipped.
+- Counts: 2,372 compared, 1,777 equal, 237 fixed, 595 left (471 output differences, 124 process failures); 749 skipped.
 - Next: inspect the Japanese replacement helper or take the next largest actionable group. Then return to EBNF ding source routing.
 - anvil: nested-defun-read, nested-defun-replace, file-create, anvil-golden, nested-parens-check, and run-par-dump-rows.py helped. No patch. A malformed golden output path briefly overwrote two .el files; both were recreated before running their rows.
+
+
+## Region replacement mark preservation (2026-06-10)
+
+- GNU's japanese-replace-region delegates to replace-region-contents. The fallback deleted and reinserted text without restoring the mark at the region end. Updated the fallback in packages/emacs-lib-core/src/emacs-cc-editfns-2.el to preserve and shift the mark across the changed span.
+- par-cxcmd1-japanese-zenkaku-region now passes 12/12. Together with the translator rows, three region commands are fixed in this group.
+- Counts: 2,372 compared, 1,777 equal, 237 fixed, 595 left (471 output differences, 124 process failures); 749 skipped.
+- Next: take the next largest actionable match-data group, then continue the unresolved EBNF prompts.
+- anvil: nested-defun-read, nested-defun-replace, file-create, file-read-regexp, anvil-golden, and nested-parens-check helped. No patch. A direct do-auto-save diagnostic lacked prepared files and was discarded; no fix was counted.

@@ -80,7 +80,8 @@ message line to stderr, whatever the text is."
                        (t (signal 'wrong-type-argument (list '(or string buffer vector) source)))))
            (finish (if (markerp end) (marker-position end) end))
            (start (if (markerp beg) (marker-position beg) beg))
-           (opoint (point)))
+           (opoint (point))
+           (saved-mark (and (mark t) (mark t))))
       ;; Unless MAX-SECS is 0, GNU diffs the old and new text and touches
       ;; only what changed, so point, markers and properties in the
       ;; unchanged parts survive.  Trimming the common prefix and suffix
@@ -107,6 +108,13 @@ message line to stderr, whatever the text is."
       (goto-char (cond ((<= opoint start) opoint)
                        ((<= opoint finish) (+ start (length text)))
                        (t (+ opoint (- (length text) (- finish start))))))
+      (when saved-mark
+        (set-marker (mark-marker)
+                    (cond ((<= finish saved-mark)
+                           (+ saved-mark (- (length text) (- finish start))))
+                          ((> saved-mark start)
+                           (+ start (min (- saved-mark start) (length text))))
+                          (t saved-mark))))
       t)))
 
 (unless (fboundp 'translate-region-internal)
