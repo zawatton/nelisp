@@ -137,6 +137,9 @@ for spec in "${run_packages[@]}"; do
   fi
   if [[ "$name" == evil ]]; then
     package_runtime_setup+=( -l "$ROOT/packages/emacs-lib-core/src/emacs-cc-macros-1.el" )
+    if [[ ${PKG_CHECK_WORD_BOUNDARY:-0} != 0 ]]; then
+      package_runtime_setup+=( -l "$ROOT/test/par-cxpkg1-word-category-boundary.el" )
+    fi
   fi
   gload=FAIL; rload=FAIL; gtime=NA; rtime=NA
   started=$(date +%s%N)

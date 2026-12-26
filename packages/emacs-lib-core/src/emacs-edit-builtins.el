@@ -3041,10 +3041,12 @@ The data (emacs-word-boundary-data.el) is generated from GNU's own
 
 (defun emacs-edit--word-has-category-p (code set category)
   "Return non-nil when a character is in CATEGORY.
-CODE is its generated script/category code (categories ^, C, H and K), or
-nil, in which case SET is its category set."
+CODE is its generated script/category code (categories ^, C, H, K, k,
+r, A and G), or nil, in which case SET is its category set."
   (if code
-      (let ((bit (cdr (assq category '((?^ . 1) (?C . 2) (?H . 4) (?K . 8))))))
+      (let ((bit (cdr (assq category
+                            '((?^ . 1) (?C . 2) (?H . 4) (?K . 8)
+                              (?k . 16) (?r . 32) (?A . 64) (?G . 128))))))
         (and bit (/= (logand code bit) 0)))
     (aref set category)))
 
@@ -3085,7 +3087,7 @@ categories apply across scripts."
       (cond
        ;; Generated GNU data: script identity and categories are exact.
        ((and lcode rcode)
-        (if (= (ash lcode -4) (ash rcode -4))
+        (if (= (ash lcode -8) (ash rcode -8))
             (emacs-edit--word-category-match-p left right word-separating-categories)
           (not (emacs-edit--word-category-match-p left right word-combining-categories))))
        ;; No data: use the runtime tables when they are populated.

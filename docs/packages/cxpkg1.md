@@ -9,10 +9,11 @@ Nelisp. Load times are GNU/Nelisp milliseconds. Compile counts are successful
 files / attempted files. Before values are the first checker run; `dash` and
 `s` had not yet been wired to their generated example suites then, so their
 test counts are not comparable. Evil's before run lacked its pinned `queue`
-dependency. The after column uses the standard prebuilt checker image except for `s`,
-which was rerun with `PKG_CHECK_SEARCH_BRIDGE=1` to load the current runtime
-regex and match-data bridge. This makes `s` pass 62/62 tests; dynamic package
-boot setup remains unavailable for the other packages.
+dependency. The after column uses the standard prebuilt checker image except for `s` and
+`evil`, which were rerun with current-source overlays for the string-match
+bridge and word-boundary tables. This makes `s` pass 62/62 and Evil pass 36/150
+GNU-passing tests; dynamic package boot setup remains unavailable for the other
+packages.
 
 | Package | Release tag and commit | Loads before→after | Compile GNU/runtime files before→after | GNU tests passed | Nelisp tests before→after | Load ms before→after (GNU/Nelisp) |
 |---|---|---:|---:|---:|---:|---:|
@@ -22,7 +23,7 @@ boot setup remains unavailable for the other packages.
 | compat | 31.1.0.0 · `90880f81419577e1d3f68424d2a3adf31e6d663e` | pass→pass | 10/10, 10/10→10/10, 10/10 | 222 | 204→218 | 29/44→21/374 |
 | transient | v0.9.4 · `aa32e0d66cc389befed7a8e8df9439d92a729daa` | pass→pass | 2/3, 2/3→2/3, 2/3 | 10 | 10→10 | 149/412→139/1920 |
 | magit | v4.7.2 · `602760478f6d4a67e7064f5bcd2e294aa3f38f8e` | pass→pass | 47/49, 48/49→48/49, 48/49 | 37 | 34→23 | 578/5649→590/14709 |
-| evil | 1.2.9 · `73d782a49805f8a26721f39b1526cd62f367b2e9` | pass→pass | 19/20, 13/20→19/20, 14/20 | 150 | 5→34 | 418/1617→308/2214 |
+| evil | 1.2.9 · `73d782a49805f8a26721f39b1526cd62f367b2e9` | pass→pass | 19/20, 13/20→19/20, 14/20 | 150 | 5→36 | 418/1617→300/2863 |
 | yasnippet | 0.14.0 · `3bf9a3b1af37174a004798b7195826af0123fa6a` | pass→pass | 3/3, 2/3→3/3, 2/3 | 82 | 18→18 | 125/536→109/2035 |
 | markdown-mode | v2.8 · `f5d520b3ee7722dd2231ab586ba51d8eb166e49b` | pass→pass | 5/5, 4/5→5/5, 4/5 | 559 | 79→84 | 111/239→134/1457 |
 | projectile | v3.5.0 · `e9d39804f7ec142c103e8a7a48e146c8f08a091c` | pass→pass | 40/40, 39/40→40/40, 39/40 | 0 | 0→0 | 1703/0→305/2358 |

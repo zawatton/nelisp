@@ -4,10 +4,8 @@
 ;;   emacs-31.1 -Q --batch -l scripts/gen-word-boundary-data.el \
 ;;     > packages/emacs-lib-core/src/emacs-word-boundary-data.el
 ;; The output is derived from GNU's own `char-script-table' and category
-;; tables (international/charscript.el and characters.el), restricted to what
-;; `word_boundary_p' (syntax.c) consults: the script of a character and its
-;; membership in the categories ^ (94), C, H and K, the only categories named
-;; by the default `word-combining-categories' and `word-separating-categories'.
+;; tables (international/charscript.el and characters.el), including the
+;; categories used by GNU's default word-boundary rules and Evil's CJK rules.
 
 ;;; Code:
 
@@ -20,9 +18,11 @@
                         (let ((n (1+ (length scripts))))
                           (push (cons script n) scripts) n))
                   0))
-           (code (logior (ash sid 4)
+           (code (logior (ash sid 8)
                          (if (aref cs ?^) 1 0) (if (aref cs ?C) 2 0)
-                         (if (aref cs ?H) 4 0) (if (aref cs ?K) 8 0))))
+                         (if (aref cs ?H) 4 0) (if (aref cs ?K) 8 0)
+                         (if (aref cs ?k) 16 0) (if (aref cs ?r) 32 0)
+                         (if (aref cs ?A) 64 0) (if (aref cs ?G) 128 0))))
       (unless (= code prev)
         (push ch starts) (push code codes) (setq prev code)))
     (setq ch (1+ ch)))
@@ -31,8 +31,8 @@
   (princ emacs-version)
   (princ ".  Do not edit by hand.\n")
   (princ ";; Each entry of the two parallel vectors is a run of characters starting at\n")
-  (princ ";; the START and lasting until the next START.  CODE = script-id * 16 + bits\n")
-  (princ ";; (1 category ^, 2 category C, 4 category H, 8 category K); script-id 0 is\n")
+  (princ ";; the START and lasting until the next START.  CODE = script-id * 256 + category bits\n")
+  (princ ";; (^=1, C=2, H=4, K=8, k=16, r=32, A=64, G=128); script-id 0 is\n")
   (princ ";; `no script'.\n\n;;; Code:\n\n")
   (princ (format "(defconst emacs-word-boundary-data-starts\n  %s)\n\n"
                  (let ((print-length nil)) (prin1-to-string (vconcat (nreverse starts))))))
