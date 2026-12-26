@@ -230,3 +230,6 @@ Second local-declaration filter attempt: built a helper to retain names from `nl
 
 
 `dom` row added: 21 guarded calls cover DOM tags/attributes, direct and recursive lookup, text extraction, search, parent/sibling, construction, append, and attribute mutation. All 21 match GNU. Counts now: 851 `par-*.el` files, 837 runnable rows, 157,221 expected/actual outputs, 157,216 equal, 5 left.
+
+
+`xml` row added: 14 guarded calls cover parse-string/region, namespace expansion, node accessors, entity replacement, escape behavior, malformed markup and unibyte input; all match. Counts now: 852 `par-*.el` files, 838 runnable rows, 157,235 expected/actual outputs, 157,230 equal, 5 left.
