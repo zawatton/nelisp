@@ -9483,6 +9483,16 @@
            (seq (setq found (if (= (nl_tpw_find plist (nl_cons_car_word p)) 0) 0 1))
                 (setq p (if (= plistp 1) (nl_tpw_cdr (nl_cons_cdr_word p)) (nl_cons_cdr_word p)))))
          found)))
+    ;; 1 when a key of LIST (a plist when PLISTP) occurs twice: the Lisp
+    ;; reference records such a write key by key.
+    (defun nl_tpw_dups (list plistp)
+      (let* ((p list) (found 0))
+        (seq
+         (while (if (= found 0) (= (nl_val_tag p) 7) 0)
+           (let* ((key (nl_cons_car_word p)))
+             (seq (setq p (if (= plistp 1) (nl_tpw_cdr (nl_cons_cdr_word p)) (nl_cons_cdr_word p)))
+                  (setq found (nl_tpw_listed key p plistp)))))
+         found)))
     ;; 1 when KEY is a key whose text needs Lisp in a buffer.
     (defun nl_tpw_special (gate key)
       (if (= (nl_tpw_eq key (nl_vector_slot_word gate 34)) 1) 1
@@ -9894,7 +9904,10 @@
          (if (if (= kind 0) 0 (if (= kind 5) 0 (if (= kind 4) (= (nl_tpw_list_ok w2) 0)
                                                   (= (nl_tp_plist_ok w2) 0))))
              0
-           (if (if (= kind 1) (= w2 3) 0) 0
+           (if (if (if (= kind 1) (= w2 3) 0) 1
+                 (if (= kind 1) (nl_tpw_dups w2 1)
+                   (if (= kind 3) (nl_tpw_dups w2 1) (if (= kind 4) (nl_tpw_dups w2 0) 0))))
+               0
              (if (= b -1)
                  (nl_tpw_string kind env out gate s e w2 w3 obj)
                (nl_tpw_buffer kind env out gate s e w2 w3 b)))))))

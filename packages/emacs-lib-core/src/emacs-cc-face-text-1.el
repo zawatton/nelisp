@@ -37,7 +37,9 @@
                           (list 'buffer-or-string-p object)))))
              (lower (car bounds))
              (upper (cdr bounds)))
-        (unless (and (<= lower start upper) (<= lower end upper))
+        ;; GNU answers nil for an empty range wherever it lies.
+        (unless (or (= start end)
+                    (and (<= lower start upper) (<= lower end upper)))
           (signal 'args-out-of-range (list start end))))
       (when (> start end)
         (let ((old-start start))
