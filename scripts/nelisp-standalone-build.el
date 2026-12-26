@@ -45586,7 +45586,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_strsym_raw (p)
       (let* ((tg (sexp-tag p)))
         (if (or (= tg 5) (= tg 6) (= tg 14) (= tg 15)
-                (= tg 4) (= tg 0) (= tg 1))
+                ;; 16: a symbol interned in an obarray of its own; its
+                ;; name sits where a plain symbol's does.
+                (= tg 4) (= tg 16) (= tg 0) (= tg 1))
             1
           0)))
     ;; A list search that runs off the end of an IMPROPER list is an error in
