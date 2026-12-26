@@ -1035,8 +1035,12 @@ A name bound again since then keeps its newer binding."
                           (gethash body nelisp--fx-table))))
         (unless (or (null fn) (member (symbol-name name) pinned)
                     (and (vectorp record) (<= (aref record 1) -16))
-                    (subrp fn) (byte-code-function-p fn))
-          (unless (byte-code-function-p (byte-compile name))
+                    (subrp fn) (byte-code-function-p fn)
+                    (and (eq (car-safe fn) 'macro) (byte-code-function-p (cdr fn))))
+          ;; `byte-compile' answers (macro . CODE) for the name of a macro.
+          (unless (let ((code (byte-compile name)))
+                    (byte-code-function-p
+                     (if (eq (car-safe code) 'macro) (cdr code) code)))
             (error "Failed to byte-compile runtime startup function %S" name))
           ;; Dired batches properties only while its captured providers are
           ;; unchanged. Preserve that test across our own compilation, but
