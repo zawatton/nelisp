@@ -33,35 +33,47 @@ Narrowing does not matter; a byte inside a character belongs to it."
     (unless (<= 0 byte 255) (signal 'error (list "Invalid byte")))
     (unibyte-string byte)))
 
-(unless (fboundp 'compare-buffer-substrings)
+(when (or (not (fboundp 'compare-buffer-substrings)) (fboundp 'nelisp--repr))
   (defun compare-buffer-substrings (buffer1 start1 end1 buffer2 start2 end2)
     "Compare the designated buffer substrings and return a signed difference position."
-    ;; gnu562: no buffer switch for a nil BUFFER (the current buffer) or
-    ;; for reading the current buffer's `case-fold-search', and no
-    ;; `downcase' for equal characters (about 21 -> 12 us).
-    (let* ((a (if buffer1
-                  (with-current-buffer buffer1
-                    (buffer-substring-no-properties (or start1 (point-min)) (or end1 (point-max))))
-                (buffer-substring-no-properties (or start1 (point-min)) (or end1 (point-max)))))
-           (b (if buffer2
-                  (with-current-buffer buffer2
-                    (buffer-substring-no-properties (or start2 (point-min)) (or end2 (point-max))))
-                (buffer-substring-no-properties (or start2 (point-min)) (or end2 (point-max)))))
-           (i 0) (n (min (length a) (length b))))
-      (while (and (< i n)
-                  (let ((ca (aref a i)) (cb (aref b i)))
-                    (or (eq ca cb)
-                        (and case-fold-search (eq (downcase ca) (downcase cb))))))
-        (setq i (1+ i)))
-      (cond ((= i n) (cond ((= (length a) (length b)) 0)
-                           ((< (length a) (length b)) (- (1+ i)))
-                           (t (1+ i))))
-            ;; The order is that of the folded characters, as for equality.
-            ((if case-fold-search
-                 (< (downcase (aref a i)) (downcase (aref b i)))
-               (< (aref a i) (aref b i)))
-             (- (1+ i)))
-            (t (1+ i))))))
+    (condition-case err
+        (let* ((a (if buffer1
+                      (with-current-buffer buffer1
+                        (buffer-substring-no-properties (or start1 (point-min)) (or end1 (point-max))))
+                    (buffer-substring-no-properties (or start1 (point-min)) (or end1 (point-max)))))
+               (b (if buffer2
+                      (with-current-buffer buffer2
+                        (buffer-substring-no-properties (or start2 (point-min)) (or end2 (point-max))))
+                    (buffer-substring-no-properties (or start2 (point-min)) (or end2 (point-max)))))
+               (i 0) (n (min (length a) (length b))))
+          (while (and (< i n)
+                      (let ((ca (aref a i)) (cb (aref b i)))
+                        (or (eq ca cb)
+                            (and case-fold-search (eq (downcase ca) (downcase cb))))))
+            (setq i (1+ i)))
+          (cond ((= i n) (cond ((= (length a) (length b)) 0)
+                               ((< (length a) (length b)) (- (1+ i)))
+                               (t (1+ i))))
+                ((if case-fold-search
+                     (< (downcase (aref a i)) (downcase (aref b i)))
+                   (< (aref a i) (aref b i)))
+                 (- (1+ i)))
+                (t (1+ i))))
+      (args-out-of-range
+       (if (bufferp (cadr err))
+           (signal 'args-out-of-range (cddr err))
+         (signal (car err) (cdr err)))))))
+(defun emacs-cc-editfns-1--checked-arity (native &rest args)
+  "Call NATIVE and report GNU's symbol-based arity error."
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments
+             (list 'compare-buffer-substrings (length args))))))
+(fset 'compare-buffer-substrings
+      (apply-partially #'emacs-cc-editfns-1--checked-arity
+                       (symbol-function 'compare-buffer-substrings)))
+
 
 (defun emacs-cc-editfns-1--field-bounds (pos)
   "Return (BEG . END) of the field at POS, as GNU `find_field' does.
@@ -122,10 +134,13 @@ nil, use point and move point to the result."
       new-pos)))
 
 (unless (fboundp 'delete-field)
-  (defun delete-field (&optional pos)
-    "Delete the field surrounding POS."
-    (let* ((p (or pos (point))) (bounds (emacs-cc-editfns-1--field-bounds p)))
-      (delete-region (car bounds) (cdr bounds)))))
+  (defun delete-field (&rest arguments)
+  "Delete the field surrounding POS."
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'delete-field (length arguments))))
+  (let* ((p (or (car arguments) (point)))
+         (bounds (emacs-cc-editfns-1--field-bounds p)))
+    (delete-region (car bounds) (cdr bounds)))))
 
 (unless (fboundp 'field-string)
   (defun field-string (&optional pos)
@@ -134,10 +149,14 @@ nil, use point and move point to the result."
       (buffer-substring (car bounds) (cdr bounds)))))
 
 (unless (fboundp 'field-string-no-properties)
-  (defun field-string-no-properties (&optional pos)
-    "Return the contents of the field surrounding POS without text properties."
-    (let* ((p (or pos (point))) (bounds (emacs-cc-editfns-1--field-bounds p)))
-      (buffer-substring-no-properties (car bounds) (cdr bounds)))))
+  (defun field-string-no-properties (&rest arguments)
+  "Return the contents of the field surrounding POS without text properties."
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'field-string-no-properties (length arguments))))
+  (let* ((p (or (car arguments) (point)))
+         (bounds (emacs-cc-editfns-1--field-bounds p)))
+    (buffer-substring-no-properties (car bounds) (cdr bounds)))))
 
 (unless (fboundp 'gap-position)
   (defun gap-position ()
@@ -150,15 +169,21 @@ nil, use point and move point to the result."
     (max 0 (- (max (buffer-size) 20) (buffer-size)))))
 
 (unless (fboundp 'get-pos-property)
-  (defun get-pos-property (position prop &optional object)
-    "Return POSITION's property PROP, observing text-property stickiness."
-    (unless (integerp position) (signal 'wrong-type-argument (list 'integer-or-marker-p position)))
+  (defun get-pos-property (&rest args)
+  "Return POSITION's property PROP, observing text-property stickiness."
+  (unless (<= 2 (length args) 3)
+    (signal 'wrong-number-of-arguments (list 'get-pos-property (length args))))
+  (let ((position (nth 0 args))
+        (prop (nth 1 args))
+        (object (nth 2 args)))
+    (unless (integerp position)
+      (signal 'wrong-type-argument (list 'integer-or-marker-p position)))
     (if (bufferp object)
         (with-current-buffer object
           (if (> position (point-min)) (get-text-property (1- position) prop) nil))
       (if (> position (with-current-buffer (or object (current-buffer)) (point-min)))
           (get-text-property (1- position) prop object)
-        nil))))
+        nil)))))
 
 (defun emacs-cc-editfns-1--group-line (text start end gid search)
   "Return the group name on TEXT's START..END line when its GID matches.

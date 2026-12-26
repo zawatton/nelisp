@@ -1,0 +1,20 @@
+;;; -*- lexical-binding: t; -*-
+(defun cxman3-bdcu-capture (fn)
+  (condition-case err (funcall fn)
+    (error (list 'error (car err) (cdr err)))))
+(prin1 (with-temp-buffer
+         (let ((tab-width 4) (backward-delete-char-untabify-method 'untabify))
+           (insert "a\tb")
+           (goto-char (point-max))
+           (backward-delete-char-untabify 1)
+           (list (buffer-string) (point)))))
+(terpri)
+(prin1 (with-temp-buffer
+         (let ((backward-delete-char-untabify-method 'hungry))
+           (insert "abc   ")
+           (goto-char (point-max))
+           (backward-delete-char-untabify 1)
+           (buffer-string))))
+(terpri)
+(prin1 (cxman3-bdcu-capture (lambda () (backward-delete-char-untabify))))
+(terpri)

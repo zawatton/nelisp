@@ -1,0 +1,16 @@
+(defun cxman3-word-search-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "concatenate cat λcat")
+  (goto-char (point-min))
+  (let ((forward (list (word-search-forward "cat") (point))))
+    (goto-char (point-max))
+    (let ((backward (list (word-search-backward "cat") (point))))
+      (goto-char (point-min))
+      (let ((missing (list (word-search-forward "z" nil t) (point))))
+        (prin1 (list forward backward missing
+                     (cxman3-word-search-capture (lambda () (word-search-forward 9)))
+                     (cxman3-word-search-capture (lambda () (word-search-backward "cat" nil nil 9)))
+                     (cxman3-word-search-capture (lambda () (word-search-forward)))))
+        (terpri)))))

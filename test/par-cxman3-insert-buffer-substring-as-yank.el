@@ -1,0 +1,22 @@
+;;; -*- lexical-binding: t; -*-
+(defun cxman3-inbufyank-capture (fn)
+  (condition-case err (funcall fn)
+    (error (list 'error (car err) (cdr err)))))
+(let ((source (get-buffer-create "*cxman3-yank-source*")))
+  (unwind-protect
+      (progn
+        (with-current-buffer source
+          (erase-buffer)
+          (insert (propertize "abc" 'face 'bold)))
+        (prin1 (with-temp-buffer
+                 (let ((yank-excluded-properties '(face)))
+                   (list (insert-buffer-substring-as-yank source)
+                         (buffer-string) (text-properties-at (point-min))))))
+        (terpri)
+        (prin1 (with-temp-buffer
+                 (list (insert-buffer-substring-as-yank source 2 2)
+                       (buffer-string))))
+        (terpri))
+    (when (buffer-live-p source) (kill-buffer source))))
+(prin1 (cxman3-inbufyank-capture (lambda () (insert-buffer-substring-as-yank "abc" 1 2 t))))
+(terpri)

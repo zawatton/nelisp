@@ -1,0 +1,1 @@
+("cxman3-renamed-buffer" "cxman3-renamed-buffer" "cxman3-renamed-buffer" "cxman3-renamed-buffer" (error wrong-type-argument (bufferp 9)) (error wrong-number-of-arguments (buffer-name 2)) (error wrong-type-argument (stringp 9)) (error wrong-number-of-arguments (rename-buffer 0)))

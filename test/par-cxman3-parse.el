@@ -1,0 +1,18 @@
+(defun cxman3-parse-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (emacs-lisp-mode)
+  (insert "(a (b)) ;tail\n")
+  (let ((whole (parse-partial-sexp (point-min) (point-max)))
+        (inner (parse-partial-sexp 4 7)))
+    (prin1 (list (nth 0 whole) (nth 1 whole) (nth 4 whole)
+                 (nth 0 inner) (nth 1 inner)
+                 (cxman3-parse-capture (lambda () (parse-partial-sexp "x" 2)))))
+    (terpri)))
+(with-temp-buffer
+  (insert "(x)")
+  (narrow-to-region 2 3)
+  (prin1 (list (nth 0 (parse-partial-sexp (point-min) (point-max)))
+               (nth 1 (parse-partial-sexp (point-min) (point-max)))))
+  (terpri))

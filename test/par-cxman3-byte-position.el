@@ -1,0 +1,17 @@
+(defun cxman3-bytepos-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "aλb")
+  (prin1 (list (position-bytes 1) (position-bytes 2)
+               (position-bytes 3) (position-bytes 4)
+               (byte-to-position 1) (byte-to-position 2)
+               (byte-to-position 3) (byte-to-position 4)
+               (byte-to-position 99)
+               (cxman3-bytepos-capture (lambda () (position-bytes "x")))))
+  (terpri))
+(with-temp-buffer
+  (insert "abc")
+  (set-buffer-multibyte nil)
+  (prin1 (list (position-bytes 2) (byte-to-position 2) (buffer-size)))
+  (terpri))

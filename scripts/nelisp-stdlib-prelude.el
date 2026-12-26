@@ -17433,15 +17433,26 @@ both must lie in the accessible portion, else `args-out-of-range'."
     "Insert before point a substring of BUFFER, with its text properties."
     (nelisp--insert-buffer-substring buffer start end t)))
 (unless (fboundp 'insert-buffer-substring-no-properties)
-  (defun insert-buffer-substring-no-properties (buffer &optional start end)
-    "Insert before point a substring of BUFFER, without text properties.
-  BUFFER may be a buffer or a buffer name.
-  Arguments START and END are character positions specifying the substring.
-  They default to the values of (point-min) and (point-max) in BUFFER."
-    (let ((opoint (point)))
-      (insert-buffer-substring buffer start end)
-      (let ((inhibit-read-only t))
-        (set-text-properties opoint (point) nil)))))
+  (defun insert-buffer-substring-no-properties (&rest args)
+  "Insert before point a substring of BUFFER, without text properties.
+BUFFER may be a buffer or a buffer name."
+  (unless (and (<= 1 (length args)) (<= (length args) 3))
+    (signal 'wrong-number-of-arguments (list '(1 . 3) (length args))))
+  (let ((opoint (point)))
+    (apply #'insert-buffer-substring args)
+    (let ((inhibit-read-only t))
+      (set-text-properties opoint (point) nil)))))
+(defun nelisp--checked-insert-buffer-no-properties-arity (native &rest args)
+  "Call NATIVE and report GNU's function arity for bad argument counts."
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments
+             (list (func-arity native) (length args))))))
+(fset 'insert-buffer-substring-no-properties
+      (apply-partially #'nelisp--checked-insert-buffer-no-properties-arity
+                       (symbol-function 'insert-buffer-substring-no-properties)))
+
 (unless (fboundp 'buffer-list)
   (defun buffer-list (&optional _frame)
     "Return a list of all live buffers, in creation order.
@@ -20125,11 +20136,11 @@ CHAR_TABLE_REF and `syntax_code_spec'."
           (if (consp entry) (logand (car entry) 255) 0))))
 
 (unless (fboundp 'char-syntax)
-  (defun char-syntax (character)
-    "Return the syntax code of CHARACTER, described by a character.
-For example, if CHARACTER is a word constituent, the
-character `w' (119) is returned."
-    (nelisp--char-syntax-reference character))
+  (defun char-syntax (&rest args)
+  "Return the syntax code of one character in the current syntax table."
+  (unless (= (length args) 1)
+    (signal 'wrong-number-of-arguments (list 'char-syntax (length args))))
+  (nelisp--char-syntax-reference (car args)))
   ;; Remember the prelude definition so `nelisp--case-string-ascii' can
   ;; tell when it may inline the same table lookup.
   (setq nelisp--char-syntax-prelude-def (symbol-function 'char-syntax)))
@@ -20169,10 +20180,12 @@ If SYNTAX is nil, return nil."
 
 ;; A Lisp function, as in GNU subr.el; its body is native.
 (unless (fboundp 'syntax-after)
-  (defun syntax-after (pos)
-    "Return the raw syntax descriptor for the char after POS.
+  (defun syntax-after (&rest args)
+  "Return the raw syntax descriptor for the char after POS.
 If POS is outside the buffer's accessible portion, return nil."
-    (nelisp--syntax-after pos)))
+  (unless (= (length args) 1)
+    (signal 'wrong-number-of-arguments (list '(1 . 1) (length args))))
+  (nelisp--syntax-after-reference (car args))))
 
 (defun nelisp--syntax-entry-at (table text pos)
   "Raw syntax entry at POS in TEXT, using TABLE and syntax properties.
@@ -20281,9 +20294,11 @@ Stop at accessible beginning BEG, consulting syntax properties at each char."
     quoted))
 
 (unless (fboundp 'backward-prefix-chars)
-  (defun backward-prefix-chars ()
+  (defun backward-prefix-chars (&rest args)
     "Move backward across expression prefix chars and chars with flag p.
 Quoted chars stop the scan.  Return nil."
+    (unless (null args)
+      (signal 'wrong-number-of-arguments (list 'backward-prefix-chars (length args))))
     ;; GNU syntax.c:3091-3133: test char_quoted before Squote/prefix flag,
     ;; retain the last accepted position, and never cross BEGV.
     (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))

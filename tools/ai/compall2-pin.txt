@@ -507,3 +507,4 @@ nelisp--mod-reference
 nelisp--reverse-reference
 nelisp--string-reference
 nelisp--builtin-name
+nelisp--checked-insert-buffer-no-properties-arity

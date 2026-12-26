@@ -1,0 +1,1 @@
+(t nil t #<buffer cxman3-buffer-case> "cxman3-buffer-case<2>" (error wrong-type-argument (stringp 9)) (error wrong-number-of-arguments (get-buffer 0)) (error wrong-number-of-arguments (bufferp 0)) (error wrong-number-of-arguments (generate-new-buffer-name 0)))

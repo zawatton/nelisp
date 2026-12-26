@@ -1,0 +1,20 @@
+;;; -*- lexical-binding: t; -*-
+(with-temp-buffer
+  (insert "ab")
+  (put-text-property 1 2 'demo 'inherited)
+  (goto-char 2)
+  (let ((marker (copy-marker 2))
+        (normal (insert-before-markers-and-inherit "X"))
+        (point (point))
+        (marker-position nil)
+        (props nil))
+    (setq marker-position (marker-position marker)
+          props (get-text-property 2 'demo))
+    (prin1 (list normal (buffer-string) point marker-position props
+                 (condition-case e (insert-before-markers-and-inherit "")
+                   (error (cons 'error e)))
+                 (condition-case e (insert-before-markers-and-inherit [1])
+                   (error (cons 'error e)))
+                 (condition-case e (insert-before-markers-and-inherit)
+                   (error (cons 'error e))))
+    (terpri))))

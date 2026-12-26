@@ -1,0 +1,11 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-coding-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'error (car err) (cdr err)))))
+(prin1 (list (coding-system-p 'utf-8-unix)
+             (coding-system-base 'utf-8-unix)
+             (coding-system-eol-type 'utf-8-unix)
+             (coding-system-get 'iso-latin-1 :mime-charset)
+             (coding-system-get 'utf-8-unix :mime-charset)
+             (cxman3-coding-capture (lambda () (coding-system-base 7)))
+             (cxman3-coding-capture (lambda () (coding-system-get "utf-8" :mime-charset)))))
+(terpri)

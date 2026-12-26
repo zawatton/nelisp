@@ -107,14 +107,15 @@
 
 (defun emacs-cc-charset--cons-to-unsigned (obj)
   "Port of cons_to_unsigned with UINT_MAX."
-  (cond ((and (integerp obj) (>= obj 0) (<= obj #xFFFFFFFF)) obj)
-        ((and (consp obj) (integerp (car obj)) (integerp (cdr obj)))
-         (let ((hi (car obj)) (lo (cdr obj)))
-           (unless (and (<= 0 hi #xFFFF) (<= 0 lo #xFFFF))
-             (signal 'args-out-of-range (list obj 0 #xFFFFFFFF)))
-           (logior (ash hi 16) lo)))
-        ((integerp obj) (signal 'overflow-error (list obj)))
-        (t (signal 'wrong-type-argument (list 'integerp obj)))))
+  (cond
+   ((and (integerp obj) (<= 0 obj #xFFFFFFFF)) obj)
+   ((and (floatp obj) (<= 0 obj) (< obj (1+ #xFFFFFFFF))
+         (= obj (truncate obj)))
+    (truncate obj))
+   ((and (consp obj) (integerp (car obj)) (integerp (cdr obj))
+         (<= 0 (car obj) #xFFFF) (<= 0 (cdr obj) #xFFFF))
+    (logior (ash (car obj) 16) (cdr obj)))
+   (t (error "Not an in-range integer, integral float, or cons of integers"))))
 
 ;;; Fast map (CHARSET_FAST_MAP_REF / SET).
 

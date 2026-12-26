@@ -1,0 +1,10 @@
+(defun cxman3-charset-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "aλ")
+  (prin1 (list (char-charset ?a) (char-charset ?λ)
+               (charset-after 1) (charset-after 2) (charset-after 3)
+               (cxman3-charset-capture (lambda () (char-charset "x")))
+               (cxman3-charset-capture (lambda () (charset-after "x")))))
+  (terpri))
