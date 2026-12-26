@@ -17046,6 +17046,9 @@ both must lie in the accessible portion, else `args-out-of-range'."
     (let* ((s (nelisp--w201-position start 'integer-or-marker-p))
            (e (nelisp--w201-position end 'integer-or-marker-p))
            (lo (min s e)) (hi (max s e)))
+      ;; validate_region reports the positions in the order given.
+      (unless (and (<= (point-min) lo) (<= hi (point-max)))
+        (signal 'args-out-of-range (list (current-buffer) start end)))
       (if (= lo hi)
           (progn (delete-region lo hi) "")
         (prog1 (buffer-substring lo hi) (delete-region lo hi))))))
