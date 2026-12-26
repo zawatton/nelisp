@@ -862,34 +862,6 @@ REQUIRED means the package policy selected this source over bytecode."
                     ;; layers of network processes and the buffer wrappers
                     ;; their filter goes through.  Compiled, a request takes
                     ;; about a third less time.
-                    nelisp-net--get
-                    nelisp-net--set
-                    nelisp-net--op
-                    nelisp-net--os
-                    nelisp-net--map
-                    nelisp-net--unmap
-                    nelisp-net--socktype
-                    nelisp-net--insert
-                    nelisp-net--deliver
-                    nelisp-net--decode
-                    nelisp-net--receive
-                    nelisp-net--input
-                    nelisp-net--read
-                    nelisp-net--poll
-                    nelisp-net-pending-p
-                    nelisp-net--service
-                    nelisp-net-source-p
-                    nelisp-net-live-processes
-                    nelisp-net-dispatch
-                    nelisp-net--transmit
-                    nelisp-net--output
-                    nelisp-net--flush
-                    nelisp-net--raw-text-p
-                    nelisp-net--status
-                    nelisp-net--wait-connecting
-                    nelisp-net--require-running
-                    nelisp-net--send
-                    nelisp-net--find
                     emacs-process-events--reap-children
                     emacs-process-events--all-fds
                     emacs-process-events-dispatch-pending
