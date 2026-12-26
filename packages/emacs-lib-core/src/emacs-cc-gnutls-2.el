@@ -51,26 +51,14 @@ Return nil on error."
 
 (unless (fboundp 'gnutls-symmetric-decrypt)
   (defun gnutls-symmetric-decrypt (cipher key iv input &optional aead-auth)
-    "Decrypt INPUT with symmetric CIPHER, KEY+AEAD_AUTH, and IV to a unibyte string.
-
-Return nil on error."
-    (unless (or (stringp key) (bufferp key))
-      (signal 'wrong-type-argument (list 'consp key)))
-    (unless (or (stringp cipher) (symbolp cipher) (numberp cipher)
-                (and (listp cipher) (plist-member cipher :cipher-id)))
-      (signal 'wrong-type-argument (list 'consp cipher)))
-    (signal 'error (list "GnuTLS cipher is invalid or not found" cipher))))
+    "Decrypt INPUT with symmetric CIPHER, KEY+AEAD_AUTH, and IV to a unibyte string."
+    (require 'emacs-gnutls-cipher)
+    (emacs-gnutls-cipher-run nil cipher key iv input aead-auth)))
 
 (unless (fboundp 'gnutls-symmetric-encrypt)
   (defun gnutls-symmetric-encrypt (cipher key iv input &optional aead-auth)
-    "Encrypt INPUT with symmetric CIPHER, KEY+AEAD_AUTH, and IV to a unibyte string.
-
-Return nil on error."
-    (unless (or (stringp key) (bufferp key))
-      (signal 'wrong-type-argument (list 'consp key)))
-    (unless (or (stringp cipher) (symbolp cipher) (numberp cipher)
-                (and (listp cipher) (plist-member cipher :cipher-id)))
-      (signal 'wrong-type-argument (list 'consp cipher)))
-    (signal 'error (list "GnuTLS cipher is invalid or not found" cipher))))
+    "Encrypt INPUT with symmetric CIPHER, KEY+AEAD_AUTH, and IV to a unibyte string."
+    (require 'emacs-gnutls-cipher)
+    (emacs-gnutls-cipher-run t cipher key iv input aead-auth)))
 
 (provide 'emacs-cc-gnutls-2)

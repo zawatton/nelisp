@@ -23,7 +23,8 @@
     (signal 'error (list "GnuTLS support not available"))))
 (unless (fboundp 'gnutls-ciphers)
   (defun gnutls-ciphers () "Return GnuTLS symmetric cipher descriptions."
-    (make-list 41 '(RC2-40 :cipher-id 17 :type gnutls-symmetric-cipher :cipher-aead-capable nil :cipher-tagsize 0 :cipher-blocksize 8 :cipher-keysize 5 :cipher-ivsize 8))))
+    (require 'emacs-gnutls-cipher)
+    (emacs-gnutls-cipher-list)))
 (unless (fboundp 'gnutls-deinit)
   (defun gnutls-deinit (proc)
     "Deallocate GnuTLS resources associated with PROC."
