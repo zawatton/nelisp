@@ -537,10 +537,10 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
              (gethash emacs-watch--symbol emacs-parity-misc--variable-watchers)))
         (when (and emacs-watch--watchers
                    (not (memq emacs-watch--symbol emacs-parity-misc--watching)))
-          (unless (or emacs-watch--where
-                      (memq emacs-watch--operation '(defvaralias makunbound)))
-            (when (and (fboundp 'local-variable-p)
-                       (local-variable-p emacs-watch--symbol))
+          (unless (or (and emacs-watch--where (not (eq emacs-watch--where 'default)))
+                      (memq emacs-watch--operation '(defvaralias makunbound set-default)))
+            (when (and (fboundp 'local-variable-if-set-p)
+                       (local-variable-if-set-p emacs-watch--symbol))
               (setq emacs-watch--where (current-buffer))))
           (when (eq emacs-watch--where 'default) (setq emacs-watch--where nil))
           (let ((emacs-parity-misc--watching
@@ -548,7 +548,8 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
             (dolist (emacs-watch--watcher emacs-watch--watchers)
               (funcall emacs-watch--watcher emacs-watch--symbol
                        (condition-case nil emacs-watch--value (void-variable nil))
-                       emacs-watch--operation emacs-watch--where)))))
+                       (if (eq emacs-watch--operation 'set-default) 'set emacs-watch--operation)
+                       emacs-watch--where)))))
       ;; Alias mirroring follows callbacks so they retain GNU's old-value
       ;; visibility, and a callback that signals still cancels the write.
       (when (and (fboundp 'nelisp--alias-write-mirrors)

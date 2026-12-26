@@ -550,7 +550,7 @@ primitive replacements just because they use the same symbol name.")
             ;; GNU writes through `set-default', which notifies the watchers
             ;; before the write, with no buffer.
             (when (fboundp 'emacs-parity-misc--notify)
-              (emacs-parity-misc--notify target value 'set 'default))
+              (emacs-parity-misc--notify target value 'set-default 'default))
             (nelisp--env-globals-set-value target value)
             ;; GNU Custom initializes through this global-cell primitive
             ;; rather than `set'.  Keep declared variable aliases live.
