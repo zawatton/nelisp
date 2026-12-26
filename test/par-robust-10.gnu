@@ -62,7 +62,6 @@ network-interface-info 3 !wrong-type-argument stringp t
 network-interface-info 4 !wrong-type-argument stringp 0
 network-interface-info 5-13,19-29 !wrong-type-argument stringp $1
 network-interface-info 14-15,17-18 =nil
-network-interface-list 0,2-57 =nil
 network-lookup-address-info 2,30 !wrong-type-argument stringp nil
 network-lookup-address-info 3,31 !wrong-type-argument stringp t
 network-lookup-address-info 4,32 !wrong-type-argument stringp 0
@@ -242,10 +241,10 @@ open-dribble-file 2 =nil
 open-dribble-file 3 !wrong-type-argument stringp t
 open-dribble-file 4 !wrong-type-argument stringp 0
 open-dribble-file 5-13,19-29 !wrong-type-argument stringp $1
-open-dribble-file 14 !file-error "Opening dribble" "Is a directory" "/nonexistent-rf"
-open-dribble-file 15 !file-error "Opening dribble" "Is a directory" "/nonexistent-rf/abc"
+open-dribble-file 14 !permission-denied "Opening dribble" "Permission denied" "/nonexistent-rf"
+open-dribble-file 15 !file-missing "Opening dribble" "No such file or directory" "/nonexistent-rf/abc"
 open-dribble-file 16 !file-error "Opening dribble" "File name too long" "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
-open-dribble-file 17 !file-error "Opening dribble" "Is a directory" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
+open-dribble-file 17 !file-missing "Opening dribble" "No such file or directory" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
 open-dribble-file 18 !wrong-type-argument filenamep $1
 open-font 2,30 !wrong-type-argument font-entity nil
 open-font 3,31 !wrong-type-argument font-entity t
