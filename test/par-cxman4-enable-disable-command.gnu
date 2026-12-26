@@ -1,0 +1,1 @@
+((forward-char nil) (cxman4-not-a-command nil) (wrong-number-of-arguments ((1 . 1) 0)) (wrong-number-of-arguments ((1 . 1) 2)) (forward-char t) (cxman4-not-a-command t) (wrong-number-of-arguments ((1 . 1) 0)) (wrong-number-of-arguments ((1 . 1) 2)) ((forward-char nil) (cxman4-not-a-command nil) (forward-char t) (cxman4-not-a-command t)))
