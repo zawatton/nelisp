@@ -976,64 +976,62 @@ Read by the `nelisp--setf-1' clause that gives these accessors a working
 ;; Other codings unsupported (= error if requested).
 (when (or (not (fboundp 'encode-coding-string))
            (fboundp 'nelisp--env-globals-op))
+  (defvar nelisp--stdlib-misc--orig-encode-coding-string
+    (and (fboundp 'encode-coding-string)
+         (symbol-function 'encode-coding-string)))
+  (defvar nelisp--stdlib-misc--orig-decode-coding-string
+    (and (fboundp 'decode-coding-string)
+         (symbol-function 'decode-coding-string)))
   (unless (fboundp 'nelisp--check-symbol)
     (defun nelisp--check-symbol (x)
       (unless (symbolp x) (signal 'wrong-type-argument (list 'symbolp x)))
       x))
 
   (defun encode-coding-string (str coding &optional _nocopy)
-    (nelisp--check-string str)
-    (nelisp--check-symbol coding)
-    ;; `utf-8' and `latin-1' both answer the string unchanged (every string
-    ;; is already UTF-8 bytes here); an UNKNOWN coding system is a
-    ;; `coding-system-error', the condition Emacs signals.
-    ;; Doc 205 P2: `utf-8-unix' only -- it is the one true alias of `utf-8'
-    ;; (`coding-system-base' on host Emacs 30.1).  All four copies of this
-    ;; list move together; see the note this file already carries below.
-    (when (and coding (not (memq coding '(utf-8 utf-8-unix utf-8-dos latin-1 binary
-						no-conversion us-ascii undecided
-						prefer-utf-8))))
-      (signal 'coding-system-error (list coding)))
-    (when nil
-      (signal 'error
-              (list (format "encode-coding-string stub: only utf-8 supported, got %S"
-                            coding))))
-    ;; Not the identity: the CONVERSION is a no-op (a string's payload is
-    ;; already UTF-8) but the RESULT KIND is the whole observable
-    ;; difference -- `length' must count bytes here.  Same change as the
-    ;; prelude's own copy of this function; they are read by different
-    ;; consumers and both were wrong (v1.2.1 parity gap 6).
-    (let ((result (if (fboundp 'string-as-unibyte) (string-as-unibyte str) str)))
-      (when (eq coding 'utf-8-dos)
-        (setq result (replace-regexp-in-string "\n" "\r\n" result t t)))
-      (setq last-coding-system-used coding)
-      result)))
+    (if nelisp--stdlib-misc--orig-encode-coding-string
+        (let ((result (funcall nelisp--stdlib-misc--orig-encode-coding-string
+                              str coding _nocopy)))
+          (when (eq coding 'utf-8)
+            (setq last-coding-system-used 'utf-8))
+          result)
+      (progn
+        (nelisp--check-string str)
+        (nelisp--check-symbol coding)
+        (when (and coding
+                   (not (memq coding '(utf-8 utf-8-unix utf-8-dos latin-1 binary
+                                       no-conversion us-ascii undecided
+                                       prefer-utf-8))))
+          (signal 'coding-system-error (list coding)))
+        (let ((result (if (fboundp 'string-as-unibyte)
+                          (string-as-unibyte str) str)))
+          (when (eq coding 'utf-8-dos)
+            (setq result (replace-regexp-in-string "\n" "\r\n" result t t)))
+          (setq last-coding-system-used coding)
+          result)))))
 
 (when (or (not (fboundp 'decode-coding-string))
            (fboundp 'nelisp--env-globals-op))
   (defun decode-coding-string (str coding &optional _nocopy)
-    (nelisp--check-string str)
-    (nelisp--check-symbol coding)
-    ;; `utf-8' and `latin-1' both answer the string unchanged (every string
-    ;; is already UTF-8 bytes here); an UNKNOWN coding system is a
-    ;; `coding-system-error', the condition Emacs signals.
-    ;; Doc 205 P2: `utf-8-unix' only, same reasoning as the
-    ;; `encode-coding-string' copy above.
-    (when (and coding (not (memq coding '(utf-8 utf-8-unix utf-8-dos latin-1 binary
-                                          no-conversion us-ascii undecided
-                                          prefer-utf-8))))
-      (signal 'coding-system-error (list coding)))
-    (when nil
-      (signal 'error
-              (list (format "decode-coding-string stub: only utf-8 supported, got %S"
-                            coding))))
-    ;; The mirror of `encode-coding-string' above: no byte conversion, but
-    ;; the result is multibyte, so `length' counts characters.
-    (let ((result (if (fboundp 'string-as-multibyte) (string-as-multibyte str) str)))
-      (when (eq coding 'utf-8-dos)
-        (setq result (replace-regexp-in-string "\r\n" "\n" result t t)))
-      (setq last-coding-system-used coding)
-      result)))
+    (if nelisp--stdlib-misc--orig-decode-coding-string
+        (let ((result (funcall nelisp--stdlib-misc--orig-decode-coding-string
+                              str coding _nocopy)))
+          (when (eq coding 'utf-8)
+            (setq last-coding-system-used 'utf-8))
+          result)
+      (progn
+        (nelisp--check-string str)
+        (nelisp--check-symbol coding)
+        (when (and coding
+                   (not (memq coding '(utf-8 utf-8-unix utf-8-dos latin-1 binary
+                                       no-conversion us-ascii undecided
+                                       prefer-utf-8))))
+          (signal 'coding-system-error (list coding)))
+        (let ((result (if (fboundp 'string-as-multibyte)
+                          (string-as-multibyte str) str)))
+          (when (eq coding 'utf-8-dos)
+            (setq result (replace-regexp-in-string "\r\n" "\n" result t t)))
+          (setq last-coding-system-used coding)
+          result)))))
 
 ;; feat/standalone-agent-segC-prelude item 3: same as the prelude's
 ;; copy -- see that file for the full rationale, including the two
