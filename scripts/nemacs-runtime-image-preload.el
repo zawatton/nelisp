@@ -328,7 +328,6 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
                      "emacs-lisp/tooltip.el"
                      "emacs-lisp/emacs-lisp/rmc.el"
                      "emacs-lisp/international/mule-util.el"
-                     "emacs-lisp/obsolete/cdl.el"
                      "emacs-lisp/hex-util.el"
                      ;; GNU loaddefs autoloads these functions.  The source
                      ;; deliberately has no `provide' form.
