@@ -11136,7 +11136,10 @@ A lock of a dead process on this host is removed."
                ;; Errors such as a missing directory are ignored, as in GNU.
                ((null owner) (nelisp--syscall-path2 88 info lfname))
                ((stringp owner)
-                (when (ask-user-about-lock (expand-file-name filename) owner)
+                ;; filelock.c asks with "USER@HOST (pid N)", not the bare
+                ;; user that `file-locked-p' answers.
+                (when (ask-user-about-lock (expand-file-name filename)
+                                           (nelisp--lock-attacker lfname owner))
                   (nelisp--syscall-path 87 lfname)
                   (nelisp--syscall-path2 88 info lfname))))))))
       nil)))

@@ -69,7 +69,7 @@ diff x.txt y.txt: "1,2c1,2
 > a
 "
 date +%Y: "date: Invalid time specification"
-whoami: "madblack-21"
+whoami: "USER"
 uname: "Linux
 "
 echo $?: 0
