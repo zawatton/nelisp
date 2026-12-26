@@ -1,0 +1,7 @@
+short (nil 2 nil 1)
+long (nil 4096 nil 2)
+multibyte (nil 2 nil 3)
+nil default (nil 2)
+beginning error (ERR beginning-of-buffer)
+end error (ERR end-of-buffer)
+type error (ERR wrong-type-argument)
