@@ -638,3 +638,7 @@ xref-find-references-at-mouse	window-system command
 xref-mouse-mode	window-system command
 xterm-mouse-mode	window-system command
 xwidget-webkit-browse-url	network or remote service
+2C-associate-buffer	window-system command
+2C-command	window-system command
+2C-split	window-system command
+2C-two-columns	window-system command

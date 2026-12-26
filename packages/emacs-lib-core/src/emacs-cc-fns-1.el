@@ -37,6 +37,13 @@ Optional second argument NO-PAD means do not add padding."
   (defun base64-decode-region (beg end &optional base64url ignore-invalid)
     "Base64-decode the region between BEG and END.
 Return the length of the decoded data."
+    (interactive "r")
+    ;; The standalone native decoder currently tolerates some non-alphabet
+    ;; bytes that GNU signals on.  Validate before mutating the buffer so
+    ;; invalid input leaves the region untouched, as Fbase64_decode_region does.
+    (unless (nelisp--base64-decode-ref
+             (buffer-substring beg end) base64url ignore-invalid)
+      (signal 'error (list "Invalid base64 data")))
     (emacs-cc-fns-1--replace-region
      beg end (lambda (text) (base64-decode-string text base64url ignore-invalid)))))
 
