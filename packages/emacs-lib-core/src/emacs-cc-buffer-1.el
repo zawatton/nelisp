@@ -79,7 +79,7 @@ and modification state."
                                         -1 most-positive-fixnum 1))
           node)
       (while (setq node (nelisp-itree--iter-next it))
-        (setf (nelisp-ov--buffer (nelisp-itn-ov node)) buffer)))))
+        (setf (nelisp-ov--buffer (aref node 0)) buffer)))))
 
 (unless (fboundp 'buffer-swap-text)
   (defun buffer-swap-text (buffer)
