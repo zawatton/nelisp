@@ -283,3 +283,14 @@ Forwarder to `next-line' with negated count.  Bound to C-p / <up>."
 (provide 'emacs-line-builtins)
 
 ;;; emacs-line-builtins.el ends here
+
+(defvar emacs-line-builtins--raw-narrow-to-page
+  (and (fboundp 'narrow-to-page) (symbol-function 'narrow-to-page)))
+
+(when emacs-line-builtins--raw-narrow-to-page
+  (defun narrow-to-page (&rest arguments)
+    "Make text outside current page invisible."
+    (when (> (length arguments) 1)
+      (signal 'wrong-number-of-arguments
+              (list '(0 . 1) (length arguments))))
+    (apply emacs-line-builtins--raw-narrow-to-page arguments)))

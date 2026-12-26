@@ -109,5 +109,5 @@
 
 - Decide and implement a portable comparison contract for default entries in `buffer-local-variables`, then continue per-name cases and manual examples across the remaining definitions.
 
-- Latest item: `subst-char-in-string` matches multibyte replacement, unchanged text, in-place edits, invalid characters, invalid string, and wrong arity.
+- Latest item: `narrow-to-page` now reports GNU's `(0 . 1)` arity range; first/second page boundaries and wrong argument type match.
 - Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.
