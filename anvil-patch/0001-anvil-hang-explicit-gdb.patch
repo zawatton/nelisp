@@ -1,0 +1,92 @@
+diff --git a/bin/anvil-hang b/bin/anvil-hang
+index a959a3b..c57d203 100755
+--- a/bin/anvil-hang
++++ b/bin/anvil-hang
+@@ -69,12 +69,15 @@ def gdb_sample(pid: int, timeout: float) -> list[str]:
+ 
+ 
+ def sample(pid: int, method: str, timeout: float) -> tuple[str, list[str]]:
+-    if method in ("auto", "gdb") and shutil.which("gdb"):
++    if method == "gdb":
++        if not shutil.which("gdb"):
++            raise RuntimeError("gdb is not installed")
++        return "gdb", gdb_sample(pid, timeout)
++    if method == "auto" and shutil.which("gdb"):
+         try:
+             return "gdb", gdb_sample(pid, timeout)
+         except (OSError, subprocess.TimeoutExpired, RuntimeError):
+-            if method == "gdb":
+-                raise
++            pass
+     return "proc", proc_sample(pid)
+ 
+ 
+diff --git a/tests/anvil-hang-cli-test.el b/tests/anvil-hang-cli-test.el
+new file mode 100644
+index 0000000..c5bd95b
+--- /dev/null
++++ b/tests/anvil-hang-cli-test.el
+@@ -0,0 +1,35 @@
++;;; anvil-hang-cli-test.el --- CLI regressions for anvil-hang -*- lexical-binding: t; -*-
++
++(require 'ert)
++
++(defconst anvil-hang-cli-test--root
++  (file-name-directory
++   (directory-file-name
++    (file-name-directory load-file-name))))
++
++(ert-deftest anvil-hang-explicit-gdb-does-not-fall-back-to-proc ()
++  (let* ((script (expand-file-name "bin/anvil-hang" anvil-hang-cli-test--root))
++         (python (executable-find "python3"))
++         (temporary (make-temp-file "anvil-hang-test-" t))
++         (proc-root (expand-file-name "proc" temporary))
++         (task (expand-file-name "4242/task/4242" proc-root))
++         (empty-bin (expand-file-name "empty-bin" temporary)))
++    (unwind-protect
++        (progn
++          (make-directory task t)
++          (make-directory empty-bin t)
++          (with-temp-file (expand-file-name "4242/status" proc-root)
++            (insert "Name: worker\nState: R (running)\n"))
++          (let ((process-environment (copy-sequence process-environment)))
++            (setenv "PATH" empty-bin)
++            (setenv "ANVIL_PROC_ROOT" proc-root)
++            (with-temp-buffer
++              (let ((status (process-file
++                             python nil t nil script "4242" "--method" "gdb"
++                             "--interval" "0.01")))
++                (should (= status 2))
++                (should (string-match-p "gdb is not installed" (buffer-string)))))))
++      (delete-directory temporary t))))
++
++(provide 'anvil-hang-cli-test)
++;;; anvil-hang-cli-test.el ends here
+diff --git a/tests/anvil-hang-test.py b/tests/anvil-hang-test.py
+index cea51ea..81b9083 100644
+--- a/tests/anvil-hang-test.py
++++ b/tests/anvil-hang-test.py
+@@ -2,6 +2,7 @@
+ import os
+ from pathlib import Path
+ import subprocess
++import sys
+ import tempfile
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+@@ -36,6 +37,15 @@ def main():
+                                     stderr=subprocess.PIPE, timeout=5, check=False)
+         assert gdb_result.returncode == 0, gdb_result.stderr
+         assert "source=gdb" in gdb_result.stdout and "worker_loop" in gdb_result.stdout, gdb_result.stdout
++        missing_gdb_path = Path(temporary) / "missing-gdb-bin"
++        missing_gdb_path.mkdir()
++        missing_gdb_env = dict(environment, PATH=str(missing_gdb_path))
++        missing_gdb = subprocess.run(
++            [sys.executable, str(SCRIPT), "4242", "--method", "gdb", "--interval", "0.01"],
++            env=missing_gdb_env, text=True, stdout=subprocess.PIPE,
++            stderr=subprocess.PIPE, timeout=5, check=False)
++        assert missing_gdb.returncode == 2, (missing_gdb.returncode, missing_gdb.stdout, missing_gdb.stderr)
++        assert "gdb is not installed" in missing_gdb.stderr, missing_gdb.stderr
+     print("ok: gdb and proc sampling plus common symbols")
+ 
+ 
