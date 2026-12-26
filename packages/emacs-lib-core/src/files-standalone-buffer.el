@@ -2881,7 +2881,13 @@ This is indent.c check_display_width."
             (if (and (numberp prop) (<= col prop (+ col 2147483647)))
                 (setq width (- (if (integerp prop) prop (truncate (+ prop 0.5)))
                                col)))))))
-     ((stringp val) (setq width (string-width val))))
+     ((stringp val) (setq width (string-width val)))
+     ;; A terminal shows no image: GNU measures the character under it and
+     ;; still skips the whole property.
+     ((and (or (memq (car-safe val) '(image slice))
+               (eq (car-safe (car-safe val)) 'slice))
+           (not (and (fboundp 'display-graphic-p) (display-graphic-p))))
+      (setq width (files--column-char-width (char-after pos)))))
     (when width
       (when (and relative enable-multibyte-characters)
         (setq width (* width (files--column-char-width (char-after pos)))))

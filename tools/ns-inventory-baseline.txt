@@ -1855,7 +1855,7 @@ pinned-collision ns-collision-divergent	frame-char-height	packages/emacs-lib-cor
 pinned-collision ns-collision-divergent	frame-char-width	packages/emacs-lib-core/src/emacs-frame-builtins.el packages/emacs-lib-core/src/emacs-stub-bulk.el	e650b47cd25c
 pinned-collision ns-collision-divergent	frame-height	packages/emacs-lib-core/src/emacs-frame-builtins.el scripts/nelisp-stdlib-prelude.el	78f01c42cac0
 pinned-collision ns-collision-divergent	frame-live-p	packages/emacs-lib-core/src/emacs-frame-builtins.el packages/emacs-lib-core/src/emacs-stub.el	dacfb6bb6cfd
-pinned-collision ns-collision-divergent	frame-selected-window	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/emacs-window-builtins.el	2a590339156c
+pinned-collision ns-collision-divergent	frame-selected-window	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/emacs-window-builtins.el	55a18677c1f9
 pinned-collision ns-collision-divergent	frame-width	packages/emacs-lib-core/src/emacs-frame-builtins.el scripts/nelisp-stdlib-prelude.el	bcf21b61af1b
 pinned-collision ns-collision-divergent	framep	packages/emacs-lib-core/src/emacs-frame-builtins.el packages/emacs-lib-core/src/emacs-stub.el scripts/nelisp-stdlib-prelude.el	83eb7f528b5a
 pinned-collision ns-collision-divergent	fundamental-mode	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-mode-builtins.el scripts/nelisp-stdlib-prelude.el	986c5766086c

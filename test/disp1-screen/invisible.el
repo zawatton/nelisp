@@ -1,0 +1,11 @@
+;;; invisible.el --- screen scenario -*- lexical-binding: t; -*-
+(setq buffer-invisibility-spec nil)
+(s-buffer (s-lines 14))
+(setq buffer-invisibility-spec '(t (fold . t)))
+(put-text-property 4 20 'invisible t)
+(goto-char (point-min)) (forward-line 3)
+(put-text-property (line-end-position) (line-end-position 4) 'invisible 'fold)
+(goto-char (point-min)) (forward-line 8)
+(let ((o (make-overlay (+ (point) 4) (line-end-position 3))))
+  (overlay-put o 'invisible 'fold))
+(goto-char (point-min))

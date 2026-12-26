@@ -1566,6 +1566,12 @@ image (Doc 06 E3)."
   (cond
    ((stringp spec) spec)
    ((not (consp spec)) nil)
+   ;; ((margin SIDE) THING) takes THING out of the text.  Margins are not
+   ;; painted, which is also what GNU shows in a window without them.
+   ((eq (car-safe (car spec)) 'margin)
+    (if (car-safe (cdr (car spec)))
+        ""
+      (emacs-redisplay--display-replacement-string (car-safe (cdr spec)))))
    ((eq (car spec) 'image)
     (let ((s (plist-get (cdr spec) :string)))
       (and (stringp s) s)))
@@ -6237,6 +6243,17 @@ strings, and empty-overlay after-strings, in the order redisplay emits them."
                          (< position (cdr bounds)))
                collect overlay))))
 
+(defun emacs-redisplay--display-overlay (active)
+  "Return the overlay of ACTIVE whose `display' value wins, or nil."
+  (let (winner best)
+    (dolist (overlay active)
+      (when (emacs-redisplay--ovly-prop overlay 'display)
+        (let ((priority (emacs-redisplay--ovly-prop overlay 'priority)))
+          (unless (numberp priority) (setq priority 0))
+          (when (or (not winner) (> priority best))
+            (setq winner overlay best priority)))))
+    winner))
+
 (defun emacs-redisplay--next-render-boundary (position limit buffer overlays)
   "Return the next character-property or overlay boundary in BUFFER."
   (let* ((property-change
@@ -6336,6 +6353,11 @@ OVERLAYS are the window's layout overlays; COL is the current column."
       (setf (emacs-redisplay-glyph-buf-pos glyph) pos))
     laid))
 
+(defun emacs-redisplay--escapes-p ()
+  "Non-nil if control characters and raw bytes show as escapes.
+A terminal shows them as XCB windows do (xdisp.c get_next_display_element)."
+  (or emacs-redisplay--xcb-window-p (not (display-graphic-p))))
+
 (defun emacs-redisplay--control-escape (char caret &optional unibyte)
   "Return CHAR's GUI escape using CARET notation for C0 and DEL.
 UNIBYTE means character codes 128 through 255 are raw bytes."
@@ -6369,9 +6391,9 @@ changes.  Source positions remain absolute even when display text shrinks."
          (n (length text))
          (limit (+ start (length text)))
          (display-table (emacs-redisplay--effective-display-table buffer))
-         (caret (and emacs-redisplay--xcb-window-p
+         (caret (and (emacs-redisplay--escapes-p)
                      (emacs-redisplay--ml-local 'ctl-arrow buffer t)))
-         (unibyte (and emacs-redisplay--xcb-window-p
+         (unibyte (and (emacs-redisplay--escapes-p)
                        (not (emacs-redisplay--ml-local
                              'enable-multibyte-characters buffer t))))
          (events (emacs-redisplay--overlay-string-events overlays))
@@ -6435,8 +6457,11 @@ changes.  Source positions remain absolute even when display text shrinks."
                  (run-limit-i (max (1+ i) (min n (- run-limit start))))
                  (ch (aref text i))
                  (face (emacs-redisplay--face-at pos buffer))
-                 (display (emacs-redisplay--text-property-at
-                           pos 'display buffer))
+                 (covering (emacs-redisplay--display-overlay active))
+                 (display (if covering
+                              (emacs-redisplay--ovly-prop covering 'display)
+                            (emacs-redisplay--text-property-at
+                             pos 'display buffer)))
                  (spec (and display (emacs-redisplay--resolve-display display nil)))
                  (space (and display
                              (emacs-redisplay--space-display-width
@@ -6467,8 +6492,10 @@ changes.  Source positions remain absolute even when display text shrinks."
               ;; `display' run.  `next-single-property-change' avoids reading
               ;; the value at every covered position.
               (let* ((display-end
-                      (emacs-redisplay--next-text-property-change
-                       pos 'display limit buffer))
+                      (if covering
+                          (min limit (cdr (emacs-redisplay--ovly-bounds covering)))
+                        (emacs-redisplay--next-text-property-change
+                         pos 'display limit buffer)))
                      (end-index (max (1+ i)
                                      (min n (- display-end start))))
                      (space-width (if (consp space) (car space) space))
@@ -6573,7 +6600,7 @@ changes.  Source positions remain absolute even when display text shrinks."
                                 previous nil hidden-before nil)))
                        ((and (or (< char 32) (= char 127) (>= char #x3fff80)
                                  (and unibyte (>= char 128)))
-                             emacs-redisplay--xcb-window-p
+                             (emacs-redisplay--escapes-p)
                              (setq escaped (emacs-redisplay--control-escape
                                             char caret unibyte)))
                         (let* ((emacs-redisplay--glyph-run-state nil)
@@ -6692,6 +6719,10 @@ changes.  Source positions remain absolute even when display text shrinks."
 (defun emacs-redisplay--mini-window-layout-supported-p (window)
   "Whether shared automatic mini-window layout applies to WINDOW."
   (or (emacs-redisplay--window-xcb-p window)
+      ;; A terminal grows its echo area and minibuffer too.
+      (and (not noninteractive)
+           (fboundp 'display-graphic-p)
+           (not (display-graphic-p)))
       (let* ((window-frame
               (and (fboundp 'emacs-window-window-frame)
                    (condition-case nil
@@ -6956,6 +6987,14 @@ Return non-nil if the scroll changed and HANDLE must paint again."
       (let ((emacs-redisplay--hscroll-checked nil))
         (emacs-redisplay--auto-hscroll window)))))
 
+(defun emacs-redisplay--line-end-cut-p (col width truncated pixel-capacity)
+  "Non-nil if a truncated line of COL columns leaves no room for its end.
+A terminal needs a column after the text for point, so a line exactly
+WIDTH wide is cut too."
+  (and emacs-redisplay-truncate-lines (not truncated) (not pixel-capacity)
+       (not emacs-redisplay--xcb-window-p)
+       (> width 0) (>= col width)))
+
 (defun emacs-redisplay--token-rows (tokens start end width &optional buffer)
   "Wrap TOKENS into (GLYPHS START END CONTINUATION-P) visual rows.
 Terminal continuation marks occupy the final column; XCB GUI rows use the
@@ -7010,6 +7049,10 @@ full text width and leave the continuation decoration to their fringe."
        ((emacs-redisplay--token-newline-p token)
         ;; An empty line that is scrolled counts as cut too.
         (when (> skip 0) (setq left-truncated t))
+        (when (emacs-redisplay--line-end-cut-p col width truncated pixel-capacity)
+          (setq col (- col (emacs-redisplay-glyph-width (car glyphs)))
+                glyphs (cdr glyphs)
+                truncated t right-truncated t truncation-marker ?$))
         (let* ((next (if (integerp (cdr token)) (cdr token) (cadr token)))
                (face (and (consp (cdr token)) (nth 2 token)))
                (vec (emacs-redisplay--glyph-list-vector
@@ -7097,6 +7140,12 @@ full text width and leave the continuation decoration to their fringe."
                                         (car break-tail)) '(?\s ?\t))))
                   (push (car break-tail) carry)
                   (setq break-tail (cdr break-tail)))
+                ;; A space of the row's prefix is no break point: breaking
+                ;; there would repeat the prefix without advancing.
+                (when (and break-tail
+                           (emacs-redisplay-glyph-synthetic (car break-tail))
+                           (not (emacs-redisplay-glyph-buf-pos (car break-tail))))
+                  (setq break-tail nil carry nil))
                 (if break-tail
                     (progn
                       (push (list (emacs-redisplay--glyph-list-vector
@@ -7150,6 +7199,9 @@ full text width and leave the continuation decoration to their fringe."
                   pixel-col (if pixel-capacity
                                 (+ pixel-col pixel-advance)
                               0)))))))
+    (when (emacs-redisplay--line-end-cut-p col width truncated pixel-capacity)
+      (setq glyphs (cdr glyphs)
+            right-truncated t truncation-marker ?$))
     (push (append (list (let ((vec (emacs-redisplay--glyph-list-vector
                                     (nreverse glyphs) width
                                     (and truncation-marker ?$))))
@@ -7330,7 +7382,7 @@ previous row of the same logical line (Doc 06 E1)."
 
 (defun emacs-redisplay--tab-line-spans (window buffer width)
   "Return a tagged tab-line layout for WINDOW, when it has a tab line."
-  (when (and emacs-redisplay--xcb-window-p
+  (when (and (emacs-redisplay--escapes-p)
              (> (emacs-window--tab-line-rows window) 0))
     (let ((format (or (emacs-window-window-parameter window 'tab-line-format)
                       (emacs-redisplay--ml-local 'tab-line-format buffer nil)))
@@ -7349,7 +7401,8 @@ previous row of the same logical line (Doc 06 E1)."
         (metrics-by-face (make-hash-table :test #'equal))
         (capacity (* width (or emacs-redisplay--pixel-cell-width 1)))
         (used 0))
-    (dotimes (column (length glyphs))
+    ;; A terminal row has no metrics to measure.
+    (dotimes (column (if emacs-redisplay--xcb-window-p (length glyphs) 0))
       (let ((glyph (aref glyphs column)))
         (when glyph
           ;; The formatted-line cache shares glyphs with other windows.
@@ -11685,9 +11738,12 @@ face registry) must invoke
                  (body-height
                   (and standard (not minibuffer-p) (not noninteractive)
                        (integerp new-start) (integerp new-point)
-                       (if (> (emacs-redisplay--ml-local 'scroll-margin buffer 0) 0)
-                           (display-graphic-p (window-frame window))
-                         (emacs-redisplay--gui-rows-p window))
+                       ;; `scroll-margin' and `scroll-conservatively' hold
+                       ;; on terminals too.
+                       (or (> (emacs-redisplay--ml-local 'scroll-margin buffer 0) 0)
+                           (> (emacs-redisplay--ml-local
+                               'scroll-conservatively buffer 0) 0)
+                           (emacs-redisplay--gui-rows-p window))
                        (window-body-height window)))
                  (margin (and body-height
                               (with-current-buffer buffer
@@ -11695,6 +11751,8 @@ face registry) must invoke
             (cond
              ((and margin
                    (or (> margin 0)
+                       (> (emacs-redisplay--ml-local
+                           'scroll-conservatively buffer 0) 0)
                        (emacs-redisplay--point-outside-possible-p
                         window buffer old-fp new-fp old-matrix)
                        (emacs-redisplay--point-in-cut-row-p old-matrix new-point)))
@@ -14325,7 +14383,7 @@ newlines may merge source lines.  Cache lifetime is one window's viewport."
           ;; them live so a changed default face invalidates cached glyphs.
           (display-style (and emacs-redisplay--xcb-window-p
                               (emacs-redisplay--display-table-style buffer)))
-          (caret (and emacs-redisplay--xcb-window-p
+          (caret (and (emacs-redisplay--escapes-p)
                       (emacs-redisplay--ml-local 'ctl-arrow buffer t)))
           (font-face-signature
            (emacs-redisplay--trace-source-build-time 1
@@ -15886,7 +15944,7 @@ replacement ranges render once, and overlay strings contribute to row width."
          (tab-key (and tab (list :tab (cdr tab) emacs-redisplay--line-face-generation)))
          (tab-glyphs (and tab-key
                           (emacs-redisplay--tab-line-glyphs (cdr tab) buffer footer-width)))
-         (tab-height (and tab-glyphs
+         (tab-height (and tab-glyphs emacs-redisplay--xcb-window-p
                           (or (emacs-redisplay--glyph-vector-pixel-height
                                tab-glyphs row-height)
                               row-height)))
@@ -16649,6 +16707,23 @@ Phase 3.B.1 face-realize MVP output) — not the raw spec — so the
       (puthash matrix vec emacs-redisplay--flush-hash-cache))
     vec))
 
+(defun emacs-redisplay--echo-rows (text width height)
+  "Return HEIGHT screen rows of WIDTH columns showing TEXT in the echo area.
+A line longer than WIDTH continues on the next row, marked with `\\'."
+  (let (rows)
+    (dolist (line (split-string text "\n"))
+      (while (> (string-width line) width)
+        (let ((head (truncate-string-to-width line (1- width))))
+          (push (concat (truncate-string-to-width head (1- width) nil ?\s) "\\")
+                rows)
+          (setq line (substring line (length head)))))
+      (push (truncate-string-to-width line width nil ?\s) rows))
+    (setq rows (nreverse rows))
+    (let (out)
+      (dotimes (_ height)
+        (push (or (pop rows) (make-string width ?\s)) out))
+      (nreverse out))))
+
 ;;;###autoload
 (defun emacs-redisplay-flush-frame (handle frame)
   "Push every dirty cached row onto FRAME via the bound backend.
@@ -16711,10 +16786,18 @@ is a no-op returning 0.  Returns the total segment count emitted."
         (when (and (not noninteractive)
                    (boundp 'emacs-special-buffers-echo-message))
           (let* ((width (emacs-tui-backend-frame-width frame))
-                 (text (truncate-string-to-width
-                        (or emacs-special-buffers-echo-message "") width nil ?\s)))
-            (emacs-tui-backend-canvas-draw-text
-             backend frame (1- (emacs-tui-backend-frame-height frame)) 0 text nil)))
+                 (mini (and (boundp 'emacs-minibuffer--window)
+                            emacs-minibuffer--window))
+                 (height (if (emacs-window-p mini)
+                             (max 1 (emacs-window-total-lines mini))
+                           1))
+                 (row (- (emacs-tui-backend-frame-height frame) height)))
+            (dolist (text (emacs-redisplay--echo-rows
+                           (or emacs-special-buffers-echo-message "")
+                           width height))
+              (emacs-tui-backend-canvas-draw-text
+               backend frame row 0 text nil)
+              (setq row (1+ row)))))
         ;; Drive the backend's own batching pass.
         (emacs-tui-backend-canvas-flush backend frame))
       emitted))))
