@@ -26106,7 +26106,12 @@ eval applyfn.")
                        (if (= lenw 0) 0
                          (wf_mapcar_walk_w fnw sqw env (nl_word_payload lenw))))
                     ;; A char-table is kept as a tag-8 object too: slow path.
-                    (if (if (= sqtag 8) (= (bf_ct_top_p (wf_word_view sqw)) 0) 0)
+                    ;; An empty vector calls nothing, not even a void function.
+                    (if (if (= sqtag 8)
+                            (if (= (bf_ct_top_p (wf_word_view sqw)) 0)
+                                (> (vector-len (wf_word_view sqw)) 0)
+                              0)
+                          0)
                         (wf_mapcar_walk_w fnw sqw env (vector-len (wf_word_view sqw)))
                       (wf_mapcar_slow_w args env 0))))))))))
     ;; ===== complete1: completion and custom-obarray natives =====
