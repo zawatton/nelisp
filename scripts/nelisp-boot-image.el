@@ -622,14 +622,14 @@ name that is already defined is not replaced."
               ;; computed value is wrapped in `ignore-errors': one that needs a
               ;; function the image lacks stays unbound, as before.
               (cond
-               ((and (memq (car-safe form) '(defvar defcustom defconst)) (cddr form))
+               ((and (memq (car-safe form) '(defvar defvar-local defcustom defconst)) (cddr form))
                 (when pending-defvar (push pending-defvar forms))
                 (setq pending-defvar
                       (let ((text (buffer-substring-no-properties start (point))))
                         ;; A literal value is copied as is; anything that
                         ;; is evaluated, a variable reference included,
                         ;; is wrapped.
-                        (if (and (memq (car form) '(defvar defconst))
+                        (if (and (memq (car form) '(defvar defvar-local defconst))
                                  (let ((v (nth 2 form)))
                                    (or (and (atom v)
                                             (or (not (symbolp v)) (memq v '(nil t))
