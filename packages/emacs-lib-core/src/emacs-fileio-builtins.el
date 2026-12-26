@@ -575,6 +575,7 @@ literal dollar sign; substituted values are never expanded recursively."
 (unless (boundp 'default-process-coding-system)
   (defvar default-process-coding-system '(utf-8-unix . utf-8-unix)
     "Standalone default coding systems for subprocess I/O."))
+(setq-default default-process-coding-system '(utf-8-unix . utf-8-unix))
 
 (unless (boundp 'terminal-coding-system)
   (defvar terminal-coding-system 'utf-8-unix

@@ -351,7 +351,7 @@
 (if (boundp 'inhibit-modification-hooks) (internal--define-uninitialized-variable 'inhibit-modification-hooks) (condition-case nil (defvar inhibit-modification-hooks nil) (error nil)))
 (if (boundp 'inhibit-mouse-event-check) (internal--define-uninitialized-variable 'inhibit-mouse-event-check) (condition-case nil (defvar inhibit-mouse-event-check nil) (error nil)))
 (if (boundp 'inhibit-null-byte-detection) (internal--define-uninitialized-variable 'inhibit-null-byte-detection) (condition-case nil (defvar inhibit-null-byte-detection nil) (error nil)))
-(if (boundp 'inhibit-point-motion-hooks) (internal--define-uninitialized-variable 'inhibit-point-motion-hooks) (condition-case nil (defvar inhibit-point-motion-hooks t) (error nil)))
+(if (boundp 'inhibit-point-motion-hooks) (setq-default inhibit-point-motion-hooks t) (condition-case nil (defvar inhibit-point-motion-hooks t) (error nil)))
 (if (boundp 'inhibit-quit) (internal--define-uninitialized-variable 'inhibit-quit) (condition-case nil (defvar inhibit-quit nil) (error nil)))
 (if (boundp 'inhibit-read-only) (internal--define-uninitialized-variable 'inhibit-read-only) (condition-case nil (defvar inhibit-read-only nil) (error nil)))
 (if (boundp 'inhibit-redisplay) (internal--define-uninitialized-variable 'inhibit-redisplay) (condition-case nil (defvar inhibit-redisplay nil) (error nil)))

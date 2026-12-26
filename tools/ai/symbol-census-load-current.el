@@ -31,8 +31,12 @@
   ;; would introduce unrelated function and interactive-form differences.
   (dolist (entry '(("packages/emacs-lib-core/src/emacs-mode-builtins.el"
                     "(setq-default mode-name nil)")
+                   ("packages/emacs-lib-core/src/emacs-c-vars-gnu.el"
+                    "(setq-default inhibit-point-motion-hooks t)")
                    ("packages/emacs-lib-core/src/emacs-fileio-builtins.el"
                     "(setq-default buffer-file-coding-system 'utf-8-unix)")
+                   ("packages/emacs-lib-core/src/emacs-fileio-builtins.el"
+                    "(setq-default default-process-coding-system '(utf-8-unix . utf-8-unix))")
                    ("packages/emacs-lib-core/src/nemacs-loadup.el"
                     "(setq resize-mini-windows 'grow-only)")))
     (let ((source (expand-file-name (car entry) root)))

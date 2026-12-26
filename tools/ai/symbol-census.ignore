@@ -15,9 +15,14 @@ default-value	^(char-script-table|interprogram-paste-function)$	character tables
 default-value	^(interprogram-cut-function)$	GNU's GUI backend installs gui-select-text; the runtime has no clipboard backend in this build
 default-value	^(minor-mode-alist)$	the runtime loads optional modes whose indicator entries are not present in GNU -Q
 default-value	^(tool-bar-mode)$	the runtime's optional GUI frontend initializes toolbar state; GNU batch startup has no active toolbar
-default-value	^(ctl-x-4-map|minibuffer-local-map)$	keymap bindings match after sorting events; printed keymap entry order differs by runtime representation
+default-value	^(ctl-x-4-map|ctl-x-5-map|minibuffer-local-map)$	keymap bindings match after sorting events; printed keymap entry order differs by runtime representation
 default-value	^(pre-command-hook)$	optional runtime tooltip support installs tooltip-hide before command dispatch
 default-value	^(function-key-map)$	optional GUI and terminal frontends install different key translation bindings
+default-value	^(special-event-map)$	GNU includes frame, file-notify, session, sleep and thread handlers absent from the runtime frontend
+default-value	^(gcs-done|gc-elapsed)$	collection counters depend on runtime startup work and the census process
+default-value	^(command-line-args)$	GNU and runtime launchers supply different census command-line arguments
+default-value	^(post-command-hook|kill-buffer-hook|kill-emacs-hook)$	runtime bootstrap installs optional hooks that GNU -Q does not install
+default-value	^(menu-bar-final-items)$	the runtime frontend sets its own menu-bar ordering
 interactive-form	^(getenv)$	GNU's Lisp owner is byte-compiled while the runtime owner is interpreted; the interactive prompt and command status match
 default-value	^ai-symbol-census--startup-(display-table|last-coding-system-used)$	census bookkeeping values hold startup snapshots and are not editor symbol defaults
 default-value	^(current-load-list|after-load-alist)$	load bookkeeping reflects the optional files loaded by each runtime

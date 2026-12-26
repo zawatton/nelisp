@@ -2,7 +2,7 @@
 (load (expand-file-name "../tools/ai/symbol-census-load-current.el"
                         (file-name-directory load-file-name))
       nil t)
-(dolist (symbol '(ctl-x-4-map minibuffer-local-map))
+(dolist (symbol '(ctl-x-4-map ctl-x-5-map minibuffer-local-map))
   (let (bindings)
     (map-keymap (lambda (event binding)
                   (push (cons event binding) bindings))
