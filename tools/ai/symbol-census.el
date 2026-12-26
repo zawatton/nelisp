@@ -20,6 +20,16 @@
           (concat (substring text 0 max-chars) "…")
         text))))
 
+;; Freeze this startup default before the census printer touches display tables.
+(defvar ai-symbol-census--startup-display-table
+  (and (boundp (intern "standard-display-table"))
+       (default-value (intern "standard-display-table"))))
+
+(defun ai-symbol-census--default-value (symbol)
+  (if (eq symbol (intern "standard-display-table"))
+      ai-symbol-census--startup-display-table
+    (default-value symbol)))
+
 (defun ai-symbol-census--autoload-file (symbol)
   (let ((definition (and (fboundp symbol) (symbol-function symbol))))
     (when (autoloadp definition) (nth 1 definition))))
@@ -64,7 +74,7 @@
      (cons "special-variable-p" (if (special-variable-p symbol) t json-false))
      (cons "default-value" (if valuep
                                (ai-symbol-census--print
-                                (condition-case nil (default-value symbol)
+                                (condition-case nil (ai-symbol-census--default-value symbol)
                                   (error "#<void-default>")) 320)
                              json-null))
      (cons "local-variable-if-set-p"

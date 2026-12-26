@@ -633,7 +633,7 @@
 (if (boundp 'signal-process-functions) (internal--define-uninitialized-variable 'signal-process-functions) (condition-case nil (defvar signal-process-functions '(internal-default-signal-process)) (error nil)))
 (if (boundp 'special-event-map) (internal--define-uninitialized-variable 'special-event-map) (condition-case nil (defvar special-event-map '(keymap)) (error nil)))
 (if (boundp 'special-mirror-table) (internal--define-uninitialized-variable 'special-mirror-table) (condition-case nil (defvar special-mirror-table (make-char-table nil nil)) (error nil)))
-(if (boundp 'standard-display-table) (internal--define-uninitialized-variable 'standard-display-table) (condition-case nil (defvar standard-display-table nil) (error nil)))
+(if (boundp 'standard-display-table) (setq-default standard-display-table nil) (condition-case nil (defvar standard-display-table nil) (error nil)))
 (if (boundp 'standard-input) (internal--define-uninitialized-variable 'standard-input) (condition-case nil (defvar standard-input t) (error nil)))
 (if (boundp 'standard-output) (internal--define-uninitialized-variable 'standard-output) (condition-case nil (defvar standard-output t) (error nil)))
 (if (boundp 'standard-translation-table-for-decode) (internal--define-uninitialized-variable 'standard-translation-table-for-decode) (condition-case nil (defvar standard-translation-table-for-decode nil) (error nil)))
