@@ -213,3 +213,11 @@ gamma delta
 - Counts: 2,372 compared, 1,790 equal, 250 fixed, 582 left (458 output differences, 124 process failures); 749 skipped.
 - Next: inspect remaining error rows for a shared missing owner variable/function, then return to interactive event and isearch input blockers.
 - anvil: defs-search, defs-references, nested-defun-read, file-read, file-create, anvil-golden, and anvil-rowdiff helped. No patch. Valgrind remains unavailable.
+
+## Prompt command timeout (2026-06-10)
+
+- Buffer-menu-unmark-all-buffers hung twice in GNU batch while the sweep fixture attempted its prompt: first an unbounded golden run, then timeout 6 anvil-golden. Both were stopped; no comparison row was retained and counts did not change.
+- Minimal input state: run Buffer-menu-unmark-all-buffers through command-sweep with the default prepared minibuffer answer. The command still waits for batch input. Its prompt is Remove marks (RET means all):.
+- Next: determine which read function this GNU command uses and bind that exact reader in the command fixture; if it still blocks after a second focused attempt, leave it as an explicit input-routing blocker and take another output group.
+- Counts remain 2,372 compared, 1,790 equal, 250 fixed, 582 left (458 output differences, 124 process failures); 749 skipped.
+- anvil: file-create and anvil-golden were useful. Golden execution hung; the second timeout confirmed it. No patch.
