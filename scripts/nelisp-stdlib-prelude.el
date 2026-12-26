@@ -17644,25 +17644,13 @@ both must lie in the accessible portion, else `args-out-of-range'."
     "Insert before point a substring of BUFFER, with its text properties."
     (nelisp--insert-buffer-substring buffer start end t)))
 (unless (fboundp 'insert-buffer-substring-no-properties)
-  (defun insert-buffer-substring-no-properties (&rest args)
-  "Insert before point a substring of BUFFER, without text properties.
+  (defun insert-buffer-substring-no-properties (buffer &optional start end)
+    "Insert before point a substring of BUFFER, without text properties.
 BUFFER may be a buffer or a buffer name."
-  (unless (and (<= 1 (length args)) (<= (length args) 3))
-    (signal 'wrong-number-of-arguments (list '(1 . 3) (length args))))
-  (let ((opoint (point)))
-    (apply #'insert-buffer-substring args)
-    (let ((inhibit-read-only t))
-      (set-text-properties opoint (point) nil)))))
-(defun nelisp--checked-insert-buffer-no-properties-arity (native &rest args)
-  "Call NATIVE and report GNU's function arity for bad argument counts."
-  (condition-case nil
-      (apply native args)
-    (wrong-number-of-arguments
-     (signal 'wrong-number-of-arguments
-             (list (func-arity native) (length args))))))
-(fset 'insert-buffer-substring-no-properties
-      (apply-partially #'nelisp--checked-insert-buffer-no-properties-arity
-                       (symbol-function 'insert-buffer-substring-no-properties)))
+    (let ((opoint (point)))
+      (insert-buffer-substring buffer start end)
+      (let ((inhibit-read-only t))
+        (set-text-properties opoint (point) nil)))))
 
 (unless (fboundp 'buffer-list)
   (defun buffer-list (&optional _frame)
