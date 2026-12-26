@@ -89,7 +89,16 @@
   (let* ((pid (emacs-process--native-pid process))
          (private (emacs-process-posix--syscall 121 #x2000097 pid 0 0))
          (master (emacs-process--native-metadata process :pty-master))
-         (group private))
+         (group private)
+         (tries 0))
+    ;; A forked child makes its own session before it execs; a signal sent
+    ;; at once, on a busy machine, can get here first.  Give it up to a
+    ;; second, a millisecond (poll, no descriptors) at a time.
+    (while (and (>= private 0) (/= private pid) (< tries 1000))
+      (emacs-process-posix--syscall 7 #x20000e6 0 0 1)
+      (setq tries (1+ tries))
+      (setq private (emacs-process-posix--syscall 121 #x2000097 pid 0 0))
+      (setq group private))
     (emacs-process--native-set-metadata process :control-inhibited nil)
     (when (and current-group master)
       (let ((word (alloc-bytes 8 8)))

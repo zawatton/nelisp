@@ -1,5 +1,5 @@
 Files: 206.  Tests selected: GNU 3949, here 3948.
-Passing on GNU: 3862.  Of these passing here: 3710.
+Passing on GNU: 3862.  Of these passing here: 3726.
 
 | file | GNU tests | GNU passed | GNU failed | GNU skipped | GNU xfail | GNU problem | here tests | here passed | here failed | here skipped | here xfail | here problem | GNU-passing passed here |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -27,12 +27,12 @@ Passing on GNU: 3862.  Of these passing here: 3710.
 | lisp/completion-tests.el | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
 | lisp/cus-edit-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 8 | 0 | 0 | 0 |  | 8 |
 | lisp/custom-tests.el | 10 | 10 | 0 | 0 | 0 |  | 10 | 9 | 1 | 0 | 0 |  | 9 |
-| lisp/dabbrev-tests.el | 16 | 16 | 0 | 0 | 0 |  | 16 | 12 | 4 | 0 | 0 |  | 12 |
+| lisp/dabbrev-tests.el | 16 | 16 | 0 | 0 | 0 |  | 16 | 16 | 0 | 0 | 0 |  | 16 |
 | lisp/delim-col-tests.el | 9 | 9 | 0 | 0 | 0 |  | 9 | 9 | 0 | 0 | 0 |  | 9 |
 | lisp/descr-text-tests.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/desktop-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/dired-aux-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
-| lisp/dired-tests.el | 23 | 18 | 5 | 0 | 0 |  | 23 | 15 | 7 | 1 | 0 |  | 15 |
+| lisp/dired-tests.el | 23 | 18 | 5 | 0 | 0 |  | 23 | 17 | 5 | 1 | 0 |  | 17 |
 | lisp/dired-x-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/dnd-tests.el | 7 | 7 | 0 | 0 | 0 |  | 7 | 6 | 1 | 0 | 0 |  | 6 |
 | lisp/dom-tests.el | 28 | 28 | 0 | 0 | 0 |  | 28 | 28 | 0 | 0 | 0 |  | 28 |
@@ -85,7 +85,7 @@ Passing on GNU: 3862.  Of these passing here: 3710.
 | lisp/password-cache-tests.el | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
 | lisp/pcmpl-linux-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/pcomplete-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
-| lisp/proced-tests.el | 6 | 6 | 0 | 0 | 0 |  | 6 | 0 | 6 | 0 | 0 |  | 0 |
+| lisp/proced-tests.el | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
 | lisp/ps-print-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/register-tests.el | 2 | 2 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 | load error | 1 |
 | lisp/repeat-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 8 | 0 | 0 | 0 |  | 8 |
@@ -98,7 +98,7 @@ Passing on GNU: 3862.  Of these passing here: 3710.
 | lisp/ses-tests.el | 14 | 14 | 0 | 0 | 0 |  | 14 | 13 | 1 | 0 | 0 |  | 13 |
 | lisp/shadowfile-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 5 | 3 | 0 | 0 |  | 5 |
 | lisp/shell-tests.el | 8 | 8 | 0 | 0 | 0 |  | 8 | 8 | 0 | 0 | 0 |  | 8 |
-| lisp/simple-tests.el | 54 | 51 | 0 | 3 | 0 |  | 54 | 47 | 4 | 3 | 0 |  | 47 |
+| lisp/simple-tests.el | 54 | 51 | 0 | 3 | 0 |  | 54 | 48 | 3 | 3 | 0 |  | 48 |
 | lisp/sort-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
 | lisp/soundex-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/speedbar-tests.el | 9 | 0 | 0 | 9 | 0 |  | 9 | 0 | 0 | 9 | 0 |  | 0 |
@@ -135,7 +135,7 @@ Passing on GNU: 3862.  Of these passing here: 3710.
 | lisp/calendar/diary-icalendar-tests.el | 75 | 59 | 16 | 0 | 0 |  | 75 | 59 | 16 | 0 | 0 |  | 59 |
 | lisp/calendar/holidays-tests.el | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/calendar/icalendar-ast-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
-| lisp/calendar/icalendar-parser-tests.el | 229 | 229 | 0 | 0 | 0 |  | 229 | 226 | 3 | 0 | 0 |  | 226 |
+| lisp/calendar/icalendar-parser-tests.el | 229 | 229 | 0 | 0 | 0 |  | 229 | 229 | 0 | 0 | 0 |  | 229 |
 | lisp/calendar/icalendar-recur-tests.el | 66 | 66 | 0 | 0 | 0 |  | 66 | 66 | 0 | 0 | 0 |  | 66 |
 | lisp/calendar/icalendar-tests.el | 42 | 42 | 0 | 0 | 0 |  | 42 | 32 | 10 | 0 | 0 |  | 32 |
 | lisp/calendar/iso8601-tests.el | 21 | 21 | 0 | 0 | 0 |  | 21 | 21 | 0 | 0 | 0 |  | 21 |
@@ -143,7 +143,7 @@ Passing on GNU: 3862.  Of these passing here: 3710.
 | lisp/calendar/parse-time-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/calendar/solar-tests.el | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/calendar/time-date-tests.el | 15 | 15 | 0 | 0 | 0 |  | 15 | 15 | 0 | 0 | 0 |  | 15 |
-| lisp/calendar/todo-mode-tests.el | 41 | 41 | 0 | 0 | 0 |  | 41 | 38 | 3 | 0 | 0 |  | 38 |
+| lisp/calendar/todo-mode-tests.el | 41 | 41 | 0 | 0 | 0 |  | 41 | 41 | 0 | 0 | 0 |  | 41 |
 | lisp/calc/calc-tests.el | 27 | 27 | 0 | 0 | 0 |  | 27 | 27 | 0 | 0 | 0 |  | 27 |
 | lisp/eshell/em-alias-tests.el | 11 | 11 | 0 | 0 | 0 |  | 11 | 11 | 0 | 0 | 0 |  | 11 |
 | lisp/eshell/em-basic-tests.el | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
@@ -164,7 +164,7 @@ Passing on GNU: 3862.  Of these passing here: 3710.
 | lisp/eshell/esh-io-tests.el | 39 | 39 | 0 | 0 | 0 |  | 39 | 39 | 0 | 0 | 0 |  | 39 |
 | lisp/eshell/esh-mode-tests.el | 7 | 7 | 0 | 0 | 0 |  | 7 | 7 | 0 | 0 | 0 |  | 7 |
 | lisp/eshell/esh-opt-tests.el | 13 | 13 | 0 | 0 | 0 |  | 13 | 13 | 0 | 0 | 0 |  | 13 |
-| lisp/eshell/esh-proc-tests.el | 26 | 26 | 0 | 0 | 0 |  | 26 | 21 | 5 | 0 | 0 |  | 21 |
+| lisp/eshell/esh-proc-tests.el | 26 | 26 | 0 | 0 | 0 |  | 26 | 18 | 8 | 0 | 0 |  | 18 |
 | lisp/eshell/esh-util-tests.el | 27 | 27 | 0 | 0 | 0 |  | 27 | 27 | 0 | 0 | 0 |  | 27 |
 | lisp/eshell/esh-var-tests.el | 114 | 114 | 0 | 0 | 0 |  | 114 | 114 | 0 | 0 | 0 |  | 114 |
 | lisp/eshell/eshell-tests-unload.el | 3 | 3 | 0 | 0 | 0 |  | 3 | 1 | 2 | 0 | 0 |  | 1 |
