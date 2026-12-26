@@ -2658,6 +2658,19 @@
                                       (seq (setq col (+ col w)) (setq q (+ q 1))
                                            (setq i (+ i (logand dec 7))))))))))))))))
                  (if (= ok 1) (+ (shl col 2) 1) 0)))))))
+    ;; (nelisp--gb-column B WIDTH KEYS): point's column, tabs to multiples of WIDTH; see
+    ;; `nl_gb_column'.
+    (defun nl_gb_column_args (args env)
+      (if (/= (m5_list_len args 0) 3) 0
+        (let* ((b (nl_gb_record (wf_arg_word args 0))))
+          (if (= b 0) 0
+            (let* ((r (- b 6)) (h (nl_gb_ok r)) (ww (wf_arg_word args 1)))
+              (if (or (= h 0) (/= (logand ww 3) 1)) 0
+                (let* ((width (sar ww 2)))
+                  (if (if (> width 0) (<= width 1000) 0)
+                      (nl_gb_column r (ptr-read-u64 h 24) (sar (ptr-read-u64 r 120) 2)
+                                    width (wf_arg_word args 2) env)
+                    0))))))))
     ;; The width GNU scan_for_column gives the non-ASCII character C of a multibyte buffer:
     ;; its entry in `char-width-table' CWT, or without one (nil) 2 for the kana and ideograph
     ;; bytes of `nl_gb_wide3' (here WIDE).  -1 when this cannot say.
@@ -2998,16 +3011,7 @@
                             0)
                         0)
                     0)
-                (if (= id 80)
-                    ;; (gb-column B WIDTH): point's column, tabs to multiples of WIDTH
-                    (if (= argc 3)
-                        (if (= fx 1)
-                            (if (if (> (sar x 2) 0) (<= (sar x 2) 1000) 0)
-                                (nl_gb_column r d len (sar x 2) y env)
-                              0)
-                          0)
-                      0)
-                  (if (= id 81) (if (= argc 5) (nl_gb_insert_file args r) 0) 0))))))))
+                (if (= id 81) (if (= argc 5) (nl_gb_insert_file args r) 0) 0)))))))
     ;; forward-word natively (explicit user instruction; GNU implements it in C: syntax.c
     ;; Fforward_word / scan_words).  The scan is pure until the final point write and covers the
     ;; GNU-exact ASCII case only; every other case answers -3 (nothing written) and the builtin
@@ -3301,7 +3305,9 @@
                                 (if (= w 0) (nl_gb_slow_w id args env) w)))))))))))))))
     ;; The store operations as builtins (ids 70-80).
     (defun nl_gb_wprim_w (id args env)
-      (let* ((v (if (= id 82) (nl_gb_move_column args env) (nl_gb_wprim id args env))))
+      (let* ((v (if (= id 82) (nl_gb_move_column args env)
+                  (if (= id 80) (nl_gb_column_args args env)
+                    (nl_gb_wprim id args env)))))
         (if (= v 0) (nl_gb_slow_w id args env) v)))
     ;; (nelisp--var-probe OP SYMBOL MARK): read one fact about a variable
     ;; without the operation-name dispatch of `nelisp--env-globals-op'.
