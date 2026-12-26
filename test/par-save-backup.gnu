@@ -2,7 +2,7 @@
 " nil t))
 (same-buffer t)
 (get-file (t t))
-(lockfile (t "$R/.#a" "root@vm.PID" (".#a" "a")))
+(lockfile (t "$R/.#a" "USER@HOST.PID" (".#a" "a")))
 (saved (nil nil nil))
 (files (("a" . "one
 two
@@ -39,7 +39,7 @@ three
 (autosave-basic ("#a#" t t))
 (autosave-after-save nil)
 (autosave-config (t 30 300 nil))
-(locks (t "root@vm.PID" nil))
+(locks (t "USER@HOST.PID" nil))
 (lock-buffer (nil))
 (lock-nil nil)
 (save-some (nil t))
