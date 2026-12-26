@@ -14,3 +14,4 @@
 (nil "bar" nil t t)
 (nil "multi" t)
 (wrong-number-of-arguments ((2 . 3) 0))
+(nil nil)

@@ -2699,11 +2699,13 @@ this definition)."
     (signal 'wrong-number-of-arguments (list '(1 . 2) (length arguments))))
   (let* ((abbrev (car arguments))
          (table (if (cadr arguments) (cadr arguments)
-                  (current-buffer-abbrev-table)))
-         (case-fixed (abbrev-table-get table :case-fixed))
-         (symbol (or (intern-soft abbrev table)
-                     (and (not case-fixed)
-                          (intern-soft (downcase abbrev) table)))))
+                  (and (fboundp 'current-buffer-abbrev-table)
+                       (current-buffer-abbrev-table))))
+         (case-fixed (and table (abbrev-table-get table :case-fixed)))
+         (symbol (and table
+                      (or (intern-soft abbrev table)
+                          (and (not case-fixed)
+                               (intern-soft (downcase abbrev) table))))))
     (and symbol (boundp symbol) (symbol-value symbol) symbol)))
 (defun abbrev-expansion (&rest arguments)
   "Return the expansion of ABBREV in an abbrev TABLE."

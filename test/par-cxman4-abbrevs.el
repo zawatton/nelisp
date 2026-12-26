@@ -104,3 +104,6 @@
 (prin1 (condition-case err (define-abbrev-table)
          (error (list (car err) (cdr err)))) )
 (terpri)
+(prin1 (list (abbrev-symbol "missing")
+             (abbrev-expansion "missing")))
+(terpri)
