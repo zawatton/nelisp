@@ -29,7 +29,7 @@
 (unless (fboundp 'compose-region-internal)
   (defun compose-region-internal (start end &optional components modification-func)
     "Internal use only.\n\nCompose text in the region between START and END.\nOptional 3rd and 4th arguments are COMPONENTS and MODIFICATION-FUNC\nfor the composition.  See `compose-region' for more details."
-    (ignore components modification-func)
+    (ignore modification-func)
     (unless (and (or (integerp start) (markerp start))
                  (or (integerp end) (markerp end)))
       (signal 'wrong-type-argument
@@ -39,7 +39,8 @@
       (unless (and (<= (point-min) lo) (<= hi (point-max)))
         (signal 'args-out-of-range (list (current-buffer) lo hi)))
       (when (< lo hi)
-        (put-text-property lo hi 'composition (list (list (- hi lo)))))
+        (put-text-property lo hi 'composition
+                           (list (cons (- hi lo) components))))
       nil)))
 
 (unless (fboundp 'compose-string-internal)
@@ -47,7 +48,7 @@
     "Internal use only.\n\nCompose text between indices START and END of STRING, where\nSTART and END are treated as in `substring'.  Optional 4th\nand 5th arguments are COMPONENTS and MODIFICATION-FUNC\nfor the composition.  See `compose-string' for more details."
     (unless (stringp string)
       (signal 'wrong-type-argument (list 'stringp string)))
-    (ignore components modification-func)
+    (ignore modification-func)
     (let ((lo (if (integerp start) start (signal 'wrong-type-argument (list 'integerp start))))
           (hi (if (integerp end) end (signal 'wrong-type-argument (list 'integerp end)))))
       (setq lo (if (< lo 0) (+ (length string) lo) lo)
@@ -56,7 +57,8 @@
       (when (or (< lo 0) (> hi (length string)))
         (signal 'args-out-of-range (list string start end)))
       (when (< lo hi)
-        (put-text-property lo hi 'composition (list (list (- hi lo))) string))
+        (put-text-property lo hi 'composition
+                           (list (cons (- hi lo) components)) string))
       string)))
 
 (unless (fboundp 'composition-get-gstring)
@@ -95,18 +97,54 @@
 (unless (fboundp 'find-composition-internal)
   (defun find-composition-internal (pos limit string detail-p)
     "Internal use only.\n\nReturn information about composition at or nearest to position POS.\nSee `find-composition' for more details."
-    (ignore limit detail-p)
-    (let ((text (emacs-cc-composite-1--text string)))
+    (let ((text (emacs-cc-composite-1--text string))
+          from value)
       (unless (or (integerp pos) (markerp pos))
         (signal 'wrong-type-argument (list 'integer-or-marker-p pos)))
       (when (markerp pos) (setq pos (marker-position pos)))
       (if string
-          (let ((p (if (< pos 0) (+ (length text) pos) pos)))
-            (when (> p (length text)) (signal 'args-out-of-range (list text p)))
-            nil)
+          (progn
+            (when (< pos 0) (setq pos (+ (length text) pos)))
+            (when (> pos (length text))
+              (signal 'args-out-of-range (list text pos))))
         (unless (and (<= (point-min) pos) (<= pos (point-max)))
-          (signal 'args-out-of-range (list (current-buffer) pos)))
-        nil))))
+          (signal 'args-out-of-range (list (current-buffer) pos))))
+      (let ((min (if string 0 (point-min)))
+            (max (if string (length text) (point-max))))
+        (when (< pos max)
+          (setq value (get-text-property pos 'composition string)
+                from pos))
+        (when (and (not value) limit (/= limit pos))
+          (if (> limit pos)
+              (let ((next (next-single-property-change
+                           pos 'composition string (min limit max))))
+                (when (and next (< next max))
+                  (setq value (get-text-property next 'composition string)
+                        from next)))
+            (let ((change (previous-single-property-change
+                           pos 'composition string (max limit min))))
+              (when (and change (> change min))
+                (setq value (get-text-property (1- change) 'composition string)
+                      from (1- change))))))
+        (when (consp (car-safe value))
+          (let* ((start (or (previous-single-property-change
+                             (1+ from) 'composition string min)
+                            min))
+                 (end (or (next-single-property-change
+                           from 'composition string max)
+                          max))
+                 (components (cdr (car value)))
+                 (valid (eql (car (car value)) (- end start)))
+                 (part (if string
+                           (substring text start end)
+                         (buffer-substring-no-properties start end))))
+            (if (not detail-p)
+                (list start end valid)
+              (list start end
+                    (cond ((null components) (vconcat part))
+                          ((integerp components) (vector components))
+                          (t (vconcat components)))
+                    t nil (nelisp--composition-width components part)))))))))
 
 (unless (fboundp 'decompose-region)
   ;; GNU lisp/composite.el (not vendored); org calls it for pretty entities.

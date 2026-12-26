@@ -2847,7 +2847,8 @@ which broke `fill-region-as-paragraph' under narrowing."
 ;; skip invisible text and show a `display' value instead of characters.
 ;; The KEYS argument of `nelisp--gb-column' and `nelisp--gb-move-column': the
 ;; properties that change columns, the invisibility spec and the width table.
-(defvar files--column-keys (list 'invisible 'display 'category t nil))
+(defvar files--column-keys
+  (list 'invisible 'display 'category t nil 'composition))
 
 (defun files--column-keys ()
   "Return KEYS for the native column scans, or nil when they cannot judge."
@@ -2873,7 +2874,9 @@ Faces and other properties leave columns alone."
   (let ((root (and (< beg end) (aref nelisp--current-buffer 9))))
     (or (and root
              (or (nelisp--tp-seek root (1- beg) (1- end) 'invisible nil t 'category)
-                 (nelisp--tp-seek root (1- beg) (1- end) 'display nil t 'category)))
+                 (nelisp--tp-seek root (1- beg) (1- end) 'display nil t 'category)
+                 (nelisp--tp-seek root (1- beg) (1- end) 'composition nil t
+                                  'category)))
         (let ((overlays (overlays-in beg end))
               (found nil))
           (while (and overlays (not found))
@@ -2946,6 +2949,17 @@ Return (POSITION COLUMN PREVIOUS-COLUMN)."
                   (when (> stop scan)
                     (setq scan stop disp-next stop jump t))))))
           (unless jump
+            (let ((value (get-char-property scan 'composition)))
+              (when (consp (car-safe value))
+                (let ((stop (next-single-property-change
+                             scan 'composition nil (point-max))))
+                  (when (eql (car (car value)) (- stop scan))
+                    (setq col (+ col (nelisp--composition-width
+                                      (cdr (car value))
+                                      (buffer-substring-no-properties
+                                       scan stop)))
+                          scan stop jump t))))))
+          (unless jump
             (let* ((c (char-after scan))
                    (glyphs (and table (nelisp--display-table-glyphs table c))))
               (cond
@@ -2980,7 +2994,8 @@ Return (POSITION COLUMN PREVIOUS-COLUMN)."
 ;; widths within each tab-delimited span, and tabs advance to the next stop.
 ;; KEYS for the first, cheapest scan: with a nil spec the native code declines
 ;; at any `invisible' text, so this list never needs updating.
-(defvar files--column-plain-keys (list 'invisible 'display 'category nil nil))
+(defvar files--column-plain-keys
+  (list 'invisible 'display 'category nil nil 'composition))
 
 ;; The display table last found to substitute nothing, and the char-table
 ;; mutation count at that time.

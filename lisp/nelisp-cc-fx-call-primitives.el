@@ -2587,6 +2587,8 @@
       (let* ((r1 (nl_cons_cdr_word keys)) (r2 (nl_cons_cdr_word r1))
              (inv (nl_cons_car_word keys)) (disp (nl_cons_car_word r1)) (cat (nl_cons_car_word r2))
              (spec (nl_cons_car_word (nl_cons_cdr_word r2)))
+             (comp (nl_cons_car_word
+                    (nl_cons_cdr_word (nl_cons_cdr_word (nl_cons_cdr_word r2)))))
              (tail pl) (val 3) (seen 0) (res 0) (steps 0))
         (seq
          (while (if (= res 0) (= (nl_val_tag tail) 7) 0)
@@ -2594,7 +2596,9 @@
              (if (/= (nl_val_tag dc) 7) (setq res -1)
                (let* ((v (nl_cons_car_word dc)))
                  (seq
-                  (if (if (= (wf_bytecode_w_eqw k disp) 1) 1 (= (wf_bytecode_w_eqw k cat) 1))
+                  (if (if (= (wf_bytecode_w_eqw k disp) 1) 1
+                        (if (= (wf_bytecode_w_eqw k cat) 1) 1
+                          (= (wf_bytecode_w_eqw k comp) 1)))
                       (if (= v 3) 0 (setq res -1))
                     (if (if (= (wf_bytecode_w_eqw k inv) 1) (= seen 0) 0)
                         (seq (setq seen 1) (setq val v))

@@ -30918,6 +30918,37 @@ reflects the table's current contents."
      ((and (<= 32 char) (< char 127)) 1)
      (t (nelisp--character-width char)))))
 
+;; A composition draws its components over each other: its width is that of
+;; its widest character.  Rule-based compositions are not laid out.
+(defun nelisp--composition-width (components text)
+  "Columns taken by a composition of TEXT with COMPONENTS."
+  (let ((chars (cond ((null components) text)
+                     ((integerp components) (list components))
+                     (t components)))
+        (width 0))
+    (mapc (lambda (c)
+            (when (characterp c) (setq width (max width (char-width c)))))
+          chars)
+    width))
+
+(defun nelisp--composed-string-width (string table)
+  "`string-width' of STRING, which has compositions, under display TABLE."
+  (let ((index 0) (width 0) (length (length string)))
+    (while (< index length)
+      (let ((value (get-text-property index 'composition string))
+            (end (or (next-single-property-change index 'composition string)
+                     length)))
+        (if (and (consp (car-safe value)) (eql (car (car value)) (- end index)))
+            (setq width (+ width (nelisp--composition-width
+                                  (cdr (car value))
+                                  (substring string index end)))
+                  index end)
+          (while (< index end)
+            (setq width (+ width (nelisp--display-char-width
+                                  (aref string index) table))
+                  index (1+ index))))))
+    width))
+
 (defun string-width (string &optional from to)
   "Return the display width of STRING (or its FROM..TO part) in columns."
   (unless (stringp string)
@@ -30926,16 +30957,22 @@ reflects the table's current contents."
   (let ((table (nelisp--active-display-table)))
     (when (and table (nelisp--display-table-empty-p table))
       (setq table nil))
-    (or (and (or (null table) (nelisp--display-table-ascii-plain-p table))
-             (nelisp--string-width-fast
-              string nelisp--format-width-ranges
-              (cond (table t)
-                    ((boundp 'cjk-char-width-table-list) (or char-width-table t)))))
-        (let ((index 0) (width 0))
-          (while (< index (length string))
-            (setq width (+ width (nelisp--display-char-width (aref string index) table))
-                  index (1+ index)))
-          width))))
+    (if (and (> (length string) 0)
+             (or (get-text-property 0 'composition string)
+                 (next-single-property-change 0 'composition string)))
+        (nelisp--composed-string-width string table)
+      (or (and (or (null table) (nelisp--display-table-ascii-plain-p table))
+               (nelisp--string-width-fast
+                string nelisp--format-width-ranges
+                (cond (table t)
+                      ((boundp 'cjk-char-width-table-list)
+                       (or char-width-table t)))))
+          (let ((index 0) (width 0))
+            (while (< index (length string))
+              (setq width (+ width (nelisp--display-char-width
+                                    (aref string index) table))
+                    index (1+ index)))
+            width)))))
 
 (defun nelisp--format-char-width (char)
   "GNU CHARACTER_WIDTH for the default standalone display policy."
