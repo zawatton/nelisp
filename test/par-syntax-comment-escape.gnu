@@ -158,5 +158,5 @@ nil
 (args-out-of-range (1 2))
 (args-out-of-range (2 4))
 (error "End position is smaller than start position")
-("_" "w" "w" "w" "w")
+("_" "w" "w" "w")
 ("_" "w")
