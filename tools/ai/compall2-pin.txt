@@ -44,8 +44,6 @@ beginning-of-line
 end-of-line
 forward-char
 backward-char
-skip-chars-forward
-skip-chars-backward
 split-string
 mapconcat
 string-trim
