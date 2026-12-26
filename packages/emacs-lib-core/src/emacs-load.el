@@ -955,6 +955,20 @@ scripts/build-nelisp-bootstrap.el writes `;;; >>> FILE' before and
       (mapc #'nelisp--load-note-local-specials (cdr form)))))
 
   (defvar emacs-load--eager-loops nil)
+  (defvar emacs-load--eager-all nil
+    "Non-nil while loading a file whose forms must all be expanded at load.")
+  (defvar emacs-load--load-context-macros
+    '("(ert-resource-directory" "(ert-resource-file" "(macroexp-file-name")
+    "Openings of forms whose expansion reads which file is being loaded.
+Such a file is expanded eagerly, as GNU Lisp does with every file: expanding
+when the form runs would see the caller's file instead.")
+  (defun emacs-load--load-context-source-p (source)
+    "Return non-nil when SOURCE uses one of `emacs-load--load-context-macros'."
+    (let ((openings emacs-load--load-context-macros) found)
+      (while (and openings (not found))
+        (setq found (emacs-load--artifact-string-search (car openings) source 0)
+              openings (cdr openings)))
+      found))
   (defvar macroexp--pending-eager-loads)
 
   (defun nelisp--load-eval-one-form (form &optional eager)
@@ -972,8 +986,9 @@ In a lexical file, FORM sees the file's earlier initializer-free
     ;; macro object, so later target redefinitions still follow GNU aliases.
     ;; Function bodies need this too: the native function compiler otherwise
     ;; retains nested aliases such as `cl-flet*' as ordinary calls.
-    (setq eager (or eager (and emacs-load--eager-loops
-                               (nelisp--load-loop-form-p form))))
+    (setq eager (or eager emacs-load--eager-all
+                    (and emacs-load--eager-loops
+                         (nelisp--load-loop-form-p form))))
     (when eager
       (setq form (internal-macroexpand-for-load form nil)))
     (if (and eager (eq (car-safe form) 'progn))
@@ -1441,7 +1456,10 @@ per-form evaluator; names containing `load' are not dependency tokens."
     (cond
      ;; A propertized string literal: the native reader used by the other
      ;; loaders drops its text properties, `read-from-string' keeps them.
-     ((emacs-load--artifact-string-search "#(\"" source 0)
+     ;; A source expanded eagerly as a whole goes there as well: the native
+     ;; one-shot evaluator expands only its loop forms eagerly.
+     ((or emacs-load--eager-all
+          (emacs-load--artifact-string-search "#(\"" source 0))
       #'emacs-load--eval-source-with-shorthands)
      ((or (not (fboundp 'nelisp--eval-source-string))
             (nelisp--load-source-large-p source)
@@ -4566,7 +4584,11 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                    " (pop nelisp--cc-replay-file-stack))"))))
         ;; Start with this file's history selected so GNU Lisp can push
         ;; directly onto current-load-list from the first form.
-        (let* ((emacs-load--eager-loops
+        (let* ((emacs-load--eager-all
+                (and (fboundp 'internal-macroexpand-for-load)
+                     (emacs-load--load-context-source-p source)
+                     t))
+               (emacs-load--eager-loops
                 (and (fboundp 'nelisp--load-loop-form-p)
                      (fboundp 'internal-macroexpand-for-load)
                      ;; Shorthands can change the parsed head's spelling.
