@@ -51,19 +51,19 @@ Buffer disposition of the main thread cannot be modified."
     nil))
 
 (unless (fboundp 'thread-signal)
-  (defun thread-signal (thread error-symbol data)
-    "Signal an error in a thread.
-This acts like `signal', but arranges for the signal to be raised
-in THREAD.  If THREAD is the current thread, acts just like `signal'.
-This will interrupt a blocked call to `mutex-lock', `condition-wait',
-or `thread-join' in the target thread.
-If THREAD is the main thread, just the error message is shown."
+  (defun thread-signal (&rest arguments)
+  "Signal an error in a thread."
+  (unless (= (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list 'thread-signal (length arguments))))
+  (let ((thread (nth 0 arguments))
+        (error-symbol (nth 1 arguments))
+        (data (nth 2 arguments)))
     (emacs-cc-thread-2--check-thread thread)
     (unless (symbolp error-symbol)
       (signal 'wrong-type-argument (list 'symbolp error-symbol)))
-    ;; In a threadless batch runtime, the only representable destination is
-    ;; the current execution context, where GNU delegates to `signal'.
-    (signal error-symbol data)))
+    ;; The synchronous fallback can signal in its current execution context.
+    (signal error-symbol data))))
 
 (unless (fboundp 'thread-yield)
   (defun thread-yield (&rest arguments)
