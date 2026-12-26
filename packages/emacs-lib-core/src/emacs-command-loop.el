@@ -2966,7 +2966,9 @@ sequence of the map, VEC has a completed sequence replaced, calling its
 definition with PROMPT if that is a function."
   (let ((map (and (boundp 'input-decode-map) input-decode-map))
         (start 0) (prefix nil))
-    (when (and (fboundp 'emacs-keymap-lookup-key) (keymapp map))
+    ;; An empty map, the usual case, has nothing to decode.
+    (when (and (not (and (consp map) (null (cdr map))))
+               (fboundp 'emacs-keymap-lookup-key) (keymapp map))
       (while (< start (length vec))
         (let ((def (ignore-errors
                      (emacs-keymap-lookup-key map (substring vec start)))))
