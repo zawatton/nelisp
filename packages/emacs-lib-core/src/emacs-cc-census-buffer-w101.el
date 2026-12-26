@@ -79,7 +79,9 @@ BUFFER defaults to the current buffer.  Changing the returned conses
      (lambda (symbol)
        (when (and (not (memq symbol seen))
                   (not (memq symbol internal))
-                  (local-variable-p symbol buffer))
+                  (local-variable-p symbol buffer)
+                  (or (not (fboundp 'indirect-variable))
+                      (eq symbol (indirect-variable symbol))))
          (push symbol seen)
          (push (condition-case nil
                    (cons symbol (buffer-local-value symbol buffer))
