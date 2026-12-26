@@ -36632,7 +36632,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; no literal >= 2^31 reaches a bit-op or `ptr-write-u64'.
     (defun m5_mod32 (s k32)
       ;; S is congruent to the wanted value mod 2^32 and > -2^35.
-      (let* ((p (+ s 34359738368)))
+      ;; 2^35 is written as 8*K32: the literal is the macOS arena base, and
+      ;; the arena rewrite would turn it into the run-time arena address.
+      (let* ((p (+ s (* 8 k32))))
         (- p (* (/ p k32) k32))))
     (defun m5_sha_fch (e f g) (logxor g (logand e (logxor f g))))
     (defun m5_sha_fmaj (a b c) (logior (logand a b) (logand c (logior a b))))

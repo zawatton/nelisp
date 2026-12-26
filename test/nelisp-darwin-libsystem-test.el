@@ -148,6 +148,11 @@
      (:show (33 fd 57 0)) (:string b "/proc/self/fd/57")
      (:show (89 b m 200)) (:show (:call t_sum m 8)) (:show (3 57))
      (:show (89 b m 200))
+     ;; A reservation, then a piece of it that is no whole 16 KiB page.
+     (:set k (9 0 #x40000 0 #x22 -1 0)) (:show (< k 0))
+     (:show (= (9 (+ k #x4000) #x10000 3 #x32 -1 0) (+ k #x4000)))
+     (:show (= (9 (+ k #x14000) #x7000 3 #x32 -1 0) (+ k #x14000)))
+     (:put64 k #x1a000 77) (:show (:u64 k #x1a000)) (:show (11 k #x40000))
      (:show (75 fd)) (:show (74 fd)) (:show (3 fd)) (:show (3 fd)))
     (directories
      (:string a ".") (:string b "x1") (:string c "a longer name") (:string d "sub")

@@ -572,10 +572,24 @@ Each caller handles ENOSYS, the answer that it gets.")
               (seq (extern-call munmap result length) -12)
             (seq (extern-call pthread_jit_write_protect_np 0) result)))))
     ;; MAP_FIXED for a piece that is no whole page: fill the memory in place.
-    ;; The caller owns the range already, as MAP_FIXED demands.
-    (defun nl_dl_mmap_fill (address length fd offset)
-      (let ((done 0) (count 1))
+    ;; The caller owns the range already, as MAP_FIXED demands, but may only
+    ;; have reserved it with PROT_NONE: the pages that hold the piece get
+    ;; PROT first.  Without any access only the whole pages inside change, so
+    ;; that a neighbour keeps what it has.
+    (defun nl_dl_mmap_protect (address length prot)
+      (let ((start (logand address -16384))
+            (end (logand (+ (+ address length) 16383) -16384)))
         (seq
+         (if (= prot 0)
+             (seq (setq start (logand (+ address 16383) -16384))
+                  (setq end (logand (+ address length) -16384))) 0)
+         (if (<= end start) 0
+           (nl_dl_ret (extern-call mprotect start (- end start) prot))))))
+    (defun nl_dl_mmap_fill (address length prot fd offset)
+      (let ((done 0) (count 1) (status 0))
+        (seq
+         (setq status (nl_dl_mmap_protect address length (logior prot 3)))
+         (if (< status 0) (setq count status) 0)
          (if (< fd 0) 0
            (while (and (> count 0) (< done length))
              (seq (setq count (nl_dl_ret64
@@ -585,6 +599,8 @@ Each caller handles ENOSYS, the answer that it gets.")
                     (if (> count 0) (setq done (+ done count)) 0)))))
          (if (< count 0) count
            (seq (extern-call memset (+ address done) 0 (- length done))
+                (if (= (logand prot 3) 3) 0
+                  (nl_dl_mmap_protect address length prot))
                 address)))))
     (defun nl_sys_mmap (address length prot flags fd offset)
       (let* ((anonymous (logand flags (:l MAP_ANON)))
@@ -602,7 +618,8 @@ Each caller handles ENOSYS, the answer that it gets.")
               (if (and (= anonymous 0)
                        (= (logand flags 3) (:l MAP_SHARED)))
                   -22
-                (nl_dl_mmap_fill address length own-fd offset))
+                (nl_dl_mmap_fill address length (logand prot 7)
+                                 own-fd offset))
             (seq
              (setq result
                    (extern-call mmap address (+ length extra) prot mode own-fd

@@ -3606,6 +3606,29 @@ Two-argument `round' is defined in the prelude and is not yet dispatched to it."
     (should (string-match-p "(mod dcount 9)" rd))
     (should (string-match-p "mulk" rd))))
 
+(ert-deftest nelisp-standalone-target-no-literal-in-arena-window ()
+  "No literal in the build source may fall into another target's arena window.
+The arena rewrite turns such an integer into a run-time arena address, so a
+constant of an algorithm (2^35 in `m5_mod32') silently changes on that target."
+  (with-temp-buffer
+    (insert-file-contents
+     (locate-library "nelisp-standalone-build.el"))
+    (dolist (target '(macos-aarch64 windows-x86_64))
+      (let ((base (nelisp-standalone--target-arena-base target)))
+        (goto-char (point-min))
+        (while (re-search-forward
+                "\\(?:^\\|[ (]\\)\\(#x[0-9a-fA-F]+\\|[0-9]\\{9,\\}\\)\\(?:$\\|[ )]\\)"
+                nil t)
+          (let* ((text (match-string 1))
+                 (value (if (eq (aref text 0) ?#)
+                            (string-to-number (substring text 2) 16)
+                          (string-to-number text))))
+            (backward-char 1)
+            (unless (nth 4 (save-excursion (syntax-ppss))) ; comments
+              (unless (nth 3 (save-excursion (syntax-ppss))) ; strings
+                (should-not (and (>= value base) (< value (+ base #x1000))
+                                 (list target text (line-number-at-pos))))))))))))
+
 (provide 'nelisp-standalone-target-test)
 
 ;;; nelisp-standalone-target-test.el ends here
