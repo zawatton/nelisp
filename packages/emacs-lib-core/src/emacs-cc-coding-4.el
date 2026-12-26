@@ -424,8 +424,10 @@ DOS enables the decoder's lookahead after a source CR byte."
                           '(shift-jis iso-2022))
                 (let ((eol (emacs-cc-coding-4--detected-eol string)))
                   ;; The Japanese decoder leaves CR line ends alone.
-                  (when (and (eq eol 'mac) (stringp text))
-                    (setq text (replace-regexp-in-string "\r" "\n" text t t)))
+                  (when (and (eq eol 'mac) (stringp text)
+                             (string-search "\r" text))
+                    ;; Leaves a converted string and its properties alone.
+                    (setq text (subst-char-in-string ?\r ?\n text)))
                   (setq last-coding-system-used
                         (emacs-cc-coding-4--eol-name coding-system eol))))
               text))
@@ -468,8 +470,10 @@ line-end type becomes Unix once STRING holds a newline."
              ((memq base '(raw-text no-conversion))
               (emacs-cc-coding-4--eol-encode (string-as-unibyte string)
                                              coding-system))
-             ;; A unibyte source holds raw bytes, which pass through.
+             ;; A unibyte source holds raw bytes, which pass through an
+             ;; ASCII-compatible system.
              ((and (not (multibyte-string-p string))
+                   (coding-system-get coding-system :ascii-compatible-p)
                    (not (memq (coding-system-type base) '(utf-16 utf-8 iso-2022))))
               (emacs-cc-coding-4--eol-encode string coding-system))
              ;; Encoding with a system that only says how to detect writes
@@ -502,13 +506,18 @@ line-end type becomes Unix once STRING holds a newline."
                                                (car rest) buffer)))))
              (t 'next))))
       (when (eq bytes 'next)
+        ;; The next encoder records `last-coding-system-used' itself.
+        (setq known nil)
         (setq bytes (apply #'emacs-cc-coding-4--encode-next
                            string coding-system (and rest (list (car rest)))))
         (when (stringp string)
           (setq bytes (emacs-cc-coding-4--identity string bytes (car rest)))))
       (when known
         (setq last-coding-system-used
-              (emacs-cc-coding-4--used coding-system string)))
+              ;; The registered encoders report the name as given.
+              (if attrs
+                  coding-system
+                (emacs-cc-coding-4--used coding-system string))))
       (if (not (and buffer (stringp bytes)))
           bytes
         (with-current-buffer buffer
