@@ -543,7 +543,9 @@ PREFIX contains parent menu events and DEPTH is zero at the top pane."
                                      items
                                      :key (lambda (item)
                                             (plist-get item :key)))))
-             (cache-key (list width text emacs-cc-menu-1--active-menu-bar-key))
+             (cache-key (list width text emacs-cc-menu-1--active-menu-bar-key
+                              (bound-and-true-p
+                               emacs-tui-backend-screen-generation)))
              (old (gethash nemacs-main--frame
                            emacs-cc-menu-1--menu-bar-paint-cache)))
         (unless (equal cache-key old)
