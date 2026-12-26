@@ -136,6 +136,10 @@
                        (fset 'symbol-value original)))))
         (vr1-row 'non-fixnum (with-current-buffer a (list vr1-value (vr1-symbol-read 'vr1-value)
                                                           (vr1-byte-read))))
+        (with-current-buffer b (set-default 'vr1-value '(native-default)))
+        (vr1-row 'native-default-local
+                 (with-current-buffer b (list vr1-value (default-value 'vr1-value)
+                                              (local-variable-p 'vr1-value))))
         (with-current-buffer a (makunbound 'vr1-value))
         (vr1-row 'void-local
                  (with-current-buffer a
@@ -158,4 +162,21 @@
 (vr1-row 'default-constant
          (condition-case err
              (progn (setq-default nil 1) 'no-error)
+           (error (list (car err) (cadr err)))))
+
+(defvar vr1-speed-native 'before)
+(set-default 'vr1-speed-native 'after)
+(vr1-row 'native-default
+         (list (default-value 'vr1-speed-native) (symbol-value 'vr1-speed-native)))
+(set-default 'vr1-speed-native-unbound '(created))
+(vr1-row 'native-default-unbound
+         (list (default-boundp 'vr1-speed-native-unbound)
+               (default-value 'vr1-speed-native-unbound)))
+(vr1-row 'native-default-bad-symbol
+         (condition-case err
+             (progn (set-default 5 1) 'no-error)
+           (error (list (car err) (cadr err)))))
+(vr1-row 'native-default-constant
+         (condition-case err
+             (progn (set-default nil 1) 'no-error)
            (error (list (car err) (cadr err)))))
