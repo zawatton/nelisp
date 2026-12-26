@@ -7,7 +7,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
-| All repository plus new `par-*.el` row files | 788 row files | 704 row files matched | 2 | 69 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
+| All repository plus new `par-*.el` row files | 793 row files | 708 row files matched | 2 | 70 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
@@ -29,6 +29,11 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Inline probes | 4 outputs | 4 | 0 | define-inline call, once-only args, macro expansion, and byte-compiled call matched. |
 | Nadvice probes | 10 outputs | 10 | 0 | Around/before/filter-args advice, membership, removal, and final function behavior matched. |
 | Lexical closure probes | 6 outputs | 6 | 0 | Captured reads, mutation, nested closure, empty closure, and multiple bindings matched. |
+| Text-property-search probes | 7 outputs | 7 | 0 | Forward/backward test patterns, nil values, predicates, and not-current matched. |
+| URL parse probes | 11 outputs | 11 | 0 | Authority, path/query, default ports, relative/IPv6/file/data URLs matched. |
+| Text-button probes | 8 outputs | 8 | 0 | make-text-button, label, properties, type, category, bounds, and text matched. |
+| EIEIO probes | 10 outputs | 10 | 0 | Class creation, slots, generic dispatch, subclass checks, clone, and identity matched. |
+| cl-print probes | 8 outputs | 7 | 0 | One mismatch remains: at `print-level` 2, GNU hides more ellipsis properties than runtime. Hash-table output was dropped because it contains a process address. |
 
 ## Failed step (skip to next)
 
@@ -41,4 +46,4 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 - RX timeouts from the 60-second sweep passed at longer limits: `par-rx-route-zero` 22/22 in 69.40 s and `par-rx-route-zero3` 12/12 in 61.47 s.
 - Generator cleanup remains unresolved: earlier probes report missing `make-finalizer`; the existing GC finalizer registry is not equivalent to GNU finalizer object semantics. A new minimal `iter-yield-from` row fails with `void-variable cps-lexical-error-…` even after loading `emacs-cc-alloc-1.el`; generated lexical variable/closure handling is a separate cause.
 
-Next step: continue through `eieio`, `cl-print`, `text-property-search`, and `url-parse`/`url-util`; keep the two unresolved runtime causes tracked separately.
+Next step: investigate cl-print ellipsis truncation owner, then sweep another target library; keep generator CPS and dotted-call failures separate.

@@ -1,0 +1,8 @@
+(label "alpha")
+(start 1 end 6)
+(at nil)
+(type button)
+(help "tip")
+(button-prop (t))
+(category default-button)
+(text "alpha")

@@ -1,0 +1,23 @@
+;;; par-cxelisp1-text-button.el --- text button parity probes -*- lexical-binding: t; -*-
+(require 'button)
+
+(with-temp-buffer
+  (insert "alpha beta")
+  (let* ((b (make-text-button 1 6 'help-echo "tip" 'action #'ignore))
+         (at (button-at 2)))
+    (prin1 (list 'label (button-label b)))
+    (terpri)
+    (prin1 (list 'start (button-start b) 'end (button-end b)))
+    (terpri)
+    (prin1 (list 'at (eq at b)))
+    (terpri)
+    (prin1 (list 'type (button-type b)))
+    (terpri)
+    (prin1 (list 'help (button-get b 'help-echo)))
+    (terpri)
+    (prin1 (list 'button-prop (get-text-property 2 'button)))
+    (terpri)
+    (prin1 (list 'category (get-text-property 2 'category)))
+    (terpri)
+    (prin1 (list 'text (buffer-substring-no-properties 1 6)))
+    (terpri)))

@@ -1,0 +1,8 @@
+(cons "(a b . c)")
+(vector "[1 2 3]")
+(string "\"hello\"")
+(limited-string #("\"abcd...\"" 5 8 (category cl-print-ellipsis-button button (t) cl-print-ellipsis ("abcdefg" 4 nil ("abcdefg")))))
+(print-length #("(0 1 2 ...)" 7 10 (category cl-print-ellipsis-button button ...)))
+(print-level #("(a (b ...))" 6 9 ...))
+(nil "nil")
+(symbol "hello")
