@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,381 compared, 1,747 equal, 400 fixed, 634 left (507 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,382 compared, 1,748 equal, 401 fixed, 634 left (507 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -481,3 +481,10 @@ gamma delta
 - Counts: 2,381 compared, 1,747 equal, 400 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
 - Next: take another current-owner or text-mode group; preserve the open globalized-mode and checkdoc repros in the handoff.
 - anvil: `nested-defun-read`, `defs-search`, `file-create`, `file-read`, and `file-replace-string` helped. `rg` located the GNU C entry in `src/fns.c`; no anvil patches.
+
+## Sort columns with the current process owner (2026-12-26)
+
+- `sort-columns` in GNU `sort.el` uses `call-process-region` to invoke `sort` when its input has no non-font-lock properties. The raw sweep's runtime first difference was its text because the prebuilt process path hit `/tmpemacs-process-region-*`; after loading current `emacs-process.el`, the focused row matches GNU (12/12).
+- Added `par-cxcmd1-sort-columns`. Counts: 2,382 compared, 1,748 equal, 401 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
+- Next: continue the current-owner process and text command group; preserve checkdoc and globalized-mode repros.
+- anvil: `nested-defun-read`, `defs-search`, `file-create`, `file-read`, and `file-replace-string` helped. Existing process-region match/sort rows showed the correct current owner path; no anvil patches.
