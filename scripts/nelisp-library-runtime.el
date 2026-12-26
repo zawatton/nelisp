@@ -36,13 +36,17 @@ Neither address space randomization nor the usual allocators use it.")
     nl_library_munmap nl_library_exit)
   "Functions that keep their own system calls.")
 
-(defun nelisp-library-runtime-bss-unit ()
-  "Return the unit that owns the word `nl_library_registry'."
-  (nelisp-link-unit-make
-   "library-bss.o" (list (cons 'bss 8))
-   (list (nelisp-link-symbol "nl_library_registry" 0
-                             :section 'bss :bind 'global :type 'object))
-   nil))
+(defun nelisp-library-runtime-bss-unit (unit)
+  "Add the word `nl_library_registry' to UNIT and return it.
+The prelink proof knows the data symbols of units that have text."
+  (let ((sections (plist-get unit :sections)))
+    (plist-put unit :sections
+               (append (cl-remove 'bss sections :key #'car) (list (cons 'bss 8))))
+    (plist-put unit :symbols
+               (append (plist-get unit :symbols)
+                       (list (nelisp-link-symbol "nl_library_registry" 0
+                                                 :section 'bss :bind 'global
+                                                 :type 'object))))))
 
 (defun nelisp-library-runtime-forms ()
   "Return the helper unit of the library runtime."
