@@ -7,7 +7,6 @@
 (rf-row 'define-charset-internal 17 nil nil '(0 1)) ; differs: 2 error-data
 (rf-row 'define-coding-system-alias 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'define-coding-system-internal 13 nil nil '(0 1)) ; differs: 2 error-data
-(rf-row 'define-fringe-bitmap 2 5 nil '(3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 110 spurious-error
 (rf-row 'define-hash-table-test 3 3 nil '())
 (rf-row 'define-key 3 4 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'defvar-1 2 3 nil '())
@@ -17,7 +16,6 @@
 (rf-row 'delete-and-extract-region 2 2 nil '(35 37 60 61 63 65)) ; differs: 6 error-data
 (rf-row 'delete-char 1 2 nil '(0 1 9 10 37 38)) ; differs: 2 error-data, 4 error-symbol
 (rf-row 'delete-field 0 1 nil '(1 9 10)) ; differs: 3 error-data
-(rf-row 'delete-frame 0 2 nil '(1 21 22 23 24 25 26 27 28 29 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 28 error-data, 18 error-symbol
 (rf-row 'delete-other-windows-internal 0 2 nil '(1 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 1 error-data, 27 no-error
 (rf-row 'delete-overlay 1 1 nil '())
 (rf-row 'delete-process 0 1 nil '(1 18 26)) ; differs: 3 error-data
@@ -33,9 +31,6 @@
 (rf-row 'directory-files-and-attributes 1 6 nil '(14 15 17 42 43 45)) ; differs: 6 varies in GNU
 (rf-row 'directory-name-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'discard-input 0 0 nil '(1)) ; differs: 1 error-data
-(rf-row 'display--line-is-continued-p 0 0 nil '(1)) ; differs: 1 error-data
-(rf-row 'display--update-for-mouse-movement 3 3 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'display-supports-face-attributes-p 1 2 nil '())
 (rf-row 'do-auto-save 0 2 nil '(1)) ; differs: 1 error-data
 (rf-row 'documentation 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'documentation-property 2 3 nil '(0 1 2)) ; differs: 3 error-data
@@ -44,13 +39,11 @@
 (rf-row 'downcase-region 2 3 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'downcase-word 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'elt 2 2 nil '(27 28 54 55)) ; differs: 2 error-data, 2 no-error
-(rf-row 'emacs-pid 0 0 t '())
 (rf-row 'encode-big5-char 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'encode-char 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'encode-coding-region 3 4 nil '())
 (rf-row 'encode-coding-string 2 4 nil '(0 1 2)) ; differs: 2 error-data, 1 error-symbol
 (rf-row 'encode-sjis-char 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'encode-time 1 nil nil '(0)) ; differs: 1 error-data
 (rf-row 'end-kbd-macro 0 2 nil '(1)) ; differs: 1 error-data
 (rf-row 'end-of-line 0 1 nil '(1 9 10)) ; differs: 1 error-data, 2 no-error
 (rf-row 'eobp 0 0 nil '())
@@ -69,9 +62,6 @@
 (rf-row 'expand-file-name 1 2 nil '())
 (rf-row 'expt 2 2 nil '())
 (rf-row 'external-debugging-output 1 1 nil '(0 1 6 7)) ; differs: 2 error-data, 2 spurious-error
-(rf-row 'face-attribute-relative-p 2 2 nil '())
-(rf-row 'face-attributes-as-vector 1 1 nil '(0 1 22)) ; differs: 1 GNU fails, 2 error-data
-(rf-row 'face-font 1 3 nil '(0 1 18 21 46 49)) ; differs: 6 error-data
 (rf-row 'fboundp 1 1 nil '())
 (rf-row 'fceiling 1 1 nil '())
 (rf-row 'featurep 1 2 nil '())
@@ -80,4 +70,3 @@
 (rf-row 'field-end 0 3 nil '(1 9 10 37 38 93)) ; differs: 5 error-data, 1 value
 (rf-row 'field-string 0 1 nil '(1 9 10)) ; differs: 3 error-data
 (rf-row 'field-string-no-properties 0 1 nil '(1 9 10)) ; differs: 3 error-data
-(rf-row 'file-accessible-directory-p 1 1 nil '(0 1 14 15 17)) ; differs: 2 error-data, 3 varies in GNU

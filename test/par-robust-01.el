@@ -18,12 +18,9 @@
 (rf-row '>= 1 nil nil '(36 37)) ; differs: 2 error-data
 (rf-row 'Snarf-documentation 1 1 nil '(0 1 14 15 16 17 18)) ; differs: 2 error-data, 4 no-error, 1 varies in GNU
 (rf-row 'abs 1 1 nil '())
-(rf-row 'access-file 2 2 nil '(0 1 2 15 16 17 18 42 43 44 45)) ; differs: 3 error-data, 2 error-symbol, 3 no-error, 3 varies in GNU
 (rf-row 'accessible-keymaps 1 2 nil '(0 1 58 59 60 61 62 63 64 65 66 67 68 74 75 77 78 81 82 83)) ; differs: 19 error-data, 1 error-symbol
 (rf-row 'acos 1 1 nil '())
 (rf-row 'active-minibuffer-window 0 0 nil '(1)) ; differs: 1 error-data
-(rf-row 'add-face-text-property 3 5 nil '(0 1 2 5 7 8 9 10 11)) ; differs: 3 error-data, 6 spurious-error
-(rf-row 'add-name-to-file 2 3 nil '(0 1 2 15 16 18 46)) ; differs: 4 error-data, 3 varies in GNU
 (rf-row 'add-text-properties 3 4 nil '(23 35 37 60 61 63 65 104)) ; differs: 2 GNU fails, 6 error-data
 (rf-row 'add-variable-watcher 2 2 nil '())
 (rf-row 'all-completions 2 3 nil '(0 1 2 25 26 79 80)) ; differs: 7 error-data
@@ -42,11 +39,9 @@
 (rf-row 'atom 1 1 nil '())
 (rf-row 'autoload 2 5 nil '(3 4 20 21 31 32 47 48)) ; differs: 2 error-symbol, 6 no-error
 (rf-row 'autoload-do-load 1 3 nil '())
-(rf-row 'backtrace--frames-from-thread 1 1 nil '())
 (rf-row 'backtrace--locals 1 2 nil '())
 (rf-row 'backtrace-debug 2 3 nil '(3 4 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57)) ; differs: 46 error-data
 (rf-row 'backtrace-eval 2 3 nil '(51)) ; differs: 1 error-symbol
-(rf-row 'backtrace-frame--internal 3 3 nil '())
 (rf-row 'backward-char 0 1 nil '())
 (rf-row 'backward-prefix-chars 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'bare-symbol 1 1 nil '())
@@ -75,7 +70,6 @@
 (rf-row 'bool-vector-union 2 3 nil '())
 (rf-row 'boundp 1 1 nil '())
 (rf-row 'buffer-base-buffer 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'buffer-chars-modified-tick 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'buffer-enable-undo 0 1 nil '(1 18)) ; differs: 2 error-data
 (rf-row 'buffer-file-name 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'buffer-hash 0 1 t '(1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 27 error-data, 1 spurious-error

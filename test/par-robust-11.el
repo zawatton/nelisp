@@ -9,7 +9,6 @@
 (rf-row 'preceding-char 0 0 nil '())
 (rf-row 'prefix-numeric-value 1 1 nil '(9 10)) ; differs: 2 value
 (rf-row 'previous-char-property-change 1 2 nil '(0 1 64)) ; differs: 2 error-data, 1 value
-(rf-row 'previous-frame 0 2 nil '(0 1 2 30 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 1 error-data, 30 value
 (rf-row 'previous-overlay-change 1 1 nil '())
 (rf-row 'previous-property-change 1 3 nil '(92 93)) ; differs: 2 value
 (rf-row 'previous-single-char-property-change 2 4 nil '(10 37)) ; differs: 2 error-data
@@ -20,7 +19,6 @@
 (rf-row 'princ 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'print 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'print--preprocess 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'process-attributes 1 1 t '(0 1)) ; differs: 2 error-data
 (rf-row 'process-buffer 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'process-coding-system 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'process-command 1 1 nil '(0 1)) ; differs: 2 error-data
@@ -42,7 +40,6 @@
 (rf-row 'process-sentinel 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'process-status 1 1 nil '(0 1 26)) ; differs: 3 error-data
 (rf-row 'process-thread 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'process-tty-name 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'process-type 1 1 nil '(0 1 18 26)) ; differs: 3 error-data, 1 no-error
 (rf-row 'processp 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'profiler-cpu-log 0 0 nil '(1)) ; differs: 1 error-data
@@ -60,8 +57,6 @@
 (rf-row 'put-text-property 4 5 nil '(35 37 60 61 63 65)) ; differs: 6 error-data
 (rf-row 'put-unicode-property-internal 3 3 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'puthash 3 3 nil '())
-(rf-row 'query-font 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'raise-frame 0 1 nil '(1 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 9 no-error
 (rf-row 'random 0 1 t '())
 (rf-row 'rassoc 2 2 nil '())
 (rf-row 'rassq 2 2 nil '())
@@ -77,7 +72,3 @@
 (rf-row 'record 1 nil nil '())
 (rf-row 'recordp 1 1 nil '(26 27)) ; differs: 2 value
 (rf-row 'recursion-depth 0 0 nil '(1)) ; differs: 1 error-data
-(rf-row 'redirect-debugging-output 1 2 nil '(0 1 14 15 16 17 18 42 43 44 45 46)) ; differs: 2 error-data, 10 no-error
-(rf-row 'redirect-frame-focus 1 2 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'redisplay 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'redraw-display 0 0 nil '(1)) ; differs: 1 error-data

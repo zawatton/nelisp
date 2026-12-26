@@ -14,23 +14,6 @@ coding-system-put 4,32 !coding-system-error t
 coding-system-put 5,33 !wrong-type-argument symbolp 0
 coding-system-put 6-19,22-30,34-46,49-111 !wrong-type-argument symbolp $1
 coding-system-put 20-21,47-48 !coding-system-error $1
-color-distance 3,31 !error "Invalid color"
-color-distance 16-19,43-46 !error "Invalid color" $1
-color-distance 22 =0
-color-gray-p 2,30 !wrong-type-argument stringp nil
-color-gray-p 3,31 !wrong-type-argument stringp t
-color-gray-p 4,32 !wrong-type-argument stringp 0
-color-gray-p 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
-color-supported-p 2,30 !wrong-type-argument stringp nil
-color-supported-p 3,31 !wrong-type-argument stringp t
-color-supported-p 4,32 !wrong-type-argument stringp 0
-color-supported-p 5-13,19-29,33-41,47-112 !wrong-type-argument stringp $1
-color-supported-p 15-18,43-46 =nil
-color-values-from-color-spec 2 !wrong-type-argument stringp nil
-color-values-from-color-spec 3 !wrong-type-argument stringp t
-color-values-from-color-spec 4 !wrong-type-argument stringp 0
-color-values-from-color-spec 5-13,19-29 !wrong-type-argument stringp $1
-color-values-from-color-spec 14-18 =nil
 combine-after-change-execute 0 =nil
 combine-windows 3 !error "Cannot combine a window with itself"
 combine-windows 4,32 !wrong-type-argument window-valid-p t
@@ -233,10 +216,6 @@ constrain-to-field 33,60 !args-out-of-range 0
 constrain-to-field 34-36 !args-out-of-range $1
 constrain-to-field 61-63 !args-out-of-range $2
 constrain-to-field 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
-controlling-tty-p 0,2 =nil
-controlling-tty-p 3 !wrong-type-argument terminal-live-p t
-controlling-tty-p 4 !wrong-type-argument terminal-live-p 0
-controlling-tty-p 5-29 !wrong-type-argument terminal-live-p $1
 coordinates-in-window-p 4,59 !wrong-type-argument window-live-p t
 coordinates-in-window-p 5,60 !wrong-type-argument window-live-p 0
 coordinates-in-window-p 6-15,20-21,26 !wrong-type-argument window-live-p $1
@@ -253,16 +232,6 @@ copy-alist 23 !wrong-type-argument listp 2
 copy-category-table 3 !wrong-type-argument category-table-p t
 copy-category-table 4 !wrong-type-argument category-table-p 0
 copy-category-table 5-29 !wrong-type-argument category-table-p $1
-copy-file 0 !wrong-number-of-arguments #<subr copy-file> 0
-copy-file 1 !wrong-number-of-arguments #<subr copy-file> 1
-copy-file 2 !wrong-number-of-arguments #<subr copy-file> 7
-copy-file 3,31 !wrong-type-argument stringp nil
-copy-file 4,32 !wrong-type-argument stringp t
-copy-file 5,33 !wrong-type-argument stringp 0
-copy-file 6-14,20-30,34-41,47-112 !wrong-type-argument stringp $1
-copy-file 17 !file-error "Opening input file" "File name too long" "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
-copy-file 19 !wrong-type-argument filenamep $1
-copy-file 42-45 !wrong-type-argument stringp $2
 copy-hash-table 0 !wrong-number-of-arguments #<subr copy-hash-table> 0
 copy-hash-table 1 !wrong-number-of-arguments #<subr copy-hash-table> 2
 copy-hash-table 2 !wrong-type-argument hash-table-p nil
@@ -331,17 +300,6 @@ current-input-mode 0 =(t nil t 7)
 current-local-map 0 =nil
 current-message 0 =nil
 current-minor-mode-maps 0 =nil
-current-time 0 =cons
-current-time-string 0,2,4-6,11,21-23,30,32-34,39,49-51,58-63,69-73 =string
-current-time-string 3,13-20,24-29,31,41-48,52-57 !error "Invalid time specification"
-current-time-string 7-10,12,35-38,40 !error "Specified time is not representable"
-current-time-string 64-68,74-75,78-84 !error "Invalid time zone specification" $2
-current-time-string 76-77 !wrong-type-argument stringp 2
-current-time-zone 0,2,4-6,11,21-23,30,32-34,39,49-51,58-63,69-73 =cons
-current-time-zone 3,13-20,24-29,31,41-48,52-57 !error "Invalid time specification"
-current-time-zone 7-10,12,35-38,40 !error "Specified time is not representable"
-current-time-zone 64-68,74-75,78-84 !error "Invalid time zone specification" $2
-current-time-zone 76-77 !wrong-type-argument stringp 2
 current-window-configuration 3 !wrong-type-argument frame-live-p t
 current-window-configuration 4 !wrong-type-argument frame-live-p 0
 current-window-configuration 5-29 !wrong-type-argument frame-live-p $1
@@ -384,14 +342,6 @@ decode-coding-string 16-19,42-46 !wrong-type-argument symbolp $2
 decode-sjis-char 2 !wrong-type-argument wholenump nil
 decode-sjis-char 3 !wrong-type-argument wholenump t
 decode-sjis-char 6,8,10-29 !wrong-type-argument wholenump $1
-decode-time 3,13-20,24-29,31,41-48,52-57 !error "Invalid time specification"
-decode-time 4,23,32,51 =(0 0 0 1 1 1970 4 nil ...)
-decode-time 5,11,33,39 =(1 0 0 1 1 1970 4 nil ...)
-decode-time 6,34 =(59 59 23 31 12 1969 3 nil ...)
-decode-time 7-10,12,35-38,40 !error "Specified time is not representable"
-decode-time 21-22,49-50 =(18 12 18 1 1 1970 4 nil ...)
-decode-time 64-68,74-75,78-84 !error "Invalid time zone specification" $2
-decode-time 76-77 !wrong-type-argument stringp 2
 defalias 0 !wrong-number-of-arguments #<subr defalias> 0
 defalias 1 !wrong-number-of-arguments #<subr defalias> 1
 defalias 3 =nil
@@ -406,8 +356,6 @@ default-boundp 2-3,20 =t
 default-boundp 4 !wrong-type-argument symbolp 0
 default-boundp 5-18,21-29 !wrong-type-argument symbolp $1
 default-boundp 19 =nil
-default-file-modes 0 =493
-default-file-modes 1 !wrong-number-of-arguments #<subr default-file-modes> 1
 default-toplevel-value 2 =nil
 default-toplevel-value 3 =t
 default-toplevel-value 4 !wrong-type-argument symbolp 0

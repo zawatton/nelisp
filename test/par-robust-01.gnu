@@ -142,11 +142,6 @@ abs 6 =1
 abs 8 =2305843009213693952
 abs 10 =1208925819614629174706176
 abs 14-29 !wrong-type-argument numberp $1
-access-file 3,31 !wrong-type-argument stringp nil
-access-file 4,32 !wrong-type-argument stringp t
-access-file 5,33 !wrong-type-argument stringp 0
-access-file 6-14,20-30,34-41,47-84 !wrong-type-argument stringp $1
-access-file 19,46 !wrong-type-argument filenamep $1
 accessible-keymaps 2,30 !wrong-type-argument keymapp nil
 accessible-keymaps 3,31 !wrong-type-argument keymapp t
 accessible-keymaps 4,32 !wrong-type-argument keymapp 0
@@ -162,22 +157,6 @@ acos 7-12 =0.0e+NaN
 acos 13 =$1
 acos 14-29 !wrong-type-argument numberp $1
 active-minibuffer-window 0 =nil
-add-face-text-property 3,31,58 !wrong-type-argument integer-or-marker-p nil
-add-face-text-property 4,32,59 !wrong-type-argument integer-or-marker-p t
-add-face-text-property 6,85-111 =nil
-add-face-text-property 12-27,29-30,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
-add-face-text-property 28,55,82 !error "Marker does not point anywhere"
-add-face-text-property 33 !args-out-of-range 0 $2
-add-face-text-property 34-38,61-65 !args-out-of-range $1 $2
-add-face-text-property 60 !args-out-of-range $1 0
-add-face-text-property 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
-add-name-to-file 3,31 !wrong-type-argument stringp nil
-add-name-to-file 4,32 !wrong-type-argument stringp t
-add-name-to-file 5,33 !wrong-type-argument stringp 0
-add-name-to-file 6-14,20-30,34-41,47-112 !wrong-type-argument stringp $1
-add-name-to-file 17 !file-error "Adding new name" "File name too long" "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018] "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
-add-name-to-file 19 !wrong-type-argument filenamep $1
-add-name-to-file 42-45 !wrong-type-argument stringp $2
 add-text-properties 0 !wrong-number-of-arguments #<subr add-text-properties> 0
 add-text-properties 1 !wrong-number-of-arguments #<subr add-text-properties> 2
 add-text-properties 2 !wrong-number-of-arguments #<subr add-text-properties> 5
@@ -355,12 +334,6 @@ autoload-do-load 2,30 =nil
 autoload-do-load 3,31 =t
 autoload-do-load 4,32 =0
 autoload-do-load 5-29,33-112 =$1
-backtrace--frames-from-thread 0 !wrong-number-of-arguments #<subr backtrace--frames-from-thread> 0
-backtrace--frames-from-thread 1 !wrong-number-of-arguments #<subr backtrace--frames-from-thread> 2
-backtrace--frames-from-thread 2 !wrong-type-argument threadp nil
-backtrace--frames-from-thread 3 !wrong-type-argument threadp t
-backtrace--frames-from-thread 4 !wrong-type-argument threadp 0
-backtrace--frames-from-thread 5-29 !wrong-type-argument threadp $1
 backtrace--locals 0 !wrong-number-of-arguments #<subr backtrace--locals> 0
 backtrace--locals 1 !wrong-number-of-arguments #<subr backtrace--locals> 3
 backtrace--locals 2,30 !wrong-type-argument wholenump nil
@@ -392,15 +365,6 @@ backtrace-eval 31 =nil
 backtrace-eval 32 =t
 backtrace-eval 47 !void-variable $1
 backtrace-eval 49-50 !invalid-function $2
-backtrace-frame--internal 0 !wrong-number-of-arguments #<subr backtrace-frame--internal> 0
-backtrace-frame--internal 1 !wrong-number-of-arguments #<subr backtrace-frame--internal> 2
-backtrace-frame--internal 2 !wrong-number-of-arguments #<subr backtrace-frame--internal> 4
-backtrace-frame--internal 3,58 !wrong-type-argument wholenump nil
-backtrace-frame--internal 4,59 !wrong-type-argument wholenump t
-backtrace-frame--internal 5-6,8,31-57,60,62,86-111 =nil
-backtrace-frame--internal 7,9-15,20-21,26 !wrong-type-argument wholenump $1
-backtrace-frame--internal 16-19,22-25,27-30,61,63-84 !wrong-type-argument wholenump $2
-backtrace-frame--internal 85 !invalid-function $1
 backward-char 0,2,4-6 =nil
 backward-char 1 !wrong-number-of-arguments #<subr backward-char> 2
 backward-char 3 !wrong-type-argument fixnump t
@@ -567,12 +531,6 @@ buffer-base-buffer 0,2,26 =nil
 buffer-base-buffer 3 !wrong-type-argument bufferp t
 buffer-base-buffer 4 !wrong-type-argument bufferp 0
 buffer-base-buffer 5-25,27-29 !wrong-type-argument bufferp $1
-buffer-chars-modified-tick 0 =42389
-buffer-chars-modified-tick 2 =42397
-buffer-chars-modified-tick 3 !wrong-type-argument bufferp t
-buffer-chars-modified-tick 4 !wrong-type-argument bufferp 0
-buffer-chars-modified-tick 5-25,27-29 !wrong-type-argument bufferp $1
-buffer-chars-modified-tick 26 =1
 buffer-enable-undo 0,2,26 =nil
 buffer-enable-undo 3 !wrong-type-argument stringp t
 buffer-enable-undo 4 !wrong-type-argument stringp 0

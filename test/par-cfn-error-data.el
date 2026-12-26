@@ -1,6 +1,7 @@
 ;;; par-cfn-error-data.el --- argument errors of C functions, by cause -*- lexical-binding: t; -*-
 
-;; One group per cause found by test/robust-fuzz.py.
+;; One group per cause found by test/robust-fuzz.py.  libxml-parse-*-region
+;; are left out: GNU's answer depends on how it was built.
 (with-temp-buffer
   (insert "one two three\n")
   (let ((other (generate-new-buffer " *other*")))
@@ -9,8 +10,8 @@
                     (make-process nil) (make-process) (make-serial-process)
                     (make-serial-process nil) (make-serial-process 1 2)
                     (make-serial-process :port "x") (serial-process-configure nil)
-                    (libxml-parse-html-region 1.5) (libxml-parse-html-region nil 1.5)
-                    (libxml-parse-xml-region nil nil 1) (libxml-parse-xml-region 1 999)
+                   
+                   
                     (unencodable-char-position 1 1 1) (unencodable-char-position 1 -1 'utf-8)
                     (unencodable-char-position 1 1 'no-such-coding)
                     (unencodable-char-position "a" 1 'utf-8)

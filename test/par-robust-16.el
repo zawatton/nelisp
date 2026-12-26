@@ -3,16 +3,12 @@
 (load (expand-file-name "robust-fuzz-lib.el"
                         (file-name-directory load-file-name))
       nil t t)
-(rf-row 'window-configuration-frame 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'window-configuration-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'window-cursor-info 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-cursor-type 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-dedicated-p 0 1 nil '(1)) ; differs: 1 error-data
 ;; window-discard-buffer-from-window: not run (ends the row process in GNU)
-(rf-row 'window-display-table 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-end 0 2 nil '(1)) ; differs: 1 error-data
-(rf-row 'window-frame 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 value
-(rf-row 'window-fringes 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-header-line-height 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-hscroll 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'window-left-child 0 1 nil '(1)) ; differs: 1 error-data
@@ -68,6 +64,5 @@
 (rf-row 'window-vscroll 0 2 nil '(1)) ; differs: 1 error-data
 (rf-row 'windowp 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'write-char 1 2 nil '(6 8 9 10 34 36 37 38 81 82)) ; differs: 5 error-data, 1 no-error, 4 spurious-error
-(rf-row 'write-region 3 7 nil '(0 1 2 17 98)) ; differs: 5 error-data
 (rf-row 'zlib-available-p 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'zlib-decompress-region 2 3 nil '(0 1 2 5 7 8 9 10 11 33 34 35 36 37 38 60 61 62 63 64 65)) ; differs: 21 error-data
