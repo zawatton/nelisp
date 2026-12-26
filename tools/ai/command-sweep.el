@@ -17,7 +17,14 @@
               (dolist (child (directory-files dir t "^[^.]" t))
                 (when (file-directory-p child) (push child pending))))))))))
 
-(when (featurep 'nelisp-emacs) (cxcmd2-add-runtime-source-paths))
+(when (featurep 'nelisp-emacs)
+  (cxcmd2-add-runtime-source-paths)
+  (let ((root (expand-file-name "../.." (file-name-directory load-file-name))))
+    (dolist (relative '("packages/emacs-lib-core/src/emacs-process.el"
+                        "packages/emacs-lib-core/src/emacs-command-loop.el"
+                        "packages/emacs-lib-core/src/emacs-minibuffer.el"))
+      (let ((source (expand-file-name relative root)))
+        (when (file-readable-p source) (load-file source))))))
 
 (defconst cxcmd2-excluded '("textmodes/" "org/" "progmodes/" "net/"))
 (defconst cxcmd2-known
@@ -119,7 +126,13 @@
            ((equal name "apropos-value")
             '("cxcmd2-no-such-value-27e1" "needle" "replacement" "" t 1))
            (t '("node" "needle" "replacement" "" t 1))))
-         (rng-state 1))
+         (rng-state 1)
+         (read-buffer-function
+          (lambda (_prompt default &optional _require-match _predicate)
+            (cond ((bufferp default) (buffer-name default))
+                  ((stringp default) default)
+                  ((consp default) (car default))
+                  (t "*cxcmd2*")))))
     (cl-labels ((answer (&rest _) (if answers (pop answers) "")))
     (condition-case e
         (progn

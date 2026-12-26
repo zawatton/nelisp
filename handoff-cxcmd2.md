@@ -12,6 +12,8 @@ Updated: 2026-01-12
 
 ## Completed fix
 
+- Read-buffer default cause: GNU accepts a buffer object and converts it to its name before calling `read-buffer-function`; runtime rejected the object. Updated `emacs-minibuffer-read-buffer` to normalize buffer defaults and honor the hook. The minimal row `test/par-cxcmd2-read-buffer-default.el` / `.gnu` passes rowdiff, ERT, and GNU byte-stability from `/tmp`. `view-buffer` still differs in match data and remains open.
+
 - Cause: `emacs-command-loop--build-args` used `split-string` on string interactive specs, leaking internal match data. GNU `call-interactively` parses the spec in C and preserves the caller's match data.
 - Fix: preserve match data around the internal split.
 - Minimal row: `test/par-cxcmd2-interactive-spec.el` / `.gnu`; rowdiff and ERT pass. GNU baseline reproduced byte-identically from `/tmp`.

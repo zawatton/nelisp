@@ -1821,19 +1821,21 @@ that always returns a string and never `read's it back."
   "Read a buffer name.  DEFAULT, if non-nil, supplies the default value.
 This is a thin wrapper — completion is offered via `nelisp-ec--buffers'
 when `require-match' is non-nil (Phase 1 best-effort)."
-  (if (emacs-minibuffer--gnu-completion-p)
-      (emacs-minibuffer--gnu-read-buffer prompt default _require-match _predicate)
-  (let* ((default-str
-          (cond
-           ((null default) nil)
-           ((stringp default) default)
-           ((nelisp-ec-buffer-p default) (nelisp-ec-buffer-name default))
-           (t (signal 'emacs-minibuffer-bad-default (list default)))))
-         (table (mapcar #'car nelisp-ec--buffers))
-         (minibuffer-completion-table table))
-    (let ((s (emacs-minibuffer-read-from-minibuffer
-              prompt nil nil nil nil default-str)))
-      s))))
+  (when (bufferp default) (setq default (buffer-name default)))
+  (if (and (boundp 'read-buffer-function) read-buffer-function)
+      (if _predicate
+          (funcall read-buffer-function prompt default _require-match _predicate)
+        (funcall read-buffer-function prompt default _require-match))
+    (if (emacs-minibuffer--gnu-completion-p)
+        (emacs-minibuffer--gnu-read-buffer prompt default _require-match _predicate)
+      (let* ((default-str
+              (cond ((null default) nil)
+                    ((stringp default) default)
+                    ((nelisp-ec-buffer-p default) (nelisp-ec-buffer-name default))
+                    (t (signal 'emacs-minibuffer-bad-default (list default)))))
+             (table (mapcar #'car nelisp-ec--buffers))
+             (minibuffer-completion-table table))
+        (emacs-minibuffer-read-from-minibuffer prompt nil nil nil nil default-str)))))
 
 
 
