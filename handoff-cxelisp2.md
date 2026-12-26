@@ -17,7 +17,7 @@ Corpus: 20,000 deterministic input cases; 20,751 emitted comparison lines.
 | Reader labels `par-reader-labels` | 19 | 13 | 0 | 6 |
 | Reader label random corpus | 600 | 600 | 0 | 0 |
 | Read byte8 | 12 | 12 | 0 | 0 |
-| Print stream encoding | 27 | 22 | 8 unibyte buffer/marker `prin1` cases fixed | 5 function-stream cases |
+| Print stream encoding | 27 | 24 | 10 unibyte buffer/marker and `prin1` function-stream cases fixed | 3 `princ` byte8 stream cases |
 | Minimal `prin1` unibyte buffer/marker row | 4 | 4 | 4 | 0 |
 | Read only text `par-read-only-text` | 30 | 0 | 0 | 30 |
 | Print stream `par-print-stream` | 51 | 46 | 0 | 5 |
@@ -31,4 +31,4 @@ Remaining corpus cause: trailing symbol escape `foo\` at EOF (244). That native 
 
 The numeric conversion/arithmetic row covers `string-to-number`, `number-to-string`, mixed fixnum/bignum/float operations, divisors, `ash`, `logb`, `ldexp`, and rounding. `frexp`, `ldexp`, `copysign`, `logcount`, and `byteorder` are supplied by focused runtime core packages, so the comparison row now requires those packages only when the function is not already present; GNU golden remains byte-identical.
 
-Next step: reduce and fix the five remaining print-stream encoding differences, then address read-only-text and shorthand setup before returning to reader EOF syntax. `prin1` now detects unibyte buffer/marker streams: multibyte characters are escaped for that destination while unibyte high bytes retain raw output. The minimal row is 4/4. The `run-par-dump-rows.py` version-6 dump remains incompatible with the dynamic cold image; direct row runs work. Updated anvil commands are in `/tmp/nelisp-cloud/anvil.el/bin` and need `HOME=/tmp/cxelisp2-home`; `valgrind` is still absent.
+Next step: address read-only-text and shorthand setup, then return to reader EOF syntax. `prin1` now detects unibyte buffer/marker streams and function streams: multibyte characters are escaped for unibyte destinations while raw bytes use GNU's callback representation. Its minimal row is 4/4; print-stream encoding improved from 14/27 equal to 24/27. Three `princ` byte8 differences remain (minimal form: `(princ (list (unibyte-string 255)) marker)` in a multibyte buffer expects `\377`, but runtime emits the byte8 character). Two `princ` stream-boundary edits did not resolve the marker case and were reverted. The `run-par-dump-rows.py` version-6 dump remains incompatible with the dynamic cold image; direct row runs work. Updated anvil commands are in `/tmp/nelisp-cloud/anvil.el/bin` and need `HOME=/tmp/cxelisp2-home`; `valgrind` is still absent.

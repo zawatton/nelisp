@@ -404,7 +404,7 @@ This affects only `prin1'.")
           (nelisp--write-stdout-bytes (nelisp--prn-to-string object t)))
       (let ((print-escape-multibyte
              (or print-escape-multibyte unibyte-output))
-            (nelisp--prn-stdout unibyte-output))
+            (nelisp--prn-stdout (or unibyte-output (functionp s))))
         (nelisp--emit-to-stream (nelisp--prn-to-string object t) s))))
   object)
 
