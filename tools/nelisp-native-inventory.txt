@@ -170,6 +170,8 @@ plist-get	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (
 mapcar	native-demotable	GNU C prim; Lisp loop over cons cells (e.g. `(while (and l (not (eq (car l) x))) (setq l (cdr l))) l`)
 mapc	native-demotable	Explicit hashfast brief: clause 2 evaluator callback entry plus clause 1 sequence access; retained nelisp--mapc-reference permits later compiler-based demotion.
 sort	native-review	Explicit BRIEF Run 2 native-sort exception (2026-10-20); WORD stable merge kernel with evaluator callbacks (clauses 1/2). Lisp reference nelisp--sort-reference in scripts/nelisp-stdlib-prelude.el; measured acceptance in tools/ai/prim-sort-progress.org.
+reverse	native-review	Owner order 2026-12-26 (common operations native, not slower than GNU); clause 1 (conses); proper lists only, Lisp reference nelisp--reverse-reference for every other input.
+delq	native-review	Owner order 2026-12-26; proper lists only, unlinks in place; Lisp reference nelisp--delq-reference.
 length	native-demotable	list branch: loop counting conses; string/vector branch needs representation access (keep a `nelisp--seq-length` native for those)
 string-byte	native-review	No classification row; review against Doc 211 §6.
 string-bytes	native-must-stay	string representation
