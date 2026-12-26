@@ -1,3 +1,4 @@
+;;; -*- lexical-binding: t; -*-
 (defun cxman3-compare-buffers-capture (thunk)
   (condition-case err (funcall thunk)
     (error (list 'error (car err) (cdr err)))))
@@ -14,6 +15,7 @@
           (prin1 (list (compare-buffer-substrings left nil nil right nil nil)
                        (compare-buffer-substrings right start-right end-right left start-left end-left)
                        (compare-buffer-substrings left 1 3 left 1 3)
+                       (cxman3-compare-buffers-capture (lambda () (compare-buffer-substrings nil 6 11 nil 1 2)))
                        (cxman3-compare-buffers-capture (lambda () (compare-buffer-substrings 9)))
                        (cxman3-compare-buffers-capture (lambda () (compare-buffer-substrings left nil nil right nil nil t)))
                        (cxman3-compare-buffers-capture (lambda () (compare-buffer-substrings)))))
