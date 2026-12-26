@@ -1308,7 +1308,12 @@ address of its object."
       (defun nlw-seq-list (p-x)
         (if (= p-x ,nil*) ,nil*
           (let ((type (nlw-type p-x)))
-            (if (= type ,cons*) p-x
+            (if (= type ,cons*)
+                ;; A dotted list is no sequence; say so before any element.
+                (let ((tail p-x))
+                  (seq (while (= (nlw-type tail) ,cons*)
+                         (setq tail (ptr-read-u64 tail 16)))
+                       (if (= tail ,nil*) p-x ,(nelisp-wasm-lisp--wta 'listp 'tail))))
               (if (if (= type ,vec) 1 (= type ,str))
                   (let ((i (- (ptr-read-u64 p-x 8) 1)) (acc ,nil*))
                     (seq (while (>= i 0)

@@ -3,6 +3,8 @@
 (wrong-type-argument listp 2)
 ((98 99) ((1) (2)) nil "x")
 (wrong-type-argument sequencep 5)
+(wrong-type-argument listp 3)
+(wrong-type-argument listp 2)
 ("ab" "1, 2" "x - y - z" "")
 (wrong-type-argument sequencep 1)
 (1 2 3)

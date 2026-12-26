@@ -13,6 +13,8 @@
 (nlw-test (apply '+ '(1 . 2)))
 (nlw-test (list (mapcar #'1+ "ab") (mapcar #'list [1 2]) (mapcar #'1+ nil) (mapc #'ignore "x")))
 (nlw-test (mapcar #'1+ 5))
+(nlw-test (mapc (lambda (x) (princ x)) '(1 2 . 3)))
+(nlw-test (mapcar #'1+ '(1 . 2)))
 (nlw-test (list (mapconcat #'identity '("a" "b")) (mapconcat #'number-to-string [1 2] ", ")
                 (mapconcat #'identity '("x" "y" "z") " - ") (mapconcat #'identity nil ",")))
 (nlw-test (mapconcat #'identity '(1) ""))
