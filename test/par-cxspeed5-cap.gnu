@@ -1,0 +1,8 @@
+(100 "i" (t "item-000"))
+(100 "item-00005" (t "item-00005"))
+(100 predicate-error (error (error "cap-predicate")))
+(20000 "i" (t "item-"))
+(20000 "item-00005" (t "item-00005"))
+(20000 "item-19999" (t "item-19999"))
+(20000 predicate-error (error (error "cap-predicate")))
+(multibyte (t "字-0"))

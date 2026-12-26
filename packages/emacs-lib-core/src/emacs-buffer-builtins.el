@@ -2583,11 +2583,12 @@ the compatibility path, which preserves its GNU error data and sidecar rules."
   (if more
       (signal 'wrong-number-of-arguments
               (list 'text-properties-at (+ 2 (length more))))
-    (let ((plist (emacs-buffer-builtins--text-properties-at-around
-                  #'emacs-buffer-builtins--native-text-properties-at position object)))
-      (when (and plist (not (stringp object)))
+    (let* ((plist (emacs-buffer-builtins--text-properties-at-around
+                   #'emacs-buffer-builtins--native-text-properties-at position object))
+           (result (and plist (copy-sequence plist))))
+      (when (and result (not (stringp object)))
         (nelisp--syntax-expose-buffer (or object nelisp--current-buffer)))
-      plist)))
+      result)))
 
 (defun emacs-buffer-builtins--text-properties-at-private (position &optional object)
   "Like `text-properties-at', for a caller that only reads the plist.
@@ -3427,7 +3428,6 @@ has one; otherwise fall back to `emacs-buffer-builtins--native-get-buffer'
 (covers native-only buffers such as *Messages*, and host Emacs's own
 buffers when this polyfill is active there)."
       (cond
-       ((null buffer-or-name) nil)
        ((nelisp-ec-buffer-p buffer-or-name)
 	(if (nelisp-ec-buffer-killed-p buffer-or-name)
             nil
@@ -3440,7 +3440,7 @@ buffers when this polyfill is active there)."
               (funcall emacs-buffer-builtins--native-get-buffer buffer-or-name)))))
        (emacs-buffer-builtins--native-get-buffer
 	(funcall emacs-buffer-builtins--native-get-buffer buffer-or-name))
-       (t nil)))))
+       (t (signal 'wrong-type-argument (list 'stringp buffer-or-name)))))))
 
 (when (emacs-buffer-builtins--install-function-p 'get-buffer-create)
   (defun get-buffer-create (buffer-or-name &optional inhibit-buffer-hooks)
@@ -3751,14 +3751,14 @@ buffer is set, so the host `current-buffer' is unrelated to it."
 (defun emacs-buffer-builtins--host-subst-char-in-region
     (start end fromchar tochar &optional noundo)
   "`subst-char-in-region' over the native current buffer."
-  (unless (characterp fromchar)
-    (signal 'wrong-type-argument (list 'characterp fromchar)))
-  (unless (characterp tochar)
-    (signal 'wrong-type-argument (list 'characterp tochar)))
   (when (> start end)
     (let ((saved start)) (setq start end end saved)))
   (when (or (< start (point-min)) (> end (point-max)))
     (signal 'args-out-of-range (list (current-buffer) start end)))
+  (unless (characterp fromchar)
+    (signal 'wrong-type-argument (list 'characterp fromchar)))
+  (unless (characterp tochar)
+    (signal 'wrong-type-argument (list 'characterp tochar)))
   (when (and (if (and (fboundp 'nelisp--buffer-multibyte-p)
                        (nelisp-buffer-p (current-buffer)))
                   (nelisp--buffer-multibyte-p (current-buffer))
@@ -3879,8 +3879,11 @@ records every character on its own (undo.c record_change), unless NOUNDO."
       (fboundp 'nelisp--write-stdout-bytes)))
 
 (when (emacs-buffer-builtins--install-subst-char-in-region-p)
-  (defalias 'subst-char-in-region
-    #'emacs-buffer-builtins-subst-char-in-region))
+  (defun subst-char-in-region (&rest args)
+    (unless (and (<= 4 (length args)) (<= (length args) 5))
+      (signal 'wrong-number-of-arguments
+              (list 'subst-char-in-region (length args))))
+    (apply #'emacs-buffer-builtins-subst-char-in-region args)))
 
 (when (emacs-buffer-builtins--install-function-p 'delete-char)
   (defun delete-char (n &optional killflag)
@@ -4850,6 +4853,75 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
                  (funcall orig start end fromchar tochar noundo))
           (emacs-buffer-builtins--run-change-hook
            'after-change-functions first (1+ last) (- (1+ last) first)))))))
+
+(defun emacs-buffer-builtins--checked-char-motion (native &rest args)
+  "Call NATIVE after applying GNU's fixnum check to its optional count."
+  (let ((n (car args)))
+    (when (and args n (not (fixnump n)))
+      (signal 'wrong-type-argument (list 'fixnump n))))
+  (apply native args))
+(defun emacs-buffer-builtins--checked-subr-arity (name native &rest args)
+  "Call NATIVE and report GNU's symbol-based arity error for NAME."
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments (list name (length args))))))
+
+(when (emacs-buffer-builtins--standalone-p)
+  (defun emacs-buffer-builtins--checked-function-arity (native &rest args)
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments (list (func-arity native) (length args))))))
+
+  (when (and (emacs-buffer-builtins--standalone-p) (fboundp 'string-replace))
+  (fset 'string-replace
+        (apply-partially #'emacs-buffer-builtins--checked-function-arity
+                         (symbol-function 'string-replace))))
+  (dolist (function '(point point-min point-max bobp eobp bolp eolp
+                      following-char preceding-char current-column buffer-string get-buffer rename-buffer buffer-modified-p set-buffer-modified-p skip-syntax-forward skip-syntax-backward forward-line delete-char buffer-modified-tick buffer-chars-modified-tick))
+    (when (fboundp function)
+      (fset function
+            (apply-partially #'emacs-buffer-builtins--checked-subr-arity
+                             function (symbol-function function))))))
+
+(unless (fboundp 'clone-indirect-buffer)
+(defun clone-indirect-buffer (newname display-flag &optional norecord)
+  "Create an indirect buffer that is a twin copy of the current buffer.
+
+Give the indirect buffer name NEWNAME.  Interactively, read NEWNAME
+from the minibuffer when invoked with a prefix arg.  If NEWNAME is nil
+or if not called with a prefix arg, NEWNAME defaults to the current
+buffer's name.  The name is modified by adding a `<N>' suffix to it
+or by incrementing the N in an existing suffix.  Trying to clone a
+buffer whose major mode symbol has a non-nil `no-clone-indirect'
+property results in an error.
+
+DISPLAY-FLAG non-nil means show the new buffer with `pop-to-buffer'.
+This is always done when called interactively.
+
+Optional third arg NORECORD non-nil means do not put this buffer at the
+front of the list of recently selected ones.
+
+Returns the newly created indirect buffer."
+  (interactive
+   (progn
+     (if (get major-mode 'no-clone-indirect)
+	 (error "Cannot indirectly clone a buffer in %s mode" mode-name))
+     (list (if current-prefix-arg
+	       (read-buffer "Name of indirect buffer: " (current-buffer)))
+	   t)))
+  (if (get major-mode 'no-clone-indirect)
+      (error "Cannot indirectly clone a buffer in %s mode" mode-name))
+  (setq newname (or newname (buffer-name)))
+  (if (string-match "<[0-9]+>\\'" newname)
+      (setq newname (substring newname 0 (match-beginning 0))))
+  (let* ((name (generate-new-buffer-name newname))
+	 (buffer (make-indirect-buffer (current-buffer) name t)))
+    (when display-flag
+      (pop-to-buffer buffer nil norecord))
+    buffer))
+)
 
 (when (and (emacs-buffer-builtins--standalone-p)
            (fboundp 'emacs-buffer-builtins-subst-char-in-region))

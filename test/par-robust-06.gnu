@@ -1,3 +1,122 @@
+frame-list 0 =cons
+frame-live-p 2-29 =nil
+frame-native-height 0,2 =25
+frame-native-height 3 !wrong-type-argument framep t
+frame-native-height 4 !wrong-type-argument framep 0
+frame-native-height 5-29 !wrong-type-argument framep $1
+frame-native-width 0,2 =80
+frame-native-width 3 !wrong-type-argument framep t
+frame-native-width 4 !wrong-type-argument framep 0
+frame-native-width 5-29 !wrong-type-argument framep $1
+frame-old-selected-window 0,2 =nil
+frame-old-selected-window 3 !wrong-type-argument frame-live-p t
+frame-old-selected-window 4 !wrong-type-argument frame-live-p 0
+frame-old-selected-window 5-29 !wrong-type-argument frame-live-p $1
+frame-or-buffer-changed-p 0 =t
+frame-or-buffer-changed-p 2 =nil
+frame-or-buffer-changed-p 3 !setting-constant t
+frame-or-buffer-changed-p 4 !wrong-type-argument symbolp 0
+frame-or-buffer-changed-p 5-18,21-29 !wrong-type-argument symbolp $1
+frame-or-buffer-changed-p 20 !setting-constant $1
+frame-parameter 3 =nil
+frame-parent 0,2 =nil
+frame-parent 3 !wrong-type-argument frame-live-p t
+frame-parent 4 !wrong-type-argument frame-live-p 0
+frame-parent 5-29 !wrong-type-argument frame-live-p $1
+frame-pointer-visible-p 0,2 =t
+frame-pointer-visible-p 3 !wrong-type-argument framep t
+frame-pointer-visible-p 4 !wrong-type-argument framep 0
+frame-pointer-visible-p 5-29 !wrong-type-argument framep $1
+frame-position 0,2 =(0 . 0)
+frame-position 3 !wrong-type-argument frame-live-p t
+frame-position 4 !wrong-type-argument frame-live-p 0
+frame-position 5-29 !wrong-type-argument frame-live-p $1
+frame-right-divider-width 0,2 =0
+frame-right-divider-width 3 !wrong-type-argument framep t
+frame-right-divider-width 4 !wrong-type-argument framep 0
+frame-right-divider-width 5-29 !wrong-type-argument framep $1
+frame-root-frame 3 !wrong-type-argument frame-live-p t
+frame-root-frame 4 !wrong-type-argument frame-live-p 0
+frame-root-frame 5-29 !wrong-type-argument frame-live-p $1
+frame-root-window 3 !wrong-type-argument frame-live-p t
+frame-root-window 4 !wrong-type-argument frame-live-p 0
+frame-root-window 5-29 !wrong-type-argument frame-live-p $1
+frame-scale-factor 0,2 =1.0
+frame-scale-factor 3 !wrong-type-argument frame-live-p t
+frame-scale-factor 4 !wrong-type-argument frame-live-p 0
+frame-scale-factor 5-29 !wrong-type-argument frame-live-p $1
+frame-scroll-bar-height 0,2 =0
+frame-scroll-bar-height 3 !wrong-type-argument framep t
+frame-scroll-bar-height 4 !wrong-type-argument framep 0
+frame-scroll-bar-height 5-29 !wrong-type-argument framep $1
+frame-scroll-bar-width 0,2 =0
+frame-scroll-bar-width 3 !wrong-type-argument framep t
+frame-scroll-bar-width 4 !wrong-type-argument framep 0
+frame-scroll-bar-width 5-29 !wrong-type-argument framep $1
+frame-selected-window 3 !wrong-type-argument frame-live-p t
+frame-selected-window 4 !wrong-type-argument frame-live-p 0
+frame-selected-window 5-29 !wrong-type-argument frame-live-p $1
+frame-terminal 3 !wrong-type-argument frame-live-p t
+frame-terminal 4 !wrong-type-argument frame-live-p 0
+frame-terminal 5-29 !wrong-type-argument frame-live-p $1
+frame-text-cols 0,2 =80
+frame-text-cols 3 !wrong-type-argument framep t
+frame-text-cols 4 !wrong-type-argument framep 0
+frame-text-cols 5-29 !wrong-type-argument framep $1
+frame-text-height 0,2 =25
+frame-text-height 3 !wrong-type-argument framep t
+frame-text-height 4 !wrong-type-argument framep 0
+frame-text-height 5-29 !wrong-type-argument framep $1
+frame-text-lines 0,2 =25
+frame-text-lines 3 !wrong-type-argument framep t
+frame-text-lines 4 !wrong-type-argument framep 0
+frame-text-lines 5-29 !wrong-type-argument framep $1
+frame-text-width 0,2 =80
+frame-text-width 3 !wrong-type-argument framep t
+frame-text-width 4 !wrong-type-argument framep 0
+frame-text-width 5-29 !wrong-type-argument framep $1
+frame-total-cols 0,2 =80
+frame-total-cols 3 !wrong-type-argument framep t
+frame-total-cols 4 !wrong-type-argument framep 0
+frame-total-cols 5-29 !wrong-type-argument framep $1
+frame-total-lines 0,2 =25
+frame-total-lines 3 !wrong-type-argument framep t
+frame-total-lines 4 !wrong-type-argument framep 0
+frame-total-lines 5-29 !wrong-type-argument framep $1
+frame-window-state-change 0,2 =nil
+frame-window-state-change 3 !wrong-type-argument frame-live-p t
+frame-window-state-change 4 !wrong-type-argument frame-live-p 0
+frame-window-state-change 5-29 !wrong-type-argument frame-live-p $1
+frame-windows-min-size 1 !wrong-number-of-arguments #<subr frame-windows-min-size> 5
+frame-windows-min-size 3,31 !error "t is not a live frame"
+frame-windows-min-size 4,32 !error "0 is not a live frame"
+frame-windows-min-size 5,33 !error "1 is not a live frame"
+frame-windows-min-size 6,34 !error "-1 is not a live frame"
+frame-windows-min-size 7,35 !error "2305843009213693951 is not a live frame"
+frame-windows-min-size 8,36 !error "-2305843009213693952 is not a live frame"
+frame-windows-min-size 9,37 !error "1208925819614629174706176 is not a live frame"
+frame-windows-min-size 10,38 !error "-1208925819614629174706176 is not a live frame"
+frame-windows-min-size 11,39 !error "1.5 is not a live frame"
+frame-windows-min-size 12,40 !error "1.0e+INF is not a live frame"
+frame-windows-min-size 13,41 !error "0.0e+NaN is not a live frame"
+frame-windows-min-size 14,42 !error " is not a live frame"
+frame-windows-min-size 15,43 !error "abc is not a live frame"
+frame-windows-min-size 16,44 !error "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100022]
+frame-windows-min-size 17,45 !error "\x65e5\x672c\x8a9e\x00e9 is not a live frame"
+frame-windows-min-size 18,46 !error "\310\377\0 is not a live frame"
+frame-windows-min-size 19,47 !error "rf-sym is not a live frame"
+frame-windows-min-size 20,48 !error ":rf-key is not a live frame"
+frame-windows-min-size 21,49 !error "(1 2 3) is not a live frame"
+frame-windows-min-size 22,50 !error "(1 2 3 1 2 . #2) is not a live frame"
+frame-windows-min-size 23,51 !error "(1 . 2) is not a live frame"
+frame-windows-min-size 24,52 !error "[1 2] is not a live frame"
+frame-windows-min-size 25,53 !error "[] is not a live frame"
+frame-windows-min-size 26,54 !error "#<killed buffer> is not a live frame"
+frame-windows-min-size 27,55 !error "#<marker in no buffer> is not a live frame"
+frame-windows-min-size 28,56 !error "#s(hash-table) is not a live frame"
+frame-windows-min-size 29,57 !error "#[(&rest _) (nil) (t)] is not a live frame"
+frame-windows-min-size 58-84 =10
+framep 2-29 =nil
 frexp 2 !wrong-type-argument numberp nil
 frexp 3 !wrong-type-argument numberp t
 frexp 4 =(0.0 . 0)
@@ -19,9 +138,6 @@ fround 4 !wrong-type-argument floatp 0
 fround 5-10,14-29 !wrong-type-argument floatp $1
 fround 11 =2.0
 fround 12-13 =$1
-fset 0 !wrong-number-of-arguments #<subr fset> 0
-fset 1 !wrong-number-of-arguments #<subr fset> 1
-fset 2 !wrong-number-of-arguments #<subr fset> 3
 fset 3 =nil
 fset 5,33 !wrong-type-argument symbolp 0
 fset 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
@@ -36,9 +152,6 @@ ftruncate 4 !wrong-type-argument floatp 0
 ftruncate 5-10,14-29 !wrong-type-argument floatp $1
 ftruncate 11 =1.0
 ftruncate 12-13 =$1
-func-arity 0 !wrong-number-of-arguments #<subr func-arity> 0
-func-arity 1 !wrong-number-of-arguments #<subr func-arity> 2
-func-arity 2 !void-function nil
 func-arity 4 !invalid-function 0
 func-arity 5-18,21-28 !invalid-function $1
 func-arity 29 =(0 . many)
@@ -65,13 +178,10 @@ functionp 29 =t
 gap-size 0 =6
 garbage-collect 0 =cons
 garbage-collect 1 !wrong-number-of-arguments #<subr garbage-collect> 1
-garbage-collect-heapsize 1 !wrong-number-of-arguments #<subr garbage-collect-heapsize> 1
 garbage-collect-maybe 2 !wrong-type-argument wholenump nil
 garbage-collect-maybe 3 !wrong-type-argument wholenump t
 garbage-collect-maybe 4-5 =nil
 garbage-collect-maybe 6,8,10-29 !wrong-type-argument wholenump $1
-generate-new-buffer-name 0 !wrong-number-of-arguments #<subr generate-new-buffer-name> 0
-generate-new-buffer-name 1 !wrong-number-of-arguments #<subr generate-new-buffer-name> 3
 generate-new-buffer-name 2,30 !wrong-type-argument stringp nil
 generate-new-buffer-name 3,31 !wrong-type-argument stringp t
 generate-new-buffer-name 4,32 !wrong-type-argument stringp 0
@@ -88,8 +198,6 @@ get-buffer 4 !wrong-type-argument stringp 0
 get-buffer 5-13,19-25,27-29 !wrong-type-argument stringp $1
 get-buffer 14-18 =nil
 get-buffer 26 =$1
-get-buffer-create 0 !wrong-number-of-arguments #<subr get-buffer-create> 0
-get-buffer-create 1 !wrong-number-of-arguments #<subr get-buffer-create> 3
 get-buffer-create 2,30 !wrong-type-argument stringp nil
 get-buffer-create 3,31 !wrong-type-argument stringp t
 get-buffer-create 4,32 !wrong-type-argument stringp 0
@@ -116,9 +224,6 @@ get-byte 27,55 !error "Marker does not point anywhere"
 get-byte 70-71 =97
 get-byte 72 !error "Not an ASCII nor an 8-bit character: 26085"
 get-byte 73 =200
-get-char-property 0 !wrong-number-of-arguments #<subr get-char-property> 0
-get-char-property 1 !wrong-number-of-arguments #<subr get-char-property> 1
-get-char-property 2 !wrong-number-of-arguments #<subr get-char-property> 4
 get-char-property 3,31 !wrong-type-argument integer-or-marker-p nil
 get-char-property 4,32 !wrong-type-argument integer-or-marker-p t
 get-char-property 5,33 !args-out-of-range 0
@@ -131,9 +236,6 @@ get-char-property 87 !wrong-type-argument buffer-or-string-p 0
 get-char-property 88 !wrong-type-argument buffer-or-string-p $1
 get-char-property 89-96,102-108,110-112 !wrong-type-argument buffer-or-string-p $3
 get-char-property 97 !args-out-of-range $1 $1
-get-char-property-and-overlay 0 !wrong-number-of-arguments #<subr get-char-property-and-overlay> 0
-get-char-property-and-overlay 1 !wrong-number-of-arguments #<subr get-char-property-and-overlay> 1
-get-char-property-and-overlay 2 !wrong-number-of-arguments #<subr get-char-property-and-overlay> 4
 get-char-property-and-overlay 3,31 !wrong-type-argument integer-or-marker-p nil
 get-char-property-and-overlay 4,32 !wrong-type-argument integer-or-marker-p t
 get-char-property-and-overlay 5,33 !args-out-of-range 0
@@ -146,6 +248,17 @@ get-char-property-and-overlay 87 !wrong-type-argument buffer-or-string-p 0
 get-char-property-and-overlay 88 !wrong-type-argument buffer-or-string-p $1
 get-char-property-and-overlay 89-96,102-108,110-112 !wrong-type-argument buffer-or-string-p $3
 get-char-property-and-overlay 97 !args-out-of-range $1 $1
+get-display-property 3,31 !wrong-type-argument integer-or-marker-p nil
+get-display-property 4,32 !wrong-type-argument integer-or-marker-p t
+get-display-property 5,33 !args-out-of-range 0 0
+get-display-property 6,58-85,98-101,109 =nil
+get-display-property 7-11,34-38,97 !args-out-of-range $1 $1
+get-display-property 12-27,29-30,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
+get-display-property 28,55 !error "Marker does not point anywhere"
+get-display-property 86 !wrong-type-argument buffer-or-string-p t
+get-display-property 87 !wrong-type-argument buffer-or-string-p 0
+get-display-property 88 !wrong-type-argument buffer-or-string-p $1
+get-display-property 89-96,102-108,110-112 !wrong-type-argument buffer-or-string-p $3
 get-file-buffer 2 !wrong-type-argument stringp nil
 get-file-buffer 3 !wrong-type-argument stringp t
 get-file-buffer 4 !wrong-type-argument stringp 0
@@ -153,7 +266,6 @@ get-file-buffer 5-13,19-29 !wrong-type-argument stringp $1
 get-file-buffer 14-17 =nil
 get-file-buffer 18 !wrong-type-argument filenamep $1
 get-internal-run-time 0 =cons
-get-load-suffixes 1 !wrong-number-of-arguments #<subr get-load-suffixes> 1
 get-pos-property 3,31 !wrong-type-argument integer-or-marker-p nil
 get-pos-property 4,32 !wrong-type-argument integer-or-marker-p t
 get-pos-property 5,33 !args-out-of-range 0 0
@@ -171,9 +283,6 @@ get-process 3 !wrong-type-argument stringp t
 get-process 4 !wrong-type-argument stringp 0
 get-process 5-13,19-29 !wrong-type-argument stringp $1
 get-process 14-18 =nil
-get-text-property 0 !wrong-number-of-arguments #<subr get-text-property> 0
-get-text-property 1 !wrong-number-of-arguments #<subr get-text-property> 1
-get-text-property 2 !wrong-number-of-arguments #<subr get-text-property> 4
 get-text-property 3,31 !wrong-type-argument integer-or-marker-p nil
 get-text-property 4,32 !wrong-type-argument integer-or-marker-p t
 get-text-property 5,33 !args-out-of-range 0 0
@@ -207,6 +316,7 @@ get-unused-iso-final-char 61 !error "Invalid CHARS -1, it should be 94 or 96"
 get-unused-iso-final-char 62 !error "Invalid CHARS 2305843009213693951, it should be 94 or 96"
 get-unused-iso-final-char 63 !error "Invalid CHARS -2305843009213693952, it should be 94 or 96"
 get-unused-iso-final-char 66-84 !wrong-type-argument fixnump $2
+get-variable-watchers 2-3,19-20 =nil
 getenv-internal 2,30 !wrong-type-argument stringp nil
 getenv-internal 3,31 !wrong-type-argument stringp t
 getenv-internal 4,32 !wrong-type-argument stringp 0

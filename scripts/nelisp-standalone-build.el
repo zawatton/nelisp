@@ -60780,7 +60780,9 @@ Only directories that exist are listed: a path that cannot be read is
 indistinguishable from one that is simply empty once the search runs, and
 listing it would make the load-path lie about what is reachable."
   (let ((dirs (append
-               (list (expand-file-name "lisp" nelisp-standalone--repo-root)
+               (list (expand-file-name "packages/emacs-lib-core/src"
+                                       nelisp-standalone--repo-root)
+                     (expand-file-name "lisp" nelisp-standalone--repo-root)
                      (expand-file-name "src" nelisp-standalone--repo-root)
                      ;; Doc 205 P1.  Seven of this file's own eight `require'
                      ;; forms resolve under lisp/; the eighth,
@@ -60854,7 +60856,11 @@ listing it would make the load-path lie about what is reachable."
                ;; url/ (S1.1 autoload targets) and the GNU test library dir.
                ;; Last, so a NeLisp copy of the same name still wins until it
                ;; is deleted in favour of the vendored file.
-               (list (expand-file-name "vendor/emacs-lisp/url"
+               (list (expand-file-name "vendor/emacs-lisp/net"
+                                       nelisp-standalone--repo-root)
+                     (expand-file-name "vendor/emacs-lisp/gnus"
+                                       nelisp-standalone--repo-root)
+                     (expand-file-name "vendor/emacs-lisp/url"
                                        nelisp-standalone--repo-root)
                      (expand-file-name "vendor/emacs-test/lisp/emacs-lisp"
                                        nelisp-standalone--repo-root)
@@ -62311,7 +62317,12 @@ skipped and re-run once cl-preloaded has defined the base types."
      "                                (list 'quote (cdr def)) 'args)))))))\n"
      ;; cl-lib is not preloaded in GNU: forget the feature the prelude
      ;; provides natively so `require' loads GNU's.
-     "\n(setq features (delq 'cl-lib features))\n")))
+     "\n(setq features (delq 'cl-lib features))\n"
+     "\n(require 'emacs-buffer-builtins)\n"
+     "\n(require 'emacs-cc-census-buffer-b6601)\n"
+     "\n(require 'emacs-undo-builtins)\n"
+     "\n(require 'font-lock)\n"
+     "\n(defvar font-lock-defaults nil)\n")))
 
 ;; GNU Emacs 31.1 subr.el definitions the runtime had no provider for (a
 ;; 2026-11-23 audit of every subr.el function against the reader image:
@@ -62810,6 +62821,8 @@ resolved fine.  Same feature, different answer per entry point."
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" 'string-pad)
    (nelisp-standalone--vendor-function-source
     "vendor/emacs-lisp/emacs-lisp/subr-x.el" 'string-chop-newline)
+   (nelisp-standalone--vendor-function-source
+    "vendor/staged-emacs-lisp/files.el" 'file-name-base)
    (nelisp-standalone--vendor-mode-hook-section)
    "\n;; --- GNU Emacs 31.1 subr.el: remaining definitions ---\n"
    (nelisp-vendor-source-forms
@@ -62818,6 +62831,7 @@ resolved fine.  Same feature, different answer per entry point."
    ;; Keep the historical require for every bootstrap consumer by default;
    ;; the reader defers it until its regexp provider has been installed.
    (unless defer-easy-mmode "(require 'easy-mmode)\n")
+   "\n\n"
    "\n"))
 
 (defun nelisp-standalone--faces-src ()
@@ -68193,7 +68207,9 @@ signaller receives their negative form; and one reader-startup
     (cons
      `(defun nl_os_net_op (sx) ,chain)
      (pcase target
-       ('linux-x86_64
+       ;; macOS takes the same table: its syscalls are lowered to libSystem
+       ;; calls by number, and those wrappers translate sockaddr and errno.
+       ((or 'linux-x86_64 'macos-aarch64)
         '((defun nl_os_net_call (op a b c d e)
             (cond
              ((= op 0) (syscall-direct 41 a b c 0 0 0))
@@ -68253,7 +68269,7 @@ signaller receives their negative form; and one reader-startup
              ((= op 17) (syscall-direct 222 0 a 3 34 (- 0 1) 0))
              ((= op 18) (syscall-direct 215 a b 0 0 0 0))
              (t (- 0 38))))))
-       ((or 'macos-aarch64 'windows-x86_64)
+       ('windows-x86_64
         (append
          ;; BSD numbered its socket errors from 35; Winsock added 10000.
          '((defun nl_os_net_bsd_errno (n)
@@ -68281,92 +68297,7 @@ signaller receives their negative form; and one reader-startup
                   ((= opt 4130) 4130)   ; SO_NOSIGPIPE, macOS only
                   (t -1))
                opt)))
-         (if (eq target 'macos-aarch64)
-             '((defun nl_os_net_rc (rc)
-                 (if (< rc 0) (- 0 (nl_os_net_bsd_errno (- 0 rc))) rc))
-               ;; struct sockaddr starts with a length byte and a family byte.
-               (defun nl_os_net_addr_in (addr len)
-                 (if (= addr 0) 0
-                   (let* ((family (heap-read-u8 addr 0)))
-                     (seq
-                      (ptr-write-u8 addr 0 len)
-                      (ptr-write-u8 addr 1 (if (= family 10) 30 family))
-                      0))))
-               (defun nl_os_net_addr_out (addr rc)
-                 (if (< rc 0) (nl_os_net_rc rc)
-                   (if (= addr 0) rc
-                     (let* ((family (heap-read-u8 addr 1)))
-                       (seq
-                        (ptr-write-u8 addr 0 (if (= family 30) 10 family))
-                        (ptr-write-u8 addr 1 0)
-                        rc)))))
-               (defun nl_os_net_flags (fd flags)
-                 (if (< fd 0) (nl_os_net_rc fd)
-                   (seq
-                    (if (= (logand flags 524288) 0) 0
-                      (syscall-direct 92 fd 2 1 0 0 0))
-                    (if (= (logand flags 2048) 0) 0
-                      (syscall-direct 92 fd 4 6 0 0 0))
-                    fd)))
-               (defun nl_os_net_call (op a b c d e)
-                 (cond
-                  ((= op 0)
-                   (nl_os_net_flags
-                    (syscall-direct 97 (if (= a 10) 30 a) (logand b 15) c 0 0 0)
-                    b))
-                  ((= op 1)
-                   (seq (nl_os_net_addr_in b c)
-                        (nl_os_net_addr_out b (syscall-direct 98 a b c 0 0 0))))
-                  ((= op 2)
-                   (seq (nl_os_net_addr_in b c)
-                        (nl_os_net_addr_out b (syscall-direct 104 a b c 0 0 0))))
-                  ((= op 3) (nl_os_net_rc (syscall-direct 106 a b 0 0 0 0)))
-                  ((= op 4)
-                   (let* ((fd (nl_os_net_addr_out
-                               b (syscall-direct 30 a b c 0 0 0))))
-                     (if (< fd 0) fd (nl_os_net_flags fd d))))
-                  ((= op 5) (nl_os_net_rc (syscall-direct 6 a 0 0 0 0 0)))
-                  ((= op 6) (nl_os_net_rc (syscall-direct 134 a b 0 0 0 0)))
-                  ((= op 7) (nl_os_net_rc (syscall-direct 133 a b c 0 0 0)))
-                  ((= op 8) (nl_os_net_rc (syscall-direct 29 a b c 0 0 0)))
-                  ((= op 9)
-                   (seq (nl_os_net_addr_in d e)
-                        (nl_os_net_addr_out d (syscall-direct 133 a b c 0 d e))))
-                  ((= op 10)
-                   (nl_os_net_addr_out d (syscall-direct 29 a b c 0 d e)))
-                  ((= op 11)
-                   (if (= (nl_os_net_bsd_option b c) -1) (- 0 92)
-                     (nl_os_net_rc
-                      (syscall-direct 105 a (nl_os_net_bsd_level b)
-                                      (nl_os_net_bsd_option b c) d e 0))))
-                  ((= op 12)
-                   (let* ((rc (syscall-direct
-                               118 a (nl_os_net_bsd_level b)
-                               (nl_os_net_bsd_option b c) d e 0)))
-                     (if (< rc 0) (nl_os_net_rc rc)
-                       (seq
-                        (if (= (nl_os_net_bsd_option b c) 4103)
-                            (ptr-write-u32 d 0 (nl_os_net_bsd_errno
-                                                (heap-read-u32 d 0)))
-                          0)
-                        rc))))
-                  ((= op 13)
-                   (nl_os_net_addr_out b (syscall-direct 32 a b c 0 0 0)))
-                  ((= op 14)
-                   (nl_os_net_addr_out b (syscall-direct 31 a b c 0 0 0)))
-                  ((= op 15)
-                   (seq
-                    (ptr-write-u32 d 0 a)
-                    (ptr-write-u32 d 4 b)
-                    (let* ((rc (syscall-direct 230 d 1 c 0 0 0)))
-                      (if (> rc 0) (/ (heap-read-u32 d 4) 65536)
-                        (nl_os_net_rc rc)))))
-                  ((= op 16) (nl_os_net_rc (syscall-direct 92 a 4 6 0 0 0)))
-                  ((= op 17)
-                   (nl_os_net_rc (syscall-direct 197 0 a 3 4098 (- 0 1) 0)))
-                  ((= op 18) (nl_os_net_rc (syscall-direct 73 a b 0 0 0 0)))
-                  (t (- 0 38)))))
-           '((defun nl_os_net_error ()
+         '((defun nl_os_net_error ()
                (let* ((n (nl_socket_windows_raw_error)))
                  (- 0 (if (> n 10000) (nl_os_net_bsd_errno (- n 10000)) n))))
              ;; int results arrive zero-extended; SOCKET_ERROR is -1.
@@ -68479,7 +68410,7 @@ signaller receives their negative form; and one reader-startup
                    (if (= p 0) (- 0 12) p)))
                 ((= op 18)
                  (if (= (extern-call VirtualFree a 0 32768) 0) (- 0 22) 0))
-                (t (- 0 38))))))))
+                (t (- 0 38)))))))
        (_
         '((defun nl_os_net_call (op a b c d e) (- 0 38))))))))
 
@@ -83482,13 +83413,15 @@ files and directories read by `build-cold-image-2'."
                 ;; they are not frozen into every subsequent cold start.
                 (format "(progn (if (fboundp 'nelisp--fx-register-prelude) (nelisp--fx-register-prelude)) (if (boundp 'nlre--nat-scratch) (setq nlre--nat-scratch nil) nil) (garbage-collect) (nelisp--arena-dump-image-stream %S))"
                         (nelisp-standalone--cold-target-path image))))
+             ;; Read the runner before the environment is narrowed: the
+             ;; dump environment does not carry NELISP_STANDALONE_COLD_RUNNER.
+             (command (nelisp-standalone--cold-command binary))
              (process-environment (nelisp-standalone--cold-build-environment))
              (status nil) (output nil))
         (with-temp-buffer
           (setq status
-                (let ((command (nelisp-standalone--cold-command binary)))
-                  (apply #'call-process (car command) nil t nil
-                         (append (cdr command) (list "--eval" form)))))
+                (apply #'call-process (car command) nil t nil
+                       (append (cdr command) (list "--eval" form))))
           (setq output (string-trim (buffer-string))))
         (unless (eql status 0)
           (when (file-exists-p image) (delete-file image))

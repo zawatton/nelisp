@@ -88,16 +88,11 @@ time-subtract 66 =(-1 65535 500000 0)
 time-subtract 76 =(-2 65534 999997 0)
 time-subtract 77 =(-2 65534 999996 999999)
 time-subtract 78 =(1 . 2)
-translate-region-internal 3,31,58 !wrong-type-argument integer-or-marker-p nil
-translate-region-internal 4,32,59 !wrong-type-argument integer-or-marker-p t
+tool-bar-pixel-width 0,2 =0
 translate-region-internal 5 !args-out-of-range #<buffer rf-work> 0 0
-translate-region-internal 6,85-95,101-111 !error "Not a translation table"
 translate-region-internal 7-11 !args-out-of-range #<buffer rf-work> $1 $1
-translate-region-internal 12-27,29-30,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
 translate-region-internal 33 !args-out-of-range #<buffer rf-work> 0 $2
-translate-region-internal 34-38,61-65 !args-out-of-range #<buffer rf-work> $1 $2
-translate-region-internal 60 !args-out-of-range #<buffer rf-work> $1 0
-translate-region-internal 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
+translate-region-internal 34,36,38,62,64 !args-out-of-range #<buffer rf-work> $1 $2
 translate-region-internal 96-100 =0
 transpose-regions 5 !args-out-of-range #<buffer rf-work> 0 0
 transpose-regions 6 =nil
@@ -109,9 +104,6 @@ transpose-regions 34,36,38,62,64 !args-out-of-range #<buffer rf-work> $1 $2
 transpose-regions 87 !args-out-of-range #<buffer rf-work> 0 $1
 transpose-regions 88,90,92 !args-out-of-range #<buffer rf-work> $3 $1
 transpose-regions 93 !wrong-type-argument integer-or-marker-p $3
-treesit-available-p 0 =nil
-truncate 0 !wrong-number-of-arguments #<subr truncate> 0
-truncate 1 !wrong-number-of-arguments #<subr truncate> 3
 truncate 2,30 !wrong-type-argument numberp nil
 truncate 3,31,58 !wrong-type-argument numberp t
 truncate 4,32,62-67 =0
@@ -128,6 +120,53 @@ try-completion 5,33 !wrong-type-argument stringp 0
 try-completion 6-14,20-24,27-30,34-41,47-78,81-112 !wrong-type-argument stringp $1
 try-completion 15 !invalid-function $1
 try-completion 16-19,42-46 !invalid-function $2
+tty--output-buffer-size 0,2 !error "Not a tty terminal"
+tty--output-buffer-size 3 !wrong-type-argument terminal-live-p t
+tty--output-buffer-size 4 !wrong-type-argument terminal-live-p 0
+tty--output-buffer-size 5-29 !wrong-type-argument terminal-live-p $1
+tty--set-output-buffer-size 2-3,6,8,10-31,34,36,38-57 !error "Invalid output buffer size"
+tty--set-output-buffer-size 4-5,7,32-33,35 !error "Attempt to suspend a non-text terminal device"
+tty--set-output-buffer-size 58 !wrong-type-argument terminal-live-p t
+tty--set-output-buffer-size 59 !wrong-type-argument terminal-live-p 0
+tty--set-output-buffer-size 60 !wrong-type-argument terminal-live-p $1
+tty--set-output-buffer-size 61-84 !wrong-type-argument terminal-live-p $2
+tty-display-color-cells 0,2 =0
+tty-display-color-cells 3 !wrong-type-argument terminal-live-p t
+tty-display-color-cells 4 !wrong-type-argument terminal-live-p 0
+tty-display-color-cells 5-29 !wrong-type-argument terminal-live-p $1
+tty-display-color-p 0,2 =nil
+tty-display-color-p 3 !wrong-type-argument terminal-live-p t
+tty-display-color-p 4 !wrong-type-argument terminal-live-p 0
+tty-display-color-p 5-29 !wrong-type-argument terminal-live-p $1
+tty-frame-at 3-4,7-8,10-32,34-35,37-59,61-62,64-84 =nil
+tty-frame-edges 0,2,30,58-84 =nil
+tty-frame-edges 3,31 !wrong-type-argument frame-live-p t
+tty-frame-edges 4,32 !wrong-type-argument frame-live-p 0
+tty-frame-edges 5-29,33-57 !wrong-type-argument frame-live-p $1
+tty-frame-geometry 0,2 =nil
+tty-frame-geometry 3 !wrong-type-argument frame-live-p t
+tty-frame-geometry 4 !wrong-type-argument frame-live-p 0
+tty-frame-geometry 5-29 !wrong-type-argument frame-live-p $1
+tty-frame-list-z-order 3 !wrong-type-argument frame-live-p t
+tty-frame-list-z-order 4 !wrong-type-argument frame-live-p 0
+tty-frame-list-z-order 5-29 !wrong-type-argument frame-live-p $1
+tty-frame-restack 3-112 !error "tty-frame-restack is not implemented"
+tty-no-underline 0,2 =nil
+tty-no-underline 3 !wrong-type-argument terminal-live-p t
+tty-no-underline 4 !wrong-type-argument terminal-live-p 0
+tty-no-underline 5-29 !wrong-type-argument terminal-live-p $1
+tty-suppress-bold-inverse-default-colors 2 =nil
+tty-suppress-bold-inverse-default-colors 3 =t
+tty-suppress-bold-inverse-default-colors 4 =0
+tty-suppress-bold-inverse-default-colors 5-29 =$1
+tty-top-frame 0,2 =nil
+tty-top-frame 3 !wrong-type-argument terminal-live-p t
+tty-top-frame 4 !wrong-type-argument terminal-live-p 0
+tty-top-frame 5-29 !wrong-type-argument terminal-live-p $1
+tty-type 0,2 =nil
+tty-type 3 !wrong-type-argument terminal-live-p t
+tty-type 4 !wrong-type-argument terminal-live-p 0
+tty-type 5-29 !wrong-type-argument terminal-live-p $1
 type-of 0 !wrong-number-of-arguments #<subr type-of> 0
 type-of 1 !wrong-number-of-arguments #<subr type-of> 2
 type-of 2-3,19-20 =symbol
@@ -144,14 +183,8 @@ uncombine-window 3 !wrong-type-argument window-valid-p t
 uncombine-window 4 !wrong-type-argument window-valid-p 0
 uncombine-window 5-29 !wrong-type-argument window-valid-p $1
 undo-boundary 0 =nil
-unencodable-char-position 3 !wrong-type-argument integer-or-marker-p nil
-unencodable-char-position 4,86 !coding-system-error t
-unencodable-char-position 5,87 !wrong-type-argument symbolp 0
-unencodable-char-position 6-15,26,58-84 !wrong-type-argument symbolp $1
-unencodable-char-position 16-19,22-25,27-30,88-100,103-111 !wrong-type-argument symbolp $3
-unencodable-char-position 20-21 !coding-system-error $1
-unencodable-char-position 31-57 !wrong-type-argument symbolp $2
 unencodable-char-position 85 =nil
+unencodable-char-position 86 !coding-system-error t
 unencodable-char-position 101-102 !coding-system-error $3
 unhandled-file-name-directory 2 !wrong-type-argument stringp nil
 unhandled-file-name-directory 3 !wrong-type-argument stringp t
@@ -162,8 +195,6 @@ unhandled-file-name-directory 15 ="abc/"
 unhandled-file-name-directory 16 ="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100003]
 unhandled-file-name-directory 17 ="\x65e5\x672c\x8a9e\x00e9/"
 unhandled-file-name-directory 18 ="\310\377\0/"
-unibyte-char-to-multibyte 0 !wrong-number-of-arguments #<subr unibyte-char-to-multibyte> 0
-unibyte-char-to-multibyte 1 !wrong-number-of-arguments #<subr unibyte-char-to-multibyte> 2
 unibyte-char-to-multibyte 2 !wrong-type-argument characterp nil
 unibyte-char-to-multibyte 3 !wrong-type-argument characterp t
 unibyte-char-to-multibyte 4 =0
@@ -187,8 +218,6 @@ unintern 6-15,20-21,26 !wrong-type-argument obarrayp $1
 unintern 16-19,22-25,27-57,61-84 !wrong-type-argument obarrayp $2
 unintern 58 !wrong-type-argument stringp $1
 unix-sync 0 =nil
-upcase 0 !wrong-number-of-arguments #<subr upcase> 0
-upcase 1 !wrong-number-of-arguments #<subr upcase> 2
 upcase 2 !wrong-type-argument char-or-string-p nil
 upcase 3 !wrong-type-argument char-or-string-p t
 upcase 4 =0
@@ -198,8 +227,6 @@ upcase 15 ="ABC"
 upcase 16 ="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA...[100002]
 upcase 17 ="\x65e5\x672c\x8a9e\x00c9"
 upcase 18 ="\310\377\0"
-upcase-initials 0 !wrong-number-of-arguments #<subr upcase-initials> 0
-upcase-initials 1 !wrong-number-of-arguments #<subr upcase-initials> 2
 upcase-initials 2 !wrong-type-argument char-or-string-p nil
 upcase-initials 3 !wrong-type-argument char-or-string-p t
 upcase-initials 4 =0
@@ -209,7 +236,6 @@ upcase-initials 15 ="Abc"
 upcase-initials 16 ="Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100002]
 upcase-initials 17 ="\x65e5\x672c\x8a9e\x00e9"
 upcase-initials 18 ="\310\377\0"
-upcase-initials-region 2 !wrong-number-of-arguments #<subr upcase-initials-region> 4
 upcase-initials-region 3,31,58 !wrong-type-argument integer-or-marker-p nil
 upcase-initials-region 4,32,59 !wrong-type-argument integer-or-marker-p t
 upcase-initials-region 5 !args-out-of-range #<buffer rf-work> 0 0
@@ -222,7 +248,6 @@ upcase-initials-region 34-38,61-65 !args-out-of-range #<buffer rf-work> $1 $2
 upcase-initials-region 60 !args-out-of-range #<buffer rf-work> $1 0
 upcase-initials-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
 upcase-initials-region 86-112 !error "The mark is not set now, so there is no region"
-upcase-region 2 !wrong-number-of-arguments #<subr upcase-region> 4
 upcase-region 3,31,58 !wrong-type-argument integer-or-marker-p nil
 upcase-region 4,32,59 !wrong-type-argument integer-or-marker-p t
 upcase-region 5 !args-out-of-range #<buffer rf-work> 0 0
@@ -247,6 +272,17 @@ use-local-map 2 =nil
 use-local-map 3 !wrong-type-argument keymapp t
 use-local-map 4 !wrong-type-argument keymapp 0
 use-local-map 5-29 !wrong-type-argument keymapp $1
+user-full-name 0,2,4-5 =string
+user-full-name 3,19-29 !error "Invalid UID specification"
+user-full-name 6-13 !error "Not an in-range integer, integral float, or cons of integers"
+user-full-name 14-18 =symbol
+user-login-name 0,2,4-5 =string
+user-login-name 3,6-20,24-29 !error "Not an in-range integer, integral float, or cons of integers"
+user-login-name 21-23 =symbol
+user-ptrp 2-29 =nil
+user-real-login-name 0 =string
+user-real-uid 0 =integer
+user-uid 0 =integer
 value< 3-22,24-30,35,37,39-41,60-61,63,65,68 =nil
 value< 23 !circular-list #1=(3 1 2 . #1#)
 value< 31 !type-mismatch nil $2
@@ -394,10 +430,7 @@ vectorp 0 !wrong-number-of-arguments #<subr vectorp> 0
 vectorp 1 !wrong-number-of-arguments #<subr vectorp> 2
 vectorp 2-23,26-29 =nil
 vectorp 24-25 =t
-verify-visited-file-modtime 0,2 =t
-verify-visited-file-modtime 3 !wrong-type-argument bufferp t
-verify-visited-file-modtime 4 !wrong-type-argument bufferp 0
-verify-visited-file-modtime 5-25,27-29 !wrong-type-argument bufferp $1
+verify-visited-file-modtime 0,2,26 =t
 vertical-motion 2,30 !wrong-type-argument fixnump nil
 vertical-motion 3,31 !wrong-type-argument fixnump t
 vertical-motion 4,6,8,32,34,36 =0

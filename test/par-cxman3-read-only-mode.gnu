@@ -1,1 +1,1 @@
-(t nil t (error wrong-number-of-arguments 2))
+(t nil t (error wrong-number-of-arguments read-only-mode 2))

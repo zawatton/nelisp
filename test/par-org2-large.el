@@ -1,4 +1,11 @@
 ;;; par-org2-large.el --- agenda, columns, sparse trees and export on a large Japanese file -*- lexical-binding: t; -*-
+;; Pin the environment GNU reads so the golden does not depend on the caller.
+;; The author name is the login name of whoever runs it.
+(setq user-full-name "root")
+(setenv "LC_ALL" "C.UTF-8")
+(setenv "TZ" "UTC")
+(setq system-time-locale "C")
+(set-default-file-modes #o755)
 
 (load (expand-file-name "org2-common.el" (file-name-directory load-file-name)) nil t t)
 (require 'org) (require 'org-agenda) (require 'org-clock) (require 'org-id) (require 'ox-html) (require 'ox-org) (require 'org-colview) (require 'seq)

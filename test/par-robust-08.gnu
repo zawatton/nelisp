@@ -1,14 +1,10 @@
 internal-subr-documentation 2-29 =t
-interpreted-function-p 0 !wrong-number-of-arguments #<subr interpreted-function-p> 0
-interpreted-function-p 1 !wrong-number-of-arguments #<subr interpreted-function-p> 2
 interpreted-function-p 2-28 =nil
 interpreted-function-p 29 =t
 invisible-p 2,5 =nil
 invisible-p 3,11-26,28-29 =t
 invisible-p 4 !args-out-of-range 0
 invisible-p 7 !args-out-of-range $1
-isnan 0 !wrong-number-of-arguments #<subr isnan> 0
-isnan 1 !wrong-number-of-arguments #<subr isnan> 2
 isnan 2 !wrong-type-argument floatp nil
 isnan 3 !wrong-type-argument floatp t
 isnan 4 !wrong-type-argument floatp 0
@@ -131,7 +127,6 @@ json-parse-buffer 108 !wrong-type-argument plistp (nil nil #<killed buffer>)
 json-parse-buffer 109 !wrong-type-argument plistp (nil nil #<marker in no buffer>)
 json-parse-buffer 110 !wrong-type-argument plistp (nil nil #s(hash-table))
 json-parse-buffer 111 !wrong-type-argument plistp (nil nil #[(&rest _) (nil) (t)])
-json-parse-string 0 !wrong-number-of-arguments #<subr json-parse-string> 0
 json-parse-string 1,29 !wrong-type-argument stringp nil
 json-parse-string 2,30 !wrong-type-argument stringp t
 json-parse-string 3,31 !wrong-type-argument stringp 0
@@ -139,7 +134,6 @@ json-parse-string 4-12,18-28,32-40,46-111 !wrong-type-argument stringp $1
 json-parse-string 13 !json-end-of-file 1 nil 0
 json-parse-string 14-17 !json-parse-error 1 nil 1
 json-parse-string 41-45 !wrong-type-argument plistp (nil)
-json-serialize 0 !wrong-number-of-arguments #<subr json-serialize> 0
 json-serialize 1,27 ="{}"
 json-serialize 2 ="true"
 json-serialize 3 ="0"
@@ -224,12 +218,9 @@ keymap-parent 4 !wrong-type-argument keymapp 0
 keymap-parent 5-29 !wrong-type-argument keymapp $1
 keymap-prompt 2-29 =nil
 keymapp 2-29 =nil
-keywordp 0 !wrong-number-of-arguments #<subr keywordp> 0
-keywordp 1 !wrong-number-of-arguments #<subr keywordp> 2
 keywordp 2-19,21-29 =nil
 keywordp 20 =t
 kill-all-local-variables 0,2-29 =nil
-kill-all-local-variables 1 !wrong-number-of-arguments #<subr kill-all-local-variables> 2
 kill-buffer 0,2 =t
 kill-buffer 3 !wrong-type-argument stringp t
 kill-buffer 4 !wrong-type-argument stringp 0
@@ -277,9 +268,6 @@ length 17 =4
 length 22 !circular-list #1=(3 1 2 . #1#)
 length 23 !wrong-type-argument listp 2
 length 24 =2
-length< 0 !wrong-number-of-arguments #<subr length<> 0
-length< 1 !wrong-number-of-arguments #<subr length<> 1
-length< 2 !wrong-number-of-arguments #<subr length<> 3
 length< 3,58 !wrong-type-argument fixnump nil
 length< 4,59 !wrong-type-argument fixnump t
 length< 5,33 !wrong-type-argument sequencep 0
@@ -289,9 +277,6 @@ length< 16-19,22-25,27-30,64-84 !wrong-type-argument fixnump $2
 length< 31,42,53 =t
 length< 32 !wrong-type-argument sequencep t
 length< 43-46,49-52,57 =nil
-length= 0 !wrong-number-of-arguments #<subr length=> 0
-length= 1 !wrong-number-of-arguments #<subr length=> 1
-length= 2 !wrong-number-of-arguments #<subr length=> 3
 length= 3,58 !wrong-type-argument fixnump nil
 length= 4,59 !wrong-type-argument fixnump t
 length= 5,33 !wrong-type-argument sequencep 0
@@ -301,9 +286,6 @@ length= 16-19,22-25,27-30,64-84 !wrong-type-argument fixnump $2
 length= 31,42-46,49-50,52-53,57 =nil
 length= 32 !wrong-type-argument sequencep t
 length= 51 =t
-length> 0 !wrong-number-of-arguments #<subr length>> 0
-length> 1 !wrong-number-of-arguments #<subr length>> 1
-length> 2 !wrong-number-of-arguments #<subr length>> 3
 length> 3,58 !wrong-type-argument fixnump nil
 length> 4,59 !wrong-type-argument fixnump t
 length> 5,33 !wrong-type-argument sequencep 0
@@ -324,7 +306,6 @@ line-end-position 4,6,8,10 =1
 line-end-position 7,9 =15
 line-end-position 11-29 !wrong-type-argument integerp $1
 line-number-at-pos 0,2,30,58-59,61-84 =1
-line-number-at-pos 1 !wrong-number-of-arguments #<subr line-number-at-pos> 3
 line-number-at-pos 3,31 !wrong-type-argument fixnump t
 line-number-at-pos 4,32 !args-out-of-range 0 1 15
 line-number-at-pos 5,33 =$1
@@ -332,6 +313,7 @@ line-number-at-pos 6-8,34-36 !args-out-of-range $1 1 15
 line-number-at-pos 11-26,28-29,39-54,56-57 !wrong-type-argument fixnump $1
 line-number-at-pos 27,55 !error "Marker does not point anywhere"
 line-number-at-pos 60 =$2
+line-number-display-width 0,2-29 =0
 line-pixel-height 0 =1
 list 0 =nil
 list 1 =(nil)
@@ -445,6 +427,10 @@ list 108 =(nil nil #<killed buffer>)
 list 109 =(nil nil #<marker in no buffer>)
 list 110 =(nil nil #s(hash-table))
 list 111 =(nil nil #[(&rest _) (nil) (t)])
+list-fonts 2,30 !wrong-type-argument font-spec nil
+list-fonts 3,31 !wrong-type-argument font-spec t
+list-fonts 4,32 !wrong-type-argument font-spec 0
+list-fonts 5-29,33-57,85-112 !wrong-type-argument font-spec $1
 listp 0 !wrong-number-of-arguments #<subr listp> 0
 listp 1 !wrong-number-of-arguments #<subr listp> 2
 listp 2,21-23 =t
@@ -455,8 +441,7 @@ load 4,32 !wrong-type-argument stringp 0
 load 5-13,19-29,33-41,47-112 !wrong-type-argument stringp $1
 load 14-15,17,42-43,45 !file-missing "Cannot open load file" "No such file or directory" $1
 load 18,46 !wrong-type-argument filenamep $1
-local-variable-if-set-p 0 !wrong-number-of-arguments #<subr local-variable-if-set-p> 0
-local-variable-if-set-p 1 !wrong-number-of-arguments #<subr local-variable-if-set-p> 3
+load-average 0,2-29 =cons
 local-variable-if-set-p 2-3,19-20,30-31,47-48 =nil
 local-variable-if-set-p 4,32 !wrong-type-argument symbolp 0
 local-variable-if-set-p 5-18,21-29,33-46,49-84 !wrong-type-argument symbolp $1
@@ -469,11 +454,13 @@ locate-file-internal 4,32 !wrong-type-argument stringp t
 locate-file-internal 5,33 !wrong-type-argument stringp 0
 locate-file-internal 6-14,20-30,34-41,47-112 !wrong-type-argument stringp $1
 locate-file-internal 15-19,42-46 =nil
-lock-buffer 0,2,16 =nil
+lock-buffer 0,2,14-17 =nil
 lock-buffer 3 !wrong-type-argument stringp t
 lock-buffer 4 !wrong-type-argument stringp 0
 lock-buffer 5-13,19-29 !wrong-type-argument stringp $1
-lock-buffer 18 !wrong-type-argument filenamep $1
+lock-file 4 !wrong-type-argument stringp 0
+lock-file 5-13,21-29 !wrong-type-argument stringp $1
+lock-file 14-17 =nil
 log 0 !wrong-number-of-arguments #<subr log> 0
 log 1 !wrong-number-of-arguments #<subr log> 3
 log 2,30 !wrong-type-argument numberp nil
@@ -558,7 +545,7 @@ lookup-key 22-24,31,49-51 !wrong-type-argument arrayp $2
 lossage-size 0,2 =300
 lossage-size 3,6,8,10-29 !user-error "Value must be a positive integer"
 lossage-size 4-5 !user-error "Value must be >= 100"
-lread--substitute-object-in-subtree 3-21,26,29,31-48,58-111 =nil
+lread--substitute-object-in-subtree 4,29,86,110 =nil
 macroexpand 2,30 =nil
 macroexpand 3,31 =t
 macroexpand 4,32 =0
@@ -596,6 +583,12 @@ make-condition-variable 2,30 !wrong-type-argument mutexp nil
 make-condition-variable 3,31 !wrong-type-argument mutexp t
 make-condition-variable 4,32 !wrong-type-argument mutexp 0
 make-condition-variable 5-29,33-84 !wrong-type-argument mutexp $1
+make-directory-internal 2 !wrong-type-argument stringp nil
+make-directory-internal 3 !wrong-type-argument stringp t
+make-directory-internal 4 !wrong-type-argument stringp 0
+make-directory-internal 5-13,19-29 !wrong-type-argument stringp $1
+make-directory-internal 16 !file-error "Creating directory" "File name too long" "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
+make-directory-internal 18 !wrong-type-argument filenamep $1
 make-finalizer 2 !wrong-type-argument functionp nil
 make-finalizer 3 !wrong-type-argument functionp t
 make-finalizer 4 !wrong-type-argument functionp 0
@@ -615,9 +608,6 @@ make-indirect-buffer 16 !error "No such buffer: \x2018\ abc\x2019"
 make-indirect-buffer 17 !error "No such buffer: \x2018\ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100032]
 make-indirect-buffer 18 !error "No such buffer: \x2018\x65e5\x672c\x8a9e\x00e9\x2019"
 make-indirect-buffer 27,54 !wrong-type-argument stringp $2
-make-interpreted-closure 0 !wrong-number-of-arguments #<subr make-interpreted-closure> 0
-make-interpreted-closure 1 !wrong-number-of-arguments #<subr make-interpreted-closure> 2
-make-interpreted-closure 2 !wrong-number-of-arguments #<subr make-interpreted-closure> 6
 make-interpreted-closure 3,58 !wrong-type-argument consp nil
 make-interpreted-closure 4,59 !wrong-type-argument consp t
 make-interpreted-closure 5,60 !wrong-type-argument consp 0

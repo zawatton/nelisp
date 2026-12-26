@@ -40,4 +40,6 @@ unsaved
 " "r1
 ")
 recover-session: (dired-mode ".saves-*" t)
-recover-session-finish: nil
+recover-session-finish: ("r1
+unsaved
+" autosaved)

@@ -1,4 +1,9 @@
 ;; -*- lexical-binding: t -*-
+;; Pin the environment GNU reads so the golden does not depend on the caller.
+(setenv "LC_ALL" "C.UTF-8")
+(setenv "TZ" "UTC")
+(setq system-time-locale "C")
+(set-default-file-modes #o755)
 (defvar f2-root nil)
 (setq f2-root (file-name-as-directory (expand-file-name "w" (make-temp-file "f2" t))))
 (make-directory f2-root t)
@@ -35,7 +40,7 @@
 (f2 "list-directory" (list-directory f2-root) (f2-ls (f2-buf "*Directory*")))
 (f2 "list-directory-v" (list-directory f2-root t) (f2-ls (f2-buf "*Directory*")))
 (f2 "dired-names" (with-current-buffer (dired-noselect f2-root) (let (r) (goto-char (point-min)) (while (not (eobp)) (let ((n (dired-get-filename 'no-dir t))) (when n (push n r))) (forward-line 1)) (nreverse r))))
-(f2 "dired-move-to" (with-current-buffer (dired-noselect f2-root) (dired-goto-file (expand-file-name "日本語ファイル.txt")) (list (current-column) (dired-get-filename 'no-dir))))
+(f2 "dired-move-to" (with-current-buffer (dired-noselect f2-root "-alhgG") (dired-goto-file (expand-file-name "日本語ファイル.txt")) (list (current-column) (dired-get-filename 'no-dir))))
 (f2 "files" (directory-files f2-root nil directory-files-no-dot-files-regexp))
 (f2 "attrs" (mapcar (lambda (x) (list (car x) (file-attribute-size (cdr x)))) (directory-files-and-attributes f2-root nil "txt")))
 (f2 "completion" (list (file-name-all-completions "日" f2-root) (file-name-completion "a" f2-root)))

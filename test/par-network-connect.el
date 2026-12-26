@@ -94,7 +94,8 @@
 (par-nc--connect-rows 'default nil nil)
 (par-nc--connect-rows 'ipv4 '(:family ipv4) '(:family ipv4 :host "127.0.0.1"))
 (par-nc--connect-rows 'local-host '(:host local) '(:host local))
-(par-nc--connect-rows 'name '(:host "localhost") '(:host "localhost"))
+;; The family is given: where `localhost' is ::1 first, GNU would listen there.
+(par-nc--connect-rows 'name '(:host "localhost" :family ipv4) '(:host "localhost" :family ipv4))
 (par-nc--connect-rows 'nowait '(:family ipv4) '(:host "localhost" :nowait t))
 
 ;; Service strings, names and error cases.
@@ -180,7 +181,7 @@
 (par-nc--cleanup)
 
 ;; Unix domain sockets.
-(let* ((dir (make-temp-file "par-nc-dir" t))
+(let* ((dir (let ((temporary-file-directory "/tmp/")) (make-temp-file "par-nc-dir" t)))
        (path (expand-file-name "s" dir)))
   (par-nc--try 'unix
     (let* ((srv (par-nc--server :family 'local :service path))

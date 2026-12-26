@@ -246,15 +246,9 @@ NOT_IN_ROWS = {'send-string-to-terminal', 'ding', 'self-insert-command'}
 # GNU's answers to these describe the machine that ran it (its time zone,
 # user and umask, network, libxml2, display), so no row may hold them.
 MACHINE_DEPENDENT = re.compile(
-    r'(?:decode|encode)-time|format-time-string|current-time.*|set-time-zone-rule'
-    r'|.*file-modes|set-file-.*|file-(?:readable|writable|executable)-p|file-accessible-directory-p'
-    r'|file-attributes|file-system-info|access-file|open-dribble-file|redirect-debugging-output'
-    r'|write-region|add-name-to-file|copy-file|make-(?:directory|symbolic-link|temp-file).*'
-    r'|(?:un)?lock-file|.*network.*|libxml-.*'
-    r'|.*(?:frame|display|terminal|tty|font|tool-bar|menu-bar|tab-bar|fringe|image|color|face).*'
-    r'|system-name|user-.*|group-.*|load-average|num-processors|memory-.*|emacs-pid'
-    r'|list-system-processes|process-attributes|make-process|buffer-chars-modified-tick')
-ROWS = 16
+    r'libxml-.*|.*network.*|file-(?:readable|writable|executable)-p|file-accessible-directory-p'
+    r'|access-file|set-file-(?:modes|times)|open-dribble-file|make-symbolic-link.*'
+    r'|make-process|buffer-chars-modified-tick')
 
 
 def run_row(kind, args, path):

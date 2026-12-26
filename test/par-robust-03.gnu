@@ -14,12 +14,25 @@ coding-system-put 4,32 !coding-system-error t
 coding-system-put 5,33 !wrong-type-argument symbolp 0
 coding-system-put 6-19,22-30,34-46,49-111 !wrong-type-argument symbolp $1
 coding-system-put 20-21,47-48 !coding-system-error $1
+color-distance 3,31 !error "Invalid color"
+color-distance 16-19,43-46 !error "Invalid color" $1
+color-distance 22 =0
+color-gray-p 2,30 !wrong-type-argument stringp nil
+color-gray-p 3,31 !wrong-type-argument stringp t
+color-gray-p 4,32 !wrong-type-argument stringp 0
+color-gray-p 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
+color-supported-p 2,30 !wrong-type-argument stringp nil
+color-supported-p 3,31 !wrong-type-argument stringp t
+color-supported-p 4,32 !wrong-type-argument stringp 0
+color-supported-p 5-13,19-29,33-41,47-112 !wrong-type-argument stringp $1
+color-supported-p 15-18,43-46 =nil
+color-values-from-color-spec 2 !wrong-type-argument stringp nil
+color-values-from-color-spec 3 !wrong-type-argument stringp t
+color-values-from-color-spec 4 !wrong-type-argument stringp 0
+color-values-from-color-spec 5-13,19-29 !wrong-type-argument stringp $1
+color-values-from-color-spec 14-18 =nil
 combine-after-change-execute 0 =nil
 combine-windows 3 !error "Cannot combine a window with itself"
-combine-windows 4,32 !wrong-type-argument window-valid-p t
-combine-windows 5,33 !wrong-type-argument window-valid-p 0
-combine-windows 6-30,34-84 !wrong-type-argument window-valid-p $1
-combine-windows 31 !wrong-type-argument window-valid-p $2
 command-modes 2-29 =nil
 command-remapping 2-112 =nil
 commandp 0 !wrong-number-of-arguments #<subr commandp> 0
@@ -64,8 +77,6 @@ compose-region-internal 28,55,82 !error "Marker does not point anywhere"
 compose-region-internal 33 !args-out-of-range #<buffer rf-work> 0 $2
 compose-region-internal 34,36,38,62,64 !args-out-of-range #<buffer rf-work> $1 $2
 compose-region-internal 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
-compose-region-internal 86 !wrong-type-argument vectorp t
-compose-region-internal 92-96,102-103,109-112 !wrong-type-argument vectorp $3
 compose-string-internal 3,31 !wrong-type-argument stringp nil
 compose-string-internal 4,32 !wrong-type-argument stringp t
 compose-string-internal 5,33 !wrong-type-argument stringp 0
@@ -216,12 +227,13 @@ constrain-to-field 33,60 !args-out-of-range 0
 constrain-to-field 34-36 !args-out-of-range $1
 constrain-to-field 61-63 !args-out-of-range $2
 constrain-to-field 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
-coordinates-in-window-p 4,59 !wrong-type-argument window-live-p t
-coordinates-in-window-p 5,60 !wrong-type-argument window-live-p 0
-coordinates-in-window-p 6-15,20-21,26 !wrong-type-argument window-live-p $1
-coordinates-in-window-p 16-19,22-25,27-57,61-84 !wrong-type-argument window-live-p $2
-copy-alist 0 !wrong-number-of-arguments #<subr copy-alist> 0
-copy-alist 1 !wrong-number-of-arguments #<subr copy-alist> 2
+controlling-tty-p 0,2 =nil
+controlling-tty-p 3 !wrong-type-argument terminal-live-p t
+controlling-tty-p 4 !wrong-type-argument terminal-live-p 0
+controlling-tty-p 5-29 !wrong-type-argument terminal-live-p $1
+coordinates-in-window-p 3 !wrong-type-argument consp nil
+coordinates-in-window-p 22-24,49-51 !wrong-type-argument window-live-p $2
+coordinates-in-window-p 58 !wrong-type-argument consp $1
 copy-alist 2 =nil
 copy-alist 3 !wrong-type-argument listp t
 copy-alist 4 !wrong-type-argument listp 0
@@ -232,8 +244,13 @@ copy-alist 23 !wrong-type-argument listp 2
 copy-category-table 3 !wrong-type-argument category-table-p t
 copy-category-table 4 !wrong-type-argument category-table-p 0
 copy-category-table 5-29 !wrong-type-argument category-table-p $1
-copy-hash-table 0 !wrong-number-of-arguments #<subr copy-hash-table> 0
-copy-hash-table 1 !wrong-number-of-arguments #<subr copy-hash-table> 2
+copy-file 3,31 !wrong-type-argument stringp nil
+copy-file 4,32 !wrong-type-argument stringp t
+copy-file 5,33 !wrong-type-argument stringp 0
+copy-file 6-14,20-30,34-41,47-112 !wrong-type-argument stringp $1
+copy-file 17 !file-error "Opening input file" "File name too long" "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
+copy-file 19 !wrong-type-argument filenamep $1
+copy-file 42-45 !wrong-type-argument stringp $2
 copy-hash-table 2 !wrong-type-argument hash-table-p nil
 copy-hash-table 3 !wrong-type-argument hash-table-p t
 copy-hash-table 4 !wrong-type-argument hash-table-p 0
@@ -244,12 +261,10 @@ copy-keymap 3 !wrong-type-argument keymapp t
 copy-keymap 4 !wrong-type-argument keymapp 0
 copy-keymap 5-29 !wrong-type-argument keymapp $1
 copy-marker 0,2,27,30,55 =#<marker in no buffer>
-copy-marker 1 !wrong-number-of-arguments #<subr copy-marker> 3
 copy-marker 3,31 !wrong-type-argument integer-or-marker-p t
 copy-marker 4-6,8,32-34,36 =#<marker at 1 in rf-work>
 copy-marker 7,35 =#<marker at 15 in rf-work>
 copy-marker 9-26,28-29,37-54,56-57 !wrong-type-argument integer-or-marker-p $1
-copy-marker 58-84 =#<marker (moves after insertion) in no buffer>
 copy-sequence 2 =nil
 copy-sequence 3 !wrong-type-argument sequencep t
 copy-sequence 4 !wrong-type-argument sequencep 0
@@ -290,8 +305,6 @@ current-bidi-paragraph-direction 3 !wrong-type-argument bufferp t
 current-bidi-paragraph-direction 4 !wrong-type-argument bufferp 0
 current-bidi-paragraph-direction 5-25,27-29 !wrong-type-argument bufferp $1
 current-buffer 0 =#<buffer rf-work>
-current-buffer 1 !wrong-number-of-arguments #<subr current-buffer> 1
-current-case-table 1 !wrong-number-of-arguments #<subr current-case-table> 1
 current-column 0 =2
 current-cpu-time 0 =cons
 current-idle-time 0 =nil
@@ -300,12 +313,22 @@ current-input-mode 0 =(t nil t 7)
 current-local-map 0 =nil
 current-message 0 =nil
 current-minor-mode-maps 0 =nil
+current-time 0 =cons
+current-time-string 0,2,4-6,11,21-23,30,32-34,39,49-51,58-63,69-73 =string
+current-time-string 3,13-20,24-29,31,41-48,52-57 !error "Invalid time specification"
+current-time-string 7-10,12,35-38,40 !error "Specified time is not representable"
+current-time-string 64-68,74-75,78-84 !error "Invalid time zone specification" $2
+current-time-string 76-77 !wrong-type-argument stringp 2
+current-time-zone 0,2,4-6,11,21-23,30,32-34,39,49-51,58-63,69-73 =cons
+current-time-zone 3,13-20,24-29,31,41-48,52-57 !error "Invalid time specification"
+current-time-zone 7-10,12,35-38,40 !error "Specified time is not representable"
+current-time-zone 64-68,74-75,78-84 !error "Invalid time zone specification" $2
+current-time-zone 76-77 !wrong-type-argument stringp 2
 current-window-configuration 3 !wrong-type-argument frame-live-p t
 current-window-configuration 4 !wrong-type-argument frame-live-p 0
 current-window-configuration 5-29 !wrong-type-argument frame-live-p $1
 daemon-initialized 0 !error "This function can only be called if emacs is run as a daemon"
 daemonp 0 =symbol
-daemonp 1 !wrong-number-of-arguments #<subr daemonp> 1
 debugger-trap 0 =nil
 declare-equiv-charset 3 !wrong-type-argument charsetp nil
 declare-equiv-charset 4 !wrong-type-argument charsetp t
@@ -320,19 +343,13 @@ decode-char 3,31 !wrong-type-argument charsetp nil
 decode-char 4,32 !wrong-type-argument charsetp t
 decode-char 5,33 !wrong-type-argument charsetp 0
 decode-char 6-30,34-84 !wrong-type-argument charsetp $1
-decode-coding-region 0 !wrong-number-of-arguments #<subr decode-coding-region> 0
-decode-coding-region 1 !wrong-number-of-arguments #<subr decode-coding-region> 2
-decode-coding-region 2 !wrong-number-of-arguments #<subr decode-coding-region> 5
-decode-coding-region 3 !wrong-type-argument integer-or-marker-p nil
 decode-coding-region 4,86 !coding-system-error t
 decode-coding-region 5,87 !wrong-type-argument symbolp 0
 decode-coding-region 6-15,26,58-84 !wrong-type-argument symbolp $1
 decode-coding-region 16-19,22-25,27-30,88-100,103-111 !wrong-type-argument symbolp $3
 decode-coding-region 20-21 !coding-system-error $1
 decode-coding-region 31-57 !wrong-type-argument symbolp $2
-decode-coding-region 85 =0
 decode-coding-region 101-102 !coding-system-error $3
-decode-coding-string 2 !wrong-number-of-arguments #<subr decode-coding-string> 5
 decode-coding-string 3,31 !wrong-type-argument stringp nil
 decode-coding-string 4,32 !wrong-type-argument stringp t
 decode-coding-string 5,33 !wrong-type-argument stringp 0
@@ -342,8 +359,14 @@ decode-coding-string 16-19,42-46 !wrong-type-argument symbolp $2
 decode-sjis-char 2 !wrong-type-argument wholenump nil
 decode-sjis-char 3 !wrong-type-argument wholenump t
 decode-sjis-char 6,8,10-29 !wrong-type-argument wholenump $1
-defalias 0 !wrong-number-of-arguments #<subr defalias> 0
-defalias 1 !wrong-number-of-arguments #<subr defalias> 1
+decode-time 3,13-20,24-29,31,41-48,52-57 !error "Invalid time specification"
+decode-time 4,23,32,51 =(0 0 0 1 1 1970 4 nil ...)
+decode-time 5,11,33,39 =(1 0 0 1 1 1970 4 nil ...)
+decode-time 6,34 =(59 59 23 31 12 1969 3 nil ...)
+decode-time 7-10,12,35-38,40 !error "Specified time is not representable"
+decode-time 21-22,49-50 =(18 12 18 1 1 1970 4 nil ...)
+decode-time 64-68,74-75,78-84 !error "Invalid time zone specification" $2
+decode-time 76-77 !wrong-type-argument stringp 2
 defalias 3 =nil
 defalias 4 !cyclic-function-indirection t
 defalias 5,33 !wrong-type-argument symbolp 0
@@ -356,6 +379,7 @@ default-boundp 2-3,20 =t
 default-boundp 4 !wrong-type-argument symbolp 0
 default-boundp 5-18,21-29 !wrong-type-argument symbolp $1
 default-boundp 19 =nil
+default-file-modes 0 =493
 default-toplevel-value 2 =nil
 default-toplevel-value 3 =t
 default-toplevel-value 4 !wrong-type-argument symbolp 0
@@ -368,9 +392,6 @@ default-value 4 !wrong-type-argument symbolp 0
 default-value 5-18,21-29 !wrong-type-argument symbolp $1
 default-value 19 !void-variable $1
 default-value 20 =$1
-defconst-1 0 !wrong-number-of-arguments #<subr defconst-1> 0
-defconst-1 1 !wrong-number-of-arguments #<subr defconst-1> 1
-defconst-1 2 !wrong-number-of-arguments #<subr defconst-1> 4
 defconst-1 3,31 !setting-constant nil
 defconst-1 4,32 !setting-constant t
 defconst-1 5,33 !wrong-type-argument symbolp 0
