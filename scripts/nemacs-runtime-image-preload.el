@@ -203,7 +203,9 @@ Preserve the original reference objects and callable identities."
   '("emacs-lisp/register.el" "staged-emacs-lisp/window.el"
     "emacs-lisp/emacs-lisp/cconv.el" "emacs-lisp/progmodes/cc-fonts.el"
     "emacs-lisp/emacs-lisp/cl-macs.el" "emacs-lisp/term.el"
-    "emacs-lisp/eshell/esh-util.el")
+    "emacs-lisp/eshell/esh-util.el"
+    ;; `which' names these commands' class, byte code as in GNU.
+    "emacs-lisp/eshell/em-basic.el")
   "GNU libraries compiled for the post-bootstrap preload.
 Their exact compiled file is resolved by `nemacs-runtime-image-preload--gnu-file'.")
 

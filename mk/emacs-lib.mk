@@ -1960,6 +1960,10 @@ NELISP_LAZY_GNU_BYTECODE += $(addprefix $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-li
   eshell/esh-io.elc eshell/esh-module.elc eshell/esh-opt.elc eshell/esh-proc.elc \
   vc/add-log.elc vc/log-edit.elc vc/log-view.elc vc/pcvs-util.elc)
 
+# Eshell's command modules: `which' names a compiled command as GNU does.
+NELISP_LAZY_GNU_BYTECODE += $(patsubst %.el,%.elc,$(wildcard \
+  $(NELISP_BOOTSTRAP_VENDOR_ROOT)/emacs-lisp/eshell/em-*.el))
+
 $(NELISP_LAZY_GNU_BYTECODE): %.elc: %.el
 	$(EMACS) -Q -f batch-byte-compile "$<"
 

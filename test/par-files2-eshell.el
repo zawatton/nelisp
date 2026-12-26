@@ -3,7 +3,13 @@
 (setq f2-root (file-name-as-directory (expand-file-name "w" (make-temp-file "f2" t))))
 (make-directory f2-root t)
 (setq inhibit-message t default-directory f2-root)
+;; Button data names the installed lisp/ directory; print it as LISP/.
+(require 'em-basic)
+(defvar f2-lisp (file-name-directory
+                 (directory-file-name
+                  (file-name-directory (locate-library "em-basic")))))
 (defun f2-norm (s)
+  (setq s (string-replace f2-lisp "LISP/" s))
   (replace-regexp-in-string (regexp-quote (directory-file-name f2-root)) "ROOT" s t t))
 (defmacro f2 (label &rest body)
   `(let ((v (condition-case e (progn ,@body) (error (list 'ERR (car e) (cdr e))))))

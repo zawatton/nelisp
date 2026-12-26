@@ -72034,8 +72034,9 @@ correctly."
                         (nemacs-runtime-dump-reinit)
                         ;; The editor shim records warnings in a buffer. Batch
                         ;; checkers need GNU's file/line/column stderr stream.
+                        ;; A moved dump without its Lisp tree still runs.
                         (when (member "--batch" nelisp-standalone-argv)
-                          (load "warnings" nil t)))))
+                          (load "warnings" t t)))))
               (nl_eval_source_all src cursor result pool out ctx builtin_sym 0 0 0)))
            ;; Doc 235 BOOT_REINIT_COMPLETE (cold image path).
            (nl_boot_phase_mark 2 0)))
