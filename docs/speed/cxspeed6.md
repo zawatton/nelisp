@@ -12,7 +12,7 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | directory-files | 5,000 entries, sorted | 25,358,120 | 36,418,108 | 1.44x | — | — | `nl_readdir_sort_merge_w`, `m5_string_order_words`, `nl_bi_strptr` | open: sort |
 | directory-files-and-attributes | 500 entries | 2,186,304 | 23,186,304 | 10.61x | 8,432,763 | 3.86x | `wf_eqd_cons`, `wf_eqd`, `nelisp--non-remote-file-name-p` | `wf_bytecode_w_local_cell`, `wf_bytecode_w_fast_run`, `nl_readdir_sort_merge_w` |
 | file-name-all-completions | 500 entries, empty prefix | 1,228,726 | 2,650,508 | 2.16x | — | — | `wf_vmproto_run`, `nl_string_new`, `wf_vl_gen` | open: raw prefix filtering and dirent type support |
-| file-name-all-completions | short prefix and directory | pending | pending | pending | pending | pending | pending | pending |
+| file-name-all-completions | 500 files, prefix `f0004` (100 matches) | 212,863 | 1,867,185 | 8.77x | — | — | `wf_vmproto_run`, `nl_string_new`, `bf_compare_strings_bound` | open: per-entry prefix comparison, raw scanner, type lookup |
 | file-truename | short ASCII path | 163,420 | 64,640 | 0.40x | — | — | runtime top3: `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `wf_eqd_cons` | — |
 | abbreviate-file-name | short path outside home | 28,195 | 67,643 | 2.40x | 19,160 | 0.68x | `wf_eqd_cons`, `wf_eqd`, `nelisp--non-remote-file-name-p` | `wf_bytecode_w_fast_run`, `wf_eqd_cons`, `wf_eqd` |
 | locate-file | missing name in one local search directory | 22,183 | 111,029 | 5.01x | — | — | `m5_fx_run_body`, `emacs-load--lookup-handlers-p`, `nl_n4_push_words` | open: canonical candidate expansion and per-entry checks |
