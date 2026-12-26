@@ -63,6 +63,10 @@
       "start = \"a\".\n"
     default-text))
 
+(defun command-sweep--command-file-path (name)
+  "Return a unique sandbox temporary path for NAME."
+  (format "/tmp/cxcmd-file-%s" name))
+
 (defun command-sweep--child (name)
   (let* ((sym (intern name))
          (messages nil)
@@ -82,7 +86,11 @@
     (when (string-prefix-p "ebnf-" name)
       (setq command-sweep-text
             (command-sweep--command-text name command-sweep-text))
-      (with-temp-file (format "/tmp/cxcmd-file-%s" name)
+      (let ((gnu-source (getenv "GNU_SRC")))
+        (when gnu-source
+          (add-to-list 'load-path
+                       (expand-file-name "lisp/progmodes" gnu-source))))
+      (with-temp-file (command-sweep--command-file-path name)
         (insert command-sweep-text))
       (cond
        ((member name '("ebnf-apply-style" "ebnf-delete-style" "ebnf-find-style"
@@ -142,8 +150,12 @@
                            (symbol-function 'read-from-minibuffer)))
                         ((symbol-function 'read-file-name)
                          (lambda (&rest args)
-                           (command-sweep--prompt-answer
-                            args (format "/tmp/cxcmd-file-%s" name))))
+                           (let ((path (command-sweep--command-file-path name)))
+                             (if (and (string-prefix-p "ebnf-" name)
+                                      (string-suffix-p "-file" name))
+                                 (progn
+                                        (command-sweep--answer path))
+                               (command-sweep--prompt-answer args path)))))
                         ((symbol-function 'read-directory-name)
                          (lambda (&rest args)
                            (command-sweep--prompt-answer args "/tmp/")))
