@@ -1,0 +1,36 @@
+diff --git a/anvil-sexp.el b/anvil-sexp.el
+index 10bd976..356fe14 100644
+--- a/anvil-sexp.el
++++ b/anvil-sexp.el
+@@ -1322,7 +1322,7 @@ NAME@LINE chooses the definition that starts on LINE among several."
+   (let* ((line (and (string-match "\\`\\(.+\\)@\\([0-9]+\\)\\'" name)
+                     (string-to-number (match-string 2 name))))
+          (name (if line (match-string 1 name) name))
+-         (re (format "^[ \t]*[`',]*\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\)\\_>" (regexp-quote name))) found)
++         (re (format "[`',]*\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|ert-deftest\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\)\\_>" (regexp-quote name))) found)
+     (goto-char (point-min))
+     (while (re-search-forward re nil t)
+       (let ((s (match-beginning 1)))
+diff --git a/tests/anvil-sexp-test.el b/tests/anvil-sexp-test.el
+index 1b75a35..d0b2b21 100644
+--- a/tests/anvil-sexp-test.el
++++ b/tests/anvil-sexp-test.el
+@@ -1122,6 +1122,18 @@ window."
+             (should (string-match-p "omitted=[1-9][0-9]*" result))))
+       (delete-file file))))
+ 
++(ert-deftest anvil-sexp-test-nested-read-one-line-quoted-unit ()
++  "Read a nested definition inside a one-line quoted native unit."
++  (let ((file (make-temp-file "anvil-nested-one-line-" nil ".el")))
++    (unwind-protect
++        (progn
++          (with-temp-file file
++            (insert "(defconst unit '(seq (defun target () 7)))\n"))
++          (should (string-suffix-p
++                   "(defun target () 7)"
++                   (anvil-sexp--tool-nested-read file "target"))))
++      (delete-file file))))
++
+ (ert-deftest anvil-sexp-test-nested-replace-error-context-and-reindent ()
+   "Name malformed forms with their line and optionally indent replacements."
+   (anvil-sexp-test--with-nested f
