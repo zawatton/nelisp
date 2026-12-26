@@ -703,7 +703,11 @@ or after FROM (default 0), or nil if there is no match.
 
 Empty NEEDLE returns FROM (matching host Emacs / Rust `str::find').
 NEEDLE longer than HAYSTACK returns nil."
-  (let* ((nlen (length needle))
+  (let* ((needle (if (and (multibyte-string-p haystack)
+                         (not (multibyte-string-p needle)))
+                    (string-to-multibyte needle)
+                  needle))
+         (nlen (length needle))
          (hlen (length haystack))
          (start (or from 0)))
     (cond
@@ -711,19 +715,14 @@ NEEDLE longer than HAYSTACK returns nil."
      ((= nlen 0) start)
      ((> nlen hlen) nil)
      (t
-      (let ((i start)
-            (found nil)
-            (limit (- hlen nlen)))
+      (let ((i start) (found nil) (limit (- hlen nlen)))
         (while (and (not found) (<= i limit))
-          (let ((j 0)
-                (match t))
+          (let ((j 0) (match t))
             (while (and match (< j nlen))
               (if (eq (aref needle j) (aref haystack (+ i j)))
                   (setq j (1+ j))
                 (setq match nil)))
-            (if match
-                (setq found i)
-              (setq i (1+ i)))))
+            (if match (setq found i) (setq i (1+ i)))))
         found)))))
 
 ;; Rust-min batch 6n (2026-05-06): `string-equal' migrated from Rust
