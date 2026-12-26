@@ -78,3 +78,9 @@ Next: item 6, HOME-independent anvil-call, explain no-answer cause, retry once.
 Counts: compared 14 targeted cases/runs, equal 14, fixed 6, left 2. Item 6 patch: `anvil-patch/0013-Retry-anvil-calls-and-isolate-Emacs-user-state.patch` (develop commit 307f902). `anvil-call` creates a temporary `user-emacs-directory`, retries once when the server gives no response, and reports exit/error log cause. Tests: three fake-server cases passed; real `anvil-call --list` passed under a chmod 555 HOME; call-list 51/51.
 Anvil section: `file-read`, `file-replace-string`, `file-create`, `anvil-call --list`, and `anvil-call` were used. No-answer diagnostics are bounded to the last eight appended log lines per attempt.
 Next: item 7, snapshot-source job helper with completion notification and memory-limited queue.
+
+### Item 7 complete
+
+Counts: compared 16 targeted cases/runs, equal 16, fixed 7, left 1. Item 7 patch: `anvil-patch/0014-Add-memory-aware-jobs-from-source-snapshots.patch` (develop commit 4a01af7). Added `bin/anvil-job`: each queued command runs from an immediate source copy, writes queued/running/completed notification JSON, and launches only when estimated memory fits available memory minus reserve. Tests: snapshot isolation and memory queue behavior, 2/2 passed; call-list 51/51.
+Anvil section: tools used include `file-create`, `file-replace-string`, `file-read`, and `anvil-call --list`. Job output is retained in a per-job log beside its queue descriptor.
+Next: item 8, binary function-level difference with normalized addresses, changed/new/lost functions.
