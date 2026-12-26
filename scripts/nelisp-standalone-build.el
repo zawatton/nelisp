@@ -1127,10 +1127,10 @@ The codes are those of nelisp-cc-regexp-compile."
   '((row-canon . 616) (string-properties . 624) (syn-key . 632) (maps-table . 640)
     (maps-epoch . 648) (maps-caps . 656) (spaces-prepare . 664)
     (failed-regexp . 672) (compile-arena . 680) (compile-arena-size . 688)
-    (lisp-allowed . 696) (lisp-asked . 704))
+    (lisp-allowed . 696) (lisp-asked . 704) (literal-delegated . 712))
   "Offsets of the words of `nl_smd_cache' above the older fixed ones (up to 608).")
 
-(defconst nelisp-standalone--smd-cache-bytes 712
+(defconst nelisp-standalone--smd-cache-bytes 720
   "Size of `nl_smd_cache'.  The symbol placed after it uses the same constant,
 so a lane that grows the cache cannot leave the next one overlapping it.")
 
@@ -15721,6 +15721,8 @@ argument (reachability + in-arena bounds checks).")
     ((:lit "looking-at-p") :word . (nl_la_p_w args env))
     ((:lit "re-search-forward") :word . (nl_rxbuf_w args env 0))
     ((:lit "re-search-backward") :word . (nl_rxbuf_w args env 1))
+    ((:lit "search-forward") :word . (nl_ls_w args env 0))
+    ((:lit "search-backward") :word . (nl_ls_w args env 1))
     ((:lit "string-match") :word . (nl_rxsm_w args env 0))
     ((:lit "string-match-p") :word . (nl_rxsm_w args env 1))
     ((:lit "nelisp--replace-match-same-capture") :word . (nl_rxreplace_w args env))
@@ -18337,10 +18339,12 @@ list groups retain the original leaves/default exactly."
           (nl_imm_int (nl_gc_area_make))
         (nl_imm_int (nl_string_header_p (logxor (nl_word_payload (wf_arg_word args 1)) 1537228672809129301)))))
     ;; (nelisp--debug-switch 87): regexp calls the native leaves declined and
-    ;; Lisp answered; 88: calls Lisp answered to compile a program first.
+    ;; Lisp answered; 88: calls Lisp answered to compile a program first;
+    ;; 89: `search-forward' and `-backward' calls their entries declined.
     (defun bf_debug_switch_w (args env)
-      (if (if (= (wf_argval args 0) 87) 1 (= (wf_argval args 0) 88))
-          (nl_imm_int (ptr-read-u64 (data-addr nl_smd_cache) (if (= (wf_argval args 0) 87) 560 568)))
+      (if (if (= (wf_argval args 0) 87) 1 (if (= (wf_argval args 0) 88) 1 (= (wf_argval args 0) 89)))
+          (nl_imm_int (ptr-read-u64 (data-addr nl_smd_cache)
+                                    (if (= (wf_argval args 0) 87) 560 (if (= (wf_argval args 0) 88) 568 712))))
       (if (if (= (wf_argval args 0) 85) 1 (if (= (wf_argval args 0) 86) 1
                                             (if (>= (wf_argval args 0) 90) (<= (wf_argval args 0) 99) 0)))
           (nl_debug_switch_hi_w args)
@@ -51252,7 +51256,9 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
       nelisp--set-match-data set-match-data nelisp--looking-at looking-at nelisp--profiler-control
       skip-chars-forward skip-chars-backward)
     ((1 . 4) nelisp--re-search-forward-words re-search-forward
-              nelisp--re-search-backward-words re-search-backward)
+              nelisp--re-search-backward-words re-search-backward
+              nelisp--search-forward-words search-forward
+              nelisp--search-backward-words search-backward)
     ((2 . 4) nelisp--string-match-words string-match)
     ((2 . 3) nelisp--string-match-p-words string-match-p)
     ((1 . 1) nelisp--replace-match-same-capture)
@@ -58780,6 +58786,7 @@ value (matches the binary's M8 read+eval-loop driver)."
     ;; match state
     "nelisp--set-match-data" "nelisp--match-data-words" "nelisp--looking-at" "nelisp--looking-at-p-words" "nelisp--string-match-words"
     "nelisp--re-search-forward-words" "nelisp--re-search-backward-words"
+    "nelisp--search-forward-words" "nelisp--search-backward-words"
     "nelisp--string-match-p-words" "nelisp--replace-match-same-capture"
     "nelisp--syntax-plain-subject"
     "nelisp--match-beginning-words" "nelisp--match-end-words"
@@ -61483,6 +61490,8 @@ matcher (Doc 143), then registers relocatable, demand-loaded libraries."
             "(when (fboundp 'nelisp--looking-at-p-words)\n  (fset 'looking-at-p (symbol-function 'nelisp--looking-at-p-words)))\n"
             "(when (fboundp 'nelisp--re-search-forward-words)\n  (fset 're-search-forward (symbol-function 'nelisp--re-search-forward-words)))\n"
             "(when (fboundp 'nelisp--re-search-backward-words)\n  (fset 're-search-backward (symbol-function 'nelisp--re-search-backward-words)))\n"
+            "(when (fboundp 'nelisp--search-forward-words)\n  (fset 'search-forward (symbol-function 'nelisp--search-forward-words)))\n"
+            "(when (fboundp 'nelisp--search-backward-words)\n  (fset 'search-backward (symbol-function 'nelisp--search-backward-words)))\n"
             (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
             (nelisp-standalone--regexp-split-replace-src)
             ;; fix/small-primitives-parity: `current-time' derived from the
@@ -62898,6 +62907,8 @@ src', defensively, even though that path never actually loads
    "(when (fboundp 'nelisp--looking-at-p-words)\n  (fset 'looking-at-p (symbol-function 'nelisp--looking-at-p-words)))\n"
    "(when (fboundp 'nelisp--re-search-forward-words)\n  (fset 're-search-forward (symbol-function 'nelisp--re-search-forward-words)))\n"
    "(when (fboundp 'nelisp--re-search-backward-words)\n  (fset 're-search-backward (symbol-function 'nelisp--re-search-backward-words)))\n"
+   "(when (fboundp 'nelisp--search-forward-words)\n  (fset 'search-forward (symbol-function 'nelisp--search-forward-words)))\n"
+   "(when (fboundp 'nelisp--search-backward-words)\n  (fset 'search-backward (symbol-function 'nelisp--search-backward-words)))\n"
    "(unless (fboundp 'save-match-data)\n"
    (nelisp-vendor-source-form "vendor/staged-emacs-lisp/subr.el" 'save-match-data)
    ")\n"
@@ -64861,6 +64872,8 @@ has none."
     ("nelisp--looking-at-p-words" . "looking-at-p")
     ("nelisp--re-search-forward-words" . "re-search-forward")
     ("nelisp--re-search-backward-words" . "re-search-backward")
+    ("nelisp--search-forward-words" . "search-forward")
+    ("nelisp--search-backward-words" . "search-backward")
     ("nelisp--string-match-words" . "string-match")
     ("nelisp--string-match-p-words" . "string-match-p"))
   "(PRIVATE . PUBLIC): builtins installed under PRIVATE whose Subr is named PUBLIC.

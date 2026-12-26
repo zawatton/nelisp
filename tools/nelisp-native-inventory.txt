@@ -134,6 +134,8 @@ nelisp--looking-at-p-words	native-must-stay	Clause 2: a resolved predicate call 
 nelisp--string-match-words	native-review	Minimal native surface clause 1 (tagged-object access: compiled program, string storage and match register cells). The Lisp reference is nlre--string-match-entry.
 nelisp--re-search-forward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
 nelisp--re-search-backward-words	native-must-stay	Clause 2: evaluator word entry for a resolved search with ordinary evaluator dispatch on decline.
+nelisp--search-forward-words	native-must-stay	Clause 1 (tagged-object access: the gap buffer store): GNU search.c search_command for a literal, over the regexp leaf or a byte comparison; nelisp--search-forward-reference answers what it declines
+nelisp--search-backward-words	native-must-stay	Clause 1 (tagged-object access: the gap buffer store): GNU search.c search_command for a literal, over the regexp leaf or a byte comparison; nelisp--search-backward-reference answers what it declines
 nelisp--string-match-p-words	native-review	Minimal native surface clause 1 (tagged-object access: compiled program, string storage and match register cells). The Lisp reference is nlre--string-match-entry.
 nelisp--replace-match-same-capture	native-review	Minimal native surface clause 1 (tagged capture register and gap-buffer access for replacing a span with identical text).
 nelisp--syntax-plain-subject	native-review	Clause 1: read the gap buffer's current text memo or ASCII backing store without copying it.

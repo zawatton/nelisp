@@ -8966,7 +8966,18 @@ The former occupant of ROW moves to the second way."
   (fset 'set-match-data (symbol-function 'nlre--set-match-data-entry)))
 
 (when (fboundp 'nelisp--search-forward-literal)
-  (fset 'search-forward (symbol-function 'nlre--search-forward-entry)))
+  (fset 'search-forward
+        (symbol-function (if (fboundp 'nelisp--search-forward-words)
+                             'nelisp--search-forward-words
+                           'nlre--search-forward-entry))))
+(when (fboundp 'nelisp--search-backward-words)
+  (fset 'search-backward (symbol-function 'nelisp--search-backward-words)))
+
+;; What the native `search-forward' and `-backward' entries decline.
+(defun nelisp--search-forward-reference (string &optional bound noerror count)
+  (nlre--search-forward-entry string bound noerror count))
+(defun nelisp--search-backward-reference (string &optional bound noerror count)
+  (re-search-backward (regexp-quote string) bound noerror count))
 
 ;; ---- regexp-dependent string helpers (built on nlre-string-match) ----
 

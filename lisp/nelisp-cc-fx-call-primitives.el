@@ -6753,6 +6753,166 @@
                              (if (= answer 2) (nl_rxbuf_prime regexp env) 0))
                       0)
                     result)))))))
+    ;; `search-forward' and `-backward' (GNU search.c search_command).  A string
+    ;; without regexp specials is what GNU's trivial regexp is, so the regexp
+    ;; leaf answers it, conversions and case tables included.  Any other string
+    ;; is compared byte for byte in the gap buffer; nothing quotes it.
+    (defun nl_ls_plain_p (p n spaces)
+      (let* ((i 0) (ok 1))
+        (seq
+         (while (if (= ok 1) (< i n) 0)
+           (let* ((c (ptr-read-u8 p i)))
+             (seq (if (or (= c 46) (= c 42) (= c 43) (= c 63) (= c 91) (= c 94)
+                          (= c 36) (= c 92) (and (= c 32) (= spaces 1)))
+                      (setq ok 0) 0)
+                  (setq i (+ i 1)))))
+         ok)))
+    ;; The byte position of the N bytes at P which lie between LO and HI, the
+    ;; first from LO, or with BACK 1 the last below HI; -1 when there is none.
+    ;; FOLD 1 compares ASCII letters without case.
+    (defun nl_ls_find (r d p n lo hi back fold)
+      (let* ((gb (sar (ptr-read-u64 r 144) 2))
+             (gapb (- (logand (ptr-read-u64 (- (ptr-read-u64 r 24) 4) 0) 9223372036854775807)
+                      (sar (ptr-read-u64 r 152) 2)))
+             (b (if (= back 1) (- hi n) lo))
+             (found -1) (go 1))
+        (seq
+         (while (if (= go 1) (if (>= b lo) (<= (+ b n) hi) 0) 0)
+           (let* ((k 0) (same 1))
+             (seq
+              (while (if (= same 1) (< k n) 0)
+                (let* ((q (+ b k))
+                       (x (ptr-read-u8 d (if (< q gb) q (+ q gapb))))
+                       (y (ptr-read-u8 p k)))
+                  (seq
+                   (if (= x y) 0
+                     (if (= fold 1)
+                         (let* ((l (logior x 32)))
+                           (if (if (= l (logior y 32)) (if (>= l 97) (<= l 122) 0) 0) 0
+                             (setq same 0)))
+                       (setq same 0)))
+                   (setq k (+ k 1)))))
+              (if (= same 1) (seq (setq found b) (setq go 0))
+                (setq b (if (= back 1) (- b 1) (+ b 1)))))))
+         found)))
+    ;; 1 when the ASCII letters may be folded as ASCII: an ASCII letter is in P.
+    (defun nl_ls_letters_p (p n)
+      (let* ((i 0) (found 0))
+        (seq
+         (while (if (= found 0) (< i n) 0)
+           (let* ((l (logior (ptr-read-u8 p i) 32)))
+             (seq (if (if (>= l 97) (<= l 122) 0) (setq found 1) 0)
+                  (setq i (+ i 1)))))
+         found)))
+    ;; The literal scan: the answer word, or 0 with nothing done when this
+    ;; cannot say, or when the failed search has to be signalled.
+    (defun nl_ls_scan (string bound noerror count backward env)
+      (let* ((buffer (nl_la_value env 3)) (record (nl_gb_record buffer))
+             (word (nl_rxbuf_bound_word bound))
+             (p (nl_bi_strptr string)) (n (m5_strlen string))
+             (caps (nl_la_value env 1)) (quiet (nl_la_value env 6))
+             (fold-symbol (nl_la_value env 4)))
+        (if (or (= record 0) (if (= word 3) 0 (/= (logand word 3) 1)) (< n 1)
+                (= (nl_la_vector_p caps) 0) (= (nl_la_bound env quiet) 0)
+                (= (nl_la_bound env fold-symbol) 0)) 0
+          (let* ((r (- record 6)) (pend (ptr-read-u64 r 104))
+                 (start (if (= pend 3) (sar (ptr-read-u64 r 112) 2) (- (sar pend 2) 1)))
+                 (chars (sar (ptr-read-u64 r 120) 2))
+                 (times (if (= count 3) 1 (sar count 2)))
+                 (back (if (< times 0) (- 1 backward) backward))
+                 (times (if (< times 0) (- 0 times) times))
+                 (cb (nl_rxbuf_edge (ptr-read-u64 r 64) 0))
+                 (ce (nl_rxbuf_edge (ptr-read-u64 r 72) chars))
+                 (limit (if (= word 3) (if (= back 1) cb ce) (- (sar word 2) 1)))
+                 (uni (if (= (ptr-read-u64 r 32) 3) 0 1))
+                 (ascii (nl_gb_ascii_p p 0 n))
+                 (fold (if (= fold-symbol 3) 0 (nl_ls_letters_p p n)))
+                 (h (nl_gb_ok r)))
+            (if (or (= h 0) (< cb 0) (< ce cb) (> ce chars) (< start cb) (> start ce)
+                    (if (= times 0)
+                        (if (= word 3) 0 (> limit start))
+                      (if (= back 1) (> limit start) (< limit start)))
+                    ;; Beyond ASCII the bytes compare only without folding,
+                    ;; in one representation.
+                    (and (= ascii 0)
+                         (or (/= fold-symbol 3) (= uni 1)
+                             (= (m5_unibyte_tag_p (nl_val_tag string)) 1)))
+                    (and (= fold 1) (/= (nl_la_fold_ok env (nl_la_value env 3)) 1))) 0
+              (if (= times 0) (nl_rxbuf_empty r start env)
+                (let* ((d (ptr-read-u64 h 24))
+                       (clip (if (< limit cb) cb (if (> limit ce) ce limit)))
+                       (from (nl_gb_c2b r d start)) (edge (nl_gb_c2b r d clip))
+                       (at from) (hit -1) (left times) (length 0) (i 0))
+                  (seq
+                   (while (> left 0)
+                     (let* ((b (nl_ls_find r d p n (if (= back 1) edge at)
+                                           (if (= back 1) at edge) back fold)))
+                       (if (< b 0) (setq left (- 0 1))
+                         (seq (setq hit b)
+                              (setq at (if (= back 1) b (+ b n)))
+                              (setq left (- left 1))))))
+                   (while (< i n)
+                     (seq (if (= (logand (ptr-read-u8 p i) 192) 128) 0 (setq length (+ length 1)))
+                          (setq i (+ i 1))))
+                   (if (= uni 1) (setq length n) 0)
+                   ;; As in GNU the match data keeps the last success.
+                   (let* ((s (if (< hit 0) -1 (nl_gb_b2c r d hit)))
+                          (e (+ s length))
+                          (published
+                           (if (if (< hit 0) 1 (/= quiet 3)) 7
+                             (nl_la_publish env (+ (* s 2147483648) e) 1 chars caps buffer))))
+                     (if (= published 0) 0
+                       (if (= left 0)
+                           (nl_rxbuf_point r (+ 1 (if (= back 1) s e)))
+                         (cond ((= noerror 3) (nl_rx_search_failed string))
+                               ((= noerror 7) 3)
+                               (t (seq (nl_rxbuf_point r (+ clip 1)) 3))))))))))))))
+    ;; The `search-forward' and `-backward' entries (BACKWARD 1).
+    (defun nl_ls_leaf (string bound noerror count backward env)
+      (if (or (= (m5_string_tag_p (nl_val_tag string)) 0)
+              (= (nl_sym_direct_env_p env) 0)
+              (if (= count 3) 0 (/= (logand count 3) 1))) 0
+        (seq
+         (nl_la_symbols 0)
+         (if (or (/= (nl_la_value env 34) 3) (/= (nl_la_value env 8) 7)) 0
+           (let* ((spaces (nl_rx_spaces env string)))
+             (if (= (nl_ls_plain_p (nl_bi_strptr string) (m5_strlen string)
+                                   (if (= spaces 3) 0 1))
+                    1)
+                 (nl_rxbuf_leaf string bound noerror count backward env)
+               (nl_ls_scan string bound noerror count backward env)))))))
+    (defun nl_ls_delegate (args env backward)
+      (let* ((buf (alloc-bytes 40 8))
+             (at (+ (data-addr nl_smd_cache) 712)))
+        (seq
+         (ptr-write-u64 at 0 (+ (ptr-read-u64 at 0) 1))
+         (ptr-write-u64 (+ buf 0) 0 3255381746650998126)
+         (if (= backward 1)
+             (seq (ptr-write-u64 (+ buf 8) 0 7074425365998953843)
+                  (ptr-write-u64 (+ buf 16) 0 3270864992318743393)
+                  (ptr-write-u64 (+ buf 24) 0 7164775599194924402)
+                  (ptr-write-u64 (+ buf 32) 0 101)
+                  (nl_buf_delegate args env buf 33))
+           (seq (ptr-write-u64 (+ buf 8) 0 7362655742150665587)
+                (ptr-write-u64 (+ buf 16) 0 8227342536700031599)
+                (ptr-write-u64 (+ buf 24) 0 7305804402515076709)
+                (nl_buf_delegate args env buf 32))))))
+    (defun nl_ls_w (args env backward)
+      (let* ((argc (m5_list_len args 0)))
+        (if (or (< argc 1) (> argc 4)) (nl_ls_delegate args env backward)
+          (let* ((string (wf_arg_word args 0))
+                 (answer (nl_ls_leaf string
+                                     (if (>= argc 2) (wf_arg_word args 1) 3)
+                                     (if (>= argc 3) (wf_arg_word args 2) 3)
+                                     (if (>= argc 4) (wf_arg_word args 3) 3)
+                                     backward env)))
+            (cond
+             ((and (/= answer 0) (/= answer 2)) answer)
+             ((= (nl_rx_overflowed 0) 1) 0)
+             (t (let* ((result (nl_ls_delegate args env backward)))
+                  ;; The regexp leaf answered 2: its program is still missing.
+                  (seq (if (if (/= result 0) (= answer 2) 0) (nl_rxbuf_prime string env) 0)
+                       result))))))))
     ;; bufnative: the buffer read path as leaf WORD bodies (native-surface clause 1: tagged
     ;; object access, a record's slots).  GNU buffer.h/editfns.c: PT is the buffer's point,
     ;; BEGV/ZV its narrowing, Z its size; here the `nelisp-buffer' record keeps the pending
