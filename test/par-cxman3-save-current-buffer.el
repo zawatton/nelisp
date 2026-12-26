@@ -1,0 +1,12 @@
+(defun cxman3-save-buffer-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(let ((original (current-buffer))
+      (other (get-buffer-create "*cxman3-save-buffer*")))
+  (let ((normal (save-current-buffer (set-buffer other) (eq (current-buffer) other)))
+        (failed (cxman3-save-buffer-capture
+                 (lambda () (save-current-buffer (set-buffer other) (error "stop"))))))
+    (prin1 (list normal failed (eq (current-buffer) original)
+                 (save-current-buffer)))
+    (terpri))
+  (kill-buffer other))
