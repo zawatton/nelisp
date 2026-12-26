@@ -507,6 +507,12 @@ the Lisp watcher registry."
   ;; The Windows image holds the bake environment's shell; use this process's.
   (when (fboundp 'emacs-process-windows-init-shell)
     (emacs-process-windows-init-shell))
+  ;; startup.el puts *scratch* in `initial-major-mode', in batch too.
+  (let ((scratch (and (boundp 'initial-major-mode) (get-buffer "*scratch*"))))
+    (when (and scratch (fboundp initial-major-mode))
+      (with-current-buffer scratch
+        (when (eq major-mode 'fundamental-mode)
+          (funcall initial-major-mode)))))
   t)
 
 (defconst nemacs-runtime-dump--required-fx-names
