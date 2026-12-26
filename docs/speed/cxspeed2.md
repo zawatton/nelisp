@@ -179,3 +179,15 @@ Byte-compiled loops, 10K calls/sample, three samples, empty-loop subtraction. Re
 | `narrow-to-region` | multibyte | 0.0008 | 0.0088 | 11.0x | Update and position mapping. |
 
 GNU source is `src/editfns.c` (`Fsave_excursion`, `Fsave_restriction`, `Fnarrow_to_region`). `par-restriction-speed2` matched GNU on 5/5 semantic/error rows.
+
+## `goto-char` census
+
+A byte-compiled direct loop measured 20M calls per sample, with an empty loop subtracted. The explicit target is point-max in short ASCII, long ASCII, and multibyte buffers.
+
+| Function | Shape | GNU µs/call | Runtime µs/call | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `goto-char` | short ASCII | 0.012 | 0.038 | 3.2x | Runtime clips position and updates buffer point. |
+| `goto-char` | long ASCII | 0.009 | 0.060 | 6.7x | Same clip and point update path. |
+| `goto-char` | multibyte | 0.008 | 0.071 | 8.9x | Clip plus character/byte mapping. |
+
+GNU source is `src/editfns.c` (`Fgoto_char`). The runtime fallback is `files-standalone-buffer.el` (`goto-char` calls `files--clip-point` then `files--set-buffer-point-value`). `par-goto-char-speed2` matched GNU on 7/7 rows. No instruction profile is available to justify changing the point update path.

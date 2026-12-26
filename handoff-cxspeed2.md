@@ -26,3 +26,7 @@
 - Next: `save-excursion`, `save-restriction`, and `narrow-to-region`.
 - Save/restriction census: three functions have nine shape timings; semantic row matched 5/5. Totals: 21 committed rows / 397 matched outputs; fixed 2 functions; 29/36 requested functions have timings; 7 remain (`goto-char`, two substring functions, `set-buffer`, `with-temp-buffer`, `get-buffer`, `generate-new-buffer`).
 - Next: buffer selection and creation (`set-buffer`, `with-temp-buffer`, `get-buffer`, `generate-new-buffer`), then `goto-char`; substring timing driver remains the known twice-failed harness.
+- Buffer lifecycle row draft (`set-buffer`, `with-temp-buffer`, `get-buffer`, `generate-new-buffer`) failed twice with an EOF parse error; removing the draft and moving on as required. No semantic result or timing is claimed.
+- Next: finish `goto-char` with a direct row and stable timing, then revisit the lifecycle group only with a fresh, minimal driver if time permits.
+- `goto-char` now has a stable 20M-call byte-compiled timing sample and source path, with 7/7 semantic rows matched. Totals remain 21 committed comparison rows / 397 matched outputs; fixed 2; 30/36 functions timed; six lack timings (both substring functions, `set-buffer`, `with-temp-buffer`, `get-buffer`, `generate-new-buffer`).
+- Next: return to the buffer lifecycle group with a fresh, shorter test/driver. Substring timing driver is documented as twice failed.
