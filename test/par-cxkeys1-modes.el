@@ -9,6 +9,39 @@
                   smime url-cookie vtable))
   (condition-case err (require feature) (error (princ (format "require %s error=%s\n" feature (car err))))))
 
+(defun par-cxkeys1--stable-local-value (variable value)
+  (cond
+   ((eq variable 'default-directory) '<directory>)
+   ((or (null value) (eq value t) (symbolp value) (numberp value)) value)
+   ((stringp value)
+    (if (string-match-p "\\`/" value) "<path>"
+      (if (string-match-p "\\`\\*[^*]+\\*.*\\'" value) "<buffer-name>"
+        (replace-regexp-in-string
+         "\n" "\\n"
+         (replace-regexp-in-string "\r" "\\r"
+                                   (replace-regexp-in-string "\t" "\\t" value t t)
+                                   t t)
+         t t))))
+   ((bufferp value) '<buffer>)
+   ((markerp value) '<marker>)
+   ((keymapp value) '<keymap>)
+   ((functionp value) '<function>)
+   ((hash-table-p value) '<hash-table>)
+   ((consp value)
+    (if (proper-list-p value)
+        (mapcar (lambda (item) (par-cxkeys1--stable-local-value variable item)) value)
+      (cons (par-cxkeys1--stable-local-value variable (car value))
+            (par-cxkeys1--stable-local-value variable (cdr value)))))
+   ((vectorp value)
+    (cons 'vector (mapcar (lambda (item) (par-cxkeys1--stable-local-value variable item))
+                          (append value nil))))
+   (t (format "<%s>" (type-of value)))))
+
+(defun par-cxkeys1--local-variable-snapshot ()
+  (sort (mapcar (lambda (entry) (if (consp entry) (car entry) entry))
+                (buffer-local-variables))
+        (lambda (a b) (string< (symbol-name a) (symbol-name b)))))
+
 (defun par-cxkeys1-mode-snapshot (mode)
   (if (or (not (fboundp mode))
       (and (eq mode 'treesit-explore-mode)
@@ -29,6 +62,7 @@
                                      '(indent-tabs-mode tab-width fill-column
                                        comment-start comment-end comment-use-syntax
                                        truncate-lines sentence-end-double-space))))
+              (princ (format "  local-variables=%S\n" (par-cxkeys1--local-variable-snapshot)))
               (princ (format "  syntax=%S abbrev=%S font-lock=%S\n"
                              (mapcar (lambda (ch) (cons ch (char-syntax ch)))
                                      '(?a ?0 ?_ ?\( ?\) ?/ ?\n))

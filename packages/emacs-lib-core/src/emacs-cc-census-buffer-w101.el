@@ -37,25 +37,52 @@ SYMBOL has no local binding or its local binding has no value."
         (buffer-local-value symbol buffer))
        (t (signal 'void-variable (list symbol)))))))
 
-(unless (fboundp 'buffer-local-variables)
-  (defun buffer-local-variables (&optional buffer)
-    "Return a fresh alist of BUFFER's buffer-local variables.
+(defvar emacs-cc-census-buffer-w101--native-buffer-local-variables
+  (and (fboundp 'buffer-local-variables)
+       (symbol-function 'buffer-local-variables)))
+
+(defun buffer-local-variables (&optional buffer)
+  "Return a fresh alist of BUFFER's buffer-local variables.
 A locally unbound variable appears as a symbol rather than a cons.
 BUFFER defaults to the current buffer.  Changing the returned conses
 does not change any variable value."
-    (let* ((buffer (emacs-cc-census-buffer-w101--buffer buffer))
-           (current (eq buffer (current-buffer)))
-           (cells (emacs-cc-census-buffer-w101--locals buffer))
-           result)
-      (dolist (cell cells)
-        (let ((symbol (car cell)))
+  (let* ((buffer (emacs-cc-census-buffer-w101--buffer buffer))
+         (current (eq buffer (current-buffer)))
+         (native (and (functionp emacs-cc-census-buffer-w101--native-buffer-local-variables)
+                      (funcall emacs-cc-census-buffer-w101--native-buffer-local-variables
+                               buffer)))
+         (internal '(emacs-keymap-local-map emacs-syntax-table--buffer-local
+                     emacs-cc-search-1--newline-cache
+                     emacs-cc-census-files-w301--visited-time))
+         (result (delq nil
+                       (mapcar (lambda (entry)
+                                 (let ((symbol (if (consp entry) (car entry) entry)))
+                                   (unless (memq symbol internal)
+                                     (if (consp entry) (cons symbol (cdr entry)) entry))))
+                               native)))
+         (seen (mapcar (lambda (entry) (if (consp entry) (car entry) entry)) result))
+         (cells (emacs-cc-census-buffer-w101--locals buffer))
+         (always-local '(buffer-undo-list buffer-display-time buffer-display-count buffer-invisibility-spec buffer-file-truename point-before-scroll buffer-auto-save-file-format
+             buffer-file-format enable-multibyte-characters mark-active mode-name local-minor-modes major-mode buffer-read-only
+             buffer-auto-save-file-name buffer-saved-size buffer-backed-up default-directory buffer-file-name)))
+    (dolist (cell cells)
+      (let ((symbol (car cell)))
+        (unless (or (memq symbol seen) (memq symbol internal))
+          (push symbol seen)
           (push (if current
-                    (if (boundp symbol)
-                        (cons symbol (symbol-value symbol))
-                      symbol)
+                    (if (boundp symbol) (cons symbol (symbol-value symbol)) symbol)
                   (cons symbol (cdr cell)))
-                result)))
-      (nreverse result))))
+                result))))
+    ;; The native runtime omits several special slots that GNU lists in every
+    ;; fresh buffer.  Supplement only those built-in fresh-buffer locals.
+    (dolist (symbol always-local)
+      (unless (memq symbol seen)
+        (push symbol seen)
+        (push (if current
+                  (if (boundp symbol) (cons symbol (symbol-value symbol)) symbol)
+                (cons symbol (buffer-local-value symbol buffer)))
+              result)))
+    result))
 
 (unless (fboundp 'capitalize-word)
   (defun capitalize-word (arg)
