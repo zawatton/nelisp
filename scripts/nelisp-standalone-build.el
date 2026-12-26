@@ -4311,7 +4311,7 @@ Instructions of the jumps, counted with callgrind on a built runtime: nl_sym_sid
 
 (defun nelisp-standalone--extern-stub-label (name)
   "Return the label of the stub for extern NAME."
-  (intern (format "__xstub$%s" name)))
+  (make-symbol (concat "__xstub$" name)))
 
 (defun nelisp-standalone--extern-stub-names (names)
   "Return the members of NAMES (one string per call site) that get a stub.
@@ -4346,10 +4346,13 @@ relocation and gets a fixup to a `jmp' stub at the end of the text, which
 carries the only relocation.  Return BUF."
   (let ((text (nelisp-asm-x86_64-buffer-bytes buf))
         (stubbed (make-hash-table :test 'equal))
+        (symbols (make-hash-table :test 'equal))
         (names nil) (wanted nil) (keep nil) (fixups nil))
     (dolist (r (aref buf 4))
       (let ((n (nelisp-standalone--x86-extern-site r text)))
-        (when n (push n names))))
+        (when n
+          (push n names)
+          (puthash n (or (plist-get r :sym) (plist-get r :symbol)) symbols))))
     (setq wanted (nelisp-standalone--extern-stub-names names))
     (dolist (n wanted)
       (puthash n (nelisp-standalone--extern-stub-label n) stubbed))
@@ -4365,7 +4368,7 @@ carries the only relocation.  Return BUF."
       (dolist (n wanted)
         (nelisp-asm-x86_64-define-label buf (gethash n stubbed))
         (nelisp-asm-x86_64--append-bytes buf (unibyte-string #xE9))
-        (nelisp-asm-x86_64-emit-reloc buf 'plt32 (intern n) -4)
+        (nelisp-asm-x86_64-emit-reloc buf 'plt32 (gethash n symbols) -4)
         (nelisp-asm-x86_64--append-bytes buf (unibyte-string 0 0 0 0))))
     buf))
 
