@@ -262,3 +262,17 @@ Callgrind counts below use `tools/ai/native-profile.py`, 1K iterations, same set
 | `compare-buffer-substrings` | 982,490.5 | 228,586.4 | -76.7% | `buffer-substring`: 18,021.8 → 18,020.7 (-0.006%); no-properties: 9,300.2 → 9,304.2 (+0.043%). |
 
 At the owner `compare-buffer-substrings`, both extracted ranges still use `buffer-substring-no-properties`; the loop now delegates comparison to the existing `compare-strings` path. It maps an equal `t` result to GNU’s `0` and normalizes range errors. `par-compare-buffer-substrings-speed3` matched GNU on 6/6 rows: equal with properties, both mismatch directions, both prefix directions, case folding, multibyte mismatch, and range error. (The row includes six grouped outcomes.)
+
+## `nl_gb_count` scanner revision: Callgrind
+
+| Operation | Shape | Before instructions/op | After instructions/op | Ratio | Top functions after |
+|---|---|---:|---:|---:|---|
+| `count-lines` | short ASCII (7 bytes) | 32,598 | 18,383 | 0.56x | `m5_fx_run_body` 1,617; `wf_bytecode_execute_frame` 1,351; `wf_vmproto_run` 918. |
+| `count-lines` | long ASCII (4,096 newlines) | 57,037 | 32,716 | 0.57x | `nl_gb_count` 14,477; `m5_fx_run_body` 1,617; `wf_bytecode_execute_frame` 1,351. |
+| `count-lines` | multibyte (4,096 U+00E9) | 81,889 | 47,270 | 0.58x | `nl_gb_count` 28,920; `m5_fx_run_body` 1,617; `wf_bytecode_execute_frame` 1,351. |
+| `line-number-at-pos` | long ASCII (4,096 newlines) | 33,103 | 22,999 | 0.69x | `nl_gb_count` 14,477; `m5_fx_run_body` 1,617; `wf_bytecode_execute_frame` 1,351. |
+| `line-number-at-pos` | multibyte (4,096 U+00E9) | 57,903 | 37,403 | 0.65x | `nl_gb_count` 28,923; `m5_fx_run_body` 1,617; `wf_bytecode_execute_frame` 1,351. |
+
+Counts used 100 byte-compiled calls, 10 warmups, an empty-loop subtraction, and Callgrind. The `before` run used the saved prebuilt `target/nelisp` and original dump; `after` used the rebuilt `target/nelisp-dynamic` and new dump. The runtimes differ, so these totals are local evidence, not a strict same-binary A/B. The prior intermediate scanner build on the same dynamic toolchain measured `nl_gb_count` at 24,719 instructions/op for long ASCII; the 64-bit detector is 14,477 (0.586x, -41.4%).
+
+The runtime implementation uses a 64-bit lane detector and one count reduction for complete 8-byte words, then the original 4-byte and byte tails. `par-count-lines-speed3` matched GNU 8/8. The five line-motion and gap-count comparison rows passed too. The exact row command outputs are in `/tmp/cxspeed2-related-rows.txt`.

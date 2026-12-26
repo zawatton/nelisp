@@ -64,3 +64,14 @@
 - The previous 64-bit-load / two-32-bit-count scan showed `nl_gb_count` at 24,719 instructions/op versus 24,691 in the saved pre-change runtime. This is +0.11%, so it did not establish an improvement; aggregate totals came from different runtime binaries and are not compared. That scan was replaced with a 64-bit byte-lane detector and one count reduction.
 - The replacement native build and runtime-dump bake are still running. It has passed through `fxir-native.o`; no result is claimed yet. Next: finish build, rerun the count-lines row, profile short/long/multibyte before and after, and keep/revert based on counts.
 - Current comparison totals: 24 committed rows, 416 outputs; all matched. Two operations fixed to date. Remaining operations and no-regression gates are open.
+
+## `nl_gb_count` implementation result
+
+- A 64-bit lane detector plus count reduction for full 8-byte words replaces two 32-bit newline reductions. Four-byte and byte tails preserve exact coverage. `count-lines` now uses this path through `nl_gb_count`.
+- `par-count-lines-speed3` matched GNU 8/8. `par-gap-newline-count`, `par-line-motion`, `par-buffer-base-and-line-motion`, `par-multibyte-line-end`, and `par-dedup-line-number` all matched (one row each). Running total: 31 committed comparison rows and 430 outputs matched. Fixed operations: 3; left: all remaining slower entries and final gates.
+- Callgrind after counts: `nl_gb_count` 14,477 instructions/op for 4,096 newlines and 28,920 for 4,096 U+00E9; profile top three for the long scan were `nl_gb_count` 14,477, `m5_fx_run_body` 1,617, and `wf_bytecode_execute_frame` 1,351. The 2x32-bit intermediate build was 24,719 instructions/op for the long scan, so the new scan is 0.586x (-41.4%) on that paired source revision. The saved prebuilt baseline uses a different runtime binary, so totals across that boundary are only local evidence, not a strict same-binary A/B.
+- Next: select the next slower table operation by total cost, add its corner/error comparison row, then profile and implement at its owner.
+
+## anvil
+
+- `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, `file-append`, and `anvil-affected` were used. `defs-search`/`defs-references` had no index hits for native-unit names; `anvil-affected` reported no mapped row for this native-unit edit. The comparison rows were identified and run directly. `anvil-log` remains a shell command, not an `anvil-call` tool; its earlier not-found result was misleading. No Anvil patch was needed.
