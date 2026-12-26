@@ -5,11 +5,11 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 137 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 107; equal: 92; different: 20; fixed: 20; known differences left: 1 (buffer add-text-properties after text-properties-at).
+- Executable focused groups compared: 108; equal: 93; different: 21; fixed: 21; known differences left: 1 (buffer add-text-properties after text-properties-at).
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 65 `par-cxman3-*` rows; 64 pass and `par-cxman3-text-property-mutate` remains different.
+- Custom inventory: 66 `par-cxman3-*` rows; 65 pass and `par-cxman3-text-property-mutate` remains different.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 65 fixtures reproduced byte-for-byte.
+- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 66 fixtures reproduced byte-for-byte.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
 
 ## Finished
@@ -39,6 +39,7 @@
 - Buffer-local creation, local value access, local-variable removal, and invalid variable arguments match in 2 groups (`par-cxman3-buffer-local`).
 - `goto-char` integer/marker movement, point marker positions, multibyte positions, wrong types, and narrowed bounds match in 1 expanded group (`par-cxman3-goto-char`).
 - `forward-line` positive/negative counts, remaining-line return values, invalid count data, narrowed movement, and symbol-based arity data match in 1 expanded group (`par-cxman3-forward-line`).
+- `replace-match` multibyte capture replacement, wrong types, wrong subexpression arity, and symbol-based wrong-arity data match in 1 group (`par-cxman3-replace-match`).
 - `current-column` had the same primitive-identity arity mismatch; it is included in the standalone normalization list. Tab stops, multibyte width, forced movement, and bad arguments match in 2 groups (`par-cxman3-column`).
 - `line-number-at-pos` absolute/relative numbering, marker positions, narrowing, and invalid position data match in 2 groups (`par-cxman3-line-number`).
 - `skip-chars-forward` / `skip-chars-backward` return values, multibyte movement, invalid pattern types, and narrowed limits match in 2 groups (`par-cxman3-skip-chars`).

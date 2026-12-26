@@ -144,6 +144,17 @@ FIXEDCASE / LITERAL / SUBEXP are accepted for API parity:
       ;; buffer-form replace-match for the editor.
       nil))))
 
+(defun emacs-search-builtins--checked-arity (name native &rest args)
+  "Call NATIVE and use GNU's symbol-based arity error for NAME."
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments (list name (length args))))))
+(when (emacs-search-builtins--install-function-p 'replace-match)
+  (fset 'replace-match
+        (apply-partially #'emacs-search-builtins--checked-arity
+                         'replace-match (symbol-function 'replace-match))))
+
 (when (emacs-search-builtins--install-function-p 'replace-regexp-in-string)
   (defun replace-regexp-in-string
       (regexp rep string &optional fixedcase literal subexp start)
