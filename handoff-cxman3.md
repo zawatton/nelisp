@@ -4,12 +4,12 @@
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
-- Current custom rows reference 215 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 164; equal: 139; different: 42; fixed: 40; known differences left in runnable comparisons: 2 (`char-syntax`).
+- Current custom rows reference 216 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
+- Executable focused groups compared: 165; equal: 140; different: 42; fixed: 40; known differences left in runnable comparisons: 2 (`char-syntax`).
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 110 `par-cxman3-*` rows; all 110 pass.
+- Custom inventory: 113 `par-cxman3-*` rows; all 113 pass.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 110 fixtures reproduced byte-for-byte.
+- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 113 fixtures reproduced byte-for-byte.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
 
 ## Finished
@@ -109,7 +109,7 @@
 
 - `buffer-local-variables` default names match under a normalized portable contract. Resolve the native `char-syntax` table source next; current open rows are `par-cxman3-char-syntax` and `par-cxman3-char-syntax-ascii`, then continue parser utilities.
 
-- Latest item: character-code property lookup and mutation match GNU for Unicode values, absent properties, temporary property cleanup, and wrong-argument data.
+- Latest item: `syntax-class-to-char` matches representative classes, negative values, wrong types, and wrong arity.
 - Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.
 - Parallel regression sweep: 25 rows rerun with changed source or fixture loads as needed; 25 passed, 0 failed.
 - Open: native `char-syntax` returns `.` for character 0 where GNU returns `_`; the ASCII inventory row finds 47 differing positions. Wrong arity also reports a closure instead of `(char-syntax 2)`. The source-level syntax-table helper change did not affect direct native dispatch; next step is tracing `nl_syntax_w`'s standard table construction and fallback path.
