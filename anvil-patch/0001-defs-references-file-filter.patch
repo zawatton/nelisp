@@ -1,0 +1,96 @@
+--- a/anvil-defs.el
++++ b/anvil-defs.el
+@@ -1258,10 +1258,12 @@
+ PLIST keys:
+   :kind  - string, symbol, or list to filter ref.kind (call / quote /
+            require / provide)
++  :file  - string; only references in files whose path contains it
+   :limit - integer, default 500"
+   (let* ((db (anvil-defs--ensure-db))
+          (name (if (symbolp symbol) (symbol-name symbol) symbol))
+          (kind (plist-get plist :kind))
++         (file (plist-get plist :file))
+          (limit (or (plist-get plist :limit) 500))
+          (kind-sql
+           (cond
+@@ -1280,11 +1282,13 @@
+            (t (list kind))))
+          (sql (format "SELECT f.path, r.line, r.context, r.kind, r.name
+                       FROM refs r JOIN file f ON r.file_id = f.id
+-                      WHERE r.name = ?%s
++                      WHERE r.name = ?%s%s
+                       ORDER BY f.path, r.line
+                       LIMIT ?"
+-                      (or kind-sql "")))
+-         (params (append (list name) kind-params (list limit))))
++                      (or kind-sql "")
++                      (if file " AND instr(f.path, ?) > 0" "")))
++         (params (append (list name) kind-params
++                         (and file (list file)) (list limit))))
+     (mapcar (lambda (row)
+               (list :name (nth 4 row)
+                     :file (nth 0 row)
+@@ -2006,7 +2010,7 @@
+                         :fuzzy (anvil-sexp--truthy fuzzy)
+                         :limit (anvil-defs--coerce-int limit 50)))))
+ 
+-(defun anvil-defs--tool-references (symbol &optional kind limit)
++(defun anvil-defs--tool-references (symbol &optional kind limit file)
+   "List indexed references of SYMBOL.
+ References inside quoted or generated forms may be absent; use
+ `nested-callers' on a file or directory to find those uses.
+@@ -2014,12 +2018,17 @@
+ MCP Parameters:
+   symbol - Symbol name (string).
+   kind   - Optional comma-separated ref.kind filter, e.g. \"call,quote\".
+-  limit  - Maximum rows; default 500."
++  limit  - Maximum rows; default 500.
++  file   - Optional substring of the file path, e.g. \"nemacs-main.el\" or
++           \"/packages/\"."
+   (anvil-server-with-error-handling
+    (let ((k (and (stringp kind) (not (string-empty-p kind))
+                  (split-string kind "[ ,]+" t))))
+      (anvil-defs-references symbol
+                             :kind k
++                            :file (and (stringp file)
++                                       (not (string-empty-p file))
++                                       file)
+                             :limit (anvil-defs--coerce-int limit 500)))))
+ 
+ (defun anvil-defs--tool-signature (symbol)
+@@ -2227,7 +2236,7 @@
+    :layer 'core
+    :server-id anvil-defs--server-id
+    :description
+-   "List indexed references in non-quoted source code. References inside quoted or generated forms may be absent; use nested-callers on a file or directory to find those uses. Filter by ref kind (call / quote / require / provide)."
++   "List indexed references in non-quoted source code. References inside quoted or generated forms may be absent; use nested-callers on a file or directory to find those uses. Filter by ref kind (call / quote / require / provide) and by a substring of the file path."
+    :read-only t)
+ 
+   (anvil-server-register-tool
+--- /dev/null
++++ b/tests/anvil-defs-references-file-test.el
+@@ -0,0 +1,24 @@
++;;; anvil-defs-references-file-test.el --- file filter of defs-references  -*- lexical-binding: t; -*-
++
++(require 'ert)
++(require 'anvil-defs)
++
++(ert-deftest anvil-defs-references-file-filter ()
++  "`:file' keeps only the references in matching paths."
++  (let* ((root (make-temp-file "anvil-defs-ref" t))
++         (anvil-defs-index-db-path (expand-file-name "index.db" root))
++         (anvil-defs-paths (list root)))
++    (unwind-protect
++        (progn
++          (dolist (name '("one.el" "two.el"))
++            (with-temp-file (expand-file-name name root)
++              (insert "(defun " (file-name-base name) " () (ignore))\n")))
++          (anvil-defs-index-rebuild)
++          (should (= 2 (length (anvil-defs-references "ignore"))))
++          (let ((hits (anvil-defs-references "ignore" :file "two.el")))
++            (should (= 1 (length hits)))
++            (should (string-suffix-p "two.el" (plist-get (car hits) :file))))
++          (should-not (anvil-defs-references "ignore" :file "three.el")))
++      (delete-directory root t))))
++
++;;; anvil-defs-references-file-test.el ends here
