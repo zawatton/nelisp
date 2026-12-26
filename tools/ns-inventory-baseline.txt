@@ -2608,7 +2608,7 @@ pinned-collision ns-collision-divergent	set-process-filter	packages/emacs-lib-co
 pinned-collision ns-collision-divergent	set-process-sentinel	packages/emacs-lib-core/src/emacs-process-builtins.el packages/nelisp-process-adapter/src/nelisp-process-adapter.el	99b7ad7aeb07
 pinned-collision ns-collision-divergent	set-visited-file-name	packages/emacs-lib-core/src/emacs-fileio-builtins.el packages/emacs-lib-core/src/emacs-files-gnu.el	5fbfaba5785b
 pinned-collision ns-collision-divergent	set-window-buffer	packages/emacs-lib-core/src/emacs-stub.el packages/emacs-lib-core/src/emacs-window-builtins.el	aafc3ecd7d56
-pinned-collision ns-collision-divergent	set-window-configuration	packages/emacs-lib-core/src/emacs-window-builtins.el scripts/nelisp-stdlib-prelude.el	b46c62697247
+pinned-collision ns-collision-divergent	set-window-configuration	packages/emacs-lib-core/src/emacs-window-builtins.el scripts/nelisp-stdlib-prelude.el	8b92a0980edd
 pinned-collision ns-collision-divergent	setenv	lisp/nelisp-build-host.el packages/emacs-lib-core/src/emacs-callproc.el scripts/nelisp-stdlib-prelude.el	73b867d840d7
 pinned-collision ns-collision-divergent	setf	lisp/nelisp-cl-macros.el lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-parity-setf-places.el	fc27520eb4da
 pinned-collision ns-collision-divergent	shell-file-name	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	a43f4d8488a3
