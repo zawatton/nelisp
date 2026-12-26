@@ -6882,6 +6882,19 @@
                          (cond ((= noerror 3) (nl_rx_search_failed string))
                                ((= noerror 7) 3)
                                (t (seq (nl_rxbuf_point r (+ clip 1)) 3))))))))))))))
+    ;; 1 for a multibyte STRING with a non-ASCII character in a unibyte
+    ;; buffer: GNU searches for its low bytes, the regexp leaf does not.
+    (defun nl_ls_foreign_p (string env)
+      (if (= (m5_unibyte_tag_p (nl_val_tag string)) 1) 0
+        (if (= (nl_gb_ascii_p (nl_bi_strptr string) 0 (m5_strlen string)) 1) 0
+          (let* ((record (nl_gb_record (nl_la_value env 3))))
+            (if (= record 0) 0 (if (= (ptr-read-u64 (- record 6) 32) 3) 0 1))))))
+    ;; 1 when the COUNT word asks for more than one occurrence.  A failure
+    ;; after some were found leaves match data that only `nl_ls_scan' and the
+    ;; Lisp reference get right; the regexp leaf keeps the last one found.
+    (defun nl_ls_repeats_p (count)
+      (if (= count 3) 0
+        (let* ((n (sar count 2))) (if (> n 1) 1 (if (< n -1) 1 0)))))
     ;; The `search-forward' and `-backward' entries (BACKWARD 1).
     (defun nl_ls_leaf (string bound noerror count backward env)
       (if (or (= (m5_string_tag_p (nl_val_tag string)) 0)
@@ -6891,11 +6904,14 @@
          (nl_la_symbols 0)
          (if (or (/= (nl_la_value env 34) 3) (/= (nl_la_value env 8) 7)) 0
            (let* ((spaces (nl_rx_spaces env string)))
-             (if (= (nl_ls_plain_p (nl_bi_strptr string) (m5_strlen string)
-                                   (if (= spaces 3) 0 1))
-                    1)
-                 (nl_rxbuf_leaf string bound noerror count backward env)
-               (nl_ls_scan string bound noerror count backward env)))))))
+             (if (= (nl_ls_foreign_p string env) 1) 0
+               (if (if (= (nl_ls_plain_p (nl_bi_strptr string) (m5_strlen string)
+                                         (if (= spaces 3) 0 1))
+                          1)
+                       (= (nl_ls_repeats_p count) 0)
+                     0)
+                   (nl_rxbuf_leaf string bound noerror count backward env)
+                 (nl_ls_scan string bound noerror count backward env))))))))
     (defun nl_ls_delegate (args env backward)
       (let* ((buf (alloc-bytes 40 8))
              (at (+ (data-addr nl_smd_cache) 712)))
