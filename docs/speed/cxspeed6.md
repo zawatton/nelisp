@@ -1,0 +1,41 @@
+# cxspeed6 census
+
+Callgrind instruction counts are local evidence, with the empty loop subtracted. Ratio is runtime/GNU. Runtime profile functions are the three highest reported rows. Pending rows have not been measured.
+
+| Item | Shape | GNU Ir/op | Runtime before | Ratio before | Runtime after | Ratio after | Top three functions before | Top three functions after |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| file-attributes | short ASCII path | 22932.5 | 22255.9 | 0.97 | 22250.1 | 0.97 | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p |
+| file-attributes | long ASCII path, 137 chars | 26867.4 | 23755.8 | 0.88 | 23750.1 | 0.88 | wf_eqd_cons, wf_eqd, nl_expand_clean_file_name_or_test_w | wf_eqd_cons, wf_eqd, nl_expand_clean_file_name_or_test_w |
+| file-attributes | multibyte absolute path, unibyte default directory | 26660.0 | 130396.9 | 4.89 | 98408.3 | 3.69 | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p |
+| expand-file-name | multibyte absolute path, unibyte base | 16771.1 | 102806.5 | 6.13 | 69316.8 | 4.13 | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p | wf_eqd_cons, wf_eqd, nelisp--non-remote-file-name-p |
+| directory-files | short ASCII directory | pending | pending | pending | pending | pending | pending | pending |
+| directory-files | 10,000 entries | pending | pending | pending | pending | pending | pending | pending |
+| directory-files-and-attributes | short ASCII directory | pending | pending | pending | pending | pending | pending | pending |
+| file-name-all-completions | short prefix and directory | pending | pending | pending | pending | pending | pending | pending |
+| file-truename | short ASCII path | pending | pending | pending | pending | pending | pending | pending |
+| abbreviate-file-name | short path | pending | pending | pending | pending | pending | pending | pending |
+| locate-file | short path and load path | pending | pending | pending | pending | pending | pending | pending |
+| insert-directory, ls-lisp | 500 files | pending | pending | pending | pending | pending | pending | pending |
+| insert-directory, ls | 500 files | pending | pending | pending | pending | pending | pending | pending |
+| dired | 500 files | pending | pending | pending | pending | pending | pending | pending |
+| dired | 5,000 files | pending | pending | pending | pending | pending | pending | pending |
+| dired-mark-files-regexp | 500 files | pending | pending | pending | pending | pending | pending | pending |
+| wdired | 500 files | pending | pending | pending | pending | pending | pending | pending |
+| write-region | small buffer | pending | pending | pending | pending | pending | pending | pending |
+| insert-file-contents | UTF-8 | pending | pending | pending | pending | pending | pending | pending |
+| insert-file-contents | Latin-1 | pending | pending | pending | pending | pending | pending | pending |
+| insert-file-contents | CRLF | pending | pending | pending | pending | pending | pending | pending | pending |
+| insert-file-contents | 10 MB | pending | pending | pending | pending | pending | pending | pending | pending |
+| revert-buffer | small buffer | pending | pending | pending | pending | pending | pending | pending |
+| save-buffer with backup | small buffer | pending | pending | pending | pending | pending | pending | pending | pending |
+| find-file | 1 MB source file | pending | pending | pending | pending | pending | pending | pending |
+| vc-git state and mode line | 10,000-line source buffer | pending | pending | pending | pending | pending | pending | pending |
+| recentf | 500 recent files | pending | pending | pending | pending | pending | pending | pending |
+| save-place | 10,000-line source buffer | pending | pending | pending | pending | pending | pending | pending |
+| desktop save | 500 buffers/files | pending | pending | pending | pending | pending | pending | pending |
+| desktop restore | 500 buffers/files | pending | pending | pending | pending | pending | pending | pending |
+
+## Evidence notes
+
+- The absolute multibyte fast dispatch changed `nelisp--expand-file-name-dispatch` to avoid treating `default-directory` representation as a dependency when NAME is already absolute. The expanded path remains subject to handler checks and normalization. Existing source tests pass with a new multibyte absolute path plus unibyte base case and a wrong-type error case.
+- The multibyte file-attributes ratio remains 3.69 with the default handler list. Profiling with `file-name-handler-alist` nil gives about 28,971 runtime Ir/op after the fast path; a default-list profile is about 98,408. The remaining difference needs a handler-dispatch design that preserves arbitrary handlers. Expected target for that design is at most the measured GNU 26,660 Ir/op on this shape.

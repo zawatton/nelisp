@@ -11,6 +11,15 @@
     (par-file-speed-show (list name (file-name-directory name) (file-name-nondirectory name))))
   (par-file-speed-show (mapcar (lambda (name) (expand-file-name name nil))
                        '("//x" "/a/../b" "a/./b/" "文字/葉")))
+  (let* ((base (string-as-unibyte "/base/"))
+         (expanded (expand-file-name "/absolute/é/文件.txt" base)))
+    (par-file-speed-show (list expanded (multibyte-string-p expanded))))
+  (par-file-speed-show
+   (condition-case err
+       (expand-file-name 1 (string-as-unibyte "/base/"))
+     (error (list (car err) (cdr err)))))
+  (par-file-speed-show (expand-file-name "/absolute/é/文件.txt" "relative"))
+  (par-file-speed-show (expand-file-name "/absolute/é/文件.txt" 1))
   (par-file-speed-show (expand-file-name "a" "relative")))
 (let ((file-name-handler-alist nil)
       (default-directory "/base/dir/")

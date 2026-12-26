@@ -3151,7 +3151,6 @@ components lexically, without following symbolic links."
                (or clean-absolute (not (nelisp--string-search "\0" path 0)))
                (if (eq first ?/)
                    (when (and (stringp directory)
-                              (eq (multibyte-string-p path) (multibyte-string-p directory))
                               (nelisp--file-name-absolute-posix-p directory)
                               (or base (not (nelisp--string-search "\0" directory 0)))
                               (or clean-absolute

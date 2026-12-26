@@ -2,15 +2,15 @@
 
 ## Counts
 
-- File and Dired comparison rows run on the rebuilt dynamic runtime: 18.
-- Equal after the fix: 18; actual runtime mismatches fixed: 1 (`make-auto-save-file-name` no-visited-buffer fallback).
-- GNU/runtime census shapes with instruction counts compared: 0.
-- Items left: requested census and speed work, including all file, directory, Dired, write, VC, recentf, save-place, and desktop items.
+- GNU/runtime instruction shapes compared: 4 (three `file-attributes` paths and one multibyte absolute `expand-file-name` path).
+- Current changed-definition comparison rows: 6; equal: 6. `par-file-speed-paths` is 20/20, `par-file-names2` 419/419, `par-file-name-local` 9/9, `par-file-name-handlers` 29/29, `par-file-name-tilde` 22/22, and `par-file-io` 170/170.
+- Fixes completed: 1 committed (`make-auto-save-file-name` temp fallback); 1 current speed fix pending commit (`nelisp--expand-file-name-dispatch`).
+- Census rows still pending: 25; current item still has a handler-dispatch design question.
 
-## Completed item
+## Current speed evidence
 
-`par-file-names2` now compares 419/419 rows. The prior one-row mismatch occurred when the test environment could not write either the current directory or `/var/tmp`; `make-auto-save-file-name` now also tries `temporary-file-directory`. The test binds a writable temp root and home, and reduces the check to a boolean so paths do not affect the GNU golden. `par-file-io` compares 170/170 after rebuilding with the current dump; its earlier mismatch came from the stale runtime/dump pair.
+`file-attributes` multibyte path with an unibyte absolute default directory: GNU 26,660 Ir/op; runtime 130,397 before and 98,408 after (ratio 4.89 to 3.69). Isolated `expand-file-name` on the same multibyte absolute path with an unibyte absolute base: GNU 16,771; runtime 102,807 before and 69,317 after (ratio 6.13 to 4.13). With handler list nil, expanded-path runtime is 21,001 Ir/op. Profiles put `wf_eqd_cons`, `wf_eqd`, and `nelisp--non-remote-file-name-p` at the top.
 
-## Next step
+## Design note and next step
 
-Measure the next requested item (`file-attributes`) for short, long, and multibyte paths plus a 10,000-line buffer where applicable; compare GNU/runtime instructions with empty-loop subtraction and continue fixing measured differences.
+The fast dispatch handles an absolute multibyte name without converting it through the slow expansion path. The default handler list still costs enough to leave this shape slower than GNU. A handler-dispatch redesign must preserve arbitrary file-name handlers and handler-list mutation semantics; target is at most 26,660 Ir/op on this corpus. Next measure and compare `directory-files` for 500 and 5,000 entries, then take the next item by ratio.
