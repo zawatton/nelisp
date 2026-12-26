@@ -2650,8 +2650,8 @@ loop does: C-g aborts the command, never the session."
       (when (fboundp 'emacs-window-reset)
         (emacs-window-reset)))))
 
-(ert-deftest nemacs-main-test/dispatch-key-syncs-window-buffer-after-command ()
-  "Commands that switch current buffer should update the selected window."
+(ert-deftest nemacs-main-test/dispatch-key-keeps-window-buffer-after-set-buffer ()
+  "As in GNU, a command which only makes a buffer current does not display it."
   (let ((nelisp-ec--buffers nil)
         (nelisp-ec--current-buffer nil)
         (nemacs-main--global-keymap (make-sparse-keymap))
@@ -2659,21 +2659,18 @@ loop does: C-g aborts the command, never the session."
         (nemacs-main--repaint-hint 'current-line))
     (unwind-protect
         (let* ((scratch (nelisp-ec-generate-new-buffer "*scratch*"))
-               (visited (nelisp-ec-generate-new-buffer "visited"))
+               (hidden (nelisp-ec-generate-new-buffer "hidden"))
                (w (emacs-window-selected-window)))
           (nelisp-ec-set-buffer scratch)
           (emacs-window-set-window-buffer w scratch)
-          (defun nemacs-main-test--switch-buffer-command ()
+          (defun nemacs-main-test--set-buffer-command ()
             (interactive)
-            (nelisp-ec-set-buffer visited)
-            (nelisp-ec-goto-char 1))
+            (nelisp-ec-set-buffer hidden))
           (define-key nemacs-main--global-keymap (vector ?f)
-                      'nemacs-main-test--switch-buffer-command)
+                      'nemacs-main-test--set-buffer-command)
           (nemacs-main--dispatch-key-event
            (list :type 'key :name ?f :modifiers nil))
-          (should (eq (emacs-window-window-buffer w) visited))
-          (should (= 1 (emacs-window-window-point w)))
-          (should-not nemacs-main--repaint-hint))
+          (should (eq (emacs-window-window-buffer w) scratch)))
       (when (fboundp 'emacs-window-reset)
         (emacs-window-reset)))))
 
