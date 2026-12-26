@@ -778,6 +778,31 @@ int main(void)
         (should (> (string-to-number (cdr (car outputs))) 1000))
         (should (equal (car outputs) (cadr outputs)))))))
 
+
+(ert-deftest nelisp-arm64-linux-promoted-loop ()
+  "A promoted `while' loop gives the answer and leaves x19..x26 to C."
+  (nelisp-arm64-exec-test--with-dir dir
+    (let* ((source '(seq (defun sum_to (n)
+                           (let ((i 0))
+                             (let ((acc 0))
+                               (while (<= i n)
+                                 (setq acc (+ acc i))
+                                 (setq i (+ i 1)))
+                               acc)))))
+           (c "#include <stdio.h>
+long sum_to(long);
+int main(void) {
+  register long keep asm(\"x19\") = 12345;
+  asm volatile (\"\" : \"+r\" (keep));
+  long r = sum_to(1000000);
+  asm volatile (\"\" : \"+r\" (keep));
+  printf(\"%ld %ld\\n\", r, keep);
+  return 0;
+}
+")
+           (out (nelisp-arm64-exec-test--link-with-c dir source c)))
+      (should (string-match-p "500000500000 12345" (format "%S" out))))))
+
 (provide 'nelisp-arm64-linux-exec-test)
 
 ;;; nelisp-arm64-linux-exec-test.el ends here

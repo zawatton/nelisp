@@ -15957,21 +15957,27 @@ IMM9 is a signed unscaled byte offset in the range -256..255."
 
 (defun nelisp-aot-compiler--arm64-emit-frame-load (buf dst slot)
   "Load GP frame SLOT into DST on arm64, supporting large standalone frames."
-  (let ((disp (- (* 16 (1+ slot)))))
-    (if (<= -256 disp 255)
-        (nelisp-aot-compiler--arm64-emit-ldur buf dst 'x29 disp)
-      (progn
-        (nelisp-aot-compiler--arm64-emit-slot-address buf slot)
-        (nelisp-heap-accessors-arm64-ldr-imm buf dst 'x9 0)))))
+  (let ((disp (- (* 16 (1+ slot))))
+        (reg (cdr (assq slot nelisp-aot-compiler--arm64-promoted))))
+    (cond
+     (reg (nelisp-asm-arm64-mov-reg-reg buf dst reg))
+     ((<= -256 disp 255)
+      (nelisp-aot-compiler--arm64-emit-ldur buf dst 'x29 disp))
+     (t
+      (nelisp-aot-compiler--arm64-emit-slot-address buf slot)
+      (nelisp-heap-accessors-arm64-ldr-imm buf dst 'x9 0)))))
 
 (defun nelisp-aot-compiler--arm64-emit-frame-store (buf src slot)
   "Store SRC into GP frame SLOT on arm64, supporting large standalone frames."
-  (let ((disp (- (* 16 (1+ slot)))))
-    (if (<= -256 disp 255)
-        (nelisp-aot-compiler--arm64-emit-stur buf src 'x29 disp)
-      (progn
-        (nelisp-aot-compiler--arm64-emit-slot-address buf slot)
-        (nelisp-asm-arm64-str-imm buf src 'x9 0)))))
+  (let ((disp (- (* 16 (1+ slot))))
+        (reg (cdr (assq slot nelisp-aot-compiler--arm64-promoted))))
+    (cond
+     (reg (nelisp-asm-arm64-mov-reg-reg buf reg src))
+     ((<= -256 disp 255)
+      (nelisp-aot-compiler--arm64-emit-stur buf src 'x29 disp))
+     (t
+      (nelisp-aot-compiler--arm64-emit-slot-address buf slot)
+      (nelisp-asm-arm64-str-imm buf src 'x9 0)))))
 
 (defun nelisp-aot-compiler--arm64-emit-sp-adjust (buf op bytes)
   "Emit `sp = sp OP BYTES' on arm64, splitting large immediates.
@@ -29039,6 +29045,68 @@ body callback has returned and its lexical aliases have unwound."
                         pairs written saved buf private-slots state))))
         (if finish (funcall finish cleanup) (funcall cleanup)))))))
 
+(defvar nelisp-aot-compiler--arm64-promoted nil
+  "Alist (SLOT . REG) of frame slots held in registers on aarch64, or nil.
+Bound while the body of a promoted `while' loop is emitted; the frame
+load and store helpers then move to and from REG instead of the frame.")
+
+(defconst nelisp-aot-compiler--arm64-promotion-registers
+  '(x19 x20 x21 x22 x23 x24 x25 x26)
+  "Callee-saved registers a promoted aarch64 loop uses.  No emitter of the
+promotable kinds names them; the loop saves and restores them around itself.")
+
+(defun nelisp-aot-compiler--arm64-promotable-tree-p (v)
+  "Non-nil when every IR node in V is promotable (see
+`nelisp-aot-compiler--x86-promotable-node-p', whose test is not
+machine-specific: no call, allocation, non-local exit or f64 value)."
+  (cond
+   ((nelisp-aot-compiler--ir-node-p v)
+    (and (nelisp-aot-compiler--x86-promotable-node-p v)
+         (cl-loop for i from 1 below (length v)
+                  always (nelisp-aot-compiler--arm64-promotable-tree-p (aref v i)))))
+   ((consp v) (and (nelisp-aot-compiler--arm64-promotable-tree-p (car v))
+                   (nelisp-aot-compiler--arm64-promotable-tree-p (cdr v))))
+   ((vectorp v) (cl-every #'nelisp-aot-compiler--arm64-promotable-tree-p v))
+   (t t)))
+
+(defun nelisp-aot-compiler--arm64-promotion-plan (node)
+  "Return the (SLOT . REG) alist for the `while' loop NODE, or nil.
+The slots used most on a path through the loop get the registers."
+  (and (not nelisp-aot-compiler--arm64-promoted)
+       (not nelisp-aot-compiler--checked-arith)
+       (not (nelisp-aot-compiler--lisp-values-p))
+       (nelisp-aot-compiler--arm64-promotable-tree-p node)
+       (let ((counts (sort (nelisp-aot-compiler--x86-path-slot-counts node)
+                           (lambda (a b)
+                             (or (> (cdr a) (cdr b))
+                                 (and (= (cdr a) (cdr b)) (< (car a) (car b)))))))
+             (regs nelisp-aot-compiler--arm64-promotion-registers)
+             (plan nil))
+         (while (and counts regs)
+           (push (cons (car (pop counts)) (pop regs)) plan))
+         (nreverse plan))))
+
+(defun nelisp-aot-compiler--arm64-emit-while (node buf start-lbl end-lbl)
+  "Emit the aarch64 `while' loop NODE, promoting slots to registers.
+The result, 0, is left in x0."
+  (let ((plan (nelisp-aot-compiler--arm64-promotion-plan node)))
+    (dolist (cell plan)
+      (nelisp-asm-arm64-str-pre-sp-16 buf (cdr cell))
+      (nelisp-aot-compiler--arm64-emit-frame-load buf (cdr cell) (car cell)))
+    (let ((nelisp-aot-compiler--arm64-promoted
+           (or plan nelisp-aot-compiler--arm64-promoted)))
+      (nelisp-asm-arm64-define-label buf start-lbl)
+      (nelisp-aot-compiler--emit-value (nelisp-aot-compiler--ir-get node :test) buf)
+      (nelisp-asm-arm64-cmp-reg-reg buf 'x0 'xzr)
+      (nelisp-asm-arm64-b-cond buf 'eq end-lbl)
+      (dolist (form (nelisp-aot-compiler--ir-get node :body))
+        (nelisp-aot-compiler--emit-value form buf))
+      (nelisp-asm-arm64-b buf start-lbl)
+      (nelisp-asm-arm64-define-label buf end-lbl))
+    (dolist (cell (reverse plan))
+      (nelisp-aot-compiler--arm64-emit-frame-store buf (cdr cell) (car cell))
+      (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf (cdr cell)))
+    (nelisp-asm-arm64-mov-imm64 buf 'x0 0)))
 (defun nelisp-aot-compiler--emit-while (node buf)
   "Emit `while' loop; result = 0 (in rax) after loop exits.
 Layout:
@@ -29065,17 +29133,7 @@ Layout:
        node buf (nelisp-aot-compiler--x86-trace-loop-plan node))
       (nelisp-asm-x86_64-mov-imm32 buf 'rax 0))
      ((eq nelisp-aot-compiler--arch 'aarch64)
-        ;; aarch64: cmp x0,xzr / b.eq end / ... / b start ; x0 = 0 sentinel.
-        (progn
-          (nelisp-asm-arm64-define-label buf start-lbl)
-          (nelisp-aot-compiler--emit-value (nelisp-aot-compiler--ir-get node :test) buf)
-          (nelisp-asm-arm64-cmp-reg-reg buf 'x0 'xzr)
-          (nelisp-asm-arm64-b-cond buf 'eq end-lbl)
-          (dolist (form (nelisp-aot-compiler--ir-get node :body))
-            (nelisp-aot-compiler--emit-value form buf))
-          (nelisp-asm-arm64-b buf start-lbl)
-          (nelisp-asm-arm64-define-label buf end-lbl)
-          (nelisp-asm-arm64-mov-imm64 buf 'x0 0)))
+      (nelisp-aot-compiler--arm64-emit-while node buf start-lbl end-lbl))
      (t
       ;; CG1 (Doc 224): rotated loop, as GCC's loop header copying
       ;; leaves it -- the test sits at the bottom and branches back, so
