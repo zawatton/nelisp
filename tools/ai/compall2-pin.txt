@@ -23,7 +23,7 @@ bignump
 nelisp-casetab--char-table-p
 upcase
 downcase
-nelisp--tpw-put
+put-text-property
 propertize
 get-text-property
 get-char-property
@@ -33,10 +33,10 @@ text-property-not-all
 next-single-property-change
 previous-single-property-change
 next-property-change
-nelisp--tpw-set
-nelisp--tpw-rem
-nelisp--tpw-rml
-nelisp--tpw-add
+set-text-properties
+remove-text-properties
+remove-list-of-text-properties
+add-text-properties
 current-column
 move-to-column
 line-number-at-pos
