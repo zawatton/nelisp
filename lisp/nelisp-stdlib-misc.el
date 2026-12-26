@@ -343,7 +343,7 @@ streams fall back to stdout."
                             (substring printed (1+ start) end)
                             (substring printed (1+ end)))
                   printed))
-            (if (stringp object) object (nelisp--prn-to-string object nil)))))
+            (if (stringp object) (substring-no-properties object) (nelisp--prn-to-string object nil)))))
     (if (or (null s) (eq s t))
         (nelisp--write-stdout-bytes text)
       (nelisp--emit-to-stream text s)))

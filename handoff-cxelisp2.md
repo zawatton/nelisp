@@ -2,13 +2,14 @@
 
 Corpus: 20,000 deterministic input cases; 20,751 emitted comparison lines.
 
-| Group | Compared | Equal in previous image | Fixed | Left after source overlay |
+| Group | Compared | Equal now | Fixed this turn | Left |
 |---|---:|---:|---:|---:|
-| Reader/printer corpus | 20,751 | 19,426 | 294 byte-code `princ` lines | 1,536 |
-| Format row | 1,432 | 1,373 | 59 | 0 format conversions; 4 `object-intervals` support errors in direct dynamic run |
+| Reader/printer corpus | 20,751 | 19,720 | 799 (294 byte-code + 505 text-property `princ`) | 1,031 |
+| Format row | 1,432 | 1,428 | 59 | 4 `object-intervals` support errors in direct dynamic run |
 | Selected prebuilt reader/print/number/time rows | 970 | 970 | 0 | 0 |
-| Minimal byte-code `princ` row | 1 | 0 | 1 | 0 |
+| Minimal byte-code `princ` row | 1 | 1 | 1 | 0 |
+| Minimal text-property `princ` row | 1 | 1 | 1 | 0 |
 
-The source overlay also exposes 505 text-property `princ` differences because the Lisp `princ` string path preserves properties. Current corpus causes: text-property `princ` output (505), char-table reader support (274), malformed dotted list `(a .)` acceptance (258), bool-vector `#&` dispatch (255), trailing symbol escape at EOF (244). Their total is 1,536.
+Remaining corpus causes: char-table reader support (274), malformed dotted list `(a .)` acceptance (258), bool-vector `#&` dispatch (255), trailing symbol escape at EOF (244). The minimal source cases for the two completed printer fixes are checked by their independent GNU rows.
 
-Next step: fix the 505 text-property output lines in `princ` and add a minimal row from `#("text" 0 4 (face bold))`. The byte-code row uses `#[(x) "\\bT\\207" [x] 1]`; its direct cold-runtime output now matches GNU. The rebuilt cold runtime remains incompatible with the old version-6 dump. Updated anvil commands are in `/tmp/nelisp-cloud/anvil.el/bin` and need `HOME=/tmp/cxelisp2-home`; `valgrind` is still absent.
+Next step: fix the 274 char-table lines. The smallest generated read form starts `#^[nil nil syntax-table ...]`; runtime signals `void-function emacs-char-table--raw-set`. Inspect the runtime owner and GNU `read.c`, add a minimal char-table row, then push. The rebuilt cold runtime remains incompatible with the old version-6 dump. Updated anvil commands are in `/tmp/nelisp-cloud/anvil.el/bin` and need `HOME=/tmp/cxelisp2-home`; `valgrind` is still absent.
