@@ -120,6 +120,7 @@
 (declare-function ptr-read-u64 "ext:nelisp-runtime" (address offset))
 (declare-function ptr-write-u8 "ext:nelisp-runtime" (address offset value))
 (declare-function ptr-write-u32 "ext:nelisp-runtime" (address offset value))
+(declare-function ptr-write-u64 "ext:nelisp-runtime" (address offset value))
 (declare-function ptr-read-bytes "ext:nelisp-runtime" (address count))
 (declare-function nl-ffi-call "ext:nelisp-runtime" (name &rest args))
 ;; TLS on a network process.
