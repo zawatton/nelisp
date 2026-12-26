@@ -125,6 +125,7 @@
             '("8" "needle" "replacement" "" t 1))
            ((equal name "apropos-value")
             '("cxcmd2-no-such-value-27e1" "needle" "replacement" "" t 1))
+           ((equal name "benchmark") '("(+ 1 1)"))
            (t '("node" "needle" "replacement" "" t 1))))
          (rng-state 1)
          (read-buffer-function
@@ -133,6 +134,9 @@
                   ((stringp default) default)
                   ((consp default) (car default))
                   (t "*cxcmd2*")))))
+    (when (equal name "benchmark")
+      (require 'benchmark)
+      (fset 'benchmark-call (lambda (&rest _) '(0.125 0 0))))
     (cl-labels ((answer (&rest _) (if answers (pop answers) "")))
     (condition-case e
         (progn
