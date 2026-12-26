@@ -9,7 +9,7 @@
 - `describe-mode` fundamental-mode buffer row: 1 compared, 0 equal (268/318 lines match); GNU source header attribution fixed, remaining minor-mode listing and text differences remain.
 - Sparse `describe-keymap` row matches (1/1). Global `describe-bindings` differs: GNU 2,251 help lines, runtime 2,110; first difference is key listing alignment/bindings.
 - Apropos row: `apropos-command`, `apropos-variable`, and `apropos` match for controlled symbols. `apropos-documentation` is left: runtime signals `wrong-type-argument (stringp nil)` in `apropos--map-preloaded-atoms` at `regexp-quote`; likely tied to missing documentation metadata, avoid duplicating cloud/gui2 without checking ownership.
-- Face row: `default` source attribution fixed, one `Fontset` value mismatch remains. Symbol, text-property and `describe-char` rows match (1/1 each). Runtime `emacs-internal` encoding is fixed with a narrow `encode-coding-string` advice to `no-conversion`, covered by ERT.
+- Face/symbol/char/text-property rows: 4/4 equal. Runtime maps default face `:fontset` `unspecified` to GNU nil, and maps `emacs-internal` encoding to `no-conversion`; both have ERT coverage.
 - Customize variable/group/face/save row: 1 compared, 1 equal; GNU `custom-file` also needs non-nil `user-init-file` under `-Q`.
 - Themes: all 24 staged GNU Emacs 31.1 themes load in both runtimes, 1 sweep row equal.
 - Info: `makeinfo` absent, conditional manual build unavailable.

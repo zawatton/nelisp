@@ -1494,6 +1494,17 @@ STATIC-COMMAND, when non-nil, is rendered through
               #'emacs-help--encode-emacs-internal))
 
 
+(when (fboundp 'nelisp--write-stdout-bytes)
+  (defun emacs-help--default-fontset-attribute (original face attribute &rest args)
+    "Match GNU's nil result for an unspecified default face fontset."
+    (let ((value (apply original face attribute args)))
+      (if (and (eq face 'default) (eq attribute :fontset)
+               (eq value 'unspecified))
+          nil
+        value)))
+  (advice-add 'face-attribute :around
+              #'emacs-help--default-fontset-attribute))
+
 (provide 'emacs-help)
 
 ;;; emacs-help.el ends here

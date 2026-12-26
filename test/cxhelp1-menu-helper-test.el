@@ -19,6 +19,9 @@
   (should (string-match-p "subr\\.elc?\\'"
                           (symbol-file 'atomic-change-group 'defun))))
 
+(ert-deftest cxhelp1-default-face-fontset-is-nil ()
+  (should (null (face-attribute 'default :fontset))))
+
 (ert-deftest cxhelp1-emacs-internal-coding-compatibility ()
   (should (equal (encode-coding-string "x" 'emacs-internal) "x")))
 
