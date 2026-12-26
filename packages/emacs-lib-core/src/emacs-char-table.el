@@ -1373,8 +1373,8 @@ returning from code that may call the callback."
                  0 65536 range (emacs-char-table--owner-cache-ref table 0) data))
          parent)
     (while (and (null value)
-                (setq parent (emacs-char-table--raw-ref
-                              table emacs-char-table--i-parent)))
+                ;; A native ancestor has no slot to read directly.
+                (setq parent (emacs-char-table-parent table)))
       (setq value (emacs-char-table--map-owned-parent function parent range data)
             table parent))
     (when value
