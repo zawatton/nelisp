@@ -19,6 +19,13 @@ frame-or-buffer-changed-p 4 !wrong-type-argument symbolp 0
 frame-or-buffer-changed-p 5-18,21-29 !wrong-type-argument symbolp $1
 frame-or-buffer-changed-p 20 !setting-constant $1
 frame-parameter 3 =nil
+frame-parameter 4,32 !wrong-type-argument framep t
+frame-parameter 5,33 !wrong-type-argument framep 0
+frame-parameter 6-21,34-48,58-84 !wrong-type-argument framep $1
+frame-parameter 31 !wrong-type-argument symbolp $2
+frame-parameters 3 !wrong-type-argument framep t
+frame-parameters 4 !wrong-type-argument framep 0
+frame-parameters 5-20 !wrong-type-argument framep $1
 frame-parent 0,2 =nil
 frame-parent 3 !wrong-type-argument frame-live-p t
 frame-parent 4 !wrong-type-argument frame-live-p 0
@@ -83,6 +90,10 @@ frame-total-lines 0,2 =25
 frame-total-lines 3 !wrong-type-argument framep t
 frame-total-lines 4 !wrong-type-argument framep 0
 frame-total-lines 5-29 !wrong-type-argument framep $1
+frame-visible-p 2 !wrong-type-argument frame-live-p nil
+frame-visible-p 3 !wrong-type-argument frame-live-p t
+frame-visible-p 4 !wrong-type-argument frame-live-p 0
+frame-visible-p 5-20 !wrong-type-argument frame-live-p $1
 frame-window-state-change 0,2 =nil
 frame-window-state-change 3 !wrong-type-argument frame-live-p t
 frame-window-state-change 4 !wrong-type-argument frame-live-p 0
@@ -138,6 +149,9 @@ fround 4 !wrong-type-argument floatp 0
 fround 5-10,14-29 !wrong-type-argument floatp $1
 fround 11 =2.0
 fround 12-13 =$1
+fset 0 !wrong-number-of-arguments #<subr fset> 0
+fset 1 !wrong-number-of-arguments #<subr fset> 1
+fset 2 !wrong-number-of-arguments #<subr fset> 3
 fset 3 =nil
 fset 5,33 !wrong-type-argument symbolp 0
 fset 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
@@ -152,6 +166,9 @@ ftruncate 4 !wrong-type-argument floatp 0
 ftruncate 5-10,14-29 !wrong-type-argument floatp $1
 ftruncate 11 =1.0
 ftruncate 12-13 =$1
+func-arity 0 !wrong-number-of-arguments #<subr func-arity> 0
+func-arity 1 !wrong-number-of-arguments #<subr func-arity> 2
+func-arity 2 !void-function nil
 func-arity 4 !invalid-function 0
 func-arity 5-18,21-28 !invalid-function $1
 func-arity 29 =(0 . many)
@@ -178,10 +195,13 @@ functionp 29 =t
 gap-size 0 =6
 garbage-collect 0 =cons
 garbage-collect 1 !wrong-number-of-arguments #<subr garbage-collect> 1
+garbage-collect-heapsize 1 !wrong-number-of-arguments #<subr garbage-collect-heapsize> 1
 garbage-collect-maybe 2 !wrong-type-argument wholenump nil
 garbage-collect-maybe 3 !wrong-type-argument wholenump t
 garbage-collect-maybe 4-5 =nil
 garbage-collect-maybe 6,8,10-29 !wrong-type-argument wholenump $1
+generate-new-buffer-name 0 !wrong-number-of-arguments #<subr generate-new-buffer-name> 0
+generate-new-buffer-name 1 !wrong-number-of-arguments #<subr generate-new-buffer-name> 3
 generate-new-buffer-name 2,30 !wrong-type-argument stringp nil
 generate-new-buffer-name 3,31 !wrong-type-argument stringp t
 generate-new-buffer-name 4,32 !wrong-type-argument stringp 0
@@ -198,6 +218,8 @@ get-buffer 4 !wrong-type-argument stringp 0
 get-buffer 5-13,19-25,27-29 !wrong-type-argument stringp $1
 get-buffer 14-18 =nil
 get-buffer 26 =$1
+get-buffer-create 0 !wrong-number-of-arguments #<subr get-buffer-create> 0
+get-buffer-create 1 !wrong-number-of-arguments #<subr get-buffer-create> 3
 get-buffer-create 2,30 !wrong-type-argument stringp nil
 get-buffer-create 3,31 !wrong-type-argument stringp t
 get-buffer-create 4,32 !wrong-type-argument stringp 0
@@ -224,6 +246,9 @@ get-byte 27,55 !error "Marker does not point anywhere"
 get-byte 70-71 =97
 get-byte 72 !error "Not an ASCII nor an 8-bit character: 26085"
 get-byte 73 =200
+get-char-property 0 !wrong-number-of-arguments #<subr get-char-property> 0
+get-char-property 1 !wrong-number-of-arguments #<subr get-char-property> 1
+get-char-property 2 !wrong-number-of-arguments #<subr get-char-property> 4
 get-char-property 3,31 !wrong-type-argument integer-or-marker-p nil
 get-char-property 4,32 !wrong-type-argument integer-or-marker-p t
 get-char-property 5,33 !args-out-of-range 0
@@ -236,6 +261,9 @@ get-char-property 87 !wrong-type-argument buffer-or-string-p 0
 get-char-property 88 !wrong-type-argument buffer-or-string-p $1
 get-char-property 89-96,102-108,110-112 !wrong-type-argument buffer-or-string-p $3
 get-char-property 97 !args-out-of-range $1 $1
+get-char-property-and-overlay 0 !wrong-number-of-arguments #<subr get-char-property-and-overlay> 0
+get-char-property-and-overlay 1 !wrong-number-of-arguments #<subr get-char-property-and-overlay> 1
+get-char-property-and-overlay 2 !wrong-number-of-arguments #<subr get-char-property-and-overlay> 4
 get-char-property-and-overlay 3,31 !wrong-type-argument integer-or-marker-p nil
 get-char-property-and-overlay 4,32 !wrong-type-argument integer-or-marker-p t
 get-char-property-and-overlay 5,33 !args-out-of-range 0
@@ -266,6 +294,7 @@ get-file-buffer 5-13,19-29 !wrong-type-argument stringp $1
 get-file-buffer 14-17 =nil
 get-file-buffer 18 !wrong-type-argument filenamep $1
 get-internal-run-time 0 =cons
+get-load-suffixes 1 !wrong-number-of-arguments #<subr get-load-suffixes> 1
 get-pos-property 3,31 !wrong-type-argument integer-or-marker-p nil
 get-pos-property 4,32 !wrong-type-argument integer-or-marker-p t
 get-pos-property 5,33 !args-out-of-range 0 0
@@ -283,6 +312,9 @@ get-process 3 !wrong-type-argument stringp t
 get-process 4 !wrong-type-argument stringp 0
 get-process 5-13,19-29 !wrong-type-argument stringp $1
 get-process 14-18 =nil
+get-text-property 0 !wrong-number-of-arguments #<subr get-text-property> 0
+get-text-property 1 !wrong-number-of-arguments #<subr get-text-property> 1
+get-text-property 2 !wrong-number-of-arguments #<subr get-text-property> 4
 get-text-property 3,31 !wrong-type-argument integer-or-marker-p nil
 get-text-property 4,32 !wrong-type-argument integer-or-marker-p t
 get-text-property 5,33 !args-out-of-range 0 0
@@ -316,7 +348,6 @@ get-unused-iso-final-char 61 !error "Invalid CHARS -1, it should be 94 or 96"
 get-unused-iso-final-char 62 !error "Invalid CHARS 2305843009213693951, it should be 94 or 96"
 get-unused-iso-final-char 63 !error "Invalid CHARS -2305843009213693952, it should be 94 or 96"
 get-unused-iso-final-char 66-84 !wrong-type-argument fixnump $2
-get-variable-watchers 2-3,19-20 =nil
 getenv-internal 2,30 !wrong-type-argument stringp nil
 getenv-internal 3,31 !wrong-type-argument stringp t
 getenv-internal 4,32 !wrong-type-argument stringp 0

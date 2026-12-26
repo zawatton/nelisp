@@ -2,6 +2,8 @@ redraw-frame 0,2 =nil
 redraw-frame 3 !wrong-type-argument frame-live-p t
 redraw-frame 4 !wrong-type-argument frame-live-p 0
 redraw-frame 5-29 !wrong-type-argument frame-live-p $1
+regexp-quote 0 !wrong-number-of-arguments #<subr regexp-quote> 0
+regexp-quote 1 !wrong-number-of-arguments #<subr regexp-quote> 2
 regexp-quote 2 !wrong-type-argument stringp nil
 regexp-quote 3 !wrong-type-argument stringp t
 regexp-quote 4 !wrong-type-argument stringp 0
@@ -29,6 +31,9 @@ remhash 5,60 !wrong-type-argument hash-table-p 0
 remhash 6-15,20-21,26 !wrong-type-argument hash-table-p $1
 remhash 16-19,22-25,27-28,30-57,61-82,84 !wrong-type-argument hash-table-p $2
 remhash 29,83 =nil
+remove-list-of-text-properties 0 !wrong-number-of-arguments #<subr remove-list-of-text-properties> 0
+remove-list-of-text-properties 1 !wrong-number-of-arguments #<subr remove-list-of-text-properties> 2
+remove-list-of-text-properties 2 !wrong-number-of-arguments #<subr remove-list-of-text-properties> 5
 remove-list-of-text-properties 3,31,58 !wrong-type-argument integer-or-marker-p nil
 remove-list-of-text-properties 4,32,59 !wrong-type-argument integer-or-marker-p t
 remove-list-of-text-properties 5-11,85-111 =nil
@@ -37,10 +42,15 @@ remove-list-of-text-properties 28,55,82 !error "Marker does not point anywhere"
 remove-list-of-text-properties 33 !args-out-of-range 0 $2
 remove-list-of-text-properties 34,36,38,62,64 !args-out-of-range $1 $2
 remove-list-of-text-properties 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
+remove-pos-from-symbol 0 !wrong-number-of-arguments #<subr remove-pos-from-symbol> 0
+remove-pos-from-symbol 1 !wrong-number-of-arguments #<subr remove-pos-from-symbol> 2
 remove-pos-from-symbol 2 =nil
 remove-pos-from-symbol 3 =t
 remove-pos-from-symbol 4 =0
 remove-pos-from-symbol 5-29 =$1
+remove-text-properties 0 !wrong-number-of-arguments #<subr remove-text-properties> 0
+remove-text-properties 1 !wrong-number-of-arguments #<subr remove-text-properties> 2
+remove-text-properties 2 !wrong-number-of-arguments #<subr remove-text-properties> 5
 remove-text-properties 3,31,58 !wrong-type-argument integer-or-marker-p nil
 remove-text-properties 4,32,59 !wrong-type-argument integer-or-marker-p t
 remove-text-properties 5-11,85-111 =nil
@@ -49,6 +59,9 @@ remove-text-properties 28,55,82 !error "Marker does not point anywhere"
 remove-text-properties 33 !args-out-of-range 0 $2
 remove-text-properties 34,36,38,62,64 !args-out-of-range $1 $2
 remove-text-properties 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
+remove-variable-watcher 0 !wrong-number-of-arguments #<subr remove-variable-watcher> 0
+remove-variable-watcher 1 !wrong-number-of-arguments #<subr remove-variable-watcher> 1
+remove-variable-watcher 2 !wrong-number-of-arguments #<subr remove-variable-watcher> 3
 remove-variable-watcher 5,33 !wrong-type-argument symbolp 0
 remove-variable-watcher 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
 remove-variable-watcher 20,47 =nil
@@ -65,17 +78,22 @@ replace-match 2,30 !wrong-type-argument stringp nil
 replace-match 3,31 !wrong-type-argument stringp t
 replace-match 4,32 !wrong-type-argument stringp 0
 replace-match 5-13,19-29,33-41,47-112 !wrong-type-argument stringp $1
+replace-region-contents 3,31,58 !wrong-type-argument integer-or-marker-p nil
+replace-region-contents 4,32,59 !wrong-type-argument integer-or-marker-p t
 replace-region-contents 5 !args-out-of-range #<buffer rf-work> 0 0
 replace-region-contents 6 !wrong-type-argument (or string buffer vector) $1
 replace-region-contents 7-11 !args-out-of-range #<buffer rf-work> $1 $1
+replace-region-contents 12-27,29-30,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
 replace-region-contents 33 !args-out-of-range #<buffer rf-work> 0 $2
 replace-region-contents 34-38,61-65 !args-out-of-range #<buffer rf-work> $1 $2
 replace-region-contents 60 !args-out-of-range #<buffer rf-work> $1 0
+replace-region-contents 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
 replace-region-contents 85,111 !wrong-type-argument (or string buffer vector) nil
 replace-region-contents 86 !wrong-type-argument (or string buffer vector) t
 replace-region-contents 87 !wrong-type-argument (or string buffer vector) 0
 replace-region-contents 88-95,101-105,109-110 !wrong-type-argument (or string buffer vector) $3
 replace-region-contents 96-100 =t
+replace-region-contents 106 !args-out-of-range $3 2
 replace-region-contents 108 !error "Selecting deleted buffer"
 require 2,30 !file-missing "Cannot open load file" "No such file or directory" "nil"
 require 3,31 !file-missing "Cannot open load file" "No such file or directory" "t"
@@ -91,6 +109,8 @@ restore-buffer-modified-p 2 =nil
 restore-buffer-modified-p 3 =t
 restore-buffer-modified-p 4 =0
 restore-buffer-modified-p 5-29 =$1
+reverse 0 !wrong-number-of-arguments #<subr reverse> 0
+reverse 1 !wrong-number-of-arguments #<subr reverse> 2
 reverse 2 =nil
 reverse 3 !wrong-type-argument sequencep t
 reverse 4 !wrong-type-argument sequencep 0
@@ -104,6 +124,8 @@ reverse 21 =(3 2 1)
 reverse 22 !circular-list #1=(3 1 2 . #1#)
 reverse 23 !wrong-type-argument listp 2
 reverse 24 =[2 1]
+round 0 !wrong-number-of-arguments #<subr round> 0
+round 1 !wrong-number-of-arguments #<subr round> 3
 round 2,30 !wrong-type-argument numberp nil
 round 3,31,58 !wrong-type-argument numberp t
 round 4,32,62-65,67 =0
@@ -114,21 +136,21 @@ round 14-29,42-57 !wrong-type-argument numberp $1
 round 59 !arith-error
 round 61 =$2
 round 69-84 !wrong-type-argument numberp $2
+run-hook-with-args 0 !wrong-number-of-arguments #<subr run-hook-with-args> 0
 run-hook-with-args 1,18,29,46 =nil
 run-hook-with-args 2,30 !void-function t
 run-hook-with-args 3,31 !wrong-type-argument symbolp 0
-run-hook-with-args 4-17,20-28,32-45,48-111 !wrong-type-argument symbolp $1
-run-hook-with-args 19,47 !void-function $1
+run-hook-with-args 4-7,13-17,20-22,32-35,41-45,48-50,57-111 !wrong-type-argument symbolp $1
+run-hook-with-args-until-failure 0 !wrong-number-of-arguments #<subr run-hook-with-args-until-failure> 0
 run-hook-with-args-until-failure 1,18,29,46 =t
 run-hook-with-args-until-failure 2,30 !void-function t
 run-hook-with-args-until-failure 3,31 !wrong-type-argument symbolp 0
-run-hook-with-args-until-failure 4-17,20-28,32-45,48-111 !wrong-type-argument symbolp $1
-run-hook-with-args-until-failure 19,47 !void-function $1
+run-hook-with-args-until-failure 4-7,13-17,20-22,32-35,41-45,48-50,57-111 !wrong-type-argument symbolp $1
+run-hook-with-args-until-success 0 !wrong-number-of-arguments #<subr run-hook-with-args-until-success> 0
 run-hook-with-args-until-success 1,18,29,46 =nil
 run-hook-with-args-until-success 2,30 !void-function t
 run-hook-with-args-until-success 3,31 !wrong-type-argument symbolp 0
-run-hook-with-args-until-success 4-17,20-28,32-45,48-111 !wrong-type-argument symbolp $1
-run-hook-with-args-until-success 19,47 !void-function $1
+run-hook-with-args-until-success 4-7,13-17,20-22,32-35,41-45,48-50,57-111 !wrong-type-argument symbolp $1
 run-hook-wrapped 2,19,30,46 =nil
 run-hook-wrapped 3 !void-function t
 run-hook-wrapped 4,32 !wrong-type-argument symbolp 0
@@ -138,12 +160,9 @@ run-hook-wrapped 31,47 !invalid-function $2
 run-hooks 0-1,18,29,46,73,84,101 =nil
 run-hooks 2,30,57,85 !void-function t
 run-hooks 3,31,58,86 !wrong-type-argument symbolp 0
-run-hooks 4-17,20-28,32-45,48-56 !wrong-type-argument symbolp $1
-run-hooks 19,47 !void-function $1
-run-hooks 59-72,75-83 !wrong-type-argument symbolp $2
-run-hooks 74 !void-function $2
-run-hooks 87-100,103-111 !wrong-type-argument symbolp $3
-run-hooks 102 !void-function $3
+run-hooks 4-7,13-17,20-22,32-35,41-45,48-50 !wrong-type-argument symbolp $1
+run-hooks 59-62,68-72,75-77 !wrong-type-argument symbolp $2
+run-hooks 87-90,96-100,103-105 !wrong-type-argument symbolp $3
 run-window-configuration-change-hook 0,2 =nil
 run-window-configuration-change-hook 3 !wrong-type-argument frame-live-p t
 run-window-configuration-change-hook 4 !wrong-type-argument frame-live-p 0
@@ -152,10 +171,15 @@ run-window-scroll-functions 0,2 =nil
 run-window-scroll-functions 3 !wrong-type-argument window-live-p t
 run-window-scroll-functions 4 !wrong-type-argument window-live-p 0
 run-window-scroll-functions 5-29 !wrong-type-argument window-live-p $1
+safe-length 0 !wrong-number-of-arguments #<subr safe-length> 0
+safe-length 1 !wrong-number-of-arguments #<subr safe-length> 2
 safe-length 2-20,24-29 =0
 safe-length 21 =3
 safe-length 22 =5
 safe-length 23 =1
+scan-lists 0 !wrong-number-of-arguments #<subr scan-lists> 0
+scan-lists 1 !wrong-number-of-arguments #<subr scan-lists> 2
+scan-lists 2 !wrong-number-of-arguments #<subr scan-lists> 4
 scan-lists 3,31,58,85 !wrong-type-argument fixnump nil
 scan-lists 4,32,59,86 !wrong-type-argument fixnump t
 scan-lists 5 =1
@@ -167,6 +191,9 @@ scan-lists 66-84 !wrong-type-argument fixnump $2
 scan-lists 87 =nil
 scan-lists 88,90 !scan-error "Unbalanced parentheses" 14 15
 scan-lists 93-111 !wrong-type-argument fixnump $3
+scan-sexps 0 !wrong-number-of-arguments #<subr scan-sexps> 0
+scan-sexps 1 !wrong-number-of-arguments #<subr scan-sexps> 1
+scan-sexps 2 !wrong-number-of-arguments #<subr scan-sexps> 3
 scan-sexps 3,31,58 !wrong-type-argument fixnump nil
 scan-sexps 4,32,59 !wrong-type-argument fixnump t
 scan-sexps 5 =1
@@ -186,24 +213,34 @@ scroll-right 0,2-5,7,35 =0
 scroll-right 6 =1
 scroll-up 0,2-5,7,9,11-29 !end-of-buffer
 scroll-up 6,8 !beginning-of-buffer
-search-backward 2,30 !wrong-type-argument stringp nil
-search-backward 3,31 !wrong-type-argument stringp t
+search-backward 0 !wrong-number-of-arguments #<subr search-backward> 0
+search-backward 1 !wrong-number-of-arguments #<subr search-backward> 5
 search-backward 4,32 !wrong-type-argument stringp 0
-search-backward 5-13,19-29,33-41,47-112 !wrong-type-argument stringp $1
+search-backward 5-13,21-29,33-41,49-57,59-61,63,65,85-112 !wrong-type-argument stringp $1
 search-backward 14,42 =3
 search-backward 15,17-18,43,45-46 !search-failed $1
+search-forward 0 !wrong-number-of-arguments #<subr search-forward> 0
+search-forward 1 !wrong-number-of-arguments #<subr search-forward> 5
 search-forward 2,30 !wrong-type-argument stringp nil
 search-forward 3,31 !wrong-type-argument stringp t
 search-forward 4,32 !wrong-type-argument stringp 0
 search-forward 5-13,19-29,33-41,47-112 !wrong-type-argument stringp $1
 search-forward 14,42 =3
 search-forward 15,17-18,43,45-46 !search-failed $1
+secure-hash 0 !wrong-number-of-arguments #<subr secure-hash> 0
+secure-hash 1 !wrong-number-of-arguments #<subr secure-hash> 1
+secure-hash 2 !wrong-number-of-arguments #<subr secure-hash> 6
+secure-hash 3 !error "Invalid object argument" "nil"
 secure-hash 4 !error "Invalid object argument" t
 secure-hash 5,33 !wrong-type-argument symbolp 0
 secure-hash 6-19,22-30,34-46,49-112 !wrong-type-argument symbolp $1
 secure-hash 20-21 !error "Invalid object argument" $1
 secure-hash 31-32,47-48 !error "Invalid object argument" $2
 secure-hash-algorithms 0 =cons
+select-frame 2,30 !wrong-type-argument frame-live-p nil
+select-frame 3,31 !wrong-type-argument frame-live-p t
+select-frame 4,32 !wrong-type-argument frame-live-p 0
+select-frame 5-20,33-48,58-84 !wrong-type-argument frame-live-p $1
 select-window 3,31 !wrong-type-argument window-live-p t
 select-window 4,32 !wrong-type-argument window-live-p 0
 select-window 5-29,33-84 !wrong-type-argument window-live-p $1
@@ -212,6 +249,7 @@ sequencep 1 !wrong-number-of-arguments #<subr sequencep> 2
 sequencep 2,14-18,21-25 =t
 sequencep 3-13,19-20,26-29 =nil
 serial-process-configure 0,29-83 !error "Buffer rf-work has no process"
+serial-process-configure 1-28,84-111 !malformed-keyword-arg-list
 set 0 !wrong-number-of-arguments #<subr set> 0
 set 1 !wrong-number-of-arguments #<subr set> 1
 set 2 !wrong-number-of-arguments #<subr set> 3
@@ -229,7 +267,11 @@ set--this-command-keys 5-13,19-29 !wrong-type-argument stringp $1
 set--this-command-keys 14-18 =nil
 set-binary-mode 3,31 !error "unsupported stream" nil
 set-binary-mode 4,32 !error "unsupported stream" t
+set-binary-mode 5,33 !wrong-type-argument symbolp 0
+set-binary-mode 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
 set-binary-mode 20-21,47-48 !error "unsupported stream" $1
+set-buffer 0 !wrong-number-of-arguments #<subr set-buffer> 0
+set-buffer 1 !wrong-number-of-arguments #<subr set-buffer> 2
 set-buffer 2 !wrong-type-argument stringp nil
 set-buffer 3 !wrong-type-argument stringp t
 set-buffer 4 !wrong-type-argument stringp 0
@@ -251,11 +293,15 @@ set-buffer-major-mode 3 !wrong-type-argument bufferp t
 set-buffer-major-mode 4 !wrong-type-argument bufferp 0
 set-buffer-major-mode 5-25,27-29 !wrong-type-argument bufferp $1
 set-buffer-modified-p 2-29 =nil
+set-buffer-multibyte 0 !wrong-number-of-arguments #<subr set-buffer-multibyte> 0
+set-buffer-multibyte 1 !wrong-number-of-arguments #<subr set-buffer-multibyte> 2
 set-buffer-multibyte 2 =nil
 set-buffer-multibyte 3 =t
 set-buffer-multibyte 4 =0
 set-buffer-multibyte 5-29 =$1
 set-buffer-redisplay 3-111 =nil
+set-case-table 0 !wrong-number-of-arguments #<subr set-case-table> 0
+set-case-table 1 !wrong-number-of-arguments #<subr set-case-table> 2
 set-case-table 2 !wrong-type-argument case-table-p nil
 set-case-table 3 !wrong-type-argument case-table-p t
 set-case-table 4 !wrong-type-argument case-table-p 0
@@ -296,6 +342,8 @@ set-default 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
 set-default 20-21 =$1
 set-default 47 =$2
 set-default 48 !setting-constant $1
+set-default-file-modes 0 !wrong-number-of-arguments #<subr set-default-file-modes> 0
+set-default-file-modes 1 !wrong-number-of-arguments #<subr set-default-file-modes> 2
 set-default-file-modes 2 !wrong-type-argument fixnump nil
 set-default-file-modes 3 !wrong-type-argument fixnump t
 set-default-file-modes 4-8 =nil
@@ -307,15 +355,14 @@ set-default-toplevel-value 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $
 set-default-toplevel-value 20,47 =nil
 set-default-toplevel-value 48 !setting-constant $1
 set-file-acl 3-84 =nil
-set-file-modes 3,58 !wrong-type-argument fixnump nil
-set-file-modes 4,59 !wrong-type-argument fixnump t
 set-file-modes 5,33 !wrong-type-argument stringp 0
 set-file-modes 6-9,34-41,47-57,60-63,85-112 !wrong-type-argument stringp $1
-set-file-modes 10-15,20-21,26 !wrong-type-argument fixnump $1
-set-file-modes 16-19,22-25,27-30,64-84 !wrong-type-argument fixnump $2
+set-file-modes 15 !wrong-type-argument fixnump $1
+set-file-modes 16-19 !wrong-type-argument fixnump $2
 set-file-modes 31 !wrong-type-argument stringp nil
 set-file-modes 32 !wrong-type-argument stringp t
 set-file-modes 42-43,45 =nil
+set-file-modes 44 !file-error "Doing chmod" "File name too long" "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
 set-file-modes 46 !wrong-type-argument filenamep $1
 set-file-selinux-context 3,31 !wrong-type-argument stringp nil
 set-file-selinux-context 4,32 !wrong-type-argument stringp t
@@ -333,11 +380,19 @@ set-frame-height 4,32 !wrong-type-argument frame-live-p t
 set-frame-height 5,33 !wrong-type-argument frame-live-p 0
 set-frame-height 6-30,34-112 !wrong-type-argument frame-live-p $1
 set-frame-height 31 =nil
+set-frame-position 3 !wrong-type-argument integerp nil
+set-frame-position 4,32 !wrong-type-argument frame-live-p t
+set-frame-position 5,33 !wrong-type-argument frame-live-p 0
+set-frame-position 6-21,34-48,58-111 !wrong-type-argument frame-live-p $1
 set-frame-selected-window 3 !wrong-type-argument window-live-p nil
 set-frame-selected-window 4,32 !wrong-type-argument frame-live-p t
 set-frame-selected-window 5,33 !wrong-type-argument frame-live-p 0
 set-frame-selected-window 6-30,34-112 !wrong-type-argument frame-live-p $1
 set-frame-selected-window 31 !wrong-type-argument window-live-p $2
+set-frame-size 3 !wrong-type-argument integerp nil
+set-frame-size 4,32 !wrong-type-argument frame-live-p t
+set-frame-size 5,33 !wrong-type-argument frame-live-p 0
+set-frame-size 6-21,34-48,58-111 !wrong-type-argument frame-live-p $1
 set-frame-size 31 =nil
 set-frame-size-and-position-pixelwise 3 !wrong-type-argument integerp nil
 set-frame-size-and-position-pixelwise 4,32 !wrong-type-argument frame-live-p t

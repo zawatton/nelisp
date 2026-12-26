@@ -44,7 +44,12 @@ narrow-to-region 33 !args-out-of-range 0 $2
 narrow-to-region 34-38,61-65 !args-out-of-range $1 $2
 narrow-to-region 60 !args-out-of-range $1 0
 narrow-to-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
+native-comp-available-p 1 !wrong-number-of-arguments #<subr native-comp-available-p> 1
+native-comp-function-p 0 !wrong-number-of-arguments #<subr native-comp-function-p> 0
+native-comp-function-p 1 !wrong-number-of-arguments #<subr native-comp-function-p> 2
 native-comp-function-p 2-29 =nil
+natnump 0 !wrong-number-of-arguments #<subr natnump> 0
+natnump 1 !wrong-number-of-arguments #<subr natnump> 2
 natnump 2-3,6,8,10-29 =nil
 natnump 4-5,7,9 =t
 nconc 0-1,29,84 =nil
@@ -86,11 +91,15 @@ next-char-property-change 66-81,83-84 !wrong-type-argument integer-or-marker-p $
 next-frame 3,31 !wrong-type-argument frame-live-p t
 next-frame 4,32 !wrong-type-argument frame-live-p 0
 next-frame 5-29,33-57 !wrong-type-argument frame-live-p $1
+next-overlay-change 0 !wrong-number-of-arguments #<subr next-overlay-change> 0
+next-overlay-change 1 !wrong-number-of-arguments #<subr next-overlay-change> 2
 next-overlay-change 2 !wrong-type-argument integer-or-marker-p nil
 next-overlay-change 3 !wrong-type-argument integer-or-marker-p t
 next-overlay-change 4-10 =15
 next-overlay-change 11-26,28-29 !wrong-type-argument integer-or-marker-p $1
 next-overlay-change 27 !error "Marker does not point anywhere"
+next-property-change 0 !wrong-number-of-arguments #<subr next-property-change> 0
+next-property-change 1 !wrong-number-of-arguments #<subr next-property-change> 4
 next-property-change 2,30 !wrong-type-argument integer-or-marker-p nil
 next-property-change 3,31 !wrong-type-argument integer-or-marker-p t
 next-property-change 4,32 !args-out-of-range 0 0
@@ -108,6 +117,9 @@ next-property-change 88 =$1
 next-property-change 89-91 =$3
 next-property-change 94-109,111-112 !wrong-type-argument integer-or-marker-p $3
 next-read-file-uses-dialog-p 0 =nil
+next-single-char-property-change 0 !wrong-number-of-arguments #<subr next-single-char-property-change> 0
+next-single-char-property-change 1 !wrong-number-of-arguments #<subr next-single-char-property-change> 1
+next-single-char-property-change 2 !wrong-number-of-arguments #<subr next-single-char-property-change> 5
 next-single-char-property-change 3,31 !wrong-type-argument integer-or-marker-p nil
 next-single-char-property-change 4,32 !wrong-type-argument integer-or-marker-p t
 next-single-char-property-change 5,33 !args-out-of-range 0
@@ -124,6 +136,9 @@ next-single-char-property-change 98,101 =3
 next-single-char-property-change 99 =100000
 next-single-char-property-change 100 =4
 next-single-char-property-change 109 !error "Selecting deleted buffer"
+next-single-property-change 0 !wrong-number-of-arguments #<subr next-single-property-change> 0
+next-single-property-change 1 !wrong-number-of-arguments #<subr next-single-property-change> 1
+next-single-property-change 2 !wrong-number-of-arguments #<subr next-single-property-change> 5
 next-single-property-change 3,31 !wrong-type-argument integer-or-marker-p nil
 next-single-property-change 4,32 !wrong-type-argument integer-or-marker-p t
 next-single-property-change 5,33 !args-out-of-range 0 0
@@ -138,6 +153,9 @@ next-single-property-change 89-96,102-108,110-112 !wrong-type-argument buffer-or
 next-window 3,31 !wrong-type-argument window-live-p t
 next-window 4,32 !wrong-type-argument window-live-p 0
 next-window 5-29,33-57 !wrong-type-argument window-live-p $1
+ngettext 0 !wrong-number-of-arguments #<subr ngettext> 0
+ngettext 1 !wrong-number-of-arguments #<subr ngettext> 2
+ngettext 2 !wrong-number-of-arguments #<subr ngettext> 4
 ngettext 3,31 !wrong-type-argument stringp nil
 ngettext 4,32 !wrong-type-argument stringp t
 ngettext 5,33 !wrong-type-argument stringp 0
@@ -149,6 +167,8 @@ nlistp 0 !wrong-number-of-arguments #<subr nlistp> 0
 nlistp 1 !wrong-number-of-arguments #<subr nlistp> 2
 nlistp 2,21-23 =nil
 nlistp 3-20,24-29 =t
+nreverse 0 !wrong-number-of-arguments #<subr nreverse> 0
+nreverse 1 !wrong-number-of-arguments #<subr nreverse> 2
 nreverse 2 =nil
 nreverse 3 !wrong-type-argument arrayp t
 nreverse 4 !wrong-type-argument arrayp 0
@@ -161,6 +181,9 @@ nreverse 18 ="\0\377\310"
 nreverse 21 =(3 2 1)
 nreverse 22 !circular-list $1
 nreverse 23 !wrong-type-argument listp $1
+ntake 0 !wrong-number-of-arguments #<subr ntake> 0
+ntake 1 !wrong-number-of-arguments #<subr ntake> 1
+ntake 2 !wrong-number-of-arguments #<subr ntake> 3
 ntake 3,31 !wrong-type-argument integerp nil
 ntake 4,32 !wrong-type-argument integerp t
 ntake 5,7,9,11,33-34,36,38,58 =nil
@@ -204,6 +227,7 @@ null 1 !wrong-number-of-arguments #<subr null> 2
 null 2 =t
 null 3-29 =nil
 num-processors 0,2-29 =integer
+num-processors 1 !wrong-number-of-arguments #<subr num-processors> 2
 number-or-marker-p 2-3,14-26,28-29 =nil
 number-or-marker-p 4-13,27 =t
 number-to-string 0 !wrong-number-of-arguments #<subr number-to-string> 0
@@ -251,49 +275,76 @@ open-font 2,30 !wrong-type-argument font-entity nil
 open-font 3,31 !wrong-type-argument font-entity t
 open-font 4,32 !wrong-type-argument font-entity 0
 open-font 5-29,33-85 !wrong-type-argument font-entity $1
+optimize-char-table 0 !wrong-number-of-arguments #<subr optimize-char-table> 0
+optimize-char-table 1 !wrong-number-of-arguments #<subr optimize-char-table> 3
 optimize-char-table 2,30 !wrong-type-argument char-table-p nil
 optimize-char-table 3,31 !wrong-type-argument char-table-p t
 optimize-char-table 4,32 !wrong-type-argument char-table-p 0
 optimize-char-table 5-29,33-84 !wrong-type-argument char-table-p $1
 other-buffer 0,2-57,85 =#<buffer *Messages*>
+other-buffer 1 !wrong-number-of-arguments #<subr other-buffer> 4
 other-buffer 58-84 =#<buffer *scratch*>
 other-window-for-scrolling 0 !error "There is no other window"
+overlay-buffer 0 !wrong-number-of-arguments #<subr overlay-buffer> 0
+overlay-buffer 1 !wrong-number-of-arguments #<subr overlay-buffer> 2
 overlay-buffer 2 !wrong-type-argument overlayp nil
 overlay-buffer 3 !wrong-type-argument overlayp t
 overlay-buffer 4 !wrong-type-argument overlayp 0
 overlay-buffer 5-29 !wrong-type-argument overlayp $1
+overlay-end 0 !wrong-number-of-arguments #<subr overlay-end> 0
+overlay-end 1 !wrong-number-of-arguments #<subr overlay-end> 2
 overlay-end 2 !wrong-type-argument overlayp nil
 overlay-end 3 !wrong-type-argument overlayp t
 overlay-end 4 !wrong-type-argument overlayp 0
 overlay-end 5-29 !wrong-type-argument overlayp $1
+overlay-get 0 !wrong-number-of-arguments #<subr overlay-get> 0
+overlay-get 1 !wrong-number-of-arguments #<subr overlay-get> 1
+overlay-get 2 !wrong-number-of-arguments #<subr overlay-get> 3
 overlay-get 3,31 !wrong-type-argument overlayp nil
 overlay-get 4,32 !wrong-type-argument overlayp t
 overlay-get 5,33 !wrong-type-argument overlayp 0
 overlay-get 6-30,34-84 !wrong-type-argument overlayp $1
 overlay-lists 0 =(nil)
+overlay-lists 1 !wrong-number-of-arguments #<subr overlay-lists> 1
+overlay-properties 0 !wrong-number-of-arguments #<subr overlay-properties> 0
+overlay-properties 1 !wrong-number-of-arguments #<subr overlay-properties> 2
 overlay-properties 2 !wrong-type-argument overlayp nil
 overlay-properties 3 !wrong-type-argument overlayp t
 overlay-properties 4 !wrong-type-argument overlayp 0
 overlay-properties 5-29 !wrong-type-argument overlayp $1
+overlay-put 0 !wrong-number-of-arguments #<subr overlay-put> 0
+overlay-put 1 !wrong-number-of-arguments #<subr overlay-put> 2
+overlay-put 2 !wrong-number-of-arguments #<subr overlay-put> 4
 overlay-put 3,31 !wrong-type-argument overlayp nil
 overlay-put 4,32 !wrong-type-argument overlayp t
 overlay-put 5,33 !wrong-type-argument overlayp 0
 overlay-put 6-30,34-111 !wrong-type-argument overlayp $1
+overlay-recenter 0 !wrong-number-of-arguments #<subr overlay-recenter> 0
+overlay-recenter 1 !wrong-number-of-arguments #<subr overlay-recenter> 2
 overlay-recenter 2 !wrong-type-argument integer-or-marker-p nil
 overlay-recenter 3 !wrong-type-argument integer-or-marker-p t
 overlay-recenter 4-10 =nil
 overlay-recenter 11-26,28-29 !wrong-type-argument integer-or-marker-p $1
 overlay-recenter 27 !error "Marker does not point anywhere"
+overlay-start 0 !wrong-number-of-arguments #<subr overlay-start> 0
+overlay-start 1 !wrong-number-of-arguments #<subr overlay-start> 2
 overlay-start 2 !wrong-type-argument overlayp nil
 overlay-start 3 !wrong-type-argument overlayp t
 overlay-start 4 !wrong-type-argument overlayp 0
 overlay-start 5-29 !wrong-type-argument overlayp $1
+overlayp 0 !wrong-number-of-arguments #<subr overlayp> 0
+overlayp 1 !wrong-number-of-arguments #<subr overlayp> 2
 overlayp 2-29 =nil
+overlays-at 0 !wrong-number-of-arguments #<subr overlays-at> 0
+overlays-at 1 !wrong-number-of-arguments #<subr overlays-at> 3
 overlays-at 2,30 !wrong-type-argument integer-or-marker-p nil
 overlays-at 3,31 !wrong-type-argument integer-or-marker-p t
 overlays-at 4-10,32-38,58-84 =nil
 overlays-at 11-26,28-29,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
 overlays-at 27,55 !error "Marker does not point anywhere"
+overlays-in 0 !wrong-number-of-arguments #<subr overlays-in> 0
+overlays-in 1 !wrong-number-of-arguments #<subr overlays-in> 1
+overlays-in 2 !wrong-number-of-arguments #<subr overlays-in> 3
 overlays-in 3,31,58 !wrong-type-argument integer-or-marker-p nil
 overlays-in 4,32,59 !wrong-type-argument integer-or-marker-p t
 overlays-in 5-11,33-38,60-65 =nil
@@ -316,11 +367,17 @@ plist-get 1 !wrong-number-of-arguments #<subr plist-get> 1
 plist-get 2 !wrong-number-of-arguments #<subr plist-get> 4
 plist-get 3-48,51-112 =nil
 plist-get 49-50 =2
+plist-member 0 !wrong-number-of-arguments #<subr plist-member> 0
+plist-member 1 !wrong-number-of-arguments #<subr plist-member> 1
+plist-member 2 !wrong-number-of-arguments #<subr plist-member> 4
 plist-member 3,22,31 =nil
 plist-member 4,32 !wrong-type-argument plistp t
 plist-member 5,33 !wrong-type-argument plistp 0
 plist-member 6-21,24-30,34-48,52-112 !wrong-type-argument plistp $1
 plist-member 49-51 =$1
+plist-put 0 !wrong-number-of-arguments #<subr plist-put> 0
+plist-put 1 !wrong-number-of-arguments #<subr plist-put> 2
+plist-put 2 !wrong-number-of-arguments #<subr plist-put> 5
 plist-put 3 =(nil nil)
 plist-put 4,32 !wrong-type-argument plistp t
 plist-put 5,33 !wrong-type-argument plistp 0
@@ -331,12 +388,15 @@ plist-put 49-50 =$1
 point 0 =3
 point 1 !wrong-number-of-arguments #<subr point> 1
 point-marker 0 =#<marker at 3 in rf-work>
+point-marker 1 !wrong-number-of-arguments #<subr point-marker> 1
 point-max 0 =15
 point-max 1 !wrong-number-of-arguments #<subr point-max> 1
 point-max-marker 0 =#<marker at 15 in rf-work>
+point-max-marker 1 !wrong-number-of-arguments #<subr point-max-marker> 1
 point-min 0 =1
 point-min 1 !wrong-number-of-arguments #<subr point-min> 1
 point-min-marker 0 =#<marker at 1 in rf-work>
+point-min-marker 1 !wrong-number-of-arguments #<subr point-min-marker> 1
 pos-bol 0,2,4,6,8,10 =1
 pos-bol 1 !wrong-number-of-arguments #<subr pos-bol> 2
 pos-bol 3 !wrong-type-argument integerp t
@@ -360,6 +420,9 @@ position-bytes 4,6-10 =nil
 position-bytes 5 =$1
 position-bytes 11-26,28-29 !wrong-type-argument integer-or-marker-p $1
 position-bytes 27 !error "Marker does not point anywhere"
+position-symbol 0 !wrong-number-of-arguments #<subr position-symbol> 0
+position-symbol 1 !wrong-number-of-arguments #<subr position-symbol> 1
+position-symbol 2 !wrong-number-of-arguments #<subr position-symbol> 3
 position-symbol 3 !wrong-type-argument fixnum-or-symbol-with-pos-p nil
 position-symbol 4 !wrong-type-argument fixnum-or-symbol-with-pos-p t
 position-symbol 5,33 !wrong-type-argument (symbolp symbol-with-pos-p) 0

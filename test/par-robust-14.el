@@ -7,7 +7,7 @@
 (rf-row 'sqlite-version 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'sqlitep 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'sqrt 1 1 nil '())
-(rf-row 'standard-case-table 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
+(rf-row 'standard-case-table 0 0 nil '(0)) ; differs: 1 value
 (rf-row 'standard-category-table 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
 (rf-row 'standard-syntax-table 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
 (rf-row 'start-kbd-macro 1 2 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 2 error-data, 82 in-row, 1 value
@@ -18,30 +18,30 @@
 (rf-row 'string-bytes 1 1 nil '())
 (rf-row 'string-collate-equalp 2 4 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'string-collate-lessp 2 4 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'string-distance 2 3 nil '(0 1 2 17)) ; differs: 1 GNU fails, 3 error-data
+(rf-row 'string-distance 2 3 nil '(17)) ; differs: 1 GNU fails
 (rf-row 'string-equal 2 2 nil '())
-(rf-row 'string-lessp 2 2 nil '(0 1 2)) ; differs: 3 error-data
+(rf-row 'string-lessp 2 2 nil '())
 (rf-row 'string-make-multibyte 1 1 nil '(14 15 16)) ; differs: 3 value
 (rf-row 'string-make-unibyte 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'string-match 2 4 nil '())
-(rf-row 'string-search 2 3 nil '(0 1 2)) ; differs: 3 error-data
+(rf-row 'string-search 2 3 nil '())
 (rf-row 'string-to-char 1 1 nil '())
 (rf-row 'string-to-multibyte 1 1 nil '())
-(rf-row 'string-to-number 1 2 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'string-to-number 1 2 nil '())
 (rf-row 'string-to-syntax 1 1 nil '(0 1 17 18)) ; differs: 2 error-data, 2 spurious-error
 (rf-row 'string-to-unibyte 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'string-version-lessp 2 2 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'string-width 1 3 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'string-version-lessp 2 2 nil '())
+(rf-row 'string-width 1 3 nil '())
 (rf-row 'stringp 1 1 nil '())
-(rf-row 'subr-arity 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'subr-name 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'subr-arity 1 1 nil '())
+(rf-row 'subr-name 1 1 nil '())
 (rf-row 'subr-native-lambda-list 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'subr-type 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'subrp 1 1 nil '())
 (rf-row 'subst-char-in-region 4 5 nil '(0 1 2 7 8 9 10 11 28 35 37 55 60 61 63 65 82)) ; differs: 9 error-data, 8 error-symbol
 (rf-row 'substitute-in-file-name 1 1 nil '(0 1)) ; differs: 2 error-symbol
 (rf-row 'substring 1 3 nil '())
-(rf-row 'substring-no-properties 1 3 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'substring-no-properties 1 3 nil '())
 (rf-row 'sxhash-eq 1 1 t '())
 (rf-row 'sxhash-eql 1 1 t '())
 (rf-row 'sxhash-equal 1 1 t '())
@@ -51,17 +51,17 @@
 (rf-row 'symbol-plist 1 1 nil '(2 3)) ; differs: 2 value
 (rf-row 'symbol-value 1 1 nil '())
 (rf-row 'symbol-with-pos-p 1 1 nil '())
-(rf-row 'symbol-with-pos-pos 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'symbol-with-pos-pos 1 1 nil '())
 (rf-row 'symbolp 1 1 nil '())
-(rf-row 'syntax-class-to-char 1 1 nil '(0 1 8 9 10)) ; differs: 2 error-data, 2 error-symbol, 1 spurious-error
-(rf-row 'syntax-table 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
+(rf-row 'syntax-class-to-char 1 1 nil '())
+(rf-row 'syntax-table 0 0 nil '(0)) ; differs: 1 value
 (rf-row 'syntax-table-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'system-groups 0 0 t '(1)) ; differs: 1 error-data
 (rf-row 'system-name 0 0 t '(1)) ; differs: 1 error-data
 (rf-row 'system-users 0 0 t '(1)) ; differs: 1 error-data
-(rf-row 'take 2 2 nil '(0 1 2)) ; differs: 3 error-data
+(rf-row 'take 2 2 nil '())
 (rf-row 'tan 1 1 nil '())
-(rf-row 'terminal-coding-system 0 1 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 27 no-error, 2 value
+(rf-row 'terminal-coding-system 0 1 nil '(1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 27 no-error
 (rf-row 'terminal-list 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
 (rf-row 'terminal-live-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'terminal-name 0 1 nil '(1)) ; differs: 1 error-data
@@ -71,9 +71,9 @@
 (rf-row 'test-completion 2 3 nil '(0 1 2 15 16 17 18 19 42 43 44 45 46)) ; differs: 3 error-data, 10 error-symbol
 (rf-row 'text-char-description 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'text-properties-at 1 2 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'text-property-any 4 5 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'text-property-not-all 4 5 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'text-quoting-style 0 0 nil '(1)) ; differs: 1 error-data
+(rf-row 'text-property-any 4 5 nil '())
+(rf-row 'text-property-not-all 4 5 nil '())
+(rf-row 'text-quoting-style 0 0 nil '())
 (rf-row 'this-command-keys 0 0 t '(1)) ; differs: 1 error-data
 (rf-row 'this-command-keys-vector 0 0 t '(1)) ; differs: 1 error-data
 (rf-row 'this-single-command-keys 0 0 t '(1)) ; differs: 1 error-data

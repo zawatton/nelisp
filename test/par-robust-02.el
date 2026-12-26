@@ -3,14 +3,14 @@
 (load (expand-file-name "robust-fuzz-lib.el"
                         (file-name-directory load-file-name))
       nil t t)
-(rf-row 'buffer-list 0 1 t '(1)) ; differs: 1 error-data
-(rf-row 'buffer-live-p 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'buffer-list 0 1 t '())
+(rf-row 'buffer-live-p 1 1 nil '())
 (rf-row 'buffer-local-toplevel-value 1 2 nil '(0 1 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 82 83 84)) ; differs: 28 error-data
-(rf-row 'buffer-local-value 2 2 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'buffer-local-variables 0 1 nil '(0 1 2 26)) ; differs: 1 error-data, 3 value
+(rf-row 'buffer-local-value 2 2 nil '())
+(rf-row 'buffer-local-variables 0 1 nil '(0 2 26)) ; differs: 3 value
 (rf-row 'buffer-modified-p 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'buffer-modified-tick 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'buffer-name 0 1 nil '(1)) ; differs: 1 error-data
+(rf-row 'buffer-name 0 1 nil '())
 (rf-row 'buffer-size 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'buffer-string 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'buffer-substring 2 2 nil '(0 1 2)) ; differs: 3 error-data
@@ -28,13 +28,13 @@
 (rf-row 'call-process 1 nil nil '(0 13 14 15 16 17 41 42 43 44 45 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83)) ; differs: 1 error-data, 37 varies in GNU
 (rf-row 'call-process-region 3 nil nil '(0 1 2 14 15 16 17 18 30 42 43 44 45 95 96 97 98 99)) ; differs: 2 error-data, 6 error-symbol, 10 varies in GNU
 (rf-row 'cancel-kbd-macro-events 0 0 nil '(1)) ; differs: 1 error-data
-(rf-row 'capitalize 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'capitalize-region 2 3 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'capitalize-word 1 1 nil '(0 1 9 10)) ; differs: 2 error-data, 2 no-error
+(rf-row 'capitalize 1 1 nil '())
+(rf-row 'capitalize-region 2 3 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'capitalize-word 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'car 1 1 nil '())
-(rf-row 'car-less-than-car 2 2 nil '(0 1 2)) ; differs: 3 error-data
+(rf-row 'car-less-than-car 2 2 nil '())
 (rf-row 'car-safe 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'case-table-p 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'case-table-p 1 1 nil '())
 (rf-row 'category-docstring 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'category-set-mnemonics 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'category-table 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
@@ -44,40 +44,40 @@
 (rf-row 'ccl-program-p 1 1 nil '(0 1 24 25)) ; differs: 2 error-data, 2 value
 (rf-row 'cdr 1 1 nil '())
 (rf-row 'cdr-safe 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'ceiling 1 2 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'ceiling 1 2 nil '())
 (rf-row 'char-after 0 1 nil '())
 (rf-row 'char-before 0 1 nil '())
 (rf-row 'char-category-set 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'char-charset 1 2 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'char-equal 2 2 nil '(0 1 2)) ; differs: 3 error-data
+(rf-row 'char-equal 2 2 nil '())
 (rf-row 'char-or-string-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'char-resolve-modifiers 1 1 nil '(0 1 6)) ; differs: 2 error-data, 1 value
-(rf-row 'char-syntax 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'char-syntax 1 1 nil '())
 (rf-row 'char-table-extra-slot 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'char-table-p 1 1 nil '())
 (rf-row 'char-table-parent 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'char-table-range 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'char-table-subtype 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'char-to-string 1 1 nil '(7)) ; differs: 1 no-error
-(rf-row 'char-width 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'characterp 1 2 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'char-width 1 1 nil '())
+(rf-row 'characterp 1 2 nil '())
 (rf-row 'charset-after 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'charset-id-internal 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'charset-plist 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'charset-priority-list 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'charsetp 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'check-coding-system 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'check-coding-systems-region 3 3 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111)) ; differs: 49 error-data, 24 error-symbol, 1 no-error, 37 spurious-error
-(rf-row 'cl-type-of 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'check-coding-systems-region 3 3 nil '(0 1 2)) ; differs: 3 error-data
+(rf-row 'cl-type-of 1 1 nil '())
 (rf-row 'clear-buffer-auto-save-failure 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'clear-charset-maps 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'clear-composition-cache 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'clear-face-cache 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'clear-font-cache 0 0 nil '(1)) ; differs: 1 error-data
-(rf-row 'clear-string 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'clear-string 1 1 nil '())
 (rf-row 'clear-this-command-keys 0 1 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 29 value
 (rf-row 'close-font 1 2 nil '(0 1 25 53)) ; differs: 2 error-data, 2 error-symbol
-(rf-row 'closurep 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'clrhash 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'closurep 1 1 nil '())
+(rf-row 'clrhash 1 1 nil '())
 (rf-row 'coding-system-aliases 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'coding-system-base 1 1 nil '(0 1)) ; differs: 2 error-data

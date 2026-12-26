@@ -1,4 +1,6 @@
 file-acl 2-29 =nil
+file-attributes 0 !wrong-number-of-arguments #<subr file-attributes> 0
+file-attributes 1 !wrong-number-of-arguments #<subr file-attributes> 3
 file-attributes 2-13,18-41,46-84 =nil
 file-attributes-lessp 3 =nil
 file-attributes-lessp 4 !wrong-type-argument listp t
@@ -24,13 +26,20 @@ file-exists-p 4 !wrong-type-argument stringp 0
 file-exists-p 5-13,19-29 !wrong-type-argument stringp $1
 file-exists-p 16 =nil
 file-exists-p 18 !wrong-type-argument filenamep $1
+file-locked-p 0 !wrong-number-of-arguments #<subr file-locked-p> 0
+file-locked-p 1 !wrong-number-of-arguments #<subr file-locked-p> 2
+file-locked-p 2 !wrong-type-argument stringp nil
+file-locked-p 3 !wrong-type-argument stringp t
 file-locked-p 4 !wrong-type-argument stringp 0
-file-locked-p 5-13,21-29 !wrong-type-argument stringp $1
+file-locked-p 5-13,19-29 !wrong-type-argument stringp $1
+file-locked-p 18 !wrong-type-argument filenamep $1
 file-modes 2,30 !wrong-type-argument stringp nil
 file-modes 3,31 !wrong-type-argument stringp t
 file-modes 4,32 !wrong-type-argument stringp 0
 file-modes 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
 file-modes 18,46 !wrong-type-argument filenamep $1
+file-name-absolute-p 0 !wrong-number-of-arguments #<subr file-name-absolute-p> 0
+file-name-absolute-p 1 !wrong-number-of-arguments #<subr file-name-absolute-p> 2
 file-name-absolute-p 2 !wrong-type-argument stringp nil
 file-name-absolute-p 3 !wrong-type-argument stringp t
 file-name-absolute-p 4 !wrong-type-argument stringp 0
@@ -42,6 +51,8 @@ file-name-all-completions 5 !wrong-type-argument stringp 0
 file-name-all-completions 6-14,20-21,26,69-72 !wrong-type-argument stringp $1
 file-name-all-completions 19 !wrong-type-argument filenamep $2
 file-name-all-completions 42-46 !wrong-type-argument stringp $2
+file-name-as-directory 0 !wrong-number-of-arguments #<subr file-name-as-directory> 0
+file-name-as-directory 1 !wrong-number-of-arguments #<subr file-name-as-directory> 2
 file-name-as-directory 2 !wrong-type-argument stringp nil
 file-name-as-directory 3 !wrong-type-argument stringp t
 file-name-as-directory 4 !wrong-type-argument stringp 0
@@ -130,6 +141,9 @@ file-writable-p 4 !wrong-type-argument stringp 0
 file-writable-p 5-13,19-29 !wrong-type-argument stringp $1
 file-writable-p 14 =t
 file-writable-p 18 !wrong-type-argument filenamep $1
+fillarray 0 !wrong-number-of-arguments #<subr fillarray> 0
+fillarray 1 !wrong-number-of-arguments #<subr fillarray> 1
+fillarray 2 !wrong-number-of-arguments #<subr fillarray> 3
 fillarray 3,31 !wrong-type-argument arrayp nil
 fillarray 4,32 !wrong-type-argument arrayp t
 fillarray 5,33 !wrong-type-argument arrayp 0
@@ -193,6 +207,8 @@ floatp 0 !wrong-number-of-arguments #<subr floatp> 0
 floatp 1 !wrong-number-of-arguments #<subr floatp> 2
 floatp 2-10,14-29 =nil
 floatp 11-13 =t
+floor 0 !wrong-number-of-arguments #<subr floor> 0
+floor 1 !wrong-number-of-arguments #<subr floor> 3
 floor 2,30 !wrong-type-argument numberp nil
 floor 3,31,58 !wrong-type-argument numberp t
 floor 4,32,62,64,66-67 =0
@@ -205,6 +221,8 @@ floor 61 =$2
 floor 63,65 =-1
 floor 69-84 !wrong-type-argument numberp $2
 flush-standard-output 0 =nil
+fmakunbound 0 !wrong-number-of-arguments #<subr fmakunbound> 0
+fmakunbound 1 !wrong-number-of-arguments #<subr fmakunbound> 2
 fmakunbound 2 !setting-constant nil
 fmakunbound 3 !setting-constant t
 fmakunbound 4 !wrong-type-argument symbolp 0
@@ -212,10 +230,16 @@ fmakunbound 5-18,21-29 !wrong-type-argument symbolp $1
 fmakunbound 19-20 =$1
 following-char 0 =101
 following-char 1 !wrong-number-of-arguments #<subr following-char> 1
+font-at 2-57,85 !error "Specified window is not displaying the current buffer"
+font-at 58 !wrong-type-argument window-live-p t
+font-at 59 !wrong-type-argument window-live-p 0
+font-at 60 !wrong-type-argument window-live-p $1
+font-at 61-84 !wrong-type-argument window-live-p $2
 font-at 86 !wrong-type-argument stringp t
 font-at 87 !wrong-type-argument stringp 0
 font-at 88 !wrong-type-argument stringp $1
 font-at 89-96,102-112 !wrong-type-argument stringp $3
+font-at 97 !args-out-of-range $3 $1
 font-at 98-101 =nil
 font-family-list 0,2 =nil
 font-family-list 3 !wrong-type-argument frame-live-p t
@@ -243,6 +267,13 @@ font-shape-gstring 5,33 !error "Invalid glyph-string: " 0
 font-shape-gstring 6-21,23-30,34-48,50-84 !error "Invalid glyph-string: " $1
 font-shape-gstring 22 !error "Invalid glyph-string: " 1 2 3
 font-shape-gstring 49 !error "Invalid glyph-string: " $2 2 3
+font-spec 1,84 !error "No value for key \x2018nil\x2019"
+font-spec 2,85 !error "No value for key \x2018t\x2019"
+font-spec 3,31,86 !wrong-type-argument symbolp 0
+font-spec 4-17,20-28,32-45,48-56 !wrong-type-argument symbolp $1
+font-spec 18,101 !error "No value for key \x2018rf-sym\x2019"
+font-spec 19,102 !error "No value for key \x2018:rf-key\x2019"
+font-spec 87-100,103-111 !wrong-type-argument symbolp $3
 font-variation-glyphs 3,31 !wrong-type-argument font-object nil
 font-variation-glyphs 4,32 !wrong-type-argument font-object t
 font-variation-glyphs 5,33 !wrong-type-argument font-object 0
@@ -257,6 +288,7 @@ fontp 59 !wrong-type-argument font-extra-type 0
 fontp 60 !wrong-type-argument font-extra-type $1
 fontp 61-84 !wrong-type-argument font-extra-type $2
 force-mode-line-update 0,2 =nil
+force-mode-line-update 1 !wrong-number-of-arguments #<subr force-mode-line-update> 2
 force-mode-line-update 3 =t
 force-mode-line-update 4 =0
 force-mode-line-update 5-29 =$1
@@ -288,6 +320,7 @@ format-time-string 16,44 ="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 format-time-string 17,45 ="\x65e5\x672c\x8a9e\x00e9"
 format-time-string 18,46 ="\310\377\0"
 forward-char 0,2,4-6 =nil
+forward-char 1 !wrong-number-of-arguments #<subr forward-char> 2
 forward-char 3 !wrong-type-argument fixnump t
 forward-char 7 !end-of-buffer
 forward-char 8 !beginning-of-buffer
@@ -313,8 +346,9 @@ frame--face-hash-table 5-29 !wrong-type-argument frame-live-p $1
 frame--set-was-invisible 4,32 !wrong-type-argument frame-live-p t
 frame--set-was-invisible 5,33 !wrong-type-argument frame-live-p 0
 frame--set-was-invisible 6-30,34-84 !wrong-type-argument frame-live-p $1
-frame-after-make-frame 3 =nil
-frame-after-make-frame 31 =$2
+frame-after-make-frame 4,32 !wrong-type-argument frame-live-p t
+frame-after-make-frame 5,33 !wrong-type-argument frame-live-p 0
+frame-after-make-frame 6-30,34-84 !wrong-type-argument frame-live-p $1
 frame-ancestor-p 3 =nil
 frame-ancestor-p 4,32 !wrong-type-argument frame-live-p t
 frame-ancestor-p 5,33 !wrong-type-argument frame-live-p 0
@@ -335,7 +369,11 @@ frame-child-frame-border-width 5-29 !wrong-type-argument framep $1
 frame-first-window 3 !wrong-type-argument frame-live-p t
 frame-first-window 4 !wrong-type-argument frame-live-p 0
 frame-first-window 5-29 !wrong-type-argument frame-live-p $1
-frame-font-cache 0,2 =nil
+frame-focus 0,2 =nil
+frame-focus 3 !wrong-type-argument frame-live-p t
+frame-focus 4 !wrong-type-argument frame-live-p 0
+frame-focus 5-20 !wrong-type-argument frame-live-p $1
+frame-font-cache 0,2-29 =nil
 frame-fringe-width 0,2 =0
 frame-fringe-width 3 !wrong-type-argument framep t
 frame-fringe-width 4 !wrong-type-argument framep 0

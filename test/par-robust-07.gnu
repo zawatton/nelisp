@@ -44,6 +44,7 @@ handle-switch-frame 2 !wrong-type-argument framep nil
 handle-switch-frame 3 !wrong-type-argument framep t
 handle-switch-frame 4 !wrong-type-argument framep 0
 handle-switch-frame 5-29 !wrong-type-argument framep $1
+handler-bind-1 0 !wrong-number-of-arguments #<subr handler-bind-1> 0
 handler-bind-1 1 !void-function nil
 handler-bind-1 2 !void-function t
 handler-bind-1 3 !invalid-function 0
@@ -72,16 +73,22 @@ hash-table-rehash-threshold 3 !wrong-type-argument hash-table-p t
 hash-table-rehash-threshold 4 !wrong-type-argument hash-table-p 0
 hash-table-rehash-threshold 5-27,29 !wrong-type-argument hash-table-p $1
 hash-table-rehash-threshold 28 =0.8125
+hash-table-size 0 !wrong-number-of-arguments #<subr hash-table-size> 0
+hash-table-size 1 !wrong-number-of-arguments #<subr hash-table-size> 2
 hash-table-size 2 !wrong-type-argument hash-table-p nil
 hash-table-size 3 !wrong-type-argument hash-table-p t
 hash-table-size 4 !wrong-type-argument hash-table-p 0
 hash-table-size 5-27,29 !wrong-type-argument hash-table-p $1
 hash-table-size 28 =0
+hash-table-test 0 !wrong-number-of-arguments #<subr hash-table-test> 0
+hash-table-test 1 !wrong-number-of-arguments #<subr hash-table-test> 2
 hash-table-test 2 !wrong-type-argument hash-table-p nil
 hash-table-test 3 !wrong-type-argument hash-table-p t
 hash-table-test 4 !wrong-type-argument hash-table-p 0
 hash-table-test 5-27,29 !wrong-type-argument hash-table-p $1
 hash-table-test 28 =eql
+hash-table-weakness 0 !wrong-number-of-arguments #<subr hash-table-weakness> 0
+hash-table-weakness 1 !wrong-number-of-arguments #<subr hash-table-weakness> 2
 hash-table-weakness 2 !wrong-type-argument hash-table-p nil
 hash-table-weakness 3 !wrong-type-argument hash-table-p t
 hash-table-weakness 4 !wrong-type-argument hash-table-p 0
@@ -111,8 +118,10 @@ indirect-variable 5-29 =$1
 innermost-minibuffer-p 0,2-29 =nil
 inotify-add-watch 3 !wrong-type-argument stringp nil
 inotify-add-watch 4 !wrong-type-argument stringp t
-inotify-add-watch 15 !file-notify-error "Unknown aspect" "Invalid argument" $1
-inotify-add-watch 16-19,42-46 !file-notify-error "Unknown aspect" "Invalid argument" $2
+inotify-add-watch 5,60 !file-notify-error "Unknown aspect" "Invalid argument" 0
+inotify-add-watch 6-15,20-21,26,76-78,85-111 !file-notify-error "Unknown aspect" "Invalid argument" $1
+inotify-add-watch 16-19,25,27-57,61-75,79-84 !file-notify-error "Unknown aspect" "Invalid argument" $2
+inotify-add-watch 22-24 !file-notify-error "Unknown aspect" "Invalid argument" 1
 inotify-add-watch 58-59 !wrong-type-argument stringp $1
 inotify-valid-p 2-29 =nil
 input-pending-p 0,2-29 =nil
@@ -132,6 +141,8 @@ insert-before-markers-and-inherit 0,3-4,13-17 =nil
 insert-before-markers-and-inherit 1,29,31-32,41-45,57-111 !wrong-type-argument char-or-string-p nil
 insert-before-markers-and-inherit 2,30 !wrong-type-argument char-or-string-p t
 insert-before-markers-and-inherit 10-12,18-28,38-40,46-56 !wrong-type-argument char-or-string-p $1
+insert-buffer-substring 0 !wrong-number-of-arguments #<subr insert-buffer-substring> 0
+insert-buffer-substring 1 !wrong-number-of-arguments #<subr insert-buffer-substring> 4
 insert-buffer-substring 2,30 !wrong-type-argument stringp nil
 insert-buffer-substring 3,31 !wrong-type-argument stringp t
 insert-buffer-substring 4,32 !wrong-type-argument stringp 0
@@ -143,14 +154,14 @@ insert-buffer-substring 17,45 !error "No buffer named \x65e5\x672c\x8a9e\x00e9"
 insert-buffer-substring 26,54 !error "Selecting deleted buffer"
 insert-byte 3,31 !wrong-type-argument fixnump nil
 insert-byte 4,32,59 !wrong-type-argument fixnump t
-insert-byte 5-6,33,60-61,63,85-112 =nil
+insert-byte 5-6,33,58,60-61,63,85-112 =nil
 insert-byte 7-9,34-36 !args-out-of-range $1 0 255
 insert-byte 10-30,37-57 !wrong-type-argument fixnump $1
 insert-byte 64-84 !wrong-type-argument fixnump $2
 insert-char 2,30 !wrong-type-argument characterp nil
 insert-char 3,31 !wrong-type-argument characterp t
 insert-char 4-5,32-33,59-61,63,85-112 =nil
-insert-char 6,8-29,34,36-57 !wrong-type-argument characterp $1
+insert-char 6-29,34-57 !wrong-type-argument characterp $1
 insert-char 58 !wrong-type-argument fixnump t
 insert-char 64-84 !wrong-type-argument fixnump $2
 insert-file-contents 2,30 !wrong-type-argument stringp nil
@@ -169,6 +180,8 @@ integerp 0 !wrong-number-of-arguments #<subr integerp> 0
 integerp 1 !wrong-number-of-arguments #<subr integerp> 2
 integerp 2-3,11-29 =nil
 integerp 4-10 =t
+interactive-form 0 !wrong-number-of-arguments #<subr interactive-form> 0
+interactive-form 1 !wrong-number-of-arguments #<subr interactive-form> 2
 interactive-form 2-29 =nil
 intern 0 !wrong-number-of-arguments #<subr intern> 0
 intern 1 !wrong-number-of-arguments #<subr intern> 3
@@ -209,6 +222,8 @@ internal--hash-table-histogram 3 !wrong-type-argument hash-table-p t
 internal--hash-table-histogram 4 !wrong-type-argument hash-table-p 0
 internal--hash-table-histogram 5-27,29 !wrong-type-argument hash-table-p $1
 internal--hash-table-histogram 28 =nil
+internal--hash-table-index-size 0 !wrong-number-of-arguments #<subr internal--hash-table-index-size> 0
+internal--hash-table-index-size 1 !wrong-number-of-arguments #<subr internal--hash-table-index-size> 2
 internal--hash-table-index-size 2 !wrong-type-argument hash-table-p nil
 internal--hash-table-index-size 3 !wrong-type-argument hash-table-p t
 internal--hash-table-index-size 4 !wrong-type-argument hash-table-p 0
@@ -254,7 +269,7 @@ internal-char-font 58 !wrong-type-argument wholenump t
 internal-char-font 61,63-84 !wrong-type-argument wholenump $2
 internal-complete-buffer 3 !wrong-type-argument stringp nil
 internal-complete-buffer 4 !wrong-type-argument stringp t
-internal-complete-buffer 15-19,42-46 =nil
+internal-complete-buffer 5-84,87-111 =nil
 internal-complete-buffer 85-86 !wrong-type-argument stringp $1
 internal-copy-lisp-face 3 !wrong-type-argument frame-live-p nil
 internal-copy-lisp-face 4 !error "Invalid face" t
@@ -282,9 +297,16 @@ internal-event-symbol-parse-modifiers 4 !wrong-type-argument symbolp 0
 internal-event-symbol-parse-modifiers 5-18,21-29 !wrong-type-argument symbolp $1
 internal-event-symbol-parse-modifiers 19 =(rf-sym)
 internal-event-symbol-parse-modifiers 20 =(:rf-key)
-internal-get-lisp-face-attribute 4 !error "Invalid face" t
-internal-get-lisp-face-attribute 20-21 !error "Invalid face" $1
+internal-get-lisp-face-attribute 4,32 !error "Invalid face" t
+internal-get-lisp-face-attribute 5,33 !error "Invalid face" 0
+internal-get-lisp-face-attribute 6-14,20-21,23-30,34-41,47-48,50-86 !error "Invalid face" $1
+internal-get-lisp-face-attribute 15,42 !error "Invalid face" ##
+internal-get-lisp-face-attribute 16,43 !error "Invalid face" abc
+internal-get-lisp-face-attribute 17,44 !error "Invalid face" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100000]
+internal-get-lisp-face-attribute 18,45 !error "Invalid face" 日本語é
 internal-handle-focus-in 2-29 !error "Invalid focus-in event"
+internal-lisp-face-attribute-values 0 !wrong-number-of-arguments #<subr internal-lisp-face-attribute-values> 0
+internal-lisp-face-attribute-values 1 !wrong-number-of-arguments #<subr internal-lisp-face-attribute-values> 2
 internal-lisp-face-attribute-values 2-3,19-20 =nil
 internal-lisp-face-attribute-values 4 !wrong-type-argument symbolp 0
 internal-lisp-face-attribute-values 5-18,21-29 !wrong-type-argument symbolp $1
@@ -316,9 +338,14 @@ internal-lisp-face-p 61-84 !wrong-type-argument frame-live-p $2
 internal-make-lisp-face 2-3,19-20,30-31,47-48 =[face unspecified unspecified unspecified unspecified unspecified unspecified unspecified ...]
 internal-make-lisp-face 4,32 !wrong-type-argument symbolp 0
 internal-make-lisp-face 5-18,21-29,33-46,49-84 !wrong-type-argument symbolp $1
+internal-make-var-non-special 0 !wrong-number-of-arguments #<subr internal-make-var-non-special> 0
+internal-make-var-non-special 1 !wrong-number-of-arguments #<subr internal-make-var-non-special> 2
 internal-make-var-non-special 2-3,19-20 =nil
 internal-make-var-non-special 4 !wrong-type-argument symbolp 0
 internal-make-var-non-special 5-18,21-29 !wrong-type-argument symbolp $1
+internal-merge-in-global-face 0 !wrong-number-of-arguments #<subr internal-merge-in-global-face> 0
+internal-merge-in-global-face 1 !wrong-number-of-arguments #<subr internal-merge-in-global-face> 1
+internal-merge-in-global-face 2 !wrong-number-of-arguments #<subr internal-merge-in-global-face> 3
 internal-merge-in-global-face 3,58 !wrong-type-argument frame-live-p nil
 internal-merge-in-global-face 4,59 !wrong-type-argument frame-live-p t
 internal-merge-in-global-face 5,60 !wrong-type-argument frame-live-p 0

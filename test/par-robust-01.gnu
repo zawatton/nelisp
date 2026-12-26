@@ -132,6 +132,8 @@ Snarf-documentation 2 !wrong-type-argument stringp nil
 Snarf-documentation 3 !wrong-type-argument stringp t
 Snarf-documentation 4 !wrong-type-argument stringp 0
 Snarf-documentation 5-13,19-29 !wrong-type-argument stringp $1
+abs 0 !wrong-number-of-arguments #<subr abs> 0
+abs 1 !wrong-number-of-arguments #<subr abs> 2
 abs 2 !wrong-type-argument numberp nil
 abs 3 !wrong-type-argument numberp t
 abs 4 =0
@@ -176,6 +178,9 @@ add-name-to-file 6-14,20-30,34-41,47-112 !wrong-type-argument stringp $1
 add-name-to-file 17 !file-error "Adding new name" "File name too long" "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018] "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
 add-name-to-file 19 !wrong-type-argument filenamep $1
 add-name-to-file 42-45 !wrong-type-argument stringp $2
+add-text-properties 0 !wrong-number-of-arguments #<subr add-text-properties> 0
+add-text-properties 1 !wrong-number-of-arguments #<subr add-text-properties> 2
+add-text-properties 2 !wrong-number-of-arguments #<subr add-text-properties> 5
 add-text-properties 3,5-11,85-102,106-111 =nil
 add-text-properties 4,32,59 !wrong-type-argument integer-or-marker-p t
 add-text-properties 12-21,25-27,29-30,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
@@ -185,6 +190,9 @@ add-text-properties 31,58 !wrong-type-argument integer-or-marker-p nil
 add-text-properties 33 !args-out-of-range 0 $2
 add-text-properties 34,36,38,62,64 !args-out-of-range $1 $2
 add-text-properties 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
+add-variable-watcher 0 !wrong-number-of-arguments #<subr add-variable-watcher> 0
+add-variable-watcher 1 !wrong-number-of-arguments #<subr add-variable-watcher> 1
+add-variable-watcher 2 !wrong-number-of-arguments #<subr add-variable-watcher> 3
 add-variable-watcher 3,31 !trapping-constant nil
 add-variable-watcher 4,32 !trapping-constant t
 add-variable-watcher 5,33 !wrong-type-argument symbolp 0
@@ -336,28 +344,43 @@ atom 0 !wrong-number-of-arguments #<subr atom> 0
 atom 1 !wrong-number-of-arguments #<subr atom> 2
 atom 2-20,24-29 =t
 atom 21-23 =nil
+autoload 0 !wrong-number-of-arguments #<subr autoload> 0
+autoload 1 !wrong-number-of-arguments #<subr autoload> 1
+autoload 2 !wrong-number-of-arguments #<subr autoload> 6
 autoload 5,33 !wrong-type-argument symbolp 0
 autoload 6-19,22-30,34-46,49-112 !wrong-type-argument symbolp $1
+autoload-do-load 0 !wrong-number-of-arguments #<subr autoload-do-load> 0
+autoload-do-load 1 !wrong-number-of-arguments #<subr autoload-do-load> 4
 autoload-do-load 2,30 =nil
 autoload-do-load 3,31 =t
 autoload-do-load 4,32 =0
 autoload-do-load 5-29,33-112 =$1
+backtrace--frames-from-thread 0 !wrong-number-of-arguments #<subr backtrace--frames-from-thread> 0
+backtrace--frames-from-thread 1 !wrong-number-of-arguments #<subr backtrace--frames-from-thread> 2
 backtrace--frames-from-thread 2 !wrong-type-argument threadp nil
 backtrace--frames-from-thread 3 !wrong-type-argument threadp t
 backtrace--frames-from-thread 4 !wrong-type-argument threadp 0
 backtrace--frames-from-thread 5-29 !wrong-type-argument threadp $1
+backtrace--locals 0 !wrong-number-of-arguments #<subr backtrace--locals> 0
+backtrace--locals 1 !wrong-number-of-arguments #<subr backtrace--locals> 3
 backtrace--locals 2,30 !wrong-type-argument wholenump nil
 backtrace--locals 3,31 !wrong-type-argument wholenump t
 backtrace--locals 4,32 !wrong-type-argument wholenump -1
 backtrace--locals 5,33 =nil
 backtrace--locals 6,8-29,34,36-57 !wrong-type-argument wholenump $1
 backtrace--locals 7,35,58-84 !error "Activation frame not found!"
+backtrace-debug 0 !wrong-number-of-arguments #<subr backtrace-debug> 0
+backtrace-debug 1 !wrong-number-of-arguments #<subr backtrace-debug> 1
+backtrace-debug 2 !wrong-number-of-arguments #<subr backtrace-debug> 4
 backtrace-debug 5,60 =0
 backtrace-debug 6,8,85-112 =$1
 backtrace-debug 7,9,34,36 !wrong-type-argument wholenump $1
 backtrace-debug 33,35,61-84 =$2
 backtrace-debug 58 =nil
 backtrace-debug 59 =t
+backtrace-eval 0 !wrong-number-of-arguments #<subr backtrace-eval> 0
+backtrace-eval 1 !wrong-number-of-arguments #<subr backtrace-eval> 1
+backtrace-eval 2 !wrong-number-of-arguments #<subr backtrace-eval> 4
 backtrace-eval 3,58 !wrong-type-argument wholenump nil
 backtrace-eval 4,59 !wrong-type-argument wholenump t
 backtrace-eval 5,33 =0
@@ -369,6 +392,9 @@ backtrace-eval 31 =nil
 backtrace-eval 32 =t
 backtrace-eval 47 !void-variable $1
 backtrace-eval 49-50 !invalid-function $2
+backtrace-frame--internal 0 !wrong-number-of-arguments #<subr backtrace-frame--internal> 0
+backtrace-frame--internal 1 !wrong-number-of-arguments #<subr backtrace-frame--internal> 2
+backtrace-frame--internal 2 !wrong-number-of-arguments #<subr backtrace-frame--internal> 4
 backtrace-frame--internal 3,58 !wrong-type-argument wholenump nil
 backtrace-frame--internal 4,59 !wrong-type-argument wholenump t
 backtrace-frame--internal 5-6,8,31-57,60,62,86-111 =nil
@@ -376,6 +402,7 @@ backtrace-frame--internal 7,9-15,20-21,26 !wrong-type-argument wholenump $1
 backtrace-frame--internal 16-19,22-25,27-30,61,63-84 !wrong-type-argument wholenump $2
 backtrace-frame--internal 85 !invalid-function $1
 backward-char 0,2,4-6 =nil
+backward-char 1 !wrong-number-of-arguments #<subr backward-char> 2
 backward-char 3 !wrong-type-argument fixnump t
 backward-char 7 !beginning-of-buffer
 backward-char 8 !end-of-buffer
@@ -391,17 +418,20 @@ bare-symbol 19-20 =$1
 bare-symbol-p 2-3,19-20 =t
 bare-symbol-p 4-18,21-29 =nil
 barf-if-buffer-read-only 0,2,4-8 =nil
+barf-if-buffer-read-only 3 !wrong-type-argument fixnump t
+barf-if-buffer-read-only 9-29 !wrong-type-argument fixnump $1
 base64-decode-region 3,31,58 !wrong-type-argument integer-or-marker-p nil
 base64-decode-region 4,32,59 !wrong-type-argument integer-or-marker-p t
 base64-decode-region 5 !args-out-of-range #<buffer rf-work> 0 0
 base64-decode-region 6,85-112 =0
 base64-decode-region 7-11 !args-out-of-range #<buffer rf-work> $1 $1
 base64-decode-region 12-27,29-30,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
-base64-decode-region 28,55,82 !error "Marker does not point anywhere"
 base64-decode-region 33 !args-out-of-range #<buffer rf-work> 0 $2
 base64-decode-region 34-38,61-65 !args-out-of-range #<buffer rf-work> $1 $2
 base64-decode-region 60 !args-out-of-range #<buffer rf-work> $1 0
 base64-decode-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
+base64-decode-string 0 !wrong-number-of-arguments #<subr base64-decode-string> 0
+base64-decode-string 1 !wrong-number-of-arguments #<subr base64-decode-string> 4
 base64-decode-string 2,30 !wrong-type-argument stringp nil
 base64-decode-string 3,31 !wrong-type-argument stringp t
 base64-decode-string 4,32 !wrong-type-argument stringp 0
@@ -415,11 +445,12 @@ base64-encode-region 5 !args-out-of-range #<buffer rf-work> 0 0
 base64-encode-region 6,85-112 =0
 base64-encode-region 7-11 !args-out-of-range #<buffer rf-work> $1 $1
 base64-encode-region 12-27,29-30,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
-base64-encode-region 28,55,82 !error "Marker does not point anywhere"
 base64-encode-region 33 !args-out-of-range #<buffer rf-work> 0 $2
 base64-encode-region 34-38,61-65 !args-out-of-range #<buffer rf-work> $1 $2
 base64-encode-region 60 !args-out-of-range #<buffer rf-work> $1 0
 base64-encode-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
+base64-encode-string 0 !wrong-number-of-arguments #<subr base64-encode-string> 0
+base64-encode-string 1 !wrong-number-of-arguments #<subr base64-encode-string> 3
 base64-encode-string 2,30 !wrong-type-argument stringp nil
 base64-encode-string 3,31 !wrong-type-argument stringp t
 base64-encode-string 4,32 !wrong-type-argument stringp 0
@@ -435,11 +466,12 @@ base64url-encode-region 5 !args-out-of-range #<buffer rf-work> 0 0
 base64url-encode-region 6,85-112 =0
 base64url-encode-region 7-11 !args-out-of-range #<buffer rf-work> $1 $1
 base64url-encode-region 12-27,29-30,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
-base64url-encode-region 28,55,82 !error "Marker does not point anywhere"
 base64url-encode-region 33 !args-out-of-range #<buffer rf-work> 0 $2
 base64url-encode-region 34-38,61-65 !args-out-of-range #<buffer rf-work> $1 $2
 base64url-encode-region 60 !args-out-of-range #<buffer rf-work> $1 0
 base64url-encode-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
+base64url-encode-string 0 !wrong-number-of-arguments #<subr base64url-encode-string> 0
+base64url-encode-string 1 !wrong-number-of-arguments #<subr base64url-encode-string> 3
 base64url-encode-string 2,30 !wrong-type-argument stringp nil
 base64url-encode-string 3,31 !wrong-type-argument stringp t
 base64url-encode-string 4,32 !wrong-type-argument stringp 0
@@ -468,22 +500,35 @@ bool-vector 30-56 =#&2"\1"
 bool-vector 57-83 =#&2"\2"
 bool-vector 84 =#&3"\0"
 bool-vector 85-111 =#&3"\4"
+bool-vector-count-consecutive 0 !wrong-number-of-arguments #<subr bool-vector-count-consecutive> 0
+bool-vector-count-consecutive 1 !wrong-number-of-arguments #<subr bool-vector-count-consecutive> 2
+bool-vector-count-consecutive 2 !wrong-number-of-arguments #<subr bool-vector-count-consecutive> 4
 bool-vector-count-consecutive 3,31 !wrong-type-argument bool-vector-p nil
 bool-vector-count-consecutive 4,32 !wrong-type-argument bool-vector-p t
 bool-vector-count-consecutive 5,33 !wrong-type-argument bool-vector-p 0
 bool-vector-count-consecutive 6-30,34-111 !wrong-type-argument bool-vector-p $1
+bool-vector-count-population 0 !wrong-number-of-arguments #<subr bool-vector-count-population> 0
+bool-vector-count-population 1 !wrong-number-of-arguments #<subr bool-vector-count-population> 2
 bool-vector-count-population 2 !wrong-type-argument bool-vector-p nil
 bool-vector-count-population 3 !wrong-type-argument bool-vector-p t
 bool-vector-count-population 4 !wrong-type-argument bool-vector-p 0
 bool-vector-count-population 5-29 !wrong-type-argument bool-vector-p $1
+bool-vector-exclusive-or 0 !wrong-number-of-arguments #<subr bool-vector-exclusive-or> 0
+bool-vector-exclusive-or 1 !wrong-number-of-arguments #<subr bool-vector-exclusive-or> 1
+bool-vector-exclusive-or 2 !wrong-number-of-arguments #<subr bool-vector-exclusive-or> 4
 bool-vector-exclusive-or 3,31 !wrong-type-argument bool-vector-p nil
 bool-vector-exclusive-or 4,32 !wrong-type-argument bool-vector-p t
 bool-vector-exclusive-or 5,33 !wrong-type-argument bool-vector-p 0
 bool-vector-exclusive-or 6-30,34-112 !wrong-type-argument bool-vector-p $1
+bool-vector-intersection 0 !wrong-number-of-arguments #<subr bool-vector-intersection> 0
+bool-vector-intersection 1 !wrong-number-of-arguments #<subr bool-vector-intersection> 1
+bool-vector-intersection 2 !wrong-number-of-arguments #<subr bool-vector-intersection> 4
 bool-vector-intersection 3,31 !wrong-type-argument bool-vector-p nil
 bool-vector-intersection 4,32 !wrong-type-argument bool-vector-p t
 bool-vector-intersection 5,33 !wrong-type-argument bool-vector-p 0
 bool-vector-intersection 6-30,34-112 !wrong-type-argument bool-vector-p $1
+bool-vector-not 0 !wrong-number-of-arguments #<subr bool-vector-not> 0
+bool-vector-not 1 !wrong-number-of-arguments #<subr bool-vector-not> 3
 bool-vector-not 2,30 !wrong-type-argument bool-vector-p nil
 bool-vector-not 3,31 !wrong-type-argument bool-vector-p t
 bool-vector-not 4,32 !wrong-type-argument bool-vector-p 0
@@ -491,14 +536,23 @@ bool-vector-not 5-29,33-84 !wrong-type-argument bool-vector-p $1
 bool-vector-p 0 !wrong-number-of-arguments #<subr bool-vector-p> 0
 bool-vector-p 1 !wrong-number-of-arguments #<subr bool-vector-p> 2
 bool-vector-p 2-29 =nil
+bool-vector-set-difference 0 !wrong-number-of-arguments #<subr bool-vector-set-difference> 0
+bool-vector-set-difference 1 !wrong-number-of-arguments #<subr bool-vector-set-difference> 1
+bool-vector-set-difference 2 !wrong-number-of-arguments #<subr bool-vector-set-difference> 4
 bool-vector-set-difference 3,31 !wrong-type-argument bool-vector-p nil
 bool-vector-set-difference 4,32 !wrong-type-argument bool-vector-p t
 bool-vector-set-difference 5,33 !wrong-type-argument bool-vector-p 0
 bool-vector-set-difference 6-30,34-112 !wrong-type-argument bool-vector-p $1
+bool-vector-subsetp 0 !wrong-number-of-arguments #<subr bool-vector-subsetp> 0
+bool-vector-subsetp 1 !wrong-number-of-arguments #<subr bool-vector-subsetp> 1
+bool-vector-subsetp 2 !wrong-number-of-arguments #<subr bool-vector-subsetp> 3
 bool-vector-subsetp 3,31 !wrong-type-argument bool-vector-p nil
 bool-vector-subsetp 4,32 !wrong-type-argument bool-vector-p t
 bool-vector-subsetp 5,33 !wrong-type-argument bool-vector-p 0
 bool-vector-subsetp 6-30,34-84 !wrong-type-argument bool-vector-p $1
+bool-vector-union 0 !wrong-number-of-arguments #<subr bool-vector-union> 0
+bool-vector-union 1 !wrong-number-of-arguments #<subr bool-vector-union> 1
+bool-vector-union 2 !wrong-number-of-arguments #<subr bool-vector-union> 4
 bool-vector-union 3,31 !wrong-type-argument bool-vector-p nil
 bool-vector-union 4,32 !wrong-type-argument bool-vector-p t
 bool-vector-union 5,33 !wrong-type-argument bool-vector-p 0
@@ -513,8 +567,8 @@ buffer-base-buffer 0,2,26 =nil
 buffer-base-buffer 3 !wrong-type-argument bufferp t
 buffer-base-buffer 4 !wrong-type-argument bufferp 0
 buffer-base-buffer 5-25,27-29 !wrong-type-argument bufferp $1
-buffer-chars-modified-tick 0 =41845
-buffer-chars-modified-tick 2 =41853
+buffer-chars-modified-tick 0 =42389
+buffer-chars-modified-tick 2 =42397
 buffer-chars-modified-tick 3 !wrong-type-argument bufferp t
 buffer-chars-modified-tick 4 !wrong-type-argument bufferp 0
 buffer-chars-modified-tick 5-25,27-29 !wrong-type-argument bufferp $1

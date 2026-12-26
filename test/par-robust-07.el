@@ -15,14 +15,14 @@
 (rf-row 'group-name 1 1 nil '(0 1 7 9 11 12 13 21 22 23)) ; differs: 2 error-data, 2 error-symbol, 3 no-error, 3 spurious-error
 (rf-row 'group-real-gid 0 0 t '(1)) ; differs: 1 error-data
 (rf-row 'handle-switch-frame 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'handler-bind-1 1 nil nil '(0)) ; differs: 1 error-data
+(rf-row 'handler-bind-1 1 nil nil '())
 (rf-row 'hash-table-count 1 1 nil '())
 (rf-row 'hash-table-p 1 1 nil '())
 (rf-row 'hash-table-rehash-size 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'hash-table-rehash-threshold 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'hash-table-size 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'hash-table-test 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'hash-table-weakness 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'hash-table-size 1 1 nil '())
+(rf-row 'hash-table-test 1 1 nil '())
+(rf-row 'hash-table-weakness 1 1 nil '())
 (rf-row 'help--describe-vector 7 7 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'iconify-frame 0 1 nil '(1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 28 error-data
 (rf-row 'identity 1 1 nil '(0 1)) ; differs: 2 error-data
@@ -30,7 +30,7 @@
 (rf-row 'indirect-function 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'indirect-variable 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'innermost-minibuffer-p 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'inotify-add-watch 3 3 nil '(0 1 2 5 6 7 8 9 10 11 12 13 14 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 47 48 49 50 51 52 53 54 55 56 57 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111)) ; differs: 3 error-data, 95 error-symbol
+(rf-row 'inotify-add-watch 3 3 nil '(0 1 2)) ; differs: 3 error-data
 ;; inotify-rm-watch: not run (ends the row process in GNU)
 (rf-row 'inotify-valid-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'input-pending-p 0 1 nil '(1)) ; differs: 1 error-data
@@ -38,42 +38,42 @@
 (rf-row 'insert-and-inherit 0 nil nil '(5 6 7 8 9 33 34 35 36 37)) ; differs: 9 error-data, 1 no-error
 (rf-row 'insert-before-markers 0 nil nil '(5 6 7 8 9 33 34 35 36 37)) ; differs: 9 error-data, 1 no-error
 (rf-row 'insert-before-markers-and-inherit 0 nil nil '(5 6 7 8 9 33 34 35 36 37)) ; differs: 9 error-data, 1 no-error
-(rf-row 'insert-buffer-substring 1 3 nil '(0 1 18 46)) ; differs: 4 error-data
-(rf-row 'insert-byte 2 3 nil '(0 1 2 58 62)) ; differs: 4 error-data, 1 spurious-error
-(rf-row 'insert-char 1 3 nil '(0 1 7 35 62)) ; differs: 3 error-data, 2 no-error
+(rf-row 'insert-buffer-substring 1 3 nil '(18 46)) ; differs: 2 error-data
+(rf-row 'insert-byte 2 3 nil '(0 1 2 62)) ; differs: 4 error-data
+(rf-row 'insert-char 1 3 nil '(0 1 62)) ; differs: 3 error-data
 (rf-row 'insert-file-contents 1 5 nil '(0 1 14 15 16 17 42 43 44 45)) ; differs: 2 error-data, 2 error-symbol, 6 varies in GNU
 (rf-row 'insert-special-event 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'integer-or-marker-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'integerp 1 1 nil '())
-(rf-row 'interactive-form 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'interactive-form 1 1 nil '())
 (rf-row 'intern 1 2 nil '(18 46 79)) ; differs: 1 error-data, 2 value
 (rf-row 'intern-soft 1 2 nil '())
 ;; internal--define-uninitialized-variable: not run (ends the row process in GNU)
 (rf-row 'internal--hash-table-buckets 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'internal--hash-table-histogram 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'internal--hash-table-index-size 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'internal--hash-table-index-size 1 1 nil '())
 (rf-row 'internal--labeled-narrow-to-region 3 3 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'internal--labeled-widen 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'internal--obarray-buckets 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'internal--set-buffer-modified-tick 1 2 nil '(0 1 4 5 6 7 8 32 33 34 35 36 81)) ; differs: 2 error-data, 1 spurious-error, 10 value
 (rf-row 'internal--track-mouse 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'internal-char-font 1 2 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'internal-complete-buffer 3 3 nil '(0 1 2 5 6 7 8 9 10 11 12 13 14 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111)) ; differs: 3 error-data, 95 spurious-error
+(rf-row 'internal-complete-buffer 3 3 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'internal-copy-lisp-face 4 4 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'internal-default-process-filter 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'internal-default-process-sentinel 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'internal-delete-indirect-variable 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'internal-describe-syntax-value 1 1 nil '(0 1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 2 error-data, 27 value
 (rf-row 'internal-event-symbol-parse-modifiers 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'internal-get-lisp-face-attribute 2 3 nil '(0 1 2 3 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 30 error-data, 80 error-symbol
+(rf-row 'internal-get-lisp-face-attribute 2 3 nil '(0 1 2 3 19 22 31 46 49 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 9 error-data, 26 error-symbol
 (rf-row 'internal-handle-focus-in 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'internal-lisp-face-attribute-values 1 1 nil '(0 1)) ; differs: 2 error-data
+(rf-row 'internal-lisp-face-attribute-values 1 1 nil '())
 (rf-row 'internal-lisp-face-empty-p 1 2 nil '(0 1 2 18 21 30 46 49)) ; differs: 8 error-data
 (rf-row 'internal-lisp-face-equal-p 2 3 nil '(0 1 2 3 19 22 31 46 49)) ; differs: 9 error-data
 (rf-row 'internal-lisp-face-p 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'internal-make-lisp-face 1 2 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'internal-make-var-non-special 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'internal-merge-in-global-face 2 2 nil '(0 1 2)) ; differs: 3 error-data
+(rf-row 'internal-make-var-non-special 1 1 nil '())
+(rf-row 'internal-merge-in-global-face 2 2 nil '())
 (rf-row 'internal-set-alternative-font-family-alist 1 1 nil '(0 1 22)) ; differs: 3 error-data
 (rf-row 'internal-set-alternative-font-registry-alist 1 1 nil '(0 1 22)) ; differs: 3 error-data
 (rf-row 'internal-set-font-selection-order 1 1 nil '(0 1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 3 error-data, 26 error-symbol
