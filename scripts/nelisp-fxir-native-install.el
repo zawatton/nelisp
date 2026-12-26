@@ -217,26 +217,26 @@ With MARKER-ONLY, prepare only closures without captured bindings."
               (nthcdr 3 found)))))
 
 (defun nelisp-nc--convert (name fn &optional mutant)
-  "Switch NAME's fx record (closure FN) to its native function when the fxir matches."
+  "Switch NAME's fx record (closure FN) to its native function when the fxir matches.
+Keep Lisp-owned position/page wrappers in Lisp so their GNU arity data runs."
   (let* ((fn (nelisp-nc--closure-list fn))
          (rec (and (eq (car-safe fn) 'closure) (gethash (nthcdr 3 fn) nelisp--fx-table)))
          ;; The row text is parsed only for a function that has a record.
          (row (and (vectorp rec) (nelisp-nc--row name mutant))))
-    (when row
-      (progn
-        (when (and (vectorp rec) (> (length rec) 7) (integerp (aref rec 1))
-                   (not (= (aref rec 1) -1)))
-          (let ((c (nelisp-nc--recompile fn)))
-            (when (and c (nth 2 c)
-                       (equal (list (aref rec 2) (aref rec 5) (aref rec 6)) (nth 4 row))
-                       (nelisp-nc--code-same-p (car c) (aref rec 0))
-                       (equal (nth 2 c) (nth 3 row))
-                       (equal (nelisp-nc--callees (nth 2 c) (car c)) (nth 2 row)))
-              (unless mutant (nelisp-nc--prepare-closures (nth 2 c) (aref rec 0)))
-              (aset rec 1 (- -16 (nth 1 row)))
-              (unless mutant (push name nelisp-nc--converted))
-              (setq nelisp-nc--last-row row)
-              t)))))))
+    (when (and row (not (memq name '(narrow-to-page))))
+      (when (and (> (length rec) 7) (integerp (aref rec 1))
+                 (not (= (aref rec 1) -1)))
+        (let ((c (nelisp-nc--recompile fn)))
+          (when (and c (nth 2 c)
+                     (equal (list (aref rec 2) (aref rec 5) (aref rec 6)) (nth 4 row))
+                     (nelisp-nc--code-same-p (car c) (aref rec 0))
+                     (equal (nth 2 c) (nth 3 row))
+                     (equal (nelisp-nc--callees (nth 2 c) (car c)) (nth 2 row)))
+            (unless mutant (nelisp-nc--prepare-closures (nth 2 c) (aref rec 0)))
+            (aset rec 1 (- -16 (nth 1 row)))
+            (unless mutant (push name nelisp-nc--converted))
+            (setq nelisp-nc--last-row row)
+            t))))))
 
 (defun nelisp-fxir-native-function-p (function)
   "Non-nil when FUNCTION has a native FXIR row for its source closure shape.
