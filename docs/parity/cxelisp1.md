@@ -137,3 +137,5 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | cl-seq list/tree helpers | `cl-member-if`, association variants, `cl-nsubstitute-if`, `cl-subst-if`, `cl-sublis`, `cl-merge` | 12 | 12 | 0 | Covers predicate lookup, alists, destructive/non-destructive tree substitution and sorted merge; all match. |
 
 | cl-macs keyword and type macros | `cl-function`, `cl-the`, `cl-return`, `cl-return-from` | 12 | 12 | 0 | Based on GNU `cl-macs-tests.el`: keyword ordering/defaults/errors, typed values, return control flow, and interpreted/byte-compiled calls match. |
+
+| subr-x `with-work-buffer` | work buffer reuse, scoping, unwind behavior | 10 | 10 | 0 | Covers contents, point, buffer restoration, nested calls, error cleanup, and result values; all match. |

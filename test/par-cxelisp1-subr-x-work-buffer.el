@@ -1,0 +1,13 @@
+;;; -*- lexical-binding: t; -*-
+(require (quote subr-x))
+(defun cxelisp-work-run (name thunk) (condition-case err (princ (format "%S %S\n" name (funcall thunk))) (error (princ (format "%S (error %S %S)\n" name (car err) (cdr err))))))
+(cxelisp-work-run (quote string-result) (lambda () (with-work-buffer (insert "abc") (buffer-string))))
+(cxelisp-work-run (quote point-result) (lambda () (with-work-buffer (insert "abc") (point))))
+(cxelisp-work-run (quote current-buffer-restored) (lambda () (let ((before (current-buffer))) (with-work-buffer (insert "work")) (eq before (current-buffer)))))
+(cxelisp-work-run (quote empty-call) (lambda () (with-work-buffer (buffer-string))))
+(cxelisp-work-run (quote reuse-clears-content) (lambda () (with-work-buffer (insert "one")) (with-work-buffer (buffer-string))))
+(cxelisp-work-run (quote nested) (lambda () (with-work-buffer (insert "a") (list (buffer-string) (with-work-buffer (insert "b") (buffer-string)) (buffer-string)))))
+(cxelisp-work-run (quote error-release) (lambda () (condition-case e (with-work-buffer (insert "x") (error "boom")) (error (list (car e) (current-buffer))))))
+(cxelisp-work-run (quote result-value) (lambda () (with-work-buffer (insert "a") (+ 1 2))))
+(cxelisp-work-run (quote kill-buffer) (lambda () (with-work-buffer (buffer-name))))
+(cxelisp-work-run (quote dynamic-current) (lambda () (let ((b (current-buffer))) (with-work-buffer (eq b (current-buffer))))))

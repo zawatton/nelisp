@@ -309,3 +309,6 @@ The prior handoff arithmetic was off by one file and overcounted output totals. 
 
 
 `cl-macs` keyword/type row added from GNU `cl-macs-tests.el`: 12 calls cover `cl-function` keyword behavior, `cl-the` assertions and evaluation count, `cl-return` and `cl-return-from`, plus interpreted and byte-compiled calls. Runtime and Anvil golden check pass. Counts now: 865 files, 851 runnable, 157,404 expected outputs, 157,399 equal, 5 left.
+
+
+`subr-x` work-buffer row added: ten `with-work-buffer` calls cover content and point, restoration, reuse, nesting, error cleanup, and return values. Runtime comparison and Anvil golden check pass. Counts: 866 files, 852 runnable, 157,414 expected, 157,409 equal, 5 left.
