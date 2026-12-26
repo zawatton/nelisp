@@ -68,10 +68,6 @@
         (let ((low (min first last)) (high (max first last)))
           (unless (and (>= low (point-min)) (<= high (point-max)))
             (signal 'args-out-of-range (list (current-buffer) first last)))
-          ;; Check the whole writable range before changing any character.
-          ;; casefiddle.c casify_region: modify_text (START, END) runs
-          ;; prepare_to_modify_buffer, which checks the buffer and the
-          ;; read-only text (textprop.c verify_interval_modification).
           (when (< low high)
             (if (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only)
                 (emacs-buffer-builtins--barf-if-buffer-read-only low high)
@@ -88,16 +84,22 @@
                                  (and (boundp 'case-symbols-as-words)
                                       case-symbols-as-words
                                       (eq (char-syntax character) ?_)))))
-                     (old (char-to-string character))
-                     ;; casefiddle.c selects the action from the preceding
-                     ;; inword state, then consults the current simple map.
+                     (ascii-fast (and (< character 128)
+                                      (eq case-table (standard-case-table))))
+                     (replacement-char
+                      (and ascii-fast
+                           (if (or initials (not in-word))
+                               (upcase character)
+                             (downcase character))))
+                     (old (and (not ascii-fast) (char-to-string character)))
                      (replacement
-                      (cond
-                       ((not in-word) (upcase-initials old))
-                       (initials old)
-                       (t (downcase old))))
+                      (and (not ascii-fast)
+                           (cond
+                            ((not in-word) (upcase-initials old))
+                            (initials old)
+                            (t (downcase old)))))
                      (replacement
-                      (if (and in-word (= character #x3a3)
+                      (if (and replacement (= character #x3a3)
                                (not (equal old replacement))
                                (or (= (1+ position) high)
                                    (not (if (fboundp 'nelisp--case-word-character-p)
@@ -105,8 +107,14 @@
                                              (char-after (1+ position)))
                                           (eq (char-syntax (char-after (1+ position))) ?w)))))
                           "ς" replacement))
-                     (delta (if (equal old replacement) 0
-                              (emacs-cc-case--replace-character position replacement))))
+                     (delta
+                      (cond
+                       (ascii-fast
+                        (if (= character replacement-char) 0
+                          (emacs-cc-case--replace-character
+                           position (char-to-string replacement-char))))
+                       ((equal old replacement) 0)
+                       (t (emacs-cc-case--replace-character position replacement)))))
                 (setq high (+ high delta) position (+ position 1 delta)
                       in-word word))))))))
   nil)

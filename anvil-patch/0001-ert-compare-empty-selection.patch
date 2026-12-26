@@ -1,0 +1,32 @@
+diff --git a/bin/anvil-ert-compare b/bin/anvil-ert-compare
+index 86072d3..c04d386 100755
+--- a/bin/anvil-ert-compare
++++ b/bin/anvil-ert-compare
+@@ -90,6 +90,9 @@ def main() -> int:
+         print(f"anvil-ert-compare: {exc}", file=sys.stderr)
+         return 2
+     names = sorted(set(base_states) | set(tree_states))
++    if not names:
++        print("no ERT tests selected (0 compared)")
++        return 2
+     changed = [name for name in names if base_states.get(name, "missing") != tree_states.get(name, "missing")]
+     if not changed:
+         print(f"0 differing tests ({len(names)} compared)")
+diff --git a/tests/anvil-ert-compare-test.py b/tests/anvil-ert-compare-test.py
+index e54448a..5ad5bd8 100644
+--- a/tests/anvil-ert-compare-test.py
++++ b/tests/anvil-ert-compare-test.py
+@@ -25,6 +25,13 @@ def main():
+         assert "first difference:" in result.stdout, result.stdout
+         assert "same-test" not in result.stdout, result.stdout
+         assert len(result.stdout) < 2000
++        (base / "tests" / "empty.el").write_text("(require 'ert)\n")
++        (tree / "tests" / "empty.el").write_text("(require 'ert)\n")
++        empty = subprocess.run([str(SCRIPT), str(base), str(tree), "tests/empty.el"],
++                               text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
++                               timeout=20, check=False)
++        assert empty.returncode == 2, empty.stdout
++        assert "no ERT tests selected" in empty.stdout, empty.stdout
+         many = "(require 'ert)\n" + "".join(
+             f"(ert-deftest diff-{index:02d} () (should nil))\n" for index in range(15))
+         (tree / "tests" / "many.el").write_text(many)

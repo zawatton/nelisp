@@ -1,19 +1,24 @@
 # Handoff: cxspeed4
 
-- Branch: `cloud/cxspeed4`, pushed after each completed item.
-- Compared: 138 / 138 shapes. At or below GNU: 6. Fixed: 0. Left: 0.
-- Completed through item 21 (`yank-pop`); only rectangle operations remain. Census uses empty-loop-subtracted Callgrind counts with GNU Emacs 31.1 and the runtime. Rows and top-three profiles are in `docs/speed/cxspeed4.md`.
-- `how-many` is now fully populated; GNU source `lisp/replace.el:1268–1318` uses repeated `re-search-forward`. Its long 10,000-line shape is 16.77x GNU.
-- Census complete: all 23 items and all six shapes per item were compared.
+- Branch: `cloud/cxspeed4`; last census commit `3736073ea`, new source work pending.
+- Census: 138 / 138 shapes compared across 23 operations; 6 rows at or below GNU. One runtime optimization is implemented for ASCII case conversion. Its local wall time on 8 x 10,000-byte `upcase-region` calls fell from 0.052 s to 0.049 s. The Callgrind table is the before baseline; post-change instruction counts remain unmeasured. 132 census rows remain above GNU or need a fresh post-change count.
+- Current next step: restore a working Callgrind installation, profile the changed upcase path and compare the before/after table; then take the largest remaining measured group (query-replace / sort-subr).
 
-## Decisions recorded
+## Current change
 
-Slow paths needing design before implementation include exact-literal regexp scanning; separating native-safe command cores from hooks; native line filtering; buffer-position based sort record collection; native line reversal and transpose; Unicode span conversion; and full kill-ring/property semantics. No Lisp/native source changed in this task turn, so there are no comparison tests for changed functions.
+`emacs-cc-case--region` now maps ASCII characters directly with `upcase` / `downcase` when the standard case table is active. It avoids allocating and recasing one-character strings for unchanged ASCII. Non-ASCII and custom case tables retain the old path. Comparison row `par-upcase-region-fast` covers short, long, and multibyte text in one-line and 10,000-line buffers, plus invalid-range and read-only errors. GNU golden and runtime row both pass.
 
-## Tool notes
+## Attempts and next steps
 
-Anvil read GNU and runtime definitions. Valgrind was extracted under `/tmp` because `perf` was unavailable/denied. The standard dump-based profiler stopped pairing after a dynamic rebuild, so direct paired Callgrind helpers were used for the census; top-three samples were checked with `native-profile.py` against the original runtime image and dump.
+- Upcase comparison: `run-par-dump-rows.py --row par-upcase-region-fast --load-source packages/emacs-lib-core/src/emacs-cc-case-region-1.el`: 20/20 rows, match.
+- `case-table-test.el`: 5 ERT tests, 0 unexpected.
+- `anvil-golden --check`: matches, 1808 bytes. `anvil-affected`: one direct affected test row.
+- Callgrind attempt 1: `native-profile.py` could not find `valgrind`. Retried with `/tmp/cxspeed4-vg/usr/bin` from the earlier extraction; that package lacks the callgrind tool (`failed to start tool 'callgrind'`). The prescribed setup was rerun and still did not provide `valgrind` or `perf`. Keep the optimization; remeasure once instrumentation is present.
+- A previous `kill-line` advice experiment failed twice (`void-function nelisp--gb-edit`, then `void-function nelisp--gb-edit` / runtime exit -11); it was removed along with its comparison row. The fallback `kill-line` Lisp definition is not the active owner in the standard dump. Take another active command after the upcase profile; do not count this experiment as a fix.
 
-`kill-rectangle` completed. A first pair of harness attempts failed from missing args and malformed parentheses; after correcting the call, all six shapes passed. Ten-call large long/multibyte cases timed out; single-call profiles completed at 6.27x and 7.41x GNU.
+## anvil
 
-`string-rectangle` completed the final six rows at 6.27–8.25x GNU. Final totals: 138 / 138 compared, 6 at or below GNU, 0 fixes, 0 unmeasured. Every remaining speed difference has a concrete design entry above or in the census notes; implementation requires a native buffer/search API decision and comparison coverage for the command semantics.
+- Used: `defs-index-rebuild`, `defs-search`, `nested-defun-read`, `nested-defun-replace`, `anvil-golden`, `anvil-affected`, and `ert-run-distilled`.
+- Initial `anvil-call` invocations failed because the shell had a non-writable `/home/agent` and did not resolve the selected Emacs. Working invocation sets `HOME=/tmp/nelisp-home` and `ANVIL_EMACS=/tmp/nelisp-cloud/bin/emacs`.
+- `anvil-ert-compare` is absent from this installation. An earlier run in the develop checkout misleadingly returned “0 differing tests (0 compared)”; patch `anvil-patch/0001-ert-compare-empty-selection.patch` makes that case a nonzero explicit error and adds a test. Its test passed in that checkout.
+- No other anvil patches written.

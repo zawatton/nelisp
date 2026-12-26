@@ -142,3 +142,7 @@ Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1.
 | string-rectangle | short / 10,000 lines | 407592310.0 | 2956726654.0 | 7.254 | m5_fx_run_body, wf_vmproto_run, nl_n4_push_words |
 | string-rectangle | long / 10,000 lines | 550699833.0 | 3453048407.0 | 6.270 | m5_fx_run_body, wf_vmproto_run, nl_n4_push_words |
 | string-rectangle | multibyte / 10,000 lines | 430914965.0 | 3304711353.0 | 7.669 | m5_fx_run_body, wf_vmproto_run, nl_n4_push_words |
+
+### Post-census source probe
+
+The ASCII fast path in `emacs-cc-case--region` reduced local wall time from 0.052 s to 0.049 s across eight 10,000-byte `upcase-region` calls on the same runtime. This is a timing observation, not an instruction-count replacement for the census row: Callgrind was unavailable in the refreshed environment. See `handoff-cxspeed4.md` for the exact tool failures and comparison coverage.
