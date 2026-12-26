@@ -3653,14 +3653,14 @@ buffer is set, so the host `current-buffer' is unrelated to it."
 (defun emacs-buffer-builtins--host-subst-char-in-region
     (start end fromchar tochar &optional noundo)
   "`subst-char-in-region' over the native current buffer."
-  (unless (characterp fromchar)
-    (signal 'wrong-type-argument (list 'characterp fromchar)))
-  (unless (characterp tochar)
-    (signal 'wrong-type-argument (list 'characterp tochar)))
   (when (> start end)
     (let ((saved start)) (setq start end end saved)))
   (when (or (< start (point-min)) (> end (point-max)))
     (signal 'args-out-of-range (list (current-buffer) start end)))
+  (unless (characterp fromchar)
+    (signal 'wrong-type-argument (list 'characterp fromchar)))
+  (unless (characterp tochar)
+    (signal 'wrong-type-argument (list 'characterp tochar)))
   (when (and (if (and (fboundp 'nelisp--buffer-multibyte-p)
                        (nelisp-buffer-p (current-buffer)))
                   (nelisp--buffer-multibyte-p (current-buffer))
@@ -3764,8 +3764,11 @@ buffer is set, so the host `current-buffer' is unrelated to it."
       (fboundp 'nelisp--write-stdout-bytes)))
 
 (when (emacs-buffer-builtins--install-subst-char-in-region-p)
-  (defalias 'subst-char-in-region
-    #'emacs-buffer-builtins-subst-char-in-region))
+  (defun subst-char-in-region (&rest args)
+    (unless (and (<= 4 (length args)) (<= (length args) 5))
+      (signal 'wrong-number-of-arguments
+              (list 'subst-char-in-region (length args))))
+    (apply #'emacs-buffer-builtins-subst-char-in-region args)))
 
 (when (emacs-buffer-builtins--install-function-p 'delete-char)
   (defun delete-char (n &optional killflag)
