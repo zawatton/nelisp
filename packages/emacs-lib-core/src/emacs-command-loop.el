@@ -2928,6 +2928,17 @@ Bound by `call-interactively' from `prefix-arg' before it dispatches.")
        (t 1))))
    (t 1)))
 
+(defun emacs-command-loop--buffer-prompt (prompt default)
+  "Return PROMPT formatted with DEFAULT as GNU's `read-buffer' does."
+  (let ((name (cond ((bufferp default) (buffer-name default))
+                    ((stringp default) default)
+                    ((consp default) (car default)))))
+    (if (and name (stringp prompt) (fboundp 'format-prompt))
+        (format-prompt
+         (replace-regexp-in-string "\\(: \\|[: ]\\)\\'" "" prompt)
+         name)
+      prompt)))
+
 (defun emacs-command-loop--build-args (spec)
   "Build an args list from an interactive SPEC.
 
@@ -2987,13 +2998,19 @@ SPEC is the body of `(interactive ...)':
                     args))
              ((memq code '(?C ?v)) (push (intern (funcall rs prompt)) args))
              ((and (eq code ?b) (fboundp 'read-buffer))
-              (push (read-buffer prompt (current-buffer) t) args))
+              (let ((default (current-buffer)))
+                (when (and (eq (selected-window) (minibuffer-window))
+                           (fboundp 'other-buffer))
+                  (setq default (other-buffer default)))
+                (push (read-buffer (emacs-command-loop--buffer-prompt prompt default)
+                                   default t)
+                      args)))
              ((and (eq code ?B) (fboundp 'read-buffer))
-              (push (read-buffer prompt
-                                 (and (fboundp 'other-buffer)
-                                      (other-buffer (current-buffer)))
-                                 nil)
-                    args))
+              (let ((default (and (fboundp 'other-buffer)
+                                  (other-buffer (current-buffer)))))
+                (push (read-buffer (emacs-command-loop--buffer-prompt prompt default)
+                                   default nil)
+                      args)))
              ((and (eq code ?f) (fboundp 'read-file-name))
               (push (read-file-name prompt nil nil 'lambda) args))
              ((and (eq code ?F) (fboundp 'read-file-name))
