@@ -35,7 +35,7 @@ bs-customize	50	"\ 264 265 (face (:underline t)) 281 292 (custom-data convenienc
 bubbles	3	 +OO++OO+OO	 O+O+O+O+O+
 buffer-menu	4	 %* *Messages*                0                  	 %  *Messages*              913                  
 c-guess-install	1	New style name (empty for default name): NAME c-guess-install	NAME c-guess-install
-c-macro-expand	4	"TEXT \""	TEXT #(\""/* Preprocessor terminated with status 2"""
+c-macro-expand	4	"TEXT \""	TEXT #(\""/* Preprocessor terminated with status 2"""	
 c-or-c++-ts-mode	1	NAME c-or-c++-ts-mode	Cloning repository
 c-ts-mode	1	NAME c-ts-mode	Cloning repository
 calc	9	MATCH (68 69 #<killed buffer>)	MATCH (1 6 #<buffer *Calculator*>)
@@ -415,11 +415,6 @@ mairix-search-thread-this-article	9	MATCH nil	MATCH (1 2)
 mairix-update-database	10	MATCH nil	MATCH (1 2)
 mairix-use-saved-search	9	MATCH nil	MATCH (1 2)
 mairix-widget-search-based-on-article	9	MATCH nil	MATCH (1 2)
-make-face-bold	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
-make-face-bold-italic	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
-make-face-italic	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
-make-face-unbold	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
-make-face-unitalic	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
 make-indirect-buffer	12	"ERROR \No such buffer: \u2018a\u2019\"""""	"ERROR \Buffer name \u2018*command-sweep*\u2019 is in use\"""""
 make-symbolic-link	12	ERROR nil	"ERROR \Command-loop error: unsupported-interactive-code, 71\"""""
 makefile-automake-mode	9	MATCH nil	MATCH (139 144)
@@ -454,7 +449,7 @@ menu-find-file-existing	2	"TEXT \alpha beta"""	"TEXT \\"""""
 menu-set-font	9	MATCH nil	MATCH (0 4)
 merge-frames	8	MODE lisp-interaction-mode	MODE fundamental-mode
 message-bold-region	9	MATCH nil	MATCH (206 212 208 212)
-message-bounce	2	"TEXT \""	TEXT \""alpha beta"""
+message-bounce	2	"TEXT \""	TEXT \""alpha beta"""	
 message-followup	2	"TEXT \Subject: Re: none"""	"TEXT \alpha beta"""
 message-forward	4	From: agent@859c476279d7.mail-host-address-is-not-set	From: agent@debian.mail-host-address-is-not-set
 message-goto-eoh	10	MATCH nil	MATCH (206 212 208 212)
@@ -674,15 +669,7 @@ set-background-color	9	MATCH nil	MATCH (0 4)
 set-border-color	9	MATCH nil	MATCH (0 4)
 set-clipboard-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
 set-cursor-color	9	MATCH nil	MATCH (0 4)
-set-face-background	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
-set-face-background-pixmap	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
-set-face-extend	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
 set-face-font	12	"ERROR \Symbol\u2019s function definition is void: fontset-list\"""""	"ERROR \Window system is not in use or not initialized\"""""
-set-face-foreground	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
-set-face-inverse-video	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
-set-face-inverse-video-p	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
-set-face-stipple	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
-set-face-underline	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
 set-file-name-coding-system	12	"ERROR \Invalid coding system: a\"""""	"ERROR \Command-loop error: unsupported-interactive-code, 122\"""""
 set-foreground-color	9	MATCH nil	MATCH (0 4)
 set-goal-column	10	MATCH (23 24 #<killed buffer>)	MATCH nil

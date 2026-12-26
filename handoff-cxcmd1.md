@@ -3,8 +3,8 @@
 ## Counts
 
 - Bounded text batch: 41 compared, 41 equal
-- Filtered census: 2,478 compared, 1,523 equal, 955 left
-- Left = 831 output differences plus 124 process failures
+- Filtered census: 2,478 compared, 1,536 equal, 942 left
+- Left = 818 output differences plus 124 process failures
 - Fixed commands: 5 (delete-char, delete-backward-char, transpose-words, base64-decode-region, abort-recursive-edit)
 - GNU command universe discovered: 3,121
 - Safety-skipped commands: 643, listed by name and reason in tools/ai/command-sweep-skipped.tsv
@@ -25,6 +25,7 @@
 - Word transposition preserves match data: par-cxcmd1-transpose-match-data (1 row)
 - Invalid base64 region is rejected without mutation: par-cxcmd1-base64-invalid (1 row)
 - abort-recursive-edit outside a recursive edit signals GNU's user-error: par-cxcmd1-abort-recursive-edit (1 row)
+- Typed face-name answer in the harness clears 13 invalid-answer false differences; two face commands still expose a match-data buffer difference.
 
 Each row passes when its changed Lisp definition is loaded over the prebuilt runtime. GNU .gnu files were generated with C.UTF-8 and UTC from /tmp.
 
@@ -35,4 +36,4 @@ Each row passes when its changed Lisp definition is loaded over the prebuilt run
 
 ## Next step
 
-Push the abort-recursive-edit fix and its row. Continue the highest-priority runtime timeouts, beginning with the apropos autoload/load path. Then triage the remaining difference TSV in batches, add a regression row for each cause, fix the owner, and update these counts.
+Continue the highest-priority runtime timeouts, beginning with the apropos autoload/load path. Then triage the remaining difference TSV in batches, add a regression row for each cause, fix the owner, and update these counts.
