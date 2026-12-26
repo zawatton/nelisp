@@ -191,3 +191,24 @@ A byte-compiled direct loop measured 20M calls per sample, with an empty loop su
 | `goto-char` | multibyte | 0.008 | 0.071 | 8.9x | Clip plus character/byte mapping. |
 
 GNU source is `src/editfns.c` (`Fgoto_char`). The runtime fallback is `files-standalone-buffer.el` (`goto-char` calls `files--clip-point` then `files--set-buffer-point-value`). `par-goto-char-speed2` matched GNU on 7/7 rows. No instruction profile is available to justify changing the point update path.
+
+## Buffer lifecycle census
+
+Byte-compiled loops, 1K calls/sample, three samples, empty-loop subtraction. Each `get-buffer` and `set-buffer` uses the current shape's live buffer; `with-temp-buffer` creates and exits a temporary buffer each call; `generate-new-buffer` creates and kills a uniquely named buffer.
+
+| Function | Shape | GNU seconds | Runtime seconds | Ratio | Where time goes |
+|---|---|---:|---:|---:|---|
+| `set-buffer` | short ASCII | 0.0000 | 0.0041 | below timer resolution | Runtime current-buffer assignment. |
+| `set-buffer` | long ASCII | 0.0008 | 0.0148 | 18.5x | Same assignment and buffer validation. |
+| `set-buffer` | multibyte | 0.0006 | 0.0090 | 15.0x | Same assignment. |
+| `get-buffer` | short ASCII | 0.0000 | 0.0020 | below timer resolution | Runtime buffer registry lookup. |
+| `get-buffer` | long ASCII | 0.0007 | 0.0108 | 15.4x | Registry lookup. |
+| `get-buffer` | multibyte | 0.0007 | 0.0117 | 16.7x | Registry lookup. |
+| `with-temp-buffer` | short ASCII | 0.0242 | 0.3758 | 15.5x | Temporary buffer creation and cleanup. |
+| `with-temp-buffer` | long ASCII | 0.0284 | 0.3963 | 14.0x | Same lifecycle path. |
+| `with-temp-buffer` | multibyte | 0.0262 | 0.4160 | 15.9x | Lifecycle plus multibyte buffer setup. |
+| `generate-new-buffer` | short ASCII | 0.0237 | 0.4047 | 17.1x | Name resolution, creation, and cleanup. |
+| `generate-new-buffer` | long ASCII | 0.0149 | 0.3892 | 26.1x | Same path with long buffer context. |
+| `generate-new-buffer` | multibyte | 0.0195 | 0.4071 | 20.9x | Name resolution and buffer lifecycle. |
+
+`par-buffer-life2-speed2` matched GNU on 5/5 semantic rows. These are timing estimates only; no runtime instruction profile is available.
