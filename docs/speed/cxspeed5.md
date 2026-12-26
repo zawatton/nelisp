@@ -49,7 +49,7 @@ For the default exact string-key hash path, `test-completion` now uses `gethash`
 
 For a long match at the end of the 20,000-item list (`item-19999`), GNU used 7,429,865 instructions and the prebuilt runtime used 43,063,110 (5.79x). Its profile charged 8.8M instructions to repeated `emacs-minibuffer-builtins--completion-name` calls. In a paired source-defined control, inlining that key extraction changed 153,486,323 to 131,129,063 instructions per call (14.6% lower); those absolute counts include interpreted call overhead, so the delta is the local before/after evidence. The change passed the focused list/alist test row for both sizes, multibyte names, case folding, regexps, predicates, and errors.
 
-`try-completion` follows repeated prefix comparison on lists and alists (about 6.5x slower); the existing obarray walk is 1.98x slower at 20,000; hash is 25x slower. `test-completion` has large dispatch costs across all collections. Its focused list helper now extracts the key inline to remove a per-element Lisp helper call.
+The hash `try-completion` row above is the pre-change profile. Its no-predicate branch now feeds the cleaned native hash-key list directly to the single-pass common-prefix loop, instead of building all matches and then scanning those matches again. The candidate profile fell from 1,025,632 to 356,668 instructions at 100 keys (26.08x to 9.07x GNU) and from 193,261,664 to 68,662,431 at 20,000 (25.38x to 9.01x). Predicate calls keep the previous result path. Lists and alists remain about 6.5x slower; the existing obarray walk is 1.98x slower at 20,000. `test-completion` has large dispatch costs across collections, with the direct hash-key branch described above.
 
 ## Change made
 

@@ -559,8 +559,16 @@ expression filtering follow the standard completion variables."
        ((or (vectorp collection) (obarrayp collection))
         (emacs-minibuffer-builtins--obarray-completions string collection predicate t))
        ((hash-table-p collection)
-        (emacs-minibuffer-builtins--completion-result
-         string (emacs-minibuffer-builtins--hash-completions string collection predicate)))
+        (if predicate
+            (emacs-minibuffer-builtins--completion-result
+             string (emacs-minibuffer-builtins--hash-completions string collection predicate))
+          (let ((keys (hash-table-keys collection))
+                (rest nil))
+            (setq rest keys)
+            (while (consp rest)
+              (when (consp (car rest)) (setcar rest 0))
+              (setq rest (cdr rest)))
+            (emacs-minibuffer-builtins--try-plain-list string keys nil))))
        (t (funcall collection string predicate nil))))))
 
 (when (emacs-minibuffer-builtins--install-function-p 'all-completions)
