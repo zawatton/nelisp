@@ -1043,3 +1043,5 @@ emacs-command-loop--auto-save-ready-p
 emacs-command-loop-builtins--shut-down
 emacs-buffer-builtins--public-delete
 emacs-buffer-builtins--signal-after-change
+emacs-edit--forward-word-perbuf
+emacs-process-posix--initial-display
