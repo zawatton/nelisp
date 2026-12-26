@@ -1,0 +1,13 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-char-name-probe (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(prin1 (list (char-to-name ?a)
+             (char-to-name ?λ)
+             (char-from-name "LATIN SMALL LETTER A")
+             (char-from-name "GREEK SMALL LETTER LAMDA")
+             (char-from-name "NO SUCH CHARACTER")
+             (cxman3-char-name-probe (lambda () (char-to-name 'bad)))
+             (cxman3-char-name-probe (lambda () (char-from-name 7)))
+             (cxman3-char-name-probe (lambda () (char-from-name "a" nil nil)))))
+(terpri)

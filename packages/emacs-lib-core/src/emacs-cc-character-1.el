@@ -62,3 +62,14 @@ character is not ASCII nor 8-bit character, an error is signaled."
       byte)))
 
 (provide 'emacs-cc-character-1)
+
+(defvar emacs-cc-character-1--raw-char-from-name
+  (and (fboundp 'char-from-name) (symbol-function 'char-from-name)))
+
+(when emacs-cc-character-1--raw-char-from-name
+  (defun char-from-name (&rest arguments)
+    "Return a character as a number from its Unicode name STRING."
+    (when (or (< (length arguments) 1) (> (length arguments) 2))
+      (signal 'wrong-number-of-arguments
+              (list '(1 . 2) (length arguments))))
+    (apply emacs-cc-character-1--raw-char-from-name arguments)))
