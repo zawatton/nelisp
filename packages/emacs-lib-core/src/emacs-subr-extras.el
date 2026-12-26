@@ -716,4 +716,55 @@ FUN is then called once."
 (with-eval-after-load 'apropos
   (advice-add 'apropos-library :around
               #'nelisp-emacs-subr-extras--apropos-library-preserve-match-data))
+
+(dolist (entry
+         '((display-fill-column-indicator
+            "Non-nil means display the fill column indicator.
+If you set this non-nil, make sure ‘display-fill-column-indicator-character’
+is also non-nil.
+See Info node ‘Displaying Boundaries’ for details."
+            (nil))
+           (display-fill-column-indicator-character
+            "Character to draw the indicator when `display-fill-column-indicator' is non-nil.
+A good candidate is U+2502, and an alternative is (ascii 124) if the
+font of ‘fill-column-indicator’ face does not support Unicode characters.
+See Info node ‘Displaying Boundaries’ for details."
+            (nil))
+           (display-fill-column-indicator-column
+            "Column for indicator when `display-fill-column-indicator' is non-nil.
+The default value is t which means that the indicator
+will use the ‘fill-column’ variable.  If it is set to an integer the
+indicator will be drawn in that column.
+See Info node ‘Displaying Boundaries’ for details."
+            (t))
+           (global-display-fill-column-indicator-mode
+            "Non-nil if Global Display-Fill-Column-Indicator mode is enabled.
+See the ‘global-display-fill-column-indicator-mode’ command
+for a description of this minor mode.
+Setting this variable directly does not take effect;
+either customize it (see the info node ‘Easy Customization’)
+or call the function ‘global-display-fill-column-indicator-mode’."
+            t)
+           (global-display-fill-column-indicator-modes
+            "Which major modes `display-fill-column-indicator-mode' is switched on in.
+This variable can be either t (all major modes), nil (no major modes),
+or a list of modes and (not modes) to switch use this minor mode or
+not.  For instance
+
+  (c-mode (not message-mode mail-mode) text-mode)
+
+means "use this mode in all modes derived from ‘c-mode’, don’t use in
+modes derived from ‘message-mode’ or ‘mail-mode’, but do use in other
+modes derived from ‘text-mode’".  An element with value t means "use"
+and nil means "don’t use".  There’s an implicit nil at the end of the list."
+            noset)))
+  (let ((symbol (car entry)))
+    (put symbol 'variable-documentation (cadr entry))
+    (when (cddr entry)
+      (put symbol (if (memq (caddr entry) '(t noset))
+                      'custom-autoload
+                    'standard-value)
+           (caddr entry)))))
+
+(put 'warning-fill-column 'apropos-inhibit t)
 ;;; emacs-subr-extras.el ends here
