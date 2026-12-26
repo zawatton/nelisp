@@ -158,10 +158,14 @@ nil, use point and move point to the result."
     "Return the position of the gap in the current buffer."
     (point)))
 
-(unless (fboundp 'gap-size)
-  (defun gap-size ()
-    "Return the size of the current buffer's gap."
-    (max 0 (- (max (buffer-size) 20) (buffer-size)))))
+(defun gap-size ()
+  "Return the size of the current buffer's gap in bytes."
+  (save-restriction
+    (widen)
+    (let* ((start (position-bytes (point-min)))
+           (end (position-bytes (point-max)))
+           (bytes (- end start)))
+      (max 0 (- (max bytes 20) bytes)))))
 
 (unless (fboundp 'get-pos-property)
   (defun get-pos-property (&rest args)

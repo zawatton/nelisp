@@ -1,0 +1,15 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-buffer-state-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (let ((initial (list (gap-position) (gap-size))))
+    (insert "λabc")
+    (let ((after-insert (list (gap-position) (gap-size))))
+      (set-buffer-modified-p t)
+      (let ((inhibit-message t)) (not-modified))
+      (prin1 (list initial after-insert (buffer-modified-p)
+                   (cxman3-buffer-state-capture (lambda () (gap-position 1)))
+                   (cxman3-buffer-state-capture (lambda () (gap-size 1)))
+                   (cxman3-buffer-state-capture (lambda () (not-modified 1 2)))))
+      (terpri))))
