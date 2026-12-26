@@ -1103,7 +1103,9 @@ ns-prefix-violation 2423
 # 2026-12-26 (editmerge1): 4654 -> 4673 (+19).  The edit packages call the new private builtins (nelisp--gb-edit,
 # nelisp--gb-motion, nelisp--self-insert-usual, nelisp--char-syntax, nelisp--keymap-modes-off-p) and read the undo
 # state of files-standalone-buffer.el; the build names them in its tables.
-ns-private-escape 4673
+# 2026-12-26 (editmerge1): 4673 -> 4683 (+10).  The regenerated native rows of the editing lane name the private
+# builtins and helpers which their functions call.
+ns-private-escape 4683
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2332,7 +2334,7 @@ pinned-collision ns-collision-divergent	buffer-substring-no-properties	lisp/neli
 pinned-collision ns-collision-divergent	build-files	packages/emacs-lib-core/src/emacs-c-vars-gnu.el packages/emacs-lib-core/src/emacs-parity-core-vars.el	e1e192e47c03
 pinned-collision ns-collision-divergent	call-process	packages/emacs-lib-core/src/emacs-process-builtins.el scripts/nelisp-stdlib-prelude.el	b0b8a1950b68
 pinned-collision ns-collision-divergent	ceiling	lisp/nelisp-stdlib.el scripts/nelisp-stdlib-prelude.el	4c59c57463c7
-pinned-collision ns-collision-divergent	char-syntax	packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	2013b86e08e0
+pinned-collision ns-collision-divergent	char-syntax	packages/emacs-lib-core/src/emacs-syntax-table.el scripts/nelisp-stdlib-prelude.el	aebbbc2a34f4
 pinned-collision ns-collision-divergent	check-coding-system	packages/emacs-lib-core/src/emacs-cc-coding-1.el packages/emacs-lib-core/src/emacs-parity-shims.el	b87dc5abd43f
 pinned-collision ns-collision-divergent	cl-pushnew	packages/emacs-lib-core/src/nemacs-runtime-stdlib-extra.el scripts/nelisp-stdlib-prelude.el	5c5b524ad71a
 pinned-collision ns-collision-divergent	clrhash	lisp/nelisp-stdlib-hash.el scripts/nelisp-stdlib-prelude.el	9b1679767504

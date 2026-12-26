@@ -14,13 +14,15 @@
       ;; Re-pinned at 0bb76edfa: since 116a22cf9 (1313 rows), 67 rows were
       ;; added and 10 removed, the JSON helpers and `string-match-p' now being
       ;; reader builtins (64a75c8e8, e43cfc4a4); ids are reassigned.
-      (should (= (length rows) 1369))
-      (should (= (length (delete-dups (mapcar #'cadr rows))) 1369))
+      ;; The native editing merge retired three hook runners and added the four
+      ;; Lisp references of the hook builtins and three editing helpers.
+      (should (= (length rows) 1373))
+      (should (= (length (delete-dups (mapcar #'cadr rows))) 1373))
       (should (eq (nth 6 (car (last rows))) :mutant))
       (should (= (cadr (car (last rows)))
                  (1+ (apply #'max (mapcar #'cadr (butlast rows))))))
       (should (equal (secure-hash 'sha256 (prin1-to-string rows))
-                     "cb023562f7ec7b00508c4641db9c791d7a314a9bd6c5a23520696e5cbe33a07b")))
+                     "2ab74a00f393e04b2c22a144336ad7e4741d719803e256894eb0b45deaf0548c")))
     (should-not (fboundp 'nelisp-cc-fxir-native-source))))
 
 (ert-deftest nelisp-cc-fxir-rows-win64-retains-word-vm-path ()
