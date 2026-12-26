@@ -8,7 +8,8 @@
 - The rows mention 315 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
 - Difference groups fixed to date: 70. `get-byte` now matches: its Lisp owner had the string branch reversed and now validates and reads the supplied string correctly. Remaining observed differences: `get-pos-property` and `narrow-to-page`. The native refresh attempt for `get-pos-property` remains documented below. The replacement row compares equal after loading the updated search builtins owner.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
-- The full dump bake now succeeds after adding source fallbacks for `nelisp--gb-edit` and `nelisp--gb-motion` in `emacs-buffer-builtins.el`; both match the existing prelude stubs. Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
+- The full dump bake succeeds after source fallbacks for `nelisp--gb-edit` and `nelisp--gb-motion`. A clean dynamic build succeeds after adding `apply-partially` before its first prelude use; a direct dynamic eval prints 42, though that binary still reports an incomplete packed dump before evaluating. `compall-gen` now runs, but even with a source load and explicit `get-pos-property` call it reports `no-fx-record` and selects zero rows. The remaining native refresh step needs the correct FX profile workflow, not a hand edit to generated native data.
+- Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
 
 ## Finished
 

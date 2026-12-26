@@ -17068,6 +17068,10 @@ both must lie in the accessible portion, else `args-out-of-range'."
                     (buffer-substring a z))
                 (nelisp-buffer-substring a z src))))
     nil))
+(unless (fboundp 'apply-partially)
+  (defun apply-partially (fun &rest args)
+    "Return a function that calls FUN with leading ARGS plus its callers' args."
+    (lambda (&rest more) (apply fun (append args more)))))
 (unless (fboundp 'insert-buffer-substring)
   (defun insert-buffer-substring (buffer &optional start end)
     "Insert before point a substring of BUFFER, with its text properties."
