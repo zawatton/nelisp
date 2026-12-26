@@ -1,0 +1,5 @@
+(nil nil)
+((wrong-number-of-arguments (thread-yield 1)) (wrong-number-of-arguments (thread-yield 2)))
+(nil nil (wrong-number-of-arguments (thread-last-error 2)))
+(1 t (wrong-number-of-arguments (all-threads 1)) (wrong-number-of-arguments (all-threads 2)))
+((void-function (main-thread)) (void-function (main-thread)) (void-function (main-thread)))

@@ -9,11 +9,14 @@
   thread)
 
 (unless (fboundp 'thread-last-error)
-  (defun thread-last-error (&optional cleanup)
-    "Return the last error form recorded by a dying thread.
+  (defun thread-last-error (&rest arguments)
+  "Return the last error form recorded by a dying thread.
 If CLEANUP is non-nil, remove this error form from history."
-    ;; GNU's batch build has no recorded error form until another thread dies.
-    (when cleanup nil)))
+  (unless (<= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'thread-last-error (length arguments))))
+  ;; GNU's batch build has no recorded error form until another thread dies.
+  (when (car arguments) nil)))
 
 (unless (fboundp 'thread-live-p)
   (defun thread-live-p (&rest arguments)
@@ -63,9 +66,11 @@ If THREAD is the main thread, just the error message is shown."
     (signal error-symbol data)))
 
 (unless (fboundp 'thread-yield)
-  (defun thread-yield ()
-    "Yield the CPU to another thread."
-    (let ((yielded nil)) yielded)))
+  (defun thread-yield (&rest arguments)
+  "Yield the CPU to another thread."
+  (unless (null arguments)
+    (signal 'wrong-number-of-arguments (list 'thread-yield (length arguments))))
+  (let ((yielded nil)) yielded)))
 
 (provide 'emacs-cc-thread-2)
 

@@ -20,8 +20,11 @@
       (emacs-cc-thread-1--object-p object 'thread 'emacs-cc-thread-1-thread)))
 
 (unless (fboundp 'all-threads)
-  (defun all-threads () "Return a list of all the live threads."
-    (cons (current-thread) emacs-cc-thread-1--threads)))
+  (defun all-threads (&rest arguments)
+  "Return a list of all the live threads."
+  (unless (null arguments)
+    (signal 'wrong-number-of-arguments (list 'all-threads (length arguments))))
+  (cons (current-thread) emacs-cc-thread-1--threads)))
 (unless (fboundp 'current-thread)
   (defun current-thread (&rest arguments)
   "Return the current thread."
