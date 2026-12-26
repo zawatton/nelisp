@@ -568,6 +568,11 @@ NEWNAME must be a nonempty string."
                                           (delete-process process))))))
                                   (if (not (emacs-fileio--buffer-live-p target))
                                       t
+                                    ;; buffer.c unlocks a modified file buffer.
+                                    (when (buffer-local-value
+                                           'buffer-file-truename target)
+                                      (with-current-buffer target
+                                        (unlock-buffer)))
                                     (emacs-fileio--forget-buffer-state target)
                                     (setq killed (funcall raw-kill target)))))))))))
             ;; Do not let cleanup replace a query or hook error.

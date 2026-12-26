@@ -1739,22 +1739,7 @@ the string itself."
 ;; rationale each one carries.  Guarded the same way as every other
 ;; entry in this file: a host running this file for real keeps its own
 ;; builtins, and a standalone image that already loaded the prelude
-;; keeps that copy.  `nelisp--file-locks' needs no guard: it is an
-;; internal name with no host counterpart to collide with.
-(defvar nelisp--file-locks (make-hash-table :test 'equal)
-  "In-process registry of `lock-file'-held names; see the prelude's copy.")
-(unless (fboundp 'lock-file)
-  (defun lock-file (filename)
-    (puthash (file-truename filename) t nelisp--file-locks)
-    nil))
-(unless (fboundp 'unlock-file)
-  (defun unlock-file (filename)
-    (remhash (file-truename filename) nelisp--file-locks)
-    nil))
-(unless (fboundp 'file-locked-p)
-  (defun file-locked-p (filename)
-    (and (gethash (file-truename filename) nelisp--file-locks) t)))
-
+;; keeps that copy.
 ;; Marker slice 1/2: mirror of the prelude's copy, same as every other
 ;; entry in this "segment 4" block -- a host running this file for real
 ;; keeps its own native `markerp', and a standalone image that already

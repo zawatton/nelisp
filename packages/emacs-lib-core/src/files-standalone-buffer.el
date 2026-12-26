@@ -872,15 +872,26 @@ every plain insertion sets up."
                (+ 1 (nelisp-buffer-tick current)
                   (if ext (aref ext 9) 0)))))))))
 
+(defun files--lock-for-modified (flag)
+  "Lock or unlock the visited file when the modified flag becomes FLAG.
+This is GNU buffer.c's `restore_buffer_modified_p'."
+  (when (and (bound-and-true-p buffer-file-truename)
+             (not (eq (and flag t) (and (buffer-modified-p) t))))
+    (if flag
+        (lock-file buffer-file-truename)
+      (unlock-file buffer-file-truename))))
+
 (when (files--install-fallback-function-p 'set-buffer-modified-p)
   (defun set-buffer-modified-p (flag)
     "Set the fallback modified flag to FLAG."
+    (files--lock-for-modified flag)
     (files--set-buffer-modified-value flag)
     nil))
 
 (when (files--install-fallback-function-p 'restore-buffer-modified-p)
   (defun restore-buffer-modified-p (flag)
     "Restore the fallback modified flag to FLAG without modification hooks."
+    (files--lock-for-modified flag)
     (files--set-buffer-modified-value flag)
     flag)
   (put 'restore-buffer-modified-p 'emacs-stub-bulk nil))

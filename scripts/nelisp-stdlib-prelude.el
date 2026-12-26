@@ -10788,49 +10788,85 @@ additional warnings in the same buffer should not move point.
 If t, the next warning begins a series (and stores a marker here).
 A symbol with a function definition is like t, except
 also call that function before the next warning."))
-;; `void-function' on 1 of the ~80 files
-;; (../nelisp-agent/lisp/nl-agent-improvement-config.el, called at its
-;; own top level inside a `(when (file-locked-p ...) ...)' guard).  This
-;; runtime had no `lock-buffer'/`.#lockfile' machinery at all (no file was
-;; ever locked), so "never locked" was the only correct answer available
-;; -- until segment 4, where a second consumer
-;; (../nelisp-agent/lisp/nl-agent-training-runner.el:159-175,
-;; `nl-agent-training-runner--lock'/`--unlock') needs `lock-file'/
-;; `unlock-file' to be real enough that `file-locked-p' on the SAME file,
-;; in the SAME process, reports what they just did:
-;;   (when (file-locked-p file) (error ...))     ; must be nil before locking
-;;   (lock-file file)
-;;   (unless (file-locked-p file) (error ...))   ; must be non-nil right after
-;; Real Emacs's `lock-file' creates a `.#FILE' symlink recording
-;; "user@host.pid[:boot]"; `file-locked-p' answers nil (unlocked), t
-;; (locked by this process) or a descriptive string (locked by another).
-;; This runtime has no cross-process concept to report (one standalone
-;; process, no symlinks written) -- to say so honestly it keeps an
-;; in-process registry (`nelisp--file-locks', a `file-truename'-keyed
-;; hash table) instead of writing anything to disk.  `file-locked-p'
-;; can therefore only ever answer nil or t, never a "locked by USER@HOST"
-;; string; every consumer in this tree only branches on nil-vs-non-nil,
-;; so this is the batch-mode-honest subset, not a stub.
-(defvar nelisp--file-locks (make-hash-table :test 'equal)
-  "In-process registry of `lock-file'-held names, keyed by `file-truename'.
-See the `file-locked-p' block comment above for why this is in-memory
-rather than a real `.#FILE' symlink.")
+;; File locks, as GNU filelock.c: a `.#NAME' symlink whose target is
+;; "USER@HOST.PID".  `file-locked-p' answers nil, t (ours) or the user.
+(defvar create-lockfiles t
+  "Non-nil means use lockfiles to avoid editing collisions.")
+(defun nelisp--lock-file-name (filename)
+  (if (fboundp 'make-lock-file-name)
+      (make-lock-file-name filename)
+    (concat (or (file-name-directory filename) "") ".#"
+            (file-name-nondirectory filename))))
+(defun nelisp--lock-host ()
+  (let ((host (if (fboundp 'system-name) (system-name) "")))
+    (subst-char-in-string ?@ ?- host)))
+(defun nelisp--lock-user ()
+  (or (and (fboundp 'user-login-name) (user-login-name))
+      (getenv "LOGNAME") (getenv "USER") ""))
+(defun nelisp--lock-owner (lfname)
+  "Who holds the lock file LFNAME: nil (nobody), t (this process) or a user.
+A lock of a dead process on this host is removed."
+  (let ((info (nelisp--syscall-readlink lfname)))
+    (cond
+     ((null info) nil)
+     ((not (string-match
+            "\\`\\(.*\\)@\\([^@]*\\)\\.\\([0-9]+\\)\\(?::-?[0-9]+\\)?\\'" info))
+      nil)
+     (t
+      (let ((user (match-string 1 info))
+            (host (match-string 2 info))
+            (pid (string-to-number (match-string 3 info))))
+        (cond
+         ((not (equal host (nelisp--lock-host))) user)
+         ((= pid (emacs-pid)) t)
+         ;; kill(2) with signal 0: ESRCH (-3) means the owner is gone.
+         ((and (> pid 0) (/= (syscall-direct 62 pid 0 0 0 0 0) -3)) user)
+         (t (nelisp--syscall-path 87 lfname) nil)))))))
 (unless (fboundp 'lock-file)
   (defun lock-file (filename)
-    "Record FILENAME as locked by this process.  See `file-locked-p'."
-    (puthash (file-truename filename) t nelisp--file-locks)
-    nil))
+    "Lock FILENAME against editing by others, when `create-lockfiles' is non-nil."
+    (nelisp--check-string filename)
+    (let ((handler (and (fboundp 'find-file-name-handler)
+                        (find-file-name-handler filename 'lock-file))))
+      (if handler
+          (funcall handler 'lock-file filename)
+        (when create-lockfiles
+          (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
+                 (owner (and lfname (nelisp--lock-owner lfname)))
+                 (info (and lfname
+                            (format "%s@%s.%d" (nelisp--lock-user)
+                                    (nelisp--lock-host) (emacs-pid)))))
+            (cond
+             ((null lfname))
+             ;; Errors such as a missing directory are ignored, as in GNU.
+             ((null owner) (nelisp--syscall-path2 88 info lfname))
+             ((stringp owner)
+              (when (ask-user-about-lock (expand-file-name filename) owner)
+                (nelisp--syscall-path 87 lfname)
+                (nelisp--syscall-path2 88 info lfname)))))))
+      nil)))
 (unless (fboundp 'unlock-file)
   (defun unlock-file (filename)
-    "Release FILENAME, previously recorded by `lock-file'."
-    (remhash (file-truename filename) nelisp--file-locks)
-    nil))
+    "Remove this process's lock on FILENAME."
+    (nelisp--check-string filename)
+    (let ((handler (and (fboundp 'find-file-name-handler)
+                        (find-file-name-handler filename 'unlock-file))))
+      (if handler
+          (funcall handler 'unlock-file filename)
+        (let ((lfname (nelisp--lock-file-name (expand-file-name filename))))
+          (when (and lfname (eq (nelisp--lock-owner lfname) t))
+            (nelisp--syscall-path 87 lfname))))
+      nil)))
 (unless (fboundp 'file-locked-p)
   (defun file-locked-p (filename)
-    "Non-nil (always `t', never a \"locked by USER@HOST\" string -- see
-the block comment above `nelisp--file-locks') if FILENAME was `lock-file'd
-and not yet `unlock-file'd, in THIS process; nil otherwise."
-    (and (gethash (file-truename filename) nelisp--file-locks) t)))
+    "Return nil, t (locked by this process) or the name of the locking user."
+    (nelisp--check-string filename)
+    (let ((handler (and (fboundp 'find-file-name-handler)
+                        (find-file-name-handler filename 'file-locked-p))))
+      (if handler
+          (funcall handler 'file-locked-p filename)
+        (let ((lfname (nelisp--lock-file-name (expand-file-name filename))))
+          (and lfname (nelisp--lock-owner lfname)))))))
 (unless (fboundp 'help-add-fundoc-usage)
   (defun help-add-fundoc-usage (docstring arglist)
     "Append the usage line Emacs appends, rather than dropping ARGLIST."
