@@ -17082,6 +17082,17 @@ both must lie in the accessible portion, else `args-out-of-range'."
       (insert-buffer-substring buffer start end)
       (let ((inhibit-read-only t))
         (set-text-properties opoint (point) nil)))))
+(defun nelisp--checked-insert-buffer-no-properties-arity (native &rest args)
+  "Call NATIVE and report GNU's function arity for bad argument counts."
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments
+             (list (func-arity native) (length args))))))
+(fset 'insert-buffer-substring-no-properties
+      (apply-partially #'nelisp--checked-insert-buffer-no-properties-arity
+                       (symbol-function 'insert-buffer-substring-no-properties)))
+
 (unless (fboundp 'buffer-list)
   (defun buffer-list (&optional _frame)
     "Return a list of all live buffers, in creation order.
