@@ -304,8 +304,9 @@ MACHO_ACCEPTANCE_RUNNER="qemu-aarch64-static macho-run" MACHO_ACCEPTANCE_SCALE=8
 - 直した: =m5_mod32= の定数 2^35 が macOS の arena base と同じで、arena の書き換えに
   実行時の番地へ変えられ、raw の SHA-256 と PBKDF2 が誤っていた（Mach-O の LC_UUID も）。
   窓に入る定数は ERT が検査する。
-- 無い: =sin= =cos= =atan= =pow=。aarch64 の =extern-call-f64= が引数を受けないため。
-  最小例 =(sin 1.0)= は =nelisp-unsupported-primitive=。
+- =sin= =cos= =atan= =pow= などの libm は libSystem から直接 import する。aarch64 の
+  =extern-call= は double の引数を d0..d7 で渡し、=f64-bits= は d0 を読む。
+  値は GNU と一致した（代役の libm は glibc。Apple の libm は実機で確認する）。
 - 違う: byte code の =backtrace-debug= は退出時の debugger を呼ばない
   （=test/par-bytecode-lean-return.el= の 2 番目。x86-64 Linux では合う）。
   linux-aarch64 では未確認。

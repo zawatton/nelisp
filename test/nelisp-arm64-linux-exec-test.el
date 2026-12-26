@@ -345,6 +345,28 @@ Arguments nine and later are on the stack."
                       (concat c "int main(void){\n" body "return 0;}\n"))
                      (cons 0 expected))))))
 
+(ert-deftest nelisp-arm64-linux-calls-c-with-doubles ()
+  "Our code passes doubles in d registers and integers in x registers."
+  (nelisp-arm64-exec-test--with-dir dir
+    (should
+     (equal
+      (nelisp-arm64-exec-test--link-with-c
+       dir
+       '(seq
+         (defun ours (a b c)
+           (let* ((r (f64-bits (extern-call-f64 theirs
+                                                a (:f64 (bits-to-f64 b))
+                                                (+ a 1) (:f64 (bits-to-f64 c))))))
+             r)))
+       (concat "#include <stdio.h>\n#include <string.h>\n"
+               "double theirs(long i, double x, long j, double y)"
+               " { return i * 1000 + j * 100 + x * 10 + y; }\n"
+               "long ours(long, long, long);\n"
+               "int main(void){double x = 2.5, y = 0.25, r; long b, c, o;\n"
+               " memcpy(&b, &x, 8); memcpy(&c, &y, 8); o = ours(3, b, c);\n"
+               " memcpy(&r, &o, 8); printf(\"%.2f\\n\", r); return 0;}\n"))
+      (cons 0 "3425.25\n")))))
+
 (ert-deftest nelisp-arm64-linux-preserves-callee-saved-registers ()
   "A call of our code keeps x19-x28, x29, sp and d8-d15, as AAPCS64 asks."
   (nelisp-arm64-exec-test--with-dir dir

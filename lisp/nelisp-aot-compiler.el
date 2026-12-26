@@ -22206,7 +22206,9 @@ single flat binop plus one MOVQ, yielding the result bits in rax
       ;; `(f64-bits (extern-call-f64 ...))' bridges a `double' return back
       ;; to cfront's i64-bits gp representation (one MOVQ / FMOV below) —
       ;; the f64-extern-return half of Doc 122 §122.C.
-      (nelisp-aot-compiler--emit-extern-call f64-expr buf))
+      (if aarch64-p
+          (nelisp-aot-compiler--emit-extern-call-arm64 f64-expr buf)
+        (nelisp-aot-compiler--emit-extern-call f64-expr buf)))
      (t
       (nelisp-aot-compiler--emit-f64-leaf-into f64-expr buf xmm0)))
     (if aarch64-p
@@ -25796,14 +25798,21 @@ the stack, one 8-byte slot each, although registers are free.  So for
 `darwin' the register budget of a variadic call is its number of fixed
 arguments; on Linux and Windows variable arguments go on in registers.
 
-f64 arguments remain explicitly unsupported on this arm64 path; pass
-\(f64-bits EXPR) as a variable argument on `darwin'."
+f64 arguments travel in d0..d7, counted apart from the integer registers.
+A call with one may not have more than eight of either class, and may not
+be variadic: pass (f64-bits EXPR) as a variable argument on `darwin'."
   (let* ((name (nelisp-aot-compiler--ir-get node :name))
          ;; `extern-call-ptr': the callee's address, evaluated first and kept
          ;; below the arguments.  It is called through x16.
          (fn-value (nelisp-aot-compiler--ir-get node :fn-value))
          (args (nelisp-aot-compiler--ir-get node :args))
          (n (length args))
+         ;; Number of f64 arguments, nil when there is none.
+         (f64-count
+          (let ((count (cl-count 'f64 args
+                                 :key (lambda (a)
+                                        (nelisp-aot-compiler--ir-get a :cls)))))
+            (and (> count 0) count)))
          (gp-regs nelisp-aot-compiler--aarch64-arg-regs)
          (reg-budget
           (if (and (eq nelisp-aot-compiler--os 'darwin)
@@ -25827,20 +25836,33 @@ f64 arguments remain explicitly unsupported on this arm64 path; pass
               (nelisp-asm-arm64--emit-word buf #x94000000)
               (nelisp-asm-arm64-emit-fixup
                buf (- (nelisp-asm-arm64-buffer-pos buf) 4) name 'bl26))))))
-    (dolist (a args)
-      (unless (eq (nelisp-aot-compiler--ir-get a :cls) 'gp)
-        (signal 'nelisp-aot-compiler-error
-                (list :extern-call-f64-arg-unsupported-aarch64 name))))
+    (when (and f64-count
+               (or (nelisp-aot-compiler--ir-get node :varargs-p)
+                   (> f64-count 8) (> (- n f64-count) (length gp-regs))))
+      (signal 'nelisp-aot-compiler-error
+              (list :extern-call-f64-args-unsupported-aarch64 name)))
     (when fn-value
       (nelisp-aot-compiler--emit-value fn-value buf)
       (nelisp-asm-arm64-str-pre-sp-16 buf 'x0))
     (dolist (a args)
-      (nelisp-aot-compiler--emit-value a buf)
+      (if (eq (nelisp-aot-compiler--ir-get a :cls) 'f64)
+          (progn
+            (nelisp-aot-compiler--emit-f64-leaf-into a buf 'd0)
+            (nelisp-asm-arm64-fmov-x-from-d buf 'x0 'd0))
+        (nelisp-aot-compiler--emit-value a buf))
       (nelisp-asm-arm64-str-pre-sp-16 buf 'x0))
-    (if (<= n reg-budget)
-        (progn
-          (cl-loop for i from (1- n) downto 0
-                   do (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf (nth i gp-regs)))
+    (if (or f64-count (<= n reg-budget))
+        (let ((gp (- n (or f64-count 0)))
+              (fp (or f64-count 0)))
+          (dolist (a (reverse args))
+            (if (eq (nelisp-aot-compiler--ir-get a :cls) 'f64)
+                (progn
+                  (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x9)
+                  (setq fp (1- fp))
+                  (nelisp-asm-arm64-fmov-d-from-x
+                   buf (intern (format "d%d" fp)) 'x9))
+              (setq gp (1- gp))
+              (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf (nth gp gp-regs))))
           (when fn-value
             (nelisp-heap-accessors-arm64-ldr-post-sp-16 buf 'x16))
           (funcall emit-bl))
