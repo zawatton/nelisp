@@ -56,6 +56,9 @@ After rebuilding `target/nelisp-dynamic` with the `insert-char` fix, the default
 
 `par-pbuf-insert-errors` led to a Lisp-owned `insert-char` fix. GNU `src/editfns.c` checks `CHARACTER` with `CHECK_CHARACTER`, then defaults nil count to 1 or checks `COUNT` with `CHECK_FIXNUM`. The wrapper previously accepted any integer character and let downstream code produce different count errors. It now validates `characterp` first and `fixnump` second, before insertion. The new focused source-loaded `par-insert-char-validation` comparison covers invalid character, float and string count, and negative count; GNU and runtime both match 4/4. Its generated `.gnu` was regenerated under `LC_ALL=C.UTF-8 TZ=UTC` from `/tmp` and byte-matched. The prebuilt standalone’s default source does not include this Lisp owner, so the existing default `par-pbuf-insert-errors` still needs a rebuild to measure incorporated behavior.
 
+
+`par-startup` has three remaining differences in raw lexical-environment inspection: GNU includes `t` markers after special variables, while runtime omits them, and GNU reports lexical binding pairs as present while runtime returns them as ordinary alist entries. The Lisp shim delegates `capture-lexical` to `nelisp--env-globals-op`; the source comments in `scripts/compile-elisp-objects.el` identify this dispatch as Rust handled. The smallest visible rows are “f env raw special+ns” and “g env raw lexical pairs” in `test/par-startup.el`. This needs a dispatch representation decision in the native bridge, which is outside the permitted edit set.
+
 ## Next step
 
 Continue with the remaining divergent rows, separating source-owner fixes from stale or generated runtime behavior. Rebuild once for the `insert-char` owner change, then implement supported coding-system cases in `par-codecs-eol` and return to `par-pbuf-insert-errors`. Keep the Rust dispatch and generated insert-char path blockers documented if those prohibited changes remain necessary.
