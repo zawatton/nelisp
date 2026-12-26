@@ -314,12 +314,39 @@ streams fall back to stdout."
 
 (defun princ (object &optional stream)
   "Print OBJECT with no quoting to STREAM or `standard-output' (Doc 22 A9)."
-  (let ((s (or stream standard-output)))
+  (let* ((s (or stream standard-output))
+         (text
+          (if (and (fboundp 'byte-code-function-p)
+                   (byte-code-function-p object)
+                   (fboundp 'nelisp--repr)
+                   (stringp (aref object 1)))
+              (let* ((printed (nelisp--repr object))
+                     (n (length printed))
+                     (start
+                      (let ((i 2) found)
+                        (while (and (< i n) (not found))
+                          (when (eq (aref printed i) ?\") (setq found i))
+                          (setq i (1+ i)))
+                        found))
+                     (end
+                      (when start
+                        (let ((i (1+ start)) (escaped nil) found)
+                          (while (and (< i n) (not found))
+                            (let ((c (aref printed i)))
+                              (cond (escaped (setq escaped nil))
+                                    ((eq c ?\\) (setq escaped t))
+                                    ((eq c ?\") (setq found i)))
+                              (setq i (1+ i))))
+                          found))))
+                (if (and start end)
+                    (concat (substring printed 0 start)
+                            (substring printed (1+ start) end)
+                            (substring printed (1+ end)))
+                  printed))
+            (if (stringp object) object (nelisp--prn-to-string object nil)))))
     (if (or (null s) (eq s t))
-        (nelisp--write-stdout-bytes (nelisp--prn-to-string object nil))
-      (nelisp--emit-to-stream
-       (if (stringp object) object (nelisp--prn-to-string object nil))
-       s)))
+        (nelisp--write-stdout-bytes text)
+      (nelisp--emit-to-stream text s)))
   object)
 
 ;; Rust-min batch 7b (2026-05-07, Doc 50 stage 2 first slice): file
