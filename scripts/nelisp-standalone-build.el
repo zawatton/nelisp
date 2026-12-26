@@ -1301,6 +1301,19 @@ binary's own digest.  Returns the digest as a hex string."
           (set-file-modes binary modes)))
       hex)))
 
+(defun nelisp-standalone--ct2-extend-bss (unit)
+  "Append `nl_ct2_marker' without moving any existing storage.
+`nl_ct2_sub_p' keeps the image word of its marker symbol there."
+  (let* ((sections (plist-get unit :sections))
+         (bss (assq 'bss sections))
+         (offset (logand (+ (cdr bss) 7) -8)))
+    (setcdr bss (+ offset 8))
+    (plist-put unit :symbols
+               (append (plist-get unit :symbols)
+                       (list (nelisp-link-symbol "nl_ct2_marker" offset
+                               :section 'bss :bind 'global :type 'object))))
+    unit))
+
 (defun nelisp-standalone--strings-extend-bss (unit)
   "Append strings' own BSS symbol without moving any existing storage."
   (let* ((sections (plist-get unit :sections))
@@ -1311,7 +1324,7 @@ binary's own digest.  Returns the digest as a hex string."
                (append (plist-get unit :symbols)
                        (list (nelisp-link-symbol "nl_strings_state" offset
                                :section 'bss :bind 'global :type 'object))))
-    unit))
+    (nelisp-standalone--ct2-extend-bss unit)))
 
 (defun nelisp-standalone--arena-base-slot-unit ()
   "Doc 140 Stage 8: a tiny driver-owned bss link unit exporting
@@ -44836,10 +44849,26 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun nl_ct2_sub_p (w)
       (if (= (nl_val_tag w) 8)
           (if (< (vector-len w) 19) 0
-            (let* ((marker (vector-ref-ptr w 0)))
-              (if (= (sexp-tag marker) 4)
-                  (sexp-name-eq marker "nelisp--sub-char-table")
-                0)))
+            ;; One interned symbol marks every sub-char-table.  An image
+            ;; word never moves and is never freed, so a marker word equal
+            ;; to the verified one names the same symbol.  Any other word
+            ;; takes the name comparison.
+            (let* ((m (nl_vector_slot_word w 0)))
+              (if (and (/= m 0) (= m (heap-read-u64 (data-addr nl_ct2_marker) 0))) 1
+                (let* ((marker (vector-ref-ptr w 0)))
+                  (if (= (sexp-tag marker) 4)
+                      (if (= (sexp-name-eq marker "nelisp--sub-char-table") 1)
+                          (seq
+                           (if (= (logand m 7) 6)
+                               (if (>= (- m 6) (heap-read-u64 (data-addr nl_typed_alloc) 200))
+                                   (if (< (- m 6) (heap-read-u64 (data-addr nl_typed_alloc) 208))
+                                       (ptr-write-u64 (data-addr nl_ct2_marker) 0 m)
+                                     0)
+                                 0)
+                             0)
+                           1)
+                        0)
+                    0)))))
         0))
     ;; GNU chartab.c:210-223 sub_char_table_ref: index (C - MIN) >> bits[DEPTH].
     (defun nl_ct2_sub_ref (w c)

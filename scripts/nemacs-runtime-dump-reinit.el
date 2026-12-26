@@ -265,7 +265,9 @@ A nil BAKE resolves saved paths against the existing executable-relative ROOT."
           ;; The bundle loads vendor files from its bytecode mirror under
           ;; build/; the file they provide is the vendor one.  Recording the
           ;; mirror makes `require-with-check' (eglot) see two providers.
-          (when (and (stringp (car entry))
+          ;; The final bake settles the name, so startup matches nothing.
+          (when (and bake
+                     (stringp (car entry))
                      (string-match "\\`\\(\\(?:.*/\\)?\\)build/[^/]+\\.bytecode/\\(vendor/.+\\)\\'"
                                    (car entry)))
             (let ((logical (concat (match-string 1 (car entry))
