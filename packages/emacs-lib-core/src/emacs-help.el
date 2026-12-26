@@ -1127,30 +1127,45 @@ Unless RAW is non-nil, pass the string through `substitute-command-keys'."
     (signal 'wrong-number-of-arguments
             (list '(1 . 2) (length arguments))))
   (let* ((def (car arguments))
+         (preserve-names (cadr arguments))
          (f (cond ((symbolp def) (and (fboundp def) (symbol-function def)))
-                 (t def))))
-    (cond ((null f) nil)
+                  (t def))))
+    (cond ((null f) (and (symbolp def) t))
           ((and (consp f) (eq (car f) 'lambda)) (cadr f))
           ((and (consp f) (eq (car f) 'closure)) (caddr f))
           ((and (consp f) (eq (car f) 'macro))
-           (help-function-arglist (cdr f)))
+           (help-function-arglist (cdr f) preserve-names))
           ((functionp f)
-           (let* ((arity (func-arity f))
+           (let* ((named-args
+                   (when (and preserve-names (symbolp def))
+                     (let* ((doc (ignore-errors (documentation def 'raw)))
+                            (docargs (and doc
+                                          (car (help-split-fundoc doc nil))))
+                            (arglist (and docargs
+                                          (cdar (read-from-string
+                                                 (downcase docargs))))))
+                       (and (listp arglist) arglist))))
+                  (arity (func-arity f))
                   (minimum (car arity))
                   (maximum (cdr arity))
                   (result nil)
                   (index 1))
-             (while (<= index minimum)
-               (setq result (append result (list (intern (format "arg%d" index)))))
-               (setq index (1+ index)))
-             (if (eq maximum 'many)
-                 (append result (list '&rest 'rest))
-               (when (> maximum minimum)
-                 (setq result (append result (list '&optional)))
-                 (while (<= index maximum)
-                   (setq result (append result (list (intern (format "arg%d" index)))))
-                   (setq index (1+ index))))
-               result)))
+             (or named-args
+                 (progn
+                   (while (<= index minimum)
+                     (setq result (append result
+                                          (list (intern (format "arg%d" index)))))
+                     (setq index (1+ index)))
+                   (if (eq maximum 'many)
+                       (append result (list '&rest 'rest))
+                     (when (> maximum minimum)
+                       (setq result (append result (list '&optional)))
+                       (while (<= index maximum)
+                         (setq result (append result
+                                              (list (intern
+                                                     (format "arg%d" index)))))
+                         (setq index (1+ index))))
+                     result)))))
           (t nil)))))
 
 (defun emacs-help-gui-describe-function-current-context-command ()
