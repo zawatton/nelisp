@@ -4839,3 +4839,28 @@ Returns the newly created indirect buffer."
 
 
 ;;; emacs-buffer-builtins.el ends here
+(defun emacs-buffer-builtins--buffer-hash-around (original &rest args)
+  "Match the public buffer-hash arity and missing-buffer errors."
+  (unless (<= (length args) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'buffer-hash (length args))))
+  (condition-case err
+      (apply original args)
+    (error
+     (if (and (= (length args) 1)
+              (stringp (car args))
+              (null (get-buffer (car args))))
+         (signal 'error (list (format "No buffer named %s" (car args))))
+       (signal (car err) (cdr err))))))
+
+(defun emacs-buffer-builtins--secure-hash-algorithms-around (original &rest args)
+  "Match the public secure-hash-algorithms arity error."
+  (unless (null args)
+    (signal 'wrong-number-of-arguments
+            (list 'secure-hash-algorithms (length args))))
+  (funcall original))
+
+(advice-add 'buffer-hash :around
+            (function emacs-buffer-builtins--buffer-hash-around))
+(advice-add 'secure-hash-algorithms :around
+            (function emacs-buffer-builtins--secure-hash-algorithms-around))
