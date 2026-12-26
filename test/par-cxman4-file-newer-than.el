@@ -1,0 +1,20 @@
+;;; par-cxman4-file-newer-than.el --- file time comparison parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let* ((dir (make-temp-file "cxman4-newer-" t))
+       (file-a (expand-file-name "a" dir))
+       (file-b (expand-file-name "b" dir))
+       (missing (expand-file-name "missing" dir)))
+  (unwind-protect
+      (progn
+        (write-region "a" nil file-a nil 'silent)
+        (write-region "b" nil file-b nil 'silent)
+        (set-file-times file-a (seconds-to-time 100))
+        (set-file-times file-b (seconds-to-time 200))
+        (prin1 (list (file-newer-than-file-p file-b file-a)
+                     (file-newer-than-file-p file-a file-b)
+                     (file-newer-than-file-p file-a missing)
+                     (cxman4-capture-call #'file-newer-than-file-p 17 file-b))))
+    (delete-directory dir t)))
+(terpri)
