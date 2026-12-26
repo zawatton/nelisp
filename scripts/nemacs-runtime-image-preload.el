@@ -721,6 +721,16 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
               (advice-remove probe wrapper)))
         (advice-remove probe wrapper)
         (fmakunbound probe))))
+  ;; The pre-bundle table has its own root.  GNU's (elisp-mode.el) inherits
+  ;; `lisp-data-mode-syntax-table'; tables made from it (checkdoc's) then
+  ;; resolve their entries, and `\\>' matches, as in GNU.
+  (when (and (boundp 'lisp-data-mode-syntax-table)
+             (not (eq (char-table-parent emacs-lisp-mode-syntax-table)
+                      lisp-data-mode-syntax-table)))
+    (setq emacs-lisp-mode-syntax-table
+          (let ((table (make-syntax-table lisp-data-mode-syntax-table)))
+            (modify-syntax-entry ?@ "_" table)
+            table)))
   ;; Prepare the common Lisp scanner's shared compiler templates before the
   ;; first user motion, using the existing grammar and general compiler.
   (let ((redirects
