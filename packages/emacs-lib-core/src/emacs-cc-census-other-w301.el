@@ -8,6 +8,9 @@
    ;; integer references when no DOC file is available.
    ((integerp value)
     (when (fboundp 'get-doc-string) (get-doc-string value)))
+   ;; `(#$ . POSITION)' from a compiled file read without a file name:
+   ;; no file to read the docstring from, and not a form to evaluate.
+   ((and (consp value) (null (car value)) (integerp (cdr value))) nil)
    ((and (consp value) (stringp (car value)) (integerp (cdr value)))
     (if (fboundp 'get-doc-string)
         (get-doc-string value)
