@@ -1,0 +1,105 @@
+library	kinds	first difference
+abbrev.el	fact:2	fact: v:abbrev-file-name gnu=option "~/.emacs.d/abbrev_defs" nl=option "/root/.emacs.d/abbrev_defs"
+allout-widgets.el	fact:1	fact: f:allout-find-image gnu=error wrong-type-argument nl=(1 . 2)
+arc-mode.el	fact:1	fact: v:archive-tmpdir gnu=option "<tmp>/archive.tmpiF0Gc9" nl=option "<tmp>/archive.tmp27704-1"
+autoinsert.el	fact:1	fact: v:auto-insert-alist gnu=option ((("\\.\\([Hh]\\|hh\\|hpp\\|hxx\\|h\\+\\+\\)\\'" . "C / C++ header") (replace-regexp-in-string "[^A-Z0-9]" "_" (string-replace "+" "P" (upcase ...))) "#ifndef " str n "#
+bindings.el	fact:1	fact: v:mode-line-collapse-minor-modes-to gnu=option " …" nl=option " ..."
+calc/calc.el	fact:1	fact: v:calc-settings-file gnu=option "~/.emacs.d/calc.el" nl=option "/root/.emacs.d/calc.el"
+calendar/calendar.el	fact:1	fact: v:calendar-mode-line-format gnu=option (#("<" 0 1 (help-echo "mouse-1: previous month" mouse-face mode-line-highlight keymap (keymap (mode-line keymap ...)))) (string-trim (buffer-name) "\\*" "\\*") #
+dired.el	fact:1	fact: f:dired-insert-set-properties gnu=(2 . 2) nl=(0 . many)
+doc-view.el	fact:1	fact: v:doc-view-mupdf-use-svg gnu=option nil nl=option t
+emacs-lisp/comp-run.el	fact:1	fact: f:comp-subr-trampoline-install gnu=(1 . 1) nl=error wrong-type-argument
+emacs-lisp/edebug.el	fact:1	fact: f:edebug-format gnu=(1 . many) nl=(0 . many)
+emacs-lisp/eieio-core.el	fact:28	fact: compiled gnu=ok nl=nil
+emacs-lisp/package.el	load:1,fact:1	load: gnu=ok nl=(invalid-read-syntax "#<")
+emacs-lisp/tabulated-list.el	fact:3	fact: f:tabulated-list-line-number-width gnu=error void-function nl=(0 . 0)
+emulation/viper-ex.el	fact:1	fact: v:ex-unix-type-shell-options gnu=option "-noprofile" nl=option nil
+emulation/viper-util.el	fact:1	fact: f:viper-subseq gnu=error wrong-type-argument nl=(2 . 3)
+erc/erc-compat.el	fact:1	fact: f:erc-define-minor-mode gnu=error wrong-type-argument nl=(2 . many)
+erc/erc-nicks.el	fact:1	fact: v:erc-nicks-bg-color gnu=option "unspecified-bg" nl=option nil
+eshell/em-cmpl.el	fact:1	fact: v:eshell-default-completion-function gnu=option #[0 "\300\301\302\211\211$\205\f\0\202\0\0\207" [pcomplete--here #[0 "\302\10 \11\"A\303\304\303\305\306\4\6\6#\"\207" [eshell-cmpl-command-name-functio
+eshell/esh-util.el	fact:8	fact: f:eshell-read-host-names gnu=error wrong-type-argument nl=(0 . 0)
+face-remap.el	fact:1	fact: v:buffer-face-mode-face gnu=option variable-pitch nl=option nil
+files-x.el	fact:2	fact: v:connection-local-criteria-alist gnu=option nil nl=option (((:application eshell) eshell-connection-default-profile) ((:application vc-git) vc-git-connection-default-profile))
+files.el	fact:2	fact: v:find-file-hook gnu=option (vc-refresh-state epa-file-find-file-hook) nl=option (epa-file-find-file-hook auto-revert-find-file-function vc-refresh-state)
+filesets.el	fact:1	fact: f:filesets-some gnu=error wrong-type-argument nl=(2 . many)
+find-file.el	fact:1	fact: v:ff-special-constructs gnu=option (("^#\\s *\\(include\\|import\\)\\s +[<\"]\\(.*\\)[>\"]" . #[0 "\300\301!\207" [match-string 2] 2])) nl=option (("^#\\s *\\(include\\|import\\)\\s +[<\"]\\(.*\\)[>\"
+frame.el	fact:1	fact: f:tool-bar-lines-needed gnu=error void-function nl=(0 . 2)
+gnus/gnus-art.el	fact:1	fact: compiled gnu=ok nl=nil
+gnus/gnus-group.el	fact:2	fact: v:gnus-group-update-tool-bar gnu=option nil nl=option t
+gnus/gnus-int.el	fact:62	fact: compiled gnu=ok nl=nil
+gnus/gnus-start.el	fact:137	fact: compiled gnu=ok nl=nil
+gnus/gnus-sum.el	fact:1	fact: v:gnus-alter-articles-to-read-function gnu=option #[514 "\207" [] 3 ("<lisp>/gnus/gnus-sum.elc" . 47211)] nl=option #[(_group article-list) (article-list) (gnus-use-article-prefetch gnus-tmp-user-defi
+gnus/gnus-util.el	fact:2	fact: f:gnus-delete-duplicates gnu=(0 . many) nl=(1 . 2)
+gnus/message.el	fact:1	fact: v:message-minibuffer-local-map gnu=option (keymap message-minibuffer-local-map keymap (menu-bar keymap (minibuf #1="Minibuf" keymap (previous menu-item "Previous History Item" previous-history-element
+help.el	fact:3	fact: f:substitute-command-keys gnu=(1 . 3) nl=(0 . many)
+ibuf-ext.el	fact:1	fact: f:ibuffer-remove-duplicates gnu=(0 . many) nl=(1 . 2)
+ielm.el	fact:1	fact: v:ielm-history-file-name gnu=option "~/.emacs.d/ielm-history.eld" nl=option "/root/.emacs.d/ielm-history.eld"
+image.el	fact:2	fact: f:image-refresh gnu=error void-function nl=(1 . 2)
+international/idna-mapping.el	fact:1	fact: v:idna-mapping-table gnu=unbound nl=bound
+international/mule-cmds.el	fact:1	fact: f:define-char-code-property gnu=(2 . 3) nl=(0 . many)
+international/mule.el	fact:1	fact: v:keyboard-coding-system gnu=option utf-8-unix nl=option nil
+jka-cmpr-hook.el	fact:1	fact: v:jka-compr-compression-info-list gnu=option (["\\.Z\\'" "compressing" "compress" ("-c") "uncompressing" "gzip" ("-c" "-q" "-d") nil t "\37\235" zlib-decompress-region] ["\\.bz2\\'" "bzip2ing" "bzip2"
+language/hanja-util.el	fact:1	fact: f:hanja-filter gnu=(0 . many) nl=(2 . 2)
+language/ind-util.el	fact:41	fact: compiled gnu=ok nl=nil
+ldefs-boot.el	fact:99	fact: f:cl-incf gnu=error wrong-type-argument nl=(1 . 2)
+loaddefs.el	fact:47	fact: f:cl-incf gnu=error wrong-type-argument nl=(1 . 2)
+mail/rmail.el	fact:1	fact: v:rmail-movemail-program gnu=option "/usr/local/libexec/emacs/31.1/x86_64-pc-linux-gnu/movemail" nl=option nil
+menu-bar.el	fact:1	fact: v:menu-bar-mode gnu=option nil nl=option t
+net/rcirc.el	fact:1	fact: f:rcirc-condition-filter gnu=(0 . many) nl=(2 . 2)
+net/tramp-compat.el	fact:2	fact: f:tramp-compat-connection-local-p gnu=error wrong-type-argument nl=(1 . 2)
+nxml/rng-loc.el	fact:1	fact: v:rng-schema-locating-files gnu=option ("schemas.xml" "/usr/local/share/emacs/31.1/etc/schema/schemas.xml") nl=option ("schemas.xml" "/home/user/nelisp/vendor/emacs-etc/schema/schemas.xml")
+nxml/rng-util.el	fact:2	fact: f:rng-collapse-space gnu=error wrong-type-argument nl=(1 . 1)
+org/ob-core.el	fact:146	fact: compiled gnu=ok nl=nil
+org/ol.el	fact:80	fact: compiled gnu=ok nl=nil
+org/org-compat.el	fact:11	fact: f:org-count gnu=error wrong-type-argument nl=(2 . many)
+org/org-element.el	fact:177	fact: compiled gnu=ok nl=nil
+org/org-persist.el	fact:1	fact: v:org-persist-directory gnu=option "<tmp>/org-persist-LYKpIA" nl=option "<tmp>/org-persist-27903-2"
+org/org-version.el	fact:2	fact: f:org-git-version gnu=error wrong-type-argument nl=(0 . 0)
+org/org.el	fact:2	fact: v:org-mode-hook gnu=option (#[0 "\300\301\302\303\304$\207" [add-hook change-major-mode-hook org-fold-show-all append local] 5] #[0 "\300\301\302\303\304$\207" [add-hook change-major-mode-hook org-bab
+org/ox.el	fact:235	fact: compiled gnu=ok nl=nil
+pcomplete.el	fact:5	fact: v:pcomplete-command-completion-function gnu=option #[0 "\300\301\302\211\211$\207" [pcomplete--here #[0 "\300\301\1\302\"\207" [nil pcomplete-entries file-executable-p] 4] nil] 5] nl=option nil
+proced.el	fact:1	fact: v:proced-filter-alist gnu=option ((user (user . proced-user-name)) (user-running (user . proced-user-name) (state . "\\`[Rr]\\'")) (all) (all-running (state . "\\`[Rr]\\'")) (emacs (fun-all lambda (li
+progmodes/cc-defs.el	fact:2	fact: compiled gnu=ok nl=nil
+progmodes/cc-langs.el	fact:7	fact: compiled gnu=ok nl=nil
+progmodes/cc-vars.el	fact:1	fact: compiled gnu=ok nl=nil
+progmodes/cperl-mode.el	fact:289	fact: compiled gnu=ok nl=nil
+progmodes/ebrowse.el	fact:1	fact: f:ebrowse-some gnu=(0 . many) nl=(2 . 2)
+progmodes/eglot.el	fact:125	fact: compiled gnu=ok nl=nil
+progmodes/elisp-mode.el	fact:1	fact: compiled gnu=ok nl=nil
+progmodes/lua-mode.el	fact:106	fact: compiled gnu=ok nl=nil
+progmodes/octave.el	fact:119	fact: compiled gnu=ok nl=nil
+progmodes/perl-mode.el	fact:49	fact: compiled gnu=ok nl=nil
+progmodes/project.el	fact:1	fact: v:project-list-file gnu=option "~/.emacs.d/projects.eld" nl=option "/root/.emacs.d/projects.eld"
+progmodes/ruby-mode.el	fact:108	fact: compiled gnu=ok nl=nil
+progmodes/sh-script.el	fact:153	fact: compiled gnu=ok nl=nil
+progmodes/sql.el	fact:1	fact: v:sql-postgres-login-params gnu=option ((user :default #1="root") (database :default #1# :completion #[771 "\211\242\302=\206\n\0\211\303=?\2054\0r\300\204\27\0p\202)\0\304 \305\1!\203'\0\306\1!\262\1
+ps-mule.el	fact:59	fact: compiled gnu=ok nl=nil
+ps-print.el	fact:3	fact: f:ps-remove-duplicates gnu=(0 . many) nl=(1 . 2)
+recentf.el	fact:1	fact: f:recentf-trunc-list gnu=(0 . many) nl=(1 . many)
+select.el	fact:1	fact: v:selection-coding-system gnu=option nil nl=option iso-latin-1-dos
+server.el	fact:1	fact: v:server-use-tcp gnu=option nil nl=option t
+ses.el	fact:177	fact: compiled gnu=ok nl=nil
+simple.el	fact:4	fact: v:copy-region-blink-predicate gnu=option region-indistinguishable-p nl=option nil
+startup.el	fact:4	fact: v:inhibit-startup-screen gnu=option t nl=option nil
+subr.el	fact:4	fact: f:send-region gnu=(3 . 3) nl=(0 . many)
+tab-bar.el	fact:1	fact: v:tab-bar-mode gnu=option nil nl=bound
+tab-line.el	fact:1	fact: compiled gnu=ok nl=nil
+term/haiku-win.el	fact:1	fact: v:haiku-use-system-tooltips gnu=unbound nl=bound
+term/pc-win.el	fact:1	fact: v:default-frame-alist gnu=option nil nl=bound
+term/pgtk-win.el	fact:1	fact: v:x-gtk-use-system-tooltips gnu=unbound nl=bound
+term/x-win.el	fact:1	fact: v:x-gtk-use-system-tooltips gnu=unbound nl=bound
+textmodes/artist.el	fact:1	fact: f:artist-uniq gnu=(0 . many) nl=(1 . 2)
+textmodes/css-mode.el	fact:50	fact: compiled gnu=ok nl=nil
+textmodes/text-mode.el	fact:1	fact: v:text-mode-hook gnu=option (text-mode-hook-identify) nl=option (emacs-font-lock-builtins--enable-text-syntax-shortcut text-mode-hook-identify)
+time.el	fact:1	fact: v:display-time-string-forms gnu=option ((if (and (not display-time-format) display-time-day-and-date) (format-time-string "%a %b %e " now) "") (propertize (format-time-string (or display-time-format (
+tool-bar.el	fact:1	fact: v:tool-bar-mode gnu=option nil nl=bound
+url/url.el	fact:1	fact: f:url-warn gnu=error wrong-type-argument nl=(2 . 4)
+vc/ediff-vers.el	fact:1	fact: f:ediff-vc-revision-other-window gnu=error wrong-type-argument nl=(1 . 1)
+vc/vc-annotate.el	fact:3	fact: v:vc-annotate-background-mode gnu=option nil nl=option t
+vc/vc-dispatcher.el	fact:1	fact: compiled gnu=ok nl=nil
+vc/vc-hooks.el	fact:1	fact: v:vc-ignore-dir-regexp gnu=option "\\`\\(?:[\\/][\\/][^\\/]+[\\/]\\|/\\(?:net\\|afs\\|\\.\\.\\.\\)/\\)\\'" nl=option "\\`\\(?:[\\/][\\/][^\\/]+\\|/\\(?:net\\|afs\\|\\.\\.\\.\\)/\\)\\'"
+which-key.el	fact:1	fact: v:which-key-echo-keystrokes gnu=option 0.25 nl=option nil
+wid-edit.el	fact:1	fact: v:widget-image-directory gnu=option "/usr/local/share/emacs/31.1/etc/images/custom/" nl=option "/home/user/nelisp/vendor/emacs-etc/images/custom/"
+window.el	fact:1	fact: compiled gnu=ok nl=nil
+woman.el	fact:1	fact: v:woman-locale gnu=option "en_US.UTF-8" nl=option nil
