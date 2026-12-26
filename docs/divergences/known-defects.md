@@ -141,3 +141,8 @@ An error caught and signaled again with `(signal (car err) (cdr err))`, or passe
 ### uncaught-error-backtrace
 
 In batch mode GNU Emacs prints `Error: error ("Boo")` and one ` foo()` line per frame for an uncaught error. NeLisp prints `nelisp: uncaught error: ...` with its own frame format (`eval-tests/backtrace-in-batch-mode`).
+
+### length-of-char-table-in-compiled-code
+
+A table made by `make-char-table` can be an eight-slot vector inside. `(funcall (byte-compile (lambda () (length (make-char-table nil)))))` is 4194304 in GNU Emacs and 8 in NeLisp (`fns-tests-length`). Declining that case in the VM's `length` leaf breaks the runtime bake: internal code reads the eight slots through `length`. It needs a char-table object type of its own, or those readers changed first.
+
