@@ -1,12 +1,12 @@
-From b25d976c084b6cea7cc87bffd223a2e27c90c93a Mon Sep 17 00:00:00 2001
+From fdf93245c7b9539ae2e93e4ae6ee47f93658095c Mon Sep 17 00:00:00 2001
 From: Codex <codex@openai.com>
 Date: Sat, 26 Dec 2026 16:43:22 +0900
 Subject: [PATCH] Report locations for nested parenthesis errors
 
 ---
  anvil-sexp.el            | 47 +++++++++++++++++++++++-----------------
- tests/anvil-sexp-test.el | 12 ++++++++++
- 2 files changed, 39 insertions(+), 20 deletions(-)
+ tests/anvil-sexp-test.el | 14 +++++++++++-
+ 2 files changed, 40 insertions(+), 21 deletions(-)
 
 diff --git a/anvil-sexp.el b/anvil-sexp.el
 index 6ebeae2..bf1f55a 100644
@@ -67,9 +67,18 @@ index 6ebeae2..bf1f55a 100644
  (defun anvil-sexp--tool-nested-read (file name)
    "Return the definition of NAME in FILE, also inside a quoted native unit.
 diff --git a/tests/anvil-sexp-test.el b/tests/anvil-sexp-test.el
-index 2ab9b7e..23074f1 100644
+index 2ab9b7e..1b75a35 100644
 --- a/tests/anvil-sexp-test.el
 +++ b/tests/anvil-sexp-test.el
+@@ -1073,7 +1073,7 @@ window."
+           (should-error (anvil-sexp--tool-nested-read dir "none"))
+           (should (equal (anvil-sexp--tool-nested-check a) "balanced"))
+           (should (equal (anvil-sexp--tool-nested-check b)
+-                         "balanced as a whole; unusual indentation or a misplaced parenthesis:\n2: two does not end before both")))
++                         "balanced as a whole; unusual indentation or a misplaced parenthesis:\nline 2, column 3: two does not end before both")))
+       (delete-directory dir t))))
+ 
+ (ert-deftest anvil-sexp-test-nested-read-other-definers ()
 @@ -1203,3 +1203,15 @@ window."
              (should (string-match-p "45 hits across 45 files" result))
              (should (string-match-p "omitted-files=[1-9][0-9]*" result))))
