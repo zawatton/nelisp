@@ -159,9 +159,10 @@
                   (old-message (symbol-function 'message)))
               (cl-letf (((symbol-function 'message)
                          (lambda (fmt &rest args)
-                           (push (substring-no-properties
-                                 (apply #'format-message fmt args)) messages)
-                           (when old-message (apply old-message fmt args))))
+                           (save-match-data
+                             (push (substring-no-properties
+                                   (apply #'format-message fmt args)) messages)
+                             (when old-message (apply old-message fmt args)))))
                         ((symbol-function 'read-face-name)
                          (lambda (&rest args)
                            (let ((value (command-sweep--prompt-answer args (cadr args))))

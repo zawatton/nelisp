@@ -688,4 +688,18 @@ FUN is then called once."
                 (list ,@args)))))
 )
 
+(defun emacs-subr-extras--customize-mark-as-set-preserve-match-data (original &rest args)
+  "Call ORIGINAL with ARGS without exposing customization internals' matches."
+  (save-match-data
+    (apply original args)))
+
+(with-eval-after-load 'custom
+  (when (and (fboundp 'customize-mark-as-set)
+             (fboundp 'advice-add)
+             (not (advice-member-p
+                   #'emacs-subr-extras--customize-mark-as-set-preserve-match-data
+                   'customize-mark-as-set)))
+    (advice-add 'customize-mark-as-set :around
+                #'emacs-subr-extras--customize-mark-as-set-preserve-match-data)))
+
 ;;; emacs-subr-extras.el ends here

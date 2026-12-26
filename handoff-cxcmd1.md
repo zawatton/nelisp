@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,385 compared, 1,751 equal, 402 fixed, 634 left (506 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,386 compared, 1,752 equal, 403 fixed, 634 left (506 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -525,3 +525,11 @@ gamma delta
 - The remaining nearby checkdoc-package row now matches its message but still exposes a match-data difference. Counts remain 2,385 compared, 1,751 equal, 402 fixed, 634 left (506 output differences, 127 process failures); 749 skipped.
 - Next: identify an owner-backed match-data fix for the checkdoc package command, then proceed to the next output group.
 - anvil: `file-read`, `nested-defun-read`, and `defs-search` helped; no failures or patches.
+
+## Customization match-data owner fix (2026-12-26)
+
+- GNU `customize-mark-as-set` leaves match data unchanged; the runtime's vendor implementation changed nil to `(0 19 18 19)` while updating a customization. Added a match-preserving around function in the core subr compatibility layer and `par-cxcmd1-customize-mark-as-set-match-data`; the direct API comparison passes 1/1.
+- `toggle-debug-on-error` still leaves the same match data after this wrapper, so its remaining raw command difference has another cause (likely later in the menu toggle flow). No claim that command is fixed.
+- Counts: 2,386 compared, 1,752 equal, 403 fixed, 634 left (506 output differences, 127 process failures); 749 skipped.
+- Next: trace the remaining menu toggle match mutation or take another current-owner difference.
+- anvil: `nested-defun-read`, `file-replace-string`, `file-create`, and `file-read` helped. No anvil patches.
