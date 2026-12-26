@@ -1,0 +1,11 @@
+;;; par-cxman4-emacs-time-info.el --- Emacs time information parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(prin1 (list (list (stringp (emacs-uptime))
+                   (stringp (emacs-uptime "uptime"))
+                   (cxman4-capture-call #'emacs-uptime nil nil nil))
+             (list (stringp (emacs-init-time))
+                   (stringp (emacs-init-time "%d"))
+                   (cxman4-capture-call #'emacs-init-time nil nil))))
+(terpri)
