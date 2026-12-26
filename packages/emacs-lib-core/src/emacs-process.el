@@ -414,7 +414,8 @@ buffer and name live on the core plist, never in this layer's metadata."
                                 (emacs-process-windows-spawn
                                  command (emacs-process--sync-cwd))))
                              (pty (emacs-process-posix-spawn-pty
-                                   command stderr (emacs-process--call-process-cwd)))
+                                   command stderr (emacs-process--call-process-cwd)
+                                   (car (memq pty '(input output)))))
                              ((and (eq system-type 'gnu/linux)
                                    (fboundp 'syscall-direct)
                                    (fboundp 'emacs-process-posix-spawn-pipe))
@@ -424,6 +425,7 @@ buffer and name live on the core plist, never in this layer's metadata."
          (stderr-fd (and process (emacs-process--native-metadata process :stderr-fd)))
          (pty-master (and process (emacs-process--native-metadata process :pty-master)))
          (tty-name (and process (emacs-process--native-metadata process :tty-name)))
+         (stdin-pipe (and process (emacs-process--native-metadata process :stdin-pipe)))
          (nonblocking-output (and process (emacs-process--native-metadata
                                            process :nonblocking-output)))
          (adaptive-mode (and (boundp 'process-adaptive-read-buffering)
@@ -446,6 +448,7 @@ buffer and name live on the core plist, never in this layer's metadata."
              :sentinel sentinel
              :pty-master pty-master
              :tty-name tty-name
+             :stdin-pipe stdin-pipe
              :nonblocking-output nonblocking-output
              :stderr-fd stderr-fd
              :win-stderr win-stderr
@@ -453,7 +456,13 @@ buffer and name live on the core plist, never in this layer's metadata."
              :adaptive-read-mode adaptive-mode
              :pidfd (and (integerp pidfd) (>= pidfd 0) pidfd)
              :sentinel-fired nil
-             :deleted nil)))
+             :deleted nil))
+      ;; A pipe process given as :stderr receives this child's error output
+      ;; and is closed, sentinel and all, when the child ends.
+      (when (and (fboundp 'nelisp-process-buffer-p)
+                 (nelisp-process-buffer-p stderr))
+        (process-put process :stderr-channel stderr)
+        (process-put stderr :owner process)))
     process))
 
 (defun emacs-process--native-adaptive-note-read (process byte-count)
@@ -584,10 +593,16 @@ explicit deletion, retaining NUL bytes and the requested buffer boundary."
                   (when (fboundp 'emacs-process-coding-get)
                     (setq chunk (emacs-process-coding-convert
                                  chunk (car (emacs-process-coding-get process)) nil)))
-                  (when (and buffer (buffer-live-p buffer))
+                  (cond
+                   ((and (fboundp 'nelisp-process-buffer-p)
+                         (nelisp-process-buffer-p buffer))
+                    (let ((filter (process-get buffer :filter)))
+                      (if filter (funcall filter buffer chunk)
+                        (nelisp-process-buffer-insert buffer chunk))))
+                   ((and buffer (buffer-live-p buffer))
                     (with-current-buffer buffer
                       (let ((inhibit-read-only t))
-                        (goto-char (point-max)) (insert chunk))))))
+                        (goto-char (point-max)) (insert chunk)))))))
                ((= count -4) (setq count 1)) ; EINTR
                ((= count -11))              ; EAGAIN: try at the next pump
                (t
@@ -1632,6 +1647,22 @@ matches the `files.el' convention of dispatching `start-file-process' on
                       :buffer buffer
                       :command (cons program program-args)))))))
 
+(defun emacs-process--connection-pty (type)
+  "Which side of a child of `:connection-type' TYPE gets a PTY.
+Return nil for none, t for both, or the side that gets a pipe instead
+\(`input' or `output') when TYPE is a cons (INPUT . OUTPUT) that differs."
+  (let* ((default (and (boundp 'process-connection-type)
+                       process-connection-type))
+         (side (lambda (part)
+                 (cond ((eq part 'pty) t)
+                       ((eq part 'pipe) nil)
+                       (t (and default t)))))
+         (in (funcall side (if (consp type) (car type) type)))
+         (out (funcall side (if (consp type) (cdr type) type))))
+    (cond ((and in out) t)
+          (in 'output)
+          (out 'input))))
+
 (defun emacs-process-make-process (&rest plist)
   "Start a process described by PLIST (= keyword/value pairs)."
   (when (plist-member plist :coding)
@@ -1647,10 +1678,8 @@ matches the `files.el' convention of dispatching `start-file-process' on
               (plist-get plist :command)
               (plist-get plist :filter)
               (plist-get plist :sentinel)
-              (let ((type (plist-get plist :connection-type)))
-                (if (eq type 'pipe) nil
-                  (or (eq type 'pty)
-                      (and (boundp 'process-connection-type) process-connection-type))))
+              (emacs-process--connection-pty
+               (plist-get plist :connection-type))
               (plist-get plist :stderr))))
                (when (and process (plist-member plist :coding))
                  (let ((coding (plist-get plist :coding)))
@@ -2051,7 +2080,8 @@ top-level alias for parity with the Emacs API."
   (cond
    ((emacs-process--fallback-process-p process) nil)
    ((emacs-process--native-process-p process)
-    (if (emacs-process--native-metadata process :pty-master)
+    (if (and (emacs-process--native-metadata process :pty-master)
+             (not (emacs-process--native-metadata process :stdin-pipe)))
         (emacs-process-process-send-string process "\004")
       (when (fboundp 'nelisp-process-close-stdin)
         (nelisp-process-close-stdin process)))

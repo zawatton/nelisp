@@ -359,14 +359,18 @@ encoded values according to `locale-coding-system'."
     (ptr-write-u64 vector (* 8 (length offsets)) 0)
     vector))
 
-(defun emacs-process-posix-spawn-pty (command &optional separate-stderr directory)
-  "Create a controlling PTY using the existing raw OS primitives."
+(defun emacs-process-posix-spawn-pty (command &optional separate-stderr directory pipe-side)
+  "Create a controlling PTY using the existing raw OS primitives.
+PIPE-SIDE `input' or `output' gives that side of the child a pipe instead,
+for a `:connection-type' cons such as (pipe . pty)."
   (unless (eq system-type 'gnu/linux) (error "PTY spawn is qualified only on Linux"))
   (emacs-process-posix--retry-memory-releases)
   (let ((emacs-process-posix--spawn-memory nil)
         (emacs-process-posix--spawn-arena nil)
         (master -1) (input -1) (handed-off nil)
-        (error-read -1) (error-write -1))
+        (error-read -1) (error-write -1)
+        ;; The pipe of PIPE-SIDE: the child's end and ours.
+        (child-end -1) (parent-end -1))
     (unwind-protect
       (progn
         (when separate-stderr
@@ -375,6 +379,15 @@ encoded values according to `locale-coding-system'."
               (error "Cannot create stderr pipe"))
             (let ((pair (ptr-read-u64 word 0)))
               (setq error-read (logand pair #xffffffff) error-write (ash pair -32)))))
+        (when pipe-side
+          (let ((word (emacs-process-posix--allocate 8)))
+            (unless (= (syscall-direct 22 word 0 0 0 0 0) 0)
+              (error "Cannot create pipe"))
+            (let* ((pair (ptr-read-u64 word 0))
+                   (readfd (logand pair #xffffffff)) (writefd (ash pair -32)))
+              (if (eq pipe-side 'input)
+                  (setq child-end readfd parent-end writefd)
+                (setq child-end writefd parent-end readfd)))))
       (let* ((_master (setq master (syscall-direct 257 -100 (emacs-process-posix--cstring "/dev/ptmx") 258 0 0 0)))
              (word (emacs-process-posix--allocate 64)) (pid -1)
              (path (emacs-process-posix--cstring (car command)))
@@ -390,7 +403,9 @@ encoded values according to `locale-coding-system'."
           (error "Cannot query PTY slave"))
         (let* ((slave-name (format "/dev/pts/%d" (ptr-read-u64 word 0)))
                (slave-path (emacs-process-posix--cstring slave-name)))
-          (setq input (syscall-direct 32 master 0 0 0 0 0))
+          (setq input (if (eq pipe-side 'input)
+                          parent-end
+                        (syscall-direct 32 master 0 0 0 0 0)))
           (when (< input 0)
             (error "Cannot duplicate PTY master"))
           (setq pid (syscall-direct 57 0 0 0 0 0 0))
@@ -400,6 +415,8 @@ encoded values according to `locale-coding-system'."
            ((= pid 0)
             (syscall-direct 3 master 0 0 0 0 0)
             (syscall-direct 3 input 0 0 0 0 0)
+            (when (eq pipe-side 'output)
+              (syscall-direct 3 parent-end 0 0 0 0 0))
             (when (>= error-read 0) (syscall-direct 3 error-read 0 0 0 0 0))
             (if (< (syscall-direct 112 0 0 0 0 0 0) 0)
                 (syscall-direct 60 127 0 0 0 0 0))
@@ -418,16 +435,32 @@ encoded values according to `locale-coding-system'."
                                      (lognot #x800000000)))
               (unless (= (syscall-direct 16 slave #x5402 word 0 0 0) 0)
                 (syscall-direct 60 127 0 0 0 0 0))
-              (dolist (fd '(0 1)) (syscall-direct 33 slave fd 0 0 0 0))
-              (syscall-direct 33 (if separate-stderr error-write slave) 2 0 0 0 0)
+              (syscall-direct 33 (if (eq pipe-side 'input) child-end slave)
+                              0 0 0 0 0)
+              (syscall-direct 33 (if (eq pipe-side 'output) child-end slave)
+                              1 0 0 0 0)
+              (syscall-direct 33 (cond (separate-stderr error-write)
+                                       ((eq pipe-side 'output) child-end)
+                                       (t slave))
+                              2 0 0 0 0)
+              (when (> child-end 2) (syscall-direct 3 child-end 0 0 0 0 0))
               (when (> error-write 2) (syscall-direct 3 error-write 0 0 0 0 0))
               (when (> slave 2) (syscall-direct 3 slave 0 0 0 0 0))
               (emacs-process-posix--child-chdir cwd)
               (syscall-direct 59 path argv envp 0 0 0)
               (syscall-direct 60 127 0 0 0 0 0)))
            (t
+            (when pipe-side
+              (syscall-direct 3 child-end 0 0 0 0 0)
+              (setq child-end -1))
             (syscall-direct 72 master 4 2048 0 0 0)
-            (let ((process (vector 1886547811 pid master 0 0 input)))
+            (when (eq pipe-side 'output)
+              (syscall-direct 72 parent-end 4 2048 0 0 0))
+            (let ((process (vector 1886547811 pid
+                                   (if (eq pipe-side 'output) parent-end master)
+                                   0 0 input)))
+              (when (eq pipe-side 'input)
+                (emacs-process--native-set-metadata process :stdin-pipe t))
               (emacs-process--native-set-metadata process :pty-master master)
               (emacs-process--native-set-metadata process :tty-name slave-name)
               (when separate-stderr
@@ -437,7 +470,10 @@ encoded values according to `locale-coding-system'."
                 (emacs-process--native-set-metadata process :stderr-fd error-read))
               (setq handed-off t)
               process))))))
+      (when (>= child-end 0) (syscall-direct 3 child-end 0 0 0 0 0))
       (unless handed-off
+        (when (and (eq pipe-side 'output) (>= parent-end 0))
+          (syscall-direct 3 parent-end 0 0 0 0 0))
         (when (>= input 0) (syscall-direct 3 input 0 0 0 0 0))
         (when (>= master 0) (syscall-direct 3 master 0 0 0 0 0)))
       (when (>= error-write 0) (syscall-direct 3 error-write 0 0 0 0 0))
