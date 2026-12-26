@@ -165,3 +165,6 @@ Stale URL/generator census notes were refreshed on the current image: URL parse+
 
 
 Latest row: `par-cxelisp1-comint-filename` compares both helpers over 10 inputs (20 guarded function calls); GNU golden and runtime match 10/10 output rows. Sweep totals are now 835 `par-*.el` files, 821 runnable rows, 156,873 expected/actual outputs, 156,866 equal, 7 left (the same closure-environment rows).
+
+
+Additional targeted sweep: `par-cxelisp1-seq` checks `seq-uniq` and `seq-filter` on 11 input shapes each (22 guarded outputs), all match GNU. Counts now 836 `par-*.el` files, 822 runnable rows, 156,895 expected/actual outputs, 156,888 equal, 7 left.
