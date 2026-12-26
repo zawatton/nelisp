@@ -11,6 +11,7 @@
   (let* ((d (org2-dir)) (f (concat d "a.org")))
     (org2-write f "* sexp\n%%(org-block 27 12 2026) x\n* TODO t\nSCHEDULED: <2026-12-26 Sat>\n")
     (setq org-agenda-files (list f) org-agenda-window-setup 'current-window)
-    (org-agenda-list nil nil 'day)
+    ;; Name the day: org-today does not see the frozen clock.
+    (org-agenda-list nil "2026-12-26" 'day)
     (with-current-buffer org-agenda-buffer-name
       (princ (buffer-substring-no-properties (point-min) (point-max))))))
