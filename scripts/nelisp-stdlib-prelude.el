@@ -19776,9 +19776,10 @@ character `w' (119) is returned."
 (unless (fboundp 'matching-paren)
   (defun matching-paren (character)
     "Return the matching parenthesis of CHARACTER, or nil if none."
-    ;; GNU syntax.c:1136-1149.
+    ;; GNU syntax.c:1136-1149.  `syntax-table' reads the buffer's table,
+    ;; which an editor package may store apart from the prelude's.
     (nelisp--syntax-check-character character)
-    (let* ((entry (aref (nelisp--syntax-current-table) character))
+    (let* ((entry (aref (syntax-table) character))
            (code (if (consp entry) (logand (car entry) 255) 0)))
       (and (memq code '(4 5)) (cdr entry)))))
 

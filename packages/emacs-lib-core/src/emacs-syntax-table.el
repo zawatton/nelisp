@@ -1281,16 +1281,6 @@ comments.  Whitespace is skipped only while looking for the next comment."
     (and (emacs-char-table-p object)
          (eq (emacs-char-table-subtype object) 'syntax-table))))
 
-;; The prelude's `matching-paren' reads its own table store; read the
-;; buffer's table, as GNU syntax.c does.
-(when (emacs-syntax-table--install-function-p 'matching-paren)
-  (defun matching-paren (character)
-    "Return the matching parenthesis of CHARACTER, or nil if none."
-    (unless (and (integerp character) (<= 0 character #x3fffff))
-      (signal 'wrong-type-argument (list 'characterp character)))
-    (let ((entry (aref (syntax-table) character)))
-      (and (consp entry) (memq (logand (car entry) 255) '(4 5)) (cdr entry)))))
-
 ;; `char-syntax' and `syntax-table' are builtins (`nl_syntax_w').
 (defvar emacs-syntax-table--char-syntax-def (symbol-function 'char-syntax)
   "The builtin `char-syntax'.

@@ -5,15 +5,6 @@
            "quote" "string" "paired delimiter" "escape" "character quote"
            "comment-start" "comment-end" "inherit" "prefix" "postfix")))
 
-(unless (fboundp 'matching-paren)
-  (defun matching-paren (character)
-    "Return the matching parenthesis of CHARACTER, or nil if none."
-    (unless (and (integerp character) (<= 0 character 1114111))
-      (signal 'wrong-type-argument (list 'characterp character)))
-    (cond ((= character 40) 41) ((= character 41) 40)
-          ((= character 91) 93) ((= character 93) 91)
-          ((= character 123) 125) ((= character 125) 123))))
-
 (unless (fboundp 'internal-describe-syntax-value)
   (defun internal-describe-syntax-value (syntax)
     "Insert a description of the internal syntax description SYNTAX at point."
