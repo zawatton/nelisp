@@ -2293,7 +2293,9 @@ signals `quit' immediately."
     nil)
    (t
     (signal 'user-error (list "No recursive edit is in progress")))))
-(defalias 'abort-recursive-edit #'emacs-minibuffer-abort-recursive-edit)
+(unless (and (fboundp 'abort-recursive-edit)
+             (subrp (symbol-function 'abort-recursive-edit)))
+  (defalias 'abort-recursive-edit #'emacs-minibuffer-abort-recursive-edit))
 
 
 ;;; F. ERT helpers (not part of the public Emacs API)
