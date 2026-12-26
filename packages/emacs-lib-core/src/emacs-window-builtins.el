@@ -1280,8 +1280,11 @@ it, or the frame's other selected window."
   (when (and root (emacs-window-window-parameter root 'minibuffer))
     (let ((before (and (fboundp 'minibuffer-selected-window)
                        (minibuffer-selected-window))))
-      (unless (and before (window-live-p before))
-        (setq before (frame-selected-window (window-frame root))))
+      ;; Not `frame-selected-window': that asks for the first window, which
+      ;; comes back here when the selected window is the minibuffer itself.
+      (unless (and before (window-live-p before)
+                   (not (emacs-window-window-parameter before 'minibuffer)))
+        (setq before (car (emacs-window--all-leaves))))
       (when (and before (window-live-p before)
                  (not (emacs-window-window-parameter before 'minibuffer)))
         (setq root before))))
