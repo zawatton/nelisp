@@ -3775,25 +3775,20 @@ buffer is set, so the host `current-buffer' is unrelated to it."
   (defun delete-char (n &optional killflag)
     "Phase 9 polyfill: delete N characters forward (negative = backward).
 KILLFLAG accepted for host API parity but ignored in MVP.
-Forwards to `nelisp-ec-delete-char'.  Bound to C-d.
+Forwards to the native delete-char operation.  Bound to C-d.
 
-The `(interactive \"p\")' form supplies N from the prefix-arg, so a
-keymap dispatch with no prefix passes N=1.  Without this form,
-`call-interactively' would build an empty arg list and crash on the
-required N parameter (= the same lambda-arity-mismatch that bit
-`delete-backward-char' before its 2026-05-04 fix)."
+The interactive spec supplies N from the prefix argument."
     (interactive "p")
-    (ignore killflag)
-    (if (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p (current-buffer)))
-        ;; The standalone core's buffers (`with-temp-buffer',
-        ;; `find-file-noselect', ...) are native; the ec layer below never sees
-        ;; them.  Same contract as Fdelete_char.
-        (let ((pos (+ (point) n)))
-          (cond ((< pos (point-min)) (signal 'beginning-of-buffer nil))
-                ((> pos (point-max)) (signal 'end-of-buffer nil))
-                (t (delete-region (min pos (point)) (max pos (point)))))
-          nil)
-      (nelisp-ec-delete-char n))))
+    (save-match-data
+      (ignore killflag)
+      (if (and (fboundp (quote nelisp-buffer-p))
+               (nelisp-buffer-p (current-buffer)))
+          (let ((pos (+ (point) n)))
+            (cond ((< pos (point-min)) (signal (quote beginning-of-buffer) nil))
+                  ((> pos (point-max)) (signal (quote end-of-buffer) nil))
+                  (t (delete-region (min pos (point)) (max pos (point)))))
+            nil)
+	(nelisp-ec-delete-char n)))))
 
 ;; buffer-string / buffer-substring / buffer-substring-no-properties
 ;; batched into the dolist near the top.
