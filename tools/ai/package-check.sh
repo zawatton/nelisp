@@ -160,7 +160,7 @@ for spec in "${run_packages[@]}"; do
 $(if [[ "$name" == dash ]]; then printf '(load "%s/dash-functional.el" nil t)\n' "$dir"; else printf '(provide '\''assoc)\n'; fi)
 (load "$dir/dev/examples-to-tests.el" nil t)
 (load "$dir/dev/examples.el" nil nil)
-(ert-run-tests-batch-and-exit t)
+(ert-run-tests-batch-and-exit (or (getenv "PKG_CHECK_TEST") t))
 EOF
     else
       cat >"$wrapper" <<EOF
@@ -170,7 +170,7 @@ EOF
   (when (equal "$name" "projectile") (load "$dir/test/projectile-test-helpers.el" nil t))
   (load test-file nil nil)
   (cond ((and (featurep 'buttercup) (fboundp 'buttercup-run)) (buttercup-run))
-        ((featurep 'ert) (ert-run-tests-batch-and-exit t))
+        ((featurep 'ert) (ert-run-tests-batch-and-exit (or (getenv "PKG_CHECK_TEST") t)))
         (t (error "No ERT or Buttercup tests registered in %s" test-file))))
 EOF
     fi
