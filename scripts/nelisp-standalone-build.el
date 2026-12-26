@@ -42226,14 +42226,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                       (bf_fmt_unibyte_p argl 0) 0)))
                     (seq
                      (ptr-write-u64 st 8 0)
-                     (if (if (= conv 83) 1
+                     ;; No operand: `bf_fmt_arg_at' answers 0, which is not
+                     ;; a word.  The scanning loop below declines that call.
+                     (if (if (/= (nl_val_tag argl) 7) 0
+                           (if (= conv 83) 1
                              (if (= conv 115)
                                  (= (m5_string_tag_p (nl_val_tag (bf_fmt_arg_at argl 0))) 0)
-                               0))
+                               0)))
                          ;; Bare object printing needs no format parsing,
                          ;; padding or counting pass.
-                         (if (/= (nl_val_tag argl) 7) 3
-                           (let* ((arg (nl_cons_car_word argl)))
+                         (let* ((arg (nl_cons_car_word argl)))
                              (if (if (= conv 83) (= (logand arg 3) 1) 0)
                                  ;; This is the only printer option that affects
                                  ;; an immediate integer. The reference printer
@@ -42244,7 +42246,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                    (let* ((number (bf_fmt1_decimal_if_fixnum arg unibyte)))
                                      (if (= number 0) 3 number)))
                                (let* ((word (bf_pf_render_w arg (= conv 83) unibyte env st)))
-                                 (if (= word 0) 3 word)))))
+                                 (if (= word 0) 3 word))))
                        (let* ((spec (alloc-bytes 32 8)))
                          (seq (m5_count_builder builder unibyte)
                               (if (= (bf_fx_loop_w builder fmt n argl env spec st) 0) 3
