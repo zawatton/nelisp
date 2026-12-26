@@ -980,23 +980,29 @@ A coding cookie comes before `file-coding-system-alist', as in fileio.c."
 (defun files--decode-sparse-utf-8 (bytes)
   "Decode BYTES if it is valid UTF-8 with few non-ASCII runs, or return nil.
 This handles mostly ASCII text without decoding all of it."
-  (let ((position 0) (runs 0) (valid t) (pieces nil) start)
-    (while (and valid
-                (setq start (string-match-p "[^[:ascii:]]" bytes position)))
-      (let* ((end (or (string-match-p "[[:ascii:]]" bytes start)
-                      (length bytes)))
-             (run (substring bytes start end))
-             (text (files--decode-utf-8-strictly run)))
-        (setq runs (1+ runs))
-        ;; A raw byte takes two bytes in the multibyte representation.
-        (if (or (> runs 200) (/= (string-bytes text) (length run)))
-            (setq valid nil)
-          (push (substring bytes position start) pieces)
-          (push text pieces)
-          (setq position end))))
-    (when (and valid pieces)
-      (push (substring bytes position) pieces)
-      (apply #'concat (nreverse pieces)))))
+  (let ((position 0)
+        (runs 0)
+        (valid t)
+        (pieces nil)
+        (start (string-match-p "[^[:ascii:]]" bytes 0)))
+    (if (null start)
+        bytes
+      (while (and valid start)
+        (let* ((end (or (string-match-p "[[:ascii:]]" bytes start)
+                        (length bytes)))
+               (run (substring bytes start end))
+               (text (files--decode-utf-8-strictly run)))
+          (setq runs (1+ runs))
+          ;; A raw byte takes two bytes in the multibyte representation.
+          (if (or (> runs 200) (/= (string-bytes text) (length run)))
+              (setq valid nil)
+            (push (substring bytes position start) pieces)
+            (push text pieces)
+            (setq position end
+                  start (string-match-p "[^[:ascii:]]" bytes end)))))
+      (when (and valid pieces)
+        (push (substring bytes position) pieces)
+        (apply #'concat (nreverse pieces))))))
 
 (defun files--decode-utf-8 (bytes)
   "Decode BYTES as UTF-8, keeping every invalid byte as a raw byte."

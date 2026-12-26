@@ -8,6 +8,16 @@
 (let ((default-directory par-root) (inhibit-message t))
   (write-region "abcdefghij\n" nil "a" nil 'q)
   (write-region "αβγδε日本\n" nil "u" nil 'q)
+  (par-row 'ins-utf8-ascii
+    (with-temp-buffer
+      (let ((coding-system-for-read 'utf-8-unix))
+        (insert-file-contents "a")
+        (buffer-string))))
+  (par-row 'ins-utf8-multibyte
+    (with-temp-buffer
+      (let ((coding-system-for-read 'utf-8-unix))
+        (insert-file-contents "u")
+        (buffer-string))))
   (write-region "" nil "e" nil 'q)
   (write-region "l1\nl2\nl3\n" nil "l" nil 'q)
   (dolist (args '(("a") ("a" nil 0 5) ("a" nil 3) ("a" nil nil 4) ("a" nil 5 5) ("a" nil 0 100) ("a" nil 100) ("a" nil 5 3) ("a" nil -1) ("a" nil "1") ("a" nil 1.5) ("a" t 1 2) ("u" nil 2 4) ("u" nil 2) ("e") ("nope") ("a" nil nil nil t) ("u" t)))
