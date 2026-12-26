@@ -1292,6 +1292,21 @@ incremental and non-transactional."
   '(advice-add 'minibuffer-insert-file-name-at-point :around
                #'nelisp--file-command-preserve-match-data))
 
+(defun nelisp--timeclock-command-preserve-match-data (original &rest args)
+  "Report timeclock status without exposing internal regexp matches."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'timeclock
+  '(progn
+     (advice-add 'timeclock-status-string :around
+                 #'nelisp--timeclock-command-preserve-match-data)
+     (advice-add 'timeclock-when-to-leave-string :around
+                 #'nelisp--timeclock-command-preserve-match-data)
+     (advice-add 'timeclock-workday-elapsed-string :around
+                 #'nelisp--timeclock-command-preserve-match-data)
+     (advice-add 'timeclock-workday-remaining-string :around
+                 #'nelisp--timeclock-command-preserve-match-data)))
+
 (unless (fboundp 'cl-ldiff)
   (defun cl-ldiff (list sublist)
     "NeLisp standalone stub for cl-lib's `cl-ldiff'.

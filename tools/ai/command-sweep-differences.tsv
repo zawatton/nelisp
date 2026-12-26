@@ -488,10 +488,6 @@ text-scale-pinch	12	"ERROR \text-scale-pinch must be bound to an event with para
 thread-handle-event	12	"ERROR \thread-handle-event must be bound to an event with parameters\"""""	ERROR nil
 timeclock-in	9	MATCH (27 30)	MATCH (573 594 573 574 575 579 580 582 583 585 586 588 589 591 592 594 594 594 #<killed buffer>)
 timeclock-reread-log	9	MATCH (573 594 573 574 575 579 580 582 583 585 586 588 589 591 592 594 594 594 #<killed buffer>)	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
-timeclock-status-string	9	MATCH nil	MATCH (0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)
-timeclock-when-to-leave-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
-timeclock-workday-elapsed-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
-timeclock-workday-remaining-string	9	MATCH nil	MATCH (639 660 639 640 641 645 646 648 649 651 652 654 655 657 658 660 660 660 #<killed buffer>)
 todo-mode	10	MATCH (18 19 #<killed buffer>)	MATCH nil
 toml-ts-mode	1	NAME toml-ts-mode	Cloning repository
 touch-screen-hold	12	"ERROR \touch-screen-hold must be bound to an event with parameters\"""""	ERROR nil
