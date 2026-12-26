@@ -57,4 +57,3 @@ total 7 expected 3 unexpected 3 skipped 1
 (array-elt 2 (different-atoms (99 "#x63" "?c") (100 "#x64" "?d")))
 (should (equal (list 1 2 3) '(1 2 4)))
 
-

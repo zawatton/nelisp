@@ -10,4 +10,3 @@
 :warning 7:9 7:15 Unused lexical variable ‘unused’
 :warning 8:5 8:8 ‘car’ called with 2 arguments, but accepts only 1
 next 6:3
-

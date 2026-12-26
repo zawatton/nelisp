@@ -9,4 +9,3 @@ timeout ERROR (jsonrpc-error "request id=7 failed:" (jsonrpc-error-message . "Ti
 events ((notification test/notified (:n 1)) (request test/ask (:q "x")))
 seen ["test/echo" "test/echo" "test/fail" "test/echo" "test/fail" "test/never" "test/never" "test/note" "test/notifyMe" "test/seen"]
 running nil shutdown
-
