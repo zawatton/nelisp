@@ -1,0 +1,13 @@
+;;; par-symbols-with-pos.el --- predicates see through symbol positions  -*- lexical-binding: t; -*-
+(let ((symbols-with-pos-enabled t))
+  (let* ((l (position-symbol 'lambda 5))
+         (q (position-symbol 'quote 7))
+         (c (position-symbol 'closure 9))
+         (car (position-symbol 'car 11))
+         (b (position-symbol 'byte-code-nope 13)))
+    (dolist (form (list `(functionp '(,l (v) v)) `(functionp ',car) `(functionp ',b)
+                        `(eq ',l 'lambda) `(symbolp ',l) `(memq ',l '(lambda))
+                        `(assq ',l '((lambda . 1))) `(macrop ',car)
+                        `(commandp '(,l () (interactive) nil))
+                        `(special-form-p ',q) `(symbol-name ',l) `(symbol-function ',car)))
+      (princ (format "%S\n" (condition-case err (eval form t) (error (car err))))))))
