@@ -27782,8 +27782,22 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (seq (ptr-write-u8 name 0 110) (ptr-write-u8 name 1 101) (ptr-write-u8 name 2 108) (ptr-write-u8 name 3 105) (ptr-write-u8 name 4 115) (ptr-write-u8 name 5 112) (ptr-write-u8 name 6 45) (ptr-write-u8 name 7 45) (ptr-write-u8 name 8 98) (ptr-write-u8 name 9 121) (ptr-write-u8 name 10 116) (ptr-write-u8 name 11 101) (ptr-write-u8 name 12 99) (ptr-write-u8 name 13 111) (ptr-write-u8 name 14 100) (ptr-write-u8 name 15 101) (ptr-write-u8 name 16 45) (ptr-write-u8 name 17 100) (ptr-write-u8 name 18 111) (ptr-write-u8 name 19 119) (ptr-write-u8 name 20 110) (ptr-write-u8 name 21 99) (ptr-write-u8 name 22 97) (ptr-write-u8 name 23 115) (ptr-write-u8 name 24 101)
                  (wf_bytecode_call_named_value env mem sp 1 name 25 1))
         (if (= opcode 156)
-            (seq (ptr-write-u8 name 0 101) (ptr-write-u8 name 1 108) (ptr-write-u8 name 2 116)
-                 (wf_bytecode_call_named env mem sp 2 name 3))
+            ;; GNU bytecode.c Belt: a small index into a list walks here, and an
+            ;; improper tail is the error datum.  The function `elt' names the list.
+            (let* ((seq0 (ptr-read-u64 mem (* (- sp 2) 8)))
+                   (index (ptr-read-u64 mem (* (- sp 1) 8))))
+              (if (if (= (wf_bytecode_w_consp seq0) 1)
+                      (if (= (wf_bytecode_w_tag index) 2)
+                          (if (< (wf_bytecode_w_int index) 0) 0
+                            (if (> (wf_bytecode_w_int index) 127) 0 1))
+                        0)
+                    0)
+                  (let* ((rw (wf_bytecode_nth_reached_tail_walk_w
+                              seq0 (wf_bytecode_w_int index))))
+                    (if (= rw 0) 1
+                      (seq (ptr-write-u64 mem (* (- sp 2) 8) rw) 0)))
+                (seq (ptr-write-u8 name 0 101) (ptr-write-u8 name 1 108) (ptr-write-u8 name 2 116)
+                     (wf_bytecode_call_named env mem sp 2 name 3))))
         (if (= opcode 84)
             (seq (ptr-write-u8 name 0 49) (ptr-write-u8 name 1 43)
                  (wf_bytecode_call_arith_named env mem sp 1 name 2))
@@ -45124,9 +45138,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                               (nl_cons_car_word (nl_cons_cdr_word args)) 0)
           (nl_abi_fail (bf_wrong_type_integerp np) 0))))
     (defun bf_elt_list_walk_w (node idx0 _pad)
-      (bf_elt_list_walk2_w node (if (< idx0 0) 0 idx0) 0 (if (> idx0 127) node 0)))
-    ;; Running into an improper tail names that tail, as GNU `nthcdr' does.
-    ;; Above its SMALL_LIST_MAX (127) it names the whole list instead (ORIG).
+      (bf_elt_list_walk2_w node (if (< idx0 0) 0 idx0) 0 node))
+    ;; An improper tail names the whole list, as GNU `nthcdr' does (CHECK_LIST_END);
+    ;; the element itself being an improper tail names that tail (Fcar).
     (defun bf_elt_list_walk2_w (node idx _pad orig)
       (if (= (heap-sexp-tag-word node) 7)
           (if (= idx 0)
@@ -45134,7 +45148,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
             (bf_elt_list_walk2_w (nl_cons_cdr_ptr node) (- idx 1) 0 orig))
         (if (= (heap-sexp-tag-word node) 0)
             3
-          (nl_abi_fail (bf_wrong_type_listp (if (= orig 0) node orig)) 0))))
+          (nl_abi_fail (bf_wrong_type_listp (if (= idx 0) node orig)) 0))))
     ;; elt SEQ N.  Emacs defines this as `nth' for a list and `aref' for
     ;; anything else, and that is now literally what it does -- because the
     ;; hand-written version was `bf_aref' minus every repair `bf_aref' has
