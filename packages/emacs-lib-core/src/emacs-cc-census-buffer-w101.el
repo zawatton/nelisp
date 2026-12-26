@@ -142,8 +142,10 @@ ORIGINAL is retained for the native snapshot used by that implementation."
   (ignore original)
   (emacs-cc-census-buffer-w101--buffer-local-variables buffer))
 
-(advice-add 'buffer-local-variables :around
-            #'emacs-cc-census-buffer-w101--buffer-local-variables-around)
+;; Not advice: GNU's primitive keeps its own arglist and arity errors.
+(fset 'buffer-local-variables
+      (lambda (&optional buffer)
+        (emacs-cc-census-buffer-w101--buffer-local-variables buffer)))
 (unless (fboundp 'capitalize-word)
   (defun capitalize-word (arg)
     "Capitalize ARG words from point, advancing over them.

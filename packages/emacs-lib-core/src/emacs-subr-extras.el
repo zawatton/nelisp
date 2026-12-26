@@ -953,9 +953,17 @@ indentation step as well, even if ‘indent-tabs-mode’ is non-nil.")
     (set-match-data '(0 0))
     result))
 
-(when (fboundp 'substitute-command-keys)
-  (advice-add 'substitute-command-keys :around
-              #'nelisp-emacs-subr-extras--substitute-command-keys-match-data))
+;; Not advice: GNU's primitive keeps its own arglist and arity errors.
+(defvar nelisp-emacs-subr-extras--substitute-command-keys-original nil)
+(when (and (fboundp 'substitute-command-keys)
+           (not nelisp-emacs-subr-extras--substitute-command-keys-original))
+  (setq nelisp-emacs-subr-extras--substitute-command-keys-original
+        (symbol-function 'substitute-command-keys))
+  (fset 'substitute-command-keys
+        (lambda (string &optional no-face include-menus)
+          (nelisp-emacs-subr-extras--substitute-command-keys-match-data
+           nelisp-emacs-subr-extras--substitute-command-keys-original
+           string no-face include-menus))))
 
 (defun nelisp-emacs-subr-extras--authinfo-mode-match-data
     (original &rest args)
