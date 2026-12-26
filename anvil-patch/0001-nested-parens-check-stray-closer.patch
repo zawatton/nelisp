@@ -1,0 +1,52 @@
+From 658f013feb5ca4f20b3aa2422581338fa1faafa3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 09:42:41 +0000
+Subject: [PATCH] nested-parens-check: report a stray closer beside an unclosed
+ definition
+
+---
+ anvil-sexp.el                   |  4 +++-
+ tests/anvil-sexp-parens-test.el | 16 ++++++++++++++++
+ 2 files changed, 19 insertions(+), 1 deletion(-)
+ create mode 100644 tests/anvil-sexp-parens-test.el
+
+diff --git a/anvil-sexp.el b/anvil-sexp.el
+index bf1f55a..32a4be8 100644
+--- a/anvil-sexp.el
++++ b/anvil-sexp.el
+@@ -1400,7 +1400,9 @@ MCP Parameters:
+                                    (goto-char (scan-sexps (point) 1)))
+ 				 t)
+ 			(error (point)))))
+-           (when (and (integerp whole) (null bad))
++           ;; An extra closer stays invisible to the indentation test: report it too.
++           (when (and (integerp whole)
++                      (or (null bad) (eq (char-after whole) ?\))))
+              (let ((owner (car (last (seq-filter (lambda (d) (<= (car d) whole)) all-defs)))))
+                (push (format "line %d, column %d: unmatched parenthesis inside %s"
+                              (line-number-at-pos whole)
+diff --git a/tests/anvil-sexp-parens-test.el b/tests/anvil-sexp-parens-test.el
+new file mode 100644
+index 0000000..e970ec6
+--- /dev/null
++++ b/tests/anvil-sexp-parens-test.el
+@@ -0,0 +1,16 @@
++;;; anvil-sexp-parens-test.el --- nested-parens-check reports  -*- lexical-binding: t; -*-
++
++(require 'ert)
++(require 'anvil-sexp)
++
++(ert-deftest anvil-sexp-parens-test-extra-closer-with-unclosed-definition ()
++  "A stray closer is reported although a later definition is also unclosed."
++  (let ((file (make-temp-file "parens" nil ".el"
++                              "(defun a ()\n  (b)))\n\n(defun c ()\n  (d\n")))
++    (unwind-protect
++        (let ((report (anvil-sexp--tool-nested-check file)))
++          (should (string-match-p "line 2, column 7: unmatched parenthesis" report))
++          (should (string-match-p "line 4, column 1: c does not end" report)))
++      (delete-file file))))
++
++;;; anvil-sexp-parens-test.el ends here
+-- 
+2.43.0
+
