@@ -2816,3 +2816,13 @@ this definition)."
     (dolist (definition definitions)
       (apply #'define-abbrev table definition))
     nil))
+
+(defvar nelisp-stdlib-misc--substitute-command-keys-implementation
+  (symbol-function 'substitute-command-keys))
+(fmakunbound 'substitute-command-keys)
+(defun substitute-command-keys (&rest arguments)
+  "Substitute key references in STRING."
+  (unless (<= 1 (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list '(1 . 3) (length arguments))))
+  (apply nelisp-stdlib-misc--substitute-command-keys-implementation arguments))
