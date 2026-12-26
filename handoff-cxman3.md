@@ -4,7 +4,7 @@
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
-- Executable focused groups compared: 39; equal: 28; different: 11; fixed: 11; known differences left in the sampled groups: 0.
+- Executable focused groups compared: 41; equal: 29; different: 12; fixed: 12; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
 - GNU baseline portability check from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`: all 12 current `par-cxman3-*.gnu` fixtures reproduced byte-for-byte.
@@ -28,6 +28,7 @@
 - Text properties at multibyte positions, property changes, removal, and invalid positions match in 2 groups (`par-cxman3-text-properties`).
 - Mark position, mark marker/buffer, active state, wrong mark arity, and invalid set-mark position match in 1 group (`par-cxman3-mark`).
 - Narrowing status/bounds, multibyte region contents, invalid region arguments, `widen`, and `save-restriction` restoration match in 2 groups (`par-cxman3-narrowing`).
+- `buffer-string` wrong-arity data now uses its symbol name at the owner definition; its normal, empty, and invalid-arity cases pass when the updated definition is loaded. `delete-and-extract-region` normal, empty, and invalid-position cases match in 2 groups.
 
 ## Next
 
