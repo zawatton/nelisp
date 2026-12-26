@@ -251,6 +251,8 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-runtime-reload-telemetry)
 (require 'nelisp-vendor-source)
 (require 'nelisp-boot-image)
+(when (getenv "NELISP_STANDALONE_LIBRARY")
+  (require 'nelisp-library-runtime))
 (require 'nelisp-version)
 (require 'nelisp-standalone-cachekey)
 (require 'nelisp-standalone-watcher-safe)
@@ -494,7 +496,10 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   (let ((dir (getenv "NELISP_STANDALONE_UNIT_CACHE_DIR")))
     (if (and dir (not (string= dir "")))
         (expand-file-name dir)
-      (expand-file-name "target/standalone-units" nelisp-standalone--repo-root)))
+      (expand-file-name (if (getenv "NELISP_STANDALONE_LIBRARY")
+                            "target/standalone-units-library"
+                          "target/standalone-units")
+                        nelisp-standalone--repo-root)))
   "Per-unit compiled-object cache directory.
 NELISP_STANDALONE_UNIT_CACHE_DIR moves it out of the tree, so builds of
 copied trees share it: entries are content addressed (source, toolchain and
@@ -4086,6 +4091,9 @@ twice appears twice; readers keep the last occurrence of each unit."
          (source (nelisp-standalone--rebase-arena-source source))
          (source (nelisp-standalone-arena-rewrite-source source))
          (source (nelisp-heap-accessors-lower source))
+         (source (if (featurep 'nelisp-library-runtime)
+                     (nelisp-library-runtime-rewrite source)
+                   source))
          (imports (bound-and-true-p nelisp-standalone--inline-import-sources))
          ;; The no-slot initializer pass needs the actual ABI even when the
          ;; caller explicitly overrides the target default with ABI.
@@ -81793,6 +81801,10 @@ is unchanged by this argument."
          (callsite (when (nelisp-standalone--callsite-enabled-p)
                      (nelisp-standalone--compile-to-unit
                       "callsite.o" (nelisp-standalone--callsite-source))))
+         ;; The variant for embedding libraries (nelisp-library-runtime.el).
+         (library (when (featurep 'nelisp-library-runtime)
+                    (nelisp-standalone--compile-to-unit
+                     "library.o" (nelisp-library-runtime-forms))))
          (nelisp-standalone--rooted-protocol-startup-source
           (nelisp-standalone--build-trace-phase "proof-prepare"
             (let ((nelisp-standalone--native-startup-eval-p eval-p))
@@ -81803,7 +81815,7 @@ is unchanged by this argument."
                    (list sf-cc capture errstub fileio catch-throw boundary)
                    (delq nil (list eval-source neln-demo))
                    (list gc arena)
-                   (delq nil (list arena-base callsite (nelisp-nk-chars-unicode-unit (nelisp-standalone--target-object-name "nk-chars.o")))))))))
+                   (delq nil (list arena-base callsite (nelisp-nk-chars-unicode-unit (nelisp-standalone--target-object-name "nk-chars.o")) library)))))))
          ;; Compile the driver after its selected helper units, allowing
          ;; protocol data generation before startup forms are embedded.
          ;; The final link order below remains unchanged.
@@ -81820,7 +81832,8 @@ is unchanged by this argument."
             (list sf-cc capture errstub fileio catch-throw boundary)
             (delq nil (list eval-source neln-demo))
             (list gc arena)
-            (delq nil (list arena-base callsite (nelisp-nk-chars-unicode-unit (nelisp-standalone--target-object-name "nk-chars.o")))))))
+            (delq nil (list arena-base callsite (nelisp-nk-chars-unicode-unit (nelisp-standalone--target-object-name "nk-chars.o"))
+                            library))))))
 
 (defun nelisp-standalone--codesign-macos-adhoc (out)
   "Apply an ad-hoc code signature to OUT for the macos-aarch64 target.
@@ -82155,7 +82168,11 @@ The trace parent directory must exist; tracing never skips a build stage."
            (nelisp-link-units-dynamic out units
                                       nelisp-standalone--reader-extern-imports
                                       "_start")
-         (nelisp-link-units out units))
+         (if (featurep 'nelisp-library-runtime)
+             (let ((nelisp-link--default-base-va nelisp-library-runtime-base)
+                   (nelisp-elf--minimal-vaddr-base nelisp-library-runtime-base))
+               (nelisp-link-units out units))
+           (nelisp-link-units out units)))
        (set-file-modes out #o755)))
     (message "[standalone-reader] linked %d units -> %s (src=%S)"
              (length units) out
