@@ -983,6 +983,12 @@ REQUIRED means the package policy selected this source over bytecode."
   (setq nemacs-runtime-dump-reinit--local-path nil
         nemacs-runtime-dump-reinit--path-matches nil)
   (prog1 nil
+    ;; Startup puts *scratch* in `lisp-interaction-mode', and the first
+    ;; activation sets the parents of the Lisp syntax tables.  Do it here:
+    ;; a char table written after the warm-up below makes its entry stale
+    ;; and the first fontification maps the syntax table again.
+    (when (fboundp 'lisp-interaction-mode)
+      (with-temp-buffer (delay-mode-hooks (lisp-interaction-mode))))
     (when (and (boundp 'text-mode-syntax-table)
                (fboundp 'nelisp--char-table-epoch)
                (fboundp 'emacs-font-lock-builtins--no-syntax-delimiters-p))
