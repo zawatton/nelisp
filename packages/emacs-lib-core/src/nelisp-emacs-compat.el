@@ -324,7 +324,9 @@ HI is the absolute exclusive upper bound of the visible region."
   (nelisp-ec--set-match-data (list start end)))
 
 (defun nelisp-ec-rx-match-data-to-ec (base match)
-  "Convert regex MATCH relative to BASE into Emacs-compatible match-data."
+  "Convert regex MATCH relative to BASE into Emacs-compatible match-data.
+Update both the compatibility sidecar and the regex engine register used by
+`match-beginning' and `match-string'."
   (let ((data (list (+ base (plist-get match :start))
                     (+ base (plist-get match :end)))))
     (dolist (group (plist-get match :groups))
@@ -334,7 +336,9 @@ HI is the absolute exclusive upper bound of the visible region."
               (append data
                       (list (and gstart (+ base gstart))
                             (and gend (+ base gend)))))))
-    (nelisp-ec--set-match-data data)))
+    (nelisp-ec--set-match-data data)
+    (set-match-data data)
+    data))
 
 ;;; A. buffer registry + current buffer  (5 APIs)
 

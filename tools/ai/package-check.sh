@@ -14,6 +14,12 @@ RUNTIME_TEXTMODES="$ROOT/packages/emacs-lib-core/src/emacs-textmodes-stub.el"
 RUNTIME_METADATA="$ROOT/lisp/nelisp-stdlib-compat-metadata.el"
 runtime_setup=()
 if [[ ${PKG_CHECK_RUNTIME_CORE:-1} != 0 ]]; then runtime_setup=(--eval "(setq emacs-version \"31.1\" emacs-major-version 31 emacs-minor-version 1 data-directory \"$GNU_SRC/etc\" lisp-directory (file-name-as-directory (file-name-directory (locate-file \"subr\" load-path (get-load-suffixes)))) temporary-file-directory (file-name-as-directory temporary-file-directory) exec-path (split-string (getenv \"PATH\") path-separator t))" -l "$RUNTIME_METADATA" -l "$RUNTIME_CORE" -l "$RUNTIME_ALIAS" -l "$RUNTIME_REGEX" -l "$RUNTIME_HELP" -l "$RUNTIME_TEXTMODES" -l "$ROOT/packages/emacs-lib-core/src/emacs-vars.el" -l "$ROOT/packages/emacs-lib-core/src/emacs-stub.el" -l "$ROOT/packages/emacs-lib-core/src/emacs-cc-xfaces-1.el" -l "$ROOT/packages/emacs-lib-core/src/emacs-cc-editfns-2.el" -l "$ROOT/packages/emacs-lib-core/src/emacs-mode.el" -l "$ROOT/packages/emacs-lib-core/src/emacs-special-buffers.el" -l "$ROOT/packages/emacs-lib-core/src/emacs-minibuffer.el" -l "$ROOT/packages/emacs-lib-core/src/emacs-minibuffer-builtins.el" -l "$ROOT/tools/ai/package-runtime-setup.el" --eval "(when (and (fboundp 'identity) (not (subrp (symbol-function 'identity))) (fboundp 'nelisp--mark-lisp-primitives)) (fset 'identity (eval '(lambda (object) object) t)) (nelisp--mark-lisp-primitives))"); fi
+if [[ ${PKG_CHECK_SEARCH_BRIDGE:-0} != 0 ]]; then
+  runtime_setup+=( -l "$ROOT/packages/emacs-lib-core/src/nelisp-emacs-compat.el"
+                   -l "$ROOT/packages/nelisp-regex/src/nelisp-regex.el"
+                   --eval "(put 'string-match 'emacs-stub-bulk t)"
+                   -l "$ROOT/packages/emacs-lib-core/src/emacs-search-builtins.el" )
+fi
 TIME_LIMIT=${PKG_CHECK_TIMEOUT:-120}
 mkdir -p "$WORK/src" "$WORK/logs" "$WORK/wrappers"
 

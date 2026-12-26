@@ -43,7 +43,7 @@
 ;; under the nelisp driver.  Strategy: route into `nelisp-rx-*'
 ;; (= the real regex engine in `nelisp-regex.el') and bridge the
 ;; plist match-data shape to the integer-list shape Emacs expects
-;; via `nelisp-ec--rx-match-data-to-ec' (= Phase 9 helper, base = 0
+;; via `nelisp-ec-rx-match-data-to-ec' (= Phase 9 helper, base = 0
 ;; for string matches).  See `string-match' below.
 ;;
 ;; Deferred (= still keep the `emacs-stub.el' nil-stubs for now):
@@ -90,7 +90,7 @@
     "Phase 4 B polyfill: substrate-backed `string-match'.
 Calls `nelisp-rx-string-match' for the actual scan.  On match,
 returns the integer match-start AND populates the global
-match-data registry via `nelisp-ec--rx-match-data-to-ec' so that
+match-data registry via `nelisp-ec-rx-match-data-to-ec' so that
 subsequent `match-beginning' / `match-end' / `match-string'
 calls observe the right boundaries.  When INHIBIT-MODIFY is
 non-nil the global match-data is left untouched (Emacs 27+
@@ -101,7 +101,7 @@ contract that `string-match-p' relies on)."
        ((null m) nil)
        (t
         (unless inhibit-modify
-          (nelisp-ec--rx-match-data-to-ec 0 m))
+          (nelisp-ec-rx-match-data-to-ec 0 m))
         (plist-get m :start))))))
 
 (when (emacs-search-builtins--install-function-p 'string-match-p)

@@ -9,14 +9,15 @@ Nelisp. Load times are GNU/Nelisp milliseconds. Compile counts are successful
 files / attempted files. Before values are the first checker run; `dash` and
 `s` had not yet been wired to their generated example suites then, so their
 test counts are not comparable. Evil's before run lacked its pinned `queue`
-dependency. The after column uses the standard prebuilt checker image. Its `s` count is
-61/62; the rebuilt dynamic image matches the direct current-source
-word-category row, but its package boot setup is not yet usable.
+dependency. The after column uses the standard prebuilt checker image except for `s`,
+which was rerun with `PKG_CHECK_SEARCH_BRIDGE=1` to load the current runtime
+regex and match-data bridge. This makes `s` pass 62/62 tests; dynamic package
+boot setup remains unavailable for the other packages.
 
 | Package | Release tag and commit | Loads before→after | Compile GNU/runtime files before→after | GNU tests passed | Nelisp tests before→after | Load ms before→after (GNU/Nelisp) |
 |---|---|---:|---:|---:|---:|---:|
 | dash | 2.9.0 · `31f321a9dcfe3a2ad0436a3d636331c942ff7acc` | pass→pass | 2/2, 2/2→2/2, 2/2 | 129 | 0→129 | 78/241→78/714 |
-| s | 1.9.0 · `4524a7f26fd5317639fe0230091b7827870f2052` | pass→pass | 1/1, 1/1→1/1, 1/1 | 62 | 0→61 | 54/62→42/375 |
+| s | 1.9.0 · `4524a7f26fd5317639fe0230091b7827870f2052` | pass→pass | 1/1, 1/1→1/1, 1/1 | 62 | 0→62 | 54/62→70/787 |
 | f | v0.9.0 · `2171bf44b087a22e2ba165a86d60faff336fefd1` | pass→pass | 10/11, 9/11→10/11, 10/11 | 98 | 97→98 | 67/95→68/468 |
 | compat | 31.1.0.0 · `90880f81419577e1d3f68424d2a3adf31e6d663e` | pass→pass | 10/10, 10/10→10/10, 10/10 | 222 | 204→218 | 29/44→21/374 |
 | transient | v0.9.4 · `aa32e0d66cc389befed7a8e8df9439d92a729daa` | pass→pass | 2/3, 2/3→2/3, 2/3 | 10 | 10→10 | 149/412→139/1920 |
