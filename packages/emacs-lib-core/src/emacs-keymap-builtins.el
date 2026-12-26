@@ -1694,3 +1694,12 @@ interactive command because no GUI menu adapter is active here."
 (provide 'emacs-keymap-builtins)
 
 ;;; emacs-keymap-builtins.el ends here
+
+(defvar nelisp-keymap-builtins--key-description-implementation
+  (symbol-function 'key-description))
+(defun key-description (&rest arguments)
+  "Return a pretty description of KEYS, optionally preceded by PREFIX."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments
+            (list 'key-description (length arguments))))
+  (apply nelisp-keymap-builtins--key-description-implementation arguments))
