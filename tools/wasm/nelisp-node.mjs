@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Run the wasm runtime in Node like the native binary:
-//   node --stack-size=... nelisp-node.mjs MODULE.wasm [ARG...]
+//   node --disable-wasm-trap-handler nelisp-node.mjs MODULE.wasm [ARG...]
+// (the flag is needed where virtual memory is limited).
 // The program sees this machine's files read-only; what it writes stays in
-// memory.  Its own name is MODULE without .wasm, so that MODULE.cold and the
+// memory, except the files that NELISP_WASM_SAVE names (colon separated),
+// which are copied to the disk at exit.  Its own name is MODULE without .wasm, so that MODULE.cold and the
 // other companions of a native binary are found beside it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { createHost, run } from './nelisp-host.mjs';
 
 // The machine stack must hold as deep a recursion as Lisp allows.
-const STACK_MB = Number(process.env.NELISP_WASM_STACK_MB || 900);
+const STACK_MB = Number(process.env.NELISP_WASM_STACK_MB || 256);
 
 export const disk = {
   stat(p) {
@@ -71,6 +73,11 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === self) {
   worker.on('exit', (code) => { if (code) process.exitCode = code; });
 } else if (!isMainThread && workerData?.file) {
   const module = new WebAssembly.Module(fs.readFileSync(workerData.file));
-  process.exit(await run(module, nodeOptions(workerData.file, workerData.args)));
+  const save = (host) => {
+    for (const p of (process.env.NELISP_WASM_SAVE || '').split(':').filter(Boolean)) {
+      try { fs.writeFileSync(p, host.get(path.resolve(p))); } catch (e) { process.stderr.write(`${p}: not saved (${e.message})\n`); }
+    }
+  };
+  process.exit(await run(module, nodeOptions(workerData.file, workerData.args), save));
 }
 export { createHost };

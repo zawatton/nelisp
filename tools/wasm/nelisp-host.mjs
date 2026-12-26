@@ -539,7 +539,7 @@ export function createHost(options = {}) {
 }
 
 // Run the program of MODULE to its exit; return the exit status.
-export async function run(module, options) {
+export async function run(module, options, onExit) {
   const host = createHost(options);
   const { exports } = await WebAssembly.instantiate(module, host.imports);
   host.attach(exports.memory);
@@ -548,5 +548,7 @@ export async function run(module, options) {
   } catch (error) {
     if (error instanceof Exit) return error.code;
     throw error;
+  } finally {
+    if (onExit) onExit(host);
   }
 }

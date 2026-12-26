@@ -125,8 +125,7 @@
 (defun nelisp-wasm-unit--local (slot)
   "Return the wasm local of frame SLOT."
   (or (gethash slot nelisp-wasm-unit--locals)
-      (prog1 (puthash slot nelisp-wasm-unit--next-local nelisp-wasm-unit--locals)
-        (setq nelisp-wasm-unit--next-local (1+ nelisp-wasm-unit--next-local)))))
+      (puthash slot (nelisp-wasm-unit--temp) nelisp-wasm-unit--locals)))
 
 ;;; Which code can reach a collection
 
@@ -606,6 +605,23 @@ EMITTERS, if given, are the functions that emit each node."
     (dolist (binding (nelisp-wasm-unit--get node :bindings))
       (nelisp-wasm-unit--set-slot (nth 1 binding) (nth 2 binding)))))
 
+(defun nelisp-wasm-unit--scoped (node emit)
+  "Emit the bindings of NODE and its body with EMIT, then free the locals.
+A later binding may then use them.  Without this the dispatch functions
+need thousands of locals, and an engine's memory grows with locals times
+branches."
+  (let ((slots (if (eq (nelisp-wasm-unit--kind node) 'let-rt)
+                   (list (nelisp-wasm-unit--get node :slot))
+                 (mapcar (lambda (b) (nth 1 b)) (nelisp-wasm-unit--get node :bindings))))
+        new)
+    (dolist (slot slots)
+      (unless (gethash slot nelisp-wasm-unit--locals) (push slot new)))
+    (nelisp-wasm-unit--bindings node)
+    (funcall emit (nelisp-wasm-unit--get node :body))
+    (dolist (slot (delete-dups new))
+      (nelisp-wasm-unit--release (gethash slot nelisp-wasm-unit--locals))
+      (remhash slot nelisp-wasm-unit--locals))))
+
 (defun nelisp-wasm-unit--loop (node)
   "Emit the `while' NODE, which leaves nothing."
   (nelisp-wasm-unit--open #x02 nil)
@@ -636,8 +652,7 @@ EMITTERS, if given, are the functions that emit each node."
     ((or 'if 'cond) (nelisp-wasm-unit--branches node #'nelisp-wasm-unit--effect nil))
     ('while (nelisp-wasm-unit--loop node))
     ((or 'let-rt 'let-rt-n)
-     (nelisp-wasm-unit--bindings node)
-     (nelisp-wasm-unit--effect (nelisp-wasm-unit--get node :body)))
+     (nelisp-wasm-unit--scoped node #'nelisp-wasm-unit--effect))
     ((or 'value-seq 'seq)
      (mapc #'nelisp-wasm-unit--effect (nelisp-wasm-unit--get node :forms)))
     ('setq-local
@@ -652,8 +667,7 @@ EMITTERS, if given, are the functions that emit each node."
   (pcase (nelisp-wasm-unit--kind node)
     ((or 'if 'cond) (nelisp-wasm-unit--branches node #'nelisp-wasm-unit--tail 'value))
     ((or 'let-rt 'let-rt-n)
-     (nelisp-wasm-unit--bindings node)
-     (nelisp-wasm-unit--tail (nelisp-wasm-unit--get node :body)))
+     (nelisp-wasm-unit--scoped node #'nelisp-wasm-unit--tail))
     ((or 'value-seq 'seq)
      (let ((forms (nelisp-wasm-unit--get node :forms)))
        (while (cdr forms) (nelisp-wasm-unit--effect (pop forms)))
@@ -734,8 +748,7 @@ EMITTERS, if given, are the functions that emit each node."
          ;; innermost value is read: give it back after the last use.
          (nelisp-wasm-unit--release temp)))
       ((or 'let-rt 'let-rt-n)
-       (nelisp-wasm-unit--bindings node)
-       (nelisp-wasm-unit--value (nelisp-wasm-unit--get node :body)))
+       (nelisp-wasm-unit--scoped node #'nelisp-wasm-unit--value))
       ((or 'value-seq 'seq)
        (let ((forms (nelisp-wasm-unit--get node :forms)))
          (while (cdr forms) (nelisp-wasm-unit--effect (pop forms)))

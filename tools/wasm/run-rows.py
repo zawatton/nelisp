@@ -31,7 +31,7 @@ def run(test):
     env = dict(os.environ, LC_ALL='C.UTF-8', TZ='UTC', HOME='/nonexistent')
     started = time.monotonic()
     try:
-        proc = subprocess.run(['node', str(host), str(module), '--eval', form], env=env, cwd=root,
+        proc = subprocess.run(['node', '--disable-wasm-trap-handler', str(host), str(module), '--eval', form], env=env, cwd=root,
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=a.timeout)
         status, out, err = proc.returncode, proc.stdout, proc.stderr
     except subprocess.TimeoutExpired as e:
