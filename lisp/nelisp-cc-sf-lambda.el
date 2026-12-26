@@ -79,12 +79,37 @@
         (ptr-write-u64 roots 16 sym)
         (nl_sf_lambda_with_sym_w (nl_sf_lambda_alloc_sym sym 0) tail sym roots)))
 
+    (defun nl_sf_lambda_append_t_w (capture roots)
+      (if (= (nl_val_tag capture) 7)
+          (let* ((result (nelisp_cons_construct_w (nl_cons_car_word capture) 3 0))
+                 (tail result)
+                 (rest (nl_cons_cdr_word capture)))
+            (seq (ptr-write-u64 roots 16 result)
+                 (while (= (nl_val_tag rest) 7)
+                   (let* ((next (nelisp_cons_construct_w (nl_cons_car_word rest) 3 0)))
+                     (extern-call nl_consbox_set_cdr (- tail 2) next)
+                     (setq tail next)
+                     (setq rest (nl_cons_cdr_word rest))))
+                 (let* ((marker (nelisp_cons_construct_w 7 3 0)))
+                   (extern-call nl_consbox_set_cdr (- tail 2) marker))
+                 result))
+        (nelisp_cons_construct_w 7 3 0)))
+
     (defun nl_sf_lambda_captured_w (captured args roots)
       (if (= captured 0) 0
         (seq
          (ptr-write-u64 roots 8 captured)
-         ;; A nonempty lexical marker distinguishes (closure (t) ...).
-         (let* ((capture (if (= captured 3) (nelisp_cons_construct_w 7 3 0) captured)))
+         ;; Bare lexical names require the lexical `t' tail marker.
+         (let* ((capture
+                 (if (= captured 3) (nelisp_cons_construct_w 7 3 0)
+                   (if (and (= (nl_val_tag captured) 7)
+                            (= (nelisp_frame_stack_find_word_name_p
+                                (nl_cons_car_word captured)) 1))
+                       (seq (ptr-write-u64 roots 16 captured)
+                            (let* ((word (nl_sf_lambda_append_t_w captured roots)))
+                              (ptr-write-u64 roots 8 word)
+                              word))
+                     captured))))
            (ptr-write-u64 roots 8 capture)
            (nl_sf_lambda_with_tail_w (nelisp_cons_construct_w capture args 0) roots)))))
 

@@ -2,11 +2,11 @@
 
 ## Current counts
 
-- Dynamic full sweep baseline: 764 rows, 759 equal, 5 left. Focused reruns now pass `par-file-names2` 419/419 after making its autosave case use a writable temporary default directory, and `par-dir-attrs` 208/208 after changing count-limited rows to assert count plus membership, not filesystem order. `par-eval-closure-env` remains 0/1. Combined evidence: 765 compared, 761 equal, 4 left; 2 runtime causes fixed and 2 test fixture portability issues fixed.
-- Remaining differences: `par-nested-env`, `par-nested-env2`, `par-startup`, and `par-eval-closure-env`; all concern closure environment capture.
+- Dynamic full sweep baseline before this native change: 764 rows, 759 equal, 5 left. The latest post-build focused comparison covered 56 printed rows: 49 equal, 7 left. `par-nested-env` now passes 17/17 after the native closure path preserves the `t` marker for symbol-only captured environments. `par-file-names2` and `par-dir-attrs` remain passing at 419/419 and 208/208. These focused counts are separate from the earlier full sweep.
+- Remaining closure differences: `par-eval-closure-env` (marker order), `par-nested-env2` (3 rows with extra names), and `par-startup` (3 raw environment rows).
 - Runtime changes in `emacs-process--call-process-command`: child commands now receive dynamically bound `process-environment`, and child `PWD` is corrected for changed cwd. Focused rows pass: dynamic env 1/1, PWD 1/1, process environment 11/11, process spawn 22/22, subprocess 117/117.
 - Native feature comparisons pass 42/42 invocations using `target/nelisp-dynamic` with its matching `build/nemacs-runtime-dynamic.dump`. `par-r5-identity` passes 4/4 when its child runtime uses that matching dump.
-- Minimal closure example: `(progn (defvar nv-s1 1) (let ((o (eval '(lambda () (lambda () 1)) '(nv-s1 nv-ns1 t)))) (funcall o) (funcall o) (prin1 (aref o 2))))`. GNU prints `(nv-s1 nv-ns1 t)`; NeLisp prints `(nv-s1 nv-ns1)`. GNU `src/eval.c` `Feval` binds the explicit lexical alist and `funcall_lambda` reads the closure environment. NeLisp `nl_sf_lambda_w` captures through `nl_env_capture_lexical_filtered_w`; trace how explicit alists preserve their trailing `t` marker.
+- Minimal closure example: `(progn (defvar nv-s1 1) (let ((o (eval '(lambda () (lambda () 1)) '(nv-s1 nv-ns1 t)))) (funcall o) (funcall o) (prin1 (aref o 2))))`. GNU prints `(nv-s1 nv-ns1 t)`; NeLisp now prints `(t nv-s1 nv-ns1)`, so the marker placement remains wrong. GNU `src/eval.c` `Feval` binds the explicit lexical alist and `funcall_lambda` reads the closure environment. The new native `nl_sf_lambda_append_t_w` path fixes the `big call twice` comparison but does not yet preserve marker order.
 - `par-dir-attrs` count checks now assert exact returned count and that each returned name belongs to the full listing; GNU `src/dired.c` reads directory entries until COUNT, then sorts only when `NOSORT` is false.
 
 ## Setup and tool notes
@@ -18,8 +18,9 @@
 
 ## Next work
 
-1. Fix closure environment capture at the runtime owner, starting with the minimal `par-eval-closure-env` case. Add/re-run focused rows for `par-nested-env`, `par-nested-env2`, and `par-startup` after each source change.
-2. Rerun the full dynamic census after closure fixes and update compared/equal/fixed/left counts.
+1. Fix the captured `t` marker order in `nl_sf_lambda_captured_w`/its append helper; current exact mismatch is GNU `(nv-s1 nv-ns1 t)` versus NeLisp `(t nv-s1 nv-ns1)`.
+2. Correct remaining closure capture differences in `par-nested-env2` and `par-startup`, using frame-aware declaration filtering and rerunning all four focused rows.
+3. Rerun the full dynamic census with the matching binary and dump; update compared/equal/fixed/left counts.
 
 ## anvil
 
@@ -28,4 +29,4 @@
 - Installed Anvil lacks `nested-defun-read`'s `out` parameter and the `anvil-ert-compare`/`anvil-hang` commands; the cloned `develop` tree has these. `anvil-affected` reported no tests for the process change because it ranks static direct/one-caller references; explicit comparison rows establish behavior. No patch filed for that expected limitation.
 - No other Anvil patches written.
 - Current unfiltered local run with the matching dynamic dump completed 586 comparison files and 82,017 expected printed rows: 582 files matched, 4 files differed. The four files were the three recorded closure-environment groups plus `par-r5-identity`; its child runs need the matching dump configuration before treating those 4 child-exit rows as runtime differences. This run is a separate census from the earlier recorded 764-row baseline, so counts are not combined.
-- Two attempts to apply a candidate closure marker change by loading the native-unit source did not affect behavior; an override probe showed `nl_sf_lambda_captured_w` is not replaced by loading that unit file. No source change remains. Next step: fix the explicit lexical environment capture in the owning native unit, regenerate native pins, rebuild the dynamic runtime and matching dump, then rerun the focused closure rows.
+- Anvil source reads and replacements worked; loading the entire native-unit file did not replace the compiled `nl_sf_lambda_captured_w`, so the source change was validated only after `regen-native-pins.sh`, a forced dynamic rebuild, and a matching runtime-dump rebuild. `par-nested-env` now passes 17/17; `par-eval-closure-env` still exposes wrong marker order. A separate declaration-skip candidate fixed `par-nested-env2` B1/B3/B4 but regressed B2 and `par-startup`'s `e bundle closure` with `void-variable st-b-ns3`; it was reverted after the focused comparisons. Next: correct marker order, then scope declaration filtering by frame type to retain B2 and startup behavior.
