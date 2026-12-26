@@ -244,3 +244,11 @@ gamma delta
 - Counts: 2,372 compared, 1,792 equal, 252 fixed, 580 left (456 output differences, 124 process failures); 749 skipped.
 - Next: return to isearch-edit-string input routing, then inspect more repeated process failures.
 - anvil: nested-defun-read, nested-defun-replace, nested-parens-check, file-create, anvil-golden, and rowdiff helped. No patch.
+
+## Prepared minibuffer answers and isearch edit (2026-06-10)
+
+- Updated the sweep to bind read-from-minibuffer on GNU as well as runtime, so GNU batch no longer reads stdin for prepared answers. Six existing isearch rows were rerun in parallel and still pass 6/6.
+- Added par-cxcmd1-isearch-edit-string.el/.gnu with answer alpha. The previous EOF is gone, but the row remains different. First differing rows: expected a blank line after the second I-search prompt, runtime emits a third I-search prompt there; near the end GNU prints I-search immediately before NAME while runtime does not. Text/point/mark/match otherwise line up for alpha.
+- No command count changed: 2,372 compared, 1,792 equal, 252 fixed, 580 left (456 output differences, 124 process failures); 749 skipped.
+- Next: read the runtime isearch/message path around with-isearch-suspended to remove the extra prompt and restore the final prompt at its owner; then take another process-error group.
+- anvil: file-batch schema was inspected after an initial wrong-field error; file-batch, nested-parens-check, anvil-golden, row runner, and Anvil rowdiff helped. No patch.
