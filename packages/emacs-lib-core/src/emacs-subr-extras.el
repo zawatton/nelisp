@@ -777,4 +777,7 @@ and nil means "don’t use".  There’s an implicit nil at the end of the list."
 (with-eval-after-load 'sort
   (advice-add 'delete-duplicate-lines :around
               #'nelisp-emacs-subr-extras--delete-duplicate-lines-preserve-match-data))
+
+(put 'emacs-edit-sort-lines-direct 'apropos-inhibit t)
+
 ;;; emacs-subr-extras.el ends here
