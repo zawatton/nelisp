@@ -23,13 +23,15 @@ A 4-byte exact-ASCII prefix prefilter was tried in `m5_rx_scan_buffer` for the 1
 
 ## Next step
 
-Continue from `flush-lines` (item 9). Items 1–8 now have six measured shapes each: compared 48 / 138; at or below GNU 4; fixed 0; left 90. `count-matches` is a GNU alias for `how-many`; its six rows were measured independently with the actual alias call. For each next operation, inspect GNU source and runtime owner, then apply the measured fix or record a concrete design and move on.
+Continue from `keep-lines` (item 10). Items 1–9 now have six measured shapes each: compared 54 / 138; at or below GNU 4; fixed 0; left 84. `count-matches` is a GNU alias for `how-many`; its six rows were measured independently with the actual alias call. For each next operation, inspect GNU source and runtime owner, then apply the measured fix or record a concrete design and move on.
 
 Finish the census from item 3 (`query-replace` without regexp), continuing all six shapes with GNU/runtime instruction counts. Rank measured ratios; fix any owner with a focused instruction profile, comparison row, and per-item commit/push. Then update the compared/equal/fixed/left counts.
 
 
 ## Occur measurement
 
-`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `flush-lines`.
+`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `keep-lines`.
 
 `count-matches` (GNU alias of `how-many`) measured 5.62x, 4.13x, and 5.93x on the small shapes; 0.87x, 16.98x, and 4.89x on 10,000 lines. The long-pattern scan is the large outlier. Runtime ownership is `how-many` in the standalone prelude; GNU source is `lisp/replace.el:996` (alias) and `1268–1318` (implementation). It shares the `re-search-forward` scan path already measured under `how-many`; no safe count-only shortcut was found.
+
+`flush-lines` measured 8.15–11.59x GNU on small buffers and 7.20–7.48x on 10,000 lines. GNU source is `lisp/replace.el:1078–1139`. Its repeated `re-search-forward` plus `delete-region` is the cost center. Existing `emacs-replace-flush-lines` is not a valid direct replacement: it splits and rewrites the whole buffer, and loses GNU region and cross-line match semantics. Design decision recorded: build a native line-filter loop around the existing regexp scan/match API, deleting from line start through newline only after a complete in-region match; preserve marker adjustment and matches crossing lines. Expected cost is one scan plus one deletion per matching line, with no per-match Lisp dispatch.
