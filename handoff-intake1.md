@@ -39,3 +39,24 @@ Compare the final rows with the base rows, fix merge breakages, push.
 ## Open (not repaired)
 - par-files2-backup, -compile, -eshell, -xref: the same output on the files2 lane tip.
 - par-org2-export, -schedule-refile: the same output on the org2 lane tip.
+
+## State 2026-12-26 (final tip)
+
+Merged: org2 lib2 arm64 macos1 files2 gui1 robust1 langs2 native1-s net3-s gnutest4
+libsweep1 gnutest2 fill2-s display1 notify1 gnutest3, lane/r188-next, native1-s f123bb0d,
+net3-s 7f67060b, modules1-s cd7a46c4, gnutest4 762fd831, langs2 ce9b3458,
+bytecode2-s c383faf4, arm64img-s 63c7d847, macos2-s bb9b284e.
+Rows: 37 of 889 fail (see build of 22e23a68); none new against 9d872c40 except two
+intermittent ones (par-robust-03 current-active-maps 78, par-rx-route-zero).
+
+Open:
+- arm64: the VM loop translator lacks the branch's `test imm32`, `inc` and `imul`
+  (test/nelisp-vmproto-a64-test.el fails); imul needs overflow flags.
+- macOS: nelisp-darwin-libsystem has no mapping for syscall 30
+  (two tests in test/nelisp-standalone-target-test.el fail).
+- Rows open: json-motion, notify1-autosave, preloaded-load-history, load-message,
+  subr-var-aliases, file-coding-detect, files2-archive, network-connect, langs2-*,
+  net3-https, net3-package, robust-*.
+- arm64 and macOS builds are not verified.
+
+Next: add the missing a64 instructions and the darwin syscall, then the open rows.
