@@ -1306,7 +1306,6 @@ buffer supplies the remaining maps."
 
 ;;; D. lookup helpers
 
-;;;###autoload
 (defun emacs-keymap--remapped (binding chain)
   "Return the remapping of command BINDING in the maps of CHAIN, else BINDING.
 GNU keymap.c Fkey_binding remaps a command symbol once through [remap CMD]."
