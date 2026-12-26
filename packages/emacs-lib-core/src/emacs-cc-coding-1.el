@@ -636,22 +636,7 @@ usage: (set-coding-system-priority &rest coding-systems)"
           coding-category-list (nreverse names))
     nil))
 
-(defun coding-system-priority-list (&optional highestp)
-  "Return a list of coding systems ordered by their priorities.
-The list contains a subset of coding systems; i.e. coding systems
-assigned to each coding category (see `coding-category-list').
-
-HIGHESTP non-nil means just return the highest priority one."
-  (let ((val nil) (tail emacs-cc-coding--priorities) (done nil))
-    (while (and tail (not done))
-      (let ((cs (aref emacs-cc-coding--category-systems (car tail))))
-        (when cs
-          (let ((base (aref (aref (gethash cs emacs-cc-coding--hash) 0) 0)))
-            (if highestp
-                (setq val base done t)
-              (setq val (cons base val))))))
-      (setq tail (cdr tail)))
-    (if highestp val (nreverse val))))
+(defun coding-system-priority-list (&rest args) "Return a list of coding systems ordered by their priorities. The list contains a subset of coding systems assigned to coding categories. HIGHESTP non-nil means just return the highest priority one." (unless (<= (length args) 1) (signal 'wrong-number-of-arguments (list 'coding-system-priority-list (length args)))) (let ((highestp (car args)) (val nil) (tail emacs-cc-coding--priorities) (done nil)) (while (and tail (not done)) (let ((cs (aref emacs-cc-coding--category-systems (car tail)))) (when cs (let ((base (aref (aref (gethash cs emacs-cc-coding--hash) 0) 0))) (if highestp (setq val base done t) (setq val (cons base val)))))) (setq tail (cdr tail))) (if highestp val (nreverse val))))
 
 ;;;; --- syms_of_coding: built-in coding systems ----------------------------
 
