@@ -30,3 +30,9 @@ Progress in this continuation: setup completed from `origin/lane/cloud-base-r188
 Current setup succeeded from `origin/lane/cloud-base-r188d`; `/tmp/nelisp-cloud/env` is available. The item 1 test remains unverified: `should-error` expected-signal syntax was edited incorrectly and now fails during ERT macro expansion. No item was committed or patched.
 Counts: compared 1 focused item 1 ERT, equal 0, fixed 0, left 8. The next step is to correct the `should-error` expected condition syntax in `tests/anvil-sexp-test.el`, rerun the focused test and call-list, then complete item 1. Items 2–8 remain open.
 Anvil tools used: `file-replace-string`, `file-read`, `nested-defun-read`, `anvil-call --list`, and call-list test. Failed/misled: nested-defun-read does not handle `ert-deftest` forms as definitions; `should-error` syntax investigation is unresolved. Patches written in this continuation: none.
+
+### Failed item 1 test invocation (two attempts)
+
+Minimal repro: `emacs -Q --batch -L . -L tests -l anvil-sexp.el -l anvil-file.el -l tests/anvil-sexp-test.el ...` reports eager macro-expansion failure: `Keyword argument 'anvil-server-tool-error not one of (:type :exclude-subtypes)`. The same legacy `should-error FORM 'CONDITION` form occurs in the existing test file, so standalone loading is not the correct harness or the test suite has a compatibility issue. The balance guard itself reached the edit refusal before this invocation issue. Item 1 remains open; do not count it fixed.
+Counts remain compared 1, equal 0, fixed 0, left 8. Next: use the project ERT harness (`ert-run-distilled`) to isolate item 1, then either finish it or record the specific unresolved design/compatibility decision and proceed to item 2.
+Anvil section: tools used include `file-read`, `file-replace-string`, `nested-defun-read`, and `anvil-call --list`; the direct ERT invocation failed twice due the test harness syntax mismatch. No new anvil patches written.
