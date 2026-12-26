@@ -25745,14 +25745,20 @@ eval applyfn.")
       ;; Answers 0, or a nonzero rc after a failed call or a dotted list.
       ;; N is the length from the GNU Flength pre-pass: mapcar1 runs at most N
       ;; trips and ends quietly if the list was shortened meanwhile.
-      (let* ((rc 0) (go 1) (i 0) (kind (wf_cb_kind env roots 40 1)))
+      ;; The tail word is instead a plain vector when the sequence is one
+      ;; (decided once, so a list given a vector tail still ends quietly):
+      ;; each element is read at its call, as `mapcar1' does.
+      (let* ((rc 0) (go 1) (i 0) (kind (wf_cb_kind env roots 40 1))
+             (vec (= (nl_val_tag (heap-read-u64 roots 8)) 8)))
         (seq
          (if (= kind 0) (wf_mapcar_fx_seed roots env) 0)
          (while (= go 1)
            (let* ((rest (heap-read-u64 roots 8)))
-             (if (and (< i n) (= (nl_val_tag rest) 7))
+             (if (and (< i n) (if vec 1 (= (nl_val_tag rest) 7)))
                  (seq
-                    (ptr-write-u64 roots 32 (nl_cons_car_word rest))
+                    (ptr-write-u64 roots 32
+                      (if vec (nl_vector_slot_word (wf_word_view rest) i)
+                        (nl_cons_car_word rest)))
                     (setq rc (if (= kind 0) (wf_mapcar_fx_call roots env)
                                (wf_cb_call_words env roots 1 40 kind)))
                     (if (= rc 2) (setq rc (wf_cb_subr_argv env roots)) 0)
@@ -25770,8 +25776,9 @@ eval applyfn.")
                              (nelisp_cons_construct_w (heap-read-u64 roots 24)
                                                       (heap-read-u64 roots 16) 0))
                            (seq
-                            (ptr-write-u64 roots 8
-                              (nl_cons_cdr_word (heap-read-u64 roots 8)))
+                            (if vec 0
+                              (ptr-write-u64 roots 8
+                                (nl_cons_cdr_word (heap-read-u64 roots 8))))
                             (setq i (+ i 1))))
                         (setq go 0)))
                (setq go 0))))
@@ -25820,6 +25827,25 @@ eval applyfn.")
         (seq (ptr-write-u64 bytes 0 125762605703533)
              (nl_alloc_symbol bytes 6 name)
              (bf_wrong_number_of_args name argc))))
+    (defun wf_mapcar_walk_w (fnw sqw env n)
+      ;; SQW is a proper list or a plain vector of N elements.
+      (let* ((mark (nl_root_mark env))
+             (roots (nl_root_words env 9))
+             (callable (wf_mapcar_resolve_fn_w fnw env)))
+        (if (/= callable 0)
+            (seq
+             (wf_mapcar_root_function roots fnw)
+             (ptr-write-u64 roots 8 sqw)
+             (let* ((rc (wf_mapcar_step roots env n)))
+               (if (= rc 0)
+                   ;; The accumulator cells are private. Use the
+                   ;; cdr barrier for cells promoted by a callback.
+                   (let* ((res (wf_bytecode_nreverse_list env (heap-read-u64 roots 16))))
+                     (seq (nl_root_release env mark) res))
+                 (seq (nl_root_release env mark) (nl_abi_fail rc 0)))))
+          (seq (nl_cons_stash_void_function env (wf_word_view fnw))
+               (nl_root_release env mark)
+               (nl_abi_fail 1 0)))))
     (defun wf_mapcar_w (args env _pad)
       (let* ((argc (m5_list_len args 0)))
         (if (/= argc 2)
@@ -25836,24 +25862,11 @@ eval applyfn.")
                        ;; GNU Fmapcar calls Flength first: circular and dotted
                        ;; lists signal before FUNCTION is looked at or called.
                        (if (= lenw 0) 0
-                      (let* ((mark (nl_root_mark env))
-                             (roots (nl_root_words env 9))
-                             (callable (wf_mapcar_resolve_fn_w fnw env)))
-                        (if (/= callable 0)
-                            (seq
-                             (wf_mapcar_root_function roots fnw)
-                             (ptr-write-u64 roots 8 sqw)
-                             (let* ((rc (wf_mapcar_step roots env (nl_word_payload lenw))))
-                               (if (= rc 0)
-                                   ;; The accumulator cells are private. Use the
-                                   ;; cdr barrier for cells promoted by a callback.
-                                   (let* ((res (wf_bytecode_nreverse_list env (heap-read-u64 roots 16))))
-                                     (seq (nl_root_release env mark) res))
-                                 (seq (nl_root_release env mark) (nl_abi_fail rc 0)))))
-                          (seq (nl_cons_stash_void_function env (wf_word_view fnw))
-                               (nl_root_release env mark)
-                               (nl_abi_fail 1 0))))))
-                    (wf_mapcar_slow_w args env 0)))))))))
+                         (wf_mapcar_walk_w fnw sqw env (nl_word_payload lenw))))
+                    ;; A char-table is kept as a tag-8 object too: slow path.
+                    (if (if (= sqtag 8) (= (bf_ct_top_p (wf_word_view sqw)) 0) 0)
+                        (wf_mapcar_walk_w fnw sqw env (vector-len (wf_word_view sqw)))
+                      (wf_mapcar_slow_w args env 0))))))))))
     ;; ===== complete1: completion and custom-obarray natives =====
     ;; GNU minibuf.c Ftry_completion / Fall_completions / Ftest_completion make one
     ;; pass over the collection, compare a prefix (case folded by the case table when

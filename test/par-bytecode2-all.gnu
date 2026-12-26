@@ -2554,3 +2554,11 @@ let-default-setq ((6 nil) 1 1)
 let-default-exits ((error "x") 1 5 1 1 1)
 let-default-other-buffer ((5 8 5) 1)
 let-default-other-kill (5 1)
+mapcar-vec ((2 3 4) ((a) ("s") (2.5)) nil (1 2) nil (7 8))
+mapcar-vec-mutate ((1 2 3 30) [1 2 3 300])
+mapcar-vec-exits ((wrong-type-argument number-or-marker-p a) out (void-function b2-no-such) wrong-number-of-arguments)
+mapcar-vec-gc ((1 "qqq") (2 "qqq") (3 "qqq"))
+mapcar-vec-redefine (1 -2 -3)
+mapcar-vec-advice (2 4 6)
+mapcar-vec-big 200000
+mapcar-vec-depth excessive-lisp-nesting
