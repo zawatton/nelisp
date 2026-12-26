@@ -6,13 +6,13 @@
 - Current inventory: 163 `par-cxman3-*` rows. Latest source-loaded sweep: 154 compared, 154 equal, 0 different; next-line, previous-line, newline, string-as-multibyte, and max-char passed focused comparisons (newline required loading the base definition over the older prebuilt runtime).
 - GNU portability: 155 rows reproduced byte-for-byte (154 full sweep plus the focused new row) from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
 - The rows mention 269 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
-- Difference groups fixed to date: 60. One focused difference remains (`get-byte`); the two dump bake attempts failed before comparison (dynamic binary lacks a bootstrap feature, prebuilt binary repeats that bootstrap failure). One focused mismatch remains: `get-byte` wrong-argument cases still come from the older native entry even after loading the corrected Lisp source; expected `wholenump`/`stringp`, actual `fixnump`/`arrayp`. Loading corrected `charset-priority-list` source now matches its GNU wrong-arity data; the source-loaded wrapper is in `test/cxman3-charset-priority-runtime.el`.
+- Difference groups fixed to date: 61. One focused difference remains (`get-byte`); the two dump bake attempts failed before comparison (dynamic binary lacks a bootstrap feature, prebuilt binary repeats that bootstrap failure). One focused mismatch remains: `get-byte` wrong-argument cases still come from the older native entry even after loading the corrected Lisp source; expected `wholenump`/`stringp`, actual `fixnump`/`arrayp`. Loading corrected `charset-priority-list` source now matches its GNU wrong-arity data; the source-loaded wrapper is in `test/cxman3-charset-priority-runtime.el`.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
 - Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
 
 ## Finished
 
-- Added position calls for `previous-line`, newline editing, direct multibyte helpers `string-as-multibyte` and `max-char`, byte-access behavior for `get-byte`, charset query/priority coverage, and `posix-search-backward`. Its focused row found wrong-arity error data used `(1 . 4)` instead of the function name; changing the owner to explicit `&rest` validation makes the loaded definition match GNU. The prebuilt runtime had an older `newline` implementation with different negative-count error text; loading the base `emacs-edit-builtins.el` definition makes all three row results match GNU.
+- Added position calls for `previous-line`, newline editing, direct multibyte helpers `string-as-multibyte` and `max-char`, byte-access behavior for `get-byte`, charset query/priority coverage, `posix-search-backward`, `encode-char`, and `decode-char`. Wrong-arity search data was corrected by explicit `&rest` validation; decode-char’s owner helper now matches GNU’s generic invalid code-point error and accepts integral floats. The prebuilt runtime had an older `newline` implementation with different negative-count error text; loading the base `emacs-edit-builtins.el` definition makes all three row results match GNU.
 
 - Added focused calls for `next-line` covering forward and backward movement, line-boundary behavior, and invalid argument types; GNU and runtime agree.
 
@@ -126,4 +126,4 @@
 
 - `get-byte` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but a matching dump bake was attempted twice and both failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue by repairing the bootstrap bundle or finding a compatible cold image, then test the native owner fix.
 
-- Current focused totals: 164 rows; full source-loaded sweep 163 compared, 162 equal, 1 different; 9 newly added GNU outputs portable; 60 mismatch groups fixed, `get-byte` remains.
+- Current focused totals: 166 rows; full source-loaded sweep 166 compared, 165 equal, 1 different; 12 newly added GNU outputs portable; 61 mismatch groups fixed, `get-byte` remains.
