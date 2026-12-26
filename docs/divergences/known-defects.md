@@ -117,3 +117,12 @@ In an `emacs-lisp-mode` buffer holding `R A.`, under `(make-syntax-table emacs-l
 ### eieio-compat-not-vendored
 
 `(require 'eieio)` in a test signals `file-missing` for `eieio-compat`, and `(require 'package-x)` likewise: neither GNU file is under `vendor/emacs-lisp`. This loses all 40 tests of `eieio-tests.el` and the tests of `package-tests.el` that need `package-x`. It needs the two files vendored, not a native redesign.
+
+### interpreted-closure-env-order-oclosure-slots
+
+`(let ((i 44)) (oct--fst (oclosure-lambda (oct (fst 1) (snd 2)) () (list fst i snd))))`
+answers 1 on GNU and 44 here. `oclosure--get` indexes the closure's
+environment, and GNU (through `cconv-make-interpreted-closure`) puts the slot
+variables named by the body's leading `(if t nil SLOT...)` first; the native
+capture does not order them. Seen in oclosure-tests.el (3 tests). The fix
+belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).

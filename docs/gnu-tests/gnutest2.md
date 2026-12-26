@@ -5,7 +5,10 @@ per file, GNU `ert.el` on both sides.  Columns are tests, passed, failed,
 skipped, expected failures, and crash or timeout.  "ok" is the number of
 tests that pass on GNU batch here and also pass on the runtime.
 
-**Tests passing on GNU: 1435.  Of these, passing on the runtime: 1300.**
+**Tests passing on GNU: 1435.  Of these, passing on the runtime: 1317.**
+
+Before this work: 1178 of the same tests passed (the prebuilt runtime of
+lane/cloud-base-r188b).
 
 | file | GNU tests | pass | fail | skip | xfail | crash/timeout | NeLisp tests | pass | fail | skip | xfail | crash/timeout | ok |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -31,18 +34,18 @@ tests that pass on GNU batch here and also pass on the runtime.
 | lisp/emacs-lisp/copyright-tests.el | 4 | 4 | 0 | 0 | 0 | - | 4 | 4 | 0 | 0 | 0 | - | 4/4 |
 | lisp/emacs-lisp/derived-tests.el | 2 | 2 | 0 | 0 | 0 | - | 2 | 1 | 1 | 0 | 0 | - | 1/2 |
 | lisp/emacs-lisp/easy-mmode-tests.el | 4 | 4 | 0 | 0 | 0 | - | 4 | 4 | 0 | 0 | 0 | - | 4/4 |
-| lisp/emacs-lisp/edebug-tests.el | 49 | 47 | 1 | 0 | 1 | - | 49 | 32 | 16 | 0 | 1 | - | 32/47 |
+| lisp/emacs-lisp/edebug-tests.el | 49 | 47 | 1 | 0 | 1 | - | 49 | 43 | 5 | 0 | 1 | - | 43/47 |
 | lisp/emacs-lisp/eieio-tests/eieio-tests.el | 41 | 40 | 0 | 1 | 0 | - | 0 | 0 | 0 | 0 | 0 | load error | 0/40 |
 | lisp/emacs-lisp/ert-font-lock-tests.el | 40 | 35 | 0 | 1 | 4 | - | 40 | 35 | 0 | 1 | 4 | - | 35/35 |
 | lisp/emacs-lisp/ert-tests.el | 72 | 72 | 0 | 0 | 0 | - | 72 | 69 | 3 | 0 | 0 | - | 69/72 |
 | lisp/emacs-lisp/ert-x-tests.el | 19 | 19 | 0 | 0 | 0 | - | 19 | 15 | 4 | 0 | 0 | - | 15/19 |
 | lisp/emacs-lisp/find-func-tests.el | 6 | 5 | 1 | 0 | 0 | - | 6 | 3 | 3 | 0 | 0 | - | 3/5 |
 | lisp/emacs-lisp/float-sup-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 | 0 | 0 | 0 | - | 1/1 |
-| lisp/emacs-lisp/generator-tests.el | 92 | 92 | 0 | 0 | 0 | - | 92 | 90 | 2 | 0 | 0 | - | 90/92 |
+| lisp/emacs-lisp/generator-tests.el | 92 | 92 | 0 | 0 | 0 | - | 92 | 92 | 0 | 0 | 0 | - | 92/92 |
 | lisp/emacs-lisp/gv-tests.el | 10 | 8 | 0 | 0 | 2 | - | 10 | 5 | 3 | 0 | 2 | - | 5/8 |
 | lisp/emacs-lisp/hierarchy-tests.el | 68 | 68 | 0 | 0 | 0 | - | 68 | 68 | 0 | 0 | 0 | - | 68/68 |
 | lisp/emacs-lisp/icons-tests.el | 2 | 2 | 0 | 0 | 0 | - | 2 | 2 | 0 | 0 | 0 | - | 2/2 |
-| lisp/emacs-lisp/let-alist-tests.el | 8 | 8 | 0 | 0 | 0 | - | 8 | 7 | 1 | 0 | 0 | - | 7/8 |
+| lisp/emacs-lisp/let-alist-tests.el | 8 | 8 | 0 | 0 | 0 | - | 8 | 8 | 0 | 0 | 0 | - | 8/8 |
 | lisp/emacs-lisp/lisp-mnt-tests.el | 6 | 6 | 0 | 0 | 0 | - | 6 | 6 | 0 | 0 | 0 | - | 6/6 |
 | lisp/emacs-lisp/lisp-mode-tests.el | 23 | 23 | 0 | 0 | 0 | - | 23 | 23 | 0 | 0 | 0 | - | 23/23 |
 | lisp/emacs-lisp/lisp-tests.el | 36 | 36 | 0 | 0 | 0 | - | 36 | 35 | 1 | 0 | 0 | - | 35/36 |
@@ -64,7 +67,7 @@ tests that pass on GNU batch here and also pass on the runtime.
 | lisp/emacs-lisp/rx-tests.el | 36 | 36 | 0 | 0 | 0 | - | 36 | 34 | 2 | 0 | 0 | - | 34/36 |
 | lisp/emacs-lisp/seq-tests.el | 52 | 52 | 0 | 0 | 0 | - | 52 | 52 | 0 | 0 | 0 | - | 52/52 |
 | lisp/emacs-lisp/shadow-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 | 0 | 0 | 0 | - | 1/1 |
-| lisp/emacs-lisp/shortdoc-tests.el | 5 | 5 | 0 | 0 | 0 | - | 5 | 1 | 4 | 0 | 0 | - | 1/5 |
+| lisp/emacs-lisp/shortdoc-tests.el | 5 | 5 | 0 | 0 | 0 | - | 5 | 4 | 1 | 0 | 0 | - | 4/5 |
 | lisp/emacs-lisp/subr-x-tests.el | 46 | 46 | 0 | 0 | 0 | - | 46 | 44 | 2 | 0 | 0 | - | 44/46 |
 | lisp/emacs-lisp/syntax-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 | 0 | 0 | 0 | - | 1/1 |
 | lisp/emacs-lisp/tabulated-list-tests.el | 4 | 4 | 0 | 0 | 0 | - | 4 | 4 | 0 | 0 | 0 | - | 4/4 |
