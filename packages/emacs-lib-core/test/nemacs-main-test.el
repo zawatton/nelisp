@@ -1936,16 +1936,28 @@ Emacs's `-q'/`-Q' contract."
 
 ;;;; G. Track C — keymap + interactive entry
 
+;; The boot keymap binds anonymous commands: startup takes `interactive'
+;; away from the `nemacs-main-...' functions, so their symbols cannot be
+;; bound.  Name the function a binding reaches by running it.
+(defun nemacs-main-test--reaches (binding target)
+  "Return non-nil when running BINDING as a command calls TARGET."
+  (and (commandp binding)
+       (let ((called nil))
+         (cl-letf (((symbol-function target)
+                    (lambda (&rest _) (setq called t))))
+           (call-interactively binding))
+         called)))
+
 (ert-deftest nemacs-main-test/init-keymap-binds-quit ()
   "`nemacs-main--init-keymap' should produce a keymap with C-x C-c
-bound to `nemacs-main-kill'."
+bound to a command that runs `nemacs-main-kill'."
   (let ((nemacs-main--global-keymap nil))
     (let ((m (nemacs-main--init-keymap)))
       (should (keymapp m))
-      (should (eq 'nemacs-main-kill
-                  (lookup-key m (kbd "C-x C-c"))))
-      (should (eq 'nemacs-main-kill
-                  (lookup-key m (kbd "C-c C-q")))))))
+      (should (nemacs-main-test--reaches
+               (lookup-key m (kbd "C-x C-c")) 'nemacs-main-kill))
+      (should (nemacs-main-test--reaches
+               (lookup-key m (kbd "C-c C-q")) 'nemacs-main-kill)))))
 
 (ert-deftest nemacs-main-test/init-keymap-idempotent ()
   "Re-calling `nemacs-main--init-keymap' should return the same map."
@@ -1992,9 +2004,9 @@ bound to `nemacs-main-kill'."
     (nemacs-main--install-keymap-host)
     (should overriding-terminal-local-map)
     (should (keymapp overriding-terminal-local-map))
-    (should (eq 'nemacs-main-kill
-                (lookup-key overriding-terminal-local-map
-                            (kbd "C-x C-c"))))
+    (should (nemacs-main-test--reaches
+             (lookup-key overriding-terminal-local-map (kbd "C-x C-c"))
+             'nemacs-main-kill))
     (nemacs-main--uninstall-keymap-host)
     (should-not overriding-terminal-local-map)))
 
@@ -2234,8 +2246,9 @@ bindings must still resolve."
   (nemacs-main--init-keymap)
   ;; C-x C-c = vector with control bit on x and c.
   (let ((vec (kbd "C-x C-c")))
-    (should (eq 'nemacs-main-kill
-                (lookup-key nemacs-main--global-keymap vec)))))
+    (should (nemacs-main-test--reaches
+             (lookup-key nemacs-main--global-keymap vec)
+             'nemacs-main-kill))))
 
 ;;;; M. Doc 51 Track B — motion + delete commands
 
@@ -2339,22 +2352,22 @@ single-element vectors, collapsing all three onto whatever was
 last defined."
   (setq nemacs-main--global-keymap nil)
   (nemacs-main--init-keymap)
-  (should (eq 'nemacs-main-kill
-              (lookup-key nemacs-main--global-keymap (kbd "C-x C-c"))))
-  (should (eq 'nemacs-main-find-file-interactive
-              (lookup-key nemacs-main--global-keymap (kbd "C-x C-f"))))
-  (should (eq 'nemacs-main-save-buffer-interactive
-              (lookup-key nemacs-main--global-keymap (kbd "C-x C-s"))))
+  (dolist (spec '(("C-x C-c" . nemacs-main-kill)
+                  ("C-x C-f" . nemacs-main-find-file-interactive)
+                  ("C-x C-s" . nemacs-main-save-buffer-interactive)))
+    (should (nemacs-main-test--reaches
+             (lookup-key nemacs-main--global-keymap (kbd (car spec)))
+             (cdr spec))))
   (should (eq 'switch-to-buffer
               (lookup-key nemacs-main--global-keymap (kbd "C-x b"))))
   (should (eq 'kill-buffer
               (lookup-key nemacs-main--global-keymap (kbd "C-x k"))))
   (should (eq 'list-buffers
               (lookup-key nemacs-main--global-keymap (kbd "C-x C-b"))))
-  (should (eq 'nemacs-main-execute-extended-command
-              (lookup-key nemacs-main--global-keymap
-                          (vector (logior nemacs-main--meta-modifier-mask
-                                          ?x))))))
+  (should (nemacs-main-test--reaches
+           (lookup-key nemacs-main--global-keymap
+                       (vector (logior nemacs-main--meta-modifier-mask ?x)))
+           'nemacs-main-execute-extended-command)))
 
 (ert-deftest nemacs-main-test/track-c-find-file-interactive-defined ()
   (should (fboundp 'nemacs-main-find-file-interactive))
@@ -2465,7 +2478,8 @@ last defined."
 
 (defvar nemacs-main-test--mx-ran nil)
 
-(defun nemacs-main-test--mx-command ()
+;; Not named `nemacs-main-...': startup takes `interactive' away from those.
+(defun nmt-tui-mx-command ()
   "Test command for the TUI M-x path."
   (interactive)
   (setq nemacs-main-test--mx-ran t)
@@ -2478,7 +2492,7 @@ last defined."
         (nemacs-main-test--mx-ran nil))
     (nemacs-main--init-keymap)
     (cl-letf (((symbol-function 'nemacs-main--read-line-blocking)
-               (lambda (_prompt) "nemacs-main-test--mx-command")))
+               (lambda (_prompt) "nmt-tui-mx-command")))
       (nemacs-main--dispatch-key-event
        (list :type 'key :name ?x :modifiers '(meta))))
     (should nemacs-main-test--mx-ran)
