@@ -13,7 +13,7 @@
          (bf_wrong_type_number_or_marker (wf_first_non_number_or_bignum args))
        (if (= f 1)
            (let* ((sc (alloc-bytes 32 8)))
-             (seq (wf_fsum args 0 sc) (wf_copy32 out sc)))
+             (seq (wf_fsum args (shl 1 63) sc) (wf_copy32 out sc)))
          (wf_sum args 0 out)))))
 (defconst nelisp-arithmetic-direct-test--builder
   (expand-file-name "../scripts/nelisp-standalone-build.el"
@@ -70,9 +70,12 @@
     ;; multibyte and unibyte rows (`bf_string_own_word'); the count stays 265.
     ;; +1 for nelisp--forward-word-gated: 266.
     (should (eq (cadar table) :word))
-    (should (= (length table) 266))
+    ;; r190: eaaf9f142 added reverse and delq, 8d6e7246b added string, 45ba669d8
+    ;; added six text-property writers: 275.  Changed rows: mod (eaaf9f142,
+    ;; 232979727) and nelisp--lisp-primitive-name (3180e8d92).
+    (should (= (length table) 275))
     (should (equal (secure-hash 'sha256 (prin1-to-string (cdr table)))
-                   "85539da4e0342f902e6de0feb6f6b4e1eb9f7a4ed495050f2b12b681a4b408ac"))))
+                   "62c11b8edbc7f4ef2fde1586ce9046b600afbd3816c3be73a19fadadd409e49a"))))
 (defun nelisp-arithmetic-direct-test--contains (tree node)
   (or (equal tree node)
       (and (consp tree)
