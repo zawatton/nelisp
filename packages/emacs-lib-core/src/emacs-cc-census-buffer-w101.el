@@ -45,7 +45,7 @@ SYMBOL has no local binding or its local binding has no value."
   "Return a fresh alist of BUFFER's buffer-local variables.
 A locally unbound variable appears as a symbol rather than a cons.
 BUFFER defaults to the current buffer.  Changing the returned conses
-does not change any variable value."
+ does not change any variable value."
   (let* ((buffer (emacs-cc-census-buffer-w101--buffer buffer))
          (current (eq buffer (current-buffer)))
          (native (and (functionp emacs-cc-census-buffer-w101--native-buffer-local-variables)
@@ -73,6 +73,18 @@ does not change any variable value."
                     (if (boundp symbol) (cons symbol (symbol-value symbol)) symbol)
                   (cons symbol (cdr cell)))
                 result))))
+    ;; Some native local bindings are absent from its list API.  Discover
+    ;; them from the same buffer-local predicate used by callers.
+    (mapatoms
+     (lambda (symbol)
+       (when (and (not (memq symbol seen))
+                  (not (memq symbol internal))
+                  (local-variable-p symbol buffer))
+         (push symbol seen)
+         (push (condition-case nil
+                   (cons symbol (buffer-local-value symbol buffer))
+                 (void-variable symbol))
+               result))))
     ;; The native runtime omits several special slots that GNU lists in every
     ;; fresh buffer.  Supplement only those built-in fresh-buffer locals.
     (dolist (symbol always-local)
