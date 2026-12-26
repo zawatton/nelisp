@@ -393,11 +393,19 @@ This affects only `prin1'.")
 
 (defun prin1 (object &optional stream)
   "Print OBJECT in read syntax to STREAM or `standard-output' (Doc 22 A9)."
-  (let ((s (or stream standard-output)))
+  (let* ((s (or stream standard-output))
+         (buffer (cond ((bufferp s) s)
+                       ((markerp s) (marker-buffer s))))
+         (unibyte-output (and buffer
+                              (not (with-current-buffer buffer
+                                     enable-multibyte-characters)))))
     (if (or (null s) (eq s t))
         (let ((nelisp--prn-stdout t) (nelisp--prn-call-cache nil))
           (nelisp--write-stdout-bytes (nelisp--prn-to-string object t)))
-      (nelisp--emit-to-stream (nelisp--prn-to-string object t) s)))
+      (let ((print-escape-multibyte
+             (or print-escape-multibyte unibyte-output))
+            (nelisp--prn-stdout unibyte-output))
+        (nelisp--emit-to-stream (nelisp--prn-to-string object t) s))))
   object)
 
 (provide 'nelisp-stdlib-prn)
