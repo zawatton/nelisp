@@ -49,3 +49,9 @@ Counts: compared 3 cases (file-replace-string, file-batch, nested-defun-replace)
 Item 1 patch: `anvil-patch/0001-Guard-Lisp-edit-tools-against-unbalanced-writes.patch` (anvil develop commit 5a78524). The guard snapshots balanced files, restores and errors with line/column when an edit breaks balance, and accepts `force=t`. Test: `ert-run-distilled` 3/3 passed. `bash tests/anvil-call-list-test.sh`: 50/50 passed.
 Anvil tools used: `file-read`, `file-replace-string`, `file-batch`, `nested-defun-read`, `nested-defun-replace`, `ert-run-distilled`, `anvil-call --list`. The direct ERT tool-function call obscured nested replacement because it ran without the MCP wrapper context; using the batch MCP tool verified it. The initial copied module path was also not the server load path; copied to `/tmp/nelisp-cloud/anvil.el` for integration checks. No remaining item 1 blocker.
 Next: item 2, quoted/nested/one-line definitions.
+
+### Item 2 complete
+
+Counts: compared 5 targeted ERT cases, equal 5, fixed 2, left 6. Item 2 patch: `anvil-patch/0009-Find-definitions-inside-quoted-and-nested-Lisp-forms.patch` (develop commit de742c1). `nested-defun-read` now finds quoted and one-line nested forms; nested replacement uses the same locator; defs indexing traverses nested forms and retains the quoted marker. ERT: item 1 plus item 2, 5/5 passed. Call-list: 50/50 passed.
+Item 1 patch is `anvil-patch/0008-Guard-Lisp-edit-tools-against-unbalanced-writes.patch`. The background `defs-index-rebuild` CLI returned a job name while status remained at prior counts in the isolated test HOME, so item 2 end-to-end CLI search was not verified; direct scanner and database search ERT passed.
+Next: item 3, search hits with enclosing definition metadata and a bounded result.

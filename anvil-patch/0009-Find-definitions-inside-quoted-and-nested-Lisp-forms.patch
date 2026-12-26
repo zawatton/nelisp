@@ -1,0 +1,225 @@
+From de742c1c3165f83ee57c57c086addd7cddab81de Mon Sep 17 00:00:00 2001
+From: Takahiro FUJISAWA <kurozawawo@gmail.com>
+Date: Sat, 26 Dec 2026 22:35:28 +0900
+Subject: [PATCH] Find definitions inside quoted and nested Lisp forms
+
+---
+ anvil-defs.el                    | 82 +++++++++++++++++---------------
+ anvil-sexp.el                    | 44 ++++++++++++-----
+ tests/anvil-quoted-index-test.el | 36 ++++++++++++++
+ 3 files changed, 111 insertions(+), 51 deletions(-)
+ create mode 100644 tests/anvil-quoted-index-test.el
+
+diff --git a/anvil-defs.el b/anvil-defs.el
+index abe115d..4465cf1 100644
+--- a/anvil-defs.el
++++ b/anvil-defs.el
+@@ -870,16 +870,16 @@ for the shared ingest path."
+   "Return definitions below top level, marking those inside quoted data.
+ TOP-STARTS lists the starts of the top-level forms already recorded."
+   (let ((tops (make-hash-table)) (quoted-ranges nil) (rows nil))
+-    (dolist (s top-starts)
+-      (puthash s t tops)
+-      (let ((top-end (ignore-errors (scan-sexps s 1))))
++    (dolist (start top-starts)
++      (puthash start t tops)
++      (let ((top-end (ignore-errors (scan-sexps start 1))))
+         (when top-end
+-          (let ((scan s))
++          (let ((scan start))
+             (while (< scan top-end)
+               (goto-char scan)
+               (when (and (eq (char-after) ?')
+-                         (not (nth 3 (syntax-ppss scan)))
+-                         (not (nth 4 (syntax-ppss scan))))
++                         (not (nth 3 (save-excursion (syntax-ppss scan))))
++                         (not (nth 4 (save-excursion (syntax-ppss scan)))))
+                 (save-excursion
+                   (forward-char 1)
+                   (skip-chars-forward " \t\n" top-end)
+@@ -889,38 +889,44 @@ TOP-STARTS lists the starts of the top-level forms already recorded."
+               (setq scan (1+ scan)))))))
+     (save-excursion
+       (goto-char (point-min))
+-      (while (re-search-forward
+-              "^[ \t]*\\([^;\"\n]*?\\)(\\(\\(?:cl-\\)?def[a-z-]+\\)[ \t]+\\(\\(?:\\sw\\|\\s_\\)+\\)"
+-              nil t)
+-        (let* ((start (match-end 1))
+-               (kind (intern (match-string-no-properties 2)))
+-               (name (match-string-no-properties 3))
+-               (resume (point)))
+-          (when (and (memq kind anvil-sexp--defining-forms)
+-                     (not (gethash start tops))
+-                     (not (nth 8 (save-excursion (syntax-ppss start)))))
+-            (let* ((end (ignore-errors (scan-sexps start 1)))
+-                   (quoted (seq-some (lambda (range)
+-                                       (and (>= start (car range))
+-                                            (< start (cdr range))))
+-                                     quoted-ranges))
+-                   (sexp (and end (ignore-errors
+-                                    (goto-char start) (read (current-buffer)))))
+-                   (arglist (and sexp (anvil-defs--arglist sexp)))
+-                   (arity (and arglist (ignore-errors
+-                                         (anvil-defs--extract-arity arglist)))))
+-              (when end
+-                (push (list :kind (symbol-name kind) :name name
+-                            :line (anvil-defs--line-at start)
+-                            :end-line (anvil-defs--line-at end)
+-                            :arity-min (car-safe arity)
+-                            :arity-max (cdr-safe arity)
+-                            :docstring-head
+-                            (and sexp (anvil-defs--first-line
+-                                       (anvil-defs--extract-docstring sexp)))
+-                            :obsolete-p 0 :quoted (if quoted 1 0))
+-                      rows))))
+-          (goto-char resume))))
++      (while (search-forward "(" nil t)
++        (let ((start (1- (point))))
++          (unless (or (gethash start tops)
++                      (nth 8 (save-excursion (syntax-ppss start))))
++            (save-excursion
++              (goto-char start)
++              (condition-case nil
++                  (let* ((sexp (read (current-buffer)))
++                         (end (point))
++                         (kind (and (consp sexp) (car sexp)))
++                         (raw-name (and (memq kind anvil-sexp--defining-forms)
++                                        (cadr sexp)))
++                         (name-sym (if (and (memq kind '(defalias))
++                                            (consp raw-name)
++                                            (eq (car raw-name) 'quote))
++                                       (cadr raw-name)
++                                     (anvil-sexp--form-name sexp)))
++                         (arglist (and name-sym (anvil-defs--arglist sexp)))
++                         (arity (and arglist
++                                     (ignore-errors
++                                       (anvil-defs--extract-arity arglist))))
++                         (quoted (seq-some (lambda (range)
++                                             (and (>= start (car range))
++                                                  (< start (cdr range))))
++                                           quoted-ranges)))
++                    (when (and name-sym end)
++                      (push (list :kind (symbol-name kind)
++                                  :name (symbol-name name-sym)
++                                  :line (anvil-defs--line-at start)
++                                  :end-line (anvil-defs--line-at end)
++                                  :arity-min (car-safe arity)
++                                  :arity-max (cdr-safe arity)
++                                  :docstring-head
++                                  (anvil-defs--first-line
++                                   (anvil-defs--extract-docstring sexp))
++                                  :obsolete-p 0 :quoted (if quoted 1 0))
++                            rows)))
++                (error nil)))))))
+     (nreverse rows)))
+ 
+ (defun anvil-defs--scan-elisp-file (path)
+diff --git a/anvil-sexp.el b/anvil-sexp.el
+index 5580366..8141fcc 100644
+--- a/anvil-sexp.el
++++ b/anvil-sexp.el
+@@ -1317,28 +1317,46 @@ NEW-FORM may reference positional arguments via %1 %2 etc.  See
+ ;; a single form there; these two find a definition at any depth, by text.
+ 
+ (defun anvil-sexp--nested-bounds (name)
+-  "Bounds of the only (defun NAME ...) in this buffer, at any depth.
+-NAME@LINE chooses the definition that starts on LINE among several."
++  "Bounds of the only definition named NAME in this buffer, at any depth.
++NAME@LINE chooses the definition that starts on LINE."
+   (let* ((line (and (string-match "\\`\\(.+\\)@\\([0-9]+\\)\\'" name)
+                     (string-to-number (match-string 2 name))))
+          (name (if line (match-string 1 name) name))
+-         (re (format "^[ \t]*[`',]*\\((\\(?:\\(?:cl-\\)?def\\(?:un\\|macro\\|subst\\)\\|defconst\\|defvar\\(?:-local\\)?\\|defcustom\\|\\(?:defalias\\|fset\\) '\\) *%s\\)\\_>" (regexp-quote name))) found)
+-    (goto-char (point-min))
+-    (while (re-search-forward re nil t)
+-      (let ((s (match-beginning 1)))
+-        (unless (nth 8 (save-excursion (syntax-ppss s)))
+-          (when (or (null line) (= line (line-number-at-pos s)))
+-            (push (cons s (scan-sexps s 1)) found)))))
+-    (cond ((null found) (error "No definition of %s in this file%s" name
+-                               (if line (format " on line %d" line) "")))
++         (found nil)
++         (heads '(defun cl-defun defmacro cl-defmacro defsubst cl-defsubst
++                  defconst defvar defvar-local defcustom defalias fset)))
++    (save-excursion
++      (goto-char (point-min))
++      (while (search-forward "(" nil t)
++        (let ((start (1- (point))))
++          (unless (save-excursion (nth 8 (syntax-ppss start)))
++            (save-excursion
++              (goto-char start)
++              (condition-case nil
++                  (let* ((form (read (current-buffer)))
++                         (end (point))
++                         (head (and (consp form) (car form)))
++                         (raw-name (and (memq head heads) (cadr form)))
++                         (symbol-name (if (and (consp raw-name)
++                                               (eq (car raw-name) 'quote))
++                                          (cadr raw-name) raw-name)))
++                    (when (and (symbolp symbol-name)
++                               (string= (symbol-name symbol-name) name)
++                               (or (null line) (= line (line-number-at-pos start))))
++                      (push (cons start end) found)))
++                (error nil))))))
++    (cond ((null found)
++           (error "No definition of %s in this file%s" name
++                  (if line (format " on line %d" line) "")))
+           ((cdr found)
+            (error "%d definitions of %s in this file, on lines %s; choose one as %s@LINE"
+                   (length found) name
+                   (mapconcat (lambda (b) (number-to-string (line-number-at-pos (car b))))
+-                             (reverse found) ", ")
+-                  name))
++                             (reverse found) ", ") name))
+           (t (car found)))))
+ 
++)
++
+ (defmacro anvil-sexp--with-nested-file (file &rest body)
+   (declare (indent 1))
+   `(with-temp-buffer
+diff --git a/tests/anvil-quoted-index-test.el b/tests/anvil-quoted-index-test.el
+new file mode 100644
+index 0000000..4e1bee1
+--- /dev/null
++++ b/tests/anvil-quoted-index-test.el
+@@ -0,0 +1,36 @@
++(require 'ert)
++(require 'anvil-defs)
++(require 'anvil-sexp)
++
++(defconst anvil-test-quoted-unit
++  "(defconst quoted-unit '(defun nl_module_function_p (x) x))\n(let () (defun set-marker (x) x))\n(defconst one-line '(defun one-line-unit () 1))\n")
++
++(ert-deftest nested-defun-bounds-finds-quoted-and-one-line-forms ()
++  (with-temp-buffer
++    (emacs-lisp-mode)
++    (insert anvil-test-quoted-unit)
++    (dolist (name '("nl_module_function_p" "set-marker" "one-line-unit"))
++      (let ((bounds (anvil-sexp--nested-bounds name)))
++        (should (string-match-p (regexp-quote (format "(defun %s" name))
++                                (buffer-substring (car bounds) (cdr bounds))))))))
++
++(ert-deftest defs-search-finds-quoted-and-nested-one-line-definitions ()
++  (let* ((dir (make-temp-file "anvil-quoted-index-" t))
++         (file (expand-file-name "fixture.el" dir))
++         (db-path (expand-file-name "defs.sqlite" dir))
++         (anvil-defs-index-db-path db-path)
++         (anvil-defs--db nil))
++    (unwind-protect
++        (progn
++          (with-temp-file file (insert anvil-test-quoted-unit))
++          (anvil-defs-index-rebuild (list dir))
++          (let ((quoted (car (anvil-defs-search "nl_module_function_p")))
++                (nested (car (anvil-defs-search "set-marker")))
++                (inline (car (anvil-defs-search "one-line-unit"))))
++            (should quoted)
++            (should (plist-get quoted :quoted))
++            (should nested)
++            (should-not (plist-get nested :quoted))
++            (should inline)
++            (should (plist-get inline :quoted))))
++      (delete-directory dir t))))
+-- 
+2.56.1
+
