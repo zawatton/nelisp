@@ -710,3 +710,5 @@ run-lisp	external process
 run-php	external process
 run-prolog	external process
 run-scheme	external process
+emoji-search	window-system command
+tab-bar-touchscreen-begin	window-system command
