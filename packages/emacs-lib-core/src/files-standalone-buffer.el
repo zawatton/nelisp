@@ -2862,6 +2862,11 @@ which broke `fill-region-as-paragraph' under narrowing."
                                  char-width-table))
          files--column-keys)))
 
+(defun files--column-table ()
+  "Return the active display table, or nil when it substitutes nothing."
+  (let ((table (nelisp--active-display-table)))
+    (and table (not (nelisp--display-table-empty-p table)) table)))
+
 (defun files--column-props-p (beg end)
   "Non-nil if [BEG,END) has `display' or `invisible' text or overlays.
 Faces and other properties leave columns alone."
@@ -2973,11 +2978,26 @@ Return (POSITION COLUMN PREVIOUS-COLUMN)."
 
 ;; Snapshot the line prefix once. `string-width' accounts for display
 ;; widths within each tab-delimited span, and tabs advance to the next stop.
+;; KEYS for the first, cheapest scan: with a nil spec the native code declines
+;; at any `invisible' text, so this list never needs updating.
+(defvar files--column-plain-keys (list 'invisible 'display 'category nil nil))
+
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
-  ;; The native scan answers nil for what only the Lisp scans handle.
+  ;; The native scan answers nil for what only the code below handles.  This
+  ;; path runs on every `current-column', so it tests variables in line.
   (or (and (not (and (boundp 'buffer-display-table) buffer-display-table))
-           (not (and (boundp 'standard-display-table) standard-display-table))
+           (or (not (and (boundp 'standard-display-table)
+                         standard-display-table))
+               (nelisp--display-table-empty-p standard-display-table))
+           (not (and (boundp 'default-text-properties) default-text-properties))
+           (not (and (boundp 'char-property-alias-alist)
+                     char-property-alias-alist
+                     (or (assq 'invisible char-property-alias-alist)
+                         (assq 'display char-property-alias-alist))))
+           (nelisp--gb-column nelisp--current-buffer tab-width
+                              files--column-plain-keys))
+      (and (not (files--column-table))
            (let ((keys (files--column-keys)))
              (and keys
                   (nelisp--gb-column nelisp--current-buffer tab-width keys))))
@@ -3065,9 +3085,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
                     (nelisp--gb-move-column
                      nelisp--current-buffer column
                      (if (and (boundp 'ctl-arrow) (not ctl-arrow)) (- tw) tw)
-                     (or (and (boundp 'buffer-display-table) buffer-display-table)
-                         (and (boundp 'standard-display-table)
-                              standard-display-table))
+                     (files--column-table)
                      (nth 4 keys)
                      keys)))
               (props (and (not native)

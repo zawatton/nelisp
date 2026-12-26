@@ -2565,7 +2565,7 @@
     (defun nl_gb_invisible (val spec)
       (if (= val 3) 0
         (if (= spec 7) 1
-          (if (= (nl_val_tag val) 7) -1
+          (if (if (= spec 3) 1 (= (nl_val_tag val) 7)) -1
             (let* ((tail spec) (res -2) (steps 0))
               (seq
                (while (if (= res -2) (= (nl_val_tag tail) 7) 0)
@@ -2603,6 +2603,23 @@
                   (if (> steps 4000) (setq res -1) 0)
                   (setq tail (nl_cons_cdr_word dc)))))))
          (if (= res 0) (nl_gb_invisible val spec) res))))
+    ;; 1 when no interval of the subtree N, which starts at offset BASE, that overlaps
+    ;; [LO, HI) has a property KEYS act on: one walk for a line that only has faces.
+    (defun nl_gb_props_free (n base lo hi keys depth)
+      (if (= n 3) 1
+        (if (if (/= (nl_tp_vec_len n) 6) 1 (> depth 100)) 0
+          (let* ((l (nl_tp_slot n 0)) (lt (nl_tp_left_total l)) (lenw (nl_tp_slot n 2)))
+            (if (if (< lt 0) 1 (/= (logand lenw 3) 1)) 0
+              (let* ((st (+ base lt)) (end (+ st (sar lenw 2))) (ok 1))
+                (seq
+                 (if (< lo st) (setq ok (nl_gb_props_free l base lo hi keys (+ depth 1))) 0)
+                 (if (if (= ok 1) (if (< lo end) (< st hi) 0) 0)
+                     (if (/= (nl_gb_plist_kind (nl_tp_slot n 3) keys) 0) (setq ok 0) 0)
+                   0)
+                 (if (if (= ok 1) (> hi end) 0)
+                     (setq ok (nl_gb_props_free (nl_tp_slot n 1) end lo hi keys (+ depth 1)))
+                   0)
+                 ok)))))))
     ;; The column of the point of record R (its store state already validated): characters from the
     ;; line start, a tab advancing to the next multiple of WIDTH. Only text whose width is
     ;; certain is counted here: printable ASCII, kana and CJK ideographs, and with KEYS what its
@@ -2631,7 +2648,9 @@
                       (setq cwt (nl_cons_car_word
                                  (nl_cons_cdr_word (nl_cons_cdr_word (nl_cons_cdr_word (nl_cons_cdr_word keys))))))
                       (setq root (ptr-read-u64 r 80))
-                      (if (= root 3) 0 (seq (setq out (alloc-bytes 24 8)) (setq ivend -1))))))
+                      (if (= root 3) 0
+                        (if (= (nl_gb_props_free root 0 (- bol 1) (- pt 1) keys 0) 1) 0
+                          (seq (setq out (alloc-bytes 24 8)) (setq ivend -1)))))))
                  (while (< i e)
                    (seq
                     (if (>= q ivend)
