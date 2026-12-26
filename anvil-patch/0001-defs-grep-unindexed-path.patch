@@ -1,0 +1,35 @@
+--- a/anvil-defs.el
++++ b/anvil-defs.el
+@@ -1315,6 +1315,11 @@
+         (limit (or (plist-get plist :limit) 100))
+         (count 0)
+         hits)
++    ;; An empty answer must mean "no match", not "never searched".
++    (when (and path
++               (not (seq-some (lambda (row) (string-match-p (regexp-quote path) (nth 0 row)))
++                              (anvil-defs--select db "SELECT path FROM file"))))
++      (user-error "No indexed file name contains %s; run defs-index-rebuild" path))
+     (dolist (row (anvil-defs--select db "SELECT id, path FROM file ORDER BY path"))
+       (let ((id (nth 0 row)) (file (nth 1 row)))
+         (when (and (< count limit)
+--- /dev/null
++++ b/tests/anvil-defs-grep-test.el
+@@ -0,0 +1,18 @@
++;;; anvil-defs-grep-test.el --- defs-grep path handling -*- lexical-binding: t; -*-
++(require 'ert)
++(require 'anvil-defs)
++
++(ert-deftest anvil-defs-grep-unindexed-path-signals ()
++  (let* ((root (make-temp-file "anvil-grep" t))
++         (anvil-defs-index-db-path (expand-file-name "index.db" root))
++         (src (expand-file-name "src" root)))
++    (make-directory src)
++    (write-region "(defun zz-grep-a () 1)\n" nil (expand-file-name "a.el" src))
++    (unwind-protect
++        (progn
++          (anvil-defs-index-rebuild (list src))
++          (should (anvil-defs-grep "zz-grep-a" :path "a.el"))
++          (should-not (anvil-defs-grep "absent-text" :path "a.el"))
++          (should-error (anvil-defs-grep "zz-grep-a" :path "other/b.el")
++                        :type 'user-error))
++      (delete-directory root t))))
