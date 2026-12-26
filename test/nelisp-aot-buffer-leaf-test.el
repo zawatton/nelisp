@@ -88,7 +88,8 @@ loader must expect exactly these (the artifact records its flags).")
     "nl_native_buf_leaf" "nl_native_buf_rec"
     "nl_native_unit_call_v2" "nl_native_limple_poll_due_v2"
     "nl_native_limple_subr_v2" "nl_subr_argv_call"
-    "nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"))
+    "nl_ct_active_push" "nl_ct_active_pop" "bf_eq2"
+    "nelisp_module_callback_entry"))
 
 (ert-deftest nelisp-aot-buffer-leaf-bridge-contract ()
   "Later externs are only appended, so every earlier index is unchanged."

@@ -495,3 +495,5 @@ nelisp--lock-boot-time
 nlre--anchor-bol-p
 # The network adapter's error texts.
 nelisp--errno-text
+nelisp-backtrace--note-signal
+nelisp-backtrace--records

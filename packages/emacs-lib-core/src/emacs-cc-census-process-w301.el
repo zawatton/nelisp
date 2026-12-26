@@ -48,36 +48,6 @@ The list and each association are copied, protecting the registry."
               fds (cdr fds)))
       (nreverse result))))
 
-(defun emacs-cc-census-process-w301--check-mutex (mutex)
-  "Validate the fallback mutex object MUTEX."
-  (unless (mutexp mutex)
-    (signal 'wrong-type-argument (list 'mutexp mutex))))
-
-(unless (fboundp 'mutex-lock)
-  (defun mutex-lock (mutex)
-    "Acquire MUTEX recursively for the current thread."
-    (emacs-cc-census-process-w301--check-mutex mutex)
-    ;; The fallback thread implementation runs synchronously.  Slot 2,
-    ;; initially nil, holds (OWNER . RECURSION-COUNT) while locked.
-    (let ((state (aref mutex 2)) (thread (current-thread)))
-      (cond
-       ((null state) (aset mutex 2 (cons thread 1)))
-       ((eq (car state) thread) (setcdr state (1+ (cdr state))))
-       (t (signal 'nelisp-unsupported-primitive (list 'mutex-lock)))))
-    nil))
-
-(unless (fboundp 'mutex-unlock)
-  (defun mutex-unlock (mutex)
-    "Release one acquisition of MUTEX by the current thread."
-    (emacs-cc-census-process-w301--check-mutex mutex)
-    (let ((state (aref mutex 2)))
-      (unless (and state (eq (car state) (current-thread)))
-        (signal 'error (list "Cannot unlock mutex owned by another thread")))
-      (if (= (cdr state) 1)
-          (aset mutex 2 nil)
-        (setcdr state (1- (cdr state)))))
-    nil))
-
 (defun emacs-cc-census-process-w301--read-file (filename)
   "Read FILENAME without decoding, or return nil if it is unavailable."
   (condition-case nil

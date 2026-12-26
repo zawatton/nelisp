@@ -769,7 +769,11 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
     "Return the ordered combinations of load and representation suffixes."
     (let ((suffixes load-suffixes) result)
       (while (consp suffixes)
-        (let ((representations load-file-rep-suffixes))
+        ;; lread.c: a module has no compressed representation.
+        (let ((representations (if (and (boundp 'module-file-suffix)
+                                        (equal (car suffixes) module-file-suffix))
+                                   '("")
+                                 load-file-rep-suffixes)))
           (while (consp representations)
             (setq result (cons (concat (car suffixes) (car representations))
                                result)
@@ -11430,6 +11434,9 @@ replacing the elements in the beginning of the constant-vector."
                  ((and (nelisp--command-oclosure-p fun)
                        (fboundp 'oclosure-interactive-form))
                   (oclosure-interactive-form fun))))
+               ((and (recordp fun) (fboundp 'module-function-p)
+                     (module-function-p fun))
+                (nelisp-module--interactive-form fun))
                ((eq (car-safe fun) 'autoload)
                 (interactive-form (autoload-do-load fun cmd nil)))
                ((eq (car-safe fun) 'lambda)
@@ -11655,14 +11662,16 @@ NeLisp uses `intern' (= the standalone runtime has no
 ;; validation, rejected that exception and hid the entry from the word VM.
 (fset 'set '(builtin set))
 (unless (fboundp 'defalias)
-  (defun defalias (sym def &rest _)
+  (defun defalias (sym def &optional docstring)
     (when (and (null sym) def) (signal 'setting-constant (list sym)))
     ;; A symbol aliased to ITSELF would loop at call time; Emacs refuses it
     ;; up front, and storing it left a definition nothing could call.
     (when (and (symbolp def) def (eq def sym))
       (signal 'cyclic-function-indirection (list sym)))
     (nelisp--check-symbol sym)
-    (fset sym def)
+    ;; The function `defalias' records the load history like the form does.
+    (nl-afset sym def)
+    (when docstring (put sym 'function-documentation docstring))
     sym))
 (defvar nelisp--load-vendor-defalias-base nil)
 
@@ -24401,6 +24410,10 @@ without the `charset' property, `plain' to print the string without intervals."
          (vectorp (nelisp--char-table-slots obj)))
     (nelisp--prn-char-table obj escape (1+ depth)))
    ((vectorp obj) (nelisp--prn-vector obj escape (1+ depth) cache))
+   ((and (recordp obj) (memq (type-of obj) '(module-function user-ptr))
+         (fboundp 'module-function-p)
+         (or (module-function-p obj) (user-ptrp obj)))
+    (nelisp-module--print obj))
    ((recordp obj) (nelisp--prn-record obj escape cache))
    ;; NOT (format "#<unprintable %S>" obj): `%S' re-enters this function on
    ;; the same object, and for a lexical binding CELL -- which is what a
@@ -31692,6 +31705,8 @@ unlisted OS-specific entry point."
         (nelisp--func-arity-builtin (car (cdr fn))))
        ((nelisp--closure-p fn)
         (nelisp--func-arity-formals (aref fn 0)))
+       ((and (recordp fn) (fboundp 'module-function-p) (module-function-p fn))
+        (nelisp-module--arity fn))
        ((and (consp fn) (eq (car fn) 'closure))
         (nelisp--func-arity-formals (car (cdr (cdr fn)))))
        ((and (consp fn) (eq (car fn) 'lambda))
@@ -31740,7 +31755,10 @@ function with `&rest' args, or `unevalled' for a special form."
      ((eq (car-safe fun) 'autoload)
       (or (and (nth 3 fun) t)
           (nelisp--commandp-no-slot function fun nil)))
-     ((subrp fun) (nelisp--commandp-no-slot function fun nil)))))
+     ((subrp fun) (nelisp--commandp-no-slot function fun nil))
+     ((and (recordp fun) (fboundp 'module-function-p) (module-function-p fun))
+      (or (and (nelisp-module--interactive-form fun) t)
+          (nelisp--commandp-no-slot function fun nil))))))
 
 (defun nelisp--commandp-advice-part (function)
   "Non-nil when nadvice.el `advice--interactive-form' is non-nil for FUNCTION.
@@ -34015,7 +34033,13 @@ With ENSURE, print only when the stream is not at the start of a line."
 ;; class (library objects are already counted as vectors/records).
 (defvar nelisp--gc-last-snapshot nil
   "Typed logical-object census from the most recent explicit collection.")
+(defvar nelisp-module--finalizers)
 (defun nelisp--gc-statistics (snapshot)
+  "Return the result of `garbage-collect' for the census SNAPSHOT.
+The collector calls this after every explicit collection."
+  (when (and (not (eq snapshot nelisp--gc-last-snapshot))
+             (boundp 'nelisp-module--finalizers) nelisp-module--finalizers)
+    (nelisp-module--run-finalizers))
   (setq nelisp--gc-last-snapshot snapshot)
   (list (list 'conses 16 (aref snapshot 0) 0)
         (list 'symbols 32 (aref snapshot 1) 0)
@@ -34113,18 +34137,68 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   "Non-nil when FRAME belongs to the backtrace functions themselves."
   (or (= (aref frame 5) 1)
       (let ((function (aref frame 2)))
-        (and function (symbolp function)
-             (get function 'nelisp-backtrace--hidden)))))
+        (if (symbolp function)
+            (and function (get function 'nelisp-backtrace--hidden))
+          ;; The evaluator calls these two by their definitions.
+          (and (fboundp 'nelisp-module--funcall)
+               (or (eq function (symbol-function 'nelisp-module--funcall))
+                   (eq function (symbol-function 'nelisp-module--callback))))))))
 (dolist (function '(nelisp--env-globals-op nelisp-backtrace--hidden-p
                     nelisp-backtrace--snapshot nelisp-backtrace--index
                     nelisp-backtrace--base nelisp-backtrace--select
                     nelisp-backtrace--require-frame nelisp-backtrace--flags
-                    nelisp-backtrace--apply))
+                    nelisp-backtrace--apply nelisp-backtrace--records
+                    nelisp-backtrace--note-signal))
   (put function 'nelisp-backtrace--hidden t))
+
+(defvar nelisp-backtrace--signal nil
+  "Frames of a signal that a dynamic module raised, or nil.
+The value is (SYMBOL DATA . FRAMES).")
+
+(defun nelisp-backtrace--note-signal (symbol data)
+  "Remember the current frames if a `handler-bind' may want to see them.
+`handler-bind-1' runs its handlers after the stack was unwound, where GNU
+runs them on top of the signaling frames."
+  (let* ((frames (nelisp--env-globals-op 'backtrace 0 nil)) (tail frames))
+    (while (and tail (not (eq (aref (car tail) 2) 'handler-bind-1)))
+      (setq tail (cdr tail)))
+    (setq nelisp-backtrace--signal (and tail (cons symbol (cons data frames))))))
+
+(defun nelisp-backtrace--records ()
+  "Return the activation frames, innermost first.
+In a handler that `handler-bind-1' called for a remembered signal, the
+frames that were unwound since are put back; their handle is nil."
+  (let ((frames (nelisp--env-globals-op 'backtrace 0 nil)))
+    (when nelisp-backtrace--signal
+      (let ((symbol (car nelisp-backtrace--signal))
+            (data (cadr nelisp-backtrace--signal))
+            (above nil) (tail frames) (found nil))
+        (while (and tail (not found))
+          (let ((arguments (aref (car tail) 3)))
+            (setq found (and (aref (car tail) 1) (consp arguments) (null (cdr arguments))
+                             (consp (car arguments))
+                             (eq (car (car arguments)) symbol)
+                             (eq (cdr (car arguments)) data)))
+            (push (car tail) above)
+            (setq tail (cdr tail))))
+        ;; Below the handler is `handler-bind-1', maybe after `funcall'.
+        (when (and found tail (eq (aref (car tail) 2) 'funcall)) (setq tail (cdr tail)))
+        (when (and found tail (eq (aref (car tail) 2) 'handler-bind-1))
+          (let ((live (aref (car tail) 0)) (old (cddr nelisp-backtrace--signal))
+                (dead nil))
+            (while (and old (not (and (eq (aref (car old) 0) live)
+                                      (eq (aref (car old) 2) 'handler-bind-1))))
+              (let ((frame (copy-sequence (car old))))
+                (aset frame 0 nil)
+                (push frame dead))
+              (setq old (cdr old)))
+            (when old
+              (setq frames (nconc (nreverse above) (nreverse dead) tail)))))))
+    frames))
 
 (defun nelisp-backtrace--snapshot ()
   (let ((frames nil))
-    (dolist (frame (nelisp--env-globals-op 'backtrace 0 nil))
+    (dolist (frame (nelisp-backtrace--records))
       (unless (nelisp-backtrace--hidden-p frame)
         (push frame frames)))
     (nreverse frames)))
@@ -34150,7 +34224,7 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   (if (consp base)
       (nth level (nelisp-backtrace--base (nelisp-backtrace--snapshot) base))
     ;; Look only at the frames up to the selected one.
-    (let ((frames (nelisp--env-globals-op 'backtrace 0 nil))
+    (let ((frames (nelisp-backtrace--records))
           (target (and base (indirect-function base t)))
           (searching base) (found nil))
       (while (and frames (not found))
@@ -34188,7 +34262,8 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   ;; frames and may collect; these copied frame values are ordinary GC roots.
   (let ((frames (nelisp-backtrace--base (nelisp-backtrace--snapshot) base)))
     (dolist (frame frames)
-      (aset frame 4 (nelisp--env-globals-op 'backtrace 4 (list (aref frame 0))))
+      (when (aref frame 0)
+        (aset frame 4 (nelisp--env-globals-op 'backtrace 4 (list (aref frame 0)))))
       (funcall function (aref frame 1) (aref frame 2) (aref frame 3)
                (nelisp-backtrace--flags frame))))
   nil)
@@ -34199,12 +34274,13 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   (when (= nframes 0)
     (signal 'wrong-type-argument '(wholenump -1)))
   (let ((frame (nelisp-backtrace--require-frame nframes base)))
-    (nelisp--env-globals-op 'backtrace 1 (list (aref frame 0)))))
+    (and (aref frame 0)
+         (nelisp--env-globals-op 'backtrace 1 (list (aref frame 0))))))
 
 (defun backtrace-debug (level flag &optional base)
   "Set the selected activation's exit-debug flag and return FLAG."
   (let ((frame (nelisp-backtrace--select level base)))
-    (when frame
+    (when (and frame (aref frame 0))
       (nelisp--env-globals-op 'backtrace 2 (list (aref frame 0) flag))))
   flag)
 
@@ -34215,7 +34291,9 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
     (when (and (consp expression) (not (proper-list-p expression))
                (not (symbolp (car expression))) (not (consp (car expression))))
       (signal 'invalid-function (list (car expression))))
-    (nelisp--env-globals-op 'backtrace 3 (list (aref frame 0) expression))))
+    (if (aref frame 0)
+          (nelisp--env-globals-op 'backtrace 3 (list (aref frame 0) expression))
+      (eval expression lexical-binding))))
 
 (defun backtrace--frames-from-thread (thread)
   "Return frame lists for THREAD, innermost first."

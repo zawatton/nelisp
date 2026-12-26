@@ -2000,6 +2000,9 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
     (when (fboundp 'nelisp-net-dispatch)
       (when (nelisp-net-dispatch process just-this-one)
         (setq any t)))
+    (when (and (bound-and-true-p emacs-cc-pipe-process-1--channels)
+               (emacs-cc-pipe-process-1--dispatch process just-this-one))
+      (setq any t))
     any))
 
 (defun emacs-process-wait-source-p (&optional process)
@@ -2010,7 +2013,10 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
                                 emacs-process-events--all)
                            (and (fboundp 'nelisp-net-live-processes)
                                 (nelisp-net-live-processes)))))
-        (live nil))
+        (live (and (bound-and-true-p emacs-cc-pipe-process-1--channels)
+                   (seq-some (lambda (channel)
+                               (or (null process) (eq process (nth 2 channel))))
+                             emacs-cc-pipe-process-1--channels))))
     (dolist (target sources)
       (when (cond
              ((emacs-process--native-process-p target)
@@ -2092,6 +2098,12 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
             (when (nelisp-net-lookup-p target) (setq seconds (min seconds 0.01)))
             (when (/= events 0)
               (push (logior (aref target 3) (ash events 32)) fds)))))
+      (when (bound-and-true-p emacs-cc-pipe-process-1--channels)
+        (dolist (channel emacs-cc-pipe-process-1--channels)
+          (when (and (or (not just-this-one) (null process)
+                         (eq process (nth 2 channel)))
+                     (not (eq (process-filter (nth 2 channel)) t)))
+            (push (car channel) fds))))
       (when fds
         (let* ((count (length fds))
                (owner (nl-ffi-memory-allocate (* count 8)))
@@ -2146,6 +2158,7 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
           (let ((budget (and (or seconds millisec)
                              (+ (or seconds 0) (/ (or millisec 0) 1000.0)))))
             (when (or budget process (emacs-process--native-live-processes)
+                      (bound-and-true-p emacs-cc-thread-1--runnable)
                       (and (fboundp 'emacs-process-events--all-fds)
                            (emacs-process-events--all-fds)))
               (cdr (emacs-command-loop-wait budget 'process process just-this-one

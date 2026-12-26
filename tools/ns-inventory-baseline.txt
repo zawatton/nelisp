@@ -898,8 +898,14 @@ ns-collision-divergent 723
 # 2026-12-26 integration: 2455 -> 2461 (gnutest3): dbus--fd-close, dbus--fd-open,
 # dbus--registered-fds, mutex-lock, mutex-unlock and process-attributes are GNU's
 # own names for primitives.
-ns-prefix-violation 2461
+# 2026-12-26 integration: 2461 -> 2479 (modules1-s): the module API, mutex and
+# thread units; the lane's own notes above give the names.
+ns-prefix-violation 2479
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
+# 2026-12-26 cloud/modules1: ns-prefix-violation 2433 -> 2448 is GNU names that
+# must keep their GNU spelling (threads in emacs-cc-thread-1.el, `module-load',
+# `time-to-seconds') and three `dbus--' names left in emacs-cc-census-process-w301
+# after the thread stubs moved out, which changed that file's inferred prefix.
 # 328 -> 329 on 2026-10-20 (prim-alias): the same GNU public built-in
 # variable is intentionally initialized in the buffer-local provider.
 # 322 -> 328 on 2026-09-21 (segment F): +6, from the `rx'/`rx-to-string'/
@@ -1195,10 +1201,16 @@ ns-prefix-violation 2461
 # (reason above, +14 there); with the lanes of r189 merged the same rows are found referencing 8 more.
 # 2026-12-26 r189: +6, the notify1 merge: the command loop and auto-save reach the inotify, fileio and timer
 # internals of their packages.
-ns-private-escape 4872
+# 2026-12-26 integration: 4872 -> 4892 (modules1-s): the module API, mutex and
+# thread units; the lane's own notes above give the names.
+ns-private-escape 4892
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.
+# 2026-12-26 cloud/modules1: ns-private-escape 4692 -> 4703 is the dynamic module
+# and thread implementation crossing files: the prelude and the thread scheduler
+# call `nelisp-module--' and `emacs-cc-thread-1--' helpers of the files that
+# own them; the module code uses the backtrace, pipe-process and loader helpers.
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'

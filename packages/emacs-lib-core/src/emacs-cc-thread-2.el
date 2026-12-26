@@ -8,13 +8,6 @@
     (signal 'wrong-type-argument (list 'threadp thread)))
   thread)
 
-(unless (fboundp 'thread-last-error)
-  (defun thread-last-error (&optional cleanup)
-    "Return the last error form recorded by a dying thread.
-If CLEANUP is non-nil, remove this error form from history."
-    ;; GNU's batch build has no recorded error form until another thread dies.
-    (when cleanup nil)))
-
 (unless (fboundp 'thread-live-p)
   (defun thread-live-p (&rest arguments)
     "Return t if THREAD is alive, or nil if it has exited."
@@ -22,9 +15,8 @@ If CLEANUP is non-nil, remove this error form from history."
       (signal 'wrong-number-of-arguments
               (list 'thread-live-p (length arguments))))
     (let ((thread (emacs-cc-thread-2--check-thread (car arguments))))
-      ;; The fallback constructor runs to completion before returning.
-      ;; Its current execution context remains live.
-      (eq thread (current-thread)))))
+      (current-thread)
+      (aref thread 7))))
 
 (unless (fboundp 'thread-name)
   (defun thread-name (&rest arguments)
@@ -46,26 +38,6 @@ Buffer disposition of the main thread cannot be modified."
     (unless (null value)
       (signal 'wrong-type-argument (list 'null value)))
     nil))
-
-(unless (fboundp 'thread-signal)
-  (defun thread-signal (thread error-symbol data)
-    "Signal an error in a thread.
-This acts like `signal', but arranges for the signal to be raised
-in THREAD.  If THREAD is the current thread, acts just like `signal'.
-This will interrupt a blocked call to `mutex-lock', `condition-wait',
-or `thread-join' in the target thread.
-If THREAD is the main thread, just the error message is shown."
-    (emacs-cc-thread-2--check-thread thread)
-    (unless (symbolp error-symbol)
-      (signal 'wrong-type-argument (list 'symbolp error-symbol)))
-    ;; In a threadless batch runtime, the only representable destination is
-    ;; the current execution context, where GNU delegates to `signal'.
-    (signal error-symbol data)))
-
-(unless (fboundp 'thread-yield)
-  (defun thread-yield ()
-    "Yield the CPU to another thread."
-    (let ((yielded nil)) yielded)))
 
 (provide 'emacs-cc-thread-2)
 
