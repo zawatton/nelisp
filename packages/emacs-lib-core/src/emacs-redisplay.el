@@ -13027,20 +13027,23 @@ jumps use the sparse line index so folded regions do not need a full scan."
 
 (defun emacs-redisplay--extend-face (buffer position)
   "Return the face that fills the rest of the row ending at POSITION, or nil."
-  (with-current-buffer buffer
-    (when (and (integerp position) (< position (point-max))
-               (eq (char-after position) ?\n))
-      (let ((face (if (and mark-active transient-mark-mode (mark t)
-                           (<= (min (point) (mark t)) position)
-                           (< position (max (point) (mark t))))
-                      'region
-                    (get-char-property position 'face))))
-        (and face
-             (cl-some (lambda (one)
-                        (and (symbolp one) (facep one)
-                             (eq (face-attribute one :extend nil t) t)))
-                      (if (listp face) face (list face)))
-             face)))))
+  (and
+   (bufferp buffer)
+   (with-current-buffer buffer
+     (when (and (integerp position) (< position (point-max))
+                (eq (char-after position) ?\n))
+       (let ((face (if (and (bound-and-true-p mark-active)
+                            (bound-and-true-p transient-mark-mode) (mark t)
+                            (<= (min (point) (mark t)) position)
+                            (< position (max (point) (mark t))))
+                       'region
+                     (get-char-property position 'face))))
+         (and face
+              (cl-some (lambda (one)
+                         (and (symbolp one) (facep one)
+                              (eq (face-attribute one :extend nil t) t)))
+                       (if (listp face) face (list face)))
+              face))))))
 
 (defun emacs-redisplay--extend-rows (entries buffer width)
   "Fill each row of ENTRIES whose newline has an extending face to WIDTH."
