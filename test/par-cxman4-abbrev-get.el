@@ -1,0 +1,10 @@
+;;; par-cxman4-abbrev-get.el --- Abbrev property parity -*- lexical-binding: t; -*-
+(let ((table (make-abbrev-table)))
+  (define-abbrev table "cxm" "expanded" nil :cxm-prop 42)
+  (let ((symbol (abbrev-symbol "cxm" table)))
+    (dolist (form (list (list symbol :cxm-prop) (list symbol :missing)
+                        (list nil :cxm-prop) (list 'not-a-symbol :cxm-prop)
+                        (list symbol) nil))
+      (prin1 (condition-case err (apply #'abbrev-get form)
+               (error (list (car err) (cdr err)))))
+      (terpri))))
