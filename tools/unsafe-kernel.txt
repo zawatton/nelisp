@@ -412,7 +412,9 @@ lisp/nelisp-runtime-prims-decl.el
 # helpers moved out of the prelude).
 # 2026-11-12: +2, lisp/nelisp-com-dsl.el and lisp/nelisp-com-wstr-lib.el.
 # 2026-11-13: +1, lisp/nelisp-runtime-prims-decl.el (declarations only).
-kernel-files 149
+# 149 -> 150: lisp/nelisp-wasm-lisp.el (Doc 192 sec 8), unsafe-call
+# 8526 -> 8665; its raw-memory forms address a wasm module's linear memory.
+kernel-files 150
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
