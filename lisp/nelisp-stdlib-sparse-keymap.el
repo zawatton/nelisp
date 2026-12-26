@@ -317,3 +317,18 @@ prefix maps.  Sorted enumeration is outside this standalone provider."
       'installed)))
 (provide 'nelisp-stdlib-sparse-keymap)
 (provide 'nelisp-stdlib-sparse-keymap)
+
+(defvar nelisp-stdlib-sparse-keymap--keymap-set-implementation
+  (symbol-function 'keymap-set))
+(defvar nelisp-stdlib-sparse-keymap--keymap-unset-implementation
+  (symbol-function 'keymap-unset))
+(defun keymap-set (&rest arguments)
+  "Set KEY to DEFINITION in KEYMAP."
+  (unless (= (length arguments) 3)
+    (signal 'wrong-number-of-arguments (list '(3 . 3) (length arguments))))
+  (apply nelisp-stdlib-sparse-keymap--keymap-set-implementation arguments))
+(defun keymap-unset (&rest arguments)
+  "Remove key sequence KEY from KEYMAP."
+  (unless (<= 2 (length arguments) 3)
+    (signal 'wrong-number-of-arguments (list '(2 . 3) (length arguments))))
+  (apply nelisp-stdlib-sparse-keymap--keymap-unset-implementation arguments))
