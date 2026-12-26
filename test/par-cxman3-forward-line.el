@@ -1,0 +1,17 @@
+(defun cxman3-forward-line-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "a\nb\nλ")
+  (goto-char (point-min))
+  (prin1 (list (forward-line 1) (point)
+               (forward-line 50) (point)
+               (forward-line -1) (point)
+               (cxman3-forward-line-capture (lambda () (forward-line "x")))))
+  (terpri))
+(with-temp-buffer
+  (insert "a\nb\nc")
+  (narrow-to-region 3 6)
+  (goto-char (point-min))
+  (prin1 (list (forward-line 2) (point) (point-min) (point-max)))
+  (terpri))
