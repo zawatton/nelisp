@@ -260,3 +260,10 @@ gamma delta
 - This underlying helper fix does not close an additional command census row yet; command counts remain 2,372 compared, 1,792 equal, 252 fixed, 580 left (456 output differences, 124 process failures); 749 skipped.
 - Next: continue the isearch-edit-string prompt comparison; it now receives prepared GNU minibuffer answers but still has prompt ordering/line differences.
 - anvil: nested-defun-replace, nested-parens-check, file-create, anvil-golden, and row runner helped. No patch.
+
+## Isarch after batch message fix (2026-06-10)
+
+- The current isearch-edit-string row now loads the updated message owner in the runtime. The newline semantics are correct in isolation (message-nil comparison passes), but the command still has stream-order differences: runtime emits an extra I-search prompt where GNU emits a blank line, then lacks GNU's trailing partial prompt before NAME. Search text and point/mark/match agree with answer alpha.
+- Counts remain 2,372 compared, 1,792 equal, 252 fixed, 580 left (456 output differences, 124 process failures); 749 skipped.
+- Next: inspect with-isearch-suspended/isearch-message state transitions and stream ordering, or move to another repeatable runtime error group if the cause is not local. This is still open, not counted fixed.
+- anvil: nested-defun-read confirmed isearch-message uses message on a formatted prefix. The message owner fix is isolated and passes its row; no additional source edit from this probe.
