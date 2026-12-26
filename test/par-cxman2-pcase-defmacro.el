@@ -1,0 +1,11 @@
+;;; par-cxman2-pcase-defmacro.el --- pcase-defmacro calls -*- lexical-binding: t; -*-
+(require 'pcase)
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(pcase-defmacro cxman2-even () '(pred evenp))
+(pcase-defmacro cxman2-nil () '(pred null))
+(pcase-defmacro cxman2-odd () '(pred oddp))
+(prin1 (list 'pcase-defmacro-normal (pcase 4 ((cxman2-even) 'even) (_ 'other)))) (terpri)
+(prin1 (list 'pcase-defmacro-edge (pcase nil ((cxman2-nil) 'nil) (_ 'other)))) (terpri)
+(prin1 (list 'pcase-defmacro-wrong (cxman2-capture (lambda () (eval '(pcase-defmacro cxman2-bad 17))))) ) (terpri)
