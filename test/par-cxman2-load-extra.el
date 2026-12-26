@@ -1,0 +1,13 @@
+;;; par-cxman2-load-extra.el --- Loading API calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(prin1 (list 'suffix-normal (and (get-load-suffixes) t))) (terpri)
+(prin1 (list 'suffix-edge (member ".el" (get-load-suffixes)))) (terpri)
+(prin1 (list 'suffix-wrong (cxman2-capture (lambda () (get-load-suffixes 17))))) (terpri)
+(prin1 (list 'locate-normal (and (locate-library "subr") t))) (terpri)
+(prin1 (list 'locate-edge (locate-library "cxman2-no-such-library"))) (terpri)
+(prin1 (list 'locate-wrong (cxman2-capture (lambda () (locate-library 17))))) (terpri)
+(prin1 (list 'symbol-file-normal (and (symbol-file 'cxman2-capture 'defun) t))) (terpri)
+(prin1 (list 'symbol-file-edge (symbol-file 'cxman2-no-such-function 'defun))) (terpri)
+(prin1 (list 'symbol-file-wrong (cxman2-capture (lambda () (symbol-file 17))))) (terpri)

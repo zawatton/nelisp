@@ -1,0 +1,6 @@
+(eval-region-normal 23)
+(eval-region-edge nil)
+(eval-region-wrong (ERR wrong-type-argument (integer-or-marker-p bad)))
+(eval-buffer-normal 29)
+(eval-buffer-edge nil)
+(eval-buffer-wrong (ERR wrong-type-argument (stringp 17)))

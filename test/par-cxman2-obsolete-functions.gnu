@@ -1,0 +1,7 @@
+(make-obsolete-normal cxman2-old)
+(make-obsolete-edge cxman2-old-edge)
+(make-obsolete-wrong (ERR wrong-type-argument (symbolp 17)))
+(make-obsolete-arity (ERR wrong-number-of-arguments ((3 . 3) 2)))
+(define-obsolete-normal nil)
+(define-obsolete-edge "old doc")
+(define-obsolete-wrong (ERR wrong-type-argument (symbolp 17)))

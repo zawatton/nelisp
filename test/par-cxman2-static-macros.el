@@ -1,0 +1,13 @@
+;;; par-cxman2-static-macros.el --- Static conditional calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(prin1 (list 'static-if-normal (static-if (> 2 1) 'yes 'no))) (terpri)
+(prin1 (list 'static-if-edge (static-if nil 'yes 'no))) (terpri)
+(prin1 (list 'static-if-wrong (cxman2-capture (lambda () (eval '(static-if cxman2-unbound 1 2)))))) (terpri)
+(prin1 (list 'static-unless-normal (static-unless nil 7))) (terpri)
+(prin1 (list 'static-unless-edge (static-unless t 7))) (terpri)
+(prin1 (list 'static-unless-wrong (cxman2-capture (lambda () (eval '(static-unless cxman2-unbound 1)))))) (terpri)
+(prin1 (list 'static-when-normal (static-when t 7))) (terpri)
+(prin1 (list 'static-when-edge (static-when nil 7))) (terpri)
+(prin1 (list 'static-when-wrong (cxman2-capture (lambda () (eval '(static-when cxman2-unbound 1)))))) (terpri)

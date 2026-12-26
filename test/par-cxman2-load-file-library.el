@@ -1,0 +1,12 @@
+;;; par-cxman2-load-file-library.el --- load-file and load-library calls -*- lexical-binding: t; -*-
+(defun cxman2-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'ERR (car err) (cdr err)))))
+(let ((probe (expand-file-name "cxman2-load-probe.el" (file-name-directory load-file-name))))
+  (prin1 (list 'load-file-normal (and (load-file probe) t))) (terpri)
+  (prin1 (list 'load-file-edge (and (load-file probe) t))) (terpri))
+(prin1 (list 'load-file-wrong (cxman2-capture (lambda () (load-file 17))))) (terpri)
+(let ((load-path (cons (file-name-directory load-file-name) load-path)))
+  (prin1 (list 'load-library-normal (and (load-library "cxman2-load-probe") t))) (terpri)
+  (prin1 (list 'load-library-edge (and (load-library "cxman2-load-probe.el") t))) (terpri))
+(prin1 (list 'load-library-wrong (cxman2-capture (lambda () (load-library 17))))) (terpri)
