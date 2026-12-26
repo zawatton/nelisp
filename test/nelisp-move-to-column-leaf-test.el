@@ -65,7 +65,9 @@
   (let* ((gap (nmc--setup))
          (width (if ctl-arrow tab-width (- tab-width))))
     (setq nmc--args (list nmc--record (nmc--fix goal) (nmc--fix width)
-                          (if table 900000 nmc--nil) 900008)
+                          (if table 900000 nmc--nil) 900008
+                          ;; no text properties to read
+                          3)
           nmc--tables (list (cons 900000 table) (cons 900008 char-width-table)))
     (let ((value (nl_gb_move_column nmc--args 0)))
       (if (eql value 0) 'declined
@@ -85,6 +87,7 @@
                 ((symbol-function 'm5_list_len) (lambda (l _) (length l)))
                 ((symbol-function 'wf_arg_word) (lambda (l i) (nth i l)))
                 ((symbol-function 'nl_gb_record) #'identity)
+                ((symbol-function 'nl_ec_consp) (lambda (x) (if (consp x) 1 0)))
                 ((symbol-function 'nl_gb_c2b) (lambda (_r _d pos) (aref nsk--byte-of pos)))
                 ((symbol-function 'nl_gb_bol)
                  (lambda (_r _d pos lo)
