@@ -297,6 +297,7 @@
                 (command-sweep--prepare-character-string-input sym)
                 (command-sweep--prepare-region-input sym)
                 (command-sweep--prepare-timer-input sym)
+                (command-sweep--prepare-numeric-prefix-input sym)
                 (set-match-data initial-match-data)
                 (call-interactively sym)
                 (when (null messages)
@@ -382,6 +383,17 @@
              (list (command-sweep--prompt-answer (list ,first) "0")
                    (command-sweep--prompt-answer '("Repeat interval: ") 1)
                    (intern (command-sweep--prompt-answer '("Function: ") "ignore"))))))))
+
+(defun command-sweep--prepare-numeric-prefix-input (sym)
+  "Prepare repeated numeric prefix arguments."
+  (let* ((spec (cadr (interactive-form sym)))
+         (lines (and (stringp spec) (split-string spec "\n"))))
+    (when (and lines (cl-every (lambda (line) (equal line "p")) lines))
+      (put sym 'interactive-form
+           `(interactive
+             (list ,@(mapcar (lambda (_line)
+                               '(prefix-numeric-value current-prefix-arg))
+                             lines)))))))
 
 (defun command-sweep-main ()
   (if-let* ((name (getenv "COMMAND_SWEEP_CHILD")))

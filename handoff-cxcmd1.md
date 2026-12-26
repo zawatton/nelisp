@@ -645,3 +645,6 @@ gamma delta
 
 - 2026-12-27: Prepared negative answers for `kill-some-buffers` so the sweep exercises its prompt loop without deleting harness buffers. The command now matches GNU 12/12. Counts: 2,433 compared, 1,806 equal, 455 fixed, 585 left (461 output differences, 114 process failures); 754 skipped. Next: continue through safe source-backed commands.
 - anvil: `defs-search`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patches written.
+
+- 2026-12-27: Prepared repeated numeric prefix codes for `next-buffer` and `previous-buffer`. The prior sweep left both `p\np` prompts to the runtime command reader and leaked match data; supplying two numeric prefix values makes both rows match 10/10. Counts: 2,435 compared, 1,808 equal, 457 fixed, 583 left (459 output differences, 114 process failures); 754 skipped. Next: continue with the latest safe differences.
+- anvil: `defs-search`, `nested-defun-read`, `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-rowdiff`, and `anvil-golden` helped. A helper needed one more closing parenthesis before it passed the full balance check.
