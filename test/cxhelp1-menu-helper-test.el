@@ -19,6 +19,10 @@
   (should (string-match-p "subr\\.elc?\\'"
                           (symbol-file 'atomic-change-group 'defun))))
 
+(ert-deftest cxhelp1-first-release-uses-staged-news ()
+  (require 'help-fns)
+  (should (stringp (help-fns--first-release 'atomic-change-group))))
+
 (ert-deftest cxhelp1-apropos-has-lisp-directory ()
   (require 'apropos)
   (should (stringp lisp-directory)))

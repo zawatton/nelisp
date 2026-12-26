@@ -1515,6 +1515,21 @@ STATIC-COMMAND, when non-nil, is rendered through
     (when apropos-file
       (setq lisp-directory (file-name-directory apropos-file)))))
 
+(when (fboundp 'nelisp--write-stdout-bytes)
+  (defun emacs-help--first-release-from-gnu-news (original symbol)
+    "Use staged GNU NEWS files when runtime data has no NEWS index."
+    (let* ((source-root (getenv "GNU_SRC"))
+           (news-directory (and source-root
+                                (expand-file-name "etc" source-root)))
+           (data-directory
+            (if (and news-directory
+                     (file-readable-p (expand-file-name "NEWS.18" news-directory)))
+                news-directory data-directory)))
+      (funcall original symbol)))
+  (with-eval-after-load 'help-fns
+    (advice-add 'help-fns--first-release :around
+                #'emacs-help--first-release-from-gnu-news)))
+
 (provide 'emacs-help)
 
 ;;; emacs-help.el ends here
