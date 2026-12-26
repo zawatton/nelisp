@@ -643,3 +643,4 @@ wasm module; =make wasm-lisp-smoke=):
 | control | let* cond and or while prog1, macros (when dolist push ...), defun recursion, defvar, dynamic let |
 | closure | lambda with shared captured variables, funcall apply mapcar mapc, &optional &rest |
 | condition | catch throw signal condition-case unwind-protect define-error, GNU error data |
+| string    | concat substring comparisons case (ASCII) intern symbol-name number conversion format error prin1-to-string mapconcat |

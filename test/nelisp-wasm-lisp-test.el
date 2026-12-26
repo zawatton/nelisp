@@ -44,6 +44,7 @@
 (nelisp-wasm-lisp-test--deftest "control")
 (nelisp-wasm-lisp-test--deftest "closure")
 (nelisp-wasm-lisp-test--deftest "condition")
+(nelisp-wasm-lisp-test--deftest "string")
 
 (ert-deftest nelisp-wasm-lisp-refuses-outside-the-subset ()
   (let ((module (make-temp-file "nlw" nil ".wasm")))

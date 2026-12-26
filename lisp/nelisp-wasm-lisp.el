@@ -208,7 +208,9 @@
             (if (= type ,sym)
                 (let ((c (nlw-resolve p-f)))
                   (if (= c 0)
-                      (nlw-error1 ,(nelisp-wasm-lisp--symbol 'void-function) p-f)
+                      (if (= (ptr-read-u64 p-f 24) ,nelisp-wasm-lisp--t)
+                          (nlw-decline 7)
+                        (nlw-error1 ,(nelisp-wasm-lisp--symbol 'void-function) p-f))
                     (if (< c 3) (nlw-decline 7) (nlw-invoke c p-args))))
               ;; A list may be a lambda form, which only an evaluator runs.
               (if (= type ,cons*) (nlw-decline 6)
@@ -258,8 +260,9 @@
       ;; Non-nil when the condition name P-NAME handles the error P-CONDITION.
       (defun nlw-handles (p-name p-condition)
         (if (= p-name ,nelisp-wasm-lisp--t) 1
-          (let ((symbol (nlw-car p-condition)))
-            (if (= (nlw-memq p-name (ptr-read-u64 symbol 24)) ,nil*) 0 1)))))))
+          (let ((names (ptr-read-u64 (nlw-car p-condition) 24)))
+            (if (= names ,nelisp-wasm-lisp--t) 0
+              (if (= (nlw-memq p-name names) ,nil*) 0 1))))))))
 
 (defun nelisp-wasm-lisp--catch (tag body env)
   (let ((word (nelisp-wasm-lisp--fresh "t"))
@@ -313,6 +316,329 @@
                (let ((,condition (nlw-cdr ,result)))
                  (seq (ptr-write-u64 ,cell 0 ,saved)
                       ,dispatch)))))))))
+
+(defun nelisp-wasm-lisp--string-runtime ()
+  "Runtime functions for strings, symbol names and printing.
+A string under construction is a list of its character fixnums, newest
+first; `nlw-finish' makes the string."
+  (let ((nil* nelisp-wasm-lisp--nil)
+        (cons* nelisp-wasm-lisp--type-cons)
+        (vec nelisp-wasm-lisp--type-vector)
+        (str nelisp-wasm-lisp--type-string)
+        (sym nelisp-wasm-lisp--type-symbol)
+        (obarray* nelisp-wasm-lisp--obarray))
+    (cl-flet ((emit (char acc) `(nlw-cons ,(nelisp-wasm-lisp--fixnum char) ,acc))
+              (code (char) (nelisp-wasm-lisp--fixnum char)))
+      `((defun nlw-make-string-n (p-n)
+          (let ((v (alloc-bytes (+ 16 (* 8 (/ (+ p-n 1) 2))) 8)))
+            (seq (ptr-write-u64 v 0 ,str) (ptr-write-u64 v 8 p-n) v)))
+        (defun nlw-ref (p-s p-i) (ptr-read-u32 p-s (+ 16 (* 4 p-i))))
+        (defun nlw-put (p-s p-i p-c) (ptr-write-u32 p-s (+ 16 (* 4 p-i)) p-c))
+        (defun nlw-finish (p-acc)
+          (let ((n (nlw-list-length p-acc)) (tail p-acc))
+            (let ((v (nlw-make-string-n n)) (i (- n 1)))
+              (seq (while (>= i 0)
+                     (seq (nlw-put v i (sar (ptr-read-u64 tail 8) 2))
+                          (setq tail (ptr-read-u64 tail 16))
+                          (setq i (- i 1))))
+                   v))))
+        (defun nlw-add-range (p-acc p-s p-from p-to)
+          (let ((acc p-acc) (i p-from))
+            (seq (while (< i p-to)
+                   (seq (setq acc (nlw-cons (+ (shl (nlw-ref p-s i) 2) 1) acc))
+                        (setq i (+ i 1))))
+                 acc)))
+        (defun nlw-add-string (p-acc p-s)
+          (nlw-add-range p-acc p-s 0 (ptr-read-u64 p-s 8)))
+        (defun nlw-char (p-c)
+          (if (if (= (logand p-c 3) 1)
+                  (if (< (sar p-c 2) 0) 0 (<= (sar p-c 2) 4194303))
+                0)
+              (if (<= (sar p-c 2) 1114111) p-c (nlw-decline 9))
+            ,(nelisp-wasm-lisp--wta 'characterp 'p-c)))
+        ;; One argument of `concat'.
+        (defun nlw-add-sequence (p-acc p-x)
+          (let ((type (nlw-type p-x)) (acc p-acc))
+            (if (= type ,str) (nlw-add-string acc p-x)
+              (if (= type ,vec)
+                  (let ((n (ptr-read-u64 p-x 8)) (i 0))
+                    (seq (while (< i n)
+                           (seq (setq acc (nlw-cons (nlw-char (ptr-read-u64 p-x (+ 16 (* 8 i))))
+                                                    acc))
+                                (setq i (+ i 1))))
+                         acc))
+                (if (if (= p-x ,nil*) 1 (= type ,cons*))
+                    (let ((tail p-x))
+                      (seq (while (= (nlw-type tail) ,cons*)
+                             (seq (setq acc (nlw-cons (nlw-char (ptr-read-u64 tail 8)) acc))
+                                  (setq tail (ptr-read-u64 tail 16))))
+                           (if (= tail ,nil*) acc ,(nelisp-wasm-lisp--wta 'listp 'tail))))
+                  ,(nelisp-wasm-lisp--wta 'sequencep 'p-x))))))
+        (defun nlw-substring (p-s p-from p-to)
+          (let ((type (nlw-type p-s)))
+            (seq
+             (if (= type ,str) 0
+               (if (= type ,vec) (nlw-decline 4) ,(nelisp-wasm-lisp--wta 'arrayp 'p-s)))
+             (let ((n (ptr-read-u64 p-s 8)))
+               (let ((from (if (= p-from ,nil*) 0
+                             (nlw-int p-from ,(nelisp-wasm-lisp--symbol 'integerp))))
+                     (to (if (= p-to ,nil*) n
+                           (nlw-int p-to ,(nelisp-wasm-lisp--symbol 'integerp)))))
+                 (seq
+                  (if (< from 0) (setq from (+ from n)) 0)
+                  (if (< to 0) (setq to (+ to n)) 0)
+                  (if (if (< from 0) 1 (if (> from to) 1 (> to n)))
+                      (nlw-signal ,(nelisp-wasm-lisp--symbol 'args-out-of-range)
+                                  (nlw-cons p-s (nlw-cons p-from (nlw-cons p-to ,nil*))))
+                    0)
+                  (nlw-finish (nlw-add-range ,nil* p-s from to))))))))
+        (defun nlw-make-string (p-n p-c)
+          (let ((n (if (= (logand p-n 3) 1) (sar p-n 2) -1)))
+            (seq
+             (if (< n 0) ,(nelisp-wasm-lisp--wta 'wholenump 'p-n) 0)
+             (if (> n 16777216) (nlw-decline 3) 0)
+             (let ((c (sar (nlw-char p-c) 2)) (v (nlw-make-string-n n)) (i 0))
+               (seq (while (< i n) (seq (nlw-put v i c) (setq i (+ i 1)))) v)))))
+        ;; The text of a string or symbol, for the comparisons.
+        (defun nlw-text (p-x)
+          (let ((type (nlw-type p-x)))
+            (if (= type ,str) p-x
+              (if (= type ,sym) (ptr-read-u64 p-x 8)
+                ,(nelisp-wasm-lisp--wta 'stringp 'p-x)))))
+        (defun nlw-string-equal (p-a p-b)
+          (let ((a (nlw-text p-a)))
+            (nlw-bool (nlw-string-equal-p a (nlw-text p-b)))))
+        (defun nlw-string-less (p-a p-b)
+          (let ((a (nlw-text p-a)))
+            (let ((b (nlw-text p-b)))
+              (let ((n (ptr-read-u64 a 8)) (m (ptr-read-u64 b 8)) (i 0))
+                (seq
+                 (while (if (< i n) (if (< i m) (= (nlw-ref a i) (nlw-ref b i)) 0) 0)
+                   (setq i (+ i 1)))
+                 (nlw-bool (if (< i n)
+                               (if (< i m) (< (nlw-ref a i) (nlw-ref b i)) 0)
+                             (< i m))))))))
+        ;; Case conversion: ASCII only, the rest declines.
+        (defun nlw-case-char (p-c p-up)
+          (if (>= p-c 128) (nlw-decline 10)
+            (if p-up
+                (if (if (>= p-c 97) (<= p-c 122) 0) (- p-c 32) p-c)
+              (if (if (>= p-c 65) (<= p-c 90) 0) (+ p-c 32) p-c))))
+        (defun nlw-case (p-x p-up)
+          (if (= (logand p-x 3) 1)
+              (+ (shl (nlw-case-char (sar p-x 2) p-up) 2) 1)
+            (if (= (nlw-type p-x) ,str)
+                (let ((n (ptr-read-u64 p-x 8)) (i 0))
+                  (let ((v (nlw-make-string-n n)))
+                    (seq (while (< i n)
+                           (seq (nlw-put v i (nlw-case-char (nlw-ref p-x i) p-up))
+                                (setq i (+ i 1))))
+                         v)))
+              ,(nelisp-wasm-lisp--wta 'char-or-string-p 'p-x))))
+        (defun nlw-upcase (p-x) (nlw-case p-x 1))
+        (defun nlw-downcase (p-x) (nlw-case p-x 0))
+        ;; Symbols.
+        (defun nlw-symbol-name (p-s) (ptr-read-u64 (nlw-need-symbol p-s) 8))
+        (defun nlw-intern (p-s)
+          (let ((name (if (= (nlw-type p-s) ,str) p-s
+                        ,(nelisp-wasm-lisp--wta 'stringp 'p-s)))
+                (tail (ptr-read-u64 ,obarray* 0))
+                (found 0))
+            (seq
+             (while (if (= tail ,nil*) 0 (= found 0))
+               (seq
+                (if (nlw-string-equal-p (ptr-read-u64 (ptr-read-u64 tail 8) 8) name)
+                    (setq found (ptr-read-u64 tail 8))
+                  0)
+                (setq tail (ptr-read-u64 tail 16))))
+             (if found found
+               ;; A head of t in the condition slot marks a run-time symbol.
+               (let ((s (alloc-bytes 32 8))
+                     (copy (nlw-finish (nlw-add-string ,nil* name))))
+                 (seq
+                  (ptr-write-u64 s 0 ,sym)
+                  (ptr-write-u64 s 8 copy)
+                  (ptr-write-u64 s 16 (if (= (nlw-ref copy 0) ,?:)
+                                          (if (= (ptr-read-u64 copy 8) 0) 0 s)
+                                        0))
+                  (ptr-write-u64 s 24 ,nelisp-wasm-lisp--t)
+                  (ptr-write-u64 ,obarray* 0 (nlw-cons s (ptr-read-u64 ,obarray* 0)))
+                  s))))))
+        ;; Printing.
+        (defun nlw-add-digits (p-acc p-n)
+          (let ((acc (if (>= p-n 10) (nlw-add-digits p-acc (/ p-n 10)) p-acc)))
+            (nlw-cons (+ (shl (+ ,?0 (- p-n (* 10 (/ p-n 10)))) 2) 1) acc)))
+        (defun nlw-add-integer (p-acc p-n)
+          (if (< p-n 0)
+              (nlw-add-digits ,(emit ?- 'p-acc) (- 0 p-n))
+            (nlw-add-digits p-acc p-n)))
+        (defun nlw-number-to-string (p-x)
+          (if (= (logand p-x 3) 1)
+              (nlw-finish (nlw-add-integer ,nil* (sar p-x 2)))
+            ,(nelisp-wasm-lisp--wta 'numberp 'p-x)))
+        (defun nlw-digit-p (p-c) (if (>= p-c ,?0) (<= p-c ,?9) 0))
+        (defun nlw-at (p-s p-i)
+          (if (< p-i (ptr-read-u64 p-s 8)) (nlw-ref p-s p-i) 0))
+        (defun nlw-string-to-number (p-s)
+          (let ((s (if (= (nlw-type p-s) ,str) p-s ,(nelisp-wasm-lisp--wta 'stringp 'p-s)))
+                (i 0) (sign 1) (n 0) (digits 0))
+            (seq
+             (while (if (= (nlw-at s i) 32) 1 (= (nlw-at s i) 9)) (setq i (+ i 1)))
+             (if (= (nlw-at s i) ,?-) (seq (setq sign -1) (setq i (+ i 1)))
+               (if (= (nlw-at s i) ,?+) (setq i (+ i 1)) 0))
+             (while (nlw-digit-p (nlw-at s i))
+               (seq (setq n (+ (* n 10) (- (nlw-at s i) ,?0)))
+                    (if (> n 2305843009213693951) (nlw-decline 1) 0)
+                    (setq digits 1)
+                    (setq i (+ i 1))))
+             ;; A float: ".5", "1.5", "1e3".
+             (if (= (nlw-at s i) ,?.)
+                 (if (nlw-digit-p (nlw-at s (+ i 1))) (nlw-decline 11) 0)
+               0)
+             (if (if digits (if (= (nlw-at s i) ,?e) 1 (= (nlw-at s i) ,?E)) 0)
+                 (nlw-decline 11) 0)
+             (+ (shl (* sign n) 2) 1))))
+        ;; A symbol whose printed form needs quoting declines.
+        (defun nlw-plain-name (p-name)
+          (let ((n (ptr-read-u64 p-name 8)) (i 0) (other 0))
+            (seq
+             (if (= n 0) (nlw-decline 12) 0)
+             (while (< i n)
+               (let ((c (nlw-ref p-name i)))
+                 (seq
+                  (if (if (<= c 32) 1
+                        (if (= c ,?\() 1 (if (= c ,?\)) 1 (if (= c ,?\[) 1 (if (= c ,?\]) 1
+                        (if (= c ,?\") 1 (if (= c ,?') 1 (if (= c ,?`) 1 (if (= c ,?,) 1
+                        (if (= c ,?\;) 1 (if (= c ,?#) 1 (= c ,?\\))))))))))))
+                      (nlw-decline 12) 0)
+                  (if (if (nlw-digit-p c) 1
+                        (if (= c ,?+) 1 (if (= c ,?-) 1 (if (= c ,?.) 1 (= c ,?e)))))
+                      0
+                    (setq other 1))
+                  (setq i (+ i 1)))))
+             (if other 0
+               (if (if (= n 1) (if (= (nlw-ref p-name 0) ,?.) 0 1) 0) 0 (nlw-decline 12)))
+             (if (= (nlw-ref p-name 0) ,??) (nlw-decline 12) 0))))
+        (defun nlw-print-string (p-acc p-s)
+          (let ((n (ptr-read-u64 p-s 8)) (i 0) (acc ,(emit ?\" 'p-acc)))
+            (seq
+             (while (< i n)
+               (let ((c (nlw-ref p-s i)))
+                 (seq (if (if (= c ,?\") 1 (= c ,?\\))
+                          (setq acc ,(emit ?\\ 'acc))
+                        0)
+                      (setq acc (nlw-cons (+ (shl c 2) 1) acc))
+                      (setq i (+ i 1)))))
+             ,(emit ?\" 'acc))))
+        ;; The prefix GNU prints for (quote X) and (function X), or 0.
+        (defun nlw-prefix (p-x)
+          (let ((head (ptr-read-u64 p-x 8)) (rest (ptr-read-u64 p-x 16)))
+            (if (= (nlw-type rest) ,cons*)
+                (if (= (ptr-read-u64 rest 16) ,nil*)
+                    (if (= head ,(nelisp-wasm-lisp--symbol 'quote)) 1
+                      (if (= head ,(nelisp-wasm-lisp--symbol 'function)) 2
+                        (if (= head ,(nelisp-wasm-lisp--symbol '\`)) (nlw-decline 12) 0)))
+                  0)
+              0)))
+        (defun nlw-print (p-acc p-x p-escape)
+          (let ((type (nlw-type p-x)))
+            (if (= type 0) (nlw-add-integer p-acc (sar p-x 2))
+              (if (= type ,str)
+                  (if p-escape (nlw-print-string p-acc p-x) (nlw-add-string p-acc p-x))
+                (if (= type ,sym)
+                    (let ((name (ptr-read-u64 p-x 8)))
+                      (seq (if p-escape (nlw-plain-name name) 0)
+                           (nlw-add-string p-acc name)))
+                  (if (= type ,cons*)
+                      (let ((prefix (nlw-prefix p-x)))
+                        (if prefix
+                            (nlw-print
+                             (if (= prefix 1) ,(emit ?' 'p-acc)
+                               ,(emit ?' (emit ?# 'p-acc)))
+                             (ptr-read-u64 (ptr-read-u64 p-x 16) 8) p-escape)
+                          (let ((acc (nlw-print ,(emit ?\( 'p-acc)
+                                                (ptr-read-u64 p-x 8) p-escape))
+                                (tail (ptr-read-u64 p-x 16)))
+                            (seq
+                             (while (= (nlw-type tail) ,cons*)
+                               (seq (setq acc (nlw-print ,(emit ?\s 'acc)
+                                                         (ptr-read-u64 tail 8) p-escape))
+                                    (setq tail (ptr-read-u64 tail 16))))
+                             (if (= tail ,nil*) 0
+                               (setq acc (nlw-print ,(emit ?\s (emit ?. (emit ?\s 'acc)))
+                                                    tail p-escape)))
+                             ,(emit ?\) 'acc)))))
+                    (if (= type ,vec)
+                        (let ((n (ptr-read-u64 p-x 8)) (i 0) (acc ,(emit ?\[ 'p-acc)))
+                          (seq
+                           (while (< i n)
+                             (seq (if i (setq acc ,(emit ?\s 'acc)) 0)
+                                  (setq acc (nlw-print acc (ptr-read-u64 p-x (+ 16 (* 8 i)))
+                                                       p-escape))
+                                  (setq i (+ i 1))))
+                           ,(emit ?\] 'acc)))
+                      ;; A closure prints as GNU's byte code would not.
+                      (nlw-decline 12))))))))
+        (defun nlw-prin1-to-string (p-x p-noescape)
+          (nlw-finish (nlw-print ,nil* p-x (= p-noescape ,nil*))))
+        (defun nlw-format-error (p-text)
+          (nlw-error1 ,(nelisp-wasm-lisp--symbol 'error) p-text))
+        ;; %s %S %d %c and %%; flags and widths decline.  P-QUOTING is the
+        ;; quote translation of `format-message'.
+        (defun nlw-format (p-f p-args p-quoting)
+          (let ((f (if (= (nlw-type p-f) ,str) p-f ,(nelisp-wasm-lisp--wta 'stringp 'p-f)))
+                (i 0) (acc ,nil*) (args p-args))
+            (let ((n (ptr-read-u64 f 8)))
+              (seq
+               (while (< i n)
+                 (let ((c (nlw-ref f i)))
+                   (seq
+                    (if (= c ,?%)
+                        (let ((d (nlw-at f (+ i 1))))
+                          (seq
+                           (setq i (+ i 1))
+                           (if (= d ,?%)
+                               (setq acc ,(emit ?% 'acc))
+                             (seq
+                              (if (if (= d ,?s) 1
+                                    (if (= d ,?S) 1 (if (= d ,?d) 1 (= d ,?c))))
+                                  0 (nlw-decline 13))
+                              (if (= args ,nil*)
+                                  (nlw-format-error
+                                   ,(nelisp-wasm-lisp--string
+                                     "Not enough arguments for format string"))
+                                0)
+                              (let ((a (ptr-read-u64 args 8)))
+                                (seq
+                                 (setq args (ptr-read-u64 args 16))
+                                 (if (if (= d ,?s) 1 (= d ,?S))
+                                     (setq acc (nlw-print acc a (= d ,?S)))
+                                   (if (= (logand a 3) 1)
+                                       (if (= d ,?d)
+                                           (setq acc (nlw-add-integer acc (sar a 2)))
+                                         (setq acc (nlw-cons (nlw-char a) acc)))
+                                     (nlw-format-error
+                                      ,(nelisp-wasm-lisp--string
+                                        "Format specifier doesn’t match argument type"))))))))))
+                      (setq acc (nlw-cons
+                                 (+ (shl (if p-quoting
+                                             (if (= c ,?`) ,?‘ (if (= c ,?') ,?’ c))
+                                           c)
+                                         2)
+                                    ,(code 0))
+                                 acc)))
+                    (setq i (+ i 1)))))
+               (nlw-finish acc)))))
+        (defun nlw-mapconcat (p-f p-list p-separator)
+          (let ((results (nlw-mapcar p-f p-list)) (acc ,nil*) (first 1))
+            (seq
+             (while (= (nlw-type results) ,cons*)
+               (seq
+                (if first (setq first 0)
+                  (setq acc (nlw-add-sequence acc p-separator)))
+                (setq acc (nlw-add-sequence acc (ptr-read-u64 results 8)))
+                (setq results (ptr-read-u64 results 16))))
+             (nlw-finish acc))))))))
 
 (defun nelisp-wasm-lisp--data-runtime ()
   "Runtime functions for conses, vectors, symbols and integers."
@@ -579,7 +905,10 @@
         (nlw-bool (if (= (ptr-read-u64 (nlw-need-symbol p-s) 16) 0) 0 1)))
       (defun nlw-symbol-value (p-s)
         (let ((v (ptr-read-u64 (nlw-need-symbol p-s) 16)))
-          (if (= v 0) (nlw-error1 ,(nelisp-wasm-lisp--symbol 'void-variable) p-s) v)))
+          (if (= v 0)
+              (if (= (ptr-read-u64 p-s 24) ,nelisp-wasm-lisp--t) (nlw-decline 8)
+                (nlw-error1 ,(nelisp-wasm-lisp--symbol 'void-variable) p-s))
+            v)))
       (defun nlw-set (p-s p-v)
         (let ((s (nlw-need-symbol p-s)))
           (seq (if (if (= s ,nil*) 1 (= s ,nelisp-wasm-lisp--t))
@@ -602,7 +931,14 @@
     (memq 2 nlw-memq) (member 2 nlw-member) (assq 2 nlw-assq)
     (assoc 2 nlw-assoc) (symbol-value 1 nlw-symbol-value) (set 2 nlw-set)
     (% 2 nlw-rem) (mod 2 nlw-mod) (boundp 1 nlw-boundp)
-    (functionp 1 nlw-functionp) (signal 2 nlw-lisp-signal) (throw 2 nlw-throw))
+    (functionp 1 nlw-functionp) (signal 2 nlw-lisp-signal) (throw 2 nlw-throw)
+    (string= 2 nlw-string-equal) (string-equal 2 nlw-string-equal)
+    (string< 2 nlw-string-less) (string-lessp 2 nlw-string-less)
+    (upcase 1 nlw-upcase) (downcase 1 nlw-downcase)
+    (symbol-name 1 nlw-symbol-name) (intern 1 nlw-intern)
+    (number-to-string 1 nlw-number-to-string)
+    (string-to-number 1 nlw-string-to-number)
+    (make-string 2 nlw-make-string))
   "Primitives with a fixed argument count: (NAME ARITY RUNTIME-FUNCTION).")
 
 (defconst nelisp-wasm-lisp--folds
@@ -836,6 +1172,9 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
    ((assq symbol env)
     (let ((place (cdr (assq symbol env))))
       (if (consp place) `(ptr-read-u64 ,(cdr place) 8) place)))
+   ;; A variable of GNU's that the program does not define has a value there.
+   ((and (boundp symbol) (not (memq symbol nelisp-wasm-lisp--specials)))
+    (nelisp-wasm-lisp--unsupported :variable symbol))
    (t `(nlw-symbol-value ,(nelisp-wasm-lisp--symbol symbol)))))
 
 (defun nelisp-wasm-lisp--set (symbol value env)
@@ -1009,12 +1348,37 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
                 (seq ,@(cl-loop for name in names for i from 0
                                 collect `(ptr-write-u64 ,v ,(+ 16 (* 8 i)) ,name))
                      ,v))))))
-       ((eq head 'error)
-        ;; A message `format' would leave alone needs no `format'.
-        (unless (and (= count 1) (stringp (car args))
-                     (not (string-match-p "[%`']" (car args))))
-          (nelisp-wasm-lisp--unsupported :error-format args))
-        `(nlw-error1 ,(nelisp-wasm-lisp--symbol 'error) ,(car values)))
+       ((memq head '(error user-error format format-message))
+        (arity (>= count 1))
+        (nelisp-wasm-lisp--bind
+         values env
+         (lambda (names)
+           (let ((text `(nlw-format ,(car names)
+                                    ,(nelisp-wasm-lisp--list (cdr names))
+                                    ,(if (eq head 'format) 0 1))))
+             (if (memq head '(error user-error))
+                 `(nlw-error1 ,(nelisp-wasm-lisp--symbol head) ,text)
+               text)))))
+       ((memq head '(concat mapconcat))
+        (nelisp-wasm-lisp--bind
+         values env
+         (lambda (names)
+           (if (eq head 'concat)
+               (let ((acc nelisp-wasm-lisp--nil))
+                 (dolist (name names `(nlw-finish ,acc))
+                   (setq acc `(nlw-add-sequence ,acc ,name))))
+             (arity (memq count '(2 3)))
+             `(nlw-mapconcat ,(car names) ,(cadr names)
+                             ,(or (nth 2 names) (nelisp-wasm-lisp--string "")))))))
+       ((eq head 'substring)
+        (arity (memq count '(1 2 3)))
+        `(nlw-substring ,(car values)
+                        ,(or (nth 1 values) nelisp-wasm-lisp--nil)
+                        ,(or (nth 2 values) nelisp-wasm-lisp--nil)))
+       ((eq head 'prin1-to-string)
+        (arity (memq count '(1 2)))
+        `(nlw-prin1-to-string ,(car values)
+                              ,(or (nth 1 values) nelisp-wasm-lisp--nil)))
        ((eq head 'funcall)
         (arity (>= count 1))
         (nelisp-wasm-lisp--bind
@@ -1176,6 +1540,7 @@ number of test forms."
       (let* ((runtime (append nelisp-wasm-lisp--runtime
                               (nelisp-wasm-lisp--function-runtime)
                               (nelisp-wasm-lisp--condition-runtime)
+                              (nelisp-wasm-lisp--string-runtime)
                               (nelisp-wasm-lisp--data-runtime)))
              (run `(defun nlw-run (p-k) (catch 0 ,dispatch)))
              ;; After every other form: it covers the symbols they used.
