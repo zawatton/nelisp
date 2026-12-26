@@ -1,0 +1,6 @@
+(generic-extra-normal (t 8))
+(generic-extra-edge nil)
+(generic-extra-wrong (ERR wrong-type-argument (symbolp 17)))
+(iter-defun-empty nil)
+(iter-defun-value 8)
+(iter-defun-wrong (ERR cl-assertion-failed (lexical-binding)))
