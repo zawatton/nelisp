@@ -43,7 +43,11 @@ non-nil, is an index of a target character in the string.
 If the current buffer (or STRING) is multibyte, and the target
 character is not ASCII nor 8-bit character, an error is signaled."
     (if string
+        (unless (stringp string)
+          (signal 'wrong-type-argument (list 'stringp string)))
         (let* ((index (or position 0))
+               (_ (unless (and (integerp index) (>= index 0))
+                    (signal 'wrong-type-argument (list 'wholenump index))))
                (char (aref string index)))
           (if (multibyte-string-p string)
               (emacs-cc-character-1--byte-from-char char)
