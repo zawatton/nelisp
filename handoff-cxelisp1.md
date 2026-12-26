@@ -168,3 +168,8 @@ Latest row: `par-cxelisp1-comint-filename` compares both helpers over 10 inputs 
 
 
 Additional targeted sweep: `par-cxelisp1-seq` checks `seq-uniq` and `seq-filter` on 11 input shapes each (22 guarded outputs), all match GNU. Counts now 836 `par-*.el` files, 822 runnable rows, 156,895 expected/actual outputs, 156,888 equal, 7 left.
+
+
+Closure minimal repro added and run with the official comparison runner: `(let* ((outer (eval '(lambda () (let ((a 1)) (lambda () a))) '((keep . 2) t))) (inner (funcall outer))) (aref inner 2))`. GNU prints `((a . 1))`; runtime prints `((a . 1) (keep . 2))`. The mismatch is free-variable trimming at closure construction. `nl_env_capture_lexical` only receives the environment and a nil filter; implementing GNU `cconv-fv` semantics needs the evaluator to pass closure-body free-variable data through the construction boundary. The visible Lisp `make-interpreted-closure` is a guarded fallback and the active evaluator ignores `internal-make-interpreted-closure-function`. This is recorded as the remaining design decision: introduce/share free-variable analysis at closure creation versus retain current representation; no claim of a fix.
+
+Counts including the minimal repro: 837 `par-*.el` files, 823 runnable rows, 156,896 expected/actual outputs, 156,888 equal, 8 left. Next: obtain the closure-construction design decision, then implement it in the active evaluator owner; continue the public-name census and macro/compiled parity work.
