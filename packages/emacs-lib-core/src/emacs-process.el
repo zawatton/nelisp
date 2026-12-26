@@ -1478,15 +1478,16 @@ per DESTINATION at point."
                      ((null start) (buffer-substring-no-properties
                                     (point-min) (point-max)))
                      (t (buffer-substring-no-properties start end))))
-         (file (concat (or (and (boundp 'temporary-file-directory)
-                                temporary-file-directory)
-                           "/tmp/")
-                       "emacs-process-region-"
-                       (number-to-string (emacs-process--region-pid))
-                       "-"
-                       (number-to-string
-                        (setq emacs-process--region-input-counter
-                              (1+ emacs-process--region-input-counter)))))
+         (file (expand-file-name
+                (concat "emacs-process-region-"
+                        (number-to-string (emacs-process--region-pid))
+                        "-"
+                        (number-to-string
+                         (setq emacs-process--region-input-counter
+                               (1+ emacs-process--region-input-counter))))
+                (or (and (boundp 'temporary-file-directory)
+                         temporary-file-directory)
+                    "/tmp/")))
          (rc nil))
     (when (and delete (not (stringp start)))
       (if (null start)
