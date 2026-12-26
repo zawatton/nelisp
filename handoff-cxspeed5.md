@@ -63,3 +63,10 @@ A 20,000-entry no-match ASCII list query (`qq` against `zzNNNNN` keys), 100 meas
 
 
 A 20,000-entry multibyte no-match list query (`日x` against `日本NNNNN`), measured with the same 100 calls/200 warmups/empty-loop subtraction, costs 5,663,875 instructions/call in the runtime. Top three are `wf_cmpl_run_w` 5,660,162, `nl_alloc_symbol` 422, and `wf_cmpl_w` 353. GNU Callgrind measured 20,762,190 instructions/call; ratio 0.273. Three 20,000-entry list shapes are now compared directly and each is faster than GNU.
+
+
+## Rebuilt comparison coverage and remaining items
+
+The profile-matching standalone build does not load all package definitions used by the comparison rows. Running 10 focused rows against that image with the harness's reinit call removed produced complete outputs only for 5 rows; 2 rows matched fully (`hash-completions` 28/28 and `test-completion` 6/6). The other rows exposed absent definitions (`completion-at-point`, `minibuffer-complete`, `window-minibuffer-p`) or incomplete row output. Loading the changed minibuffer/fileio sources did not restore those package-level entry points. This standalone image is therefore valid for instruction profiles but not for the complete comparison suite. The earlier 14-row/140-output source-loaded run remains the focused comparison evidence for branch definitions. The standard row runner itself also fails on the rebuilt image because it unconditionally calls absent `nemacs-runtime-dump-reinit`; only a temporary `/tmp` copy was used to isolate test output.
+
+Outstanding census/results: the earlier table has 40 groups profiled at least once, while requested long/multibyte shapes remain missing for some named operations. Known comparator row `par-sort-predicate` still had two differing outputs in the older comparison runtime; scratch details are above. New native flex entry, shared byte8 comparator/decoder fix, and fresh completion shape comparisons remain open. No source behavior change was made during this continuation; commits here update the handoff with reproducible counts, profiles, and implementation designs.
