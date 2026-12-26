@@ -112,6 +112,7 @@
                 ;; starts with or without it.
                 ((symbol-function 'nl_gc_worker_block_init) (lambda () 0))
                 ((symbol-function 'nl_gc_worker_stack_register) (lambda (_top) 0))
+                ((symbol-function 'aot-current-sp) (lambda () 0))
                 ((symbol-function 'nl_os_alloc_chunk) (lambda (_n) child-env))
                 ((symbol-function 'nl_frame_stack_inherit) (lambda (&rest _) (call 'inherit) (if (plist-get config :inherit-fail) 1 0)))
                 ((symbol-function 'nl_os_free_chunk) (lambda (&rest args) (apply #'call 'free args)))
