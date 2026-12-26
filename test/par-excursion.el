@@ -42,4 +42,4 @@
 (defconst px-body '(progn (erase-buffer) (insert "hello world") (goto-char 4) (save-excursion (goto-char 1) (insert "ab")) (list (point) (buffer-string))))
 (px-out 'eval (eval px-body t))
 (px-out 'bytec (funcall (byte-compile (list 'lambda nil px-body))))
-(when (fboundp 'native-compile) (px-out 'native (condition-case e (funcall (native-compile (list 'lambda nil px-body))) (error (car e)))))
+(when (fboundp 'native-compile) (px-out 'native (condition-case e (let ((lexical-binding t)) (funcall (native-compile (list 'lambda nil px-body)))) (error (car e)))))

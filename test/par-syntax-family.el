@@ -64,3 +64,16 @@
               (princ (format "%s %s %s %s %S\n" (car setup) (car probe) phase (car how)
                              (condition-case e (funcall (nth (cdr how) probe))
                                (error (list 'error (car e))))))))))))) 
+
+;; A child of a table whose ancestors are native: the classes read from the
+;; syntax table, repeated, in the buffer and in a string.
+(require 'elisp-mode)
+(with-temp-buffer
+  (insert "ab  c_d. e")
+  (set-syntax-table (make-syntax-table emacs-lisp-mode-syntax-table))
+  (dolist (re '("[[:space:]]" "[[:word:]]" "[[:punct:]]" "[[:space:]x]" "[^[:word:]]"))
+    (goto-char 1)
+    (princ (format "child %S %S\n" re
+                   (list (re-search-forward re nil t) (re-search-forward re nil t)
+                         (string-match re "a b.") (string-match re "a b.")
+                         (progn (goto-char 3) (looking-at re)) (looking-at re))))))

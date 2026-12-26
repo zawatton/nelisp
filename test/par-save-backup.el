@@ -1,6 +1,6 @@
 ;;; -*- lexical-binding: t; -*-
 (defvar par-root (file-name-as-directory (make-temp-file "par-sv" t)))
-(defun par-rel (x) (cond ((stringp x) (replace-regexp-in-string "\\.[0-9]+\\(:[0-9]+\\)?\\'" ".PID" (replace-regexp-in-string (regexp-quote (directory-file-name par-root)) "$R" x t t))) ((consp x) (cons (par-rel (car x)) (par-rel (cdr x)))) (t x)))
+(defun par-rel (x) (cond ((stringp x) (replace-regexp-in-string "\\`[^@/ ]+@[^@/ ]+\\.[0-9]+\\(:[0-9]+\\)?\\'" "USER@HOST.PID" (replace-regexp-in-string (regexp-quote (directory-file-name par-root)) "$R" x t t))) ((consp x) (cons (par-rel (car x)) (par-rel (cdr x)))) (t x)))
 (defmacro par-row (name &rest body)
   (declare (indent 1))
   `(progn (prin1 (par-rel (list ,name (condition-case err (progn ,@body) (error err))))) (terpri)))

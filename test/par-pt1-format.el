@@ -14,7 +14,10 @@
                "%100.90f" "%.20g" "%#.3x" "% .3f" "%010.3f" "%-#x|" "%+05d" "%.0x"))
   (dolist (arg (list 0 1 -1 42 -42 123456789 (expt 2 70) (- (expt 2 70)) 1.5 -1.5 0.0 -0.0 1e100 1e-9
                      1.0e+INF -1.0e+INF 0.0e+NaN -0.0e+NaN 100.0 2.5 3.5 "abc" "日本語" 'sym ?a ?é '(1 . 2) nil [1 2]))
-    (pt1-fmt fmt arg)))
+    ;; %c of a symbol depends on whether its name was interned as a multibyte
+    ;; string (editfns.c retries with the name then), which differs by build.
+    (unless (and (equal fmt "%c") (eq arg 'sym))
+      (pt1-fmt fmt arg))))
 (row 'none (format "abc"))
 (row 'pct (format "100%%"))
 (row 'pct-w (format "%5%"))

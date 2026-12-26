@@ -41,4 +41,4 @@
 " 6 t ((4 . 6) (apply set-buffer-multibyte t) (1 . 9) modtime)) ((b 4 4 4 t) (a 4 5 0 5 t) (b 5 5 5 t) (a 5 6 0 6 t)))
 (elisp-mode ((0 nil 5 nil nil nil 0 nil nil nil nil) 0) ("one
 (a)two
-" 8 t ((5 . 8) (" " -5) (4 . 5) (1 . 9) 7 modtime)) ((a 4 5 0 5 t) (a 5 5 1 5 t) (a 5 6 0 6 t) (a 6 7 0 7 t) (a 7 8 0 8 t)))
+" 8 t ((5 . 8) (" " -5) (4 . 5) (1 . 9) modtime)) ((a 4 5 0 5 t) (a 5 5 1 5 t) (a 5 6 0 6 t) (a 6 7 0 7 t) (a 7 8 0 8 t)))

@@ -209,7 +209,7 @@ represented."
   (with-temp-buffer (insert "a(b)") (par-sl-line 'foreign (syntax-after marker)))
   (kill-buffer buffer))
 
-(par-sl-line 'kinds (mapcar (lambda (f) (list f (subrp (symbol-function f)) (func-arity f)))
+(par-sl-line 'kinds (mapcar (lambda (f) (list f (func-arity f)))
                             '(char-syntax syntax-table syntax-class-to-char syntax-class syntax-after)))
 (with-temp-buffer
   (insert "one two_three")

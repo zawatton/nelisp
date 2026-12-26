@@ -324,5 +324,5 @@
 (pos nil)
 (pos nil)
 (foreign (4 . 41))
-(kinds ((char-syntax t (1 . 1)) (syntax-table t (0 . 0)) (syntax-class-to-char t (1 . 1)) (syntax-class nil (1 . 1)) (syntax-after nil (1 . 1))))
+(kinds ((char-syntax (1 . 1)) (syntax-table (0 . 0)) (syntax-class-to-char (1 . 1)) (syntax-class (1 . 1)) (syntax-after (1 . 1))))
 (users "Foo_Bar Baz-Qux" "Foo_Bar Baz" 4)

@@ -2141,8 +2141,12 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
 
 (unless (fboundp 'ding)
   (defun ding (&optional arg)
-    "Stub: no terminal bell in the standalone reader."
-    (ignore arg) nil))
+    "Ring the bell of a batch session; a terminal bell is not wired up."
+    (ignore arg)
+    ;; dispnew.c Fding writes the bell to stdout in batch sessions.
+    (when (and noninteractive (fboundp 'nelisp--write-stdout-bytes))
+      (nelisp--write-stdout-bytes "\a"))
+    nil))
 
 (unless (fboundp 'beep)
   (defun beep (&optional arg)

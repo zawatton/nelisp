@@ -474,7 +474,8 @@ line-end type becomes Unix once STRING holds a newline."
              ;; ASCII-compatible system.
              ((and (not (multibyte-string-p string))
                    (coding-system-get coding-system :ascii-compatible-p)
-                   (not (memq (coding-system-type base) '(utf-16 utf-8 iso-2022))))
+                   (not (memq (coding-system-type base)
+                              '(utf-16 utf-8 iso-2022 emacs-mule))))
               (emacs-cc-coding-4--eol-encode string coding-system))
              ;; Encoding with a system that only says how to detect writes
              ;; UTF-8 with its line ends.

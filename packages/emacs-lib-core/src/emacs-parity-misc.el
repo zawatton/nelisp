@@ -539,8 +539,12 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
                    (not (memq emacs-watch--symbol emacs-parity-misc--watching)))
           (unless (or emacs-watch--where
                       (memq emacs-watch--operation '(defvaralias makunbound)))
+            ;; data.c set_internal: `set' of an automatically local
+            ;; variable creates the binding in this buffer and names it.
             (when (and (fboundp 'local-variable-p)
-                       (local-variable-p emacs-watch--symbol))
+                       (or (local-variable-p emacs-watch--symbol)
+                           (and (eq emacs-watch--operation 'set)
+                                (local-variable-if-set-p emacs-watch--symbol))))
               (setq emacs-watch--where (current-buffer))))
           (when (eq emacs-watch--where 'default) (setq emacs-watch--where nil))
           (let ((emacs-parity-misc--watching
