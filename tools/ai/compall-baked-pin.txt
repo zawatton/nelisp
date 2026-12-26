@@ -595,3 +595,7 @@ emacs-cc-fns-1--replace-region
 emacs-process--result-value
 files--lock-for-modified
 files--splice-at-offset
+emacs-frame-backend-call
+emacs-redisplay--before-ellipsis
+emacs-redisplay--ellipsis-end
+emacs-redisplay--ellipsis-hidden-p

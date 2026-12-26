@@ -23674,7 +23674,7 @@ This affects only `prin1'.")
        ((and (not first)
              (or (nelisp--prn-interpreted-p cur)
                  (nelisp--prn-hash-table-p cur)
-                 (and (eq (car cur) 'builtin) (special-form-p cur))
+                 (and (eq (car cur) 'builtin) (consp (cdr cur)))
                  (and nelisp--prn-substitutions
                       (stringp (gethash cur nelisp--prn-substitutions)))
                  (and print-circle
@@ -23971,7 +23971,8 @@ As in print.c: the named escapes, else characters of a graphic base category."
        (not (eq obj (intern-soft (symbol-name obj))))))
 (defun nelisp--prn-unreadable-p (obj)
   "Return non-nil for the unreadable objects `print-unreadable-function' sees."
-  (or (nelisp--builtin-name obj)
+  (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
+      (nelisp--builtin-name obj)
       (nelisp--lisp-primitive-p obj)
       (and (vectorp obj) (> (length obj) 1) (eq (aref obj 0) 'buffer))
       (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p obj))
@@ -23990,7 +23991,7 @@ As in print.c: the named escapes, else characters of a graphic base category."
                   (nelisp--native-sub-char-table-p obj)))
          ;; Match the opaque branches of the print pass, including its buffer
          ;; adapter. Their hidden implementation graphs must never be walked.
-         (not (or (and (consp obj) (eq (car obj) 'builtin) (special-form-p obj))
+         (not (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
                   (and (vectorp obj) (> (length obj) 1) (eq (aref obj 0) 'buffer))
                   (and (fboundp 'bufferp) (bufferp obj))
                   (and (fboundp 'markerp) (markerp obj))
@@ -24195,8 +24196,9 @@ without the `charset' property, `plain' to print the string without intervals."
    ;; closure as the (closure ENV ARGS . BODY) list it is made of -- each of
    ;; them readable Lisp that means something else.
    ((nelisp--prn-hash-table-p obj) (nelisp--prn-hash-table obj escape cache))
-   ((and (not (nelisp--lisp-primitive-p obj)) (nelisp--builtin-name obj))
-    (concat "#<subr " (symbol-name (nelisp--builtin-name obj)) ">"))
+   ((or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
+        (and (not (nelisp--lisp-primitive-p obj)) (nelisp--builtin-name obj)))
+    (concat "#<subr " (symbol-name (if (consp obj) (car (cdr obj)) (nelisp--builtin-name obj))) ">"))
    ((nelisp--lisp-primitive-p obj)
     (concat "#<subr " (symbol-name (nelisp--lisp-primitive-name obj)) ">"))
    ((nelisp--closure-p obj)
