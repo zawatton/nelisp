@@ -57,42 +57,6 @@ does not change any variable value."
                 result)))
       (nreverse result))))
 
-(defun emacs-cc-census-buffer-w101--word-character-p (position)
-  "Return whether the character at POSITION participates in word motion."
-  (let ((syntax (char-syntax (char-after position))))
-    (or (eq syntax ?w)
-        (and (boundp 'words-include-escapes) words-include-escapes
-             (memq syntax '(?\\ ?/))))))
-
-(defun emacs-cc-census-buffer-w101--word-end (position count)
-  "Scan COUNT words from POSITION without changing point.
-Stop at the accessible buffer boundary if there are too few words."
-  (let ((low (point-min)) (high (point-max)))
-    (if (> count 0)
-        (while (and (> count 0) (< position high))
-          (while (and (< position high)
-                      (not (emacs-cc-census-buffer-w101--word-character-p position)))
-            (setq position (1+ position)))
-          (while (and (< position high)
-                      (emacs-cc-census-buffer-w101--word-character-p position))
-            (setq position (1+ position)))
-          (setq count (1- count)))
-      (while (and (< count 0) (> position low))
-        (while (and (> position low)
-                    (not (emacs-cc-census-buffer-w101--word-character-p (1- position))))
-          (setq position (1- position)))
-        (while (and (> position low)
-                    (emacs-cc-census-buffer-w101--word-character-p (1- position)))
-          (setq position (1- position)))
-        (setq count (1+ count))))
-    position))
-
-(defun emacs-cc-census-buffer-w101--capitalize (low high)
-  "Capitalize LOW through HIGH and return the adjusted end position."
-  (let ((size (buffer-size)))
-    (capitalize-region low high)
-    (+ high (- (buffer-size) size))))
-
 (unless (fboundp 'capitalize-word)
   (defun capitalize-word (arg)
     "Capitalize ARG words from point, advancing over them.
@@ -100,15 +64,7 @@ If point is within a word, change only the portion after point.
 With negative ARG, capitalize preceding words and leave point at
 its original location relative to the text.  Return nil."
     (interactive "p")
-    (unless (integerp arg)
-      (signal 'wrong-type-argument (list 'fixnump arg)))
-    (let* ((start (point))
-           (end (emacs-cc-census-buffer-w101--word-end start arg))
-           (low (min start end))
-           (high (max start end))
-           (adjusted (emacs-cc-census-buffer-w101--capitalize low high)))
-      (goto-char (if (< arg 0) (+ start (- adjusted high)) adjusted)))
-    nil))
+    (emacs-buffer-builtins--casify-word #'capitalize-region arg)))
 
 (provide 'emacs-cc-census-buffer-w101)
 ;;; emacs-cc-census-buffer-w101.el ends here

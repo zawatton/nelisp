@@ -47,3 +47,77 @@ In unibyte text under such a table, GNU Emacs asks `[:nonascii:]` and `[:multiby
 ### regexp-category-pattern-cache
 
 GNU Emacs keeps a compiled pattern whose first-character map was made with the previous category table, so a search with `\cX` directly after `modify-category-entry` may still answer for the old table until the pattern leaves the cache of 20 patterns. NeLisp reads the category table at every search and answers for the current one. `test/par-rx-route-zero.el` empties the cache of GNU before such comparisons. [GNU Emacs 31.1 search.c, compile_pattern](https://github.com/emacs-mirror/emacs/blob/emacs-31.1/src/search.c)
+
+### read-no-break-space
+
+GNU's reader treats U+00A0 as white space. The native reader of NeLisp reads it as part of a symbol: `(car (read-from-string "x\u00a0y"))` is `x` in GNU and a three-character symbol in NeLisp. The reader in Lisp, used for the forms the native one declines, skips it.
+
+### eq-floats-and-bignums
+
+GNU allocates each float and bignum, so two equal ones need not be `eq`. NeLisp compares them by value: `(let ((h (make-hash-table :test 'eq))) (puthash 1.0 t h) (gethash 1.0 h))` is nil in GNU for two separately read constants and t in NeLisp.
+
+### bignum-float-rounding
+
+GNU divides exactly in `floor`, `ceiling`, `round` and `truncate` with two arguments. NeLisp divides as floats when the divisor is one: `(floor 100000000000000000001 0.5)` is `200000000000000000002` in GNU and `200000000000000000000` in NeLisp.
+
+### secure-hash-sha3
+
+GNU computes `sha3-224` to `sha3-512` itself and lists them in `(secure-hash-algorithms)`. NeLisp runs the `openssl` program for them and lists only the MD5, SHA-1 and SHA-2 names.
+
+### wrong-arity-data-of-a-subr-called-by-funcall
+
+`(condition-case e (funcall #'format) (error e))` is `(wrong-number-of-arguments format 0)` in GNU. NeLisp gives the subr object, `#<subr format>`, in place of the name.
+
+### make-byte-code-accepts-bad-arguments
+
+`(make-byte-code "zz" "a" [1 2] 1)` signals `Invalid byte-code object` in GNU. NeLisp returns an object.
+
+### watcher-where-after-let-of-automatic-local
+
+Unwinding a `let` of the default value of a watched, automatically buffer-local variable passes the current buffer as WHERE. GNU passes nil.
+
+### native-compile-dynamic-lambda
+
+`(native-compile (list 'lambda nil body))` under dynamic binding signals `native-ice` "Dynamic LIMPLE function is unsupported". GNU compiles it.
+
+### print-char-table
+
+GNU prints a char-table as `#^[...]`. NeLisp prints one made by `make-char-table` as a short vector: `(format "%s" (make-char-table 'x))`.
+### insert-bad-character
+
+The native `insert` accepts an integer past the last character: `(insert 4194304)` inserts a raw byte where GNU Emacs signals `(wrong-type-argument char-or-string-p 4194304)`, and `(insert -1)` signals `characterp` instead of `char-or-string-p`. With change hooks set, the wrapper signals GNU's error.
+
+### insert-read-only-between-arguments
+
+`(insert (propertize "ab" 'read-only t) "cd")` returns normally. GNU Emacs checks before each argument and signals `text-read-only` for `"cd"`; NeLisp checks once before the first.
+
+### current-column-invisible-text
+
+`(progn (insert "abcdef") (put-text-property 2 4 'invisible t) (goto-char 6) (current-column))` answers 5. GNU Emacs does not count invisible characters and answers 3.
+
+### labeled-restriction-widen
+
+In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
+### coding-cjk-charsets-missing
+
+`(encode-coding-string "中" 'big5)` gives bytes in GNU Emacs. NeLisp signals `coding-system-error` for big5, gb2312, gbk, gb18030, euc-kr and utf-7. The Japanese codecs also lack some JIS characters: `(encode-coding-string "€" 'shift_jis)` differs.
+
+### coding-raw-bytes-iso2022-utf16
+
+Raw bytes such as `"\x80\xff"` do not round-trip as in GNU Emacs through iso-2022-jp, euc-jp and utf-16. `(decode-coding-string "\e$B$\"\e(B" 'iso-2022-jp)` does not report the line-end type in `last-coding-system-used`, and utf-16 decoding of an odd number of bytes differs.
+
+### coding-detection-order
+
+`(detect-coding-string "\244\242")` lists `emacs-mule-unix` after `iso-latin-1-unix`; GNU Emacs does not list it. `undecided` detection of a string with a UTF-16 BOM differs.
+
+### autosave-modified-flag
+
+After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t in NeLisp: there is no auto-save modification tick.
+
+### call-process-directory-program
+
+`(call-process ".")` signals `(file-error "Searching for program" "Is a directory" ".")` in GNU Emacs and `file-missing` in NeLisp.
+
+### insert-file-contents-cut-character
+
+`insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.

@@ -718,7 +718,8 @@ pipe."
 
 (defun emacs-process-posix-spawn-discard (program args)
   "Run PROGRAM with ARGS and all three standard descriptors on /dev/null.
-Return its exit status, or nil if the libc spawn path is unavailable."
+Return its exit status (minus the signal number for a signalled child), or
+nil if the libc spawn path is unavailable."
   (when (and (eq system-type 'gnu/linux)
              (string-prefix-p "x86_64" system-configuration)
              (fboundp 'ptr-call) (boundp 'nelisp--initial-environment))
@@ -771,7 +772,7 @@ Return its exit status, or nil if the libc spawn path is unavailable."
                       (let* ((word (ptr-read-u32 status 0))
                              (signal (logand word 127)))
                         (if (= signal 0) (logand (ash word -8) 255)
-                          (+ 128 signal))))))))
+                          (- signal))))))))
           (emacs-process-posix--release-memory emacs-process-posix--spawn-memory))))))
 
 (provide 'emacs-process-posix-spawn)

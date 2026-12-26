@@ -2,6 +2,7 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 (require 'ert)
 (require 'cl-lib)
+(require 'nelisp-standalone-watcher-safe)
 (defvar nelisp-standalone--inline-counter)
 (declare-function nelisp-standalone--cached-unit "nelisp-standalone-build"
                   (name source &rest ignored))
@@ -33,6 +34,9 @@
                   nelisp-standalone--prewarm-jobs
                   nelisp-standalone--prewarm-log-tail
                   nelisp-standalone--prewarm-units
+                  nelisp-standalone--split-cancel
+                  nelisp-standalone--split-started
+                  nelisp-standalone--inline-import-reachable
                   nelisp-standalone--inline-parallel-mode-p
                   nelisp-standalone--target-abi
                   nelisp-standalone--no-inline-p

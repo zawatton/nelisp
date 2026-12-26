@@ -221,8 +221,11 @@
   (let ((m (nbl--model)))
     (puthash (+ 40016 (* 8 12)) 3 m)
     (nbl--with m (should (equal (nbl--run 40 m) (list -3 12345)))))
+  ;; 44 is char-syntax: what its own leaf declines stays declined
   (let ((m (nbl--model)))
-    (nbl--with m (should (equal (nbl--run 44 m) (list -3 12345))))))
+    (nbl--with m
+      (cl-letf (((symbol-function 'nl_ss_char_syntax) (lambda (&rest _) -3)))
+        (should (equal (nbl--run 44 m) (list -3 12345)))))))
 
 ;; The symbol object is fetched once and again only after the compaction epoch changed.
 (ert-deftest nbl-symbol-cache-follows-the-compaction-epoch ()

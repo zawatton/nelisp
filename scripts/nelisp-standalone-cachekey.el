@@ -313,7 +313,7 @@ always disables.  Shared directories are collected by tools/dev/nl-cache-gc.sh."
     "xinline-prepare" "xinline-register" "unit-for" "reader-driver-unit"
     "glue-source" "applyfn-assemble" "applyfn-baked-source" "applyfn-source"
     "applyfn-split-units" "applyfn-frame-units" "reader-units" "prewarm-wait"
-    "box-census-record")
+    "box-census-record" "split-cancel" "split-started")
   "Pre-key producers: the BFS neither enters nor hashes these.")
 
 ;; Diagnostics called inside compile-to-unit that only write census/dump files.

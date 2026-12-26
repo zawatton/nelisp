@@ -24,7 +24,8 @@
 #            unless listed with a reason in tools/ai/selfgate/tier-allow.txt)
 #   goldens  every added or changed test/*.gnu (and the .gnu of every changed
 #            test/*.el) reproduces on GNU Emacs 31.1 ($SELFGATE_EMACS),
-#            run from an unrelated cwd with a fresh HOME and TMPDIR
+#            run from an unrelated cwd with a fresh HOME and TMPDIR, in the
+#            locale and time zone of run-par-dump-rows.py
 #   par      every par row runs against the baked runtime dump and matches
 #            its .gnu golden (tools/ai/selfgate/run-par-dump-rows.py); rows
 #            that passed on BASE_REF and fail here are reported as LOST
@@ -206,7 +207,7 @@ for g in $gl; do
   [ -f "$g" ] || continue
   el=${g%.gnu}.el; [ -f "$el" ] || continue
   gn=$((gn+1)); d=$work/g/$(basename "${g%.gnu}"); mkdir -p "$d/home" "$d/tmp" "$d/cwd"
-  (cd "$d/cwd" && env -u TZ HOME="$d/home" TMPDIR="$d/tmp" timeout 300 "$emacs" -Q --batch -l "$OLDPWD/$el" > "$d/out" 2> "$d/err")
+  (cd "$d/cwd" && env LC_ALL=C.UTF-8 TZ=UTC HOME="$d/home" TMPDIR="$d/tmp" timeout 300 "$emacs" -Q --batch -l "$OLDPWD/$el" > "$d/out" 2> "$d/err")
   cmp -s "$d/out" "$g" || gbad="$gbad $(basename "$g")"
 done
 if [ -n "$gbad" ]; then fail "goldens: differ from GNU:$gbad"; else note "ok goldens ($gn checked with $("$emacs" --version | head -1))"; fi

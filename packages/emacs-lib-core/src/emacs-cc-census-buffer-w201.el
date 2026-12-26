@@ -218,30 +218,6 @@ For REGION-NONCONTIGUOUS-P, use the current region's bounds.
       (emacs-cc-census-buffer-w201--downcase (car args) (cadr args)))
     nil))
 
-(defun emacs-cc-census-buffer-w201--word-char-p (position)
-  "Return whether POSITION is a word constituent in the current syntax."
-  (let ((syntax (char-syntax (char-after position))))
-    (or (eq syntax ?w)
-        (and (boundp 'words-include-escapes) words-include-escapes
-             (memq syntax '(?\\ ?/))))))
-
-(defun emacs-cc-census-buffer-w201--word-end (position count)
-  "Return the endpoint after scanning COUNT words from POSITION."
-  (let ((forward (> count 0)) (remaining (abs count))
-        (low (point-min)) (high (point-max)))
-    (while (and (> remaining 0)
-                (if forward (< position high) (> position low)))
-      (while (and (if forward (< position high) (> position low))
-                  (not (emacs-cc-census-buffer-w201--word-char-p
-                        (if forward position (1- position)))))
-        (setq position (+ position (if forward 1 -1))))
-      (while (and (if forward (< position high) (> position low))
-                  (emacs-cc-census-buffer-w201--word-char-p
-                   (if forward position (1- position))))
-        (setq position (+ position (if forward 1 -1))))
-      (setq remaining (1- remaining)))
-    position))
-
 (unless (fboundp 'downcase-word)
   (defun downcase-word (&rest args)
     "Downcase ARG words from point; negative ARG leaves point unchanged.
@@ -249,15 +225,7 @@ For REGION-NONCONTIGUOUS-P, use the current region's bounds.
 (fn ARG)"
     (interactive "p")
     (emacs-cc-census-buffer-w201--arity 'downcase-word args 1 1)
-    (let ((arg (car args)) (start (point)) end)
-      (unless (fixnump arg)
-        (signal 'wrong-type-argument (list 'fixnump arg)))
-      ;; The bundle's older forward-word operates on a different buffer
-      ;; owner.  Scan the current buffer using its public character API.
-      (setq end (emacs-cc-census-buffer-w201--word-end start arg))
-      (emacs-cc-census-buffer-w201--downcase start end)
-      (when (> arg 0) (goto-char end)))
-    nil))
+    (emacs-buffer-builtins--casify-word #'downcase-region (car args))))
 
 (provide 'emacs-cc-census-buffer-w201)
 ;;; emacs-cc-census-buffer-w201.el ends here

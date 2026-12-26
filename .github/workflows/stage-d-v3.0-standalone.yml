@@ -56,10 +56,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One leg per phase group of the verifier (scripts/verify-cross-platform.*),
+  # so no job runs much longer than 35 minutes; `reader' also builds the tarball.
   linux-x86_64:
-    name: linux-x86_64 standalone
+    name: linux-x86_64 standalone (${{ matrix.leg }})
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [reader, eval, cache]
+    env:
+      PHASES: ${{ matrix.leg }}
     steps:
       - uses: actions/checkout@v4
 
@@ -120,16 +128,17 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p verification-logs
-          ./scripts/verify-cross-platform.sh --parallel-jobs 2 --include-tarball 2>&1 | tee verification-logs/linux-x86_64.log
+          ./scripts/verify-cross-platform.sh --parallel-jobs 2 --include-tarball --phases "$PHASES" 2>&1 | tee verification-logs/linux-x86_64.log
 
       - name: Upload Linux verification log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: stage-d-v3.0-linux-x86_64-log
+          name: stage-d-v3.0-linux-x86_64-${{ matrix.leg }}-log
           path: verification-logs/linux-x86_64.log
 
       - name: Upload Linux standalone tarball
+        if: matrix.leg == 'reader'
         uses: actions/upload-artifact@v4
         with:
           name: stage-d-v3.0-linux-x86_64
@@ -138,9 +147,15 @@ jobs:
             dist/anvil-stage-d-v3.0-linux-x86_64.tar.gz.sha256
 
   macos-aarch64:
-    name: macos-aarch64 standalone
+    name: macos-aarch64 standalone (${{ matrix.leg }})
     runs-on: macos-15
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [reader, eval, cache]
+    env:
+      PHASES: ${{ matrix.leg }}
     steps:
       - uses: actions/checkout@v4
 
@@ -201,16 +216,17 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p verification-logs
-          ./scripts/verify-cross-platform.sh --parallel-jobs 2 --include-tarball 2>&1 | tee verification-logs/macos-aarch64.log
+          ./scripts/verify-cross-platform.sh --parallel-jobs 2 --include-tarball --phases "$PHASES" 2>&1 | tee verification-logs/macos-aarch64.log
 
       - name: Upload macOS verification log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: stage-d-v3.0-macos-aarch64-log
+          name: stage-d-v3.0-macos-aarch64-${{ matrix.leg }}-log
           path: verification-logs/macos-aarch64.log
 
       - name: Upload macOS standalone tarball
+        if: matrix.leg == 'reader'
         uses: actions/upload-artifact@v4
         with:
           name: stage-d-v3.0-macos-aarch64
@@ -219,9 +235,13 @@ jobs:
             dist/anvil-stage-d-v3.0-macos-aarch64.tar.gz.sha256
 
   windows-x86_64:
-    name: windows-x86_64 standalone
+    name: windows-x86_64 standalone (${{ matrix.leg }})
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [reader, eval, cache]
     steps:
       - uses: actions/checkout@v4
 
@@ -288,7 +308,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path verification-logs | Out-Null
           try {
-              .\scripts\verify-cross-platform.ps1 -ParallelJobs 2 -IncludeTarball *>&1 |
+              .\scripts\verify-cross-platform.ps1 -ParallelJobs 2 -IncludeTarball -Phases ${{ matrix.leg }} *>&1 |
                   Tee-Object -FilePath verification-logs\windows-x86_64.log
               if ($LASTEXITCODE -ne 0) {
                   exit $LASTEXITCODE
@@ -302,10 +322,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: stage-d-v3.0-windows-x86_64-log
+          name: stage-d-v3.0-windows-x86_64-${{ matrix.leg }}-log
           path: verification-logs/windows-x86_64.log
 
       - name: Upload Windows standalone tarball
+        if: matrix.leg == 'reader'
         uses: actions/upload-artifact@v4
         with:
           name: stage-d-v3.0-windows-x86_64

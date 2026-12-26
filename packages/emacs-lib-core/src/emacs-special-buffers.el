@@ -322,8 +322,11 @@ The result contains `:status', `:buffer', `:buffer-name',
 Nil or empty text clears the echo area and does not log.  In batch mode
 both emit a blank stderr line.  `inhibit-message' suppresses display and
 stderr output independently of `message-log-max'."
+  ;; editfns.c Fmessage: nil or the empty string is not formatted at all.
   (let ((text (and format-string
-                   (apply #'format-message format-string args))))
+                   (if (equal format-string "")
+                       format-string
+                     (apply #'format-message format-string args)))))
     (unless (and (boundp 'inhibit-message) inhibit-message)
       (emacs-special-buffers--set-echo-message (or text "")))
     (when (and text (> (length text) 0) message-log-max)

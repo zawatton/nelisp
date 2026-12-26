@@ -395,12 +395,24 @@ conservatively reports nil, matching stock Emacs's own tty default."
 ;; while a runtime image is being baked before any frontend attaches)
 ;; conservatively as not.
 (defun emacs-display-char-displayable-p (char)
-  "MVP: assume any live display backend (`emacs-display-system' non-nil)
-can render CHAR; a nil backend (batch/headless) cannot.  See the note
-above for why this is a faithful-enough stand-in rather than a real
-font/charset capability query."
-  (ignore char)
-  (not (null emacs-display-system)))
+  "Return non-nil when CHAR can be displayed.
+A live display backend (`emacs-display-system' non-nil) is assumed to
+render CHAR.  Without one the answer follows the locale, as GNU does for
+a batch terminal: ASCII always, other characters under a UTF-8 locale."
+  (cond (emacs-display-system t)
+        ((< char 128) t)
+        ((emacs-display--utf-8-locale-p) 'unicode)))
+
+(defun emacs-display--utf-8-locale-p ()
+  "Return non-nil when the locale that sets the terminal coding is UTF-8."
+  (let ((locale nil)
+        (names '("LC_ALL" "LC_CTYPE" "LANG")))
+    (while (and names (not locale))
+      (let ((value (getenv (car names))))
+        (when (and value (/= (length value) 0))
+          (setq locale value)))
+      (setq names (cdr names)))
+    (and locale (string-match-p "[Uu][Tt][Ff]-?8" locale) t)))
 
 (when (emacs-stub--install-function-p 'char-displayable-p)
   (defalias 'char-displayable-p #'emacs-display-char-displayable-p))
@@ -535,6 +547,10 @@ primitive replacements just because they use the same symbol name.")
       (if (fboundp 'nelisp--env-globals-set-value)
           (let ((target (if (fboundp 'indirect-variable)
                             (indirect-variable symbol) symbol)))
+            ;; GNU writes through `set-default', which notifies the watchers
+            ;; before the write, with no buffer.
+            (when (fboundp 'emacs-parity-misc--notify)
+              (emacs-parity-misc--notify target value 'set 'default))
             (nelisp--env-globals-set-value target value)
             ;; GNU Custom initializes through this global-cell primitive
             ;; rather than `set'.  Keep declared variable aliases live.
@@ -1420,9 +1436,6 @@ other non-nil unit returns pixels, and nil the columns of the number itself."
 (unless (fboundp 'standard-syntax-table)
   (defun standard-syntax-table () '(syntax-table)))
 
-(unless (fboundp 'syntax-table)
-  (defun syntax-table () (standard-syntax-table)))
-
 (unless (fboundp 'set-syntax-table)
   (defun set-syntax-table (table) (ignore table) nil))
 
@@ -2128,9 +2141,9 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
 
 (unless (fboundp 'ding)
   (defun ding (&optional arg)
-    "Ring the bell.  In batch GNU writes ^G to stdout; so do we.
-Elsewhere the standalone reader has no terminal bell."
+    "Ring the bell of a batch session; a terminal bell is not wired up."
     (ignore arg)
+    ;; dispnew.c Fding writes the bell to stdout in batch sessions.
     (when (and noninteractive (fboundp 'nelisp--write-stdout-bytes))
       (nelisp--write-stdout-bytes "\a"))
     nil))

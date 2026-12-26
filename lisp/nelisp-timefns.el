@@ -1177,7 +1177,9 @@ PAD is ?0 (zero), ?_ (space), ?- (none), ?+ (sign) or ?z (default ZERO_PAD)."
            (secs (if ts (car ts) time)) (nsec (if ts (cdr ts) 0))
            (z (nelisp--tf-zone zone))
            (lt (nelisp--tf-localtime secs z)))
-      (nelisp--tf-run (nelisp--tf-plan format-string) lt secs nsec (nth 7 lt) nil ?z -1))))
+      ;; GNU formats the encoded bytes: the properties of FORMAT-STRING are lost.
+      (nelisp--tf-run (nelisp--tf-plan (substring-no-properties format-string))
+                      lt secs nsec (nth 7 lt) nil ?z -1))))
 
 (unless (fboundp 'current-time-string)
   (defun current-time-string (&optional specified-time zone)
