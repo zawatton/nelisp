@@ -2,10 +2,10 @@
 
 ## Progress
 
-- Package census: 10 pinned packages, 1,349 upstream tests passed by GNU, 611 passed by the latest prebuilt-runtime compat run plus unchanged results for the other nine packages; 738 GNU-passing tests still differ. The fresh runtime has the byte8 string-search fix; the new identity primitive fix is in source but not yet in a rebuilt image.
-- Comparison rows: 6 run, 6 equal. Runtime causes fixed with rows: 6 (`hash-table-contains-p`, `loop` alias, bootstrap `fill-region`, regexp `$` context, byte8 `string-search`, primitive tagging for `identity`). The primitive row directly returns GNU's `(nil t t)` after loading the updated marker.
-- Dynamic compat suite still stops while loading GNU's `tramp` dependency from vendored `xdg.el` with `(stringp nil)`; no package-suite delta is counted for the new string-search or identity fixes yet. The prebuilt compat run completes with 179 GNU-passing cases also passing in Nelisp.
-- Next difference: `compat-color-values-from-color-spec` rejects exponent-form `rgbi` components (`1e-3`, `1.0e-2`, `1e0`) because the runtime regexp only allows digits and dots. Read GNU `src/xfaces.c` and fix this runtime parser; then continue with color blending and other compat failures.
+- Package census: 10 pinned packages, 1,349 upstream tests passed by GNU, 611 passed by the latest prebuilt-runtime compat run plus unchanged results for the other nine packages; 738 GNU-passing tests still differed there. The string-search, identity, and new rgbi fixes have not yet been counted in a fresh full package matrix.
+- Comparison rows: 7 run, 7 equal. Runtime causes fixed with rows: 7 (`hash-table-contains-p`, `loop` alias, bootstrap `fill-region`, regexp `$` context, byte8 `string-search`, primitive tagging for `identity`, exponent-form `rgbi` parsing).
+- Dynamic compat suite still stops while loading GNU's `tramp` dependency from vendored `xdg.el` with `(stringp nil)`; no package-suite delta is counted for the latest fixes. The prebuilt compat run completes with 179 GNU-passing cases also passing in Nelisp.
+- Next difference group: `compat-color-blend` gets `NaN` for zero-alpha inputs, followed by `compat-string-glyph-compose`/`decompose` passing `[97 768]` to a numeric-or-marker API. Read their GNU owners and fix one cause at a time.
 
 ## Environment and tool notes
 
