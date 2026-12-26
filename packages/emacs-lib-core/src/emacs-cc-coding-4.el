@@ -15,6 +15,8 @@
 (defvar emacs-cc-coding--hash)
 (defvar emacs-cc-coding--attr-slots)
 (defvar inhibit-eol-conversion)
+(defvar emacs-cc-coding-5--carry)
+(declare-function emacs-cc-coding-5--tail "emacs-cc-coding-5" (src i))
 (declare-function emacs-cc-charset--from-id "emacs-cc-charset-1")
 (declare-function emacs-cc-charset--decode "emacs-cc-charset-1")
 (declare-function emacs-cc-charset--encode "emacs-cc-charset-1")
@@ -142,6 +144,10 @@ DOS enables the decoder's lookahead after a source CR byte."
                   (setq c (if code (emacs-cc-charset--decode cs code) -1))
                   (when (>= c 0) (setq charset cs len dim)))))))
         (cond
+         ;; The next chunk of a process completes the character.
+         ((and short (< c 0) emacs-cc-coding-5--carry)
+          (emacs-cc-coding-5--tail bytes start)
+          (setq i n pending nil))
          ((>= c 0)
           (let ((id (emacs-cc-coding-4--cs charset 'id)))
             (when (and (/= id emacs-cc-charset--id-ascii) (/= last-id id))

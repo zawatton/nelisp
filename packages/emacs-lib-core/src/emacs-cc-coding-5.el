@@ -33,6 +33,21 @@
   "Non-nil if the text converted now may go on (no CODING_MODE_LAST_BLOCK).
 `write-region' never says that its text ends, so the file does not end with
 an ISO-2022 reset sequence.")
+
+(defvar emacs-cc-coding-5--carry nil
+  "Non-nil while decoding one chunk of a process's output.
+It is then a vector [TAIL ISO-STATE STARTED]: the decoders leave in TAIL the bytes
+of a character the chunk ends inside, and keep in ISO-STATE the ISO-2022
+designations and invocation for the next chunk (read_process_output).")
+
+(defun emacs-cc-coding-5--tail (src i)
+  "Keep the units of SRC from I on for the next chunk."
+  (let ((bytes nil) (n (length src)))
+    (while (< i n)
+      (push (logand (abs (aref src i)) 255) bytes)
+      (setq i (1+ i)))
+    (aset emacs-cc-coding-5--carry 0
+          (apply #'unibyte-string (nreverse bytes)))))
 (defvar nelisp--tp-string-properties)
 (defvar standard-translation-table-for-decode)
 (defvar standard-translation-table-for-encode)
@@ -369,6 +384,9 @@ annotation."
     (unless (= last-id ascii)
       (push (cons (- emitted (- offset last-offset)) (cons emitted last-id))
             runs))
+    (when (and emacs-cc-coding-5--carry (< i n))
+      (emacs-cc-coding-5--tail src i)
+      (setq i n))
     (while (< i n)
       (push (emacs-cc-coding-5--raw (aref src i)) out)
       (setq i (1+ i)))
@@ -557,13 +575,20 @@ Return (CHARS RUNS COMPOSITIONS): the characters, the `charset' annotations
                      (aref initial 2) (aref initial 3)
                      0 nil 0 0 0 nil
                      (aref (emacs-cc-coding-5--state attrs) 2) flags))
-         (info0 (and (>= (aref st 0) 0) (emacs-cc-coding-5--info (aref st 0))))
-         (info1 (and (not seven) (>= (aref st 1) 0)
-                     (emacs-cc-coding-5--info (aref st 1))))
+         (info0 nil) (info1 nil)
          (n (length src)) (i 0) (base 0) (pending nil) (done nil)
          (limit (- (min (+ size 16) #x4000) 15))
          (used 0) (emitted 0) (offset 0) (last-id ascii) (last-offset 0)
          (cmp nil) (out nil) (runs nil) (comps nil))
+    (let ((kept (and emacs-cc-coding-5--carry
+                     (aref emacs-cc-coding-5--carry 1))))
+      (when kept
+        (dotimes (k 5) (aset st k (aref kept k)))))
+    ;; The charsets in the planes for the bytes below and above 128.
+    (let ((id0 (if (>= (aref st 4) 0) (aref st (aref st 4)) -1)))
+      (when (>= id0 0) (setq info0 (emacs-cc-coding-5--info id0))))
+    (when (and (not seven) (>= (aref st 1) 0))
+      (setq info1 (emacs-cc-coding-5--info (aref st 1))))
     (while (not done)
       (when (>= used limit)
         ;; The buffer is full: produce_chars and produce_annotation.
@@ -797,6 +822,13 @@ Return (CHARS RUNS COMPOSITIONS): the characters, the `charset' annotations
           ((/= last-id ascii)
            (push (cons (- emitted (- offset last-offset)) (cons emitted last-id))
                  runs)))
+    (when emacs-cc-coding-5--carry
+      (aset emacs-cc-coding-5--carry 1
+            (vector (aref st 0) (aref st 1) (aref st 2) (aref st 3)
+                    (aref st 4)))
+      (when (< i n)
+        (emacs-cc-coding-5--tail src i)
+        (setq i n)))
     (while (< i n)
       (push (emacs-cc-coding-5--raw (aref src i)) out)
       (setq i (1+ i)))
@@ -817,6 +849,9 @@ Return a list of the list of characters."
   (let* ((n (length src)) (i 0) (done nil) (out nil) (surrogate nil)
          (little (eq (emacs-cc-coding-4--attr attrs 'utf-16-endian) 'little)))
     (when (and (eq (emacs-cc-coding-4--attr attrs 'utf-bom) t)
+               ;; Only the first chunk of a stream starts with a mark.
+               (not (and emacs-cc-coding-5--carry
+                         (aref emacs-cc-coding-5--carry 2)))
                (> n 1)
                (= (aref src 0) (if little #xFF #xFE))
                (= (aref src 1) (if little #xFE #xFF)))
@@ -853,6 +888,12 @@ Return a list of the list of characters."
              ((and dos (= c ?\r) (<= n (+ i 3))) (setq done t))
              (t (push c out)))
             (unless done (setq i (+ i 2))))))))
+    (when emacs-cc-coding-5--carry
+      ;; A high surrogate waits for the other half.
+      (when (and surrogate (>= i 2)) (setq i (- i 2)))
+      (when (< i n)
+        (emacs-cc-coding-5--tail src i)
+        (setq i n)))
     (while (< i n)
       (push (emacs-cc-coding-5--raw (aref src i)) out)
       (setq i (1+ i)))
