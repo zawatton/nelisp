@@ -563,8 +563,7 @@ With no predicate, use the native key extraction and list completion paths."
       (cond
        ((and emacs-minibuffer-builtins--try-completion-entry
              (or (null collection)
-                 (and (consp collection) (not (functionp collection)))
-                 (hash-table-p collection)))
+                 (and (consp collection) (not (functionp collection)))))
         (funcall emacs-minibuffer-builtins--try-completion-entry
                  string collection predicate))
        ((or (null collection)
@@ -604,8 +603,7 @@ and t.  Matching honors the standard completion variables."
     (cond
      ((and emacs-minibuffer-builtins--all-completions-entry
            (or (null collection)
-               (and (consp collection) (not (functionp collection)))
-               (hash-table-p collection)))
+               (and (consp collection) (not (functionp collection)))))
       (funcall emacs-minibuffer-builtins--all-completions-entry
                string collection predicate))
      ((or (null collection)

@@ -200,3 +200,10 @@ Small example: one list of `item-NNNNN` strings with prefix `item-19999`; the 20
 
 
 Hash record native-scan probe: the first build succeeded but runtime profiles remained at the Lisp fallback cost (about 6.0M/1.016B all-completions instructions at 100/20,000 and 10.6M/104.1M try-completion), so the new type guard had not recognized the record. Inspection showed `wf_obarray_marker_ok` treats `nl_symbol_name_fast` as a general string, while the new guard incorrectly required tag 4. The guard now uses `m5_string_tag_p`; fresh build and profiles are pending. This is one failed recognition attempt, not a completed speed claim.
+
+
+## Hash-record native scan: failed twice and reverted
+
+- Two native builds were attempted. The first used an incorrect string-tag guard: custom hash records continued through the Lisp fallback and all-completions stayed at 1.016B instructions for 20,000 entries. The second used `m5_string_tag_p`, but 100/20,000 hash profiles still stayed at 5.97M/1.016B for all-completions and 10.57M/104.09M for try-completion.
+- The second build also broke the list native path: minimal `(all-completions "item-0" (list "item-0" "item-1"))` now signals `nelisp: word ABI failure without a stashed signal` (GNU returns the two matching names). The hash comparison rows happened to pass, but the changed native path is not safe. I reverted the complete WIP hash-scan changes from both Lisp bridge and native helper. No hash-scan code remains in the branch.
+- The required next item is the existing `par-sort-predicate` mismatch (2/137 outputs). Next: run the row diff, extract the smallest differing string/predicate case, read GNU `sort.c`/Lisp owner, then fix or write a precise design if the native comparator cannot serve the shape. Do not reuse the failed hash helper.
