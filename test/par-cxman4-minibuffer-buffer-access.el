@@ -11,5 +11,6 @@
    (cxman4-capture-call function 'extra)))
 (prin1 (list (cxman4-exercise-accessor #'minibuffer-prompt-end)
              (cxman4-exercise-accessor #'minibuffer-contents)
-             (cxman4-exercise-accessor #'minibuffer-contents-no-properties)))
+             (cxman4-exercise-accessor #'minibuffer-contents-no-properties)
+             (cxman4-exercise-accessor #'minibuffer-prompt-width)))
 (terpri)

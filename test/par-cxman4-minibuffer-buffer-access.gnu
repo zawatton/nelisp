@@ -1,1 +1,1 @@
-((1 1 (wrong-number-of-arguments (#<subr minibuffer-prompt-end> 1))) (#("aλ" 0 2 (face bold)) "" (wrong-number-of-arguments (#<subr minibuffer-contents> 1))) ("aλ" "" (wrong-number-of-arguments (#<subr minibuffer-contents-no-properties> 1))))
+((1 1 (wrong-number-of-arguments (#<subr minibuffer-prompt-end> 1))) (#("aλ" 0 2 (face bold)) "" (wrong-number-of-arguments (#<subr minibuffer-contents> 1))) ("aλ" "" (wrong-number-of-arguments (#<subr minibuffer-contents-no-properties> 1))) (0 0 (wrong-number-of-arguments ((0 . 0) 1))))
