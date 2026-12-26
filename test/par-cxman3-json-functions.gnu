@@ -1,0 +1,1 @@
+((1 2) :null (1 2) "{\"a\":1}" "{\"a\":1}" "{}" "{}" (error wrong-type-argument stringp nil) (error wrong-type-argument plistp (nil)) (error wrong-type-argument json-value-p bad) (error wrong-type-argument json-value-p bad))
