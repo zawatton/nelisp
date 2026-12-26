@@ -570,6 +570,54 @@ and t.  Matching honors the standard completion variables."
       (nelisp--test-completion-slow string collection predicate))
      (t (emacs-minibuffer-test-completion string collection predicate)))))
 
+(defun complete-with-action (&rest arguments)
+  "Perform completion according to ACTION."
+  (unless (= (length arguments) 4)
+    (signal 'wrong-number-of-arguments (list '(4 . 4) (length arguments))))
+  (let ((action (nth 0 arguments))
+        (collection (nth 1 arguments))
+        (string (nth 2 arguments))
+        (predicate (nth 3 arguments)))
+    (cond
+     ((functionp collection) (funcall collection string predicate action))
+     ((eq (car-safe action) 'boundaries) nil)
+     ((eq action 'metadata) nil)
+     (t (funcall (cond ((null action) #'try-completion)
+                       ((eq action t) #'all-completions)
+                       (t #'test-completion))
+                 string collection predicate)))))
+
+(defun completion-table-dynamic (&rest arguments)
+  "Use function FUN as a dynamic completion table."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments (list '(1 . 2) (length arguments))))
+  (let ((fun (car arguments))
+        (switch-buffer (cadr arguments)))
+    (lambda (string predicate action)
+      (if (or (eq (car-safe action) 'boundaries) (eq action 'metadata))
+          nil
+        (with-current-buffer
+            (if (not switch-buffer) (current-buffer)
+              (let ((window (minibuffer-selected-window)))
+                (if (window-live-p window) (window-buffer window)
+                  (current-buffer))))
+          (complete-with-action action (funcall fun string) string predicate))))))
+
+(defun completion-table-with-cache (&rest arguments)
+  "Create a dynamic completion table from function FUN, with cache."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments (list '(1 . 2) (length arguments))))
+  (let* ((fun (car arguments))
+         (ignore-case (cadr arguments))
+         last-arg last-result
+         (new-fun
+          (lambda (arg)
+            (if (and last-arg (string-prefix-p last-arg arg ignore-case))
+                last-result
+              (prog1 (setq last-result (funcall fun arg))
+                (setq last-arg arg))))))
+    (completion-table-dynamic new-fun)))
+
 ;;;; --- minibuffer state / control --------------------------------------
 
 (when (emacs-minibuffer-builtins--install-function-p 'minibufferp)
