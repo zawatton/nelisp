@@ -23,3 +23,10 @@ t
 (par-cd1-plain nil)
 (par-cd1-auto-local ((par-cd1-auto-local nil makunbound " *temp*")))
 (fill-column nil)
+6
+(4 32)
+4
+9
+3
+5
+3
