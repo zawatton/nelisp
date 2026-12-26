@@ -1,1 +1,1 @@
-(text-mode "sample")
+(par-cxpkg1-test-mode "sample")
