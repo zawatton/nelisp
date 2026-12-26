@@ -24180,6 +24180,13 @@ As in print.c: the named escapes, else characters of a graphic base category."
                 (aset entry 1 nelisp--prn-circle-next))
               (aset entry 0 (1+ (aref entry 0))))
         (puthash obj (vector 1 nil nil) nelisp--prn-circle-table)
+        ;; print.c print_preprocess: with continuous numbering a gensym is
+        ;; always numbered, for a later print may repeat it.
+        (when (and print-continuous-numbering (symbolp obj) print-gensym
+                   (not (intern-soft obj)))
+          (setq nelisp--prn-circle-next (1+ nelisp--prn-circle-next))
+          (puthash obj (vector 2 nelisp--prn-circle-next nil)
+                   nelisp--prn-circle-table))
         (cond
          ((or (nelisp--prn-interpreted-p obj) (byte-code-function-p obj))
           (let* ((slots (nelisp--prn-function-slots obj)) (i (length slots)))
@@ -31859,7 +31866,11 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
             (list stream)))
   (let ((s (or stream standard-output)))
     (if (or (null s) (eq s t))
-        (nelisp--native-princ object)
+        (progn
+          (nelisp--native-princ object)
+          (setq nelisp--stdout-bol
+                (and (stringp object) (> (length object) 0)
+                     (eq (aref object (1- (length object))) ?\n))))
       ;; A string without text properties prints as itself; skip the
       ;; copy `prin1-to-string' would make.
       (nelisp--emit-to-stream
@@ -31878,21 +31889,35 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
             (list stream)))
   (let ((s (or stream standard-output)))
     (if (or (null s) (eq s t))
-        (nelisp--native-prin1 object)
+        (progn (nelisp--native-prin1 object) (setq nelisp--stdout-bol nil))
       (nelisp--emit-to-stream (prin1-to-string object) s)))
   object)
 
-(defun terpri (&optional stream _ensure)
+(defvar nelisp--stdout-bol nil
+  "Non-nil when the last thing `princ' or `terpri' wrote to stdout was a
+newline (print.c `printchar_stdout_last').")
+
+(defun terpri (&optional stream ensure)
   "Output a newline to STREAM or `standard-output' (Doc 22 A9).
-The LATER definition is the live one -- an earlier copy in this file
-already had this check and it never ran.  ENSURE is accepted, unused."
+With ENSURE only when not already at the beginning of a line; the value
+is non-nil if a newline was written."
   (when (and stream (not (nelisp--valid-print-stream-p stream)))
     (signal (if (symbolp stream) 'void-function 'invalid-function) (list stream)))
-  (let ((s (or stream standard-output)))
-    (if (or (null s) (eq s t))
-        (nelisp--native-terpri)
-      (nelisp--emit-to-stream "\n" s)))
-  t)
+  (let* ((s (or stream standard-output))
+         (stdout (or (null s) (eq s t))))
+    (when (and ensure (functionp s) (not stdout))
+      (signal 'error (list "Unsupported function argument" s)))
+    (if (and ensure
+             (cond (stdout nelisp--stdout-bol)
+                   ((markerp s)
+                    (with-current-buffer (marker-buffer s)
+                      (save-excursion (goto-char s) (bolp))))
+                   (t (with-current-buffer s (bolp)))))
+        nil
+      (if stdout
+          (progn (nelisp--native-terpri) (setq nelisp--stdout-bol t))
+        (nelisp--emit-to-stream "\n" s))
+      t)))
 
 (unless (fboundp 'print)
   (defun print (object &optional stream)
