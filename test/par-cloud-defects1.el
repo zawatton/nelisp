@@ -102,3 +102,14 @@
     (par-cd1 (par-cd1-word-end))
     (set-char-table-parent table (standard-syntax-table))
     (par-cd1 (par-cd1-word-end))))
+
+;; 7. NaN payloads.
+(dolist (literal '("+.5e+NaN" "-.5e+NaN" ".5e+NaN" "-.0e+NaN" "1.5e+NaN"
+                   "0.5e+NaN" "5.e+NaN" "5e+NaN" "12.75e+NaN" "+.e+NaN"
+                   ".e+NaN" "1.0e+NaN" "-7e+NaN" "  +.5e+NaN"
+                   "2251799813685246.0e+NaN" "4503599627370495.0e+NaN"
+                   "4503599627370496.0e+NaN" "99999999999999999999.0e+NaN"
+                   ".5e+INF" "+.5e1" "-.25"))
+  (par-cd1 (list literal (string-to-number literal) (read literal))))
+(par-cd1 (list +.5e+NaN .5e+NaN -.5e+NaN 7.25e+NaN '(+.5e+NaN . -.5e+NaN)))
+(par-cd1 (symbol-name (read ".5e+NaNx")))

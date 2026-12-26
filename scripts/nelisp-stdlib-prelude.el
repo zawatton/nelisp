@@ -4489,7 +4489,8 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
               (let ((word (substring s (+ i 2) (+ i 5))))
                 (cond
                  ((string= word "INF") (setq special (/ 1.0 0.0)))
-                 ((string= word "NaN") (setq special (- (/ 0.0 0.0)))))))
+                 ((string= word "NaN")
+                  (setq special (nelisp--nan-of-digits s i int-digits))))))
             (when (and (not special)
                        (< i n)
                        (or (eq (aref s i) ?e) (eq (aref s i) ?E)))
@@ -4532,6 +4533,22 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
          ;; double-apply it.
          ((> int-digits 0) int-part)
          (t 0))))))
+
+(defun nelisp--nan-of-digits (s end int-digits)
+  "The NaN of a \"N.Me+NaN\" literal whose exponent marker is at END in S.
+GNU lread.c string_to_number stores the low 51 bits of the integer part
+N, which has INT-DIGITS digits, as the payload.  An empty N leaves the
+all-ones value -2 there."
+  (let ((payload (if (= int-digits 0) 2251799813685246 0))
+        (i 0) (seen 0))
+    (while (< seen int-digits)
+      (let ((d (nelisp-stdlib--digit-value (aref s i) 10)))
+        (if d (setq payload (logand (+ (* payload 10) d) 2251799813685247)
+                    seen (1+ seen))
+          (setq seen 0 payload 0)))
+      (setq i (1+ i)))
+    ;; Only the reader builds a float with a given payload.
+    (read (concat (number-to-string payload) ".0e+NaN"))))
 
 ;; Rust-min (2026-05-06 batch 4): copy-tree + sort.
 

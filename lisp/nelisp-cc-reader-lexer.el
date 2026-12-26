@@ -1234,6 +1234,44 @@
                   (nelisp_reader_classify_step str-ptr start end 0)
                 23)))))))
 
+    ;; A leading-dot float gets a "0" prefix below.  A NaN literal keeps its
+    ;; integer part as the payload, and lread.c string_to_number leaves -2
+    ;; (low 51 bits 2251799813685246) there when that part is empty, so
+    ;; ".5e+NaN" gets those digits as its prefix instead.  DOT is the
+    ;; offset of the `.'.
+    (defun nelisp_reader_dot_nan_p (dp dot n)
+      (let* ((e (nelisp_reader_atom_span_end dp dot n)))
+        (if (< e (+ dot 7)) 0
+          (let* ((x (- e 5)) (i (+ dot 1)) (b (ptr-byte-at dp (- e 5))) (ok 1))
+            (seq
+             (while (if (= ok 1) (< i x) 0)
+               (seq (if (= (nelisp_reader_is_digit (ptr-byte-at dp i)) 1) 0 (setq ok 0))
+                    (setq i (+ i 1))))
+             (if (= ok 0) 0
+               (if (if (= b 101) 1 (= b 69))
+                   (if (= (ptr-byte-at dp (+ x 1)) 43)
+                       (if (= (ptr-byte-at dp (+ x 2)) 78)
+                           (if (= (ptr-byte-at dp (+ x 3)) 97)
+                               (= (ptr-byte-at dp (+ x 4)) 78)
+                             0)
+                         0)
+                     0)
+                 0)))))))
+
+    ;; The integer part supplied for a leading-dot float at DOT.
+    (defun nelisp_reader_push_dot_prefix (dp dot n scratch)
+      (if (= (nelisp_reader_dot_nan_p dp dot n) 1)
+          (seq
+           (mut-str-push-byte scratch 50) (mut-str-push-byte scratch 50)
+           (mut-str-push-byte scratch 53) (mut-str-push-byte scratch 49)
+           (mut-str-push-byte scratch 55) (mut-str-push-byte scratch 57)
+           (mut-str-push-byte scratch 57) (mut-str-push-byte scratch 56)
+           (mut-str-push-byte scratch 49) (mut-str-push-byte scratch 51)
+           (mut-str-push-byte scratch 54) (mut-str-push-byte scratch 56)
+           (mut-str-push-byte scratch 53) (mut-str-push-byte scratch 50)
+           (mut-str-push-byte scratch 52) (mut-str-push-byte scratch 54))
+        (mut-str-push-byte scratch 48)))
+
     (defun nelisp_reader_lex_atom
         (str-ptr cursor n payload-slot cursor-out-slot scratch)
       ;; Doc 238 A1r4: resolve the data pointer once and read the first byte
@@ -1245,7 +1283,7 @@
                    (nelisp_reader_leading_dot_float_p str-ptr cursor n)
                  0) 1)
             (nelisp_reader_prog2
-             (mut-str-push-byte scratch 48)
+             (nelisp_reader_push_dot_prefix dp cursor n scratch)
              (nelisp_reader_lex_atom_finalize
               str-ptr cursor
               (nelisp_reader_scan_atom_p dp cursor n scratch)
@@ -1256,7 +1294,7 @@
               (nelisp_reader_prog2
                (mut-str-push-byte scratch b0)
                (nelisp_reader_prog2
-                (mut-str-push-byte scratch 48)
+                (nelisp_reader_push_dot_prefix dp (+ cursor 1) n scratch)
                 (nelisp_reader_lex_atom_finalize
                  str-ptr cursor
                  (nelisp_reader_scan_atom_p dp (+ cursor 1) n scratch)
