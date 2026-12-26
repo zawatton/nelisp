@@ -5,8 +5,9 @@ usage: par-gnutls-server.py DIRECTORY
 
 Makes a private CA and certificates in DIRECTORY with openssl, listens, and
 writes DIRECTORY/ports ("NAME PORT" lines).  Every key is new and stays in
-DIRECTORY, which the caller deletes.  Ends after 100 seconds, or when
-DIRECTORY/stop exists.
+DIRECTORY, which the caller deletes.  Ends after 300 seconds, or when
+DIRECTORY/stop exists.  While DIRECTORY/late exists, TLS peers wait before
+the handshake.
 
 After the handshake a peer reads one line and answers it:
   hello      "HELLO CLIENT-SUBJECT SERVER-NAME", then an orderly close
@@ -225,6 +226,11 @@ def converse(connection, tls, behavior):
     elif behavior == "mute":
         time.sleep(60)
     else:
+        # GNU can finish a nonblocking handshake before it has seen the TCP
+        # connection complete, and the process then stays in `connect' for
+        # good.  A late answer keeps the client out of that race.
+        if (work / "late").exists():
+            time.sleep(0.5)
         Peer(connection, tls()).serve()
 
 
@@ -273,7 +279,7 @@ def main():
         lines.append(f"refused {closed.getsockname()[1]}\n")
     (work / "ports.new").write_text("".join(lines))
     (work / "ports.new").rename(work / "ports")
-    end = time.monotonic() + 100
+    end = time.monotonic() + 300
     while time.monotonic() < end and work.exists() and not (work / "stop").exists():
         time.sleep(0.1)
 
