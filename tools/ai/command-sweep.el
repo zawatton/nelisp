@@ -1,0 +1,129 @@
+;;; command-sweep.el --- Batch probes for interactive commands -*- lexical-binding: t; -*-
+
+(require 'cl-lib)
+(require 'subr-x)
+
+(defconst cxcmd2-excluded '("textmodes/" "org/" "progmodes/" "net/"))
+(defconst cxcmd2-known
+  '(sort-lines sort-numeric-fields sort-fields sort-columns align-regexp
+    delete-rectangle open-rectangle clear-rectangle string-rectangle
+    yank-rectangle kill-rectangle copy-rectangle-to-register
+    point-to-register jump-to-register view-register
+    bookmark-set bookmark-jump bookmark-delete bookmark-rename
+    calc calc-dispatch calc-eval calc-grab-region calc-grab-string
+    calendar calendar-goto-date calendar-backward-month calendar-forward-month
+    calendar-cursor-to-visible-date calendar-print-day-of-year
+    tabulated-list-sort tabulated-list-revert
+    picture-mode picture-forward-column picture-backward-column
+    table-insert table-recognize table-unrecognize
+    ediff-buffers ediff-files ediff-current-file ediff-revision
+    Info-goto-node Info-index Info-menu Info-search
+    man apropos apropos-command apropos-variable apropos-library
+    list-bookmarks bookmark-bmenu-list insert-register view-buffer
+    count-words-region count-matches occur flush-lines keep-lines
+    replace-string replace-regexp query-replace query-replace-regexp
+    transpose-lines transpose-words transpose-sentences transpose-paragraphs
+    forward-page backward-page narrow-to-region widen
+    indent-region fill-region center-region capitalize-region
+    upcase-region downcase-region delete-duplicate-lines
+    shell-command shell-command-on-region grep find-grep-dired
+    hexl-mode hexl-insert-hex-string
+    what-line what-cursor-position describe-bindings describe-key
+    describe-function describe-variable describe-mode describe-syntax
+    list-tags list-faces-display list-colors-display
+    set-register insert-register append-to-register prepend-to-register
+    copy-to-register append-to-buffer prepend-to-buffer
+    bookmark-save bookmark-load bookmark-locate
+    calendar-ical-import-file calendar-export-plymouth
+    table-cell-forward table-cell-backward table-insert-row
+    table-insert-column table-delete-row table-delete-column
+    ediff-buffers3 ediff-files3 ediff-merge-buffers ediff-merge-files
+    info info-emacs-manual info-lookup-symbol))
+
+(defun cxcmd2-autoload-command-p (sym)
+  (let* ((fn (symbol-function sym))
+         (file (and (consp fn) (eq (car fn) 'autoload) (nth 1 fn))))
+    (and file (not (file-name-absolute-p file))
+         (not (cl-some (lambda (part) (string-match-p (regexp-quote part) file))
+                       cxcmd2-excluded)))))
+
+(defun cxcmd2-list ()
+  (let (names chosen)
+    (mapatoms (lambda (s) (when (and (commandp s) (cxcmd2-autoload-command-p s))
+                            (push (symbol-name s) names)))
+              obarray)
+    (setq names (delete-dups names))
+    (dolist (s cxcmd2-known)
+      (when (member (symbol-name s) names)
+        (setq chosen (append chosen (list (symbol-name s))))))
+    (dolist (s (sort names #'string<))
+      (unless (member s chosen) (setq chosen (append chosen (list s)))))
+    (dolist (s chosen) (princ (format "%s\n" s)))))
+
+(defun cxcmd2-prepare (command)
+  (let ((name (symbol-name command)))
+    (cond ((string-match-p "\\`\\(?:calendar\\|diary\\)" name)
+           (require 'calendar) (calendar))
+          ((string-match-p "\\`\\(?:calc\\|calculator\\)" name)
+           (require 'calc) (calc-mode))
+          ((string-match-p "\\`\\(?:Info\\|info\\)" name)
+           (require 'info) (with-current-buffer (get-buffer-create "*info*")
+                            (erase-buffer) (insert "* Menu:\n* Top::\n") (Info-mode)))
+          ((string-match-p "\\`table-" name)
+           (require 'table) (with-current-buffer (get-buffer-create "*cxcmd2*")
+                              (erase-buffer) (insert "| a | b |\n|---+---|\n| c | d |\n") (table-mode)))
+          ((string-match-p "\\`picture-" name) (picture-mode))
+          ((string-match-p "\\`tabulated-list-" name) (tabulated-list-mode))
+          (t (fundamental-mode)))
+    (unless (string-match-p "\\`\\(?:calendar\\|calc\\|Info\\|info\\)" name)
+      (erase-buffer)
+      (insert "gamma  30\nalpha  10\nbeta   2\n"))
+    (goto-char (point-min))
+    (set-mark (point-max))
+    (setq mark-active t transient-mark-mode t)
+    (set-match-data nil)
+    (setq current-prefix-arg nil prefix-arg nil)
+    (when (string-match-p "\\`\\(?:delete-rectangle\\|open-rectangle\\|clear-rectangle\\|string-rectangle\\|kill-rectangle\\|copy-rectangle\\)" name)
+      (goto-char (point-min)) (forward-char 2) (set-mark (+ (point) 8)))))
+
+(defun cxcmd2-run (name)
+  (let* ((command (intern name)) (messages nil) (err nil)
+         (answers '("node" "needle" "replacement" "" t 1)))
+    (cl-labels ((answer (&rest _) (if answers (pop answers) "")))
+    (condition-case e
+        (progn
+          (unless (commandp command) (error "Not a command: %s" name))
+          (cxcmd2-prepare command)
+          (cl-letf (((symbol-function 'read-string) #'answer)
+                    ((symbol-function 'read-from-minibuffer) #'answer)
+                    ((symbol-function 'read-file-name) (lambda (&rest _) "/tmp/cxcmd2-sandbox/input"))
+                    ((symbol-function 'completing-read) #'answer)
+                    ((symbol-function 'read-number) (lambda (&rest _) 1))
+                    ((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+                    ((symbol-function 'yes-or-no-p) (lambda (&rest _) t))
+                    ((symbol-function 'read-char-choice) (lambda (&rest _) ?y))
+                    ((symbol-function 'message) (lambda (fmt &rest args)
+                                                  (push (apply #'format fmt args) messages))))
+            (let ((this-command command) (last-command nil))
+              (call-interactively command))))
+      (error (setq err (error-message-string e))))
+    (let ((buf (current-buffer)))
+      (prin1 (list :command name :text (with-current-buffer buf
+                                       (buffer-substring-no-properties (point-min) (point-max)))
+                   :point (point) :mark (mark t) :kill (and kill-ring (car kill-ring))
+                   :messages (nreverse messages) :match-data (match-data t)
+                   :mode major-mode :mode-vars
+                   (list indent-tabs-mode tab-width fill-column case-fold-search
+                         (and (boundp 'overwrite-mode) overwrite-mode))
+                   :error err))
+      (terpri)))))
+
+(when (equal (car command-line-args-left) "--") (pop command-line-args-left))
+(unless (member (car command-line-args-left) '("--eval" "-eval"))
+  (if (member "--list" command-line-args-left)
+      (cxcmd2-list)
+    (when (car command-line-args-left)
+      (with-current-buffer (get-buffer-create "*cxcmd2*")
+        (cxcmd2-run (car command-line-args-left))))))
+
+;;; command-sweep.el ends here
