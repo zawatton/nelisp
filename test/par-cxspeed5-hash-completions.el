@@ -42,3 +42,26 @@
     (prin1 (list size 'non-string-query
                  (cxspeed5-capture (lambda () (all-completions 7 table)))))
     (terpri)))
+(dolist (size '(100 20000))
+  (let ((table (cxspeed5-table size)))
+    (dolist (prefix '("" "i" "item-00005" "字-00001" "missing"))
+      (prin1 (list size prefix
+                   (cxspeed5-capture
+                    (lambda () (try-completion prefix table)))))
+      (terpri))
+    (prin1 (list size 'predicate
+                 (cxspeed5-capture
+                  (lambda ()
+                    (try-completion "i" table
+                                    (lambda (key value)
+                                      (and value (stringp key))))))))
+    (terpri)
+    (prin1 (list size 'predicate-error
+                 (cxspeed5-capture
+                  (lambda ()
+                    (try-completion "i" table
+                                    (lambda (&rest _) (error "predicate-failure")))))))
+    (terpri)
+    (prin1 (list size 'non-string-query
+                 (cxspeed5-capture (lambda () (try-completion 7 table)))))
+    (terpri)))
