@@ -3,9 +3,9 @@
 ## Progress
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
-- Current inventory: 182 `par-cxman3-*` rows. Latest full parallel source-loaded sweep: 182 compared, 180 equal, 2 different (`get-byte`, `get-pos-property`).
-- GNU portability: the 28 rows added since the previous full sweep reproduce byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
-- The rows mention 298 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
+- Current inventory: 183 `par-cxman3-*` rows. Latest full parallel source-loaded sweep: 182 compared, 180 equal, 2 different (`get-byte`, `get-pos-property`).
+- GNU portability: the 29 rows added since the previous full sweep reproduce byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
+- The rows mention 299 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
 - Difference groups fixed to date: 64. Two focused differences remain: `get-byte` wrong-type data and `get-pos-property` wrong-arity data. Both still dispatch through the older native entry after loading corrected Lisp owners.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
 - Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
