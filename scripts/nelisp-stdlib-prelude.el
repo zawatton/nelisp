@@ -31667,23 +31667,51 @@ sat at/after that position (elisp manual, `Output Streams'); else stdout."
         (setf (nelisp-marker-position stream) (+ ins-pos (length str))))))
    (t (nelisp--native-princ str))))
 
-(defun princ (object &optional stream)
-  "Print OBJECT with no quoting to STREAM or `standard-output' (Doc 22 A9)."
-  (when (and stream (not (nelisp--valid-print-stream-p stream)))
-    (signal (if (symbolp stream) 'void-function 'invalid-function)
-            (list stream)))
-  (let ((s (or stream standard-output)))
-    (if (or (null s) (eq s t))
-        (nelisp--native-princ object)
-      ;; A string without text properties prints as itself; skip the
-      ;; copy `prin1-to-string' would make.
-      (nelisp--emit-to-stream
-       (if (and (stringp object)
-                (null (gethash object nelisp--tp-string-properties)))
-           object
-         (prin1-to-string object t))
-       s)))
-  object)
+(defun nelisp--princ-byte-code-text (object)
+  "Return byte-code OBJECT's code string for `princ', with its quotes removed."
+  (when (and (fboundp 'byte-code-function-p) (byte-code-function-p object)
+             (fboundp 'nelisp--repr) (stringp (aref object 1)))
+    (let* ((printed (nelisp--repr object))
+           (n (length printed))
+           (start
+            (let ((i 2) found)
+              (while (and (< i n) (not found))
+                (when (eq (aref printed i) ?\") (setq found i))
+                (setq i (1+ i)))
+              found))
+           (end
+            (when start
+              (let ((i (1+ start)) (escaped nil) found)
+                (while (and (< i n) (not found))
+                  (let ((c (aref printed i)))
+                    (cond (escaped (setq escaped nil))
+                          ((eq c ?\\) (setq escaped t))
+                          ((eq c ?\") (setq found i)))
+                    (setq i (1+ i))))
+                found))))
+      (when (and start end)
+        (concat (substring printed 0 start)
+                (substring printed (1+ start) end)
+                (substring printed (1+ end)))))))
+
+  (defun princ (object &optional stream)
+    "Print OBJECT with no quoting to STREAM or `standard-output' (Doc 22 A9)."
+    (when (and stream (not (nelisp--valid-print-stream-p stream)))
+      (signal (if (symbolp stream) 'void-function 'invalid-function)
+              (list stream)))
+    (let* ((s (or stream standard-output))
+           (text (if (stringp object)
+                     (substring-no-properties object)
+                   (nelisp--princ-byte-code-text object))))
+      (cond
+       (text
+	(if (or (null s) (eq s t))
+            (nelisp--native-princ text)
+          (nelisp--emit-to-stream text s)))
+       ((or (null s) (eq s t)) (nelisp--native-princ object))
+       (t (nelisp--emit-to-stream (prin1-to-string object t) s)))
+      )
+    object)
 
 (defun prin1 (object &optional stream overrides)
   "Print OBJECT in read syntax to STREAM or `standard-output' (Doc 22 A9)."
