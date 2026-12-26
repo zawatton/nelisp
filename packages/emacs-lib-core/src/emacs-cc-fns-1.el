@@ -10,26 +10,28 @@ track the replaced region as in GNU's base64 region functions."
     (let ((swap beg)) (setq beg end end swap)))
   (let* ((text (buffer-substring-no-properties beg end))
          (new (funcall codec text))
-         (saved-point (copy-marker (point) (>= (point) end)))
-         (saved-mark (and (mark t)
-                          (copy-marker (mark t) (>= (mark t) end))))
+         (new-length (length new))
+         (delta (- new-length (- end beg)))
+         (saved-point (point))
+         (saved-mark (mark t))
          (saved-mark-active mark-active))
-    (unwind-protect
-        (progn
-          (delete-region beg end)
-          (goto-char beg)
-          (insert new)
-          (goto-char saved-point)
-          (when saved-mark (set-mark saved-mark))
-          (setq mark-active saved-mark-active)
-          (length new))
-      (set-marker saved-point nil)
-      (when saved-mark (set-marker saved-mark nil)))))
+    (insert new)
+    (delete-region (+ beg new-length) (+ end new-length))
+    (goto-char (cond ((>= saved-point end) (+ saved-point delta))
+                     ((> saved-point beg) beg)
+                     (t saved-point)))
+    (when saved-mark
+      (set-mark (cond ((>= saved-mark end) (+ saved-mark delta))
+                      ((> saved-mark beg) (+ beg new-length))
+                      (t saved-mark))))
+    (setq mark-active saved-mark-active)
+    new-length))
 
 (unless (fboundp 'base64-encode-region)
   (defun base64-encode-region (beg end &optional no-line-break)
     "Base64-encode the region between BEG and END.
 Optional third argument NO-LINE-BREAK means do not break long lines."
+    (interactive "r")
     (emacs-cc-fns-1--replace-region
      beg end (lambda (text) (base64-encode-string text no-line-break)))))
 
