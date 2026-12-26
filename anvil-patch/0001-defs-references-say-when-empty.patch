@@ -1,0 +1,36 @@
+--- a/anvil-defs.el	2026-12-26 10:00:23.129340683 +0000
++++ b/anvil-defs.el	2026-12-26 10:00:23.143711689 +0000
+@@ -2021,9 +2021,12 @@
+   (anvil-server-with-error-handling
+    (let ((k (and (stringp kind) (not (string-empty-p kind))
+                  (split-string kind "[ ,]+" t))))
+-     (anvil-defs-references symbol
+-                            :kind k
+-                            :limit (anvil-defs--coerce-int limit 500)))))
++     (or (anvil-defs-references symbol
++                                :kind k
++                                :limit (anvil-defs--coerce-int limit 500))
++         ;; An empty answer reads as "unused"; say what it leaves out.
++         (format "No indexed reference to %s.  Quoted and generated forms are not \
++indexed: search them with nested-callers on a file or directory." symbol)))))
+ 
+ (defun anvil-defs--tool-signature (symbol)
+   "Return signature metadata for SYMBOL (:name :kind :arity-min :arity-max).
+--- /dev/null	2026-12-25 12:25:14.764081625 +0000
++++ b/test/anvil-defs-references-empty-test.el	2026-12-26 10:00:23.147626980 +0000
+@@ -0,0 +1,15 @@
++;;; anvil-defs-references-empty-test.el --- empty references say what is left out -*- lexical-binding: t; -*-
++
++(require 'ert)
++(require 'cl-lib)
++(require 'anvil-defs)
++
++(ert-deftest anvil-defs-references-empty-test ()
++  (cl-letf (((symbol-function 'anvil-defs-references) (lambda (&rest _) nil)))
++    (should (string-match-p "nested-callers"
++                            (format "%s" (anvil-defs--tool-references "foo")))))
++  (cl-letf (((symbol-function 'anvil-defs-references) (lambda (&rest _) '((:name "foo")))))
++    (should-not (string-match-p "nested-callers"
++                                (format "%s" (anvil-defs--tool-references "foo"))))))
++
++;;; anvil-defs-references-empty-test.el ends here
