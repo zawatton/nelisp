@@ -246,6 +246,8 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-static-linker)
 (require 'nelisp-elf-write)
 (require 'nelisp-mach-o-write)
+(declare-function nelisp-mach-o-codesign-file "nelisp-mach-o-codesign"
+                  (file &optional identifier flags))
 (require 'nelisp-cc-nlboolvector-alloc)
 (require 'nelisp-runtime-reload-abi)
 (require 'nelisp-runtime-reload-telemetry)
@@ -80901,13 +80903,13 @@ The native Mach-O writer emits an UNSIGNED MH_EXECUTE; Apple Silicon's
 kernel SIGKILLs any unsigned arm64 binary at exec time, so a fresh build
 is unrunnable until signed.  When the system `codesign' is available we
 sign in place (`codesign -f -s -'); otherwise (e.g. a Linux host
-cross-building the macOS artifact) we warn so the builder can sign on a
-Mac before running.  Re-signing an already-signed binary is harmless."
+cross-building the macOS artifact) `nelisp-mach-o-codesign-file' writes
+the same kind of signature in Lisp.  Re-signing is harmless."
   (cond
    ((not (executable-find "codesign"))
-    (message "[standalone] WARNING: codesign not found; %s is UNSIGNED and \
-will be killed on Apple Silicon.  Run `codesign -f -s - %s' on macOS \
-before executing." out out))
+    (require 'nelisp-mach-o-codesign)
+    (nelisp-mach-o-codesign-file out)
+    (message "[standalone] ad-hoc signed %s (no codesign, in Lisp)" out))
    ((zerop (call-process "codesign" nil nil nil "-f" "-s" "-" out))
     (message "[standalone] ad-hoc signed %s" out))
    (t
