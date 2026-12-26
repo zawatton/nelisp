@@ -1,0 +1,16 @@
+(defvar cxman3-local-variable 'global)
+(defun cxman3-buffer-local-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (let ((before (list (local-variable-p 'cxman3-local-variable)
+                      (buffer-local-value 'cxman3-local-variable (current-buffer)))))
+    (make-local-variable 'cxman3-local-variable)
+    (setq cxman3-local-variable 'local)
+    (prin1 (list before (local-variable-p 'cxman3-local-variable)
+                 cxman3-local-variable
+                 (cxman3-buffer-local-capture (lambda () (make-local-variable 7)))))
+    (terpri)
+    (kill-local-variable 'cxman3-local-variable)
+    (prin1 (list (local-variable-p 'cxman3-local-variable) cxman3-local-variable))
+    (terpri)))
