@@ -117,8 +117,9 @@
          (add-log-mailing-address "cxcmd2@example.invalid")
          (answers
           (cond
-           ((member name '("apropos" "apropos-command" "apropos-function"
-                           "apropos-documentation"))
+           ((equal name "apropos-documentation")
+            '("sort-lines" "needle" "replacement" "" t 1))
+           ((member name '("apropos" "apropos-command" "apropos-function"))
             '("sort-lines" "needle" "replacement" "" t 1))
            ((member name '("apropos-variable" "apropos-user-option"))
             '("fill-column" "needle" "replacement" "" t 1))
@@ -141,6 +142,18 @@
                         (format "../libexec/emacs/%s/%s/"
                                 emacs-version system-configuration)
                         (file-name-directory (file-truename emacs))))))
+         (doc-directory
+          (let ((emacs (executable-find "emacs")))
+            (and emacs
+                 (expand-file-name
+                  (format "../share/emacs/%s/etc/" emacs-version)
+                  (file-name-directory (file-truename emacs))))))
+         (lisp-directory
+          (if (featurep 'nelisp-emacs)
+              (let ((source (getenv "GNU_SRC")))
+                (and source (file-name-as-directory
+                            (expand-file-name "lisp" source))))
+            lisp-directory))
          (read-buffer-function
           (lambda (_prompt default &optional _require-match _predicate)
             (cond ((bufferp default) (buffer-name default))
