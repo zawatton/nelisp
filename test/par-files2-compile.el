@@ -2,6 +2,7 @@
 ;; Pin the environment GNU reads so the golden does not depend on the caller.
 (setenv "LC_ALL" "C.UTF-8")
 (setenv "TZ" "UTC")
+(setenv "TERM" nil)
 (setq system-time-locale "C")
 (set-default-file-modes #o755)
 (defvar f2-root nil)
@@ -55,7 +56,7 @@
   (replace-regexp-in-string
    "\\(started\\| at\\) .*$" "\\1"
    (buffer-substring-no-properties (point-min) (point-max))))
-(f2 "gcc" (let ((b (f2-run "gcc -Wno-error=implicit-function-declaration -c bad.c -o bad.o -fno-diagnostics-color -fdiagnostics-column-unit=byte"))) (list mode-name (f2-text))))
+(f2 "gcc" (let ((b (f2-run "gcc -Wno-error=implicit-function-declaration -fdiagnostics-urls=never -c bad.c -o bad.o -fno-diagnostics-color -fdiagnostics-column-unit=byte"))) (list mode-name (f2-text))))
 (f2 "gcc-counts" (list compilation-num-errors-found compilation-num-warnings-found compilation-num-infos-found))
 (f2 "gcc-next" (f2-errs))
 (f2 "gcc-mode-line" (with-current-buffer "*compilation*" (list compilation-arguments default-directory (and (boundp 'compilation-finish-functions) t))))
