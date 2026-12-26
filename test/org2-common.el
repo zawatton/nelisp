@@ -24,9 +24,25 @@
                   (funcall org2--fl (or time org2-now)))))
        ,@body)))
 
+(defvar org2--dir nil "The directory `org2-dir' made last.")
+
 (defun org2-dir ()
   "Make and return a fresh directory, named as a directory."
-  (file-name-as-directory (make-temp-file "org2-" t)))
+  (setq org2--dir (file-name-as-directory (make-temp-file "org2-" t))))
+
+(defun org2-clean (text)
+  "Replace the scratch directory in TEXT, which differs on every run, by DIR/."
+  (if org2--dir
+      (dolist (dir (list org2--dir (abbreviate-file-name org2--dir)) text)
+        (setq text (replace-regexp-in-string (regexp-quote dir) "DIR/" text t t)))
+    text))
+
+(defun org2-buffer (label buffer)
+  "Print the text of BUFFER under LABEL."
+  (princ (format "--- %s\n" label))
+  (with-current-buffer buffer
+    (princ (org2-clean (buffer-substring-no-properties (point-min) (point-max)))))
+  (princ "\n---\n"))
 
 (defun org2-write (file text)
   "Write TEXT to FILE as UTF-8."
@@ -35,7 +51,7 @@
 
 (defun org2-show (label value)
   "Print LABEL and VALUE on one row."
-  (princ (format "%s: %S\n" label value)))
+  (princ (org2-clean (format "%s: %S\n" label value))))
 
 (defun org2-dump (label file)
   "Print the contents of FILE under LABEL."
@@ -44,7 +60,7 @@
       (let ((coding-system-for-read 'utf-8-unix))
         (with-temp-buffer
           (insert-file-contents file)
-          (princ (buffer-string))))
+          (princ (org2-clean (buffer-string)))))
     (princ "(missing)\n"))
   (princ "---\n"))
 
