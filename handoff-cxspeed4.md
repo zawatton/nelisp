@@ -19,11 +19,15 @@
 
 ## Failed native scan attempt
 
-A 4-byte exact-ASCII prefix prefilter was tried in `m5_rx_scan_buffer` for the 10,000-line long-literal case. The direct paired profile was 13,272,467 instructions/call before and 13,572,582 after; `m5_rx_plain_scan` stayed at 8,969,596 instructions. The hot callgrind symbols are in the binary and have no source definition in `lisp/` or `scripts/`; the source wrapper was bypassed by this built-in path. The source change and its temporary test row were reverted. The standard par-row harness also rejects the rebuilt dynamic binary because it has no matching dump containing `nemacs-runtime-dump-reinit`; direct test output matched GNU after removing the CLI trailing `t`.
+A 4-byte exact-ASCII prefix prefilter was tried in `m5_rx_scan_buffer` for the 10,000-line long-literal case. The direct paired profile was 13,272,467 instructions/call before and 13,572,582 after; `m5_rx_plain_scan` stayed at 8,969,596 instructions. The hot callgrind symbols are in the binary and have no source definition in `lisp/` or `scripts/`; the source wrapper was bypassed by this built-in path. The source change and its temporary test row were reverted. The standard par-row harness also rejects the rebuilt dynamic binary because it has no matching dump containing `nemacs-runtime-dump-reinit`; direct test output matched GNU after removing the CLI trailing `t`. The changed function was reverted.
 
 ## Next step
 
-Continue from `occur` (item 6). For each operation, gather six corrected GNU/runtime rows, inspect GNU source and runtime owner, then apply the measured fix or record a design and move on. Current matrix progress: compared 36 / 138 rows; at or below GNU 3; fixed 0; left 102.
+Continue from `how-many` (item 7). For each operation, gather six corrected GNU/runtime rows, inspect GNU source and runtime owner, then apply the measured fix or record a design and move on. Current matrix progress: compared 36 / 138 rows; at or below GNU 3; fixed 0; left 102.
 
 Finish the census from item 3 (`query-replace` without regexp), continuing all six shapes with GNU/runtime instruction counts. Rank measured ratios; fix any owner with a focused instruction profile, comparison row, and per-item commit/push. Then update the compared/equal/fixed/left counts.
 
+
+## Occur measurement
+
+`occur` measured 2.09–2.12x GNU on 10-line buffers and 4.42–4.99x on 10,000 lines. Runtime top symbols are dispatch and regexp scan helpers. GNU source was read at `lisp/replace.el:1821`; the runtime has a separate `emacs-occur` engine in `packages/emacs-lib-core/src/emacs-replace.el`, but standard `occur` does not use that engine. Next item is `how-many`.

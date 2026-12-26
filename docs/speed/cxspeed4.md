@@ -1,8 +1,6 @@
 # Part 4 speed census
 
-Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1. Progress update: 46 bounded runtime profiler attempts (two per item) exited before running any operation; direct `perf_event_open` also failed with `Operation not permitted`. GNU 31.1 source for `isearch-search` was read at `lisp/isearch.el:3727`; no corresponding indexed runtime definition was found. The remaining GNU definitions and all operation comparisons are not yet inspected. Compared: 0/138 shape rows; equal: 0; fixed: 0; left: 138.
-
-The local census could not be measured: `tools/ai/native-profile.py` reports `neither valgrind nor perf is installed`; both executables are absent. No GNU/runtime instruction counts, ratios, or profile rankings are asserted. This is recorded as unavailable evidence, not a performance result.
+Branch: `cloud/cxspeed4` from `origin/lane/cloud-base-r188d`. GNU is Emacs 31.1. Valgrind 3.24 was extracted to `/tmp`; all rows below use local Callgrind instruction counts with an empty loop subtracted. The GNU harness uses a matching warm body in both measured and empty runs. Compared: 42/138 shape rows; at or below GNU: 3; fixed: 0; left: 96. Local counts are evidence only.
 
 | Item | Shape | GNU instructions/call | Runtime instructions/call | Ratio | Runtime top three functions |
 |---|---|---:|---:|---:|---|
@@ -36,12 +34,12 @@ The local census could not be measured: `tools/ai/native-profile.py` reports `ne
 | replace-string-in-region | short / 10,000 lines | 1835064.9 | 880069.9 | 0.480 | m5_rx_plain_scan_buffer, m5_fx_run_body, wf_vmproto_run |
 | replace-string-in-region | long / 10,000 lines | 115079.6 | 9434181.8 | 81.980 | m5_rx_plain_scan, m5_rx_plain_scan_buffer, m5_fx_run_body |
 | replace-string-in-region | multibyte / 10,000 lines | 620840.8 | 945276.4 | 1.523 | m5_rx_exact, m5_fx_run_body, nl_gv_fast_s |
-| occur | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| occur | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| occur | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| occur | short / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| occur | long / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
-| occur | multibyte / 10,000 lines | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
+| occur | short / small buffer | 4763308.4 | 9973456.0 | 2.094 | m5_fx_run_body, wf_vmproto_run, wf_bytecode_execute_frame |
+| occur | long / small buffer | 4810597.7 | 10051276.0 | 2.089 | m5_fx_run_body, wf_vmproto_run, wf_bytecode_execute_frame |
+| occur | multibyte / small buffer | 4762099.9 | 10071490.3 | 2.115 | m5_fx_run_body, wf_vmproto_run, wf_bytecode_execute_frame |
+| occur | short / 10,000 lines | 23666459.8 | 104581503.5 | 4.419 | m5_fx_run_body, nc_enter, nl_directcall_invoke_id |
+| occur | long / 10,000 lines | 23241969.7 | 115951058.4 | 4.989 | m5_fx_run_body, m5_rx_plain_scan, nc_enter |
+| occur | multibyte / 10,000 lines | 24809091.8 | 117992675.6 | 4.756 | m5_fx_run_body, m5_rx_plain_scan, nc_enter |
 | how-many | short / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
 | how-many | long / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
 | how-many | multibyte / small buffer | unavailable | unavailable | unavailable | unavailable (profiler unavailable) |
