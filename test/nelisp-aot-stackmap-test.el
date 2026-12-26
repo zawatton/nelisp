@@ -239,4 +239,44 @@
       (should (equal (mapcar (lambda (s) (plist-get s :name)) (plist-get u :symbols))
                      '("nl_stackmap_base" "nl_stackmap_state"))))))
 
+;; arm64 Linux: the same liveness, another frame.  A slot is 16 bytes (its high half is never written),
+;; and the call sites are the BL words of the text.
+
+(defun smap-test--run-arm64 (source)
+  "Compile SOURCE for arm64 Linux with stack maps on; return (TEXT . RECORDS)."
+  (let* ((nelisp-aot-compiler--allow-external-user-calls t)
+         (nelisp-aot-compiler--abi 'aapcs64)
+         (nelisp-aot-compiler--arch 'aarch64)
+         (nelisp-aot-compiler--label-counter 0)
+         (ir (nelisp-aot-compiler--parse source nil))
+         (defuns (nelisp-aot-compiler--collect-defuns ir))
+         (buf (nelisp-asm-arm64-make-buffer))
+         (cell (list nil))
+         (nelisp-aot-compiler--stackmap-records cell))
+    (dolist (d defuns) (nelisp-aot-compiler--emit-defun d buf))
+    (nelisp-asm-arm64-externalize-dangling-bl26 buf)
+    (let ((text (progn (nelisp-asm-arm64-resolve-fixups buf) (nelisp-asm-arm64-buffer-bytes buf))))
+      (cons text (nelisp-aot-compiler--stackmap-finish (car cell) text nil nil)))))
+
+(ert-deftest smap-arm64-masks-match-x86-64 ()
+  "The words that are live across a call do not depend on the machine."
+  (dolist (source '((defun f (a b) (seq (g 1) b))
+                    (defun f (a b) (seq (g 1) (+ a b)))
+                    (defun f (a b) (seq (g a) (h 1) b))
+                    (defun f (a) (let ((x (g a))) (+ x 1)))
+                    (defun f (a) (let ((x (g a))) (seq (h x) (+ x a))))
+                    (defun f (a) (while a (seq (g a) (+ a (let ((x a)) x)))))
+                    (defun f (a) (let* ((x a) (y (g x))) (+ a (+ x y))))
+                    (defun f (a) (g (if a (let ((x a)) x) 0)))
+                    (defun f (a b c) (let ((i 0)) (seq (while (< i a) (seq (g b) (setq i (+ i 1)))) (h c) c)))))
+    (let* ((x86 (cadr (smap-test--run source))) (run (smap-test--run-arm64 source)) (arm (cadr run)))
+      (should (plist-get arm :sites))
+      (should-not (plist-get arm :reason))
+      (should (equal (mapcar #'cdr (plist-get arm :sites)) (mapcar #'cdr (plist-get x86 :sites))))
+      ;; Each site is the address after a BL.
+      (dolist (site (plist-get arm :sites))
+        (let ((ret (+ (plist-get arm :start) (car site))))
+          (should (= 0 (mod ret 4)))
+          (should (= #x94 (logand #xfc (aref (car run) (- ret 1))))))))))
+
 (provide 'nelisp-aot-stackmap-test)

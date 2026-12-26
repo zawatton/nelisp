@@ -4219,8 +4219,9 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
          (buf (if (eq arch 'aarch64)
                   (nelisp-asm-arm64-make-buffer)
                 (nelisp-asm-x86_64-make-buffer resolved-abi)))
-         ;; smap1: liveness stack-map records of this unit (x86_64 only); nil = off.
-         (smap-cell (and (eq arch 'x86_64)
+         ;; smap1: liveness stack-map records of this unit (x86_64 and arm64 Linux); nil = off.
+         (smap-cell (and (or (eq arch 'x86_64)
+                             (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64))
                          (not (equal (getenv "NELISP_STACKMAP") "0"))
                          (list nil)))
          ;; A fresh unit owns this label set. Keep duplicate checking O(1)
@@ -4265,7 +4266,9 @@ walk keeps its own stack, as `nelisp-standalone--n5-syscall-dispatch' does."
 EXPORTED lists the defun names (strings) of the unit."
     (let* ((arm64-linked (when (eq arch 'aarch64)
                            (nelisp-standalone--arm64-link-unit-text+relocs buf)))
-           (smap-fixups (and smap-cell (copy-sequence (nelisp-asm-x86_64-buffer-fixups buf))))
+           ;; The arm64 records find their calls in the text.
+           (smap-fixups (and smap-cell (not (eq arch 'aarch64))
+                             (copy-sequence (nelisp-asm-x86_64-buffer-fixups buf))))
            (text (if (eq arch 'aarch64)
                      (car arm64-linked)
                    (nelisp-asm-x86_64-resolve-fixups buf)))
@@ -4330,8 +4333,9 @@ EXPORTED lists the defun names (strings) of the unit."
           ;; The sidecar rides on the unit plist, so the unit cache keeps it.
           (append unit
                   (list :stackmap
-                        (nelisp-aot-compiler--stackmap-finish
-                         (car smap-cell) text relocs0 smap-fixups)))))))
+                        (let ((nelisp-aot-compiler--arch arch))
+                          (nelisp-aot-compiler--stackmap-finish
+                           (car smap-cell) text relocs0 smap-fixups))))))))
 
 ;; -------------------------------------------------------------------
 ;; Split compile of a large unit: each part parses and inlines the shared
@@ -4486,7 +4490,9 @@ label numbers of different parts stay distinct.  STACKMAP holds the records."
       (aset buf 4 relocs))
     (nelisp-standalone--unit-from-buffer
      name buf arch
-     (and (eq arch 'x86_64) (not (equal (getenv "NELISP_STACKMAP") "0"))
+     (and (or (eq arch 'x86_64)
+              (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64))
+          (not (equal (getenv "NELISP_STACKMAP") "0"))
           (list records))
      nil exported)))
 
@@ -10025,6 +10031,18 @@ REPL-facing module it feeds."
 ;; CharTable never occurs as false: the reader's own char-table command smoke
 ;; keeps tag-9 values in the global mirror.  Their owned child blocks therefore
 ;; have to be enumerated just like every other live box.
+(defun nelisp-standalone--smap-geometry (key)
+  "Return the offset KEY names in the frames that the stack-map walk reads.
+Spill block of `nl_gc_scan_regs' (gc-regs.o), from its lowest address: `:fp'
+the frame pointer, `:ret' the return address, `:spill' its size.  Compiled
+frames, from the frame pointer: `:link' the return address, `:up' the caller's
+part.  `:stride' is the distance of two slots; `:extra' counts the map's words
+that are no slots (rbx and its padding)."
+  (plist-get (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64)
+                 '(:fp 80 :ret 88 :spill 96 :link 16 :up 32 :stride 16 :extra 0)
+               '(:fp 56 :ret 72 :spill 80 :link 8 :up 16 :stride 8 :extra 2))
+             key))
+
 (defconst nelisp-standalone--gc-source
   `(seq
 
@@ -13462,8 +13480,8 @@ REPL-facing module it feeds."
       ;; M is the map of the frame whose rbp is HI and whose words lie in [LO, HI).
       (let* ((fixed (heap-read-u16 m 0)) (a (heap-read-u16 m 2)) (sl (heap-read-u16 m 4))
              (inv (heap-read-u64 st 160)) (verbose (heap-read-u64 st 168))
-             (words (- fixed 2)) (i 0) (bit 0) (w 0) (kind 0) (role 0) (slotoff 0))
-        (if (< (/ (- hi lo) 8) fixed)
+             (words (- fixed ,(nelisp-standalone--smap-geometry :extra))) (i 0) (bit 0) (w 0) (kind 0) (role 0) (slotoff 0))
+        (if (< (/ (- hi lo) ,(nelisp-standalone--smap-geometry :stride)) fixed)
             (nl_stackmap_inc st 40)
           (seq
            (nl_stackmap_inc st 24)
@@ -13475,7 +13493,7 @@ REPL-facing module it feeds."
               (if (= bit 1)
                   (if (>= i sl) (nl_stackmap_inc st 128) 0)
                 (seq
-                 (setq w (heap-read-u64 (- hi (* 8 (+ i 1))) 0))
+                 (setq w (heap-read-u64 (- hi (* ,(nelisp-standalone--smap-geometry :stride) (+ i 1))) 0))
                  (setq kind (nl_stackmap_classify w))
                  (if (> kind 0)
                      (seq
@@ -13494,9 +13512,11 @@ REPL-facing module it feeds."
     (defun nl_stackmap_shadow (p0 top)
       (let* ((st (data-addr nl_stackmap_state)))
         (if (= (heap-read-u64 st 0) 0) 0
-          (if (< top (+ p0 80)) 0
+          (if (< top (+ p0 ,(nelisp-standalone--smap-geometry :spill))) 0
             (let* ((tab (nl_stackmap_base))
-                   (ret (heap-read-u64 p0 72)) (lo (+ p0 80)) (hi (heap-read-u64 p0 56))
+                   (ret (heap-read-u64 p0 ,(nelisp-standalone--smap-geometry :ret)))
+                   (lo (+ p0 ,(nelisp-standalone--smap-geometry :spill)))
+                   (hi (heap-read-u64 p0 ,(nelisp-standalone--smap-geometry :fp)))
                    (go 1) (cur 0) (f 0) (m 0) (fl 0))
               (seq
                (nl_stackmap_inc st 48)
@@ -13515,8 +13535,8 @@ REPL-facing module it feeds."
                                         (nl_stackmap_inc st (+ 384 (* 8 (if (= (logand fl 1) 1) (sar fl 8) 0)))))))
                           (nl_stackmap_frame st f m lo hi ret))
                         (setq cur hi)
-                        (setq ret (heap-read-u64 cur 8))
-                        (setq lo (+ cur 16))
+                        (setq ret (heap-read-u64 cur ,(nelisp-standalone--smap-geometry :link)))
+                        (setq lo (+ cur ,(nelisp-standalone--smap-geometry :up)))
                         (setq hi (heap-read-u64 cur 0)))))))
                (ptr-write-u64 st 56 (+ (heap-read-u64 st 56) (/ (- top lo) 8)))
                0))))))
@@ -13608,45 +13628,76 @@ REPL-facing module it feeds."
                0))
            (setq p (+ p 8)))
          0)))
-    (defun nl_stackmap_scan_frame (st m lo hi mode)
-      ;; smap2: M is the map of the frame whose rbp is HI and whose words lie in [LO, HI).  Words of the fixed
-      ;; region (rbp-8 .. rbp-8*fixed) whose map bit is clear are skipped (mode 3: overwritten with a poison
-      ;; word that names no heap object); the callee-saved-register save slot (rbx, index fixed-2) is always
-      ;; scanned; everything below the fixed region (temps, alignment pads, outgoing arguments) is scanned whole.
-      (let* ((fixed (heap-read-u16 m 0)) (words (- fixed 2))
-             (flags (heap-read-u64 st 328)) (drop (heap-read-u64 st 336))
-             (pat (if (= (logand flags 1) 1) 2301022393485680556 2210667830455426733))
-             (rs lo) (j 0) (i 0) (bit 0) (wa 0))
-        (seq
-         (while (< j fixed)
-           (seq
-            (setq i (- (- fixed 1) j))
-            (setq wa (- hi (* 8 (+ i 1))))
-            (setq bit (logand (shr (heap-read-u8 m (+ 8 (/ i 8))) (logand i 7)) 1))
-            (if (= i words) (setq bit 1)
-              (if (= bit 1)
-                  (if (> drop 0)
-                      (seq (ptr-write-u64 st 344 (+ 1 (heap-read-u64 st 344)))
-                           (if (= (heap-read-u64 st 344) drop) (setq bit 0) 0))
+    ,(if (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64)
+         ;; arm64: slot I is the low half of the 16 bytes at x29-16*(I+1).  The prologue and the pushes leave
+         ;; the high half as it was, so it holds whatever an earlier call left there and is never scanned; no
+         ;; register is saved in the frame.  Below the slots lie the pushed temporaries, scanned whole.
+         '(defun nl_stackmap_scan_frame (st m lo hi mode)
+            (let* ((fixed (heap-read-u16 m 0)) (flags (heap-read-u64 st 328)) (drop (heap-read-u64 st 336))
+                   (pat (if (= (logand flags 1) 1) 2301022393485680556 2210667830455426733))
+                   (rs lo) (j 0) (i 0) (bit 0) (wa 0))
+              (seq
+               (while (< j fixed)
+                 (seq
+                  (setq i (- (- fixed 1) j))
+                  (setq wa (- hi (* 16 (+ i 1))))
+                  (setq bit (logand (shr (heap-read-u8 m (+ 8 (/ i 8))) (logand i 7)) 1))
+                  (if (= bit 1)
+                      (if (> drop 0)
+                          (seq (ptr-write-u64 st 344 (+ 1 (heap-read-u64 st 344)))
+                               (if (= (heap-read-u64 st 344) drop) (setq bit 0) 0))
+                        0)
                     0)
-                0))
-            (if (= bit 1) 0
-              (seq (if (< rs wa) (nl_gc_conserv_scan_range rs wa) 0)
-                   (setq rs (+ wa 8))
-                   (nl_stackmap_inc st 376)
-                   (if (= mode 3) (ptr-write-u64 wa 0 pat) 0)))
-            (setq j (+ j 1))))
-         (if (< rs hi) (nl_gc_conserv_scan_range rs hi) 0)
-         0)))
+                  (if (< rs wa) (nl_gc_conserv_scan_range rs wa) 0)
+                  (setq rs (+ wa 16))
+                  (if (= mode 3) (ptr-write-u64 wa 8 pat) 0)
+                  (if (= bit 1) (nl_gc_conserv_scan_range wa (+ wa 8))
+                    (seq (nl_stackmap_inc st 376)
+                         (if (= mode 3) (ptr-write-u64 wa 0 pat) 0)))
+                  (setq j (+ j 1))))
+               (if (< rs hi) (nl_gc_conserv_scan_range rs hi) 0)
+               0)))
+       '(defun nl_stackmap_scan_frame (st m lo hi mode)
+           ;; smap2: M is the map of the frame whose rbp is HI and whose words lie in [LO, HI).  Words of the fixed
+           ;; region (rbp-8 .. rbp-8*fixed) whose map bit is clear are skipped (mode 3: overwritten with a poison
+           ;; word that names no heap object); the callee-saved-register save slot (rbx, index fixed-2) is always
+           ;; scanned; everything below the fixed region (temps, alignment pads, outgoing arguments) is scanned whole.
+           (let* ((fixed (heap-read-u16 m 0)) (words (- fixed 2))
+                  (flags (heap-read-u64 st 328)) (drop (heap-read-u64 st 336))
+                  (pat (if (= (logand flags 1) 1) 2301022393485680556 2210667830455426733))
+                  (rs lo) (j 0) (i 0) (bit 0) (wa 0))
+             (seq
+              (while (< j fixed)
+                (seq
+                 (setq i (- (- fixed 1) j))
+                 (setq wa (- hi (* 8 (+ i 1))))
+                 (setq bit (logand (shr (heap-read-u8 m (+ 8 (/ i 8))) (logand i 7)) 1))
+                 (if (= i words) (setq bit 1)
+                   (if (= bit 1)
+                       (if (> drop 0)
+                           (seq (ptr-write-u64 st 344 (+ 1 (heap-read-u64 st 344)))
+                                (if (= (heap-read-u64 st 344) drop) (setq bit 0) 0))
+                         0)
+                     0))
+                 (if (= bit 1) 0
+                   (seq (if (< rs wa) (nl_gc_conserv_scan_range rs wa) 0)
+                        (setq rs (+ wa 8))
+                        (nl_stackmap_inc st 376)
+                        (if (= mode 3) (ptr-write-u64 wa 0 pat) 0)))
+                 (setq j (+ j 1))))
+              (if (< rs hi) (nl_gc_conserv_scan_range rs hi) 0)
+              0))))
     (defun nl_stackmap_maponly (p0 top mode)
       ;; smap2: the map-only collection scan.  Same walk geometry as `nl_stackmap_shadow'.  A frame without an
       ;; exact site, or with a region shorter than its map's fixed part (or a private-let function while
       ;; state word 41 bit 1 is set), is scanned whole; so are the spill block and the unwalked tail.
       (let* ((st (data-addr nl_stackmap_state)) (tab (nl_stackmap_base))
-             (ret (heap-read-u64 p0 72)) (lo (+ p0 80)) (hi (heap-read-u64 p0 56))
+             (ret (heap-read-u64 p0 ,(nelisp-standalone--smap-geometry :ret)))
+             (lo (+ p0 ,(nelisp-standalone--smap-geometry :spill)))
+             (hi (heap-read-u64 p0 ,(nelisp-standalone--smap-geometry :fp)))
              (flags (heap-read-u64 st 328)) (go 1) (cur 0) (f 0) (m 0)
              (entry (ptr-read-u64 (data-addr nl_vmproto_mode) 2168)))
-        (if (< top (+ p0 80))
+        (if (< top (+ p0 ,(nelisp-standalone--smap-geometry :spill)))
             (nl_gc_conserv_scan_range p0 top)
           (seq
            (nl_gc_conserv_scan_range p0 lo)
@@ -13671,14 +13722,14 @@ REPL-facing module it feeds."
                     (setq m (if (= f 0) 0 (nl_stackmap_map tab f ret)))
                     (if (= m 0)
                         (seq (nl_stackmap_inc st 368) (nl_gc_conserv_scan_range lo hi))
-                      (if (< (/ (- hi lo) 8) (heap-read-u16 m 0))
+                      (if (< (/ (- hi lo) ,(nelisp-standalone--smap-geometry :stride)) (heap-read-u16 m 0))
                           (seq (nl_stackmap_inc st 304) (nl_gc_conserv_scan_range lo hi))
                         (if (and (= (logand flags 2) 2) (= (logand (heap-read-u8 m 6) 2) 2))
                             (seq (nl_stackmap_inc st 368) (nl_gc_conserv_scan_range lo hi))
                           (seq (nl_stackmap_inc st 360) (nl_stackmap_scan_frame st m lo hi mode)))))
                     (setq cur hi)
-                    (setq ret (heap-read-u64 cur 8))
-                    (setq lo (+ cur 16))
+                    (setq ret (heap-read-u64 cur ,(nelisp-standalone--smap-geometry :link)))
+                    (setq lo (+ cur ,(nelisp-standalone--smap-geometry :up)))
                     (setq hi (heap-read-u64 cur 0)))))
            (if (< lo top) (nl_gc_conserv_scan_range lo top) 0)
            0))))
@@ -57876,9 +57927,9 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
 ;; lost, but register promotion would lose them.  `nl_gc_scan_regs (TOP)' pushes
 ;; the callee-saved registers and calls `nl_gc_conserv_scan (rsp, TOP)', so the
 ;; scan starts at the spilled values; rcx and r11 are saved too, as in
-;; `nl_os_float_time' (the extern-call model keeps them intact).  On arm64 the
-;; stub only tail-calls the scan from the caller's sp, the old behaviour, until
-;; a spill is written and run on that hardware.
+;; `nl_os_float_time' (the extern-call model keeps them intact).  On arm64 Linux
+;; it is x19-x30; the other two arm64 targets only tail-call the scan from the
+;; caller's sp until a spill is written and run there.
 ;; `nl_gc_regs_selftest (MODE)' (x86_64 Linux) loads the sentinels BASE+1..BASE+5
 ;; into rbx r12 r13 r14 r15 and, for MODE 0, calls `nl_gc_scan_regs' with a TOP that
 ;; ends the scan at the spilled block (nine words: the alignment pad, r11, rcx,
@@ -57982,7 +58033,30 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
          (setq relocs
                (list (list :offset (+ 4 8 4 3 5 1) :type 'pc32 :symbol "nl_gc_conserv_scan"
                            :addend 0 :section 'text)))))
-      ((or 'macos-aarch64 'linux-aarch64 'windows-aarch64)
+      ('linux-aarch64
+       (require 'nelisp-asm-arm64)
+       (let* ((buf (nelisp-asm-arm64-make-buffer)) (reloc-off nil))
+         ;; The block of `nelisp-standalone--smap-geometry': x19-x28, x29, x30.
+         (nelisp-asm-arm64-sub-imm buf 'sp 'sp 96)
+         (cl-loop for reg in '(x19 x20 x21 x22 x23 x24 x25 x26 x27 x28 x29 x30)
+                  for off from 0 by 8
+                  do (nelisp-asm-arm64-str-imm buf reg 'sp off))
+         (nelisp-asm-arm64-mov-reg-reg buf 'x1 'x0)  ; TOP
+         (nelisp-asm-arm64-add-imm buf 'x0 'sp 0)    ; P0 = the spilled registers
+         (setq reloc-off (nelisp-asm-arm64-buffer-pos buf))
+         (nelisp-asm-arm64-emit-reloc buf 'b26-pc "nl_gc_conserv_scan")
+         (nelisp-asm-arm64--emit-word buf #x94000000) ; bl nl_gc_conserv_scan
+         (nelisp-heap-accessors-arm64-ldr-imm buf 'x30 'sp 88)
+         (nelisp-asm-arm64-add-imm buf 'sp 'sp 96)    ; the others are unchanged
+         (nelisp-asm-arm64-ret buf)
+         (setq selftest-offset (nelisp-asm-arm64-buffer-pos buf))
+         (nelisp-asm-arm64-mov-imm64 buf 'x0 0)       ; no self-test on this target
+         (nelisp-asm-arm64-ret buf)
+         (nelisp-asm-arm64-resolve-fixups buf)
+         (setq text (nelisp-asm-arm64-buffer-bytes buf))
+         (setq relocs (list (list :offset reloc-off :type 'b26-pc
+                                  :symbol "nl_gc_conserv_scan" :addend 0 :section 'text)))))
+      ((or 'macos-aarch64 'windows-aarch64)
        (require 'nelisp-asm-arm64)
        (let* ((buf (nelisp-asm-arm64-make-buffer)) (reloc-off nil))
          (nelisp-asm-arm64-mov-reg-reg buf 'x1 'x0)  ; TOP
@@ -58013,7 +58087,7 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
 ;; the call (`nelisp-aot-compiler--stackmap-finish'); `--compile-to-unit' keeps the
 ;; result on the unit plist as `:stackmap', so the content-addressed unit cache
 ;; carries it.  This unit is built from the final, ordered unit list and holds:
-;;   +0   nl_stackmap_base: `lea rax,[rip+9]; ret' -- returns the table address
+;;   +0   nl_stackmap_base: `lea rax,[rip+9]; ret' (`adr x0,.+16; ret') -- returns the table address
 ;;   +16  header   u32 'NLSM' u16 version u16 flags u32 nfuncs u32 nsites
 ;;                 u32 maps_off u32 total_size                          (24 bytes)
 ;;        func[i]  i32 start_rel (pc32: &function - &this field) u32 sites_off
@@ -58023,7 +58097,8 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
 ;; Site arrays with identical bytes share their offset; header nsites is
 ;; the physical array size, while each function retains its logical count.
 ;;        map      u16 fixed_words u16 params u16 slots u8 flags u8 0, live bits
-;;                 (bit i = word at rbp-8(i+1) may be read after the call)
+;;                 (bit i = word at rbp-8(i+1) may be read after the call;
+;;                 arm64: the word at x29-16(i+1), and fixed_words counts slots only)
 ;; Functions are listed in link order, so the table is address-sorted by
 ;; construction; the runtime checks that at enable time.  `nl_stackmap_state' is
 ;; the unit's own 1 KB bss block (mode, counters, log buffer).  The table is plain
@@ -58057,7 +58132,9 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
     ;; address at P0+72).  Win64 pushes a different set (rbx rbp rdi rsi r12-r15) and its records are all
     ;; ABI-full anyway, so every other target gets an empty table: the collector's default stays the
     ;; conservative whole-window scan there.
-    (unless (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64) (setq funcs nil))
+    ;; arm64 Linux has its own block (`nelisp-standalone--smap-geometry').
+    (unless (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64))
+      (setq funcs nil))
     (let* ((nf (length funcs))
            (funcs-off 24)
            (sites-off (+ funcs-off (* 12 nf)))
@@ -58068,7 +58145,7 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
         (let* ((reason (plist-get f :reason))
                (sites (plist-get f :sites))
                (words (plist-get f :words))
-               (fixed (+ words 2))
+               (fixed (+ words (nelisp-standalone--smap-geometry :extra)))
                (ridx (and reason (1+ (or (cl-position reason nelisp-standalone--stackmap-reasons) 19)))))
           (cl-incf calls (or (plist-get f :ncalls) 0))
           (if reason (progn (cl-incf full-funcs) (puthash reason (1+ (gethash reason reasons-count 0)) reasons-count))
@@ -58133,7 +58210,8 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
                              (nelisp-standalone--stackmap-le maps-off 4)
                              (nelisp-standalone--stackmap-le total 4)))
              (thunk (if (memq arch '(aarch64))
-                        (concat (unibyte-string #x00 #x00 #x80 #xd2 #xc0 #x03 #x5f #xd6) (apply #'unibyte-string (make-list 8 #xcc)))
+                        (concat (unibyte-string #x80 #x00 #x00 #x10 #xc0 #x03 #x5f #xd6) ; adr x0, .+16; ret
+                                 (apply #'unibyte-string (make-list 8 #xcc)))
                       (concat (unibyte-string #x48 #x8d #x05 9 0 0 0 #xc3) (apply #'unibyte-string (make-list 8 #xcc)))))
              (text (concat thunk header
                            (apply #'concat (nreverse func-chunks))
@@ -58149,7 +58227,7 @@ KERNEL32!ExitProcess with the driver return already in x0/w0."
          (list (cons 'text text) (cons 'bss 1024))
          (list (nelisp-link-symbol "nl_stackmap_base" 0 :size 8 :section 'text :bind 'global :type 'func)
                (nelisp-link-symbol "nl_stackmap_state" 0 :section 'bss :bind 'global :type 'object))
-         (if (eq arch 'aarch64) nil (nreverse relocs)))))))
+         (nreverse relocs))))))
 
 ;; layout (2026-10-28): the defuns of the committed hot-order list are linked
 ;; first, each at its address residue (`nelisp-link-layout-units'), so their

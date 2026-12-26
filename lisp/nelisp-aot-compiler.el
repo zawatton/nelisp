@@ -17623,10 +17623,10 @@ together with its live-slot set, so call sites can be attributed to it."
     (if (null smap)
         (nelisp-aot-compiler--emit-value-1 node buf)
       (let ((live (gethash node smap))
-            (p0 (aref buf 1)))
+            (p0 (nelisp-aot-compiler--stackmap-pos buf)))
         (prog1 (nelisp-aot-compiler--emit-value-1 node buf)
           (when live
-            (push (list p0 (aref buf 1) (nelisp-aot-compiler--stackmap-register-mask live))
+            (push (list p0 (nelisp-aot-compiler--stackmap-pos buf) (nelisp-aot-compiler--stackmap-register-mask live))
                   nelisp-aot-compiler--stackmap-ranges))
           (when nelisp-aot-compiler--x86-frame-read-aliases
             (setq nelisp-aot-compiler--stackmap-reason 'alias)))))))
@@ -29615,6 +29615,11 @@ flags, preserving every incoming GP/XMM argument and the frame layout."
 ;; is flagged FULL (reason symbol) and keeps the whole-frame conservative scan.
 ;; Nothing here changes an emitted byte; the records only feed the table unit.
 
+(defun nelisp-aot-compiler--stackmap-pos (buf)
+  "Return the number of code bytes in the assembler buffer BUF."
+  (if (eq nelisp-aot-compiler--arch 'aarch64) (nelisp-asm-arm64-buffer-pos buf)
+    (aref buf 1)))
+
 (defun nelisp-aot-compiler--stackmap-nodes-in (value)
   "Return the IR nodes found inside VALUE (a node, a list, or a vector), in order."
   (let ((out nil))
@@ -29962,8 +29967,9 @@ Records NODE's set in the live table as a side effect."
                 (setq found (if (memq k '(aot-landing-label aot-machine-landing-jump))
                                 'landing 'observer))))))
     (cond
-     ((not (eq nelisp-aot-compiler--arch 'x86_64)) 'arch)
-     ((not (eq nelisp-aot-compiler--abi 'sysv)) 'abi)
+     ((not (memq nelisp-aot-compiler--arch '(x86_64 aarch64))) 'arch)
+     ((not (eq nelisp-aot-compiler--abi
+               (if (eq nelisp-aot-compiler--arch 'aarch64) 'aapcs64 'sysv))) 'abi)
      ((not (eq param-class 'gp)) 'param-class)
      (variadic 'variadic)
      ((nelisp-aot-compiler--ir-get defun-ir :gc-root-slots) 'gc-root-slots)
@@ -30107,16 +30113,19 @@ Sets `--stackmap-live-table' (nil when the defun stays FULL) and
            (nelisp-aot-compiler--stackmap-reason nil)
            (nelisp-aot-compiler--stackmap-plet nil)
            (name (nelisp-aot-compiler--ir-get defun-ir :name))
-           (pos0 (aref buf 1)))
+           (arm (eq nelisp-aot-compiler--arch 'aarch64))
+           (pos0 (nelisp-aot-compiler--stackmap-pos buf)))
       (nelisp-aot-compiler--emit-defun-1+ defun-ir buf)
       (let* ((nm (if (stringp name) name (symbol-name name)))
-             (labels (aref buf 2))
+             (labels (if arm (nelisp-asm-arm64-buffer-labels buf) (aref buf 2)))
              (label (cdr (or (assq name labels) (assoc nm labels)
                              (assq (intern nm) labels))))
              (arity (length (nelisp-aot-compiler--ir-get defun-ir :param-regs)))
              (rt (or (nelisp-aot-compiler--ir-get defun-ir :rt-slot-count) 0))
-             (rounded (lambda (n) (if (zerop (logand n 1)) n (1+ n)))))
-        (push (list :name nm :start (or label pos0) :end (aref buf 1)
+             ;; arm64 has one 16-byte slot for each word and no padding slots.
+             (rounded (lambda (n) (if (or arm (zerop (logand n 1))) n (1+ n)))))
+        (push (list :name nm :start (or label pos0)
+                    :end (nelisp-aot-compiler--stackmap-pos buf)
                     :arity arity :slots (+ arity rt) :plet nelisp-aot-compiler--stackmap-plet
                     :words (+ (funcall rounded arity) (funcall rounded rt))
                     :reason (or nelisp-aot-compiler--stackmap-reason
@@ -30135,6 +30144,15 @@ mask meaning that call site keeps the whole-frame scan."
   (let ((recs (sort (copy-sequence records)
                     (lambda (a b) (< (plist-get a :start) (plist-get b :start)))))
         (cands nil))
+    ;; arm64: every BL word of the recorded functions, as an offset one past
+    ;; its start, like the displacement of an E8; BL ends at START + 4.
+    (when (eq nelisp-aot-compiler--arch 'aarch64)
+      (dolist (rec recs)
+        (let ((i (plist-get rec :start)))
+          (while (< i (plist-get rec :end))
+            (when (= (logand (aref text (+ i 3)) #xfc) #x94) (push (1+ i) cands))
+            (setq i (+ i 4)))))
+      (setq relocs nil fixups nil))
     ;; Candidate call sites: the 4-byte displacement placeholder after an E8.
     (dolist (r relocs)
       (let ((off (plist-get r :offset)))
@@ -30173,14 +30191,15 @@ mask meaning that call site keeps the whole-frame scan."
                                                        (and (= (nth 1 a) (nth 1 b))
                                                             (> (nth 3 a) (nth 3 b)))))))))
                           (stack nil) (sites nil)
+                          (after (if (eq nelisp-aot-compiler--arch 'aarch64) 3 4))
                           (words (plist-get rec :words)))
                      (dolist (q mine)
                        (while (and ranges (<= (nth 0 (car ranges)) (1- q)))
                          (let ((r (pop ranges)))
                            (while (and stack (< (nth 1 (car stack)) (nth 0 r))) (pop stack))
                            (push r stack)))
-                       (while (and stack (< (nth 1 (car stack)) (+ q 4))) (pop stack))
-                       (push (cons (- (+ q 4) start)
+                       (while (and stack (< (nth 1 (car stack)) (+ q after))) (pop stack))
+                       (push (cons (- (+ q after) start)
                                    (and stack
                                         (logand (nth 2 (car stack)) (1- (ash 1 words)))))
                              sites))
