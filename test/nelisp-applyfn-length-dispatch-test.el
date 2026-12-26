@@ -78,7 +78,8 @@ unreachable, and \"é\" is a two-byte name."
       (should-not (cl-find 'nl_applyfn_unsupported baked
                            :key (lambda (form) (and (consp form) (cadr form)))))
       ;; The legacy (rc, OUT) entry is an adapter over the WORD dispatcher.
-      (should (equal (car (last baked))
+      (should (equal (cl-find 'nelisp_apply_function baked
+                              :key (lambda (form) (car-safe (cdr-safe form))))
                      '(defun nelisp_apply_function (func_ptr args env out)
                         (nl_abi_word_to_rc
                          (nelisp_apply_function_w func_ptr args env 0) out))))
