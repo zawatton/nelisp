@@ -815,7 +815,8 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
 (defun nelisp--sequencep-reference (x)
   (or (null x) (consp x) (stringp x) (vectorp x)
       (bool-vector-p x) (char-table-p x)))
-(unless (fboundp 'string-search)
+(unless (and (fboundp 'string-search)
+             (equal (ignore-errors (string-search "\377" "a\377ø")) 1))
   ;; The native scanner takes every ordinary case, multibyte included (a
   ;; multibyte haystack used to fall to the walk below: an allocation and a
   ;; compare per position, seconds on a 700 KB SVG).  It answers t for what
@@ -828,6 +829,11 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
   (defun nelisp--string-search-walk (needle haystack &optional start)
     (nelisp--check-string needle)
     (nelisp--check-string haystack)
+    ;; Match GNU C's string-to-multibyte conversion for raw-byte needles
+    ;; searched in a multibyte haystack.
+    (when (and (multibyte-string-p haystack)
+               (not (multibyte-string-p needle)))
+      (setq needle (string-to-multibyte needle)))
     (when start
       (unless (integerp start) (signal 'wrong-type-argument (list 'fixnump start)))
       (when (or (< start 0) (> start (length haystack)))
@@ -842,6 +848,13 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
              (not (multibyte-string-p needle))
              (not (multibyte-string-p haystack)))
         (nelisp--string-search needle haystack i))
+       ((and (fboundp 'nelisp--string-search)
+             (not (multibyte-string-p haystack))
+             (multibyte-string-p needle))
+        (let ((unibyte-needle
+               (condition-case nil (string-to-unibyte needle) (error nil))))
+          (and unibyte-needle
+               (nelisp--string-search unibyte-needle haystack i))))
        (t
         (while (and (not found) (<= (+ i nl) hl))
           (if (string= needle (substring haystack i (+ i nl)))
