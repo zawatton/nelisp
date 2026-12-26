@@ -753,6 +753,14 @@ Returns the process vector on success, signals `file-error' on failure."
             (aset proc 14 (emacs-process-events--tcp-contact
                            args (or host-key 'local) service server fd)))
           (emacs-process-events--register proc)
+          ;; As make-network-process in process.c, without a :coding the
+          ;; bindings of `coding-system-for-read' and -write decide.
+          (when (and (null coding)
+                     (or (bound-and-true-p coding-system-for-read)
+                         (bound-and-true-p coding-system-for-write)))
+            (set-process-coding-system proc
+                                       (bound-and-true-p coding-system-for-read)
+                                       (bound-and-true-p coding-system-for-write)))
           proc)))))
 
 
