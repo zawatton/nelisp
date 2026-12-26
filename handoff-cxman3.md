@@ -5,7 +5,7 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 104 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 86; equal: 72; different: 14; fixed: 14; known differences left in the sampled groups: 0.
+- Executable focused groups compared: 87; equal: 73; different: 14; fixed: 14; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Custom row sweep: all 41 `par-cxman3-*` rows passed under `run-par-dump-rows.py`.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
@@ -60,6 +60,7 @@
 - `insert-buffer-substring` cross-buffer multibyte extraction, reversed bounds, and invalid buffer input match in 1 group (`par-cxman3-insert-buffer-substring`).
 - `current-word` and `thing-at-point` extraction in word/symbol contexts, punctuation boundary, and wrong types match in 1 group (`par-cxman3-thing-at-point`).
 - `regexp-opt-depth` and `regexp-opt-charset` construction, Unicode alternatives, and wrong argument types match in 1 group (`par-cxman3-regexp-depth`).
+- `kill-new`, `kill-append`, and `current-kill` ring ordering, multibyte text, and wrong arguments match in 1 group (`par-cxman3-kill-ring`).
 
 ## Next
 
