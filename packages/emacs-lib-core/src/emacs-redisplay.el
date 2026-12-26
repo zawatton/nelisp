@@ -13807,19 +13807,20 @@ The answer is reused until a char-table mutation advances an epoch."
 
 (defun emacs-redisplay--range-has-char-property-p (buffer property start end)
   "Whether BUFFER has a non-nil effective PROPERTY in [START, END)."
-  (with-current-buffer buffer
-    (let ((position start) (found nil))
-      (while (and (< position end) (not found))
-        (if (get-char-property position property buffer)
-            (setq found t)
-          (let ((next (cond
-                       ((fboundp 'next-single-char-property-change)
-                        (next-single-char-property-change position property buffer end))
-                       ((fboundp 'next-char-property-change)
-                        (next-char-property-change position end)))))
-            (setq position (if (and (integerp next) (> next position)) next
-                             (1+ position)))))
-      found))))
+  (and (< start end)
+       (with-current-buffer buffer
+         ;; A position has it from its text or from an overlay over it.  Ask
+         ;; each source once: stepping through every change of a folded
+         ;; buffer visits thousands of overlays.
+         (or (plist-get default-text-properties property)
+             (text-property-not-all start end property nil)
+             (let ((overlays (overlays-in start end)) (found nil))
+               (while (and overlays (not found))
+                 (let ((overlay (car overlays)))
+                   (setq found (and (< (overlay-start overlay) (overlay-end overlay))
+                                    (overlay-get overlay property))
+                         overlays (cdr overlays))))
+               found)))))
 
 (defun emacs-redisplay--display-crosses-range-start-p (buffer start)
   "Whether a display replacement in BUFFER began before viewport START."
