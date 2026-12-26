@@ -26,3 +26,43 @@ SAVED=;;; -*- lexical-binding: t -*-
  ;; If there is more than one, they won't work right.
  )
 
+GROUP
+Custom settings cannot be saved; maybe you started Emacs with ‘-q’.
+For help using this buffer, see [Easy Customization] in the [Emacs manual].
+
+                                         [ Search ]
+
+Operate on all settings in this buffer:
+[ Revert... ] [ Apply ] 
+
+
+Parent groups: [Emacs]
+
+Cxhelp1 group: Parity test group.
+      [ State ]: visible group members are all at standard values.
+   
+Show [Cxhelp1 Custom Face]:[sample]
+   Parity test face.
+
+Show Value Cxhelp1 Custom Value 
+   Parity test value.
+
+
+
+POINT=1
+FACE
+Custom settings cannot be saved; maybe you started Emacs with ‘-q’.
+For help using this buffer, see [Easy Customization] in the [Emacs manual].
+
+                                         [ Search ]
+
+Operate on all settings in this buffer:
+[ Revert... ] [ Apply ] 
+
+Hide [Cxhelp1 Custom Face]:[sample]
+   [ State ]: STANDARD.
+   Parity test face.
+   [X] Weight: [Value Menu] bold
+   Show All Attributes
+
+POINT=1

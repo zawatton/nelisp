@@ -24,7 +24,7 @@ GNU help remains the source for help text. `emacs-help.el` normalizes virtual bo
 ## Blockers / next work
 
 - A dedicated source-map row now passes after the source-map helper resolves the GNU `.el` source file next to its loaded `.elc`; census moved to 162 equal with no regressions.
-- Custom variable/save row: 1 compared, 1 equal. GNU `custom-file` requires `user-init-file` to be non-nil; binding both to the existing scratch path makes the requested save behave as expected. Group and face customization remain untested.
+- Custom variable/group/face/save row: 1 compared, 1 equal. GNU `custom-file` requires `user-init-file` to be non-nil; binding both to the existing scratch path makes the requested save behave as expected.
 - `ert-run-distilled` under GNU Emacs fails loading `nelisp-emacs`, a runtime-only library; runtime `target/nelisp -Q --batch -l test/cxhelp1-menu-helper-test.el -f ert-run-tests-batch-and-exit` passes 2/2.
 - Theme paths: GNU sources include 24 themes under `$GNU_SRC/etc/themes`; both clean GNU and runtime default `custom-theme-load-path` fail to resolve `tango-theme`. Set a stable explicit test load path before exercising every theme.
 - Dynamic runtime build succeeded, but its binary cannot consume the pre-existing dump format. A runtime-dump regeneration attempt failed because `build/nemacs-bootstrap.el` was missing.

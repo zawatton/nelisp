@@ -3,6 +3,7 @@
 (require 'custom)
 (require 'seq)
 (defgroup cxhelp1 nil "Parity test group." :group 'emacs)
+(defface cxhelp1-custom-face '((t (:weight bold))) "Parity test face." :group 'cxhelp1)
 (defcustom cxhelp1-custom-value 3 "Parity test value." :type 'integer :group 'cxhelp1)
 (customize-variable 'cxhelp1-custom-value)
 (with-current-buffer (car (seq-filter (lambda (buffer)
@@ -18,3 +19,14 @@
   (with-temp-buffer
     (insert-file-contents custom-file)
     (princ (format "SAVED=%s\n" (buffer-string)))))
+
+(customize-group 'cxhelp1)
+(let ((buffer (seq-find (lambda (b) (string-match-p "Customize" (buffer-name b))) (buffer-list))))
+  (with-current-buffer buffer
+    (princ (format "GROUP\n%s\nPOINT=%d\n"
+                   (buffer-substring-no-properties (point-min) (point-max)) (point)))))
+(customize-face 'cxhelp1-custom-face)
+(let ((buffer (seq-find (lambda (b) (string-match-p "Customize" (buffer-name b))) (buffer-list))))
+  (with-current-buffer buffer
+    (princ (format "FACE\n%s\nPOINT=%d\n"
+                   (buffer-substring-no-properties (point-min) (point-max)) (point)))))
