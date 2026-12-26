@@ -1397,7 +1397,7 @@ report its size as a Unix timestamp.  Pin the reads at the Darwin offsets
              '(nl_os_process_execve path argv envp)
              (nelisp-standalone--fileio-source)))
     (should (tree-member-p
-             '(wf_write_int_w 0 (nl_bi_process_wait_exit_code pid))
+             '(wf_write_int_w 0 (nl_bi_process_wait_sync_code pid))
              (nelisp-standalone--fileio-source)))
     (should (tree-member-p
              '(seq (vector-make 6 out)

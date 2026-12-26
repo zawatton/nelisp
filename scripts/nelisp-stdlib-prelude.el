@@ -4547,6 +4547,108 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
          ((> int-digits 0) int-part)
          (t 0))))))
 
+;; Rust-min (2026-05-06 batch 4): copy-tree + sort.
+
+;; `sxhash' and its three siblings were absent, so any file that mentions one
+;; -- lisp/nelisp-stdlib-misc.el among them -- died with `void-function' at
+;; load time, which is how `standalone-reader-intern-soft-smoke' had been red.
+;;
+;; The contract a hash has to keep is that `equal' objects hash equal; the
+;; VALUES are explicitly not specified by Emacs and differ between its own
+;; versions, so matching Emacs's numbers is not a thing to aim at.  The depth
+;; and length caps are Emacs's (3 and 7): without them hashing a long or
+;; circular list walks forever, and a hash that hangs is worse than a coarse
+;; one.
+(unless (fboundp 'sxhash-equal)
+  (defun nelisp--sxhash-string (str)
+    (let ((h 0) (i 0) (n (length str)))
+      (while (< i n)
+        (setq h (logand (+ (* h 33) (aref str i)) 1073741823))
+        (setq i (1+ i)))
+      h))
+  (defun nelisp--sxhash-walk (obj depth)
+    (cond
+     ((null obj) 0)
+     ((eq obj t) 1)
+     ((symbolp obj) (nelisp--sxhash-string (symbol-name obj)))
+     ((stringp obj) (nelisp--sxhash-string obj))
+     ;; `logand' does not take a bignum here; hash its decimal text instead.
+     ((integerp obj) (if (and (fboundp 'bignump) (bignump obj))
+                         (nelisp--sxhash-string (number-to-string obj))
+                       (logand obj 1073741823)))
+     ((floatp obj) (nelisp--sxhash-string (number-to-string obj)))
+     ((>= depth 3) 0)
+     ;; parity8: bool-vectors and records hash their contents, so equal
+     ;; objects still hash equally and unequal ones usually do not.
+     ((and (fboundp 'bool-vector-p) (bool-vector-p obj))
+      (let ((h 13) (k 0) (n (length obj)))
+        (while (and (< k n) (< k 64))
+          (setq h (logand (+ (* h 33) (if (aref obj k) 1 2)) 1073741823))
+          (setq k (1+ k)))
+        (logand (+ (* h 33) n) 1073741823)))
+     ((and (fboundp 'recordp) (recordp obj))
+      (let ((h 17) (k 0) (n (length obj)))
+        (while (< k (min n 8))
+          (setq h (logand (+ (* h 33) (nelisp--sxhash-walk (aref obj k) (1+ depth)))
+                          1073741823))
+          (setq k (1+ k)))
+        h))
+     ((consp obj)
+      (let ((h 7) (k 0) (cur obj))
+        (while (and (consp cur) (< k 7))
+          (setq h (logand (+ (* h 33) (nelisp--sxhash-walk (car cur) (1+ depth)))
+                          1073741823))
+          (setq cur (cdr cur))
+          (setq k (1+ k)))
+        (unless (null cur)
+          (setq h (logand (+ (* h 33) (nelisp--sxhash-walk cur (1+ depth)))
+                          1073741823)))
+        h))
+     ((vectorp obj)
+      (let ((h 11) (k 0) (n (length obj)))
+        (while (and (< k n) (< k 7))
+          (setq h (logand (+ (* h 33) (nelisp--sxhash-walk (aref obj k) (1+ depth)))
+                          1073741823))
+          (setq k (1+ k)))
+        h))
+     (t 0)))
+  (defun sxhash-equal (obj) (nelisp--sxhash-walk obj 0)))
+;; core1: the standalone binds `sxhash-equal' natively, which skips the block
+;; above; `sxhash' (GNU's obsolete alias) must exist either way.
+(unless (fboundp 'sxhash)
+  (defun sxhash (obj) (sxhash-equal obj)))
+;; Doc 201 §6.17: `sxhash-eq' hashes identity, which only the runtime can
+;; see -- the standalone installs it as a native arm (`bf_identity_hash' in
+;; scripts/nelisp-standalone-build.el) before this file loads, and the
+;; guard keeps that one.  The fallback is for a host with neither: a
+;; content hash still satisfies "eq objects hash equal", it just cannot
+;; tell two equal strings apart.
+(unless (fboundp 'sxhash-eq)
+  (defun sxhash-eq (obj) (nelisp--sxhash-walk obj 3)))
+;; `eql' is `eq' plus same-type numbers by value, so numbers take the
+;; content hash and everything else the identity hash.
+(unless (fboundp 'sxhash-eql)
+  (defun sxhash-eql (obj)
+    (if (numberp obj) (sxhash-equal obj) (sxhash-eq obj))))
+;; Absent, so callers got `void-function' -- which reads as "the runtime
+;; cannot do this" rather than "nobody has written it yet".  The length
+;; predicates walk only as far as they must, which is the reason they exist
+;; instead of `(= (length x) n)'.
+(unless (fboundp 'length=)
+  (defun length= (seq n)
+    (if (listp seq)
+        (let ((k 0)) (while (and seq (<= k n)) (setq k (1+ k) seq (cdr seq))) (= k n))
+      (= (length seq) n))))
+(unless (fboundp 'length<)
+  (defun length< (seq n)
+    (if (listp seq)
+        (let ((k 0)) (while (and seq (< k n)) (setq k (1+ k) seq (cdr seq))) (and (null seq) (< k n)))
+      (< (length seq) n))))
+(unless (fboundp 'length>)
+  (defun length> (seq n)
+    (if (listp seq)
+        (let ((k 0)) (while (and seq (<= k n)) (setq k (1+ k) seq (cdr seq))) (> k n))
+      (> (length seq) n))))
 (defun nelisp--message-quoting-style ()
   "Return the effective quoting style for messages: the function
 `text-quoting-style' (below), or, while the prelude is still loading,
@@ -4861,7 +4963,9 @@ error handler continues from where it left off."
                 (signal 'overflow-error nil))
               r)))
       
-(cond ;; A non-negative integer E against a non-integer (typically
+(cond ;; pow (x, 0) is 1.0 for every x; B is no integer here.
+         ((= e 0) 1.0)
+         ;; A non-negative integer E against a non-integer (typically
           ;; float) B used to be a flat `(while (< i e) (setq r (* r b)) ...)'
           ;; loop -- fine for a small E, but E arrives here as a huge integer
           ;; two different ways a large float exponent actually takes: E
@@ -19538,17 +19642,25 @@ the value of a `syntax-table' text property."
               (aref nelisp--syntax-code-objects code)
             (cons code match)))))))
 
+;; `syntax-class-to-char', `syntax-table', `char-syntax' and the work of
+;; `syntax-after' are native in the standalone reader (`nl_syntax_w'); the
+;; functions named -reference answer what it declines, and signal.
+(defun nelisp--syntax-class-to-char-reference (syntax)
+  "Lisp reference of `syntax-class-to-char' for SYNTAX (GNU syntax.c:1119-1134)."
+  (unless (fixnump syntax)
+    (signal 'wrong-type-argument (list 'fixnump syntax)))
+  ;; GNU reads the number into a C int before it compares.
+  (let ((class (logand syntax #xffffffff)))
+    (when (>= class 16)
+      (signal 'args-out-of-range (list 15 syntax)))
+    (aref nelisp--syntax-code-classes class)))
+
 (unless (fboundp 'syntax-class-to-char)
   (defun syntax-class-to-char (syntax)
     "Return the syntax char of CLASS, described by an integer.
 For example, if SYNTAX is word constituent (the integer 2), the
 character `w' (119) is returned."
-    ;; GNU syntax.c:1119-1134.
-    (unless (integerp syntax)
-      (signal 'wrong-type-argument (list 'fixnump syntax)))
-    (when (or (< syntax 0) (>= syntax 16))
-      (signal 'args-out-of-range (list 15 syntax)))
-    (aref nelisp--syntax-code-classes syntax)))
+    (nelisp--syntax-class-to-char-reference syntax)))
 
 (unless (fboundp 'syntax-table-p)
   (defun syntax-table-p (object)
@@ -19570,11 +19682,18 @@ from `standard-syntax-table' otherwise."
     ;; GNU subr.el:6547-6553, on the native constructor (see above).
     (nelisp--syntax-make-table (or oldtable nelisp--syntax-standard-table))))
 
+(defun nelisp--syntax-table-reference ()
+  "Lisp reference of `syntax-table'.
+The library's syntax tables own the current table once they are loaded."
+  (if (fboundp 'emacs-syntax-table-current)
+      (emacs-syntax-table-current)
+    (nelisp--syntax-current-table)))
+
 (unless (fboundp 'syntax-table)
   (defun syntax-table ()
     "Return the current syntax table.
 This is the one specified by the current buffer."
-    (nelisp--syntax-current-table)))
+    (nelisp--syntax-table-reference)))
 
 (unless (fboundp 'copy-syntax-table)
   (defun copy-syntax-table (&optional table)
@@ -19631,24 +19750,25 @@ in the range MIN to MAX are changed."
         (aset syntax-table char entry)))
     nil))
 
+(defun nelisp--char-syntax-reference (character)
+  "Lisp reference of `char-syntax' for CHARACTER.
+GNU syntax.c:1098-1117: CHECK_CHARACTER, the buffer's table, one
+CHAR_TABLE_REF and `syntax_code_spec'."
+  (unless (and (integerp character) (>= character 0) (<= character #x3fffff))
+    (signal 'wrong-type-argument (list 'characterp character)))
+  (when (and (> character 127) (< character 256)
+             (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
+    (setq character (+ character #x3fff00)))
+  (let ((entry (aref (nelisp--syntax-table-reference) character)))
+    (aref nelisp--syntax-code-classes
+          (if (consp entry) (logand (car entry) 255) 0))))
+
 (unless (fboundp 'char-syntax)
   (defun char-syntax (character)
     "Return the syntax code of CHARACTER, described by a character.
 For example, if CHARACTER is a word constituent, the
 character `w' (119) is returned."
-    ;; GNU syntax.c:1098-1117: CHECK_CHARACTER, the buffer's table, one
-    ;; CHAR_TABLE_REF and `syntax_code_spec'.
-    (unless (and (integerp character) (>= character 0) (<= character #x3fffff))
-      (signal 'wrong-type-argument (list 'characterp character)))
-    (when (and (> character 127) (< character 256)
-               (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
-      (setq character (+ character #x3fff00)))
-    (let ((entry (aref (or (gethash nelisp--current-buffer
-                                    nelisp--syntax-buffer-tables)
-                           nelisp--buffer-defaults-syntax-table)
-                       character)))
-      (aref nelisp--syntax-code-classes
-            (if (consp entry) (logand (car entry) 255) 0))))
+    (nelisp--char-syntax-reference character))
   ;; Remember the prelude definition so `nelisp--case-string-ascii' can
   ;; tell when it may inline the same table lookup.
   (setq nelisp--char-syntax-prelude-def (symbol-function 'char-syntax)))
@@ -19673,30 +19793,34 @@ node `(elisp)Syntax Table Internals' for a list of codes.
 If SYNTAX is nil, return nil."
     (and syntax (logand (car syntax) 65535))))
 
+(defun nelisp--syntax-after-reference (pos)
+  "Lisp reference of `syntax-after' at POS (GNU subr.el:6555-6563)."
+  ;; The bare runtime has text properties but no overlays, so
+  ;; `get-text-property' stands in for `get-char-property' there.
+  (unless (or (< pos (point-min)) (>= pos (point-max)))
+    (let ((st (if parse-sexp-lookup-properties
+                  (if (fboundp 'get-char-property)
+                      (get-char-property pos 'syntax-table)
+                    (get-text-property pos 'syntax-table)))))
+      (if (consp st) st
+        (aref (or st (syntax-table)) (char-after pos))))))
+
+;; A Lisp function, as in GNU subr.el; its body is native.
 (unless (fboundp 'syntax-after)
   (defun syntax-after (pos)
     "Return the raw syntax descriptor for the char after POS.
 If POS is outside the buffer's accessible portion, return nil."
-    ;; GNU subr.el:6555-6563.  The bare runtime has text properties but no
-    ;; overlays, so `get-text-property' stands in for `get-char-property'.
-    (unless (or (< pos (point-min)) (>= pos (point-max)))
-      (let ((st (if parse-sexp-lookup-properties
-                    (if (fboundp 'get-char-property)
-                        (get-char-property pos 'syntax-table)
-                      (get-text-property pos 'syntax-table)))))
-        (if (consp st) st
-          (aref (or st (syntax-table)) (char-after pos)))))))
+    (nelisp--syntax-after pos)))
 
 (defun nelisp--syntax-entry-at (table text pos)
   "Raw syntax entry at POS in TEXT, using TABLE and syntax properties.
 GNU syntax.c:410-428 selects a property table, a descriptor cons, or the
-buffer table; syntax.h:98-121 then reads that entry without losing flags."
+buffer table; syntax.h:98-121 then reads that entry without losing flags.
+The property is a text property; GNU's scanners do not look at overlays."
   (let ((prop (and parse-sexp-lookup-properties
-                   (if (fboundp 'get-char-property)
-                       (get-char-property pos 'syntax-table)
-                     (get-text-property pos 'syntax-table)))))
+                   (get-text-property pos 'syntax-table))))
     (cond ((consp prop) prop)
-          ((and prop (nelisp--syntax-native-table-p prop))
+          ((and prop (syntax-table-p prop))
            (aref prop (if (stringp text) (aref text (1- pos)) (nelisp--gb-char text (1- pos)))))
           (t (aref table (if (stringp text) (aref text (1- pos)) (nelisp--gb-char text (1- pos))))))))
 
@@ -19723,7 +19847,7 @@ The 256-entry class map, argument order, bounds, and signed result follow GNU."
       (let* ((fastmap (make-vector 256 0))
              (n (length syntax)) (i 0) (negate nil)
              (text (nelisp--syntax-buffer-subject buf))
-             (table (nelisp--syntax-current-table))
+             (table (syntax-table))
              (pos start) (step (if forward 1 -1)))
         (when (and (> n 0) (= (logand (aref syntax 0) 255) ?^))
           (setq negate t i 1))
@@ -19731,7 +19855,10 @@ The 256-entry class map, argument order, bounds, and signed result follow GNU."
           ;; GNU's string_make_unibyte/copy_text keeps each character's
           ;; low byte (fns.c:1341, insdel.c:624), even above U+00FF.
           (let* ((char (logand (aref syntax i) 255))
-                 (code (or (cdr (assq char nelisp--syntax-spec-codes)) 255)))
+                 ;; `syntax_spec_code' has explicit entries for ASCII only; the
+                 ;; other 128 are 0, whitespace.
+                 (code (if (> char 127) 0
+                         (or (cdr (assq char nelisp--syntax-spec-codes)) 255))))
             (aset fastmap code 1))
           (setq i (1+ i)))
         (when negate
@@ -19750,23 +19877,33 @@ The 256-entry class map, argument order, bounds, and signed result follow GNU."
         (nelisp-goto-char pos buf)
         (- pos start)))))
 
+;; The standalone reader's `skip-syntax-forward' and `skip-syntax-backward' are
+;; native (`nl_skip_syntax_w'); these two answer what it declines, and signal.
+(defun nelisp--skip-syntax-forward (syntax &optional lim)
+  "Lisp reference of `skip-syntax-forward': skip SYNTAX from point up to LIM."
+  (if (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
+      (nelisp--syntax-skip-forward #'nelisp--skip-syntaxes syntax lim)
+    (nelisp--skip-syntaxes t syntax lim)))
+
+(defun nelisp--skip-syntax-backward (syntax &optional lim)
+  "Lisp reference of `skip-syntax-backward': skip SYNTAX from point down to LIM."
+  (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
+    (nelisp--syntax-ready-before (point)))
+  (nelisp--skip-syntaxes nil syntax lim))
+
 (unless (fboundp 'skip-syntax-forward)
   (defun skip-syntax-forward (syntax &optional lim)
     "Move forward across chars in syntax classes SYNTAX, stopping at LIM.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or positive."
-    (if (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
-        (nelisp--syntax-skip-forward #'nelisp--skip-syntaxes syntax lim)
-      (nelisp--skip-syntaxes t syntax lim))))
+    (nelisp--skip-syntax-forward syntax lim)))
 
 (unless (fboundp 'skip-syntax-backward)
   (defun skip-syntax-backward (syntax &optional lim)
     "Move backward across chars in syntax classes SYNTAX, stopping at LIM.
 If SYNTAX starts with ^, skip classes absent from the rest of SYNTAX.
 Return the distance traveled, either zero or negative."
-    (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))
-      (nelisp--syntax-ready-before (point)))
-    (nelisp--skip-syntaxes nil syntax lim)))
+    (nelisp--skip-syntax-backward syntax lim)))
 
 (defun nelisp--syntax-char-quoted-p (table text pos beg)
   "GNU syntax.c:534-556 `char_quoted': escape parity before POS.
@@ -29760,6 +29897,13 @@ comment above this definition for how that value was measured."))
 (defvar null-device "/dev/null" "The system null device.")
 
 ;; font.c syms_of_font: the three constant tables, set before the mark below.
+;; A runtime whose image marked them without a value refuses `defvar', so the
+;; mark is lifted first.
+(let ((names '(font-weight-table font-slant-table font-width-table)))
+  (while names
+    (unless (boundp (car names))
+      (nelisp--env-globals-op 'set-constant (car names) nil))
+    (setq names (cdr names))))
 (defvar font-weight-table
   [[0 thin] [40 ultra-light ultralight extra-light extralight] [50 light]
    [55 semi-light semilight demilight] [80 regular normal unspecified book]
