@@ -96,8 +96,25 @@ def inventory(source: Path, chapters: list[str]) -> dict:
             if marks:
                 forms = []
                 previous = 0
+                last_form = None
                 for mark in marks:
                     form = _form_before(body[previous:mark.start()])
+                    if form is None:
+                        # Some examples print asynchronous output after the
+                        # evaluated form in the same @group (notably file
+                        # notifications).  Associate that mark with the
+                        # group's input expression instead of losing it.
+                        group_start = body.rfind("@group", 0, mark.start())
+                        group_end = body.rfind("@endgroup", 0, mark.start())
+                        if group_start > group_end:
+                            form = _form_before(
+                                body[group_start + len("@group"):mark.start()])
+                    if form is None and last_form is not None:
+                        # A later result can be output produced by the last
+                        # evaluated form in an ungrouped example.
+                        form = last_form
+                    if form is not None:
+                        last_form = form
                     forms.append({"mark": mark.group(1), "form": form,
                                   "line": text.count("\n", 0, match.end() + previous) + 1})
                     previous = mark.end()
