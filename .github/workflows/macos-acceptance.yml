@@ -1,0 +1,48 @@
+# The macOS arm64 reader on a real Mac: codesign, dyld and the kernel, which the
+# Linux stand-in (test/fixtures/macho-run.c) cannot check.  Manual only.
+name: macos-acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Emacs
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
+      - name: Cross-build the macOS reader
+        run: make standalone-reader-macos NELISP_BUILD_EMACS=emacs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nelisp-macos
+          path: target/nelisp-macos
+          if-no-files-found: error
+
+  accept:
+    needs: build
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: nelisp-macos
+          path: target
+      - name: Run the acceptance script
+        run: |
+          chmod +x target/nelisp-macos
+          sh scripts/macho-image-acceptance.sh -o "$PWD/acceptance.log" "$PWD/target/nelisp-macos"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-log
+          path: acceptance.log
+          if-no-files-found: warn
