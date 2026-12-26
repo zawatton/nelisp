@@ -72,9 +72,16 @@
     ;; The synchronous fallback has no waiting threads to wake.
     nil)))
 (unless (fboundp 'condition-wait)
-  (defun condition-wait (cond) "Wait for the condition variable COND to be notified."
-    (unless (emacs-cc-thread-1--condition-p cond) (emacs-cc-thread-1--type-error 'condition-variable-p cond))
-    (signal 'error (list "Condition variable’s mutex is not held by current thread"))))
+  (defun condition-wait (&rest arguments)
+  "Wait for the condition variable COND to be notified."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'condition-wait (length arguments))))
+  (let ((cond (car arguments)))
+    (unless (emacs-cc-thread-1--condition-p cond)
+      (emacs-cc-thread-1--type-error 'condition-variable-p cond))
+    (signal 'error
+            (list "Condition variable’s mutex is not held by current thread")))))
 (unless (fboundp 'make-condition-variable)
   (defun make-condition-variable (&rest arguments)
   "Make a condition variable associated with MUTEX."
