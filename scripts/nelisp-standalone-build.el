@@ -78166,13 +78166,13 @@ tails run against a private box), and the (rc, OUT) adapter F."
                     ;; containing that same interned head can evaluate args.
                     (if (and (= tg 4) (= (nl_val_tag head_ptr) 4)
                              (= (symbol-eq lookup_w head_ptr) 1))
-                        (nl_eic_eval_args_w tail_ptr env fw (nl_cons_car_ptr form_ptr))
+                        (nl_eic_eval_args_w tail_ptr env fw head_ptr)
                       (nl_eic_alias_w (nl_apply_special_w lookup_w tail_ptr env 0)
-                                      tail_ptr env fw (nl_cons_car_ptr form_ptr) form_ptr))
+                                      tail_ptr env fw head_ptr form_ptr))
                   (if (if (= (logand lookup_w 1) 1) 0
                         (if (= (logand lookup_w 7) 6) 0 (nl_cons_is_macro lookup_w)))
                       (nl_cons_macro_apply_eval_w form_ptr lookup_w tail_ptr env 0)
-                    (nl_eic_eval_args_w tail_ptr env fw (nl_cons_car_ptr form_ptr)))))))))))
+                    (nl_eic_eval_args_w tail_ptr env fw head_ptr))))))))))
     ;; GNU eval.c:2634-2638: eval_sub follows the operator's whole function
     ;; chain (indirect_function, data.c:2550) before any argument is
     ;; evaluated, so an argument that redefines a later link does not change
