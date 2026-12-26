@@ -1135,7 +1135,13 @@ the variable `temporary-file-directory` is returned."
     (let ((handler (find-file-name-handler
                     default-directory 'temporary-file-directory)))
       (if handler
-          (funcall handler 'temporary-file-directory)
+          (or (funcall handler 'temporary-file-directory)
+              (let ((remote (file-remote-p default-directory)))
+                (if (and remote
+                         (boundp 'tramp-compat-temporary-file-directory)
+                         (stringp tramp-compat-temporary-file-directory))
+                    (concat remote tramp-compat-temporary-file-directory)
+                  default-directory)))
         (if (string-match mounted-file-systems default-directory)
             default-directory
           temporary-file-directory)))))
