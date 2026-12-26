@@ -955,6 +955,10 @@ scripts/build-nelisp-bootstrap.el writes `;;; >>> FILE' before and
       (mapc #'nelisp--load-note-local-specials (cdr form)))))
 
   (defvar emacs-load--eager-loops nil)
+  (defvar emacs-load--eager-all nil
+    "Non-nil means expand every source form at load time, as GNU does.
+Nil while the image is built, where only forms holding loops are
+expanded for speed; the dump's per-process initialisation sets it.")
   (defvar macroexp--pending-eager-loads)
 
   (defun nelisp--load-eval-one-form (form &optional eager)
@@ -973,7 +977,8 @@ In a lexical file, FORM sees the file's earlier initializer-free
     ;; Function bodies need this too: the native function compiler otherwise
     ;; retains nested aliases such as `cl-flet*' as ordinary calls.
     (setq eager (or eager (and emacs-load--eager-loops
-                               (nelisp--load-loop-form-p form))))
+                               (or emacs-load--eager-all
+                                   (nelisp--load-loop-form-p form)))))
     (when eager
       (setq form (internal-macroexpand-for-load form nil)))
     (if (and eager (eq (car-safe form) 'progn))
@@ -4565,7 +4570,7 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                 (and (fboundp 'nelisp--load-loop-form-p)
                      (fboundp 'internal-macroexpand-for-load)
                      ;; Shorthands can change the parsed head's spelling.
-                     (if read-symbol-shorthands t
+                     (if (or emacs-load--eager-all read-symbol-shorthands) t
                        (nelisp--load-loop-form-p source t))))
                (loader (if read-symbol-shorthands
                           #'emacs-load--eval-source-with-shorthands

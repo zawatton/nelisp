@@ -6,6 +6,7 @@
 ;; what it does not own.
 
 (defvar byte-compile-log-buffer)
+(defvar emacs-load--eager-all)
 (defvar data-directory)
 (defvar doc-directory)
 (defvar invocation-directory)
@@ -453,6 +454,8 @@ paths, so a bare executable cannot silently search the current directory."
 This includes the random seed (a string argument reseeds this runtime) and
 the evaluator's variable-watcher fast-path flag, which is not restored with
 the Lisp watcher registry."
+  ;; From here on, loading source expands macros as GNU's readevalloop does.
+  (setq emacs-load--eager-all t)
   ;; The compiler and linker search paths belong to the current process.
   (when (boundp 'nelisp-comp--available)
     (setq nelisp-comp--available 'unprobed))
