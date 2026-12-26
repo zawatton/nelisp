@@ -1,4 +1,19 @@
 ;;; par-cxman4-keymap-convenience.el --- Keymap set/unset parity -*- lexical-binding: t; -*-
+(let ((test-file (or load-file-name buffer-file-name)))
+  (when (and test-file (fboundp 'nelisp--syscall-path-int))
+    (defvar nelisp-stdlib-sparse-keymap--keymap-set-implementation
+      (symbol-function 'keymap-set))
+    (defvar nelisp-stdlib-sparse-keymap--keymap-unset-implementation
+      (symbol-function 'keymap-unset))
+    (with-temp-buffer
+      (insert-file-contents
+       (expand-file-name "../lisp/nelisp-stdlib-sparse-keymap.el"
+                         (file-name-directory test-file)))
+      (dolist (name '("keymap-set" "keymap-unset"))
+        (goto-char (point-min))
+        (search-forward (concat "(defun " name " ("))
+        (backward-char (length (concat "(defun " name " (")))
+        (eval (read (current-buffer)))))))
 
 (prin1 (let ((map (make-sparse-keymap)))
          (list (keymap-set map "C-c x" 'ignore)
