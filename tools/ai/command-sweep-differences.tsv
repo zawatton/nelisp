@@ -298,7 +298,6 @@ menu-bar-read-lispref	2	"TEXT ""File: elisp.info,  Node: Top,  Next: Introductio
 menu-bar-select-buffer	2	"TEXT \\"""""	"TEXT \Package cdl is deprecated"""
 menu-bar-showhide-fringe-ind-customize	16	   Visually indicate buffer boundaries and scrolling. Hide	    Hide
 menu-bar-showhide-fringe-menu-customize	2	NAME menu-bar-showhide-fringe-menu-customize	Creating customization items ...done
-menu-find-file-existing	2	"TEXT \alpha beta"""	"TEXT \\"""""
 message-bold-region	9	MATCH nil	MATCH (206 212 208 212)
 message-bounce	2	"TEXT \""	TEXT \""alpha beta"""	
 message-followup	2	"TEXT \Subject: Re: none"""	"TEXT \alpha beta"""
@@ -319,7 +318,6 @@ minibuffer-complete-defaults	2	\u0007NAME minibuffer-complete-defaults	NAME mini
 minibuffer-complete-history	2	\u0007NAME minibuffer-complete-history	NAME minibuffer-complete-history
 minibuffer-complete-word	2	\u0007NAME minibuffer-complete-word	NAME minibuffer-complete-word
 minibuffer-insert-file-name-at-point	9	MATCH nil	MATCH (69 70 69 70)
-mml-attach-file	2	"TEXT \alpha beta"""	"TEXT \<#part type=a filename=\\\""/tmp/cxcmd-file\\\"" disposition=a description=a>"""
 mode-line-bury-buffer	12	"ERROR \mode-line-bury-buffer must be bound to an event with parameters\"""""	ERROR nil
 mode-line-change-eol	12	"ERROR \mode-line-change-eol must be bound to an event with parameters\"""""	ERROR nil
 mode-line-next-buffer	12	"ERROR \mode-line-next-buffer must be bound to an event with parameters\"""""	ERROR nil
