@@ -80,7 +80,6 @@ dired-other-tab	4	  -rw------- 1 agent agent 647 Dec 26 16:42 cxcmd-file	  -rw--
 disable-command	12	"ERROR \Invalid command name \u2018a\u2019\"""""	"ERROR \Invalid command name \u2018command-sweep-main\u2019\"""""
 display-about-screen	2	"TEXT \This is GNU Emacs, one component of the GNU/Linux operating system."""	"TEXT \alpha beta"""
 dns-lookup-host	11	"ERROR \Searching for program: No such file or directory, host\"""""	ERROR nil
-doc-file-to-man	19	UID:44280508374744296	UID:240598145
 doc-view-minor-mode	11	MATCH (31 32 #<killed buffer>)	MATCH nil
 dockerfile-ts-mode	1	NAME dockerfile-ts-mode	Cloning repository
 dynamic-completion-mode	2		NAME dynamic-completion-mode
@@ -164,20 +163,11 @@ eudc-expand-try-all	9	MATCH (1 1 1 1)	MATCH (1 1 1 1 #<buffer *command-sweep*>)
 eudc-get-phone	1	Surname: NAME eudc-get-phone	NAME eudc-get-phone
 eval-buffer	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME eval-buffer
 fetch-bytecode	12	ERROR nil	"ERROR \Wrong type argument: commandp, fetch-bytecode\"""""
-ffap	17	UID:44280508374744296	UID:240598145
 ffap-next	10	MATCH nil	MATCH (69 70 69 70)
 file-cache-add-directory	1	Filecache: cached 5247 file names.	Filecache: cached 5268 file names.
 file-cache-add-directory-using-find	9	MATCH (1 16 #<killed buffer>)	MATCH (1584 1642 #<killed buffer>)
 file-cache-add-directory-using-locate	1	Add files using locate string: NAME file-cache-add-directory-using-locate	NAME file-cache-add-directory-using-locate
 file-notify-handle-event	12	"ERROR \file-notify-handle-event must be bound to an event with parameters\"""""	"ERROR \Not a valid file-notify-event\"""""
-find-alternate-file	17	UID:44280508374744296	UID:240598145
-find-file	17	UID:44280508374744296	UID:240598145
-find-file-at-point	17	UID:44280508374744296	UID:240598145
-find-file-existing	17	UID:44280508374744296	UID:240598145
-find-file-literally	17	UID:44280508374744296	UID:240598145
-find-file-other-tab	17	UID:44280508374744296	UID:240598145
-find-file-read-only	17	UID:44280508374744296	UID:240598145
-find-file-read-only-other-tab	17	UID:44280508374744296	UID:240598145
 find-function-on-key	2	"TEXT \alpha beta"""	"TEXT \;;; emacs-edit-builtins.el --- Editing commands + kill-ring (Track E MVP)  -*- lexical-binding: t; -*-"""
 find-lisp-find-dired-filter	1	Set filter to regexp: NAME find-lisp-find-dired-filter	NAME find-lisp-find-dired-filter
 find-name-dired	1	Find-name (filename wildcard): NAME find-name-dired	NAME find-name-dired
@@ -185,8 +175,6 @@ finder-by-keyword	44	MATCH (81 82 #<killed buffer>)	MATCH (0 19 18 19)
 finder-list-keywords	44	MATCH (81 82 #<killed buffer>)	MATCH (0 19 18 19)
 finger	10	"ERROR \a/79 Temporary failure in name resolution\"""""	"ERROR \Wrong type argument: stringp, 79\"""""
 font-show-log	1	Font logging is currently suppressed	NAME font-show-log
-format-find-file	17	UID:44280508374744296	UID:240598145
-format-insert-file	17	UID:44280508374744296	UID:240598145
 forms-find-file	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer cxcmd-file>.	NAME forms-find-file
 forms-mode	1	Warning (files): Missing \u2018lexical-binding\u2019 cookie in #<buffer *command-sweep*>.	NAME forms-mode
 full-calc	9	MATCH (68 69 #<killed buffer>)	MATCH (1 6 #<buffer *Calculator*>)
@@ -220,12 +208,6 @@ ibuffer	11	 *%  *Messages*                65                  	  %  *Messages*  
 ibuffer-jump	11	 *%  *Messages*                65                  	  %  *Messages*              1015                  
 ibuffer-list-buffers	14	MATCH (66 67 #<killed buffer>)	MATCH (0 1)
 ido-dired	4	  -rw------- 1 agent agent 669 Dec 26 16:42 cxcmd-file	  -rw------- 1 agent agent 605 Dec 26 16:44 cxcmd-file
-ido-display-file	17	UID:44280508374744296	UID:240598145
-ido-find-alternate-file	17	UID:44280508374744296	UID:240598145
-ido-find-file	17	UID:44280508374744296	UID:240598145
-ido-find-file-in-dir	17	UID:44280508374744296	UID:240598145
-ido-find-file-read-only	17	UID:44280508374744296	UID:240598145
-ido-insert-file	18	UID:44280508374744296	UID:240598145
 ido-kill-buffer	2	"TEXT \alpha beta"""	"TEXT \Package cdl is deprecated"""
 ielm	8	MATCH (71 72)	MATCH nil
 image-crop	12	"ERROR \SVG support is needed to crop and cut images\"""""	"ERROR \No recognizable image under point\"""""
@@ -240,8 +222,6 @@ info-emacs-bug	2	"TEXT #(\File: emacs.info,  Node: Bugs,  Next: Contributing,  P
 info-emacs-manual	2	"TEXT #(\File: emacs.info,  Node: Top,  Next: Distrib,  Up: (dir)"""	"TEXT \alpha beta"""
 info-xref-check-all	1	Looking at /workspace/nelisp-toolchain/emacs-31.1/share/info/auth.info.gz	NAME info-xref-check-all
 insert-abbrevs	3	"TEXT \(elisp-byte-code-mode-abbrev-table)"""	"TEXT \(calc-trail-mode-abbrev-table)"""
-insert-file	18	UID:44280508374744296	UID:240598145
-insert-file-literally	18	UID:44280508374744296	UID:240598145
 invert-face	12	"ERROR \Invalid face\"""""	"ERROR \Invalid face: nil\"""""
 isearch-del-char	2	\u0007NAME isearch-del-char	NAME isearch-del-char
 isearch-delete-char	1	\u0007NAME isearch-delete-char	NAME isearch-delete-char
