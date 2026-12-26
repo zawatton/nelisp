@@ -1238,6 +1238,14 @@ Use the current syntax table, including paired, fenced, styled and nested
 comments.  Whitespace is skipped only while looking for the next comment."
   (unless (integerp count)
     (signal 'wrong-type-argument (list 'fixnump count)))
+  (let ((fast (and (fboundp 'nelisp--forward-comment-fast)
+                   (nelisp--forward-comment-fast count))))
+    (if fast
+        (progn (goto-char (car fast)) (cdr fast))
+      (emacs-syntax-table--forward-comment-lisp count))))
+
+(defun emacs-syntax-table--forward-comment-lisp (count)
+  "The Lisp form of `emacs-syntax-table-forward-comment' with COUNT."
   (let* ((remaining (abs count)) (pos (point)) (lo (point-min))
          (hi (point-max)) (done nil)
          (buffer (and (> count 0) (fboundp 'nelisp--forward-comment-1)

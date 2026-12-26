@@ -3548,7 +3548,8 @@
     ;; `nelisp--cc03-scan' (prelude).  CODES is a 640-slot cache like the one
     ;; of `nelisp--syntax-parse-run'.  STATE is [FROM COUNT DEPTH MIN-DEPTH
     ;; LAST-GOOD MATHEXIT LO HI STATUS CHAR RUNS]; FLAGS bit 0 sexpflag, bit 1
-    ;; ignore comments, bit 2 LO is not the start of the accessible text.
+    ;; ignore comments, bit 2 LO is not the start of the accessible text, bit 3
+    ;; `forward-comment' over COUNT comments instead of lists.
     ;; RUNS is nil or a sorted vector of the `syntax-table' property runs of
     ;; LO..HI, four fixnums each: start, end, raw code, 0.  STATUS: 0 FROM is the answer, 1 the answer is nil,
     ;; 2 or 3 the caller looks for the comment ending at FROM (1 or 2
@@ -4031,10 +4032,111 @@
                     (seq (ptr-write-u64 p 104 (if (= (ptr-read-u64 p 56) 0) 1 5))
                          (setq go 0))))))))
          0)))
+    ;; `forward-comment' (FLAGS bit 3): GNU syntax.c Fforward_comment over
+    ;; COUNT comments.  STATUS as in the list scan: 0 the answer is t, 1 nil.
+    ;; One comment forward; P word 88 says whether one was skipped.
+    (defun nl_sc_fc_fwd (p)
+      (let* ((from (ptr-read-u64 p 48)) (go 1) (code 0) (style 0) (nested 0) (c 0))
+        (seq
+         (while (if (= go 1) (= (ptr-read-u64 p 104) 0) 0)
+           (if (>= from (ptr-read-u64 p 32)) (setq go 2)
+             (let* ((raw (nl_sc_raw p from)) (f (logand (shr raw 16) 255)))
+               (seq
+                (setq code (logand raw 255))
+                (setq c (nl_sp_ch p (- from 1)))
+                (setq style (nl_sc_style f 0))
+                (setq nested (if (/= (logand f 64) 0) 1 0))
+                (setq from (+ from 1))
+                (if (if (< from (ptr-read-u64 p 32)) (/= (logand f 1) 0) 0)
+                    (let* ((f2 (nl_sc_flags p from)))
+                      (if (/= (logand f2 2) 0)
+                          (seq (setq code 11)
+                               (setq style (nl_sc_style f2 f))
+                               (if (/= (logand f2 64) 0) (setq nested 1) 0)
+                               (setq from (+ from 1)))
+                        0))
+                  0)
+                (if (if (= code 0) 1 (if (= code 12) (= c 10) 0)) 0 (setq go 0))))))
+         (if (/= (ptr-read-u64 p 104) 0) 0
+           (if (= go 2) (ptr-write-u64 p 48 from)
+             (if (if (= code 11) 1 (= code 14))
+                 (let* ((e (nl_sc_comment_end p from (if (= code 14) 256 style)
+                                              (if (= code 14) 0 nested))))
+                   (if (/= (ptr-read-u64 p 104) 0) 0
+                     (if (> e 0) (seq (ptr-write-u64 p 48 e) (nl_sc_found p))
+                       (ptr-write-u64 p 48 (ptr-read-u64 p 32)))))
+               (ptr-write-u64 p 48 (- from 1))))))))
+    ;; The start of the comment fence matching the one at FROM, or 0.
+    (defun nl_sc_fc_fence (p from)
+      (let* ((q (- from 1)) (found 0))
+        (seq
+         (while (if (= found 0) (>= q (ptr-read-u64 p 24)) 0)
+           (if (if (= (nl_sc_code p q) 14) (= (nl_sc_escaped p q) 0) 0)
+               (setq found q)
+             (setq q (- q 1))))
+         found)))
+    ;; One comment backward.  A two-character or nested end is status 2 or 3,
+    ;; as in the list scan: the caller finds its start and calls again.
+    (defun nl_sc_fc_bwd (p)
+      (let* ((from (ptr-read-u64 p 48)) (go 1))
+        (while (if (= go 1) (= (ptr-read-u64 p 104) 0) 0)
+          (if (<= from (ptr-read-u64 p 24))
+              (seq (setq go 0) (ptr-write-u64 p 48 (ptr-read-u64 p 24)))
+            (let* ((q (- from 1)) (quoted (nl_sc_escaped p q)) (raw (nl_sc_raw p q))
+                   (code (logand raw 255)) (f (logand (shr raw 16) 255))
+                   (c (nl_sp_ch p (- q 1)))
+                   (style (if (= code 12) (nl_sc_style f 0) 0))
+                   (nested (if (/= (logand f 64) 0) 1 0)) (two 0))
+              (seq
+               (setq from q)
+               (if (if (> from (ptr-read-u64 p 24)) (/= (logand f 8) 0) 0)
+                   (let* ((f2 (nl_sc_flags p (- from 1))))
+                     (if (if (/= (logand f2 4) 0) (= (nl_sc_escaped p (- from 1)) 0) 0)
+                         (seq (setq from (- from 1)) (setq code 12) (setq two 1)
+                              (setq style (nl_sc_style f2 f))
+                              (if (/= (logand f2 64) 0) (setq nested 1) 0))
+                       0))
+                 0)
+               (cond
+                ((= code 14)
+                 (let* ((start (nl_sc_fc_fence p from)))
+                   (seq (setq go 0)
+                        (if (= (ptr-read-u64 p 104) 0)
+                            (if (> start 0)
+                                (seq (ptr-write-u64 p 48 start) (nl_sc_found p))
+                              (ptr-write-u64 p 48 (+ from 1)))
+                          0))))
+                ((= code 12)
+                 (let* ((r (if (if (= two 0) (= nested 0) 0)
+                               (nl_sc_comment_back p from style)
+                             -1)))
+                   (if (/= (ptr-read-u64 p 104) 0) 0
+                     (if (> r 0)
+                         (seq (setq go 0) (ptr-write-u64 p 48 r) (nl_sc_found p))
+                       (if (< r 0)
+                           (seq (ptr-write-u64 p 48 from) (ptr-write-u64 p 104 (+ two 2)))
+                         (if (= c 10) 0
+                           (seq (setq go 0)
+                                (ptr-write-u64 p 48 (+ from (+ 1 two))))))))))
+                ((if (= code 0) (= quoted 0) 0) 0)
+                (t (seq (setq go 0) (ptr-write-u64 p 48 (+ from 1)))))))))))
+    (defun nl_sc_fc_loop (p)
+      (let* ((go 1))
+        (seq
+         (while (if (= go 1) (/= (ptr-read-u64 p 120) 0) 0)
+           (let* ((count (ptr-read-u64 p 120)))
+             (seq
+              (ptr-write-u64 p 88 0)
+              (if (< count 0) (nl_sc_fc_bwd p) (nl_sc_fc_fwd p))
+              (if (/= (ptr-read-u64 p 104) 0) (setq go 0)
+                (if (= (ptr-read-u64 p 88) 1)
+                    (ptr-write-u64 p 120 (if (< count 0) (+ count 1) (- count 1)))
+                  (seq (ptr-write-u64 p 104 1) (setq go 0)))))))
+         0)))
     ;; Run P and write STATE (slot words at S).
     (defun nl_sc_run (p s)
       (seq
-       (nl_sc_loop p)
+       (if (= (logand (ptr-read-u64 p 40) 8) 0) (nl_sc_loop p) (nl_sc_fc_loop p))
        (let* ((status (ptr-read-u64 p 104)))
          (seq
           (if (= status 4)
