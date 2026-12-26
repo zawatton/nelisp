@@ -56,3 +56,6 @@ JSON insertion fix: startup now requires the existing `emacs-cc-json-1` owner af
 
 
 Current whole-suite sweep used four workers with an isolated evidence directory per row (the shared evidence directory is not concurrency-safe). Of 801 `test/par-*.el` files, 16 are excluded by the runner; 772 of the 785 runnable files fully match, 9 complete with differences, 3 abort before completion, and 1 exits with signal 11. Current listed residual mismatches include dotted-call error data, dir attributes, file names, nested environment, pbuf undo, r96 checker launch, startup, and subprocess.
+
+
+Failed step: dotted evaluator guard. Minimal GNU/runtime mismatch remains `(eval '((alpha . 1)))`: GNU reports `(invalid-function (alpha . 1))`; runtime reports `(void-function alpha)`. I added an improper-tail check to the evaluator lookup-failure branch, rebuilt, and the 2-case `par-cxelisp1-dotted-call` row stayed 0/2. I then moved the check into the empty function-slot branch, rebuilt and rebaked, and the same row again stayed 0/2. Both source experiments were reverted. Next step: take another task-library owner group; do not retry this evaluator guard without tracing the actual `eval` dispatch/error path.
