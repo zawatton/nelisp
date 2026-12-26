@@ -1,0 +1,13 @@
+;;; par-cxman4-define-key-after.el --- ordered keymap binding parity -*- lexical-binding: t; -*-
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let ((map (make-sparse-keymap)))
+  (define-key-after map [?a] 'alpha)
+  (define-key-after map [?b] 'beta ?a)
+  (define-key-after map [?c] 'gamma t)
+  (prin1 (list (lookup-key map [?a])
+               (lookup-key map [?b])
+               (lookup-key map [?c])
+               (cxman4-capture-call #'define-key-after 17 [?x] 'bad)))
+  (terpri))
