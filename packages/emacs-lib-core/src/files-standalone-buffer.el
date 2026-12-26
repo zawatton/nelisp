@@ -393,11 +393,22 @@ nil by default or the empty string when PERIOD is non-nil."
     (let ((key (files--buffer-key buffer)))
       (if (and key (not files--native-buffer-modified-p)
                (fboundp 'buffer-modified-tick))
-          (let ((saved (assq key files--buffer-save-ticks)))
-            (< (if saved (cdr saved) (files--buffer-initial-tick-value))
-               (buffer-modified-tick key)))
+          (let ((saved (assq key files--buffer-save-ticks))
+                (tick (buffer-modified-tick key)))
+            (and (< (if saved (cdr saved) (files--buffer-initial-tick-value))
+                    tick)
+                 (files--modified-kind key tick)))
         (let ((cell (and key (assq key files--buffer-modified-flags))))
           (if cell (cdr cell) files--buffer-modified-p))))))
+
+(defvar emacs-cc-fileio-2--auto-saved-tick)
+
+(defun files--modified-kind (buffer tick)
+  "Return what `buffer-modified-p' answers for the modified BUFFER at TICK.
+That is `autosaved' if TICK is the one of its last auto-save."
+  (if (eql (buffer-local-value 'emacs-cc-fileio-2--auto-saved-tick buffer) tick)
+      'autosaved
+    t))
 
 (defun files--set-buffer-modified-value (flag &optional buffer)
   "Set BUFFER's fallback modified flag to FLAG."
@@ -415,15 +426,23 @@ nil by default or the empty string when PERIOD is non-nil."
                  (fboundp 'buffer-modified-tick))
         (let* ((tick (buffer-modified-tick key))
                (cell (assq key files--buffer-save-ticks))
-               (next (cond ((not flag) tick)
-                           ((>= (if cell (cdr cell) (files--buffer-initial-tick-value))
-                                tick)
-                            (1- tick)))))
-          (when next
-            (if cell
-                (unless (= (cdr cell) next)
-                  (setcdr cell next))
-              (push (cons key next) files--buffer-save-ticks)))))
+               (saved (if cell (cdr cell) (files--buffer-initial-tick-value))))
+          (if (not flag)
+              (if cell
+                  (unless (= saved tick) (setcdr cell tick))
+                (push (cons key tick) files--buffer-save-ticks))
+            ;; GNU buffer.c increments MODIFF to mark an unmodified buffer.
+            (when (>= saved tick)
+              (internal--set-buffer-modified-tick (1+ tick) key)
+              (setq saved tick tick (buffer-modified-tick key))
+              ;; Without a tick that can be set, move the save tick instead.
+              (when (>= saved tick) (setq saved (1- tick)))
+              (if cell
+                  (setcdr cell saved)
+                (push (cons key saved) files--buffer-save-ticks)))
+            (when (eq flag 'autosaved)
+              (with-current-buffer key
+                (setq emacs-cc-fileio-2--auto-saved-tick tick))))))
       (setq files--buffer-modified-p flag)
       (when key
         (let ((cell (assq key files--buffer-modified-flags)))
@@ -873,10 +892,12 @@ every plain insertion sets up."
         (let ((ext (gethash current emacs-buffer--state)))
           (if (and ext (aref ext 7))
               (files--buffer-modified-value buffer)
-            (< (or (cdr (assq current files--buffer-save-ticks))
-                   files--buffer-initial-tick)
-               (+ 1 (nelisp-buffer-tick current)
-                  (if ext (aref ext 9) 0)))))))))
+            (let ((tick (+ 1 (nelisp-buffer-tick current)
+                           (if ext (aref ext 9) 0))))
+              (and (< (or (cdr (assq current files--buffer-save-ticks))
+                          files--buffer-initial-tick)
+                      tick)
+                   (files--modified-kind current tick)))))))))
 
 (defun files--lock-for-modified (flag)
   "Lock or unlock the visited file when the modified flag becomes FLAG.

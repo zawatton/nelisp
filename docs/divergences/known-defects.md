@@ -90,10 +90,6 @@ In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, Ne
 
 Four corners of the conversions differ. Decoding `emacs-mule` text with the old composition sequences (byte 0x80) keeps the bytes. Decoding a multibyte string that has characters above 255 with `raw-text` keeps the characters, where GNU Emacs takes the low byte of each. The `charset` text property that `in-is13194-devanagari` leaves after its post-read conversion differs, and so does the last `charset` interval of cp932 text with six or more intervals.
 
-### autosave-modified-flag
-
-After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t in NeLisp: there is no auto-save modification tick.
-
 ### call-process-directory-program
 
 `(call-process ".")` signals `(file-error "Searching for program" "Is a directory" ".")` in GNU Emacs and `file-missing` in NeLisp.

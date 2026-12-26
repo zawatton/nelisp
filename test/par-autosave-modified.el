@@ -1,0 +1,37 @@
+;;; par-autosave-modified.el --- the auto-save modification flag -*- lexical-binding: t; -*-
+
+(defmacro tr (f) `(princ (format "%S => %S\n" ',f (condition-case e ,f (error e)))))
+(defun st () (list (buffer-modified-p) (recent-auto-save-p)))
+
+(with-temp-buffer
+  (tr (st))
+  (tr (progn (set-buffer-modified-p 'autosaved) (st)))
+  (tr (progn (insert "a") (st)))
+  (tr (set-buffer-modified-p 'autosaved))
+  (tr (st))
+  (tr (progn (insert "b") (st)))
+  (tr (progn (restore-buffer-modified-p 'autosaved) (st)))
+  (tr (progn (set-buffer-modified-p t) (st)))
+  (tr (progn (set-buffer-modified-p nil) (st)))
+  (tr (progn (set-buffer-modified-p 'autosaved) (st)))
+  (tr (progn (insert "c") (set-buffer-auto-saved) (st)))
+  (let ((tick (buffer-modified-tick)))
+    (dolist (flag '(autosaved nil t autosaved nil autosaved))
+      (restore-buffer-modified-p flag)
+      (princ (format "%S %S %S\n" flag (- (buffer-modified-tick) tick) (st))))))
+
+(let* ((file (make-temp-file "par-autosave"))
+       (buffer (find-file-noselect file)))
+  (with-current-buffer buffer
+    (auto-save-mode 1)
+    (tr (st))
+    (tr (progn (insert "text\n") (st)))
+    (tr (progn (do-auto-save t) (st)))
+    (tr (progn (insert "more\n") (st)))
+    (tr (progn (do-auto-save t) (st)))
+    (tr (progn (let ((inhibit-message t)) (save-buffer)) (st)))
+    (tr (progn (insert "x") (st)))
+    (delete-auto-save-file-if-necessary t)
+    (set-buffer-modified-p nil))
+  (kill-buffer buffer)
+  (delete-file file))
