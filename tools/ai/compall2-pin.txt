@@ -531,3 +531,7 @@ emacs-help--find-object-source-file
 emacs-help--normalize-bootstrap-symbol-file
 nemacs-loadup--ensure-global-menu-items
 nemacs-loadup--restore-gnu-source-history
+
+# Multibyte integer-prefix scanner split from the generic numeric walk.
+nelisp--string-to-number-multibyte-integer-prefix
+nelisp--string-to-number-walk-core
