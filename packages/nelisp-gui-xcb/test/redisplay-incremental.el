@@ -3264,12 +3264,13 @@
                  (lambda (&optional _) nil))
                 ((symbol-function 'nelisp-gui-toolbar-pixel-height)
                  (lambda () 41)))
-        (nelisp-gui-frontend--tool-bar-mode-changed)
+        (nelisp-gui-frontend--modify-frame-parameters
+         frame '((tool-bar-lines . 1)))
         (should (= 1 (emacs-frame-tool-bar-lines frame)))
         (should-not nelisp-gui-frontend--suppress-initial-tool-bar-mode)
-        (let ((initial-frame-alist '((tool-bar-lines . 0))))
-          (nelisp-gui-frontend--tool-bar-mode-changed)
-          (should (= 0 (emacs-frame-tool-bar-lines frame))))))))
+        (nelisp-gui-frontend--modify-frame-parameters
+         frame '((tool-bar-lines . 0)))
+        (should (= 0 (emacs-frame-tool-bar-lines frame)))))))
 
 (ert-deftest gui-incremental/bulk-frame-parameters-resize-and-move-shared-frame ()
   (let ((emacs-frame--registry (copy-sequence emacs-frame--registry))

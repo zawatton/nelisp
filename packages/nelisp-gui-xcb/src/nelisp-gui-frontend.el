@@ -671,38 +671,21 @@ reduce the logical frame height passed to the shared window tree."
 The XCB bridge has one live shared frame; GNU commands may pass the native
 frame handle returned by `selected-frame', which is a separate record."
   (let ((shared (nelisp-gui-frontend--shared-frame frame)))
-    (emacs-frame-builtins--modify-frame-parameters shared parameters)))
+    (emacs-frame-builtins--modify-frame-parameters shared parameters)
+    ;; The bar modes and their user commands all set these parameters.
+    (when (or (assq 'menu-bar-lines parameters)
+              (assq 'tool-bar-lines parameters))
+      (when (assq 'tool-bar-lines parameters)
+        (when nelisp-gui-frontend--suppress-initial-tool-bar-mode
+          (setq nelisp-gui-frontend--suppress-initial-tool-bar-mode nil)
+          (emacs-frame-set-frame-parameter shared 'tool-bar-lines 0))
+        (nelisp-gui-frontend--realize-toolbar shared))
+      (nelisp-gui-frontend--sync-menu-bar-layout shared))
+    nil))
 
 (defun nelisp-gui-frontend--scroll-bar-command-changed (&rest _)
   "Sync XCB dimensions after GNU's vertical scrollbar mode commands."
   (nelisp-gui-frontend--sync-scrollbar-layout (emacs-frame-selected-frame)))
-
-(defun nelisp-gui-frontend--menu-bar-mode-changed (&rest _)
-  "Reflow the selected XCB frame after GNU's global mode command."
-  (let ((frame (emacs-frame-selected-frame)))
-    ;; `menu-bar-mode' can see an empty native frame list in the shared
-    ;; standalone bridge.  Its global mode value is authoritative for the
-    ;; active XCB frame, so mirror it into the public frame record here.
-    (emacs-frame-set-frame-parameter
-     frame 'menu-bar-lines (if (and (boundp 'menu-bar-mode) menu-bar-mode) 1 0))
-    (nelisp-gui-frontend--sync-menu-bar-layout frame)))
-
-(defun nelisp-gui-frontend--tool-bar-mode-changed (&rest _)
-  "Reflow XCB chrome after GNU's global tool-bar mode command."
-  (let* ((frame (emacs-frame-selected-frame))
-         (configured (or (assq 'tool-bar-lines initial-frame-alist)
-                         (assq 'tool-bar-lines default-frame-alist)))
-         (suppress-initial (and (null configured)
-                                nelisp-gui-frontend--suppress-initial-tool-bar-mode)))
-    (setq nelisp-gui-frontend--suppress-initial-tool-bar-mode nil)
-    (emacs-frame-set-frame-parameter
-     frame 'tool-bar-lines
-     (cond (configured (cdr configured))
-           (suppress-initial 0)
-           ((and (boundp 'tool-bar-mode) tool-bar-mode) 1)
-           (t 0)))
-    (nelisp-gui-frontend--realize-toolbar frame)
-    (nelisp-gui-frontend--sync-menu-bar-layout frame)))
 
 (defun nelisp-gui-frontend--tool-bar-cache-flushed (&rest _)
   "Record GNU toolbar cache changes without reentering its setup path."
@@ -1878,13 +1861,9 @@ Return non-nil when the frame is open."
             ;; which reports explicit names.
             (add-hook 'emacs-frame-builtins-explicit-name-functions
                       #'nelisp-gui-frontend--note-explicit-name)
-            ;; GNU's scroll bar commands reach `modify-frame-parameters', and
-            ;; its redisplay-time tool bar reads `tool-bar-map' directly, so
-            ;; only the two bar modes need a hook: they run it last.
-            (add-hook 'menu-bar-mode-hook
-                      #'nelisp-gui-frontend--menu-bar-mode-changed)
-            (add-hook 'tool-bar-mode-hook
-                      #'nelisp-gui-frontend--tool-bar-mode-changed)
+            ;; GNU's scroll bar and bar mode commands reach
+            ;; `modify-frame-parameters', and its redisplay-time tool bar
+            ;; reads `tool-bar-map' directly, so none of them needs a hook.
             ;; GNU's public menu-bar-mode owns the menu keymaps and frame
             ;; parameter.  Mirror that parameter into the shared frame
             ;; geometry before the first paint, then follow later toggles.
@@ -2117,10 +2096,6 @@ Open the frame first unless startup already did (`nelisp-gui-frontend-open')."
                        #'nelisp-gui-frontend--child-buffer-changed)
         (advice-remove 'emacs-window-set-window-parameter
                        #'nelisp-gui-frontend--child-buffer-changed)
-        (remove-hook 'menu-bar-mode-hook
-                     #'nelisp-gui-frontend--menu-bar-mode-changed)
-        (remove-hook 'tool-bar-mode-hook
-                     #'nelisp-gui-frontend--tool-bar-mode-changed)
         (when (eq emacs-redisplay-frontend-function
                   #'nelisp-gui-frontend--startup-redisplay-now)
           (setq emacs-redisplay-frontend-function nil))
