@@ -1044,13 +1044,15 @@ there is to do."
             (emacs-buffer-builtins--report-interval-modification
              beg end)))))))
 
-(defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change notified)
+(defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change notified span)
   "Run THUNK, one primitive change of BEG..END inserting NEW-LENGTH chars,
 with GNU's modification notifications in GNU's order.  THUNK runs with
 `inhibit-modification-hooks' t, so inner layers do not notify again.
 NOTIFIED means the short edit path has already run `first-change-hook' and
 `before-change-functions', and verified the intervals; `all' that the
-overlays have been told as well."
+overlays have been told as well.  SPAN, called after THUNK, returns the
+\(BEG END OLD-LENGTH) to report after the change, or nil to report nothing,
+for a change whose place the before hooks can move."
   (let ((overlays (nelisp-buffer-overlays nelisp--current-buffer))
         (old-length (- end beg)))
     (when (and (not notified) (nelisp-buffer-text-properties nelisp--current-buffer))
@@ -1081,8 +1083,13 @@ overlays have been told as well."
                        (or (< beg (point-min)) (> end (point-max))))))
           (signal 'args-out-of-range (list beg end)))
         (prog1 (let ((inhibit-modification-hooks t)) (funcall thunk))
-          (emacs-buffer-builtins--signal-after-change
-           beg (+ beg new-length) old-length buffer size))))))
+          (if (not span)
+              (emacs-buffer-builtins--signal-after-change
+               beg (+ beg new-length) old-length buffer size)
+            (let ((change (funcall span)))
+              (when change
+                (emacs-buffer-builtins--signal-after-change
+                 (car change) (cadr change) (car (cddr change)) buffer size)))))))))
 
 (defmacro emacs-buffer-builtins--quiet-edit-p ()
   "Like `emacs-buffer-builtins--plain-edit-p', but whatever the undo list."
@@ -1184,7 +1191,11 @@ every plain deletion sets up."
       (let ((pt (point)))
         (emacs-buffer-builtins--public-change
          pt pt (emacs-buffer-builtins--insert-arg-length arg)
-         (lambda () (funcall orig arg)))))
+         (lambda () (funcall orig arg))
+         nil nil
+         ;; insdel.c reports a string from the old point, a character from
+         ;; as far before the new point as it is long.
+         (lambda () (list (if (stringp arg) pt (1- (point))) (point) 0)))))
     (unless (or (stringp arg) (characterp arg))
       (signal 'wrong-type-argument (list 'char-or-string-p arg))))
   nil)
@@ -1392,10 +1403,31 @@ insdel.c insert_from_string_before_markers records undo like `insert'."
                    (setq emacs-buffer-builtins--interval-insert-behind-hooks nil
                          emacs-buffer-builtins--interval-insert-in-front-hooks nil))
                  (emacs-buffer-builtins--delete-checked orig start end (min s e) (max s e)))
-             (emacs-buffer-builtins--public-change
-              (min s e) (max s e) 0
-              (lambda ()
-                (emacs-buffer-builtins--delete-checked orig start end (min s e) (max s e)))))))))
+             (emacs-buffer-builtins--public-delete
+              (min s e) (max s e)
+              (lambda (from to)
+                (if (and (= from (min s e)) (= to (max s e)))
+                    (emacs-buffer-builtins--delete-checked orig start end from to)
+                  (emacs-buffer-builtins--delete-checked orig from to from to)))))))))
+
+(defun emacs-buffer-builtins--public-delete (beg end delete &optional notified)
+  "Delete BEG..END by calling DELETE with the range, with change hooks.
+As insdel.c `del_range_1', the start follows the before hooks' edits, the
+end keeps the length within the accessible text, and an empty range then
+deletes nothing."
+  (let ((marker (copy-marker beg))
+        (change nil))
+    (emacs-buffer-builtins--public-change
+     beg end 0
+     (lambda ()
+       (let* ((from (marker-position marker))
+              (to (min (point-max) (+ from (- end beg)))))
+         (set-marker marker nil)
+         (when (< from to)
+           (setq change (list from from (- to from)))
+           (funcall delete from to))))
+     nil notified
+     (lambda () change))))
 
 (defun emacs-buffer-builtins--delete-checked (orig start end beg finish)
   "Perform the deletion after read-only and hook preparation."
@@ -1568,7 +1600,9 @@ adjustments as it shifts the native buffer's markers."
                          orig char k
                          (and inherit (emacs-buffer-builtins--insert-char-inherit-p)))
                    (emacs-buffer-builtins--insert-char-properties
-                    (current-buffer) pt k))))
+                    (current-buffer) pt k)))
+               nil nil
+               (lambda () (list (- (point) k) (point) 0)))
               (setq n (- n k))))
           nil))))))
 
@@ -1606,12 +1640,16 @@ The native deletion updates the native intervals but not the sidecar that
                    (emacs-buffer-builtins--deletion-recording
                     lo hi (lambda () (emacs-buffer-builtins--delete-char-sidecar
                                       orig n killflag lo hi)))))
-             (emacs-buffer-builtins--public-change
-              lo hi 0
-              (lambda ()
+             (emacs-buffer-builtins--public-delete
+              lo hi
+              (lambda (from to)
                 (emacs-buffer-builtins--deletion-recording
-                 lo hi (lambda () (emacs-buffer-builtins--delete-char-sidecar
-                                   orig n killflag lo hi))))))))))
+                 from to
+                 (lambda ()
+                   (if (and (= from lo) (= to hi))
+                       (emacs-buffer-builtins--delete-char-sidecar
+                        orig n killflag from to)
+                     (emacs-buffer-builtins--delete-region-next from to)))))))))))
 
 ;;;; --- the short path of an ordinary edit ----------------------------------
 ;; One string without properties inserted, or one stretch of one interval
@@ -1786,17 +1824,21 @@ nil with nothing done when the short path does not apply."
 (defun emacs-buffer-builtins--short-delete-hooked (buffer beg end count)
   "`emacs-buffer-builtins--short-delete' with `before-change-functions' to run."
   (let ((point (point))
-        (tick (nelisp-buffer-tick buffer)))
+        (tick (nelisp-buffer-tick buffer))
+        ;; insdel.c keeps the start in a marker across the hooks.
+        (marker (copy-marker beg)))
     (emacs-buffer-builtins--run-before-change beg end)
     (if (and (eq buffer nelisp--current-buffer)
              (= point (point))
              (= tick (nelisp-buffer-tick buffer))
              (emacs-buffer-builtins--short-conditions-p))
-        (emacs-buffer-builtins--short-delete-do buffer beg end count)
+        (progn (set-marker marker nil)
+               (emacs-buffer-builtins--short-delete-do buffer beg end count))
       ;; insdel.c clips the range to the buffer current after the hooks and
       ;; drops an empty one.
-      (let ((from (max beg (point-min)))
-            (to (min end (point-max))))
+      (let* ((from (max (marker-position marker) (point-min)))
+             (to (min (+ from (- end beg)) (point-max))))
+        (set-marker marker nil)
         (when (< from to)
           (emacs-buffer-builtins--public-change
            from to 0

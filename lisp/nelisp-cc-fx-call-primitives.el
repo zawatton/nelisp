@@ -9266,9 +9266,21 @@
                     (b (if (= cur 0) 0 (nl_gb_record cur))))
                (if (if (= st 0) 1 (= b 0))
                    (seq (nl_fl_release marker table) 0)
-                 (nl_fl_change id kind st env (- b 6) out marker table (- to from) roots))))))))
+                 (nl_fl_change id kind st env (- b 6) out marker table
+                               (nl_fl_hook_len id kind args from to) roots))))))))
+    ;; The length to delete; for an insertion where the after notification starts: the point
+    ;; before the hooks for a string (insdel.c `insert_from_string' keeps its `opoint'), or
+    ;; minus the number of characters, counted back from the new point, for characters
+    ;; (`insert' of a character and `insert-char' report PT - LEN).
+    (defun nl_fl_hook_len (id kind args from to)
+      (if (= kind 2) (- to from)
+        (if (= id 10)
+            (let* ((n (nl_fl_arg args (m5_list_len args 0) 1)))
+              (if (= n 3) -1 (- 0 (sar n 2))))
+          (if (= (logand (nl_fl_arg args 1 0) 3) 1) -1 from))))
     (defun nl_fl_change (id kind st env r out marker table len roots)
-      (let* ((from (if (= kind 2) (nl_fl_release marker table) (nl_fl_point r)))
+      ;; LEN as `nl_fl_hook_len' gives it.
+      (let* ((from (if (= kind 2) (nl_fl_release marker table) len))
              ;; del_range_1: `to' stays within the accessible text.
              (zv (if (= (ptr-read-u64 r 72) 3) (+ (sar (ptr-read-u64 r 120) 2) 1)
                    (sar (ptr-read-u64 r 72) 2)))
@@ -9293,7 +9305,7 @@
         (if (if (= st 0) 1 (= b 0)) 1
           (let* ((r (- b 6))
                  (gate (nl_vector_slot_word st 0))
-                 (beg (+ (shl from 2) 1))
+                 (beg (+ (shl (if (< from 0) (+ (nl_fl_point r) from) from) 2) 1))
                  (end (if (= kind 2) beg (+ (shl (nl_fl_point r) 2) 1)))
                  (len (+ (shl (if (= kind 2) (- to from) 0) 2) 1)))
             (if (= (nl_ec_nil env gate 8 out) 0) 1
