@@ -293,6 +293,7 @@
                                       (or (append command-sweep-input nil) (list ?a)))
                                   (append (string-to-list "ignore") (list ?\r))))))
                 (command-sweep--prepare-interactive-input sym)
+                (command-sweep--prepare-two-buffer-input sym)
                 (set-match-data initial-match-data)
                 (call-interactively sym)
                 (when (null messages)
@@ -319,6 +320,22 @@
                            sentence-end-double-space comment-start comment-end
                            paragraph-start paragraph-separate)
                      err)))))
+
+(defun command-sweep--prepare-two-buffer-input (sym)
+  "Prepare interactive specs that read a base buffer and a new name."
+  (let* ((spec (cadr (interactive-form sym)))
+         (lines (and (stringp spec) (split-string spec "\n"))))
+    (when (and (= (length lines) 2)
+               (> (length (car lines)) 0)
+               (> (length (cadr lines)) 0)
+               (eq (aref (car lines) 0) ?b)
+               (eq (aref (cadr lines) 0) ?B))
+      (put sym 'interactive-form
+           `(interactive
+             (list (command-sweep--prepared-buffer-read
+                    ,(substring (car lines) 1) (current-buffer))
+                   (command-sweep--prepared-buffer-read
+                    ,(substring (cadr lines) 1) (other-buffer (current-buffer)))))))))
 
 (defun command-sweep-main ()
   (if-let* ((name (getenv "COMMAND_SWEEP_CHILD")))
