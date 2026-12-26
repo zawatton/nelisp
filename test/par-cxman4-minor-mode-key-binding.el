@@ -1,0 +1,15 @@
+;;; par-cxman4-minor-mode-key-binding.el --- Minor mode lookup parity -*- lexical-binding: t; -*-
+
+(defvar cxman4-test-minor-mode nil)
+(defun cxman4-capture-call (function &rest arguments)
+  (condition-case err (apply function arguments)
+    (error (list (car err) (cdr err)))))
+(let ((map (make-sparse-keymap))
+      (minor-mode-map-alist nil)
+      (cxman4-test-minor-mode t))
+  (define-key map "a" #'ignore)
+  (setq minor-mode-map-alist `((cxman4-test-minor-mode . ,map)))
+  (prin1 (list (minor-mode-key-binding "a")
+               (minor-mode-key-binding "z")
+               (cxman4-capture-call #'minor-mode-key-binding 17))))
+(terpri)
