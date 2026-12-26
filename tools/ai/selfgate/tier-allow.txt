@@ -135,3 +135,12 @@ emacs-cc-census-buffer-w204--skip-syntax	deleted; it was the inert guarded copy 
 emacs-syntax-table--skip-fastmap	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-prop-entry	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-syntaxes	deleted; skip-syntax-forward and -backward are builtins, and nelisp--skip-syntaxes answers what they decline
+emacs-cc-gnutls-1--processp	gnutls.c primitives are implemented over emacs-tls-ffi (lane net3); no callers remain.
+nelisp--network-listen-any-port	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-connect-nowait	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-delete	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-listen	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-populate	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-signal-refused	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp-process-adapter--drain-and-fire-network	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp-process-adapter--network-process-close	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.

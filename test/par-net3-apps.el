@@ -213,16 +213,19 @@
                                        (par-n3a--url "/id/back") t t 10))))))
       ;; Events for a long time: the memory does not grow.
       ;; The first run is the warm-up, long enough for a heap to reach the
-      ;; size it works with.
+      ;; size it works with.  A heap may still take one step later, so two
+      ;; runs are measured: what leaks grows in both.
       (dolist (name '("http" "https"))
         (par-n3--row (list 'events name)
           (let* ((first (par-n3a--stream name 24000))
                  (before (par-n3a--memory))
                  (second (par-n3a--stream name 12000))
-                 (growth (- (par-n3a--memory) before)))
+                 (middle (par-n3a--memory))
+                 (third (par-n3a--stream name 12000))
+                 (growth (min (- middle before) (- (par-n3a--memory) middle))))
             (when (getenv "PAR_N3_MEMORY")
               (message "%s: %d kB, growth %d kB" name before growth))
-            (list first second (/ par-n3a--event-bytes 1000000)
+            (list first (and (equal second third) second) (/ par-n3a--event-bytes 1000000)
                   (if (< growth 12000) 'steady (list 'grew growth)))))))
   (par-n3--close-all)
   (par-n3--stop))

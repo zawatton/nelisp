@@ -877,7 +877,11 @@ ns-collision-divergent 723
 # 2026-12-26 (editmerge1): 2418 -> 2423 (+5).  The hook runner references and their aliases in the prelude, and the
 # files--undo-auto-* variables which emacs-buffer-builtins.el and emacs-edit-builtins.el declare before
 # files-standalone-buffer.el, their owner, is loaded.
-ns-prefix-violation 2443
+# 2026-12-26 (net3): 2443 -> 2445.  The lane adds only GNU names, which cannot
+# carry a file prefix: gnutls.c's primitives, open-tls-stream, libgnutls-version,
+# network-lookup-address-info and mm-archive.el's mm-dissect-archive (+21), less
+# the names it moved out of their former files (-19 against the base).
+ns-prefix-violation 2445
 # 328 -> 329 on 2026-10-20 (prim-alias): the same GNU public built-in
 # variable is intentionally initialized in the buffer-local provider.
 # 322 -> 328 on 2026-09-21 (segment F): +6, from the `rx'/`rx-to-string'/

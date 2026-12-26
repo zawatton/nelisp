@@ -2902,11 +2902,11 @@ No descriptor shows its end, so a wait must look again soon."
   (defun make-network-process (&rest args)
     "Create and return a network server or client process (GNU process.c)."
     (nelisp-net--make args))
-  (defun process-contact (process &optional key no-block)
+  (defun process-contact (process &optional key _no-block)
     "Return the contact information of the network PROCESS."
     (unless (nelisp--network-process-p process)
       (signal 'wrong-type-argument (list 'processp process)))
-    (nelisp-net--op 'process-contact (list process key no-block))))
+    (nelisp-net--op 'process-contact (list process key))))
 
 (defun nelisp--make-network-process-object (name status fd)
   (vector 'network-process name status fd nil))

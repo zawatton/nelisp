@@ -582,7 +582,8 @@ VERIFY-ERROR tells whether a mismatch rejects the peer of PROCESS."
 (defun emacs-tls-ffi--reject (process)
   "Do what GNU does with the session of PROCESS after a failed check.
 emacs_gnutls_deinit frees it only when gnutls_p was set already."
-  (when (emacs-tls-ffi-get process 'p) (emacs-tls-ffi-free process)))
+  (when (emacs-tls-ffi-get process 'p) (emacs-tls-ffi-free process))
+  (emacs-tls-ffi-put process 'rejected t))
 
 (defun emacs-tls-ffi--until-nul (string)
   "Return the part of STRING that C sees."
@@ -630,6 +631,11 @@ Return `connecting', `connected' or (failed REASON)."
       (if (emacs-tls-ffi-get process 'verified)
           'connected
         (emacs-tls-ffi-get process 'status)))
+     ;; The verification failed.  GNU then asks nsm.el, which refuses a
+     ;; process that is no longer alive, and this text replaces the reason.
+     ;; The handshake may have ended inside `gnutls-boot' or later.
+     ((emacs-tls-ffi-get process 'rejected)
+      (list 'failed "The Network Security Manager stopped the connections"))
      ((eql (emacs-tls-ffi-get process 'stage) 8)
       (if (and (memq result '(gnutls-e-again gnutls-e-interrupted))
                (<= (emacs-tls-ffi-get process 'tries) 6000))
@@ -638,8 +644,6 @@ Return `connecting', `connected' or (failed REASON)."
         (list 'failed "TLS negotiation failed")))
      ;; `gnutls-boot' failed before the handshake.
      (parameters (list 'failed (or result "TLS negotiation failed")))
-     ;; The verification failed.  GNU then asks nsm.el, which refuses a
-     ;; process that is no longer alive, and this text replaces the reason.
      (t (list 'failed
               "The Network Security Manager stopped the connections")))))
 
