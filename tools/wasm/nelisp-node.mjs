@@ -3,8 +3,9 @@
 //   node --disable-wasm-trap-handler nelisp-node.mjs MODULE.wasm [ARG...]
 // (the flag is needed where virtual memory is limited).
 // The program sees this machine's files read-only; what it writes stays in
-// memory, except the files that NELISP_WASM_SAVE names (colon separated),
-// which are copied to the disk at exit.  Its own name is MODULE without .wasm, so that MODULE.cold and the
+// memory, except the files that NELISP_WASM_SAVE names (colon separated)
+// and those below the directory NELISP_WASM_SAVE_UNDER, which are copied to
+// the disk at exit.  Its own name is MODULE without .wasm, so that MODULE.cold and the
 // other companions of a native binary are found beside it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -74,8 +75,11 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === self) {
 } else if (!isMainThread && workerData?.file) {
   const module = new WebAssembly.Module(fs.readFileSync(workerData.file));
   const save = (host) => {
-    for (const p of (process.env.NELISP_WASM_SAVE || '').split(':').filter(Boolean)) {
-      try { fs.writeFileSync(p, host.get(path.resolve(p))); } catch (e) { process.stderr.write(`${p}: not saved (${e.message})\n`); }
+    const under = process.env.NELISP_WASM_SAVE_UNDER;
+    const names = (process.env.NELISP_WASM_SAVE || '').split(':').filter(Boolean);
+    if (under) names.push(...host.written(path.resolve(under)));
+    for (const p of names) {
+      try { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, host.get(path.resolve(p))); } catch (e) { process.stderr.write(`${p}: not saved (${e.message})\n`); }
     }
   };
   process.exit(await run(module, nodeOptions(workerData.file, workerData.args), save));

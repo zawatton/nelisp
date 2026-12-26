@@ -181,7 +181,7 @@ export function createHost(options = {}) {
     if (!n) {
       if (!create) fail(E.NOENT);
       if (path.endsWith('/')) fail(E.ISDIR);
-      n = node(S_REG | (mode & 0o777 & ~umask), { data: new Uint8Array(0), size: 0 });
+      n = node(S_REG | (mode & 0o777 & ~umask), { data: new Uint8Array(0), size: 0, written: true });
       dir.names.set(name, n);
       dir.mtime = n.mtime;
     } else if (truncate && writing && !n.device) {
@@ -221,6 +221,7 @@ export function createHost(options = {}) {
     load(n);
     const from = file.flags & 0o2000 ? n.size : at ?? file.position;
     if (from + count > n.size || n.shared) resize(n, Math.max(n.size, from + count));
+    n.written = true;
     n.data.set(m.subarray(p, p + count), from);
     n.mtime = time();
     if (at === undefined) file.position = from + count;
@@ -353,6 +354,7 @@ export function createHost(options = {}) {
     if (count <= 0) return;
     if (m.n.shared) resize(m.n, m.n.size);
     m.n.data.set(view().subarray(p, p + count), m.offset);
+    m.n.written = true;
     m.n.mtime = time();
   };
   const munmap = (p, length) => { flush(p); return release(p, length); };
@@ -545,6 +547,19 @@ export function createHost(options = {}) {
     processBlock,
     put,
     get(path) { const n = load(need(path, true)); return n.data.slice(0, n.size); },
+    // The paths of the files below the directory `path' that the program wrote.
+    written(path) {
+      const found = [];
+      const visit = (dir, at) => {
+        for (const [name, n] of dir.names) {
+          if (n?.names) visit(n, at + '/' + name);
+          else if (n?.written) found.push(at + '/' + name);
+        }
+      };
+      const n = walk(path, true).node;
+      if (n?.names) visit(n, path.replace(/\/$/, ''));
+      return found;
+    },
     allocate: grab,
     release,
     state: () => ({ top, holes: holes.map((h) => ({ ...h })) }),

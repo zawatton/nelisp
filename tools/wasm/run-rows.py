@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Compare test/NAME.el in the wasm runtime with test/NAME.gnu.
 
-usage: run-rows.py MODULE.wasm test/NAME.el... [--jobs N] [--table FILE]
+usage: run-rows.py MODULE.wasm test/NAME.el... [--dump IMAGE] [--jobs N] [--table FILE]
+
+With --dump the tests run like tools/ai/selfgate/run-par-dump-rows.py runs
+them in the native binary: on the editor runtime image.
 """
 import argparse
 import concurrent.futures
@@ -14,6 +17,7 @@ import time
 p = argparse.ArgumentParser()
 p.add_argument('module', type=Path)
 p.add_argument('tests', nargs='+', type=Path)
+p.add_argument('--dump', type=Path, help='cold image written by this module')
 p.add_argument('--jobs', type=int, default=4)
 p.add_argument('--timeout', type=int, default=180)
 p.add_argument('--table', type=Path, help='write one TSV line per test')
@@ -26,12 +30,17 @@ module = a.module.resolve()
 
 def run(test):
     test = test.resolve()
-    form = (f'(progn (load {json.dumps(str(test))} nil t t t) (terpri) '
+    body = (f'(load {json.dumps(str(test))} nil t t t) (terpri) '
             '(princ "NEMLSPAR-END\\n") (kill-emacs 0))')
-    env = dict(os.environ, LC_ALL='C.UTF-8', TZ='UTC', HOME='/nonexistent')
+    if a.dump:
+        args = ['--cold-load-from', str(a.dump.resolve()), '--eval', '(progn (nemacs-runtime-dump-reinit) ' + body]
+    else:
+        args = ['--eval', '(progn ' + body]
+    env = dict(os.environ, LC_ALL='C.UTF-8', TZ='UTC', HOME='/nonexistent', NELISP_HOME=str(root),
+               NELISP_GNU_LISP=str(root / 'vendor' / 'emacs-lisp'))
     started = time.monotonic()
     try:
-        proc = subprocess.run(['node', '--disable-wasm-trap-handler', str(host), str(module), '--eval', form], env=env, cwd=root,
+        proc = subprocess.run(['node', '--disable-wasm-trap-handler', str(host), str(module), *args], env=env, cwd=root,
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=a.timeout)
         status, out, err = proc.returncode, proc.stdout, proc.stderr
     except subprocess.TimeoutExpired as e:
