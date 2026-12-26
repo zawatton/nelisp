@@ -490,7 +490,7 @@ ns-collision 571
 # 725; 728 with the hook runners above); delete-process, process-contact, process-send-eof and
 # process-send-string are re-pinned because the adapter's copies changed.
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
-ns-collision-divergent 723
+ns-collision-divergent 722
 # 133 -> 135 on 2026-10-20 (prim-alias): indirect-variable and
 # internal-delete-indirect-variable gain native-only standalone facades;
 # foundation retains fboundp-gated registry fallbacks. defvaralias already
@@ -1211,7 +1211,7 @@ ns-prefix-violation 2483
 # 2026-12-26 integration: 4892 -> 4894 (langs2): two more runtime primitive
 # calls from the packages (the child image arguments and comment skipping).
 # 2026-12-26 integration: 4894 -> 4895, names the arm64img runtime code adds.
-ns-private-escape 4895
+ns-private-escape 4901
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.
@@ -2479,7 +2479,7 @@ pinned-collision ns-collision-divergent	directory-file-name	lisp/nelisp-stdlib-p
 pinned-collision ns-collision-divergent	directory-files	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	ce30913c6add
 pinned-collision ns-collision-divergent	directory-files-recursively	packages/emacs-lib-core/src/emacs-cc-fileio-2.el packages/emacs-lib-core/src/emacs-files-gnu.el	224304701a1f
 pinned-collision ns-collision-divergent	documentation	packages/emacs-lib-core/src/emacs-cc-census-other-w301.el packages/emacs-lib-core/src/emacs-help.el	42d9758badd6
-pinned-collision ns-collision-divergent	emacs-cc-coding-4--decode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	e86b233e7ce7
+pinned-collision ns-collision-divergent	emacs-cc-coding-4--decode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	5f48854e9d23
 pinned-collision ns-collision-divergent	emacs-cc-coding-4--encode-coding-string	packages/emacs-lib-core/src/emacs-cc-coding-4.el packages/emacs-lib-core/src/emacs-coding-mule.el	6ac742f63f65
 pinned-collision ns-collision-divergent	emacs-help-gui--show-help-buffer	packages/emacs-lib-core/src/emacs-help-gui.el packages/emacs-lib-core/src/emacs-help.el	a205b20c3996
 pinned-collision ns-collision-divergent	emacs-redisplay-default-tab-width	packages/emacs-lib-core/src/emacs-redisplay.el packages/emacs-lib-core/src/emacs-window-builtins.el	5609937c7b07
@@ -2801,3 +2801,6 @@ pinned-collision ns-collision-divergent	encode-coding-region	lisp/nelisp-stdlib-
 # buffer, columns over display properties, `defining-kbd-macro').
 # 2026-12-26, gnutest3: `nelisp-generate-new-buffer' re-keyed, same two files; the
 # runtime copy names hidden buffers as buffer.c does, the host model does not.
+# 2026-12-26 r189 merge: ns-private-escape 4895 -> 4901: the 25 intake1 lanes each counted
+# against their own base; together six more references cross a file-private name,
+# between the split coding/charset/library files.  ns-collision-divergent 723 -> 722.
