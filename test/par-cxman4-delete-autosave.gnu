@@ -1,1 +1,1 @@
-(t t (wrong-number-of-arguments (2)))
+(t t (wrong-number-of-arguments ((0 . 1) 2)))

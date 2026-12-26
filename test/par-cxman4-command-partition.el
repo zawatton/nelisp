@@ -5,5 +5,5 @@
 (prin1 (multiple-command-partition-arguments '("cmd") nil))
 (terpri)
 (prin1 (condition-case err (multiple-command-partition-arguments)
-         (error (list (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))) )
+         (error (list (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (not (symbolp (car d))) (functionp (car d))) (cons (func-arity (car d)) (cdr d)) d))))) )
 (terpri)

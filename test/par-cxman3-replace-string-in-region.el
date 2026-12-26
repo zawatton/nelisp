@@ -1,7 +1,7 @@
 ;;; -*- lexical-binding: t; -*-
 (defun cxman3-replstr-capture (fn)
   (condition-case err (funcall fn)
-    (error (list 'error (car err) (if (eq (car err) 'wrong-number-of-arguments) (cddr err) (cdr err))))))
+    (error (list 'error (car err) (let ((d (cdr err))) (if (and (eq (car err) 'wrong-number-of-arguments) (consp d) (not (symbolp (car d))) (functionp (car d))) (cons (func-arity (car d)) (cdr d)) d))))))
 (prin1 (with-temp-buffer
          (insert "cat Cat cat")
          (goto-char (point-min))

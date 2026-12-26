@@ -15,7 +15,7 @@
               (regexp-quote (user-login-name)) "USER"
               (prin1-to-string
                (list name label (if err 'error 'ok)
-                     (and err (car err)) (and err (prin1-to-string (if (eq (car err) (quote wrong-number-of-arguments)) (cddr err) (cdr err))))
+                     (and err (car err)) (and err (prin1-to-string (let ((d (cdr err))) (if (and (eq (car err) (quote wrong-number-of-arguments)) (consp d) (not (symbolp (car d))) (functionp (car d))) (cons (func-arity (car d)) (cdr d)) d))))
                      value (with-current-buffer out (buffer-string))))
               t t) t t) t t)))
       (kill-buffer out))))
