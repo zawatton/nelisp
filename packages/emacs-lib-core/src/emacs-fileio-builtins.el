@@ -1498,6 +1498,17 @@ NO-QUERY and ALONG-WITH-FILE are accepted for API parity."
                 (setq found buffer)
                 (throw 'done found))))))
       found)))
+(defun emacs-fileio-builtins--checked-arity (name native &rest args)
+  "Call NATIVE and report symbol-based arity data for NAME."
+  (condition-case nil
+      (apply native args)
+    (wrong-number-of-arguments
+     (signal 'wrong-number-of-arguments (list name (length args))))))
+(when (emacs-fileio-builtins--install-function-p 'get-file-buffer)
+  (fset 'get-file-buffer
+        (apply-partially #'emacs-fileio-builtins--checked-arity
+                         'get-file-buffer (symbol-function 'get-file-buffer))))
+
 
 ;;;; --- find-file / save-buffer / write-file / revert-buffer ----------
 
