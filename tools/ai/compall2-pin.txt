@@ -487,3 +487,7 @@ nelisp--syntax-after-reference
 nelisp--cc03-word-syntax-p
 nelisp--float-mod
 nelisp--lock-user
+emacs-help--find-object-source-file
+emacs-help--normalize-bootstrap-symbol-file
+nemacs-loadup--ensure-global-menu-items
+nemacs-loadup--restore-gnu-source-history
