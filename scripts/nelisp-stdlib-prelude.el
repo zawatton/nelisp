@@ -15189,7 +15189,8 @@ when the runtime cannot take them."
           (/= (aref root 4) (nelisp-buffer-len owner)))
       (and (nelisp-syntax-table-properties-p nil lo hi) t))
      (t
-      (let ((keys (nelisp--syntax-keys-ranges))
+      ;; A short window is cheaper to walk than the whole-buffer answer is to ask.
+      (let ((keys (and (> (- hi lo) 64) (nelisp--syntax-keys-ranges)))
             (beg (1- lo)) (end (1- hi)) (spans nil) (runs nil) (bad nil))
         (cond
          ((eq keys 'absent))
