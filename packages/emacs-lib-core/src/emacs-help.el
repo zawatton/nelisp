@@ -1413,6 +1413,21 @@ STATIC-COMMAND, when non-nil, is rendered through
     (advice-add 'help-fns--first-release-override
                 :after-until #'emacs-help--first-release)))
 
+(defun emacs-help--function-arglist-arity-advice (original &rest arguments)
+  "Restore GNU arity data for the staged help-function-arglist."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments
+            (list (cons 1 2) (length arguments))))
+  (apply original arguments))
+(when (and (fboundp 'advice-add)
+           (fboundp 'help-function-arglist)
+           (not (and (fboundp 'advice-member-p)
+                     (advice-member-p
+                      #'emacs-help--function-arglist-arity-advice
+                      'help-function-arglist))))
+  (advice-add 'help-function-arglist :around
+              #'emacs-help--function-arglist-arity-advice))
 (provide 'emacs-help)
+
 
 ;;; emacs-help.el ends here
