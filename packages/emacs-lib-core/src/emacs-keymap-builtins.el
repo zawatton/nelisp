@@ -1386,6 +1386,9 @@ the memoized value and keep the cache as a template only."
                             (active (and (> (length item) 2) (aref item 2)))
                             (props nil)
                             (i 2))
+                       ;; A keyword in slot 2 starts the property list; it is
+                       ;; not the item active predicate.
+                       (when (keywordp active) (setq active nil))
                        (while (< i (length item))
                          (let ((key (aref item i)))
                            (if (and (keywordp key) (< (1+ i) (length item)))
