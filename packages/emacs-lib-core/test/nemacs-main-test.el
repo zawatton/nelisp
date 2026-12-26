@@ -668,6 +668,29 @@
         (should (= 0 redisplays))
         (should (= 0 flushes))))))
 
+(ert-deftest nemacs-main-test/event-loop-tick-timer-repaints ()
+  "A timer which fired during the input wait must repaint without input."
+  (nemacs-main-test--fresh-runner
+    (let ((nemacs-main--backend 'backend)
+          (nemacs-main--frame 'frame)
+          (nemacs-main--redisplay 'redisplay)
+          (emacs-timer-fired-total 0)
+          (redisplays 0))
+      (cl-letf (((symbol-function 'nemacs-main--handle-sigcont)
+                 (lambda () nil))
+                ((symbol-function 'nemacs-main--handle-winsize)
+                 (lambda () nil))
+                ((symbol-function 'nemacs-main--drain-once)
+                 (lambda (_)
+                   (setq emacs-timer-fired-total (1+ emacs-timer-fired-total))
+                   nil))
+                ((symbol-function 'emacs-redisplay-redisplay)
+                 (lambda (&rest _) (setq redisplays (1+ redisplays))))
+                ((symbol-function 'emacs-redisplay-flush-frame)
+                 (lambda (&rest _) nil)))
+        (should-not (nemacs-main--event-loop-tick 0))
+        (should (= 1 redisplays))))))
+
 (ert-deftest nemacs-main-test/event-loop-tick-activity-repaints-once ()
   "A key/input tick should repaint once after command dispatch."
   (nemacs-main-test--fresh-runner
@@ -2641,8 +2664,8 @@ loop does: C-g aborts the command, never the session."
       (when (fboundp 'emacs-window-reset)
         (emacs-window-reset)))))
 
-(ert-deftest nemacs-main-test/dispatch-key-syncs-window-buffer-after-command ()
-  "Commands that switch current buffer should update the selected window."
+(ert-deftest nemacs-main-test/dispatch-key-keeps-window-buffer-after-set-buffer ()
+  "As in GNU, a command which only makes a buffer current does not display it."
   (let ((nelisp-ec--buffers nil)
         (nelisp-ec--current-buffer nil)
         (nemacs-main--global-keymap (make-sparse-keymap))
@@ -2650,21 +2673,18 @@ loop does: C-g aborts the command, never the session."
         (nemacs-main--repaint-hint 'current-line))
     (unwind-protect
         (let* ((scratch (nelisp-ec-generate-new-buffer "*scratch*"))
-               (visited (nelisp-ec-generate-new-buffer "visited"))
+               (hidden (nelisp-ec-generate-new-buffer "hidden"))
                (w (emacs-window-selected-window)))
           (nelisp-ec-set-buffer scratch)
           (emacs-window-set-window-buffer w scratch)
-          (defun nemacs-main-test--switch-buffer-command ()
+          (defun nemacs-main-test--set-buffer-command ()
             (interactive)
-            (nelisp-ec-set-buffer visited)
-            (nelisp-ec-goto-char 1))
+            (nelisp-ec-set-buffer hidden))
           (define-key nemacs-main--global-keymap (vector ?f)
-                      'nemacs-main-test--switch-buffer-command)
+                      'nemacs-main-test--set-buffer-command)
           (nemacs-main--dispatch-key-event
            (list :type 'key :name ?f :modifiers nil))
-          (should (eq (emacs-window-window-buffer w) visited))
-          (should (= 1 (emacs-window-window-point w)))
-          (should-not nemacs-main--repaint-hint))
+          (should (eq (emacs-window-window-buffer w) scratch)))
       (when (fboundp 'emacs-window-reset)
         (emacs-window-reset)))))
 

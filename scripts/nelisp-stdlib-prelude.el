@@ -8321,8 +8321,12 @@ quotes in OBJECTS are preserved.
               result))
         (let ((cur args) (acc nil) (tail nil))
           (while (cdr cur)
-            (nelisp--check-seq-list (car cur))
-            (setq acc (nelisp--append-collect acc (car cur)))
+            ;; GNU's append also walks a function object slot by slot.
+            (let ((seq (car cur)))
+              (when (or (byte-code-function-p seq) (interpreted-function-p seq))
+                (setq seq (vconcat seq)))
+              (nelisp--check-seq-list seq)
+              (setq acc (nelisp--append-collect acc seq)))
             (setq cur (cdr cur)))
           (setq tail (car cur))
           (let ((result tail))
@@ -8504,6 +8508,9 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
   "Apply FN to each element of SEQ (list, vector, or string); collect results.
 Doc 22 A6: arrays are iterated by index via `aref'/`length' (cons-cell
 walking only works for lists)."
+  ;; GNU's mapcar also walks a function object slot by slot.
+  (when (or (byte-code-function-p seq) (interpreted-function-p seq))
+    (setq seq (vconcat seq)))
   (nelisp--check-seq-list seq)
   (if (or (vectorp seq) (stringp seq) (bool-vector-p seq))
       (let ((n (length seq)) (i 0) (acc nil))
@@ -24223,7 +24230,8 @@ As in print.c: the named escapes, else characters of a graphic base category."
        (not (eq obj (intern-soft (symbol-name obj))))))
 (defun nelisp--prn-unreadable-p (obj)
   "Return non-nil for the unreadable objects `print-unreadable-function' sees."
-  (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
+  (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj))
+           (null (cdr (cdr obj))))
       (nelisp--lisp-primitive-p obj)
       (and (vectorp obj) (> (length obj) 1) (eq (aref obj 0) 'buffer))
       (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p obj))
@@ -24242,7 +24250,8 @@ As in print.c: the named escapes, else characters of a graphic base category."
                   (nelisp--native-sub-char-table-p obj)))
          ;; Match the opaque branches of the print pass, including its buffer
          ;; adapter. Their hidden implementation graphs must never be walked.
-         (not (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj)))
+         (not (or (and (consp obj) (eq (car obj) 'builtin) (consp (cdr obj))
+                       (null (cdr (cdr obj))))
                   (and (vectorp obj) (> (length obj) 1) (eq (aref obj 0) 'buffer))
                   (and (fboundp 'bufferp) (bufferp obj))
                   (and (fboundp 'markerp) (markerp obj))

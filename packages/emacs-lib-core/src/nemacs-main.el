@@ -1224,6 +1224,13 @@ other way round, so it is named here instead of required at top level.")
 (defvar nemacs-main-gui-frontend-function 'nelisp-gui-frontend-run
   "Function `nemacs-main' calls after loading the GUI frontend feature.")
 
+(defun nemacs-main--selected-window-buffer ()
+  "Return the buffer of the selected TUI window, or nil."
+  (and (fboundp 'emacs-window-selected-window)
+       (fboundp 'emacs-window-window-buffer)
+       (let ((w (emacs-window-selected-window)))
+         (and w (emacs-window-window-buffer w)))))
+
 (defun nemacs-main--sync-selected-window-buffer (&optional buffer)
   "Make the selected TUI window display BUFFER or the current buffer.
 Return non-nil when the selected window's buffer changed."
@@ -1256,47 +1263,54 @@ in `nemacs-main--global-keymap', and:
     then clears the prefix.
   - Keeps the prefix growing on a keymap binding (= prefix key).
   - Clears the prefix on an unbound sequence (= give up gracefully)."
-    (emacs-command-loop-key-dispatch-run-plan
-     (emacs-command-loop-key-dispatch-plan
-      :events (vector key)
-      :prefix nemacs-main--prefix-keys
-      :lookup-single #'nemacs-main--lookup-single-key
-      :lookup-sequence #'nemacs-main--lookup-key-vec)
-     :source-event source-event
-     :set-prefix (lambda (prefix)
-                   (setq nemacs-main--prefix-keys prefix))
-     :set-last-command-event
-     (lambda (event)
-       (when (boundp 'last-command-event)
-         (setq last-command-event event))
-       ;; keyboard.c also records the key as the last input and last
-       ;; non-menu event; commands such as `map-y-or-n-p' choose between a
-       ;; dialog and the minibuffer from it.
-       (nemacs-main--note-input-event event))
-     :run-self-insert
-     (lambda (event _plan)
-       (nemacs-main--execute-printable-self-insert event))
-     :after-self-insert
-     (lambda (_point _plan)
-       (unless nemacs-main--repaint-hint
-         (setq nemacs-main--repaint-hint 'current-line)))
-     :inline-edit-commands '((self-insert-command . self-insert))
-     :direct-command-p #'nemacs-main--direct-tui-command-p
-     :command-execute (and (fboundp 'command-execute) #'command-execute)
-     :after-command
-     (lambda (point-after plan)
-       (when (and (eq (plist-get plan :kind) 'command)
-                  (nemacs-main--sync-selected-window-buffer))
-         ;; A command such as find-file changed the displayed buffer; force
-         ;; the next repaint to rebuild from the new window contents.
-         (setq nemacs-main--repaint-hint nil))
-       (nemacs-main--sync-selected-window-point point-after))
-     :on-quit #'nemacs-main--keyboard-quit
-     :on-error #'nemacs-main--command-error
-     :on-direct-error
-     (lambda (_binding dispatch)
-       (when (fboundp 'message)
-         (message "%s" (plist-get dispatch :message)))))))
+    ;; keyboard.c command_loop_1: each command starts in the selected
+    ;; window's buffer, whatever buffer the previous command left current.
+    ;; What the window shows is the command's own business: a buffer it only
+    ;; made current is not displayed.
+    (when (fboundp 'emacs-command-loop--select-window-buffer)
+      (emacs-command-loop--select-window-buffer))
+    (let ((shown (nemacs-main--selected-window-buffer)))
+      (emacs-command-loop-key-dispatch-run-plan
+       (emacs-command-loop-key-dispatch-plan
+        :events (vector key)
+        :prefix nemacs-main--prefix-keys
+        :lookup-single #'nemacs-main--lookup-single-key
+        :lookup-sequence #'nemacs-main--lookup-key-vec)
+       :source-event source-event
+       :set-prefix (lambda (prefix)
+                     (setq nemacs-main--prefix-keys prefix))
+       :set-last-command-event
+       (lambda (event)
+         (when (boundp 'last-command-event)
+           (setq last-command-event event))
+         ;; keyboard.c also records the key as the last input and last
+         ;; non-menu event; commands such as `map-y-or-n-p' choose between a
+         ;; dialog and the minibuffer from it.
+         (nemacs-main--note-input-event event))
+       :run-self-insert
+       (lambda (event _plan)
+         (nemacs-main--execute-printable-self-insert event))
+       :after-self-insert
+       (lambda (_point _plan)
+         (unless nemacs-main--repaint-hint
+           (setq nemacs-main--repaint-hint 'current-line)))
+       :inline-edit-commands '((self-insert-command . self-insert))
+       :direct-command-p #'nemacs-main--direct-tui-command-p
+       :command-execute (and (fboundp 'command-execute) #'command-execute)
+       :after-command
+       (lambda (point-after plan)
+         (when (and (eq (plist-get plan :kind) 'command)
+                    (not (eq shown (nemacs-main--selected-window-buffer))))
+           ;; A command such as find-file changed the displayed buffer; force
+           ;; the next repaint to rebuild from the new window contents.
+           (setq nemacs-main--repaint-hint nil))
+         (nemacs-main--sync-selected-window-point point-after))
+       :on-quit #'nemacs-main--keyboard-quit
+       :on-error #'nemacs-main--command-error
+       :on-direct-error
+       (lambda (_binding dispatch)
+         (when (fboundp 'message)
+           (message "%s" (plist-get dispatch :message))))))))
 
 (defconst nemacs-main--terminal-control-chars
   '((tab . 9) (return . 13) (linefeed . 10) (backspace . 127))
@@ -2058,31 +2072,34 @@ PROMPT."
 
 (defun nemacs-main--run-mx (command)
   "Run COMMAND selected by the TUI `M-x' prompt."
-  (emacs-command-loop-dispatch-command-with-handlers
-   command nemacs-main--mx-handlers
-   :ensure-command
-   (lambda (cmd)
-     (emacs-command-loop-ensure-command
-      cmd
-      :feature-alist nemacs-main--mx-command-feature-hints
-      :message-function #'message))
-   :call-command
-   (lambda (cmd)
-     ;; simple.el `execute-extended-command': the chosen command sees
-     ;; the prefix argument typed before M-x.
-     (when nemacs-main--mx-prefix-arg
-       (emacs-command-loop--set-prefix-arg nemacs-main--mx-prefix-arg))
-     (if (and (eq (or (nemacs-main-option :driver) 'host) 'host)
-              (boundp 'noninteractive)
-              (not noninteractive))
-         (let ((overriding-terminal-local-map nil))
-           (command-execute cmd))
-       (command-execute cmd)))
-   :after-command
-   (lambda (_cmd _result)
-     (when (nemacs-main--sync-selected-window-buffer)
-       (setq nemacs-main--repaint-hint nil)))
-   :message-function #'message))
+  (let ((shown (nemacs-main--selected-window-buffer)))
+    (emacs-command-loop-dispatch-command-with-handlers
+     command nemacs-main--mx-handlers
+     :ensure-command
+     (lambda (cmd)
+       (emacs-command-loop-ensure-command
+        cmd
+        :feature-alist nemacs-main--mx-command-feature-hints
+        :message-function #'message))
+     :call-command
+     (lambda (cmd)
+       ;; simple.el `execute-extended-command': the chosen command sees
+       ;; the prefix argument typed before M-x.
+       (when nemacs-main--mx-prefix-arg
+         (emacs-command-loop--set-prefix-arg nemacs-main--mx-prefix-arg))
+       (if (and (eq (or (nemacs-main-option :driver) 'host) 'host)
+                (boundp 'noninteractive)
+                (not noninteractive))
+           (let ((overriding-terminal-local-map nil))
+             (command-execute cmd))
+         (command-execute cmd)))
+     :after-command
+     (lambda (_cmd _result)
+       ;; As after a key: a buffer the command only made current is not
+       ;; displayed.
+       (unless (eq shown (nemacs-main--selected-window-buffer))
+         (setq nemacs-main--repaint-hint nil)))
+     :message-function #'message)))
 
 (defun nemacs-main-execute-extended-command (&optional prefixarg)
   "Doc 51 Track C — read and run an extended command via the TUI prompt.
@@ -2273,7 +2290,8 @@ Returns non-nil when input, SIGWINCH, or SIGCONT activity occurred.
 Idle ticks intentionally skip repainting; this keeps the NeLisp TUI
 from doing a full redisplay/flush every poll interval while the user is
 not typing."
-  (let ((activity nil))
+  (let ((activity nil)
+        (fired (and (boundp 'emacs-timer-fired-total) emacs-timer-fired-total)))
     ;; Doc 51 Track P/Q — pick up signal-handler flags BEFORE polling
     ;; for input.  Resize first so the upcoming poll uses the new
     ;; geometry.
