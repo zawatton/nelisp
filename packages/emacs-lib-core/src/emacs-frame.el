@@ -596,6 +596,14 @@ core derived values: `width', `height', `pixel-width',
                              (list (cons parameter value)))
   value)
 
+(defun emacs-frame-remove-frame-parameter (frame parameter)
+  "Forget the user value of PARAMETER on FRAME, returning nil."
+  (let ((f (emacs-frame--get frame)))
+    (setf (emacs-frame-parameters f)
+          (assq-delete-all parameter
+                           (copy-sequence (emacs-frame-parameters f)))))
+  nil)
+
 (defun emacs-frame-modify-frame-parameters (frame alist)
   "Apply ALIST of (PARAMETER . VALUE) pairs to FRAME, returning nil."
   (emacs-frame--apply-params (emacs-frame--get frame) alist)
