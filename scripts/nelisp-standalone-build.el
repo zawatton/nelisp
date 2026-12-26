@@ -81229,7 +81229,7 @@ two flag bits 20 and 21."
       ;; The number of variables of the list VARS when every element is a symbol object or
       ;; a direct (SYM FORM) with SYM a symbol object and the list ends in nil, else -1.
       (defun nl_eic_let_shape (vars)
-        (let* ((cur vars) (n 0))
+        (let* ((cur vars) (n 0) (slow vars) (pw 2) (lm 2))
           (seq
            (while (if (>= n 0) (= (logand cur 7) 2) 0)
              (let* ((elt (ptr-read-u64 (- cur 2) 0)))
@@ -81248,7 +81248,12 @@ two flag bits 20 and 21."
                                 (setq n -1)))
                           (setq n -1)))
                     (setq n -1)))
-                (setq cur (ptr-read-u64 cur 6)))))
+                (setq cur (ptr-read-u64 cur 6))
+                ;; A circular list takes the ordinary `let', which signals.
+                (setq lm (- lm 1))
+                (if (= lm 0)
+                    (seq (setq pw (* pw 2)) (setq lm pw) (setq slow cur))
+                  (if (= cur slow) (setq n -1) 0)))))
            (if (= cur 3) n -1))))
       (defun nl_eic_let_run_w (tail env n)
         (let* ((bindings (ptr-read-u64 (- tail 2) 0))

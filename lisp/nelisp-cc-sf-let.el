@@ -100,7 +100,10 @@
     (defun nl_sf_let_w (args env _pad _pad1)
       (if (= (sexp-tag args) 0)
           (nl_abi_fail 1 0)
-        (nl_sf_let_got_bindings_w (extern-call nl_cons_car_ptr args) args env 0)))
+        ;; GNU Flet takes the length of VARLIST first: circular-list.
+        (if (= (extern-call nl_sf_let_star_circular (nl_cons_car_word args) 0) 1)
+            (nl_abi_fail 1 0)
+          (nl_sf_let_got_bindings_w (extern-call nl_cons_car_ptr args) args env 0))))
 
     ;; (rc, OUT) adapter.
     (defun nl_sf_let (args env out _pad)
