@@ -1,0 +1,22 @@
+;;; par-cxelisp1-ewoc.el --- ewoc node operations -*- lexical-binding: t; -*-
+(require 'ewoc)
+
+(with-temp-buffer
+  (let* ((e (ewoc-create (lambda (x) (insert (format "%s" x))) "H" "F"))
+         (a (ewoc-enter-last e 'a))
+         (b (ewoc-enter-last e 'b)))
+    (prin1 (list 'collect (ewoc-collect e (lambda (_) t))))
+    (terpri)
+    (prin1 (list 'node-a (ewoc-data a)))
+    (terpri)
+    (prin1 (list 'node-b (ewoc-data (ewoc-nth e 1))))
+    (terpri)
+    (prin1 (list 'prev (eq a (ewoc-prev e b))))
+    (terpri)
+    (prin1 (list 'next (eq b (ewoc-next e a))))
+    (terpri)
+    (ewoc-delete e a)
+    (prin1 (list 'after-delete (ewoc-collect e (lambda (_) t))))
+    (terpri)
+    (prin1 (list 'buffer (buffer-string)))
+    (terpri)))

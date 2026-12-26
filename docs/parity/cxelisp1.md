@@ -21,6 +21,8 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | let-alist | Selected nested, nil, and shadowing cases | 5 | 5 | 0 | No differences in these probes. |
 | button | Overlay button creation, lookup, properties, labels, and bounds | 9 | 9 | 0 | `par-cxelisp1-button` matched on GNU Emacs 31.1 and the runtime. |
 | generator / finalizer visibility | `fboundp` after requiring `generator` | 1 | 1 | 0 | `make-finalizer` is globally bound on both sides; earlier cleanup failures are not explained by a missing global definition. |
+| ewoc | Node creation, navigation, collection, deletion, buffer text | 10 | 10 | 0 | `par-cxelisp1-ewoc` matched. |
+| condition-case under lexical binding | Uninterned error variable in an ordinary lexical form | 1 | 1 | 0 | The isolated condition case matches; the generator failure needs nested CPS closure state. |
 | generator | Resume, send, close, iteration, and delegation | 10 | 7 | 1 | Fixed `iter-do` condition binding; 3 cleanup cases remain, and a focused `iter-yield-from` case fails on an unbound generated condition variable. |
 | generator / `iter-yield-from` | Nested delegation under lexical binding | 1 | 0 | 0 | Left: runtime signals `void-variable cps-lexical-error-…`; GNU yields `(7)`. Loading the existing `make-finalizer` definition does not change this failure. |
 
