@@ -29298,6 +29298,9 @@ on a DOS/Windows machine, it returns FILENAME in expanded form."
             (setq sep ", ")
             (setq tail (cdr tail)))
           out)))))
+;; time-date.el:168, which GNU autoloads.
+(defalias 'time-to-seconds 'float-time)
+
 ;; `decode-time' `encode-time' `format-time-string' `current-time-string'
 ;; `current-time-zone' `time-add' `time-subtract' `time-convert' `time-less-p'
 ;; `time-equal-p' `set-time-zone-rule' and `float-time' for big/exact timestamps:
