@@ -497,7 +497,12 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
     (if (and dir (not (string= dir "")))
         (expand-file-name dir)
       (expand-file-name (if (getenv "NELISP_STANDALONE_LIBRARY")
-                            "target/standalone-units-library"
+                            ;; The rewrite of the variant is not part of a unit's cache key.
+                          (concat "target/standalone-units-library/"
+                                  (with-temp-buffer
+                                    (insert-file-contents
+                                     (locate-library "nelisp-library-runtime.el"))
+                                    (substring (secure-hash 'sha1 (current-buffer)) 0 12)))
                           "target/standalone-units")
                         nelisp-standalone--repo-root)))
   "Per-unit compiled-object cache directory.
