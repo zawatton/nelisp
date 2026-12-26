@@ -51,8 +51,8 @@ world
 mv z.txt w.txt: nil
 ls: #("es  w.txt  x.txt  y.txt
 " 0 2 (font-lock-face eshell-ls-directory))
-rm: remove ‘w.txt’? (y or n) rm w.txt: "rm: End of file during parsing: Error reading from stdin"
-ls: #("es  w.txt  x.txt  y.txt
+rm w.txt: nil
+ls: #("es  x.txt  y.txt
 " 0 2 (font-lock-face eshell-ls-directory))
 mkdir d1: nil
 cd d1: nil
@@ -69,7 +69,7 @@ diff x.txt y.txt: "1,2c1,2
 > a
 "
 date +%Y: "date: Invalid time specification"
-whoami: "root"
+whoami: "USER"
 uname: "Linux
 "
 echo $?: 0
