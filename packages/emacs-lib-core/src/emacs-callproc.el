@@ -143,42 +143,38 @@ Non-alist members and non-string keys/values are ignored."
 ;; when getenv is missing, so the C builtin is never clobbered.
 (when (fboundp 'nl-ffi-call)
   (when (or (not (fboundp 'getenv)) (fboundp 'rdf))
-    (defun getenv (variable &optional frame)
-      "Polyfill: look VARIABLE up in the NeLisp-compatible environment."
-      (emacs-callproc-getenv variable frame))))
+(defun getenv (&rest arguments)
+  "Polyfill: look VARIABLE up in the NeLisp-compatible environment."
+  (unless (<= 1 (length arguments) 2)
+    (signal 'wrong-number-of-arguments (list (cons 1 2) (length arguments))))
+  (emacs-callproc-getenv (car arguments) (cadr arguments)))))
 
 ;; Same reader/host split as getenv above: keep setenv writing to the
 ;; `process-environment' overlay that our getenv reads.
 (when (fboundp 'nl-ffi-call)
   (when (or (not (fboundp 'setenv)) (fboundp 'rdf))
-    (defun setenv (variable &optional value substitute-env-vars)
-      "Polyfill: prepend `VARIABLE=VALUE' to `process-environment'.
-Returns VALUE.  When VALUE is nil this removes the entry (= matches
-Emacs C semantics).  SUBSTITUTE-ENV-VARS is accepted for arglist
-parity and ignored (= no `$VAR' interpolation in the polyfill)."
-      (ignore substitute-env-vars)
-      ;; Strip any existing entry for VARIABLE.
-      (let ((prefix (concat variable "="))
-            (prefix-len 0)
-            (acc nil)
-            (cur process-environment))
-	(setq prefix-len (length prefix))
-	(while cur
-          (let ((entry (car cur)))
-            (unless (and (>= (length entry) prefix-len)
-			 (equal (substring entry 0 prefix-len) prefix))
-              (setq acc (cons entry acc))))
-          (setq cur (cdr cur)))
-	;; Reverse acc back to original order, then prepend new entry.
-	(let ((forward nil))
-          (while acc
-            (setq forward (cons (car acc) forward))
-            (setq acc (cdr acc)))
-          (setq process-environment
-		(if value
-                    (cons (concat variable "=" value) forward)
-                  forward))))
-      value)))
+    (defun setenv (&rest arguments)
+  "Polyfill: prepend `VARIABLE=VALUE' to `process-environment'. Returns VALUE."
+  (unless (<= 1 (length arguments) 3)
+    (signal 'wrong-number-of-arguments (list (cons 1 3) (length arguments))))
+  (let ((variable (car arguments))
+        (value (cadr arguments))
+        (substitute-env-vars (caddr arguments)))
+    (ignore substitute-env-vars)
+    (let ((prefix (concat variable "=")) (acc nil) (cur process-environment))
+      (while cur
+        (let ((entry (car cur)))
+          (unless (and (>= (length entry) (length prefix))
+                       (equal (substring entry 0 (length prefix)) prefix))
+            (setq acc (cons entry acc))))
+        (setq cur (cdr cur)))
+      (let ((forward nil))
+        (while acc
+          (setq forward (cons (car acc) forward))
+          (setq acc (cdr acc)))
+        (setq process-environment
+              (if value (cons (concat variable "=" value) forward) forward))))
+    value))))
 
 
 ;;;; --- standalone-reader environment seeding --------------------------
