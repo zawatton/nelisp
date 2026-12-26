@@ -49624,7 +49624,30 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; to EF without ED: both leads and all four continuation bytes by one
     ;; mask, then neither lead's low nibble 0 (E0) nor 13 (ED).  Adding 7F to
     ;; a nibble sets the byte's top bit when it is not zero.
-    (defun bf_two_wide_chars_p (w)
+    ;; One word of a 24-byte run of eight three-byte characters: every lead
+     ;; byte (E0..EF in MASK/WANT) has a low nibble that is neither 0 nor D.
+     (defun bf_wide_word_p (w mask want nib add xor high)
+      (if (= (logand w mask) want)
+          (let* ((n (logand w nib)))
+            (if (= (logand (logand (+ n add) (+ (logxor n xor) add)) high) high)
+                1 0))
+        0))
+     (defun bf_eight_wide_chars_p (data pos)
+      (if (= (bf_wide_word_p (ptr-read-u64 data pos)
+                             -4543920089111412496 -9160180351060901664
+                             4222124902318095 35747324172959871
+                             3659174915342349 36028799166447744) 1)
+          (if (= (bf_wide_word_p (ptr-read-u64 data (+ pos 8))
+                                 -1098666168819846976 -2269672510477770624
+                                 1080863974993432320 9151314988277726976
+                                 936748778327641344 -9223371487098929152) 1)
+              (bf_wide_word_p (ptr-read-u64 data (+ pos 16))
+                              -4557378112237551424 -9187096397313179520
+                              16492675399680 139637985050624
+                              14293652013056 140737496743936)
+            0)
+        0))
+     (defun bf_two_wide_chars_p (w)
       (if (= (logand w 211934905417968) 141291010687200)
           (let* ((n (logand w 251658255)))
             (if (= (logand (logand (+ n 2130706559) (+ (logxor n 218103821) 2130706559))
@@ -49647,6 +49670,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                    -9187201950435737472)
                            -9187201950435737472))
                    (setq pos (+ pos 8))
+                (if (and (<= (+ pos 24) end)
+                         (= (bf_eight_wide_chars_p data pos) 1))
+                    (seq (if (< high 0) (setq high pos) 0)
+                         (setq pos (+ pos 24)))
                 (if (and (<= (+ pos 8) end)
                          (= (bf_two_wide_chars_p (ptr-read-u64 data pos)) 1))
                     (seq (if (< high 0) (setq high pos) 0)
@@ -49679,7 +49706,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                (if (and (= b 237) (< (+ pos 1) end)
                                         (= (logand (heap-read-u8 data (+ pos 1)) 224) 160))
                                    (setq flags (logior flags 32)) 0)
-                               (setq pos (+ pos 1)))))))))))))
+                               (setq pos (+ pos 1))))))))))))))
              (let* ((box (nl_alloc_consbox)))
                (seq
                 (ptr-write-u64 box 0 (nl_word_int_word (+ flags (* (+ high 1) 64))))
