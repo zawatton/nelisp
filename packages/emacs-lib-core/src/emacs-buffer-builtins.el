@@ -494,6 +494,7 @@ must be no overlays, text property intervals or pending insert hooks."
   "Replace FROM..TO by STRING natively, with the undo record; nil if declined.
 HOOKED non-nil means the caller runs the change hooks around it."
   (list 'and
+        '(fboundp 'nelisp--gb-edit)
         '(or (eq buffer-undo-list t)
              (and (eq (symbol-function 'undo-auto--undoable-change)
                       files--undo-auto-change-definition)

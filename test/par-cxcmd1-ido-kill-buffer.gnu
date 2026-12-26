@@ -1,4 +1,4 @@
-Kill buffer (default *command-sweep*): NAME kill-buffer
+Kill buffer (default *command-sweep*): NAME ido-kill-buffer
 TEXT "alpha beta
 gamma delta
 "
