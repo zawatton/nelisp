@@ -786,10 +786,6 @@ widget-minor-mode	10	MATCH nil	MATCH (1 2)
 wisent-grammar-mode	9	MATCH (0 9)	MATCH nil
 woman	5	\u0007NAME woman	NAME woman
 woman-dired-find-file	13	"ERROR \Symbol\u2019s function definition is void: dired-get-filename\"""""	"ERROR \No file on this line\"""""
-word-search-backward	1	Word search backward: NAME word-search-backward	NAME word-search-backward
-word-search-backward-lax	1	Word search backward: NAME word-search-backward-lax	NAME word-search-backward-lax
-word-search-forward	1	Word search: NAME word-search-forward	NAME word-search-forward
-word-search-forward-lax	1	Word search: NAME word-search-forward-lax	NAME word-search-forward-lax
 xdb	9	MODE comint-mode	MODE gud-mode
 xref-find-apropos	9	MATCH (1 6 5 6 #<buffer *command-sweep*>)	MATCH nil
 xref-find-definitions	9	MATCH (19 21)	MATCH nil
