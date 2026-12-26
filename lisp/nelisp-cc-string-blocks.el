@@ -283,6 +283,7 @@
                 (if (= (nl_string_register_mapping b (+ b 32736) 3) 0)
                     (seq (nl_os_free_chunk origin 65536) (setq s 0))
                 (seq
+                 (if (/= (heap-read-u64 st 0) 0) (nl_os_prefault b 32768) 0)
                  (ptr-write-u64 b 32736 origin)
                  (ptr-write-u64 b 32744 (heap-read-u64 st 0))
                  (ptr-write-u64 b 32752 3)
@@ -302,6 +303,41 @@
           (seq (ptr-write-u64 st 8 (heap-read-u64 s 0))
                (ptr-write-u64 s 0 0) (ptr-write-u64 s 8 0)
                (ptr-write-u64 s 16 0) s))))
+    ;; An 8 KiB sblock from the pool of released blocks (+256 head, +264
+    ;; count), or 0.  GNU keeps such blocks in malloc's heap; one mapping per
+    ;; block costs two system calls and two page faults for every 8 KiB of
+    ;; strings.  An empty pool is refilled from one mapping whose size doubles
+    ;; up to 512 KiB (+272: blocks of the next one) and whose pages are mapped
+    ;; in one request.  Pool blocks are not registered: no word names them.
+    (defun nl_string_take_block ()
+      (let* ((st (data-addr nl_strings_state)) (b (heap-read-u64 st 256)))
+        (if (/= b 0)
+            (seq (ptr-write-u64 st 256 (heap-read-u64 b 0))
+                 (ptr-write-u64 st 264 (- (heap-read-u64 st 264) 1))
+                 b)
+          (if (= (nl_os_split_mappings_p) 0) (nl_string_alloc_mapping 8192)
+            (let* ((k (if (= (heap-read-u64 st 272) 0) 4 (heap-read-u64 st 272)))
+                   (first (nl_string_alloc_mapping (* k 8192))))
+              (if (= first 0) (nl_string_alloc_mapping 8192)
+                (seq
+                 (nl_os_prefault first (* k 8192))
+                 (ptr-write-u64 st 272 (if (< k 64) (* k 2) k))
+                 (ptr-write-u64 st 264 (+ (heap-read-u64 st 264) (- k 1)))
+                 (while (> k 1)
+                   (seq (setq k (- k 1))
+                        (setq b (+ first (* k 8192)))
+                        (ptr-write-u64 b 0 (heap-read-u64 st 256))
+                        (ptr-write-u64 st 256 b)))
+                 first)))))))
+    ;; Keep at most 512 released blocks (4 MiB), and none where the system
+    ;; cannot release a part of a mapping later.
+    (defun nl_string_release_block (b)
+      (let* ((st (data-addr nl_strings_state)))
+        (if (if (= (nl_os_split_mappings_p) 0) 1 (>= (heap-read-u64 st 264) 512))
+            (nl_os_free_chunk b 8192)
+          (seq (ptr-write-u64 b 0 (heap-read-u64 st 256))
+               (ptr-write-u64 st 256 b)
+               (ptr-write-u64 st 264 (+ (heap-read-u64 st 264) 1))))))
     ;; One allocation entry owns header, sdata and the pool lock.
 (defun nl_string_new (bytes n unibyte)
   (let* ((lock (+ (data-addr nl_strings_state) 128)) (word 0))
@@ -348,7 +384,7 @@
 				    (+ b 8192)))
 			     (let*
 				 ((fresh
-				   (nl_string_alloc_mapping 8192)))
+				   (nl_string_take_block)))
 			       (if (= fresh 0) (setq b 0)
 				 (if
 				     (=
@@ -356,7 +392,7 @@
 				       fresh (+ fresh 8192) 4)
 				      0)
 				     (seq
-				      (nl_os_free_chunk fresh 8192)
+				      (nl_string_release_block fresh)
 				      (setq b 0))
 				   (seq (ptr-write-u64 fresh 0 0)
 					(ptr-write-u64 fresh 8
@@ -545,7 +581,7 @@
                       (= (nl_string_block_pinned_p b) 0) 0))
                 (seq (ptr-write-u64 prev 0 next)
                      (nl_string_unregister_mapping b (+ b 8192))
-                     (nl_os_free_chunk b 8192))
+                     (nl_string_release_block b))
               (setq prev b))
             (setq b next)))
         (if (= prev 0) 0 (ptr-write-u64 st 24 prev))
@@ -596,7 +632,7 @@
             (while (/= b 0)
               (let* ((next (heap-read-u64 b 0)))
                 (nl_string_unregister_mapping b (+ b 8192))
-                (nl_os_free_chunk b 8192) (setq b next)))
+                (nl_string_release_block b) (setq b next)))
             (ptr-write-u64 tb 8 to) (ptr-write-u64 tb 0 0)
             (ptr-write-u64 st 24 tb) 1)))))
     (defun nl_sweep_strings ()

@@ -1277,7 +1277,7 @@ binary's own digest.  Returns the digest as a hex string."
   (let* ((sections (plist-get unit :sections))
          (bss (assq 'bss sections))
          (offset (logand (+ (cdr bss) 7) -8)))
-    (setcdr bss (+ offset 256))
+    (setcdr bss (+ offset 288))
     (plist-put unit :symbols
                (append (plist-get unit :symbols)
                        (list (nelisp-link-symbol "nl_strings_state" offset
@@ -5376,6 +5376,9 @@ it shares with cons and symbol blocks.")
                          (nl_os_free_chunk (+ g 524288) (- (+ raw 1048576) (+ g 524288)))
                        0)
                      (nl_os_commit_range g 0 524288)
+                     ;; From the third group on the program is allocating in
+                     ;; bulk: map the group in one request.
+                     (if (> (heap-read-u64 st 64) 1) (nl_os_prefault g 524288) 0)
                      (nl_typed_registry_put (heap-read-u64 st 48) (heap-read-u64 st 56) g 0)
                  (ptr-write-u64 st 64 (+ (heap-read-u64 st 64) 1))
                  (if (if (= (heap-read-u64 st 96) 0) 1 (< g (heap-read-u64 st 96)))
@@ -7306,6 +7309,10 @@ it shares with cons and symbol blocks.")
     (defun nl_os_alloc_first (_addr size) (nl_os_alloc_chunk size))
     (defun nl_os_free_chunk (_base _size) 0)  ; stub; platform source overrides w/ munmap
     (defun nl_os_discard_free_pages (_base _size) 0)
+    ;; Map the pages of a range that is about to be written.  A hint.
+    (defun nl_os_prefault (_base _size) 0)
+    ;; 1 when `nl_os_free_chunk' may release a part of a mapping.
+    (defun nl_os_split_mappings_p () 0)
     ;; Empty-chunk sweep reclamation is enabled only by a target override.
     ;; Unsupported targets retain the historical sweep behaviour exactly.
     (defun nl_os_empty_chunk_reclaim_p () 0)
@@ -8943,6 +8950,11 @@ addressing by a runtime base, never by a fixed reservation."
       (syscall-direct 11 base size 0 0 0 0))  ; munmap(base, size)
     (defun nl_os_discard_free_pages (base size)
       (syscall-direct 28 base size 4 0 0 0))
+    ;; madvise MADV_POPULATE_WRITE (Linux 5.14); an older kernel refuses it
+    ;; and the pages fault one by one, as they did.  Native surface clause 3.
+    (defun nl_os_prefault (base size)
+      (syscall-direct 28 base size 23 0 0 0))
+    (defun nl_os_split_mappings_p () 1)
     ;; Doc 152 Stage 4c-1: ordinary mark/sweep may release proven-empty
     ;; growth chunks on Linux x86_64.  Return convention matches munmap:
     ;; zero is success, negative is failure.
@@ -9428,7 +9440,8 @@ leaves the previous dispatch intact.  The final 32 bytes retain GC telemetry."
                                  (if (and (consp form)
                                           (eq (car form) 'defun)
                                           (memq (cadr form)
-                                                '(nl_os_alloc_fixed nl_os_alloc_first)))
+                                                '(nl_os_alloc_fixed nl_os_alloc_first
+                                                  nl_os_prefault nl_os_split_mappings_p)))
                                      ;; Doc 242 S2: overridden only where the target's
                                      ;; chunk forms define them (linux-x86_64); other
                                      ;; targets keep the stubs above.
