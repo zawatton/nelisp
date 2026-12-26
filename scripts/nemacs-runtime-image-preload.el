@@ -51,6 +51,36 @@
         (push path unique)))
     (nreverse unique)))
 
+(defun nemacs-runtime-image--ascii-case-table ()
+  "Make `ascii-case-table' map ASCII letters only.
+GNU's mule.el copies the standard case table before characters.el adds
+the other scripts' case pairs; here they are there already."
+  (when (boundp 'ascii-case-table)
+    (let ((down (make-char-table 'case-table))
+          (up (make-char-table 'case-table))
+          (i 0))
+      (while (< i 128)
+        (aset down i (if (and (>= i ?A) (<= i ?Z)) (+ i 32) i))
+        (aset up i (if (and (>= i ?a) (<= i ?z)) (- i 32) i))
+        (setq i (1+ i)))
+      (set-char-table-extra-slot down 0 up)
+      (setq ascii-case-table down))))
+
+(defun nemacs-runtime-image--record-library-paths (repo-root)
+  "Record libraries replayed from the bytecode cache under their vendor paths.
+GNU's `load-history' names the library on `load-path'; `require-with-check'
+and `symbol-file' compare against that name, not a build cache."
+  (dolist (history (list load-history
+                         (and (boundp 'nelisp--lh-parked) nelisp--lh-parked)))
+    (dolist (entry history)
+      (let ((file (car entry)))
+        (when (and (stringp file)
+                   (string-match "\\.el\\.bytecode/vendor/" file))
+          (let ((installed (concat repo-root "/vendor/"
+                                   (substring file (match-end 0)))))
+            (when (file-exists-p installed)
+              (setcar entry installed))))))))
+
 (defvar lisp-directory)
 (defvar nemacs-runtime-image-preload--relative-root nil)
 (defvar nemacs-runtime-image-preload--relative-loaded-files nil)
@@ -480,6 +510,13 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; this image through the bootstrap's selective loaddefs read.
   (when (and (boundp 'menu-bar-bookmark-map) (not (fboundp 'menu-bar-bookmark-map)))
     (defalias 'menu-bar-bookmark-map menu-bar-bookmark-map))
+  ;; GNU's loaddefs.el binds these mode variables at dump time; the
+  ;; vendored loaddefs.el has no entry for their libraries.  Libraries
+  ;; read them before loading view.el, ruler-mode.el or desktop.el.
+  (defvar-local view-mode nil "Non-nil if View mode is enabled.")
+  (defvar-local ruler-mode nil "Non-nil if Ruler mode is enabled.")
+  (defvar-local desktop-save-buffer nil
+    "When non-nil, save buffer status in desktop file.")
   ;; These .elc files use the full loader installed by the bundle.
   (let ((cl-macs (nemacs-runtime-image-preload--gnu-file
                   repo-root "emacs-lisp/emacs-lisp/cl-macs.el"))
@@ -826,6 +863,8 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   (dotimes (_ 32)
     (decode-coding-string (unibyte-string 65 230 151 165) 'utf-8))
   (setq load-path (nemacs-runtime-image--deduplicate-load-path load-path))
+  (nemacs-runtime-image--ascii-case-table)
+  (nemacs-runtime-image--record-library-paths repo-root)
   t)
 
 (defun nemacs-runtime-image-preload--retry-stale-fx-pass ()
@@ -1745,7 +1784,12 @@ image startup."
                                  (cons 'left 0)
                                  (cons 'top 0)
                                  (cons 'visible t)
-                                 (cons 'parameters (list (cons 'tab-bar-lines 0)))
+                                 ;; GNU's terminal frame reports the terminal's colors.
+                                 (cons 'parameters
+                                       (list (cons 'tab-bar-lines 0)
+                                             (cons 'foreground-color "unspecified-fg")
+                                             (cons 'background-color "unspecified-bg")
+                                             (cons 'background-mode 'dark)))
                                  (cons 'dead nil))))
                (when parameters
                  (emacs-frame--runtime-apply-parameters frame parameters))

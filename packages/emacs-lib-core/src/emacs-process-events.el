@@ -90,7 +90,9 @@ elisp do not have a kernel pid; we hand out ids from this counter.")
                                             buffer plist coding child-of id)
   (vector emacs-process-events--vec-tag
           name fd kind status filter sentinel
-          buffer plist coding child-of id "" t))
+          buffer plist coding child-of id "" t
+          ;; 14 = `process-contact' plist of a TCP process.
+          nil))
 
 (defsubst emacs-process-events--processp (x)
   (and (vectorp x)
@@ -533,6 +535,9 @@ returns the new process or nil on EAGAIN / error."
                     (emacs-process-events--get server 9) ; coding
                     sfd
                     id)))
+        (when (aref server 14)
+          (aset proc 14 (plist-put (copy-sequence (aref server 14))
+                                   :server nil)))
         (emacs-process-events--register proc)
         (let ((sent (emacs-process-events--get server 6)))
           (when (functionp sent)
@@ -596,7 +601,12 @@ Returns t if dispatch happened, nil if peer closed."
                 (funcall sent proc "connection broken by remote peer\n"))))))
       t)
      ((stringp chunk)
-      (let ((filt (emacs-process-events--get proc 5))
+      (let ((filt (or (emacs-process-events--get proc 5)
+                      ;; As GNU, output goes to the process buffer when
+                      ;; no filter was given.
+                      (and (emacs-process-events--get proc 7)
+                           (fboundp 'internal-default-process-filter)
+                           'internal-default-process-filter)))
             ;; C4: decode the raw bytes per the process's decoding
             ;; coding-system before the filter sees them.
             (text (emacs-process-events--decode-output
@@ -876,6 +886,9 @@ handles (nil selects every call).  FUNCTION is called as
     (put 'process-contact 'emacs-process-events--base
          (symbol-function 'process-contact))
     (advice-add 'process-contact :around #'emacs-process-events--contact-around))
+  (emacs-process-events-register-handler
+   'process-contact #'emacs-process-events--tcp-process-p
+   #'emacs-process-events--tcp-process-contact)
   ;; The provider's own behavior is a handler of the core registry too.
   (when (fboundp 'nelisp-process-kind-register)
     (dolist (row emacs-process-events--owner-table)

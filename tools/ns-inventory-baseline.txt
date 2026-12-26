@@ -890,7 +890,8 @@ ns-collision-divergent 723
 # the names it moved out of their former files (-19 against the base).
 # 2026-12-26 r189: 2445 -> 2450, the net3-s merge: the lane counted +12 from its base; merged, the new findings are
 # the GNU names of gnutls.c, tls.el, mm-archive.el and process.c (gnutls-*, open-tls-stream, ...).
-ns-prefix-violation 2450
+# 2026-12-26 r189: +2, the gnutest4 merge: two private helpers of scripts/nemacs-runtime-image-preload.el.
+ns-prefix-violation 2452
 # 328 -> 329 on 2026-10-20 (prim-alias): the same GNU public built-in
 # variable is intentionally initialized in the buffer-local provider.
 # 322 -> 328 on 2026-09-21 (segment F): +6, from the `rx'/`rx-to-string'/
@@ -1170,7 +1171,9 @@ ns-prefix-violation 2450
 # 2026-12-26 r189: 4829 - 7, the net3-s merge (the lane removed seven).
 # 2026-12-26 r189: 4822 -> 4831, the net3-s merge as found: three new private calls (nelisp--errno-text,
 # nelisp--network-process-p, nelisp--syscall-read-file), one gone.
-ns-private-escape 4831
+# 2026-12-26 r189: +2, the gnutest4 merge: the terminal name of a PTY process reads the process metadata of
+# emacs-process.el (emacs-process--native-metadata, --native-process-p).
+ns-private-escape 4833
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2566,7 +2569,7 @@ pinned-collision ns-collision-divergent	nelisp--char-table-equal	packages/emacs-
 pinned-collision ns-collision-divergent	nelisp--char-table-ref-and-range	packages/emacs-lib-core/src/emacs-char-table.el scripts/nelisp-stdlib-prelude.el	6a153c649542
 pinned-collision ns-collision-divergent	nelisp--char-table-set	packages/emacs-lib-core/src/emacs-char-table.el scripts/nelisp-stdlib-prelude.el	8d5dc2415649
 pinned-collision ns-collision-divergent	nelisp--char-table-set-range	packages/emacs-lib-core/src/emacs-char-table.el scripts/nelisp-stdlib-prelude.el	3184448fcd9d
-pinned-collision ns-collision-divergent	nelisp--load-eval-source-incremental	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-load.el	72bf589cf12e
+pinned-collision ns-collision-divergent	nelisp--load-eval-source-incremental	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-load.el	a6a7819d00d1
 pinned-collision ns-collision-divergent	nelisp--load-skip-space-and-comments	lisp/nelisp-stdlib-misc.el packages/emacs-lib-core/src/emacs-load.el	6b4aa869ef7d
 pinned-collision ns-collision-divergent	nelisp--prn-list-body	lisp/nelisp-stdlib-prn.el scripts/nelisp-stdlib-prelude.el	12196249334b
 pinned-collision ns-collision-divergent	nelisp--prn-reader-macro-abbrev	lisp/nelisp-stdlib-prn.el scripts/nelisp-stdlib-prelude.el	f3f10c65d700

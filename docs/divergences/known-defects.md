@@ -117,3 +117,23 @@ Four corners of the conversions differ. Decoding `emacs-mule` text with the old 
 ### evaluator-depth-count
 
 `max-lisp-eval-depth` counts differently: with the default 1600, `(defun rec (n) (if (= n 0) 0 (1+ (rec (1- n)))))` signals `excessive-lisp-nesting` at `(rec 700)` in GNU Emacs and returns in NeLisp, and `(eval f t)` of 1700 nested `progn` forms signals only in GNU Emacs. `(copy-tree x)` of a list nested 5000 deep signals in GNU Emacs and copies in NeLisp.
+
+### call-process-directory-program
+
+`(call-process ".")` signals `(file-error "Searching for program" "Is a directory" ".")` in GNU Emacs and `file-missing` in NeLisp.
+
+### insert-file-contents-cut-character
+
+`insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.
+
+### libxml-parsing-missing
+
+`(libxml-parse-html-region (point-min) (point-max))` and `libxml-parse-xml-region` are not defined: the runtime links no libxml2. Tests of eww that render HTML are skipped.
+
+### network-process-nowait-and-names
+
+`(process-status (make-network-process :name "c" :host 'local :service PORT :nowait t))` is `connect` in GNU Emacs until the connection completes; NeLisp connects before returning and answers `open`. Host names other than `localhost` are not resolved, and an accepted connection has no `:remote` address of its own in `process-contact`.
+
+### public-suffix-list-missing
+
+`(url-domsuf-cookie-allowed-p "fsf.org")` reads `publicsuffix.txt.gz` from `data-directory`, which `vendor/emacs-etc` does not carry; NeLisp signals `(wrong-type-argument stringp nil)` unless the system has its own list.

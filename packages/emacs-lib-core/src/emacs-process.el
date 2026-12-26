@@ -1053,7 +1053,9 @@ would misread it as a destination list."
   "Return the stderr destination part of call-process DESTINATION, if any."
   (and (emacs-process--destination-list-p destination)
        (not (eq (car destination) :file))
-       (cadr destination)))
+       ;; GNU also takes the dotted pair (BUFFER . t), mixing stderr in.
+       (let ((rest (cdr destination)))
+         (if (consp rest) (car rest) rest))))
 
 (defun emacs-process--buffer-by-name (name)
   "Return the buffer named NAME, creating it, in the current buffer layer.

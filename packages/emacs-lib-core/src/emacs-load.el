@@ -955,6 +955,11 @@ scripts/build-nelisp-bootstrap.el writes `;;; >>> FILE' before and
       (mapc #'nelisp--load-note-local-specials (cdr form)))))
 
   (defvar emacs-load--eager-loops nil)
+
+  (defvar emacs-load-eager-expansion nil
+    "Non-nil means macroexpand every form of a source file as it loads.
+GNU does, so a macro in a function body sees the file's `load-file-name'.
+A session turns this on; the image bake expands loops only.")
   (defvar macroexp--pending-eager-loads)
 
   (defun nelisp--load-eval-one-form (form &optional eager)
@@ -973,7 +978,8 @@ In a lexical file, FORM sees the file's earlier initializer-free
     ;; Function bodies need this too: the native function compiler otherwise
     ;; retains nested aliases such as `cl-flet*' as ordinary calls.
     (setq eager (or eager (and emacs-load--eager-loops
-                               (nelisp--load-loop-form-p form))))
+                               (or emacs-load-eager-expansion
+                                   (nelisp--load-loop-form-p form)))))
     (when eager
       (setq form (internal-macroexpand-for-load form nil)))
     (if (and eager (eq (car-safe form) 'progn))
@@ -1206,6 +1212,9 @@ scan unchanged."
           (last nil)
           (count 0)
           (nelisp--load-file-local-specials nil)
+          ;; The native reader drops the text properties of a `#("...")'
+          ;; literal.  Start of the next one, or nil.
+          (propertized (string-search "#(\"" source))
           (native-probe-available (fboundp 'nelisp--read-all-from-string-native))
           (byte-source (not (multibyte-string-p source)))
           ;; The source is private to this load. Check the byte encoding and
@@ -1225,7 +1234,12 @@ scan unchanged."
         (let ((probe (and native-probe-available
                            (emacs-load--native-read-one
                             source pos len byte-source validated))))
+          (when (and propertized (< propertized pos))
+            (setq propertized (string-search "#(\"" source pos)))
           (cond
+           ((and probe propertized (< propertized (cdr probe)))
+            (setq last (nelisp--load-eval-lisp-read-slice source pos (cdr probe))
+                  pos (cdr probe)))
            (probe
             (setq last
                   (nelisp--load-eval-one-form
@@ -1242,8 +1256,12 @@ scan unchanged."
                        (> form-end pos)
                        (<= form-end len))
                   (let ((fallback
-                         (nelisp--load-eval-source-declined-form
-                          source pos form-end)))
+                         (if (and propertized (< propertized form-end))
+                             (cons (nelisp--load-eval-lisp-read-slice
+                                    source pos form-end)
+                                   form-end)
+                           (nelisp--load-eval-source-declined-form
+                            source pos form-end))))
                     (setq last (car fallback)
                           pos (cdr fallback)))
                 (setq last (nelisp--load-eval-source-tail source pos len)
@@ -1439,7 +1457,11 @@ per-form evaluator; names containing `load' are not dependency tokens."
     ;; Lisp-level `prin1-to-string' (~20ms per form), which made loading e.g.
     ;; regexp-opt.el take 1.5s instead of 0.09s.
     (if (or (not (fboundp 'nelisp--eval-source-string))
+            ;; The whole-source native path expands loop forms only.
+            (and emacs-load-eager-expansion emacs-load--eager-loops)
             (nelisp--load-source-large-p source)
+            ;; The native reader drops string text properties.
+            (string-search "#(\"" source)
             ;; Dependencies may install symbolic macro aliases after this
             ;; decision.  Native whole-source eval does not recognize those
             ;; aliases; per-form evaluation expands them at their call site.
@@ -4565,7 +4587,7 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                 (and (fboundp 'nelisp--load-loop-form-p)
                      (fboundp 'internal-macroexpand-for-load)
                      ;; Shorthands can change the parsed head's spelling.
-                     (if read-symbol-shorthands t
+                     (if (or emacs-load-eager-expansion read-symbol-shorthands) t
                        (nelisp--load-loop-form-p source t))))
                (loader (if read-symbol-shorthands
                           #'emacs-load--eval-source-with-shorthands

@@ -104,7 +104,12 @@
     (emacs-cc-process-2--require-process process)
     (when (and stream (not (memq stream '(stdin stdout stderr))))
       (signal 'error (list "Unknown stream" stream)))
-    nil))
+    (and (fboundp 'emacs-process--native-process-p)
+         (emacs-process--native-process-p process)
+         ;; A separate stderr is a pipe, not the terminal.
+         (not (and (eq stream 'stderr)
+                   (emacs-process--native-metadata process :stderr-fd)))
+         (emacs-process--native-metadata process :tty-name))))
 
 (unless (fboundp 'process-type)
   (defun process-type (process)

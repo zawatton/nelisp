@@ -492,6 +492,8 @@ the Lisp watcher registry."
   ;; before the first message of this one.
   (when (boundp 'emacs-batch-stdio-pending-newline)
     (setq emacs-batch-stdio-pending-newline nil))
+  ;; Source files loaded from now on expand as in GNU's `load'.
+  (setq emacs-load-eager-expansion t)
   (nemacs-runtime-dump-reinit--relocate-load-path)
   (nemacs-runtime-dump-reinit--relocate-tree)
   ;; The image holds the bake's terminal coding.  GNU takes it from the

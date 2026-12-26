@@ -136,14 +136,6 @@ nil means infer each paragraph's direction from its own content."))
   (defvar buffer-face-mode-face nil
     "Face used by `buffer-face-mode'."))
 
-;; pcomplete.el's own `defcustom's give these their values when it loads;
-;; binding them to nil here would leave shell completion calling nil.
-(defvar pcomplete-command-completion-function)
-(defvar pcomplete-command-name-function)
-(defvar pcomplete-default-completion-function)
-(defvar pcomplete-parse-arguments-function)
-(defvar pcomplete-termination-string)
-
 (unless (boundp 'minor-mode-overriding-map-alist)
   (defvar minor-mode-overriding-map-alist nil
     "Alist of buffer-local minor-mode keymap overrides."))
