@@ -929,6 +929,13 @@ the head, returns 0; if it's nil, returns `(length sub)'."
           (setq tokens (cdr sub))))
       (nreverse forms))))
 
+;; Keep the native one-form reader for incremental source loads.  The Lisp
+;; reader below preserves text properties, but tokenizing the remaining file
+;; at every top-level form would make large package loads quadratic.
+(defvar nelisp--read-from-string-native-function
+  (and (fboundp 'read-from-string)
+       (symbol-function 'read-from-string)))
+
 ;; Public aliases — Rust `bi_read_all_from_string' / `bi_read_from_string'
 ;; were thin shells looking up the `-impl' cell and applying.  Defalias
 ;; routes both names to the same function cell with zero Rust glue.

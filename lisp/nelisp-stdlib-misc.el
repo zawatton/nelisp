@@ -617,8 +617,12 @@ overflow the standalone arena on upstream-sized package files."
     (while (progn
              (setq pos (nelisp--load-skip-space-and-comments source pos))
              (< pos len))
-      (let* ((native-res (condition-case nil
-                             (read-from-string source pos)
+      (let* ((reader (if (and (boundp 'nelisp--read-from-string-native-function)
+                              (functionp nelisp--read-from-string-native-function))
+                         nelisp--read-from-string-native-function
+                       (symbol-function 'read-from-string)))
+             (native-res (condition-case nil
+                             (funcall reader source pos)
                            (error nil)))
              (res (if (or (not (consp native-res))
                          (<= (cdr native-res) pos)
