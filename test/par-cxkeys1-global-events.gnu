@@ -1,0 +1,15 @@
+<tool-bar> => (keymap)
+<tab-line> <down-mouse-3> => tab-line-context-menu
+<tab-line> <drag-mouse-1> => tab-line-mouse-move-tab
+<tab-line> <mouse-4> => tab-line-hscroll-left
+<tab-line> <mouse-5> => tab-line-hscroll-right
+<tab-line> <wheel-up> => tab-line-hscroll-left
+<tab-line> <wheel-down> => tab-line-hscroll-right
+<tab-line> <wheel-left> => tab-line-hscroll-left
+<tab-line> <wheel-right> => tab-line-hscroll-right
+<tab-line> S-<mouse-4> => tab-line-switch-to-prev-tab
+<tab-line> S-<mouse-5> => tab-line-switch-to-next-tab
+<tab-line> S-<wheel-up> => tab-line-switch-to-prev-tab
+<tab-line> S-<wheel-down> => tab-line-switch-to-next-tab
+<tab-line> S-<wheel-left> => tab-line-switch-to-prev-tab
+<tab-line> S-<wheel-right> => tab-line-switch-to-next-tab

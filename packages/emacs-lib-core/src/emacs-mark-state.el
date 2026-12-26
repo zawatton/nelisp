@@ -81,6 +81,13 @@ apply this shared default at startup; buffer-local overrides remain intact."
       (set-marker (mark-marker) position (current-buffer))
       (setq mark-active t)
       nil)))
+(defun emacs-mark-state--deactivate-after-text-change (&rest _bounds)
+  "Match GNU's text-change side effect on `deactivate-mark'."
+  (setq deactivate-mark t))
+
+(add-hook 'before-change-functions
+          #'emacs-mark-state--deactivate-after-text-change)
+
 
 (provide 'emacs-mark-state)
 ;;; emacs-mark-state.el ends here

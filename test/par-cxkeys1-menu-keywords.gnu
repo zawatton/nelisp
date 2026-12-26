@@ -1,0 +1,1 @@
+(Sample menu-item "Sample" ignore :help "Help text")\n

@@ -518,3 +518,12 @@ nelisp--package-initialize-preserve-match-data
 nelisp--read-color-preserve-match-data
 nelisp--tabulated-list-command-preserve-match-data
 nelisp--timeclock-command-preserve-match-data
+buffer-local-variables
+emacs-mark-state--deactivate-after-text-change
+emacs-mode-builtins--ensure-cc-syntax-state
+emacs-parity-misc--align-calendar-scroll-map
+emacs-parity-misc--remove-headless-gui-bindings
+emacs-parity-shims--install-vc-tools-menu
+vc-menu-map-filter
+emacs-cc-census-buffer-w101--buffer-local-variables
+emacs-cc-census-buffer-w101--buffer-local-variables-around
