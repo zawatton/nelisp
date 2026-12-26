@@ -393,9 +393,12 @@
 # 2026-12-26 (r188 merge): 8575 -> 8582.  The per-file lines below already hold these seven reviewed calls: three in
 # scripts/nelisp-standalone-build.el (the synchronous wait helper) and four in scripts/nelisp-stdlib-prelude.el (the
 # genuine user-id functions); the total had not been raised with them.
+# 2026-12-26 (json2/strings2): 8582 -> 8583, reviewed: madvise (MADV_POPULATE_WRITE) in `nl_os_prefault', on a range
+# the allocator has just mapped itself; an older kernel refuses it without effect.
 # 2026-12-26: 8582 -> 8590, the eight reads of `bf_string_own_word' (see its
 # `pinned-kernel-call' line).
-unsafe-call 8590
+# 2026-12-26 (merge of r188d into cloud/native1-s): 8591, both sets of calls above.
+unsafe-call 8591
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -694,7 +697,8 @@ pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 # 2026-12-26 (r188): 7206 -> 7209, `nl_bi_process_wait_sync_code': one reserved status word, written, passed to wait4 and read.
 # 2026-12-26: 7209 -> 7217, `bf_string_own_word' compares the four words of two
 # string views, so that string-to-multibyte and its kin answer the argument itself.
-pinned-kernel-call scripts/nelisp-standalone-build.el 7217
+# 2026-12-26 (merge of r188d into cloud/native1-s): 7218, both changes.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7218
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1

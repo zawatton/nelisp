@@ -644,3 +644,10 @@ files--modified-kind
 files--utf-8-first-p
 files--utf-8-text
 emacs-cc-coding-4--eol-name
+emacs-buffer-builtins--case-after-change
+emacs-buffer-builtins--casify-word
+emacs-buffer-builtins-run-first-change
+emacs-cc-fns-1--replace-region
+emacs-process--result-value
+files--lock-for-modified
+files--splice-at-offset

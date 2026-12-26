@@ -1287,7 +1287,7 @@ binary's own digest.  Returns the digest as a hex string."
   (let* ((sections (plist-get unit :sections))
          (bss (assq 'bss sections))
          (offset (logand (+ (cdr bss) 7) -8)))
-    (setcdr bss (+ offset 256))
+    (setcdr bss (+ offset 320))
     (plist-put unit :symbols
                (append (plist-get unit :symbols)
                        (list (nelisp-link-symbol "nl_strings_state" offset
@@ -4040,6 +4040,16 @@ twice appears twice; readers keep the last occurrence of each unit."
           (let ((coding-system-for-write 'utf-8-unix))
             (write-region (point-min) (point-max) file t 'silent)))))))
 
+(defun nelisp-standalone--relax-unit (buf entries records)
+  "Relax the jumps of BUF and move the stack-map RECORDS along with the code."
+  (let ((map (nelisp-asm-x86_64-relax buf entries)))
+    (dolist (rec records)
+      (plist-put rec :start (funcall map (plist-get rec :start)))
+      (plist-put rec :end (funcall map (plist-get rec :end) t))
+      (dolist (range (plist-get rec :ranges))
+        (setcar range (funcall map (car range)))
+        (setcar (cdr range) (funcall map (nth 1 range) t))))))
+
 (defun nelisp-standalone--compile-to-unit (name source &optional abi)
   "Compile Phase47 SOURCE to a link-unit labelled NAME."
   (nelisp-watcher-safe-collect source)
@@ -4133,7 +4143,9 @@ twice appears twice; readers keep the last occurrence of each unit."
          ;; A fresh unit owns this label set. Keep duplicate checking O(1)
          ;; without changing the public assembler buffer or its label order.
          (nelisp-asm-x86_64-label-index
-          (unless (eq arch 'aarch64) (cons buf (make-hash-table :test 'eq)))))
+          (unless (eq arch 'aarch64) (cons buf (make-hash-table :test 'eq))))
+         (nelisp-asm-x86_64-align-log
+          (unless (eq arch 'aarch64) (list buf))))
     (when nelisp-aot-compiler-tco-enabled
       (message "nelisp-tco: %d rewrite(s) in unit %s"
                (- (length nelisp-aot-compiler--tco-log)
@@ -4154,7 +4166,14 @@ twice appears twice; readers keep the last occurrence of each unit."
         (when (or (not nelisp-standalone--split-owned)
                   (eq t (gethash (format "%s" (nelisp-aot-compiler--ir-get d :name))
                                  nelisp-standalone--split-owned)))
-          (nelisp-aot-compiler--emit-defun d buf))))
+          (nelisp-aot-compiler--emit-defun d buf)))
+      ;; Short jumps.  Only for linux-x86_64: Win64 unwind records are made
+      ;; from the positions during emission.
+      (when (and (eq arch 'x86_64)
+                 (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+        (nelisp-standalone--relax-unit
+         buf (mapcar (lambda (d) (nelisp-aot-compiler--ir-get d :name)) defuns)
+         (car smap-cell))))
     (if nelisp-standalone--split-owned
         (progn
           ;; Unit data would have to be merged too; no split unit has any.
@@ -5394,6 +5413,9 @@ it shares with cons and symbol blocks.")
                          (nl_os_free_chunk (+ g 524288) (- (+ raw 1048576) (+ g 524288)))
                        0)
                      (nl_os_commit_range g 0 524288)
+                     ;; From the third group on the program is allocating in
+                     ;; bulk: map the group in one request.
+                     (if (> (heap-read-u64 st 64) 1) (nl_os_prefault g 524288) 0)
                      (nl_typed_registry_put (heap-read-u64 st 48) (heap-read-u64 st 56) g 0)
                  (ptr-write-u64 st 64 (+ (heap-read-u64 st 64) 1))
                  (if (if (= (heap-read-u64 st 96) 0) 1 (< g (heap-read-u64 st 96)))
@@ -7324,6 +7346,10 @@ it shares with cons and symbol blocks.")
     (defun nl_os_alloc_first (_addr size) (nl_os_alloc_chunk size))
     (defun nl_os_free_chunk (_base _size) 0)  ; stub; platform source overrides w/ munmap
     (defun nl_os_discard_free_pages (_base _size) 0)
+    ;; Map the pages of a range that is about to be written.  A hint.
+    (defun nl_os_prefault (_base _size) 0)
+    ;; 1 when `nl_os_free_chunk' may release a part of a mapping.
+    (defun nl_os_split_mappings_p () 0)
     ;; Empty-chunk sweep reclamation is enabled only by a target override.
     ;; Unsupported targets retain the historical sweep behaviour exactly.
     (defun nl_os_empty_chunk_reclaim_p () 0)
@@ -8961,6 +8987,11 @@ addressing by a runtime base, never by a fixed reservation."
       (syscall-direct 11 base size 0 0 0 0))  ; munmap(base, size)
     (defun nl_os_discard_free_pages (base size)
       (syscall-direct 28 base size 4 0 0 0))
+    ;; madvise MADV_POPULATE_WRITE (Linux 5.14); an older kernel refuses it
+    ;; and the pages fault one by one, as they did.  Native surface clause 3.
+    (defun nl_os_prefault (base size)
+      (syscall-direct 28 base size 23 0 0 0))
+    (defun nl_os_split_mappings_p () 1)
     ;; Doc 152 Stage 4c-1: ordinary mark/sweep may release proven-empty
     ;; growth chunks on Linux x86_64.  Return convention matches munmap:
     ;; zero is success, negative is failure.
@@ -9446,7 +9477,8 @@ leaves the previous dispatch intact.  The final 32 bytes retain GC telemetry."
                                  (if (and (consp form)
                                           (eq (car form) 'defun)
                                           (memq (cadr form)
-                                                '(nl_os_alloc_fixed nl_os_alloc_first)))
+                                                '(nl_os_alloc_fixed nl_os_alloc_first
+                                                  nl_os_prefault nl_os_split_mappings_p)))
                                      ;; Doc 242 S2: overridden only where the target's
                                      ;; chunk forms define them (linux-x86_64); other
                                      ;; targets keep the stubs above.
@@ -12058,6 +12090,9 @@ REPL-facing module it feeds."
     ;; Discard only complete, page-aligned interiors of an already validated
     ;; free block.  The header and free-list link (first 16 bytes) remain
     ;; mapped.  Platform code supplies a safe no-op or madvise implementation.
+    ;; The first `nl_strings_state'+312 bytes of them stay resident: the next
+    ;; period allocates from the start of a free block and would only fault
+    ;; the same pages in again.  An explicit collection keeps none.
     (defun nl_gc_discard_free_block (hdr end)
       (let* ((bt (nl_hdr_bt hdr))
              (block-end (+ hdr bt))
@@ -12068,9 +12103,16 @@ REPL-facing module it feeds."
         (if (= (nl_gc_bt_ok hdr bt end) 0)
             0
           (if (= (nl_hdr_mark hdr) 2)
-              (if (and (< start finish) (>= (- finish start) 65536))
-                  (nl_os_discard_free_pages start (- finish start))
-                0)
+              (seq
+               (if (< start finish)
+                   (let* ((left (heap-read-u64 (data-addr nl_strings_state) 312))
+                          (keep (if (< left (- finish start)) left (- finish start))))
+                     (seq (ptr-write-u64 (data-addr nl_strings_state) 312 (- left keep))
+                          (setq start (+ start keep))))
+                 0)
+               (if (and (< start finish) (>= (- finish start) 65536))
+                   (nl_os_discard_free_pages start (- finish start))
+                 0))
             0))))
     (defun nl_gc_relink_free_chunk (chunk)
       (let* ((hdr (heap-read-u64 (+ chunk 24) 0))
@@ -44929,7 +44971,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (if (= (nl_val_tag parent) 0) 3
                           (if (= (bf_nemacs_char_table_owned_vector_p parent) 1)
                               (nl_lct_owner_ref_depth parent c (+ depth 1) env)
-                            0))))))))))))
+                            ;; A native ancestor (e.g. a mode's syntax table)
+                            ;; answers for its own parents.
+                            (if (= (nl_val_tag parent) 9)
+                                (nl_ct_get_box_w (nl_word_payload parent) c 0)
+                              0)))))))))))))
     (defun nl_lct_owner_ref (ct c env) (nl_lct_owner_ref_depth ct c 0 env))
     ;; Read the property and its decoder directly from owned table slots.
     ;; Zero declines to Lisp for other representations, invalid arguments,
