@@ -257,8 +257,15 @@ or `cache-long-scans' is nil.  Line motion creates the cache lazily."
       (and (looking-at regexp) t))))
 
 (unless (fboundp 'posix-search-backward)
-  (defun posix-search-backward (regexp &optional bound noerror count)
-    "Search backward from point for match for REGEXP according to Posix rules."
+  (defun posix-search-backward (&rest args)
+  "Search backward from point for match for REGEXP according to Posix rules."
+  (unless (<= 1 (length args) 4)
+    (signal 'wrong-number-of-arguments
+            (list 'posix-search-backward (length args))))
+  (let ((regexp (nth 0 args))
+        (bound (nth 1 args))
+        (noerror (nth 2 args))
+        (count (nth 3 args)))
     (let ((n (or count 1)) (result nil))
       (if (< n 0)
           (posix-search-forward regexp bound noerror (- n))
@@ -266,7 +273,7 @@ or `cache-long-scans' is nil.  Line motion creates the cache lazily."
           (setq result (re-search-backward regexp bound noerror))
           (unless result (setq n 0))
           (when result (setq n (1- n))))
-        result))))
+        result)))))
 
 (unless (fboundp 'posix-search-forward)
   (defun posix-search-forward (regexp &optional bound noerror count)
