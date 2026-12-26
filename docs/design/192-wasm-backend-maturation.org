@@ -625,35 +625,126 @@ input) into the same module.  The compiler and the x86-64 generator are
 used unchanged.
 
 - A fixnum is =(N << 2) | 1= (GNU's range); any other value is the address
-  of an 8-aligned object whose first u64 is the type.  Strings hold one
-  u32 per character.
+  of an 8-aligned object whose first u64 is the type: symbol, cons, string
+  (one u32 per character), vector, closure, float, record, hash table,
+  bignum.
 - Constants and interned symbols are static data; =nil= is at 4096.
 - An error is a wasm throw on the raw tag 0 carrying =(nil . CONDITION)=.
 - What the subset cannot do is refused at compile time
-  (=nelisp-wasm-lisp-unsupported=); what only run time shows (integer
-  overflow, for one) calls the host import =nlw_decline=.  No floats,
-  bignums or buffers.  Memory is never reclaimed.
+  (=nelisp-wasm-lisp-unsupported=); what only run time shows (a regexp
+  given to =split-string=, say) calls the host import =nlw_decline=.
+- Library functions of GNU's are Lisp in
+  =lisp/nelisp-wasm-lisp-prelude.el=; only the ones a program reaches are
+  compiled into its module.
+- Parameters and =condition-case= variables are bound lexically even when
+  the name is =defvar='d, as GNU's interpreter does; =let= binds it
+  dynamically.
 
-Slices, each with =test/wasm-lisp-NAME.el= (run by GNU, NeLisp and the
-wasm module; =make wasm-lisp-smoke=):
+Slices, each with =test/wasm-lisp-NAME.el= and =.gnu=, GNU's output (run
+by GNU, NeLisp and the wasm module; =make wasm-lisp-smoke=):
 
-| slice | contents                                                        |
-|-------+-----------------------------------------------------------------|
-| data  | fixnums, conses, vectors, symbols, strings as values, error data |
-| control | let* cond and or while prog1, macros (when dolist push ...), defun recursion, defvar, dynamic let |
-| closure | lambda with shared captured variables, funcall apply mapcar mapc, &optional &rest |
+| slice     | contents |
+|-----------+----------|
+| data      | fixnums, conses, vectors, symbols, strings as values, error data |
+| control   | let* cond and or while prog1, macros, defun recursion, defvar, dynamic let |
+| closure   | lambda with shared captured variables, funcall apply mapcar mapc, &optional &rest |
 | condition | catch throw signal condition-case unwind-protect define-error, GNU error data |
-| string    | concat substring comparisons case (ASCII) intern symbol-name number conversion format error prin1-to-string mapconcat |
+| string    | concat substring comparisons case (ASCII) intern symbol-name number conversion format error prin1-to-string |
 | host      | =nlw-import= functions of the host, princ prin1 terpri message |
-| edge      | argument checks, evaluation order, scope                        |
+| edge      | argument checks, evaluation order, scope |
+| float     | float arithmetic, contagion, rounding, exact printing and reading |
+| format    | every GNU conversion, flags, width, precision, =%N$=, errors |
+| hash      | hash tables: tests, order of =maphash=, printing, errors |
+| record    | records, =cl-defstruct= (constructors, predicates, copiers, =setf=) |
+| dynamic   | dynamic binding with =unwind-protect=, =catch= and signals across calls |
+| sequence  | =apply= =mapconcat= =sort= (GNU 31 keywords, =value<=), string search, sequence functions |
+| bignum    | integers beyond the fixnum range, =ash=, GNU's =integer-width= |
+| gc        | the collector under stress |
+| depth     | =excessive-lisp-nesting= |
+| demo      | an application of 250 lines using most of the above |
 
-Not in the subset (refused): floats, bignums, symbol properties, hash
-tables, records, buffers, =cl-lib= functions, many GNU primitives
-(=abs=, =zerop=, ...), format flags and widths, =eval= and =read=, macros
-defined at run time.  Run-time declines also cover =prin1= of symbols that
-need escaping and of closures.  Deep recursion ends in an engine trap, not
-=excessive-lisp-nesting=.  Not done from Doc 164: WASI through the Lisp
-subset, a baked full image, memory reclamation.
+** 8.1 Numbers
 
-Seen while testing, not fixed here: the NeLisp binary of r187 segfaults on
+Floats are IEEE doubles computed with wasm's f64 operators (added to
+=nelisp-asm-wasm.el= and the compiler's wasm emitter).  The host modules
+=tools/wasm-lisp-float.mjs= and =tools/wasm-lisp-bignum.mjs= do what needs
+the C library in GNU: exact =printf=, =strtod=, =fmod=, exact rounded
+quotients and =BigInt= arithmetic.  A module therefore imports
+=nlw_format_float=, =nlw_parse_float=, =nlw_fmod=, =nlw_float_quotient=
+and =nlw_big_*=, besides =nlw_decline= and =nlw_write=.
+
+** 8.2 Memory
+
+=lisp/nelisp-wasm-lisp-gc.el= is a mark-sweep collector that never moves
+an object.  Wasm locals and the operand stack cannot be scanned, so a pass
+over the compiled code keeps every value that lives across an allocation
+in a shadow stack.  Its slots hold tagged words and raw integers alike:
+the roots are conservative, and a conservative root cannot be rewritten,
+which rules out a moving or compacting collector.  Not moving also keeps
+=eq= hash tables, which hash an address, valid.  Reference counting was
+not considered: it needs the same knowledge of every live local and leaks
+cycles.
+
+Marking inside the heap is by object type, with a bounded mark stack that
+rescans the heap when it overflows; sweeping joins free neighbours into
+segregated free lists.  Defaults: 4 MiB shadow stack, 4 MiB chunks, first
+collection after 8 MiB.  The stress test ends at 13 MiB of memory, and
+142 MiB with collection turned off; it also passes collecting every few
+KiB.  Hash table =:weakness= is recorded but nothing is weak.
+
+** 8.3 Depth
+
+Calls of the program's functions count against =max-lisp-eval-depth=
+(1600, never below 100).  GNU counts every nested form, so it gives up at
+fewer calls (533 for a plain recursive =1+=): a program that runs in GNU
+runs here, but not every program GNU stops is stopped at the same depth.
+The host must give the engine a stack for that depth;
+=tools/wasm-lisp-driver.mjs= runs the module in a worker with 256 MiB.
+
+** 8.4 Not in the subset
+
+Symbol properties and function cells, char tables, bool vectors, buffers,
+text properties, markers, regexps, =cl-lib= beyond =cl-defstruct=,
+=cl-incf=, =cl-reduce= and =cl-remove-if(-not)=, many GNU primitives,
+non-ASCII case conversion, =eval=, =read=, macros defined at run time.
+Run-time declines also cover =prin1= of symbols that need escaping and of
+closures.  Not done from Doc 164: WASI through the Lisp subset and a
+baked full image.  Speed was not measured.
+
+** 8.5 What the full evaluator would need
+
+=read= is library code and needs no compiler work: a Lisp reader in the
+prelude over the existing =intern= and =string-to-number=, producing the
+same objects, with =?c=, string escapes, ='= =`= =,= =#'=, vectors,
+records and =#N== labels, and GNU's =invalid-read-syntax= and
+=end-of-file= data (line and column included).
+
+=eval= needs, in this order:
+
+1. Symbols with a function cell and a property list (the symbol object
+   grows two slots), with =fset= =symbol-function= =fboundp= =get= =put=.
+2. Every primitive and prelude function reachable as a function object.
+   Today the module holds only the ones the program names; =eval= can name
+   any, so the whole library is linked in and the module grows.
+3. An interpreter for the special forms over conses, with GNU's lexical
+   environment alist, interpreted closures that print as GNU's do, and
+   macro expansion at run time.  Today calling a lambda form declines.
+4. Dynamic binding, =catch=, =condition-case= and =unwind-protect= driven
+   from data.  The wasm tags already take a run-time value, so no compiler
+   change is expected.
+5. =error-conditions= for errors defined at run time (today
+   =define-error= runs at compile time only).
+6. Depth counted per evaluated form, which would also make 8.3 exact.
+
+The collector needs nothing new: the interpreter's values live in the same
+shadow stack.  Compiling at run time is a separate matter (it would mean
+shipping the compiler), and =load= needs a file import from the host.
+
+** 8.6 NeLisp divergences the comparison files show
+
+The NeLisp binary of r187 differs from GNU in, and these are not fixed
+here: =max= with a NaN, one rounding case, =(abs -0.0)=, =%d= of an
+infinity, =%f= of a large fixnum, =string-to-number= returning =0.0= for
+one input, printing a weak hash table, =round= of a bignum quotient, and
+=max-lisp-eval-depth=, which is 16000.  It also segfaults on
 =(format "%s")= and =(error "%s")= (too few arguments).
