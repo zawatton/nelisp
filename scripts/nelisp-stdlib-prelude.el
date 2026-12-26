@@ -11127,12 +11127,7 @@ Minimal: PLACE is evaluated twice (cl-generic's places are side-effect free)."
 ;; `emacs-compat' counts this as `shared-deferring', not a new
 ;; `shared-shadowing' entry -- there is no reason to shadow a host
 ;; value this runtime never runs alongside.
-(unless (boundp 'buffer-file-coding-system)
-  (defvar buffer-file-coding-system nil
-    "This runtime's global stand-in for Emacs's per-buffer variable of the
-same name.  Set by `set-buffer-file-coding-system' (below); never
-consulted by `insert-file-contents'/`write-region' to actually convert
-anything -- see that function's own docstring."))
+(setq-default buffer-file-coding-system 'utf-8-unix)
 ;; `void-function' on the ~80-file census (1 hit,
 ;; ../nelisp-agent/test/recurrent-config-test.el:29: `(set-buffer-file-
 ;; coding-system 'utf-8-unix)').  Real Emacs's version is buffer-local
@@ -20482,7 +20477,7 @@ and leaves point unmoved, answering nil."
 mode function (`emacs-lisp-mode', below) and no mode-dispatch machinery
 of any kind (no keymaps, no hooks, no `define-derived-mode')."))
 (unless (boundp 'mode-name)
-  (defvar mode-name "Fundamental"))
+  (setq-default mode-name nil))
 
 (unless (fboundp 'emacs-lisp-mode)
   (defun emacs-lisp-mode ()

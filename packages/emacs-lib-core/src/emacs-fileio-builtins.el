@@ -562,9 +562,7 @@ literal dollar sign; substituted values are never expanded recursively."
   (defvar language-environment-history nil
     "History list for `set-language-environment' prompts."))
 
-(unless (boundp 'buffer-file-coding-system)
-  (defvar buffer-file-coding-system 'utf-8-unix
-    "Standalone default buffer-file coding system."))
+(setq-default buffer-file-coding-system 'utf-8-unix)
 
 (unless (boundp 'default-buffer-file-coding-system)
   (defvar default-buffer-file-coding-system 'utf-8-unix

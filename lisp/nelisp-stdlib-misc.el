@@ -1834,9 +1834,7 @@ OBJECT is a buffer or nil."
   (defun text-properties-at (pos &optional object)
     (and (stringp object)
          (nelisp--tp-plist-at pos (gethash object nelisp--tp-string-properties)))))
-(unless (boundp 'buffer-file-coding-system)
-  (defvar buffer-file-coding-system nil
-    "See the prelude's copy for the full rationale."))
+(setq-default buffer-file-coding-system 'utf-8-unix)
 (unless (fboundp 'set-buffer-file-coding-system)
   (defun set-buffer-file-coding-system (coding-system &optional _nomodify
                                                         _force)
