@@ -2876,13 +2876,22 @@ Same effects as `--commit-native-property-change' with undo disabled."
 (when (emacs-buffer-builtins--install-function-p 'get-char-property)
   (defun get-char-property (pos prop &optional object)
     "Return char property PROP at POS on buffer OBJECT."
-    (let ((target (emacs-buffer-builtins--text-property-object object)))
-      (unless (eq target :string-or-unsupported)
-        (if (stringp target)
-            (emacs-buffer-builtins--call-string-property 'get target pos prop)
-          (emacs-buffer-builtins--call-emacs-buffer
-           'emacs-buffer-get-char-property
-           (list pos prop target)))))))
+    (if (and (null object)
+             (fixnump pos)
+             ;; No overlays, intervals or default properties: nil, without
+             ;; the overlay and sidecar layers.
+             (null (nelisp-buffer-overlays nelisp--current-buffer))
+             (null default-text-properties)
+             (<= (point-min) pos) (<= pos (point-max))
+             (nelisp-ov--native-properties-empty-p nelisp--current-buffer))
+        nil
+      (let ((target (emacs-buffer-builtins--text-property-object object)))
+        (unless (eq target :string-or-unsupported)
+          (if (stringp target)
+              (emacs-buffer-builtins--call-string-property 'get target pos prop)
+            (emacs-buffer-builtins--call-emacs-buffer
+             'emacs-buffer-get-char-property
+             (list pos prop target))))))))
 
 (when (emacs-buffer-builtins--install-function-p 'invisible-p)
   (defalias 'invisible-p #'emacs-buffer-builtins-invisible-p))
