@@ -17126,7 +17126,10 @@ both must lie in the accessible portion, else `args-out-of-range'."
 (unless (fboundp 'backward-char)
   (defun backward-char (&optional n)
     "Move point N characters backward (forward if N is negative)."
-    (nelisp--motion-forward-char n t)))
+    ;; The smallest fixnum has no fixnum negation; GNU moves to the end.
+    (if (eql n most-negative-fixnum)
+        (nelisp--motion-forward-char most-positive-fixnum)
+      (nelisp--motion-forward-char n t))))
 (unless (fboundp 'backward-word)
   (defun backward-word (&optional arg)
     "Move backward until encountering the beginning of a word."
