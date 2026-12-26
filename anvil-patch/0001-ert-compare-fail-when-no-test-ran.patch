@@ -1,0 +1,26 @@
+--- a/bin/anvil-ert-compare	2026-12-26 10:36:04.236294753 +0000
++++ b/bin/anvil-ert-compare	2026-12-26 10:36:04.249893773 +0000
+@@ -89,6 +89,14 @@
+     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+         print(f"anvil-ert-compare: {exc}", file=sys.stderr)
+         return 2
++    # A tree that reports no test did not run them (a load error, say):
++    # comparing nothing must not look like "no difference".
++    for root, states, log in ((base, base_states, base_log), (tree, tree_states, tree_log)):
++        if not states:
++            error = next((line for line in log.splitlines() if "rror" in line),
++                         (log.strip().splitlines() or ["no output"])[-1])
++            print(f"anvil-ert-compare: no test ran in {root}: {error[:400]}", file=sys.stderr)
++            return 2
+     names = sorted(set(base_states) | set(tree_states))
+     changed = [name for name in names if base_states.get(name, "missing") != tree_states.get(name, "missing")]
+     if not changed:
+--- /dev/null
++++ b/tests/test-ert-compare-no-tests.sh
+@@ -0,0 +1,6 @@
++#!/bin/sh
++# A test file that fails to load must make anvil-ert-compare fail.
++d=$(mktemp -d); mkdir -p "$d/a" "$d/b"
++for t in a b; do echo "(require 'no-such-feature)" > "$d/$t/x-test.el"; done
++"$(dirname "$0")/../bin/anvil-ert-compare" "$d/a" "$d/b" x-test.el
++[ $? -eq 2 ]
