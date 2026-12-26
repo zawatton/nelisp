@@ -2,14 +2,14 @@
 
 Written by `tools/ai/gnu-test-run.py`. "counted": tests that pass on GNU batch here.
 
-**Counted 1272, of these passing here 1150.**
+**Counted 1272, of these passing here 1157.**
 
 Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 
 | file | GNU tests | GNU pass | GNU fail | GNU skip | GNU xfail | GNU crash/timeout | here tests | here pass | here fail | here skip | here xfail | here crash/timeout | counted | counted passing here |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | src/alloc-tests.el | 4 | 4 | 0 | 0 | 0 | - | 4 | 4 | 0 | 0 | 0 | - | 4 | 4 |
-| src/buffer-tests.el | 407 | 406 | 0 | 1 | 0 | - | 407 | 401 | 5 | 1 | 0 | - | 406 | 401 |
+| src/buffer-tests.el | 407 | 406 | 0 | 1 | 0 | - | 407 | 402 | 4 | 1 | 0 | - | 406 | 402 |
 | src/callint-tests.el | 4 | 4 | 0 | 0 | 0 | - | 4 | 4 | 0 | 0 | 0 | - | 4 | 4 |
 | src/callproc-tests.el | 3 | 1 | 0 | 2 | 0 | - | 3 | 1 | 0 | 2 | 0 | - | 1 | 1 |
 | src/casefiddle-tests.el | 11 | 10 | 0 | 1 | 0 | - | 11 | 10 | 0 | 1 | 0 | - | 10 | 10 |
@@ -19,14 +19,14 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 | src/cmds-tests.el | 2 | 2 | 0 | 0 | 0 | - | 2 | 2 | 0 | 0 | 0 | - | 2 | 2 |
 | src/coding-tests.el | 9 | 9 | 0 | 0 | 0 | - | 9 | 5 | 4 | 0 | 0 | - | 9 | 5 |
 | src/comp-tests.el | 0 | 0 | 0 | 0 | 0 | - | 0 | 0 | 0 | 0 | 0 | does not load (exit 1) | 0 | 0 |
-| src/data-tests.el | 62 | 62 | 0 | 0 | 0 | - | 62 | 54 | 7 | 0 | 1 | - | 62 | 54 |
+| src/data-tests.el | 62 | 62 | 0 | 0 | 0 | - | 62 | 55 | 6 | 0 | 1 | - | 62 | 55 |
 | src/decompress-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 |
 | src/doc-tests.el | 5 | 5 | 0 | 0 | 0 | - | 5 | 5 | 0 | 0 | 0 | - | 5 | 5 |
 | src/editfns-tests.el | 32 | 32 | 0 | 0 | 0 | - | 32 | 31 | 1 | 0 | 0 | - | 32 | 31 |
 | src/emacs-module-tests.el | 0 | 0 | 0 | 0 | 0 | does not load (exit 255) | 0 | 0 | 0 | 0 | 0 | does not load (exit 1) | 0 | 0 |
 | src/emacs-tests.el | 7 | 4 | 0 | 3 | 0 | - | 7 | 0 | 0 | 7 | 0 | - | 4 | 0 |
 | src/eval-tests.el | 27 | 27 | 0 | 0 | 0 | - | 27 | 18 | 7 | 0 | 0 | 1 crash 1 timeout | 27 | 18 |
-| src/fileio-tests.el | 19 | 15 | 0 | 4 | 0 | - | 19 | 12 | 2 | 4 | 0 | 1 crash | 15 | 12 |
+| src/fileio-tests.el | 19 | 15 | 0 | 4 | 0 | - | 19 | 13 | 2 | 4 | 0 | - | 15 | 13 |
 | src/filelock-tests.el | 6 | 6 | 0 | 0 | 0 | - | 6 | 5 | 1 | 0 | 0 | - | 6 | 5 |
 | src/floatfns-tests.el | 29 | 29 | 0 | 0 | 0 | - | 29 | 29 | 0 | 0 | 0 | - | 29 | 29 |
 | src/fns-tests.el | 95 | 93 | 0 | 2 | 0 | - | 95 | 87 | 2 | 6 | 0 | - | 93 | 87 |
@@ -36,13 +36,13 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 | src/inotify-tests.el | 3 | 3 | 0 | 0 | 0 | - | 3 | 0 | 0 | 3 | 0 | - | 3 | 0 |
 | src/json-tests.el | 25 | 25 | 0 | 0 | 0 | - | 25 | 25 | 0 | 0 | 0 | - | 25 | 25 |
 | src/keyboard-tests.el | 25 | 25 | 0 | 0 | 0 | - | 25 | 24 | 1 | 0 | 0 | - | 25 | 24 |
-| src/keymap-tests.el | 47 | 47 | 0 | 0 | 0 | - | 47 | 45 | 2 | 0 | 0 | - | 47 | 45 |
+| src/keymap-tests.el | 47 | 47 | 0 | 0 | 0 | - | 47 | 47 | 0 | 0 | 0 | - | 47 | 47 |
 | src/lcms-tests.el | 6 | 0 | 0 | 6 | 0 | - | 6 | 0 | 0 | 6 | 0 | - | 0 | 0 |
 | src/lread-tests.el | 55 | 55 | 0 | 0 | 0 | - | 55 | 52 | 3 | 0 | 0 | - | 55 | 52 |
 | src/marker-tests.el | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 |
 | src/minibuf-tests.el | 65 | 65 | 0 | 0 | 0 | - | 65 | 65 | 0 | 0 | 0 | - | 65 | 65 |
-| src/print-tests.el | 48 | 45 | 0 | 0 | 3 | - | 48 | 34 | 9 | 0 | 3 | 2 timeout | 45 | 34 |
-| src/process-tests.el | 39 | 32 | 0 | 7 | 0 | - | 39 | 18 | 10 | 10 | 0 | 1 timeout | 32 | 18 |
+| src/print-tests.el | 48 | 45 | 0 | 0 | 3 | - | 48 | 37 | 8 | 0 | 3 | - | 45 | 37 |
+| src/process-tests.el | 39 | 32 | 0 | 7 | 0 | - | 39 | 17 | 10 | 10 | 0 | 2 timeout | 32 | 17 |
 | src/profiler-tests.el | 2 | 2 | 0 | 0 | 0 | - | 2 | 0 | 2 | 0 | 0 | - | 2 | 0 |
 | src/regex-emacs-tests.el | 34 | 34 | 0 | 0 | 0 | - | 34 | 34 | 0 | 0 | 0 | - | 34 | 34 |
 | src/search-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 | 0 | 0 | 0 | - | 1 | 1 |
@@ -57,11 +57,10 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 | src/xdisp-tests.el | 11 | 10 | 0 | 1 | 0 | - | 11 | 10 | 0 | 1 | 0 | - | 10 | 10 |
 | src/xfaces-tests.el | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 | 0 | 0 | 0 | - | 3 | 3 |
 | src/xml-tests.el | 1 | 1 | 0 | 0 | 0 | - | 1 | 0 | 1 | 0 | 0 | - | 1 | 0 |
-| **total** | 1339 | 1272 | 0 | 64 | 3 |  | 1339 | 1151 | 68 | 110 | 4 |  | 1272 | 1150 |
+| **total** | 1339 | 1272 | 0 | 64 | 3 |  | 1339 | 1158 | 63 | 110 | 4 |  | 1272 | 1157 |
 
 ## Counted tests that do not pass here
 
-- `src/buffer-tests.el` `overlay-modification-hooks`: fail
 - `src/buffer-tests.el` `test-kill-buffer-auto-save-default`: fail
 - `src/buffer-tests.el` `test-kill-buffer-auto-save-delete-no`: fail
 - `src/buffer-tests.el` `test-kill-buffer-auto-save-delete-yes`: fail
@@ -75,7 +74,6 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 - `src/data-tests.el` `binding-test-toplevel-values`: fail
 - `src/data-tests.el` `data-tests--cl-type-of`: fail
 - `src/data-tests.el` `data-tests--set-default-per-buffer`: xfail
-- `src/data-tests.el` `data-tests-ash-lsh`: fail
 - `src/data-tests.el` `data-tests-local-variable-watchers`: fail
 - `src/data-tests.el` `data-tests-per-buffer-var-predicates`: fail
 - `src/editfns-tests.el` `delete-region-undo-markers-2`: fail
@@ -93,7 +91,6 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 - `src/eval-tests.el` `eval-tests/backtrace-in-batch-mode/inhibit`: fail
 - `src/eval-tests.el` `eval-tests/funcall-with-delayed-message`: fail
 - `src/fileio-tests.el` `fileio-tests--circular-after-insert-file-functions`: fail
-- `src/fileio-tests.el` `fileio-tests--non-regular-insert`: crash 88
 - `src/fileio-tests.el` `fileio-tests--odd-symlink-chars`: fail
 - `src/filelock-tests.el` `filelock-tests-detect-external-change`: fail
 - `src/fns-tests.el` `fns-tests-length`: fail
@@ -110,20 +107,15 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 - `src/inotify-tests.el` `inotify-file-watch-stop-delivery`: skip
 - `src/inotify-tests.el` `inotify-valid-p-simple`: skip
 - `src/keyboard-tests.el` `keyboard-sigint-to-quit`: fail
-- `src/keymap-tests.el` `keymap-lookup-key/mixed-case-multibyte`: fail
-- `src/keymap-tests.el` `keymap-lookup-keymap/with-spaces-multibyte`: fail
 - `src/lread-tests.el` `lread-force-load-doc-strings`: fail
 - `src/lread-tests.el` `lread-misc`: fail
 - `src/lread-tests.el` `lread-tests--unescaped-char-literals`: fail
-- `src/print-tests.el` `error-message-string-circular`: timeout
-- `src/print-tests.el` `error-message-string-circular-cl-print`: timeout
 - `src/print-tests.el` `print-charset-text-property-default`: fail
 - `src/print-tests.el` `print-circle-cl-print`: fail
 - `src/print-tests.el` `print-deeply-nested`: fail
 - `src/print-tests.el` `print-read-roundtrip`: fail
 - `src/print-tests.el` `print-read-roundtrip-cl-print`: fail
 - `src/print-tests.el` `print-tests-4`: fail
-- `src/print-tests.el` `print-tests-strings`: fail
 - `src/print-tests.el` `print-unibyte-symbols`: fail
 - `src/print-tests.el` `terpri`: fail
 - `src/process-tests.el` `make-process/connection-type/in-pty`: fail
@@ -133,13 +125,14 @@ Before (merge of `lane/cloud-base-r188c`, 2026-12-26): 941 of 1272.
 - `src/process-tests.el` `make-process/connection-type/pty`: fail
 - `src/process-tests.el` `make-process/connection-type/pty-2`: fail
 - `src/process-tests.el` `make-process/connection-type/pty-with-stderr-buffer`: fail
+- `src/process-tests.el` `make-process/noquery-stderr`: fail
+- `src/process-tests.el` `process-test-sentinel-accept-process-output`: timeout
 - `src/process-tests.el` `process-test-stderr-filter`: fail
 - `src/process-tests.el` `process-tests/fd-setsize-no-crash/make-network-process`: skip
 - `src/process-tests.el` `process-tests/fd-setsize-no-crash/make-serial-process`: fail
 - `src/process-tests.el` `process-tests/multiple-threads-waiting`: timeout
 - `src/process-tests.el` `process-tests/sentinel-called`: skip
 - `src/process-tests.el` `process-tests/sentinel-with-multiple-processes`: skip
-- `src/process-tests.el` `set-process-filter-t`: fail
 - `src/profiler-tests.el` `profiler-tests-cpu-profiler`: fail
 - `src/profiler-tests.el` `profiler-tests-memory-profiler`: fail
 - `src/sqlite-tests.el` `sqlite-blob`: fail
