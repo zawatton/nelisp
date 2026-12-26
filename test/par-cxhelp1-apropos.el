@@ -1,0 +1,12 @@
+;;; par-cxhelp1-apropos.el --- Apropos parity row -*- lexical-binding: t; -*-
+
+(defun cxhelp1-apropos-command () "Apropos parity command." (interactive))
+(defvar cxhelp1-apropos-variable 2 "Apropos parity variable.")
+(apropos-command "^cxhelp1-apropos-command$")
+(with-current-buffer "*Apropos*"
+  (princ (format "COMMANDS\n%s\nPOINT=%d\n"
+                 (buffer-substring-no-properties (point-min) (point-max)) (point))))
+(apropos-variable "^cxhelp1-apropos-variable$")
+(with-current-buffer "*Apropos*"
+  (princ (format "VARIABLES\n%s\nPOINT=%d\n"
+                 (buffer-substring-no-properties (point-min) (point-max)) (point))))

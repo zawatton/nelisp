@@ -10,7 +10,7 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 | describe-key, describe-key-briefly, where-is | 1 bound key + key lookup | 1 | 0 | 0 | `C-c z` bound to a local interactive command; help buffer text/point, brief message and `where-is-internal` result all match. |
 | describe-mode, describe-bindings, describe-keymap | 1 mode-help buffer | 0 | 0 | 1 | `describe-mode` scripted on `fundamental-mode`; 268/318 output lines match. Added GNU source mapping for `fundamental-mode` so the header now names `simple.el`; remaining line differences include minor-mode documentation and global-mode listings. `describe-bindings` and `describe-keymap` not yet scripted. |
 | describe-face, describe-symbol, describe-char, describe-text-properties | 0 | 0 | 0 | 0 | Not yet scripted. |
-| apropos and variants | 0 | 0 | 0 | 0 | Not yet scripted. |
+| apropos and variants | 1 controlled command + variable | 1 | 0 | 0 | `apropos-command` and `apropos-variable` buffers and points match for test symbols. Remaining apropos variants are not yet covered. |
 | info | 0 | 0 | 0 | 0 | GNU Texinfo / makeinfo manual run not yet performed. |
 | help-go-back, view-lossage, C-h C-h | 0 | 0 | 0 | 0 | Not yet scripted. |
 | menu bar, tmm-menubar, easy-menu, widget-insert | 1 row; 107 menu entries | 1 | 1 | 0 | Fixed startup ordering in `nemacs-init`: GNU loaddefs and Ediff hooks load after startup, and VC entry is attached to the existing tools map. Menu row passes. |

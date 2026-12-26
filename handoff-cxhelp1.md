@@ -7,6 +7,7 @@
 - Key family row: 1 compared, 1 equal; `describe-key`, `describe-key-briefly`, and `where-is-internal` match for a bound user command.
 - Dedicated source attribution row: 1 compared, 1 equal.
 - `describe-mode` fundamental-mode buffer row: 1 compared, 0 equal (268/318 lines match); GNU source header attribution fixed, remaining minor-mode listing and text differences remain.
+- Apropos row: 1 compared, 1 equal for `apropos-command` and `apropos-variable` on controlled symbols; other variants not covered.
 - Other numbered command families: not yet compared (0/0/0); see parity ledger.
 
 ## Commits
