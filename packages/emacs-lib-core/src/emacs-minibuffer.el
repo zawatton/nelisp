@@ -2038,7 +2038,11 @@ RET and `minibuffer-complete-and-exit' behave as in GNU Emacs.")
 
 (defun emacs-minibuffer--gnu-completion-p ()
   "Return non-nil when GNU's completion layer should handle the read."
-  (and emacs-minibuffer-use-gnu-completion
+  (and (or emacs-minibuffer-use-gnu-completion
+           ;; Queued keys (`ert-simulate-keys', a keyboard macro) mean
+           ;; what GNU's minibuffer keymaps say, TAB included.
+           (and (boundp 'unread-command-events) unread-command-events)
+           (and (boundp 'executing-kbd-macro) executing-kbd-macro))
        (boundp 'completing-read-function)
        (functionp completing-read-function)
        (not (eq completing-read-function #'emacs-minibuffer-completing-read))
