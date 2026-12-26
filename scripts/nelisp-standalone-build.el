@@ -44048,7 +44048,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
   (if (= (nl_val_tag node) 7)
       (let* ((car (nl_cons_car_word node))
              (cdr (nl_cons_cdr_word node)))
-        (if (= (nl_val_tag car) 7) node
+        (if (or (= (nl_val_tag car) 7)
+                (and (= (nl_val_tag car) 1) (= cdr 3)))
+            node
           (nelisp_cons_construct_w car (bf_closure_env_marker_w cdr 0) 0)))
     (if (= (nl_val_tag node) 1) node
       (nelisp_cons_construct_w 't node 0))))

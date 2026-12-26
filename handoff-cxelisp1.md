@@ -233,3 +233,8 @@ Second local-declaration filter attempt: built a helper to retain names from `nl
 
 
 `xml` row added: 14 guarded calls cover parse-string/region, namespace expansion, node accessors, entity replacement, escape behavior, malformed markup and unibyte input; all match. Counts now: 852 `par-*.el` files, 838 runnable rows, 157,235 expected/actual outputs, 157,230 equal, 5 left.
+
+
+Latest marker refinement: the closure environment view now recognizes an existing terminal `(t)` marker and preserves it, preventing `(t t)` duplication while retaining lexical binding pairs. Targeted comparisons pass: `par-closure-native` 6/6, `par-cxelisp1-closure-min` 1/1, `par-dyn-closure` 23/23, `par-json-write` 643/643, `par-short-edit` 8116/8116, `par-nested-env` 17/17, `par-subprocess` 117/117. `par-nested-env2` retains 3 output differences and `par-startup` retains 2. Parallel broad sweep: 838 complete, 14 excluded, 4 rows marked different; `par-r96-checker-launch` is an env override false alarm and `par-subprocess` is a parallel timing false alarm. Net functional closure differences remain 5.
+
+Current status: 852 compared test files, 838 runnable, 157,235 expected outputs, 157,230 equal, 5 left. Next: commit/push marker refinement, then take another requested library row and continue fixing owner-level mismatches; closure declaration semantics still need a design-level solution.
