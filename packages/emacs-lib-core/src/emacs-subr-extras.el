@@ -767,4 +767,14 @@ and nil means "don’t use".  There’s an implicit nil at the end of the list."
            (caddr entry)))))
 
 (put 'warning-fill-column 'apropos-inhibit t)
+
+
+(defun nelisp-emacs-subr-extras--delete-duplicate-lines-preserve-match-data
+    (original &rest args)
+  "Preserve match data while deleting duplicate lines."
+  (save-match-data (apply original args)))
+
+(with-eval-after-load 'sort
+  (advice-add 'delete-duplicate-lines :around
+              #'nelisp-emacs-subr-extras--delete-duplicate-lines-preserve-match-data))
 ;;; emacs-subr-extras.el ends here
