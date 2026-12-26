@@ -477,7 +477,6 @@ treesit-install-language-grammar	2	Cloning repository	NAME treesit-install-langu
 tumme	1	Marking matching files...	NAME tumme
 type-break-mode	10	MATCH (0 2)	MATCH (0 19 18 19)
 undefined	2	\u0007NAME undefined	NAME undefined
-unfill-paragraph	2	"TEXT \alpha beta gamma delta"""	"TEXT \alpha beta"""
 update-directory-autoloads	1	Package autoload is deprecated	NAME update-directory-autoloads
 vc-apply-root-to-other-working-tree	9	MATCH (51 52 #<killed buffer>)	MATCH (0 0)
 vc-apply-to-other-working-tree	9	MATCH (51 52 #<killed buffer>)	MATCH (0 0)

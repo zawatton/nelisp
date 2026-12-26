@@ -3024,8 +3024,16 @@ SPEC is the body of `(interactive ...)':
                               ((fboundp 'point) (point)) (t 1)))
                     (re (cond ((fboundp 'region-end) (region-end))
                               ((fboundp 'point) (point)) (t 1))))
-                (push rb args)
-                (push re args)))
+                (push (copy-marker rb) args)
+                (push (copy-marker re) args)))
+             ((eq code ?R)
+              (if (and (fboundp 'use-region-p) (use-region-p))
+                  (let ((rb (region-beginning))
+                        (re (region-end)))
+                    (push (copy-marker rb) args)
+                    (push (copy-marker re) args))
+                (push nil args)
+                (push nil args)))
              ((eq code ?c)
               (push (if (fboundp 'read-char)
                         (read-char prompt)
@@ -3043,6 +3051,11 @@ SPEC is the body of `(interactive ...)':
    ((or (consp spec) (functionp spec))
     (eval spec t))
    (t nil)))
+
+(defvar emacs-command-loop--undo-point nil
+  "Buffer and point at the start of the current command, for undo records.")
+
+(defvar emacs-command-loop--substrate-commands nil)
 
 (defvar emacs-command-loop--undo-point nil
   "Buffer and point at the start of the current command, for undo records.")
