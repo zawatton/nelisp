@@ -46,6 +46,11 @@
   (defvar max-lisp-eval-depth 16000
     "Maximum evaluation nesting; special bindings and assignment affect calls."))
 
+;; The Subr objects of `set' and `equal', which are replaced by a Lisp
+;; definition below and later made builtins again.
+(defvar nelisp--boot-set-subr (symbol-function 'set))
+(defvar nelisp--boot-equal-subr (symbol-function 'equal))
+
 ;; Mirrors GNU Emacs 31.1 src/doc.c:Fdocumentation_stringp at commit
 ;; a360712c9d272d950d8d8255ef74570f7e90b7d9 (SHA-256
 ;; 687aaa28c154570e8ac2a85ce4ecccbac48c60a2c32102f1d89c3f295dd11861).
@@ -5264,6 +5269,21 @@ trailing newline) that `message' would otherwise do.")
 ;; object and the internal (closure ENV ARGS . BODY) list.  An older image (the
 ;; pinned producer image that loads this file) still represents a closure as
 ;; that list, so define the same names over it when the builtins are absent.
+;; The NAME of the built-in function or special form OBJECT, else nil.  A
+;; built-in function is its Subr object; a special form is the marked list
+;; (builtin NAME IMPLEMENTATION).  A list a program builds is neither.
+;; `nelisp--lisp-primitive-name' also names Lisp primitives.
+(defun nelisp--builtin-name (object)
+  ;; A few names still hold the plain (builtin NAME) list in their cell
+  ;; (internal ones the bootstrap installs): that very list is the subr.
+  (if (consp object)
+      (and (eq (car object) 'builtin)
+           (or (special-form-p object)
+               (and (symbolp (car (cdr object)))
+                    (eq object (symbol-function (car (cdr object))))))
+           (car (cdr object)))
+    (nelisp--lisp-primitive-name object)))
+
 (unless (fboundp 'nelisp--closure-p)
   (defun nelisp--closure-p (x) (eq (car-safe x) 'closure))
   (defun nelisp--closure-cons (x) (and (eq (car-safe x) 'closure) x))
@@ -11601,7 +11621,7 @@ function as needed."
           (if f (function-documentation f)
             (signal 'void-function (list function)))))
        ((eq (car-safe function) 'macro) (function-documentation (cdr function)))
-       ((eq (car-safe function) 'builtin) nil)
+       ((subrp function) nil)
        (t (signal 'invalid-function (list function)))))))
 (unless (fboundp 'cl--find-class)
   (defun cl--find-class (type) (get type 'cl--class)))
@@ -11782,7 +11802,7 @@ NeLisp uses `intern' (= the standalone runtime has no
 ;; The existing symbol-cell entry validates types and constants, including
 ;; GNU's keyword self-assignment exception. A second scope here duplicated
 ;; validation, rejected that exception and hid the entry from the word VM.
-(fset 'set '(builtin set))
+(fset 'set nelisp--boot-set-subr)
 (unless (fboundp 'defalias)
   (defun defalias (sym def &optional docstring)
     (when (and (null sym) def) (signal 'setting-constant (list sym)))
@@ -30472,7 +30492,7 @@ comment above this definition for how that value was measured."))
 
 ;; The public builtin dispatches to this Lisp reference after native arity
 ;; checking; the saved leaf primitive remains private.
-(fset 'equal '(builtin equal))
+(fset 'equal nelisp--boot-equal-subr)
 
 ;; A5: native `substring' returned garbage for vectors.  Slice vectors in
 ;; elisp via `aref'/`aset'; defer strings to the (correct) native path.
@@ -31707,7 +31727,7 @@ argument end extends over right padding (textprop.c:2123)."
      ((consp x)
       (let ((tag (car x)))
         (cond
-         ((eq tag 'builtin) 'subr)
+         ((and (eq tag 'builtin) (special-form-p x)) 'subr)
          ((memq tag '(emacs-cc-font-2--font-spec font-spec)) 'font-spec)
          ((eq (car-safe tag) 'nemacs-frame) 'frame)
          (t 'cons))))
@@ -31902,7 +31922,10 @@ unlisted OS-specific entry point."
                      (not (memq (car inner) '(closure lambda))))
             (setq inner (car inner)))
           (func-arity inner)))
-       ((and (consp fn) (eq (car fn) 'builtin))
+       ((and (not (nelisp--lisp-primitive-p fn)) (nelisp--builtin-name fn))
+        (nelisp--func-arity-builtin (nelisp--builtin-name fn)))
+       ;; A (builtin NAME) list installed under another symbol's name.
+       ((and (consp fn) (eq (car fn) 'builtin) (subrp fn))
         (nelisp--func-arity-builtin (car (cdr fn))))
        ((nelisp--closure-p fn)
         (nelisp--func-arity-formals (aref fn 0)))
@@ -34286,9 +34309,7 @@ The first query initializes the snapshot with one explicit collection."
     (save-restriction . 0) (inline . 0)))
 (dolist (entry nelisp--special-form-arities)
   (let ((name (car entry)))
-    (unless (and (consp (symbol-function name))
-                 (eq (car (symbol-function name)) 'builtin)
-                 (eq (cadr (symbol-function name)) name))
+    (unless (eq (nelisp--builtin-name (symbol-function name)) name)
       (fset name (list 'builtin name (symbol-function name))))))
 ;; GNU's obsolete inline special form is the same subr as progn.
 (fset 'inline (symbol-function 'progn))
@@ -39047,6 +39068,8 @@ SYNTAX should be \" \", \"w\", \".\" or \"_\"."
                 (fboundp 'nelisp-eln-registration-subr-info))
            (or (cdr (nelisp-eln-registration-subr-info subr))
                (substring (prin1-to-string subr) 7 -1)))
+          ((nelisp--builtin-name subr)
+           (symbol-name (nelisp--builtin-name subr)))
           (t (substring (prin1-to-string subr) 7 -1)))))
 (unless (fboundp 'subr-primitive-p)
   (defun subr-primitive-p (object)

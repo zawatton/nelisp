@@ -506,3 +506,4 @@ nelisp--delq-reference
 nelisp--mod-reference
 nelisp--reverse-reference
 nelisp--string-reference
+nelisp--builtin-name
