@@ -823,3 +823,14 @@ is absent. Comparisons and replacements are case-sensitive."
                                        replacement 0)
               (setq matches (1+ matches)))
             (and (not (zerop matches)) matches)))))))
+(when (or (not (fboundp 'insert-buffer-substring-as-yank)) (fboundp 'nelisp--repr))
+  (defun insert-buffer-substring-as-yank (&rest args)
+    "Insert before point a part of BUFFER, stripping some text properties.
+BUFFER may be a buffer or a buffer name.
+Arguments START and END specify the substring in BUFFER."
+    (unless (and (<= 1 (length args)) (<= (length args) 3))
+      (signal 'wrong-number-of-arguments (list '(1 . 3) (length args))))
+    (let ((buffer (nth 0 args)) (start (nth 1 args)) (end (nth 2 args))
+          (opoint (point)))
+      (insert-buffer-substring buffer start end)
+      (remove-yank-excluded-properties opoint (point)))))
