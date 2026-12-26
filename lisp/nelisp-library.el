@@ -273,51 +273,58 @@ grammar and examples. Return the absolute path of the primary artifact."
          (output (plist-get plan :output))
          (filename (nelisp-library--output-name plan))
          (destination (file-name-directory output))
-         (kind (plist-get plan :kind))
-         (lock (expand-file-name (concat ".nelisp-library-" (plist-get plan :name) ".lock")
-                                 destination)))
+         (kind (plist-get plan :kind)))
     (when (and (plist-get plan :imports) (not (eq kind 'shared)))
       (error "Only shared library builds accept :imports"))
-    (make-directory destination t)
-    ;; Builds of the same package in this directory publish the header,
-    ;; pkg-config file, and binary together without competing writers.
+    (nelisp-library--call-staged
+     (plist-get plan :name) destination
+     (lambda () (nelisp-library--build-files plan filename)))
+    (expand-file-name filename destination)))
+
+(defun nelisp-library--call-staged (name destination function)
+  "Call FUNCTION in a staging directory and publish its files in DESTINATION.
+FUNCTION returns the relative names of the files that it wrote for library
+NAME.  An error leaves the previous files of DESTINATION in place."
+  (make-directory destination t)
+  ;; Builds of the same package in this directory publish the header,
+  ;; pkg-config file, and binary together without competing writers.
+  (let ((lock (expand-file-name (concat ".nelisp-library-" name ".lock") destination)))
     (make-directory lock)
     (unwind-protect
-        (nelisp-library--build-staged plan filename destination)
+        (let* ((stage (make-temp-file (expand-file-name ".nelisp-library-" destination) t))
+               (default-directory (file-name-as-directory stage)))
+          (unwind-protect
+              (nelisp-library--publish (funcall function) destination)
+            (delete-directory stage t)))
       (delete-directory lock))))
 
-(defun nelisp-library--build-staged (plan filename destination)
-  "Write PLAN's FILENAME and companions through staging in DESTINATION."
-  (let* ((stage (make-temp-file (expand-file-name ".nelisp-library-" destination) t))
-         (default-directory (file-name-as-directory stage))
-         (kind (plist-get plan :kind))
-         (target (plist-get plan :target)))
-    (unwind-protect
-        (progn
-          (pcase (cons target kind)
-            ((or '(linux-x86_64 . object) '(linux-x86_64 . static))
-             (nelisp-library--linux-relocatable plan filename))
-            ('(linux-x86_64 . shared)
-             (nelisp-library--linux-shared plan filename))
-            ((or '(windows-x86_64 . object) '(windows-x86_64 . static))
-             (require 'nelisp-library-windows)
-             (nelisp-library--windows-relocatable plan filename))
-            ('(windows-x86_64 . shared)
-             (require 'nelisp-library-windows)
-             (nelisp-library--windows-shared plan filename)))
-          (let* ((import (and (eq target 'windows-x86_64) (eq kind 'shared)
-                              (nelisp-library--import-lib-name filename)))
-                 (companions (nelisp-library--write-metadata plan filename import))
-                 (files (append companions (and import (list import)) (list filename))))
-            (nelisp-library--publish files destination))
-          (expand-file-name filename destination))
-      (delete-directory stage t))))
+(defun nelisp-library--build-files (plan filename)
+  "Write PLAN's FILENAME and its companions here and return their names."
+  (let ((kind (plist-get plan :kind))
+        (target (plist-get plan :target)))
+    (pcase (cons target kind)
+      ((or '(linux-x86_64 . object) '(linux-x86_64 . static))
+       (nelisp-library--linux-relocatable plan filename))
+      ('(linux-x86_64 . shared)
+       (nelisp-library--linux-shared plan filename))
+      ((or '(windows-x86_64 . object) '(windows-x86_64 . static))
+       (require 'nelisp-library-windows)
+       (nelisp-library--windows-relocatable plan filename))
+      ('(windows-x86_64 . shared)
+       (require 'nelisp-library-windows)
+       (nelisp-library--windows-shared plan filename)))
+    (let ((import (and (eq target 'windows-x86_64) (eq kind 'shared)
+                       (nelisp-library--import-lib-name filename))))
+      (append (nelisp-library--write-metadata plan filename import)
+              (and import (list import)) (list filename)))))
 
 (defun nelisp-library--publish (files destination)
   "Publish staged FILES in DESTINATION, restoring previous files on error."
   (make-directory "previous")
   (dolist (file files)
     (let ((final (expand-file-name file destination)))
+      (make-directory (file-name-directory final) t)
+      (make-directory (file-name-directory (expand-file-name file "previous")) t)
       (when (file-directory-p final)
         (error "Library output already exists as a directory: %s" final))
       (when-let* ((target (file-symlink-p final)))

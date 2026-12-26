@@ -790,6 +790,20 @@ artifact-service:
 	python3 test/nelisp-artifact-service-test.py
 
 # Provision application templates once for the checkout acceptance targets.
+# Object, archive, shared library, header and pkg-config file of the library
+# that SPEC describes, written by the NeLisp runtime; see docs/libraries.org.
+.PHONY: library library-test
+OUT ?= .
+library:
+	@test -n "$(SPEC)" || { echo "usage: make library SPEC=FILE.el [OUT=DIRECTORY]" >&2; exit 2; }
+	bin/nelisp --make-library "$(SPEC)" "$(OUT)"
+
+library-test:
+	bash test/binlib1/linux-relocatable.sh
+	bash test/binlib1/linux-shared.sh
+	bash test/binlib1/metadata.sh
+	bash test/binlib1/linux-make-library.sh
+
 .PHONY: project-runtime project-build project-profile-build project-debug
 PROJECT_RUNTIME_FILES := target/nelisp-app-runtime target/nelisp-app-runtime.sha256 \
                          target/nelisp-app-runtime-release target/nelisp-app-runtime-release.sha256
