@@ -3,10 +3,10 @@
 ## Progress
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across the eight requested chapters.
-- Current inventory: 191 `par-cxman3-*` rows. Fresh focused rerun: 191 inventoried; `get-byte` now matches against the newly baked dump; `get-pos-property` remains the sole known mismatch. Full source-loaded sweep after the bake: 191 compared, 182 equal, 9 different (`char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, `narrow-to-page`, `newline-and-indent`, `page-motion`, `replace-strings`, `newline`). The two newline failures were source-load setup; `newline` now passes after adding the matching self-insert fallback. `newline-and-indent` still needs the same owner load in the runner.
+- Current inventory: 191 `par-cxman3-*` rows. Fresh focused rerun: 191 inventoried; `get-byte` now matches against the newly baked dump; `get-pos-property` remains the sole known mismatch. Full source-loaded sweep after the bake: 191 compared, 185 equal, 6 different (`char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, `narrow-to-page`, `page-motion`). `newline` and `newline-and-indent` pass after adding the matching self-insert fallback and loading the owner in the runner. `replace-strings` now passes after adding exact GNU arity wrappers and the `string-replace` owner implementation.
 - GNU portability: the 37 rows added since the baseline reproduce byte-for-byte from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`.
 - The rows mention 315 of 541 callable or command definitions; three-call coverage for all names remains incomplete. All 74 manual blocks (150 result marks) were run in GNU and NeLisp; 68 blocks matched. Six remain: five tree-sitter grammar/node setups and one buffer-list block tied to manual session state.
-- Difference groups fixed to date: 65. `get-byte` now matches: its Lisp owner had the string branch reversed and now validates and reads the supplied string correctly. Remaining observed row differences include native arity reports in `get-pos-property`, plus character property/name, comment motion, page motion, and replacement behavior. Re-check each against GNU before treating older sweep counts as current.
+- Difference groups fixed to date: 66. `get-byte` now matches: its Lisp owner had the string branch reversed and now validates and reads the supplied string correctly. Remaining observed differences: `char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, `narrow-to-page`, and `page-motion`. The replacement row compares equal after loading the updated search builtins owner.
 - Window-system-dependent commands are excluded. Tree-sitter examples that need a grammar or node setup remain uncovered.
 - The full dump bake now succeeds after adding source fallbacks for `nelisp--gb-edit` and `nelisp--gb-motion` in `emacs-buffer-builtins.el`; both match the existing prelude stubs. Before the last push, run touched-file ERT, the required make gates, `tools/ai/preflight.sh`, and tier-precheck.
 
@@ -117,7 +117,7 @@
 
 ## Next
 
-- Fix the six non-harness row differences (`char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, `narrow-to-page`, `page-motion`, `replace-strings`), add newline-and-indent owner load to the sweep, then rerun all rows. Recount remaining documented names after that.
+- Fix the six remaining row differences (`char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, `narrow-to-page`, `page-motion`), then rerun all rows and recount remaining documented names.
 
 - Continue three-call coverage for the remaining callable names, prioritizing buffer and text operations, then run the extracted manual examples individually. Keep each source-loaded comparison isolated and GNU-derived. `par-cxman3-buffer-selection` covers normal, excluded-buffer, and bad-argument cases for `buffer-list`, `other-buffer`, `bury-buffer`, and `unbury-buffer` (GNU row passes).
 - Before the last push, run ERT for touched files, the required `unsafe-inventory ns-gate lisp-byte-compile emacs-compat reader-surface-audit native-inventory ns-inventory` gates, `tools/ai/preflight.sh`, and tier-precheck against `origin/lane/cloud-base-r188c`.
@@ -126,7 +126,7 @@
 
 ## Next
 
-- Fix the six non-harness row differences (`char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, `narrow-to-page`, `page-motion`, `replace-strings`), add newline-and-indent owner load to the sweep, then rerun all rows. Recount remaining documented names after that.
+- Fix the six remaining row differences (`char-code-properties`, `char-names`, `forward-comment`, `get-pos-property`, `narrow-to-page`, `page-motion`), then rerun all rows and recount remaining documented names.
 
 - `get-byte` and `get-pos-property` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but two matching dump bakes failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue tracing `nelisp--gb-edit` bootstrap replay or build a compatible cold image, then test both native owner fixes.
 
