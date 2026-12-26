@@ -176,3 +176,6 @@ Counts including the minimal repro: 837 `par-*.el` files, 823 runnable rows, 156
 
 
 Closure lexical-sentinel cause fixed in `bf_closure_env_view_w` and `bf_closure_env_view_fwd_w`: GNU closure environment views include a trailing lexical `t` marker. The native environment-view functions now add it if absent. Rebuilt `target/nelisp-dynamic`, rebaked the dump, and reran the closure rows: `par-nested-env` passes 17/17; `par-startup` improved from 3 differences to 2; `par-nested-env2` remains 3 differences; the minimal free-variable repro remains different. This confirms the sentinel fix removes two outputs, without changing the remaining free-variable trim cause. `bash tools/regen-native-pins.sh` passes. Census now: 837 `par-*.el` files, 823 runnable rows, 156,896 expected/actual outputs, 156,890 equal, 6 left. Next: solve free-variable trim at active closure construction.
+
+
+Additional `cl-seq` edge row: `par-cxelisp1-cl-seq` compares `cl-subseq`, `cl-remove`, and `cl-position` on 11 sequence shapes each (33 guarded outputs); all match. Counts now: 838 `par-*.el` files, 824 runnable rows, 156,929 expected/actual outputs, 156,923 equal, 6 left.
