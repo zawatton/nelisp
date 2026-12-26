@@ -71,8 +71,11 @@ prelude's own adapter could only retrieve output after a blocking wait,
 never streamed)."
   (skip-unless (fboundp 'nelisp-process-start))
   (nelisp-process-adapter-test--fresh
-    (let (chunks
+    ;; `let*', so that the filter closes over `chunks'.
+    (let* (chunks
+          ;; A pipe: a pty in canonical mode holds a line until newline.
           (p (make-process :name "cat" :command '("/bin/cat")
+                            :connection-type 'pipe
                             :filter (lambda (_p c) (push c chunks)))))
       (nelisp-process-write p "first-")
       (accept-process-output p 0.3)
@@ -99,13 +102,15 @@ never streamed)."
               (setq n (1+ n))
               (accept-process-output p 0.1))
             (accept-process-output p 0.2)
-            (should (equal (with-current-buffer buf (buffer-string)) "hi\n")))
+            ;; As GNU: no `:sentinel', so the default one adds its line.
+            (should (equal (with-current-buffer buf (buffer-string))
+                           "hi\n\nProcess e finished\n")))
         (kill-buffer buf)))))
 
 (ert-deftest nelisp-make-process-with-filter-does-not-also-insert-into-buffer ()
   "A process with a real `:filter' still gets ONLY the filter call --
 installing a filter takes over the buffer-insertion job too, exactly as
-on a host."
+on a host.  The default sentinel still adds its status line."
   (skip-unless (fboundp 'nelisp-process-start))
   (nelisp-process-adapter-test--fresh
     (let* ((buf (generate-new-buffer "nelisp-process-adapter-test--buf2"))
@@ -114,9 +119,11 @@ on a host."
                              :filter (lambda (_p c) (setq got c)))))
       (unwind-protect
           (progn
-            (accept-process-output p 0.3)
+            (while (process-live-p p) (accept-process-output p 0.1))
+            (accept-process-output nil 0.2)
             (should (equal got "hi2\n"))
-            (should (equal (with-current-buffer buf (buffer-string)) "")))
+            (should (equal (with-current-buffer buf (buffer-string))
+                           "\nProcess e2 finished\n")))
         (kill-buffer buf)))))
 
 (ert-deftest nelisp-accept-process-output-does-not-drain-unrelated-processes ()
@@ -139,10 +146,8 @@ process, not just the one it was asked to wait for)."
   "The sentinel status-string collapse (Doc 184 S1.3: every exit reported
 as the literal string \"finished\\n\" regardless of cause) is fixed:
 normal exit 0 -> \"finished\\n\", nonzero exit -> \"exited abnormally
-with code N\\n\", SIGTERM-killed (this substrate's `delete-process' --
-native `nl_bi_process_delete_object' hardcodes SIGTERM(15), verified
-against host Emacs 30.1's own `signal-process'+`process-sentinel') ->
-\"terminated\\n\"."
+with code N\\n\", `delete-process' (SIGKILL, as in GNU) ->
+\"killed\\n\"."
   (skip-unless (fboundp 'nelisp-process-start))
   (nelisp-process-adapter-test--fresh
     (let (msgs)
@@ -157,17 +162,15 @@ against host Emacs 30.1's own `signal-process'+`process-sentinel') ->
         (accept-process-output p 0.2)
         (delete-process p))
       (should (equal (nreverse msgs)
-                      '("finished\n" "exited abnormally with code 7\n" "terminated\n"))))))
+                      '("finished\n" "exited abnormally with code 7\n" "killed\n"))))))
 
 ;; Doc D1 item 1: a process with NO explicit `:sentinel' used to leave
 ;; its `:buffer' holding only its own output -- Emacs's own default
 ;; sentinel (`internal-default-process-sentinel') additionally appends
 ;; a status line, measured against host Emacs 31.1 byte for byte:
 ;; exit 0 -> \"\\nProcess NAME finished\\n\"; a nonzero exit ->
-;; \"\\nProcess NAME exited abnormally with code N\\n\"; SIGTERM
-;; (this substrate's `delete-process' always sends SIGTERM, see
-;; `nelisp-process-adapter--sentinel-message''s own commentary) ->
-;; \"\\nProcess NAME terminated\\n\".  A process WITH an explicit
+;; \"\\nProcess NAME exited abnormally with code N\\n\";
+;; `delete-process' -> \"\\nProcess NAME killed\\n\".  A process WITH an explicit
 ;; `:sentinel' gets exactly the prior behavior: the sentinel is called,
 ;; nothing is inserted into the buffer.
 (ert-deftest nelisp-process-adapter-default-sentinel-appends-status-line ()
@@ -202,7 +205,7 @@ against host Emacs 30.1's own `signal-process'+`process-sentinel') ->
             (delete-process p)
             (accept-process-output nil 0.2)
             (should (equal (with-current-buffer buf (buffer-string))
-                            "out\nProcess e terminated\n")))
+                            "out\nProcess e killed\n")))
         (kill-buffer buf)))
     (let* ((buf (generate-new-buffer "nelisp-process-adapter-test--explicit-sentinel-still-quiet"))
            got
@@ -227,7 +230,7 @@ return t."
     (let ((p (make-process :name "slow" :command '("/bin/sleep" "2"))))
       (should (null (accept-process-output p 0.1)))
       (delete-process p))
-    (let (got (p (make-process :name "echo" :command '("/bin/echo" "hi")
+    (let* (got (p (make-process :name "echo" :command '("/bin/echo" "hi")
                                 :filter (lambda (_p c) (setq got c)))))
       (should (accept-process-output p 1))
       (should (equal got "hi\n")))))
