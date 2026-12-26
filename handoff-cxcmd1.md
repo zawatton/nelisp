@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,379 compared, 1,745 equal, 398 fixed, 634 left (507 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,381 compared, 1,747 equal, 400 fixed, 634 left (507 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -474,3 +474,10 @@ gamma delta
 - Added `par-cxcmd1-unfill-paragraph`, which loads the updated owner into the prebuilt runtime. GNU and runtime match (11/11 output lines). Counts: 2,379 compared, 1,745 equal, 398 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
 - Next: take another repeatable text-mode difference. `checkdoc-message-interactive` remains the minimal unresolved buffer-clear/mode mismatch documented above.
 - anvil: `nested-defun-read`, `defs-search`, `file-replace-string`, `file-create`, `nested-parens-check`, and `anvil-golden` helped. No patches.
+
+## Base64 region owner refresh (2026-12-26)
+
+- GNU `fns.c` rejects invalid base64 without mutating the region and restores point after encoding. The prebuilt runtime was using older region owners. Added current-owner rows for decode and encode: `par-cxcmd1-base64-decode-region` and `par-cxcmd1-base64-encode-region`; both pass against GNU (12/12 each) after loading `emacs-cc-fns-1.el`.
+- Counts: 2,381 compared, 1,747 equal, 400 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
+- Next: take another current-owner or text-mode group; preserve the open globalized-mode and checkdoc repros in the handoff.
+- anvil: `nested-defun-read`, `defs-search`, `file-create`, `file-read`, and `file-replace-string` helped. `rg` located the GNU C entry in `src/fns.c`; no anvil patches.
