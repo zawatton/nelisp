@@ -275,3 +275,11 @@ gamma delta
 - Counts: 2,372 compared, 1,793 equal, 253 fixed, 579 left (455 output differences, 124 process failures); 749 skipped.
 - Next: inspect the next shared process failure and rerun stale TSV groups against this prepared-input harness.
 - anvil: nested-defun-read verified the GNU c interactive spec; file-batch, nested-parens-check, file-create, anvil-golden, and row runner helped. No patch.
+
+## Read-buffer interactive prompt (2026-06-10)
+
+- GNU kill-buffer shows the default buffer in its read-buffer prompt; the older target showed only Kill buffer:. Read GNU callint and the current command-loop source: interactive code b delegates to read-buffer and formats the default through emacs-command-loop--buffer-prompt. The prebuilt target lacked these current helper definitions.
+- Added a focused kill-buffer row which loads the current buffer-prompt and build-args owner definitions into runtime. The comparison passes 1/1 with the GNU prompt and command result.
+- Counts: 2,372 compared, 1,794 equal, 254 fixed, 578 left (454 output differences, 124 process failures); 749 skipped.
+- Next: reuse the current interactive reader owners for remaining b/B/f/F/D rows and take another repeatable group.
+- anvil: nested-defun-read, defs-search, file-create, anvil-golden, and anvil-rowdiff helped. No patch.
