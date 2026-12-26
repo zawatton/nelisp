@@ -867,7 +867,7 @@
                   (value (ptr-read-u64 slots (* (+ i 1) 8)))
                   (hash (nl_ht_hash key 0))
                   (bucket (* 8 (nl_ht_hash_index hash buckets)))
-                  (head (ptr-read-u64 (+ index 2) bucket))
+                  (head (ptr-read-u64 (+ index (vw-off vectorlike 8)) bucket))
                   (j (sar head 2))
                   (found -1))
              (seq
@@ -881,7 +881,7 @@
                        (nl_val_clone_into value (+ pairs (+ 8 (* used 16))))
                        (ptr-write-u64 hashes (* 8 used) (vw-fixnum hash))
                        (ptr-write-u64 next (* 8 used) head)
-                       (ptr-write-u64 (+ index 2) bucket (vw-fixnum used))
+                       (ptr-write-u64 (+ index (vw-off vectorlike 8)) bucket (vw-fixnum used))
                        (setq used (+ used 1)))
                 (nl_val_clone_into value (+ pairs (+ 8 (* found 16)))))
               (setq i (+ i 2)))))

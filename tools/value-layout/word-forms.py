@@ -37,6 +37,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 tokens = runpy.run_path(str(ROOT / "tools/ai/word-heap-accessors.py"))["tokens"]
 CLASS = {0: "view", 2: "cons", 4: "string", 6: "vectorlike"}
+WIDE = re.compile(r"(?:heap|ptr)-(?:read|write)-u64$")
 ACCESS = re.compile(r"(?:heap|ptr)-(?:read|write)-[us](?:8|16|32|64)$")
 INT = re.compile(r"-?[0-9]+$")
 # Operands of (+ X 6) that are positions, not object addresses.
@@ -55,7 +56,7 @@ CLASSED = {"w", "a", ",a", "value", "name", "src", "sexp-ptr", "fn", "func", "fw
 STATES = {"mode", "state", "mantissa", "class"}
 # These read header mark bits, not a WORD.
 MARKS = set("""nl_dump_compact_assign nl_alloc_large_fast nl_alloc_pop_fast nl_gc_index_fill_boot_stream
-               nl_gc_index_fill_extent_slow nl_gc_index_fill nl_gc_sweep_merge_range nl_cold_clear_marks""".split())
+               nl_gc_index_fill_extent nl_gc_index_fill_extent_slow nl_gc_index_fill nl_gc_sweep_merge_range nl_cold_clear_marks""".split())
 ADDRESS = {0: ("nl_alloc_", "bf_identity_hash", "nl_bvx_", "nl_dump_include")}
 # Definitions that own the layout, generated data, and sources that run as
 # ordinary Lisp in the image.
@@ -143,6 +144,63 @@ def num(x):
     return int(a) if a and INT.match(a) and not x[3] else None
 
 
+def residue(x):
+    """The sum of X's literal terms: an address of an 8-byte field has 0 mod 8."""
+    if isinstance(x, tuple):
+        return num(x) or 0
+    head = atom(x[0]) if x else None
+    if head == "+":
+        return sum(residue(y) for y in x[1:])
+    if head == "-" and len(x) > 2:
+        return residue(x[1]) - sum(residue(y) for y in x[2:])
+    return 0
+
+
+def terms(x):
+    """The literal terms of the sum X that are no multiple of 8."""
+    if isinstance(x, tuple):
+        return [x] if (num(x) or 0) % 8 else []
+    head = atom(x[0]) if x else None
+    return [t for y in x[1:] for t in terms(y)] if head == "+" else []
+
+
+def folded(group, evidence):
+    """Yield (form, term or None, tag): offsets that carry a tag inside a sum.
+
+    An 8-byte access is aligned, so a sum of 2 mod 8 is a field of a WORD whose
+    tag is 6.  GROUP is one definition; EVIDENCE its class-tested variables."""
+    bases, sums = set(), []
+    for f in group:
+        head = atom(f[0])
+        if head and WIDE.match(head) and len(f) >= 3:
+            if atom(f[1]):
+                bases.add(atom(f[1]))
+            sums += [x for x in f[1:3]] if (residue(f[1]) + residue(f[2])) % 8 else []
+    for f in group:
+        head = atom(f[0])
+        bound = f[1] if len(f) == 2 and head in bases else (
+            f[2] if head == "setq" and len(f) == 3 and atom(f[1]) in bases else None)
+        while isinstance(bound, Form) and bound and atom(bound[0]) == "if" and len(bound) == 4:
+            sums.append(bound[2])
+            bound = bound[3]
+        if bound is not None:
+            sums.append(bound)
+        if head == "+" and len(f) > 2 and atom(f[1]) in evidence and residue(f) % 8 == 2:
+            sums.append(f)
+    seen = set()
+    for x in sums:
+        if not isinstance(x, Form) or x.start in seen or not x.end:
+            continue
+        seen.add(x.start)
+        if atom(x[0]) == "-" and len(x) == 3 and num(x[2]) in (2, 4, 6):
+            yield x, None, num(x[2])
+        elif atom(x[0]) == "+" and len(terms(x)) == 1 and residue(x) % 2 == 0:
+            term = terms(x)[0]
+            if term[1] not in seen:
+                seen.add(term[1])
+                yield x, term, -num(term) % 8
+
+
 def scan(text):
     """Yield (start, end, family, replacement or None, form, defun)."""
     forms = parse(text)
@@ -173,6 +231,19 @@ def scan(text):
         elif atom(f[0]) in ("vw-is", "vw-isnt", "vw-addr") and len(f) == 3:
             evidence.add((owner(f), norm(whole(f[2]))))
     done = set()
+    groups = {}
+    for f in code:
+        groups.setdefault(owner(f), []).append(f)
+    for where, group in groups.items():
+        name = (atom(defs[where][1]) or "-") if where >= 0 else "-"
+        if name in MARKS:
+            continue
+        for f, term, tag in folded(group, {x for w, x in evidence if w == where}):
+            if term is None:
+                yield (f.start, f.end, "folded", f"(vw-addr {CLASS[tag]} {whole(f[1])})", src(f), name)
+            else:
+                yield (term[1], term[2], "folded",
+                       f"(vw-off {CLASS[tag]} {num(term) + tag})", src(f), name)
     # (let* ((TAG (logand W 7))) ... (= TAG 6)): the comparison names a class.
     for f in code:
         if atom(f[0]) not in ("let", "let*") or len(f) < 3 or not isinstance(f[1], Form):

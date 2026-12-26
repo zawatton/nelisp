@@ -1615,7 +1615,7 @@ See `wf_aot_swp' and `wf_aot_fb'."
                                     (pairs (ptr-read-u64 mb 88))
                                     (index (ptr-read-u64 (vw-addr vectorlike b) 16)))
                                (if (if (vw-is vectorlike pairs) (vw-is vectorlike index) 0)
-                                   (let* ((pb (+ pairs 2)) (ib (+ index 2))
+                                   (let* ((pb (+ pairs (vw-off vectorlike 8))) (ib (+ index (vw-off vectorlike 8)))
                                           (hash (logand (nl_ht_symbol_hash a) 1073741823))
                                           (i (sar (ptr-read-u64 ib (* 8 (nl_ht_hash_index hash (sar (ptr-read-u64 (- ib 8) 0) 8)))) 2))
                                           (nb 0) (entry 0) (bad 0))

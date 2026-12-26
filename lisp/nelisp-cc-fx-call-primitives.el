@@ -923,7 +923,7 @@
               (let* ((need (+ zb n)) (ncap (+ need (if (< (/ zb 2) 2000) 2000 (/ zb 2))))
                      (w (nl_string_new 0 ncap 1)))
                 (if (= w 0) 0
-                  (let* ((h2 (ptr-read-u64 r 24)) (old (- h2 4))
+                  (let* ((h2 (ptr-read-u64 r 24)) (old (vw-addr string h2))
                          (od (ptr-read-u64 old 24)) (nd (ptr-read-u64 (vw-addr string w) 24))
                          (tail (- zb gb)))
                     (seq (nl_gb_mcopy od nd gb)
@@ -4948,23 +4948,23 @@
              (i 0) (span 3) (answer old))
         (seq
          (while (< i n)
-           (let* ((start (ptr-read-u64 caps (+ 2 (* i 16))))
-                  (end (ptr-read-u64 caps (+ 10 (* i 16)))))
+           (let* ((start (ptr-read-u64 caps (+ (vw-off vectorlike 8) (* i 16))))
+                  (end (ptr-read-u64 caps (+ (vw-off vectorlike 16) (* i 16)))))
              (seq
               (setq span (if (< start 0) 3
                            (vw-fixnum (+ (* (+ (sar start 2) 1) 2147483648) (+ (sar end 2) 1)))))
-              (if (if (= same 1) (= span (ptr-read-u64 old (+ 2 (* i 8)))) 0) 0
+              (if (if (= same 1) (= span (ptr-read-u64 old (+ (vw-off vectorlike 8) (* i 8)))) 0) 0
                 (seq
                  (if (= answer old)
                      (seq (setq answer (vw-ref vectorlike (alloc-bytes (+ 8 (* n 8)) 8)))
                           (ptr-write-u64 (vw-addr vectorlike answer) 0 (+ 8 (* n 256)))
                           (let* ((j 0))
                             (while (< j i)
-                              (seq (ptr-write-u64 answer (+ 2 (* j 8)) (ptr-read-u64 old (+ 2 (* j 8))))
+                              (seq (ptr-write-u64 answer (+ (vw-off vectorlike 8) (* j 8)) (ptr-read-u64 old (+ (vw-off vectorlike 8) (* j 8))))
                                    (setq j (+ j 1))))))
                    0)
                  (setq same 0)
-                 (ptr-write-u64 answer (+ 2 (* i 8)) span)))
+                 (ptr-write-u64 answer (+ (vw-off vectorlike 8) (* i 8)) span)))
               (setq i (+ i 1)))))
          answer)))
     ;; Store the registers of hit R; 7, or 0 when the leaf has to decline.
@@ -5503,12 +5503,12 @@
         (seq
          (wf_dirty_fx_vector wide)
          (while (< i 40960)
-           (seq (ptr-write-u64 wide (+ 2 (* i 8)) 3) (setq i (+ i 1))))
+           (seq (ptr-write-u64 wide (+ (vw-off vectorlike 8) (* i 8)) 3) (setq i (+ i 1))))
          (setq i 0)
          (while (< i 128)
            (let* ((set (m5_rx_category_set table (= (nl_val_tag table) 9) wide i env)))
              (seq (wf_dirty_fx_vector sets)
-                  (ptr-write-u64 sets (+ 2 (* i 8)) (if (= set 0) 3 set))
+                  (ptr-write-u64 sets (+ (vw-off vectorlike 8) (* i 8)) (if (= set 0) 3 set))
                   (setq i (+ i 1)))))
          (wf_dirty_fx_vector memo)
          (ptr-write-u64 memo (vw-off vectorlike 8) table)
@@ -5810,7 +5810,7 @@
              (functions (if (= folded 3) 3 (nl_imm_int (heap-read-u64 (data-addr nl_function_epoch) 0)))))
         (while (and (< k limit) (= answer 0))
           (let* ((slot (if (< k 2) (+ base k) (nl_rxsm_content_slot regexp folded)))
-                 (row (ptr-read-u64 ring (+ 2 (* slot 8)))))
+                 (row (ptr-read-u64 ring (+ (vw-off vectorlike 8) (* slot 8)))))
             (if (= (nl_la_vector_p row) 1)
                 (if (and (= (ptr-read-u64 row (vw-off vectorlike 40)) folded)
                          (if (= folded 3)
@@ -5853,7 +5853,7 @@
               (nl_rxsm_ring_find ring regexp folded 1 env))))))
     ;; 1 when SLOT is free or already holds REGEXP for FOLDED.
     (defun nl_rxsm_slot_free (ring slot regexp folded)
-      (let* ((row (ptr-read-u64 ring (+ 2 (* slot 8)))))
+      (let* ((row (ptr-read-u64 ring (+ (vw-off vectorlike 8) (* slot 8)))))
         (if (= (nl_la_vector_p row) 0) 1
           (and (= (ptr-read-u64 row (vw-off vectorlike 8)) regexp) (= (ptr-read-u64 row (vw-off vectorlike 40)) folded)))))
     ;; The canon table a row for BUFFER names, 3 without a current memo.
@@ -5876,7 +5876,7 @@
               (seq
                (while (and (= done 0) (< k 3))
                  (let* ((slot (if (< k 2) (+ base k) (nl_rxsm_content_slot regexp folded)))
-                        (row (ptr-read-u64 ring (+ 2 (* slot 8)))))
+                        (row (ptr-read-u64 ring (+ (vw-off vectorlike 8) (* slot 8)))))
                    (seq
                     (if (if (= (nl_la_vector_p row) 1) (= (nl_vector_length row) 14) 0)
                         (if (and (= (ptr-read-u64 row (vw-off vectorlike 112)) 7)
@@ -5944,12 +5944,12 @@
                      (let* ((slot (if (= (nl_rxsm_slot_free ring base regexp folded) 1) base
                                     (if (= (nl_rxsm_slot_free ring (+ base 1) regexp folded) 1)
                                         (+ base 1)
-                                      (seq (ptr-write-u64 ring (+ 10 (* base 8))
-                                                          (ptr-read-u64 ring (+ 2 (* base 8))))
+                                      (seq (ptr-write-u64 ring (+ (vw-off vectorlike 16) (* base 8))
+                                                          (ptr-read-u64 ring (+ (vw-off vectorlike 8) (* base 8))))
                                            base)))))
-                       (ptr-write-u64 ring (+ 2 (* slot 8)) (vw-ref vectorlike row)))
+                       (ptr-write-u64 ring (+ (vw-off vectorlike 8) (* slot 8)) (vw-ref vectorlike row)))
                      (if (= (m5_string_tag_p (nl_val_tag snapshot)) 1)
-                         (ptr-write-u64 ring (+ 2 (* (nl_rxsm_content_slot snapshot folded) 8))
+                         (ptr-write-u64 ring (+ (vw-off vectorlike 8) (* (nl_rxsm_content_slot snapshot folded) 8))
                                         (vw-ref vectorlike row))
                        0)
                      0)))
@@ -5993,9 +5993,9 @@
       (if (if (= (nl_la_vector_p old) 1) (= (nl_vector_length old) n) 0)
           (let* ((i 0) (same 1))
             (while (and (= same 1) (< i n))
-              (let* ((pair (ptr-read-u64 old (+ 2 (* i 8))))
-                     (start (ptr-read-u64 caps (+ 2 (* i 16))))
-                     (end (ptr-read-u64 caps (+ 10 (* i 16)))))
+              (let* ((pair (ptr-read-u64 old (+ (vw-off vectorlike 8) (* i 8))))
+                     (start (ptr-read-u64 caps (+ (vw-off vectorlike 8) (* i 16))))
+                     (end (ptr-read-u64 caps (+ (vw-off vectorlike 16) (* i 16)))))
                 (setq same (if (< start 0) (vw-is nil pair)
                              (if (vw-is cons pair)
                                  (and (= (ptr-read-u64 (vw-addr cons pair) 0) start)
@@ -6105,7 +6105,7 @@
                    (answer 0) (epoch (nl_string_content_epoch 0)))
               (if (= (nl_val_tag canon) 9)
                   (while (and (= answer 0) (< k 2))
-                    (let* ((row (ptr-read-u64 ring (+ 2 (* (+ base k) 8)))))
+                    (let* ((row (ptr-read-u64 ring (+ (vw-off vectorlike 8) (* (+ base k) 8)))))
                       (if (and (= (nl_la_vector_p row) 1)
                                (= (ptr-read-u64 row (vw-off vectorlike 40)) 7) (= (ptr-read-u64 row (vw-off vectorlike 64)) functions)
                                (= (ptr-read-u64 row (vw-off vectorlike 8)) regexp) (= (ptr-read-u64 row (vw-off vectorlike 32)) epoch)
@@ -6165,7 +6165,7 @@
                 (let* ((quiet (if (= predicate 1) 7 (if (= inhibit 3) (nl_la_value env 6) inhibit))))
                   (if (if (or (= quiet 3) (= quiet 7)) 0 (= (nl_la_bound env quiet) 0)) 0
                     (let* ((found (if (< n count) 0
-                                    (nl_rxsm_match_prefix (+ pattern 2) (nl_bi_strptr subject) count fold))))
+                                    (nl_rxsm_match_prefix (+ pattern (vw-off vectorlike 8)) (nl_bi_strptr subject) count fold))))
                       (nl_rxsm_prefix_result found count quiet env))))))))))
     ;; The character count of the string SUBJECT of any representation.
     (defun nl_rxsm_chars (subject)
@@ -6576,7 +6576,7 @@
       (let* ((i 1) (ok 1))
         (seq
          (while (and (= ok 1) (< i n))
-           (let* ((span (ptr-read-u64 caps (+ 2 (* i 8)))))
+           (let* ((span (ptr-read-u64 caps (+ (vw-off vectorlike 8) (* i 8)))))
              (seq
               (if (vw-is nil span) 0
                 (if (vw-isnt fixnum span) (setq ok 0)
@@ -6592,7 +6592,7 @@
              (from (- (sar start 2) 1)) (to (- (sar end 2) 1))
              (h (nl_gb_ok r)))
         (if (or (= h 0) (>= index n) (vw-isnt fixnum span)
-                (/= (ptr-read-u64 caps (+ 2 (* index 8))) span)
+                (/= (ptr-read-u64 caps (+ (vw-off vectorlike 8) (* index 8))) span)
                 (< from 0) (>= from to) (> to (sar (ptr-read-u64 r 120) 2))
                 (/= (ptr-read-u64 r 64) 3) (/= (ptr-read-u64 r 72) 3)
                 (/= (ptr-read-u64 r 40) 7) (vw-isnt fixnum (ptr-read-u64 r 96))
@@ -6622,7 +6622,7 @@
           (let* ((i 1) (ok (= (nl_rxreplace_cell env (ptr-read-u64 ctx (vw-off vectorlike 8))) 7)))
             (seq
              (while (and (= ok 1) (< i 7))
-               (seq (setq ok (= (nl_rxreplace_cell env (ptr-read-u64 ctx (+ 2 (* i 8)))) 3))
+               (seq (setq ok (= (nl_rxreplace_cell env (ptr-read-u64 ctx (+ (vw-off vectorlike 8) (* i 8)))) 3))
                     (setq i (+ i 1))))
              (and (= ok 1)
                   (= (nl_rxreplace_normal_accessor_p (ptr-read-u64 ctx (vw-off vectorlike 64)) (ptr-read-u64 ctx (vw-off vectorlike 80))) 1)
@@ -7082,9 +7082,9 @@
             (if (if (vw-is nil box) 0 (< (nl_tp_vec_len box) 1)) -3
               (let* ((k (sar kw 2)) (n root) (base 0) (fs 0) (res 3) (found 0) (bad 0))
                 (seq
-                 (while (if (= found 0) (if (= bad 0) (/= n 3) 0) 0)
+                 (while (if (= found 0) (if (= bad 0) (vw-isnt nil n) 0) 0)
                    (if (/= (nl_tp_vec_len n) 6) (setq bad 1)
-                     (let* ((p (- n 6)) (l (ptr-read-u64 p 8)) (r (ptr-read-u64 p 16))
+                     (let* ((p (vw-addr vectorlike n)) (l (ptr-read-u64 p 8)) (r (ptr-read-u64 p 16))
                             (lenw (ptr-read-u64 p 24)) (len (sar lenw 2))
                             (lt (if (vw-is nil l) 0
                                   (if (/= (nl_tp_vec_len l) 6) -1
@@ -7117,7 +7117,7 @@
     ;; is held in a local word and a node pointer is re-read from its word after any call.
     ;; Both check the shape of every node they touch before they change anything and answer
     ;; -3 (the Lisp reference runs) otherwise.
-    (defun nl_tp_slot (n i) (ptr-read-u64 (- n 6) (+ 8 (* 8 i))))
+    (defun nl_tp_slot (n i) (ptr-read-u64 (vw-addr vectorlike n) (+ 8 (* 8 i))))
     (defun nl_tp_vset (n i w)
       (seq (wf_dirty_fx_vector_header (ptr-read-u64 (vw-addr vectorlike n) 0))
            (vector-slot-set n i (nl_word_canon w))))

@@ -20,6 +20,15 @@ class WordForms(unittest.TestCase):
                              ("(+ p 6)", "ref"), ("(alloc-bytes 32 8)", "slot")):
             self.assertIn(family, families(form), form)
 
+    def test_a_tag_folded_into_an_offset_is_found(self):
+        for form in ("(ptr-read-u64 w (+ 2 (* p 8)))", "(ptr-write-u64 (+ w 2) (* p 8) 3)",
+                     "(let* ((b (+ w 2 (* p 8)))) (ptr-read-u64 b 0))",
+                     "(if (vw-is vectorlike w) (f (+ w 2) p) 0)"):
+            self.assertEqual(families(form), ["folded"], form)
+        self.assertEqual(families("(ptr-read-u64 (+ w 8) (* p 8))"), [])
+        self.assertEqual(TOOL["rewrite"](UNIT % "(ptr-read-u64 w (+ 10 (* p 8)))")[0],
+                         UNIT % "(ptr-read-u64 w (+ (vw-off vectorlike 16) (* p 8)))")
+
     def test_forms_are_not_direct_uses(self):
         self.assertEqual(families("(if (vw-is cons w) (ptr-read-u64 w (vw-off cons 8)) "
                                   "(vw-ref vectorlike (alloc-bytes (vw-slot) 8)))"), [])
