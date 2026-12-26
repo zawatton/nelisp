@@ -388,12 +388,17 @@ buffer and name live on the core plist, never in this layer's metadata."
         (setq n (1+ n) candidate (format "%s<%d>" name n)))
       candidate)))
 
-(defun emacs-process--native-start (name buffer command filter sentinel &optional pty stderr)
-  "Start native NeLisp COMMAND and attach Emacs metadata."
+(defun emacs-process--native-start (name buffer command filter sentinel
+                                         &optional pty stderr encode)
+  "Start native NeLisp COMMAND and attach Emacs metadata.
+ENCODE, if non-nil, turns each program argument into the bytes the child gets."
   (let* ((name (emacs-process--unique-name name))
          (command (and command
                        (cons (emacs-process--resolve-program (car command))
                              (cdr command))))
+         (argv (if (and command encode)
+                   (cons (car command) (mapcar encode (cdr command)))
+                 command))
          (launcher (cond
                     ((fboundp 'nelisp-process-start-process)
                      'nelisp-process-start-process)
@@ -408,19 +413,19 @@ buffer and name live on the core plist, never in this layer's metadata."
                               (if (emacs-process--fallback-buffer stderr)
                                   (let ((started
                                          (emacs-process-windows-spawn-separate
-                                          command (emacs-process--sync-cwd))))
+                                          argv (emacs-process--sync-cwd))))
                                     (setq win-stderr (cdr started))
                                     (car started))
                                 (emacs-process-windows-spawn
-                                 command (emacs-process--sync-cwd))))
+                                 argv (emacs-process--sync-cwd))))
                              (pty (emacs-process-posix-spawn-pty
-                                   command stderr (emacs-process--call-process-cwd)))
+                                   argv stderr (emacs-process--call-process-cwd)))
                              ((and (eq system-type 'gnu/linux)
                                    (fboundp 'syscall-direct)
                                    (fboundp 'emacs-process-posix-spawn-pipe))
                               (emacs-process-posix-spawn-pipe
-                               command stderr (emacs-process--call-process-cwd)))
-                             (t (apply launcher (emacs-process--cwd-command command))))))
+                               argv stderr (emacs-process--call-process-cwd)))
+                             (t (apply launcher (emacs-process--cwd-command argv))))))
          (stderr-fd (and process (emacs-process--native-metadata process :stderr-fd)))
          (pty-master (and process (emacs-process--native-metadata process :pty-master)))
          (tty-name (and process (emacs-process--native-metadata process :tty-name)))
@@ -1713,7 +1718,11 @@ matches the `files.el' convention of dispatching `start-file-process' on
                     (emacs-process--native-start
                      name buffer (cons program program-args) nil nil
                      (and (boundp 'process-connection-type)
-                          process-connection-type))))
+                          process-connection-type)
+                     nil
+                     (and (fboundp 'emacs-process-coding-argument-encoder)
+                          (emacs-process-coding-argument-encoder
+                           nil name buffer (cons program program-args))))))
                (when (and process (fboundp 'emacs-process-coding-setup))
                  (emacs-process-coding-setup
                   process nil name buffer (cons program program-args)))
@@ -1747,7 +1756,13 @@ matches the `files.el' convention of dispatching `start-file-process' on
                 (if (eq type 'pipe) nil
                   (or (eq type 'pty)
                       (and (boundp 'process-connection-type) process-connection-type))))
-              (plist-get plist :stderr))))
+              (plist-get plist :stderr)
+              (and (fboundp 'emacs-process-coding-argument-encoder)
+                   (emacs-process-coding-argument-encoder
+                    (plist-get plist :coding)
+                    (or (plist-get plist :name) "process")
+                    (plist-get plist :buffer)
+                    (plist-get plist :command))))))
                (when (and process (fboundp 'emacs-process-coding-setup))
                  (emacs-process-coding-setup
                   process (plist-get plist :coding)
