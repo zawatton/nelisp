@@ -1,0 +1,6 @@
+("alpha.tar.gz" "/tmp/" "gz" "/tmp/alpha.tar" "alpha.tar")
+("λ" nil nil ".gz" "λ.tar" "λ")
+((wrong-number-of-arguments (file-name-nondirectory 0)) (wrong-number-of-arguments (file-name-directory 2)) (wrong-number-of-arguments ((1 . 2) 0)) (wrong-number-of-arguments ((1 . 1) 3)) (wrong-type-argument (stringp nil)))
+("/tmp/alpha/" "/tmp/alpha" "/tmp/alpha")
+("./" "/" "λ/x")
+((wrong-number-of-arguments (file-name-as-directory 0)) (wrong-number-of-arguments (directory-file-name 2)) (wrong-type-argument (stringp 4)))
