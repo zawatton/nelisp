@@ -36,8 +36,8 @@ def run_one(side, rel, how, names, args):
         env = dict(os.environ, LC_ALL='C.UTF-8', LANG='C.UTF-8', TZ='UTC', HOME=tmp, TMPDIR=tmp,
                    LS_LIB=lib, LS_HOW=how, LS_NAMES=str(namefile),
                    NELISP_HOME=str(ROOT), NELISP_GNU_LISP=str(LISP),
-                   LS_EXTRA=str(args.extra or ''))
-        load = f'(load {lisp_string(str(HERE / "probe.el"))} nil t t)'
+                   LS_EXTRA=str(args.extra or ''), LS_SOURCE=str(LISP / rel))
+        load = f'(load {lisp_string(str(HERE / ('compile-probe.el' if args.compile else 'probe.el')))} nil t t)'
         if side == 'gnu':
             cmd = ['emacs', '-Q', '--batch', '--eval', load]
         else:
@@ -103,7 +103,7 @@ def same_spec(gnu, nl):
                 and not nl.startswith(('(interactive "', '(interactive nil')))
 
 
-def compare(gnu, nl):
+def compare(gnu, nl, compiled=False):
     """List of (kind, detail) differences; empty means the library agrees."""
     diffs = []
     if nl['exit'] == 'timeout':
@@ -114,6 +114,10 @@ def compare(gnu, nl):
             return []
         tail = nl['messages'][-3:]
         return [('crash', f"exit={nl['exit']} " + ' | '.join(tail))]
+    if compiled:
+        # Compiler warnings differ in wording; what was built is compared.
+        gnu = dict(gnu, messages=[])
+        nl = dict(nl, messages=[])
     if gnu['load'] != nl['load']:
         diffs.append(('load', f"gnu={gnu['load']} nl={nl['load']}"))
     if gnu['messages'] != nl['messages']:
@@ -154,6 +158,8 @@ def main():
                    help='sweep this directory instead of the main set')
     p.add_argument('--extra', type=Path,
                    help='Lisp run after the names; its "@@X key<TAB>value" lines are compared')
+    p.add_argument('--compile', action='store_true',
+                   help='byte-compile each library, load the result and compare that')
     p.add_argument('--load-source', action='append', default=[],
                    help='Lisp file the runtime loads first (to try a fix without a build)')
     args = p.parse_args()
@@ -182,7 +188,7 @@ def main():
         rel, how, names = item
         gnu = parse(run_one('gnu', rel, how, names, args))
         nl = parse(run_one('nl', rel, how, names, args))
-        return rel, compare(gnu, nl)
+        return rel, compare(gnu, nl, args.compile)
 
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         results = dict(pool.map(one, libs))
