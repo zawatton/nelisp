@@ -3,7 +3,7 @@
   (condition-case err (apply function arguments)
     (error (list (car err) (cdr err)))))
 (let ((test-file (or load-file-name buffer-file-name)))
-  (unless (subrp (symbol-function 'prin1-to-string))
+  (when (fboundp 'nelisp--syscall-path-int)
     (load-file (expand-file-name "../lisp/nelisp-stdlib-prn.el"
                                  (file-name-directory test-file)))
     (load-file (expand-file-name "../packages/emacs-lib-core/src/emacs-keymap.el"
