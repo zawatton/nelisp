@@ -19,12 +19,17 @@
 
 (defconst nelisp-cc-module-callback--source
   '((defun nl_module_function_p (value)
-      ;; A record whose type is the symbol `module-function'.
+      ;; A record whose type is the symbol `module-function' and whose
+      ;; first slot is the module mark (`nelisp-module--mark'), so that
+      ;; `record' with that type name alone makes no function, as in GNU.
       (if (if (= (logand value 1) 1) 1 (< value 4096)) 0
         (if (/= (nl_val_tag value) 12) 0
           (let* ((type (nl_record_type_word value)))
             (if (/= (nl_val_tag type) 4) 0
-              (sexp-name-eq type "module-function"))))))
+              (if (= (sexp-name-eq type "module-function") 0) 0
+                (if (< (nl_record_length value) 1) 0
+                  ;; The mark is an uninterned symbol (kind 16).
+                  (if (= (nl_val_tag (nl_record_slot_word value 0)) 16) 1 0))))))))
     (defun nl_module_function_apply_w (function args env _pad)
       ;; (nelisp-module--funcall FUNCTION ARG...), GNU's funcall_module.
       (let* ((mark (nl_root_mark env)) (roots (nl_root_frame env 1)))

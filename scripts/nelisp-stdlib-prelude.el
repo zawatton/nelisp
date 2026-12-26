@@ -769,7 +769,11 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
     "Return the ordered combinations of load and representation suffixes."
     (let ((suffixes load-suffixes) result)
       (while (consp suffixes)
-        (let ((representations load-file-rep-suffixes))
+        ;; lread.c: a module has no compressed representation.
+        (let ((representations (if (and (boundp 'module-file-suffix)
+                                        (equal (car suffixes) module-file-suffix))
+                                   '("")
+                                 load-file-rep-suffixes)))
           (while (consp representations)
             (setq result (cons (concat (car suffixes) (car representations))
                                result)

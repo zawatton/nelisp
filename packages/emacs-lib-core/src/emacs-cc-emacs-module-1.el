@@ -1040,15 +1040,19 @@ The evaluator calls this for a record of type `module-function'."
         (signal 'module-not-gpl-compatible (list file))
       (signal 'module-open-failed (list file (concat path ": " reason))))))
 
-(defun module-load (file)
+(defun module-load (&rest arguments)
   "Load module FILE."
-  (unless (stringp file)
-    (signal 'wrong-type-argument (list 'stringp file)))
-  (condition-case nil
-      (nelisp-module--dl "dlerror")
-    ;; The statically linked runtime.
-    (nelisp-unsupported-primitive (nelisp-module--open-error file)))
-  (nelisp-module--init file))
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'module-load (length arguments))))
+  (let ((file (car arguments)))
+    (unless (stringp file)
+      (signal 'wrong-type-argument (list 'stringp file)))
+    (condition-case nil
+        (nelisp-module--dl "dlerror")
+      ;; The statically linked runtime.
+      (nelisp-unsupported-primitive (nelisp-module--open-error file)))
+    (nelisp-module--init file)))
 
 ;; GNU's backtraces show only the module function, not what serves it.
 (dolist (function '(nelisp-module--funcall nelisp-module--call

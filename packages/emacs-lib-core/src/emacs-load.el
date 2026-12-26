@@ -4608,7 +4608,11 @@ after-load forms, as GNU `load' does (lread.c build_load_history)."
                            load-suffixes '(".elc" ".el")))
           ;; GNU recognizes an explicitly supplied .el/.elc even if the
           ;; configured load-suffixes do not contain that extension.
-          (dolist (representation representations)
+          ;; lread.c: a module has no compressed representation.
+          (dolist (representation (if (and (boundp 'module-file-suffix)
+                                           (equal suffix module-file-suffix))
+                                      '("")
+                                    representations))
             (push (concat suffix representation) suffixes)))
         (setq suffixes (nreverse suffixes))
         (if (and must-suffix
