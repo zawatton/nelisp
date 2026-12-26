@@ -68,6 +68,10 @@ GNU computes `sha3-224` to `sha3-512` itself and lists them in `(secure-hash-alg
 
 `(condition-case e (funcall #'format) (error e))` is `(wrong-number-of-arguments format 0)` in GNU. NeLisp gives the subr object, `#<subr format>`, in place of the name.
 
+### make-byte-code-accepts-bad-arguments
+
+`(make-byte-code "zz" "a" [1 2] 1)` signals `Invalid byte-code object` in GNU. NeLisp returns an object.
+
 ### print-char-table
 
 GNU prints a char-table as `#^[...]`. NeLisp prints one made by `make-char-table` as a short vector: `(format "%s" (make-char-table 'x))`.
