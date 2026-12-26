@@ -37,7 +37,6 @@
 ;;   nelisp--byte-code-wrap-test: outside effects or private
 ;;   nelisp--casify-fast: outside effects or private
 ;;   nelisp--cell-value: outside effects or private
-;;   nelisp--char-syntax: outside effects or private
 ;;   nelisp--char-table-epoch: outside effects or private
 ;;   nelisp--char-table-set-slots: outside effects or private
 ;;   nelisp--char-table-slots: outside effects or private
