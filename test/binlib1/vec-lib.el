@@ -1,0 +1,10 @@
+;; Read, not evaluated, by nelisp --make-library.
+(:name "vec" :version "1.2.3" :sources ("vec.el")
+ :exports ((:name sum_bytes :function sum-bytes :args (pointer u64) :return u64)
+           (:name fill_bytes :function fill-bytes :args (pointer u64 u8) :return u64)
+           (:name scale :args (i32) :return i64)
+           (:name answer :args () :return i64)
+           (:name root :args (double) :return double)
+           (:name half :args (double) :return double)
+           (:name via_callback :function via-callback :args (pointer i64) :return i64))
+ :imports (("libm.so.6" "sqrt@GLIBC_2.2.5")))

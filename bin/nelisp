@@ -8,4 +8,17 @@ if [ "$#" -eq 1 ] && [ "$1" = "--version" ]; then
     printf 'nelisp %s (project frontend)\n' "$version"
     exit 0
 fi
+# This command needs only the runtime: no Python, GNU Emacs or C toolchain.
+if [ "$#" -ge 1 ] && [ "$1" = "--make-library" ]; then
+    shift
+    runtime=${NELISP_BIN:-$root/libexec/nelisp-runtime}
+    [ -n "${NELISP_BIN:-}" ] || [ -x "$runtime" ] || runtime=$root/target/nelisp
+    if ! command -v "$runtime" >/dev/null 2>&1; then
+        echo "nelisp --make-library: no executable NeLisp runtime; run make standalone-reader or set NELISP_BIN" >&2
+        exit 1
+    fi
+    exec "$runtime" --batch -L "$root/src" -L "$root/lisp" \
+        -L "$root/packages/emacs-lib-core/src" \
+        --load "$root/lisp/nelisp-library-make.el" -f nelisp-library-make-batch -- "$@"
+fi
 exec "${PYTHON:-python3}" "$root/tools/nelisp-project.py" "$@"

@@ -1,7 +1,45 @@
 #+TITLE: Building C libraries with NeLisp
 
-Load =nelisp-library= from a NeLisp source checkout using GNU Emacs 31.1.
-The builder compiles restricted AOT definitions to x86-64 machine code.
+One command writes every Linux form of a library:
+
+#+begin_src sh
+bin/nelisp --make-library vec-lib.el out     # or: make library SPEC=vec-lib.el OUT=out
+#+end_src
+
+It runs on the NeLisp runtime alone (=NELISP_BIN=, else =target/nelisp=), without
+GNU Emacs, a C compiler or binutils. The specification file holds one
+property list, which is read and not evaluated. Paths in it start at its own
+directory.
+
+#+begin_src emacs-lisp
+(:name "vec" :version "1.2.3" :sources ("vec.el")
+ :exports ((:name sum_bytes :function sum-bytes :args (pointer u64) :return u64)
+           (:name root :args (double) :return double))
+ :imports (("libm.so.6" sqrt)))
+#+end_src
+
+| File | Content |
+|------+---------|
+| =lib/vec.o= | Relocatable object. |
+| =lib/libvec.a= | Static archive with a symbol index. |
+| =lib/libvec.so.1.2.3= | Shared library with SONAME =libvec.so.1=. The links =libvec.so.1= and =libvec.so= name it. |
+| =include/vec.h= | C and C++ header. |
+| =lib/pkgconfig/vec.pc= | pkg-config file, relocatable with the directory. |
+
+Here =:version= must be numbers separated by dots, and =:imports= lists all
+outside functions, also for the static forms. The same specification gives the
+same bytes in any directory. The exit status is 0, 1 for a failed build and 2
+for wrong usage. A failed build leaves the earlier files as they were.
+With both libraries in one directory =-lvec= selects the shared one; use
+=-l:libvec.a= for the archive.
+
+The functions have no unwind tables, see Doc 257: C++ exceptions must not
+cross them.
+
+* Lisp API
+
+Load =nelisp-library= from a NeLisp source checkout, in GNU Emacs 31.1 or in
+the NeLisp runtime. The builder compiles restricted AOT definitions to x86-64 machine code.
 Its inputs use the integer, pointer, floating-point and raw-memory forms
 of the AOT compiler, including =data-blob= for static data. Structs cross
 the ABI as pointers to C-owned layouts. Keep garbage-collected Lisp
@@ -41,23 +79,24 @@ The existing AOT limits on arity and mixed argument classes apply.
 For example, Linux x86-64 uses a uniform GP or floating-point argument
 class. The source body must return the declared register class.
 
-The library module uses GNU binutils' =objcopy= and =ld= for ELF
-postprocessing and shared links, and =ar= for archives. The Windows
-shared build uses NeLisp's PE DLL writer and MinGW =dlltool= to make the
+The Linux formats are written entirely in Lisp. The Windows static build uses
+GNU =ar=. The Windows shared build uses NeLisp's PE DLL writer and MinGW =dlltool= to make the
 =.dll.lib= import archive. The generated code runs independently of the NeLisp runtime.
 
 On Linux, each shared-library import library is an exact linker filename
 such as ="libc.so.6"= or a file path containing a slash. The input library
 should have a SONAME when passed by path. Make its SONAME available to the
-runtime loader. On Windows, use DLL basenames such as ="KERNEL32.dll"=.
+runtime loader. A symbol of an ELF library may name its version, as in
+="memcpy@GLIBC_2.14"=. Exports of a shared library carry the symbol version
+=NAME_MAJOR=, for example =ARITHMETIC_1=. On Windows, use DLL basenames such as ="KERNEL32.dll"=.
 Every shared-build undefined symbol must appear in =:imports=, and each
 listed symbol must be used. Express calls with the AOT =extern-call=
 forms and their ABI annotations.
 
 On Linux shared builds, optional private zero-argument definitions named
 =nelisp-library-init= and =nelisp-library-fini= become the ELF initialization
-and finalization functions. The builder supplies no-op functions when
-the definitions are absent. They run through the ELF loader lifecycle,
+and finalization functions. =--make-library= rejects them, since a static
+archive would not run them. They run through the ELF loader lifecycle,
 including when the library is used through =dlopen= and =dlclose=.
 
 * Worked examples
