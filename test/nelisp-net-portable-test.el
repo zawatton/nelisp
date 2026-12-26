@@ -114,18 +114,12 @@
     (dolist (name externs)
       (should (member name imported)))))
 
-(ert-deftest nelisp-net-portable-macos-uses-bsd-numbers-only ()
-  (let ((numbers (mapcar #'cadr
-                         (nelisp-net-portable-test--calls
-                          (nelisp-net-portable-test--seam 'macos-aarch64)
-                          'syscall-direct))))
-    (should (> (length numbers) 15))
-    ;; <sys/syscall.h>: socket connect bind listen accept close shutdown
-    ;; sendto recvfrom setsockopt getsockopt getsockname getpeername poll
-    ;; fcntl mmap munmap
-    (dolist (number numbers)
-      (should (memql number '(97 98 104 106 30 6 134 133 29 105 118 32 31
-                              230 92 197 73))))))
+;; The macOS reader is lowered to libSystem by Linux x86-64 system call number
+;; (`nelisp-darwin-libsystem-rewrite'), so its table is the x86-64 one.  A
+;; Darwin number here would name another call (97 is getrlimit there).
+(ert-deftest nelisp-net-portable-macos-uses-the-libsystem-vocabulary ()
+  (should (equal (nelisp-net-portable-test--seam 'macos-aarch64)
+                 (nelisp-net-portable-test--seam 'linux-x86_64))))
 
 (provide 'nelisp-net-portable-test)
 ;;; nelisp-net-portable-test.el ends here
