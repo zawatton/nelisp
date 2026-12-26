@@ -543,6 +543,18 @@ BODY."
              (not (memq 'text-mode-abbrev-table abbrev-table-name-list)))
     (push 'text-mode-abbrev-table abbrev-table-name-list))
 
+;; VC loads after this shim in some cold images; mirror vc-hooks.el then.
+(defun emacs-parity-shims--install-vc-tools-menu ()
+  (let ((tools (intern "menu-bar-tools-menu"))
+        (entry (intern "vc-menu-entry")))
+    (when (and (boundp tools) (keymapp (symbol-value tools))
+               (boundp entry) (fboundp (intern "define-key")))
+      (define-key (symbol-value tools) [vc] (symbol-value entry)))))
+(eval-after-load (intern "vc-hooks")
+  (list (intern "emacs-parity-shims--install-vc-tools-menu")))
+(when (featurep (intern "vc-hooks"))
+  (emacs-parity-shims--install-vc-tools-menu))
+
 ;; The batch dump can prebind this derived-mode abbrev variable to nil before
 ;; its mode definition runs. Keep GNU’s named local table discoverable.
 (let ((table (intern "messages-buffer-mode-abbrev-table")))

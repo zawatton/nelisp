@@ -22,6 +22,28 @@
                       (list (par-cxkeys1--stable item))))))
     rows))
 
+(defun par-cxkeys1--separator-p (binding)
+  (let ((label (cond ((stringp binding) binding)
+                     ((and (consp binding) (stringp (car binding))) (car binding)))))
+    (and label (string-match-p "^-+$" label))))
+
+(defun par-cxkeys1--stable-plist (plist)
+  (let (pairs)
+    (while (consp plist)
+      (push (cons (car plist) (cadr plist)) pairs)
+      (setq plist (cddr plist)))
+    (mapcar (lambda (pair)
+              (cons (car pair) (par-cxkeys1--stable (cdr pair))))
+            (sort pairs (lambda (a b)
+                          (string< (symbol-name (car a))
+                                   (symbol-name (car b))))))))
+
+(defun par-cxkeys1--stable-menu-item (value)
+  (list (intern "menu-item")
+        (par-cxkeys1--stable (cadr value))
+        (par-cxkeys1--stable (caddr value))
+        (par-cxkeys1--stable-plist (cdddr value))))
+
 (defun par-cxkeys1--stable (value)
   (cond
    ((or (null value) (eq value t) (symbolp value) (numberp value)) value)
@@ -30,8 +52,18 @@
         "<buffer-name>"
       value))
    ((bufferp value) '<buffer>)
+   ((and (consp value) (stringp (car value)) (keymapp (cdr value)))
+    (list 'menu (car value)
+          (sort (par-cxkeys1--walk (cdr value) [])
+                (lambda (a b) (string< (car a) (car b))))))
    ((keymapp value) '<keymap>)
    ((functionp value) '<function>)
+   ((and (consp value) (eq (car value) (intern "menu-item")))
+    (par-cxkeys1--stable-menu-item value))
+   ((and (consp value) (stringp (car value)) (keymapp (cdr value)))
+    (list (intern "menu") (car value)
+          (or (keymap-prompt (cdr value)) (car value))
+          (par-cxkeys1--walk (cdr value) [])))
    ((and (consp value) (eq (car value) :emacs-keymap-parent))
     (cons 'keymap (par-cxkeys1--stable-list (cddr value))))
    ((consp value)
@@ -62,11 +94,27 @@
       (map-keymap
        (lambda (event binding)
          (let* ((keys (vconcat prefix (vector event)))
-                (desc (par-cxkeys1--key-description keys)))
+                (desc (if (par-cxkeys1--separator-p binding)
+                          (concat (if (and (vectorp prefix) (> (length prefix) 0))
+                                      (concat (par-cxkeys1--key-description prefix) " ")
+                                    "")
+                                  "<menu-separator>")
+                        (par-cxkeys1--key-description keys))))
            (push (cons desc (par-cxkeys1--binding-name binding)) rows)
            (when (keymapp binding)
              (setq rows (append (par-cxkeys1--walk binding keys) rows)))))
-       map))
+       map)
+      (when (and (consp map) (eq (car map) (intern "keymap")))
+        (dolist (entry (cdr map))
+          (when (and (consp entry) (null (car entry))
+                     (stringp (cdr entry))
+                     (string-match-p "^-+$" (cdr entry)))
+            (push (cons (concat (if (and (vectorp prefix) (> (length prefix) 0))
+                                    (concat (par-cxkeys1--key-description prefix) " ")
+                                  "")
+                                "<menu-separator>")
+                        (cdr entry))
+                  rows)))))
     rows))
 
 (defun par-cxkeys1--bound-map (symbol)
@@ -138,6 +186,20 @@
                            (where-is-internal 'self-insert-command map))
                    (lookup-key map [remap self-insert-command])))))
 (princ (format "key-binding-C-x-C-f %s\n" (key-binding (kbd "C-x C-f"))))
+
+;; Query reverse lookup, remapping, and active key binding for every map.
+(dolist (map-name (split-string "global-map esc-map ctl-x-map help-map minibuffer-local-map minibuffer-local-ns-map minibuffer-local-completion-map minibuffer-local-must-match-map minibuffer-local-isearch-map isearch-mode-map query-replace-map text-mode-map prog-mode-map emacs-lisp-mode-map lisp-interaction-mode-map c-mode-map python-mode-map org-mode-map special-mode-map button-buffer-map calc-mode-map change-log-mode-map compilation-mode-map compilation-minor-mode-map diff-mode-map dired-mode-map help-mode-map emacs-lisp-compilation-mode-map shell-mode-map term-mode-map eshell-command-map log-edit-mode-map log-view-mode-map so-long-mode-map tab-line-mode-map rectangle-mark-mode-map vc-dir-mode-map vc-git-log-view-mode-map vc-hg-log-view-mode-map Buffer-menu-mode-map awk-mode-map bash-ts-mode-map c++-mode-map calc-trail-mode-map calendar-mode-map clean-mode-map comint-mode-map compilation-shell-minor-mode-map completion-in-region-mode-map completion-list-mode-map context-menu-mode-map diff-minor-mode-map edit-abbrevs-mode-map elisp-byte-code-mode-map eshell-arg-mode-map eshell-command-mode-map eshell-proc-mode-map find-function-mode-map idl-mode-map inferior-emacs-lisp-mode-map inferior-python-mode-map java-mode-map lisp-data-mode-map lisp-mode-map messages-buffer-mode-map minibuffer-inactive-mode-map minibuffer-mode-map mode-line-column-line-number-mode-map mouse-shift-adjust-mode-map objc-mode-map occur-edit-mode-map occur-mode-map org-cdlatex-mode-map org-src-mode-map orgtbl-mode-map outline-minor-mode-map outline-mode-map paragraph-indent-text-mode-map pike-mode-map process-menu-mode-map python-base-mode-map python-ts-mode-map read-extended-command-mode-map sh-base-mode-map sh-mode-map shell-command-mode-map tab-bar-history-mode-map tab-bar-mode-map tab-switcher-mode-map tabulated-list-mode-map treesit--explorer-tree-mode-map treesit-explore-mode-map vc-bzr-log-view-mode-map vc-cvs-log-view-mode-map vc-dir-git-mode-map vc-git-log-edit-mode-map vc-git-region-history-mode-map vc-hg-log-edit-mode-map vc-hg-region-history-mode-map vc-log-mode-map vc-rcs-log-view-mode-map vc-sccs-log-view-mode-map vc-svn-log-view-mode-map visual-line-mode-map xref--transient-buffer-mode-map xref--xref-buffer-mode-map xref-edit-mode-map xref-mouse-mode-map"))
+  (let ((map (par-cxkeys1--bound-map (intern map-name))))
+    (princ (format "map-query %s where-find=%S where-self=%S remap=%S key-binding-tab=%S\n"
+                   map-name
+                   (mapcar (lambda (key) (key-description key))
+                           (where-is-internal (intern "find-file") map))
+                   (mapcar (lambda (key) (key-description key))
+                           (where-is-internal (intern "self-insert-command") map))
+                   (lookup-key map [remap self-insert-command])
+                   (with-temp-buffer
+                     (use-local-map map)
+                     (key-binding (kbd "TAB")))))))
 
 ;; Dump every batch-loaded GNU mode map from the current source matrix.
 (dolist (map-name '(

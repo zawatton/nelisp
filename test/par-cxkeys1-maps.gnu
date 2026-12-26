@@ -164,13 +164,13 @@ map global-map parent=nil
   <left> => left-char
   <make-frame-visible> => ignore
   <menu-bar> => <keymap>
-  <menu-bar> <buffer> => ("Buffers" keymap "Buffers" (vector ("<buffer-name>" . <function>) ("<buffer-name>" . <function>)) (command-separator "--") (next-buffer menu-item "Next Buffer" next-buffer :help "Switch to the \"next\" buffer in a cyclic order") (previous-buffer menu-item "Previous Buffer" previous-buffer :help "Switch to the \"previous\" buffer in a cyclic order") (select-named-buffer menu-item "Select Named Buffer..." switch-to-buffer :help "Prompt for a buffer name, and select that buffer in the current window") (list-all-buffers menu-item "List All Buffers" list-buffers :help "Pop up a window listing all Emacs buffers") (select-buffer-in-project menu-item "Select Buffer In Project..." project-switch-to-buffer :help "Prompt for a buffer belonging to current project, and switch to it") (list-buffers-in-project menu-item "List Buffers In Project..." project-list-buffers :help "Pop up a window listing all Emacs buffers belonging to current project"))
-  <menu-bar> <edit> => ("Edit" keymap (undo menu-item "Undo" undo :enable (and (not buffer-read-only) (not (eq t buffer-undo-list)) (if (eq last-command 'undo) (listp pending-undo-list) (consp buffer-undo-list))) :help "Undo last edits") (undo-redo menu-item "Redo" undo-redo :enable (and (not buffer-read-only) (undo--last-change-was-undo-p buffer-undo-list)) :help "Redo last undone edits") (cut menu-item "Cut" kill-region :enable (and mark-active (not buffer-read-only)) :help "Cut (kill) text in region between mark and current position" :keys <function>) (copy menu-item "Copy" kill-ring-save :enable mark-active :help "Copy text in region between mark and current position" :keys <function>) (paste menu-item "Paste" yank :enable (funcall '<function>) :help "Paste (yank) text most recently cut/copied" :keys <function>) (paste-from-menu menu-item "Paste from Kill Menu" yank-menu :enable (and (cdr yank-menu) (not buffer-read-only)) :help "Choose a string from the kill ring and paste it") (clear menu-item "Clear" delete-active-region :enable (and mark-active (not buffer-read-only)) :help "Delete the text in region between mark and current position") (mark-whole-buffer menu-item "Select All" mark-whole-buffer :help "Mark the whole buffer for a subsequent cut/copy") (separator-search "--") (search menu-item "Search" <keymap>) (i-search menu-item "Incremental Search" <keymap>) (replace menu-item "Replace" <keymap>) (goto menu-item "Go To" <keymap>) (bookmark menu-item "Bookmarks" menu-bar-bookmark-map) (separator-bookmark "--") (fill menu-item "Fill" fill-region :enable (and mark-active (not buffer-read-only)) :help "Fill text in region to fit between left and right margin") (execute-extended-command menu-item "Execute Command" execute-extended-command :enable t :help "Read a command name, its arguments, then call it.") "Edit")
-  <menu-bar> <file> => ("File" keymap (new-file menu-item "Visit New File..." find-file :enable (menu-bar-non-minibuffer-window-p) :help "Specify a new file's name, to edit the file") (open-file menu-item "Open File..." menu-find-file-existing :enable (menu-bar-non-minibuffer-window-p) :help "Read an existing file into an Emacs buffer") (project-open-file menu-item "Open File In Project..." project-find-file :enable (menu-bar-non-minibuffer-window-p) :help "Read existing file that belongs to current project into an Emacs buffer") (open-directory menu-item "Open Directory..." dired-from-menubar :enable (menu-bar-non-minibuffer-window-p) :help "Read a directory, to operate on its files") (project-dired menu-item "Open Project Directory" project-dired :enable (menu-bar-non-minibuffer-window-p) :help "Read the root directory of the current project, to operate on its files") (insert-file menu-item "Insert File..." insert-file :enable (menu-bar-non-minibuffer-window-p) :help "Insert another file into current buffer") (kill-buffer menu-item "Close" kill-this-buffer :enable (kill-this-buffer-enabled-p) :help "Discard (kill) current buffer") (separator-save "--") (save-buffer menu-item "Save" save-buffer :enable (and (buffer-modified-p) (buffer-file-name) (menu-bar-non-minibuffer-window-p)) :help "Save current buffer to its file") (write-file menu-item "Save As..." write-file :enable (and (menu-bar-menu-frame-live-and-visible-p) (menu-bar-non-minibuffer-window-p)) :help "Write current buffer to another file") (revert-buffer menu-item "Revert Buffer" revert-buffer :enable (or (not (eq revert-buffer-function 'revert-buffer--default)) (not (eq revert-buffer-insert-file-contents-function 'revert-buffer-insert-file-contents--default-function)) (and buffer-file-number (or (buffer-modified-p) (not (verify-visited-file-modtime (current-buffer))) (not (eq (not buffer-read-only) (file-writable-p buffer-file-name)))))) :help "Re-read current buffer from its file") (recover-session menu-item "Recover Crashed Session" recover-session :enable (and auto-save-list-file-prefix (file-directory-p (file-name-directory auto-save-list-file-prefix)) (directory-files (file-name-directory auto-save-list-file-prefix) nil (concat "\\`" (regexp-quote (file-name-nondirectory auto-save-list-file-prefix))) t)) :help "Recover edits from a crashed session") (separator-window "--") (new-window-below menu-item "New Window Below" split-window-below :enable (and (menu-bar-menu-frame-live-and-visible-p) (menu-bar-non-minibuffer-window-p)) :help "Make new window below selected one") (new-window-on-right menu-item "New Window on Right" split-window-right :enable (and (menu-bar-menu-frame-live-and-visible-p) (menu-bar-non-minibuffer-window-p)) :help "Make new window on right of selected one") (one-window menu-item "Remove Other Windows" delete-other-windows :enable (not (one-window-p t nil)) :help "Make selected window fill whole frame") (separator-frame "--") (make-frame menu-item "New Frame" make-frame-command :visible (fboundp 'make-frame-command) :help "Open a new frame") (make-frame-on-display menu-item "New Frame on Display Server..." make-frame-on-display :visible (fboundp 'make-frame-on-display) :help "Open a new frame on a display server") (make-frame-on-monitor menu-item "New Frame on Monitor..." make-frame-on-monitor :visible (fboundp 'make-frame-on-monitor) :help "Open a new frame on another monitor") (delete-this-frame menu-item "Delete Frame" delete-frame :visible (fboundp 'delete-frame) :enable (delete-frame-enabled-p) :help "Delete currently selected frame") (undelete-last-deleted-frame menu-item "Undelete Frame" undelete-frame :enable (and undelete-frame-mode (car undelete-frame--deleted-frames)) :help "Undelete the most recently deleted frame") (undelete-frame-mode menu-item "Allow Undeleting Frames" undelete-frame-mode :help "Allow frames to be restored after deletion" :button (:toggle . undelete-frame-mode)) (separator-tab "--") (make-tab menu-item "New Tab" tab-new :visible (fboundp 'tab-new) :help "Open a new tab") (close-tab menu-item "Close Tab" tab-close :visible (fboundp 'tab-close) :help "Close currently selected tab") (separator-print "--") (print menu-item "Print" <keymap>) (separator-exit "--") (exit-emacs menu-item "Quit" save-buffers-kill-terminal :help "Save unsaved buffers, then exit") "File")
-  <menu-bar> <help-menu> => ("Help" keymap (emacs-tutorial menu-item "Emacs Tutorial" help-with-tutorial :help "Learn how to use Emacs") (emacs-tutorial-language-specific menu-item "Emacs Tutorial (choose language)..." help-with-tutorial-spec-language :help "Learn how to use Emacs (choose a language)") (emacs-faq menu-item "Emacs FAQ" view-emacs-FAQ :help "Frequently asked (and answered) questions about Emacs") (emacs-news menu-item "Emacs News" view-emacs-news :help "New features of this version") (emacs-known-problems menu-item "Emacs Known Problems" view-emacs-problems :help "Read about known problems with Emacs") (emacs-manual-bug menu-item "How to Report a Bug" info-emacs-bug :help "Read about how to report an Emacs bug") (send-emacs-bug-report menu-item "Send Bug Report..." report-emacs-bug :help "Send e-mail to Emacs maintainers") (emacs-psychotherapist menu-item "Emacs Psychotherapist" doctor :help "Our doctor will help you feel better") (sep1 "--") (search-documentation menu-item "Search Documentation" <keymap>) (describe menu-item "Describe" <keymap>) (emacs-manual menu-item "Read the Emacs Manual" info-emacs-manual :help "Full documentation of Emacs features") (more-manuals menu-item "More Manuals" <keymap>) (find-emacs-packages menu-item "Search Built-in Packages" finder-by-keyword :help "Find built-in packages and features by keyword") (external-packages menu-item "Finding Extra Packages" view-external-packages :help "How to get more Lisp packages for use in Emacs") (sep2 "--") (getting-new-versions menu-item "Getting New Versions" describe-distribution :help "How to get the latest version of Emacs") (describe-copying menu-item "Copying Conditions" describe-copying :help "Show the Emacs license (GPL)") (describe-no-warranty menu-item "(Non)Warranty" describe-no-warranty :help "Explain that Emacs has NO WARRANTY") (sep4 "--") (about-emacs menu-item "About Emacs" about-emacs :help "Display version number, copyright info, and basic help") (about-gnu-project menu-item "About GNU" describe-gnu-project :help "About the GNU System, GNU Project, and GNU/Linux") "Help")
+  <menu-bar> <buffer> => (menu "Buffers" (("<list-all-buffers>" . "(menu-item \"List All Buffers\" list-buffers ((:help . \"Pop up a window listing all Emacs buffers\")))") ("<list-buffers-in-project>" . "(menu-item \"List Buffers In Project...\" project-list-buffers ((:help . \"Pop up a window listing all Emacs buffers belonging to current project\")))") ("<menu-separator>" . "(\"--\")") ("<next-buffer>" . "(menu-item \"Next Buffer\" next-buffer ((:help . \"Switch to the \\\"next\\\" buffer in a cyclic order\")))") ("<previous-buffer>" . "(menu-item \"Previous Buffer\" previous-buffer ((:help . \"Switch to the \\\"previous\\\" buffer in a cyclic order\")))") ("<select-buffer-in-project>" . "(menu-item \"Select Buffer In Project...\" project-switch-to-buffer ((:help . \"Prompt for a buffer belonging to current project, and switch to it\")))") ("<select-named-buffer>" . "(menu-item \"Select Named Buffer...\" switch-to-buffer ((:help . \"Prompt for a buffer name, and select that buffer in the current window\")))") ("C-@" . "(\"<buffer-name>\" . <function>)") ("C-a" . "(\"<buffer-name>\" . <function>)")))
+  <menu-bar> <edit> => (menu "Edit" (("<bookmark>" . "(menu-item \"Bookmarks\" menu-bar-bookmark-map nil)") ("<clear>" . "(menu-item \"Clear\" delete-active-region ((:enable and mark-active (not buffer-read-only)) (:help . \"Delete the text in region between mark and current position\")))") ("<copy>" . "(menu-item \"Copy\" kill-ring-save ((:enable . mark-active) (:help . \"Copy text in region between mark and current position\") (:keys . <function>)))") ("<cut>" . "(menu-item \"Cut\" kill-region ((:enable and mark-active (not buffer-read-only)) (:help . \"Cut (kill) text in region between mark and current position\") (:keys . <function>)))") ("<execute-extended-command>" . "(menu-item \"Execute Command\" execute-extended-command ((:enable . t) (:help . \"Read a command name, its arguments, then call it.\")))") ("<fill>" . "(menu-item \"Fill\" fill-region ((:enable and mark-active (not buffer-read-only)) (:help . \"Fill text in region to fit between left and right margin\")))") ("<goto>" . "(menu-item \"Go To\" <keymap> nil)") ("<i-search>" . "(menu-item \"Incremental Search\" <keymap> nil)") ("<mark-whole-buffer>" . "(menu-item \"Select All\" mark-whole-buffer ((:help . \"Mark the whole buffer for a subsequent cut/copy\")))") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<paste-from-menu>" . "(menu-item \"Paste from Kill Menu\" yank-menu ((:enable and (cdr yank-menu) (not buffer-read-only)) (:help . \"Choose a string from the kill ring and paste it\")))") ("<paste>" . "(menu-item \"Paste\" yank ((:enable funcall '<function>) (:help . \"Paste (yank) text most recently cut/copied\") (:keys . <function>)))") ("<replace>" . "(menu-item \"Replace\" <keymap> nil)") ("<search>" . "(menu-item \"Search\" <keymap> nil)") ("<undo-redo>" . "(menu-item \"Redo\" undo-redo ((:enable and (not buffer-read-only) (undo--last-change-was-undo-p buffer-undo-list)) (:help . \"Redo last undone edits\")))") ("<undo>" . "(menu-item \"Undo\" undo ((:enable and (not buffer-read-only) (not (eq t buffer-undo-list)) (if (eq last-command 'undo) (listp pending-undo-list) (consp buffer-undo-list))) (:help . \"Undo last edits\")))")))
+  <menu-bar> <file> => (menu "File" (("<close-tab>" . "(menu-item \"Close Tab\" tab-close ((:help . \"Close currently selected tab\") (:visible fboundp 'tab-close)))") ("<delete-this-frame>" . "(menu-item \"Delete Frame\" delete-frame ((:enable delete-frame-enabled-p) (:help . \"Delete currently selected frame\") (:visible fboundp 'delete-frame)))") ("<exit-emacs>" . "(menu-item \"Quit\" save-buffers-kill-terminal ((:help . \"Save unsaved buffers, then exit\")))") ("<insert-file>" . "(menu-item \"Insert File...\" insert-file ((:enable menu-bar-non-minibuffer-window-p) (:help . \"Insert another file into current buffer\")))") ("<kill-buffer>" . "(menu-item \"Close\" kill-this-buffer ((:enable kill-this-buffer-enabled-p) (:help . \"Discard (kill) current buffer\")))") ("<make-frame-on-display>" . "(menu-item \"New Frame on Display Server...\" make-frame-on-display ((:help . \"Open a new frame on a display server\") (:visible fboundp 'make-frame-on-display)))") ("<make-frame-on-monitor>" . "(menu-item \"New Frame on Monitor...\" make-frame-on-monitor ((:help . \"Open a new frame on another monitor\") (:visible fboundp 'make-frame-on-monitor)))") ("<make-frame>" . "(menu-item \"New Frame\" make-frame-command ((:help . \"Open a new frame\") (:visible fboundp 'make-frame-command)))") ("<make-tab>" . "(menu-item \"New Tab\" tab-new ((:help . \"Open a new tab\") (:visible fboundp 'tab-new)))") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<new-file>" . "(menu-item \"Visit New File...\" find-file ((:enable menu-bar-non-minibuffer-window-p) (:help . \"Specify a new file's name, to edit the file\")))") ("<new-window-below>" . "(menu-item \"New Window Below\" split-window-below ((:enable and (menu-bar-menu-frame-live-and-visible-p) (menu-bar-non-minibuffer-window-p)) (:help . \"Make new window below selected one\")))") ("<new-window-on-right>" . "(menu-item \"New Window on Right\" split-window-right ((:enable and (menu-bar-menu-frame-live-and-visible-p) (menu-bar-non-minibuffer-window-p)) (:help . \"Make new window on right of selected one\")))") ("<one-window>" . "(menu-item \"Remove Other Windows\" delete-other-windows ((:enable not (one-window-p t nil)) (:help . \"Make selected window fill whole frame\")))") ("<open-directory>" . "(menu-item \"Open Directory...\" dired-from-menubar ((:enable menu-bar-non-minibuffer-window-p) (:help . \"Read a directory, to operate on its files\")))") ("<open-file>" . "(menu-item \"Open File...\" menu-find-file-existing ((:enable menu-bar-non-minibuffer-window-p) (:help . \"Read an existing file into an Emacs buffer\")))") ("<print>" . "(menu-item \"Print\" <keymap> nil)") ("<project-dired>" . "(menu-item \"Open Project Directory\" project-dired ((:enable menu-bar-non-minibuffer-window-p) (:help . \"Read the root directory of the current project, to operate on its files\")))") ("<project-open-file>" . "(menu-item \"Open File In Project...\" project-find-file ((:enable menu-bar-non-minibuffer-window-p) (:help . \"Read existing file that belongs to current project into an Emacs buffer\")))") ("<recover-session>" . "(menu-item \"Recover Crashed Session\" recover-session ((:enable and auto-save-list-file-prefix (file-directory-p (file-name-directory auto-save-list-file-prefix)) (directory-files (file-name-directory auto-save-list-file-prefix) nil (concat \"\\\\`\" (regexp-quote (file-name-nondirectory auto-save-list-file-prefix))) t)) (:help . \"Recover edits from a crashed session\")))") ("<revert-buffer>" . "(menu-item \"Revert Buffer\" revert-buffer ((:enable or (not (eq revert-buffer-function 'revert-buffer--default)) (not (eq revert-buffer-insert-file-contents-function 'revert-buffer-insert-file-contents--default-function)) (and buffer-file-number (or (buffer-modified-p) (not (verify-visited-file-modtime (current-buffer))) (not (eq (not buffer-read-only) (file-writable-p buffer-file-name)))))) (:help . \"Re-read current buffer from its file\")))") ("<save-buffer>" . "(menu-item \"Save\" save-buffer ((:enable and (buffer-modified-p) (buffer-file-name) (menu-bar-non-minibuffer-window-p)) (:help . \"Save current buffer to its file\")))") ("<undelete-frame-mode>" . "(menu-item \"Allow Undeleting Frames\" undelete-frame-mode ((:button :toggle . undelete-frame-mode) (:help . \"Allow frames to be restored after deletion\")))") ("<undelete-last-deleted-frame>" . "(menu-item \"Undelete Frame\" undelete-frame ((:enable and undelete-frame-mode (car undelete-frame--deleted-frames)) (:help . \"Undelete the most recently deleted frame\")))") ("<write-file>" . "(menu-item \"Save As...\" write-file ((:enable and (menu-bar-menu-frame-live-and-visible-p) (menu-bar-non-minibuffer-window-p)) (:help . \"Write current buffer to another file\")))")))
+  <menu-bar> <help-menu> => (menu "Help" (("<about-emacs>" . "(menu-item \"About Emacs\" about-emacs ((:help . \"Display version number, copyright info, and basic help\")))") ("<about-gnu-project>" . "(menu-item \"About GNU\" describe-gnu-project ((:help . \"About the GNU System, GNU Project, and GNU/Linux\")))") ("<describe-copying>" . "(menu-item \"Copying Conditions\" describe-copying ((:help . \"Show the Emacs license (GPL)\")))") ("<describe-no-warranty>" . "(menu-item \"(Non)Warranty\" describe-no-warranty ((:help . \"Explain that Emacs has NO WARRANTY\")))") ("<describe>" . "(menu-item \"Describe\" <keymap> nil)") ("<emacs-faq>" . "(menu-item \"Emacs FAQ\" view-emacs-FAQ ((:help . \"Frequently asked (and answered) questions about Emacs\")))") ("<emacs-known-problems>" . "(menu-item \"Emacs Known Problems\" view-emacs-problems ((:help . \"Read about known problems with Emacs\")))") ("<emacs-manual-bug>" . "(menu-item \"How to Report a Bug\" info-emacs-bug ((:help . \"Read about how to report an Emacs bug\")))") ("<emacs-manual>" . "(menu-item \"Read the Emacs Manual\" info-emacs-manual ((:help . \"Full documentation of Emacs features\")))") ("<emacs-news>" . "(menu-item \"Emacs News\" view-emacs-news ((:help . \"New features of this version\")))") ("<emacs-psychotherapist>" . "(menu-item \"Emacs Psychotherapist\" doctor ((:help . \"Our doctor will help you feel better\")))") ("<emacs-tutorial-language-specific>" . "(menu-item \"Emacs Tutorial (choose language)...\" help-with-tutorial-spec-language ((:help . \"Learn how to use Emacs (choose a language)\")))") ("<emacs-tutorial>" . "(menu-item \"Emacs Tutorial\" help-with-tutorial ((:help . \"Learn how to use Emacs\")))") ("<external-packages>" . "(menu-item \"Finding Extra Packages\" view-external-packages ((:help . \"How to get more Lisp packages for use in Emacs\")))") ("<find-emacs-packages>" . "(menu-item \"Search Built-in Packages\" finder-by-keyword ((:help . \"Find built-in packages and features by keyword\")))") ("<getting-new-versions>" . "(menu-item \"Getting New Versions\" describe-distribution ((:help . \"How to get the latest version of Emacs\")))") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<more-manuals>" . "(menu-item \"More Manuals\" <keymap> nil)") ("<search-documentation>" . "(menu-item \"Search Documentation\" <keymap> nil)") ("<send-emacs-bug-report>" . "(menu-item \"Send Bug Report...\" report-emacs-bug ((:help . \"Send e-mail to Emacs maintainers\")))")))
   <menu-bar> <mouse-1> => menu-bar-open-mouse
-  <menu-bar> <options> => ("Options" keymap (transient-mark-mode menu-item "Highlight Active Region" transient-mark-mode :enable (not cua-mode) :help "Make text in active region stand out in color (Transient Mark mode)" :button (:toggle and (default-boundp 'transient-mark-mode) (default-value 'transient-mark-mode))) (highlight-paren-mode menu-item "Highlight Matching Parentheses" show-paren-mode :help "Highlight matching/mismatched parentheses at cursor (Show Paren mode)" :button (:toggle and (default-boundp 'show-paren-mode) (default-value 'show-paren-mode))) (highlight-separator "--") (line-wrapping menu-item "Line Wrapping in This Buffer" <keymap>) (search-options menu-item "Default Search Options" <keymap>) (cua-emulation-mode menu-item "CUA Mode (without C-x/C-c/C-v)" cua-mode :visible (and (boundp 'cua-enable-cua-keys) (not cua-enable-cua-keys)) :help "Enable CUA Mode without rebinding C-x/C-c/C-v keys" :button (:toggle and (default-boundp 'cua-mode) (default-value 'cua-mode))) (cua-mode menu-item "Cut/Paste with C-x/C-c/C-v (CUA Mode)" cua-mode :visible (or (not (boundp 'cua-enable-cua-keys)) cua-enable-cua-keys) :help "Use C-z/C-x/C-c/C-v keys for undo/cut/copy/paste" :button (:toggle and (default-boundp 'cua-mode) (default-value 'cua-mode))) (edit-options-separator "--") (uniquify menu-item "Use Directory Names in Buffer Names" toggle-uniquify-buffer-names :help "Uniquify buffer names by adding parent directory names" :button (:toggle and (default-boundp 'uniquify-buffer-name-style) (default-value 'uniquify-buffer-name-style))) (save-place menu-item "Save Place in Files between Sessions" toggle-save-place-globally :help "Visit files of previous session when restarting Emacs" :button (:toggle and (default-boundp 'save-place-mode) (default-value 'save-place-mode))) (save-desktop menu-item "Save State between Sessions" toggle-save-desktop-globally :help "Visit desktop of previous session when restarting Emacs" :button (:toggle and (default-boundp 'desktop-save-mode) (default-value 'desktop-save-mode))) (cursor-separator "--") (blink-cursor-mode menu-item "Blink Cursor" blink-cursor-mode :help "Whether the cursor blinks (Blink Cursor mode)" :button (:toggle and (default-boundp 'blink-cursor-mode) (default-value 'blink-cursor-mode))) (debugger-separator "--") (debug-on-error menu-item "Enter Debugger on Error" toggle-debug-on-error :help "Enter Lisp debugger when an error is signaled" :button (:toggle and (default-boundp 'debug-on-error) (default-value 'debug-on-error))) (debug-on-quit menu-item "Enter Debugger on Quit/C-g" toggle-debug-on-quit :help "Enter Lisp debugger when C-g is pressed" :button (:toggle and (default-boundp 'debug-on-quit) (default-value 'debug-on-quit))) (mule-separator "--") (mule menu-item "Multilingual Environment" <keymap>) (showhide-separator "--") (showhide menu-item "Show/Hide" <keymap>) (menu-set-font menu-item "Set Default Font..." menu-set-font :visible (display-multi-font-p) :help "Select a default font") (custom-separator "--") (save menu-item "Save Options" menu-bar-options-save :help "Save options set from the menu above") (package menu-item "Manage Emacs Packages" package-list-packages :help "Install or uninstall additional Emacs packages") (customize menu-item "Customize Emacs" <keymap>) "Options")
-  <menu-bar> <tools> => ("Tools" keymap (grep menu-item "Search Files (Grep)..." grep :help "Search files for strings or regexps (with Grep)") (rgrep menu-item "Recursive Grep..." rgrep :help "Interactively ask for parameters and search recursively") (shell-commands menu-item "Shell Commands" <keymap>) (compile menu-item "Compile..." compile :help "Invoke compiler or Make in current buffer's directory, view errors") (project-compile menu-item "Compile Project..." project-compile :help "Invoke compiler or Make for current project, view errors") (gdb menu-item "Debugger (GDB)..." gdb :help "Debug a program from within Emacs with GDB") (project menu-item "Project" <keymap>) (eglot menu-item "Language Server Support (Eglot)" eglot :help "Start language server suitable for this buffer's major-mode") (ede menu-item "Project Support (EDE)" global-ede-mode :help "Toggle the Emacs Development Environment (Global EDE mode)" :button (:toggle bound-and-true-p global-ede-mode)) (semantic menu-item "Source Code Parsers (Semantic)" semantic-mode :help "Toggle automatic parsing in source code buffers (Semantic mode)" :button (:toggle bound-and-true-p semantic-mode)) (separator-prog "--") (spell menu-item "Spell Checking" ispell-menu-map) (separator-spell "--") (compare menu-item "Compare (Ediff)" menu-bar-ediff-menu) (ediff-merge menu-item "Merge" menu-bar-ediff-merge-menu) (epatch menu-item "Apply Patch" menu-bar-epatch-menu) (separator-compare "--") (vc menu-item "Version Control" vc-menu-map :filter vc-menu-map-filter) (separator-vc "--") (gnus menu-item "Read Net News" gnus :help "Read network news groups") (rmail menu-item "Read Mail" menu-bar-read-mail :visible (and read-mail-command (not (eq read-mail-command 'ignore))) :help "Read your mail") (compose-mail menu-item "Compose New Mail" compose-mail :visible (and mail-user-agent (not (eq mail-user-agent 'ignore))) :help "Start writing a new mail message") (directory-search menu-item "Directory Servers" eudc-tools-menu) (browse-web menu-item "Browse the Web..." browse-web) (separator-net "--") (calendar menu-item "Calendar" calendar :help "Invoke the Emacs built-in calendar") (calc menu-item "Programmable Calculator" calc :help "Invoke the Emacs built-in full scientific calculator") (simple-calculator menu-item "Simple Calculator" calculator :help "Invoke the Emacs built-in quick calculator") (separator-encryption-decryption "--") (encryption-decryption menu-item "Encryption/Decryption" <keymap>) (separator-games "--") (games menu-item "Games" <keymap>) "Tools")
+  <menu-bar> <options> => (menu "Options" (("<blink-cursor-mode>" . "(menu-item \"Blink Cursor\" blink-cursor-mode ((:button :toggle and (default-boundp 'blink-cursor-mode) (default-value 'blink-cursor-mode)) (:help . \"Whether the cursor blinks (Blink Cursor mode)\")))") ("<cua-emulation-mode>" . "(menu-item \"CUA Mode (without C-x/C-c/C-v)\" cua-mode ((:button :toggle and (default-boundp 'cua-mode) (default-value 'cua-mode)) (:help . \"Enable CUA Mode without rebinding C-x/C-c/C-v keys\") (:visible and (boundp 'cua-enable-cua-keys) (not cua-enable-cua-keys))))") ("<cua-mode>" . "(menu-item \"Cut/Paste with C-x/C-c/C-v (CUA Mode)\" cua-mode ((:button :toggle and (default-boundp 'cua-mode) (default-value 'cua-mode)) (:help . \"Use C-z/C-x/C-c/C-v keys for undo/cut/copy/paste\") (:visible or (not (boundp 'cua-enable-cua-keys)) cua-enable-cua-keys)))") ("<customize>" . "(menu-item \"Customize Emacs\" <keymap> nil)") ("<debug-on-error>" . "(menu-item \"Enter Debugger on Error\" toggle-debug-on-error ((:button :toggle and (default-boundp 'debug-on-error) (default-value 'debug-on-error)) (:help . \"Enter Lisp debugger when an error is signaled\")))") ("<debug-on-quit>" . "(menu-item \"Enter Debugger on Quit/C-g\" toggle-debug-on-quit ((:button :toggle and (default-boundp 'debug-on-quit) (default-value 'debug-on-quit)) (:help . \"Enter Lisp debugger when C-g is pressed\")))") ("<highlight-paren-mode>" . "(menu-item \"Highlight Matching Parentheses\" show-paren-mode ((:button :toggle and (default-boundp 'show-paren-mode) (default-value 'show-paren-mode)) (:help . \"Highlight matching/mismatched parentheses at cursor (Show Paren mode)\")))") ("<line-wrapping>" . "(menu-item \"Line Wrapping in This Buffer\" <keymap> nil)") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-set-font>" . "(menu-item \"Set Default Font...\" menu-set-font ((:help . \"Select a default font\") (:visible display-multi-font-p)))") ("<mule>" . "(menu-item \"Multilingual Environment\" <keymap> nil)") ("<package>" . "(menu-item \"Manage Emacs Packages\" package-list-packages ((:help . \"Install or uninstall additional Emacs packages\")))") ("<save-desktop>" . "(menu-item \"Save State between Sessions\" toggle-save-desktop-globally ((:button :toggle and (default-boundp 'desktop-save-mode) (default-value 'desktop-save-mode)) (:help . \"Visit desktop of previous session when restarting Emacs\")))") ("<save-place>" . "(menu-item \"Save Place in Files between Sessions\" toggle-save-place-globally ((:button :toggle and (default-boundp 'save-place-mode) (default-value 'save-place-mode)) (:help . \"Visit files of previous session when restarting Emacs\")))") ("<save>" . "(menu-item \"Save Options\" menu-bar-options-save ((:help . \"Save options set from the menu above\")))") ("<search-options>" . "(menu-item \"Default Search Options\" <keymap> nil)") ("<showhide>" . "(menu-item \"Show/Hide\" <keymap> nil)") ("<transient-mark-mode>" . "(menu-item \"Highlight Active Region\" transient-mark-mode ((:button :toggle and (default-boundp 'transient-mark-mode) (default-value 'transient-mark-mode)) (:enable not cua-mode) (:help . \"Make text in active region stand out in color (Transient Mark mode)\")))") ("<uniquify>" . "(menu-item \"Use Directory Names in Buffer Names\" toggle-uniquify-buffer-names ((:button :toggle and (default-boundp 'uniquify-buffer-name-style) (default-value 'uniquify-buffer-name-style)) (:help . \"Uniquify buffer names by adding parent directory names\")))")))
+  <menu-bar> <tools> => (menu "Tools" (("<browse-web>" . "(menu-item \"Browse the Web...\" browse-web nil)") ("<calc>" . "(menu-item \"Programmable Calculator\" calc ((:help . \"Invoke the Emacs built-in full scientific calculator\")))") ("<calendar>" . "(menu-item \"Calendar\" calendar ((:help . \"Invoke the Emacs built-in calendar\")))") ("<compare>" . "(menu-item \"Compare (Ediff)\" menu-bar-ediff-menu nil)") ("<compile>" . "(menu-item \"Compile...\" compile ((:help . \"Invoke compiler or Make in current buffer's directory, view errors\")))") ("<compose-mail>" . "(menu-item \"Compose New Mail\" compose-mail ((:help . \"Start writing a new mail message\") (:visible and mail-user-agent (not (eq mail-user-agent 'ignore)))))") ("<directory-search>" . "(menu-item \"Directory Servers\" eudc-tools-menu nil)") ("<ede>" . "(menu-item \"Project Support (EDE)\" global-ede-mode ((:button :toggle bound-and-true-p global-ede-mode) (:help . \"Toggle the Emacs Development Environment (Global EDE mode)\")))") ("<ediff-merge>" . "(menu-item \"Merge\" menu-bar-ediff-merge-menu nil)") ("<eglot>" . "(menu-item \"Language Server Support (Eglot)\" eglot ((:help . \"Start language server suitable for this buffer's major-mode\")))") ("<encryption-decryption>" . "(menu-item \"Encryption/Decryption\" <keymap> nil)") ("<epatch>" . "(menu-item \"Apply Patch\" menu-bar-epatch-menu nil)") ("<games>" . "(menu-item \"Games\" <keymap> nil)") ("<gdb>" . "(menu-item \"Debugger (GDB)...\" gdb ((:help . \"Debug a program from within Emacs with GDB\")))") ("<gnus>" . "(menu-item \"Read Net News\" gnus ((:help . \"Read network news groups\")))") ("<grep>" . "(menu-item \"Search Files (Grep)...\" grep ((:help . \"Search files for strings or regexps (with Grep)\")))") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")") ("<project-compile>" . "(menu-item \"Compile Project...\" project-compile ((:help . \"Invoke compiler or Make for current project, view errors\")))") ("<project>" . "(menu-item \"Project\" <keymap> nil)") ("<rgrep>" . "(menu-item \"Recursive Grep...\" rgrep ((:help . \"Interactively ask for parameters and search recursively\")))") ("<rmail>" . "(menu-item \"Read Mail\" menu-bar-read-mail ((:help . \"Read your mail\") (:visible and read-mail-command (not (eq read-mail-command 'ignore)))))") ("<semantic>" . "(menu-item \"Source Code Parsers (Semantic)\" semantic-mode ((:button :toggle bound-and-true-p semantic-mode) (:help . \"Toggle automatic parsing in source code buffers (Semantic mode)\")))") ("<shell-commands>" . "(menu-item \"Shell Commands\" <keymap> nil)") ("<simple-calculator>" . "(menu-item \"Simple Calculator\" calculator ((:help . \"Invoke the Emacs built-in quick calculator\")))") ("<spell>" . "(menu-item \"Spell Checking\" ispell-menu-map nil)") ("<vc>" . "(menu-item \"Version Control\" vc-menu-map ((:filter . vc-menu-map-filter)))")))
   <menu> => execute-extended-command
   <mode-line> => <keymap>
   <mode-line> <down-mouse-1> => mouse-drag-mode-line
@@ -198,7 +198,7 @@ map global-map parent=nil
   <right> => right-char
   <select-window> => handle-select-window
   <switch-frame> => handle-switch-frame
-  <tab-bar> => (menu-item "tab bar" <keymap> :filter tab-bar-make-keymap)
+  <tab-bar> => (menu-item "tab bar" <keymap> ((:filter . tab-bar-make-keymap)))
   <tab-line> => <keymap>
   <tab-line> <down-mouse-1> => mouse-drag-tab-line
   <tab-line> <down-mouse-3> => tab-line-context-menu
@@ -217,7 +217,7 @@ map global-map parent=nil
   <tab-line> S-<wheel-right> => tab-line-switch-to-next-tab
   <tab-line> S-<wheel-up> => tab-line-switch-to-prev-tab
   <text-conversion> => analyze-text-conversion
-  <tool-bar> => (menu-item "tool bar" ignore :filter tool-bar-make-keymap)
+  <tool-bar> => (menu-item "tool bar" ignore ((:filter . tool-bar-make-keymap)))
   <top-edge> => <keymap>
   <top-edge> <down-mouse-1> => mouse-drag-top-edge
   <top-edge> <mouse-1> => ignore
@@ -252,20 +252,20 @@ map global-map parent=nil
   C-<delete> => kill-word
   C-<down-mouse-1> => mouse-buffer-menu
   C-<down-mouse-2> => <keymap>
-  C-<down-mouse-2> <bg> => ("Background Color" . facemenu-background-menu)
+  C-<down-mouse-2> <bg> => (menu "Background Color" (("o" . "(\"Other...\" . facemenu-set-background)")))
   C-<down-mouse-2> <dc> => ("Display Colors" . list-colors-display)
   C-<down-mouse-2> <df> => ("Display Faces" . list-faces-display)
   C-<down-mouse-2> <dp> => ("Describe Properties" . describe-text-properties)
-  C-<down-mouse-2> <fc> => ("Face" . facemenu-face-menu)
-  C-<down-mouse-2> <fg> => ("Foreground Color" . facemenu-foreground-menu)
-  C-<down-mouse-2> <in> => ("Indentation" . facemenu-indentation-menu)
-  C-<down-mouse-2> <ju> => ("Justification" . facemenu-justification-menu)
-  C-<down-mouse-2> <ra> => (menu-item "Remove Text Properties" facemenu-remove-all :enable mark-active)
-  C-<down-mouse-2> <rm> => (menu-item "Remove Face Properties" facemenu-remove-face-props :enable mark-active)
-  C-<down-mouse-2> <s1> => ("--")
-  C-<down-mouse-2> <s2> => ("--")
-  C-<down-mouse-2> <sp> => ("Special Properties" . facemenu-special-menu)
-  C-<down-mouse-3> => (menu-item "Menu Bar" ignore :filter <function>)
+  C-<down-mouse-2> <fc> => (menu "Face" (("b" . "(\"bold\" . facemenu-set-bold)") ("d" . "(\"default\" . facemenu-set-default)") ("i" . "(\"italic\" . facemenu-set-italic)") ("l" . "(\"bold-italic\" . facemenu-set-bold-italic)") ("o" . "(\"Other...\" . facemenu-set-face)") ("u" . "(\"underline\" . facemenu-set-underline)")))
+  C-<down-mouse-2> <fg> => (menu "Foreground Color" (("o" . "(\"Other...\" . facemenu-set-foreground)")))
+  C-<down-mouse-2> <in> => (menu "Indentation" (("<decrease-left-margin>" . "(\"Indent Less\" . decrease-left-margin)") ("<decrease-right-margin>" . "(\"Indent Right Less\" . decrease-right-margin)") ("<increase-left-margin>" . "(\"Indent More\" . increase-left-margin)") ("<increase-right-margin>" . "(\"Indent Right More\" . increase-right-margin)")))
+  C-<down-mouse-2> <ju> => (menu "Justification" (("b" . "(\"Full\" . set-justification-full)") ("c" . "(\"Center\" . set-justification-center)") ("l" . "(\"Left\" . set-justification-left)") ("r" . "(\"Right\" . set-justification-right)") ("u" . "(\"Unfilled\" . set-justification-none)")))
+  C-<down-mouse-2> <menu-separator> => ("--")
+  C-<down-mouse-2> <menu-separator> => ("--")
+  C-<down-mouse-2> <ra> => (menu-item "Remove Text Properties" facemenu-remove-all ((:enable . mark-active)))
+  C-<down-mouse-2> <rm> => (menu-item "Remove Face Properties" facemenu-remove-face-props ((:enable . mark-active)))
+  C-<down-mouse-2> <sp> => (menu "Special Properties" (("c" . "(\"Charset\" . facemenu-set-charset)") ("r" . "(\"Read-Only\" . facemenu-set-read-only)") ("s" . "(\"Remove Special\" . facemenu-remove-special)") ("t" . "(\"Intangible\" . facemenu-set-intangible)") ("v" . "(\"Invisible\" . facemenu-set-invisible)")))
+  C-<down-mouse-3> => (menu-item "Menu Bar" ignore ((:filter . <function>)))
   C-<down> => forward-paragraph
   C-<end> => end-of-buffer
   C-<f10> => buffer-menu-open
@@ -1445,7 +1445,7 @@ map minibuffer-local-map parent=nil
   <XF86Forward> => next-history-element
   <down> => next-line-or-history-element
   <menu-bar> => <keymap>
-  <menu-bar> <minibuf> => ("Minibuf" keymap (previous menu-item "Previous History Item" previous-history-element :help "Put previous minibuffer history element in the minibuffer") (next menu-item "Next History Item" next-history-element :help "Put next minibuffer history element in the minibuffer") (isearch-backward menu-item "Isearch History Backward" isearch-backward :help "Incrementally search minibuffer history backward") (isearch-forward menu-item "Isearch History Forward" isearch-forward :help "Incrementally search minibuffer history forward") (return menu-item "Enter" exit-minibuffer :key-sequence "" :help "Terminate input and exit minibuffer") (quit menu-item "Quit" abort-recursive-edit :help "Abort input and exit minibuffer") "Minibuf")
+  <menu-bar> <minibuf> => (menu "Minibuf" (("<isearch-backward>" . "(menu-item \"Isearch History Backward\" isearch-backward ((:help . \"Incrementally search minibuffer history backward\")))") ("<isearch-forward>" . "(menu-item \"Isearch History Forward\" isearch-forward ((:help . \"Incrementally search minibuffer history forward\")))") ("<next>" . "(menu-item \"Next History Item\" next-history-element ((:help . \"Put next minibuffer history element in the minibuffer\")))") ("<previous>" . "(menu-item \"Previous History Item\" previous-history-element ((:help . \"Put previous minibuffer history element in the minibuffer\")))") ("<quit>" . "(menu-item \"Quit\" abort-recursive-edit ((:help . \"Abort input and exit minibuffer\")))") ("<return>" . "(menu-item \"Enter\" exit-minibuffer ((:help . \"Terminate input and exit minibuffer\") (:key-sequence . \"\")))")))
   <next> => next-history-element
   <prior> => previous-history-element
   <up> => previous-line-or-history-element
@@ -1468,7 +1468,7 @@ map minibuffer-local-ns-map parent=minibuffer-local-map
   <XF86Forward> => next-history-element
   <down> => next-line-or-history-element
   <menu-bar> => <keymap>
-  <menu-bar> <minibuf> => ("Minibuf" keymap (previous menu-item "Previous History Item" previous-history-element :help "Put previous minibuffer history element in the minibuffer") (next menu-item "Next History Item" next-history-element :help "Put next minibuffer history element in the minibuffer") (isearch-backward menu-item "Isearch History Backward" isearch-backward :help "Incrementally search minibuffer history backward") (isearch-forward menu-item "Isearch History Forward" isearch-forward :help "Incrementally search minibuffer history forward") (return menu-item "Enter" exit-minibuffer :key-sequence "" :help "Terminate input and exit minibuffer") (quit menu-item "Quit" abort-recursive-edit :help "Abort input and exit minibuffer") "Minibuf")
+  <menu-bar> <minibuf> => (menu "Minibuf" (("<isearch-backward>" . "(menu-item \"Isearch History Backward\" isearch-backward ((:help . \"Incrementally search minibuffer history backward\")))") ("<isearch-forward>" . "(menu-item \"Isearch History Forward\" isearch-forward ((:help . \"Incrementally search minibuffer history forward\")))") ("<next>" . "(menu-item \"Next History Item\" next-history-element ((:help . \"Put next minibuffer history element in the minibuffer\")))") ("<previous>" . "(menu-item \"Previous History Item\" previous-history-element ((:help . \"Put previous minibuffer history element in the minibuffer\")))") ("<quit>" . "(menu-item \"Quit\" abort-recursive-edit ((:help . \"Abort input and exit minibuffer\")))") ("<return>" . "(menu-item \"Enter\" exit-minibuffer ((:help . \"Terminate input and exit minibuffer\") (:key-sequence . \"\")))")))
   <next> => next-history-element
   <prior> => previous-history-element
   <up> => previous-line-or-history-element
@@ -1496,8 +1496,8 @@ map minibuffer-local-completion-map parent=minibuffer-local-map
   <down> => next-line-or-history-element
   <menu-bar> => <keymap>
   <menu-bar> => <keymap>
-  <menu-bar> <minibuf> => ("Minibuf" keymap (previous menu-item "Previous History Item" previous-history-element :help "Put previous minibuffer history element in the minibuffer") (next menu-item "Next History Item" next-history-element :help "Put next minibuffer history element in the minibuffer") (isearch-backward menu-item "Isearch History Backward" isearch-backward :help "Incrementally search minibuffer history backward") (isearch-forward menu-item "Isearch History Forward" isearch-forward :help "Incrementally search minibuffer history forward") (return menu-item "Enter" exit-minibuffer :key-sequence "" :help "Terminate input and exit minibuffer") (quit menu-item "Quit" abort-recursive-edit :help "Abort input and exit minibuffer") "Minibuf")
-  <menu-bar> <minibuf> => ("Minibuf" keymap (tab menu-item "Complete" minibuffer-complete :help "Complete as far as possible") (space menu-item "Complete Word" minibuffer-complete-word :help "Complete at most one word") (63 menu-item "List Completions" minibuffer-completion-help :help "Display all possible completions") "Minibuf")
+  <menu-bar> <minibuf> => (menu "Minibuf" (("<isearch-backward>" . "(menu-item \"Isearch History Backward\" isearch-backward ((:help . \"Incrementally search minibuffer history backward\")))") ("<isearch-forward>" . "(menu-item \"Isearch History Forward\" isearch-forward ((:help . \"Incrementally search minibuffer history forward\")))") ("<next>" . "(menu-item \"Next History Item\" next-history-element ((:help . \"Put next minibuffer history element in the minibuffer\")))") ("<previous>" . "(menu-item \"Previous History Item\" previous-history-element ((:help . \"Put previous minibuffer history element in the minibuffer\")))") ("<quit>" . "(menu-item \"Quit\" abort-recursive-edit ((:help . \"Abort input and exit minibuffer\")))") ("<return>" . "(menu-item \"Enter\" exit-minibuffer ((:help . \"Terminate input and exit minibuffer\") (:key-sequence . \"\")))")))
+  <menu-bar> <minibuf> => (menu "Minibuf" (("<space>" . "(menu-item \"Complete Word\" minibuffer-complete-word ((:help . \"Complete at most one word\")))") ("<tab>" . "(menu-item \"Complete\" minibuffer-complete ((:help . \"Complete as far as possible\")))") ("?" . "(menu-item \"List Completions\" minibuffer-completion-help ((:help . \"Display all possible completions\")))")))
   <next> => next-history-element
   <prior> => previous-history-element
   <prior> => switch-to-completions
@@ -1535,8 +1535,8 @@ map minibuffer-local-must-match-map parent=minibuffer-local-completion-map
   <down> => next-line-or-history-element
   <menu-bar> => <keymap>
   <menu-bar> => <keymap>
-  <menu-bar> <minibuf> => ("Minibuf" keymap (previous menu-item "Previous History Item" previous-history-element :help "Put previous minibuffer history element in the minibuffer") (next menu-item "Next History Item" next-history-element :help "Put next minibuffer history element in the minibuffer") (isearch-backward menu-item "Isearch History Backward" isearch-backward :help "Incrementally search minibuffer history backward") (isearch-forward menu-item "Isearch History Forward" isearch-forward :help "Incrementally search minibuffer history forward") (return menu-item "Enter" exit-minibuffer :key-sequence "" :help "Terminate input and exit minibuffer") (quit menu-item "Quit" abort-recursive-edit :help "Abort input and exit minibuffer") "Minibuf")
-  <menu-bar> <minibuf> => ("Minibuf" keymap (tab menu-item "Complete" minibuffer-complete :help "Complete as far as possible") (space menu-item "Complete Word" minibuffer-complete-word :help "Complete at most one word") (63 menu-item "List Completions" minibuffer-completion-help :help "Display all possible completions") "Minibuf")
+  <menu-bar> <minibuf> => (menu "Minibuf" (("<isearch-backward>" . "(menu-item \"Isearch History Backward\" isearch-backward ((:help . \"Incrementally search minibuffer history backward\")))") ("<isearch-forward>" . "(menu-item \"Isearch History Forward\" isearch-forward ((:help . \"Incrementally search minibuffer history forward\")))") ("<next>" . "(menu-item \"Next History Item\" next-history-element ((:help . \"Put next minibuffer history element in the minibuffer\")))") ("<previous>" . "(menu-item \"Previous History Item\" previous-history-element ((:help . \"Put previous minibuffer history element in the minibuffer\")))") ("<quit>" . "(menu-item \"Quit\" abort-recursive-edit ((:help . \"Abort input and exit minibuffer\")))") ("<return>" . "(menu-item \"Enter\" exit-minibuffer ((:help . \"Terminate input and exit minibuffer\") (:key-sequence . \"\")))")))
+  <menu-bar> <minibuf> => (menu "Minibuf" (("<space>" . "(menu-item \"Complete Word\" minibuffer-complete-word ((:help . \"Complete at most one word\")))") ("<tab>" . "(menu-item \"Complete\" minibuffer-complete ((:help . \"Complete as far as possible\")))") ("?" . "(menu-item \"List Completions\" minibuffer-completion-help ((:help . \"Display all possible completions\")))")))
   <next> => next-history-element
   <prior> => previous-history-element
   <prior> => switch-to-completions
@@ -1574,7 +1574,7 @@ map minibuffer-local-isearch-map parent=minibuffer-local-map
   <XF86Forward> => next-history-element
   <down> => next-line-or-history-element
   <menu-bar> => <keymap>
-  <menu-bar> <minibuf> => ("Minibuf" keymap (previous menu-item "Previous History Item" previous-history-element :help "Put previous minibuffer history element in the minibuffer") (next menu-item "Next History Item" next-history-element :help "Put next minibuffer history element in the minibuffer") (isearch-backward menu-item "Isearch History Backward" isearch-backward :help "Incrementally search minibuffer history backward") (isearch-forward menu-item "Isearch History Forward" isearch-forward :help "Incrementally search minibuffer history forward") (return menu-item "Enter" exit-minibuffer :key-sequence "" :help "Terminate input and exit minibuffer") (quit menu-item "Quit" abort-recursive-edit :help "Abort input and exit minibuffer") "Minibuf")
+  <menu-bar> <minibuf> => (menu "Minibuf" (("<isearch-backward>" . "(menu-item \"Isearch History Backward\" isearch-backward ((:help . \"Incrementally search minibuffer history backward\")))") ("<isearch-forward>" . "(menu-item \"Isearch History Forward\" isearch-forward ((:help . \"Incrementally search minibuffer history forward\")))") ("<next>" . "(menu-item \"Next History Item\" next-history-element ((:help . \"Put next minibuffer history element in the minibuffer\")))") ("<previous>" . "(menu-item \"Previous History Item\" previous-history-element ((:help . \"Put previous minibuffer history element in the minibuffer\")))") ("<quit>" . "(menu-item \"Quit\" abort-recursive-edit ((:help . \"Abort input and exit minibuffer\")))") ("<return>" . "(menu-item \"Enter\" exit-minibuffer ((:help . \"Terminate input and exit minibuffer\") (:key-sequence . \"\")))")))
   <next> => next-history-element
   <prior> => previous-history-element
   <right> => isearch-yank-char-in-minibuffer
@@ -1636,7 +1636,7 @@ map isearch-mode-map parent=nil
   <language-change> => nil
   <make-frame-visible> => nil
   <menu-bar> => <keymap>
-  <menu-bar> <isearch> => (menu-item "Isearch" <keymap>)
+  <menu-bar> <isearch> => (menu-item "Isearch" <keymap> nil)
   <mouse-2> => isearch-mouse-2
   <mouse-movement> => nil
   <mute-acute> => nil
@@ -1803,7 +1803,7 @@ map query-replace-map parent=nil
   y => act
 map text-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <text> => (menu-item "Text" <keymap>)
+  <menu-bar> <text> => (menu-item "Text" <keymap> nil)
   ESC => <keymap>
 map prog-mode-map parent=nil
   ESC => <keymap>
@@ -1811,7 +1811,7 @@ map prog-mode-map parent=nil
   ESC q => prog-fill-reindent-defun
 map emacs-lisp-mode-map parent=lisp-mode-shared-map
   <menu-bar> => <keymap>
-  <menu-bar> <emacs-lisp> => (menu-item "Emacs-Lisp" <keymap>)
+  <menu-bar> <emacs-lisp> => (menu-item "Emacs-Lisp" <keymap> nil)
   C-c => <keymap>
   C-c C-b => elisp-byte-compile-buffer
   C-c C-e => elisp-eval-region-or-buffer
@@ -1828,7 +1828,7 @@ map emacs-lisp-mode-map parent=lisp-mode-shared-map
   ESC q => prog-fill-reindent-defun
 map lisp-interaction-mode-map parent=lisp-mode-shared-map
   <menu-bar> => <keymap>
-  <menu-bar> <lisp-interaction> => (menu-item "Lisp-Interaction" <keymap>)
+  <menu-bar> <lisp-interaction> => (menu-item "Lisp-Interaction" <keymap> nil)
   C-c => <keymap>
   C-c C-b => elisp-byte-compile-buffer
   C-c C-e => elisp-eval-region-or-buffer
@@ -1853,7 +1853,7 @@ map c-mode-map parent=c-mode-base-map
   : => c-electric-colon
   ; => c-electric-semi&comma
   <menu-bar> => <keymap>
-  <menu-bar> <c> => (menu-item "C" <keymap>)
+  <menu-bar> <c> => (menu-item "C" <keymap> nil)
   C-c => <keymap>
   C-c => <keymap>
   C-c . => c-set-style
@@ -1898,7 +1898,7 @@ map c-mode-map parent=c-mode-base-map
 map python-mode-map parent=python-base-mode-map
   <backtab> => python-indent-dedent-line
   <menu-bar> => <keymap>
-  <menu-bar> <python> => (menu-item "Python" <keymap> :help "Python-specific Features")
+  <menu-bar> <python> => (menu-item "Python" <keymap> ((:help . "Python-specific Features")))
   <remap> => <keymap>
   <remap> <backward-sentence> => python-nav-backward-block
   <remap> <backward-up-list> => python-nav-backward-up-list
@@ -1942,9 +1942,9 @@ map org-mode-map parent=nil
   <menu-bar> => <keymap>
   <menu-bar> <headings> => undefined
   <menu-bar> <hide> => undefined
-  <menu-bar> <org> => (menu-item "Org" <keymap>)
+  <menu-bar> <org> => (menu-item "Org" <keymap> nil)
   <menu-bar> <show> => undefined
-  <menu-bar> <table> => (menu-item "Table" <keymap>)
+  <menu-bar> <table> => (menu-item "Table" <keymap> nil)
   <remap> => <keymap>
   <remap> <backward-paragraph> => org-backward-paragraph
   <remap> <backward-sentence> => org-backward-sentence
@@ -2299,7 +2299,7 @@ map calc-mode-map parent=nil
   q => calc-quit
 map change-log-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <changelog> => (menu-item "ChangeLog" <keymap>)
+  <menu-bar> <changelog> => (menu-item "ChangeLog" <keymap> nil)
   C-c => <keymap>
   C-c C-c => change-log-goto-source
   C-c C-f => change-log-find-file
@@ -2321,7 +2321,7 @@ map compilation-mode-map parent=special-mode-map
   <backtab> => compilation-previous-error
   <follow-link> => mouse-face
   <menu-bar> => <keymap>
-  <menu-bar> <compilation> => ("Compile" keymap (compilation-compile menu-item "Compile..." compile :help "Compile the program including the current buffer.  Default: run `make'") (compilation-recompile menu-item "Recompile" recompile :help "Re-compile the program including the current buffer") (compilation-grep menu-item "Search Files (grep)..." grep :help "Run grep, with user-specified args, and collect output in a buffer") (compilation-separator2 "----") "Compile" keymap (compilation-next-error menu-item "Next Error" next-error :help "Visit next `next-error' message and corresponding source code") (compilation-previous-error menu-item "Previous Error" previous-error :help "Visit previous `next-error' message and corresponding source code") (compilation-first-error menu-item "First Error" first-error :help "Restart at the first error, visit corresponding source code") (compilation-mode-separator2 "----") (compilation-skip "Skip Less Important Messages" keymap (compilation-skip-warning-and-info menu-item "Skip Warnings and Info" <function> :help "Skip over Warnings and Info, stop for errors" :button (:radio eq compilation-skip-threshold 2)) (compilation-skip-info menu-item "Skip Info" <function> :help "Skip anything less than warning" :button (:radio eq compilation-skip-threshold 1)) (compilation-skip-none menu-item "Don't Skip Any Messages" <function> :help "Do not skip any type of messages" :button (:radio eq compilation-skip-threshold 0)) "Skip") (compilation-next-error-follow-minor-mode menu-item "Auto Error Display" next-error-follow-minor-mode :help "Display the error under cursor when moving the cursor" :button (:toggle . next-error-follow-minor-mode)) (compilation-mode-separator3 "----") (stop-subjob menu-item "Stop Compilation" kill-compilation :help "Kill the process made by the M-x compile or M-x grep commands") "Errors")
+  <menu-bar> <compilation> => (menu "Compile" (("<compilation-compile>" . "(menu-item \"Compile...\" compile ((:help . \"Compile the program including the current buffer.  Default: run `make'\")))") ("<compilation-first-error>" . "(menu-item \"First Error\" first-error ((:help . \"Restart at the first error, visit corresponding source code\")))") ("<compilation-grep>" . "(menu-item \"Search Files (grep)...\" grep ((:help . \"Run grep, with user-specified args, and collect output in a buffer\")))") ("<compilation-next-error-follow-minor-mode>" . "(menu-item \"Auto Error Display\" next-error-follow-minor-mode ((:button :toggle . next-error-follow-minor-mode) (:help . \"Display the error under cursor when moving the cursor\")))") ("<compilation-next-error>" . "(menu-item \"Next Error\" next-error ((:help . \"Visit next `next-error' message and corresponding source code\")))") ("<compilation-previous-error>" . "(menu-item \"Previous Error\" previous-error ((:help . \"Visit previous `next-error' message and corresponding source code\")))") ("<compilation-recompile>" . "(menu-item \"Recompile\" recompile ((:help . \"Re-compile the program including the current buffer\")))") ("<compilation-skip>" . "(menu \"Skip Less Important Messages\" ((\"<compilation-skip-info>\" . \"(menu-item \\\"Skip Info\\\" <function> ((:button :radio eq compilation-skip-threshold 1) (:help . \\\"Skip anything less than warning\\\")))\") (\"<compilation-skip-none>\" . \"(menu-item \\\"Don't Skip Any Messages\\\" <function> ((:button :radio eq compilation-skip-threshold 0) (:help . \\\"Do not skip any type of messages\\\")))\") (\"<compilation-skip-warning-and-info>\" . \"(menu-item \\\"Skip Warnings and Info\\\" <function> ((:button :radio eq compilation-skip-threshold 2) (:help . \\\"Skip over Warnings and Info, stop for errors\\\")))\")))") ("<menu-separator>" . "(\"----\")") ("<menu-separator>" . "(\"----\")") ("<menu-separator>" . "(\"----\")") ("<stop-subjob>" . "(menu-item \"Stop Compilation\" kill-compilation ((:help . \"Kill the process made by the M-x compile or M-x grep commands\")))")))
   <mouse-2> => compile-goto-error
   <remap> => <keymap>
   <remap> <self-insert-command> => undefined
@@ -2363,7 +2363,7 @@ map compilation-minor-mode-map parent=special-mode-map
   < => beginning-of-buffer
   <follow-link> => mouse-face
   <menu-bar> => <keymap>
-  <menu-bar> <compilation> => ("Errors" keymap (compilation-next-error menu-item "Next Error" next-error :help "Visit next `next-error' message and corresponding source code") (compilation-previous-error menu-item "Previous Error" previous-error :help "Visit previous `next-error' message and corresponding source code") (compilation-first-error menu-item "First Error" first-error :help "Restart at the first error, visit corresponding source code") (compilation-mode-separator2 "----") (compilation-skip "Skip Less Important Messages" keymap (compilation-skip-warning-and-info menu-item "Skip Warnings and Info" <function> :help "Skip over Warnings and Info, stop for errors" :button (:radio eq compilation-skip-threshold 2)) (compilation-skip-info menu-item "Skip Info" <function> :help "Skip anything less than warning" :button (:radio eq compilation-skip-threshold 1)) (compilation-skip-none menu-item "Don't Skip Any Messages" <function> :help "Do not skip any type of messages" :button (:radio eq compilation-skip-threshold 0)) "Skip") (compilation-next-error-follow-minor-mode menu-item "Auto Error Display" next-error-follow-minor-mode :help "Display the error under cursor when moving the cursor" :button (:toggle . next-error-follow-minor-mode)) (compilation-mode-separator3 "----") (stop-subjob menu-item "Stop Compilation" kill-compilation :help "Kill the process made by the M-x compile or M-x grep commands") "Errors")
+  <menu-bar> <compilation> => (menu "Errors" (("<compilation-first-error>" . "(menu-item \"First Error\" first-error ((:help . \"Restart at the first error, visit corresponding source code\")))") ("<compilation-next-error-follow-minor-mode>" . "(menu-item \"Auto Error Display\" next-error-follow-minor-mode ((:button :toggle . next-error-follow-minor-mode) (:help . \"Display the error under cursor when moving the cursor\")))") ("<compilation-next-error>" . "(menu-item \"Next Error\" next-error ((:help . \"Visit next `next-error' message and corresponding source code\")))") ("<compilation-previous-error>" . "(menu-item \"Previous Error\" previous-error ((:help . \"Visit previous `next-error' message and corresponding source code\")))") ("<compilation-skip>" . "(menu \"Skip Less Important Messages\" ((\"<compilation-skip-info>\" . \"(menu-item \\\"Skip Info\\\" <function> ((:button :radio eq compilation-skip-threshold 1) (:help . \\\"Skip anything less than warning\\\")))\") (\"<compilation-skip-none>\" . \"(menu-item \\\"Don't Skip Any Messages\\\" <function> ((:button :radio eq compilation-skip-threshold 0) (:help . \\\"Do not skip any type of messages\\\")))\") (\"<compilation-skip-warning-and-info>\" . \"(menu-item \\\"Skip Warnings and Info\\\" <function> ((:button :radio eq compilation-skip-threshold 2) (:help . \\\"Skip over Warnings and Info, stop for errors\\\")))\")))") ("<menu-separator>" . "(\"----\")") ("<menu-separator>" . "(\"----\")") ("<stop-subjob>" . "(menu-item \"Stop Compilation\" kill-compilation ((:help . \"Kill the process made by the M-x compile or M-x grep commands\")))")))
   <mouse-2> => compile-goto-error
   <remap> => <keymap>
   <remap> <self-insert-command> => undefined
@@ -2391,7 +2391,7 @@ map compilation-minor-mode-map parent=special-mode-map
   q => quit-window
 map diff-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <diff> => (menu-item "Diff" <keymap>)
+  <menu-bar> <diff> => (menu-item "Diff" <keymap> nil)
   C-c => <keymap>
   C-c C-a => diff-apply-hunk
   C-c C-b => diff-refine-hunk
@@ -2488,11 +2488,11 @@ map dired-mode-map parent=special-mode-map
   <char-range:101-102> => dired-find-file
   <follow-link> => mouse-face
   <menu-bar> => <keymap>
-  <menu-bar> <immediate> => (menu-item "Immediate" <keymap>)
-  <menu-bar> <mark> => (menu-item "Mark" <keymap>)
-  <menu-bar> <operate> => (menu-item "Operate" <keymap>)
-  <menu-bar> <regexp> => (menu-item "Regexp" <keymap>)
-  <menu-bar> <subdir> => (menu-item "Subdir" <keymap>)
+  <menu-bar> <immediate> => (menu-item "Immediate" <keymap> nil)
+  <menu-bar> <mark> => (menu-item "Mark" <keymap> nil)
+  <menu-bar> <operate> => (menu-item "Operate" <keymap> nil)
+  <menu-bar> <regexp> => (menu-item "Regexp" <keymap> nil)
+  <menu-bar> <subdir> => (menu-item "Subdir" <keymap> nil)
   <mouse-2> => dired-mouse-find-file-other-window
   <remap> => <keymap>
   <remap> => <keymap>
@@ -2612,7 +2612,7 @@ map help-mode-map parent=<anonymous>
   <XF86Forward> => help-go-forward
   <backtab> => backward-button
   <menu-bar> => <keymap>
-  <menu-bar> <help-mode> => (menu-item "Help-Mode" <keymap>)
+  <menu-bar> <help-mode> => (menu-item "Help-Mode" <keymap> nil)
   <remap> => <keymap>
   <remap> <self-insert-command> => undefined
   > => end-of-buffer
@@ -2642,7 +2642,7 @@ map emacs-lisp-compilation-mode-map parent=nil
   g => emacs-lisp-compilation-recompile
 map shell-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <completion> => ("Complete" keymap (complete "Complete at Point" . completion-at-point) (complete-file "Complete File Name" . comint-dynamic-complete-filename) (complete-env-variable "Complete Env. Variable Name" . shell-dynamic-complete-environment-variable) (complete-listing "File Completion Listing" . comint-dynamic-list-filename-completions) (complete-expand "Expand File Name" . comint-replace-by-expanded-filename) (expand-directory "Expand Directory Reference" . shell-replace-by-expanded-directory) "Complete")
+  <menu-bar> <completion> => (menu "Complete" (("<complete-env-variable>" . "(\"Complete Env. Variable Name\" . shell-dynamic-complete-environment-variable)") ("<complete-expand>" . "(\"Expand File Name\" . comint-replace-by-expanded-filename)") ("<complete-file>" . "(\"Complete File Name\" . comint-dynamic-complete-filename)") ("<complete-listing>" . "(\"File Completion Listing\" . comint-dynamic-list-filename-completions)") ("<complete>" . "(\"Complete at Point\" . completion-at-point)") ("<expand-directory>" . "(\"Expand Directory Reference\" . shell-replace-by-expanded-directory)")))
   C-c => <keymap>
   C-c C-b => shell-backward-command
   C-c C-f => shell-forward-command
@@ -2655,10 +2655,10 @@ map shell-mode-map parent=nil
   TAB => completion-at-point
 map term-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <complete> => (menu-item "Complete" <keymap>)
-  <menu-bar> <in/out> => (menu-item "In/Out" <keymap>)
-  <menu-bar> <signals> => (menu-item "Signals" <keymap>)
-  <menu-bar> <terminal> => (menu-item "Terminal" <keymap>)
+  <menu-bar> <complete> => (menu-item "Complete" <keymap> nil)
+  <menu-bar> <in/out> => (menu-item "In/Out" <keymap> nil)
+  <menu-bar> <signals> => (menu-item "Signals" <keymap> nil)
+  <menu-bar> <terminal> => (menu-item "Terminal" <keymap> nil)
   C-c => <keymap>
   C-c C-\ => term-quit-subjob
   C-c C-a => term-bol
@@ -2690,7 +2690,7 @@ map term-mode-map parent=nil
 map eshell-command-map parent=nil
 map log-edit-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <log-edit> => (menu-item "Log-Edit" <keymap>)
+  <menu-bar> <log-edit> => (menu-item "Log-Edit" <keymap> nil)
   C-c => <keymap>
   C-c ? => log-edit-mode-help
   C-c C-a => log-edit-insert-changelog
@@ -2707,7 +2707,7 @@ map log-edit-mode-map parent=nil
 map log-view-mode-map parent=nil
   <backtab> => log-view-msg-prev
   <menu-bar> => <keymap>
-  <menu-bar> <log-view> => (menu-item "Log-View" <keymap>)
+  <menu-bar> <log-view> => (menu-item "Log-View" <keymap> nil)
   = => log-view-diff
   C => log-view-cherry-pick
   D => log-view-diff-changeset
@@ -2732,7 +2732,7 @@ map log-view-mode-map parent=nil
   x => log-view-uncommit-revisions-from-end
 map so-long-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <so-long> => (menu-item "" nil :visible nil :filter <function>)
+  <menu-bar> <so-long> => (menu-item "" nil ((:filter . <function>) (:visible)))
   C-c => <keymap>
   C-c C-c => so-long-revert
 map tab-line-mode-map parent=nil
@@ -2758,7 +2758,7 @@ map vc-dir-mode-map parent=nil
   <down-mouse-3> => vc-dir-menu
   <follow-link> => mouse-face
   <menu-bar> => <keymap>
-  <menu-bar> <vc-dir-mode> => (menu-item "VC-Dir" <keymap> :filter vc-dir-menu-map-filter)
+  <menu-bar> <vc-dir-mode> => (menu-item "VC-Dir" <keymap> ((:filter . vc-dir-menu-map-filter)))
   = => vc-diff
   @ => vc-revert
   C-<down> => vc-dir-next-directory
@@ -2835,6 +2835,114 @@ map-query c-mode-map self-insert=("SPC..~" "..\377") remap=1
 map-query python-mode-map self-insert=("SPC..~" "..\377") remap=nil
 map-query org-mode-map self-insert=("SPC..~" "..\377") remap=org-self-insert-command
 key-binding-C-x-C-f find-file
+map-query global-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query esc-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=1 key-binding-tab=complete-symbol
+map-query ctl-x-map where-find=("C-f" "<open>" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=1 key-binding-tab=indent-rigidly
+map-query help-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query minibuffer-local-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("TAB" "SPC..~" "..\377") remap=1 key-binding-tab=self-insert-command
+map-query minibuffer-local-ns-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=1 key-binding-tab=exit-minibuffer
+map-query minibuffer-local-completion-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=1 key-binding-tab=minibuffer-complete
+map-query minibuffer-local-must-match-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=1 key-binding-tab=minibuffer-complete
+map-query minibuffer-local-isearch-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("TAB" "SPC..~" "..\377") remap=1 key-binding-tab=self-insert-command
+map-query isearch-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=nil remap=1 key-binding-tab=isearch-printing-char
+map-query query-replace-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query text-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query prog-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query emacs-lisp-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query lisp-interaction-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query c-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=c-indent-line-or-region
+map-query python-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=nil key-binding-tab=indent-for-tab-command
+map-query org-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=org-self-insert-command key-binding-tab=org-cycle
+map-query special-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=indent-for-tab-command
+map-query button-buffer-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=forward-button
+map-query calc-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("W" "l" "..\377") remap=undefined key-binding-tab=calc-roll-down
+map-query change-log-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query compilation-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=compilation-next-error
+map-query compilation-minor-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=indent-for-tab-command
+map-query diff-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query dired-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=indent-for-tab-command
+map-query help-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=forward-button
+map-query emacs-lisp-compilation-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query shell-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=completion-at-point
+map-query term-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query eshell-command-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query log-edit-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query log-view-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=log-view-msg-next
+map-query so-long-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query tab-line-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query rectangle-mark-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=nil key-binding-tab=indent-for-tab-command
+map-query vc-dir-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=1 key-binding-tab=vc-dir-next-directory
+map-query vc-git-log-view-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-hg-log-view-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query Buffer-menu-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=forward-button
+map-query awk-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("*" "/" "#" "SPC..~" "..\377") remap=1 key-binding-tab=c-indent-line-or-region
+map-query bash-ts-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query c++-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=c-indent-line-or-region
+map-query calc-trail-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("W" "l" "..\377") remap=undefined key-binding-tab=calc-roll-down
+map-query calendar-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("<menu-bar> <search>" "<menu-bar> <edit>" "..\377") remap=undefined key-binding-tab=indent-for-tab-command
+map-query clean-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query comint-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query compilation-shell-minor-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query completion-in-region-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=completion-at-point
+map-query completion-list-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=next-completion
+map-query context-menu-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query diff-minor-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query edit-abbrevs-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query elisp-byte-code-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query eshell-arg-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query eshell-command-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query eshell-proc-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query find-function-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query idl-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=c-indent-line-or-region
+map-query inferior-emacs-lisp-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=ielm-tab
+map-query inferior-python-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query java-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=c-indent-line-or-region
+map-query lisp-data-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query lisp-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query messages-buffer-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=indent-for-tab-command
+map-query minibuffer-inactive-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=undefined key-binding-tab=indent-for-tab-command
+map-query minibuffer-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("TAB" "SPC..~" "..\377") remap=1 key-binding-tab=self-insert-command
+map-query mode-line-column-line-number-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query mouse-shift-adjust-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query objc-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=c-indent-line-or-region
+map-query occur-edit-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query occur-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query org-cdlatex-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query org-src-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query orgtbl-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=orgtbl-hijacker-command-103
+map-query outline-minor-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query outline-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query paragraph-indent-text-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query pike-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=c-indent-line-or-region
+map-query process-menu-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query python-base-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=nil key-binding-tab=indent-for-tab-command
+map-query python-ts-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=nil key-binding-tab=indent-for-tab-command
+map-query read-extended-command-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query sh-base-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query sh-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=nil key-binding-tab=indent-for-tab-command
+map-query shell-command-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query tab-bar-history-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query tab-bar-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query tab-switcher-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=indent-for-tab-command
+map-query tabulated-list-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=forward-button
+map-query treesit--explorer-tree-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("..\377") remap=undefined key-binding-tab=forward-button
+map-query treesit-explore-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-bzr-log-view-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-cvs-log-view-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-dir-git-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-git-log-edit-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-git-region-history-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-hg-log-edit-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-hg-region-history-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-log-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-rcs-log-view-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-sccs-log-view-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query vc-svn-log-view-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query visual-line-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=nil key-binding-tab=indent-for-tab-command
+map-query xref--transient-buffer-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=xref-quit-and-goto-xref
+map-query xref--xref-buffer-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=xref-quit-and-goto-xref
+map-query xref-edit-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
+map-query xref-mouse-mode-map where-find=("<open>" "C-x C-f" "<menu-bar> <file> <new-file>") where-self=("SPC..~" "..\377") remap=1 key-binding-tab=indent-for-tab-command
 map Buffer-menu-mode-map parent=tabulated-list-mode-map
   % => Buffer-menu-toggle-read-only
   - => negative-argument
@@ -2855,7 +2963,7 @@ map Buffer-menu-mode-map parent=tabulated-list-mode-map
   <follow-link> => mouse-face
   <follow-link> => mouse-face
   <menu-bar> => <keymap>
-  <menu-bar> <buffer-menu> => (menu-item "Buffer-Menu" <keymap>)
+  <menu-bar> <buffer-menu> => (menu-item "Buffer-Menu" <keymap> nil)
   <mouse-2> => mouse-select-window
   <mouse-2> => Buffer-menu-mouse-select
   <remap> => <keymap>
@@ -2923,7 +3031,7 @@ map awk-mode-map parent=c-mode-base-map
   : => c-electric-colon
   ; => c-electric-semi&comma
   <menu-bar> => <keymap>
-  <menu-bar> <awk> => (menu-item "AWK" <keymap>)
+  <menu-bar> <awk> => (menu-item "AWK" <keymap> nil)
   C-c => <keymap>
   C-c => <keymap>
   C-c . => c-set-style
@@ -2984,7 +3092,7 @@ map c++-mode-map parent=c-mode-base-map
   ; => c-electric-semi&comma
   < => c-electric-lt-gt
   <menu-bar> => <keymap>
-  <menu-bar> <c++> => (menu-item "C++" <keymap>)
+  <menu-bar> <c++> => (menu-item "C++" <keymap> nil)
   > => c-electric-lt-gt
   C-c => <keymap>
   C-c => <keymap>
@@ -3097,18 +3205,18 @@ map calendar-mode-map parent=nil
   . => calendar-goto-today
   < => calendar-scroll-right
   <char-range:48-57> => digit-argument
-  <down-mouse-2> => (menu-item "Calendar" <keymap>)
-  <down-mouse-3> => (menu-item "" ("--" (vector "Holidays" calendar-cursor-holidays) (vector "Mark date" calendar-set-mark) (vector "Sunrise/sunset" calendar-sunrise-sunset) (vector "Other calendars" calendar-print-other-dates) ("Prepare LaTeX buffer" (vector "Daily (1 page)" cal-tex-cursor-day) (vector "Weekly (1 page, with hours)" cal-tex-cursor-week) (vector "Weekly (2 pages, with hours)" cal-tex-cursor-week2) (vector "Weekly (1 page, no hours)" cal-tex-cursor-week-iso) (vector "Weekly (1 page, with hours, different style)" cal-tex-cursor-week-monday) (vector "Weekly (2 pages, no hours)" cal-tex-cursor-week2-summary) (vector "Monthly" cal-tex-cursor-month) (vector "Monthly (landscape)" cal-tex-cursor-month-landscape) (vector "Yearly" cal-tex-cursor-year) (vector "Yearly (landscape)" cal-tex-cursor-year-landscape) ("Filofax styles" (vector "Filofax Daily (one-day-per-page)" cal-tex-cursor-filofax-daily) (vector "Filofax Weekly (2-weeks-at-a-glance)" cal-tex-cursor-filofax-2week) (vector "Filofax Weekly (week-at-a-glance)" cal-tex-cursor-filofax-week) (vector "Filofax Yearly" cal-tex-cursor-filofax-year))) ("Write HTML calendar" (vector "For selected month" cal-html-cursor-month) (vector "For selected year" cal-html-cursor-year)) (vector "Diary entries" calendar-mouse-view-diary-entries :keys "d") (vector "Insert diary entry" diary-insert-entry) (vector "Other diary file entries" calendar-mouse-view-other-diary-entries :keys "D")) :filter <function>)
+  <down-mouse-2> => (menu-item "Calendar" <keymap> nil)
+  <down-mouse-3> => (menu-item "" ("--" (vector "Holidays" calendar-cursor-holidays) (vector "Mark date" calendar-set-mark) (vector "Sunrise/sunset" calendar-sunrise-sunset) (vector "Other calendars" calendar-print-other-dates) ("Prepare LaTeX buffer" (vector "Daily (1 page)" cal-tex-cursor-day) (vector "Weekly (1 page, with hours)" cal-tex-cursor-week) (vector "Weekly (2 pages, with hours)" cal-tex-cursor-week2) (vector "Weekly (1 page, no hours)" cal-tex-cursor-week-iso) (vector "Weekly (1 page, with hours, different style)" cal-tex-cursor-week-monday) (vector "Weekly (2 pages, no hours)" cal-tex-cursor-week2-summary) (vector "Monthly" cal-tex-cursor-month) (vector "Monthly (landscape)" cal-tex-cursor-month-landscape) (vector "Yearly" cal-tex-cursor-year) (vector "Yearly (landscape)" cal-tex-cursor-year-landscape) ("Filofax styles" (vector "Filofax Daily (one-day-per-page)" cal-tex-cursor-filofax-daily) (vector "Filofax Weekly (2-weeks-at-a-glance)" cal-tex-cursor-filofax-2week) (vector "Filofax Weekly (week-at-a-glance)" cal-tex-cursor-filofax-week) (vector "Filofax Yearly" cal-tex-cursor-filofax-year))) ("Write HTML calendar" (vector "For selected month" cal-html-cursor-month) (vector "For selected year" cal-html-cursor-year)) (vector "Diary entries" calendar-mouse-view-diary-entries :keys "d") (vector "Insert diary entry" diary-insert-entry) (vector "Other diary file entries" calendar-mouse-view-other-diary-entries :keys "D")) ((:filter . <function>)))
   <down> => calendar-forward-week
   <left> => calendar-backward-day
   <menu-bar> => <keymap>
-  <menu-bar> <diary> => (menu-item "Diary" <keymap>)
+  <menu-bar> <diary> => (menu-item "Diary" <keymap> nil)
   <menu-bar> <edit> => undefined
-  <menu-bar> <goto> => (menu-item "Goto" <keymap>)
-  <menu-bar> <holidays> => (menu-item "Holidays" <keymap>)
-  <menu-bar> <scroll> => (menu-item "Scroll" <keymap>)
+  <menu-bar> <goto> => (menu-item "Goto" <keymap> nil)
+  <menu-bar> <holidays> => (menu-item "Holidays" <keymap> nil)
+  <menu-bar> <scroll> => (menu-item "Scroll" <keymap> nil)
   <menu-bar> <search> => undefined
-  <menu-bar> <sun/moon> => (menu-item "Sun/Moon" <keymap>)
+  <menu-bar> <sun/moon> => (menu-item "Sun/Moon" <keymap> nil)
   <next> => calendar-scroll-calendar-left
   <prior> => calendar-scroll-calendar-right
   <remap> => <keymap>
@@ -3280,9 +3388,9 @@ map comint-mode-map parent=nil
   <delete> => delete-forward-char
   <kp-delete> => delete-forward-char
   <menu-bar> => <keymap>
-  <menu-bar> <completion> => ("Complete" keymap (complete "Complete at Point" . completion-at-point) (complete-file "Complete File Name" . comint-dynamic-complete-filename) (complete-listing "File Completion Listing" . comint-dynamic-list-filename-completions) (complete-expand "Expand File Name" . comint-replace-by-expanded-filename) "Complete")
-  <menu-bar> <inout> => ("In/Out" keymap (expand-history "Expand History Before Point" . comint-replace-by-expanded-history) (list-history "List Input History" . comint-dynamic-list-input-ring) (previous-history "Previous Input" . comint-previous-input) (next-history "Next Input" . comint-next-input) (previous-matching-history-from-input "Previous Matching Current Input" . comint-previous-matching-input-from-input) (next-matching-history-from-input "Next Matching Current Input" . comint-next-matching-input-from-input) (previous-matching-history "Previous Matching Input..." . comint-previous-matching-input) (next-matching-history "Next Matching Input..." . comint-next-matching-input) (backward-matching-history "Backward Matching Input..." . comint-backward-matching-input) (forward-matching-history "Forward Matching Input..." . comint-forward-matching-input) (history-isearch-backward "Isearch Input String Backward..." . comint-history-isearch-backward) (history-isearch-backward-regexp "Isearch Input Regexp Backward..." . comint-history-isearch-backward-regexp) (copy-input "Copy Old Input" . comint-copy-old-input) (kill-input "Kill Current Input" . comint-kill-input) (show-output "Show Current Output Group" . comint-show-output) (show-maximum-output "Show Maximum Output" . comint-show-maximum-output) (previous-prompt "Backward Output Group" . comint-previous-prompt) (next-prompt "Forward Output Group" . comint-next-prompt) (write-output "Write Current Output Group to File" . comint-write-output) (append-output-to-file "Append Current Output Group to File" . comint-append-output-to-file) (delete-output "Delete Current Output Group" . comint-delete-output) "In/Out")
-  <menu-bar> <signals> => ("Signals" keymap (break "BREAK" . comint-interrupt-subjob) (stop "STOP" . comint-stop-subjob) (cont "CONT" . comint-continue-subjob) (quit "QUIT" . comint-quit-subjob) (kill "KILL" . comint-kill-subjob) (eof "EOF" . comint-send-eof) "Signals")
+  <menu-bar> <completion> => (menu "Complete" (("<complete-expand>" . "(\"Expand File Name\" . comint-replace-by-expanded-filename)") ("<complete-file>" . "(\"Complete File Name\" . comint-dynamic-complete-filename)") ("<complete-listing>" . "(\"File Completion Listing\" . comint-dynamic-list-filename-completions)") ("<complete>" . "(\"Complete at Point\" . completion-at-point)")))
+  <menu-bar> <inout> => (menu "In/Out" (("<append-output-to-file>" . "(\"Append Current Output Group to File\" . comint-append-output-to-file)") ("<backward-matching-history>" . "(\"Backward Matching Input...\" . comint-backward-matching-input)") ("<copy-input>" . "(\"Copy Old Input\" . comint-copy-old-input)") ("<delete-output>" . "(\"Delete Current Output Group\" . comint-delete-output)") ("<expand-history>" . "(\"Expand History Before Point\" . comint-replace-by-expanded-history)") ("<forward-matching-history>" . "(\"Forward Matching Input...\" . comint-forward-matching-input)") ("<history-isearch-backward-regexp>" . "(\"Isearch Input Regexp Backward...\" . comint-history-isearch-backward-regexp)") ("<history-isearch-backward>" . "(\"Isearch Input String Backward...\" . comint-history-isearch-backward)") ("<kill-input>" . "(\"Kill Current Input\" . comint-kill-input)") ("<list-history>" . "(\"List Input History\" . comint-dynamic-list-input-ring)") ("<next-history>" . "(\"Next Input\" . comint-next-input)") ("<next-matching-history-from-input>" . "(\"Next Matching Current Input\" . comint-next-matching-input-from-input)") ("<next-matching-history>" . "(\"Next Matching Input...\" . comint-next-matching-input)") ("<next-prompt>" . "(\"Forward Output Group\" . comint-next-prompt)") ("<previous-history>" . "(\"Previous Input\" . comint-previous-input)") ("<previous-matching-history-from-input>" . "(\"Previous Matching Current Input\" . comint-previous-matching-input-from-input)") ("<previous-matching-history>" . "(\"Previous Matching Input...\" . comint-previous-matching-input)") ("<previous-prompt>" . "(\"Backward Output Group\" . comint-previous-prompt)") ("<show-maximum-output>" . "(\"Show Maximum Output\" . comint-show-maximum-output)") ("<show-output>" . "(\"Show Current Output Group\" . comint-show-output)") ("<write-output>" . "(\"Write Current Output Group to File\" . comint-write-output)")))
+  <menu-bar> <signals> => (menu "Signals" (("<break>" . "(\"BREAK\" . comint-interrupt-subjob)") ("<cont>" . "(\"CONT\" . comint-continue-subjob)") ("<eof>" . "(\"EOF\" . comint-send-eof)") ("<kill>" . "(\"KILL\" . comint-kill-subjob)") ("<quit>" . "(\"QUIT\" . comint-quit-subjob)") ("<stop>" . "(\"STOP\" . comint-stop-subjob)")))
   <mouse-2> => comint-insert-input
   C-<down> => comint-next-input
   C-<up> => comint-previous-input
@@ -3320,7 +3428,7 @@ map comint-mode-map parent=nil
   RET => comint-send-input
 map compilation-shell-minor-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <compilation> => ("Errors" keymap (compilation-next-error menu-item "Next Error" next-error :help "Visit next `next-error' message and corresponding source code") (compilation-previous-error menu-item "Previous Error" previous-error :help "Visit previous `next-error' message and corresponding source code") (compilation-first-error menu-item "First Error" first-error :help "Restart at the first error, visit corresponding source code") (compilation-mode-separator2 "----") (compilation-skip "Skip Less Important Messages" keymap (compilation-skip-warning-and-info menu-item "Skip Warnings and Info" <function> :help "Skip over Warnings and Info, stop for errors" :button (:radio eq compilation-skip-threshold 2)) (compilation-skip-info menu-item "Skip Info" <function> :help "Skip anything less than warning" :button (:radio eq compilation-skip-threshold 1)) (compilation-skip-none menu-item "Don't Skip Any Messages" <function> :help "Do not skip any type of messages" :button (:radio eq compilation-skip-threshold 0)) "Skip") (compilation-next-error-follow-minor-mode menu-item "Auto Error Display" next-error-follow-minor-mode :help "Display the error under cursor when moving the cursor" :button (:toggle . next-error-follow-minor-mode)) (compilation-mode-separator3 "----") (stop-subjob menu-item "Stop Compilation" kill-compilation :help "Kill the process made by the M-x compile or M-x grep commands") "Errors")
+  <menu-bar> <compilation> => (menu "Errors" (("<compilation-first-error>" . "(menu-item \"First Error\" first-error ((:help . \"Restart at the first error, visit corresponding source code\")))") ("<compilation-next-error-follow-minor-mode>" . "(menu-item \"Auto Error Display\" next-error-follow-minor-mode ((:button :toggle . next-error-follow-minor-mode) (:help . \"Display the error under cursor when moving the cursor\")))") ("<compilation-next-error>" . "(menu-item \"Next Error\" next-error ((:help . \"Visit next `next-error' message and corresponding source code\")))") ("<compilation-previous-error>" . "(menu-item \"Previous Error\" previous-error ((:help . \"Visit previous `next-error' message and corresponding source code\")))") ("<compilation-skip>" . "(menu \"Skip Less Important Messages\" ((\"<compilation-skip-info>\" . \"(menu-item \\\"Skip Info\\\" <function> ((:button :radio eq compilation-skip-threshold 1) (:help . \\\"Skip anything less than warning\\\")))\") (\"<compilation-skip-none>\" . \"(menu-item \\\"Don't Skip Any Messages\\\" <function> ((:button :radio eq compilation-skip-threshold 0) (:help . \\\"Do not skip any type of messages\\\")))\") (\"<compilation-skip-warning-and-info>\" . \"(menu-item \\\"Skip Warnings and Info\\\" <function> ((:button :radio eq compilation-skip-threshold 2) (:help . \\\"Skip over Warnings and Info, stop for errors\\\")))\")))") ("<menu-separator>" . "(\"----\")") ("<menu-separator>" . "(\"----\")") ("<stop-subjob>" . "(menu-item \"Stop Compilation\" kill-compilation ((:help . \"Kill the process made by the M-x compile or M-x grep commands\")))")))
   ESC => <keymap>
   ESC C-n => compilation-next-error
   ESC C-p => compilation-previous-error
@@ -3333,7 +3441,7 @@ map completion-in-region-mode-map parent=nil
   ESC RET => minibuffer-choose-completion
   M-<down> => minibuffer-next-completion
   M-<up> => minibuffer-previous-completion
-  RET => (menu-item "" minibuffer-choose-completion :filter <function>)
+  RET => (menu-item "" minibuffer-choose-completion ((:filter . <function>)))
   TAB => completion-at-point
 map completion-list-mode-map parent=special-mode-map
   - => negative-argument
@@ -3384,7 +3492,7 @@ map completion-list-mode-map parent=special-mode-map
   q => quit-window
   z => kill-current-buffer
 map context-menu-mode-map parent=nil
-  <down-mouse-3> => (menu-item "Context Menu" <keymap> :filter <function>)
+  <down-mouse-3> => (menu-item "Context Menu" <keymap> ((:filter . <function>)))
   <menu> => context-menu-open
   <mouse-3> => ignore
 map diff-minor-mode-map parent=nil
@@ -3457,7 +3565,7 @@ map idl-mode-map parent=c-mode-base-map
   : => c-electric-colon
   ; => c-electric-semi&comma
   <menu-bar> => <keymap>
-  <menu-bar> <idl> => (menu-item "IDL" <keymap>)
+  <menu-bar> <idl> => (menu-item "IDL" <keymap> nil)
   C-c => <keymap>
   C-c . => c-set-style
   C-c <deletechar> => c-hungry-delete-forward
@@ -3499,7 +3607,7 @@ map idl-mode-map parent=c-mode-base-map
   } => c-electric-brace
 map inferior-emacs-lisp-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <ielm> => (menu-item "IELM" <keymap>)
+  <menu-bar> <ielm> => (menu-item "IELM" <keymap> nil)
   C-c => <keymap>
   C-c C-b => ielm-change-working-buffer
   C-c C-f => ielm-display-working-buffer
@@ -3551,7 +3659,7 @@ map isearch-mode-map parent=nil
   <language-change> => nil
   <make-frame-visible> => nil
   <menu-bar> => <keymap>
-  <menu-bar> <isearch> => (menu-item "Isearch" <keymap>)
+  <menu-bar> <isearch> => (menu-item "Isearch" <keymap> nil)
   <mouse-2> => isearch-mouse-2
   <mouse-movement> => nil
   <mute-acute> => nil
@@ -3686,7 +3794,7 @@ map java-mode-map parent=c-mode-base-map
   : => c-electric-colon
   ; => c-electric-semi&comma
   <menu-bar> => <keymap>
-  <menu-bar> <java> => (menu-item "Java" <keymap>)
+  <menu-bar> <java> => (menu-item "Java" <keymap> nil)
   C-c => <keymap>
   C-c . => c-set-style
   C-c <deletechar> => c-hungry-delete-forward
@@ -3732,7 +3840,7 @@ map lisp-data-mode-map parent=prog-mode-map
   ESC q => prog-fill-reindent-defun
 map lisp-mode-map parent=lisp-mode-shared-map
   <menu-bar> => <keymap>
-  <menu-bar> <lisp> => (menu-item "Lisp" <keymap>)
+  <menu-bar> <lisp> => (menu-item "Lisp" <keymap> nil)
   C-c => <keymap>
   C-c C-z => run-lisp
   DEL => backward-delete-char-untabify
@@ -3784,7 +3892,7 @@ map minibuffer-mode-map parent=nil
   <XF86Forward> => next-history-element
   <down> => next-line-or-history-element
   <menu-bar> => <keymap>
-  <menu-bar> <minibuf> => ("Minibuf" keymap (previous menu-item "Previous History Item" previous-history-element :help "Put previous minibuffer history element in the minibuffer") (next menu-item "Next History Item" next-history-element :help "Put next minibuffer history element in the minibuffer") (isearch-backward menu-item "Isearch History Backward" isearch-backward :help "Incrementally search minibuffer history backward") (isearch-forward menu-item "Isearch History Forward" isearch-forward :help "Incrementally search minibuffer history forward") (return menu-item "Enter" exit-minibuffer :key-sequence "" :help "Terminate input and exit minibuffer") (quit menu-item "Quit" abort-recursive-edit :help "Abort input and exit minibuffer") "Minibuf")
+  <menu-bar> <minibuf> => (menu "Minibuf" (("<isearch-backward>" . "(menu-item \"Isearch History Backward\" isearch-backward ((:help . \"Incrementally search minibuffer history backward\")))") ("<isearch-forward>" . "(menu-item \"Isearch History Forward\" isearch-forward ((:help . \"Incrementally search minibuffer history forward\")))") ("<next>" . "(menu-item \"Next History Item\" next-history-element ((:help . \"Put next minibuffer history element in the minibuffer\")))") ("<previous>" . "(menu-item \"Previous History Item\" previous-history-element ((:help . \"Put previous minibuffer history element in the minibuffer\")))") ("<quit>" . "(menu-item \"Quit\" abort-recursive-edit ((:help . \"Abort input and exit minibuffer\")))") ("<return>" . "(menu-item \"Enter\" exit-minibuffer ((:help . \"Terminate input and exit minibuffer\") (:key-sequence . \"\")))")))
   <next> => next-history-element
   <prior> => previous-history-element
   <up> => previous-line-or-history-element
@@ -3805,9 +3913,9 @@ map minibuffer-mode-map parent=nil
 map mode-line-column-line-number-mode-map parent=nil
   <mode-line> => <keymap>
   <mode-line> <down-mouse-1> => <keymap>
-  <mode-line> <down-mouse-1> <column-number-mode> => (menu-item "Display Column Numbers" column-number-mode :help "Toggle displaying column numbers in the mode-line" :button (:toggle . column-number-mode))
-  <mode-line> <down-mouse-1> <line-number-mode> => (menu-item "Display Line Numbers" line-number-mode :help "Toggle displaying line numbers in the mode-line" :button (:toggle . line-number-mode))
-  <mode-line> <down-mouse-1> <size-indication-mode> => (menu-item "Display Size Indication" size-indication-mode :help "Toggle displaying a size indication in the mode-line" :button (:toggle . size-indication-mode))
+  <mode-line> <down-mouse-1> <column-number-mode> => (menu-item "Display Column Numbers" column-number-mode ((:button :toggle . column-number-mode) (:help . "Toggle displaying column numbers in the mode-line")))
+  <mode-line> <down-mouse-1> <line-number-mode> => (menu-item "Display Line Numbers" line-number-mode ((:button :toggle . line-number-mode) (:help . "Toggle displaying line numbers in the mode-line")))
+  <mode-line> <down-mouse-1> <size-indication-mode> => (menu-item "Display Size Indication" size-indication-mode ((:button :toggle . size-indication-mode) (:help . "Toggle displaying a size indication in the mode-line")))
 map mouse-shift-adjust-mode-map parent=nil
   S-<down-mouse-1> => mouse-drag-region-shift-adjust
   S-<drag-mouse-1> => mouse-set-region
@@ -3822,7 +3930,7 @@ map objc-mode-map parent=c-mode-base-map
   : => c-electric-colon
   ; => c-electric-semi&comma
   <menu-bar> => <keymap>
-  <menu-bar> <objc> => (menu-item "ObjC" <keymap>)
+  <menu-bar> <objc> => (menu-item "ObjC" <keymap> nil)
   C-c => <keymap>
   C-c => <keymap>
   C-c . => c-set-style
@@ -3867,8 +3975,8 @@ map objc-mode-map parent=c-mode-base-map
 map occur-edit-mode-map parent=text-mode-map
   <menu-bar> => <keymap>
   <menu-bar> => <keymap>
-  <menu-bar> <occur> => ("Occur" keymap "Occur" (Move\ to\ Previous\ Match menu-item "Move to Previous Match" occur-prev :help "Move to the Nth (default 1) previous match in an Occur mode buffer") (Move\ to\ Next\ Match menu-item "Move to Next Match" occur-next :help "Move to the Nth (default 1) next match in an Occur mode buffer") (Display\ Occurrence menu-item "Display Occurrence" occur-mode-display-occurrence :help "Display in another window the occurrence the current line describes") (Go\ To\ Occurrence menu-item "Go To Occurrence" occur-mode-goto-occurrence :help "Go to the occurrence the current line describes") (Go\ To\ Occurrence\ Other\ Window menu-item "Go To Occurrence Other Window" occur-mode-goto-occurrence-other-window :help "Go to the occurrence the current line describes, in another window") (nil "--") (Edit\ Occur\ Buffer menu-item "Edit Occur Buffer" occur-edit-mode :help "Edit the *Occur* buffer and apply changes to the original buffers.") (Rename\ Occur\ Buffer menu-item "Rename Occur Buffer" occur-rename-buffer :help "Rename the current *Occur* buffer to *Occur: original-buffer-name*.") (Clone\ Occur\ Buffer menu-item "Clone Occur Buffer" clone-buffer :help "Create and return a twin copy of the current *Occur* buffer") (Revert\ Occur\ Buffer menu-item "Revert Occur Buffer" revert-buffer :help "Replace the text in the *Occur* buffer with the results of rerunning occur") (Quit\ Occur\ Window menu-item "Quit Occur Window" quit-window :help "Quit the current *Occur* buffer.  Bury it, and maybe delete the selected frame") (Kill\ Occur\ Buffer menu-item "Kill Occur Buffer" kill-this-buffer :help "Kill the current *Occur* buffer") (nil-12 "--") (Auto\ Occurrence\ Display menu-item "Auto Occurrence Display" next-error-follow-minor-mode :button (:toggle and (boundp 'next-error-follow-minor-mode) next-error-follow-minor-mode) :help "Display another occurrence when moving the cursor"))
-  <menu-bar> <text> => (menu-item "Text" <keymap>)
+  <menu-bar> <occur> => (menu "Occur" (("<Auto Occurrence Display>" . "(menu-item \"Auto Occurrence Display\" next-error-follow-minor-mode ((:button :toggle and (boundp 'next-error-follow-minor-mode) next-error-follow-minor-mode) (:help . \"Display another occurrence when moving the cursor\")))") ("<Clone Occur Buffer>" . "(menu-item \"Clone Occur Buffer\" clone-buffer ((:help . \"Create and return a twin copy of the current *Occur* buffer\")))") ("<Display Occurrence>" . "(menu-item \"Display Occurrence\" occur-mode-display-occurrence ((:help . \"Display in another window the occurrence the current line describes\")))") ("<Edit Occur Buffer>" . "(menu-item \"Edit Occur Buffer\" occur-edit-mode ((:help . \"Edit the *Occur* buffer and apply changes to the original buffers.\")))") ("<Go To Occurrence Other Window>" . "(menu-item \"Go To Occurrence Other Window\" occur-mode-goto-occurrence-other-window ((:help . \"Go to the occurrence the current line describes, in another window\")))") ("<Go To Occurrence>" . "(menu-item \"Go To Occurrence\" occur-mode-goto-occurrence ((:help . \"Go to the occurrence the current line describes\")))") ("<Kill Occur Buffer>" . "(menu-item \"Kill Occur Buffer\" kill-this-buffer ((:help . \"Kill the current *Occur* buffer\")))") ("<Move to Next Match>" . "(menu-item \"Move to Next Match\" occur-next ((:help . \"Move to the Nth (default 1) next match in an Occur mode buffer\")))") ("<Move to Previous Match>" . "(menu-item \"Move to Previous Match\" occur-prev ((:help . \"Move to the Nth (default 1) previous match in an Occur mode buffer\")))") ("<Quit Occur Window>" . "(menu-item \"Quit Occur Window\" quit-window ((:help . \"Quit the current *Occur* buffer.  Bury it, and maybe delete the selected frame\")))") ("<Rename Occur Buffer>" . "(menu-item \"Rename Occur Buffer\" occur-rename-buffer ((:help . \"Rename the current *Occur* buffer to *Occur: original-buffer-name*.\")))") ("<Revert Occur Buffer>" . "(menu-item \"Revert Occur Buffer\" revert-buffer ((:help . \"Replace the text in the *Occur* buffer with the results of rerunning occur\")))") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")")))
+  <menu-bar> <text> => (menu-item "Text" <keymap> nil)
   <mouse-2> => occur-mode-mouse-goto
   C-c => <keymap>
   C-c C-c => occur-cease-edit
@@ -3877,7 +3985,7 @@ map occur-edit-mode-map parent=text-mode-map
   ESC => <keymap>
 map occur-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <occur> => ("Occur" keymap "Occur" (Move\ to\ Previous\ Match menu-item "Move to Previous Match" occur-prev :help "Move to the Nth (default 1) previous match in an Occur mode buffer") (Move\ to\ Next\ Match menu-item "Move to Next Match" occur-next :help "Move to the Nth (default 1) next match in an Occur mode buffer") (Display\ Occurrence menu-item "Display Occurrence" occur-mode-display-occurrence :help "Display in another window the occurrence the current line describes") (Go\ To\ Occurrence menu-item "Go To Occurrence" occur-mode-goto-occurrence :help "Go to the occurrence the current line describes") (Go\ To\ Occurrence\ Other\ Window menu-item "Go To Occurrence Other Window" occur-mode-goto-occurrence-other-window :help "Go to the occurrence the current line describes, in another window") (nil "--") (Edit\ Occur\ Buffer menu-item "Edit Occur Buffer" occur-edit-mode :help "Edit the *Occur* buffer and apply changes to the original buffers.") (Rename\ Occur\ Buffer menu-item "Rename Occur Buffer" occur-rename-buffer :help "Rename the current *Occur* buffer to *Occur: original-buffer-name*.") (Clone\ Occur\ Buffer menu-item "Clone Occur Buffer" clone-buffer :help "Create and return a twin copy of the current *Occur* buffer") (Revert\ Occur\ Buffer menu-item "Revert Occur Buffer" revert-buffer :help "Replace the text in the *Occur* buffer with the results of rerunning occur") (Quit\ Occur\ Window menu-item "Quit Occur Window" quit-window :help "Quit the current *Occur* buffer.  Bury it, and maybe delete the selected frame") (Kill\ Occur\ Buffer menu-item "Kill Occur Buffer" kill-this-buffer :help "Kill the current *Occur* buffer") (nil-12 "--") (Auto\ Occurrence\ Display menu-item "Auto Occurrence Display" next-error-follow-minor-mode :button (:toggle and (boundp 'next-error-follow-minor-mode) next-error-follow-minor-mode) :help "Display another occurrence when moving the cursor"))
+  <menu-bar> <occur> => (menu "Occur" (("<Auto Occurrence Display>" . "(menu-item \"Auto Occurrence Display\" next-error-follow-minor-mode ((:button :toggle and (boundp 'next-error-follow-minor-mode) next-error-follow-minor-mode) (:help . \"Display another occurrence when moving the cursor\")))") ("<Clone Occur Buffer>" . "(menu-item \"Clone Occur Buffer\" clone-buffer ((:help . \"Create and return a twin copy of the current *Occur* buffer\")))") ("<Display Occurrence>" . "(menu-item \"Display Occurrence\" occur-mode-display-occurrence ((:help . \"Display in another window the occurrence the current line describes\")))") ("<Edit Occur Buffer>" . "(menu-item \"Edit Occur Buffer\" occur-edit-mode ((:help . \"Edit the *Occur* buffer and apply changes to the original buffers.\")))") ("<Go To Occurrence Other Window>" . "(menu-item \"Go To Occurrence Other Window\" occur-mode-goto-occurrence-other-window ((:help . \"Go to the occurrence the current line describes, in another window\")))") ("<Go To Occurrence>" . "(menu-item \"Go To Occurrence\" occur-mode-goto-occurrence ((:help . \"Go to the occurrence the current line describes\")))") ("<Kill Occur Buffer>" . "(menu-item \"Kill Occur Buffer\" kill-this-buffer ((:help . \"Kill the current *Occur* buffer\")))") ("<Move to Next Match>" . "(menu-item \"Move to Next Match\" occur-next ((:help . \"Move to the Nth (default 1) next match in an Occur mode buffer\")))") ("<Move to Previous Match>" . "(menu-item \"Move to Previous Match\" occur-prev ((:help . \"Move to the Nth (default 1) previous match in an Occur mode buffer\")))") ("<Quit Occur Window>" . "(menu-item \"Quit Occur Window\" quit-window ((:help . \"Quit the current *Occur* buffer.  Bury it, and maybe delete the selected frame\")))") ("<Rename Occur Buffer>" . "(menu-item \"Rename Occur Buffer\" occur-rename-buffer ((:help . \"Rename the current *Occur* buffer to *Occur: original-buffer-name*.\")))") ("<Revert Occur Buffer>" . "(menu-item \"Revert Occur Buffer\" revert-buffer ((:help . \"Replace the text in the *Occur* buffer with the results of rerunning occur\")))") ("<menu-separator>" . "(\"--\")") ("<menu-separator>" . "(\"--\")")))
   <mouse-2> => occur-mode-mouse-goto
   C-c => <keymap>
   C-c C-c => occur-mode-goto-occurrence
@@ -3911,7 +4019,7 @@ map orgtbl-mode-map parent=nil
   <backspace> => orgtbl-hijacker-command-109
   <backtab> => orgtbl-hijacker-command-108
   <menu-bar> => <keymap>
-  <menu-bar> <orgtbl> => (menu-item "OrgTbl" <keymap>)
+  <menu-bar> <orgtbl> => (menu-item "OrgTbl" <keymap> nil)
   <return> => orgtbl-hijacker-command-100
   <tab> => orgtbl-hijacker-command-102
   C-# => orgtbl-hijacker-command-28
@@ -3952,12 +4060,12 @@ map orgtbl-mode-map parent=nil
   S-<tab> => orgtbl-hijacker-command-104
   TAB => orgtbl-hijacker-command-103
 map outline-minor-mode-map parent=outline-minor-mode-cycle-map
-  <backtab> => (menu-item "" outline-cycle-buffer :filter <function>)
+  <backtab> => (menu-item "" outline-cycle-buffer ((:filter . <function>)))
   <left-margin> => <keymap>
   <left-margin> <mouse-1> => outline-cycle
   <left-margin> S-<mouse-1> => outline-cycle-buffer
   <menu-bar> => <keymap>
-  <menu-bar> <outline> => ("Outline" keymap "Outline" "Headings" keymap (outline-up-heading menu-item "Up" outline-up-heading :help "Move to the visible heading line of which the present line is a subheading") (outline-next-visible-heading menu-item "Next" outline-next-visible-heading :help "Move to the next visible heading line") (outline-previous-visible-heading menu-item "Previous" outline-previous-visible-heading :help "Move to the previous heading line") (outline-forward-same-level menu-item "Next Same Level" outline-forward-same-level :help "Move forward to the arg'th subheading at same level as this one") (outline-backward-same-level menu-item "Previous Same Level" outline-backward-same-level :help "Move backward to the arg'th subheading at same level as this one.") (outline-insert-heading menu-item "New Heading" outline-insert-heading :help "Insert a new heading at same depth at point") (copy menu-item "Copy to Kill Ring" outline-headers-as-kill :enable mark-active :help "Save the visible outline headers in region at the start of the kill ring") (move-subtree-up menu-item "Move Subtree Up" outline-move-subtree-up :help "Move the current subtree up past arg headlines of the same level") (move-subtree-down menu-item "Move Subtree Down" outline-move-subtree-down :help "Move the current subtree down past arg headlines of the same level") (promote-subtree menu-item "Promote Subtree" outline-promote :help "Promote headings higher up the tree") (demote-subtree menu-item "Demote Subtree" outline-demote :help "Demote headings lower down the tree") "Headings" (--- "---") "Show" keymap (outline-show-all menu-item "Show All" outline-show-all :help "Show all of the text in the buffer") (outline-show-entry menu-item "Show Entry" outline-show-entry :help "Show the body directly following this heading") (outline-show-branches menu-item "Show Branches" outline-show-branches :help "Show all subheadings of this heading, but not their bodies") (outline-show-children menu-item "Show Children" outline-show-children :help "Show all direct subheadings of this heading") (outline-show-subtree menu-item "Show Subtree" outline-show-subtree :help "Show everything after this heading at deeper levels") "Show" (--- "---") "Hide" keymap (outline-hide-leaves menu-item "Hide Leaves" outline-hide-leaves :help "Hide the body after this heading and at deeper levels") (outline-hide-body menu-item "Hide Body" outline-hide-body :help "Hide all body lines in buffer, leaving all headings visible") (outline-hide-entry menu-item "Hide Entry" outline-hide-entry :help "Hide the body directly following this heading") (outline-hide-subtree menu-item "Hide Subtree" outline-hide-subtree :help "Hide everything after this heading at deeper levels") (outline-hide-sublevels menu-item "Hide Sublevels" outline-hide-sublevels :help "Hide everything but the top LEVELS levels of headers, in whole buffer") (outline-hide-other menu-item "Hide Other" outline-hide-other :help "Hide everything except current body and parent and top-level headings") "Hide")
+  <menu-bar> <outline> => (menu "Outline" (("<copy>" . "(menu-item \"Copy to Kill Ring\" outline-headers-as-kill ((:enable . mark-active) (:help . \"Save the visible outline headers in region at the start of the kill ring\")))") ("<demote-subtree>" . "(menu-item \"Demote Subtree\" outline-demote ((:help . \"Demote headings lower down the tree\")))") ("<menu-separator>" . "(\"---\")") ("<menu-separator>" . "(\"---\")") ("<move-subtree-down>" . "(menu-item \"Move Subtree Down\" outline-move-subtree-down ((:help . \"Move the current subtree down past arg headlines of the same level\")))") ("<move-subtree-up>" . "(menu-item \"Move Subtree Up\" outline-move-subtree-up ((:help . \"Move the current subtree up past arg headlines of the same level\")))") ("<outline-backward-same-level>" . "(menu-item \"Previous Same Level\" outline-backward-same-level ((:help . \"Move backward to the arg'th subheading at same level as this one.\")))") ("<outline-forward-same-level>" . "(menu-item \"Next Same Level\" outline-forward-same-level ((:help . \"Move forward to the arg'th subheading at same level as this one\")))") ("<outline-hide-body>" . "(menu-item \"Hide Body\" outline-hide-body ((:help . \"Hide all body lines in buffer, leaving all headings visible\")))") ("<outline-hide-entry>" . "(menu-item \"Hide Entry\" outline-hide-entry ((:help . \"Hide the body directly following this heading\")))") ("<outline-hide-leaves>" . "(menu-item \"Hide Leaves\" outline-hide-leaves ((:help . \"Hide the body after this heading and at deeper levels\")))") ("<outline-hide-other>" . "(menu-item \"Hide Other\" outline-hide-other ((:help . \"Hide everything except current body and parent and top-level headings\")))") ("<outline-hide-sublevels>" . "(menu-item \"Hide Sublevels\" outline-hide-sublevels ((:help . \"Hide everything but the top LEVELS levels of headers, in whole buffer\")))") ("<outline-hide-subtree>" . "(menu-item \"Hide Subtree\" outline-hide-subtree ((:help . \"Hide everything after this heading at deeper levels\")))") ("<outline-insert-heading>" . "(menu-item \"New Heading\" outline-insert-heading ((:help . \"Insert a new heading at same depth at point\")))") ("<outline-next-visible-heading>" . "(menu-item \"Next\" outline-next-visible-heading ((:help . \"Move to the next visible heading line\")))") ("<outline-previous-visible-heading>" . "(menu-item \"Previous\" outline-previous-visible-heading ((:help . \"Move to the previous heading line\")))") ("<outline-show-all>" . "(menu-item \"Show All\" outline-show-all ((:help . \"Show all of the text in the buffer\")))") ("<outline-show-branches>" . "(menu-item \"Show Branches\" outline-show-branches ((:help . \"Show all subheadings of this heading, but not their bodies\")))") ("<outline-show-children>" . "(menu-item \"Show Children\" outline-show-children ((:help . \"Show all direct subheadings of this heading\")))") ("<outline-show-entry>" . "(menu-item \"Show Entry\" outline-show-entry ((:help . \"Show the body directly following this heading\")))") ("<outline-show-subtree>" . "(menu-item \"Show Subtree\" outline-show-subtree ((:help . \"Show everything after this heading at deeper levels\")))") ("<outline-up-heading>" . "(menu-item \"Up\" outline-up-heading ((:help . \"Move to the visible heading line of which the present line is a subheading\")))") ("<promote-subtree>" . "(menu-item \"Promote Subtree\" outline-promote ((:help . \"Promote headings higher up the tree\")))")))
   <right-margin> => <keymap>
   <right-margin> <mouse-1> => outline-cycle
   <right-margin> S-<mouse-1> => outline-cycle-buffer
@@ -3988,13 +4096,13 @@ map outline-minor-mode-map parent=outline-minor-mode-cycle-map
   C-c @ C-v => outline-move-subtree-down
   C-c @ RET => outline-insert-heading
   C-c @ TAB => outline-show-children
-  TAB => (menu-item "" outline-cycle :filter <function>)
+  TAB => (menu-item "" outline-cycle ((:filter . <function>)))
 map outline-mode-map parent=nil
   <backtab> => outline-cycle-buffer
   <menu-bar> => <keymap>
-  <menu-bar> <headings> => ("Headings" keymap (outline-up-heading menu-item "Up" outline-up-heading :help "Move to the visible heading line of which the present line is a subheading") (outline-next-visible-heading menu-item "Next" outline-next-visible-heading :help "Move to the next visible heading line") (outline-previous-visible-heading menu-item "Previous" outline-previous-visible-heading :help "Move to the previous heading line") (outline-forward-same-level menu-item "Next Same Level" outline-forward-same-level :help "Move forward to the arg'th subheading at same level as this one") (outline-backward-same-level menu-item "Previous Same Level" outline-backward-same-level :help "Move backward to the arg'th subheading at same level as this one.") (outline-insert-heading menu-item "New Heading" outline-insert-heading :help "Insert a new heading at same depth at point") (copy menu-item "Copy to Kill Ring" outline-headers-as-kill :enable mark-active :help "Save the visible outline headers in region at the start of the kill ring") (move-subtree-up menu-item "Move Subtree Up" outline-move-subtree-up :help "Move the current subtree up past arg headlines of the same level") (move-subtree-down menu-item "Move Subtree Down" outline-move-subtree-down :help "Move the current subtree down past arg headlines of the same level") (promote-subtree menu-item "Promote Subtree" outline-promote :help "Promote headings higher up the tree") (demote-subtree menu-item "Demote Subtree" outline-demote :help "Demote headings lower down the tree") "Headings")
-  <menu-bar> <hide> => ("Hide" keymap (outline-hide-leaves menu-item "Hide Leaves" outline-hide-leaves :help "Hide the body after this heading and at deeper levels") (outline-hide-body menu-item "Hide Body" outline-hide-body :help "Hide all body lines in buffer, leaving all headings visible") (outline-hide-entry menu-item "Hide Entry" outline-hide-entry :help "Hide the body directly following this heading") (outline-hide-subtree menu-item "Hide Subtree" outline-hide-subtree :help "Hide everything after this heading at deeper levels") (outline-hide-sublevels menu-item "Hide Sublevels" outline-hide-sublevels :help "Hide everything but the top LEVELS levels of headers, in whole buffer") (outline-hide-other menu-item "Hide Other" outline-hide-other :help "Hide everything except current body and parent and top-level headings") "Hide")
-  <menu-bar> <show> => ("Show" keymap (outline-show-all menu-item "Show All" outline-show-all :help "Show all of the text in the buffer") (outline-show-entry menu-item "Show Entry" outline-show-entry :help "Show the body directly following this heading") (outline-show-branches menu-item "Show Branches" outline-show-branches :help "Show all subheadings of this heading, but not their bodies") (outline-show-children menu-item "Show Children" outline-show-children :help "Show all direct subheadings of this heading") (outline-show-subtree menu-item "Show Subtree" outline-show-subtree :help "Show everything after this heading at deeper levels") "Show")
+  <menu-bar> <headings> => (menu "Headings" (("<copy>" . "(menu-item \"Copy to Kill Ring\" outline-headers-as-kill ((:enable . mark-active) (:help . \"Save the visible outline headers in region at the start of the kill ring\")))") ("<demote-subtree>" . "(menu-item \"Demote Subtree\" outline-demote ((:help . \"Demote headings lower down the tree\")))") ("<move-subtree-down>" . "(menu-item \"Move Subtree Down\" outline-move-subtree-down ((:help . \"Move the current subtree down past arg headlines of the same level\")))") ("<move-subtree-up>" . "(menu-item \"Move Subtree Up\" outline-move-subtree-up ((:help . \"Move the current subtree up past arg headlines of the same level\")))") ("<outline-backward-same-level>" . "(menu-item \"Previous Same Level\" outline-backward-same-level ((:help . \"Move backward to the arg'th subheading at same level as this one.\")))") ("<outline-forward-same-level>" . "(menu-item \"Next Same Level\" outline-forward-same-level ((:help . \"Move forward to the arg'th subheading at same level as this one\")))") ("<outline-insert-heading>" . "(menu-item \"New Heading\" outline-insert-heading ((:help . \"Insert a new heading at same depth at point\")))") ("<outline-next-visible-heading>" . "(menu-item \"Next\" outline-next-visible-heading ((:help . \"Move to the next visible heading line\")))") ("<outline-previous-visible-heading>" . "(menu-item \"Previous\" outline-previous-visible-heading ((:help . \"Move to the previous heading line\")))") ("<outline-up-heading>" . "(menu-item \"Up\" outline-up-heading ((:help . \"Move to the visible heading line of which the present line is a subheading\")))") ("<promote-subtree>" . "(menu-item \"Promote Subtree\" outline-promote ((:help . \"Promote headings higher up the tree\")))")))
+  <menu-bar> <hide> => (menu "Hide" (("<outline-hide-body>" . "(menu-item \"Hide Body\" outline-hide-body ((:help . \"Hide all body lines in buffer, leaving all headings visible\")))") ("<outline-hide-entry>" . "(menu-item \"Hide Entry\" outline-hide-entry ((:help . \"Hide the body directly following this heading\")))") ("<outline-hide-leaves>" . "(menu-item \"Hide Leaves\" outline-hide-leaves ((:help . \"Hide the body after this heading and at deeper levels\")))") ("<outline-hide-other>" . "(menu-item \"Hide Other\" outline-hide-other ((:help . \"Hide everything except current body and parent and top-level headings\")))") ("<outline-hide-sublevels>" . "(menu-item \"Hide Sublevels\" outline-hide-sublevels ((:help . \"Hide everything but the top LEVELS levels of headers, in whole buffer\")))") ("<outline-hide-subtree>" . "(menu-item \"Hide Subtree\" outline-hide-subtree ((:help . \"Hide everything after this heading at deeper levels\")))")))
+  <menu-bar> <show> => (menu "Show" (("<outline-show-all>" . "(menu-item \"Show All\" outline-show-all ((:help . \"Show all of the text in the buffer\")))") ("<outline-show-branches>" . "(menu-item \"Show Branches\" outline-show-branches ((:help . \"Show all subheadings of this heading, but not their bodies\")))") ("<outline-show-children>" . "(menu-item \"Show Children\" outline-show-children ((:help . \"Show all direct subheadings of this heading\")))") ("<outline-show-entry>" . "(menu-item \"Show Entry\" outline-show-entry ((:help . \"Show the body directly following this heading\")))") ("<outline-show-subtree>" . "(menu-item \"Show Subtree\" outline-show-subtree ((:help . \"Show everything after this heading at deeper levels\")))")))
   C-c => <keymap>
   C-c / => <keymap>
   C-c / h => outline-hide-by-heading-regexp
@@ -4021,7 +4129,7 @@ map outline-mode-map parent=nil
   C-c C-v => outline-move-subtree-down
   C-c RET => outline-insert-heading
   C-c TAB => outline-show-children
-  TAB => (menu-item "" outline-cycle :filter <function>)
+  TAB => (menu-item "" outline-cycle ((:filter . <function>)))
 map paragraph-indent-text-mode-map parent=nil
 map pike-mode-map parent=c-mode-base-map
   # => c-electric-pound
@@ -4033,7 +4141,7 @@ map pike-mode-map parent=c-mode-base-map
   : => c-electric-colon
   ; => c-electric-semi&comma
   <menu-bar> => <keymap>
-  <menu-bar> <pike> => (menu-item "Pike" <keymap>)
+  <menu-bar> <pike> => (menu-item "Pike" <keymap> nil)
   C-c => <keymap>
   C-c => <keymap>
   C-c . => c-set-style
@@ -4080,7 +4188,7 @@ map process-menu-mode-map parent=nil
 map python-base-mode-map parent=nil
   <backtab> => python-indent-dedent-line
   <menu-bar> => <keymap>
-  <menu-bar> <python> => (menu-item "Python" <keymap> :help "Python-specific Features")
+  <menu-bar> <python> => (menu-item "Python" <keymap> ((:help . "Python-specific Features")))
   <remap> => <keymap>
   <remap> <backward-sentence> => python-nav-backward-block
   <remap> <backward-up-list> => python-nav-backward-up-list
@@ -4122,7 +4230,7 @@ map python-base-mode-map parent=nil
 map python-ts-mode-map parent=python-base-mode-map
   <backtab> => python-indent-dedent-line
   <menu-bar> => <keymap>
-  <menu-bar> <python> => (menu-item "Python" <keymap> :help "Python-specific Features")
+  <menu-bar> <python> => (menu-item "Python" <keymap> ((:help . "Python-specific Features")))
   <remap> => <keymap>
   <remap> <backward-sentence> => python-nav-backward-block
   <remap> <backward-up-list> => python-nav-backward-up-list
@@ -4167,7 +4275,7 @@ map read-extended-command-mode-map parent=nil
 map sh-base-mode-map parent=nil
 map sh-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <sh-script> => (menu-item "Sh-Script" <keymap>)
+  <menu-bar> <sh-script> => (menu-item "Sh-Script" <keymap> nil)
   <remap> => <keymap>
   <remap> <backward-sentence> => sh-beginning-of-command
   <remap> <delete-backward-char> => backward-delete-char-untabify
@@ -4316,7 +4424,7 @@ map vc-git-log-edit-mode-map parent=nil
   C-c C-s => vc-git-log-edit-toggle-signoff
 map vc-git-region-history-mode-map parent=<anonymous>
   <menu-bar> => <keymap>
-  <menu-bar> <diff> => (menu-item "Diff" <keymap>)
+  <menu-bar> <diff> => (menu-item "Diff" <keymap> nil)
   C-c => <keymap>
   C-c C-a => diff-apply-hunk
   C-c C-b => diff-refine-hunk
@@ -4360,7 +4468,7 @@ map vc-hg-log-edit-mode-map parent=nil
   C-c C-e => vc-hg-log-edit-toggle-amend
 map vc-hg-region-history-mode-map parent=<anonymous>
   <menu-bar> => <keymap>
-  <menu-bar> <diff> => (menu-item "Diff" <keymap>)
+  <menu-bar> <diff> => (menu-item "Diff" <keymap> nil)
   C-c => <keymap>
   C-c C-a => diff-apply-hunk
   C-c C-b => diff-refine-hunk
@@ -4401,7 +4509,7 @@ map vc-hg-region-history-mode-map parent=<anonymous>
   ESC } => diff-file-next
 map vc-log-mode-map parent=nil
   <menu-bar> => <keymap>
-  <menu-bar> <log-edit> => (menu-item "Log-Edit" <keymap>)
+  <menu-bar> <log-edit> => (menu-item "Log-Edit" <keymap> nil)
   C-c => <keymap>
   C-c ? => log-edit-mode-help
   C-c C-a => log-edit-insert-changelog
