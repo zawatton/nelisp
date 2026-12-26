@@ -5,9 +5,9 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 137 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 149; equal: 131; different: 33; fixed: 33; known differences left in runnable comparisons: 0.
+- Executable focused groups compared: 150; equal: 131; different: 34; fixed: 34; known differences left in runnable comparisons: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 100 `par-cxman3-*` rows; all 100 pass.
+- Custom inventory: 101 `par-cxman3-*` rows; all 101 pass.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
 - GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 99 fixtures reproduced byte-for-byte.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
@@ -109,5 +109,5 @@
 
 - Decide and implement a portable comparison contract for default entries in `buffer-local-variables`, then continue per-name cases and manual examples across the remaining definitions.
 
-- Latest item: `delete-blank-lines` matches repeated blank lines, nonblank point, trailing blanks, and wrong-arity behavior in six comparison groups.
+- Latest item: `transpose-regions` now signals GNU's overlap error and symbol-based arity data; adjacent, empty, out-of-bounds, and normal cases match.
 - Next: continue buffer and text behavior coverage; per-name three-call coverage remains incomplete.

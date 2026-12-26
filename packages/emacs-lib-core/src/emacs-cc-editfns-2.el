@@ -166,86 +166,86 @@ message line to stderr, whatever the text is."
         (goto-char saved))
       count)))
 
-(unless (fboundp 'transpose-regions)
-  (defun transpose-regions (startr1 endr1 startr2 endr2 &optional leave-markers)
-    "Transpose two nonoverlapping regions without changing buffer size."
-    (let* ((a (min startr1 endr1)) (b (max startr1 endr1))
-           (c (min startr2 endr2)) (d (max startr2 endr2)))
-      ;; editfns.c Ftranspose_regions: the regions may come in either order.
-      (when (< c a)
-        (setq a (prog1 c (setq c a)) b (prog1 d (setq d b))))
-      (unless (and (<= (point-min) a b c d) (<= d (point-max)) (<= b c))
-        (signal 'args-out-of-range (list (current-buffer) a b)))
-      ;; editfns.c Ftranspose_regions: modify_text (START1, END2) checks the
-      ;; whole span before anything changes, so a read-only part leaves
-      ;; the buffer untouched.
-      (when (and (< a d) (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only))
-        (emacs-buffer-builtins--barf-if-buffer-read-only a d))
-      (let* ((x (buffer-substring a b)) (y (buffer-substring c d))
-             (inhibit-read-only t)
-             (pt (point))
-             ;; editfns.c transpose_markers: a position inside either region
-             ;; or between them moves with its text; LEAVE-MARKERS keeps
-             ;; every marker (and point) where it was.
-             (map (lambda (p)
-                    (cond (leave-markers p)
-                          ((and (<= a p) (< p b)) (+ (- p a) (- d (- b a))))
-                          ((and (<= b p) (< p c)) (+ p (- (- d c) (- b a))))
-                          ((and (<= c p) (< p d)) (+ (- p c) a))
-                          (t p))))
-             (table (and (fboundp 'nelisp-buffer--marker-table)
-                         (fboundp 'nelisp-buffer--ambient)
-                         (condition-case nil
-                             (nelisp-buffer--marker-table (nelisp-buffer--ambient nil))
-                           (error nil))))
-             (markers nil))
-        (when (hash-table-p table)
-          (maphash (lambda (m _)
-                     (let ((p (and (markerp m) (marker-position m))))
-                       (when (and p (<= a p) (<= p d))
-                         (push (cons m p) markers))))
-                   table))
-        ;; transpose_regions notifies once for START1..END2.
-        (when (fboundp 'emacs-buffer-builtins--run-change-hook)
-          (emacs-buffer-builtins--run-change-hook 'before-change-functions a d))
-        ;; Undo records are whole replacements, not the deletions and
-        ;; insertions used to make them: two for regions of one length,
-        ;; else one for START1..END2 (record_change).
-        (let* ((record (and (boundp 'buffer-undo-list)
-                            (not (eq buffer-undo-list t))
-                            (fboundp 'files--record-delete)
-                            (< a d)))
-               (unmodified (and record (not (buffer-modified-p))))
-               (two (and record (= (- b a) (- d c)) (< b c)))
-               (old (and record (not two) (buffer-substring a d)))
-               (list nil))
-          (when record
-            (unless (local-variable-p 'buffer-undo-list)
-              (make-local-variable 'buffer-undo-list))
-            (setq list buffer-undo-list)
-            (setq buffer-undo-list t))
-          (unwind-protect
-              (let ((inhibit-modification-hooks t))
-                (delete-region c d) (goto-char c) (insert x)
-                (delete-region a b) (goto-char a) (insert y))
-            (when record
-              (setq buffer-undo-list list)))
-          (when record
-            (cond
-             (two
-              (files--record-delete a x pt unmodified nil)
-              (files--record-insert a b nil)
-              (files--record-delete c y pt nil nil)
-              (files--record-insert c d nil))
-             (t
-              (files--record-delete a old pt unmodified nil)
-              (files--record-insert a d nil)))))
-        (when (fboundp 'emacs-buffer-builtins--run-change-hook)
-          (emacs-buffer-builtins--run-change-hook 'after-change-functions a d (- d a)))
-        (dolist (entry markers)
-          (set-marker (car entry) (funcall map (cdr entry))))
-        (goto-char (funcall map pt)))
-      nil)))
+(progn
+  (defun transpose-regions (&rest arguments)
+  "Transpose two nonoverlapping regions without changing buffer size."
+  (unless (<= 4 (length arguments) 5)
+    (signal 'wrong-number-of-arguments
+            (list 'transpose-regions (length arguments))))
+  (apply #'emacs-cc-editfns-2--transpose-regions arguments))
+
+(defun emacs-cc-editfns-2--transpose-regions
+    (startr1 endr1 startr2 endr2 &optional leave-markers)
+  "Implementation for `transpose-regions'."
+  (let* ((a (min startr1 endr1)) (b (max startr1 endr1))
+         (c (min startr2 endr2)) (d (max startr2 endr2)))
+    (when (< c a)
+      (setq a (prog1 c (setq c a)) b (prog1 d (setq d b))))
+    (unless (and (<= (point-min) a b) (<= a c) (<= c d)
+                   (<= d (point-max))
+)
+      (signal 'args-out-of-range (list (current-buffer) a b)))
+    (when (> b c)
+      (signal 'error '("Transposed regions overlap")))
+    (when (and (< a d) (fboundp 'emacs-buffer-builtins--barf-if-buffer-read-only))
+      (emacs-buffer-builtins--barf-if-buffer-read-only a d))
+    (let* ((x (buffer-substring a b)) (y (buffer-substring c d))
+           (inhibit-read-only t)
+           (pt (point))
+           (map (lambda (p)
+                  (cond (leave-markers p)
+                        ((and (<= a p) (< p b)) (+ (- p a) (- d (- b a))))
+                        ((and (<= b p) (< p c)) (+ p (- (- d c) (- b a))))
+                        ((and (<= c p) (< p d)) (+ (- p c) a))
+                        (t p))))
+           (table (and (fboundp 'nelisp-buffer--marker-table)
+                       (fboundp 'nelisp-buffer--ambient)
+                       (condition-case nil
+                           (nelisp-buffer--marker-table (nelisp-buffer--ambient nil))
+                         (error nil))))
+           (markers nil))
+      (when (hash-table-p table)
+        (maphash (lambda (m _)
+                   (let ((p (and (markerp m) (marker-position m))))
+                     (when (and p (<= a p) (<= p d))
+                       (push (cons m p) markers))))
+                 table))
+      (when (fboundp 'emacs-buffer-builtins--run-change-hook)
+        (emacs-buffer-builtins--run-change-hook 'before-change-functions a d))
+      (let* ((record (and (boundp 'buffer-undo-list)
+                          (not (eq buffer-undo-list t))
+                          (fboundp 'files--record-delete)
+                          (< a d)))
+             (unmodified (and record (not (buffer-modified-p))))
+             (two (and record (= (- b a) (- d c)) (< b c)))
+             (old (and record (not two) (buffer-substring a d)))
+             (undo-list nil))
+        (when record
+          (unless (local-variable-p 'buffer-undo-list)
+            (make-local-variable 'buffer-undo-list))
+          (setq undo-list buffer-undo-list)
+          (setq buffer-undo-list t))
+        (unwind-protect
+            (let ((inhibit-modification-hooks t))
+              (delete-region c d) (goto-char c) (insert x)
+              (delete-region a b) (goto-char a) (insert y))
+          (when record (setq buffer-undo-list undo-list)))
+        (when record
+          (cond
+           (two
+            (files--record-delete a x pt unmodified nil)
+            (files--record-insert a b nil)
+            (files--record-delete c y pt nil nil)
+            (files--record-insert c d nil))
+           (t
+            (files--record-delete a old pt unmodified nil)
+            (files--record-insert a d nil)))))
+      (when (fboundp 'emacs-buffer-builtins--run-change-hook)
+        (emacs-buffer-builtins--run-change-hook 'after-change-functions a d (- d a)))
+      (dolist (entry markers)
+        (set-marker (car entry) (funcall map (cdr entry))))
+      (goto-char (funcall map pt)))
+    nil)))
 
 (provide 'emacs-cc-editfns-2)
 ;;; emacs-cc-editfns-2.el ends here
