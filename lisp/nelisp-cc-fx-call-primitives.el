@@ -9125,7 +9125,7 @@
          (if (/= (logand sym 7) 6) 0
            (let* ((v (nl_rxentry_value env sym)))
              (if (/= (nl_val_tag v) 8) 0
-               (if (< (nl_vector_length v) 50) 0 v)))))))
+               (if (< (nl_vector_length v) 51) 0 v)))))))
     (defun nl_fl_w (args env id)
       (let* ((st (nl_fl_state env)))
         (if (= st 0)
@@ -9220,15 +9220,23 @@
     (defun nl_fl_point (r)
       (let* ((pend (ptr-read-u64 r 104)))
         (if (= pend 3) (+ (sar (ptr-read-u64 r 112) 2) 1) (sar pend 2))))
-    ;; The marker which keeps the start of a deletion across the hooks, or 0.
-    (defun nl_fl_hold (env r pos)
+    ;; The marker which keeps the start of a deletion across the hooks, or 0.  A buffer
+    ;; without a marker table gets one from `copy-marker', whose argument list ROOTS keeps.
+    (defun nl_fl_hold (env st r pos roots)
       (let* ((owners (nl_hk_owners env))
              (pend (ptr-read-u64 r 104)))
         (if (= owners 0) 0
           (seq
            (nl_fl_goto r (- pos 1))
            (let* ((marker (nl_exc_save env owners)))
-             (seq (wf_dirty_escape) (ptr-write-u64 r 104 pend) marker))))))
+             (seq
+              (wf_dirty_escape)
+              (ptr-write-u64 r 104 pend)
+              (if (/= marker 0) marker
+                (seq
+                 (ptr-write-u64 roots 56 (nl_ec_cons (+ (shl pos 2) 1) 3))
+                 (nl_apply_function_w (nl_vector_slot_word st 50)
+                                      (ptr-read-u64 roots 56) env 0)))))))))
     ;; The position of MARKER, which leaves TABLE.
     (defun nl_fl_release (marker table)
       (if (= marker 0) 0
@@ -9253,8 +9261,9 @@
     (defun nl_fl_bracket (id kind st env r out args roots)
       (let* ((from (if (= kind 2) (ptr-read-u64 out 40) (+ (ptr-read-u64 out 8) 1)))
              (to (if (= kind 2) (ptr-read-u64 out 56) from))
-             (table (ptr-read-u64 r 48))
-             (marker (if (= kind 2) (nl_fl_hold env r from) 0)))
+             (marker (if (= kind 2) (nl_fl_hold env st r from roots) 0))
+             ;; Read after the marker, which may have made the table.
+             (table (ptr-read-u64 r 48)))
         (if (if (= kind 2) (= marker 0) 0) 2
           (seq
            (ptr-write-u64 roots 56 args)
@@ -9291,12 +9300,15 @@
            (seq (ptr-write-u64 roots 56 (nl_ec_cons (+ (shl to 2) 1) 3))
                 (ptr-write-u64 roots 56 (nl_ec_cons (+ (shl from 2) 1) (ptr-read-u64 roots 56)))))
          (nl_sym_view_into (nl_vector_slot_word (nl_vector_slot_word st 0) 8) name)
-         (if (/= (extern-call wf_bytecode_varbind env name 7) 0) 0
-           (let* ((answer (nl_fl_w (ptr-read-u64 roots 56) env id)))
-             (seq
-              (extern-call wf_bytecode_unbind (+ env 32) 1)
-              (if (= answer 0) 0
-                (if (= (nl_fl_after kind env out from to roots) 0) 0 answer))))))))
+         ;; del_range_1: a hook which left for a buffer where nothing of
+         ;; the range remains deletes nothing and reports nothing.
+         (if (if (= kind 2) (<= to from) 0) 3
+           (if (/= (extern-call wf_bytecode_varbind env name 7) 0) 0
+             (let* ((answer (nl_fl_w (ptr-read-u64 roots 56) env id)))
+               (seq
+                (extern-call wf_bytecode_unbind (+ env 32) 1)
+                (if (= answer 0) 0
+                  (if (= (nl_fl_after kind env out from to roots) 0) 0 answer)))))))))
     ;; The after notifications of the change which started at FROM.
     (defun nl_fl_after (kind env out from to roots)
       (let* ((st (nl_fl_state env))

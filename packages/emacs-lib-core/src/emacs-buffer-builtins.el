@@ -1831,6 +1831,9 @@ nil with nothing done when the short path does not apply."
     (if (and (eq buffer nelisp--current-buffer)
              (= point (point))
              (= tick (nelisp-buffer-tick buffer))
+             ;; A hook may have narrowed the buffer.
+             (<= (point-min) beg)
+             (<= end (point-max))
              (emacs-buffer-builtins--short-conditions-p))
         (progn (set-marker marker nil)
                (emacs-buffer-builtins--short-delete-do buffer beg end count))
@@ -1845,10 +1848,13 @@ nil with nothing done when the short path does not apply."
            (lambda ()
              ;; A hook that only moved point, or left for another buffer,
              ;; keeps the range.
+             ;; COUNT characters from point are the range only when
+             ;; the hooks moved, edited and clipped nothing.
              (if (and count
                       (eq buffer nelisp--current-buffer)
-                      (or (= point (point))
-                          (/= tick (nelisp-buffer-tick buffer))))
+                      (= point (point))
+                      (= tick (nelisp-buffer-tick buffer))
+                      (= to (+ from (- end beg))))
                  (emacs-buffer-builtins--deletion-recording
                   from to (lambda () (emacs-buffer-builtins--delete-char-sidecar
                                       #'emacs-buffer-builtins--delete-char-next

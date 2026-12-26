@@ -184,3 +184,18 @@
   (dolist (setting '(none both first-change-all before-inserts overlay-hooks undo))
     (dolist (edit par-chn-edits)
       (par-chn-row (car place) setting (car edit) t))))
+
+;; A buffer which never had a marker.
+(dolist (edit '((delete-region 2 5) (insert "x") (delete-char 1) (insert-char ?y 2)))
+  (with-temp-buffer
+    (buffer-disable-undo)
+    (insert "abcdefgh")
+    (goto-char 4)
+    (setq par-chn-log nil)
+    (add-hook 'before-change-functions #'par-chn-b nil t)
+    (add-hook 'after-change-functions #'par-chn-a nil t)
+    (eval edit t)
+    (eval edit t)
+    (prin1 (list edit (buffer-string) (point) (mapcar #'car (reverse par-chn-log))
+                 (mapcar #'cadr (reverse par-chn-log))))
+    (terpri)))

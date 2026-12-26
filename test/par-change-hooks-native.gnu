@@ -3881,3 +3881,7 @@ three four
 (unibyte undo delete-back t (ok nil) t "ontwo
 three four
 " 3 1 18 3 8 t nil t nil nil nil nil 2 ((a (3 3 2) 3 17 t "par-chn" 1 18)))
+((delete-region 2 5) "ah" 2 (b a b a) ((2 5) (2 2 3) (2 5) (2 2 3)))
+((insert "x") "abcxxdefgh" 6 (b a b a) ((4 4) (4 5 0) (5 5) (5 6 0)))
+((delete-char 1) "abcfgh" 4 (b a b a) ((4 5) (4 4 1) (4 5) (4 4 1)))
+((insert-char 121 2) "abcyyyydefgh" 8 (b a b a) ((4 4) (4 6 0) (6 6) (6 8 0)))
