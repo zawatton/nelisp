@@ -707,4 +707,13 @@ FUN is then called once."
               #'nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data)
   (advice-add 'checkdoc-continue :around
               #'nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data))
+
+(defun nelisp-emacs-subr-extras--apropos-library-preserve-match-data
+    (original &rest args)
+  "Preserve match data while describing an apropos library."
+  (save-match-data (apply original args)))
+
+(with-eval-after-load 'apropos
+  (advice-add 'apropos-library :around
+              #'nelisp-emacs-subr-extras--apropos-library-preserve-match-data))
 ;;; emacs-subr-extras.el ends here
