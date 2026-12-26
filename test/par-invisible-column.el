@@ -20,3 +20,12 @@
   (goto-char 6) (prin1 (current-column)) (terpri))
 
 ;;; par-invisible-column.el ends here
+
+(dolist (case '(("\t\t" 12 3) ("\t" 7 2)))
+  (with-temp-buffer
+    (insert (car case) "Line starting with hidden text\n")
+    (add-text-properties (nth 2 case) (+ (nth 2 case) 19) '(invisible t))
+    (goto-char (point-min))
+    (prin1 (list (move-to-column (nth 1 case) t) (point)
+                 (buffer-substring-no-properties 1 12)))
+    (terpri)))
