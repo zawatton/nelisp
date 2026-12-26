@@ -295,3 +295,6 @@ Additional `seq` API row: 12 calls cover `seq-doseq` normalized expansion and be
 
 
 Additional `url-util` row: 12 guarded calls cover `url-insert-entities-in-string`, `url-unhex`, `url-percentage`, `url-file-directory`, `url-encode-url`, `url-truncate-url-for-viewing`, and fixed-time `url-get-normalized-date`. Runtime and Anvil golden checks pass. Counts: 862 files, 848 runnable, 157,403 compared, 157,398 equal, 5 left.
+
+
+`cl-seq` membership/tree row added: 12 guarded cases cover predicate membership and association variants, destructive/non-destructive substitution and `cl-merge`; GNU golden check and runtime comparison pass. Counts: 863 files, 849 runnable, 157,415 compared, 157,410 equal, 5 left.
