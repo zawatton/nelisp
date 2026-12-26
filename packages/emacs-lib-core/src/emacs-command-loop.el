@@ -2455,6 +2455,31 @@ GNU waits on its own C clock, so `sleep-for' ends even while a caller has
       (/ (nelisp--monotonic-ns) 1000000000.0)
     (float-time)))
 
+(defvar emacs-command-loop--special-events nil
+  "Special events the system delivered, oldest first, not yet handled.
+keyboard.c keeps them in the input queue; here they are apart, so that a
+query for input does not report them.")
+
+(defun emacs-command-loop-run-special-events ()
+  "Hand each queued special event to its `special-event-map' binding.
+Return non-nil when one was handled."
+  (let ((handled nil))
+    (while emacs-command-loop--special-events
+      (let* ((event (car emacs-command-loop--special-events))
+             (binding (and (keymapp special-event-map)
+                           (lookup-key special-event-map (vector (car event))))))
+        (setq emacs-command-loop--special-events
+              (cdr emacs-command-loop--special-events))
+        (when (commandp binding)
+          (setq handled t)
+          (let ((last-input-event event)
+                (spec (interactive-form binding)))
+            ;; An "e" command receives the event that invoked it.
+            (if (equal spec '(interactive "e"))
+                (funcall binding event)
+              (command-execute binding nil (vector event) t))))))
+    handled))
+
 (defun emacs-command-loop-wait (seconds input-mode &optional process just-this-one no-timers)
   "Service input, timers and processes through one deadline-based wait.
 SECONDS is a timeout, or nil for an indefinite key wait.  INPUT-MODE is
@@ -2488,11 +2513,18 @@ Ready fds wake immediately."
                  emacs-process--adaptive-skip-pending
                  (fboundp 'emacs-process-adaptive-arm-general-wait))
         (emacs-process-adaptive-arm-general-wait))
+      (when (fboundp 'emacs-cc-inotify-1--drain)
+        (emacs-cc-inotify-1--drain))
+      (when (eq input-mode 'read)
+        (emacs-command-loop-run-special-events))
       (when (memq input-mode '(read peek))
         (setq pending (emacs-command-loop--observe-input (eq input-mode 'read))))
       (when (and (not no-timers) (fboundp 'emacs-timer-run-pending))
         (emacs-timer-run-pending))
-      (when (and (not no-timers) (fboundp 'emacs-timer-idle-seconds))
+      ;; A batch session never becomes idle (keyboard.c starts idleness
+      ;; only when it reads from a terminal).
+      (when (and (not no-timers) (not noninteractive)
+                 (fboundp 'emacs-timer-idle-seconds))
         (when (and (not pending) (fboundp 'emacs-timer-run-idle))
           (emacs-timer-run-idle (emacs-timer-idle-seconds))))
       ;; Timer/filter callbacks may have queued input.
@@ -2540,7 +2572,14 @@ Ready fds wake immediately."
                      emacs-process--adaptive-skip-current
                      (fboundp 'emacs-process-adaptive-wait-delay)
                      (emacs-process-adaptive-wait-delay)))
-               (ceiling (if callback-only-input 0.01 maximum))
+               (ceiling (cond (callback-only-input 0.01)
+                              ;; A host without the fd wait polls the watches.
+                              ((and (boundp 'emacs-cc-inotify-1--watches)
+                                    emacs-cc-inotify-1--watches
+                                    (not (string-prefix-p
+                                          "x86_64" system-configuration)))
+                               0.05)
+                              (t maximum)))
                (slice (min maximum (or timer-delay maximum) ceiling
                            (or adaptive-delay maximum)))
                ;; If no OS wait could be performed, continue polling input
@@ -2613,14 +2652,25 @@ non-menu mirror)."
     (setq emacs-command-loop--quit-flag nil)
     (signal 'emacs-command-loop-quit nil))
   (unless (emacs-command-loop-pending-p)
-    (when emacs-command-loop-input-poll-function
-      (emacs-command-loop-wait seconds 'read)))
+    (cond (emacs-command-loop-input-poll-function
+           (emacs-command-loop-wait seconds 'read))
+          ;; Without an input source, a timed read still waits, running
+          ;; timers, processes and the special events that arrive.
+          ((or seconds
+               emacs-command-loop--special-events
+               (and (boundp 'emacs-cc-inotify-1--watches)
+                    emacs-cc-inotify-1--watches))
+           (emacs-command-loop-wait (or seconds 0) 'read))))
   (let ((ev (if (emacs-command-loop-pending-p)
                 (emacs-command-loop--pop-event)
               ;; Internal readers use this condition to finish timed reads
               ;; or signal EOF.  Public bridges translate timeouts to nil.
               (signal 'emacs-command-loop-no-input nil))))
     (when (and ev (fboundp 'emacs-timer-reset-idle)) (emacs-timer-reset-idle))
+    ;; Input that no keyboard macro replays counts towards auto-saving.
+    (when (and (boundp 'num-nonmacro-input-events)
+               (not (bound-and-true-p executing-kbd-macro)))
+      (setq num-nonmacro-input-events (1+ num-nonmacro-input-events)))
     ;; keyboard.c read_char records the last input event only; the last
     ;; non-menu event is a command-level fact (`emacs-command-loop-note-command-event').
     (when (memq ev '(menu-bar tool-bar))
@@ -2866,6 +2916,45 @@ nil/unset maps are skipped.  Returns the (possibly translated) key vector."
             (when tr (setq v tr)))))
       v)))
 
+(defun emacs-command-loop--auto-save-delay (size timeout)
+  "Return the idle seconds before auto-saving a buffer of SIZE characters.
+keyboard.c stretches TIMEOUT logarithmically with the size."
+  (let ((pages (1+ (ash size -8)))
+        (level 0))
+    (while (> pages 64)
+      (setq level (1+ level)
+            pages (- pages (ash pages -2))))
+    (/ (* (max level 4) timeout) 4)))
+
+(defun emacs-command-loop--maybe-auto-save ()
+  "Auto-save as keyboard.c's read_char does before the command loop reads.
+That is after `auto-save-interval' input events, or once `auto-save-timeout'
+idle seconds pass."
+  (when (and (not noninteractive)
+             emacs-command-loop-input-poll-function
+             (not (emacs-command-loop-pending-p))
+             (fboundp 'do-auto-save)
+             (boundp 'emacs-cc-fileio-1--last-auto-save))
+    ;; startup.el names the session's list file; recover-session reads it.
+    (unless (bound-and-true-p auto-save-list-file-name)
+      (when (bound-and-true-p auto-save-list-file-prefix)
+        (setq auto-save-list-file-name
+              (expand-file-name
+               (format "%s%d-%s~" auto-save-list-file-prefix
+                       (emacs-pid) (system-name))))))
+    (when (and (> auto-save-interval 0)
+               (> (- num-nonmacro-input-events emacs-cc-fileio-1--last-auto-save)
+                  (max auto-save-interval 20)))
+      (do-auto-save auto-save-no-message))
+    (when (and (> num-nonmacro-input-events emacs-cc-fileio-1--last-auto-save)
+               (integerp auto-save-timeout)
+               (> auto-save-timeout 0))
+      (unless (car (emacs-command-loop-wait
+                    (emacs-command-loop--auto-save-delay (buffer-size)
+                                                         auto-save-timeout)
+                    'peek))
+        (do-auto-save auto-save-no-message)))))
+
 (defun emacs-command-loop--read-keys-vec (prompt)
   "Read one complete key sequence as a vector of events.
 Walks the active keymap chain (= via `emacs-keymap-key-binding')
@@ -2877,6 +2966,8 @@ vector."
         (done nil)
         (position nil))
     (setq emacs-command-loop--last-read-position nil)
+    (when emacs-command-loop--dispatching-p
+      (emacs-command-loop--maybe-auto-save))
     (while (not done)
       (let* ((ev (emacs-command-loop-read-event prompt))
              (first-event (= (length vec) 0))

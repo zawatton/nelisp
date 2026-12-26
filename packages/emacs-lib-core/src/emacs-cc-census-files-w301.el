@@ -169,7 +169,10 @@ Integer flags must be -1 or 0.  Other arguments are Lisp timestamps."
         (copy-sequence emacs-cc-census-files-w301--visited-time)
       emacs-cc-census-files-w301--visited-time)))
 
-(unless (fboundp 'verify-visited-file-modtime)
+;; The standalone reader already binds this name to a constant stub, so the
+;; `fboundp' guard alone would keep that stub.
+(when (or (fboundp 'nelisp--write-stdout-bytes)
+          (not (fboundp 'verify-visited-file-modtime)))
   (defun verify-visited-file-modtime (&optional buffer)
     "Return t if the visited file of BUFFER is as it was when last read."
     (unless (or (null buffer) (bufferp buffer))

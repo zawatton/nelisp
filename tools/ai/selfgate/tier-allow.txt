@@ -223,3 +223,5 @@ nelisp--vercmp-order	new; port of filevercmp, only for string-version-lessp; the
 nelisp--vercmp-prefix-length	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp--vercmp-run	new; port of filevercmp, only for string-version-lessp; the old one was wrong, a native version follows with the common parts
 nelisp-process-result-value	new; runs once per finished process
+emacs-cc-inotify-1--aspects	replaced by emacs-cc-inotify-1--mask, which follows inotify.c
+emacs-shell-command--replace-region	removed by cloud/files2: shell-command inserts as simple.el does

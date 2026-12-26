@@ -44,55 +44,129 @@
 (defvar-local emacs-cc-fileio-1--auto-save-failure-time nil)
 (put 'emacs-cc-fileio-1--auto-save-failure-time 'permanent-local t)
 
-(defun emacs-cc-fileio-1--auto-save-buffer (no-message)
-  "Auto-save the current buffer if edits have changed it since the last save."
+;;; do-auto-save (fileio.c)
+
+(defun emacs-cc-fileio-1--auto-save-mode-bits ()
+  "Return the permission bits of the current buffer's auto-save file."
+  (let ((modes (and buffer-file-name (file-modes buffer-file-name))))
+    (if modes (logand (logior modes #o600) #o777) #o666)))
+
+(defun emacs-cc-fileio-1--write-auto-save ()
+  "Write the current buffer to its auto-save file (auto_save_1)."
+  (save-restriction
+    (widen)
+    (let ((coding-system-for-write buffer-file-coding-system)
+          (buffer-file-format (if (eq buffer-auto-save-file-format t)
+                                  buffer-file-format
+                                buffer-auto-save-file-format)))
+      (with-file-modes (logand (emacs-cc-fileio-1--auto-save-mode-bits)
+                               (default-file-modes))
+        (write-region nil nil buffer-auto-save-file-name nil
+                      (if auto-save-visited-file-name t 'lambda))))))
+
+(defun emacs-cc-fileio-1--write-list-file (buffers)
+  "Record the auto-save files of BUFFERS in `auto-save-list-file-name'."
+  (when (stringp auto-save-list-file-name)
+    (let* ((file (expand-file-name auto-save-list-file-name))
+           (directory (file-name-directory file))
+           (text ""))
+      (unless (file-directory-p directory)
+        (condition-case nil
+            (with-file-modes #o700 (make-directory directory t))
+          (error nil)))
+      (dolist (buffer buffers)
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer
+            (when (stringp buffer-auto-save-file-name)
+              (setq text (concat text (or buffer-file-name "") "\n"
+                                 buffer-auto-save-file-name "\n"))))))
+      ;; GNU writes the list with stdio and ignores a file it cannot open.
+      (condition-case nil
+          (let ((coding-system-for-write 'utf-8-emacs-unix)
+                (create-lockfiles nil))
+            (write-region text nil file nil 'no-message))
+        (file-error nil)))))
+
+(defun emacs-cc-fileio-1--auto-save-buffer (no-message announce)
+  "Auto-save the current buffer if edits have changed it since the last save.
+ANNOUNCE non-nil means no earlier buffer was saved in this round."
   (when (and (stringp buffer-auto-save-file-name)
              (not (buffer-base-buffer))
-             (buffer-modified-p)
+             ;; Modified, and not already auto-saved since then.
+             (eq (buffer-modified-p) t)
              (not (equal (buffer-modified-tick) emacs-cc-fileio-2--auto-saved-tick))
              (natnump buffer-saved-size)
              (or (not emacs-cc-fileio-1--auto-save-failure-time)
                  (>= (- (float-time) emacs-cc-fileio-1--auto-save-failure-time) 1200)))
     (if (and buffer-file-name (not no-message)
-             (not (bound-and-true-p auto-save-include-big-deletions))
+             (not auto-save-include-big-deletions)
              (> buffer-saved-size 5000)
-             (< (* 4 (buffer-size)) (* 3 buffer-saved-size)))
+             (< (* 4 (save-restriction (widen) (buffer-size)))
+                (* 3 buffer-saved-size)))
         (progn
           (setq buffer-saved-size -1)
-          (message "Buffer %s has shrunk a lot; auto save disabled in that buffer until next real save"
-                   (buffer-name)))
-      (condition-case err
-          (save-restriction
-            (widen)
-            (let ((coding-system-for-write buffer-file-coding-system)
-                  (buffer-file-format buffer-auto-save-file-format))
-              (with-file-modes #o600
-                (write-region nil nil buffer-auto-save-file-name nil 'silent)))
-            (set-buffer-auto-saved)
-            (setq buffer-saved-size (buffer-size)
-                  emacs-cc-fileio-1--auto-save-failure-time nil)
-            t)
-        (file-error
-         (setq emacs-cc-fileio-1--auto-save-failure-time (float-time))
-         (message "Auto-saving %s: %s" (buffer-name) (error-message-string err))
-         nil)))))
+          (let ((message-log-max (and (not noninteractive) message-log-max)))
+            (message "Buffer %s has shrunk a lot; auto save disabled in that buffer until next real save"
+                     (buffer-name)))
+          (sleep-for 1)
+          nil)
+      (when (and announce (not no-message))
+        ;; GNU's log replaces this line with the "done" one.
+        (let ((message-log-max nil))
+          (message "Auto-saving...")))
+      (let ((before (float-time)))
+        (condition-case err
+            (emacs-cc-fileio-1--write-auto-save)
+          (error
+           (ding t)
+           (display-warning 'auto-save
+                            (format "Auto-saving %s: %s" (buffer-name)
+                                    (error-message-string err))
+                            :error)))
+        (set-buffer-auto-saved)
+        ;; A save that took over a minute probably timed out on a network.
+        (when (> (- (float-time) before) 60)
+          (setq emacs-cc-fileio-1--auto-save-failure-time (float-time))))
+      t)))
 
 (unless (fboundp 'do-auto-save)
   (defun do-auto-save (&optional no-message current-only)
-    "Auto-save buffers changed since they were last saved or auto-saved.
-NO-MESSAGE suppresses success messages. CURRENT-ONLY limits saving
-to the current buffer."
-    (run-hooks 'auto-save-hook)
-    (let ((buffers (if current-only (list (current-buffer)) (buffer-list)))
+    "Auto-save all buffers that need it.
+This auto-saves all buffers that have auto-saving enabled and
+were changed since last auto-saved.
+A non-nil NO-MESSAGE argument means do not print any message if successful.
+A non-nil CURRENT-ONLY argument means save only current buffer."
+    (interactive "")
+    (let ((current (current-buffer))
+          (old-message nil)
           (saved nil))
-      (dolist (buffer buffers)
-        (when (buffer-live-p buffer)
-          (with-current-buffer buffer
-            (when (emacs-cc-fileio-1--auto-save-buffer no-message)
-              (setq saved t)))))
+      (when (> (minibuffer-depth) 0) (setq no-message t))
+      (unless no-message (setq old-message (current-message)))
+      (run-hooks 'auto-save-hook)
+      (let ((buffers (buffer-list)))
+        (emacs-cc-fileio-1--write-list-file buffers)
+        ;; Files without a handler first: a handler may be what is broken.
+        (dolist (handled '(nil t))
+          (dolist (buffer buffers)
+            (when (and (buffer-live-p buffer)
+                       (or (not current-only) (eq buffer current)))
+              (with-current-buffer buffer
+                (when (and (stringp buffer-auto-save-file-name)
+                           (or handled
+                               (not (find-file-name-handler
+                                     buffer-auto-save-file-name 'write-region))))
+                  (when (emacs-cc-fileio-1--auto-save-buffer
+                         no-message (not saved))
+                    (setq saved t))))))))
+      (setq emacs-cc-fileio-1--last-auto-save num-nonmacro-input-events)
       (when (and saved (not no-message))
-        (message "Auto-saving...done")))
+        (if old-message
+            (progn (sit-for 1) (message "%s" old-message))
+          (message "Auto-saving...done"))))
     nil))
+
+(defvar emacs-cc-fileio-1--last-auto-save 0
+  "`num-nonmacro-input-events' at the last auto-save.")
 
 (unless (fboundp 'file-acl)
   (defun file-acl (filename)

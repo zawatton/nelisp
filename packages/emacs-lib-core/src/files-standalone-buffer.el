@@ -668,6 +668,10 @@ overhead, so the fallback is skipped while the native subr is in place.")
           ;; tracker too. Otherwise `save-buffer' reports "(No changes need
           ;; to be saved)" after real edits (S6.4 usable-progress regression).
           (files--set-buffer-modified-value t))))
+    ;; buffer.c: the next text is unrelated, so auto-save must not take it
+    ;; for a shrunk buffer.
+    (when (boundp 'buffer-saved-size)
+      (setq buffer-saved-size 0))
     nil))
 
 (defun files--fallback-insert-strings (strings)
@@ -1234,6 +1238,11 @@ NUL-CHECKED non-nil says the caller has looked for a NUL byte already."
             'unix)
            (t detected))))))))
 
+(defun files--note-saved-size ()
+  "Record the size of the text just read from or written to the visited file."
+  (when (boundp 'buffer-saved-size)
+    (setq buffer-saved-size (save-restriction (widen) (buffer-size)))))
+
 (defun files--visit-file-direct (filename)
   "Make the current buffer visit FILENAME as fileio.c's VISIT argument does.
 GNU's `insert-file-contents' only records the file name and modification
@@ -1550,7 +1559,10 @@ REPLACE replaces the accessible contents; VISIT records the visited file."
                          (setq filename (files--expand-file-name filename))
                          'insert-file-contents))))
       (if (not handler)
-          (files--insert-file-contents-1 filename visit beg end replace)
+          (let ((value (files--insert-file-contents-1
+                        filename visit beg end replace)))
+            (when visit (files--note-saved-size))
+            value)
         ;; fileio.c still marks the buffer unmodified when a handler
         ;; visited the file.
         (let ((no-undo (null buffer-undo-list))
@@ -1558,7 +1570,8 @@ REPLACE replaces the accessible contents; VISIT records the visited file."
                               filename visit beg end replace)))
           (when visit
             (when no-undo (setq buffer-undo-list nil))
-            (set-buffer-modified-p nil))
+            (set-buffer-modified-p nil)
+            (files--note-saved-size))
           value)))))
 
 
@@ -1874,7 +1887,8 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
               (set-visited-file-modtime
                (file-attribute-modification-time (file-attributes filename)))
             (set-visited-file-modtime)))
-        (set-buffer-modified-p nil))
+        (set-buffer-modified-p nil)
+        (files--note-saved-size))
       (when (bound-and-true-p write-region-post-annotation-function)
         (with-current-buffer (if (buffer-live-p used) used original)
           (funcall write-region-post-annotation-function)))
