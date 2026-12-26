@@ -13,6 +13,17 @@
      (list value (mapcar (lambda (r) (replace-regexp-in-string "\\`[0-9]+ " "" r))
                          (par-n3--requests)))))
 
+;; A body which ends with the connection: `url-retrieve-synchronously' can
+;; see the closed process before the sentinel has run and then returns nil,
+;; so what it returns is undefined.  Wait for the callback instead.
+(defun par-n3--until-close (path)
+  (let ((buffer nil))
+    (url-retrieve (par-n3--url path)
+                  (lambda (_status) (setq buffer (current-buffer)))
+                  nil t t)
+    (par-n3--wait (lambda () buffer) 20)
+    (par-n3--response buffer)))
+
 (unwind-protect
     (progn
       (par-n3--start)
@@ -20,7 +31,10 @@
                       "/chunked?n=0" "/chunked?n=5000" "/chunked-slow"
                       "/moved" "/moved-chain?n=4" "/cut"))
         (par-n3--row (list 'sync path)
-          (par-n3--with-request (par-n3--sync path)))
+          (par-n3--with-request
+           (if (member path '("/until-end" "/cut"))
+               (par-n3--until-close path)
+             (par-n3--sync path))))
         (par-n3--close-all))
       ;; Redirections between hosts and schemes.
       (dolist (to '(("https" "http") ("http" "https")))
