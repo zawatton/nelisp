@@ -1566,6 +1566,12 @@ image (Doc 06 E3)."
   (cond
    ((stringp spec) spec)
    ((not (consp spec)) nil)
+   ;; ((margin SIDE) THING) takes THING out of the text.  Margins are not
+   ;; painted, which is also what GNU shows in a window without them.
+   ((eq (car-safe (car spec)) 'margin)
+    (if (car-safe (cdr (car spec)))
+        ""
+      (emacs-redisplay--display-replacement-string (car-safe (cdr spec)))))
    ((eq (car spec) 'image)
     (let ((s (plist-get (cdr spec) :string)))
       (and (stringp s) s)))
