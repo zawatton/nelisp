@@ -22,7 +22,8 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | button | Overlay button creation, lookup, properties, labels, and bounds | 9 | 9 | 0 | `par-cxelisp1-button` matched on GNU Emacs 31.1 and the runtime. |
 | generator / finalizer visibility | `fboundp` after requiring `generator` | 1 | 1 | 0 | `make-finalizer` is globally bound on both sides; earlier cleanup failures are not explained by a missing global definition. |
 | ewoc | Node creation, navigation, collection, deletion, buffer text | 10 | 10 | 0 | `par-cxelisp1-ewoc` matched. |
-| condition-case under lexical binding | Uninterned error variable in an ordinary lexical form | 1 | 1 | 0 | The isolated condition case matches; the generator failure needs nested CPS closure state. |
+| condition-case under lexical binding | Uninterned error variable in lexical `eval` | 1 | 1 | 1 | Fixed: tag-16 condition variables now bind through the active lexical frame. |
+| closure condition-case | Handler and unwind-protect inside lexical closure | 2 | 2 | 0 | `par-cxelisp1-closure-condition-case` passed. |
 | avl-tree | Insert, search, traversal, copy, delete, clear | 13 | 13 | 0 | `par-cxelisp1-avl-tree` matched. |
 | thunk | Delay/force caching, lazy bindings, let-star, invalid input | 10 | 10 | 0 | `par-cxelisp1-thunk` matched; the initial parallel-`let` setup was corrected using GNU output. |
 | inline | `define-inline`, argument evaluation, expansion, byte-compiled call | 4 | 4 | 0 | `par-cxelisp1-inline` matched interpreted and byte-compiled behavior. |
@@ -35,7 +36,7 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | cl-print | String/list/vector, limits, print-length and print-level | 9 | 9 | 0 | `par-cxelisp1-cl-print` matches; the row compares the propertized ellipsis value without outer-printer depth effects. |
 | cl-print properties | Returned text and ellipsis property payload | 2 | 2 | 0 | `par-cxelisp1-cl-print-properties` confirmed the underlying property data matches. |
 | generator | Resume, send, close, iteration, and delegation | 10 | 7 | 1 | Fixed `iter-do` condition binding; 3 cleanup cases remain, and a focused `iter-yield-from` case fails on an unbound generated condition variable. |
-| generator / `iter-yield-from` | Nested delegation under lexical binding | 1 | 0 | 0 | Left: runtime signals `void-variable cps-lexical-error-…`; GNU yields `(7)`. Loading the existing `make-finalizer` definition does not change this failure. |
+| generator / `iter-yield-from` | Nested delegation under lexical binding | 1 | 0 | 0 | The lexical variable failure is fixed; standalone runtime still reports `void-function make-finalizer`. Loading the existing `emacs-cc-alloc-1.el` fallback makes this row match. |
 
 ## Requested library inventory
 
@@ -49,7 +50,7 @@ The requested scope spans `cl-lib` (`cl-seq`, `cl-extra`, `cl-macs`), `seq`, `ma
 | Uninitialized compiler variable | `par-comp-subr-x-census` (1 row) | 1 | Fixed in `emacs-cc-comp-2.el`: a host-declared uninitialized variable can make `defvar` skip its initializer, so the owner now initializes it unless it is already a hash table. |
 | Uninterned condition variable not bound | `par-cxelisp1-uninterned-condition` (3 rows) | 1 | Fixed in `nelisp-cc-evalport-env-leaves-logic.el`: the condition matcher now accepts tag 16 uninterned symbols as binding targets. This makes generator `iter-do` resume and terminate correctly. |
 | Generator cleanup/finalizer behavior | Earlier generator lifecycle probes | 0 | Three cleanup probes still report `void-function make-finalizer`; the existing NeLisp GC registry is not equivalent to GNU finalizer object semantics. |
-| Generated lexical condition variable | `par-cxelisp1-generator-finalizer` (1 row) | 0 | The nested `iter-yield-from` case fails with `void-variable cps-lexical-error-…`; an ordinary lexical uninterned condition case passes, isolating the failure to nested CPS closure state. |
+| Generated lexical condition variable | `par-cxelisp1-generator-finalizer` and `par-cxelisp1-lexical-condition` | 1 | Fixed in `nelisp-cc-evalport-env-leaves-logic.el`: uninterned error variables now bind through the lexical frame; standalone lexical `eval` passes. |
 | Improper function form | `par-cxelisp1-dotted-call` (2 rows) | 0 | GNU reports `invalid-function (alpha . 1)` for both direct `eval` and `map-put`; runtime reports `void-function alpha`. Two native evaluator guard builds left behavior unchanged and were reverted. |
 | Unmeasured library surface | All listed libraries beyond the rows above | 0 | Per-function docstring/test/edge sweeps, argument mutation, macroexpansion, and compiled/interpreted comparisons remain incomplete. |
 

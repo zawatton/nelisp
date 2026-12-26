@@ -7,7 +7,7 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Focused existing par rows (map, JSON, RX, time/date, URL, color, EIEIO, subr, text-property, widget; RX long rows rerun) | 50,157 internal rows | 50,157 | 0 | No differences in this selection. |
 | `par-comp-subr-x-census` with changed Lisp owner loaded | 1 row | 1 | 1 | Compiler bridge initialization regression fixed. |
 | `par-cxelisp1-uninterned-condition` on rebuilt dynamic binary | 3 rows | 3 | 1 | Uninterned condition-variable binding regression fixed; `iter-do` cases now match. |
-| All repository plus new `par-*.el` row files | 794 row files | 710 row files matched | 2 | 69 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
+| All repository plus new `par-*.el` row files | 795 row files | 711 row files matched | 2 | 69 mismatch, 1 timed out, 14 excluded/unknown to runner; most remaining full-suite failures are outside requested libraries. |
 | Direct seq and CL edge probes | 80 forms | 80 | 0 | No differences in these probes. |
 | Direct pcase, ansi-color, format-spec probes | 32 forms | 32 | 0 | No differences in valid-pattern and formatting probes. |
 | Direct ring probes | 20 forms | 20 | 0 | No differences in ring operations and error cases. |
@@ -19,7 +19,8 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 | Button API comparison | 9 outputs | 9 | 0 | Overlay creation, label, get/put, type, at-position lookup, and bounds matched. |
 | Finalizer visibility probe | 1 output | 1 | 0 | `fboundp` for `make-finalizer` is true after requiring `generator` in GNU and runtime. |
 | Ewoc API comparison | 10 outputs | 10 | 0 | Node creation, collect, data access, navigation, deletion, and rendered buffer text matched. |
-| Lexical condition-case isolation | 1 output | 1 | 0 | Uninterned condition variable works in ordinary lexical scope; nested generator CPS closure remains the boundary. |
+| Lexical condition-case comparison | 1 output | 1 | 1 | Uninterned error variable under lexical `eval` now passes on rebuilt dynamic runtime. |
+| Lexical closure handler probes | 2 outputs | 2 | 0 | Condition-case with and without unwind-protect in ordinary closures still matches. |
 | Direct generator lifecycle probes | 10 forms | 7 | 1 | `iter-do` was fixed; 3 cleanup probes still fail through `make-finalizer`. |
 | Focused nested generator delegation | 1 row | 0 | 0 | GNU yields `(yield-from (7))`; runtime fails with `void-variable cps-lexical-error-…`, both with and without loading `emacs-cc-alloc-1.el`. |
 | Direct map probes | 19 forms including direct `eval` and `map-put` | 14 | 0 | Improper dotted calls report GNU `invalid-function` versus runtime `void-function`; valid macroexpansion comparisons still match after both sides require `gv` and `map`. |
@@ -47,4 +48,4 @@ Counts so far (unique comparison coverage; avoid summing overlapping probes):
 - RX timeouts from the 60-second sweep passed at longer limits: `par-rx-route-zero` 22/22 in 69.40 s and `par-rx-route-zero3` 12/12 in 61.47 s.
 - Generator cleanup remains unresolved: earlier probes report missing `make-finalizer`; the existing GC finalizer registry is not equivalent to GNU finalizer object semantics. A new minimal `iter-yield-from` row fails with `void-variable cps-lexical-error-…` even after loading `emacs-cc-alloc-1.el`; generated lexical variable/closure handling is a separate cause.
 
-Next step: compare normalized generator macroexpansions and interpreted/byte-compiled behavior, then continue through remaining requested libraries.
+Next step: load `emacs-cc-alloc-1.el` in the standalone prelude path so `make-finalizer` is available, then rerun generator interpreted/byte-compiled rows.
