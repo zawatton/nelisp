@@ -307,7 +307,15 @@ KIND is either `function' or `variable'."
                                 (expand-file-name (caddr entry)
                                                   (file-name-directory compiled)))))
               (if (and source (file-readable-p source)) source compiled)))))
-    (or mapped (funcall original object type also-c-source))))
+    (or mapped
+        (let ((file (funcall original object type also-c-source)))
+          ;; The runtime's generated C-variable declarations look like Lisp
+          ;; definitions to `symbol-file'; GNU reports these variables as C.
+          (if (and (eq type 'defvar)
+                   (stringp file)
+                   (string-match-p "\\(?:\\`\\|/\\)emacs-c-vars-gnu\\.elc?\\'" file))
+              'C-source
+            file)))))
 
 (advice-add 'find-lisp-object-file-name :around
             #'emacs-help--find-object-source-file)

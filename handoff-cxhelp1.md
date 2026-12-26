@@ -13,11 +13,11 @@
 - Customize variable/group/face/save row: 1 compared, 1 equal; GNU `custom-file` also needs non-nil `user-init-file` under `-Q`.
 - Themes: all 24 staged GNU Emacs 31.1 themes load in both runtimes, 1 sweep row equal.
 - Info: `makeinfo` absent, conditional manual build unavailable.
-- Current dedicated rows: 17 total, 17 pass after adding normalized full buffer snapshots (text, point, faces/properties, buttons, selected local-map bindings). The previous textual mismatches in `apropos-library`, `describe-bindings`, `describe-mode`, and key help were not repeated under the exact current row inputs; retain the census distinction above. `tmm-menubar` runtime prompt, Info without makeinfo, and `custom-theme-load` absent in GNU 31.1 are documented environment/API limitations.
+- Current dedicated rows: 18 total, 18 pass after adding normalized full buffer snapshots (text, point, faces/properties, buttons, selected local-map bindings). The previous textual mismatches in `apropos-library`, `describe-bindings`, `describe-mode`, and key help were not repeated under the exact current row inputs; retain the census distinction above. `tmm-menubar` runtime prompt, Info without makeinfo, and `custom-theme-load` absent in GNU 31.1 are documented environment/API limitations.
 
 ## Current item
 
-- `test/cxhelp1-help-snapshot.el` supplies normalized, reproducible full-state capture; all 17 `par-cxhelp1-*` rows passed in one sweep (17/17). The shared helper keeps large binding output binary safe by serializing code points. Commit and push this item before the next code fix.
+- `test/cxhelp1-help-snapshot.el` supplies normalized, reproducible full-state capture; all 17 existing `par-cxhelp1-*` rows passed in one sweep (17/17). A new source resolver row (`track-mouse`) also passes (1/1), for 18/18 dedicated comparisons. The shared helper keeps large binding output binary safe by serializing code points. Committed and pushed as `ac73dc9a0`.
 
 ## Commits
 
@@ -38,7 +38,8 @@ GNU help remains the source for help text. `emacs-help.el` normalizes virtual bo
 - Info: `makeinfo` is not installed (`command -v makeinfo` returns no path), so the conditional Info manual generation is unavailable here.
 - Help navigation/lossage rows both match: `help-go-back` called in `*Help*` after matching `fill-column` descriptions; `view-lossage` on clean batch key history.
 - Dynamic runtime build succeeded, but its binary cannot consume the pre-existing dump format. A runtime-dump regeneration attempt failed because `build/nemacs-bootstrap.el` was missing.
-- Next, isolate the remaining `describe-mode` output causes, then add `describe-bindings` and `describe-keymap` rows. Script remaining Info, customization, theme, menu-command and navigation families; expand key help with unbound and prefix cases. Do not overlap cloud/gui2 built-in/consp/docstring fixes.
+- Census still has 171 left: implementation-kind/builtin classifications overlap cloud/gui2; the next independent cluster is source attribution. The C-variable resolver now correctly reports runtime-generated `emacs-c-vars-gnu.el` definitions as GNU `C source code` (row and ERT pass), but the census count did not move because tested `track-mouse` also lacks GNU variable documentation metadata in runtime. Find a source-only census case or record the doc metadata dependency before editing another source resolver path.
+- Anvil became unavailable on this container: `anvil-call --list` and `anvil-call --help defs-index-rebuild` both timed out/no-response while its server attempted to create read-only `/home/agent/.emacs.d`. Further changes used focused `rg` and bounded source excerpts; restore anvil service if possible. No anvil patch was made because the failure is environmental, not a missing feature.
 - Before final push, run required ERTs, gates, preflight and tier-precheck; record any inability to run with exact cause.
 
 ## anvil

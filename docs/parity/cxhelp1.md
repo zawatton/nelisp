@@ -7,6 +7,7 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 | Command / family | Cases | Equal | Fixed | Left | Reason / next action |
 |---|---:|---:|---:|---:|---|
 | describe-function, describe-variable | 400 names (200 each; mixed definitions and variable kinds) | 229 | 156 | 171 | Captured buffer text, point, buttons, text properties/faces and local-map signature. Source attribution/bootstrap and GNU source-history fixes account for 74 net newly equal cases with no regressions. Remaining mixed causes include implementation kind, built-in classification (owned by cloud/gui2; not changed here), help properties/maps, variable values and unresolved source metadata. |
+| C variable source resolver | 1 (`track-mouse`) | 1 | 1 | 0 | Runtime-generated `emacs-c-vars-gnu.el` attribution is now reported as GNU `C source code`; variable help text itself still exposes a separate missing-docstring metadata gap in the 400-case census. |
 | describe-key, describe-key-briefly, where-is | 2 key cases | 1 | 0 | 1 | Bound `C-c z`, brief message, `where-is-internal`, and `where-is` match. `C-h C-h` resolves to `help-for-help`, but its displayed implementation kind differs (byte-code in GNU, interpreted in runtime); left with the cloud/gui2 implementation metadata group. |
 | describe-mode, describe-bindings, describe-keymap | mode-help + sparse keymap + global bindings | 1 | 0 | 2 | `describe-mode` scripted on `fundamental-mode`; 268/318 output lines match. Added GNU source mapping for `fundamental-mode` so the header now names `simple.el`; remaining line differences include minor-mode documentation and global-mode listings. `describe-keymap` on a sparse map matches. `describe-bindings` differs across global key listings (GNU 2,251 lines vs runtime 2,110). |
 | describe-face, describe-symbol, describe-char, describe-text-properties | 4 targeted cases | 4 | 2 | 0 | Added GNU source mapping so `Defined in faces.el` matches; one remaining output field differs (`Fontset: nil` in GNU vs `unspecified` in runtime). `describe-symbol fill-column`, `describe-char` on a propertized ASCII character, and `describe-text-properties` on a face/help-echo span match. Runtime compatibility advice maps GNU `emacs-internal` coding requests to the runtime `no-conversion` encoder, and maps the default face’s `:fontset` `unspecified` value to GNU’s nil. ERT covers both mappings. `describe-char` cannot run in runtime: minimal `(with-temp-buffer (insert "x") (describe-char 1))` signals `coding-system-error (emacs-internal)` while encoding the help buffer. |
@@ -20,7 +21,7 @@ Base: `origin/lane/cloud-base-r188d`; GNU reference: Emacs 31.1 (`C.UTF-8`, UTC)
 
 ### Remaining census groups
 
-These groups classify the 171 unequal census cases by the first differing help-text cause; counts are exclusive for this pass. The dedicated command rows now capture full normalized buffer snapshots (text, point, faces, properties, buttons, and selected local-map bindings) and all 17 rows compare equal.
+These groups classify the 171 unequal census cases by the first differing help-text cause; counts are exclusive for this pass. The dedicated command rows now capture full normalized buffer snapshots (text, point, faces, properties, buttons, and selected local-map bindings) and all 18 rows compare equal.
 
 | Cause | Cases left | Decision / next action |
 |---|---:|---|
@@ -38,6 +39,6 @@ These groups classify the 171 unequal census cases by the first differing help-t
 
 ## Evidence and status
 
-The 400-case raw sweep is `test/cxhelp1-census-sweep.el` and the GNU output is `test/cxhelp1-census-sweep.gnu`. Cases serialize full captured help state as base64 rows. Text path/address redaction remaps property and button offsets; two GNU runs were byte-identical. The dedicated row helper is `test/cxhelp1-help-snapshot.el`; 17/17 dedicated rows pass the selfgate. Dedicated selfgate rows: `test/par-cxhelp1-menu.el`, `test/par-cxhelp1-source.el`.
+The 400-case raw sweep is `test/cxhelp1-census-sweep.el` and the GNU output is `test/cxhelp1-census-sweep.gnu`. Cases serialize full captured help state as base64 rows. Text path/address redaction remaps property and button offsets; two GNU runs were byte-identical. The dedicated row helper is `test/cxhelp1-help-snapshot.el`; 18/18 dedicated rows pass the selfgate. Dedicated selfgate rows: `test/par-cxhelp1-menu.el`, `test/par-cxhelp1-source.el`.
 
 Remaining requested command families are not yet measured or fixed. The dynamic build succeeded, but its binary rejected the old runtime dump format. The prescribed runtime with changed Lisp sources was used for comparisons. ERT execution through anvil failed because the GNU Emacs subprocess cannot load runtime-only `nelisp-emacs`; this test setup needs a runtime-specific invocation before its result can be claimed.

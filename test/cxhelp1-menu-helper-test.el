@@ -14,6 +14,9 @@
   (should (keymapp menu-bar-epatch-menu))
   (should (lookup-key menu-bar-tools-menu [vc])))
 
+(ert-deftest cxhelp1-generated-c-variable-source-is-c ()
+  (should (eq (find-lisp-object-file-name 'track-mouse 'defvar) 'C-source)))
+
 (ert-deftest cxhelp1-source-metadata-is-restored ()
   (nemacs-loadup--restore-gnu-source-history)
   (should (string-match-p "subr\\.elc?\\'"
