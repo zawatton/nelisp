@@ -20,6 +20,9 @@
 
 ## Open work and limits
 
+- Completion blockers now need design decisions: expose GNU-compatible top-level dynamic bindings; centralize arity metadata for exact wrong-argument data; define runtime support for `inline-const-val` and CPS lexical captures; decide whether to add missing `use-package`/module/user-pointer surfaces. The `eval-region` printflag leak also needs an evaluator output-stream decision. Window-only theme operations stay excluded by the task rule; native compilation remains optional-build dependent.
+
+
 - Coverage gaps left: `enable-theme` and `disable-theme` need a window system (explicitly omitted); `list-load-path-shadows` works after loading GNU `shadow.el`, but its wrong-arity error data hits the generic arity mismatch; `use-package` has no runtime definition in the index; `user-ptrp` has no user-pointer fixture/constructor in this setup; `module-load` needs a module artifact; native compilation APIs depend on optional native-build support (`native-compile`, `native-compile-directory`, `batch-native-compile`, `native-compile-async`, `emacs-lisp-native-compile`, `emacs-lisp-native-compile-and-load`, `native-comp-available-p`, `startup-redirect-eln-cache`).
 - `--load-source` does replace live definitions (a sentinel probe confirmed it). The `eval-region` owner source was loaded, but two attempts to bind `standard-output` still leaked `(princ "ok")` to process stdout. The remaining choice is an evaluator output-stream fix versus a direct `eval-region` owner fix; this needs evaluator-level design work.
 - The obsolete-function row verifies the documentation fix using the two edited owner forms extracted with anvil. Loading all of `lisp/nelisp-stdlib-misc.el` failed twice due baseline dependencies (`nelisp--hash-pairs` unavailable, then an `arrayp` error on a hash table); the owner file passes nested-parens-check.
