@@ -256,3 +256,5 @@ nelisp--lock-file-name	runs once per process start, file lock or overridden prin
 nelisp--lock-host	runs once per process start, file lock or overridden print, never in a loop; left out so that the native unit stays within the approved metadata size
 emacs-cc-census-process-w301--check-mutex	deleted with the inert thread stubs; emacs-cc-thread-1.el implements threads and checks mutexes itself
 nelisp--syntax-current-table	changed only to hand the lookup to emacs-syntax-table-current once the library is loaded; it had no tier before either and runs once per scan, and a pin would add native metadata
+emacs-cc-z-textentry-1--install	runs once, when emacs-cc-z-textentry-1.el loads and after the category.c install at bake; never on an edit path
+emacs-cc-z-textentry-1--make-state	runs once, inside emacs-cc-z-textentry-1--install

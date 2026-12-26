@@ -62,7 +62,14 @@ The native edits do what these do; compare `emacs-buffer-builtins--edit'."
      ascii
      parse-sexp-lookup-properties emacs-minibuffer--buffers
      nelisp-ec--current-buffer)
-   (make-vector (length emacs-cc-z-textentry-1--names) nil)))
+   (make-vector (length emacs-cc-z-textentry-1--names) nil)
+   ;; signal_after_change for a change whose hooks changed what it has to do.
+   (vector #'emacs-buffer-builtins--signal-after-change
+           ;; Makes the marker table which the native entry needs to keep
+           ;; the start of a deletion across the before hooks; the marker is
+           ;; detached at once so that undo records nothing for it.
+           (lambda (pos) (set-marker (copy-marker pos) nil))
+           'inhibit-read-only)))
 
 (defun emacs-cc-z-textentry-1--install ()
   "Put the native entries into the function cells of the public names.
