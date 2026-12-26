@@ -11553,7 +11553,9 @@ replacing the elements in the beginning of the constant-vector."
                  ((> (length fun) 5)
                   (let ((form (aref fun 5)))
                     (list 'interactive (if (vectorp form) (aref form 0) form))))
-                 ((and (nelisp--command-oclosure-p fun)
+                 ;; A subr is never an OClosure, whatever it is made of here.
+                 ((and (not (subrp fun))
+                       (nelisp--command-oclosure-p fun)
                        (fboundp 'oclosure-interactive-form))
                   (oclosure-interactive-form fun))))
                ((and (recordp fun) (fboundp 'module-function-p)

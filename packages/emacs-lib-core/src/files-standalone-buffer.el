@@ -1236,7 +1236,7 @@ does that, and the test first avoids the copy for text without any."
      ;; Emacs's internal form is what the writer stores for a multibyte string.
      ((memq base '(utf-8-emacs emacs-internal))
       (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
-     ((eq base 'utf-8-with-signature)
+     ((memq base '(utf-8-with-signature utf-8-auto))
       (if (multibyte-string-p text)
           ;; U+FEFF encodes as the three BOM bytes.
           (let ((signed (concat (string #xfeff) text)))
@@ -1244,7 +1244,7 @@ does that, and the test first avoids the copy for text without any."
         (concat files--utf-8-bom text)))
      ((memq base '(raw-text no-conversion))
       (if (multibyte-string-p text) (string-as-unibyte text) text))
-     ((or (memq base '(utf-8 undecided prefer-utf-8 utf-8-auto))
+     ((or (memq base '(utf-8 undecided prefer-utf-8))
           (and (eq base 'us-ascii) (not force)))
       (if (files--needs-unibyte-p text) (string-as-unibyte text) text))
      ;; Bytes in a unibyte string are written as they are.
