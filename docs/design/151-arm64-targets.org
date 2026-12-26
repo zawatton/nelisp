@@ -171,7 +171,7 @@ reader の件数は 4.4 を見よ。=nelisp-mach-o-image-link= は rebase にす
 | 項目 | Linux | macOS（Apple silicon） | 今の NeLisp |
 |------+-------+-------------------------+-------------|
 | ページ | 4 KiB（x86-64）。arm64 は 4/16/64 KiB | 16 KiB。mmap の FIXED、mprotect、区画の境界はすべて 16 KiB 単位 | Mach-O は 16 KiB で配置する。実行時の 4096 固定は =nelisp-native-load.el=、=nelisp-native-unit.el=、=nelisp-native-callsite.el=、=nelisp-write-tracker*.el=、=nelisp-dirty-pages.el=、=nl-ffi-loader.el=、=nl-ffi-memory.el= にある |
-| W^X | RW→RX の mprotect で済む | 書き込みと実行を兼ねるページは作れない。JIT は =MAP_JIT=（0x800）で確保し、=pthread_jit_write_protect_np= をスレッドごとに切り替える。hardened runtime では =com.apple.security.cs.allow-jit= が要る。静的なコードは署名済みファイルから読む（dlopen） | =MAP_JIT= も切り替えも無い。=nelisp-native-load.el= は mmap RW → mprotect RX で、x86-64 専用なので macOS では動かない。代わりは .dylib を書いて dlopen する道で、=nelisp-mach-o-image-link= がその形式を書く |
+| W^X | RW→RX の mprotect で済む | 書き込みと実行を兼ねるページは =MAP_JIT=（0x800）で確保し、=pthread_jit_write_protect_np= をスレッドごとに切り替える。hardened runtime では =com.apple.security.cs.allow-jit= も要る。hardened runtime でなければ普通の無名ページの RW→RX は通ると言われるが、ここでは確かめていない。静的なコードは署名済みファイルから読む（dlopen） | =MAP_JIT= も切り替えも無い。=nelisp-native-load.el= は mmap RW → mprotect RX で、x86-64 専用なので macOS では動かない。代わりは .dylib を書いて dlopen する道で、=nelisp-mach-o-image-link= がその形式を書く |
 | 命令キャッシュ | x86-64 は自動、arm64 は dc cvau / ic ivau | =sys_icache_invalidate= | どこにも無い。arm64 で実行時にコードを書く前に必要 |
 | x18 | arm64 Linux では一時レジスタ | OS の予約。値は割り込みで壊れうる | 符号化表に名前があるだけで、コード生成は使わない |
 | x29 | 任意 | 常に正しい frame record を指すこと | x29 を push するが、frame record の並び（x29、x30 が隣接）ではない。backtrace は途切れる |
@@ -231,6 +231,13 @@ llvm-mc か ld64.lld（LLVM 18）に同じ入力を与えて比べる。
 | 実行形式と .dylib の動作 | 同じ .o を ld64.lld でリンクしたもの（どちらも代役の dyld で実行） |
 | .dylib をリンカの入力にする | ld64.lld が install name と版を読む。輸出しない名前は見えない |
 | 生成側の Lisp | GNU Emacs と NeLisp が同じバイト列を書く |
+
+*reader のクロスビルド*（=target/nelisp-macos=、Linux 上、=codesign= 無し）: 75,608,800 バイト。
+Lisp で付けた署名の 18,317 ページのハッシュは全部一致。区画の保護は =__TEXT= r-x、
+=__DATA= rw-、=__LINKEDIT= r--。再配置は adrp 22,851、add 22,851、branch26 59,010 で、
+全部 =__text= の中。絶対番地（abs64）は 0 件なので、fixup の表が空でも足りる。
+使った writer、署名、ビルドの Lisp は最終版と同じ内容。reader は起動していない。
+署名の identifier は =nelisp-macos.new= になる（改名の前に署名するため）。
 
 =rcodesign= は pip にも apt にも無く、使っていない。=codesign=、dyld、macOS のカーネルでは
 何も確かめていない。
