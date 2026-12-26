@@ -46,3 +46,14 @@
 - `native-profile.py` was absent from cxspeed2, so copied the exact file from `origin/lane/cloud-base-r188d`; Callgrind smoke profile passed. The previous r188c report’s profiler limitation is superseded in this environment.
 - First instruction-guided implementation: `compare-buffer-substrings` now uses `compare-strings` after the same range extraction. Callgrind 982,490.5 → 228,586.4 instructions/op (-76.7%). Neighbor substring rows changed -0.006% / +0.043%, below 0.3%. New `par-compare-buffer-substrings-speed3` passes 6/6.
 - Next by measured total cost: `count-lines` / `line-number-at-pos` in `nl_gb_count`; profile their short and long shapes, inspect GNU source, then optimize one owned path at a time.
+
+## Current work
+
+- Compared: 24 committed rows / 416 outputs matched after the count-lines row; fixed: 2 operations. Left: the other slower-by-instruction operations and final no-regression gates.
+- `par-count-lines-speed3` matches GNU 8/8, including reverse and marker bounds, narrowing, and exact type/range errors. `anvil-golden --check` confirms its `.gnu` output is stable (204 bytes).
+- The `nl_gb_pcount` scan is uncommitted. An initial escaped-newline form failed AOT compilation with free-symbol `n`; that source was corrected through Anvil. A replacement using one 64-bit load and two original 32-bit match counts is now building. The first after-profile used a different executable from its saved baseline, so it is not a valid before/after instruction comparison. Keep the scan only if same-runtime profile evidence shows a gain.
+- Current uncommitted state: the native scanner experiment and count-lines draft row. The insert-char owner is `emacs-buffer-builtins--insert-char-wrapper`; its wrong fallback edit was restored. Next: finish the current build, rerun the count-lines row and paired profile, then take the next operation by total instruction cost.
+
+## anvil update
+
+- `anvil-log` is a shell command, not an `anvil-call` tool. Calling `anvil-call anvil-log` misleadingly returned “Tool not found”; `anvil-log FILE` works. `anvil-golden` and `anvil-affected` also work. No Anvil patch is needed because the log command already exists upstream.
