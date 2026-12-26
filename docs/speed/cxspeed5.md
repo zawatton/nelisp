@@ -179,3 +179,14 @@ This same-size 20,000-entry `item-NNNNN` list uses prefix `item-0`. The base cen
 | Shape | GNU | Base runtime | Current native entry | Current ratio | Direct Lisp helper | Top three current native functions |
 |---|---:|---:|---:|---:|---:|---|
 | list / 20,000, prefix `item-0` | 7,525,961 | 48,958,435 | 2,459,819 | 0.33 | 29,935,013 | `wf_cmpl_run_w`, `wf_cmpl_try_update`, `nl_bi_strlen` |
+
+
+## Dynamic `all-completions` list prefix census
+
+Profiles use a 20,000-entry list of `item-NNNNN` strings or `字-NNNNN` strings. Each call is Callgrind with an empty loop subtracted; GNU entries subtract two empty iterations, and runtime entries subtract two empty iterations in native-profile.py. Short and multibyte prefixes return 10,000 matches; the long prefix returns one.
+
+| Shape | GNU instructions/call | Runtime current | Ratio | Top three runtime functions |
+|---|---:|---:|---:|---|
+| list / 20,000, `item-0` | 8,289,036 | 8,405,313 | 1.01 | `wf_cmpl_run_w`, `wf_cmpl_nreverse`, `nl_cons_alloc` |
+| list / 20,000, `item-19999` | 8,017,674 | 2,971,301 | 0.37 | `wf_cmpl_run_w`, `wf_cmpl_w`, `nl_alloc_symbol` |
+| list / 20,000, `字-0` | 7,848,961 | 8,021,618 | 1.02 | `wf_cmpl_run_w`, `wf_cmpl_nreverse`, `nl_cons_alloc` |
