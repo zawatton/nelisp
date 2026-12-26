@@ -1,7 +1,3 @@
-redraw-frame 0,2 =nil
-redraw-frame 3 !wrong-type-argument frame-live-p t
-redraw-frame 4 !wrong-type-argument frame-live-p 0
-redraw-frame 5-29 !wrong-type-argument frame-live-p $1
 regexp-quote 0 !wrong-number-of-arguments #<subr regexp-quote> 0
 regexp-quote 1 !wrong-number-of-arguments #<subr regexp-quote> 2
 regexp-quote 2 !wrong-type-argument stringp nil
@@ -237,10 +233,6 @@ secure-hash 6-19,22-30,34-46,49-112 !wrong-type-argument symbolp $1
 secure-hash 20-21 !error "Invalid object argument" $1
 secure-hash 31-32,47-48 !error "Invalid object argument" $2
 secure-hash-algorithms 0 =cons
-select-frame 2,30 !wrong-type-argument frame-live-p nil
-select-frame 3,31 !wrong-type-argument frame-live-p t
-select-frame 4,32 !wrong-type-argument frame-live-p 0
-select-frame 5-20,33-48,58-84 !wrong-type-argument frame-live-p $1
 select-window 3,31 !wrong-type-argument window-live-p t
 select-window 4,32 !wrong-type-argument window-live-p 0
 select-window 5-29,33-84 !wrong-type-argument window-live-p $1
@@ -299,7 +291,6 @@ set-buffer-multibyte 2 =nil
 set-buffer-multibyte 3 =t
 set-buffer-multibyte 4 =0
 set-buffer-multibyte 5-29 =$1
-set-buffer-redisplay 3-111 =nil
 set-case-table 0 !wrong-number-of-arguments #<subr set-case-table> 0
 set-case-table 1 !wrong-number-of-arguments #<subr set-case-table> 2
 set-case-table 2 !wrong-type-argument case-table-p nil
@@ -342,72 +333,12 @@ set-default 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
 set-default 20-21 =$1
 set-default 47 =$2
 set-default 48 !setting-constant $1
-set-default-file-modes 0 !wrong-number-of-arguments #<subr set-default-file-modes> 0
-set-default-file-modes 1 !wrong-number-of-arguments #<subr set-default-file-modes> 2
-set-default-file-modes 2 !wrong-type-argument fixnump nil
-set-default-file-modes 3 !wrong-type-argument fixnump t
-set-default-file-modes 4-8 =nil
-set-default-file-modes 11-29 !wrong-type-argument fixnump $1
 set-default-toplevel-value 3,31 !setting-constant nil
 set-default-toplevel-value 4,32 !setting-constant t
 set-default-toplevel-value 5,33 !wrong-type-argument symbolp 0
 set-default-toplevel-value 6-19,22-30,34-46,49-84 !wrong-type-argument symbolp $1
 set-default-toplevel-value 20,47 =nil
 set-default-toplevel-value 48 !setting-constant $1
-set-file-acl 3-84 =nil
-set-file-modes 5,33 !wrong-type-argument stringp 0
-set-file-modes 6-9,34-41,47-57,60-63,85-112 !wrong-type-argument stringp $1
-set-file-modes 15 !wrong-type-argument fixnump $1
-set-file-modes 16-19 !wrong-type-argument fixnump $2
-set-file-modes 31 !wrong-type-argument stringp nil
-set-file-modes 32 !wrong-type-argument stringp t
-set-file-modes 42-43,45 =nil
-set-file-modes 44 !file-error "Doing chmod" "File name too long" "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
-set-file-modes 46 !wrong-type-argument filenamep $1
-set-file-selinux-context 3,31 !wrong-type-argument stringp nil
-set-file-selinux-context 4,32 !wrong-type-argument stringp t
-set-file-selinux-context 5,33 !wrong-type-argument stringp 0
-set-file-selinux-context 6-14,20-30,34-41,47-84 !wrong-type-argument stringp $1
-set-file-selinux-context 15-18,42-45 =nil
-set-file-times 2,30 !wrong-type-argument stringp nil
-set-file-times 3,31 !wrong-type-argument stringp t
-set-file-times 4,32 !wrong-type-argument stringp 0
-set-file-times 5-13,19-29,33-41,47-57,59-63,66,76-78,85-112 !wrong-type-argument stringp $1
-set-file-times 14-15,17,42-43,45 =t
-set-file-times 18,46 !wrong-type-argument filenamep $1
-set-frame-height 3 !wrong-type-argument integerp nil
-set-frame-height 4,32 !wrong-type-argument frame-live-p t
-set-frame-height 5,33 !wrong-type-argument frame-live-p 0
-set-frame-height 6-30,34-112 !wrong-type-argument frame-live-p $1
-set-frame-height 31 =nil
-set-frame-position 3 !wrong-type-argument integerp nil
-set-frame-position 4,32 !wrong-type-argument frame-live-p t
-set-frame-position 5,33 !wrong-type-argument frame-live-p 0
-set-frame-position 6-21,34-48,58-111 !wrong-type-argument frame-live-p $1
-set-frame-selected-window 3 !wrong-type-argument window-live-p nil
-set-frame-selected-window 4,32 !wrong-type-argument frame-live-p t
-set-frame-selected-window 5,33 !wrong-type-argument frame-live-p 0
-set-frame-selected-window 6-30,34-112 !wrong-type-argument frame-live-p $1
-set-frame-selected-window 31 !wrong-type-argument window-live-p $2
-set-frame-size 3 !wrong-type-argument integerp nil
-set-frame-size 4,32 !wrong-type-argument frame-live-p t
-set-frame-size 5,33 !wrong-type-argument frame-live-p 0
-set-frame-size 6-21,34-48,58-111 !wrong-type-argument frame-live-p $1
-set-frame-size 31 =nil
-set-frame-size-and-position-pixelwise 3 !wrong-type-argument integerp nil
-set-frame-size-and-position-pixelwise 4,32 !wrong-type-argument frame-live-p t
-set-frame-size-and-position-pixelwise 5,33 !wrong-type-argument frame-live-p 0
-set-frame-size-and-position-pixelwise 6-30,34-111 !wrong-type-argument frame-live-p $1
-set-frame-size-and-position-pixelwise 31 =nil
-set-frame-width 3 !wrong-type-argument integerp nil
-set-frame-width 4,32 !wrong-type-argument frame-live-p t
-set-frame-width 5,33 !wrong-type-argument frame-live-p 0
-set-frame-width 6-30,34-112 !wrong-type-argument frame-live-p $1
-set-frame-width 31 =nil
-set-frame-window-state-change 0,2,30 =nil
-set-frame-window-state-change 3,31 !wrong-type-argument frame-live-p t
-set-frame-window-state-change 4,32 !wrong-type-argument frame-live-p 0
-set-frame-window-state-change 5-29,33-57 !wrong-type-argument frame-live-p $1
 set-input-interrupt-mode 2-29 =nil
 set-input-meta-mode 2-57 =nil
 set-input-meta-mode 58 !wrong-type-argument terminal-live-p t

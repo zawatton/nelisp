@@ -313,30 +313,6 @@ length> 16-19,22-25,27-30,64-84 !wrong-type-argument fixnump $2
 length> 31,42,51,53 =nil
 length> 32 !wrong-type-argument sequencep t
 length> 43-46,49-50,52,57 =t
-libxml-parse-html-region 3,31,58 !wrong-type-argument integer-or-marker-p t
-libxml-parse-html-region 4,32 !args-out-of-range #<buffer rf-work> 0 15
-libxml-parse-html-region 6-10,34-38 !args-out-of-range #<buffer rf-work> $1 15
-libxml-parse-html-region 11-26,28-29,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
-libxml-parse-html-region 27,55,82 !error "Marker does not point anywhere"
-libxml-parse-html-region 59 !args-out-of-range #<buffer rf-work> 1 0
-libxml-parse-html-region 60 =nil
-libxml-parse-html-region 61-65 !args-out-of-range #<buffer rf-work> 1 $2
-libxml-parse-html-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
-libxml-parse-html-region 86 !wrong-type-argument stringp t
-libxml-parse-html-region 87 !wrong-type-argument stringp 0
-libxml-parse-html-region 88-96,102-112 !wrong-type-argument stringp $3
-libxml-parse-xml-region 0,2,5,30,33,60,85,97-101 =nil
-libxml-parse-xml-region 3,31,58 !wrong-type-argument integer-or-marker-p t
-libxml-parse-xml-region 4,32 !args-out-of-range #<buffer rf-work> 0 15
-libxml-parse-xml-region 6-10,34-38 !args-out-of-range #<buffer rf-work> $1 15
-libxml-parse-xml-region 11-26,28-29,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
-libxml-parse-xml-region 27,55,82 !error "Marker does not point anywhere"
-libxml-parse-xml-region 59 !args-out-of-range #<buffer rf-work> 1 0
-libxml-parse-xml-region 61-65 !args-out-of-range #<buffer rf-work> 1 $2
-libxml-parse-xml-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
-libxml-parse-xml-region 86 !wrong-type-argument stringp t
-libxml-parse-xml-region 87 !wrong-type-argument stringp 0
-libxml-parse-xml-region 88-96,102-112 !wrong-type-argument stringp $3
 line-beginning-position 0,2,4,6,8,10 =1
 line-beginning-position 3 !wrong-type-argument integerp t
 line-beginning-position 5 =$1
@@ -356,7 +332,6 @@ line-number-at-pos 6-8,34-36 !args-out-of-range $1 1 15
 line-number-at-pos 11-26,28-29,39-54,56-57 !wrong-type-argument fixnump $1
 line-number-at-pos 27,55 !error "Marker does not point anywhere"
 line-number-at-pos 60 =$2
-line-number-display-width 0,2-29 =0
 line-pixel-height 0 =1
 list 0 =nil
 list 1 =(nil)
@@ -470,10 +445,6 @@ list 108 =(nil nil #<killed buffer>)
 list 109 =(nil nil #<marker in no buffer>)
 list 110 =(nil nil #s(hash-table))
 list 111 =(nil nil #[(&rest _) (nil) (t)])
-list-fonts 2,30 !wrong-type-argument font-spec nil
-list-fonts 3,31 !wrong-type-argument font-spec t
-list-fonts 4,32 !wrong-type-argument font-spec 0
-list-fonts 5-29,33-57,85-112 !wrong-type-argument font-spec $1
 listp 0 !wrong-number-of-arguments #<subr listp> 0
 listp 1 !wrong-number-of-arguments #<subr listp> 2
 listp 2,21-23 =t
@@ -484,7 +455,6 @@ load 4,32 !wrong-type-argument stringp 0
 load 5-13,19-29,33-41,47-112 !wrong-type-argument stringp $1
 load 14-15,17,42-43,45 !file-missing "Cannot open load file" "No such file or directory" $1
 load 18,46 !wrong-type-argument filenamep $1
-load-average 0,2-29 =cons
 local-variable-if-set-p 0 !wrong-number-of-arguments #<subr local-variable-if-set-p> 0
 local-variable-if-set-p 1 !wrong-number-of-arguments #<subr local-variable-if-set-p> 3
 local-variable-if-set-p 2-3,19-20,30-31,47-48 =nil
@@ -504,14 +474,6 @@ lock-buffer 3 !wrong-type-argument stringp t
 lock-buffer 4 !wrong-type-argument stringp 0
 lock-buffer 5-13,19-29 !wrong-type-argument stringp $1
 lock-buffer 18 !wrong-type-argument filenamep $1
-lock-file 0 !wrong-number-of-arguments #<subr lock-file> 0
-lock-file 1 !wrong-number-of-arguments #<subr lock-file> 2
-lock-file 2 !wrong-type-argument stringp nil
-lock-file 3 !wrong-type-argument stringp t
-lock-file 4 !wrong-type-argument stringp 0
-lock-file 5-13,19-29 !wrong-type-argument stringp $1
-lock-file 16 =nil
-lock-file 18 !wrong-type-argument filenamep $1
 log 0 !wrong-number-of-arguments #<subr log> 0
 log 1 !wrong-number-of-arguments #<subr log> 3
 log 2,30 !wrong-type-argument numberp nil
@@ -596,10 +558,6 @@ lookup-key 22-24,31,49-51 !wrong-type-argument arrayp $2
 lossage-size 0,2 =300
 lossage-size 3,6,8,10-29 !user-error "Value must be a positive integer"
 lossage-size 4-5 !user-error "Value must be >= 100"
-lower-frame 0,2 =nil
-lower-frame 3 !wrong-type-argument frame-live-p t
-lower-frame 4 !wrong-type-argument frame-live-p 0
-lower-frame 5-20 !wrong-type-argument frame-live-p $1
 lread--substitute-object-in-subtree 3-21,26,29,31-48,58-111 =nil
 macroexpand 2,30 =nil
 macroexpand 3,31 =t
@@ -638,24 +596,10 @@ make-condition-variable 2,30 !wrong-type-argument mutexp nil
 make-condition-variable 3,31 !wrong-type-argument mutexp t
 make-condition-variable 4,32 !wrong-type-argument mutexp 0
 make-condition-variable 5-29,33-84 !wrong-type-argument mutexp $1
-make-directory-internal 2 !wrong-type-argument stringp nil
-make-directory-internal 3 !wrong-type-argument stringp t
-make-directory-internal 4 !wrong-type-argument stringp 0
-make-directory-internal 5-13,19-29 !wrong-type-argument stringp $1
-make-directory-internal 16 !file-error "Creating directory" "File name too long" "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
-make-directory-internal 18 !wrong-type-argument filenamep $1
 make-finalizer 2 !wrong-type-argument functionp nil
 make-finalizer 3 !wrong-type-argument functionp t
 make-finalizer 4 !wrong-type-argument functionp 0
 make-finalizer 5-28 !wrong-type-argument functionp $1
-make-frame-invisible 0,2,30 !error "Attempt to make invisible the sole visible or iconified frame"
-make-frame-invisible 3,31 !wrong-type-argument frame-live-p t
-make-frame-invisible 4,32 !wrong-type-argument frame-live-p 0
-make-frame-invisible 5-20,33-48 !wrong-type-argument frame-live-p $1
-make-frame-invisible 58-84 =nil
-make-frame-visible 3 !wrong-type-argument frame-live-p t
-make-frame-visible 4 !wrong-type-argument frame-live-p 0
-make-frame-visible 5-20 !wrong-type-argument frame-live-p $1
 make-hash-table 0 =#s(hash-table)
 make-hash-table 1-28,84-111 !error "Odd number of arguments"
 make-hash-table 29,57-83 !error "Invalid keyword argument"

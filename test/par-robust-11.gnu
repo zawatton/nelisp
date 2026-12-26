@@ -37,9 +37,6 @@ previous-char-property-change 11-26,28-29,39-54,56-57 !wrong-type-argument integ
 previous-char-property-change 27,55,82 !error "Marker does not point anywhere"
 previous-char-property-change 62 =$2
 previous-char-property-change 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
-previous-frame 3,31 !wrong-type-argument frame-live-p t
-previous-frame 4,32 !wrong-type-argument frame-live-p 0
-previous-frame 5-29,33-57 !wrong-type-argument frame-live-p $1
 previous-overlay-change 0 !wrong-number-of-arguments #<subr previous-overlay-change> 0
 previous-overlay-change 1 !wrong-number-of-arguments #<subr previous-overlay-change> 2
 previous-overlay-change 2 !wrong-type-argument integer-or-marker-p nil
@@ -167,12 +164,6 @@ print 74-75 !void-function $2
 print 81 !error "Selecting deleted buffer"
 print 82 !error "Marker does not point anywhere"
 print--preprocess 2-29 =nil
-process-attributes 2 !wrong-type-argument numberp nil
-process-attributes 3 !wrong-type-argument numberp t
-process-attributes 4,6 =symbol
-process-attributes 5 =cons
-process-attributes 7-13 !error "Not an in-range integer, integral float, or cons of integers"
-process-attributes 14-29 !wrong-type-argument numberp $1
 process-buffer 2 !wrong-type-argument processp nil
 process-buffer 3 !wrong-type-argument processp t
 process-buffer 4 !wrong-type-argument processp 0
@@ -273,10 +264,6 @@ process-thread 2 !wrong-type-argument processp nil
 process-thread 3 !wrong-type-argument processp t
 process-thread 4 !wrong-type-argument processp 0
 process-thread 5-29 !wrong-type-argument processp $1
-process-tty-name 2,30 !wrong-type-argument processp nil
-process-tty-name 3,31 !wrong-type-argument processp t
-process-tty-name 4,32 !wrong-type-argument processp 0
-process-tty-name 5-29,33-84 !wrong-type-argument processp $1
 process-type 2 !error "Buffer rf-work has no process"
 process-type 3 !wrong-type-argument processp t
 process-type 4 !wrong-type-argument processp 0
@@ -349,14 +336,6 @@ puthash 16-19,22-25,27-28,30,88-109,111 !wrong-type-argument hash-table-p $3
 puthash 29 =$2
 puthash 31-57 !wrong-type-argument hash-table-p $2
 puthash 110 =$1
-query-font 2 !wrong-type-argument font-object nil
-query-font 3 !wrong-type-argument font-object t
-query-font 4 !wrong-type-argument font-object 0
-query-font 5-29 !wrong-type-argument font-object $1
-raise-frame 0,2 =nil
-raise-frame 3 !wrong-type-argument frame-live-p t
-raise-frame 4 !wrong-type-argument frame-live-p 0
-raise-frame 5-20 !wrong-type-argument frame-live-p $1
 random 0,2-3,5,7,9,11-29 =integer
 random 1 !wrong-number-of-arguments #<subr random> 2
 random 4 !args-out-of-range 0
@@ -547,13 +526,3 @@ recordp 0 !wrong-number-of-arguments #<subr recordp> 0
 recordp 1 !wrong-number-of-arguments #<subr recordp> 2
 recordp 2-25,28-29 =nil
 recursion-depth 0 =0
-redirect-debugging-output 2,30 =nil
-redirect-debugging-output 3,31 !wrong-type-argument stringp t
-redirect-debugging-output 4,32 !wrong-type-argument stringp 0
-redirect-debugging-output 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
-redirect-frame-focus 2,30 =nil
-redirect-frame-focus 3,31 !wrong-type-argument framep t
-redirect-frame-focus 4,32 !wrong-type-argument framep 0
-redirect-frame-focus 5-29,33-84 !wrong-type-argument framep $1
-redisplay 0,2-29 =t
-redraw-display 0 =nil

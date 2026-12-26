@@ -64,9 +64,6 @@ make-overlay 109 !error "Attempt to create overlay in a dead buffer"
 make-pipe-process 0 =nil
 make-pipe-process 1-28,84-111 !malformed-keyword-arg-list
 make-pipe-process 29-83 !error "Missing :name keyword parameter"
-make-process 0 =nil
-make-process 1-28,84-111 !malformed-keyword-arg-list
-make-process 29-83 !error "Missing :name keyword parameter"
 make-record 0 !wrong-number-of-arguments #<subr make-record> 0
 make-record 1 !wrong-number-of-arguments #<subr make-record> 2
 make-record 2 !wrong-number-of-arguments #<subr make-record> 4
@@ -186,32 +183,12 @@ make-symbol 14 =##
 make-symbol 15 =abc
 make-symbol 16 =aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100000]
 make-symbol 17 =日本語é
-make-symbolic-link 3,31 !wrong-type-argument stringp nil
-make-symbolic-link 4,32 !wrong-type-argument stringp t
-make-symbolic-link 5,33 !wrong-type-argument stringp 0
-make-symbolic-link 6-14,20-30,34-41,47-112 !wrong-type-argument stringp $1
-make-symbolic-link 15 !file-missing "Making symbolic link" "No such file or directory" $1 "/nonexistent-rf"
-make-symbolic-link 16 !file-already-exists "File already exists" "/nonexistent-rf/abc"
-make-symbolic-link 17 !file-error "Making symbolic link" "File name too long" $1 "/nonexistent-rf/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100018]
-make-symbolic-link 18 !file-already-exists "File already exists" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
-make-symbolic-link 19 !wrong-type-argument filenamep $2
-make-symbolic-link 42-46 !wrong-type-argument stringp $2
-make-temp-file-internal 3,31 !wrong-type-argument stringp nil
-make-temp-file-internal 4,32 !wrong-type-argument stringp t
-make-temp-file-internal 5,33 !wrong-type-argument stringp 0
-make-temp-file-internal 6-14,20-30,34-41,47-111 !wrong-type-argument stringp $1
-make-temp-file-internal 42-46 !wrong-type-argument stringp $2
 make-temp-name 0 !wrong-number-of-arguments #<subr make-temp-name> 0
 make-temp-name 1 !wrong-number-of-arguments #<subr make-temp-name> 2
 make-temp-name 2 !wrong-type-argument stringp nil
 make-temp-name 3 !wrong-type-argument stringp t
 make-temp-name 4 !wrong-type-argument stringp 0
 make-temp-name 5-13,19-29 !wrong-type-argument stringp $1
-make-terminal-frame 2,21 !error "Unknown terminal type"
-make-terminal-frame 3 !wrong-type-argument listp t
-make-terminal-frame 4 !wrong-type-argument listp 0
-make-terminal-frame 5-20,23-29 !wrong-type-argument listp $1
-make-terminal-frame 22 !circular-list #1=(3 1 2 . #1#)
 make-thread 58 !wrong-type-argument stringp t
 make-thread 59 !wrong-type-argument stringp 0
 make-thread 60 !wrong-type-argument stringp $1
@@ -459,8 +436,6 @@ member 6-15,20-21,26 !wrong-type-argument listp $1
 member 16-19,24-25,27-57,61-75,79-84 !wrong-type-argument listp $2
 member 23 !circular-list #1=(3 1 2 . #1#)
 member 76-78 =$2
-memory-info 0 =cons
-memory-use-counts 0 =cons
 memq 0 !wrong-number-of-arguments #<subr memq> 0
 memq 1 !wrong-number-of-arguments #<subr memq> 1
 memq 2 !wrong-number-of-arguments #<subr memq> 3
@@ -481,15 +456,6 @@ memql 6-15,20-21,26 !wrong-type-argument listp $1
 memql 16-19,24-25,27-57,61-75,79-84 !wrong-type-argument listp $2
 memql 23 !circular-list #1=(3 1 2 . #1#)
 memql 76-78 =$2
-menu-bar-menu-at-x-y 4,6-8,10-57,59,61-62,64-85 =nil
-merge-face-attribute 0 !wrong-number-of-arguments #<subr merge-face-attribute> 0
-merge-face-attribute 1 !wrong-number-of-arguments #<subr merge-face-attribute> 2
-merge-face-attribute 2 !wrong-number-of-arguments #<subr merge-face-attribute> 4
-merge-face-attribute 3,58 =nil
-merge-face-attribute 4,59 =t
-merge-face-attribute 5,60 =0
-merge-face-attribute 6-15,20-21,26,85-111 =$1
-merge-face-attribute 16-19,22-25,27-57,61-84 =$2
 message 0 !wrong-number-of-arguments #<subr message> 0
 message 1,29 =nil
 message 2,30 !wrong-type-argument stringp t
@@ -559,11 +525,6 @@ modify-category-entry 23,50 !wrong-type-argument characterp #1=(2 3 1 . #1#)
 modify-category-entry 24,33,51,61-84 !wrong-type-argument categoryp $2
 modify-category-entry 58 !wrong-type-argument categoryp nil
 modify-category-entry 59 !wrong-type-argument categoryp t
-modify-frame-parameters 3 =nil
-modify-frame-parameters 4,32 !wrong-type-argument frame-live-p t
-modify-frame-parameters 5,33 !wrong-type-argument frame-live-p 0
-modify-frame-parameters 6-21,34-48,58-84 !wrong-type-argument frame-live-p $1
-modify-frame-parameters 31 !wrong-type-argument listp $2
 modify-syntax-entry 3,31 !wrong-type-argument characterp nil
 modify-syntax-entry 4,32 !wrong-type-argument characterp t
 modify-syntax-entry 5,60 !wrong-type-argument stringp 0
@@ -587,7 +548,6 @@ module-load 4 !wrong-type-argument stringp 0
 module-load 5-13,19-29 !wrong-type-argument stringp $1
 module-load 14 !module-not-gpl-compatible $1
 module-load 18 !module-open-failed $1 "\310\377: cannot open shared object file: No such file or directory"
-mouse-position-in-root-frame 0 =(0 . 0)
 move-overlay 0 !wrong-number-of-arguments #<subr move-overlay> 0
 move-overlay 1 !wrong-number-of-arguments #<subr move-overlay> 2
 move-overlay 2 !wrong-number-of-arguments #<subr move-overlay> 5

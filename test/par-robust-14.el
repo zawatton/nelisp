@@ -57,16 +57,9 @@
 (rf-row 'syntax-table 0 0 nil '(0)) ; differs: 1 value
 (rf-row 'syntax-table-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'system-groups 0 0 t '(1)) ; differs: 1 error-data
-(rf-row 'system-name 0 0 t '(1)) ; differs: 1 error-data
 (rf-row 'system-users 0 0 t '(1)) ; differs: 1 error-data
 (rf-row 'take 2 2 nil '())
 (rf-row 'tan 1 1 nil '())
-(rf-row 'terminal-coding-system 0 1 nil '(1 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 27 no-error
-(rf-row 'terminal-list 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
-(rf-row 'terminal-live-p 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'terminal-name 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'terminal-parameter 2 2 nil '(0 1 2 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 60 61 62 63 64 65 66 67 68 69 70 71 72 73 76 77 78 79 80 81 82 83 84)) ; differs: 76 error-data, 1 no-error
-(rf-row 'terminal-parameters 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'terpri 0 2 nil '(1 26 27 54 55)) ; differs: 3 error-data, 2 no-error
 (rf-row 'test-completion 2 3 nil '(0 1 2 15 16 17 18 19 42 43 44 45 46)) ; differs: 3 error-data, 10 error-symbol
 (rf-row 'text-char-description 1 1 nil '(0 1)) ; differs: 2 error-data

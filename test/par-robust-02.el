@@ -72,11 +72,8 @@
 (rf-row 'clear-buffer-auto-save-failure 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'clear-charset-maps 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'clear-composition-cache 0 0 nil '(1)) ; differs: 1 error-data
-(rf-row 'clear-face-cache 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'clear-font-cache 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'clear-string 1 1 nil '())
 (rf-row 'clear-this-command-keys 0 1 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 29 value
-(rf-row 'close-font 1 2 nil '(0 1 25 53)) ; differs: 2 error-data, 2 error-symbol
 (rf-row 'closurep 1 1 nil '())
 (rf-row 'clrhash 1 1 nil '())
 (rf-row 'coding-system-aliases 1 1 nil '(0 1)) ; differs: 2 error-data

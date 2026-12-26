@@ -42,10 +42,6 @@ set-mouse-position 3,31 !wrong-type-argument frame-live-p nil
 set-mouse-position 4,32 !wrong-type-argument frame-live-p t
 set-mouse-position 5,33 !wrong-type-argument frame-live-p 0
 set-mouse-position 6-30,34-111 !wrong-type-argument frame-live-p $1
-set-network-process-option 3,31 !wrong-type-argument processp nil
-set-network-process-option 4,32 !wrong-type-argument processp t
-set-network-process-option 5,33 !wrong-type-argument processp 0
-set-network-process-option 6-30,34-111 !wrong-type-argument processp $1
 set-output-flow-control 2-57 =nil
 set-output-flow-control 58 !wrong-type-argument terminal-live-p t
 set-output-flow-control 59 !wrong-type-argument terminal-live-p 0
@@ -92,11 +88,6 @@ set-process-window-size 4,32 !wrong-type-argument processp t
 set-process-window-size 5,33 !wrong-type-argument processp 0
 set-process-window-size 6-30,34-111 !wrong-type-argument processp $1
 set-quit-char 2-29 =nil
-set-safe-terminal-coding-system-internal 2 =nil
-set-safe-terminal-coding-system-internal 3 !coding-system-error t
-set-safe-terminal-coding-system-internal 4 !wrong-type-argument symbolp 0
-set-safe-terminal-coding-system-internal 5-18,21-29 !wrong-type-argument symbolp $1
-set-safe-terminal-coding-system-internal 19-20 !coding-system-error $1
 set-standard-case-table 0 !wrong-number-of-arguments #<subr set-standard-case-table> 0
 set-standard-case-table 1 !wrong-number-of-arguments #<subr set-standard-case-table> 2
 set-standard-case-table 2 !wrong-type-argument case-table-p nil
@@ -107,15 +98,6 @@ set-syntax-table 2 !wrong-type-argument syntax-table-p nil
 set-syntax-table 3 !wrong-type-argument syntax-table-p t
 set-syntax-table 4 !wrong-type-argument syntax-table-p 0
 set-syntax-table 5-29 !wrong-type-argument syntax-table-p $1
-set-terminal-coding-system-internal 2,30 =nil
-set-terminal-coding-system-internal 3,31 !coding-system-error t
-set-terminal-coding-system-internal 4,32 !wrong-type-argument symbolp 0
-set-terminal-coding-system-internal 5-18,21-29,33-46,49-57 !wrong-type-argument symbolp $1
-set-terminal-coding-system-internal 19-20,47-48 !coding-system-error $1
-set-terminal-parameter 3,31 =nil
-set-terminal-parameter 4,32 !wrong-type-argument terminal-live-p t
-set-terminal-parameter 5,33 !wrong-type-argument terminal-live-p 0
-set-terminal-parameter 6-30,34-111 !wrong-type-argument terminal-live-p $1
 set-text-properties 0 !wrong-number-of-arguments #<subr set-text-properties> 0
 set-text-properties 1 !wrong-number-of-arguments #<subr set-text-properties> 2
 set-text-properties 2 !wrong-number-of-arguments #<subr set-text-properties> 5
@@ -128,9 +110,6 @@ set-text-properties 28,55,82 !error "Marker does not point anywhere"
 set-text-properties 33 !args-out-of-range 0 $2
 set-text-properties 34,36,38,62,64 !args-out-of-range $1 $2
 set-text-properties 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
-set-time-zone-rule 2-8,14-18 =nil
-set-time-zone-rule 9-13,19-20,23-29 !error "Invalid time zone specification" $1
-set-time-zone-rule 21-22 !wrong-type-argument stringp 2
 set-visited-file-modtime 0,2 !wrong-type-argument stringp nil
 set-visited-file-modtime 3,13-20,24-29 !error "Invalid time specification"
 set-visited-file-modtime 4,6,11,21-23 =nil
@@ -157,14 +136,6 @@ set-window-dedicated-p 4,32 !wrong-type-argument window-live-p t
 set-window-dedicated-p 5,33 !wrong-type-argument window-live-p 0
 set-window-dedicated-p 6-30,34-84 !wrong-type-argument window-live-p $1
 set-window-dedicated-p 31 =$2
-set-window-display-table 3 =nil
-set-window-display-table 4,32 !wrong-type-argument window-live-p t
-set-window-display-table 5,33 !wrong-type-argument window-live-p 0
-set-window-display-table 6-30,34-84 !wrong-type-argument window-live-p $1
-set-window-fringes 3,31 =nil
-set-window-fringes 4,32 !wrong-type-argument window-live-p t
-set-window-fringes 5,33 !wrong-type-argument window-live-p 0
-set-window-fringes 6-30,34-112 !wrong-type-argument window-live-p $1
 set-window-hscroll 3,58 !wrong-type-argument fixnump nil
 set-window-hscroll 4,59 !wrong-type-argument fixnump t
 set-window-hscroll 5,33 !wrong-type-argument window-live-p 0

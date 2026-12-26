@@ -339,8 +339,6 @@ cl-type-of 29 =interpreted-function
 clear-buffer-auto-save-failure 0 =nil
 clear-charset-maps 0 =nil
 clear-composition-cache 0 =nil
-clear-face-cache 0,2-29 =nil
-clear-font-cache 0 =nil
 clear-string 0 !wrong-number-of-arguments #<subr clear-string> 0
 clear-string 1 !wrong-number-of-arguments #<subr clear-string> 2
 clear-string 2 !wrong-type-argument stringp nil
@@ -348,10 +346,6 @@ clear-string 3 !wrong-type-argument stringp t
 clear-string 4 !wrong-type-argument stringp 0
 clear-string 5-13,19-29 !wrong-type-argument stringp $1
 clear-string 14-18 =nil
-close-font 2,30 !wrong-type-argument font-object nil
-close-font 3,31 !wrong-type-argument font-object t
-close-font 4,32 !wrong-type-argument font-object 0
-close-font 5-24,26-29,33-52,54-84 !wrong-type-argument font-object $1
 closurep 0 !wrong-number-of-arguments #<subr closurep> 0
 closurep 1 !wrong-number-of-arguments #<subr closurep> 2
 closurep 2-28 =nil

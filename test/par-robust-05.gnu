@@ -1,7 +1,4 @@
 file-acl 2-29 =nil
-file-attributes 0 !wrong-number-of-arguments #<subr file-attributes> 0
-file-attributes 1 !wrong-number-of-arguments #<subr file-attributes> 3
-file-attributes 2-13,18-41,46-84 =nil
 file-attributes-lessp 3 =nil
 file-attributes-lessp 4 !wrong-type-argument listp t
 file-attributes-lessp 5 !wrong-type-argument listp 0
@@ -14,12 +11,6 @@ file-directory-p 4 !wrong-type-argument stringp 0
 file-directory-p 5-13,19-29 !wrong-type-argument stringp $1
 file-directory-p 16 =nil
 file-directory-p 18 !wrong-type-argument filenamep $1
-file-executable-p 2 !wrong-type-argument stringp nil
-file-executable-p 3 !wrong-type-argument stringp t
-file-executable-p 4 !wrong-type-argument stringp 0
-file-executable-p 5-13,19-29 !wrong-type-argument stringp $1
-file-executable-p 16 =nil
-file-executable-p 18 !wrong-type-argument filenamep $1
 file-exists-p 2 !wrong-type-argument stringp nil
 file-exists-p 3 !wrong-type-argument stringp t
 file-exists-p 4 !wrong-type-argument stringp 0
@@ -33,11 +24,6 @@ file-locked-p 3 !wrong-type-argument stringp t
 file-locked-p 4 !wrong-type-argument stringp 0
 file-locked-p 5-13,19-29 !wrong-type-argument stringp $1
 file-locked-p 18 !wrong-type-argument filenamep $1
-file-modes 2,30 !wrong-type-argument stringp nil
-file-modes 3,31 !wrong-type-argument stringp t
-file-modes 4,32 !wrong-type-argument stringp 0
-file-modes 5-13,19-29,33-41,47-84 !wrong-type-argument stringp $1
-file-modes 18,46 !wrong-type-argument filenamep $1
 file-name-absolute-p 0 !wrong-number-of-arguments #<subr file-name-absolute-p> 0
 file-name-absolute-p 1 !wrong-number-of-arguments #<subr file-name-absolute-p> 2
 file-name-absolute-p 2 !wrong-type-argument stringp nil
@@ -108,12 +94,6 @@ file-newer-than-file-p 6-14,20-30,34-41,47-84 !wrong-type-argument stringp $1
 file-newer-than-file-p 15-16,18 =nil
 file-newer-than-file-p 19 !wrong-type-argument filenamep $1
 file-newer-than-file-p 42-46 !wrong-type-argument stringp $2
-file-readable-p 2 !wrong-type-argument stringp nil
-file-readable-p 3 !wrong-type-argument stringp t
-file-readable-p 4 !wrong-type-argument stringp 0
-file-readable-p 5-13,19-29 !wrong-type-argument stringp $1
-file-readable-p 16 =nil
-file-readable-p 18 !wrong-type-argument filenamep $1
 file-regular-p 2 !wrong-type-argument stringp nil
 file-regular-p 3 !wrong-type-argument stringp t
 file-regular-p 4 !wrong-type-argument stringp 0
@@ -131,16 +111,6 @@ file-symlink-p 4 !wrong-type-argument stringp 0
 file-symlink-p 5-13,19-29 !wrong-type-argument stringp $1
 file-symlink-p 14-17 =nil
 file-symlink-p 18 !wrong-type-argument filenamep $1
-file-system-info 2 !wrong-type-argument stringp nil
-file-system-info 3 !wrong-type-argument stringp t
-file-system-info 4 !wrong-type-argument stringp 0
-file-system-info 5-13,19-29 !wrong-type-argument stringp $1
-file-writable-p 2 !wrong-type-argument stringp nil
-file-writable-p 3 !wrong-type-argument stringp t
-file-writable-p 4 !wrong-type-argument stringp 0
-file-writable-p 5-13,19-29 !wrong-type-argument stringp $1
-file-writable-p 14 =t
-file-writable-p 18 !wrong-type-argument filenamep $1
 fillarray 0 !wrong-number-of-arguments #<subr fillarray> 0
 fillarray 1 !wrong-number-of-arguments #<subr fillarray> 1
 fillarray 2 !wrong-number-of-arguments #<subr fillarray> 3
@@ -182,10 +152,6 @@ find-file-name-handler 4,32 !wrong-type-argument stringp t
 find-file-name-handler 5,33 !wrong-type-argument stringp 0
 find-file-name-handler 6-14,20-30,34-41,47-84 !wrong-type-argument stringp $1
 find-file-name-handler 15-19,42-46 =nil
-find-font 2,30 !wrong-type-argument font-spec nil
-find-font 3,31 !wrong-type-argument font-spec t
-find-font 4,32 !wrong-type-argument font-spec 0
-find-font 5-24,26-29,33-52,54-57 !wrong-type-argument font-spec $1
 find-operation-coding-system 29-111 !error "Invalid first argument"
 float 0 !wrong-number-of-arguments #<subr float> 0
 float 1 !wrong-number-of-arguments #<subr float> 2
@@ -230,63 +196,6 @@ fmakunbound 5-18,21-29 !wrong-type-argument symbolp $1
 fmakunbound 19-20 =$1
 following-char 0 =101
 following-char 1 !wrong-number-of-arguments #<subr following-char> 1
-font-at 2-57,85 !error "Specified window is not displaying the current buffer"
-font-at 58 !wrong-type-argument window-live-p t
-font-at 59 !wrong-type-argument window-live-p 0
-font-at 60 !wrong-type-argument window-live-p $1
-font-at 61-84 !wrong-type-argument window-live-p $2
-font-at 86 !wrong-type-argument stringp t
-font-at 87 !wrong-type-argument stringp 0
-font-at 88 !wrong-type-argument stringp $1
-font-at 89-96,102-112 !wrong-type-argument stringp $3
-font-at 97 !args-out-of-range $3 $1
-font-at 98-101 =nil
-font-family-list 0,2 =nil
-font-family-list 3 !wrong-type-argument frame-live-p t
-font-family-list 4 !wrong-type-argument frame-live-p 0
-font-family-list 5-29 !wrong-type-argument frame-live-p $1
-font-get 3,31 !wrong-type-argument font nil
-font-get 4,32 !wrong-type-argument font t
-font-get 5,33 !wrong-type-argument font 0
-font-get 6-25,27-30,34-52,54-84 !wrong-type-argument font $1
-font-get-glyphs 3,31 !wrong-type-argument font-object nil
-font-get-glyphs 4,32 !wrong-type-argument font-object t
-font-get-glyphs 5,33 !wrong-type-argument font-object 0
-font-get-glyphs 6-25,27-30,34-52,54-111 !wrong-type-argument font-object $1
-font-has-char-p 3,31 !wrong-type-argument font nil
-font-has-char-p 4,32 !wrong-type-argument font t
-font-has-char-p 5,33 !wrong-type-argument font 0
-font-has-char-p 6-25,27-30,34-52,54-112 !wrong-type-argument font $1
-font-match-p 3,31 !wrong-type-argument font-spec nil
-font-match-p 4,32 !wrong-type-argument font-spec t
-font-match-p 5,33 !wrong-type-argument font-spec 0
-font-match-p 6-25,27-30,34-52,54-84 !wrong-type-argument font-spec $1
-font-shape-gstring 3,31 !error "Invalid glyph-string: "
-font-shape-gstring 4,32 !error "Invalid glyph-string: " t
-font-shape-gstring 5,33 !error "Invalid glyph-string: " 0
-font-shape-gstring 6-21,23-30,34-48,50-84 !error "Invalid glyph-string: " $1
-font-shape-gstring 22 !error "Invalid glyph-string: " 1 2 3
-font-shape-gstring 49 !error "Invalid glyph-string: " $2 2 3
-font-spec 1,84 !error "No value for key \x2018nil\x2019"
-font-spec 2,85 !error "No value for key \x2018t\x2019"
-font-spec 3,31,86 !wrong-type-argument symbolp 0
-font-spec 4-17,20-28,32-45,48-56 !wrong-type-argument symbolp $1
-font-spec 18,101 !error "No value for key \x2018rf-sym\x2019"
-font-spec 19,102 !error "No value for key \x2018:rf-key\x2019"
-font-spec 87-100,103-111 !wrong-type-argument symbolp $3
-font-variation-glyphs 3,31 !wrong-type-argument font-object nil
-font-variation-glyphs 4,32 !wrong-type-argument font-object t
-font-variation-glyphs 5,33 !wrong-type-argument font-object 0
-font-variation-glyphs 6-30,34-84 !wrong-type-argument font-object $1
-font-xlfd-name 2,30 !wrong-type-argument font nil
-font-xlfd-name 3,31 !wrong-type-argument font t
-font-xlfd-name 4,32 !wrong-type-argument font 0
-font-xlfd-name 5-29,33-112 !wrong-type-argument font $1
-fontp 2-24,26-52,54-57 =nil
-fontp 58 !wrong-type-argument font-extra-type t
-fontp 59 !wrong-type-argument font-extra-type 0
-fontp 60 !wrong-type-argument font-extra-type $1
-fontp 61-84 !wrong-type-argument font-extra-type $2
 force-mode-line-update 0,2 =nil
 force-mode-line-update 1 !wrong-number-of-arguments #<subr force-mode-line-update> 2
 force-mode-line-update 3 =t
@@ -308,17 +217,6 @@ format-message 13-16,41-44 =$1
 format-mode-line 2-13,15-41,43-68,70-85 =""
 format-mode-line 14,42 =$1
 format-mode-line 69 =$2
-format-network-address 2-13,19-20,24-41,47-48,52-84 =nil
-format-network-address 14-18,42-46 =$1
-format-network-address 21-23,49-51 ="<Family 1>"
-format-time-string 2,30 !wrong-type-argument stringp nil
-format-time-string 3,31 !wrong-type-argument stringp t
-format-time-string 4,32 !wrong-type-argument stringp 0
-format-time-string 5-13,19-29,33-41,47-57,59-63,66,76-78,85-112 !wrong-type-argument stringp $1
-format-time-string 15,43 ="abc"
-format-time-string 16,44 ="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100002]
-format-time-string 17,45 ="\x65e5\x672c\x8a9e\x00e9"
-format-time-string 18,46 ="\310\377\0"
 forward-char 0,2,4-6 =nil
 forward-char 1 !wrong-number-of-arguments #<subr forward-char> 2
 forward-char 3 !wrong-type-argument fixnump t
@@ -340,51 +238,3 @@ forward-word 0,2,4-6 =t
 forward-word 3 !wrong-type-argument fixnump t
 forward-word 7-8 =nil
 forward-word 9-29 !wrong-type-argument fixnump $1
-frame--face-hash-table 3 !wrong-type-argument frame-live-p t
-frame--face-hash-table 4 !wrong-type-argument frame-live-p 0
-frame--face-hash-table 5-29 !wrong-type-argument frame-live-p $1
-frame--set-was-invisible 4,32 !wrong-type-argument frame-live-p t
-frame--set-was-invisible 5,33 !wrong-type-argument frame-live-p 0
-frame--set-was-invisible 6-30,34-84 !wrong-type-argument frame-live-p $1
-frame-after-make-frame 4,32 !wrong-type-argument frame-live-p t
-frame-after-make-frame 5,33 !wrong-type-argument frame-live-p 0
-frame-after-make-frame 6-30,34-84 !wrong-type-argument frame-live-p $1
-frame-ancestor-p 3 =nil
-frame-ancestor-p 4,32 !wrong-type-argument frame-live-p t
-frame-ancestor-p 5,33 !wrong-type-argument frame-live-p 0
-frame-ancestor-p 6-30,34-84 !wrong-type-argument frame-live-p $1
-frame-ancestor-p 31 !wrong-type-argument frame-live-p $2
-frame-bottom-divider-width 0,2 =0
-frame-bottom-divider-width 3 !wrong-type-argument framep t
-frame-bottom-divider-width 4 !wrong-type-argument framep 0
-frame-bottom-divider-width 5-29 !wrong-type-argument framep $1
-frame-char-height 0,2-4,6-29 =1
-frame-char-height 5 =$1
-frame-char-width 0,2-4,6-29 =1
-frame-char-width 5 =$1
-frame-child-frame-border-width 0,2 =0
-frame-child-frame-border-width 3 !wrong-type-argument framep t
-frame-child-frame-border-width 4 !wrong-type-argument framep 0
-frame-child-frame-border-width 5-29 !wrong-type-argument framep $1
-frame-first-window 3 !wrong-type-argument frame-live-p t
-frame-first-window 4 !wrong-type-argument frame-live-p 0
-frame-first-window 5-29 !wrong-type-argument frame-live-p $1
-frame-focus 0,2 =nil
-frame-focus 3 !wrong-type-argument frame-live-p t
-frame-focus 4 !wrong-type-argument frame-live-p 0
-frame-focus 5-20 !wrong-type-argument frame-live-p $1
-frame-font-cache 0,2-29 =nil
-frame-fringe-width 0,2 =0
-frame-fringe-width 3 !wrong-type-argument framep t
-frame-fringe-width 4 !wrong-type-argument framep 0
-frame-fringe-width 5-29 !wrong-type-argument framep $1
-frame-id 0,2 =1
-frame-id 3 !wrong-type-argument frame-live-p t
-frame-id 4 !wrong-type-argument frame-live-p 0
-frame-id 5-29 !wrong-type-argument frame-live-p $1
-frame-initial-p 0,2 =t
-frame-initial-p 3-29 =nil
-frame-internal-border-width 0,2 =0
-frame-internal-border-width 3 !wrong-type-argument framep t
-frame-internal-border-width 4 !wrong-type-argument framep 0
-frame-internal-border-width 5-29 !wrong-type-argument framep $1

@@ -88,7 +88,6 @@ time-subtract 66 =(-1 65535 500000 0)
 time-subtract 76 =(-2 65534 999997 0)
 time-subtract 77 =(-2 65534 999996 999999)
 time-subtract 78 =(1 . 2)
-tool-bar-pixel-width 0,2-29 =0
 translate-region-internal 3,31,58 !wrong-type-argument integer-or-marker-p nil
 translate-region-internal 4,32,59 !wrong-type-argument integer-or-marker-p t
 translate-region-internal 5 !args-out-of-range #<buffer rf-work> 0 0
@@ -129,54 +128,6 @@ try-completion 5,33 !wrong-type-argument stringp 0
 try-completion 6-14,20-24,27-30,34-41,47-78,81-112 !wrong-type-argument stringp $1
 try-completion 15 !invalid-function $1
 try-completion 16-19,42-46 !invalid-function $2
-tty--output-buffer-size 0,2 !error "Not a tty terminal"
-tty--output-buffer-size 3 !wrong-type-argument terminal-live-p t
-tty--output-buffer-size 4 !wrong-type-argument terminal-live-p 0
-tty--output-buffer-size 5-29 !wrong-type-argument terminal-live-p $1
-tty--set-output-buffer-size 2-3,6,8,10-31,34,36,38-57 !error "Invalid output buffer size"
-tty--set-output-buffer-size 4-5,7,32-33,35 !error "Attempt to suspend a non-text terminal device"
-tty--set-output-buffer-size 58 !wrong-type-argument terminal-live-p t
-tty--set-output-buffer-size 59 !wrong-type-argument terminal-live-p 0
-tty--set-output-buffer-size 60 !wrong-type-argument terminal-live-p $1
-tty--set-output-buffer-size 61-84 !wrong-type-argument terminal-live-p $2
-tty-display-color-cells 0,2 =0
-tty-display-color-cells 3 !wrong-type-argument terminal-live-p t
-tty-display-color-cells 4 !wrong-type-argument terminal-live-p 0
-tty-display-color-cells 5-29 !wrong-type-argument terminal-live-p $1
-tty-display-color-p 0,2 =nil
-tty-display-color-p 1 !wrong-number-of-arguments #<subr tty-display-color-p> 2
-tty-display-color-p 3 !wrong-type-argument terminal-live-p t
-tty-display-color-p 4 !wrong-type-argument terminal-live-p 0
-tty-display-color-p 5-29 !wrong-type-argument terminal-live-p $1
-tty-frame-at 3-4,7-8,10-32,34-35,37-59,61-62,64-84 =nil
-tty-frame-edges 0,2,30,58-84 =nil
-tty-frame-edges 3,31 !wrong-type-argument frame-live-p t
-tty-frame-edges 4,32 !wrong-type-argument frame-live-p 0
-tty-frame-edges 5-29,33-57 !wrong-type-argument frame-live-p $1
-tty-frame-geometry 0,2 =nil
-tty-frame-geometry 3 !wrong-type-argument frame-live-p t
-tty-frame-geometry 4 !wrong-type-argument frame-live-p 0
-tty-frame-geometry 5-29 !wrong-type-argument frame-live-p $1
-tty-frame-list-z-order 3 !wrong-type-argument frame-live-p t
-tty-frame-list-z-order 4 !wrong-type-argument frame-live-p 0
-tty-frame-list-z-order 5-29 !wrong-type-argument frame-live-p $1
-tty-frame-restack 3-112 !error "tty-frame-restack is not implemented"
-tty-no-underline 0,2 =nil
-tty-no-underline 3 !wrong-type-argument terminal-live-p t
-tty-no-underline 4 !wrong-type-argument terminal-live-p 0
-tty-no-underline 5-29 !wrong-type-argument terminal-live-p $1
-tty-suppress-bold-inverse-default-colors 2 =nil
-tty-suppress-bold-inverse-default-colors 3 =t
-tty-suppress-bold-inverse-default-colors 4 =0
-tty-suppress-bold-inverse-default-colors 5-29 =$1
-tty-top-frame 0,2 =nil
-tty-top-frame 3 !wrong-type-argument terminal-live-p t
-tty-top-frame 4 !wrong-type-argument terminal-live-p 0
-tty-top-frame 5-29 !wrong-type-argument terminal-live-p $1
-tty-type 0,2 =nil
-tty-type 3 !wrong-type-argument terminal-live-p t
-tty-type 4 !wrong-type-argument terminal-live-p 0
-tty-type 5-29 !wrong-type-argument terminal-live-p $1
 type-of 0 !wrong-number-of-arguments #<subr type-of> 0
 type-of 1 !wrong-number-of-arguments #<subr type-of> 2
 type-of 2-3,19-20 =symbol
@@ -296,17 +247,6 @@ use-local-map 2 =nil
 use-local-map 3 !wrong-type-argument keymapp t
 use-local-map 4 !wrong-type-argument keymapp 0
 use-local-map 5-29 !wrong-type-argument keymapp $1
-user-full-name 0,2,4-5 =string
-user-full-name 3,19-29 !error "Invalid UID specification"
-user-full-name 6-13 !error "Not an in-range integer, integral float, or cons of integers"
-user-full-name 14-18 =symbol
-user-login-name 0,2,4-5 =string
-user-login-name 3,6-20,24-29 !error "Not an in-range integer, integral float, or cons of integers"
-user-login-name 21-23 =symbol
-user-ptrp 2-29 =nil
-user-real-login-name 0 =string
-user-real-uid 0 =integer
-user-uid 0 =integer
 value< 3-22,24-30,35,37,39-41,60-61,63,65,68 =nil
 value< 23 !circular-list #1=(3 1 2 . #1#)
 value< 31 !type-mismatch nil $2

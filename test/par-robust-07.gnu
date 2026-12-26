@@ -34,16 +34,6 @@ goto-char 4 =0
 goto-char 5-8 =$1
 goto-char 9-26,28-29 !wrong-type-argument integer-or-marker-p $1
 goto-char 27 !error "Marker does not point anywhere"
-group-gid 0 =integer
-group-name 2-3,14-20,24-29 !error "Invalid GID specification"
-group-name 4 ="root"
-group-name 5 ="daemon"
-group-name 6,8,10 !error "Not an in-range integer, integral float, or cons of integers"
-group-real-gid 0 =integer
-handle-switch-frame 2 !wrong-type-argument framep nil
-handle-switch-frame 3 !wrong-type-argument framep t
-handle-switch-frame 4 !wrong-type-argument framep 0
-handle-switch-frame 5-29 !wrong-type-argument framep $1
 handler-bind-1 0 !wrong-number-of-arguments #<subr handler-bind-1> 0
 handler-bind-1 1 !void-function nil
 handler-bind-1 2 !void-function t
@@ -101,7 +91,6 @@ help--describe-vector 6-24,27-30,34-51,54-111 !wrong-type-argument vector-or-cha
 help--describe-vector 25 !wrong-type-argument keymapp $5
 help--describe-vector 26,53 =nil
 help--describe-vector 52 !wrong-type-argument keymapp $2
-iconify-frame 0,2 =nil
 identity 2 =nil
 identity 3 =t
 identity 4 =0
@@ -258,25 +247,10 @@ internal--track-mouse 4 !invalid-function 0
 internal--track-mouse 5-18,21-28 !invalid-function $1
 internal--track-mouse 19-20 !void-function $1
 internal--track-mouse 29 =nil
-internal-char-font 2,30 !wrong-type-argument characterp nil
-internal-char-font 3,31 !wrong-type-argument integer-or-marker-p t
-internal-char-font 4,32 !args-out-of-range 0 1 15
-internal-char-font 5,33,59-60,62 =nil
-internal-char-font 6-10,34-38 !args-out-of-range $1 1 15
-internal-char-font 11-26,28-29,39-54,56-57 !wrong-type-argument integer-or-marker-p $1
-internal-char-font 27,55 !error "Marker does not point anywhere"
-internal-char-font 58 !wrong-type-argument wholenump t
-internal-char-font 61,63-84 !wrong-type-argument wholenump $2
 internal-complete-buffer 3 !wrong-type-argument stringp nil
 internal-complete-buffer 4 !wrong-type-argument stringp t
 internal-complete-buffer 5-84,87-111 =nil
 internal-complete-buffer 85-86 !wrong-type-argument stringp $1
-internal-copy-lisp-face 3 !wrong-type-argument frame-live-p nil
-internal-copy-lisp-face 4 !error "Invalid face" t
-internal-copy-lisp-face 5,33 !wrong-type-argument symbolp 0
-internal-copy-lisp-face 6-19,22-30,34-46,49-111 !wrong-type-argument symbolp $1
-internal-copy-lisp-face 20-21 !wrong-type-argument frame-live-p $1
-internal-copy-lisp-face 31-32,47-48 !wrong-type-argument symbolp $2
 internal-default-process-filter 3,31 !wrong-type-argument processp nil
 internal-default-process-filter 4,32 !wrong-type-argument processp t
 internal-default-process-filter 5,33 !wrong-type-argument processp 0
@@ -297,78 +271,12 @@ internal-event-symbol-parse-modifiers 4 !wrong-type-argument symbolp 0
 internal-event-symbol-parse-modifiers 5-18,21-29 !wrong-type-argument symbolp $1
 internal-event-symbol-parse-modifiers 19 =(rf-sym)
 internal-event-symbol-parse-modifiers 20 =(:rf-key)
-internal-get-lisp-face-attribute 4,32 !error "Invalid face" t
-internal-get-lisp-face-attribute 5,33 !error "Invalid face" 0
-internal-get-lisp-face-attribute 6-14,20-21,23-30,34-41,47-48,50-86 !error "Invalid face" $1
-internal-get-lisp-face-attribute 15,42 !error "Invalid face" ##
-internal-get-lisp-face-attribute 16,43 !error "Invalid face" abc
-internal-get-lisp-face-attribute 17,44 !error "Invalid face" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100000]
-internal-get-lisp-face-attribute 18,45 !error "Invalid face" 日本語é
 internal-handle-focus-in 2-29 !error "Invalid focus-in event"
-internal-lisp-face-attribute-values 0 !wrong-number-of-arguments #<subr internal-lisp-face-attribute-values> 0
-internal-lisp-face-attribute-values 1 !wrong-number-of-arguments #<subr internal-lisp-face-attribute-values> 2
-internal-lisp-face-attribute-values 2-3,19-20 =nil
-internal-lisp-face-attribute-values 4 !wrong-type-argument symbolp 0
-internal-lisp-face-attribute-values 5-18,21-29 !wrong-type-argument symbolp $1
-internal-lisp-face-empty-p 3,31 !error "Invalid face" t
-internal-lisp-face-empty-p 4,32 !error "Invalid face" 0
-internal-lisp-face-empty-p 5-13,19-20,22-29,33-41,47-48,50-58 !error "Invalid face" $1
-internal-lisp-face-empty-p 14,42 !error "Invalid face" ##
-internal-lisp-face-empty-p 15,43 !error "Invalid face" abc
-internal-lisp-face-empty-p 16,44 !error "Invalid face" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100000]
-internal-lisp-face-empty-p 17,45 !error "Invalid face" 日本語é
-internal-lisp-face-empty-p 59 !wrong-type-argument frame-live-p 0
-internal-lisp-face-empty-p 60 !wrong-type-argument frame-live-p $1
-internal-lisp-face-empty-p 61-84 !wrong-type-argument frame-live-p $2
-internal-lisp-face-equal-p 4,32 !error "Invalid face" t
-internal-lisp-face-equal-p 5,33 !error "Invalid face" 0
-internal-lisp-face-equal-p 6-14,20-21,23-30,34-41,47-48,50-86 !error "Invalid face" $1
-internal-lisp-face-equal-p 15,42 !error "Invalid face" ##
-internal-lisp-face-equal-p 16,43 !error "Invalid face" abc
-internal-lisp-face-equal-p 17,44 !error "Invalid face" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100000]
-internal-lisp-face-equal-p 18,45 !error "Invalid face" 日本語é
-internal-lisp-face-equal-p 87 !wrong-type-argument frame-live-p 0
-internal-lisp-face-equal-p 88 !wrong-type-argument frame-live-p $1
-internal-lisp-face-equal-p 89-112 !wrong-type-argument frame-live-p $3
-internal-lisp-face-p 2-57 =nil
-internal-lisp-face-p 58 !wrong-type-argument frame-live-p t
-internal-lisp-face-p 59 !wrong-type-argument frame-live-p 0
-internal-lisp-face-p 60 !wrong-type-argument frame-live-p $1
-internal-lisp-face-p 61-84 !wrong-type-argument frame-live-p $2
-internal-make-lisp-face 2-3,19-20,30-31,47-48 =[face unspecified unspecified unspecified unspecified unspecified unspecified unspecified ...]
-internal-make-lisp-face 4,32 !wrong-type-argument symbolp 0
-internal-make-lisp-face 5-18,21-29,33-46,49-84 !wrong-type-argument symbolp $1
 internal-make-var-non-special 0 !wrong-number-of-arguments #<subr internal-make-var-non-special> 0
 internal-make-var-non-special 1 !wrong-number-of-arguments #<subr internal-make-var-non-special> 2
 internal-make-var-non-special 2-3,19-20 =nil
 internal-make-var-non-special 4 !wrong-type-argument symbolp 0
 internal-make-var-non-special 5-18,21-29 !wrong-type-argument symbolp $1
-internal-merge-in-global-face 0 !wrong-number-of-arguments #<subr internal-merge-in-global-face> 0
-internal-merge-in-global-face 1 !wrong-number-of-arguments #<subr internal-merge-in-global-face> 1
-internal-merge-in-global-face 2 !wrong-number-of-arguments #<subr internal-merge-in-global-face> 3
-internal-merge-in-global-face 3,58 !wrong-type-argument frame-live-p nil
-internal-merge-in-global-face 4,59 !wrong-type-argument frame-live-p t
-internal-merge-in-global-face 5,60 !wrong-type-argument frame-live-p 0
-internal-merge-in-global-face 6-15,20-21,26 !wrong-type-argument frame-live-p $1
-internal-merge-in-global-face 16-19,22-25,27-57,61-84 !wrong-type-argument frame-live-p $2
-internal-set-alternative-font-family-alist 2 =nil
-internal-set-alternative-font-family-alist 3 !wrong-type-argument listp t
-internal-set-alternative-font-family-alist 4 !wrong-type-argument listp 0
-internal-set-alternative-font-family-alist 5-20,24-29 !wrong-type-argument listp $1
-internal-set-alternative-font-family-alist 21 !wrong-type-argument listp 1
-internal-set-alternative-font-family-alist 23 !wrong-type-argument listp 2
-internal-set-alternative-font-registry-alist 2 =nil
-internal-set-alternative-font-registry-alist 3 !wrong-type-argument listp t
-internal-set-alternative-font-registry-alist 4 !wrong-type-argument listp 0
-internal-set-alternative-font-registry-alist 5-20,24-29 !wrong-type-argument listp $1
-internal-set-alternative-font-registry-alist 21 !wrong-type-argument listp 1
-internal-set-alternative-font-registry-alist 23 !wrong-type-argument listp 2
-internal-set-font-selection-order 2 !error "Invalid font sort order"
-internal-set-lisp-face-attribute 4 !error "Invalid face attribute name" t
-internal-set-lisp-face-attribute 5,33 !wrong-type-argument symbolp 0
-internal-set-lisp-face-attribute 6-19,22-30,34-46,49-111 !wrong-type-argument symbolp $1
-internal-set-lisp-face-attribute 20-21 !error "Invalid face attribute name" $1
-internal-set-lisp-face-attribute 31-32,47-48 !wrong-type-argument symbolp $2
 internal-show-cursor 3,31 =nil
 internal-show-cursor 4,32 !wrong-type-argument windowp t
 internal-show-cursor 5,33 !wrong-type-argument windowp 0

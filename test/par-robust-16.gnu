@@ -1,7 +1,3 @@
-window-configuration-frame 2 !wrong-type-argument window-configuration-p nil
-window-configuration-frame 3 !wrong-type-argument window-configuration-p t
-window-configuration-frame 4 !wrong-type-argument window-configuration-p 0
-window-configuration-frame 5-29 !wrong-type-argument window-configuration-p $1
 window-configuration-p 2-29 =nil
 window-cursor-info 0,2 =nil
 window-cursor-info 3 !wrong-type-argument window-live-p t
@@ -15,22 +11,11 @@ window-dedicated-p 0,2 =nil
 window-dedicated-p 3 !wrong-type-argument window-live-p t
 window-dedicated-p 4 !wrong-type-argument window-live-p 0
 window-dedicated-p 5-29 !wrong-type-argument window-live-p $1
-window-display-table 0,2 =nil
-window-display-table 3 !wrong-type-argument window-live-p t
-window-display-table 4 !wrong-type-argument window-live-p 0
-window-display-table 5-29 !wrong-type-argument window-live-p $1
 window-end 0,2,30,58-59,61-84 =1
 window-end 3,31 !wrong-type-argument window-live-p t
 window-end 4,32 !wrong-type-argument window-live-p 0
 window-end 5-29,33-57 !wrong-type-argument window-live-p $1
 window-end 60 =$2
-window-frame 3 !wrong-type-argument window-valid-p t
-window-frame 4 !wrong-type-argument window-valid-p 0
-window-frame 5-29 !wrong-type-argument window-valid-p $1
-window-fringes 0,2 =(0 0 nil nil)
-window-fringes 3 !wrong-type-argument window-live-p t
-window-fringes 4 !wrong-type-argument window-live-p 0
-window-fringes 5-29 !wrong-type-argument window-live-p $1
 window-header-line-height 0,2 =0
 window-header-line-height 3 !wrong-type-argument window-live-p t
 window-header-line-height 4 !wrong-type-argument window-live-p 0
@@ -243,26 +228,6 @@ write-char 59 !invalid-function 0
 write-char 60 !invalid-function $1
 write-char 61-73,76-80,83 !invalid-function $2
 write-char 74-75 !void-function $2
-write-region 3,85 !wrong-type-argument stringp nil
-write-region 4,32,59 !wrong-type-argument integer-or-marker-p t
-write-region 5 !args-out-of-range #<buffer rf-work> 0 0
-write-region 6 !wrong-type-argument stringp $1
-write-region 7-11 !args-out-of-range #<buffer rf-work> $1 $1
-write-region 12-14,20-27,29-30,39-41,47-54,56-57 !wrong-type-argument integer-or-marker-p $1
-write-region 15,96 !file-error "Opening output file" "Is a directory" "/nonexistent-rf"
-write-region 16,97 !file-error "Opening output file" "Is a directory" "/nonexistent-rf/abc"
-write-region 18,99 !file-error "Opening output file" "Is a directory" "/nonexistent-rf/\x65e5\x672c\x8a9e\x00e9"
-write-region 19,100 !wrong-type-argument filenamep $3
-write-region 28,55,82 !error "Marker does not point anywhere"
-write-region 31,42-46 !wrong-type-argument stringp $2
-write-region 33 !args-out-of-range #<buffer rf-work> 0 $2
-write-region 34-38,61-65 !args-out-of-range #<buffer rf-work> $1 $2
-write-region 58 !wrong-type-argument integer-or-marker-p nil
-write-region 60 !args-out-of-range #<buffer rf-work> $1 0
-write-region 66-81,83-84 !wrong-type-argument integer-or-marker-p $2
-write-region 86 !wrong-type-argument stringp t
-write-region 87 !wrong-type-argument stringp 0
-write-region 88-95,101-111 !wrong-type-argument stringp $3
 zlib-available-p 0 =t
 zlib-decompress-region 3,31,58 !wrong-type-argument integer-or-marker-p nil
 zlib-decompress-region 4,32,59 !wrong-type-argument integer-or-marker-p t

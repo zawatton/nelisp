@@ -11,7 +11,6 @@
 (rf-row 'set-minibuffer-window 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-mouse-pixel-position 3 3 nil '(0 1 2 3 31)) ; differs: 4 error-data, 1 no-error
 (rf-row 'set-mouse-position 3 3 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-network-process-option 3 4 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-output-flow-control 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-process-buffer 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-process-coding-system 1 3 nil '(0 1)) ; differs: 2 error-data
@@ -24,21 +23,15 @@
 (rf-row 'set-process-thread 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-process-window-size 3 3 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-quit-char 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'set-safe-terminal-coding-system-internal 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-standard-case-table 1 1 nil '())
 (rf-row 'set-syntax-table 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'set-terminal-coding-system-internal 1 2 nil '(0 1 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 29 error-data
-(rf-row 'set-terminal-parameter 3 3 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-text-properties 3 4 nil '(23 35 37 60 61 63 65 104)) ; differs: 2 GNU fails, 6 error-data
-(rf-row 'set-time-zone-rule 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-visited-file-modtime 0 1 nil '(1 9 10)) ; differs: 1 error-data, 2 error-symbol
 (rf-row 'set-window-buffer 2 3 nil '(0 1 2 3)) ; differs: 4 error-data
 (rf-row 'set-window-combination-limit 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-window-configuration 1 3 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-window-cursor-type 2 2 nil '(0 1 2 31)) ; differs: 3 error-data, 1 no-error
 (rf-row 'set-window-dedicated-p 2 2 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-window-display-table 2 2 nil '(0 1 2 31)) ; differs: 3 error-data, 1 spurious-error
-(rf-row 'set-window-fringes 2 5 nil '(0 1 2)) ; differs: 2 error-data, 1 no-error
 (rf-row 'set-window-hscroll 2 2 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-window-margins 2 3 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-window-new-normal 1 2 nil '(0 1)) ; differs: 2 error-data

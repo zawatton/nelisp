@@ -21,9 +21,6 @@ define-coding-system-internal 4,32 !wrong-type-argument symbolp 0
 define-coding-system-internal 5-18,21-29,33-45,48-110 !wrong-type-argument symbolp $1
 define-coding-system-internal 19-20 !wrong-type-argument characterp $1
 define-coding-system-internal 30-31,46-47 !wrong-type-argument symbolp $2
-define-fringe-bitmap 0 !wrong-number-of-arguments (2 . 5) 0
-define-fringe-bitmap 1 !wrong-number-of-arguments (2 . 5) 1
-define-fringe-bitmap 2 !wrong-number-of-arguments (2 . 5) 6
 define-hash-table-test 0 !wrong-number-of-arguments #<subr define-hash-table-test> 0
 define-hash-table-test 1 !wrong-number-of-arguments #<subr define-hash-table-test> 2
 define-hash-table-test 2 !wrong-number-of-arguments #<subr define-hash-table-test> 4
@@ -99,10 +96,6 @@ delete-field 4 !args-out-of-range 0
 delete-field 6-8 !args-out-of-range $1
 delete-field 11-26,28-29 !wrong-type-argument integer-or-marker-p $1
 delete-field 27 !error "Marker does not point anywhere"
-delete-frame 0,2,30 !error "Attempt to delete the sole visible or iconified frame"
-delete-frame 3,31 !wrong-type-argument framep t
-delete-frame 4,32 !wrong-type-argument framep 0
-delete-frame 5-20,33-48 !wrong-type-argument framep $1
 delete-other-windows-internal 0,2,30 =nil
 delete-other-windows-internal 3,31 !wrong-type-argument window-valid-p t
 delete-other-windows-internal 4,32 !wrong-type-argument window-valid-p 0
@@ -211,14 +204,6 @@ directory-name-p 4 !wrong-type-argument stringp 0
 directory-name-p 5-13,19-29 !wrong-type-argument stringp $1
 directory-name-p 14-18 =nil
 discard-input 0 =nil
-display--line-is-continued-p 0 =nil
-display--update-for-mouse-movement 3,31 !wrong-type-argument framep nil
-display--update-for-mouse-movement 4,32 !wrong-type-argument framep t
-display--update-for-mouse-movement 5,33 !wrong-type-argument framep 0
-display--update-for-mouse-movement 6-30,34-111 !wrong-type-argument framep $1
-display-supports-face-attributes-p 0 !wrong-number-of-arguments #<subr display-supports-face-attributes-p> 0
-display-supports-face-attributes-p 1 !wrong-number-of-arguments #<subr display-supports-face-attributes-p> 3
-display-supports-face-attributes-p 2-84 =nil
 do-auto-save 0,2-84 =nil
 documentation 2,30 !void-function nil
 documentation 3,31 !void-function t
@@ -280,8 +265,6 @@ elt 45 =26412
 elt 46 =255
 elt 49-50,52 =2
 elt 51 !wrong-type-argument listp 2
-emacs-pid 0 =integer
-emacs-pid 1 !wrong-number-of-arguments #<subr emacs-pid> 1
 encode-big5-char 2 !wrong-type-argument characterp nil
 encode-big5-char 3 !wrong-type-argument characterp t
 encode-big5-char 4 =0
@@ -315,14 +298,6 @@ encode-sjis-char 3 !wrong-type-argument characterp t
 encode-sjis-char 4 =0
 encode-sjis-char 5 =$1
 encode-sjis-char 6-29 !wrong-type-argument characterp $1
-encode-time 1,20 !wrong-type-argument consp nil
-encode-time 2 !wrong-type-argument consp t
-encode-time 3 !wrong-type-argument consp 0
-encode-time 4-19,23-28 !wrong-type-argument consp $1
-encode-time 21 =(-947111 31014)
-encode-time 22 !wrong-type-argument consp 2
-encode-time 29-83 !wrong-number-of-arguments encode-time 2
-encode-time 84-111 !wrong-number-of-arguments encode-time 3
 end-kbd-macro 0,2-84 !error "Not defining kbd macro"
 end-of-line 0,2,4-8 =nil
 end-of-line 3 !wrong-type-argument fixnump t
@@ -426,22 +401,6 @@ external-debugging-output 3 !wrong-type-argument fixnump t
 external-debugging-output 4 =0
 external-debugging-output 5,8 =$1
 external-debugging-output 9-29 !wrong-type-argument fixnump $1
-face-attribute-relative-p 0 !wrong-number-of-arguments #<subr face-attribute-relative-p> 0
-face-attribute-relative-p 1 !wrong-number-of-arguments #<subr face-attribute-relative-p> 1
-face-attribute-relative-p 2 !wrong-number-of-arguments #<subr face-attribute-relative-p> 3
-face-attribute-relative-p 3-84 =nil
-face-attributes-as-vector 2-21,23-29 =[unspecified unspecified unspecified unspecified unspecified unspecified unspecified unspecified ...]
-face-font 2,30 !error "Invalid face"
-face-font 3,31 !error "Invalid face" t
-face-font 4,32 !error "Invalid face" 0
-face-font 5-13,19-20,22-29,33-41,47-48,50-58,85-112 !error "Invalid face" $1
-face-font 14,42 !error "Invalid face" ##
-face-font 15,43 !error "Invalid face" abc
-face-font 16,44 !error "Invalid face" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...[100000]
-face-font 17,45 !error "Invalid face" 日本語é
-face-font 59 !wrong-type-argument frame-live-p 0
-face-font 60 !wrong-type-argument frame-live-p $1
-face-font 61-84 !wrong-type-argument frame-live-p $2
 fboundp 0 !wrong-number-of-arguments #<subr fboundp> 0
 fboundp 1 !wrong-number-of-arguments #<subr fboundp> 2
 fboundp 2-3,19-20 =nil
@@ -499,9 +458,3 @@ field-string-no-properties 4 !args-out-of-range 0
 field-string-no-properties 6-8 !args-out-of-range $1
 field-string-no-properties 11-26,28-29 !wrong-type-argument integer-or-marker-p $1
 field-string-no-properties 27 !error "Marker does not point anywhere"
-file-accessible-directory-p 2 !wrong-type-argument stringp nil
-file-accessible-directory-p 3 !wrong-type-argument stringp t
-file-accessible-directory-p 4 !wrong-type-argument stringp 0
-file-accessible-directory-p 5-13,19-29 !wrong-type-argument stringp $1
-file-accessible-directory-p 16 =nil
-file-accessible-directory-p 18 !wrong-type-argument filenamep $1

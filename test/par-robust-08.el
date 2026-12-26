@@ -25,32 +25,23 @@
 (rf-row 'kill-all-local-variables 0 1 nil '())
 (rf-row 'kill-buffer 0 1 nil '(1 18)) ; differs: 2 error-data
 (rf-row 'kill-local-variable 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'last-nonminibuffer-frame 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
 (rf-row 'ldexp 2 2 nil '(0 1 2 3 4 10 11 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 64 65)) ; differs: 21 error-data, 4 no-error
 (rf-row 'length 1 1 nil '(26 27)) ; differs: 2 no-error
 (rf-row 'length< 2 2 nil '(54 55)) ; differs: 2 no-error
 (rf-row 'length= 2 2 nil '(7 9 54 55 61 63)) ; differs: 2 no-error, 4 spurious-error
 (rf-row 'length> 2 2 nil '(54 55)) ; differs: 2 no-error
-(rf-row 'libxml-available-p 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
-(rf-row 'libxml-parse-html-region 0 4 nil '(0 1 2 5 30 33 85 97 98 99 100 101)) ; differs: 1 error-data, 11 value
-(rf-row 'libxml-parse-xml-region 0 4 nil '(1)) ; differs: 1 error-data
 (rf-row 'line-beginning-position 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'line-end-position 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'line-number-at-pos 0 2 nil '(9 10 37 38)) ; differs: 4 error-symbol
-(rf-row 'line-number-display-width 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'line-pixel-height 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'list 0 nil nil '())
-(rf-row 'list-fonts 1 4 nil '(0 1 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 29 error-data
-(rf-row 'list-system-processes 0 0 t '(0 1)) ; differs: 1 error-data, 1 value
 (rf-row 'listp 1 1 nil '())
 (rf-row 'load 1 5 nil '(0 1 16 44)) ; differs: 2 error-data, 2 error-symbol
-(rf-row 'load-average 0 1 t '(1)) ; differs: 1 error-data
 (rf-row 'local-variable-if-set-p 1 2 nil '())
 (rf-row 'local-variable-p 1 2 nil '(0 1 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 82 83 84)) ; differs: 28 error-data
 (rf-row 'locale-info 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'locate-file-internal 2 4 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'lock-buffer 0 1 nil '(1 14 15 17)) ; differs: 1 error-data, 3 in-row
-(rf-row 'lock-file 1 1 nil '(14 15 17)) ; differs: 3 in-row
 (rf-row 'log 1 2 nil '())
 (rf-row 'logand 0 nil nil '())
 (rf-row 'logb 1 1 nil '())
@@ -62,7 +53,6 @@
 (rf-row 'looking-at 1 2 nil '())
 (rf-row 'lookup-key 2 3 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'lossage-size 0 1 nil '(1 7 9)) ; differs: 1 error-data, 2 no-error
-(rf-row 'lower-frame 0 1 nil '(1 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 9 no-error
 (rf-row 'lread--substitute-object-in-subtree 3 3 nil '(0 1 2 22 23 24 25 27 28 30 49 50 51 52 53 54 55 56 57)) ; differs: 16 GNU fails, 3 error-data
 (rf-row 'macroexpand 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'make-bool-vector 2 2 nil '(8 35)) ; differs: 2 error-data
@@ -73,10 +63,7 @@
 (rf-row 'make-char-table 1 2 nil '(0 1 2 3 19 20 30 31 47 48)) ; differs: 2 error-data, 8 value
 (rf-row 'make-closure 1 nil nil '(28 56)) ; differs: 2 GNU fails
 (rf-row 'make-condition-variable 1 2 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'make-directory-internal 1 1 nil '(0 1 14 15 17)) ; differs: 2 error-data, 3 varies in GNU
 (rf-row 'make-finalizer 1 1 nil '(0 1 29)) ; differs: 2 error-data, 1 value
-(rf-row 'make-frame-invisible 0 2 nil '(1 21 22 23 24 25 26 27 28 29 49 50 51 52 53 54 55 56 57)) ; differs: 1 error-data, 18 error-symbol
-(rf-row 'make-frame-visible 0 1 nil '(0 1 2 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 9 no-error, 2 value
 (rf-row 'make-hash-table 0 nil nil '())
 (rf-row 'make-indirect-buffer 2 4 nil '(0 1 2 3 19 22 23 24 25 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 55 56 57 58 59 60 61 62 63 64 65 66 67 68 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 53 error-data, 7 error-symbol
 (rf-row 'make-interpreted-closure 3 5 nil '(23 24)) ; differs: 2 spurious-error

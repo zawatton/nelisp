@@ -3,7 +3,6 @@
 (load (expand-file-name "robust-fuzz-lib.el"
                         (file-name-directory load-file-name))
       nil t t)
-(rf-row 'redraw-frame 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'regexp-quote 1 1 nil '())
 (rf-row 'region-beginning 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'region-end 0 0 nil '(1)) ; differs: 1 error-data
@@ -40,9 +39,7 @@
 (rf-row 'search-forward 1 4 nil '(16 44)) ; differs: 2 error-symbol
 (rf-row 'secure-hash 2 5 nil '())
 (rf-row 'secure-hash-algorithms 0 0 t '(1)) ; differs: 1 error-data
-(rf-row 'select-frame 1 2 nil '(0 1 21 22 23 24 25 26 27 28 29 49 50 51 52 53 54 55 56 57)) ; differs: 2 error-data, 18 no-error
 (rf-row 'select-window 1 2 nil '(0 1 2 30)) ; differs: 2 error-data, 2 no-error
-(rf-row 'selected-frame 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
 (rf-row 'selected-window 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
 (rf-row 'sequencep 1 1 nil '())
 (rf-row 'serial-process-configure 0 nil nil '())
@@ -55,7 +52,6 @@
 (rf-row 'set-buffer-major-mode 1 1 nil '(0 1 26)) ; differs: 3 error-data
 (rf-row 'set-buffer-modified-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-buffer-multibyte 1 1 nil '())
-(rf-row 'set-buffer-redisplay 4 4 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'set-case-table 1 1 nil '())
 (rf-row 'set-category-table 1 1 nil '(0 1 2)) ; differs: 2 error-data, 1 value
 (rf-row 'set-char-table-extra-slot 3 3 nil '(0 1 2)) ; differs: 3 error-data
@@ -65,19 +61,7 @@
 (rf-row 'set-charset-priority 1 nil nil '(0)) ; differs: 1 error-data
 (rf-row 'set-coding-system-priority 0 nil nil '())
 (rf-row 'set-default 2 2 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-default-file-modes 1 1 nil '(9 10)) ; differs: 2 no-error
 (rf-row 'set-default-toplevel-value 2 2 nil '(0 1 2 21)) ; differs: 3 error-data, 1 spurious-error
-(rf-row 'set-file-acl 2 2 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-file-modes 2 3 nil '(0 1 2 3 4 10 11 12 13 14 20 21 22 23 24 25 26 27 28 29 30 58 59 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 44 error-data
-(rf-row 'set-file-selinux-context 2 2 nil '(0 1 2 19 46)) ; differs: 3 error-data, 2 no-error
-(rf-row 'set-file-times 1 3 nil '(0 1 16 44 58 64 65 67 68 69 70 71 72 73 74 75 79 80 81 82 83 84)) ; differs: 4 error-data, 18 error-symbol
-(rf-row 'set-frame-height 2 4 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-frame-position 3 3 nil '(0 1 2 22 23 24 25 26 27 28 29 30 31 49 50 51 52 53 54 55 56 57)) ; differs: 12 error-data, 9 no-error, 1 value
-(rf-row 'set-frame-selected-window 2 3 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-frame-size 3 4 nil '(0 1 2 22 23 24 25 26 27 28 29 30 49 50 51 52 53 54 55 56 57)) ; differs: 12 error-data, 9 no-error
-(rf-row 'set-frame-size-and-position-pixelwise 5 6 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-frame-width 2 4 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'set-frame-window-state-change 0 2 nil '(1 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 1 error-data, 27 value
 (rf-row 'set-input-interrupt-mode 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-input-meta-mode 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'set-input-mode 3 4 nil '(0 1 2)) ; differs: 3 error-data

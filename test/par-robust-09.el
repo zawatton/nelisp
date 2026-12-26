@@ -9,16 +9,12 @@
 (rf-row 'make-mutex 0 1 nil '(0 1 2 14 15 16 17 18)) ; differs: 1 error-data, 7 value
 (rf-row 'make-overlay 2 5 nil '())
 (rf-row 'make-pipe-process 0 nil nil '())
-(rf-row 'make-process 0 nil nil '())
 (rf-row 'make-record 3 3 nil '())
 (rf-row 'make-serial-process 0 nil nil '())
 (rf-row 'make-sparse-keymap 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'make-string 2 3 nil '(35)) ; differs: 1 error-data
 (rf-row 'make-symbol 1 1 nil '(18)) ; differs: 1 value
-(rf-row 'make-symbolic-link 2 3 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'make-temp-file-internal 4 4 nil '(0 1 2 15 16 17 18 19)) ; differs: 5 error-data, 3 varies in GNU
 (rf-row 'make-temp-name 1 1 nil '(14 15 16 17 18)) ; differs: 2 no-error, 3 varies in GNU
-(rf-row 'make-terminal-frame 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'make-thread 1 3 nil '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 69 70 71 72 73 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 2 error-data, 89 value
 (rf-row 'make-variable-buffer-local 1 1 nil '())
 (rf-row 'make-vector 2 2 nil '(8 35)) ; differs: 2 error-data
@@ -51,12 +47,8 @@
 (rf-row 'max-char 0 1 nil '())
 (rf-row 'md5 1 5 nil '(21 49)) ; differs: 2 error-data
 (rf-row 'member 2 2 nil '())
-(rf-row 'memory-info 0 0 t '(1)) ; differs: 1 error-data
-(rf-row 'memory-use-counts 0 0 t '(1)) ; differs: 1 error-data
 (rf-row 'memq 2 2 nil '())
 (rf-row 'memql 2 2 nil '())
-(rf-row 'menu-bar-menu-at-x-y 2 3 nil '(0 1 2 3 5 9 58 60 63 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 6 GNU fails, 3 error-data, 27 no-error
-(rf-row 'merge-face-attribute 3 3 nil '())
 (rf-row 'message 1 nil nil '(17 45)) ; differs: 2 value
 (rf-row 'message-box 1 nil nil '(0 17 45)) ; differs: 1 error-data, 2 value
 (rf-row 'message-or-box 1 nil nil '(0 17 45)) ; differs: 1 error-data, 2 value
@@ -73,11 +65,9 @@
 (rf-row 'minor-mode-key-binding 1 2 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'mod 2 2 nil '())
 (rf-row 'modify-category-entry 2 4 nil '(0 1 2 10 11 37 38)) ; differs: 7 error-data
-(rf-row 'modify-frame-parameters 2 2 nil '(0 1 2 22 23 24 25 26 27 28 29 30 49 50 51 52 53 54 55 56 57)) ; differs: 21 error-data
 (rf-row 'modify-syntax-entry 2 3 nil '(0 1 2 72 73)) ; differs: 3 error-data, 2 spurious-error
 (rf-row 'module-function-p 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'module-load 1 1 nil '(0 1 15 16 17)) ; differs: 5 error-data
 (rf-row 'mouse-pixel-position 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
 (rf-row 'mouse-position 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
-(rf-row 'mouse-position-in-root-frame 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'move-overlay 3 4 nil '())

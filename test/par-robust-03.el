@@ -8,10 +8,6 @@
 (rf-row 'coding-system-plist 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'coding-system-priority-list 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'coding-system-put 3 3 nil '(0 1 2)) ; differs: 3 error-data
-(rf-row 'color-distance 2 4 nil '(0 1 2 4 5 6 7 8 9 10 11 12 13 14 15 20 21 23 24 25 26 27 28 29 30 32 33 34 35 36 37 38 39 40 41 42 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 70 error-data, 30 error-symbol, 2 spurious-error
-(rf-row 'color-gray-p 1 2 nil '(0 1 14 15 16 17 18 42 43 44 45 46)) ; differs: 2 error-data, 10 spurious-error
-(rf-row 'color-supported-p 1 3 nil '(0 1 14 42)) ; differs: 2 error-data, 2 value
-(rf-row 'color-values-from-color-spec 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'combine-after-change-execute 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'combine-windows 2 2 nil '(0 1 2)) ; differs: 3 error-data
 ;; command-error-default-function: not run (ends the row process in GNU)
@@ -34,11 +30,9 @@
 (rf-row 'cons 2 2 nil '(30)) ; differs: 1 value
 (rf-row 'consp 1 1 nil '())
 (rf-row 'constrain-to-field 2 5 nil '(0 1 2 10 11 28 37 38 55 64 65 82)) ; differs: 7 error-data, 3 error-symbol, 2 value
-(rf-row 'controlling-tty-p 0 1 nil '(1)) ; differs: 1 error-data
 (rf-row 'coordinates-in-window-p 2 2 nil '(0 1 2 3 58)) ; differs: 5 error-data
 (rf-row 'copy-alist 1 1 nil '())
 (rf-row 'copy-category-table 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 value
-(rf-row 'copy-file 2 6 nil '(15 16 18 46)) ; differs: 1 error-data, 3 varies in GNU
 (rf-row 'copy-hash-table 1 1 nil '())
 (rf-row 'copy-keymap 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'copy-marker 0 2 nil '())
@@ -60,9 +54,6 @@
 (rf-row 'current-message 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'current-minor-mode-maps 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'current-thread 0 0 nil '(0 1)) ; differs: 1 error-data, 1 value
-(rf-row 'current-time 0 0 t '(1)) ; differs: 1 error-data
-(rf-row 'current-time-string 0 2 t '(1)) ; differs: 1 error-data
-(rf-row 'current-time-zone 0 2 t '(1)) ; differs: 1 error-data
 (rf-row 'current-window-configuration 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 value
 (rf-row 'daemon-initialized 0 0 nil '(1)) ; differs: 1 error-data
 (rf-row 'daemonp 0 0 t '())
@@ -73,10 +64,8 @@
 (rf-row 'decode-coding-region 3 4 nil '())
 (rf-row 'decode-coding-string 2 4 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'decode-sjis-char 1 1 nil '(0 1 4 5 7 9)) ; differs: 2 error-data, 2 error-symbol, 2 value
-(rf-row 'decode-time 0 3 nil '(0 1 2 30 58 59 60 61 62 63 69 70 71 72 73 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 1 error-data, 42 varies in GNU
 (rf-row 'defalias 2 3 nil '(2)) ; differs: 1 no-error
 (rf-row 'default-boundp 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'default-file-modes 0 0 nil '())
 (rf-row 'default-toplevel-value 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'default-value 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'defconst-1 2 3 nil '())

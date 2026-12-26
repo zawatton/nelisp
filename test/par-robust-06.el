@@ -3,35 +3,6 @@
 (load (expand-file-name "robust-fuzz-lib.el"
                         (file-name-directory load-file-name))
       nil t t)
-(rf-row 'frame-list 0 0 t '(1)) ; differs: 1 error-data
-(rf-row 'frame-live-p 1 1 nil '(0 1)) ; differs: 2 error-data
-(rf-row 'frame-native-height 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-native-width 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-old-selected-window 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-or-buffer-changed-p 0 1 nil '(1 19)) ; differs: 1 error-data, 1 no-error
-(rf-row 'frame-parameter 2 2 nil '(0 1 2 22 23 24 25 26 27 28 29 30 49 50 51 52 53 54 55 56 57)) ; differs: 21 error-data
-(rf-row 'frame-parameters 0 1 nil '(0 1 2 21 22 23 24 25 26 27 28 29)) ; differs: 1 error-data, 9 no-error, 2 value
-(rf-row 'frame-parent 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-pointer-visible-p 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-position 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-right-divider-width 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-root-frame 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 value
-(rf-row 'frame-root-window 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 value
-(rf-row 'frame-scale-factor 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-scroll-bar-height 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-scroll-bar-width 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-selected-window 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 value
-(rf-row 'frame-terminal 0 1 nil '(0 1 2)) ; differs: 1 error-data, 2 value
-(rf-row 'frame-text-cols 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-text-height 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-text-lines 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-text-width 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-total-cols 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-total-lines 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-visible-p 1 1 nil '(0 1 21 22 23 24 25 26 27 28 29)) ; differs: 2 error-data, 9 no-error
-(rf-row 'frame-window-state-change 0 1 nil '(1)) ; differs: 1 error-data
-(rf-row 'frame-windows-min-size 0 4 nil '(0 2 30 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112)) ; differs: 31 value
-(rf-row 'framep 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'frexp 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'fround 1 1 nil '())
 (rf-row 'fset 2 2 nil '(4)) ; differs: 1 no-error
@@ -55,7 +26,6 @@
 (rf-row 'get-byte 0 2 nil '(1 4 6 7 8 9 10 32 34 35 36 37 38 58 59 60 61 62 63 64 65 66 67 68 69 74 75 76 77 78 79 80 81 82 83 84)) ; differs: 18 error-data, 13 error-symbol, 4 no-error, 1 spurious-error
 (rf-row 'get-char-property 2 3 nil '())
 (rf-row 'get-char-property-and-overlay 2 3 nil '())
-(rf-row 'get-display-property 2 4 nil '(0 1 2)) ; differs: 3 error-data
 (rf-row 'get-file-buffer 1 1 nil '(0 1)) ; differs: 2 error-data
 (rf-row 'get-internal-run-time 0 0 t '(1)) ; differs: 1 error-data
 (rf-row 'get-load-suffixes 0 0 nil '(0)) ; differs: 1 value

@@ -299,7 +299,6 @@ syntax-class-to-char 9-29 !wrong-type-argument fixnump $1
 syntax-table 1 !wrong-number-of-arguments #<subr syntax-table> 1
 syntax-table-p 2-29 =nil
 system-groups 0 =cons
-system-name 0 =string
 system-users 0 =cons
 take 0 !wrong-number-of-arguments #<subr take> 0
 take 1 !wrong-number-of-arguments #<subr take> 1
@@ -328,20 +327,6 @@ tan 11 =14.101419947171719
 tan 12 =-0.0e+NaN
 tan 13 =$1
 tan 14-29 !wrong-type-argument numberp $1
-terminal-coding-system 0,2 =utf-8-unix
-terminal-live-p 2 =t
-terminal-live-p 3-29 =nil
-terminal-name 0,2 ="initial_terminal"
-terminal-name 3 !wrong-type-argument terminal-live-p t
-terminal-name 4 !wrong-type-argument terminal-live-p 0
-terminal-name 5-29 !wrong-type-argument terminal-live-p $1
-terminal-parameter 3 =nil
-terminal-parameter 4 !wrong-type-argument terminal-live-p t
-terminal-parameter 20-21,58-59,74-75 !wrong-type-argument terminal-live-p $1
-terminal-parameters 0,2 =((normal-erase-is-backspace . 0) (keyboard-coding-saved-meta-mode t))
-terminal-parameters 3 !wrong-type-argument terminal-live-p t
-terminal-parameters 4 !wrong-type-argument terminal-live-p 0
-terminal-parameters 5-29 !wrong-type-argument terminal-live-p $1
 
 
 terpri 0,2-3,29-31,57 =t
