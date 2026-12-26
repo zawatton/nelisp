@@ -206,6 +206,9 @@ A vector: process id, addresses of unused cells, idle workers as a list of
 
 (defun emacs-cc-thread-1--work (cell arrived)
   "Run one thread after another; a native thread's whole life."
+  ;; A worker is its own kernel process, so it would outlive Emacs, waiting
+  ;; for its turn: prctl(PR_SET_PDEATHSIG, SIGKILL) ends it with its parent.
+  (syscall-direct 157 1 9 0 0 0 0)
   (nelisp-thread-join cell 1 arrived)
   (while t
     (let* ((pool emacs-cc-thread-1--pool)
