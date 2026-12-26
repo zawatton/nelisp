@@ -617,7 +617,7 @@ overflow the standalone arena on upstream-sized package files."
     (while (progn
              (setq pos (nelisp--load-skip-space-and-comments source pos))
              (< pos len))
-      (let ((res (read-from-string source pos)))
+      (let ((res (nelisp--read-from-string-impl source pos)))
         (when (or (not (consp res)) (<= (cdr res) pos))
           (signal 'end-of-file (list "load reader made no progress" pos)))
         (setq last (nelisp--load-eager-expand-eval (car res) macroexpand))
