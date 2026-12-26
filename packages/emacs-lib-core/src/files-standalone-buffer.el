@@ -2895,6 +2895,8 @@ Use tabs before spaces when `indent-tabs-mode' is non-nil, like GNU
            (tw (if (and (boundp 'tab-width) (integerp tab-width)
                         (> tab-width 0))
                    tab-width 8)))
+      (when (> (- target cur) 67108864)
+        (nelisp--memory-full))
       (when (and (> target cur) (boundp 'indent-tabs-mode) indent-tabs-mode)
         (let ((tabs (- (/ target tw) (/ cur tw))))
           (when (> tabs 0)
@@ -3109,6 +3111,7 @@ failure (rc < 0).  OK-IF-ALREADY-EXISTS permits replacing an existing link."
 `nelisp--syscall-path-int' chmod(2).  MODE is the integer permission bits
 \(e.g. #o644).  Signals `file-error' on kernel failure (rc < 0).  FLAG is
 ignored."
+    (unless (fixnump mode) (signal 'wrong-type-argument (list 'fixnump mode)))
     (if (fboundp 'nelisp--syscall-path-int)
         (let ((rc (nelisp--syscall-path-int files--syscall-chmod
                                             (files--expand-file-name filename)

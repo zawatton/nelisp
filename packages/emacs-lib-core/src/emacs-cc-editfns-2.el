@@ -15,9 +15,10 @@
 (unless (fboundp 'insert-byte)
   (defun insert-byte (byte count &optional inherit)
     "Insert COUNT copies of BYTE (0..255), optionally inheriting properties."
-    (unless (and (integerp byte) (<= 0 byte 255))
+    (unless (fixnump byte) (signal 'wrong-type-argument (list 'fixnump byte)))
+    (unless (<= 0 byte 255)
       (signal 'args-out-of-range (list byte 0 255)))
-    (unless (integerp count) (signal 'wrong-type-argument (list 'integerp count)))
+    (unless (fixnump count) (signal 'wrong-type-argument (list 'fixnump count)))
     (let ((char (if (and (>= byte 128) (multibyte-string-p (buffer-substring (point-min) (point-min))))
                     (decode-char 'eight-bit byte) byte)))
       (if inherit (insert-before-markers-and-inherit (make-string (max 0 count) char))

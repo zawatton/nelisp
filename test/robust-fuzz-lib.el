@@ -77,7 +77,7 @@
         (push (make-list n key) cases))
       (let ((pos 0))
         (while (< pos positions)
-          (let ((len (max n (1+ pos))))
+          (let ((len (max n (1+ pos) (if (eql max 1) 1 2))))
             (dolist (key rf-keys)
               (let ((args nil) (i 0))
                 (while (< i len)

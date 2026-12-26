@@ -220,7 +220,8 @@ def differences(args):
             if reference is None or reference[1] is None:
                 continue
             if reference[1] == 'HANG' or reference[1].startswith('CRASH'):
-                if value == 'HANG' or not value.startswith('CRASH'):
+                # GNU itself fails: only our own failure is a finding.
+                if value != 'HANG' and not value.startswith('CRASH'):
                     continue
             if value != reference[1]:
                 result.append((name, case, keys, classify(reference[1], value), reference[1], value))

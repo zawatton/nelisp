@@ -87,7 +87,7 @@ the file name.  Symbols compare by their names, as with `string-equal'."
   (defun internal--set-buffer-modified-tick (tick &optional buffer)
     "Set BUFFER's modification tick to TICK when supported."
     (let ((target (or buffer (current-buffer))))
-      (unless (integerp tick) (signal 'wrong-type-argument (list 'integerp tick)))
+      (unless (fixnump tick) (signal 'wrong-type-argument (list 'fixnump tick)))
       (emacs-cc-buffer-1--buffer target)
       (when (fboundp 'emacs-buffer-set-modified-tick)
         (emacs-buffer-set-modified-tick tick target))

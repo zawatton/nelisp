@@ -1,31 +1,12 @@
 ;;; emacs-cc-dired-1.el --- Dired C-core replacements  -*- lexical-binding: t; -*-
 
-(defun emacs-cc-dired-1--attributes-lessp (left right)
-  "Compare attribute fields LEFT and RIGHT in order."
-  (cond
-   ((equal left right) nil)
-   ((and (numberp left) (numberp right)) (< left right))
-   ((and (stringp left) (stringp right)) (string-lessp left right))
-   ((and (consp left) (consp right))
-    (or (emacs-cc-dired-1--attributes-lessp (car left) (car right))
-        (and (not (equal (car left) (car right))) nil)
-        (emacs-cc-dired-1--attributes-lessp (cdr left) (cdr right))))
-   (t (string-lessp (format "%s" left) (format "%s" right)))))
-
 (unless (fboundp 'file-attributes-lessp)
   (defun file-attributes-lessp (f1 f2)
     "Return t if first arg file attributes list is less than second.
 Comparison is in lexicographic order and case is significant.
 
 (fn F1 F2)"
-    (unless (listp f1) (signal 'wrong-type-argument (list 'listp f1)))
-    (unless (listp f2) (signal 'wrong-type-argument (list 'listp f2)))
-    (let ((a f1) (b f2) result done)
-      (while (and a b (not done))
-        (unless (equal (car a) (car b))
-          (setq result (emacs-cc-dired-1--attributes-lessp (car a) (car b)) done t))
-        (setq a (cdr a) b (cdr b)))
-      (if done result (and (null a) b)))))
+    (string-lessp (car f1) (car f2))))
 
 (defun emacs-cc-dired-1--common-size (left right pos end ignore-case)
   "Return the matching character count up to END without slicing strings.

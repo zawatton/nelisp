@@ -50,8 +50,8 @@
 (unless (fboundp 'set-window-hscroll)
   (defun set-window-hscroll (window columns)
     "Set WINDOW's horizontal scroll offset to COLUMNS."
-    (unless (integerp columns)
-      (signal 'wrong-type-argument (list 'integerp columns)))
+    (unless (fixnump columns)
+      (signal 'wrong-type-argument (list 'fixnump columns)))
     (emacs-cc-census-display-b34window02--set
      window 'ccore-hscroll (max 0 columns)))
   )

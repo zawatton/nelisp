@@ -10,7 +10,7 @@
    ;; Leave the process, or block waiting for input or another thread.
    "kill-emacs\\|recursive-edit\\|exit-recursive-edit\\|abort-recursive-edit"
    "\\|top-level\\|exit-minibuffer\\|abort-minibuffers\\|suspend-emacs"
-   "\\|suspend-tty\\|resume-tty\\|dump-emacs-portable.*\\|sleep-for\\|sit-for"
+   "\\|delete-terminal\\|suspend-tty\\|resume-tty\\|dump-emacs-portable.*\\|sleep-for\\|sit-for"
    "\\|accept-process-output\\|execute-kbd-macro\\|call-interactively"
    "\\|command-execute\\|funcall-interactively\\|thread-join\\|condition-wait"
    "\\|read-from-minibuffer\\|read-string\\|read-no-blanks-input\\|read-command"

@@ -102,7 +102,8 @@ Resolving searches the library directories, about 120 us a call."
   (defun frexp (x)
     "Get significand and exponent of a floating point number.\n\n(fn X)"
     (unless (numberp x) (signal 'wrong-type-argument (list 'numberp x)))
-    (if (= x 0) (cons 0.0 0)
+    ;; Zero, the infinities and NaN are their own significand.
+    (if (or (= x 0) (/= x x) (= (abs x) 1.0e+INF)) (cons (float x) 0)
       (let ((m (float x)) (e 0))
         (while (>= (abs m) 1.0) (setq m (/ m 2.0) e (1+ e)))
         (while (< (abs m) 0.5) (setq m (* m 2.0) e (1- e)))

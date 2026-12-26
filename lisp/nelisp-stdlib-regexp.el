@@ -8823,9 +8823,15 @@ it does not bounce through `nlre--string-match-entry'."
 	(nlre--search-forward-entry string bound noerror count))
     (let
 	((r
-	  (if (and nlre--nat-have (or (null count) (eql count 1)))
-	      (nlre--nat-bsearch string bound noerror t)
-	    t)))
+	  ;; A needle longer than the rest of the buffer cannot match; do
+	  ;; not compile it (a 100000-character one exhausts the arena).
+	  (cond
+	   ((and (stringp string) (or (null count) (eql count 1))
+		 (> (length string) (- (point-max) (point))))
+	    (nelisp--search-forward-literal string bound noerror))
+	   ((and nlre--nat-have (or (null count) (eql count 1)))
+	    (nlre--nat-bsearch string bound noerror t))
+	   (t t))))
       (if (eq r t)
 	  (let ((late (if (and nlre--nat-have (or (null count) (eql count 1)))
 	                  (nlre--nat-bsearch-narrowed string bound noerror t)

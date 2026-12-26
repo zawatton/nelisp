@@ -281,6 +281,9 @@ or `cache-long-scans' is nil.  Line motion creates the cache lazily."
     "Return index of start of first match for Posix REGEXP in STRING, or nil."
     (unless (stringp regexp) (signal 'wrong-type-argument (list 'stringp regexp)))
     (unless (stringp string) (signal 'wrong-type-argument (list 'stringp string)))
+    ;; GNU's compiled pattern buffer is 64K.
+    (when (> (length regexp) 65536)
+      (signal 'invalid-regexp (list "Regular expression too big")))
     (emacs-cc-search-1--string-match regexp string start inhibit-modify)))
 
 (unless (fboundp 're--describe-compiled)

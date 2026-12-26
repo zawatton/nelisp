@@ -15912,7 +15912,9 @@ argument (reachability + in-arena bounds checks).")
                                                        (nl_abi_fail (bf_wrong_type_sequencep bad) 0)
                                                      (if (= why 2)
                                                          (nl_abi_fail (bf_wrong_type_listp bad) 0)
-                                                       (nl_abi_fail (bf_wrong_type_characterp bad) 0)))))))))
+                                                       (if (= why 4)
+                                                           (nl_abi_fail (bf_signal_circular_list (nl_cycle_tail bad)) 0)
+                                                         (nl_abi_fail (bf_wrong_type_characterp bad) 0))))))))))
     ;; An out-of-range FROM/TO was clamped by the byte walk and came back as a
     ;; shorter slice: (substring "abc" 0 9) answered "abc" and
     ;; (substring "abc" 2 1) answered "".  Emacs signals both, and a caller
@@ -24012,7 +24014,8 @@ eval applyfn.")
     (defun wf_append_fast_p (cur)
       (if (= (nl_val_tag (nl_cons_cdr_word cur)) 7)
           (let* ((tg (nl_val_tag (nl_cons_car_word cur))))
-            (if (if (= tg 0) 1 (if (= tg 7) 1 0))
+            (if (if (= tg 0) 1
+                  (if (= tg 7) (= (nl_cycle_tail (nl_cons_car_word cur)) 0) 0))
                 (wf_append_fast_p (nl_cons_cdr_word cur))
               0))
         1))
@@ -24365,6 +24368,8 @@ eval applyfn.")
         (if (= (m5_string_tag_p tk) 0)
             (wf_assoc_string_slow_w args env 0)
           (let* ((alist (wf_arg_word args 1)))
+            (if (/= (nl_cycle_tail alist) 0)
+                (wf_assoc_string_slow_w args env 0)
             (if (or (<= argc 2) (= (nl_val_tag (wf_arg_word args 2)) 0))
                 (let* ((r (wf_assoc_string_walk_w k alist (m5_unibyte_tag_p tk))))
                   (if (= r 0) (wf_assoc_string_slow_w args env 0) r))
@@ -24380,7 +24385,7 @@ eval applyfn.")
                                         (= (nl_val_tag (nl_cons_car_word context)) 9))
                                    (wf_assoc_string_fold_walk_w k (m5_length k) alist context)
                                  0)))
-                       (if (= r 0) (wf_assoc_string_slow_w args env 0) r)))))))))))
+                       (if (= r 0) (wf_assoc_string_slow_w args env 0) r))))))))))))
     ;; --- plist-get: fast path (PREDICATE omitted, nil, or the symbol
     ;; `eq') reuses the existing `nelisp--plist-get-eq' native raw walk;
     ;; a genuine callable PREDICATE delegates to `nelisp--plist-get-slow'
@@ -28750,6 +28755,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                 (nl_abi_fail
                  (cond ((= why 1) (bf_wrong_type_sequencep bad))
                        ((= why 2) (bf_wrong_type_listp bad))
+                       ((= why 4) (bf_signal_circular_list (nl_cycle_tail bad)))
                        (t (bf_wrong_type_characterp bad))) 0)))))))
     (defun wf_bytecode_optional_marker_p (sym)
       ;; The descriptor walker has already checked this parameter's tag 4.
@@ -39778,6 +39784,20 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; stopping at the tail produced a SHORTER STRING with no complaint, and
     ;; `string-trim-left'/`-right' build their regexp with `concat', so the
     ;; missing check showed up there as a trim that quietly did nothing.
+    ;; The cons at which GNU's FOR_EACH_TAIL (Brent) finds that the list P is
+    ;; circular, else 0.  Native walkers ask this before a plain `consp' walk.
+    (defun nl_cycle_tail (p)
+      (let* ((tail p) (tortoise p) (limit 2) (left 2) (found 0))
+        (seq
+         (while (if (= found 0) (= (nl_val_tag tail) 7) 0)
+           (seq (setq tail (nl_cons_cdr_word tail))
+                (setq left (- left 1))
+                (if (/= left 0)
+                    (if (= tail tortoise) (setq found tail) 0)
+                  (seq (setq limit (* limit 2))
+                       (setq left limit)
+                       (setq tortoise tail)))))
+         found)))
     (defun m5_improper_tail (p)
       (if (= (heap-sexp-tag-word p) 7)
           (m5_improper_tail (nl_cons_cdr_ptr p))
@@ -39832,9 +39852,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (let* ((tg (heap-sexp-tag-word a)))
         (if (if (= tg 0) 1 (if (= tg 7) 1 (if (= tg 8) 1 (if (= tg 5) 1 (if (= tg 6) 1 (if (= tg 14) 1 (if (= tg 15) 1 0)))))))
             (if (= tg 7)
-                (if (= (m5_improper_tail a) 0)
-                    (if (= (m5_elem_bad_char a) 0) 0 3)
-                  2)
+                (if (/= (nl_cycle_tail a) 0) 4
+                  (if (= (m5_improper_tail a) 0)
+                      (if (= (m5_elem_bad_char a) 0) 0 3)
+                    2))
               (if (= tg 8)
                   (if (= (m5_vec_bad_char a 0 (vector-len a)) 0) 0 3)
                 0))
@@ -39842,8 +39863,9 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun m5_concat_arg_ptr (a)
       (let* ((tg (heap-sexp-tag-word a)))
         (if (= tg 7)
-            (let* ((t0 (m5_improper_tail a)))
-              (if (= t0 0) (m5_elem_bad_char a) t0))
+            (if (/= (nl_cycle_tail a) 0) a
+              (let* ((t0 (m5_improper_tail a)))
+                (if (= t0 0) (m5_elem_bad_char a) t0)))
           (if (= tg 8)
               (m5_vec_bad_char a 0 (vector-len a))
             a))))
@@ -42384,16 +42406,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       (if (>= i n) 0
         (seq (record-slot-set rec i init)
              (bf_mkrec_fill rec (+ i 1) n init))))
-    (defun bf_make_record_w (args _pad)
+    (defun bf_make_record_w (args env)
       (let* ((tag (wf_arg_word args 0))
              (n (nl_word_payload (wf_arg_word args 1)))
              (init (wf_arg_word args 2))
              (out (alloc-bytes 32 8)))
         ;; LENGTH is validated like `bf_make_vector'.
         (if (if (= (nl_word_tag64 (wf_arg_word args 1)) 2) (if (< n 0) 0 1) 0)
-            (seq (record-make tag n out)
-                 (bf_mkrec_fill out 0 n init)
-                 out)
+            (if (> n 4094)
+                ;; nelisp--record-too-big
+                (wf_slow_named_w args env 3255381746650998126 8371457725009454450 113702316371823 0 22)
+              (seq (record-make tag n out)
+                   (bf_mkrec_fill out 0 n init)
+                   out))
           (nl_abi_fail (bf_wrong_type_wholenump (wf_arg_word args 1)) 0))))
     (defun bf_make_record (args out)
       (nl_abi_word_to_rc (bf_make_record_w args 0) out))
@@ -49708,7 +49733,7 @@ into that constant unconditionally is what broke every aarch64 build."
                   (if (= slots 9)
                       (wf_write_int_w 0 5)
                     3))))))))))
-    ((:lit "make-record") :word . (bf_make_record_w args 0))
+    ((:lit "make-record") :word . (bf_make_record_w args env))
     ((:lit "nelisp--make-native-sub-char-table") :word . (bf_make_sub_char_table_w args env 0))
     ((:lit "nelisp--native-sub-char-table-p") :word . (bf_sub_char_table_p_w args 0))
     ((:lit "nelisp--native-sub-char-table-slot") :word . (bf_sub_char_table_slot_w args 0))
@@ -74656,6 +74681,16 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
                             env 0))))
 
 (defun nl_apply_do_eval_w (args env _pad)
+  ;; A circular form never finishes its argument walk.  GNU rejects the
+  ;; head first, then reports the list.
+  (if (/= (nl_cycle_tail (wf_arg_word args 0)) 0)
+      (nl_abi_fail
+       (let* ((head (nl_cons_car_word (wf_arg_word args 0)))
+              (tag (nl_val_tag head)))
+         (if (if (= tag 4) 1 (if (= tag 16) 1 (= tag 7)))
+             (bf_signal_circular_list (nl_cycle_tail (wf_arg_word args 0)))
+           (nl_apply_stash_invalid_function env (wf_word_view head))))
+       0)
   ;; Ordinary calls already supply a direct one- or two-element list.
   ;; Leave the arity diagnostic and compatibility views to the list adapter.
   (if (= (logand args 7) 2)
@@ -74666,7 +74701,7 @@ patches operate on the same combiner-apply source.  Keeps lisp/ pristine."
               (nl_apply_eval_words_w (ptr-read-u64 args -2)
                                     (ptr-read-u64 tail -2) env 0)
             (nl_apply_eval_list_w args env 0))))
-    (nl_apply_eval_list_w args env 0)))
+    (nl_apply_eval_list_w args env 0))))
 
 
 ;; Generic raw-v2 activation. Native under clauses 1 and 2: tagged-object
