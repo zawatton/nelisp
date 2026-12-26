@@ -69,6 +69,7 @@
 
 (defun command-sweep--child (name)
   (let* ((sym (intern name))
+         (initial-match-data (match-data t))
          (messages nil)
          (err nil)
          (buf (get-buffer-create "*command-sweep*"))
@@ -206,6 +207,7 @@
                          (lambda (&rest args) (command-sweep--prompt-answer args ?a t)))
                         ((symbol-function 'read-event)
                          (lambda (&rest args) (command-sweep--prompt-answer args ?a t))))
+                (set-match-data initial-match-data)
                 (call-interactively sym)
                 (when (null messages)
                   (let ((message-buffer (get-buffer "*Messages*")))
