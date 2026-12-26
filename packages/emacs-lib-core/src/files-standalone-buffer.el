@@ -3119,7 +3119,7 @@ which broke `fill-region-as-paragraph' under narrowing."
            (nelisp-buffer-text-properties nelisp--current-buffer)
            default-text-properties)
        (let ((found nil))
-         (dolist (prop '(invisible display) found)
+         (dolist (prop '(invisible display composition) found)
            (let ((pos from))
              (while (and (not found) (< pos to))
                (if (get-char-property pos prop) (setq found t)
@@ -3151,12 +3151,20 @@ This is indent.c check_display_width."
                (eq (car-safe (car-safe val)) 'slice))
            (not (and (fboundp 'display-graphic-p) (display-graphic-p))))
       (setq width (files--column-char-width (char-after pos)))))
-    (when width
-      (when (and relative enable-multibyte-characters)
-        (setq width (* width (files--column-char-width (char-after pos)))))
-      (cons width
-            (if (overlayp (cdr entry)) (overlay-end (cdr entry))
-              (or (next-single-property-change pos 'display) (point-max)))))))
+    (if width
+        (progn
+          (when (and relative enable-multibyte-characters)
+            (setq width (* width (files--column-char-width (char-after pos)))))
+          (cons width
+                (if (overlayp (cdr entry)) (overlay-end (cdr entry))
+                  (or (next-single-property-change pos 'display) (point-max)))))
+      ;; A whole static composition is as wide as `string-width' says; one
+      ;; whose length no longer matches counts as its characters.
+      (let ((header (car-safe (get-char-property pos 'composition))))
+        (when (consp header)
+          (let ((end (next-single-property-change pos 'composition nil (point-max))))
+            (when (eql (car header) (- end pos))
+              (cons (string-width (buffer-substring pos end)) end))))))))
 
 (defun files--column-char-width (char)
   "Return the columns of CHAR, neither a tab nor a newline."
