@@ -183,6 +183,10 @@
                         ((symbol-function 'read-number)
                          (lambda (&rest args)
                            (command-sweep--prompt-answer args 1)))
+                        ((symbol-function 'read-minibuffer)
+                         (lambda (&rest args)
+                           (car (read-from-string
+                                 (command-sweep--prompt-answer args "a")))))
                         ((symbol-function 'read-from-minibuffer)
                          (lambda (&rest args)
                            (command-sweep--prompt-answer args "a")))
