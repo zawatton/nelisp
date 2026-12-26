@@ -55099,7 +55099,7 @@ Other targets return nil, preserving their generated process source exactly."
 	       ((= (nl_bi_name_is sx 465809859430 5) 1) (nl_os_syscall_nr_fcntl))
 	       ((= (nl_bi_name_is sx 1953069157 4) 1) (nl_os_syscall_nr_exit))
 	       (t -1)))
-	    (defun nl_bi_portable_syscall (args)
+	    (defun nl_bi_portable_process_syscall (args)
 	      (let* ((nr (nl_bi_portable_syscall_nr (wf_arg_ptr args 0))))
 	        (if (< nr 0)
 	            -1
@@ -55110,6 +55110,16 @@ Other targets return nil, preserving their generated process source exactly."
 	                          (nl_bi_argval_or_zero args 4)
 	                          (nl_bi_argval_or_zero args 5)
 	                          (nl_bi_argval_or_zero args 6)))))
+	    (defun nl_bi_portable_syscall (args)
+	      (let* ((net (nl_os_net_op (wf_arg_ptr args 0))))
+	        (if (< net 0)
+	            (nl_bi_portable_process_syscall args)
+	          (nl_os_net_call net
+	                          (nl_bi_argval_or_zero args 1)
+	                          (nl_bi_argval_or_zero args 2)
+	                          (nl_bi_argval_or_zero args 3)
+	                          (nl_bi_argval_or_zero args 4)
+	                          (nl_bi_argval_or_zero args 5)))))
 	    ;; Doc 215 word ABI: result WORD, 0 after the signal is stashed.
     (defun nl_bi_write_stderr_line_w (args _pad)
       (seq
@@ -59888,7 +59898,9 @@ dispatch arm in `nelisp-standalone--applyfn-dispatch-table'.")
         (cons "WS2_32.dll"
               (list "WSAStartup" "WSAGetLastError" "socket" "ioctlsocket"
                     "setsockopt" "bind" "listen" "accept" "connect"
-                    "send" "recv" "WSAPoll" "getsockopt" "closesocket"))
+                    "send" "recv" "WSAPoll" "getsockopt" "closesocket"
+                    "shutdown" "sendto" "recvfrom" "getsockname"
+                    "getpeername"))
         ;; Schannel slices 1-3: credential acquisition, handshake, record and
         ;; graceful-shutdown state machines, negotiated-context queries, and
         ;; cleanup.
@@ -67454,6 +67466,340 @@ signaller receives their negative form; and one reader-startup
       '(defun nl_socket_close_impl (args out) (nl_abi_word_to_rc (nl_socket_close_impl_w args 0) out))))
     (_ nil)))
 
+;; ===================================================================
+;; The socket half of `nelisp-portable-syscall' (clause 3, raw OS access; no
+;; new native entry: these are further names of an existing one).
+;;
+;; Callers speak one vocabulary on every target, that of Linux x86-64: address
+;; families, struct sockaddr, socket types, option numbers, poll events and
+;; negative errno results.  `nl_os_net_call' is the only place where a target
+;; differs, as `nelisp-standalone--os-syscall-xlat-forms' is for files.
+;;
+;;   socket FAMILY TYPE PROTO     TYPE may carry SOCK_NONBLOCK, SOCK_CLOEXEC
+;;   connect FD ADDR LEN          bind FD ADDR LEN       listen FD BACKLOG
+;;   accept FD ADDR LENP FLAGS    sclose FD              shut FD HOW
+;;   send FD BUF LEN              recv FD BUF LEN
+;;   sendto FD BUF LEN ADDR LEN   recvfr FD BUF LEN ADDR LENP
+;;   setopt FD LEVEL OPT PTR LEN  getopt FD LEVEL OPT PTR LENP
+;;   lname FD ADDR LENP           rname FD ADDR LENP
+;;   pollfd FD EVENTS TIMEOUT SCRATCH     -> events; SCRATCH is 32 bytes
+;;   nblock FD                    map SIZE     unmap ADDR SIZE
+;;
+;; `send' never raises SIGPIPE on Linux.  macOS has no flag for that, only the
+;; option 4130 at level 1 (SO_NOSIGPIPE), which a caller sets once.
+;; ===================================================================
+
+(defconst nelisp-standalone--net-op-names
+  '("socket" "connect" "bind" "listen" "accept" "sclose" "shut" "send" "recv"
+    "sendto" "recvfr" "setopt" "getopt" "lname" "rname" "pollfd" "nblock"
+    "map" "unmap")
+  "Socket names of `nelisp-portable-syscall'; the position is the operation.")
+
+(defun nelisp-standalone--net-seam-forms ()
+  "Return `nl_os_net_op' and this target's `nl_os_net_call'."
+  (let ((target (nelisp-standalone-arena-rewrite-target))
+        (chain -1)
+        (n (length nelisp-standalone--net-op-names)))
+    (dolist (name (reverse nelisp-standalone--net-op-names))
+      (setq n (1- n))
+      (setq chain `(if (= (nl_bi_name_is
+                           sx ,(car (nelisp-standalone--name-words name))
+                           ,(length name))
+                          1)
+                       ,n ,chain)))
+    (cons
+     `(defun nl_os_net_op (sx) ,chain)
+     (pcase target
+       ('linux-x86_64
+        '((defun nl_os_net_call (op a b c d e)
+            (cond
+             ((= op 0) (syscall-direct 41 a b c 0 0 0))
+             ((= op 1) (syscall-direct 42 a b c 0 0 0))
+             ((= op 2) (syscall-direct 49 a b c 0 0 0))
+             ((= op 3) (syscall-direct 50 a b 0 0 0 0))
+             ((= op 4) (syscall-direct 288 a b c d 0 0))
+             ((= op 5) (syscall-direct 3 a 0 0 0 0 0))
+             ((= op 6) (syscall-direct 48 a b 0 0 0 0))
+             ((= op 7) (syscall-direct 44 a b c 16384 0 0))
+             ((= op 8) (syscall-direct 45 a b c 0 0 0))
+             ((= op 9) (syscall-direct 44 a b c 16384 d e))
+             ((= op 10) (syscall-direct 45 a b c 0 d e))
+             ((= op 11) (syscall-direct 54 a b c d e 0))
+             ((= op 12) (syscall-direct 55 a b c d e 0))
+             ((= op 13) (syscall-direct 51 a b c 0 0 0))
+             ((= op 14) (syscall-direct 52 a b c 0 0 0))
+             ((= op 15)
+              (seq
+               (ptr-write-u32 d 0 a)
+               (ptr-write-u32 d 4 b)
+               (let* ((rc (syscall-direct 7 d 1 c 0 0 0)))
+                 (if (> rc 0) (/ (heap-read-u32 d 4) 65536) rc))))
+             ((= op 16) (syscall-direct 72 a 4 2050 0 0 0))
+             ((= op 17) (syscall-direct 9 0 a 3 34 (- 0 1) 0))
+             ((= op 18) (syscall-direct 11 a b 0 0 0 0))
+             (t (- 0 38))))))
+       ('linux-aarch64
+        '((defun nl_os_net_call (op a b c d e)
+            (cond
+             ((= op 0) (syscall-direct 198 a b c 0 0 0))
+             ((= op 1) (syscall-direct 203 a b c 0 0 0))
+             ((= op 2) (syscall-direct 200 a b c 0 0 0))
+             ((= op 3) (syscall-direct 201 a b 0 0 0 0))
+             ((= op 4) (syscall-direct 242 a b c d 0 0))
+             ((= op 5) (syscall-direct 57 a 0 0 0 0 0))
+             ((= op 6) (syscall-direct 210 a b 0 0 0 0))
+             ((= op 7) (syscall-direct 206 a b c 16384 0 0))
+             ((= op 8) (syscall-direct 207 a b c 0 0 0))
+             ((= op 9) (syscall-direct 206 a b c 16384 d e))
+             ((= op 10) (syscall-direct 207 a b c 0 d e))
+             ((= op 11) (syscall-direct 208 a b c d e 0))
+             ((= op 12) (syscall-direct 209 a b c d e 0))
+             ((= op 13) (syscall-direct 204 a b c 0 0 0))
+             ((= op 14) (syscall-direct 205 a b c 0 0 0))
+             ((= op 15)
+              ;; ppoll(2): the time-out is a timespec, after the pollfd.
+              (seq
+               (ptr-write-u32 d 0 a)
+               (ptr-write-u32 d 4 b)
+               (ptr-write-u64 d 8 (/ c 1000))
+               (ptr-write-u64 d 16 (* (- c (* 1000 (/ c 1000))) 1000000))
+               (let* ((rc (syscall-direct 73 d 1 (if (< c 0) 0 (+ d 8))
+                                          0 0 0)))
+                 (if (> rc 0) (/ (heap-read-u32 d 4) 65536) rc))))
+             ((= op 16) (syscall-direct 25 a 4 2050 0 0 0))
+             ((= op 17) (syscall-direct 222 0 a 3 34 (- 0 1) 0))
+             ((= op 18) (syscall-direct 215 a b 0 0 0 0))
+             (t (- 0 38))))))
+       ((or 'macos-aarch64 'windows-x86_64)
+        (append
+         ;; BSD numbered its socket errors from 35; Winsock added 10000.
+         '((defun nl_os_net_bsd_errno (n)
+             (if (< n 35) n
+               (if (= n 35) 11
+                 (if (= n 36) 115
+                   (if (= n 37) 114
+                     (if (< n 62) (+ n 50)
+                       (if (= n 64) 112
+                         (if (= n 65) 113 n))))))))
+           (defun nl_os_net_bsd_level (level) (if (= level 1) 65535 level))
+           (defun nl_os_net_bsd_option (level opt)
+             (if (= level 1)
+                 (cond
+                  ((= opt 2) 4)         ; SO_REUSEADDR
+                  ((= opt 3) 4104)      ; SO_TYPE
+                  ((= opt 4) 4103)      ; SO_ERROR
+                  ((= opt 5) 16)        ; SO_DONTROUTE
+                  ((= opt 6) 32)        ; SO_BROADCAST
+                  ((= opt 7) 4097)      ; SO_SNDBUF
+                  ((= opt 8) 4098)      ; SO_RCVBUF
+                  ((= opt 9) 8)         ; SO_KEEPALIVE
+                  ((= opt 10) 256)      ; SO_OOBINLINE
+                  ((= opt 13) 128)      ; SO_LINGER
+                  ((= opt 4130) 4130)   ; SO_NOSIGPIPE, macOS only
+                  (t -1))
+               opt)))
+         (if (eq target 'macos-aarch64)
+             '((defun nl_os_net_rc (rc)
+                 (if (< rc 0) (- 0 (nl_os_net_bsd_errno (- 0 rc))) rc))
+               ;; struct sockaddr starts with a length byte and a family byte.
+               (defun nl_os_net_addr_in (addr len)
+                 (if (= addr 0) 0
+                   (let* ((family (heap-read-u8 addr 0)))
+                     (seq
+                      (ptr-write-u8 addr 0 len)
+                      (ptr-write-u8 addr 1 (if (= family 10) 30 family))
+                      0))))
+               (defun nl_os_net_addr_out (addr rc)
+                 (if (< rc 0) (nl_os_net_rc rc)
+                   (if (= addr 0) rc
+                     (let* ((family (heap-read-u8 addr 1)))
+                       (seq
+                        (ptr-write-u8 addr 0 (if (= family 30) 10 family))
+                        (ptr-write-u8 addr 1 0)
+                        rc)))))
+               (defun nl_os_net_flags (fd flags)
+                 (if (< fd 0) (nl_os_net_rc fd)
+                   (seq
+                    (if (= (logand flags 524288) 0) 0
+                      (syscall-direct 92 fd 2 1 0 0 0))
+                    (if (= (logand flags 2048) 0) 0
+                      (syscall-direct 92 fd 4 6 0 0 0))
+                    fd)))
+               (defun nl_os_net_call (op a b c d e)
+                 (cond
+                  ((= op 0)
+                   (nl_os_net_flags
+                    (syscall-direct 97 (if (= a 10) 30 a) (logand b 15) c 0 0 0)
+                    b))
+                  ((= op 1)
+                   (seq (nl_os_net_addr_in b c)
+                        (nl_os_net_addr_out b (syscall-direct 98 a b c 0 0 0))))
+                  ((= op 2)
+                   (seq (nl_os_net_addr_in b c)
+                        (nl_os_net_addr_out b (syscall-direct 104 a b c 0 0 0))))
+                  ((= op 3) (nl_os_net_rc (syscall-direct 106 a b 0 0 0 0)))
+                  ((= op 4)
+                   (let* ((fd (nl_os_net_addr_out
+                               b (syscall-direct 30 a b c 0 0 0))))
+                     (if (< fd 0) fd (nl_os_net_flags fd d))))
+                  ((= op 5) (nl_os_net_rc (syscall-direct 6 a 0 0 0 0 0)))
+                  ((= op 6) (nl_os_net_rc (syscall-direct 134 a b 0 0 0 0)))
+                  ((= op 7) (nl_os_net_rc (syscall-direct 133 a b c 0 0 0)))
+                  ((= op 8) (nl_os_net_rc (syscall-direct 29 a b c 0 0 0)))
+                  ((= op 9)
+                   (seq (nl_os_net_addr_in d e)
+                        (nl_os_net_addr_out d (syscall-direct 133 a b c 0 d e))))
+                  ((= op 10)
+                   (nl_os_net_addr_out d (syscall-direct 29 a b c 0 d e)))
+                  ((= op 11)
+                   (if (= (nl_os_net_bsd_option b c) -1) (- 0 92)
+                     (nl_os_net_rc
+                      (syscall-direct 105 a (nl_os_net_bsd_level b)
+                                      (nl_os_net_bsd_option b c) d e 0))))
+                  ((= op 12)
+                   (let* ((rc (syscall-direct
+                               118 a (nl_os_net_bsd_level b)
+                               (nl_os_net_bsd_option b c) d e 0)))
+                     (if (< rc 0) (nl_os_net_rc rc)
+                       (seq
+                        (if (= (nl_os_net_bsd_option b c) 4103)
+                            (ptr-write-u32 d 0 (nl_os_net_bsd_errno
+                                                (heap-read-u32 d 0)))
+                          0)
+                        rc))))
+                  ((= op 13)
+                   (nl_os_net_addr_out b (syscall-direct 32 a b c 0 0 0)))
+                  ((= op 14)
+                   (nl_os_net_addr_out b (syscall-direct 31 a b c 0 0 0)))
+                  ((= op 15)
+                   (seq
+                    (ptr-write-u32 d 0 a)
+                    (ptr-write-u32 d 4 b)
+                    (let* ((rc (syscall-direct 230 d 1 c 0 0 0)))
+                      (if (> rc 0) (/ (heap-read-u32 d 4) 65536)
+                        (nl_os_net_rc rc)))))
+                  ((= op 16) (nl_os_net_rc (syscall-direct 92 a 4 6 0 0 0)))
+                  ((= op 17)
+                   (nl_os_net_rc (syscall-direct 197 0 a 3 4098 (- 0 1) 0)))
+                  ((= op 18) (nl_os_net_rc (syscall-direct 73 a b 0 0 0 0)))
+                  (t (- 0 38)))))
+           '((defun nl_os_net_error ()
+               (let* ((n (nl_socket_windows_raw_error)))
+                 (- 0 (if (> n 10000) (nl_os_net_bsd_errno (- n 10000)) n))))
+             ;; int results arrive zero-extended; SOCKET_ERROR is -1.
+             (defun nl_os_net_rc (rc)
+               (if (= (nl_socket_windows_socket_error_p rc) 1)
+                   (nl_os_net_error)
+                 rc))
+             (defun nl_os_net_addr_in (addr)
+               (if (= addr 0) 0
+                 (if (= (heap-read-u8 addr 0) 10) (ptr-write-u8 addr 0 23) 0)))
+             (defun nl_os_net_addr_out (addr rc)
+               (seq
+                (if (= addr 0) 0
+                  (if (= (heap-read-u8 addr 0) 23) (ptr-write-u8 addr 0 10) 0))
+                rc))
+             (defun nl_os_net_socket (sock flags)
+               (if (= sock (- 0 1)) (nl_os_net_error)
+                 (seq
+                  ;; SOCK_CLOEXEC: Winsock handles are inheritable by default.
+                  (if (= (logand flags 524288) 0) 0
+                    (extern-call SetHandleInformation sock 1 0))
+                  (if (= (logand flags 2048) 0) sock
+                    (let* ((rc (nl_socket_windows_set_nonblock sock 1)))
+                      (if (< rc 0) (seq (extern-call closesocket sock) rc)
+                        sock))))))
+             (defun nl_os_net_events_in (e)
+               (+ (if (= (logand e 1) 0) 0 768) (if (= (logand e 4) 0) 0 16)))
+             (defun nl_os_net_events_out (r)
+               (+ (if (= (logand r 768) 0) 0 1)
+                  (+ (if (= (logand r 16) 0) 0 4)
+                     (+ (if (= (logand r 1) 0) 0 8)
+                        (+ (if (= (logand r 2) 0) 0 16)
+                           (if (= (logand r 4) 0) 0 32))))))
+             (defun nl_os_net_linger (ptr)
+               ;; Two u_short on Winsock, two int in the shared layout.
+               (let* ((on (heap-read-u32 ptr 0)) (secs (heap-read-u32 ptr 4)))
+                 (ptr-write-u32 ptr 0 (+ on (* 65536 (logand secs 65535))))))
+             (defun nl_os_net_call (op a b c d e)
+               (cond
+                ((= op 0)
+                 (nl_os_net_socket
+                  (extern-call socket (if (= a 10) 23 a) (logand b 15) c) b))
+                ((= op 1)
+                 (seq
+                  (nl_os_net_addr_in b)
+                  (let* ((rc (nl_os_net_addr_out
+                              b (nl_os_net_rc (extern-call connect a b c)))))
+                    ;; A pending connect reports WSAEWOULDBLOCK here.
+                    (if (= rc (- 0 11)) (- 0 115) rc))))
+                ((= op 2)
+                 (seq
+                  (nl_os_net_addr_in b)
+                  (nl_os_net_addr_out
+                   b (nl_os_net_rc (extern-call bind a b c)))))
+                ((= op 3) (nl_os_net_rc (extern-call listen a b)))
+                ((= op 4)
+                 (nl_os_net_addr_out
+                  b (nl_os_net_socket (extern-call accept a b c) d)))
+                ((= op 5) (nl_os_net_rc (extern-call closesocket a)))
+                ((= op 6) (nl_os_net_rc (extern-call shutdown a b)))
+                ((= op 7) (nl_os_net_rc (extern-call send a b c 0)))
+                ((= op 8) (nl_os_net_rc (extern-call recv a b c 0)))
+                ((= op 9)
+                 (seq
+                  (nl_os_net_addr_in d)
+                  (nl_os_net_addr_out
+                   d (nl_os_net_rc (extern-call sendto a b c 0 d e)))))
+                ((= op 10)
+                 (nl_os_net_addr_out
+                  d (nl_os_net_rc (extern-call recvfrom a b c 0 d e))))
+                ((= op 11)
+                 (if (= (nl_os_net_bsd_option b c) -1) (- 0 92)
+                   (seq
+                    (if (= (nl_os_net_bsd_option b c) 128)
+                        (nl_os_net_linger d) 0)
+                    (nl_os_net_rc
+                     (extern-call setsockopt a (nl_os_net_bsd_level b)
+                                  (nl_os_net_bsd_option b c) d e)))))
+                ((= op 12)
+                 (let* ((rc (nl_os_net_rc
+                             (extern-call getsockopt a (nl_os_net_bsd_level b)
+                                          (nl_os_net_bsd_option b c) d e))))
+                   (if (< rc 0) rc
+                     (seq
+                      (if (= (nl_os_net_bsd_option b c) 4103)
+                          (let* ((n (heap-read-u32 d 0)))
+                            (ptr-write-u32
+                             d 0 (if (> n 10000)
+                                     (nl_os_net_bsd_errno (- n 10000)) n)))
+                        0)
+                      rc))))
+                ((= op 13)
+                 (nl_os_net_addr_out
+                  b (nl_os_net_rc (extern-call getsockname a b c))))
+                ((= op 14)
+                 (nl_os_net_addr_out
+                  b (nl_os_net_rc (extern-call getpeername a b c))))
+                ((= op 15)
+                 ;; WSAPOLLFD: 8-byte SOCKET, events at 8, revents at 10.
+                 (seq
+                  (ptr-write-u64 d 0 a)
+                  (ptr-write-u32 d 8 (nl_os_net_events_in b))
+                  (let* ((rc (nl_os_net_rc (extern-call WSAPoll d 1 c))))
+                    (if (> rc 0)
+                        (nl_os_net_events_out (/ (heap-read-u32 d 8) 65536))
+                      rc))))
+                ((= op 16) (nl_socket_windows_set_nonblock a 1))
+                ((= op 17)
+                 (let* ((p (extern-call VirtualAlloc 0 a 12288 4)))
+                   (if (= p 0) (- 0 12) p)))
+                ((= op 18)
+                 (if (= (extern-call VirtualFree a 0 32768) 0) (- 0 22) 0))
+                (t (- 0 38))))))))
+       (_
+        '((defun nl_os_net_call (op a b c d e) (- 0 38))))))))
+
 (defun nelisp-standalone--socket-dispatch-arms ()
   "Return the eight `nelisp-socket-*' `nelisp_apply_function' dispatch
 arms (six Phase 1 primitives + two doc 194 P3 additions, `nelisp-socket-
@@ -68504,6 +68850,7 @@ target the same installed names signal catchable
    (nelisp-standalone--n5-signal-forms)
    (nelisp-standalone--target-os-code-forms)
    (nelisp-standalone--socket-forms)
+   (nelisp-standalone--net-seam-forms)
    (nelisp-standalone--tls-forms)
    (nelisp-standalone--thread-forms)))
 
@@ -85398,7 +85745,7 @@ pattern, this file's sibling).
                ;; 'ipv6'+:host nil' -> \"::1\" loopback default.
                "(condition-case err\n"
                "    (let* ((lfd (nelisp-socket-listen \"::1\" 55954))\n"
-               "           (cli (open-network-stream \"cli6\" nil \"::1\" 55954))\n"
+               "           (cli (make-network-process :name \"cli6\" :host \"::1\" :service 55954))\n"
                "           (status-immediate (process-status cli))\n"
                "           (sfd (nelisp-socket-accept lfd)))\n"
                "      (process-send-string cli \"ping6\")\n"

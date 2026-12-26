@@ -184,3 +184,12 @@ emacs-cc-coding-4--utf-16-encode	deleted; replaced by the port of coding.c in em
 emacs-cc-coding-4--utf-16-unit	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
 emacs-coding-systems--find-for-text	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
 files--decode-file-bytes	deleted; replaced by the port of coding.c in emacs-cc-coding-5.el and -6.el
+emacs-cc-gnutls-1--processp	gnutls.c primitives are implemented over emacs-tls-ffi (lane net3); no callers remain.
+nelisp--network-listen-any-port	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-connect-nowait	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-delete	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-listen	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-populate	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp--network-process-signal-refused	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp-process-adapter--drain-and-fire-network	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.
+nelisp-process-adapter--network-process-close	replaced by the portable socket adapter and GNU network-stream.el (lane net3); no callers remain.

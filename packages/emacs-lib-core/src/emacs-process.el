@@ -1420,12 +1420,14 @@ for the capture mechanism."
                         (cons program args)
                       (emacs-process--call-process-command
                        program (or infile "/dev/null") 0 args cwd))))
-      (make-process :name "call-process" :command command
-                    :connection-type 'pipe
-                    :sentinel (lambda (process _event)
-                                (unless (process-live-p process)
-                                  (delete-process process)))
-                    :noquery t)
+      (emacs-process--native-set-metadata
+       (make-process :name "call-process" :command command
+                     :connection-type 'pipe
+                     :sentinel (lambda (process _event)
+                                 (unless (process-live-p process)
+                                   (delete-process process)))
+                     :noquery t)
+       :unlisted t)
       nil))
    ((and (null infile) (null destination) (eq system-type 'gnu/linux)
          (fboundp 'nelisp--process-redirection)
@@ -1818,7 +1820,9 @@ matches the `files.el' convention of dispatching `start-file-process' on
    (t
     (let ((processes nil))
       (dolist (process (emacs-process--native-live-processes))
-        (push process processes))
+        ;; GNU has no process object for `call-process' without waiting.
+        (unless (emacs-process--native-metadata process :unlisted)
+          (push process processes)))
       (dolist (process emacs-process--fallback-processes)
         (unless (emacs-process--fallback-process-deleted-p process)
           (push process processes)))
@@ -1935,6 +1939,9 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
                         (eq (aref process 0) :emacs-process-events))))
       (when (emacs-process-events-dispatch-pending process just-this-one)
         (setq any t)))
+    (when (fboundp 'nelisp-net-dispatch)
+      (when (nelisp-net-dispatch process just-this-one)
+        (setq any t)))
     any))
 
 (defun emacs-process-wait-source-p (&optional process)
@@ -1942,7 +1949,9 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
   (let ((sources (if process (list process)
                    (append (emacs-process--native-live-processes)
                            (and (boundp 'emacs-process-events--all)
-                                emacs-process-events--all))))
+                                emacs-process-events--all)
+                           (and (fboundp 'nelisp-net-live-processes)
+                                (nelisp-net-live-processes)))))
         (live nil))
     (dolist (target sources)
       (when (cond
@@ -1950,6 +1959,8 @@ serviced as well unless JUST-THIS-ONE requests isolated dispatch."
               (if (emacs-process--native-metadata-cell target)
                   (not (emacs-process--native-metadata target :sentinel-fired))
                 (memq (emacs-process--native-status-symbol target) '(run stop))))
+             ((emacs-process--network-process-p target)
+              (nelisp-net-source-p target))
              ((and (vectorp target) (> (length target) 4)
                    (eq (aref target 0) :emacs-process-events))
               (memq (aref target 4) '(run open listen connect stop))))
@@ -2007,6 +2018,19 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
         (push (aref process 2) fds))
       (when (and (fboundp 'emacs-process-events--all-fds) (not just-this-one))
         (setq fds (append (emacs-process-events--all-fds) fds)))
+      (when (fboundp 'nelisp-net-live-processes)
+        (dolist (target (if (and process just-this-one)
+                            (and (emacs-process--network-process-p process)
+                                 (nelisp-net-source-p process)
+                                 (list process))
+                          (nelisp-net-live-processes)))
+          ;; A connect in progress completes on writability.  An entry with
+          ;; its own events is the finished pollfd word.
+          (let ((events (nelisp-net-wait-events target)))
+            (when (nelisp-net-pending-p target) (setq seconds 0))
+            (when (nelisp-net-lookup-p target) (setq seconds (min seconds 0.01)))
+            (when (/= events 0)
+              (push (logior (aref target 3) (ash events 32)) fds)))))
       (when fds
         (let* ((count (length fds))
                (owner (nl-ffi-memory-allocate (* count 8)))
@@ -2018,7 +2042,9 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
                 (dolist (fd fds)
                   ;; Linux x86-64 is little-endian: fd occupies the low word,
                   ;; events=POLLIN the next short, and revents starts at bit 48.
-                  (ptr-write-u64 buf offset (logior fd #x100000000))
+                  (ptr-write-u64 buf offset (if (< fd #x100000000)
+                                                (logior fd #x100000000)
+                                              fd))
                   (setq offset (+ offset 8)))
                 (let* ((interval (if status-poll (min seconds 0.05) seconds))
                        (millis (ceiling (* (max 0 (min interval 2147483)) 1000)))

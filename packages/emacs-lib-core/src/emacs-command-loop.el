@@ -2499,7 +2499,9 @@ Ready fds wake immediately."
                 (or (and (fboundp 'emacs-process--native-live-processes)
                          (emacs-process--native-live-processes))
                     (and (boundp 'emacs-process-events--all)
-                         emacs-process-events--all)))
+                         emacs-process-events--all)
+                    (and (fboundp 'nelisp-net-live-processes)
+                         (nelisp-net-live-processes))))
                (callback-only-input
                 (and (memq input-mode '(read peek))
                      (or emacs-command-loop-input-poll-function

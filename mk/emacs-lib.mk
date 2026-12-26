@@ -774,6 +774,7 @@ TEST_INTEGRATION_FILES = \
 	$(NEMACS_TEST_DIR)/emacs-pipe-process-binary-verify.el \
 	$(NEMACS_TEST_DIR)/emacs-pty-ffi-binary-verify.el \
 	$(NEMACS_TEST_DIR)/emacs-sqlite-ffi-binary-verify.el \
+	$(NEMACS_TEST_DIR)/emacs-tls-ffi-binary-verify.el \
 	$(NEMACS_TEST_DIR)/emacs-sigchld-reap-binary-verify.el \
 	$(NEMACS_TEST_DIR)/nemacs-process-sync-smoke.el \
 	$(NEMACS_TEST_DIR)/nemacs-process-bidi-smoke.el
