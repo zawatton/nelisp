@@ -43,6 +43,36 @@
 (nelisp-wasm-lisp-test--deftest "data")
 (nelisp-wasm-lisp-test--deftest "control")
 (nelisp-wasm-lisp-test--deftest "closure")
+(nelisp-wasm-lisp-test--deftest "condition")
+
+(ert-deftest nelisp-wasm-lisp-refuses-outside-the-subset ()
+  (let ((module (make-temp-file "nlw" nil ".wasm")))
+    (unwind-protect
+        (progn
+          (should-error (nelisp-wasm-lisp-compile '((nlw-test (+ 1.5 1))) module)
+                        :type 'nelisp-wasm-lisp-unsupported)
+          (should-error (nelisp-wasm-lisp-compile '((nlw-test (read "1"))) module)
+                        :type 'nelisp-wasm-lisp-unsupported))
+      (delete-file module))))
+
+(ert-deftest nelisp-wasm-lisp-declines-at-run-time ()
+  (skip-unless (executable-find "node"))
+  (let ((default-directory nelisp-wasm-lisp-test--root)
+        (module (make-temp-file "nlw" nil ".wasm")))
+    (unwind-protect
+        (let ((count (nelisp-wasm-lisp-compile
+                      '((nlw-test (+ 2305843009213693951 1))
+                        (nlw-test (* 4611686018427 4611686018427))
+                        (nlw-test (funcall 'format "x")))
+                      module)))
+          (should (equal (with-temp-buffer
+                           (call-process "node" nil t nil
+                                         "--disable-wasm-trap-handler"
+                                         "tools/wasm-lisp-driver.mjs"
+                                         module (number-to-string count))
+                           (buffer-string))
+                         "declined 1\ndeclined 1\ndeclined 7\n")))
+      (delete-file module))))
 
 (provide 'nelisp-wasm-lisp-test)
 

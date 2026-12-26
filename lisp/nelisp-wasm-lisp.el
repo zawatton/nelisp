@@ -243,6 +243,77 @@
                   (setq tail (ptr-read-u64 tail 16))))
            p-list))))))
 
+(defun nelisp-wasm-lisp--condition-runtime ()
+  "Runtime functions for `signal', `throw' and `condition-case'."
+  (let ((nil* nelisp-wasm-lisp--nil)
+        (catches nelisp-wasm-lisp--catches))
+    `((defun nlw-lisp-signal (p-symbol p-data)
+        (nlw-signal (nlw-need-symbol p-symbol) p-data))
+      (defun nlw-throw (p-tag p-value)
+        ;; As in GNU, a nil tag never finds its catch.
+        (if (if (= p-tag ,nil*) 1
+              (= (nlw-memq p-tag (ptr-read-u64 ,catches 0)) ,nil*))
+            (nlw-error2 ,(nelisp-wasm-lisp--symbol 'no-catch) p-tag p-value)
+          (throw p-tag p-value)))
+      ;; Non-nil when the condition name P-NAME handles the error P-CONDITION.
+      (defun nlw-handles (p-name p-condition)
+        (if (= p-name ,nelisp-wasm-lisp--t) 1
+          (let ((symbol (nlw-car p-condition)))
+            (if (= (nlw-memq p-name (ptr-read-u64 symbol 24)) ,nil*) 0 1)))))))
+
+(defun nelisp-wasm-lisp--catch (tag body env)
+  (let ((word (nelisp-wasm-lisp--fresh "t"))
+        (saved (nelisp-wasm-lisp--fresh "s"))
+        (result (nelisp-wasm-lisp--fresh "r"))
+        (cell nelisp-wasm-lisp--catches))
+    `(let ((,word ,(nelisp-wasm-lisp--expr tag env)))
+       (let ((,saved (ptr-read-u64 ,cell 0)))
+         (seq (ptr-write-u64 ,cell 0 (nlw-cons ,word ,saved))
+              (let ((,result (catch ,word ,(nelisp-wasm-lisp--body body env))))
+                (seq (ptr-write-u64 ,cell 0 ,saved) ,result)))))))
+
+(defun nelisp-wasm-lisp--unwind-protect (body cleanups env)
+  (let ((saved (nelisp-wasm-lisp--fresh "s"))
+        (cell nelisp-wasm-lisp--catches))
+    `(let ((,saved (ptr-read-u64 ,cell 0)))
+       (unwind-protect
+           ,(nelisp-wasm-lisp--expr body env)
+         (seq (ptr-write-u64 ,cell 0 ,saved)
+              ,(nelisp-wasm-lisp--body cleanups env))))))
+
+(defun nelisp-wasm-lisp--condition-case (var body handlers env)
+  (let* ((saved (nelisp-wasm-lisp--fresh "s"))
+         (ok (nelisp-wasm-lisp--fresh "ok"))
+         (result (nelisp-wasm-lisp--fresh "r"))
+         (value (nelisp-wasm-lisp--fresh "v"))
+         (condition (nelisp-wasm-lisp--fresh "e"))
+         (cell nelisp-wasm-lisp--catches)
+         (success (assq :success handlers))
+         (dispatch `(throw 0 ,result)))
+    (when (and var (nelisp-wasm-lisp--specialp var))
+      (nelisp-wasm-lisp--unsupported :dynamic-handler-variable var))
+    (cl-flet ((handle (word forms)
+                (if var
+                    (nelisp-wasm-lisp--bind-params
+                     (list var) (list word) forms env)
+                  (nelisp-wasm-lisp--body forms env))))
+      (dolist (handler (reverse (remq success handlers)))
+        (let ((names (if (listp (car handler)) (car handler) (list (car handler))))
+              (test 0))
+          (dolist (name names)
+            (setq test `(if (nlw-handles ,(nelisp-wasm-lisp--symbol name) ,condition)
+                            1 ,test)))
+          (setq dispatch `(if ,test ,(handle condition (cdr handler)) ,dispatch))))
+      `(let ((,saved (ptr-read-u64 ,cell 0)))
+         (let ((,ok 0))
+           (let ((,result (catch 0 (let ((,value ,(nelisp-wasm-lisp--expr body env)))
+                                     (seq (setq ,ok 1) ,value)))))
+             (if ,ok
+                 ,(if success (handle result (cdr success)) result)
+               (let ((,condition (nlw-cdr ,result)))
+                 (seq (ptr-write-u64 ,cell 0 ,saved)
+                      ,dispatch)))))))))
+
 (defun nelisp-wasm-lisp--data-runtime ()
   "Runtime functions for conses, vectors, symbols and integers."
   (let ((nil* nelisp-wasm-lisp--nil)
@@ -531,7 +602,7 @@
     (memq 2 nlw-memq) (member 2 nlw-member) (assq 2 nlw-assq)
     (assoc 2 nlw-assoc) (symbol-value 1 nlw-symbol-value) (set 2 nlw-set)
     (% 2 nlw-rem) (mod 2 nlw-mod) (boundp 1 nlw-boundp)
-    (functionp 1 nlw-functionp))
+    (functionp 1 nlw-functionp) (signal 2 nlw-lisp-signal) (throw 2 nlw-throw))
   "Primitives with a fixed argument count: (NAME ARITY RUNTIME-FUNCTION).")
 
 (defconst nelisp-wasm-lisp--folds
@@ -938,6 +1009,12 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
                 (seq ,@(cl-loop for name in names for i from 0
                                 collect `(ptr-write-u64 ,v ,(+ 16 (* 8 i)) ,name))
                      ,v))))))
+       ((eq head 'error)
+        ;; A message `format' would leave alone needs no `format'.
+        (unless (and (= count 1) (stringp (car args))
+                     (not (string-match-p "[%`']" (car args))))
+          (nelisp-wasm-lisp--unsupported :error-format args))
+        `(nlw-error1 ,(nelisp-wasm-lisp--symbol 'error) ,(car values)))
        ((eq head 'funcall)
         (arity (>= count 1))
         (nelisp-wasm-lisp--bind
@@ -988,6 +1065,11 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
           (args (cdr form)))
       (pcase head
         ('quote (nelisp-wasm-lisp--constant (car args)))
+        ('catch (nelisp-wasm-lisp--catch (car args) (cdr args) env))
+        ('unwind-protect
+         (nelisp-wasm-lisp--unwind-protect (car args) (cdr args) env))
+        ('condition-case
+         (nelisp-wasm-lisp--condition-case (car args) (cadr args) (cddr args) env))
         ('function
          (pcase (car args)
            (`(lambda ,arglist . ,body) (nelisp-wasm-lisp--lambda arglist body env))
@@ -1038,12 +1120,16 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
 ;;;###autoload
 (defun nelisp-wasm-lisp-compile (forms file)
   "Compile FORMS, a program in the Lisp subset, to the wasm module FILE.
-The program is `defun', `defvar', `defmacro', `require' and `nlw-test'
-forms.  The
+The program is `defun', `defvar', `defmacro', `require', `define-error'
+and `nlw-test' forms.  The
 module exports `nlw-run', taking K and returning (OK . VALUE) for the
 K-th `nlw-test' form, or (nil . CONDITION) when it signals.  Return the
 number of test forms."
   (nelisp-wasm-lisp--reset)
+  ;; Host evaluation must precede the static symbols that read it.
+  (dolist (form forms)
+    (when (eq (car-safe form) 'define-error)
+      (eval form t)))
   (setq nelisp-wasm-lisp--functions nil
         nelisp-wasm-lisp--specials nil
         nelisp-wasm-lisp--lambdas nil
@@ -1052,6 +1138,8 @@ number of test forms."
     (dolist (form forms)
       (pcase form
         (`(defmacro . ,_) (eval form t))
+        ;; The condition names are static data, so defining them here is enough.
+        (`(define-error . ,_) nil)
         (`(defun ,name ,arglist . ,body)
          (push (cons name (cons (nelisp-wasm-lisp--fresh "u") arglist))
                nelisp-wasm-lisp--functions)
@@ -1073,16 +1161,21 @@ number of test forms."
            (mains
             (cl-loop for test in tests for k from 0
                      collect `(defun ,(intern (format "nlw-form%d" k)) ()
-                                ;; A head of 0 tells the host not to print.
-                                (nlw-cons ,(if (car test) 0 nelisp-wasm-lisp--t)
-                                          ,(nelisp-wasm-lisp--expr
-                                            (macroexpand-all (cdr test)) nil)))))
+                                (seq
+                                 (ptr-write-u64 ,nelisp-wasm-lisp--catches 0
+                                                ,nelisp-wasm-lisp--nil)
+                                 ;; A head of 0 tells the host not to print.
+                                 (nlw-cons
+                                  ,(if (car test) 0 nelisp-wasm-lisp--t)
+                                  ,(nelisp-wasm-lisp--expr
+                                    (macroexpand-all (cdr test)) nil))))))
            (dispatch `(nlw-decline 5)))
       (dotimes (k (length tests))
         (setq dispatch `(if (= p-k ,k) (,(intern (format "nlw-form%d" k)))
                           ,dispatch)))
       (let* ((runtime (append nelisp-wasm-lisp--runtime
                               (nelisp-wasm-lisp--function-runtime)
+                              (nelisp-wasm-lisp--condition-runtime)
                               (nelisp-wasm-lisp--data-runtime)))
              (run `(defun nlw-run (p-k) (catch 0 ,dispatch)))
              ;; After every other form: it covers the symbols they used.
