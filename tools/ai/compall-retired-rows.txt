@@ -13,3 +13,7 @@ nelisp--json-serialize-fast - Deleted: the native JSON reader and writer replace
 string-match-p nelisp--string-match-p-words The predicate is a C-level builtin; its Lisp body keeps its own row (nlre--string-match-p-entry).
 skip-chars-forward skip-chars-forward The motion is a C-level builtin (nl_skip_w); what it declines goes to nelisp--motion-skip-forward, which keeps its row.
 skip-chars-backward skip-chars-backward The motion is a C-level builtin (nl_skip_w); what it declines goes to nelisp--motion-skip-backward, which keeps its row.
+run-hooks nelisp--run-hooks The hook runner is a native builtin.
+run-hook-with-args nelisp--run-hook-with-args The hook runner is a native builtin.
+run-hook-with-args-until-success nelisp--run-hook-until-success The hook runner is a native builtin.
+run-hook-with-args-until-failure nelisp--run-hook-until-failure The hook runner is a native builtin.

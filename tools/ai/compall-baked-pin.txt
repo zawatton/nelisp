@@ -468,6 +468,7 @@ emacs-syntax-table--parse-native
 nelisp--syntax-propertize-at
 # r178e: the short edit path and its helpers
 emacs-buffer-builtins--short-insert
+emacs-buffer-builtins--self-insert
 emacs-buffer-builtins--short-insert-do
 emacs-buffer-builtins--short-delete
 emacs-buffer-builtins--short-delete-do
@@ -587,3 +588,5 @@ emacs-cc-print-1--prin1-to-string-default
 emacs-cc-print-1--prin1-to-string-current
 emacs-cc-print-1--escape-byte8
 nelisp--var-probe-reference
+emacs-syntax-table--char-syntax-slow
+emacs-edit--self-insert-hooked

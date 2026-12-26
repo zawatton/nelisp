@@ -1084,7 +1084,11 @@ entry whose MAP does not resolve to a keymap is skipped."
   "Resolve ALIST directly until repeated use amortizes cache setup.
 The small entry stays compiled even for cold startup callers. Repeated use
 of the same alist in the same buffer admits the watcher-backed cache."
-  (when (consp alist)
+  ;; The usual case on every key: no mode of ALIST is on.  The native test
+  ;; reads the variables; it declines to the walk below otherwise.
+  (when (and (consp alist)
+             (not (and (fboundp 'nelisp--keymap-modes-off-p)
+                       (nelisp--keymap-modes-off-p alist))))
     (let* ((buffer (current-buffer))
            (entry (assq alist emacs-keymap--minor-map-seen))
            (seen (cdr entry)))

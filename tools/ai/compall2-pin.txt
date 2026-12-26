@@ -473,3 +473,7 @@ nlre--nat-canon-others
 nlre--nat-case-owner-ensure
 nlre--nat-unspill
 nelisp--gb-move-column-reference
+nelisp--run-hooks-lisp
+nelisp--run-hook-with-args-lisp
+nelisp--run-hook-until-success-lisp
+nelisp--run-hook-until-failure-lisp

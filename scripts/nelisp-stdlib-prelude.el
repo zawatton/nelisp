@@ -13836,6 +13836,18 @@ multibyte buffer takes ASCII only here); else UTF-8 text, well-formed or ASCII o
   (fset 'nelisp--gb-move (symbol-function 'nelisp--gb-move-reference)))
 (unless (fboundp 'nelisp--gb-reserve)
   (fset 'nelisp--gb-reserve (symbol-function 'nelisp--gb-reserve-reference)))
+(unless (fboundp 'nelisp--gb-motion)
+  (defun nelisp--gb-motion (_buffer _op _a _b)
+    ;; The Lisp primitives run when the native leaf is absent.
+    nil))
+(unless (fboundp 'nelisp--gb-edit)
+  (defun nelisp--gb-edit (_buffer _gate _from _to _string &optional _hooks-handled)
+    ;; The Lisp edit path runs when the native transaction is absent.
+    nil))
+(unless (fboundp 'nelisp--self-insert-usual)
+  (defun nelisp--self-insert-usual (_n _char _buffer _gate)
+    ;; The Lisp command body runs when the native leaf is absent.
+    nil))
 (unless (fboundp 'nelisp--gb-replace-plain)
   (defun nelisp--gb-replace-plain (_buffer _from _to _replacement)
     ;; The Lisp reference edit runs when this optional optimization declines.
@@ -20984,34 +20996,36 @@ MAJOR-MODE and MODE-NAME, installs the syntax table, runs PARENT (or
 ;; and weak chain as the public constructors.
 (defun nelisp--point-marker ()
   "Return a marker for point in the current buffer, with insertion type nil."
-  (let* ((buffer nelisp--current-buffer)
-         (marker (record 'nelisp-marker buffer (point))))
-    (nelisp-buffer--chain-marker buffer marker)
-    marker))
+  (or (nelisp--gb-excursion nil)
+      (let* ((buffer nelisp--current-buffer)
+             (marker (record 'nelisp-marker buffer (point))))
+        (nelisp-buffer--chain-marker buffer marker)
+        marker)))
 
 (defun nelisp--restore-excursion (marker)
   "Restore the buffer and point saved in MARKER, then detach it."
-  (let ((buffer (aref marker 1)))
-    ;; Killing a buffer detaches all its markers.
-    (when buffer
-      (unless (and (eq buffer nelisp--current-buffer)
-                   (eq buffer nelisp-buffer--current))
-        (setq nelisp--current-buffer buffer
-              nelisp-buffer--current buffer))
-      (let ((position (aref marker 2)))
-        (nelisp-marker-delete marker)
-        (unless (= (point) position)
-          (goto-char position))))))
+  (unless (nelisp--gb-excursion marker)
+    (let ((buffer (aref marker 1)))
+      ;; Killing a buffer detaches all its markers.
+      (when buffer
+        (unless (and (eq buffer nelisp--current-buffer)
+                     (eq buffer nelisp-buffer--current))
+          (setq nelisp--current-buffer buffer
+                nelisp-buffer--current buffer))
+        (let ((position (aref marker 2)))
+          (nelisp-marker-delete marker)
+          (unless (= (point) position)
+            (goto-char position)))))))
 
 (defmacro save-excursion (&rest body)
   "Run BODY and restore buffer and point on exit.
 The saved point is a marker that follows edits in the original buffer."
   (when body
     (let ((m (make-symbol "marker")))
-      `(let ((,m (nelisp--point-marker)))
+      `(let ((,m (or (nelisp--gb-excursion nil) (nelisp--point-marker))))
          (unwind-protect
              (progn ,@body)
-           (nelisp--restore-excursion ,m))))))
+           (or (nelisp--gb-excursion ,m) (nelisp--restore-excursion ,m)))))))
 
 (defconst nelisp--line-index-stride 8192
   "Maximum character distance between line-index checkpoints.")
@@ -23939,10 +23953,13 @@ without the `charset' property, `plain' to print the string without intervals."
    ;; Emacs's own `print.c' rendering.  Separate hunk from the buffer
    ;; clause on purpose (new code, its own blast radius).
    ((and (fboundp 'nelisp-marker-p) (nelisp-marker-p obj))
-    (if (nelisp-marker-buffer obj)
-        (concat "#<marker at " (number-to-string (nelisp-marker-position obj))
-                " in " (nelisp-buffer-name (nelisp-marker-buffer obj)) ">")
-      "#<marker in no buffer>"))
+    (concat (if (eq (aref obj 0) 'nelisp-marker-ins)
+                "#<marker (moves after insertion) "
+              "#<marker ")
+            (if (nelisp-marker-buffer obj)
+                (concat "at " (number-to-string (nelisp-marker-position obj))
+                        " in " (nelisp-buffer-name (nelisp-marker-buffer obj)) ">")
+              "in no buffer>")))
    ;; Overlay slice: same reasoning as the buffer/marker clauses just
    ;; above -- without this, an overlay fell through to the generic
    ;; `nelisp--prn-record' arm below, which recurses into every slot
@@ -31534,9 +31551,8 @@ non-nil (`for (; CONSP (val) && NILP (ret); ...)'), with no catch frame."
             ((eq mode 'until-failure) (null ret))
             (t nil)))))
 
-(unless (fboundp 'run-hooks)
-  (defun run-hooks (&rest hooks)
-    "Run each hook in HOOKS.  Each argument should be a symbol, a hook
+(defun nelisp--run-hooks-lisp (&rest hooks)
+  "Run each hook in HOOKS.  Each argument should be a symbol, a hook
 variable; a void hook variable is treated as nil (a no-op), not an
 error.  See `add-hook' for what a hook's value may be.
 
@@ -31561,34 +31577,47 @@ error.  See `add-hook' for what a hook's value may be.
                         (setq global (cdr global))))))
                 (funcall function)))
             (setq value (cdr value)))))))
-    nil))
+    nil)
 
-(unless (fboundp 'run-hook-with-args)
-  (defun run-hook-with-args (hook &rest args)
-    "Run HOOK with the specified arguments ARGS.  The final return value
+(unless (fboundp 'run-hooks)
+  (defalias 'run-hooks
+    (symbol-function (if (fboundp 'nelisp--run-hooks) 'nelisp--run-hooks 'nelisp--run-hooks-lisp))))
+
+(defun nelisp--run-hook-with-args-lisp (hook &rest args)
+  "Run HOOK with the specified arguments ARGS.  The final return value
 is unspecified, matching Emacs.  A void HOOK is a no-op.
 
 (fn HOOK &rest ARGS)"
     (nelisp--run-hook-value (if (boundp hook) (symbol-value hook) nil) args 'all hook)
-    nil))
+    nil)
 
-(unless (fboundp 'run-hook-with-args-until-success)
-  (defun run-hook-with-args-until-success (hook &rest args)
-    "Run HOOK with ARGS, stopping at the first function that returns
+(unless (fboundp 'run-hook-with-args)
+  (defalias 'run-hook-with-args
+    (symbol-function (if (fboundp 'nelisp--run-hook-with-args) 'nelisp--run-hook-with-args 'nelisp--run-hook-with-args-lisp))))
+
+(defun nelisp--run-hook-until-success-lisp (hook &rest args)
+  "Run HOOK with ARGS, stopping at the first function that returns
 non-nil, and return that value.  Return nil if all functions return
 nil, if there are none to call, or if HOOK is void.
 
 (fn HOOK &rest ARGS)"
-    (nelisp--run-hook-value (if (boundp hook) (symbol-value hook) nil) args 'until-success hook)))
+    (nelisp--run-hook-value (if (boundp hook) (symbol-value hook) nil) args 'until-success hook))
 
-(unless (fboundp 'run-hook-with-args-until-failure)
-  (defun run-hook-with-args-until-failure (hook &rest args)
-    "Run HOOK with ARGS, stopping at the first function that returns
+(unless (fboundp 'run-hook-with-args-until-success)
+  (defalias 'run-hook-with-args-until-success
+    (symbol-function (if (fboundp 'nelisp--run-hook-until-success) 'nelisp--run-hook-until-success 'nelisp--run-hook-until-success-lisp))))
+
+(defun nelisp--run-hook-until-failure-lisp (hook &rest args)
+  "Run HOOK with ARGS, stopping at the first function that returns
 nil, and return nil.  Otherwise (all functions return non-nil, there
 are none to call, or HOOK is void) return non-nil.
 
 (fn HOOK &rest ARGS)"
-    (nelisp--run-hook-value (if (boundp hook) (symbol-value hook) nil) args 'until-failure hook)))
+    (nelisp--run-hook-value (if (boundp hook) (symbol-value hook) nil) args 'until-failure hook))
+
+(unless (fboundp 'run-hook-with-args-until-failure)
+  (defalias 'run-hook-with-args-until-failure
+    (symbol-function (if (fboundp 'nelisp--run-hook-until-failure) 'nelisp--run-hook-until-failure 'nelisp--run-hook-until-failure-lisp))))
 
 ;; ---------------------------------------------------------------------
 ;; map.el subset: map-elt / map-put! / map-delete / map-keys / map-values
@@ -33498,6 +33527,7 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
   (when (and buffer
              (not (and (eq buffer nelisp--current-buffer)
                        (eq buffer nelisp-buffer--current)))
+             (not (nelisp--gb-excursion buffer))
              (eq buffer (gethash (aref buffer 1) nelisp-buffer--registry)))
     (setq nelisp--current-buffer buffer
           nelisp-buffer--current buffer)))
@@ -34210,7 +34240,11 @@ function cell remains a special-form object; ordinary advice cannot wrap it."
                (symbol-function 'nelisp--restore-excursion)
                (symbol-function 'nelisp--save-restriction)
                (symbol-function 'nelisp--restore-restriction)
-               'nelisp-buffer--registry))
+               'nelisp-buffer--registry
+               ;; Type prototype for the markers nl_exc_save carves.
+               (record 'nelisp-marker nil 1)
+               ;; For the native hook runner: function heads and default-value.
+               'lambda 'closure 'default-value))
   (let ((functions (nelisp-bytecode-buffer-bridge set-cell current-cell set-value current-value)))
     (fset 'nelisp--buffer-runtime-owned-p (nth 0 functions))
     (fset 'nelisp--bytecode-current-buffer (nth 1 functions))

@@ -253,6 +253,7 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (require 'nelisp-boot-image)
 (require 'nelisp-version)
 (require 'nelisp-standalone-cachekey)
+(require 'nelisp-standalone-watcher-safe)
 (require 'nelisp-standalone-chunk)
 (require 'nelisp-prelude-bytecode)
 (require 'nelisp-aot-bytecode)
@@ -1141,6 +1142,14 @@ so a lane that grows the cache cannot leave the next one overlapping it.")
                (<= (+ (cdr word) 8) nelisp-standalone--smd-cache-bytes))
     (error "nl_smd_cache word %s is outside the block" (car word))))
 
+(defconst nelisp-standalone--ed-words-bytes 64
+  "Size of `nl_ed_words', the static words of the editing leaves.
++0 the type word of char-table owner states, +8 the idle excursion marker,
++16 that marker's table, +24 the brand symbol word of library char-tables,
++32 the innermost saved excursion marker, +40 its buffer's tick at the save.
+All are cleared by `nl_fvcache_forget_all', which every collector runs while
+it marks: none of them is a root, and none survives a collection.")
+
 (defun nelisp-standalone--driver-bss-size ()
   "Return driver BSS size including roots, loader state and catch head."
   (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96
@@ -1202,8 +1211,12 @@ so a lane that grows the cache cannot leave the next one overlapping it.")
      ;; patterns analysed (552 each, keyed on a copy of their bytes).  Only
      ;; integers and copied bytes are stored, so the collector need not see it.
      nelisp-standalone--split-state-bytes
+     ;; `nl_cs_scratch': one word `nl_cs_local' reads a local value through,
+     ;; cleared after use (16 bytes keep the following alignment).
+     16
      ;; Printer control symbols, tagged with the mirror and compaction epoch.
      160
+     nelisp-standalone--ed-words-bytes
      ;; Write masks indexed by a hash of each watched cons address.
      (ash 1 nelisp-standalone--fx-cons-filter-bits)
      ;; FX table storage validated and watched for a structural epoch.
@@ -1701,7 +1714,19 @@ storage — not an arena reservation."
                               (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
                                  (if (nelisp-standalone--census-p) 512 0)
                                  8 464 nelisp-standalone--smd-cache-bytes
+                                 nelisp-standalone--split-state-bytes 16)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_cs_scratch"
+                              (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
+                                 (if (nelisp-standalone--census-p) 512 0)
+                                 8 464 nelisp-standalone--smd-cache-bytes
                                  nelisp-standalone--split-state-bytes)
+                              :section 'bss :bind 'global :type 'object))
+    (list (nelisp-link-symbol "nl_ed_words"
+                              (+ (nelisp-standalone--catch-head-offset) 8 128 32 56 96 512 16 128 64 2048 24 32 272 2072 64
+                                 (if (nelisp-standalone--census-p) 512 0)
+                                 8 464 nelisp-standalone--smd-cache-bytes
+                                 nelisp-standalone--split-state-bytes 16 160)
                               :section 'bss :bind 'global :type 'object))
     (list (nelisp-link-symbol "nl_fx_cons_filter"
                               (- (nelisp-standalone--driver-bss-size)
@@ -4026,6 +4051,7 @@ twice appears twice; readers keep the last occurrence of each unit."
 
 (defun nelisp-standalone--compile-to-unit (name source &optional abi)
   "Compile Phase47 SOURCE to a link-unit labelled NAME."
+  (nelisp-watcher-safe-collect source)
   (setq source (nelisp-standalone--census-instrument
                 (nelisp-standalone--abi-box-split-source source)))
   (nelisp-standalone--box-census-record
@@ -5002,6 +5028,7 @@ directory tracks the tree rather than accumulating every key ever built."
               (nelisp-standalone--unit-inline-imports name)))
          (source (nelisp-standalone--census-instrument
                   (nelisp-standalone--abi-box-split-source source)))
+         (_watcher (nelisp-watcher-safe-collect source))
          (_xinline (when (nelisp-standalone--xinline-enabled-p)
                      (nelisp-standalone--xinline-prepare)
                      (nelisp-standalone--xinline-register source)))
@@ -14176,8 +14203,17 @@ REPL-facing module it feeds."
          (ptr-write-u64 (data-addr nl_fx_tbl_cache) 8 (heap-read-u64 (data-addr nl_mxcache_epoch) 0))
          (ptr-write-u64 (data-addr nl_fx_tbl_cache) 0 owner)
          0)))
+    ;; The words of `nl_ed_words' hold objects without rooting them.
+    (defun nl_ed_words_forget ()
+      (seq (ptr-write-u64 (data-addr nl_ed_words) 0 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 8 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 16 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 24 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 32 0)
+           (ptr-write-u64 (data-addr nl_ed_words) 40 0)))
     (defun nl_fvcache_forget_all ()
-      (let* ((base (heap-read-u64 (data-addr nl_fvcache_table_base) 0)))
+      (let* ((_ed (nl_ed_words_forget))
+             (base (heap-read-u64 (data-addr nl_fvcache_table_base) 0)))
         (if (= base 0) 0
           (let* ((i 0))
             (seq
@@ -16609,7 +16645,21 @@ argument (reachability + in-arena bounds checks).")
                        (seq (ptr-write-u64 268435464 0 (+ code 1))
                             (wf_write_int_w 0 code))))
     ;; Keep this at the end so existing builtin static symbol IDs stay stable.
-    ((:lit "nelisp--gb-replace-plain") :word . (nl_gb_replace_plain_prim_w args env)))
+    ((:lit "nelisp--gb-replace-plain") :word . (nl_gb_replace_plain_prim_w args env))
+    ((:lit "nelisp--gb-edit") :word . (nl_ec_prim_w args env))
+    ((:lit "nelisp--gb-motion") :word . (nl_gm_prim_w args env))
+    ((:lit "nelisp--gb-excursion") :word . (nl_exc_prim_w args env))
+    ((:lit "nelisp--char-syntax") :word . (nl_cs_prim_w args env))
+    ((:lit "nelisp--run-hooks") :word . (nl_hk_hooks_w args env))
+    ((:lit "nelisp--run-hook-with-args") :word . (nl_hk_with_args_w args env))
+    ((:lit "nelisp--run-hook-until-success") :word . (nl_hk_success_w args env))
+    ((:lit "nelisp--run-hook-until-failure") :word . (nl_hk_failure_w args env))
+    ((:lit "run-hooks") :word . (nl_hk_hooks_w args env))
+    ((:lit "run-hook-with-args") :word . (nl_hk_with_args_w args env))
+    ((:lit "run-hook-with-args-until-success") :word . (nl_hk_success_w args env))
+    ((:lit "run-hook-with-args-until-failure") :word . (nl_hk_failure_w args env))
+    ((:lit "nelisp--self-insert-usual") :word . (nl_si_prim_w args env))
+    ((:lit "nelisp--keymap-modes-off-p") :word . (nl_km_off_prim_w args env)))
   "Unified (MATCH . IMPL) builtin dispatch table for `nelisp_apply_function'.
 MATCH = (:u8 NAME) for <=8-byte u64-packed names, (:lit NAME) for full-length
 `sexp-name-eq' compare (any length).")
@@ -28510,7 +28560,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                  (= (nl_buf_opcode_owned owners 0) 1))
             (if (= opcode 138)
                 ;; Excursion always saves a marker and always runs the restore provider.
-                (let* ((marker (nl_apply_function_w (nl_vector_slot_word owners 7) 3 env 0)))
+                (let* ((native (nl_exc_save_byte env owners))
+                       (marker (if (= native 0)
+                                   (nl_apply_function_w (nl_vector_slot_word owners 7) 3 env 0)
+                                 native)))
                   (if (= marker 0) 1 (wf_bytecode_unwind_push env aux 5 marker)))
               (let* ((kind (if (= opcode 140) 6 4))
                      (state (if (= kind 4) buffer
@@ -28526,13 +28579,16 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
              (provider (if (/= owners 0) owners
                           (bf_dynamic_lookup_w env 'nelisp--bytecode-buffer-owners 0))))
         (if (= kind 5)
-            (wf_bytecode_unwind_scope_call env (nl_vector_slot_word provider 8) state)
+            (if (and (/= owners 0) (= (nl_exc_restore env owners state) 7))
+                0
+              (wf_bytecode_unwind_scope_call env (nl_vector_slot_word provider 8) state))
           (if (and (/= owners 0)
                    (or (and (= kind 4)
                             (= (nl_buf_opcode_plain_value (nl_vector_slot_word provider 4) state) 1)
                             (= (nl_buf_opcode_plain_value (nl_vector_slot_word provider 5) state) 1))
                        (and (= kind 6) (= (logand state 7) 6)
-                            (= (nl_val_tag state) 12) (= (ptr-read-u64 state 58) 3))))
+                            (= (nl_val_tag state) 12) (= (ptr-read-u64 state 58) 3))
+                       (and (= kind 4) (= (nl_exc_select env owners state) 0))))
               0
             ;; The no-op cases do not consult a restore provider.
             (wf_bytecode_unwind_scope_call
@@ -30190,7 +30246,12 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
       ;; Calls requiring resolution, arity errors or entry hooks use the list
       ;; route. Once entered, the lazy frame exposes the original operator and
       ;; arguments to backtrace readers for the lifetime of the call.
-      (if (if (>= argc 256) 1
+      (let* ((gate
+              ;; 0: the Subr's own entry.  1: the list route.  2: watchers are
+              ;; active (every ordinary run) and the own entry is not known to
+              ;; leave variable cells alone; `nl_subr_list_entry_w' runs the
+              ;; list route's table arm.
+              (if (>= argc 256) 1
             (if (/= (logand target 7) 6) 1
               (let* ((flags (ptr-read-u64 env 112))
                      (mode (logand flags 3145728)))
@@ -30214,9 +30275,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                     1
                                   (if (<= argc 3)
                                       (= (wf_bytecode_short_n3_entry_p target argc) 1) 0))
-                                0 1)))))))))
+                                0 2)))))))))))
+        (if (if (= gate 1) 1 (= (ptr-read-u64 target 10) 0))
           2
-        (let* ((entry (ptr-read-u64 target 10)))
+        (let* ((entry (if (= gate 0) (ptr-read-u64 target 10)
+                        (- (data-addr nl_subr_list_entry_w) (data-addr nl_subr_argv_call)))))
           (if (= (nl_subr_argv_arity_p target entry argc) 0)
               2
             (let* ((out (+ mem (* fi 8)))
@@ -30240,7 +30303,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (setq i 0)
                         (while (< i argc)
                           (seq (ptr-write-u64 args (* i 8) 3) (setq i (+ i 1))))
-                        0)))))))))))
+                        0))))))))))))
     (defun wf_bytecode_w_call_views (env fw mem fi argc)
       ;; The flat OS-path call keeps the view protocol: the operands as
       ;; 32-byte views in a scratch block, consed into the argument list.
@@ -31621,7 +31684,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_vl_bufleaf (raw)
       (cond ((= raw 96) 40) ((= raw 98) 43) ((= raw 100) 42) ((= raw 101) 41) ((= raw 109) 47) ((= raw 111) 46)
             ((= raw 125) 48) ((= raw 126) 49) ((= raw 102) 50) ((= raw 103) 52) ((= raw 104) 53) ((= raw 108) 57)
-            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 120) 63) ((= raw 121) 64) (t 0)))
+            ((= raw 110) 56) ((= raw 117) 67) ((= raw 119) 68) ((= raw 120) 63) ((= raw 121) 64) ((= raw 122) 80) (t 0)))
     ;; vm1: thin arms.  The loop's handlers for the buffer reads (point, point-min/max, char-after,
     ;; following/preceding-char, eolp/eobp/bolp/bobp, goto-char), current-buffer and aset call this
     ;; directly, without the block save/restore of the generic arm.  Same routes and order as the
@@ -31642,6 +31705,24 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                           (let* ((blen (ptr-read-u64 r 112))) (if (= (logand blen 3) 1) (+ blen 4) 0))
                         (if (= (logand pend 3) 1) pend 0))))
               (if (= w 0) -2 (seq (ptr-write-u64 (+ mem (* sp 8)) 0 w) (+ sp 1)))))))
+       ;; following-char, preceding-char, eolp, bolp and char-after on the record
+       ;; itself, as `point' above: no dispatch on the leaf id.
+       ((or (= base 103) (= base 104) (= base 108) (= base 110))
+        (let* ((b (nl_buf_current env)))
+          (if (= b 0) -2
+            (if (= (nl_gb_fast (if (= base 103) 52 (if (= base 104) 53 (if (= base 108) 57 56)))
+                               mem sp 0 (+ mem (* sp 8)) (- b 6))
+                   0)
+                (+ sp 1) -2))))
+       ((and (= base 102) (>= sp 1))
+        (let* ((b (nl_buf_current env)))
+          (if (= b 0) -2
+            (if (= (nl_gb_fast 50 mem sp 1 (+ mem (* (- sp 1) 8)) (- b 6)) 0) sp -2))))
+       ((or (= base 109) (= base 111))
+        (let* ((b (nl_buf_current env)))
+          (if (= b 0) -2
+            (if (= (nl_buf_leaf_more (if (= base 109) 47 46) mem sp 0 (+ mem (* sp 8)) b) 0)
+                (+ sp 1) -2))))
        (t
         (let* ((la (wf_vl_bufleaf base))
                (argc (if (or (= base 98) (= base 102)) 1 0)))
@@ -33788,7 +33869,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                                                       (if (= raw 110) 56
                                                                         (if (= raw 117) 67
                                                                           (if (= raw 119) 68
-                                                                            (if (= raw 124) 61 (if (= raw 121) 64 0)))))))))))))))))))
+                                                                            (if (= raw 124) 61 (if (= raw 121) 64 (if (= raw 122) 80 0))))))))))))))))))))
                                     (if (or (= raw 99) (= raw 106) (= raw 124))
                                         (seq
                                          ;; These edits must reach the public Lisp
@@ -33821,7 +33902,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                                         (seq
                                          (setq b (cond ((or (= raw 119) (= raw 124) (= raw 125)) 2)
                                                        ((or (= raw 98) (= raw 99) (= raw 102)
-                                                            (= raw 117) (= raw 121)) 1)
+                                                            (= raw 117) (= raw 121) (= raw 122)) 1)
                                                        (t 0)))
                                          (if (if (> b 0) (< sp b) (>= sp depth)) (setq go 0)
                                            (if (= (nl_buf_leaf_run a mem sp b (+ mem (* (- sp b) 8)) env) 0)
@@ -44328,12 +44409,20 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun bf_nemacs_char_table_owned_vector_p (p)
       (if (= (heap-sexp-tag-word p) 8)
           (if (= (vector-len p) 8)
-              (let* ((marker (vector-ref-ptr p 0)))
-                (if (= (sexp-tag marker) 4)
-                    (sexp-name-eq marker "--nemacs-char-table")
-                  0))
+              (let* ((mw (nl_vector_slot_word p 0)))
+                (if (= mw (heap-read-u64 (data-addr nl_ed_words) 24)) 1
+                  (bf_nemacs_char_table_owned_name p mw)))
             0)
         0))
+    (defun bf_nemacs_char_table_owned_name (p mw)
+      (let* ((marker (vector-ref-ptr p 0))
+             (r (if (= (sexp-tag marker) 4)
+                    (sexp-name-eq marker "--nemacs-char-table")
+                  0)))
+        (seq (if (= r 1)
+                 (if (= (nl_so_p mw) 1) (ptr-write-u64 (data-addr nl_ed_words) 24 mw) 0)
+               0)
+             r)))
     ;; reprs, the library's sparse char-table.  nelisp-emacs-lib (emacs-char-table.el) answers
     ;; `make-char-table' with an exact seven-slot vector [--nemacs-char-table SUBTYPE DEFAULT
     ;; PARENT ASCII-VEC RANGES EXTRA] once `subr-x' is loaded, and `aref'/`aset' on it called
@@ -44403,10 +44492,19 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; (clause 1, char-table slot access: same reads and writes as
     ;; emacs-char-table-ref/-set, which stay the fallback for every case this
     ;; declines).
+    ;; The type word found by name once is compared as a word after that.
     (defun nl_lct_state_typed_p (state)
-      (let ((view (alloc-bytes 32 8)))
-        (seq (nl_sexp_clone_into (nl_record_type_word state) view)
-             (sexp-name-eq view "emacs-char-table--owner-state"))))
+      (let* ((tw (nl_record_type_word state)))
+        (if (= tw (heap-read-u64 (data-addr nl_ed_words) 0)) 1
+          (nl_lct_state_typed_name tw))))
+    (defun nl_lct_state_typed_name (tw)
+      (let* ((view (alloc-bytes 32 8))
+             (r (seq (nl_sexp_clone_into tw view)
+                     (sexp-name-eq view "emacs-char-table--owner-state"))))
+        (seq (if (= r 1)
+                 (if (= (nl_so_p tw) 1) (ptr-write-u64 (data-addr nl_ed_words) 0 tw) 0)
+               0)
+             r)))
     ;; The node brand is an UNINTERNED symbol (make-symbol) held in
     ;; emacs-char-table--topology-node-brand.  As in
     ;; emacs-char-table--topology-node-p (eq (type-of object) BRAND), the
@@ -51329,11 +51427,43 @@ set, which lacks the reader-only `nl_os_write_stderr')."
                          (`(let* ,_ ,tree) tree)
                          (_ (error "Unexpected argv entry router shape")))
                      2)))))
-     (list `(defun nelisp_apply_function_w (func_ptr args env _pad)
-              (let* ((name_ptr (nl_cons_car_word (nl_cons_cdr_word func_ptr))))
-                ,(cl-subst 0 '_pad dispatch)))
+     ;; The key tree has its own function, so a caller which already holds
+     ;; the static id (`nl_subr_list_entry_w') runs the table arm without the
+     ;; name dispatch.
+     (let ((routes (pcase dispatch (`(let* ,_ ,tree) tree))))
+       (list `(defun nl_apply_builtin_sid_w (nl_dk func_ptr args env name_ptr)
+                ,(if routes (cl-subst 0 '_pad routes)
+                   '(nelisp_apply_function_w func_ptr args env 0)))
+             `(defun nelisp_apply_function_w (func_ptr args env _pad)
+                (let* ((name_ptr (nl_cons_car_word (nl_cons_cdr_word func_ptr))))
+                  ,(if routes
+                       `(let* ,(cl-subst 0 '_pad (cadr dispatch))
+                          (nl_apply_builtin_sid_w nl_dk func_ptr args env name_ptr))
+                     (cl-subst 0 '_pad dispatch))))))
+     (list
            '(defun nelisp_apply_function (func_ptr args env out)
-              (nl_abi_word_to_rc (nelisp_apply_function_w func_ptr args env 0) out))))))
+              (nl_abi_word_to_rc (nelisp_apply_function_w func_ptr args env 0) out))
+           ;; The argument-array entry of a builtin that has no frame leaf: the
+           ;; arguments are consed once from the rooted ARGS words, the list
+           ;; replaces them in the caller's backtrace record (which roots it, as
+           ;; for `nl_n4_direct_apply_w') and the same table arm as on the list
+           ;; route runs (keyed by the static id, no name dispatch).  2, nothing
+           ;; done: an evaluator entry or `throw'.
+           `(defun nl_subr_list_entry_w (_pad legacy args env name argc)
+              (let* ((sid (if (if (= (logand name 7) 6) 1 (= (logand name 7) 0))
+                              (nl_sym_sid name) 0)))
+                (if (if (<= sid 18) 1 (= sid ,(nelisp-standalone--sid "throw"))) 2
+                  (let* ((tail 3) (i argc)
+                         (state (ptr-read-u64 env 176))
+                         (frame (nl_n4_record state (- (ptr-read-u64 state 0) 1))))
+                    (seq
+                     (while (> i 0)
+                       (seq (setq i (- i 1))
+                            (setq tail (nelisp_cons_construct_w (ptr-read-u64 args (* i 8)) tail 0))))
+                     (ptr-write-u64 frame 8 tail)
+                     (ptr-write-u64 frame 24 0)
+                     (ptr-write-u8 frame 16 1)
+                     (nl_apply_builtin_sid_w sid legacy tail env name))))))))))
 
 ;; Baked-form eval applyfn: core helpers + arithmetic/list dispatch only.  Self-
 ;; contained against `nelisp-standalone--manifest' (no mut-str / str-direct / file
@@ -51571,8 +51701,12 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((1 . 1) nelisp--replace-match-same-capture)
     ((1 . 1) nelisp--syntax-plain-subject)
     ((1 . 1) nelisp--match-beginning-words nelisp--match-end-words match-beginning match-end)
+    ((1 . 1) nelisp--gb-excursion nelisp--char-syntax nelisp--keymap-modes-off-p)
+    ((1 . many) nelisp--run-hook-with-args nelisp--run-hook-until-success
+                nelisp--run-hook-until-failure run-hook-with-args
+                run-hook-with-args-until-success run-hook-with-args-until-failure)
     ((0 . many)
-      * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
+      nelisp--run-hooks run-hooks * + - append bool-vector concat fetch-bytecode insert list logand logior logxor
       make-hash-table unibyte-string vector)
     ((1 . 1)
       nelisp--copy-reversed-string copy-sequence
@@ -51684,12 +51818,14 @@ backtrace printer needed `m5_prin1' and its own transitive closure.")
     ((3 . 6)
       nelisp--native-subr-create)
     ((4 . 4)
-      nelisp--syntax-scan-run nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain)
+      nelisp--gb-motion nelisp--syntax-scan-run nelisp--tp-span nelisp--pbkdf2-sha256 nelisp--native-pin-copy-v2 nelisp--base64-encode nelisp--bv-binop nelisp--bv-count nelisp--gb-replace-plain nelisp--self-insert-usual)
     ((4 . many)
       make-byte-code)
     ((5 . 5)
       nelisp--syscall-mount nelisp-thread-spawn nelisp--gb-find-char nelisp--gb-insert-file
       nelisp--gb-move-column)
+    ((5 . 6)
+      nelisp--gb-edit)
     ((7 . 7)
       nelisp--rx-exec ptr-call syscall-direct nelisp--tp-seek)
     ((6 . 6)
@@ -59211,7 +59347,16 @@ value (matches the binary's M8 read+eval-loop driver)."
     "nelisp--native-pin-eq-slots"
     "nelisp--symbol-global-cell-p"
     "nelisp--native-runtime-contract-word"
-    "nelisp--unicode-property-ref" "nelisp--gb-replace-plain")
+    "nelisp--unicode-property-ref" "nelisp--gb-replace-plain" "nelisp--gb-edit"
+    "nelisp--gb-motion"
+    "nelisp--gb-excursion"
+    "nelisp--char-syntax"
+    "nelisp--run-hooks"
+    "nelisp--run-hook-with-args"
+    "nelisp--run-hook-until-success"
+    "nelisp--run-hook-until-failure"
+    "nelisp--self-insert-usual"
+    "nelisp--keymap-modes-off-p")
     (when (nelisp-standalone--runtime-reload-enabled-p)
       '("nelisp--native-runtime-symbol-addr"))
     (when (nelisp-standalone--bcverify-p)
@@ -65170,6 +65315,16 @@ has none."
             (cons (nelisp-standalone-arena-rewrite-target) h))))
   (or (gethash name (cdr nelisp-standalone--subr-argv-words)) 0))
 
+(defun nelisp-standalone--subr-list-entry-p (name)
+  "Non-nil when the Subr object for NAME may carry `nl_subr_list_entry_w'.
+Static ids 1-18 are evaluator entries which `nl_apply_name_classify' runs
+instead of the builtin table; they and the two names the byte-code call op
+treats itself keep the list route."
+  (let ((sid (nelisp-standalone--sid name)))
+    (and sid (> sid 18)
+         (not (member name '("throw" "nelisp--syscall-path-int")))
+         (assoc name (nelisp-standalone--builtin-arities)))))
+
 (defconst nelisp-standalone--subr-public-names
   '(("nelisp--set-match-data" . "set-match-data")
     ("nelisp--match-data-words" . "match-data")
@@ -65182,7 +65337,11 @@ has none."
     ("nelisp--search-forward-words" . "search-forward")
     ("nelisp--search-backward-words" . "search-backward")
     ("nelisp--string-match-words" . "string-match")
-    ("nelisp--string-match-p-words" . "string-match-p"))
+    ("nelisp--string-match-p-words" . "string-match-p")
+    ("nelisp--run-hooks" . "run-hooks")
+    ("nelisp--run-hook-with-args" . "run-hook-with-args")
+    ("nelisp--run-hook-until-success" . "run-hook-with-args-until-success")
+    ("nelisp--run-hook-until-failure" . "run-hook-with-args-until-failure"))
   "(PRIVATE . PUBLIC): builtins installed under PRIVATE whose Subr is named PUBLIC.
 Lisp moves such a Subr into the PUBLIC function cell, keeping its own function
 under another name, so `subr-name' and error data must say PUBLIC.")
@@ -65237,11 +65396,26 @@ with a FULL-LENGTH name buffer (ceil(len/8) u64 words), fixing >8-byte names."
                                 ,(length public)))
                           '(nl_install_subr))
                       globals unbound b ,len builtin_sym ,desc
-                                      ,(if (or (= argv 0) (getenv "NELISP_T104_FLAT_DISPATCH"))
-                                           0
+                                      ,(cond
+                                        ((getenv "NELISP_T104_FLAT_DISPATCH") 0)
+                                        ;; The argument-array leaf of a hook
+                                        ;; builtin conses the list anew; the
+                                        ;; list entry is cheaper.
+                                        ((and (member nm '("nelisp--run-hooks"
+                                                           "nelisp--run-hook-with-args"
+                                                           "nelisp--run-hook-until-success"
+                                                           "nelisp--run-hook-until-failure"))
+                                              (nelisp-standalone--subr-list-entry-p nm))
+                                         '(- (data-addr nl_subr_list_entry_w)
+                                             (data-addr nl_subr_argv_call)))
+                                        ((/= argv 0)
                                          `(- (data-addr ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
                                                                          (logand argv 65535))))
-                                             (data-addr nl_subr_argv_call)))))
+                                             (data-addr nl_subr_argv_call)))
+                                        ((nelisp-standalone--subr-list-entry-p nm)
+                                         '(- (data-addr nl_subr_list_entry_w)
+                                             (data-addr nl_subr_argv_call)))
+                                        (t 0))))
                 `(nl_install_one globals unbound b ,len builtin_sym)))))))
    ;; Base builtins + target-specific TLS names + the Step C external FFI
    ;; name.  `nelisp-runtime-reload-build' (scripts/nelisp-runtime-reload-
@@ -78158,6 +78332,8 @@ of `nelisp-standalone--subr-desc-defuns' (interp2)."
         ((< (+ id 17) 250) (+ id 17))
         (t (error "No directcall descriptor token for %s" id))))
 
+(defvar nelisp-standalone--watcher-audited)
+
 (defun nelisp-standalone--subr-desc (name)
   "The packed descriptor of the Subr object for NAME, or nil: the directcall token in bits 0-7,
 the minimum argument count in 8-15, the maximum (127 = many) in 16-23 and, in bit
@@ -78190,17 +78366,50 @@ arity metadata."
           (t (logior (or direct shape 0) (ash interp 25)
                      ;; Reuse the unused leaf-hint bit below the interpreter
                      ;; descriptor. Existing argv callouts retain N4 roots and
-                     ;; callback frames. Variable setters and optional custom
-                     ;; tests still need the original watcher-aware route.
-                     (if (member name '("car" "+" "-" "*" "/" "1+" "1-"
-                                        "=" "<" ">" "<=" ">=" "max" "min" "%"
-                                        "substring" "string-bytes" "boundp" "logand" "lognot" "nelisp--logcount-fixnum"
-                                        "intern" "intern-soft"
-                                        ;; vm2: one-operand leaves the VM runs in place (c-w20)
-                                        "fboundp" "functionp" "vectorp" "recordp" "hash-table-p"
-                                        "arrayp" "sequencep" "bufferp" "markerp" "char-table-p"
-                                        "byte-code-function-p" "type-of"))
+                     ;; callback frames. The mark is derived from the unit
+                     ;; sources; the list below is the older audit.
+                     (if (or (member name nelisp-standalone--watcher-audited)
+                             (nelisp-standalone--watcher-safe-builtin-p name))
                          (ash 1 24) 0))))))
+
+(defconst nelisp-standalone--watcher-audited
+  '("car" "+" "-" "*" "/" "1+" "1-" "=" "<" ">" "<=" ">=" "max" "min" "%"
+    "substring" "string-bytes" "boundp" "logand" "lognot" "nelisp--logcount-fixnum"
+    "intern" "intern-soft"
+    ;; vm2: one-operand leaves the VM runs in place (c-w20)
+    "fboundp" "functionp" "vectorp" "recordp" "hash-table-p"
+    "arrayp" "sequencep" "bufferp" "markerp" "char-table-p"
+    "byte-code-function-p" "type-of")
+  "Builtins audited by hand before the mark was derived.")
+
+(defun nelisp-standalone--watcher-safe-builtin-p (name)
+  "Non-nil when the argument-array entry of builtin NAME is derived safe."
+  (let ((argv (nelisp-standalone--subr-argv-word name)))
+    (and (/= argv 0)
+         ;; A foreign call can do anything, whatever the sources show.
+         (not (equal name "nl-ffi-call"))
+         (nelisp-watcher-safe-function-p
+          (intern (format "nl_apply_builtin_frame_leaf_%d_w" (logand argv 65535)))))))
+
+(defun nelisp-standalone--watcher-safe-report (file)
+  "Write to FILE the derived safety of every builtin with an argument-array entry."
+  (let (safe refused)
+    (dolist (name (mapcar #'car (nelisp-standalone--builtin-arities)))
+      (let ((argv (nelisp-standalone--subr-argv-word name)))
+        (if (= argv 0)
+            (push (list name 'no-argument-entry) refused)
+          (let ((why (nelisp-watcher-safe-reason
+                      (intern (format "nl_apply_builtin_frame_leaf_%d_w"
+                                      (logand argv 65535))))))
+            (if why (push (cons name why) refused) (push name safe))))))
+    (with-temp-file file
+      (insert (format "safe %d  refused %d  audited-but-refused %S\n"
+                      (length safe) (length refused)
+                      (seq-filter (lambda (name) (assoc name refused))
+                                  nelisp-standalone--watcher-audited)))
+      (dolist (name (sort safe #'string<)) (insert "safe " name "\n"))
+      (dolist (row (sort refused (lambda (a b) (string< (car a) (car b)))))
+        (insert (format "refused %s %S\n" (car row) (cdr row)))))))
 
 (defun nelisp-standalone--directcall-defuns ()
   "Private validated argv entries for existing primitives, with no public objects.
@@ -81497,6 +81706,7 @@ The trace parent directory must exist; tracing never skips a build stage."
         (nelisp-standalone--core-bytecode-build-cache (make-hash-table :test #'equal))
         (nelisp-standalone--build-trace-hits 0)
         (nelisp-standalone--build-trace-misses 0))
+    (nelisp-watcher-safe-reset)
     (nelisp-standalone--build-trace-phase "overall"
       (nelisp-standalone--build-trace-fns-install)
       ;; Resolve and validate every reader builtin contract before any unit

@@ -452,6 +452,16 @@ nelisp--symbol-global-cell-p	native-review	No classification row; review against
 nelisp--native-runtime-contract-word	native-must-stay	Build-embedded ABI identity word of the running binary; no Lisp form can read it (clause 3). Raw artifact admission compares it in every build (ledger S3.3).
 nelisp--unicode-property-ref	native-review	Clause 1: read owned char-table and decoder slots directly; emacs-cc-chartab-1--get retains the Lisp reference and lazy expansion fallback.
 nelisp--gb-replace-plain	native-review	Minimal native surface clause 1 and 3 (gap record and raw storage). Lisp reference: nelisp--replace-match-region after decline.
+nelisp--gb-edit	native-review	Minimal native surface clause 1 and 3 (gap record, marker table and raw storage): one insdel.c edit with its undo record. Lisp reference: the emacs-buffer-builtins edit and files--record-edit after decline.
+nelisp--gb-motion	native-review	Minimal native surface clause 1 (tagged-object access: the gap buffer store and point slot): line starts and ends and indentation. Lisp references: emacs-cc-search-1--beginning-of-line-scan, --end-of-line-scan and the loop in current-indentation after decline.
+nelisp--gb-excursion	native-review	Minimal native surface clause 1 (tagged-object access: allocates and detaches the marker that save-excursion restores from). Lisp references: nelisp--point-marker and nelisp--restore-excursion after decline.
+nelisp--char-syntax	native-review	Minimal native surface clause 1 (tagged-object access: char-table slots of the current syntax table). Lisp reference: emacs-syntax-table--char-syntax-slow after decline.
+nelisp--run-hooks	native-review	Minimal native surface clause 2 (evaluator entry: calls the hook functions through funcall). Lisp reference: nelisp--run-hooks-lisp after decline.
+nelisp--run-hook-with-args	native-review	Minimal native surface clause 2 (evaluator entry: calls the hook functions through funcall). Lisp reference: nelisp--run-hook-with-args-lisp after decline.
+nelisp--run-hook-until-success	native-review	Minimal native surface clause 2 (evaluator entry: calls the hook functions through funcall). Lisp reference: nelisp--run-hook-until-success-lisp after decline.
+nelisp--run-hook-until-failure	native-review	Minimal native surface clause 2 (evaluator entry: calls the hook functions through funcall). Lisp reference: nelisp--run-hook-until-failure-lisp after decline.
+nelisp--self-insert-usual	native-review	Minimal native surface clause 1 and 2 (gap record, undo cells, and the two change hooks through funcall). Lisp reference: the body of emacs-edit--self-insert-command after decline.
+nelisp--keymap-modes-off-p	native-review	Minimal native surface clause 1 (tagged-object access: variable cells of a mode alist). Lisp reference: the alist walk of the minor-mode map lookup in emacs-keymap.el after decline.
 nelisp--byte-code-verify	native-review	No classification row; review against Doc 211 §6.
 nelisp--byte-code-verify-n	native-review	No classification row; review against Doc 211 §6.
 nelisp--byte-code-prepare	native-review	No classification row; review against Doc 211 §6.
