@@ -5,7 +5,7 @@
 (defvar last-kbd-macro nil)
 (defvar defining-kbd-macro nil)
 (defvar executing-kbd-macro nil)
-(defvar executing-kbd-macro-index 0)
+(defvar executing-kbd-macro-index)
 (defvar real-this-command)
 (defvar real-last-command)
 (defvar auto-composition-mode t)
