@@ -35684,7 +35684,10 @@ frames that were unwound since are put back; their handle is nil."
                  (or (nelisp--closure-p nelisp--fn)
                      (and (fboundp 'byte-code-function-p)
                           (byte-code-function-p nelisp--fn)))
-                 (not (nelisp--lisp-primitive-p nelisp--fn)))
+                 (not (nelisp--lisp-primitive-p nelisp--fn))
+                 ;; An advised function is not a primitive (GNU `subrp'),
+                 ;; and `interactive-form' has no method for one tagged so.
+                 (not (nelisp--command-oclosure-p nelisp--fn)))
         (let ((nelisp--primitive-implementation
                (if (nelisp--closure-p nelisp--fn)
                    nelisp--fn
