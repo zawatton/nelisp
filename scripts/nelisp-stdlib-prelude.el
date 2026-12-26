@@ -1307,7 +1307,8 @@ incremental and non-transactional."
 
 (defun nelisp--prelude-after-load (feature form)
   "Register FORM in `after-load-alist' to run once FEATURE is loaded."
-  (let ((function (list 'lambda nil form))
+  ;; A hook that cannot run yet, this early, must not stop the bootstrap.
+  (let ((function (list 'lambda nil (list 'condition-case nil form '(error nil))))
         (entry (assq feature after-load-alist)))
     (if entry
         (unless (member function (cdr entry))
@@ -1356,8 +1357,10 @@ incremental and non-transactional."
   (save-match-data (apply original args)))
 
 (nelisp--prelude-after-load 'faces
-  '(advice-add 'read-color :around
-               #'nelisp--read-color-preserve-match-data))
+  ;; Advising an autoload here loads it in the middle of the bootstrap.
+  '(unless (autoloadp (symbol-function 'read-color))
+     (advice-add 'read-color :around
+                 #'nelisp--read-color-preserve-match-data)))
 
 (defun nelisp--file-command-preserve-match-data (original &rest args)
   "Run a file command without exposing its internal regexp matches."
