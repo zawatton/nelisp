@@ -1761,7 +1761,9 @@ object before returning (matches Emacs precedent)."
   (if emacs-minibuffer-gui-backend
       (emacs-minibuffer-gui-read-from-minibuffer
        prompt initial keymap read hist default _inherit-input-method)
-    (let ((default-str (emacs-minibuffer--default-as-string default))
+    ;; As minibuf.c, a default of another type is no error.
+    (let ((default-str (and (or (stringp default) (consp default))
+                            (emacs-minibuffer--default-as-string default)))
           (saved-table minibuffer-completion-table)
           (saved-confirm minibuffer-completion-confirm))
       (setq emacs-minibuffer-default default)
@@ -1786,9 +1788,14 @@ object before returning (matches Emacs precedent)."
 (defun emacs-minibuffer-read-string (prompt &optional initial hist default
                                             _inherit-input-method)
   "Convenience wrapper around `emacs-minibuffer-read-from-minibuffer'
-that always returns a string and never `read's it back."
-  (emacs-minibuffer-read-from-minibuffer
-   prompt initial nil nil hist default))
+that never `read's the string back.  Empty input answers DEFAULT, or
+its first element, whatever its type, as GNU's `read-string'."
+  (let ((value (emacs-minibuffer-read-from-minibuffer
+                prompt initial nil nil hist default)))
+    (if (and default (not (stringp default)) (not (consp default))
+             (equal value ""))
+        default
+      value)))
 
 
 
