@@ -19932,9 +19932,11 @@ Stop at accessible beginning BEG, consulting syntax properties at each char."
     quoted))
 
 (unless (fboundp 'backward-prefix-chars)
-  (defun backward-prefix-chars ()
+  (defun backward-prefix-chars (&rest args)
     "Move backward across expression prefix chars and chars with flag p.
 Quoted chars stop the scan.  Return nil."
+    (unless (null args)
+      (signal 'wrong-number-of-arguments (list 'backward-prefix-chars (length args))))
     ;; GNU syntax.c:3091-3133: test char_quoted before Squote/prefix flag,
     ;; retain the last accepted position, and never cross BEGV.
     (when (and parse-sexp-lookup-properties (< syntax-propertize--done (point-max)))

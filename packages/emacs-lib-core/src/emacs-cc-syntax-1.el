@@ -36,10 +36,13 @@
 ;; The reader's bootstrap binding scans its scratch buffer.  Install the
 ;; editor-buffer implementation once this provider is loaded in NeLisp.
 (when (or (not (fboundp 'backward-prefix-chars)) (fboundp 'nelisp--repr))
-  (defun backward-prefix-chars ()
+  (defun backward-prefix-chars (&rest args)
     "Move point backward across unquoted expression prefixes.
 An expression prefix has quote syntax or the prefix syntax flag."
+    (unless (null args)
+      (signal 'wrong-number-of-arguments (list 'backward-prefix-chars (length args))))
     (when (and (bound-and-true-p parse-sexp-lookup-properties)
+
                (< syntax-propertize--done (point-max))
                (fboundp 'nelisp--syntax-ready-before))
       (nelisp--syntax-ready-before (point)))
