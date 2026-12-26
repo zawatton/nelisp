@@ -1474,7 +1474,8 @@ The region text is written to a temporary file used as INFILE.  When DELETE
 is non-nil the region is deleted first, as in GNU; output is then inserted
 per DESTINATION at point."
   (ignore display)
-  (let* ((text (cond ((stringp start) start)
+  (save-match-data
+    (let* ((text (cond ((stringp start) start)
                      ((null start) (buffer-substring-no-properties
                                     (point-min) (point-max)))
                      (t (buffer-substring-no-properties start end))))
@@ -1499,7 +1500,7 @@ per DESTINATION at point."
                   program file destination args))
       (when (file-exists-p file)
         (delete-file file)))
-    rc))
+    rc)))
 
 (defun emacs-process-call-process (program &optional infile destination
                                            display &rest args)
