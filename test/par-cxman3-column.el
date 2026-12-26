@@ -1,0 +1,18 @@
+(defun cxman3-column-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "\tαx\n")
+  (goto-char 2)
+  (let ((after-tab (current-column)))
+    (move-to-column 9)
+    (prin1 (list after-tab (current-column) (point)
+                 (cxman3-column-capture (lambda () (current-column 1)))
+                 (cxman3-column-capture (lambda () (move-to-column "x")))))
+    (terpri)))
+(with-temp-buffer
+  (insert "abc\ndef")
+  (goto-char (point-min))
+  (move-to-column 8 t)
+  (prin1 (list (current-column) (point)))
+  (terpri))

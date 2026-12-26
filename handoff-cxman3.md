@@ -4,7 +4,7 @@
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
-- Executable focused groups compared: 53; equal: 41; different: 12; fixed: 12; known differences left in the sampled groups: 0.
+- Executable focused groups compared: 55; equal: 42; different: 13; fixed: 13; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
 - GNU baseline portability check from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`: all 12 current `par-cxman3-*.gnu` fixtures reproduced byte-for-byte.
@@ -36,6 +36,7 @@
 - Buffer-local creation, local value access, local-variable removal, and invalid variable arguments match in 2 groups (`par-cxman3-buffer-local`).
 - `goto-char` integer/marker movement, multibyte positions, wrong type, and narrowed bounds match in 2 groups (`par-cxman3-goto-char`).
 - `forward-line` positive/negative counts, remaining-line return values, invalid count data, and narrowed movement match in 2 groups (`par-cxman3-forward-line`).
+- `current-column` had the same primitive-identity arity mismatch; it is included in the standalone normalization list. Tab stops, multibyte width, forced movement, and bad arguments match in 2 groups (`par-cxman3-column`).
 
 ## Next
 
