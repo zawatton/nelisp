@@ -1108,16 +1108,13 @@
     (defun nl_capture_walk_frame_w (frame acc filtered filter roots)
       (let* ((captured
       (if (= filtered 1)
-          ;; Explicit eval-alist cells remain visible independently of the filter.
-          (nl_capture_walk_frame_w frame
-            (nl_capture_walk_filter_symbols_w frame filter acc roots) 2 filter roots)
+          ;; In filtered closure capture, keep only names selected from the body.
+          (nl_capture_walk_filter_symbols_w frame filter acc roots)
         (let* ((bindings (nelisp_frame_slot_raw_word frame 0)))
           (if (= (nl_val_tag bindings) 12)
               (nl_capture_walk_buckets_w (nl_record_slot_word bindings 1) 0
                 (nl_word_payload (nl_record_slot_word bindings 0)) acc filtered filter frame roots)
             (nl_capture_walk_bucket_w bindings acc filtered filter frame roots))))))
-        ;; Capture pairs retain the existing lexical cells. Promote only a
-        ;; frame that actually contributed bindings to this environment.
         (seq (if (/= captured acc) (nl_frame_stack_promote frame 0) 0)
              captured)))
 

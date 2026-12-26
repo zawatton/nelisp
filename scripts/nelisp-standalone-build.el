@@ -44046,9 +44046,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; Doc 215 builtin word ABI: bf_closure_env_view_w returns the result WORD (0 = signal stashed).
 (defun bf_closure_env_marker_w (node _pad)
   (if (= (nl_val_tag node) 7)
-      (nelisp_cons_construct_w
-       (nl_cons_car_word node)
-       (bf_closure_env_marker_w (nl_cons_cdr_word node) 0) 0)
+      (let* ((car (nl_cons_car_word node))
+             (cdr (nl_cons_cdr_word node)))
+        (if (= (nl_val_tag car) 7) node
+          (nelisp_cons_construct_w car (bf_closure_env_marker_w cdr 0) 0)))
     (if (= (nl_val_tag node) 1) node
       (nelisp_cons_construct_w 't node 0))))
     (defun bf_closure_env_view_w (env _pad)
