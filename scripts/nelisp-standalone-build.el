@@ -27136,7 +27136,11 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
          (if (= lisp_provider 1)
              ;; Frozen Lisp providers (including buffer edit opcodes) do not
              ;; attempt the primitive gateway. Keep their direct APPLY path.
-             (let* ((arglist 3) (k argc) (rw 0))
+             ;; A provider that is a Subr takes the operands where they are.
+             (let* ((arglist 3) (k argc) (rw 0)
+                    (status (wf_bytecode_call_provider_subr env (nl_word_canon sym)
+                                                            (+ mem (* first 8)) argc)))
+               (if (/= status 2) status
                (seq
                 (while (> k 0)
                   (seq (setq arglist
@@ -27145,7 +27149,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                        (setq k (- k 1))))
                 (setq rw (nl_apply_function_w sym arglist env 0))
                 (if (= rw 0) 1
-                  (seq (ptr-write-u64 mem (* first 8) rw) 0))))
+                  (seq (ptr-write-u64 mem (* first 8) rw) 0)))))
            (let ((builtin-name (alloc-bytes 8 8))
                  (builtin-sym (alloc-bytes 32 8)) (func 0) (status 2))
              (seq
@@ -27164,6 +27168,15 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                    (setq rw (nl_apply_function_w func arglist env 0))
                    (if (= rw 0) 1
                      (seq (ptr-write-u64 mem (* first 8) rw) 0)))))))))))
+    ;; Call the Subr in the function cell of the symbol word NAME with the ARGC
+    ;; operands at ARGS: 0 done, 1 signalled, 2 not a Subr with its own entry.
+    (defun wf_bytecode_call_provider_subr (env name args argc)
+      (if (/= (logand name 7) 6) 2
+        (let* ((cell (ptr-read-u64 name 18)))
+          (if (if (= (logand cell 7) 6) (> cell 4095) 0)
+              (if (/= (logand (ptr-read-u8 cell -6) 63) 20) 2
+                (wf_bytecode_call_subr_at env name cell args args argc))
+            2))))
     (defun wf_bytecode_opcode_argv (env func sym mem first argc)
       ;; Evaluator entry, minimal-native clause 2. The VM already roots argv;
       ;; retain the descriptor across a possible Lisp callback and expose the
@@ -30482,6 +30495,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            ,(intern (format "nl_apply_builtin_frame_leaf_%d_w"
                                             (nelisp-standalone--sid "plist-get")))))))))
     (defun wf_bytecode_call_subr_argv (env fw target mem fi argc)
+      (wf_bytecode_call_subr_at env fw target (+ mem (* fi 8)) (+ mem (* (+ fi 1) 8)) argc))
+    ;; The same with the ARGC operands at ARGS and the value to OUT, which may
+    ;; be the first operand.
+    (defun wf_bytecode_call_subr_at (env fw target out args argc)
       ;; The Subr's existing argument-array entry can borrow the VM operands.
       ;; Calls requiring resolution, arity errors or entry hooks use the list
       ;; route. Once entered, the lazy frame exposes the original operator and
@@ -30522,9 +30539,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                         (- (data-addr nl_subr_list_entry_w) (data-addr nl_subr_argv_call)))))
           (if (= (nl_subr_argv_arity_p target entry argc) 0)
               2
-            (let* ((out (+ mem (* fi 8)))
-                   (args (+ out 8))
-                   (frame (nl_n4_push_words env (nl_n4_apply_name fw) args argc)))
+            (let* ((frame (nl_n4_push_words env (nl_n4_apply_name fw) args argc)))
               (if (= frame 0) 2
                 (let* ((i 0)
                        (word
@@ -30539,10 +30554,10 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                      (setq word (nl_n4_finish_w word env 0 frame))
                      (if (= word 0) 1
                        (seq
-                        (ptr-write-u64 out 0 word)
                         (setq i 0)
                         (while (< i argc)
                           (seq (ptr-write-u64 args (* i 8) 3) (setq i (+ i 1))))
+                        (ptr-write-u64 out 0 word)
                         0))))))))))))
     (defun wf_bytecode_w_call_views (env fw mem fi argc)
       ;; The flat OS-path call keeps the view protocol: the operands as
@@ -30663,13 +30678,23 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     (defun wf_bytecode_w_boxed (env mem sp k opcode _scratch)
       ;; Legacy AOT code calls this symbol with a scratch argument. The
       ;; operand stack is the argv, and the result overwrites its first WORD.
-      (if (and (= (wf_bytecode_arith_cell_op opcode) 1)
-               (= (wf_bytecode_w_nonnumber_p mem sp k) 1))
+      ;; An attached marker counts as its position (GNU coerce_marker); the
+      ;; function cell only has to signal for what is still no number.
+      (let* ((first (- sp k)) (slot (+ mem (* first 8)))
+             (left (ptr-read-u64 slot 0))
+             (right (if (= k 2) (ptr-read-u64 slot 8) 3))
+             (cellop (wf_bytecode_arith_cell_op opcode)))
+       (seq
+        (if (= cellop 1)
+            (seq (setq left (nl_rxbuf_bound_word left))
+                 (if (= k 2) (setq right (nl_rxbuf_bound_word right)) 0)
+                 (if (= (wf_num_tag_ok (nl_val_tag left)) 0) 0
+                   (if (if (= k 2) (/= (wf_num_tag_ok (nl_val_tag right)) 0) 1)
+                       (setq cellop 0) 0)))
+          0)
+        (if (= cellop 1)
           (wf_bytecode_call_arith_cell env mem sp opcode)
-        (let* ((first (- sp k)) (slot (+ mem (* first 8)))
-               (left (ptr-read-u64 slot 0))
-               (right (if (= k 2) (ptr-read-u64 slot 8) 3))
-               (word
+        (let* ((word
                 (cond
                  ((= opcode 159) (wf_bytecode_nreverse_w env left))
                  ((= opcode 157) (wf_member_walk_w left right 0))
@@ -30680,7 +30705,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                            (cond ((= opcode 85) 0) ((= opcode 86) 2)
                                  ((= opcode 87) 1) ((= opcode 88) 3) (t 4))) 1) 7 3))
                  (t (wf_bytecode_slow_binary_w env left right opcode)))))
-          (if (= word 0) 1 (seq (ptr-write-u64 slot 0 word) 0)))))
+          (if (= word 0) 1 (seq (ptr-write-u64 slot 0 word) 0)))))))
     (defun wf_bytecode_slow_binary_w (env left right opcode)
       (let* ((mark (nl_root_mark env)) (args (nl_root_frame env 1)))
         (if (= args 0) (nl_abi_fail (wf_bytecode_root_exhausted) 0)

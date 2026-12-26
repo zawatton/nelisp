@@ -1,0 +1,6 @@
+(dolist (f '(current-column move-to-column beginning-of-line end-of-line line-beginning-position line-end-position insert insert-and-inherit insert-before-markers-and-inherit insert-char delete-region subst-char-in-region indent-to set-text-properties put-text-property remove-text-properties remove-list-of-text-properties text-property-not-all text-properties-at get-text-property char-category-set charset-after backward-prefix-chars minibufferp insert-before-markers))
+  (let ((d (symbol-function f)) (p (intern-soft (format "nelisp--bytecode-%s" f))))
+    (princ (format "%s | %s | cell %s | prov %s eq %s | spec %S\n" f (type-of d) (if (symbolp d) d (if (subrp d) d "-"))
+      (and p (assq f (and (boundp 'nelisp--bytecode-lisp-providers) nelisp--bytecode-lisp-providers)) t) (and p (fboundp p) (eq (symbol-function p) d))
+      (interactive-form f)))))
+(princ (mapcar (lambda (e) (if (consp e) (car e) e)) nelisp--bytecode-lisp-providers))
