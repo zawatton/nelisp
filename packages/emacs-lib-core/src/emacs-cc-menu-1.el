@@ -347,13 +347,33 @@ are evaluated as GNU menu parsing evaluates them."
                     (error nil)))))))
 
 (defun emacs-cc-menu-1--menu-bar-items (&optional keymap)
-  "Return visible, enabled top-level entries from active menu keymaps."
-  (cl-remove-if-not
-   (lambda (item) (and (plist-get item :enabled)
-                       (not (plist-get item :separator))))
-   (let ((emacs-cc-menu-1--shallow t))
-     (emacs-cc-menu-1--menu-model
-      (emacs-cc-menu-1--menu-bar-keymap keymap)))))
+  "Return visible, enabled top-level entries from active menu keymaps.
+As in keyboard.c `menu_bar_item', one entry stands for each key even when
+several maps define it, and a key whose highest binding is `undefined' has
+no entry."
+  (let ((bar (emacs-cc-menu-1--menu-bar-keymap keymap))
+        (bound nil)
+        (hidden nil)
+        (taken nil)
+        (items nil))
+    (let ((map (emacs-cc-menu-1--definition-keymap bar)))
+      (when map
+        (map-keymap (lambda (key binding)
+                      (unless (memq key bound)
+                        (push key bound)
+                        (when (eq binding 'undefined)
+                          (push key hidden))))
+                    map)))
+    (dolist (item (let ((emacs-cc-menu-1--shallow t))
+                    (emacs-cc-menu-1--menu-model bar)))
+      (let ((key (plist-get item :key)))
+        (when (and (plist-get item :enabled)
+                   (not (plist-get item :separator))
+                   (not (memq key hidden))
+                   (not (memq key taken)))
+          (push key taken)
+          (push item items))))
+    (nreverse items)))
 
 (defun emacs-cc-menu-1--menu-bar-text (&optional width keymap)
   "Return active menu-bar labels separated by spaces, padded to WIDTH.
