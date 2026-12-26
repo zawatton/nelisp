@@ -280,3 +280,6 @@ Additional `seq` API row: 12 calls cover `seq-doseq` normalized expansion and be
 
 
 `subr-x` follow-up: 13 cases cover `thread-first`, `thread-last`, `named-let`, `string-truncate-left`, `string-glyph-split`, display text properties, and `with-buffer-unmodified-if-unchanged`; Anvil golden check and comparison pass. The initial glyph case used a combining mark that made GNU 31.1 hang; isolated it and confirmed normal ASCII and λ glyph cases, then kept the λ case. Counts: 859 files, 845 runnable, 157,368 compared, 157,363 equal, 5 left.
+
+
+`cl-extra` property/fresh-line follow-up was stopped after two harness failures before comparison: the cases list left the `let` binding list open, and a closing parenthesis at end of file only changed the error to “let bindings can have only one value-form”. Minimal failing shape: `(let ((cases (quote ((remprop-head ...) ...)))) (dolist ...))`. Removed the incomplete row and moved to the next API group. Counts remain 859 files, 845 runnable, 157,368 compared, 157,363 equal, 5 left.
