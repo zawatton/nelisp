@@ -1273,6 +1273,14 @@ incremental and non-transactional."
      (advice-add 'tabulated-list-widen-current-column :around
                  #'nelisp--tabulated-list-command-preserve-match-data)))
 
+(defun nelisp--read-color-preserve-match-data (original &rest args)
+  "Read a color without exposing the completion parser's regexp match."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'faces
+  '(advice-add 'read-color :around
+               #'nelisp--read-color-preserve-match-data))
+
 (unless (fboundp 'cl-ldiff)
   (defun cl-ldiff (list sublist)
     "NeLisp standalone stub for cl-lib's `cl-ldiff'.
