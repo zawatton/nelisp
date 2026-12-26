@@ -1,0 +1,10 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-category-capture (thunk)
+  (condition-case err (funcall thunk) (error (list 'error (car err) (cdr err)))))
+(prin1 (list (category-docstring ?a) (category-docstring ?l)
+             (category-set-mnemonics (char-category-set ?a))
+             (category-set-mnemonics (make-category-set "al"))
+             (category-table-p (standard-category-table))
+             (cxman3-category-capture (lambda () (category-docstring "a")))
+             (cxman3-category-capture (lambda () (category-set-mnemonics nil)))))
+(terpri)
