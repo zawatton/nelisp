@@ -152,25 +152,80 @@ nil, `ipv4' or `ipv6'."
     (ignore full)
     nil))
 
+(defun emacs-cc-process-1--inet-number (string)
+  "STRING as one part of an inet_aton address (decimal, 0x hex or 0 octal)."
+  (let ((case-fold-search nil))
+    (cond ((string-match-p "\\`0[xX][0-9a-fA-F]+\\'" string)
+           (string-to-number (substring string 2) 16))
+          ((string-match-p "\\`0[0-7]*\\'" string) (string-to-number string 8))
+          ((string-match-p "\\`[1-9][0-9]*\\'" string) (string-to-number string)))))
+
+(defun emacs-cc-process-1--ipv4 (string)
+  "The four bytes of the numeric IPv4 address STRING, or nil."
+  (let ((parts (mapcar #'emacs-cc-process-1--inet-number
+                       (split-string string "\\."))))
+    (when (and (<= (length parts) 4) (not (memq nil parts)))
+      (let* ((head (butlast parts))
+             (last (car (last parts)))
+             (rest (- 4 (length head))))
+        (unless (or (< (ash 1 (* 8 rest)) (1+ last))
+                    (delq nil (mapcar (lambda (n) (and (> n 255) n)) head)))
+          (let (tail)
+            (dotimes (_ rest)
+              (push (logand last 255) tail)
+              (setq last (ash last -8)))
+            (append head tail)))))))
+
+(defun emacs-cc-process-1--ipv6-groups (string)
+  "The 16-bit groups of STRING, part of an IPv6 address, or `bad'."
+  (if (equal string "") nil
+    (let ((groups nil) (bad nil) (parts (split-string string ":")))
+      (while parts
+        (let ((part (pop parts)))
+          (cond ((string-match-p "\\`[0-9a-fA-F]\\{1,4\\}\\'" part)
+                 (push (string-to-number part 16) groups))
+                ;; A dotted IPv4 address ends the text.
+                ((and (null parts)
+                      (string-match-p "\\`\\([0-9]+\\.\\)\\{3\\}[0-9]+\\'" part)
+                      (emacs-cc-process-1--ipv4 part))
+                 (let ((b (emacs-cc-process-1--ipv4 part)))
+                   (push (+ (* 256 (nth 0 b)) (nth 1 b)) groups)
+                   (push (+ (* 256 (nth 2 b)) (nth 3 b)) groups)))
+                (t (setq bad t)))))
+      (if bad 'bad (nreverse groups)))))
+
+(defun emacs-cc-process-1--ipv6 (string)
+  "The eight groups of the numeric IPv6 address STRING, or nil."
+  (let* ((gap (string-search "::" string))
+         (left (emacs-cc-process-1--ipv6-groups
+                (if gap (substring string 0 gap) string)))
+         (right (and gap (emacs-cc-process-1--ipv6-groups
+                          (substring string (+ gap 2))))))
+    (unless (or (eq left 'bad) (eq right 'bad))
+      (let ((fill (- 8 (length left) (length right))))
+        (if gap
+            (and (> fill 0) (append left (make-list fill 0) right))
+          (and (= fill 0) left))))))
+
 (unless (fboundp 'network-lookup-address-info)
   (defun network-lookup-address-info (name &optional family hint)
     "Look up Internet Protocol address info of NAME.
-FAMILY is nil, `ipv4' or `ipv6'; HINT supports `numeric'."
+FAMILY is nil, `ipv4' or `ipv6'; HINT supports `numeric'.  Only numeric
+addresses are looked up: there is no resolver."
     (unless (stringp name) (signal 'wrong-type-argument (list 'stringp name)))
     (when (and family (not (memq family '(ipv4 ipv6))))
-      (error "Invalid address family: %s" family))
+      (error "Unsupported family"))
     (when (and hint (not (eq hint 'numeric)))
-      (error "Invalid lookup hint: %s" hint))
-    (when (and (eq hint 'numeric) (fboundp 'string-to-number))
-      (condition-case nil
-          (let ((addr (and (fboundp 'make-network-process)
-                           (make-network-process :name "cc-process-probe"
-                                                 :family (or family 'ipv4)
-                                                 :host name :service 0
-                                                 :nowait t))))
-            (when addr (delete-process addr)))
-        (error nil)))
-    nil))
+      (error "Unsupported hints value"))
+    (let ((v4 (and (not (string-search ":" name)) (emacs-cc-process-1--ipv4 name)))
+          (v6 (and (string-search ":" name) (emacs-cc-process-1--ipv6 name))))
+      ;; getaddrinfo answers an IPv4-mapped address for AF_INET too.
+      (when (and v6 (eq family 'ipv4)
+                 (equal (butlast v6 2) '(0 0 0 0 0 65535)))
+        (setq v4 (list (ash (nth 6 v6) -8) (logand (nth 6 v6) 255)
+                       (ash (nth 7 v6) -8) (logand (nth 7 v6) 255))))
+      (cond ((and v4 (not (eq family 'ipv6))) (list (vconcat v4 [0])))
+            ((and v6 (not (eq family 'ipv4))) (list (vconcat v6 [0])))))))
 
 (unless (fboundp 'process-datagram-address)
   (defun process-datagram-address (process)
