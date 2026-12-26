@@ -81,6 +81,8 @@
                          (lambda (&rest _args) (command-sweep--answer "/tmp/")))
                         ((symbol-function 'read-buffer)
                          (lambda (&rest _args) (command-sweep--answer "*command-sweep*")))
+                        ((symbol-function 'read-face-name)
+                         (lambda (&rest _args) 'default))
                         ((symbol-function 'yes-or-no-p)
                          (lambda (&rest _args) (command-sweep--answer t)))
                         ((symbol-function 'y-or-n-p)
