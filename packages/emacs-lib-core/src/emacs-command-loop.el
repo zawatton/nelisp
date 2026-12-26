@@ -2565,7 +2565,9 @@ non-menu mirror)."
     (setq emacs-command-loop--quit-flag nil)
     (signal 'emacs-command-loop-quit nil))
   (unless (emacs-command-loop-pending-p)
-    (when emacs-command-loop-input-poll-function
+    ;; A timed read waits out SECONDS, running timers and processes, even
+    ;; where there is no input source to poll.
+    (when (or emacs-command-loop-input-poll-function seconds)
       (emacs-command-loop-wait seconds 'read)))
   (let ((ev (if (emacs-command-loop-pending-p)
                 (emacs-command-loop--pop-event)
