@@ -938,7 +938,9 @@ every plain insertion sets up."
 (defun files--lock-for-modified (flag)
   "Lock or unlock the visited file when the modified flag becomes FLAG.
 This is GNU buffer.c's `restore_buffer_modified_p'."
-  (when (and (bound-and-true-p buffer-file-truename)
+  (when (and (not inhibit-modification-hooks)
+             (bound-and-true-p buffer-file-truename)
+             buffer-file-name
              (not (eq (and flag t) (and (buffer-modified-p) t))))
     (if flag
         (lock-file buffer-file-truename)
