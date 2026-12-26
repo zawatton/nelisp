@@ -16,6 +16,8 @@
 ;;   Mach-O header (32 bytes)
 ;;   LC_SEGMENT_64 + embedded __text section_64
 ;;   LC_SYMTAB
+;;   LC_DYSYMTAB       (locals, external definitions, undefined)
+;;   LC_BUILD_VERSION  (without it ld64 guesses the platform)
 ;;   __text bytes
 ;;   nlist_64 symbol table
 ;;   string table
@@ -32,6 +34,8 @@
 (defconst nelisp-mach-o--mh-object 1 "MH_OBJECT.")
 (defconst nelisp-mach-o--lc-segment-64 #x19 "LC_SEGMENT_64.")
 (defconst nelisp-mach-o--lc-symtab 2 "LC_SYMTAB.")
+(defconst nelisp-mach-o--lc-dysymtab       #x0B "LC_DYSYMTAB.")
+(defconst nelisp-mach-o--lc-build-version  #x32 "LC_BUILD_VERSION.")
 (defconst nelisp-mach-o--vm-prot-rwx 7 "VM_PROT_READ | WRITE | EXECUTE.")
 (defconst nelisp-mach-o--section-text-flags #x80000400
   "__text flags = S_REGULAR | S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS.")
@@ -50,7 +54,15 @@
 (defconst nelisp-mach-o--arm64-reloc-branch26   2 "ARM64_RELOC_BRANCH26.")
 (defconst nelisp-mach-o--arm64-reloc-page21     3 "ARM64_RELOC_PAGE21.")
 (defconst nelisp-mach-o--arm64-reloc-pageoff12  4 "ARM64_RELOC_PAGEOFF12.")
+(defconst nelisp-mach-o--arm64-reloc-got-load-page21 5
+  "ARM64_RELOC_GOT_LOAD_PAGE21.")
+(defconst nelisp-mach-o--arm64-reloc-got-load-pageoff12 6
+  "ARM64_RELOC_GOT_LOAD_PAGEOFF12.")
 (defconst nelisp-mach-o--arm64-reloc-addend    10 "ARM64_RELOC_ADDEND.")
+
+(defconst nelisp-mach-o--n-weak-def #x80 "N_WEAK_DEF, a bit of n_desc.")
+(defconst nelisp-mach-o--object-minos "11.0"
+  "Default minimum macOS version of an object: the first for arm64.")
 
 (defconst nelisp-mach-o--relocation-info-size 8
   "sizeof(struct relocation_info).")
@@ -137,7 +149,8 @@ import resolved at link time)."
      ((not (memq section '(text rodata data bss)))
       (signal 'error
               (list "nelisp-mach-o: unsupported symbol section" section)))
-     ((eq bind 'global) (logior nelisp-mach-o--n-ext nelisp-mach-o--n-sect))
+     ((memq bind '(global weak))
+      (logior nelisp-mach-o--n-ext nelisp-mach-o--n-sect))
      ((eq bind 'local) nelisp-mach-o--n-sect)
      (t (signal 'error (list "nelisp-mach-o: unsupported symbol bind" bind))))))
 
@@ -161,10 +174,65 @@ DESCS is the ordered section-descriptor list of the emitted image."
                         (plist-get sym :name))))
         (plist-get desc :ordinal)))))
 
+(defun nelisp-mach-o--symbol-desc (sym)
+  "Return the nlist_64 n_desc bits of SYM in an object file."
+  (if (and (eq (plist-get sym :bind) 'weak)
+           (not (eq (plist-get sym :section) 'undef)))
+      nelisp-mach-o--n-weak-def
+    0))
+
+(defun nelisp-mach-o--symbol-group (sym)
+  "Return the LC_DYSYMTAB group of SYM: 0 local, 1 external, 2 undefined."
+  (cond ((eq (plist-get sym :section) 'undef) 2)
+        ((memq (plist-get sym :bind) '(global weak)) 1)
+        (t 0)))
+
+(defun nelisp-mach-o--sort-symbols (symbols)
+  "Return SYMBOLS in the order LC_DYSYMTAB requires.
+Locals come first, then external definitions, then undefined symbols;
+the order inside each group is kept."
+  (let ((out nil))
+    (dolist (group '(0 1 2))
+      (dolist (sym symbols)
+        (when (= group (nelisp-mach-o--symbol-group sym))
+          (push sym out))))
+    (nreverse out)))
+
+(defun nelisp-mach-o--version (version)
+  "Return VERSION in the packed xxxx.yy.zz form of the load commands.
+VERSION is a string such as \"12.0\" or an integer that is already packed."
+  (if (integerp version)
+      version
+    (let* ((parts (mapcar #'string-to-number (split-string version "\\.")))
+           (major (nth 0 parts))
+           (minor (or (nth 1 parts) 0))
+           (patch (or (nth 2 parts) 0)))
+      (unless (and (string-match-p
+                    "\\`[0-9]+\\(\\.[0-9]+\\)\\{0,2\\}\\'" version)
+                   (< major 65536) (< minor 256) (< patch 256))
+        (signal 'error (list :mach-o-bad-version version)))
+      (logior (ash major 16) (ash minor 8) patch))))
+
+(defun nelisp-mach-o--apply-inline-addends (bytes relocs)
+  "Return section BYTES with the addends of the `abs64' RELOCS stored.
+ARM64_RELOC_UNSIGNED has no addend field: the linker adds the target to
+the 64-bit value that is already in the section."
+  (dolist (reloc relocs bytes)
+    (let ((addend (or (plist-get reloc :addend) 0))
+          (offset (or (plist-get reloc :offset) 0)))
+      (when (and (eq (plist-get reloc :type) 'abs64) (/= addend 0))
+        (setq bytes (concat (substring bytes 0 offset)
+                            (with-temp-buffer
+                              (set-buffer-multibyte nil)
+                              (nelisp-mach-o--write-le64 (current-buffer) addend)
+                              (buffer-string))
+                            (substring bytes (+ offset 8))))))))
+
 (defun nelisp-mach-o--reloc-spec (machine type)
   "Return (R_TYPE PCREL LENGTH) for a portable reloc TYPE on MACHINE.
 TYPE uses the assembler/linker vocabulary (`b26-pc' / `abs64' /
-`adr-prel-pg-hi21' / `add-abs-lo12-nc').  Only aarch64 is supported —
+`adr-prel-pg-hi21' / `add-abs-lo12-nc' / `adr-got-page' /
+`ld64-got-lo12-nc').  Only aarch64 is supported —
 x86_64 Mach-O relocs use inline addend conventions this writer does
 not implement yet."
   (unless (eq machine 'aarch64)
@@ -173,6 +241,9 @@ not implement yet."
     ('b26-pc            (list nelisp-mach-o--arm64-reloc-branch26 1 2))
     ('adr-prel-pg-hi21  (list nelisp-mach-o--arm64-reloc-page21 1 2))
     ('add-abs-lo12-nc   (list nelisp-mach-o--arm64-reloc-pageoff12 0 2))
+    ('adr-got-page      (list nelisp-mach-o--arm64-reloc-got-load-page21 1 2))
+    ('ld64-got-lo12-nc
+     (list nelisp-mach-o--arm64-reloc-got-load-pageoff12 0 2))
     ('abs64             (list nelisp-mach-o--arm64-reloc-unsigned 0 3))
     (_ (signal 'error (list :mach-o-reloc-unsupported-type type)))))
 
@@ -208,17 +279,18 @@ adjacency ld64 requires.  Returns the number of records written."
              (r-type (nth 0 spec))
              (pcrel (nth 1 spec))
              (length (nth 2 spec)))
-        (unless (zerop addend)
-          (if (= r-type nelisp-mach-o--arm64-reloc-unsigned)
-              ;; UNSIGNED addends live inline in the section bytes;
-              ;; the AOT lane emits RELA-style zero fields, so a
-              ;; non-zero addend here would be silently dropped.
-              (signal 'error
-                      (list :mach-o-unsigned-addend-unsupported reloc))
-            (nelisp-mach-o--write-relocation-info
-             buf offset (logand addend #xFFFFFF) 0 2 0
-             nelisp-mach-o--arm64-reloc-addend)
-            (setq n (1+ n))))
+        ;; UNSIGNED addends are in the section bytes, see
+        ;; `nelisp-mach-o--apply-inline-addends'.
+        (unless (or (zerop addend) (eq type 'abs64))
+          (unless (memq type '(b26-pc adr-prel-pg-hi21 add-abs-lo12-nc))
+            (signal 'error (list :mach-o-reloc-addend-not-allowed reloc)))
+          ;; The addend field has 24 bits, signed.
+          (unless (<= (- (ash 1 23)) addend (1- (ash 1 23)))
+            (signal 'error (list :mach-o-reloc-addend-range reloc)))
+          (nelisp-mach-o--write-relocation-info
+           buf offset (logand addend #xFFFFFF) 0 2 0
+           nelisp-mach-o--arm64-reloc-addend)
+          (setq n (1+ n)))
         (nelisp-mach-o--write-relocation-info
          buf offset index pcrel length 1 r-type)
         (setq n (1+ n))))))
@@ -283,8 +355,14 @@ is always present."
       (funcall add 'text "__text" "__TEXT" text (length text)
                nelisp-mach-o--section-text-flags 4 2 nil)
       (when (> (length (or rodata "")) 0)
-        (funcall add 'rodata "__const" "__TEXT" rodata (length rodata)
-                 0 8 3 nil))
+        ;; __TEXT is never writable, so constants that hold pointers must
+        ;; live in a data segment for dyld to relocate them.
+        (funcall add 'rodata "__const"
+                 (if (nelisp-mach-o--relocs-for-key
+                      (plist-get sections :relocs) 'rodata)
+                     "__DATA"
+                   "__TEXT")
+                 rodata (length rodata) 0 8 3 nil))
       (when (> (length (or data "")) 0)
         (funcall add 'data "__data" "__DATA" data (length data)
                  0 8 3 nil))
@@ -305,8 +383,12 @@ is always present."
 Emits one LC_SEGMENT_64 whose section list covers __text plus any
 non-empty __const / __data / __bss payloads, per-section relocation
 tables, and the symtab/strtab pair."
-  (let* ((symbols (or (plist-get sections :symbols)
-                      (error "nelisp-mach-o: :symbols is required")))
+  (let* ((symbols (nelisp-mach-o--sort-symbols
+                   (or (plist-get sections :symbols)
+                       (error "nelisp-mach-o: :symbols is required"))))
+         (minos (nelisp-mach-o--version
+                 (or (plist-get sections :minos)
+                     nelisp-mach-o--object-minos)))
          (machine (or (plist-get sections :machine)
                       (error "nelisp-mach-o: :machine is required")))
          (relocs (plist-get sections :relocs))
@@ -316,10 +398,12 @@ tables, and the symtab/strtab pair."
          (entry-sym (plist-get sections :entry-sym))
          (descs (nelisp-mach-o--collect-section-descs sections))
          (nsects (length descs))
-         (ncmds 2)
+         (ncmds 4)
+         ;; 80 = LC_DYSYMTAB, 24 = LC_BUILD_VERSION without tools.
          (sizeofcmds (+ nelisp-mach-o--segment-command-size
                         (* nsects nelisp-mach-o--section-size)
-                        nelisp-mach-o--symtab-command-size))
+                        nelisp-mach-o--symtab-command-size
+                        80 24))
          (content-base (+ nelisp-mach-o--header-size sizeofcmds))
          ;; Reject relocs against sections absent from the image.
          (_ (dolist (reloc relocs)
@@ -439,6 +523,27 @@ tables, and the symtab/strtab pair."
       (nelisp-mach-o--write-le32 (current-buffer) nsyms)
       (nelisp-mach-o--write-le32 (current-buffer) stroff)
       (nelisp-mach-o--write-le32 (current-buffer) strsize)
+      ;; LC_DYSYMTAB: first index and count of each group, the rest unused
+      (nelisp-mach-o--write-le32 (current-buffer) nelisp-mach-o--lc-dysymtab)
+      (nelisp-mach-o--write-le32 (current-buffer) 80)
+      (let ((first 0))
+        (dolist (group '(0 1 2))
+          (let ((count 0))
+            (dolist (sym symbols)
+              (when (= group (nelisp-mach-o--symbol-group sym))
+                (setq count (1+ count))))
+            (nelisp-mach-o--write-le32 (current-buffer) first)
+            (nelisp-mach-o--write-le32 (current-buffer) count)
+            (setq first (+ first count)))))
+      (nelisp-mach-o--write-pad (current-buffer) 48)
+      ;; LC_BUILD_VERSION (platform macOS, no tools)
+      (nelisp-mach-o--write-le32 (current-buffer)
+                                 nelisp-mach-o--lc-build-version)
+      (nelisp-mach-o--write-le32 (current-buffer) 24)
+      (nelisp-mach-o--write-le32 (current-buffer) 1)
+      (nelisp-mach-o--write-le32 (current-buffer) minos)
+      (nelisp-mach-o--write-le32 (current-buffer) minos)
+      (nelisp-mach-o--write-le32 (current-buffer) 0)
       ;; section payloads (file image mirrors the address layout)
       (dolist (desc descs)
         (unless (plist-get desc :zerofill)
@@ -446,8 +551,11 @@ tables, and the symtab/strtab pair."
                         (buffer-size))))
             (when (> pad 0)
               (nelisp-mach-o--write-pad (current-buffer) pad)))
-          (nelisp-mach-o--write-bytes (current-buffer)
-                                      (plist-get desc :bytes))))
+          (nelisp-mach-o--write-bytes
+           (current-buffer)
+           (nelisp-mach-o--apply-inline-addends
+            (plist-get desc :bytes)
+            (nelisp-mach-o--relocs-for-key relocs (plist-get desc :key))))))
       ;; relocation_info[] per section (ADDEND records adjacent)
       (let ((pad (- reloc-base (buffer-size))))
         (when (> pad 0)
@@ -478,7 +586,8 @@ tables, and the symtab/strtab pair."
           (nelisp-mach-o--write-le32 (current-buffer) strx)
           (insert (unibyte-string (nelisp-mach-o--symbol-type sym)))
           (insert (unibyte-string (nelisp-mach-o--symbol-sect sym descs)))
-          (nelisp-mach-o--write-le16 (current-buffer) 0)
+          (nelisp-mach-o--write-le16 (current-buffer)
+                                     (nelisp-mach-o--symbol-desc sym))
           (nelisp-mach-o--write-le64 (current-buffer) value)))
       ;; string table
       (insert (unibyte-string 0))
@@ -503,10 +612,8 @@ tables, and the symtab/strtab pair."
   "MH_NOUNDEFS | MH_DYLDLINK | MH_TWOLEVEL | MH_PIE.")
 (defconst nelisp-mach-o--lc-dyld-chained-fixups #x80000034 "LC_DYLD_CHAINED_FIXUPS.")
 (defconst nelisp-mach-o--lc-dyld-exports-trie    #x80000033 "LC_DYLD_EXPORTS_TRIE.")
-(defconst nelisp-mach-o--lc-dysymtab       #x0B "LC_DYSYMTAB.")
 (defconst nelisp-mach-o--lc-load-dylinker  #x0E "LC_LOAD_DYLINKER.")
 (defconst nelisp-mach-o--lc-uuid           #x1B "LC_UUID.")
-(defconst nelisp-mach-o--lc-build-version  #x32 "LC_BUILD_VERSION.")
 (defconst nelisp-mach-o--lc-source-version #x2A "LC_SOURCE_VERSION.")
 (defconst nelisp-mach-o--lc-main           #x80000028 "LC_MAIN.")
 (defconst nelisp-mach-o--lc-load-dylib     #x0C "LC_LOAD_DYLIB.")
@@ -939,7 +1046,9 @@ SECTIONS matches the ELF writer's plist contract for the ET_REL case:
               entries become N_UNDF|N_EXT imports
   :relocs     optional list of reloc plists (:offset :type :symbol
               :addend) in the assembler/linker vocabulary; emitted
-              as __text relocation_info records (aarch64 only)
+              as relocation_info records of the section named by the
+              reloc's :section (aarch64 only)
+  :minos      minimum macOS version, a string (default 11.0)
   :machine    `aarch64' or `x86_64' (required)
   :entry-sym  optional symbol name used only for verification"
   (let ((bytes (nelisp-mach-o--build-bytes sections))
