@@ -11726,9 +11726,18 @@ function as needed."
                              (fixnump doc) (fixnump (cdr-safe doc))))))
       (cond
        ((closurep function)
-        (when (> (length function) 4)
-          (let ((doc (aref function 4)))
-            (when (funcall docstring-p doc) doc))))
+          (or (when (> (length function) 4)
+                (let ((doc (aref function 4)))
+                  (when (funcall docstring-p doc) doc)))
+              ;; The interpreted runtime closure keeps a leading dynamic
+              ;; documentation form in its body instead of GNU's slot 4.
+              (when (> (length function) 2)
+                (let ((body (aref function 1))
+                      (env (aref function 2)))
+                  (when (and (consp body) (consp (car body))
+                             (eq (caar body) :documentation))
+                    (let ((doc (eval (cadar body) env)))
+                      (when (funcall docstring-p doc) doc)))))))
        ((or (stringp function) (vectorp function)) "Keyboard macro.")
        ((eq (car-safe function) 'keymap)
         "Prefix command (definition is a keymap associating keystrokes with commands).")

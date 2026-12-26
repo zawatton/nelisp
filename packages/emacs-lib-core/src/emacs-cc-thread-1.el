@@ -326,9 +326,14 @@ If CLEANUP is non-nil, remove this error form from history."
     (when (and name (not (stringp name))) (emacs-cc-thread-1--type-error 'stringp name))
     (record 'mutex name nil)))
 (unless (fboundp 'mutex-name)
-  (defun mutex-name (mutex) "Return the name of MUTEX. If no name was given when MUTEX was created, return nil."
-    (unless (emacs-cc-thread-1--mutex-p mutex) (emacs-cc-thread-1--type-error 'mutexp mutex))
-    (aref mutex 1)))
+  (defun mutex-name (&rest arguments)
+  "Return the name of MUTEX. If no name was given when MUTEX was created, return nil."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments (list 'mutex-name (length arguments))))
+  (let ((mutex (car arguments)))
+    (unless (emacs-cc-thread-1--mutex-p mutex)
+      (emacs-cc-thread-1--type-error 'mutexp mutex))
+    (aref mutex 1))))
 
 (defun emacs-cc-thread-1--lock (mutex self count)
   "Lock MUTEX for SELF, COUNT times, or once if COUNT is nil.
@@ -390,9 +395,15 @@ release MUTEX."
       (emacs-cc-thread-1--type-error 'condition-variable-p cond))
     (aref cond 1))))
 (unless (fboundp 'condition-name)
-  (defun condition-name (cond) "Return the name of condition variable COND. If no name was given when COND was created, return nil."
-    (unless (emacs-cc-thread-1--condition-p cond) (emacs-cc-thread-1--type-error 'condition-variable-p cond))
-    (aref cond 2)))
+  (defun condition-name (&rest arguments)
+  "Return the name of condition variable COND."
+  (unless (= (length arguments) 1)
+    (signal 'wrong-number-of-arguments
+            (list 'condition-name (length arguments))))
+  (let ((cond (car arguments)))
+    (unless (emacs-cc-thread-1--condition-p cond)
+      (emacs-cc-thread-1--type-error 'condition-variable-p cond))
+    (aref cond 2))))
 
 (defun emacs-cc-thread-1--held-mutex (cond)
   "Return the mutex of COND, which the current thread must hold."

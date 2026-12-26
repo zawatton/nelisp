@@ -322,6 +322,7 @@ This affects only `prin1'.")
 
 (defvar nelisp--prn-call-cache nil
   "Identity print memo owned by one complete canonical serialization.")
+
 (defun nelisp--prn-to-string (obj escape &optional depth)
   (setq depth (or depth 0))
   (let* ((cache (and escape (not print-length) (not print-level)
@@ -372,6 +373,8 @@ This affects only `prin1'.")
                 " to " (number-to-string (nelisp-overlay-end obj))
                 " in " (nelisp-buffer-name (nelisp-overlay-buffer obj)) ">")
       "#<overlay in no buffer>"))
+   ((and (fboundp 'emacs-char-table-p) (emacs-char-table-p obj))
+    (funcall (intern "nelisp--prn-char-table") obj escape (1+ depth) cache))
    ((vectorp obj) (nelisp--prn-vector obj escape (1+ depth) cache))
    ((recordp obj) (nelisp--prn-record obj escape cache))
    (t (format "#<unprintable %S>" obj)))))

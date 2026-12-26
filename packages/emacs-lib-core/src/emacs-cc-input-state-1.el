@@ -71,7 +71,7 @@
       (setq emacs-command-loop-special-events
             (nconc emacs-command-loop-special-events (list event))))
      ((memq (car event) '(delete-frame iconify-frame make-frame-visible
-                          focus-in focus-out))
+                          focus-in focus-out sleep-event sleep-event))
       (emacs-command-loop-feed-events event))
      (t (signal 'error (list "Invalid special event kind" (car event)))))
     nil))
