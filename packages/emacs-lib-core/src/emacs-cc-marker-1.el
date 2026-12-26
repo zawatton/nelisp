@@ -13,4 +13,31 @@ before it was killed."
       (or (nelisp-ec-marker-position marker) 0))
      (t (signal 'wrong-type-argument (list 'markerp marker))))))
 
+
+;; Preserve marker positions before the standalone buffer killer detaches them.
+(defvar emacs-cc-marker-1--last-positions (make-hash-table :test 'eq :weakness 'key))
+(defvar emacs-cc-marker-1--raw-set-marker (symbol-function 'set-marker))
+
+(defun emacs-cc-marker-1--remember-buffer-markers ()
+  (maphash (lambda (marker _last)
+             (when (eq (marker-buffer marker) (current-buffer))
+               (puthash marker (or (marker-position marker) 0)
+                        emacs-cc-marker-1--last-positions)))
+           emacs-cc-marker-1--last-positions))
+
+(add-hook 'kill-buffer-hook #'emacs-cc-marker-1--remember-buffer-markers)
+
+(defun set-marker (&rest arguments)
+  (let* ((marker (car arguments))
+         (result (apply emacs-cc-marker-1--raw-set-marker arguments)))
+    (when (markerp marker)
+      (puthash marker (or (marker-position marker) 0)
+               emacs-cc-marker-1--last-positions))
+    result))
+
+(defun marker-last-position (marker)
+  (unless (markerp marker)
+    (signal 'wrong-type-argument (list 'markerp marker)))
+  (or (marker-position marker)
+      (gethash marker emacs-cc-marker-1--last-positions 0)))
 (provide 'emacs-cc-marker-1)
