@@ -1412,6 +1412,24 @@ whole search reads the text about twice."
   (and (multibyte-string-p text)
        (/= (string-bytes text) (length text))))
 
+(defun files--read-non-regular (filename visit beg end replace)
+  "The bytes of FILENAME, a device or pipe, up to END (fileio.c).
+Such a file has no size, so reading it whole would not end."
+  (when (or visit (and replace (not (eq replace 'if-regular))))
+    (signal 'file-error (list "not a regular file" filename)))
+  (when beg
+    (signal 'file-error
+            (list "can use a start position only in a regular file" filename)))
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (let ((coding-system-for-read 'no-conversion)
+          (default-directory "/"))
+      (if end
+          (call-process "head" nil t nil "-c"
+                        (number-to-string (truncate end)) filename)
+        (call-process "cat" nil t nil filename)))
+    (buffer-string)))
+
 (defun files--insert-file-contents-1 (filename visit beg end replace)
   "Insert FILENAME for `insert-file-contents' when no handler applies."
   (dolist (offset (list beg end))
@@ -1427,7 +1445,9 @@ whole search reads the text about twice."
   (setq filename (files--expand-file-name filename))
   (when (file-directory-p filename)
     (signal 'file-error (list "Read error" "Is a directory" filename)))
-  (let* ((coding (and (boundp 'coding-system-for-read) coding-system-for-read))
+  (let* ((irregular (and (file-exists-p filename)
+                         (not (file-regular-p filename))))
+         (coding (and (boundp 'coding-system-for-read) coding-system-for-read))
          (base (and coding (symbolp coding) (coding-system-base coding)))
          ;; `undecided' and `prefer-utf-8' detect the coding like no coding
          ;; system at all; their line-end suffix is still honoured.
@@ -1440,8 +1460,11 @@ whole search reads the text about twice."
                           (= (buffer-size) 0)))
          ;; A whole file without a coding system comes decoded from the
          ;; native reader; everything else starts from the bytes.
-         (fast (and undecided enable-multibyte-characters (null beg) (null end)))
-         (text (files--read-file-text filename (not fast)))
+         (fast (and undecided enable-multibyte-characters (null beg) (null end)
+                    (not irregular)))
+         (text (if irregular
+                   (files--read-non-regular filename visit beg end replace)
+                 (files--read-file-text filename (not fast))))
          (pos (point))
          ;; Memo of the last UTF-8 decode, for this file only.
          (files--utf-8-memo nil)
