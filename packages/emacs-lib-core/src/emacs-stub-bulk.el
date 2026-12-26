@@ -324,7 +324,7 @@ Forwarder to `forward-char' with negated count."
 
 (let ((--stub-defvars--
        '(after-change-functions after-load-alist before-change-functions buffer-list-update-hook buffer-read-only case-fold-search cl--generic-derived-generalizer
-    cl--generic-eql-generalizer cl--generic-head-generalizer cl--generic-oclosure-generalizer cl--generic-t-generalizer cl--generic-typeof-generalizer command-debug-status command-error-function comp-enable-subr-trampolines
+    cl--generic-eql-generalizer cl--generic-head-generalizer cl--generic-oclosure-generalizer cl--generic-t-generalizer cl--generic-typeof-generalizer command-debug-status command-error-function
     current-load-list cursor-in-echo-area data-directory debugger debug-ignored-errors debug-on-error default-directory defun-declarations-alist
     delayed-after-hook-functions delayed-mode-hooks delayed-warnings-list echo-keystrokes emacs-basic-display emacs-startup-hook enable-recursive-minibuffers executing-kbd-macro features
     find-tag-default-function find-word-boundary-function-table font-lock-defaults function-key-map help-char help-fns-describe-function-functions help-form history-delete-duplicates
@@ -332,7 +332,7 @@ Forwarder to `forward-char' with negated count."
     inhibit-read-only input-decode-map input-method-function keyboard-translate-table kill-buffer-hook kill-buffer-query-functions lexical-binding
     line-spacing load-dangerous-libraries load-file-name load-file-rep-suffixes load-history load-path load-suffixes macro-declarations-alist
     macroexpand-all-environment macroexp--dynvars mail-user-agent major-mode--suspended menu-prompting
-    messages-buffer-max-lines minibuffer-auto-raise minibuffer-local-map minibuffer-scroll-window minor-mode-alist minor-mode-map-alist mode-line-mode-menu
+    minibuffer-auto-raise minibuffer-local-map minibuffer-scroll-window minor-mode-alist minor-mode-map-alist mode-line-mode-menu
     most-negative-fixnum most-positive-fixnum noninteractive obarray
     operating-system-release overriding-local-map overriding-terminal-local-map parse-sexp-lookup-properties pending-undo-list post-self-insert-hook print-escape-newlines
     print-gensym print-quoted print-unreadable-function purify-flag redisplay-dont-pause set-variable-value-history

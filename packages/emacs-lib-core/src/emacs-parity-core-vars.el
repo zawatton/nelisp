@@ -96,6 +96,11 @@ configure-time feature list, so it is empty, as for a minimal build."))
   "Enable trampolines for advised primitives.
 A string specifies a directory for trampoline artifacts.")
 
+;; The aliases GNU's preloaded subr.el makes, so that loading it again
+;; finds them and does not warn.
+(defvaralias 'comp-enable-subr-trampolines 'native-comp-enable-subr-trampolines)
+(defvaralias 'messages-buffer-max-lines 'message-log-max)
+
 (when (fboundp 'nelisp--native-subr-create)
   (autoload 'comp-trampoline-search "nelisp-comp-trampoline")
   (autoload 'nelisp-comp--install-subr-trampoline "nelisp-comp-trampoline")
