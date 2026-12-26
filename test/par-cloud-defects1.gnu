@@ -53,3 +53,5 @@ t
 ("-.25" -0.25 -0.25)
 (2251799813685246.0e+NaN 2251799813685246.0e+NaN -2251799813685246.0e+NaN 7.0e+NaN (2251799813685246.0e+NaN . -2251799813685246.0e+NaN))
 ".5e+NaNx"
+(lisp-interaction-mode "Lisp Interaction" t t nil nil)
+lisp-interaction-mode
