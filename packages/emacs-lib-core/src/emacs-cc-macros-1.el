@@ -198,11 +198,17 @@ The selected-window buffer is made current before execution."
       (unless (or (stringp macro) (vectorp macro))
         (error "Keyboard macros must be strings or vectors"))
       (let ((n (or count 1)) (i 0)
-            (executing-kbd-macro macro))
-        (while (and (or (= n 0) (< i n))
-                    (or (null loopfunc) (funcall loopfunc)))
-          (emacs-cc-macros-1--execute-events macro)
-          (setq i (1+ i))))
+            (executing-kbd-macro macro)
+            (real real-this-command))
+        (unwind-protect
+            (while (and (or (= n 0) (< i n))
+                        (or (null loopfunc) (funcall loopfunc)))
+              (emacs-cc-macros-1--execute-events macro)
+              (setq i (1+ i)))
+          ;; macros.c pop_kbd_macro, and command_loop_1 clearing
+          ;; `this-command' as it asks for the key past the end.
+          (setq real-this-command real))
+        (when (> i 0) (setq this-command nil)))
       nil)))
 
 (unless (fboundp 'start-kbd-macro)
