@@ -1763,7 +1763,11 @@ object before returning (matches Emacs precedent)."
        prompt initial keymap read hist default _inherit-input-method)
     (let ((default-str (emacs-minibuffer--default-as-string default))
           (saved-table minibuffer-completion-table)
-          (saved-confirm minibuffer-completion-confirm))
+          (saved-confirm minibuffer-completion-confirm)
+          (minibuffer-history-variable
+           (if (and hist (not (eq hist t)))
+               (or (car-safe hist) hist)
+             minibuffer-history-variable)))
       (setq emacs-minibuffer-default default)
       (unwind-protect
           (emacs-minibuffer--with-frame
