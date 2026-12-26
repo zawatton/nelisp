@@ -150,3 +150,5 @@ boundaries."))
 (provide 'emacs-vars)
 
 ;;; emacs-vars.el ends here
+(defvar-local major-mode--suspended nil "Major mode to restore after suspension.")
+(put 'major-mode--suspended 'permanent-local t)
