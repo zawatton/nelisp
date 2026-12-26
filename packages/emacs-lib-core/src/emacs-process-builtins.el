@@ -141,15 +141,31 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
   process)
 
 (when (emacs-process-builtins--install-function-p 'call-process)
-  (defun call-process (program &optional infile destination display &rest args)
-    "Run PROGRAM synchronously with INFILE, DESTINATION, DISPLAY and ARGS."
+  (defun call-process (&rest arguments)
+  "Run PROGRAM synchronously with INFILE, DESTINATION, DISPLAY and ARGS."
+  (unless arguments
+    (signal 'wrong-number-of-arguments (list 'call-process 0)))
+  (let ((program (nth 0 arguments))
+        (infile (nth 1 arguments))
+        (destination (nth 2 arguments))
+        (display (nth 3 arguments))
+        (args (nthcdr 4 arguments)))
     (emacs-process-builtins-check-call-arguments program infile destination args)
-    (apply #'emacs-process-call-process program infile destination display args)))
+    (apply #'emacs-process-call-process program infile destination display args))))
 
 (when (emacs-process-builtins--install-function-p 'call-process-region)
-  (defun call-process-region (start end program &optional delete buffer display
-                                   &rest args)
-    "Run PROGRAM with input from START..END, or the string START."
+  (defun call-process-region (&rest arguments)
+  "Run PROGRAM with input from START..END, or the string START."
+  (unless (>= (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list 'call-process-region (length arguments))))
+  (let ((start (nth 0 arguments))
+        (end (nth 1 arguments))
+        (program (nth 2 arguments))
+        (delete (nth 3 arguments))
+        (buffer (nth 4 arguments))
+        (display (nth 5 arguments))
+        (args (nthcdr 6 arguments)))
     (let (size)
       (cond
        ((stringp start) (setq size (length start)))
@@ -161,13 +177,11 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
                        (<= (point-min) finish) (<= finish (point-max)))
             (signal 'args-out-of-range (list (current-buffer) begin finish)))
           (setq size (abs (- finish begin))))))
-      ;; GNU's nonempty-input path validates PROGRAM before spawning the
-      ;; child; the empty-input path uses call-process's string predicate.
       (when (and (> size 0) (not (stringp program)))
         (error "Invalid argument 3 of operation ‘call-process-region’"))
       (emacs-process-builtins-check-call-arguments program nil buffer args)
       (apply #'emacs-process-call-process-region
-             start end program delete buffer display args))))
+             start end program delete buffer display args)))))
 
 (when (emacs-process-builtins--install-function-p 'process-file)
   (defalias 'process-file #'emacs-process-process-file))
@@ -402,6 +416,53 @@ so bridges can still reach the substrate's own primitive (Doc 213)."
 (when (emacs-process-builtins--install-function-p 'process-send-region)
   (defalias 'process-send-region #'emacs-process-process-send-region))
 
+(defun emacs-process-builtins--partition-arity-advice (original &rest arguments)
+  "Restore GNU wrong-arity data around the staged partition helper."
+  (unless (<= 2 (length arguments) 3)
+    (signal 'wrong-number-of-arguments
+            (list (cons 2 3) (length arguments))))
+  (apply original arguments))
+(when (and (fboundp 'advice-add)
+           (fboundp 'multiple-command-partition-arguments)
+           (not (and (fboundp 'advice-member-p)
+                     (advice-member-p
+                      #'emacs-process-builtins--partition-arity-advice
+                      'multiple-command-partition-arguments))))
+  (advice-add 'multiple-command-partition-arguments :around
+              #'emacs-process-builtins--partition-arity-advice))
+(defun emacs-process-builtins--process-file-shell-command-arity-advice
+    (original &rest arguments)
+  "Restore GNU arity data for the staged process-file-shell-command."
+  (unless arguments
+    (signal 'wrong-number-of-arguments
+            (list (cons 1 4) (length arguments))))
+  (apply original arguments))
+(when (and (fboundp 'advice-add)
+           (fboundp 'process-file-shell-command)
+           (not (and (fboundp 'advice-member-p)
+                     (advice-member-p
+                      #'emacs-process-builtins--process-file-shell-command-arity-advice
+                      'process-file-shell-command))))
+  (advice-add 'process-file-shell-command :around
+              #'emacs-process-builtins--process-file-shell-command-arity-advice))
+(defun emacs-process-builtins--call-shell-region-arity-advice
+    (original &rest arguments)
+  "Restore GNU arity data for staged `call-shell-region'."
+  (unless (<= 3 (length arguments) 5)
+    (signal 'wrong-number-of-arguments
+            (list (cons 3 5) (length arguments))))
+  (apply original arguments))
+(when (and (fboundp 'advice-add)
+           (fboundp 'call-shell-region)
+           (not (and (fboundp 'advice-member-p)
+                     (advice-member-p
+                      #'emacs-process-builtins--call-shell-region-arity-advice
+                      'call-shell-region))))
+  (advice-add 'call-shell-region :around
+              #'emacs-process-builtins--call-shell-region-arity-advice))
 (provide 'emacs-process-builtins)
+
+
+
 
 ;;; emacs-process-builtins.el ends here
