@@ -94,8 +94,8 @@ Only symlinks and DT_UNKNOWN entries need a following directory test."
       (let ((fd (nelisp--syscall-path-int 2 directory 65536))
             (buffer nil))
         (when (< fd 0)
-          (signal (if (memq fd '(-2 -20)) 'file-missing 'file-error)
-                  (list "Opening directory" directory)))
+          (nelisp--signal-file-errno "Opening directory" fd
+                                     (list (directory-file-name directory))))
         (unwind-protect
             (progn
               (setq buffer (syscall-direct 9 0 32768 3 34 -1 0))
@@ -271,6 +271,13 @@ every entry with `emacs-cc-dired-1--visit-directory'."
             ((and (= count 1) (string= best file)) t)
             (t (substring best 0 bestsize))))))
 
+(defun emacs-cc-dired-1--handler (operation file directory)
+  "Return the file name handler for OPERATION on FILE in DIRECTORY, or nil.
+Like dired.c, ask for the directory first and then for the file."
+  (and file-name-handler-alist
+       (or (find-file-name-handler (expand-file-name directory) operation)
+           (find-file-name-handler file operation))))
+
 (unless (fboundp 'file-name-all-completions)
   (defun file-name-all-completions (file directory)
     "Return all completions of FILE in DIRECTORY, with directories ending in '/'.
@@ -278,8 +285,12 @@ Match bare names against every element of `completion-regexp-list', and
 honor `completion-ignore-case'."
     (unless (stringp file) (signal 'wrong-type-argument (list 'stringp file)))
     (unless (stringp directory) (signal 'wrong-type-argument (list 'stringp directory)))
-    (let ((fast (emacs-cc-dired-1--native-complete file directory t)))
-      (if fast (cdr fast) (emacs-cc-dired-1--complete file directory t nil)))))
+    (let* ((handler (emacs-cc-dired-1--handler 'file-name-all-completions file directory))
+           (fast (and (not handler) (emacs-cc-dired-1--native-complete file directory t))))
+      (cond (handler (funcall handler 'file-name-all-completions file
+                              (expand-file-name directory)))
+            (fast (cdr fast))
+            (t (emacs-cc-dired-1--complete file directory t nil))))))
 
 (unless (fboundp 'file-name-completion)
   (defun file-name-completion (file directory &optional predicate)
@@ -289,9 +300,13 @@ Return t for a unique exact match, nil for no match.  Honor PREDICATE,
 `completion-ignored-extensions', retrying ignored names when needed."
     (unless (stringp file) (signal 'wrong-type-argument (list 'stringp file)))
     (unless (stringp directory) (signal 'wrong-type-argument (list 'stringp directory)))
-    (let ((fast (and (null predicate)
-                     (emacs-cc-dired-1--native-complete file directory nil))))
-      (if fast (cdr fast) (emacs-cc-dired-1--complete file directory nil predicate)))))
+    (let* ((handler (emacs-cc-dired-1--handler 'file-name-completion file directory))
+           (fast (and (not handler) (null predicate)
+                      (emacs-cc-dired-1--native-complete file directory nil))))
+      (cond (handler (funcall handler 'file-name-completion file
+                              (expand-file-name directory) predicate))
+            (fast (cdr fast))
+            (t (emacs-cc-dired-1--complete file directory nil predicate))))))
 
 (defun emacs-cc-dired-1--account-names-tail (text start search)
   "Parse TEXT from START using SEARCH, without growing the Lisp stack."

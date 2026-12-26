@@ -395,7 +395,11 @@
 # genuine user-id functions); the total had not been raised with them.
 # 2026-12-26 (json2/strings2): 8582 -> 8583, reviewed: madvise (MADV_POPULATE_WRITE) in `nl_os_prefault', on a range
 # the allocator has just mapped itself; an older kernel refuses it without effect.
-unsafe-call 8583
+# 8526 -> 8535 on 2026-12-26 (Doc 257 step b): the application start in
+# scripts/nelisp-boot-image.el; see its `pinned-kernel-call' line.
+# 2026-12-26 r189: 8583 + 12, the lib2 merge (scripts/nelisp-boot-image.el 29 -> 41, the application start above;
+# the merge base of the lane held 8523 calls, three under its baseline, so the lane itself raised the baseline by 9 only).
+unsafe-call 8595
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -774,7 +778,10 @@ pinned-kernel-call lisp/nelisp-stdlib-filesystem-access.el 5
 
 # 2026-11-12 (user-approved): 8 -> 13, boot-image integrity check: length and
 # checksum reads of the artifact heap image (3742b98e6).
-pinned-kernel-call scripts/nelisp-boot-image.el 29
+# 2026-12-26: 29 -> 41 (+12), Doc 257 step b.  An executable that contains its
+# application is recognized, checked and opened before the first Lisp form can
+# run: marker and footer reads, file positions and the damage message.
+pinned-kernel-call scripts/nelisp-boot-image.el 41
 
 pinned-kernel-call scripts/nelisp-startup-trace.el 6
 # Same commit, kernel files whose measured count had outgrown their pin:
