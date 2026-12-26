@@ -355,6 +355,12 @@ A printable EVENT also honours KEYMAP's remapping of
            (base (and base-map (lookup-key base-map key))))
       (when (integerp cmd) (setq cmd nil))
       (when (integerp base) (setq base nil))
+      ;; Command remapping applies to any symbol binding: `query-replace-map'
+      ;; binds "n" to `skip', which `y-or-n-p-map' remaps to a command.
+      (when (and cmd (symbolp cmd))
+        (let ((remap (lookup-key keymap (vector 'remap cmd))))
+          (when (and remap (not (integerp remap)))
+            (setq cmd remap))))
       (when (and (integerp event) (>= event 32) (< event #x110000)
                  (or (null cmd) (eq cmd 'self-insert-command)))
         (let ((remap (lookup-key keymap [remap self-insert-command]))
