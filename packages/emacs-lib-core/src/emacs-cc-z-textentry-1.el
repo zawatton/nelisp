@@ -73,7 +73,8 @@ The native edits do what these do; compare `emacs-buffer-builtins--edit'."
 
 (defun emacs-cc-z-textentry-1--install ()
   "Put the native entries into the function cells of the public names.
-A definition found there goes to `nelisp--fl-state' first."
+A definition found there goes to `nelisp--fl-state' first.  An advised
+name keeps its definition: the entry would pass the advice by."
   (let ((state (or nelisp--fl-state (emacs-cc-z-textentry-1--make-state)))
         (slot 25))
     (dolist (name emacs-cc-z-textentry-1--names)
@@ -81,8 +82,13 @@ A definition found there goes to `nelisp--fl-state' first."
              (entry (symbol-function private))
              (old (symbol-function name))
              (provider (assq name nelisp--bytecode-lisp-providers)))
-        ;; Loaded again, the entry may already be there under advice.
-        (unless (eq (if (fboundp 'advice--cd*r) (advice--cd*r old) old) entry)
+        (cond
+         ((eq old entry))
+         ((and (fboundp 'advice--p) (advice--p old))
+          ;; Loaded again, the entry may already be under the advice.
+          (unless (eq (advice--cd*r old) entry)
+            (aset state slot (advice--cd*r old))))
+         (t
           (let ((spec (interactive-form name)))
             (aset state slot old)
             (when spec
@@ -92,7 +98,7 @@ A definition found there goes to `nelisp--fl-state' first."
             ;; The buffer operations of GNU byte code call their own copy.
             (when provider
               (setcdr provider entry)
-              (fset (intern (concat "nelisp--bytecode-" (symbol-name name))) entry)))))
+              (fset (intern (concat "nelisp--bytecode-" (symbol-name name))) entry))))))
       (setq slot (1+ slot)))
     (setq nelisp--fl-state state)))
 
