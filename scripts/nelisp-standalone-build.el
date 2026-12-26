@@ -332,9 +332,10 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
   (if (nelisp-standalone--opcount-p)
       ;; Counting build: no batch loop; every opcode runs through the full arm below.
       '(+ (shl pc 17) sp)
-  ;; The loop is x86-64 machine code: other architectures keep the older loop.
+  ;; The loop is machine code for x86-64 and arm64 Linux: other targets keep the older loop.
   (if (or (not (nelisp-standalone--vmproto-p))
-          (not (eq (nelisp-standalone--target-arch) 'x86_64)))
+          (not (or (eq (nelisp-standalone--target-arch) 'x86_64)
+                   (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64))))
       '(wf_bytecode_w_fast_run code-data code-len mem depth cdata nconst pc sp env curfp)
     '(if (or (= (ptr-read-u64 (data-addr nl_vmproto_mode) 0) 0)
              (/= (ptr-read-u64 (data-addr nl_vmproto_mode) 2144) 0)
@@ -371,7 +372,9 @@ Records in `nelisp-standalone--toolchain-elc-status' which copy is used."
 (defun nelisp-standalone--vmproto-units (units)
   (if (not (nelisp-standalone--vmproto-p)) units
     (load (expand-file-name "nelisp-vmproto.el" (file-name-directory nelisp-standalone--this-file)) nil t t)
-    (append units (list (funcall 'nelisp-vmproto-unit (nelisp-standalone--target-abi))))))
+    (append units (list (funcall 'nelisp-vmproto-unit
+                                (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-aarch64) 'linux-aarch64
+                                  (nelisp-standalone--target-abi)))))))
 
 (defconst nelisp-standalone--repo-root
   (file-name-directory
@@ -27034,11 +27037,11 @@ errors.  No activation, root, debugger or profiler layout changes."
 
 (defun nelisp-standalone--target-bytecode-helpers ()
   "`nelisp-standalone--applyfn-bytecode-helpers' for the current target.
-Readonly data blobs exist only in Linux x86-64 objects (see
+Only the Linux targets keep these bytes in a readonly data blob (see
 `nelisp-standalone--copy-lit-u64-defuns'); elsewhere the \"equal\" name
 bytes are written into a fresh 8-byte buffer instead."
   (nelisp-standalone--callee-mode-forms
-   (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+   (if (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64))
       nelisp-standalone--applyfn-bytecode-helpers
     (cons '(defun wf_bytecode_name_equal_addr ()
              (let* ((b (alloc-bytes 8 8)))
@@ -47808,7 +47811,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
     ;; GNU lread.c:readevalloop_eager_expand_eval. This is evaluator glue,
     ;; not a new Lisp native: macro expansion remains the genuine Lisp
     ;; internal-macroexpand-for-load, including its error/abort behavior.
-    ,@(when (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+    ,@(when (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64))
         '((defun nl_load_loop_source_head_p (cursor end)
          (let* ((p cursor))
            (seq
@@ -47837,7 +47840,7 @@ Lengths and stack effects: GNU 31.1 bytecode.c CASE bodies and bytecomp.el `byte
                       0)))
               0))))))
     (defun nl_load_loop_source_p (source _pad)
-      ,(if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+      ,(if (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64))
            '(let* ((cursor (nl_bi_strptr source))
                    (end (+ cursor (m5_strlen source)))
                    (match 0))
@@ -59572,15 +59575,47 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
      relocs)))
 
 (defun nelisp-standalone--source-loop-scan-unit ()
-  "Build the Linux x86-64 source-load prefilter. SSE2 is part of the x86-64 baseline."
-  (let ((name (nelisp-standalone--target-object-name "source-loop-scan.o")))
-    (if (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64)
+  "Build the source-load prefilter of the Linux targets.
+SSE2 is part of the x86-64 baseline, Advanced SIMD of the arm64 one."
+  (let ((name (nelisp-standalone--target-object-name "source-loop-scan.o"))
+        (target (nelisp-standalone-arena-rewrite-target)))
+    (if (memq target '(linux-x86_64 linux-aarch64))
         (nelisp-link-unit-make
          name
          (list (cons 'text
                      ;; Inputs are CURSOR and END. Return the next open
                      ;; paren or END, skipping a following double quote in
                      ;; full blocks. Never read beyond END.
+                     (if (eq target 'linux-aarch64)
+                         (mapconcat
+                          (lambda (word) (nelisp-standalone--stackmap-le word 4))
+                          '(#x4f01e500            ; movi v0.16b, #0x28
+                            #x4f01e442            ; movi v2.16b, #0x22
+                            #xd1004022            ; sub  x2, x1, #16
+                            #xeb02001f            ; cmp  x0, x2             <- 0c
+                            #x54000182            ; b.hs 40
+                            #x3dc00001            ; ldr  q1, [x0]
+                            #x3cc01003            ; ldur q3, [x0, #1]
+                            #x6e208c21            ; cmeq v1.16b, v1.16b, v0.16b
+                            #x6e228c63            ; cmeq v3.16b, v3.16b, v2.16b
+                            #x4e631c21            ; bic  v1.16b, v1.16b, v3.16b
+                            #x0f0c8421            ; shrn v1.8b, v1.8h, #4   (four bits a byte)
+                            #x9e660023            ; fmov x3, d1
+                            #xb5000143            ; cbnz x3, 58
+                            #x91004000            ; add  x0, x0, #16
+                            #x17fffff5            ; b    0c
+                            #x91000400            ; add  x0, x0, #1         <- 3c
+                            #xeb01001f            ; cmp  x0, x1             <- 40
+                            #x54000082            ; b.hs 54
+                            #x39400003            ; ldrb w3, [x0]
+                            #x7100a07f            ; cmp  w3, #0x28
+                            #x54ffff61            ; b.ne 3c
+                            #xd65f03c0            ; ret                     <- 54
+                            #xdac00063            ; rbit x3, x3             <- 58
+                            #xdac01063            ; clz  x3, x3
+                            #x8b430800            ; add  x0, x0, x3, lsr #2
+                            #xd65f03c0)           ; ret
+                          "")
                      (unibyte-string
                     #xb8 #x28 #x28 #x28 #x28       ; mov    $0x28282828,%eax
                     #x66 #x0f #x6e #xc0            ; movd   %eax,%xmm0
@@ -59611,7 +59646,7 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
                     #xc3                           ; ret
                     #x0f #xbc #xc0                 ; bsf    %eax,%eax
                     #x48 #x8d #x04 #x07            ; lea    (%rdi,%rax,1),%rax
-                    #xc3)))                        ; ret
+                    #xc3))))                       ; ret
          (list (nelisp-link-symbol "nl_load_source_next_paren" 0
                                    :section 'text :bind 'global :type 'func))
          nil)
@@ -66638,11 +66673,11 @@ the prelude's source fixes both without a second change."
 (defun nelisp-standalone--socket-forms ()
   "Return the native socket units for the CURRENT `nelisp-standalone--target'.
 The target-independent address parsers/builders and argument/error helpers are
-emitted for `linux-x86_64' and `windows-x86_64'.  See this file's socket section
+emitted for the Linux targets and `windows-x86_64'.  See this file's socket section
 banner comment just above for the raw-memory boundary, and
 `nelisp-standalone--socket-dispatch-arms' for per-name target availability."
   (if (not (memq (nelisp-standalone-arena-rewrite-target)
-                 '(linux-x86_64 windows-x86_64)))
+                 '(linux-x86_64 linux-aarch64 windows-x86_64)))
       nil
     (append
      (list
@@ -66956,6 +66991,26 @@ banner comment just above for the raw-memory boundary, and
      (nelisp-standalone--socket-impl-forms)
      nil)))
 
+(defun nelisp-standalone--linux-aarch64-socket-form (form)
+  "Return the socket FORM written for x86-64 Linux with arm64 system calls.
+The x86-64 numbers have other meanings in forms written for arm64, so these
+rows are not in `nelisp-standalone--linux-aarch64-syscall-table'.  arm64 has
+no `poll': `ppoll' takes the time as a struct timespec, null for ever."
+  (pcase form
+    (`(syscall-direct 7 ,fds ,count ,timeout 0 0 0)
+     `(let* ((ts (alloc-bytes 16 8)))
+        (seq (ptr-write-u64 ts 0 (/ ,timeout 1000))
+             (ptr-write-u64 ts 8 (* (- ,timeout (* (/ ,timeout 1000) 1000)) 1000000))
+             (syscall-direct 73 ,fds ,count (if (< ,timeout 0) 0 ts) 0 0 0))))
+    (`(syscall-direct ,(and nr (pred integerp)) . ,args)
+     `(syscall-direct ,(or (cdr (assq nr '((41 . 198) (42 . 203) (48 . 210) (49 . 200) (50 . 201)
+                                          (54 . 208) (55 . 209) (288 . 242))))
+                           (error "standalone: no arm64 number for socket system call %d" nr))
+                      ,@args))
+    ((pred consp) (cons (nelisp-standalone--linux-aarch64-socket-form (car form))
+                        (nelisp-standalone--linux-aarch64-socket-form (cdr form))))
+    (_ form)))
+
 (defun nelisp-standalone--socket-impl-forms ()
   "Return the eight `nelisp-socket-*' implementations for this target.
 
@@ -66966,7 +67021,8 @@ construction, the error signaller, optional-argument decoding -- and is
 identical wherever sockets exist at all.  Only what is below touches the
 OS, and only that needs a second implementation.
 
-linux-x86_64 implements all eight names through raw syscalls.
+linux-x86_64 implements all eight names through raw syscalls, and linux-aarch64
+takes its forms with the numbers changed (`nelisp-standalone--linux-aarch64-socket-form').
 windows-x86_64 implements all eight over WS2_32.  Its AF_INET6 value is 23;
 SOCKET is a handle closed by `closesocket'; NOWAIT uses
 `ioctlsocket(FIONBIO)' rather than a socket type flag; common WSAE* values are
@@ -66974,6 +67030,10 @@ mapped to POSIX errno numbers at the Windows boundary before the shared
 signaller receives their negative form; and one reader-startup
 `WSAStartup(2.2)' call precedes user code.  See docs/design/138."
   (pcase (nelisp-standalone-arena-rewrite-target)
+    ('linux-aarch64
+     (mapcar #'nelisp-standalone--linux-aarch64-socket-form
+             (let ((nelisp-standalone--target 'linux-x86_64))
+               (nelisp-standalone--socket-impl-forms))))
     ('linux-x86_64
      (list
       ;; nelisp-socket-listen HOST PORT &optional NOWAIT -> listen-fd.
@@ -67497,20 +67557,20 @@ signaller receives their negative form; and one reader-startup
   "Return the eight `nelisp-socket-*' `nelisp_apply_function' dispatch
 arms (six Phase 1 primitives + two doc 194 P3 additions, `nelisp-socket-
 poll'/`nelisp-socket-connect-error').  Availability is deliberately per name,
-not one all-or-nothing target boolean: linux-x86_64 and windows-x86_64 have
+not one all-or-nothing target boolean: the Linux targets and windows-x86_64 have
 all eight real arms.  Every absent name
 routes to the SAME catchable `nelisp-unsupported-primitive' form as the
 unknown-builtin default, so a partial target arm remains honestly unsupported
 instead of referencing an implementation that was never emitted."
   (let ((entries
-         '(("nelisp-socket-listen" nl_socket_listen_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-accept" nl_socket_accept_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-connect" nl_socket_connect_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-send" nl_socket_send_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-recv" nl_socket_recv_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-close" nl_socket_close_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-poll" nl_socket_poll_impl linux-x86_64 windows-x86_64)
-           ("nelisp-socket-connect-error" nl_socket_connect_error_impl linux-x86_64 windows-x86_64)))
+         '(("nelisp-socket-listen" nl_socket_listen_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-accept" nl_socket_accept_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-connect" nl_socket_connect_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-send" nl_socket_send_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-recv" nl_socket_recv_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-close" nl_socket_close_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-poll" nl_socket_poll_impl linux-x86_64 linux-aarch64 windows-x86_64)
+           ("nelisp-socket-connect-error" nl_socket_connect_error_impl linux-x86_64 linux-aarch64 windows-x86_64)))
         (sig (list :word 'seq
                    (nelisp-standalone--applyfn-unsupported-primitive-form) 0)))
     (mapcar
@@ -78938,10 +78998,10 @@ remains the reference. No production hit/fallback counters are emitted."
          ;; The cold name check for a cell whose name has NO static id: only the
          ;; specs without one are candidates, and `desc' already names which.
          (dispatch-zero 0)
-         ;; Readonly data blobs exist only in Linux x86-64 objects (as in
+         ;; Only the Linux targets keep this table in readonly data blobs (as in
          ;; `nelisp-standalone--copy-lit-u64-defuns'); other targets read the
          ;; same descriptors from an inline chain over the static ids.
-         (rodata-p (eq (nelisp-standalone-arena-rewrite-target) 'linux-x86_64))
+         (rodata-p (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64)))
          (token-ids (and rodata-p (make-string 512 0)))
          (decode-id
           (if rodata-p
@@ -85170,7 +85230,7 @@ actually runs a handler for.  Re-proving Task A's fix here (not just in
 this smoke's own manual probe history) means a future regression in
 `nelisp-standalone--applyfn-build-dispatch''s default arm fails THIS gate
 too, not only a standalone probe nobody re-runs."
-  (if (not (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 windows-x86_64)))
+  (if (not (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64 windows-x86_64)))
       (nelisp-standalone--reader-unsupported-socket-smoke)
     (let* ((script (make-temp-file "nelisp-socket-smoke-" nil ".el"))
          (jp-out "日本語")
@@ -85288,7 +85348,7 @@ pattern, this file's sibling).
    ADAPTER layer (not the raw primitives) on `::1', including the
    `:family \\='ipv6' + `:host nil' loopback-default-becomes-::1' case
    (SCOPE item 5)."
-  (if (not (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 windows-x86_64)))
+  (if (not (memq (nelisp-standalone-arena-rewrite-target) '(linux-x86_64 linux-aarch64 windows-x86_64)))
       (nelisp-standalone--reader-unsupported-socket-smoke)
     (let* ((script (make-temp-file "nelisp-ipv6-socket-smoke-" nil ".el"))
          (jp-out "日本語")
