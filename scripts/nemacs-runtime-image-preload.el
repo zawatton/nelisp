@@ -480,6 +480,13 @@ bootstrap, ahead of the bundled mode definitions that create abbrev tables."
   ;; this image through the bootstrap's selective loaddefs read.
   (when (and (boundp 'menu-bar-bookmark-map) (not (fboundp 'menu-bar-bookmark-map)))
     (defalias 'menu-bar-bookmark-map menu-bar-bookmark-map))
+  ;; GNU's loaddefs.el binds these mode variables at dump time; the
+  ;; vendored loaddefs.el has no entry for their libraries.  Libraries
+  ;; read them before loading view.el, ruler-mode.el or desktop.el.
+  (defvar-local view-mode nil "Non-nil if View mode is enabled.")
+  (defvar-local ruler-mode nil "Non-nil if Ruler mode is enabled.")
+  (defvar-local desktop-save-buffer nil
+    "When non-nil, save buffer status in desktop file.")
   ;; These .elc files use the full loader installed by the bundle.
   (let ((cl-macs (nemacs-runtime-image-preload--gnu-file
                   repo-root "emacs-lisp/emacs-lisp/cl-macs.el"))
