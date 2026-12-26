@@ -121,3 +121,7 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 ### insert-file-contents-cut-character
 
 `insert-file-contents` of a byte range that cuts a multibyte character detects a coding system for the fragment in GNU Emacs; NeLisp decodes it as UTF-8.
+
+### regexp-caret-after-repetition
+
+`^` in the middle of a regexp, not at its start or at the start of a group or branch, is a literal in GNU Emacs; NeLisp still reads it as a line anchor. `(string-match ".*?^b" "a^b")` is 0 in GNU Emacs and nil in NeLisp.
