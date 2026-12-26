@@ -22,8 +22,7 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | dired | 5,000 files | — | failed (>31B Ir, stack overflow twice) | — | — | — | profile failed; see handoff | — |
 | dired-mark-files-regexp | 500 files, matching regexp | 75,102 | failed (callgrind segfault twice) | — | — | — | runtime profile unavailable | — |
 | wdired | enter wdired on 500-file ls-lisp Dired buffer | 9,459,429 | 54,604,948 | 5.77x | — | — | `nelisp--tp-build-range`, `nc_boxed_subr_call`, `nc_call` | open: bulk text-property range conversion |
-| write-region | small buffer | pending | pending | pending | pending | pending | pending | pending |
-| insert-file-contents | UTF-8 | pending | pending | pending | pending | pending | pending | pending |
+| insert-file-contents | UTF-8 multibyte text, 56 KB | 2,349,423 | 24,165,169 | 10.28x | — | — | `m5_rx_plain_run`, `m5_rx_plain_scan`, `nl_bi_strptr` | open: valid non-ASCII decoder fast path |
 | insert-file-contents | Latin-1 explicit, 1 MB | 105,126,971 | timed out (>10 min; 100 KB also timed out) | — | — | — | runtime profile unavailable | — |
 | insert-file-contents | Latin-1 explicit, 1 KB | 1,062,559 | 184,711,930 | 173.9x | — | — | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` | open: generic Lisp decode and VM call overhead |
 | insert-file-contents | Latin-1 explicit, 10 KB | 2,006,930 | 448,555,838 | 223.6x | — | — | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `nl_directcall_invoke_id` | open: generic Lisp decode and VM call overhead |
