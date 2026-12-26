@@ -4,6 +4,9 @@
   `(progn (princ ,name) (princ " ")
           (prin1 (condition-case e ,form (error (list 'ERR (car e) (cdr e)))))
           (terpri)))
+;; Fixed zone and time locale: the rows must not depend on the host.
+(set-time-zone-rule "UTC0")
+(setq system-time-locale "C")
 (defvar pt1-times (list 0 1 -1 1000000000 1700000000.5 -2208988800 253402300799 '(25000 4000) '(25000 4000 500000 0) '(1700000000123 . 1000) '(1 . 3) 1.5e9))
 (defvar pt1-zones (list t 0 3600 -18000 19800 '(3600 "ABC") '(-12600 "XYZ") "UTC0" "JST-9" "EST5" "CET-1CEST,M3.5.0,M10.5.0/3"))
 (dolist (z pt1-zones)

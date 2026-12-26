@@ -27,7 +27,7 @@
 (row 'vl-sym (list (string-version-lessp 'a2 'a10) (try (string-version-lessp 1 "a")) (try (string< "a" 1)) (try (string= nil "nil"))))
 (row 'vl-mb (list (string-version-lessp "é2" "é10") (string-version-lessp "a١" "a2")))
 (row 'sort-ver (sort (list "a10" "a1" "a2" "a02" "b" "a" "a1.5" "a1.10") #'string-version-lessp))
-(row 'collate (list (string-collate-lessp "a" "B") (string-collate-equalp "a" "a")))
+(row 'collate (list (string-collate-lessp "a" "B" "C") (string-collate-equalp "a" "a")))
 (dolist (s '("abcabc" "aaa" "" "日本日本"))
   (row 'search (list (string-search "b" s) (string-search "" s) (string-search "本" s 1) (try (string-search "a" s 10)) (try (string-search "a" s -1)))))
 (row 'search-bad (list (try (string-search 'a "a")) (try (string-search "a" 1)) (try (string-search "a" "a" "1"))))

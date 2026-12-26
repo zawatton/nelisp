@@ -9,6 +9,8 @@
       (setq s (replace-regexp-in-string
                (regexp-quote (directory-file-name (file-truename par-root))) "R" s t t)))
     (princ s)))
+;; `ls' sorts by the locale; the rows must not depend on it.
+(setenv "LC_ALL" "C.UTF-8")
 (defvar par-root (file-name-as-directory (make-temp-file "par-compr-dired" t)))
 (setq inhibit-message t message-log-max nil save-silently t)
 (require 'jka-compr) (require 'recentf) (require 'bookmark) (require 'dired)
