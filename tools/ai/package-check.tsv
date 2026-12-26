@@ -1,0 +1,15 @@
+# package<TAB>repository<TAB>release-tag<TAB>commit<TAB>entry-file<TAB>feature
+vertico	minad/vertico	2.9	ccc1864aeed3d8b7f0bc8000087d6840b4d8ca8e	vertico.el	vertico
+consult	minad/consult	3.9	b7558f65374b733b749147b2c299b93d7b939483	consult.el	consult
+orderless	oantolin/orderless	1.8	3d2c2e6468ddf51e69c78e8212e5fd9006d2ce8a	orderless.el	orderless
+marginalia	minad/marginalia	2.9	0d08fbea0f1182627891240780081ba528c1348b	marginalia.el	marginalia
+embark	oantolin/embark	1.2	27de48004242e98586b9c9661fdb6912f26fe70f	embark.el	embark
+corfu	minad/corfu	2.9	d2a995c5c732d0fc439efe09440870a9de779a74	corfu.el	corfu
+cape	minad/cape	2.9	f0135abaf95a22b9fb2c951751a5d0733ce61bbd	cape.el	cape
+company	company-mode/company-mode	1.1.0	1cc907ac9e46ae4209eb5a341131787e0c678406	company.el	company
+flycheck	flycheck/flycheck	v39.0	65b93d8e9f406ce276824675101cd20d8e1f2960	flycheck.el	flycheck
+lsp-mode	emacs-lsp/lsp-mode	4.2	8d20214293637beca0e8d50a864ac4980b9064e8	lsp-mode.el	lsp-mode
+helm	emacs-helm/helm	v4.0.9	a1e8724ed20d1f8024ff7530047374e1d7e994b0	helm.el	helm
+ivy	abo-abo/swiper	0.15.1	e33b028ed4b1258a211c87fd5fe801bed25de429	ivy.el	ivy
+hydra	abo-abo/hydra	0.9.0	0c08964462812942db51d177e6ea922b26019e65	hydra.el	hydra
+use-package	jwiegley/use-package	2.4.4	9090080b15486c3e337be254226efe7e5fde4c99	use-package.el	use-package
