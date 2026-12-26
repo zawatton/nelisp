@@ -4,7 +4,7 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Current matrix: 2,383 compared, 1,748 equal, 401 fixed, 635 left (508 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
+- Current matrix: 2,383 compared, 1,749 equal, 401 fixed, 634 left (507 output differences, 127 process failures); fixed is a subset of equal. It includes focused rows that load current source owners into the older prebuilt runtime. The two census TSVs remain raw old-prebuilt evidence.
 - GNU command universe discovered: 3,121; safety-skipped commands: 749, listed by name and reason in `tools/ai/command-sweep-skipped.tsv`.
 - Next: continue the remaining match-data and text/checkdoc groups; handoff's newest dated section records the current probe and next step.
 - GNU command universe discovered: 3,121
@@ -495,3 +495,11 @@ gamma delta
 - This is an open output difference, not a resolved fix. Next: trace the whitespace mode's buffer selection and compare another safe command after the current row.
 - Counts: 2,383 compared, 1,748 equal, 401 fixed, 635 left (508 output differences, 127 process failures); 749 skipped.
 - anvil: `nested-defun-read`, `defs-search`, `file-create`, `file-read`, and `file-replace-string` helped. No anvil patches.
+
+## Selected-window command fixture and prompt ordering (2026-12-26)
+
+- Updated `command-sweep--child` to display the prepared buffer in the selected window before invoking every command. The `checkdoc-message-interactive` row now matches GNU (13/13); its earlier buffer-clear and mode difference came from the runtime restoring the selected window's original `*scratch*` buffer.
+- The whitespace row now retains the same buffer text, point, mark, mode, vars, and message in both runtimes. Two prompt capture order attempts still leave a prompt-only row difference: GNU emits an initial blank and `" "` before the prompt, while runtime emits `" "` before the prompt. Keep it open as harness output ordering.
+- Counts: 2,383 compared, 1,749 equal, 401 fixed, 634 left (507 output differences, 127 process failures); 749 skipped. The broad TSV remains old-prebuilt evidence and needs a later selected-window sweep refresh.
+- Next: revisit prompt ordering for one `read-char` command, then take another runtime-owned difference.
+- anvil: `file-read`, `file-read-regexp`, `file-replace-string`, `nested-defun-read`, and `nested-parens-check` helped. Deferring `read-char` prompts narrowed the whitespace diff but did not close it; no anvil patches.

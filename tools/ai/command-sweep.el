@@ -121,6 +121,7 @@
     (with-current-buffer buf
       (erase-buffer)
       (insert command-sweep-text)
+      (set-window-buffer (selected-window) buf)
       (if (string-prefix-p "isearch-" name)
           (progn
             (set-window-buffer (selected-window) buf)
@@ -238,11 +239,20 @@
                          (lambda (&rest _args)
                            (if command-sweep-input (vconcat command-sweep-input) [?a])))
                         ((symbol-function 'read-char)
-                         (lambda (&rest args) (command-sweep--prompt-answer args ?a t)))
+                         (lambda (&rest args)
+                           (let ((command-sweep--defer-prompts
+                                  (fboundp 'nelisp-ec-buffer-p)))
+                             (command-sweep--prompt-answer args ?a t))))
                         ((symbol-function 'read-char-choice)
-                         (lambda (&rest args) (command-sweep--prompt-answer args ?a t)))
+                         (lambda (&rest args)
+                           (let ((command-sweep--defer-prompts
+                                  (fboundp 'nelisp-ec-buffer-p)))
+                             (command-sweep--prompt-answer args ?a t))))
                         ((symbol-function 'read-event)
-                         (lambda (&rest args) (command-sweep--prompt-answer args ?a t))))
+                         (lambda (&rest args)
+                           (let ((command-sweep--defer-prompts
+                                  (fboundp 'nelisp-ec-buffer-p)))
+                             (command-sweep--prompt-answer args ?a t)))))
                 (let* ((spec (cadr (interactive-form sym)))
                        (input command-sweep-input))
                   (when (and (stringp spec)
