@@ -12427,6 +12427,25 @@ the flag as t or nil."
        nil))
     (nelisp--tp-build (nreverse nodes))))
 
+(defun nelisp-buffer--char-boundary (text k)
+  "The first character boundary at or after byte K of the unibyte string TEXT.
+GNU advance_to_char_boundary, for text about to be read as multibyte."
+  (let ((len (length text)) (result nil) (back 1))
+    (when (and (< 0 k len) (= (logand (aref text k) 192) 128))
+      (while (and (null result) (< back 5) (>= (- k back) 0))
+        (let ((lead (aref text (- k back))))
+          (cond ((< lead 128) (setq back 5))
+                ((>= lead 192)
+                 (let* ((from (- k back))
+                        (n (cond ((< lead 224) 2) ((< lead 240) 3) ((< lead 248) 4) (t 5))))
+                   (when (and (> n back) (<= (+ from n) len)
+                              (= 1 (length (string-as-multibyte
+                                            (substring text from (+ from n))))))
+                     (setq result (+ from n)))
+                   (setq back 5)))
+                (t (setq back (1+ back)))))))
+    (or result k)))
+
 (defun nelisp-buffer--convert-multibyte (b flag)
   "Set the multibyteness of buffer record B to FLAG, converting its text as GNU does."
   (let* ((len (nelisp-buffer-len b))
@@ -12443,7 +12462,14 @@ the flag as t or nil."
       (let* ((conv (cond ((eq flag 'to) #'string-to-multibyte) ; raw bytes stay chars
                          (flag #'string-as-multibyte)
                          (t #'string-as-unibyte)))
-             (map (lambda (pos) (1+ (length (funcall conv (substring text 0 (1- pos)))))))
+             (map (lambda (pos)
+                    (cond ((eq flag 'to) pos)
+                          (flag (1+ (length (funcall conv (substring
+                                                           text 0 (nelisp-buffer--char-boundary
+                                                                   text (1- pos)))))))
+                          (t (1+ (length (funcall conv (substring text 0 (1- pos)))))))))
+             (tree (nelisp-buffer-overlays b))
+             (overlays nil)
              (pt (funcall map (or (nelisp-buffer-pend b) (1+ (nelisp-buffer-blen b)))))
              (new (funcall conv text))
              (modified (buffer-modified-p)))
@@ -12453,6 +12479,15 @@ the flag as t or nil."
                        (setf (nelisp-marker-position m)
                              (funcall map (min (max (nelisp-marker-position m) 1) (1+ len))))))
                    (nelisp-buffer-markers b)))
+        (when tree
+          ;; The tree may not change while it is walked.
+          (let ((it (nelisp-itree--iter-start tree -1 most-positive-fixnum 1)) (node nil))
+            (while (setq node (nelisp-itree--iter-next it))
+              (push (list node (funcall map (nelisp-itn-begin node))
+                          (funcall map (nelisp-itn-end node)))
+                    overlays)))
+          (dolist (o overlays)
+            (nelisp-itree-set-region tree (car o) (nth 1 o) (nth 2 o))))
         (when (nelisp-buffer-text-properties b)
           (nelisp--tp-set-intervals
            b (nelisp-buffer--convert-intervals (nelisp-buffer-text-properties b) text conv)))
@@ -12468,6 +12503,9 @@ the flag as t or nil."
   "Set the current buffer's multibyte flag and return FLAG."
   (let ((old (nelisp--buffer-multibyte-p (current-buffer)))
         (old-undo buffer-undo-list))
+    (when (and (nelisp-buffer-p (current-buffer))
+               (fboundp 'buffer-base-buffer) (buffer-base-buffer))
+      (error "Cannot do `set-buffer-multibyte' on an indirect buffer"))
     (unless (eq old (and flag t))
       ;; GNU Fset_buffer_multibyte returns before touching buffer slots
       ;; when the flag is unchanged (buffer.c:2753).
