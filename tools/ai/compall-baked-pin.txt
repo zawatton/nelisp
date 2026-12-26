@@ -622,3 +622,5 @@ emacs-command-loop--auto-save-delay
 emacs-command-loop--maybe-auto-save
 files--modified-answer
 files--note-saved-size
+files--inserted-chars
+files--decode-inserted

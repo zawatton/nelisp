@@ -1412,6 +1412,42 @@ whole search reads the text about twice."
   (and (multibyte-string-p text)
        (/= (string-bytes text) (length text))))
 
+(defun files--inserted-chars (value)
+  "Return VALUE, a count of characters after point, or signal as fileio.c does."
+  (unless (and (integerp value) (<= 0 value) (<= value (- (point-max) (point))))
+    (signal 'wrong-type-argument (list 'inserted-chars value)))
+  value)
+
+(defun files--decode-inserted (start length visit replace)
+  "Run the file format decoding and `after-insert-file-functions' (fileio.c).
+START is the position of the LENGTH characters just inserted.  With REPLACE
+the whole accessible buffer is decoded.  Return the new count."
+  (if (not (or (and (fboundp 'format-decode) (bound-and-true-p format-alist))
+               (bound-and-true-p after-insert-file-functions)))
+      length
+    (let ((opoint (point))
+          (tick (buffer-chars-modified-tick)))
+      (if replace
+          (progn (goto-char (point-min))
+                 (setq length (- (point-max) (point-min))))
+        (goto-char start))
+      (when (fboundp 'format-decode)
+        (let ((inhibit-modification-hooks t)
+              (inhibit-point-motion-hooks t)
+              (undo buffer-undo-list))
+          (setq buffer-undo-list t)
+          (unwind-protect
+              (setq length (files--inserted-chars
+                            (format-decode nil length visit)))
+            (setq buffer-undo-list undo))))
+      (dolist (function (bound-and-true-p after-insert-file-functions))
+        (let ((value (funcall function length)))
+          (when value
+            (setq length (files--inserted-chars value)))))
+      (when (and replace (= tick (buffer-chars-modified-tick)))
+        (goto-char opoint))
+      length)))
+
 (defun files--insert-file-contents-1 (filename visit beg end replace)
   "Insert FILENAME for `insert-file-contents' when no handler applies."
   (dolist (offset (list beg end))
@@ -1592,6 +1628,8 @@ whole search reads the text about twice."
             ;; An unmoved callback keeps the caller's point (REPLACE).
             (when (= (point) start)
               (goto-char saved))))
+        (when (> length 0)
+          (setq length (files--decode-inserted start length visit replace)))
         (list filename length)))))
 
 (when (files--install-fallback-function-p 'insert-file-contents)
@@ -1872,6 +1910,24 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
               (setq start (point-min) end (point-max) annotations nil))
             (setq annotations (append annotations result)))
           (setq functions (cdr functions)))))
+    (let ((formats (bound-and-true-p buffer-file-format))
+          (original (current-buffer))
+          (count 0))
+      (when formats
+        (unless start
+          (save-restriction
+            (widen)
+            (setq start (point-min) end (point-max)))))
+      (dolist (format formats)
+        (let ((buffer (current-buffer))
+              (write-region-annotations-so-far annotations))
+          (let ((result (format-annotate-function format start end
+                                                  original count)))
+            (setq count (1+ count))
+            (unless (eq buffer (current-buffer))
+              (setq start (point-min) end (point-max) annotations nil))
+            (when (consp result)
+              (setq annotations (append annotations result)))))))
     (unless start
       (save-restriction
         (widen)
@@ -1900,7 +1956,8 @@ that buffer's.  A nil START, the whole buffer, reaches them as nil:
          (used original)
          (text (cond
                 ((stringp start) start)
-                ((bound-and-true-p write-region-annotate-functions)
+                ((or (bound-and-true-p write-region-annotate-functions)
+                     (bound-and-true-p buffer-file-format))
                  (save-current-buffer
                    (prog1 (files--annotate-region start end)
                      (setq used (current-buffer)))))
