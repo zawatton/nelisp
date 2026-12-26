@@ -130,3 +130,13 @@ environment, and GNU (through `cconv-make-interpreted-closure`) puts the slot
 variables named by the body's leading `(if t nil SLOT...)` first; the native
 capture does not order them. Seen in oclosure-tests.el (3 tests). The fix
 belongs in the native closure capture (lisp/nelisp-cc-sf-lambda.el).
+
+### special-form-frames-missing-in-compiled-loop-bodies
+
+With `(defun f () (setq r (backtrace-get-frames)) (while nil))`, interpreted on
+both, GNU Emacs keeps the `setq` frame between `backtrace-get-frames` and `f`;
+NeLisp has none. A body with a `while` form of its own is compiled to the word
+VM (`nelisp--fx-table`, `nl_apply_lambda_inner`), and the compiled tier pushes no
+special-form frames. Seen in backtrace-tests.el (the frame after
+`backtrace-tests--setup-buffer` in 8 tests). It needs frames from the compiled
+tier, or that tier off while the frames are observable.
