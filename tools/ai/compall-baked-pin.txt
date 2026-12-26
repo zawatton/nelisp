@@ -588,3 +588,11 @@ emacs-cc-print-1--prin1-to-string-current
 emacs-cc-print-1--escape-byte8
 nelisp--var-probe-reference
 emacs-edit--self-insert-hooked
+
+# cxcmd2 command match-data wrappers.
+nelisp-emacs-subr-extras--apropos-library-preserve-match-data
+nelisp-emacs-subr-extras--authinfo-mode-match-data
+nelisp-emacs-subr-extras--checkdoc-comments-preserve-match-data
+nelisp-emacs-subr-extras--customize-mark-as-set-preserve-match-data
+nelisp-emacs-subr-extras--delete-duplicate-lines-preserve-match-data
+nelisp-emacs-subr-extras--substitute-command-keys-match-data

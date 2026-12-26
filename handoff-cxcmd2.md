@@ -31,3 +31,8 @@ Updated: 2026-01-12
 ## Repeated timeout/error cases
 
 With prepared events and command-specific limits, `calc-dispatch` and both Helper commands complete. The four GNU/runtime `5x5-crack-*` pairs now complete and match after `unread-command-events` primes the exit check. `apropos-value` completes with the restricted one-symbol obarray fixture. No repeated timeout remains.
+
+## Final validation
+
+- ERT: 5 touched comparison files, 0 unexpected results. The five corresponding `run-par-dump-rows.py` comparisons match.
+- `make -s unsafe-inventory ns-gate lisp-byte-compile emacs-compat reader-surface-audit native-inventory ns-inventory`: pass. `tools/ai/preflight.sh`: pass. `tier-precheck.py origin/lane/cloud-base-r188c`: pass after pinning the six advice wrappers in `tools/ai/compall-baked-pin.txt`.
