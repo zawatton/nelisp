@@ -421,3 +421,9 @@ gamma delta
 - Probed `global-whitespace-toggle-options`: first differences are `MODE text-mode` versus runtime `lisp-interaction-mode`, followed by mode variables. GNU source routes through `whitespace-mode`; the runtime has no indexed source owner. Next take a checkdoc row from the 12-command text group and compare its interactive setup path.
 - Counts remain 2,372 compared, 1,738 equal, 395 fixed, 634 left (507 output differences, 127 process failures); 749 skipped.
 - anvil: `nested-defun-read`, `defs-search`, `file-create`, `anvil-rowdiff`, and `anvil-golden` helped. No patch.
+
+## Transpose commands use current owner definitions (2026-06-10)
+- `transpose-words` and `transpose-lines` were the remaining transpose entries in the `(0 4)` match-data group. The old prebuilt runtime resolved `transpose-subr` and `transpose-subr-1` to vendor bytecode, so loading `emacs-edit-builtins.el` alone did not replace them. GNU source and the current runtime owner already wrap the region exchange with `save-match-data`.
+- Each row now unbinds those two old symbols and loads the current owner file before invoking the command. Both rows match GNU (12/12 each). Counts: 2,372 compared, 1,740 equal, 397 fixed, 632 left (505 output differences, 127 process failures); 749 skipped.
+- Next: investigate the remaining `cycle-spacing` and tabulated-list match rows. `transpose-subr` source load solved these commands; the runtime prelude match wrapper could not be loaded as a whole because it errors on `void-variable: (old)`.
+- anvil: `nested-defun-read`, `file-create`, `anvil-golden`, `anvil-rowdiff`, and `nested-parens-check` helped. No patch.
