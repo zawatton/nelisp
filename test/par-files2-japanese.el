@@ -26,6 +26,7 @@
 (f2-write "plain" "xx")
 (dolist (f (list "日本語ファイル.txt" "ディレクトリ/中.el" "a b.txt" "plain" "ディレクトリ" "."))
   (set-file-times (expand-file-name f) (encode-time '(0 0 12 1 1 2020 nil nil 0))))
+(set-file-times (expand-file-name "..") (encode-time '(0 0 12 1 1 2020 nil nil 0)))
 (defun f2-ls (s) (replace-regexp-in-string "^\\( *[-dl][rwx-]+\\) +[0-9]+ [^ ]+ +[^ ]+ +" "\\1 " (replace-regexp-in-string "^ *total.*$" "total" s)))
 (dolist (sw '("-al" "-l" "-alh" "-alr" "-alS" "-alt" "-1" "-a" "-alF" "-alX" "-al --group-directories-first"))
   (f2 sw (with-temp-buffer (insert-directory f2-root sw nil t) (f2-ls (buffer-substring-no-properties (point-min) (point-max))))))

@@ -1,6 +1,6 @@
 -al: "total
 drwxr-xr-x 4096 Jan  1  2020 .
-drwx------ 4096 Dec 26 04:46 ..
+drwx------ 4096 Jan  1  2020 ..
 -rw-r--r-- 1 Jan  1  2020 a b.txt
 -rw-r--r-- 2 Jan  1  2020 plain
 drwxr-xr-x 4096 Jan  1  2020 ディレクトリ
@@ -14,7 +14,7 @@ drwxr-xr-x 4096 Jan  1  2020 ディレクトリ
 "
 -alh: "total
 drwxr-xr-x 4.0K Jan  1  2020 .
-drwx------ 4.0K Dec 26 04:46 ..
+drwx------ 4.0K Jan  1  2020 ..
 -rw-r--r-- 1 Jan  1  2020 a b.txt
 -rw-r--r-- 2 Jan  1  2020 plain
 drwxr-xr-x 4.0K Jan  1  2020 ディレクトリ
@@ -25,20 +25,20 @@ drwxr-xr-x 4.0K Jan  1  2020 ディレクトリ
 drwxr-xr-x 4096 Jan  1  2020 ディレクトリ
 -rw-r--r-- 2 Jan  1  2020 plain
 -rw-r--r-- 1 Jan  1  2020 a b.txt
-drwx------ 4096 Dec 26 04:46 ..
+drwx------ 4096 Jan  1  2020 ..
 drwxr-xr-x 4096 Jan  1  2020 .
 "
 -alS: "total
 drwxr-xr-x 4096 Jan  1  2020 .
-drwx------ 4096 Dec 26 04:46 ..
+drwx------ 4096 Jan  1  2020 ..
 drwxr-xr-x 4096 Jan  1  2020 ディレクトリ
 -rw-r--r-- 7 Jan  1  2020 日本語ファイル.txt
 -rw-r--r-- 2 Jan  1  2020 plain
 -rw-r--r-- 1 Jan  1  2020 a b.txt
 "
 -alt: "total
-drwx------ 4096 Dec 26 04:46 ..
 drwxr-xr-x 4096 Jan  1  2020 .
+drwx------ 4096 Jan  1  2020 ..
 -rw-r--r-- 1 Jan  1  2020 a b.txt
 -rw-r--r-- 2 Jan  1  2020 plain
 drwxr-xr-x 4096 Jan  1  2020 ディレクトリ
@@ -58,7 +58,7 @@ plain
 "
 -alF: "total
 drwxr-xr-x 4096 Jan  1  2020 ./
-drwx------ 4096 Dec 26 04:46 ../
+drwx------ 4096 Jan  1  2020 ../
 -rw-r--r-- 1 Jan  1  2020 a b.txt
 -rw-r--r-- 2 Jan  1  2020 plain
 drwxr-xr-x 4096 Jan  1  2020 ディレクトリ/
@@ -68,13 +68,13 @@ drwxr-xr-x 4096 Jan  1  2020 ディレクトリ/
 -rw-r--r-- 2 Jan  1  2020 plain
 drwxr-xr-x 4096 Jan  1  2020 ディレクトリ
 drwxr-xr-x 4096 Jan  1  2020 .
-drwx------ 4096 Dec 26 04:46 ..
+drwx------ 4096 Jan  1  2020 ..
 -rw-r--r-- 1 Jan  1  2020 a b.txt
 -rw-r--r-- 7 Jan  1  2020 日本語ファイル.txt
 "
 -al --group-directories-first: "total
 drwxr-xr-x 4096 Jan  1  2020 .
-drwx------ 4096 Dec 26 04:46 ..
+drwx------ 4096 Jan  1  2020 ..
 drwxr-xr-x 4096 Jan  1  2020 ディレクトリ
 -rw-r--r-- 1 Jan  1  2020 a b.txt
 -rw-r--r-- 2 Jan  1  2020 plain
