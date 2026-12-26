@@ -23,6 +23,7 @@
 (require 'bytecomp)
 (require 'nelisp-asm-arm64)
 (require 'nelisp-aot-compiler)
+(require 'nelisp-standalone-watcher-safe)
 (require 'nelisp-static-linker)
 (require 'nelisp-standalone-arena-rewrite)
 (require 'nelisp-version)

@@ -71,8 +71,8 @@
             (when syn4-active
               (syn4-add (list 'nat-text (if hit 'hit (if text 'materialize 'defer))) 1))
             text)))
-  (fset 'syn4-original-skip (symbol-function 'emacs-syntax-table--skip-syntaxes))
-  (fset 'emacs-syntax-table--skip-syntaxes
+  (fset 'syn4-original-skip (symbol-function 'nelisp--skip-syntaxes))
+  (fset 'nelisp--skip-syntaxes
         (lambda (&rest args)
           (let ((syn4-context 'skip-syntax))
             (apply #'syn4-original-skip args))))

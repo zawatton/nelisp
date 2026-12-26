@@ -111,41 +111,6 @@
         (aref " .w_()'\"$\\/<>@!|" (logand (car property) 15))
       (char-syntax character))))
 
-(defun emacs-cc-census-buffer-w204--skip-syntax (syntax limit backward)
-  "Skip classes in SYNTAX up to LIMIT, moving backward if BACKWARD."
-  (unless (stringp syntax)
-    (signal 'wrong-type-argument (list 'stringp syntax)))
-  (let* ((origin (point))
-         (bound (if limit (emacs-cc-census-buffer-w204--position limit)
-                  (if backward (point-min) (point-max))))
-         (negate (and (> (length syntax) 0) (= (aref syntax 0) 94)))
-         (index (if negate 1 0))
-         classes
-         (pos origin))
-    (while (< index (length syntax))
-      (let ((class (aref syntax index)))
-        (push (if (= class 45) 32 class) classes))
-      (setq index (1+ index)))
-    (setq bound (if backward (max bound (point-min))
-                  (min bound (point-max))))
-    (while (and (if backward (> pos bound) (< pos bound))
-                (let ((member (memq (emacs-cc-census-buffer-w204--syntax
-                                     (if backward (1- pos) pos)) classes)))
-                  (if negate (not member) member)))
-      (setq pos (+ pos (if backward -1 1))))
-    (goto-char pos)
-    (- pos origin)))
-
-(unless (fboundp 'skip-syntax-backward)
-  (defun skip-syntax-backward (syntax &optional limit)
-    "Move backward across SYNTAX classes, stopping at LIMIT; return distance."
-    (emacs-cc-census-buffer-w204--skip-syntax syntax limit t)))
-
-(unless (fboundp 'skip-syntax-forward)
-  (defun skip-syntax-forward (syntax &optional limit)
-    "Move forward across SYNTAX classes, stopping at LIMIT; return distance."
-    (emacs-cc-census-buffer-w204--skip-syntax syntax limit nil)))
-
 ;; `suspend-emacs' requires terminal and process suspension support.
 ;; Leave its existing definition intact rather than emulate suspension.
 
