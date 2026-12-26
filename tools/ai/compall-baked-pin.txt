@@ -598,6 +598,5 @@ emacs-process--result-value
 emacs-process--unique-name
 emacs-process-builtins-check-call-arguments
 emacs-subr-extras--process-id-syscall
-files--annotate-region
 files--lock-for-modified
 files--splice-at-offset

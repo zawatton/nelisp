@@ -145,3 +145,4 @@ emacs-cc-fns-1--base64-encode	deleted; the base64 region functions use the strin
 emacs-cc-fns-1--base64-value	deleted; the base64 region functions use the string codec
 emacs-process-builtins--check-call-arguments	deleted; renamed emacs-process-builtins-check-call-arguments
 nelisp--version-rank	deleted; string-version-lessp is a port of filevercmp
+files--annotate-region	runs only with write-region-annotate-functions set; its recompile differs from the live code (a lambda in it), so it gets no native row
