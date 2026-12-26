@@ -7877,26 +7877,51 @@ quotes in OBJECTS are preserved.
 (fn TEMPLATE &rest OBJECTS)"
   (unless arguments
     (signal 'wrong-number-of-arguments (list 'format-message 0)))
-  (let ((template (car arguments))
-        (objects (cdr arguments))
-        (style (nelisp--message-quoting-style)))
+  (let* ((template (car arguments))
+         (objects (cdr arguments))
+         (style (nelisp--message-quoting-style)))
     (unless (stringp template)
       (signal 'wrong-type-argument (list 'stringp template)))
-    (condition-case err
-        (apply #'format (nelisp--message-quote-template template style) objects)
-      (error
-       ;; The prelude formatter uses a curved apostrophe in this diagnostic
-       ;; independently of the message style.  GNU formats that diagnostic
-       ;; with the same style as the surrounding message.
-       (if (and (eq (car err) 'error)
-                (member (cadr err)
-                        '("Format specifier doesn’t match argument type"
-                          "Format specifier doesn't match argument type")))
-           (signal 'error
-                   (list (if (eq style 'curve)
-                             "Format specifier doesn’t match argument type"
-                           "Format specifier doesn't match argument type")))
-         (signal (car err) (cdr err)))))))
+    (let* ((quoted-template (nelisp--message-quote-template template style))
+           (converted-objects (copy-sequence objects))
+           (argument-index 0)
+           (index 0)
+           (limit (length quoted-template)))
+      (while (< index limit)
+        (if (not (eq (aref quoted-template index) ?%))
+            (setq index (1+ index))
+          (setq index (1+ index))
+          (if (and (< index limit) (eq (aref quoted-template index) ?%))
+              (setq index (1+ index))
+            (progn
+              (while (and (< index limit)
+                          (let ((character (aref quoted-template index)))
+                            (or (memq character '(?- ?+ ?# ?0 ? ))
+                                (and (>= character ?0) (<= character ?9))
+                                (eq character ?.))))
+                (setq index (1+ index)))
+              (when (< index limit)
+                (when (and (eq (aref quoted-template index) ?s)
+                           (< argument-index (length converted-objects)))
+                  (let ((object (nth argument-index converted-objects)))
+                    (when (bufferp object)
+                      (setcar (nthcdr argument-index converted-objects)
+                              (buffer-name object)))))
+                (setq argument-index (1+ argument-index)
+                      index (1+ index)))))))
+      (condition-case err
+          (apply #'format quoted-template converted-objects)
+        (error
+         (if (and (eq (car err) 'error)
+                  (member (cadr err)
+                          '("Format specifier doesn’t match argument type"
+                            "Format specifier doesn't match argument type")))
+             (signal 'error
+                     (list (if (eq style 'curve)
+                               "Format specifier doesn’t match argument type"
+                             "Format specifier doesn't match argument type")))
+           (signal (car err) (cdr err)))))))
+)
 ;; GNU subr.el:error delegates message quoting to format-message.
 (defun error (string &rest args)
   "Signal an error with a message made by `format-message'."
