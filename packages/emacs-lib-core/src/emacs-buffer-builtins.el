@@ -63,6 +63,7 @@
 (unless (boundp 'text-property-default-nonsticky)
   (defvar text-property-default-nonsticky nil
     "Default non-sticky text properties for inserted text."))
+(make-variable-buffer-local 'text-property-default-nonsticky)
 
 (defun emacs-buffer-builtins--standalone-p ()
   "Non-nil on a standalone NeLisp reader (nemacs).
