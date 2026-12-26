@@ -2,6 +2,7 @@
 (let ((root (expand-file-name "../.." (file-name-directory load-file-name))))
   (load (expand-file-name "packages/emacs-lib-core/src/emacs-c-vars-gnu.el" root)
         nil t)
+  ;; Default-value comparisons load only their relevant owners in the row.
   (when (fboundp 'emacs-buffer--copy-buffer-properties-to-string)
     (when (and (fboundp 'advice-remove)
                (fboundp 'emacs-buffer--native-buffer-string-around))
