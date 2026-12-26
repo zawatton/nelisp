@@ -7336,7 +7336,7 @@ previous row of the same logical line (Doc 06 E1)."
 
 (defun emacs-redisplay--tab-line-spans (window buffer width)
   "Return a tagged tab-line layout for WINDOW, when it has a tab line."
-  (when (and emacs-redisplay--xcb-window-p
+  (when (and (emacs-redisplay--escapes-p)
              (> (emacs-window--tab-line-rows window) 0))
     (let ((format (or (emacs-window-window-parameter window 'tab-line-format)
                       (emacs-redisplay--ml-local 'tab-line-format buffer nil)))
@@ -7355,7 +7355,8 @@ previous row of the same logical line (Doc 06 E1)."
         (metrics-by-face (make-hash-table :test #'equal))
         (capacity (* width (or emacs-redisplay--pixel-cell-width 1)))
         (used 0))
-    (dotimes (column (length glyphs))
+    ;; A terminal row has no metrics to measure.
+    (dotimes (column (if emacs-redisplay--xcb-window-p (length glyphs) 0))
       (let ((glyph (aref glyphs column)))
         (when glyph
           ;; The formatted-line cache shares glyphs with other windows.
@@ -15883,7 +15884,7 @@ replacement ranges render once, and overlay strings contribute to row width."
          (tab-key (and tab (list :tab (cdr tab) emacs-redisplay--line-face-generation)))
          (tab-glyphs (and tab-key
                           (emacs-redisplay--tab-line-glyphs (cdr tab) buffer footer-width)))
-         (tab-height (and tab-glyphs
+         (tab-height (and tab-glyphs emacs-redisplay--xcb-window-p
                           (or (emacs-redisplay--glyph-vector-pixel-height
                                tab-glyphs row-height)
                               row-height)))
