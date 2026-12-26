@@ -39,7 +39,8 @@ def run_one(side, rel, how, names, args):
                    LS_EXTRA=str(args.extra or ''), LS_SOURCE=str(LISP / rel))
         load = f'(load {lisp_string(str(HERE / ('compile-probe.el' if args.compile else 'probe.el')))} nil t t)'
         if side == 'gnu':
-            cmd = ['emacs', '-Q', '--batch', '--eval', load]
+            # GNU buffers stdout; unbuffered, stderr messages cannot split a line.
+            cmd = ['stdbuf', '-o0', 'emacs', '-Q', '--batch', '--eval', load]
         else:
             form = '(progn (nemacs-runtime-dump-reinit) %s %s (kill-emacs 0))' % (
                 ' '.join(f'(load {lisp_string(s)} nil t t)' for s in args.load_source), load)
