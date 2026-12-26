@@ -630,3 +630,6 @@ gamma delta
 
 - 2026-12-27: The new prepared `z` path also resolves `prefer-coding-system`'s prompt mismatch. Added `par-cxcmd1-prefer-coding-system-prompt`; it passes 12/12. Counts: 2,426 compared, 1,799 equal, 448 fixed, 592 left (468 output differences, 114 process failures); 754 skipped. Next: inspect other safe indexed differences, including `modify-syntax-entry` and the paragraph command.
 - anvil: `defs-search`, `nested-defun-read`, `file-create`, `anvil-golden`, and `anvil-rowdiff` helped. No patches written.
+
+- 2026-12-27: Prepared the paired character and formatted-string prompts used by `modify-syntax-entry`. The old harness allowed the second prompt to reach minibuffer/stdin and compared it as an error; the prepared row now prints the character-specific prompt and uses the same answer on both runtimes. `par-cxcmd1-modify-syntax-entry-prompts` passes 12/12. Counts: 2,427 compared, 1,800 equal, 449 fixed, 591 left (467 output differences, 114 process failures); 754 skipped. Next: continue through safe indexed differences.
+- anvil: `defs-search`, `nested-defun-read`, `file-replace-string`, `file-create`, `nested-parens-check`, `anvil-rowdiff`, and `anvil-golden` helped. First helper insertion missed a closing parenthesis; added it and the full harness check is balanced.

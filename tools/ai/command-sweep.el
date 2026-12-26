@@ -294,6 +294,7 @@
                                   (append (string-to-list "ignore") (list ?\r))))))
                 (command-sweep--prepare-interactive-input sym)
                 (command-sweep--prepare-two-buffer-input sym)
+                (command-sweep--prepare-character-string-input sym)
                 (set-match-data initial-match-data)
                 (call-interactively sym)
                 (when (null messages)
@@ -336,6 +337,24 @@
                     ,(substring (car lines) 1) (current-buffer))
                    (command-sweep--prepared-buffer-read
                     ,(substring (cadr lines) 1) (other-buffer (current-buffer)))))))))
+
+(defun command-sweep--prepare-character-string-input (sym)
+  "Prepare a character prompt followed by a prompt formatted with it."
+  (let* ((spec (cadr (interactive-form sym)))
+         (lines (and (stringp spec) (split-string spec "\n")))
+         (first (car lines))
+         (second (cadr lines)))
+    (when (and (= (length lines) 2)
+               (> (length first) 0)
+               (> (length second) 0)
+               (eq (aref first 0) ?c)
+               (eq (aref second 0) ?s)
+               (string-match-p "%s" (substring second 1)))
+      (put sym 'interactive-form
+           `(interactive
+             (list (command-sweep--prompt-answer (list ,(substring first 1)) ?a)
+                   (command-sweep--prompt-answer
+                    (list ,(format (substring second 1) "a")) "a")))))))
 
 (defun command-sweep-main ()
   (if-let* ((name (getenv "COMMAND_SWEEP_CHILD")))
