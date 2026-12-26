@@ -33,16 +33,9 @@ code.  Unresolved modifiers are kept in the value."
 
 (unless (fboundp 'get-byte)
   (defun get-byte (&optional position string)
-    "Return a byte value of a character at point.
-Optional 1st arg POSITION, if non-nil, is a position of a character to get
- a byte value.
-Optional 2nd arg STRING, if non-nil, is a string of which first
-character is a target to get a byte value.  In this case, POSITION, if
-non-nil, is an index of a target character in the string.
-
-If the current buffer (or STRING) is multibyte, and the target
-character is not ASCII nor 8-bit character, an error is signaled."
-    (if string
+  "Return a byte value of a character at point."
+  (if string
+      (progn
         (unless (stringp string)
           (signal 'wrong-type-argument (list 'stringp string)))
         (let* ((index (or position 0))
@@ -51,12 +44,12 @@ character is not ASCII nor 8-bit character, an error is signaled."
                (char (aref string index)))
           (if (multibyte-string-p string)
               (emacs-cc-character-1--byte-from-char char)
-            char))
-      (let* ((pos (or position (point)))
-             (char (char-after pos)))
-        (if enable-multibyte-characters
-            (emacs-cc-character-1--byte-from-char char)
-          char)))))
+            char)))
+    (let* ((pos (or position (point)))
+           (char (char-after pos)))
+      (if enable-multibyte-characters
+          (emacs-cc-character-1--byte-from-char char)
+        char)))))
 
 (defun emacs-cc-character-1--byte-from-char (char)
   "Return CHAR as a byte, signaling when it has no byte representation."
