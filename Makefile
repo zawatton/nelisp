@@ -1,4 +1,4 @@
-.PHONY: typecheck-test typecheck-gate typecheck-vendor typecheck-baseline-update typecheck-test-prims typecheck-prims-crosscheck typecheck-prims-gen lisp-byte-compile version-consistency actor-bench all aot-differential bench bench-aot-checked-arith bench-aot-tco clean compile compile-keep compile-parallel gc-bench jit-unverified neln-loader-test nl-check-gate nl-dev-loop nl-safe-bench nl-safe-native-bench nl-violation-corpus ns-gate ns-inventory parens-check soak soak-1h soak-full soak-worker standalone-reader-recursion-guard-smoke test test-fast test-jit test-nojit test-one test-parallel unsafe-inventory wasm-dtw-compile wasm-dtw-site wasm-dtw-site-smoke wasm-dtw-skeleton-smoke wasm-dtw-smoke wasm-dtw-transpile wasm-runtime-image-smoke wasm-smoke \
+.PHONY: typecheck-test typecheck-gate typecheck-vendor typecheck-baseline-update typecheck-test-prims typecheck-prims-crosscheck typecheck-prims-gen lisp-byte-compile version-consistency actor-bench all aot-differential bench bench-aot-checked-arith bench-aot-tco clean compile compile-keep compile-parallel gc-bench jit-unverified neln-loader-test nl-check-gate nl-dev-loop nl-safe-bench nl-safe-native-bench nl-violation-corpus ns-gate ns-inventory parens-check soak soak-1h soak-full soak-worker standalone-reader-recursion-guard-smoke test test-fast test-jit test-nojit test-one test-parallel unsafe-inventory wasm-dtw-compile wasm-dtw-site wasm-dtw-site-smoke wasm-dtw-skeleton-smoke wasm-dtw-smoke wasm-dtw-transpile wasm-runtime-image-smoke wasm-smoke wasm-lisp-smoke \
         sqlite-module sqlite-module-clean \
         release-artifact release-checksum soak-blocker soak-post-ship \
         bench-actual bench-allocator bench-allocator-heavy \
@@ -223,6 +223,11 @@ wasm-smoke:
 	node $(NELISP_NODE_FLAGS) tools/wasm-driver.mjs \
 	  target/wasm-smoke/symbol-lit-probe.wasm symbol-lit-probe 163230213 0
 	@echo "GATE-COUNT checked=4 findings=0"
+
+# Doc 192 §8: programs in the wasm Lisp subset print what GNU prints.
+wasm-lisp-smoke:
+	$(EMACS) --batch -Q -L lisp -L src -L test --eval '(setq load-prefer-newer t)' \
+	  -l test/nelisp-wasm-lisp-test.el -f ert-run-tests-batch-and-exit
 
 # Extra node options for the wasm smokes, empty by default.  Under a
 # `ulimit -v' address-space cap node cannot reserve its Wasm guard regions
