@@ -2918,7 +2918,9 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
 
 (defun nelisp--expand-file-name-tilde (name)
   "Replace the leading tilde in NAME using the environment or account database."
-  (let* ((end (or (string-search "/" name) (length name)))
+  ;; The C primitive leaves the match data alone.
+  (save-match-data
+    (let* ((end (or (string-search "/" name) (length name)))
          (home (if (= end 1)
                    (or (nelisp--file-name-environment-home)
                        (and (fboundp 'user-uid)
@@ -2934,7 +2936,7 @@ With UNQUOTED, the caller has ruled out a leading `/:' in the names."
                   (nelisp--file-name-trim-directory
                    (concat (or cwd "") "/" prefix)))))
         (if (= end (length name)) (substring-no-properties prefix)
-          (concat prefix (substring name end)))))))
+          (concat prefix (substring name end))))))))
 
 (defun nelisp--file-name-tilde-p (name)
   (and (stringp name) (> (length name) 0) (eq (aref name 0) ?~)))
