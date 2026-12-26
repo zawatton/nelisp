@@ -29,3 +29,5 @@ The `values` and `features` fixes are source-tested by loading current owners be
 The syntax-table mismatch is representational: a focused GNU/runtime row compares `char-syntax` for all 256 ASCII codepoints and passes 1/1, so the census ignores the internal char-table print form.
 
 Failed twice while probing startup event properties. Minimal example: `return` matches GNU for `event-symbol-elements` and its mask after `internal-event-symbol-parse-modifiers`, but runtime `modifier-cache` remains nil after `event-convert-list (quote (control tab))` while GNU caches the converted event. This is not the largest census category root: `missing custom data` also counts `kind` mismatches such as runtime `return` being fbound to `cl-return` when GNU `return` is unbound. Revisit event/cache and extra function ownership separately.
+
+Added GNU subr.el 31.1 hash-table-contains-p semantics to the existing hash owner. Its row checks exact arity plus a present key whose value is nil and an absent key; runtime comparison passes 1/1. Full census count update is pending.

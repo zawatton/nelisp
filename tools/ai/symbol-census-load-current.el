@@ -18,7 +18,8 @@
                       "(defun throw")
                      ("packages/emacs-lib-core/src/emacs-callproc.el"
                       "(defun getenv")
-                     ("scripts/nelisp-ert-shim.el" "(cl-defmacro ert-deftest")))
+                     ("scripts/nelisp-ert-shim.el" "(cl-defmacro ert-deftest")
+                     ("lisp/nelisp-stdlib-hash.el" "(defun hash-table-contains-p")))
       (let ((source (expand-file-name (car entry) root)))
         (with-temp-buffer
           (insert-file-contents source)
