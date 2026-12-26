@@ -1430,7 +1430,22 @@ Compare binary digits, preserving distinctions lost by float division."
         (unless (and (<= (point-min) first) (<= last (point-max)))
           (signal 'args-out-of-range (list start end)))
         (buffer-substring first last))))
+   ((eq object 'iv-auto)
+    (unless (natnump start)
+      (error "Without a length, `iv-auto' can't be used; see Elisp manual"))
+    (nelisp--hash-random-bytes start))
    (t (signal 'error (list "Invalid object argument" (or object "nil"))))))
+
+(defun nelisp--hash-random-bytes (count)
+  "Return COUNT unibyte bytes from the system's random source (`iv-auto')."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (let ((coding-system-for-read 'no-conversion)
+          (default-directory "/"))
+      (unless (eql 0 (call-process "head" nil t nil "-c" (number-to-string count)
+                                   "/dev/urandom"))
+        (error "Getting random data")))
+    (buffer-string)))
 
 (defun nelisp--hash-program (algorithm)
   "Return a lazily located hash command and digest width for ALGORITHM."
