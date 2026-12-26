@@ -793,3 +793,16 @@ threads, signals, FFI or native code.
 - =--eval= on the plain module has no editor functions; load the image.
 - Integers, floats, strings and errors otherwise behave as natively,
   including the differences in 8.6 that are shared runtime code.
+
+** 9.3 Open differences shared with the native runtime
+- Finalizers never run.  =make-finalizer= only records the function, so
+  =(progn (defvar n 0) (make-finalizer (lambda () (setq n 1))) (garbage-collect) n)=
+  is 1 in GNU and 0 here.  It needs a finalizer chain in the native collector.
+- A weak hash table prints without its weakness.
+- =(format "%s")= crashes; =%d= of an infinity or NaN signals =overflow-error=.
+- =read= of circular data printed without =print-circle= crashes.
+- =max-lisp-eval-depth= is 16000, on purpose.
+- Sample of 100 =test/par-*= rows: =tools/wasm/par-sample.tsv= (89 match with
+  the editor dump).  The rest need processes, the native compiler, FFI,
+  =/proc=, a conservative-GC count, or one symlink predicate row of
+  =par-expand-file-name=.

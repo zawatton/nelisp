@@ -4516,7 +4516,7 @@ loop for the exponent (= no `expt' / `float' primitive needed)."
                    (member (substring s i (+ i 3)) '("INF" "NaN")))
               (let ((nelisp--rd-positioning nil))
                 (car (read-from-string (substring s start (+ i 3))))))
-             ((and (= frac-digits 0) (not has-exp))
+             ((and (= frac-digits 0) (or (not has-exp) (= int-digits 0)))
               int-part)
              (t
               ;; Scaling by repeated multiplication by 10.0 or 0.1 drifted --
@@ -27589,6 +27589,10 @@ processors not available."
                     (let ((end (string-search ":" (buffer-string))))
                       (when end (buffer-substring-no-properties 1 (1+ end))))))
               (error nil))))
+      (unless group
+        (setq group (condition-case nil
+                        (and (fboundp 'group-name) (group-name (cadr ids)))
+                      (error nil))))
       (when (stringp user) (setcar ids user))
       (when (stringp group) (setcar (cdr ids) group))))
   attributes)
