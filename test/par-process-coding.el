@@ -22,3 +22,18 @@
 (let ((p (make-process :name "c" :command '("od" "-c") :connection-type 'pipe :coding '(utf-8 . sjis) :buffer (generate-new-buffer "c") :sentinel #'ignore)))
  (process-send-string p "日本語\n") (set-process-coding-system p 'utf-8 'iso-2022-jp)  (process-send-string p "日本語\n") (process-send-eof p) (while (accept-process-output p 1)) (princ (format "%S %S\n" (process-coding-system p) (with-current-buffer (process-buffer p) (buffer-string)))))
 (prin1 (shell-command-to-string "printf '\\244\\242'")) (let ((coding-system-for-read 'euc-jp)) (prin1 (shell-command-to-string "printf '\\244\\242'")))
+
+;; The program arguments are encoded with the system for sending to the process.
+(dolist (cs '(shift_jis euc-jp-dos utf-16 utf-8 raw-text))
+  (let ((arg (string #x3042 10 ?a)))
+    (dolist (form (list (lambda () (with-temp-buffer (set-buffer-multibyte nil)
+                                     (call-process "printf" nil t nil "%s" arg) (buffer-string)))
+                        (lambda () (let* ((acc nil)
+                                          (p (make-process :name "a" :command (list "printf" "%s" arg) :connection-type 'pipe
+                                                           :filter (lambda (_ s) (push s acc)) :sentinel #'ignore)))
+                                     (while (accept-process-output p 1)) (apply #'concat (nreverse acc))))
+                        (lambda () (let* ((acc nil) (process-connection-type nil) (p (start-process "a" nil "printf" "%s" arg)))
+                                     (set-process-filter p (lambda (_ s) (push s acc))) (set-process-sentinel p #'ignore)
+                                     (while (accept-process-output p 1)) (apply #'concat (nreverse acc))))))
+      (let ((coding-system-for-write cs) (coding-system-for-read 'binary))
+        (princ (format "arg %s %S\n" cs (append (funcall form) nil)))))))

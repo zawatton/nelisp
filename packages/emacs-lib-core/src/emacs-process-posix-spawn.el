@@ -158,7 +158,8 @@ frame and then `initial-environment'."
     (while (and (consp cur) (not found)
                 (or (not stop-at-nonstring) (stringp (car cur))))
       (let ((entry (car cur)))
-        (when (stringp entry)
+        ;; Only an entry starting with NAME can set it; most do not.
+        (when (and (stringp entry) (string-prefix-p name entry))
           (let* ((parts (emacs-process-posix--environment-c-name-parts entry))
                  (entry-name (car parts)))
             (setq found
@@ -176,7 +177,7 @@ When STOP-AT-NONSTRING is nil, inspect every cons cell, matching GNU's
     (while (and (consp cur) (not done)
                 (or (not stop-at-nonstring) (stringp (car cur))))
       (let ((entry (car cur)))
-        (when (stringp entry)
+        (when (and (stringp entry) (string-prefix-p name entry))
           (let ((separator
                  (emacs-process-posix--environment-separator entry)))
             (when (or (and separator
@@ -220,25 +221,23 @@ When STOP-AT-NONSTRING is nil, inspect every cons cell, matching GNU's
   "Copy string contents and stop state from ENTRIES."
   (let ((cur entries) (copy nil))
     (while (and (consp cur) (stringp (car cur)))
-      (push (vector (multibyte-string-p (car cur))
-                    (copy-sequence (car cur)))
-            copy)
+      (push (copy-sequence (car cur)) copy)
       (setq cur (cdr cur)))
     (vector (nreverse copy) (and (consp cur) t))))
 
 (defun emacs-process-posix--environment-snapshot-matches-p
     (entries snapshot)
-  "Whether ENTRIES has the prefix, representation and stop state SNAPSHOT."
-  (let ((cur entries) (old (aref snapshot 0)) (matches t))
-    (while (and old matches)
-      (if (and (consp cur) (stringp (car cur))
-               (eq (multibyte-string-p (car cur)) (aref (car old) 0))
-               (equal (car cur) (aref (car old) 1)))
-          (setq cur (cdr cur) old (cdr old))
-        (setq matches nil)))
-    (and matches
-         (not (and (consp cur) (stringp (car cur))))
-         (eq (and (consp cur) t) (aref snapshot 1)))))
+  "Whether ENTRIES has the prefix and stop state SNAPSHOT.
+`equal' is enough to compare the strings: a unibyte and a multibyte one are
+equal only when their bytes are."
+  (let ((cur entries) (old (aref snapshot 0)))
+    (if (not (aref snapshot 1))
+        (equal entries old)
+      (while (and old (consp cur) (stringp (car cur)) (equal (car cur) (car old)))
+        (setq cur (cdr cur) old (cdr old)))
+      (and (not old)
+           (consp cur)
+           (not (stringp (car cur)))))))
 
 (defun emacs-process-posix--environment-tail-pwd (entries snapshot directory)
   "Return PWD's full-list value only for a malformed environment tail."
@@ -359,6 +358,35 @@ encoded values according to `locale-coding-system'."
     (ptr-write-u64 vector (* 8 (length offsets)) 0)
     vector))
 
+(defun emacs-process-posix--exec-gate ()
+  "Return (READ . WRITE), a close-on-exec pipe to make before forking.
+GNU spawns with `vfork', whose parent resumes only once the child has executed
+its program or exited.  After `fork' the parent must wait for that itself:
+until then the child has no session of its own, and a signal to its process
+group, as `interrupt-process' sends, would find none."
+  (let ((word (emacs-process-posix--allocate 8)))
+    ;; pipe2 with O_CLOEXEC.
+    (unless (= (syscall-direct 293 word #x80000 0 0 0 0) 0)
+      (error "Cannot create spawn pipe"))
+    (let ((pair (ptr-read-u64 word 0)))
+      (cons (logand pair #xffffffff) (ash pair -32)))))
+
+(defun emacs-process-posix--await-exec (gate)
+  "In the parent, wait until the child holds no end of GATE, then close it."
+  (syscall-direct 3 (cdr gate) 0 0 0 0 0)
+  (setcdr gate -1)
+  ;; Nothing is written: the read ends at end of file.  -4 is EINTR.
+  (let ((byte (emacs-process-posix--allocate 8)))
+    (while (= (syscall-direct 0 (car gate) byte 1 0 0 0) -4)))
+  (syscall-direct 3 (car gate) 0 0 0 0 0)
+  (setcar gate -1))
+
+(defun emacs-process-posix--close-gate (gate)
+  "Close whatever ends of GATE are still open."
+  (when gate
+    (when (>= (car gate) 0) (syscall-direct 3 (car gate) 0 0 0 0 0))
+    (when (>= (cdr gate) 0) (syscall-direct 3 (cdr gate) 0 0 0 0 0))))
+
 (defun emacs-process-posix-spawn-pty (command &optional separate-stderr directory pipe-side)
   "Create a controlling PTY using the existing raw OS primitives.
 PIPE-SIDE `input' or `output' gives that side of the child a pipe instead,
@@ -367,7 +395,7 @@ for a `:connection-type' cons such as (pipe . pty)."
   (emacs-process-posix--retry-memory-releases)
   (let ((emacs-process-posix--spawn-memory nil)
         (emacs-process-posix--spawn-arena nil)
-        (master -1) (input -1) (handed-off nil)
+        (master -1) (input -1) (handed-off nil) (gate nil)
         (error-read -1) (error-write -1)
         ;; The pipe of PIPE-SIDE: the child's end and ours.
         (child-end -1) (parent-end -1))
@@ -393,8 +421,8 @@ for a `:connection-type' cons such as (pipe . pty)."
              (path (emacs-process-posix--cstring (car command)))
              (argv (emacs-process-posix--string-vector command))
              (cwd (emacs-process-posix--cwd-pointer directory))
-             (envp (emacs-process-posix--string-vector
-                    (emacs-process-posix--environment directory))))
+             (envp (emacs-process-posix--cached-environment-vector
+                    process-environment directory)))
         (when (< master 0) (error "Cannot open PTY master"))
         (ptr-write-u64 word 0 0)
         (unless (= (syscall-direct 16 master #x40045431 word 0 0 0) 0)
@@ -408,14 +436,35 @@ for a `:connection-type' cons such as (pipe . pty)."
                         (syscall-direct 32 master 0 0 0 0 0)))
           (when (< input 0)
             (error "Cannot duplicate PTY master"))
-          ;; Echo goes off before the parent can send anything; the child
-          ;; sets the same modes, but maybe only after the first input.  An
-          ;; ioctl on the master acts on the slave's line discipline.
-          (when (= (syscall-direct 16 master #x5401 word 0 0 0) 0)
-            (ptr-write-u64 word 8 (logand (ptr-read-u64 word 8)
-                                          (lognot #x800000000)))
-            (syscall-direct 16 master #x5402 word 0 0 0))
-          (setq pid (syscall-direct 57 0 0 0 0 0 0))
+          ;; Set the terminal up here; the child only has to open it.
+          ;; O_RDWR | O_NOCTTY | O_CLOEXEC.
+          (let ((slave (syscall-direct 257 -100 slave-path #x80102 0 0 0)))
+            (when (< slave 0) (error "Cannot open PTY slave"))
+            (unwind-protect
+                (progn
+                  (unless (= (syscall-direct 16 slave #x5401 word 0 0 0) 0)
+                    (error "Cannot read the PTY settings"))
+                  (ptr-write-u64 word 0
+                                 (logand (ptr-read-u64 word 0)
+                                         (lognot #x400000000)))
+                  ;; GNU's child_setup_tty also clears ECHO (lflag, bit 3 of
+                  ;; the word at byte 12): the child must not see its input
+                  ;; echoed.
+                  (ptr-write-u64 word 8
+                                 (logand (ptr-read-u64 word 8)
+                                         (lognot #x800000000)))
+                  (unless (= (syscall-direct 16 slave #x5402 word 0 0 0) 0)
+                    (error "Cannot set the PTY up"))
+                  ;; A pipe on one side is set up by the forked child.
+                  (setq pid (and (not pipe-side)
+                                 (emacs-process-posix--spawn-pty-child
+                                  path argv envp cwd slave-path
+                                  (list master input error-read error-write)
+                                  (if separate-stderr error-write -1)))))
+              (syscall-direct 3 slave 0 0 0 0 0)))
+          (unless pid
+            (setq gate (emacs-process-posix--exec-gate))
+            (setq pid (syscall-direct 57 0 0 0 0 0 0)))
           (cond
            ((< pid 0)
             (error "Cannot fork PTY child"))
@@ -430,18 +479,6 @@ for a `:connection-type' cons such as (pipe . pty)."
             (let ((slave (syscall-direct 257 -100 slave-path 2 0 0 0)))
               (when (< slave 0) (syscall-direct 60 127 0 0 0 0 0))
               (syscall-direct 16 slave #x540e 0 0 0 0)
-              (unless (= (syscall-direct 16 slave #x5401 word 0 0 0) 0)
-                (syscall-direct 60 127 0 0 0 0 0))
-              (ptr-write-u64 word 0
-                             (logand (ptr-read-u64 word 0)
-                                     (lognot #x400000000)))
-              ;; GNU's child_setup_tty also clears ECHO (lflag, bit 3 of the
-              ;; word at byte 12): the child must not see its input echoed.
-              (ptr-write-u64 word 8
-                             (logand (ptr-read-u64 word 8)
-                                     (lognot #x800000000)))
-              (unless (= (syscall-direct 16 slave #x5402 word 0 0 0) 0)
-                (syscall-direct 60 127 0 0 0 0 0))
               (syscall-direct 33 (if (eq pipe-side 'input) child-end slave)
                               0 0 0 0 0)
               (syscall-direct 33 (if (eq pipe-side 'output) child-end slave)
@@ -475,9 +512,11 @@ for a `:connection-type' cons such as (pipe . pty)."
                 (setq error-write -1)
                 (syscall-direct 72 error-read 4 2048 0 0 0)
                 (emacs-process--native-set-metadata process :stderr-fd error-read))
+              (when gate (emacs-process-posix--await-exec gate))
               (setq handed-off t)
               process))))))
       (when (>= child-end 0) (syscall-direct 3 child-end 0 0 0 0 0))
+      (emacs-process-posix--close-gate gate)
       (unless handed-off
         (when (and (eq pipe-side 'output) (>= parent-end 0))
           (syscall-direct 3 parent-end 0 0 0 0 0))
@@ -502,7 +541,7 @@ for a `:connection-type' cons such as (pipe . pty)."
   (emacs-process-posix--retry-memory-releases)
   (let ((emacs-process-posix--spawn-memory nil)
         (emacs-process-posix--spawn-arena nil)
-        (error-read -1) (error-write -1) (handed-off nil))
+        (error-read -1) (error-write -1) (handed-off nil) (gate nil))
     (unwind-protect
       (progn
         (when separate-stderr
@@ -526,7 +565,8 @@ for a `:connection-type' cons such as (pipe . pty)."
             (error "Cannot create input pipe"))
           (let* ((pair (ptr-read-u64 in 0))
                  (child-input (logand pair #xffffffff)) (parent-input (ash pair -32))
-                 (pid (syscall-direct 57 0 0 0 0 0 0)))
+                 (pid (progn (setq gate (emacs-process-posix--exec-gate))
+                             (syscall-direct 57 0 0 0 0 0 0))))
             (cond
              ((< pid 0)
               (dolist (fd (list readfd writefd child-input parent-input))
@@ -566,8 +606,10 @@ for a `:connection-type' cons such as (pipe . pty)."
                   (setq error-write -1)
                   (syscall-direct 72 error-read 4 2048 0 0 0)
                   (emacs-process--native-set-metadata process :stderr-fd error-read))
+                (emacs-process-posix--await-exec gate)
                 (setq handed-off t)
                 process)))))))
+      (emacs-process-posix--close-gate gate)
       (when (>= error-write 0) (syscall-direct 3 error-write 0 0 0 0 0))
       (when (and (not handed-off) (>= error-read 0))
         (syscall-direct 3 error-read 0 0 0 0 0))
@@ -586,7 +628,7 @@ for a `:connection-type' cons such as (pipe . pty)."
     (unless (and (eq (car emacs-process-posix--discard-symbols)
                      nelisp--initial-environment)
                  (vectorp (cdr emacs-process-posix--discard-symbols))
-                 (>= (length (cdr emacs-process-posix--discard-symbols)) 11))
+                 (>= (length (cdr emacs-process-posix--discard-symbols)) 12))
       ;; Cold boot replaces this list. Never keep addresses from the
       ;; process that produced a dump.
       (setq emacs-process-posix--discard-symbols
@@ -613,8 +655,53 @@ for a `:connection-type' cons such as (pipe . pty)."
                           (or (ignore-errors
                                 (nl-ffi--dlsym
                                  lib "posix_spawn_file_actions_addchdir_np"))
-                              0)))))))))
+                              0)
+                          (nl-ffi--dlsym
+                           lib "posix_spawnattr_setsigdefault")))))))))
     (cdr emacs-process-posix--discard-symbols)))
+
+(defun emacs-process-posix--spawn-attributes (symbols attributes flags)
+  "Initialize ATTRIBUTES, 336 bytes, with posix_spawn FLAGS; non-nil on success.
+The child also gets the default action for SIGPIPE, which the runtime ignores."
+  (and (= (ptr-call (aref symbols 7) attributes 0 0 0 0 0) 0)
+       (let ((set (emacs-process-posix--allocate 128)))
+         (dotimes (index 16) (ptr-write-u64 set (* 8 index) 0))
+         (ptr-write-u64 set 0 (ash 1 12))
+         (= (ptr-call (aref symbols 11) attributes set 0 0 0 0) 0))
+       ;; POSIX_SPAWN_SETSIGDEF is 4.
+       (= (ptr-call (aref symbols 8) attributes (logior 4 flags) 0 0 0 0) 0)))
+
+(defun emacs-process-posix--spawn-pty-child
+    (path argv envp directory slave-path close-fds stderr-fd)
+  "Start the program PATH on the terminal SLAVE-PATH with posix_spawn.
+The child leads a new session, whose controlling terminal the one it opens
+becomes.  CLOSE-FDS are the parent's descriptors it must not keep; STDERR-FD,
+when non-negative, is its standard error.  PATH, ARGV, ENVP, DIRECTORY and
+SLAVE-PATH are C pointers.  Return the process id, or nil to have the caller
+fork instead, which also reports what cannot be executed."
+  (when-let* ((symbols (emacs-process-posix--resolve-capture-symbols))
+              (_ (or (not directory) (/= (aref symbols 10) 0))))
+    (let ((pid (emacs-process-posix--allocate 8))
+          (actions (emacs-process-posix--allocate 80))
+          (attributes (emacs-process-posix--allocate 336)))
+      (when (= (ptr-call (aref symbols 1) actions 0 0 0 0 0) 0)
+        (unwind-protect
+            (when (and (= (ptr-call (aref symbols 2) actions 0 slave-path 2 0 0) 0)
+                       (= (ptr-call (aref symbols 3) actions 0 1 0 0 0) 0)
+                       (= (ptr-call (aref symbols 3) actions
+                                    (if (>= stderr-fd 0) stderr-fd 0) 2 0 0 0) 0)
+                       (let ((ok t))
+                         (dolist (fd close-fds ok)
+                           (when (and (> fd 2)
+                                      (/= (ptr-call (aref symbols 6) actions fd 0 0 0 0) 0))
+                             (setq ok nil))))
+                       (or (not directory)
+                           (= (ptr-call (aref symbols 10) actions directory 0 0 0 0) 0))
+                       ;; POSIX_SPAWN_SETSID is #x80.
+                       (emacs-process-posix--spawn-attributes symbols attributes #x80)
+                       (= (ptr-call (aref symbols 0) pid path actions attributes argv envp) 0))
+              (ptr-read-u32 pid 0))
+          (ptr-call (aref symbols 4) actions 0 0 0 0 0))))))
 
 (defun emacs-process-posix--environment-alist (entries)
   "Return first-wins (NAME . VALUE) cells for environment ENTRIES."
@@ -641,7 +728,7 @@ child's directory with glibc's optional addchdir_np action. When
 DISCARD-STDERR is non-nil, route fd 2 to /dev/null instead of the output
 pipe."
   (when-let* ((symbols (emacs-process-posix--resolve-capture-symbols))
-              (_ (and (>= (length symbols) 11)
+              (_ (and (>= (length symbols) 12)
                       (or (not change-directory)
                           (/= (aref symbols 10) 0)))))
     (emacs-process-posix--retry-memory-releases)
@@ -703,10 +790,8 @@ pipe."
                            (= (ptr-call (aref symbols 6) actions readfd 0 0 0 0) 0)
                            (= (ptr-call (aref symbols 6) actions writefd 0 0 0 0) 0))
                 (setq actions nil)))
-            (when (= (ptr-call (aref symbols 7) attrs-ptr 0 0 0 0 0) 0)
-              (setq attrs-ready t)
-              (setq attrs-valid
-                    (= (ptr-call (aref symbols 8) attrs-ptr #x80 0 0 0 0) 0)))
+            (when (emacs-process-posix--spawn-attributes symbols attrs-ptr #x80)
+              (setq attrs-ready t attrs-valid t))
             (when (and actions-ready actions attrs-valid (> envp 0))
               (let ((inhibit-quit t))
                 (setq spawn-error
@@ -766,25 +851,7 @@ nil if the libc spawn path is unavailable."
   (when (and (eq system-type 'gnu/linux)
              (string-prefix-p "x86_64" system-configuration)
              (fboundp 'ptr-call) (boundp 'nelisp--initial-environment))
-    (unless (eq (car emacs-process-posix--discard-symbols)
-                nelisp--initial-environment)
-      ;; Cold boot replaces this list. Never keep addresses from the
-      ;; process that produced a dump.
-      (setq emacs-process-posix--discard-symbols
-            (cons nelisp--initial-environment
-                  (ignore-errors
-                    (require 'nl-ffi)
-                    (let* ((lib (nl-ffi--dlopen "libc.so.6"))
-                           (addresses
-                            (mapcar (lambda (name) (nl-ffi--dlsym lib name))
-                                    '("posix_spawn"
-                                      "posix_spawn_file_actions_init"
-                                      "posix_spawn_file_actions_addopen"
-                                      "posix_spawn_file_actions_adddup2"
-                                      "posix_spawn_file_actions_destroy"
-                                      "environ"))))
-                      (unless (memq 0 addresses) (vconcat addresses)))))))
-    (when-let* ((symbols (cdr emacs-process-posix--discard-symbols)))
+    (when-let* ((symbols (emacs-process-posix--resolve-capture-symbols)))
       (emacs-process-posix--retry-memory-releases)
       (let ((emacs-process-posix--spawn-memory nil)
             (emacs-process-posix--spawn-arena nil))
@@ -792,6 +859,7 @@ nil if the libc spawn path is unavailable."
             (let* ((pid (emacs-process-posix--allocate 8))
                    ;; glibc x86-64 <spawn.h>: two ints, a pointer and 16 ints.
                    (actions (emacs-process-posix--allocate 80))
+                   (attributes (emacs-process-posix--allocate 336))
                    (null-file (emacs-process-posix--cstring "/dev/null"))
                    (command (emacs-process-posix--string-vector (cons program args)))
                    (path (ptr-read-u64 command 0))
@@ -802,7 +870,8 @@ nil if the libc spawn path is unavailable."
                           (and (= (ptr-call (aref symbols 2) actions 0 null-file 0 0 0) 0)
                                (= (ptr-call (aref symbols 2) actions 1 null-file 1 0 0) 0)
                                (= (ptr-call (aref symbols 3) actions 1 2 0 0 0) 0)
-                               (= (ptr-call (aref symbols 0) pid path actions 0
+                               (emacs-process-posix--spawn-attributes symbols attributes 0)
+                               (= (ptr-call (aref symbols 0) pid path actions attributes
                                             command environment) 0))
                         (ptr-call (aref symbols 4) actions 0 0 0 0 0))
                   (let ((child (ptr-read-u32 pid 0))

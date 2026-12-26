@@ -1,14 +1,14 @@
 #!/bin/bash
-# codex-start.sh: first command of a Codex cloud task (in the clone).  Installs below $HOME/.nelisp-cloud: GNU Emacs 31.1 on
-# PATH, anvil's tools, a prebuilt runtime of the base, GNU's sources.  Afterwards every shell runs: . ~/.nelisp-cloud/env
-set -uo pipefail; W=$HOME/.nelisp-cloud; R=https://github.com/zawatton/nelisp/releases/download/cloud-pack-r187; mkdir -p $W/bin $W/dl
+# codex-start.sh: first command of a Codex cloud task (in the clone).  Installs below /tmp/nelisp-cloud: GNU Emacs 31.1 on
+# PATH, anvil's tools, a prebuilt runtime of the base, GNU's sources.  Afterwards every shell runs: . /tmp/nelisp-cloud/env
+set -uo pipefail; W=/tmp/nelisp-cloud; R=https://github.com/zawatton/nelisp/releases/download/cloud-pack-r187; mkdir -p $W/bin $W/dl
 get(){ [ -s $W/dl/$1 ] || curl -fsSL --retry 3 $R/$1 -o $W/dl/$1; echo "$2  $W/dl/$1" | sha256sum -c --quiet || { rm -f $W/dl/$1; echo "codex-start: bad download $1"; exit 1; }; }
 e=${CODEX_EMACS:-$(command -v emacs-31.1 || find / -xdev -type f -name 'emacs-31.1' -perm -u+x -not -path '/proc/*' 2>/dev/null | head -1)}
 [ -n "$e" ] || e=$(find / -xdev -type f -name emacs -path '*31.1*' -perm -u+x 2>/dev/null | head -1)
 [ -n "$e" ] || { echo "codex-start: no GNU Emacs 31.1"; exit 1; }
 ln -sf "$e" $W/bin/emacs; ln -sf "$e" $W/bin/emacs-31.1
-get anvil-80cd035ce.tar.zst daaafb5d6b1309b6cb30cc4e17c0becc5615900f110f0c2656742441aa78d335; get nelisp-cloud-45036ea80.tar.zst 6f44fbf7861bbed667c88cf18ae3f2cb16e729632874f7fa18ec6a2683acdea3
-tar --zstd -xf $W/dl/anvil-80cd035ce.tar.zst -C $W || exit 1; mkdir -p $W/pack; tar --zstd -xf $W/dl/nelisp-cloud-45036ea80.tar.zst -C $W/pack || exit 1
+get anvil-7ee506485.tar.zst 9696cdc0f56c289b5e0b240fb2aebd865530e990357312328785185cb2b950dd; get nelisp-cloud-45036ea80.tar.zst 6f44fbf7861bbed667c88cf18ae3f2cb16e729632874f7fa18ec6a2683acdea3
+tar --zstd -xf $W/dl/anvil-7ee506485.tar.zst -C $W || exit 1; mkdir -p $W/pack; tar --zstd -xf $W/dl/nelisp-cloud-45036ea80.tar.zst -C $W/pack || exit 1
 for t in call batch-stdio gates rowdiff; do ln -sf $W/anvil.el/bin/anvil-$t $W/bin/; done; for t in job log src; do ln -sf $W/pack/anvil/bin/anvil-$t $W/bin/anvil-$t; done
 sed "s|^P=/opt/nelisp-cloud|P=$W/pack|; s|P=/opt/nelisp-cloud;|P=$W/pack;|" $W/pack/anvil/bin/cloud-start.sh > $W/bin/cloud-start; chmod +x $W/bin/cloud-start
 printf 'export PATH=%s/bin:$PATH LANG=C.UTF-8 LC_ALL=C.UTF-8 EMACS=emacs GNU_SRC=%s/emacs-src\nulimit -v 8388608\n' "$W" "$W" > $W/env; . $W/env
@@ -16,4 +16,4 @@ b=$(cat $W/pack/COMMIT); git cat-file -e $b^{commit} 2>/dev/null || git fetch -q
 [ "$(git rev-parse --is-shallow-repository)" = false ] || timeout 200 git fetch -q --unshallow origin 2>/dev/null
 [ -d $W/emacs-src/src ] || timeout 280 git clone -q --depth 1 --branch emacs-31.1 https://github.com/emacs-mirror/emacs $W/emacs-src 2>$W/dl/src.log || echo "codex-start: no GNU sources ($(tail -1 $W/dl/src.log | cut -c1-120))"
 emacs -Q --batch --eval '(princ (format "GNU Emacs %s\n" emacs-version))'; echo "anvil tools: $(anvil-call --list | wc -l)"; ls -d $W/emacs-src/{src,lisp,test,doc/lispref} 2>/dev/null | tr '\n' ' '; echo; cloud-start
-echo "Every new shell: . ~/.nelisp-cloud/env"
+echo "Every new shell: . /tmp/nelisp-cloud/env"

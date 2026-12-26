@@ -98,13 +98,9 @@ The native `insert` accepts an integer past the last character: `(insert 4194304
 ### labeled-restriction-widen
 
 In `(with-restriction 2 4 :label 'x (widen) (list (point-min) (point-max)))`, NeLisp's `widen` removes the labeled restriction and answers `(1 7)` for a buffer of six characters; GNU Emacs answers `(2 4)`.
-### coding-conversion-leftovers
+### emacs-mule-malformed-composition
 
-Four corners of the conversions differ. Decoding `emacs-mule` text with the old composition sequences (byte 0x80) keeps the bytes. Decoding a multibyte string that has characters above 255 with `raw-text` keeps the characters, where GNU Emacs takes the low byte of each. The `charset` text property that `in-is13194-devanagari` leaves after its post-read conversion differs, and so does the last `charset` interval of cp932 text with six or more intervals.
-
-### process-argument-coding
-
-`call-process` and `make-process` pass the program arguments to the child as UTF-8. GNU Emacs encodes them with the coding system chosen for the output of the process, so `(let ((coding-system-for-write 'shift_jis)) (call-process "printf" nil t nil "%s" "あ"))` hands the child the bytes 82 A0, and NeLisp hands it E3 81 82.
+Malformed `emacs-mule` composition sequences (byte 0x80 before random bytes) decode differently for about 1 input in 300: `(decode-coding-string (unibyte-string 128 160 129 242 245 255) 'emacs-mule)` keeps the header bytes in GNU Emacs and composes a `\C-a` in NeLisp. Well formed sequences agree.
 
 ### debugger-not-called-on-errors
 

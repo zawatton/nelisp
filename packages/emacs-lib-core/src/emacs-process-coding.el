@@ -211,6 +211,28 @@ unfinished character are left in TAIL."
                   argument))
               arguments))))
 
+(defun emacs-process-coding-argument-encoder (coding name buffer command)
+  "Return the function encoding the program arguments of a new process.
+Return nil when no argument of COMMAND needs it.  As process.c does, the
+arguments are encoded with the system for sending input to the process, which
+CODING, NAME, BUFFER and COMMAND choose as in `emacs-process-coding-setup'."
+  (let ((tail (cdr command)) (found nil))
+    (while tail
+      (when (and (stringp (car tail)) (multibyte-string-p (car tail)))
+        (setq found t))
+      (setq tail (cdr tail)))
+    (when found
+      (let ((system (emacs-process-coding-complement
+                     (emacs-process-coding-choose
+                      'encode
+                      (or (if (consp coding) (cdr coding) coding)
+                          coding-system-for-write)
+                      'start-process (append (list name buffer) command)))))
+        (lambda (argument)
+          (if (and (stringp argument) (multibyte-string-p argument))
+              (encode-coding-string argument system t)
+            argument))))))
+
 (defun emacs-process-coding-encode-region-text (text call)
   "Encode TEXT, the input of a `call-process-region' with arguments CALL."
   (let ((coding (emacs-process-coding-complement
