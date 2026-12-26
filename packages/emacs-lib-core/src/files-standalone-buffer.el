@@ -1968,8 +1968,19 @@ that buffer's."
         (if handler
             (funcall handler 'write-region
                      start end filename append visit lockname mustbenew)
-          (files--write-region-1 start end filename append visit lockname
-                                 mustbenew))))))
+          (if (and files--native-write-region
+                   (null start)
+                   (null end)
+                   (null visit)
+                   (not (integerp append))
+                   (not (and (boundp 'write-region-annotate-functions)
+                             write-region-annotate-functions))
+                   (not (and (boundp 'write-region-post-annotation-function)
+                             write-region-post-annotation-function)))
+              (funcall files--native-write-region
+                       start end filename append visit lockname mustbenew)
+            (files--write-region-1 start end filename append visit lockname
+                                   mustbenew)))))))
 
 
 (defun files--current-buffer-if-available ()

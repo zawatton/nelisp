@@ -29,6 +29,7 @@ Callgrind instruction counts are local evidence, with the empty loop subtracted.
 | insert-file-contents | 10 MB ASCII, 100-byte lines, default coding | 146,914,422 | 169,509,725 | 1.15x | — | — | `m5_string_search_chars`, `nl_alloc_str_w`, `nl_gb_put` | open: repeated full-string detection scans |
 | insert-file-contents | 1 MB ASCII, explicit UTF-8 | 11,055,591 | 290,774,031 | 26.30x | 11,840,994 | 1.07x | `m5_push_str_bytes`, `nl_bi_strptr`, `nl_string_read64` | `nl_alloc_str_w`, `nl_gb_put`, `nl_gb_insert_run` |
 | insert-file-contents | 10 MB ASCII, explicit UTF-8 | 101,900,230 | >10 min (no count) | — | 107,005,173 | 1.05x | — | `nl_alloc_str_w`, `nl_gb_put`, `nl_gb_insert_run` |
+| write-region | 3-byte buffer, no visit/hooks | 395,216 | 1,118,797 | 2.83x | 992,026 | 2.51x | `m5_fx_run_body`, `wf_vmproto_run`, `wf_bytecode_execute_frame` | `m5_fx_run_body`, `wf_vmproto_run`, `wf_bytecode_execute_frame` |
 | revert-buffer | small buffer | pending | pending | pending | pending | pending | pending | pending |
 | save-buffer with backup | small buffer | pending | pending | pending | pending | pending | pending | pending | pending |
 | find-file | 1 MB source file | pending | pending | pending | pending | pending | pending | pending |
