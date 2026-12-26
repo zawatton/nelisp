@@ -1436,9 +1436,6 @@ other non-nil unit returns pixels, and nil the columns of the number itself."
 (unless (fboundp 'standard-syntax-table)
   (defun standard-syntax-table () '(syntax-table)))
 
-(unless (fboundp 'syntax-table)
-  (defun syntax-table () (standard-syntax-table)))
-
 (unless (fboundp 'set-syntax-table)
   (defun set-syntax-table (table) (ignore table) nil))
 
