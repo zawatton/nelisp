@@ -134,14 +134,21 @@
           (nelisp-wasm-build--call #'nelisp-standalone--reader-units)))
   (length nelisp-wasm-build--units))
 
+(defconst nelisp-wasm-build--stackmap
+  '(:name "stackmap.o" :sections ((bss . 1024))
+    :symbols ((:name "nl_stackmap_state" :section bss :value 0)))
+  "The data of the stack map unit, which holds x86 return addresses natively.
+The switch word stays zero, so the collector never reads a map.")
+
 (defun nelisp-wasm-build-link (file &optional names)
   "Link the collected program to FILE; NAMES keeps function names."
   (let ((gc-cons-threshold (* 512 1024 1024)) (max-lisp-eval-depth 100000)
         (defuns (cl-loop for unit in nelisp-wasm-build--units
                          append (gethash (plist-get unit :name)
                                          nelisp-wasm-build--defuns))))
-    (nelisp-wasm-unit-link defuns nelisp-wasm-build--units file
-                           :entry '_start :names names)))
+    (nelisp-wasm-unit-link defuns (append nelisp-wasm-build--units
+                                          (list nelisp-wasm-build--stackmap))
+                           file :entry '_start :names names)))
 
 (defun nelisp-wasm-build-batch ()
   "Build the module named on the command line."

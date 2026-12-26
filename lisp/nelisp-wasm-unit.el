@@ -1288,7 +1288,9 @@ section.  Return a plist of facts about the module."
           (if (= (logand w 7) 0)
               (let ((k (ptr-read-u8 w 0)))
                 (if (or (= k 4) (= k 5) (= k 14)) (nlw_op_view_name_eq w bytes n) 0))
-            0)))))
+            0))))
+    ;; The stack map table holds x86 return addresses; here it is empty.
+    (defun nl_stackmap_base () (data-addr nl_stackmap_state)))
   "The IR's compound operations, in the raw language itself.
 Each follows the inline sequence that the native emitters produce.")
 
