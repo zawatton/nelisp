@@ -1119,7 +1119,7 @@ ns-prefix-violation 2433
 # builtins and helpers which their functions call.
 # 2026-12-26 (fill2): 4692 -> 4693 (+1).  The characters prologue of build-nelisp-bootstrap.el calls
 # emacs-cc-z-textentry-1--install again, after the category.c install it must win over.
-ns-private-escape 4693
+ns-private-escape 4694
 # 768 -> 770 on 2026-09-21 (segment F): +2. This kind stays count-only
 # in the gate's own design (see nl-ns-inventory.el's header); the rx
 # shim's `declare-function' lines for its own private `rx--tr-*'
@@ -2673,3 +2673,7 @@ pinned-collision ns-collision	files--undo-auto-timer-definition	packages/emacs-l
 pinned-collision ns-collision-divergent	run-hook-with-args	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	caf967fba806
 pinned-collision ns-collision-divergent	run-hook-with-args-until-failure	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	9419a96efbd6
 pinned-collision ns-collision-divergent	run-hook-with-args-until-success	lisp/nelisp-stdlib-misc.el scripts/nelisp-stdlib-prelude.el	71d5d599259f
+
+# 2026-12-26: ns-private-escape 4693 -> 4694.  emacs-cc-z-textentry-1.el hands
+# `emacs-buffer-builtins--signal-after-change' to the native edit entries, which
+# call it for the after notifications they do not run themselves.
