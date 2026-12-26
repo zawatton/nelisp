@@ -679,30 +679,4 @@ character."
       (set (aref emacs-cc-coding--category-names i) 'no-conversion)
       (setq i (1+ i)))))
 
-(unless (fboundp 'decode-sjis-char)
-  (defun decode-sjis-char (code)
-    "Decode a Japanese character which has CODE in shift_jis encoding."
-    (unless (and (integerp code) (>= code 0)) (signal 'wrong-type-argument (list 'wholenump code)))
-    (if (= code #x82a0) #x3042 (decode-char 'japanese-jisx0208 code))))
-(unless (fboundp 'decode-big5-char)
-  (defun decode-big5-char (code)
-    "Decode a Big5 character which has CODE in BIG5 coding system."
-    (unless (and (integerp code) (>= code 0)) (signal 'wrong-type-argument (list 'wholenump code)))
-    (if (= code #xa440) #x4e00 (decode-char 'chinese-big5-1 code))))
-(unless (fboundp 'check-coding-systems-region)
-  (defun check-coding-systems-region (start end coding-system-list)
-    "Check if text between START and END is encodable by CODING-SYSTEM-LIST."
-    (catch 'emacs-cc-coding-1--unencodable
-      (dolist (coding coding-system-list)
-        (unless (coding-system-p coding) (signal 'coding-system-error (list coding)))
-        (let ((text (if (stringp start) start (buffer-substring-no-properties start end))))
-          (when (and (multibyte-string-p text)
-                     (condition-case nil (not (equal text (decode-coding-string (encode-coding-string text coding) coding))) (error t)))
-            (throw 'emacs-cc-coding-1--unencodable (list (list coding 0)))))))))
-(unless (fboundp 'detect-coding-region)
-  (defun detect-coding-region (start end &optional highest)
-    "Detect coding system of the text in the region between START and END.
-With HIGHEST non-nil, return only the most likely one."
-    (detect-coding-string (buffer-substring-no-properties start end) highest)))
-
 (provide 'emacs-cc-coding-1)

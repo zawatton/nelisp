@@ -403,7 +403,10 @@
 # 2026-12-26 (files2): 8582 -> 8586, the four chown(2) calls of copy-file's PRESERVE-UID-GID in
 # scripts/nelisp-stdlib-prelude.el (see its `pinned-kernel-call' line).
 # 2026-12-26 r189: 8596 + 4, the files2 merge (the chown calls above).
-unsafe-call 8600
+# 2026-12-26: 8582 -> 8590, the eight reads of `bf_string_own_word' (see its
+# `pinned-kernel-call' line).
+# 2026-12-26 r189: 8600 + 8, the native1 merge (the reads above).
+unsafe-call 8608
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
@@ -702,7 +705,10 @@ pinned-kernel-call lisp/nelisp-cc-regexp-compile.el 103
 # 2026-12-26 (r188): 7206 -> 7209, `nl_bi_process_wait_sync_code': one reserved status word, written, passed to wait4 and read.
 # 2026-12-26 r189 (arm64 merge): 7210 -> 7211, the gettimeofday call of `nl_os_unix_usec' for arm64 Linux,
 # which numbers it 169 and has no time(2).
-pinned-kernel-call scripts/nelisp-standalone-build.el 7211
+# 2026-12-26: 7209 -> 7217, `bf_string_own_word' compares the four words of two
+# string views, so that string-to-multibyte and its kin answer the argument itself.
+# 2026-12-26 r189: 7211 + 8, the native1 merge.
+pinned-kernel-call scripts/nelisp-standalone-build.el 7219
 # 2026-12-25 (r185): new, reviewed.  The word entry of the variable lookup reads back the out word it reserved
 # in its own frame, only when the shared lookup reported success.
 pinned-kernel-call lisp/nelisp-cc-evalport-env-leaves-simple.el 1

@@ -2825,10 +2825,15 @@ advice below can skip it.  Nil otherwise, or when BUFFER has no sidecar."
 
 ;;;###autoload
 (defun emacs-buffer-set-modified-tick (tick &optional buf)
-  "Set BUF's chars-modification TICK and return TICK."
+  "Set BUF's modification TICK and return TICK."
   (let* ((b (or buf (emacs-buffer--current)))
          (ext (emacs-buffer--ensure-ext b)))
-    (setf (emacs-buffer--ext-modified-tick ext) tick)))
+    (if (and (fboundp 'nelisp-buffer-p) (nelisp-buffer-p b))
+        ;; A native buffer counts its changes itself; keep the difference.
+        (setf (emacs-buffer--ext-property-delta ext)
+              (- tick (1+ (nelisp-buffer-tick b))))
+      (setf (emacs-buffer--ext-modified-tick ext) tick))
+    tick))
 
 ;;;###autoload
 (defmacro emacs-buffer-modify-without-undo (&rest body)
