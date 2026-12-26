@@ -197,7 +197,7 @@ optional prompt string.  Compatible with Emacs `make-sparse-keymap'."
     (list 'keymap)))
 
 ;;;###autoload
-(defun emacs-keymap-make-keymap (&optional prompt)
+(defun emacs-keymap-make-keymap (&optional prompt &rest extra)
   "Construct and return a new full keymap (= 256 ASCII slot table).
 PROMPT, if non-nil, is a string used as menu prompt.
 
@@ -209,6 +209,9 @@ for chars below 256 are stored in its ASCII slots.  Lookup helpers also
 accept the legacy =(t . SLOT-VECTOR)= cons for backward compatibility.
 Full traversal via `emacs-keymap-map-keymap' yields each non-nil slot as
 a (CHAR . BINDING) pair followed by any sparse entries added later."
+  (when extra
+    (signal 'wrong-number-of-arguments
+            (list 'make-keymap (1+ (length extra)))))
   (let ((ct (emacs-char-table-make 'keymap)))
     (if prompt
         (list 'keymap ct prompt)
