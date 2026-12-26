@@ -105,9 +105,13 @@ These command profiles set up a real buffer and table, then subtract an empty lo
 |---|---:|---:|---:|---|
 | minibuffer-complete / 100 | 130,926 | 1,440,864 | 11.00 | `m5_fx_run_body`, `wf_vmproto_run`, `nl_word_data` |
 | minibuffer-complete / 20,000 | 7,749,391 | 50,988,639 | 6.58 | `emacs-minibuffer-builtins--try-plain-list`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
+| minibuffer-complete / dynamic 100 | 132,705 | 1,627,817 | 12.27 | `m5_fx_run_body`, `wf_vmproto_run`, `nl_word_data` |
+| minibuffer-complete / dynamic 20,000 | 7,751,680 | 51,213,828 | 6.61 | `emacs-minibuffer-builtins--try-plain-list`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
 | completion-at-point / 100 | 158,856 | 3,234,919 | 20.36 | `nl_directcall_invoke_id`, `nc_call`, `nc_boxed_subr_call` |
 | completion-at-point / 20,000 | 7,775,754 | 52,782,580 | 6.79 | `emacs-minibuffer-builtins--try-plain-list`, `emacs-minibuffer-builtins--list-prefix-p`, `bf_compare_strings_bound` |
 | hippie-expand / short ASCII | 52,959 | 519,780 | 9.82 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `m5_fx_callout_prepared` |
+| hippie-expand / short multibyte | 59,458 | 565,194 | 9.51 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `wf_vmproto_run` |
+| hippie-expand / 10,000 lines | 45,827 | 936,084 | 20.43 | `m5_fx_run_body`, `m5_fx_call_subr_resolved`, `m5_fx_callout_prepared` |
 | expand-abbrev / short ASCII | 35,548 | 429,298 | 12.08 | `wf_vmproto_run`, `nl_alloc_symbol`, `nl_string_read64` |
 | length sort / 100 | 227,145.5 | 168,279.0 | 0.74 | `wf_cb_lean_call`, `wf_vmproto_run`, `nl_sort_compare_callback` |
 | length sort / 20,000 | 33,376,499.0 | 30,111,699.0 | 0.90 | `wf_cb_lean_call`, `wf_vmproto_run`, `wf_vl_gen` |
