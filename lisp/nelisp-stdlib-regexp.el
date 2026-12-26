@@ -9,6 +9,7 @@
 (declare-function nelisp-casetab--get-extra-slot "nelisp-stdlib-casetab" (table slot))
 
 (declare-function nelisp--string-search-chars "ext:nelisp-runtime")
+(declare-function nelisp--search-forward-literal "ext:nelisp-runtime" (string bound noerror))
 
 (declare-function nelisp--string-search "ext:nelisp-runtime")
 
