@@ -252,3 +252,11 @@ gamma delta
 - No command count changed: 2,372 compared, 1,792 equal, 252 fixed, 580 left (456 output differences, 124 process failures); 749 skipped.
 - Next: read the runtime isearch/message path around with-isearch-suspended to remove the extra prompt and restore the final prompt at its owner; then take another process-error group.
 - anvil: file-batch schema was inspected after an initial wrong-field error; file-batch, nested-parens-check, anvil-golden, row runner, and Anvil rowdiff helped. No patch.
+
+## Batch message nil behavior (2026-06-10)
+
+- Confirmed GNU batch (message nil) emits a newline. The runtime owner previously returned nil without writing, which omitted the cleared-echo-area line. Updated message to write a newline to stdout in noninteractive sessions.
+- Added par-cxcmd1-message-nil.el/.gnu. The focused comparison passes 1/1 after loading the current message owner into the older target.
+- This underlying helper fix does not close an additional command census row yet; command counts remain 2,372 compared, 1,792 equal, 252 fixed, 580 left (456 output differences, 124 process failures); 749 skipped.
+- Next: continue the isearch-edit-string prompt comparison; it now receives prepared GNU minibuffer answers but still has prompt ordering/line differences.
+- anvil: nested-defun-replace, nested-parens-check, file-create, anvil-golden, and row runner helped. No patch.

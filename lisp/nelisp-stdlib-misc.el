@@ -131,9 +131,11 @@ FRESH buffer (the old `(t seq)' arm returned the same object, so a following
 (defun message (&rest args)
   (cond
    ((null args) nil)
-   ;; (message nil ...) clears the echo area in host Emacs — mirror
-   ;; that by returning nil without writing.
-   ((null (car args)) nil)
+   ;; In batch, GNU message(nil) writes a newline while clearing the echo area.
+   ((null (car args))
+    (when noninteractive
+      (nelisp--write-stdout-bytes "\n"))
+    nil)
    (t (let ((s (apply (function format) args)))
         (nelisp--write-stderr-line s)
         s))))
