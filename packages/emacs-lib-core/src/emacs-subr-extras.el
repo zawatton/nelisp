@@ -183,14 +183,38 @@ NOERROR permits falling back to raw text for an invalid coding system."
   "Look up KEY in the operating system's user database.
 Return the colon-separated account fields, or nil for an unknown account."
   (with-temp-buffer
-    (when (eq (call-process "getent" nil t nil "passwd"
-                            (if (stringp key) key (number-to-string key)))
-              0)
+    (when (or (eq (condition-case nil
+                      (call-process "getent" nil t nil "passwd"
+                                    (if (stringp key) key (number-to-string key)))
+                    (file-missing nil))
+                  0)
+              ;; Where `getent' cannot run (no processes) read the file
+              ;; it would read.
+              (progn (erase-buffer)
+                     (emacs-subr-extras--passwd-file key)))
       (let ((fields (split-string (buffer-string) ":")))
         ;; getent also accepts numeric keys; a string key names a login.
         (when (and (>= (length fields) 7)
                    (or (not (stringp key)) (equal key (car fields))))
           fields)))))
+
+(defun emacs-subr-extras--passwd-file (key)
+  "Insert the /etc/passwd line of KEY, a login or uid; non-nil if found."
+  (when (file-readable-p "/etc/passwd")
+    (let ((lines (split-string (with-temp-buffer
+                                 (insert-file-contents "/etc/passwd")
+                                 (buffer-string))
+                               "\n" t))
+          (column (if (stringp key) 0 2))
+          (name (if (stringp key) key (number-to-string key)))
+          found)
+      (while (and lines (not found))
+        (when (equal (nth column (split-string (car lines) ":")) name)
+          (setq found (car lines)))
+        (setq lines (cdr lines)))
+      (when found
+        (insert found)
+        t))))
 
 (when (fboundp 'nl-ffi-call)
   (when (or (not (fboundp 'user-login-name))

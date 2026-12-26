@@ -233,6 +233,8 @@ wasm-runtime:
 		-f nelisp-wasm-build-batch build/wasm/nelisp.wasm
 
 wasm-runtime-dump:
+	# The stage cache does not key on the module, and a new module rejects old stages.
+	rm -rf build/wasm/dump-cache build/nemacs-bootstrap.el.providers-*
 	NELISP_WASM_SAVE_UNDER=$(CURDIR)/build $(MAKE) -f mk/emacs-lib.mk build-nelisp-bootstrap bake-runtime-dump \
 		"EMACS=emacs --batch" NELISP_ROOT=. NELISP_BIN=tools/wasm/nelisp-wasm \
 		NEMACS_RUNTIME_DUMP=build/wasm/nemacs-runtime.dump NEMACS_RUNTIME_DUMP_CACHE=build/wasm/dump-cache

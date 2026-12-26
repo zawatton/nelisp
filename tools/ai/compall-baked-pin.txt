@@ -595,3 +595,4 @@ emacs-cc-fns-1--replace-region
 emacs-process--result-value
 files--lock-for-modified
 files--splice-at-offset
+emacs-subr-extras--passwd-file
