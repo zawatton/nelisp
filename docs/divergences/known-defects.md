@@ -200,3 +200,7 @@ A primitive function is stored as a cons: `(consp (symbol-function 'car))` is t 
 ### handler-bind-runs-after-unwinding
 
 `(catch 'x (handler-bind ((error (lambda (_) (throw 'x (boundp 'v))))) (let ((v 1)) (defvar v) (signal 'error nil))))` is t in GNU and nil here: `handler-bind-1` runs the handler after the stack between the signal and the handler frame is unwound, GNU runs it inside the signal. `test/par-langs2-tools.el` fails through it.
+
+### raw-closure-environment-special-names
+
+The environment a closure captures, read raw, holds names of special variables which GNU does not show: `((a . 1) nv-s1 nv-ns1)` for `((a . 1))` (`test/par-nested-env2`, rows KD; `test/par-startup`, the "env raw" rows). `test/par-nested-env`, row "big call twice", gives `(t t nil)` for `(t t t)`; its cause is not known. All three rows differ since r187 at the latest.

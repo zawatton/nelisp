@@ -32020,7 +32020,14 @@ already had this check and it never ran.  ENSURE is accepted, unused."
           ;; print.c takes any fixnum; no character lies above #x3fffff.
           (unless (or (< character 0) (> character #x3fffff))
             (nelisp--native-princ (char-to-string character)))
-        (nelisp--emit-to-stream (char-to-string character) s)))
+        ;; print.c signals nothing for a fixnum which is no character: a
+        ;; function stream gets the number, a buffer its low 22 bits.
+        (cond
+         ((and (>= character 0) (<= character #x3fffff))
+          (nelisp--emit-to-stream (char-to-string character) s))
+         ((functionp s) (funcall s character))
+         (t (nelisp--emit-to-stream
+             (char-to-string (logand character #x3fffff)) s)))))
     character))
 
 ;; GNU 31.1 subr.el `with-output-to-string' (verbatim): `standard-output' is a
