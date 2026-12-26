@@ -295,6 +295,7 @@
                 (command-sweep--prepare-interactive-input sym)
                 (command-sweep--prepare-two-buffer-input sym)
                 (command-sweep--prepare-character-string-input sym)
+                (command-sweep--prepare-region-input sym)
                 (set-match-data initial-match-data)
                 (call-interactively sym)
                 (when (null messages)
@@ -355,6 +356,19 @@
              (list (command-sweep--prompt-answer (list ,(substring first 1)) ?a)
                    (command-sweep--prompt-answer
                     (list ,(format (substring second 1) "a")) "a")))))))
+
+(defun command-sweep--prepare-region-input (sym)
+  "Prepare prefix plus active-region interactive specs."
+  (let* ((spec (cadr (interactive-form sym)))
+         (lines (and (stringp spec) (split-string spec "\n"))))
+    (when (and (= (length lines) 2)
+               (equal (car lines) "P")
+               (equal (cadr lines) "R"))
+      (put sym 'interactive-form
+           `(interactive
+             (list current-prefix-arg
+                   (and (use-region-p) (copy-marker (region-beginning)))
+                   (and (use-region-p) (copy-marker (region-end)))))))))
 
 (defun command-sweep-main ()
   (if-let* ((name (getenv "COMMAND_SWEEP_CHILD")))
