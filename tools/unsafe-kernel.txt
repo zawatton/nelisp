@@ -84,6 +84,8 @@ kernel-files 101
 pinned-kernel-touch lisp/nelisp-aot-compiler.el
 pinned-kernel-touch lisp/nelisp-wasm-lisp.el
 pinned-kernel-touch lisp/nelisp-wasm-lisp-gc.el
+pinned-kernel-touch lisp/nelisp-wasm-unit.el
+pinned-kernel-touch scripts/nelisp-wasm-build.el
 pinned-kernel-touch lisp/nelisp-cc-alloc-dealloc.el
 pinned-kernel-touch lisp/nelisp-cc-alloc-mem.el
 pinned-kernel-touch lisp/nelisp-cc-atomic-raw-mem.el
@@ -418,7 +420,8 @@ lisp/nelisp-runtime-prims-decl.el
 # 150 -> 151: lisp/nelisp-wasm-lisp-gc.el (Doc 192 sec 8.2), the collector
 # of those modules; unsafe-call 8665 -> 8804 with the front end's floats,
 # records, hash tables and bignums.
-kernel-files 151
+# 151 -> 153: lisp/nelisp-wasm-unit.el and scripts/nelisp-wasm-build.el (Doc 192 sec 9).
+kernel-files 153
 pinned-kernel-touch lisp/nelisp-runtime-prims-decl.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-emit.el
 pinned-kernel-touch lisp/nelisp-bytecode-native-rooted-cfg-shared-emit.el
@@ -549,3 +552,9 @@ lisp/nelisp-wasm-lisp.el
 # Doc 192 sec 8.2: the allocator and mark-sweep collector emitted into the
 # same modules, and the pass that roots their live values.
 lisp/nelisp-wasm-lisp-gc.el
+# Doc 192 sec 9: the wasm emitter and linker of the runtime units, and the
+# build driver with the units it writes itself (start, clock, scans).  Code
+# generators: their quoted raw forms are the module's own code and reach only
+# that module's linear memory.
+lisp/nelisp-wasm-unit.el
+scripts/nelisp-wasm-build.el

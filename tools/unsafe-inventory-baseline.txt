@@ -404,7 +404,10 @@
 # 2026-12-26 (json2/strings2): 8582 -> 8583, reviewed: madvise (MADV_POPULATE_WRITE) in `nl_os_prefault', on a range
 # the allocator has just mapped itself; an older kernel refuses it without effect.
 # Merge of r188d into cloud/wasm3-s: both reviewed raises, 8860 + 1.
-unsafe-call 8861
+# 8861 -> 8864, kernel-files 151 -> 153 (Doc 192 sec 9): lisp/nelisp-wasm-unit.el and
+# scripts/nelisp-wasm-build.el, generators of the wasm runtime; their raw forms address the
+# module's own linear memory.
+unsafe-call 8864
 
 # `pinned-kernel-call FILE COUNT' pins the per-file unquoted `unsafe-call'
 # count behind `total' above -- the kernel files that actually carry
