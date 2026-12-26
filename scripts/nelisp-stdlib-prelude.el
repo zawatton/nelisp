@@ -5481,6 +5481,42 @@ trailing newline) that `message' would otherwise do.")
   nil)
 
 
+(defvar nelisp--windows-file-modes #o777
+  "Default file modes on Windows, which has no mask system call.
+GNU fileio.c keeps the mask in `realumask' as well; the C runtime's starts at 0.")
+
+;; GNU fileio.c C primitives: bytecomp.el's `byte-compile-file' and subr.el's
+;; `with-file-modes' call them, so they belong in the prelude.
+(unless (fboundp 'default-file-modes)
+  (defun default-file-modes ()
+    "Return the default permission bits for newly created files."
+    (if (eq system-type 'windows-nt)
+        nelisp--windows-file-modes
+      (let* ((os (nelisp--target-os-code))
+             (arch (nelisp--target-arch-code))
+             (number (cond ((= os 1) #x200003c)
+                           ((= os 0) (if (= arch 1) 166 95))
+                           (t (error "The process creation mask is unavailable"))))
+             (mask (syscall-direct number 0 0 0 0 0 0)))
+        (unwind-protect
+            (logand (lognot mask) #o777)
+          (syscall-direct number mask 0 0 0 0 0))))))
+
+(unless (fboundp 'set-default-file-modes)
+  (defun set-default-file-modes (mode)
+    "Set the process creation mask from the low nine permission bits of MODE."
+    (unless (integerp mode)
+      (signal 'wrong-type-argument (list 'fixnump mode)))
+    (if (eq system-type 'windows-nt)
+        (setq nelisp--windows-file-modes (logand mode #o777))
+      (let* ((os (nelisp--target-os-code))
+             (arch (nelisp--target-arch-code))
+             (number (cond ((= os 1) #x200003c)
+                           ((= os 0) (if (= arch 1) 166 95))
+                           (t (error "The process creation mask is unavailable")))))
+        (syscall-direct number (logand (lognot mode) #o777) 0 0 0 0 0)))
+    nil))
+
 (unless (fboundp 'byte-compile-file)
   (defun byte-compile-file (filename &optional _load)
     "Check FILENAME the way Emacs does and report a missing input file.

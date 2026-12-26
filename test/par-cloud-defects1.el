@@ -1,0 +1,25 @@
+;;; par-cloud-defects1.el --- small GNU differences, batch 1 -*- lexical-binding: t; -*-
+
+(defmacro par-cd1 (&rest body)
+  `(progn (prin1 (condition-case e (progn ,@body) (error e))) (terpri)))
+
+;; 1. delete-consecutive-dups, rassq-delete-all, default-file-modes.
+(par-cd1 (delete-consecutive-dups (list 1 1 2 2 2 1 3 3)))
+(par-cd1 (delete-consecutive-dups (list "a" "a" "b" "a") t))
+(par-cd1 (rassq-delete-all 'x (list (cons 1 'x) 5 (cons 2 'y) (cons 3 'x))))
+(par-cd1 (let ((old (default-file-modes)))
+           (unwind-protect
+               (list (integerp old)
+                     (progn (set-default-file-modes #o640) (default-file-modes))
+                     (with-file-modes #o600 (default-file-modes))
+                     (default-file-modes))
+             (set-default-file-modes old))))
+(par-cd1 (set-default-file-modes 'bad))
+(par-cd1 (let ((file (make-temp-file "par-cd1" nil ".el"
+                                     ";; -*- lexical-binding: t -*-\n(defun par-cd1-compiled () 42)\n")))
+           (unwind-protect
+               (list (byte-compile-file file)
+                     (load (concat file "c") nil t t)
+                     (par-cd1-compiled))
+             (delete-file file)
+             (delete-file (concat file "c")))))

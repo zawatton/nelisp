@@ -1,0 +1,6 @@
+(1 2 1 3)
+("a" "b")
+(5 (2 . y))
+(t 416 384 416)
+(wrong-type-argument fixnump bad)
+(t t 42)

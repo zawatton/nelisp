@@ -790,7 +790,10 @@ pinned-kernel-call lisp/nelisp-cc-nlstr-direct-ops.el 72
 pinned-kernel-call lisp/nelisp-cc-reader-parser.el 99
 pinned-kernel-call lisp/nelisp-comp-async-worker.el 1
 pinned-kernel-call scripts/nelisp-standalone-profiler.el 109
-pinned-kernel-call scripts/nelisp-stdlib-prelude.el 19
+# 19 -> 22: `default-file-modes' and `set-default-file-modes' moved into the
+# prelude from the emacs-lib-core census files, so that the bare reader has
+# them; their three `syscall-direct' calls moved with them, none is new.
+pinned-kernel-call scripts/nelisp-stdlib-prelude.el 22
 pinned-kernel-call scripts/nemacs-runtime-process-preload.el 27
 
 # 2026-12-24, merge of the r181 line into main: catch-up, conceded, not reviewed
