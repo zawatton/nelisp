@@ -28081,7 +28081,9 @@ through an undecoded unibyte buffer, so every byte value survives.
         (signal 'file-error (list "Copying file" "Is a directory" src dst)))
       (when (or (string= src dst)
                 (and (file-exists-p dst) (file-equal-p src dst)))
-        (signal 'file-error (list "Input and output files are the same" src dst)))
+        ;; report_file_errno with errno 0 (GNU fileio.c).
+        (signal 'file-error
+                (list "Input and output files are the same" "Success" src dst)))
       ;; Like GNU, take the times before reading changes the access time.
       (let ((times (and keep-time
                         (mapcar (lambda (field)

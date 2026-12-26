@@ -764,9 +764,10 @@ Stops at \\| , \\) , or end."
             (let ((q (and (< j n) (aref pat j))) (more t) zero many lazy)
               (while more
                 (cond
-                 ;; GNU regex-emacs.c: `*', `+' and `?' right after `^' are
-                 ;; ordinary characters (nothing to repeat).
+                 ;; GNU regex-emacs.c: `*', `+' and `?' right after `^' or
+                 ;; \\=` are ordinary characters (nothing to repeat).
                  ((and (memq q '(?* ?+ ??))
+                       (not (eq (car atom) :bos))
                        (not (and (eq (car atom) :bol) (eq (aref pat (1- j)) ?^))))
                   ;; It collapses a run of them into one operator: any `*' or
                   ;; `?' allows zero, any `*' or `+' many, and a `?' after

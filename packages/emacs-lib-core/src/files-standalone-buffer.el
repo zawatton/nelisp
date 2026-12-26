@@ -2198,11 +2198,12 @@ As GNU fileio.c does, a FILENAME that does not exist is writable when
 its directory exists and is writable, so a new file can be created."
     (or (files--access-ok-p filename files--ok-write)
         (and (not (files--access-ok-p filename files--ok-exist))
+             ;; Keep DIR's slash: access(2) then fails on a non-directory
+             ;; parent (ENOTDIR), where GNU answers nil.
              (let ((dir (file-name-directory
                          (files--expand-file-name filename))))
                (and dir
-                    (files--access-ok-p (directory-file-name dir)
-                                        files--ok-write)))))))
+                    (files--access-ok-p dir files--ok-write)))))))
 (when (files--install-fallback-function-p 'file-executable-p)
   (defun file-executable-p (filename)
     "Return non-nil if FILENAME is executable/searchable, via access(2) X_OK."
@@ -2589,9 +2590,11 @@ Omits the setuid/setgid/sticky special display."
     "Return the permission bits of FILENAME (st_mode masked to #o7777), or nil.
 With FLAG `nofollow', use lstat(2) -- the symbolic link's own mode -- instead
 of following the link."
-    (let ((m (if (eq flag 'nofollow)
-                 (files--lstat-field filename files--stat-off-mode)
-               (files--stat-field filename files--stat-off-mode))))
+    ;; GNU fileio.c expand_and_dir_to_file drops a trailing slash.
+    (let* ((filename (files--expanded-directory-file-name filename))
+           (m (if (eq flag 'nofollow)
+                  (files--lstat-field filename files--stat-off-mode)
+                (files--stat-field filename files--stat-off-mode))))
       (and m (logand m #o7777)))))
 
 (unless (or (and (fboundp 'nelisp--file-attributes-reference)
@@ -3080,17 +3083,31 @@ ignored.  Signals `file-error' on kernel failure (rc < 0)."
     nil))
 
 (when (files--install-fallback-function-p 'rename-file)
-  (defun rename-file (file newname &optional _ok-if-already-exists)
+  (defun rename-file (file newname &optional ok-if-already-exists)
     "Rename FILE to NEWNAME via the reader's `nelisp--syscall-path2' rename(2).
-Signals `file-error' on kernel failure (rc < 0).  OK-IF-ALREADY-EXISTS is
-ignored -- rename(2) overwrites an existing NEWNAME (unless it is a
-non-empty directory)."
+A NEWNAME that is a directory name names a directory to move into.
+Without OK-IF-ALREADY-EXISTS an existing NEWNAME signals
+`file-already-exists'; an integer asks first, as GNU does."
     (if (fboundp 'nelisp--syscall-path2)
         (let* ((source (files--expand-file-name file))
-               (target (files--expand-file-name newname))
-               (rc (nelisp--syscall-path2 files--syscall-rename source target)))
-          (when (< rc 0)
-            (files--signal-file-error "Renaming" rc (list source target))))
+               (target (files--expand-file-name
+                        (if (directory-name-p newname)
+                            (concat newname
+                                    (file-name-nondirectory
+                                     (directory-file-name file)))
+                          newname))))
+          (when (and (or (not ok-if-already-exists)
+                         (integerp ok-if-already-exists))
+                     (files--access-ok-p target files--ok-exist)
+                     (not (and ok-if-already-exists
+                               (yes-or-no-p
+                                (format "File %s already exists; rename to it anyway? "
+                                        target)))))
+            (signal 'file-already-exists
+                    (list "File already exists" target)))
+          (let ((rc (nelisp--syscall-path2 files--syscall-rename source target)))
+            (when (< rc 0)
+              (files--signal-file-error "Renaming" rc (list source target)))))
       (signal 'file-error
               (list "rename-file unavailable (no nelisp--syscall-path2)" file)))
     nil))
@@ -3173,14 +3190,16 @@ failure (rc < 0).  OK-IF-ALREADY-EXISTS permits replacing an existing link."
   (defun set-file-modes (filename mode &optional _flag)
     "Set the permission bits of FILENAME to MODE via the reader's
 `nelisp--syscall-path-int' chmod(2).  MODE is the integer permission bits
-\(e.g. #o644).  Signals `file-error' on kernel failure (rc < 0).  FLAG is
-ignored."
+\(e.g. #o644).  Signals a file error on kernel failure.  FLAG is ignored."
+    (unless (stringp filename)
+      (signal 'wrong-type-argument (list 'stringp filename)))
+    (unless (fixnump mode)
+      (signal 'wrong-type-argument (list 'fixnump mode)))
     (if (fboundp 'nelisp--syscall-path-int)
-        (let ((rc (nelisp--syscall-path-int files--syscall-chmod
-                                            (files--expand-file-name filename)
-                                            mode)))
+        (let* ((path (files--expand-file-name filename))
+               (rc (nelisp--syscall-path-int files--syscall-chmod path mode)))
           (when (< rc 0)
-            (signal 'file-error (list "Setting file modes" filename rc))))
+            (files--signal-file-error "Doing chmod" rc (list path))))
       (signal 'file-error
               (list "set-file-modes unavailable (no nelisp--syscall-path-int)"
                     filename)))
