@@ -3,9 +3,11 @@
 ## Progress
 
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
+- The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Executable focused groups compared: 23; equal: 21; different: 2; fixed: 2; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
+- GNU baseline portability check from `/tmp` under `LC_ALL=C.UTF-8 TZ=UTC`: all 11 current `par-cxman3-*.gnu` fixtures reproduced byte-for-byte.
 
 ## Finished
 

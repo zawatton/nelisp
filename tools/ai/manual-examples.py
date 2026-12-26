@@ -9,7 +9,10 @@ from pathlib import Path
 CHAPTERS = ("buffers", "positions", "markers", "text", "nonascii",
             "searching", "syntax", "parsing")
 BLOCK = re.compile(r"@(example|lisp)\b(.*?)@end \1", re.S)
-DEF = re.compile(r"@(defun|defmacro|defspec|defvar|defopt|deffn)\s+([^\s\n]+)")
+DEF = re.compile(
+    r"@(defun|defmacro|defspec|defvar|defopt)\s+([^\s\n]+)"
+    r"|@deffn\s+(?:\{[^}]*\}|[^\s]+)\s+([^\s\n]+)"
+)
 MARK = re.compile(r"@(?:result|error|print|output)\b|(?:^|\n)\s*;;\s*(?:=>|error|prints?)\b", re.I)
 
 def main():
@@ -30,8 +33,8 @@ def main():
                                  "line": source.count("\n", 0, m.start()) + 1,
                                  "form": m.group(2).strip()})
         for m in DEF.finditer(source):
-            definitions.append({"chapter": chapter, "kind": m.group(1),
-                                "name": m.group(2),
+            definitions.append({"chapter": chapter, "kind": m.group(1) or "deffn",
+                                "name": m.group(2) or m.group(3),
                                 "line": source.count("\n", 0, m.start()) + 1})
     result = {"examples": examples, "definitions": definitions}
     if args.json:
