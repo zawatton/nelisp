@@ -69,12 +69,10 @@
     "Return XLFD name of FONT."
     (ignore fold-wildcards long-xlfds) (signal 'wrong-type-argument (list 'font font))))
 (unless (fboundp 'frame-font-cache)
-  (defun frame-font-cache (&optional frame)
+  (defun frame-font-cache (&optional _frame)
     "Return FRAME's font cache.  Mainly used for debugging."
-    (setq frame (or frame (selected-frame)))
-    (unless (frame-live-p frame)
-      (signal 'wrong-type-argument (list 'frame-live-p frame)))
-    ;; Terminal frames have no font drivers and hence no font cache.
+    ;; Terminal frames have no font drivers and hence no font cache, and
+    ;; GNU does not look at FRAME there.
     nil))
 (unless (fboundp 'internal-char-font)
   (defun internal-char-font (position &optional ch)

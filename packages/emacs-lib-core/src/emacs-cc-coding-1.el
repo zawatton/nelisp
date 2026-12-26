@@ -692,13 +692,27 @@ character."
 (unless (fboundp 'check-coding-systems-region)
   (defun check-coding-systems-region (start end coding-system-list)
     "Check if text between START and END is encodable by CODING-SYSTEM-LIST."
-    (catch 'emacs-cc-coding-1--unencodable
-      (dolist (coding coding-system-list)
-        (unless (coding-system-p coding) (signal 'coding-system-error (list coding)))
-        (let ((text (if (stringp start) start (buffer-substring-no-properties start end))))
-          (when (and (multibyte-string-p text)
-                     (condition-case nil (not (equal text (decode-coding-string (encode-coding-string text coding) coding))) (error t)))
-            (throw 'emacs-cc-coding-1--unencodable (list (list coding 0)))))))))
+    ;; Order of checks as in coding.c: ASCII or unibyte text answers nil
+    ;; before the list of coding systems is looked at.
+    (let ((text (if (stringp start) start
+                  (dolist (pos (list start end))
+                    (unless (or (integerp pos) (markerp pos))
+                      (signal 'wrong-type-argument (list 'integer-or-marker-p pos))))
+                  (unless (and (<= (point-min) start) (<= start end) (<= end (point-max)))
+                    (signal 'args-out-of-range (list start end)))
+                  (and enable-multibyte-characters
+                       (buffer-substring-no-properties start end))))
+          (tail coding-system-list))
+      (when (and text (multibyte-string-p text) (/= (length text) (string-bytes text)))
+        (catch 'emacs-cc-coding-1--unencodable
+          (while (consp tail)
+            (let ((coding (car tail)))
+              (unless (coding-system-p coding) (signal 'coding-system-error (list coding)))
+              (when (condition-case nil
+                        (not (equal text (decode-coding-string (encode-coding-string text coding) coding)))
+                      (error t))
+                (throw 'emacs-cc-coding-1--unencodable (list (list coding 0)))))
+            (setq tail (cdr tail))))))))
 (unless (fboundp 'detect-coding-region)
   (defun detect-coding-region (start end &optional highest)
     "Detect coding system of the text in the region between START and END.

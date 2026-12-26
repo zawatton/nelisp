@@ -50,13 +50,16 @@
     (record 'condition-variable mutex name)))
 (unless (fboundp 'make-mutex)
   (defun make-mutex (&optional name) "Create a mutex."
+    (when (and name (not (stringp name))) (emacs-cc-thread-1--type-error 'stringp name))
     (record 'mutex name nil)))
 (unless (fboundp 'make-thread)
   (defun make-thread (function &optional name buffer-disposition) "Start a new thread and run FUNCTION in it."
-    (unless (functionp function) (emacs-cc-thread-1--type-error 'functionp function))
     (when (and name (not (stringp name))) (emacs-cc-thread-1--type-error 'stringp name))
     (let ((thread (record 'thread name buffer-disposition)))
-      (funcall function) (push thread emacs-cc-thread-1--threads) thread)))
+      (push thread emacs-cc-thread-1--threads)
+      ;; An error ends the thread, not its creator (thread.c run_thread).
+      (condition-case nil (funcall function) (error nil))
+      thread)))
 (unless (fboundp 'mutex-name)
   (defun mutex-name (mutex) "Return the name of MUTEX. If no name was given when MUTEX was created, return nil."
     (unless (emacs-cc-thread-1--mutex-p mutex) (emacs-cc-thread-1--type-error 'mutexp mutex))

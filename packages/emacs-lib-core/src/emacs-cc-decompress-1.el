@@ -18,6 +18,8 @@ This function can be called only in unibyte buffers."
       (signal 'wrong-type-argument (list 'integer-or-marker-p end)))
     (unless (and (<= (point-min) start) (<= start end) (<= end (point-max)))
       (signal 'args-out-of-range (list start end)))
+    (when enable-multibyte-characters
+      (error "This function can be called only in unibyte buffers"))
     (let ((input (buffer-substring-no-properties start end))
           (out (generate-new-buffer " *zlib-decompress*"))
           status output)

@@ -138,10 +138,11 @@ This is minibuf.c's notion: the minibuffer stack lives in
 (unless (fboundp 'internal-complete-buffer)
   (defun internal-complete-buffer (string predicate flag)
     "Perform completion on buffer names."
-    (let ((collection (emacs-cc-minibuf-1--buffer-names)))
-      (cond ((null flag) (try-completion string collection predicate))
-            ((eq flag t) (all-completions string collection predicate))
-            (t (test-completion string collection predicate))))))
+    (cond ((null flag) (try-completion string (emacs-cc-minibuf-1--buffer-names) predicate))
+          ((eq flag t) (all-completions string (emacs-cc-minibuf-1--buffer-names) predicate))
+          ((eq flag 'lambda) (test-completion string (emacs-cc-minibuf-1--buffer-names) predicate))
+          ((eq flag 'metadata) '(metadata (category . buffer) (cycle-sort-function . identity)))
+          (t nil))))
 
 (unless (fboundp 'minibuffer-contents-no-properties)
   (defun minibuffer-contents-no-properties ()

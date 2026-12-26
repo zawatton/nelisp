@@ -18,7 +18,7 @@
     (unless (fixnump byte) (signal 'wrong-type-argument (list 'fixnump byte)))
     (unless (<= 0 byte 255)
       (signal 'args-out-of-range (list byte 0 255)))
-    (unless (fixnump count) (signal 'wrong-type-argument (list 'fixnump count)))
+    (unless (or (null count) (fixnump count)) (signal 'wrong-type-argument (list 'fixnump count)))
     (insert-char (if (and (>= byte 128) enable-multibyte-characters)
                      (+ #x3FFF00 byte)
                    byte)

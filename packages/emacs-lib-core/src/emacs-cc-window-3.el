@@ -219,13 +219,14 @@ one line on a terminal."
     "Return height in pixels of text line LINE in window WINDOW."
     (let ((win (or window (selected-window))))
       (emacs-cc-window-3--check-window win t)
-      (when (and line (not (memq line '(header-line mode-line)))
-                 (not (integerp line)))
-        (signal 'wrong-type-argument (list 'integerp line)))
-      ;; A batch frame has no painted rows.
-      (unless (or noninteractive (symbolp (or line 0))
-                  (not (fboundp 'emacs-window-line-height)))
-        (emacs-window-line-height line win)))))
+      ;; A batch frame has no painted rows; window.c answers before LINE.
+      (unless noninteractive
+        (when (and line (not (memq line '(header-line mode-line)))
+                   (not (integerp line)))
+          (signal 'wrong-type-argument (list 'integerp line)))
+        (unless (or (symbolp (or line 0))
+                    (not (fboundp 'emacs-window-line-height)))
+          (emacs-window-line-height line win))))))
 
 (unless (fboundp 'window-lines-pixel-dimensions)
   (defun window-lines-pixel-dimensions (&optional window first last body inverse left)

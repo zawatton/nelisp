@@ -8,8 +8,6 @@ See Info node `(elisp)Shorthands' for more details.")
 (unless (fboundp 'lread--substitute-object-in-subtree)
   (defun lread--substitute-object-in-subtree (object placeholder completed)
     "Replace PLACEHOLDER references inside OBJECT with OBJECT."
-    (unless (or (eq completed t) (hash-table-p completed))
-      (signal 'wrong-type-argument (list 'hash-table-p completed)))
     (let ((todo (list object)) (seen (make-hash-table :test 'eq)))
       (while todo
         (let ((node (car todo)))

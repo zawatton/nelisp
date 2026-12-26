@@ -596,8 +596,10 @@ Private lexical names avoid collisions with a consumer's dynamic bindings."
 (unless (fboundp 'get-variable-watchers)
   (defun get-variable-watchers (symbol)
     "Return SYMBOL's watchers in most recently added first order."
-    (gethash (emacs-parity-misc--watcher-symbol symbol)
-             emacs-parity-misc--variable-watchers)))
+    ;; data.c checks nothing: what is no symbol has no watchers.
+    (and (symbolp symbol)
+         (gethash (emacs-parity-misc--watcher-symbol symbol)
+                  emacs-parity-misc--variable-watchers))))
 
 ;; `functionp' (special forms answer nil) is the prelude's GNU 31
 ;; FUNCTIONP since 71d92883f; the wrapper that used to live here is gone.
