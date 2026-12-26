@@ -428,10 +428,15 @@ def main():
                         (setq-default lexical-binding nil)
                         (with-current-buffer (get-buffer-create "*scratch*")
                           (setq-local lexical-binding t)))""",
-                   # The regexp category caches refill on first use.  Saved
-                   # filled, their 40,960 slots of boxed bool-vectors add
-                   # some 33M instructions to every full collection.
-                   """(setq nlre--nat-category-leaf nil
+                   # The regexp category caches leave the bake empty but in
+                   # their valid shape (`nlre--nat-category-ensure'): the
+                   # native matcher refills such a leaf itself, while a nil one
+                   # sends every category search to the Lisp route.  Fresh
+                   # vectors save some 29M instructions of each full collection
+                   # (274.9M -> 245.8M, r189 build 8).
+                   """(setq nlre--nat-category-leaf
+                            (vector nil -1 (make-vector 128 nil)
+                                    (make-vector 40960 nil))
                             nlre--nat-category-ascii nil
                             nlre--category-bmp-memo nil)""",
                    # Reclaim absolute filename strings replaced above; warming
