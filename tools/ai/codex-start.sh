@@ -7,10 +7,10 @@ e=${CODEX_EMACS:-$(command -v emacs-31.1 || find / -xdev -type f -name 'emacs-31
 [ -n "$e" ] || e=$(find / -xdev -type f -name emacs -path '*31.1*' -perm -u+x 2>/dev/null | head -1)
 [ -n "$e" ] || { echo "codex-start: no GNU Emacs 31.1"; exit 1; }
 ln -sf "$e" $W/bin/emacs; ln -sf "$e" $W/bin/emacs-31.1
-get anvil-d757c1222.tar.zst f663a2c36488a2a86902e498e47d4bf5c9c744a57bd6acb979e1c7d7b214ee2a; get nelisp-cloud-45036ea80.tar.zst 6f44fbf7861bbed667c88cf18ae3f2cb16e729632874f7fa18ec6a2683acdea3
-tar --zstd -xf $W/dl/anvil-d757c1222.tar.zst -C $W || exit 1; get valgrind-3.24.tar.zst 81ee6dccbab782bdf711b8616836ec37659931be0e2426e8a0060c830ee4fd28; tar --zstd -xf $W/dl/valgrind-3.24.tar.zst -C $W && ln -sf $W/valgrind/valgrind $W/valgrind/callgrind_annotate $W/bin/
+get anvil-3baf83e1f.tar.zst 83336f8dbdfd83717acfaf056427ddf33ea49395b0a723be7454fdec92f13c19; get nelisp-cloud-45036ea80.tar.zst 6f44fbf7861bbed667c88cf18ae3f2cb16e729632874f7fa18ec6a2683acdea3
+tar --zstd -xf $W/dl/anvil-3baf83e1f.tar.zst -C $W || exit 1; get valgrind-3.24.tar.zst 81ee6dccbab782bdf711b8616836ec37659931be0e2426e8a0060c830ee4fd28; tar --zstd -xf $W/dl/valgrind-3.24.tar.zst -C $W && ln -sf $W/valgrind/valgrind $W/valgrind/callgrind_annotate $W/bin/
 mkdir -p $W/pack; tar --zstd -xf $W/dl/nelisp-cloud-45036ea80.tar.zst -C $W/pack || exit 1
-for t in call batch-stdio gates rowdiff golden affected snapshot-run repin; do ln -sf $W/anvil.el/bin/anvil-$t $W/bin/; done; for t in job log src; do ln -sf $W/pack/anvil/bin/anvil-$t $W/bin/anvil-$t; done
+for t in call batch-stdio gates rowdiff golden affected snapshot-run repin ert-compare log hang; do ln -sf $W/anvil.el/bin/anvil-$t $W/bin/; done; for t in job src; do ln -sf $W/pack/anvil/bin/anvil-$t $W/bin/anvil-$t; done
 sed "s|^P=/opt/nelisp-cloud|P=$W/pack|; s|P=/opt/nelisp-cloud;|P=$W/pack;|" $W/pack/anvil/bin/cloud-start.sh > $W/bin/cloud-start; chmod +x $W/bin/cloud-start
 # A read-only home directory breaks Emacs; git keeps its own settings.
 h=; [ -w "$HOME" ] || { mkdir -p $W/home; h="export GIT_CONFIG_GLOBAL=$HOME/.gitconfig HOME=$W/home"; }
