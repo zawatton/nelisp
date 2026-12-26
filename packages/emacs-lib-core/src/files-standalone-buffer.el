@@ -893,14 +893,18 @@ every plain insertion sets up."
       nil))
 
 (when (files--install-fallback-function-p 'buffer-modified-p)
-  (defun buffer-modified-p (&optional buffer)
+  (defun buffer-modified-p (&rest arguments)
     "Return BUFFER's fallback modified flag, defaulting to the current buffer."
-    (let ((current (and (not buffer) files--buffer-initial-tick
-                        (not files--native-buffer-modified-p)
-                        (eq (symbol-function 'buffer-modified-tick)
-                            'emacs-buffer-builtins-bridge-buffer-modified-tick)
-                        emacs-buffer-builtins--native-buffer-modified-tick
-                        (current-buffer))))
+    (when (> (length arguments) 1)
+      (signal 'wrong-number-of-arguments
+              (list 'buffer-modified-p (length arguments))))
+    (let* ((buffer (car arguments))
+           (current (and (not buffer) files--buffer-initial-tick
+                         (not files--native-buffer-modified-p)
+                         (eq (symbol-function 'buffer-modified-tick)
+                             'emacs-buffer-builtins-bridge-buffer-modified-tick)
+                         emacs-buffer-builtins--native-buffer-modified-tick
+                         (current-buffer))))
       (if (not (and current (nelisp-buffer-p current)))
           (files--buffer-modified-value buffer)
         ;; Slot 7 of the sidecar record is its base buffer, slot 9 the tick
@@ -934,11 +938,15 @@ This is GNU buffer.c's `restore_buffer_modified_p'."
     nil))
 
 (when (files--install-fallback-function-p 'restore-buffer-modified-p)
-  (defun restore-buffer-modified-p (flag)
+  (defun restore-buffer-modified-p (&rest arguments)
     "Restore the fallback modified flag to FLAG without modification hooks."
-    (files--lock-for-modified flag)
-    (files--set-buffer-modified-value flag)
-    flag)
+    (unless (= (length arguments) 1)
+      (signal 'wrong-number-of-arguments
+              (list 'restore-buffer-modified-p (length arguments))))
+    (let ((flag (car arguments)))
+      (files--lock-for-modified flag)
+      (files--set-buffer-modified-value flag)
+      flag))
   (put 'restore-buffer-modified-p 'emacs-stub-bulk nil))
 
 (defun files--read-range-linux (path from size)
@@ -1512,7 +1520,9 @@ the whole accessible buffer is decoded.  Return the new count."
              (odd (and (>= flags 64) (1- (/ flags 64))))
              (bad (cdr facts)))
         ;; Visiting a file in raw text makes the buffer unibyte.
-        (when (and visit (not replace) (eq type 'raw-text))
+        ;; `no-conversion-multibyte' (archives) keeps it multibyte.
+        (when (and visit (not replace) (eq type 'raw-text)
+                   (not (eq (coding-system-base asked) 'no-conversion-multibyte)))
           (set-buffer-multibyte nil))
         (cond
          ;; Plain text in ASCII or UTF-8 needs no detector: the only question
