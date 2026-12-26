@@ -412,3 +412,9 @@ Read GNU `src/cmds.c` `Fbeginning_of_line`: it normalizes the optional line coun
 GNU `src/cmds.c` calls `scan_newline_from_point` once for `Fforward_line`; the runtime native owner previously called `nl_gb_eol` once for every newline. In `nl_gb_forward_line`, hoisted byte/gap layout and used `nl_gb_ffindb` directly for single-byte buffers, keeping the multibyte path on the existing character-aware search.
 
 For a 4,096-newline buffer, byte-compiled `(forward-line 100)` with a point reset, Callgrind changed from 18,946.1 to 11,250.1 instructions/op (-40.6%). `par-line-motion` matched 68/68; beginning-of-line 7/7, count-lines 8/8, and line-number-at-pos 8/8 also matched. This reduces cost but remains above GNU; continue toward a batched nth-newline scan. The initial attempt to select nonexistent `par-forward-line-speed3` failed; `par-line-motion` is the existing comparison row.
+
+### `forward-line` batched search probe
+
+The owner now scans the requested number of newline bytes in one native loop for one-byte buffers, while multibyte buffers retain their character-aware path. Same 4,096-newline buffer and 100-line call measured 2,171.8 instructions/op, down from 11,250.1 for the preceding native step (88.5% below the original 18,946.1). `par-line-motion` still matched 68/68; beginning, count-lines, and line-number rows also matched.
+
+A 4,096-character single-line buffer measured 50,065.1 instructions/op. The scalar batch loop needs a word-level no-match skip before it can be accepted for long sparse lines. This is a WIP probe, not a completed forward-line fix.

@@ -268,3 +268,9 @@
 - Same Callgrind driver, 4,096 newlines and 100 lines per call: 18,946.1 → 11,250.1 instructions/op (-40.6%). `par-line-motion` 68/68; `par-beginning-of-line-speed3` 7/7; `par-count-lines-speed3` 8/8; `par-line-number-at-pos-speed3` 8/8.
 - Still slower than GNU, so `forward-line` remains open. Next: batch the nth-newline search in `nl_gb_forward_line` for the one-byte representation; preserve multibyte fallback, clamping, and non-newline final-line shortfall. No direct row named `par-forward-line-speed3` exists; the first selection failed and the shared `par-line-motion` row is the comparison.
 - anvil: `nested-defun-read`, `nested-defun-replace`, `nested-parens-check`, and `file-read` used. `defs-search` index remains empty. Native pins regenerated; dynamic build and dump passed.
+
+## `forward-line` batched-search WIP
+
+- Batched the nth newline scan in the native owner for buffers with one byte per character. Existing tests pass: line-motion 68/68; beginning-of-line 7/7; count-lines 8/8; line-number-at-pos 8/8.
+- Dense 4,096-newline Callgrind `(forward-line 100)` with point reset: 2,171.8 instructions/op, down from 11,250.1 in the prior step and 18,946.1 original. Sparse 4,096-character line `(forward-line 1)` is 50,065.1 instructions/op; this probe must not ship as the final fix. Next: add an 8-byte no-newline word skip to the same byte loop, then measure both sparse and dense shapes.
+- Compared/equal/fixed/left remain 46 rows / 515 of 525 cases / 7 fixed / 29 open; no change to census totals. Current branch is pushed through `091b887a7`; this source is a WIP until sparse-line cost is corrected.
