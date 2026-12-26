@@ -2235,6 +2235,10 @@ Return non-nil if PROCESS (or, when nil, any connection) delivered output."
           (setq any t))))
     any))
 
+(defun nelisp-net-reading-p (process)
+  "Return non-nil unless the network PROCESS has its input stopped by filter t."
+  (not (eq (nelisp-net--get process :filter) t)))
+
 (defun nelisp-net-source-p (process)
   "Return non-nil while the network PROCESS can produce output or status."
   (>= (aref process 3) 0))

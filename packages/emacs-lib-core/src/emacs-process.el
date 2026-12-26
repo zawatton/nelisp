@@ -1847,10 +1847,9 @@ Linux x86-64 poll(2) storage is released even when interrupted or unwound."
                           (nelisp-net-live-processes)))
           ;; A connect in progress completes on writability: keep it on
           ;; the short polling cadence instead.
-          (if (eq (aref target 2) 'connect)
-              (setq status-poll t)
-            (unless (eq (nelisp-net--get target :filter) t)
-              (push (aref target 3) fds)))))
+          (cond ((eq (aref target 2) 'connect) (setq status-poll t))
+                ((nelisp-net-reading-p target)
+                 (push (aref target 3) fds)))))
       (when fds
         (let* ((count (length fds))
                (owner (nl-ffi-memory-allocate (* count 8)))
