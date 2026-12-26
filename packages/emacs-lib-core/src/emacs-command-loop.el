@@ -2565,6 +2565,8 @@ non-menu mirror)."
     (setq emacs-command-loop--quit-flag nil)
     (signal 'emacs-command-loop-quit nil))
   (unless (emacs-command-loop-pending-p)
+    (when (fboundp 'emacs-cc-inotify-1--poll)
+      (emacs-cc-inotify-1--poll))
     (when emacs-command-loop-input-poll-function
       (emacs-command-loop-wait seconds 'read)))
   (let ((ev (if (emacs-command-loop-pending-p)
