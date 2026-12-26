@@ -129,3 +129,19 @@ After `(do-auto-save)`, `(buffer-modified-p)` is `autosaved` in GNU Emacs and t 
 ### public-suffix-list-missing
 
 `(url-domsuf-cookie-allowed-p "fsf.org")` reads `publicsuffix.txt.gz` from `data-directory`, which `vendor/emacs-etc` does not carry; NeLisp signals `(wrong-type-argument stringp nil)` unless the system has its own list.
+
+### ascii-strings-are-unibyte
+
+`(multibyte-string-p (with-temp-buffer (insert "a") (buffer-string)))` is t in GNU and nil here, as is `(multibyte-string-p (string-to-multibyte "a"))`: a string has no flag of its own. So `(concat (buffer-string) (unibyte-string 195))` gives the character 195 where GNU gives the raw byte 4194243.
+
+### iso-2022-missing
+
+`(decode-coding-string "a" 'iso-2022-7bit)` signals `coding-system-error` here; ecomplete reads its database with that coding system.
+
+### invocation-name-not-emacs
+
+`(call-process (concat invocation-directory invocation-name) nil t nil "-Q" "-batch" "-l" "erc" "-eval" "(princ 1)")` prints the usage line of the bare binary: it neither restores the runtime dump nor takes these options. `bin/nemacs` does, but is not what `invocation-name` names.
+
+### srecode-templates-missing
+
+`(srecode-load-tables-for-mode 'srecode-template-mode)` finds nothing: `vendor/emacs-etc` has no `srecode/` directory.
