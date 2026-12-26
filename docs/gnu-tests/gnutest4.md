@@ -8,12 +8,14 @@ left out. A test counts only if it passes on GNU batch on the same machine.
 Passing on GNU: 1571. Passing here before the fixes of this branch: 1335
 (base `lane/cloud-base-r188c` with the runner). After the first round: 1509;
 after merging `lane/cloud-base-r188d` and the second round: 1539.
+After merging `lane/r188-next` and the third round: 1538 of 1564 on a full run (GNU passed seven fewer
+on that run than before; which seven was not checked).
 
 The runtime side also gets GNU's `lisp/` directory at the end of
 `load-path`, since `vendor/emacs-lisp` holds only part of it; libraries the
 runtime ships are still found first.
 
-## The 27 that still fail
+## The 27 that still fail (26 on the last run: one srecode test did not pass on GNU)
 
 Each of them passes on GNU batch and not here.
 
@@ -30,8 +32,8 @@ Each of them passes on GNU batch and not here.
 | erc essential-hook-ordering, find-mode, find-group/realistic, update-modules/realistic | 4 | they start `invocation-name` as a second Emacs; the bare binary takes no `-Q -batch -l` with the editor loaded (`invocation-name-not-emacs`) |
 | gdb-mi-parse-value | 1 | an ASCII-only multibyte string cannot be told from a unibyte one (`ascii-strings-are-unibyte`) |
 
-Since that list: git07 and git08 hung because a synchronous child (`call-process` with a
-changed environment or an error file) left a process record that stayed a wait source for ever
+Since that list: git07 and git08 hung because a synchronous child with INFILE and a changed environment
+(given that environment by this branch's first round) left a process record that stayed a wait source for ever
 (`par-silent-child-wait`); git09 failed behind them because reselecting the selected window from
 another buffer moved point (`par-reselect-window-point`); ecomplete needed iso-2022-7bit, of which
 the ASCII and Japanese parts are now coded (`par-iso-2022-7bit`).
@@ -46,7 +48,7 @@ stays. Eager expansion is still on; the old cost is not reached.
 
 <!-- table -->
 
-Tests passing on GNU: 1571; of these passing on NeLisp: 1539.
+Tests passing on GNU: 1564; of these passing on NeLisp: 1538.
 
 | file | GNU tests | pass | fail | skip | xfail | GNU crash/timeout | NeLisp tests | pass | fail | skip | xfail | NeLisp crash/timeout | GNU pass, pass here |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -58,7 +60,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1539.
 | lisp/cedet/semantic/format-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/cedet/semantic/fw-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
 | lisp/cedet/srecode-utest-getset | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
-| lisp/cedet/srecode-utest-template | 2 | 2 | 0 | 0 | 0 |  | 2 | 0 | 2 | 0 | 0 |  | 0 |
+| lisp/cedet/srecode-utest-template | 2 | 1 | 1 | 0 | 0 |  | 2 | 0 | 2 | 0 | 0 |  | 0 |
 | lisp/cedet/srecode/document-tests | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/cedet/srecode/fields-tests | 0 | 0 | 0 | 0 | 0 |  | 0 | 0 | 0 | 0 | 0 |  | 0 |
 | lisp/erc/erc-button-tests | 5 | 5 | 0 | 0 | 0 |  | 5 | 5 | 0 | 0 | 0 |  | 5 |
@@ -145,7 +147,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1539.
 | lisp/net/browse-url-tests | 13 | 13 | 0 | 0 | 0 |  | 13 | 13 | 0 | 0 | 0 |  | 13 |
 | lisp/net/dbus-tests | 18 | 0 | 0 | 16 | 2 |  | 18 | 0 | 0 | 16 | 2 |  | 0 |
 | lisp/net/dig-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
-| lisp/net/eudc-tests | 11 | 9 | 0 | 2 | 0 |  | 11 | 8 | 1 | 2 | 0 |  | 8 |
+| lisp/net/eudc-tests | 11 | 9 | 0 | 2 | 0 |  | 11 | 9 | 0 | 2 | 0 |  | 9 |
 | lisp/net/eww-tests | 13 | 13 | 0 | 0 | 0 |  | 13 | 6 | 0 | 7 | 0 |  | 6 |
 | lisp/net/gnutls-tests | 6 | 6 | 0 | 0 | 0 |  | 6 | 0 | 0 | 6 | 0 |  | 0 |
 | lisp/net/hmac-md5-tests | 1 | 1 | 0 | 0 | 0 |  | 1 | 1 | 0 | 0 | 0 |  | 1 |
@@ -201,7 +203,7 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1539.
 | lisp/progmodes/pascal-tests | 2 | 2 | 0 | 0 | 0 |  | 2 | 2 | 0 | 0 | 0 |  | 2 |
 | lisp/progmodes/peg-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/progmodes/perl-mode-tests | 66 | 34 | 0 | 32 | 0 |  | 66 | 34 | 0 | 32 | 0 |  | 34 |
-| lisp/progmodes/project-tests | 15 | 11 | 4 | 0 | 0 |  | 15 | 11 | 4 | 0 | 0 |  | 11 |
+| lisp/progmodes/project-tests | 15 | 5 | 0 | 10 | 0 |  | 15 | 5 | 0 | 10 | 0 |  | 5 |
 | lisp/progmodes/ps-mode-tests | 3 | 3 | 0 | 0 | 0 |  | 3 | 3 | 0 | 0 | 0 |  | 3 |
 | lisp/progmodes/python-tests | 373 | 346 | 0 | 23 | 3 | crash (exit 255) | 373 | 346 | 1 | 23 | 3 |  | 346 |
 | lisp/progmodes/ruby-mode-tests | 108 | 106 | 0 | 0 | 2 |  | 108 | 106 | 0 | 0 | 2 |  | 106 |
@@ -248,12 +250,5 @@ Tests passing on GNU: 1571; of these passing on NeLisp: 1539.
 | lisp/vc/vc-git-tests | 10 | 10 | 0 | 0 | 0 |  | 10 | 10 | 0 | 0 | 0 |  | 10 |
 | lisp/vc/vc-hg-tests | 6 | 6 | 0 | 0 | 0 |  | 6 | 6 | 0 | 0 | 0 |  | 6 |
 | lisp/vc/vc-tests/vc-test-misc | 15 | 15 | 0 | 0 | 0 |  | 15 | 15 | 0 | 0 | 0 |  | 15 |
-| lisp/vc/vc-tests/vc-tests | 11 | 11 | 0 | 0 | 0 |  | 11 | 7 | 0 | 2 | 0 | timeout | 7 |
-| total (199 files) | 1862 | 1571 | 31 | 232 | 27 |  | 1862 | 1539 | 46 | 248 | 27 |  | 1539 |
-
-Profile of the walk alone (`tools/ai/native-profile.py`, `macroexp--expand-all` over the 
-defuns of bytecomp.el, 141 M instructions a pass): the two byte-code engine loops are 60 M of
-it, dynamic binding 9 M, the leaf fast path 3 M.  The primitives it calls are already cheap
-(`macroexpand` of a plain call 900 instructions, `function-get` 1800).  What would help is a
-native tier for `macroexp--expand-all` itself; `tools/ai/compall-gen.el` skips it as
-`bytecode-no-source`, since its source is the vendored `macroexp.el`.  Not done.
+| lisp/vc/vc-tests/vc-tests | 11 | 11 | 0 | 0 | 0 |  | 11 | 11 | 0 | 0 | 0 |  | 11 |
+| total (199 files) | 1862 | 1564 | 28 | 242 | 27 |  | 1862 | 1538 | 41 | 256 | 27 |  | 1538 |
