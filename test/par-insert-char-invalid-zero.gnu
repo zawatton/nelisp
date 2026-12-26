@@ -1,1 +1,1 @@
-(wrong-type-argument characterp -1)\n
+(wrong-type-argument characterp -1)

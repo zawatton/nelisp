@@ -1,4 +1,4 @@
-(with-temp-buffer
-  (condition-case err
-      (insert-char -1 0)
-    (error (princ (format "%S\\n" err)))))
+(princ (format "%S\n"
+             (condition-case err
+                 (with-temp-buffer (insert-char -1 0))
+               (error err))))

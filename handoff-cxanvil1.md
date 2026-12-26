@@ -1,1 +1,20 @@
-# cxanvil1 handoff\n\n## Census status\n\n- Compared: 720 completed rows.\n- Equal: 678.\n- Fixed: 0 census rows; one minimal insert-char case passes when the current source owner is loaded.\n- Left: 42 divergent completed rows.\n- Incomplete: 25; no summary: 24.\n\nThe sweep selected `par-watcher-safe` as the largest group. Its dominant mismatch is `wrong-number-of-arguments` data containing a builtin name symbol where GNU prints the original subr object (388 mismatches in that row). GNU `src/eval.c` signals with `original_fun`. The runtime reaches the error in the Rust builtin apply bridge before Lisp wrappers run. Fixing that group requires preserving the original function object at dispatch or normalizing the condition data; this needs a runtime design decision because the task rules prohibit Rust edits.\n\nA separate minimal case for `(insert-char -1 0)` was added as `par-insert-char-invalid-zero`. The stock prebuilt runtime differs; loading `packages/emacs-lib-core/src/emacs-buffer-builtins.el` makes it match GNU (1/1). GNU `src/editfns.c` calls `CHECK_CHARACTER` before checking COUNT, and the current Lisp owner already has that guard. The remaining 41 differences in `par-pbuf-insert-errors` need continued classification; the prebuilt runtime is older than the checked-out source.\n\n## Next step\n\nContinue with the next largest group, first classify `par-pbuf-insert-errors` by loading current source owners and separate stale-dump differences from actual source defects. Then work through the remaining 41 divergent rows and 49 incomplete/no-summary rows. Refresh the census totals after each resolved group.\n
+# cxanvil1 handoff
+
+## Status
+
+- Initial census: 720 completed rows, 678 equal, 42 divergent; 25 incomplete and 24 with no summary.
+- Fixed: `par-watcher-set` (3 mismatches); its 15 rows now match GNU when current source owners are loaded.
+- Left: 41 previously divergent census rows plus the focused `par-insert-char-invalid-zero` case, which still differs in the rebuilt default runtime.
+- Focused `par-watcher-makunbound` row: 1/1 matches the rebuilt runtime; it failed on the old runtime.
+
+## Findings and decisions
+
+The largest group is still `par-watcher-safe`: 388 mismatches in that row use a builtin name symbol in `wrong-number-of-arguments` data where GNU prints the original subr object. GNU `src/eval.c` signals with `original_fun`. The error originates in the Rust builtin apply bridge before Lisp wrapper code runs. Correcting it requires preserving the function object at dispatch or normalizing condition data; this requires a runtime design decision because the task rules prohibit Rust edits.
+
+`par-insert-char-invalid-zero` isolates `(insert-char -1 0)`. GNU `src/editfns.c` calls `CHECK_CHARACTER` before checking COUNT. Loading the current Lisp owner `packages/emacs-lib-core/src/emacs-buffer-builtins.el` makes the row match (1/1), but the rebuilt default runtime still takes the older primitive path and differs. The owner already contains the correct guard; resolving the default path appears to require changing or regenerating a generated native row, which the task rules prohibit.
+
+Three watcher defects were fixed in two commits. The standalone `makunbound` wrapper now overrides the substrate primitive when the env globals bridge exists and notifies watchers before clearing a local value. The watcher notifier uses `local-variable-if-set-p` so automatic buffer-local variables report the current buffer. `set-default-toplevel-value` sends an internal `set-default` marker, which the notifier reports to user callbacks as GNU's `set` with no buffer. GNU source for these paths is `src/data.c` (`notify_variable_watchers` and `Fmakunbound`). The focused watcher row matches all 15 GNU rows after loading the current source owners.
+
+## Next step
+
+Continue with the remaining divergent rows, separating source-owner fixes from stale or generated runtime behavior. Start with `par-pbuf-insert-errors`; its current source owner validates characters and counts, but the default runtime path still differs. Keep the two design blockers above documented if the prohibited Rust or generated-row changes remain necessary.
