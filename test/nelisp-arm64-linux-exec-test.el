@@ -23,6 +23,10 @@
          (expand-file-name "nelisp-arm64-test-support"
                            (file-name-directory
                             (or load-file-name buffer-file-name))))
+(require 'nelisp-standalone-build
+         (expand-file-name "../scripts/nelisp-standalone-build"
+                           (file-name-directory
+                            (or load-file-name buffer-file-name))))
 
 (defmacro nelisp-arm64-exec-test--with-dir (dir &rest body)
   "Run BODY with DIR bound to a fresh directory, removed afterwards."
@@ -463,6 +467,54 @@ The C side makes the same calls through its library, then compares."
         "==viac(SYS_lseek,fd,-1,0));"
         "return 0;}\n"))
       '(0 . "0\n1\n1\n1\n")))))
+
+(ert-deftest nelisp-arm64-linux-clocks-match-c ()
+  "The reader's hand-written and compiled clocks give the time C sees.
+`nl_os_float_time' passed its system call number in the register that
+Darwin uses, so the kernel ran whichever call came before."
+  (nelisp-arm64-exec-test--with-dir dir
+    (cl-letf (((symbol-function 'nelisp-standalone-arena-rewrite-target)
+               (lambda (&rest _) 'linux-aarch64)))
+      (let* ((unit (nelisp-standalone--float-time-unit))
+             (text (cdr (assq 'text (plist-get unit :sections))))
+             (monotonic (plist-get
+                         (cl-find "nl_os_monotonic_ns" (plist-get unit :symbols)
+                                  :key (lambda (s) (plist-get s :name))
+                                  :test #'equal)
+                         :value)))
+        (should
+         (equal
+          (nelisp-arm64-exec-test--link-with-c
+           dir (cons 'seq (nelisp-standalone--os-time-forms))
+           (concat
+            "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n"
+            "#include <time.h>\n#include <sys/time.h>\n#include <unistd.h>\n"
+            "asm(\".text\\n.balign 16\\nclocks:\\n.byte "
+            (mapconcat #'number-to-string text ",")
+            (format (concat "\\n.global nl_os_float_time\\n"
+                            "nl_os_float_time=clocks\\n"
+                            ".global nl_os_monotonic_ns\\n"
+                            "nl_os_monotonic_ns=clocks+%d\\n.balign 4\");\n")
+                    monotonic)
+            "void*nl_alloc_bytes(long n,long a){return calloc(1,n);}\n"
+            "void*nl_os_float_time(void*);long nl_os_monotonic_ns(void);\n"
+            "long nl_os_unix_usec(void);long nl_os_unix_time(void);\n"
+            "static double now(void){struct timeval t;gettimeofday(&t,0);"
+            "return t.tv_sec+t.tv_usec/1e6;}\n"
+            "int main(void){long slot[4]={9,9,9,9};double a,f,b;"
+            "struct timespec m,n;getppid();"
+            "a=now();void*r=nl_os_float_time(slot);b=now();"
+            "memcpy(&f,slot+1,8);"
+            "printf(\"%d\\n\",r==slot&&slot[0]==3&&a<=f&&f<=b);"
+            "a=now();f=nl_os_unix_usec()/1e6;b=now();"
+            "printf(\"%d\\n\",a<=f&&f<=b);"
+            "long s=time(0),t=nl_os_unix_time(),u=time(0);"
+            "printf(\"%d\\n\",s-1<=t&&t<=u+1);"
+            "clock_gettime(CLOCK_MONOTONIC,&m);t=nl_os_monotonic_ns();"
+            "clock_gettime(CLOCK_MONOTONIC,&n);"
+            "printf(\"%d\\n\",m.tv_sec*1000000000L+m.tv_nsec<=t"
+            "&&t<=n.tv_sec*1000000000L+n.tv_nsec);return 0;}\n"))
+          '(0 . "1\n1\n1\n1\n")))))))
 
 (ert-deftest nelisp-arm64-linux-frame-alloc ()
   "`frame-alloc' blocks are aligned, disjoint and survive calls.

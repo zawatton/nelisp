@@ -58371,7 +58371,7 @@ constant:
   On LP64 Linux `suseconds_t' is `long', so the field really is 64-bit
   and the wider load is the correct one.
 
-Only caller-saved registers are touched (x0/x1/x9-x12/x16, d0-d2).  The
+Only caller-saved registers are touched (x0/x1/x8-x12/x16, d0-d2).  The
 x86_64 body has to push rcx/r11 because `syscall' clobbers them; `SVC'
 clobbers x0/x1 and nothing else the AOT extern-call model assumes is
 preserved."
@@ -58385,7 +58385,8 @@ preserved."
     (nelisp-asm-arm64-str-imm buf 'xzr 'sp 8)
     (nelisp-asm-arm64-add-imm buf 'x0 'sp 0)       ; x0 = &tv (ADD: SP-capable)
     (nelisp-asm-arm64-mov-imm64 buf 'x1 0)         ; tzp = NULL
-    (nelisp-asm-arm64-mov-imm64 buf 'x16 syscall-nr) ; gettimeofday
+    ;; gettimeofday.  Linux takes the number in x8, Darwin in x16.
+    (nelisp-asm-arm64-mov-imm64 buf (if (= svc-imm 0) 'x8 'x16) syscall-nr)
     (nelisp-asm-arm64-svc buf svc-imm)
     (nelisp-heap-accessors-arm64-ldr-imm buf 'x9 'sp 0)       ; tv_sec
     (if usec-64-p
@@ -58552,9 +58553,8 @@ platform.ps1' both pass on Windows 11 x86_64 with this body linked in
            ('macos-aarch64
             (cons (nelisp-standalone--float-time-unit-aarch64-text 116 #x80 nil) nil))
            ;; Linux arm64: generic-table gettimeofday 169 via SVC #0,
-           ;; 64-bit tv_usec (LP64 `suseconds_t' is `long').  Emitted and
-           ;; encoding-checked here; never executed on real hardware yet,
-           ;; because no aarch64 Linux host has built this reader.
+           ;; 64-bit tv_usec (LP64 `suseconds_t' is `long').  Run under
+           ;; qemu by test/nelisp-arm64-linux-exec-test.el.
            ('linux-aarch64
             (cons (nelisp-standalone--float-time-unit-aarch64-text 169 0 t) nil))
            ;; Windows x86_64: `GetSystemTimeAsFileTime' via this unit's own
@@ -64942,13 +64942,23 @@ with a FULL-LENGTH name buffer (ceil(len/8) u64 words), fixing >8-byte names."
 Both return plain integers (no f64).  The syscall targets keep the Linux
 gettimeofday(2) / time(2) numbers the builtins always used.  Windows has
 no such syscall numbers; it reads `KERNEL32!GetSystemTimeAsFileTime'
-(100ns ticks since 1601-01-01): usec = (ticks - 116444736000000000) / 10."
+(100ns ticks since 1601-01-01): usec = (ticks - 116444736000000000) / 10.
+arm64 Linux numbers gettimeofday 169 and has no time(2); 96 and 201 are
+set_tid_address and listen there."
   (pcase (nelisp-standalone-arena-rewrite-target)
     ((or 'windows-x86_64 'windows-aarch64)
      '((defun nl_os_unix_usec ()
          (let* ((ft (alloc-bytes 8 8)))
            (seq (extern-call GetSystemTimeAsFileTime ft)
                 (/ (- (heap-read-u64 ft 0) 116444736000000000) 10))))
+       (defun nl_os_unix_time ()
+         (/ (nl_os_unix_usec) 1000000))))
+    ('linux-aarch64
+     '((defun nl_os_unix_usec ()
+         (let* ((buf (alloc-bytes 16 8)))
+           (seq (syscall-direct 169 buf 0 0 0 0 0)
+                (+ (* (heap-read-u64 buf 0) 1000000)
+                   (heap-read-u64 buf 8)))))
        (defun nl_os_unix_time ()
          (/ (nl_os_unix_usec) 1000000))))
     (_
