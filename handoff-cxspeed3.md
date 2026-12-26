@@ -2,10 +2,10 @@
 
 ## Progress
 
-- Target primitives/groups: 38. Completed census functions: 11 / 39 (funcall, apply, closure call, condition-case, catch, throw, unwind-protect, dynamic binding, setq-default, symbol-value, run-hooks), with 30 shapes; remaining functions: 28. Measurements are local Callgrind Ir/call after empty-loop subtraction.
-- Comparison rows exercised: 17; stable equal rows: 14; fixed rows: 0; 3 rows still differ (stale or host-specific file-name/time/hook cases). `par-file-names2` contains host-dependent `accounts` and auto-save outputs; loading the branch source into the older pack runtime also removes its three embedded-path divergences.
+- Current-branch baseline coverage: 27 / 39 functions (11 call/control functions with 30 shapes; 16 time/collection/hash functions with 42 valid shapes). Remaining: 10 file/environment functions, `split-line`, and `read`. File results are only partial on the older runtime.
+- Comparison rows exercised: 18; stable equal rows: 15; runtime functions fixed: 0; 3 rows still differ (stale or host-specific file-name/time/hook cases). `par-char-table-walk-reverse` now includes direct `char-table-range` valid and error shapes and matches 22 / 22 rows.
 - New embedded substitution row: 11 / 11 output rows match GNU with current source loaded. Functions changed: 0; performance fixes: 0.
-- The current-branch standalone build is running (log `/tmp/cxspeed3-build.log`). The table in `docs/speed/cxspeed3.md` is explicitly the prebuilt-runtime baseline; no after table yet.
+- The current-branch standalone build completed at `target/nelisp-dynamic`; its cold image is `target/nelisp-dynamic.cold`. The current-branch pre-fix table is in `docs/speed/cxspeed3.md`; the final after table is pending runtime fixes.
 
 ## Callgrind evidence
 
@@ -18,8 +18,8 @@ Callgrind 3.24 is extracted under `/tmp/cxspeed3-valgrind`; use `VALGRIND_LIB=/t
 - `callpath-perf-wall.py floors` expects absent `target/callpath-perf/study-queued/gnu-capped/functions.el` fixtures.
 - A generated multi-case Lisp timing driver failed twice on unbalanced parentheses; the temporary driver was checked with `nested-parens-check` and call/control sweeps succeeded after correction.
 - The manual per-function Callgrind detail helper timed out twice waiting for the runtime REPL readiness string; minimal case: write setup to the REPL pipe without flush. Full-process profiles and baseline subtraction supplied the group evidence instead.
-- The file-path performance sweep timed out repeatedly at 20,000 iterations for `directory-files` and `locate-library`. It was stopped and is not counted as a complete census group; the next sweep is the bounded time/hash/collection group.
+- The file-path performance sweep timed out repeatedly at 20,000 iterations for `directory-files` and `locate-library`; file/environment functions remain unmeasured on the current branch. The time/hash/collection group is now measured with empty baselines matched by iteration count. The `read` driver reads stdin instead of its buffer and is invalid; the multibyte `base64-encode-string` driver also needs an explicit conversion argument before its performance case can be counted.
 
 ## Next
 
-Wait for `target/nelisp-dynamic`, rerun the complete call/control tables and profiles on this branch. Continue the census with the time/hash/collection group while the build runs. Inspect the source owner before changing any function; prioritize measured `setq-default`, `run-hooks`, then `funcall` only after current-branch counters. If direct word dispatch needs a new design, record its expected O(argc) cost with arity/error/backtrace requirements, then take the next function.
+Next: take the highest current ratio, `setq-default` (33.45x), and identify a semantics-safe default-cell fast path. Its current owner always allocates a (BOUNDP . VALUE) cell and updates the sidecar map; an O(1) shortcut needs a maintained per-symbol index of local bindings across buffers, with the index updated on local creation/removal and buffer death. Expected common non-local cost would be one index check plus native `set-default`, versus the current hash insert, cons, current-buffer lookup, local check, `set`, and swapped-in map update. After that, design a native owned-vector char-table lookup: measured char-table tables have tag 8 and decline the current tag-9 chartab entry; preserve parent/default/cache semantics and decline unsupported types. Then address the general call path (`funcall`/`apply` and primitive calls), whose profiles concentrate in AOT call body/resolution frames; a callsite cache must preserve redefinition, advice, arity, errors, and backtraces and cost O(argc) after a version check.
