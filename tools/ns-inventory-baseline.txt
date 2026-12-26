@@ -1211,7 +1211,7 @@ ns-prefix-violation 2483
 # 2026-12-26 integration: 4892 -> 4894 (langs2): two more runtime primitive
 # calls from the packages (the child image arguments and comment skipping).
 # 2026-12-26 integration: 4894 -> 4895, names the arm64img runtime code adds.
-ns-private-escape 4909
+ns-private-escape 4911
 # 2026-12-26 (net3 merge of native1): measured on the merged tree; the sum of the two branches' additions, each reasoned above.
 # 2026-12-26 (net3): 4727 -> 4728: the pipe-process constructor numbers a taken
 # name with `emacs-process--unique-name', as subprocesses do.
@@ -2801,7 +2801,8 @@ pinned-collision ns-collision-divergent	encode-coding-region	lisp/nelisp-stdlib-
 # buffer, columns over display properties, `defining-kbd-macro').
 # 2026-12-26, gnutest3: `nelisp-generate-new-buffer' re-keyed, same two files; the
 # runtime copy names hidden buffers as buffer.c does, the host model does not.
-# 2026-12-27 r189: ns-private-escape 4901 -> 4909: 14 names of the merged lanes are used by a second file (command loop macro/requeue
+# 2026-12-27 r189: ns-private-escape 4901 -> 4911: the dump script compiles what the native text entries replaced (nelisp--fl-state,
+# emacs-cc-z-textentry-1--names); 14 names of the merged lanes are used by a second file (command loop macro/requeue
 # tests, redisplay escapes, syntax scanner helpers, window line test, modified tick and kind, module arity/print, backtrace records,
 # nlre anchor test), 6 are gone.
 # 2026-12-26 r189 merge: ns-private-escape 4895 -> 4901: the 25 intake1 lanes each counted
