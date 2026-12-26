@@ -1,0 +1,57 @@
+;;; par-indirect-overlays.el --- overlays of buffers sharing one text  -*- lexical-binding: t; -*-
+
+(defun par-ino-p (x) (princ (format "%S\n" x)))
+(defun par-ino-run (order)
+  "Edit a base and an indirect buffer in ORDER and print the positions."
+  (with-temp-buffer
+    (insert "hello world, hello text")
+    (let* ((base (current-buffer)) (ol1 (make-overlay 3 9))
+           (ib (make-indirect-buffer base " *par-ino*"))
+           (ol2 (make-overlay 3 9 ib t t))
+           (marker (with-current-buffer ib (copy-marker 9)))
+           (step 0)
+           (show (lambda (what)
+                   (par-ino-p (list step what (overlay-start ol1) (overlay-end ol1)
+                                    (overlay-start ol2) (overlay-end ol2)
+                                    (marker-position marker)
+                                    (with-current-buffer ib (point)))))))
+      (dolist (which order)
+        (setq step (1+ step))
+        (with-current-buffer (if (eq which 'base) base ib)
+          (goto-char 4) (insert "a") (funcall show 'insert)
+          (delete-char 2) (funcall show 'delete-char)
+          (delete-region 4 5) (funcall show 'delete-region)
+          (goto-char 5) (delete-char -1) (funcall show 'delete-back)
+          (goto-char 3) (insert-char ?z 2) (funcall show 'insert-char)
+          (goto-char 4) (insert-before-markers "Q") (funcall show 'before-markers)
+          (subst-char-in-region 1 5 ?l ?L) (funcall show 'subst)))
+      (with-current-buffer ib (erase-buffer) (funcall show 'erase))
+      (kill-buffer ib))))
+
+(par-ino-run '(base indirect base))
+(par-ino-run '(indirect base indirect))
+
+(with-temp-buffer
+  (insert "0123456789")
+  (let ((a (make-overlay 2 5 nil t nil)) (b (make-overlay 4 4 nil nil t)))
+    (overlay-put a 'x (list 1)) (overlay-put b 'y 2)
+    (let* ((plain (make-indirect-buffer (current-buffer) " *p*"))
+           (clone (make-indirect-buffer (current-buffer) " *c*" t))
+           (sub (make-indirect-buffer clone " *s*" t))
+           (list (lambda (buf)
+                   (with-current-buffer buf
+                     (mapcar (lambda (o)
+                               (list (overlay-start o) (overlay-end o)
+                                     (overlay-properties o)
+                                     (eq (overlay-buffer o) buf) (memq o (list a b))))
+                             (sort (overlays-in 1 11)
+                                   (lambda (p q) (< (overlay-start p) (overlay-start q)))))))))
+      (dolist (buf (list plain clone sub)) (par-ino-p (funcall list buf)))
+      (goto-char 4) (insert "abc")
+      (goto-char 2) (insert "_")
+      (dolist (buf (list plain clone sub)) (par-ino-p (funcall list buf)))
+      (with-current-buffer clone (delete-all-overlays))
+      (par-ino-p (length (overlays-in 1 20)))
+      (mapc #'kill-buffer (list sub clone plain)))))
+
+;;; par-indirect-overlays.el ends here

@@ -897,9 +897,14 @@ every plain insertion sets up."
        (t (files--insert-checked strings))))
       nil))
 
+(defvar emacs-cc-fileio-2--auto-saved-tick)
+
 (when (files--install-fallback-function-p 'buffer-modified-p)
   (defun buffer-modified-p (&optional buffer)
-    "Return BUFFER's fallback modified flag, defaulting to the current buffer."
+    "Return non-nil if BUFFER was modified since its file was last read or saved.
+No argument or nil as argument means use current buffer as BUFFER.
+If BUFFER was autosaved since it was last modified, this function
+returns the symbol `autosaved'."
     (let ((current (and (not buffer) files--buffer-initial-tick
                         (not files--native-buffer-modified-p)
                         (eq (symbol-function 'buffer-modified-tick)
@@ -923,7 +928,9 @@ every plain insertion sets up."
 (defun files--lock-for-modified (flag)
   "Lock or unlock the visited file when the modified flag becomes FLAG.
 This is GNU buffer.c's `restore_buffer_modified_p'."
-  (when (and (bound-and-true-p buffer-file-truename)
+  (when (and (not inhibit-modification-hooks)
+             (bound-and-true-p buffer-file-truename)
+             buffer-file-name
              (not (eq (and flag t) (and (buffer-modified-p) t))))
     (if flag
         (lock-file buffer-file-truename)
@@ -932,15 +939,26 @@ This is GNU buffer.c's `restore_buffer_modified_p'."
 (when (files--install-fallback-function-p 'set-buffer-modified-p)
   (defun set-buffer-modified-p (flag)
     "Set the fallback modified flag to FLAG."
-    (files--lock-for-modified flag)
-    (files--set-buffer-modified-value flag)
+    (restore-buffer-modified-p flag)
     nil))
 
 (when (files--install-fallback-function-p 'restore-buffer-modified-p)
   (defun restore-buffer-modified-p (flag)
-    "Restore the fallback modified flag to FLAG without modification hooks."
+    "Like `set-buffer-modified-p', but doesn't redisplay buffer's mode line.
+A nil FLAG means to mark the buffer as unmodified.  A non-nil FLAG
+means mark the buffer as modified.  A special value of `autosaved'
+will mark the buffer as modified and also as autosaved since it was
+last modified."
     (files--lock-for-modified flag)
+    ;; GNU advances the tick when an unmodified buffer becomes modified, so an
+    ;; auto-save at the present tick no longer counts.
+    (when (and flag (not (eq flag 'autosaved))
+               (bound-and-true-p emacs-cc-fileio-2--auto-saved-tick)
+               (not (buffer-modified-p)))
+      (setq emacs-cc-fileio-2--auto-saved-tick nil))
     (files--set-buffer-modified-value flag)
+    (when (eq flag 'autosaved)
+      (setq emacs-cc-fileio-2--auto-saved-tick (buffer-modified-tick)))
     flag)
   (put 'restore-buffer-modified-p 'emacs-stub-bulk nil))
 

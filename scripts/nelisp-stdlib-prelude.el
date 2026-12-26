@@ -833,6 +833,12 @@ customize `jka-compr-load-suffixes' rather than the present variable."))
       (unless (integerp start) (signal 'wrong-type-argument (list 'fixnump start)))
       (when (or (< start 0) (> start (length haystack)))
         (signal 'args-out-of-range (list start))))
+    ;; fns.c Fstring_search: the bytes of a unibyte string are the raw bytes
+    ;; of a multibyte one.
+    (unless (eq (multibyte-string-p haystack) (multibyte-string-p needle))
+      (setq needle (if (multibyte-string-p haystack) (string-to-multibyte needle)
+                     (condition-case nil (string-to-unibyte needle)
+                       (error needle)))))
     (let ((nl (length needle)) (hl (length haystack)) (i (or start 0)) (found nil))
       (cond
        ((= nl 0) i)
@@ -3906,7 +3912,22 @@ by buffer and position.  Other types are unordered.
             ((vectorp seq) (apply #'vector l))
             (t l)))))
 (unless (fboundp 'ntake)
-  (defun ntake (n list) (take n list)))
+  (defun ntake (n list)
+    "Modify LIST to keep only the first N elements.
+If N is zero or negative, return nil.
+If N is greater or equal to the length of LIST, return LIST unmodified.
+Otherwise, return LIST after truncating it."
+    (unless (integerp n) (signal 'wrong-type-argument (list 'integerp n)))
+    (cond
+     ((<= n 0) nil)
+     ((not (listp list)) (signal 'wrong-type-argument (list 'listp list)))
+     (t
+      (let ((tail list) (m (min (1- n) most-positive-fixnum)))
+        (while (and (> m 0) (consp tail))
+          (setq tail (cdr tail) m (1- m)))
+        (cond ((consp tail) (setcdr tail nil))
+              (tail (signal 'wrong-type-argument (list 'listp list))))
+        list)))))
 
 ;; `nelisp--cl-destructure' is the shared engine behind both
 ;; `cl-destructuring-bind' and, further below, `cl-defmacro' (GNU builds
@@ -6638,7 +6659,8 @@ scanners likewise read SYNTAX_WITH_FLAGS for every character."
 (defun nelisp--syntax-comment-end (table text pos hi style nested)
   "Position just after the comment of STYLE whose body starts at POS, or
 nil if it does not end before HI.  NESTED counts inner starters."
-  (let ((depth 1) (p pos) (end nil))
+  (let ((depth 1) (p pos) (end nil)
+        (escape (bound-and-true-p comment-end-can-be-escaped)))
     (while (and (null end) (< p hi))
       (let ((f (nelisp--syntax-flags-at table text p)) (len nil) (start nil))
         (cond
@@ -6661,6 +6683,8 @@ nil if it does not end before HI.  NESTED counts inner starters."
          (len (setq depth (1- depth) p (+ p len))
               (when (= depth 0) (setq end p)))
          (start (setq depth (1+ depth) p (+ p (car start))))
+         ((and escape (memq (nelisp--syntax-class table text p) '(?\\ ?/)))
+          (setq p (+ p 2)))
          (t (setq p (1+ p))))))
     end))
 
@@ -6916,7 +6940,8 @@ text beyond could change it.  Errors are left to Lisp."
          (state (vector from count depth (if (> depth 0) 0 depth) from 0
                         lo hi 5 0 runs))
          (flags (+ (if sexpflag 1 0) (if parse-sexp-ignore-comments 2 0)
-                   (if (> lo (point-min)) 4 0)))
+                   (if (> lo (point-min)) 4 0)
+                   (if (bound-and-true-p comment-end-can-be-escaped) 8 0)))
          (result 'run) (misses 0))
     (while (eq result 'run)
       (aset state 8 5)
@@ -8323,6 +8348,7 @@ quotes in OBJECTS are preserved.
               (push (substring plain i next) chunks)
               (setq i next)))
           (apply #'concat chunks))))
+   ;; A char-table can be a tagged vector (`nelisp--sequencep-reference').
    ((and (vectorp seq) (not (char-table-p seq)))
     (let* ((n (length seq)) (out (make-vector n nil)) (i 0))
       (while (< i n)
@@ -8367,7 +8393,7 @@ quotes in OBJECTS are preserved.
         (signal 'circular-list (list seq)))
       prev))
    ((stringp seq) (reverse seq))
-   ((or (vectorp seq) (bool-vector-p seq))
+   ((or (and (vectorp seq) (not (char-table-p seq))) (bool-vector-p seq))
     (let ((i 0) (j (1- (length seq))) tmp)
       (while (< i j)
         (setq tmp (aref seq i))
@@ -8454,10 +8480,18 @@ quotes in OBJECTS are preserved.
       (if fast
           (let ((cur args) (acc nil))
             (while (cdr cur)
-              (let ((seq (car cur)))
+              ;; GNU concat_to_list copies the first cell, then walks the
+              ;; rest with FOR_EACH_TAIL.
+              (let* ((seq (car cur)) (slow (cdr seq)) (power 2) (left 2))
+                (when (consp seq)
+                  (setq acc (cons (car seq) acc) seq (cdr seq)))
                 (while (consp seq)
                   (setq acc (cons (car seq) acc))
-                  (setq seq (cdr seq)))
+                  (setq seq (cdr seq) left (1- left))
+                  (if (= left 0)
+                      (setq power (* power 2) left power slow seq)
+                    (if (and (consp seq) (eq seq slow))
+                        (signal 'circular-list (list seq)))))
                 (when seq (signal 'wrong-type-argument (list 'listp seq))))
               (setq cur (cdr cur)))
             (let ((result (car cur)))
@@ -10225,6 +10259,8 @@ which is what a caller asking for a range check wants."
     "Apply FUNC to each element of SEQUENCE, `nconc' the results."
     (unless (sequencep sequence)
       (signal 'wrong-type-argument (list 'sequencep sequence)))
+    (when (char-table-p sequence)
+      (signal 'wrong-type-argument (list 'listp sequence)))
     (apply (function nconc) (mapcar func sequence))))
 (unless (fboundp 'memql)
   ;; GNU `memql' is a C loop; here it is the native `memq' (fixnums, symbols and
@@ -11234,95 +11270,120 @@ also call that function before the next warning."))
     (if (and stat (string-match "^btime \\([0-9]+\\)" stat))
         (string-to-number (match-string 1 stat))
       0)))
+(defun nelisp--lock-data (lfname)
+  "The contents of the lock file LFNAME, nil when it does not exist.
+A negative errno when it cannot be read (filelock.c read_lock_data)."
+  (or (nelisp--syscall-readlink lfname)
+      (cond ((not (file-exists-p lfname)) nil)
+            ((file-directory-p lfname) -21)
+            ;; On file systems without symbolic links it is a regular file.
+            (t (condition-case nil
+                   (with-temp-buffer
+                     (insert-file-contents-literally lfname)
+                     (buffer-string))
+                 (file-error -13))))))
 (defun nelisp--lock-owner (lfname)
-  "Who holds the lock file LFNAME: nil (nobody), t (this process) or a user.
-A lock of a dead process on this host is removed."
-  (let ((info (nelisp--syscall-readlink lfname)))
+  "Who holds the lock file LFNAME (filelock.c current_lock_owner).
+nil (nobody), t (this process), (USER . DESCRIPTION) for another process,
+or a negative errno.  The lock of a dead process on this host is removed."
+  (let ((info (nelisp--lock-data lfname)))
     (cond
-     ((null info) nil)
-     ((not (string-match
-            "\\`\\(.*\\)@\\([^@]*\\)\\.\\([0-9]+\\)\\(?::\\(-?[0-9]+\\)\\)?\\'" info))
-      nil)
+     ((not (stringp info)) info)
+     ((and (> (length info) 0)
+           (not (string-match
+                 "\\`\\(\\(?:.\\|\n\\)*\\)@\\([^@]*\\)\\.\\([-+]?[0-9]+\\)\\(?::\\(-?[0-9]+\\)\\)?\\'"
+                 info)))
+      -22)
      (t
-      (let ((user (match-string 1 info))
-            (host (match-string 2 info))
-            (pid (string-to-number (match-string 3 info)))
-            (boot (string-to-number (or (match-string 4 info) "0"))))
+      (let* ((user (and (> (length info) 0) (match-string 1 info)))
+             (host (and user (match-string 2 info)))
+             (pid (if user (string-to-number (match-string 3 info)) 0))
+             (boot (string-to-number (or (and user (match-string 4 info)) "0"))))
         (cond
-         ((not (equal host (nelisp--lock-host))) user)
-         ((= pid (emacs-pid)) t)
+         ((and user (not (equal host (nelisp--lock-host))))
+          (cons user (format "%s@%s (pid %d)" user host pid)))
+         ((and user (= pid (emacs-pid))) t)
          ;; kill(2) with signal 0: ESRCH (-3) means the owner is gone.
-         ;; A lock written before the last boot is stale too.
          ((and (> pid 0) (/= (syscall-direct 62 pid 0 0 0 0 0) -3)
+               ;; A lock written before the last boot is stale too.
                (or (= boot 0)
                    (<= (abs (- boot (nelisp--lock-boot-time))) 1)))
-          user)
-         (t (nelisp--syscall-path 87 lfname) nil)))))))
-(defun nelisp--lock-attacker (lfname owner)
-  "Return the description of LFNAME's holder, or OWNER when unreadable."
-  (let ((info (nelisp--syscall-readlink lfname)))
-    (if (and info (string-match
-                   "\\`\\(.*@[^@]*\\)\\.\\([0-9]+\\)\\(?::-?[0-9]+\\)?\\'" info))
-        (concat (match-string 1 info) " (pid " (match-string 2 info) ")")
-      owner)))
+          (cons user (format "%s@%s (pid %d)" user host pid)))
+         (t (let ((status (nelisp--syscall-path 87 lfname)))
+              (and (< status 0) (/= status -2) status)))))))))
+(defun nelisp--lock-handler (operation filename)
+  (nelisp--check-string filename)
+  (and (fboundp 'find-file-name-handler)
+       (find-file-name-handler filename operation)))
 (unless (fboundp 'lock-file)
   (defun lock-file (filename)
-    "Lock FILENAME against editing by others, when `create-lockfiles' is non-nil."
-    (nelisp--check-string filename)
-    (let ((handler (and (fboundp 'find-file-name-handler)
-                        (find-file-name-handler filename 'lock-file))))
+    "Check whether FILENAME was modified since it was visited, and lock it.
+If user option `create-lockfiles' is nil, this does not create
+a lock file for FILENAME, but it still checks whether FILENAME was modified
+outside of the current Emacs session, and if so, asks the user
+whether to modify FILENAME."
+    (let ((handler (nelisp--lock-handler 'lock-file filename)))
       ;; filelock.c is C and leaves the match data alone; the caller may be
       ;; between a search and its use when a change locks the file.
       (save-match-data
-        (if handler
-            (funcall handler 'lock-file filename)
-          (when (or (not (boundp 'create-lockfiles))
-                    (symbol-value 'create-lockfiles))
-            (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
-                   (owner (and lfname (nelisp--lock-owner lfname)))
-                   (info (and lfname
-                              (let ((boot (nelisp--lock-boot-time)))
-                                (concat
-                                 (format "%s@%s.%d" (nelisp--lock-user)
-                                         (nelisp--lock-host) (emacs-pid))
-                                 (if (= boot 0) "" (format ":%d" boot)))))))
-              (cond
-               ((null lfname))
-               ;; Errors such as a missing directory are ignored, as in GNU.
-               ((null owner) (nelisp--syscall-path2 88 info lfname))
-               ((stringp owner)
-                ;; filelock.c asks with "USER@HOST (pid N)", not the bare
-                ;; user that `file-locked-p' answers.
-                (when (ask-user-about-lock (expand-file-name filename)
-                                           (nelisp--lock-attacker lfname owner))
-                  (nelisp--syscall-path 87 lfname)
-                  (nelisp--syscall-path2 88 info lfname))))))))
-      nil)))
+      (if handler
+          (funcall handler 'lock-file filename)
+        (let* ((lfname (and (or (not (boundp 'create-lockfiles))
+                                (symbol-value 'create-lockfiles))
+                            (nelisp--lock-file-name (expand-file-name filename))))
+               (buffer (and (fboundp 'get-truename-buffer)
+                            (get-truename-buffer filename))))
+          (when (and buffer (not (verify-visited-file-modtime buffer))
+                     (file-exists-p filename)
+                     (not (and lfname (eq (nelisp--lock-owner lfname) t))))
+            (userlock--ask-user-about-supersession-threat filename))
+          (when lfname
+            (let* ((boot (nelisp--lock-boot-time))
+                   (info (concat
+                          (format "%s@%s.%d" (nelisp--lock-user)
+                                  (nelisp--lock-host) (emacs-pid))
+                          (if (= boot 0) "" (format ":%d" boot))))
+                   owner)
+              ;; Errors such as a missing directory are ignored, as in GNU.
+              (while (and (= (nelisp--syscall-path2 88 info lfname) -17)
+                          (null (setq owner (nelisp--lock-owner lfname)))))
+              (when (and (consp owner)
+                         (ask-user-about-lock filename (cdr owner)))
+                (nelisp--syscall-path 87 lfname)
+                (nelisp--syscall-path2 88 info lfname)))))
+        nil)))))
 (unless (fboundp 'unlock-file)
   (defun unlock-file (filename)
     "Remove this process's lock on FILENAME."
-    (nelisp--check-string filename)
-    (let ((handler (and (fboundp 'find-file-name-handler)
-                        (find-file-name-handler filename 'unlock-file))))
-      ;; filelock.c is C and leaves the match data alone; the caller may be
-      ;; between a search and its use when a change locks the file.
+    (let ((handler (nelisp--lock-handler 'unlock-file filename)))
       (save-match-data
-        (if handler
-            (funcall handler 'unlock-file filename)
-          (let ((lfname (nelisp--lock-file-name (expand-file-name filename))))
-            (when (and lfname (eq (nelisp--lock-owner lfname) t))
-              (nelisp--syscall-path 87 lfname)))))
+      (if handler
+          (funcall handler 'unlock-file filename)
+        (condition-case err
+            (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
+                   (owner (and lfname (nelisp--lock-owner lfname))))
+              (when (eq owner t)
+                (setq owner (nelisp--syscall-path 87 lfname))
+                (when (memq owner '(0 -2)) (setq owner nil)))
+              (when (integerp owner)
+                (nelisp--signal-file-errno "Unlocking file" owner (list filename))))
+          (file-error (userlock--handle-unlock-error err)))))
       nil)))
 (unless (fboundp 'file-locked-p)
   (defun file-locked-p (filename)
-    "Return nil, t (locked by this process) or the name of the locking user."
-    (nelisp--check-string filename)
-    (let ((handler (and (fboundp 'find-file-name-handler)
-                        (find-file-name-handler filename 'file-locked-p))))
+    "Return a value indicating whether FILENAME is locked.
+The value is nil if the FILENAME is not locked,
+t if it is locked by you, else a string saying which user has locked it."
+    (let ((handler (nelisp--lock-handler 'file-locked-p filename)))
       (if handler
           (funcall handler 'file-locked-p filename)
-        (let ((lfname (nelisp--lock-file-name (expand-file-name filename))))
-          (and lfname (nelisp--lock-owner lfname)))))))
+        (let* ((lfname (nelisp--lock-file-name (expand-file-name filename)))
+               (owner (and lfname (nelisp--lock-owner lfname))))
+          (cond ((integerp owner)
+                 (nelisp--signal-file-errno "Testing file lock" owner
+                                            (list filename)))
+                ((consp owner) (car owner))
+                (t owner)))))))
 (unless (fboundp 'help-add-fundoc-usage)
   (defun help-add-fundoc-usage (docstring arglist)
     "Append the usage line Emacs appends, rather than dropping ARGLIST."
@@ -12179,7 +12240,11 @@ exact, Emacs-31.1-verified DESTINATION contract."
         (goto-char pos)))
     (length converted))
    (t
-    (let* ((saved-point (copy-marker (point) (>= (point) end)))
+    ;; A unibyte buffer gets the bytes of the internal representation.
+    (let* ((converted (if (nelisp--buffer-multibyte-p nelisp--current-buffer)
+                          converted
+                        (string-as-unibyte converted)))
+           (saved-point (copy-marker (point) (>= (point) end)))
            (saved-mark (and (mark t)
                             (copy-marker (mark t) (>= (mark t) end))))
            (saved-mark-active mark-active))
@@ -12199,12 +12264,8 @@ exact, Emacs-31.1-verified DESTINATION contract."
   (defun decode-coding-region (start end coding-system &optional destination)
     "Decode START..END, a byte run, as CODING-SYSTEM into characters.
 
-Doc D1 item 3: when DESTINATION is nil and the current buffer is
-declared unibyte (`nelisp--buffer-multibyte-p', Doc D1 item 2), this is
-a NO-OP on the buffer's bytes, matching Emacs 31.1 exactly (a unibyte
-buffer cannot hold a multibyte character, so Emacs's own insert-time
-coercion converts each decoded character straight back to its original
-byte) -- only the return value reports the would-be decoded length.
+A unibyte buffer receives the bytes of the internal representation of
+the decoded text; the value is the number of decoded characters.
 See the block comment above `nelisp--coding-region-systems' for the
 full, measured account of what this substrate does and does not
 reproduce of Emacs's coding-region/buffer-multibyte interaction.
@@ -12238,10 +12299,7 @@ reproduce of Emacs's coding-region/buffer-multibyte interaction.
                  (setq last-coding-system-used (aref type 0)))
                 ((string-search "\r" raw)
                  (setq last-coding-system-used (aref type 2))))))
-      (if (and (null destination)
-               (not (nelisp--buffer-multibyte-p nelisp--current-buffer)))
-          (length decoded)
-        (nelisp--coding-region-emit decoded start end destination)))))
+      (nelisp--coding-region-emit decoded start end destination))))
 
 (unless (fboundp 'encode-coding-region)
   (defun encode-coding-region (start end coding-system &optional destination)
@@ -12345,8 +12403,28 @@ the flag as t or nil."
        nil))
     (nelisp--tp-build (nreverse nodes))))
 
+(defun nelisp-buffer--char-boundary (text k)
+  "The first character boundary at or after byte K of the unibyte string TEXT.
+GNU advance_to_char_boundary, for text about to be read as multibyte."
+  (let ((len (length text)) (result nil) (back 1))
+    (when (and (< 0 k len) (= (logand (aref text k) 192) 128))
+      (while (and (null result) (< back 5) (>= (- k back) 0))
+        (let ((lead (aref text (- k back))))
+          (cond ((< lead 128) (setq back 5))
+                ((>= lead 192)
+                 (let* ((from (- k back))
+                        (n (cond ((< lead 224) 2) ((< lead 240) 3) ((< lead 248) 4) (t 5))))
+                   (when (and (> n back) (<= (+ from n) len)
+                              (= 1 (length (string-as-multibyte
+                                            (substring text from (+ from n))))))
+                     (setq result (+ from n)))
+                   (setq back 5)))
+                (t (setq back (1+ back)))))))
+    (or result k)))
+
 (defun nelisp-buffer--convert-multibyte (b flag)
-  "Set the multibyteness of buffer record B to FLAG, converting its text as GNU does."
+  "Set the multibyteness of buffer record B to FLAG, converting its text as GNU does.
+Markers, overlays and text properties move with the bytes they were at."
   (let* ((len (nelisp-buffer-len b))
          (text (and (> len 0) (nelisp--gb-substring b 0 len)))
          (high (and text (let ((i 0) (h nil))
@@ -12356,11 +12434,19 @@ the flag as t or nil."
                            h))))
     (if (not high)
         (setf (nelisp-buffer-unibyte b) (not flag))
-      (when (or (nelisp-buffer-narrow-start b) (nelisp-buffer-narrow-end b))
-        (error "Changing multibyteness in a narrowed buffer"))
-      (let* ((conv (if flag #'string-as-multibyte #'string-as-unibyte))
-             (map (lambda (pos) (1+ (length (funcall conv (substring text 0 (1- pos)))))))
+      (let* ((conv (cond ((null flag) #'string-as-unibyte)
+                         ;; Every upper byte becomes a raw-byte character.
+                         ((eq flag 'to) #'string-to-multibyte)
+                         (t #'string-as-multibyte)))
+             (map (lambda (pos)
+                    (cond ((eq flag 'to) pos)
+                          (flag (1+ (length (funcall conv (substring
+                                                           text 0 (nelisp-buffer--char-boundary
+                                                                   text (1- pos)))))))
+                          (t (1+ (length (funcall conv (substring text 0 (1- pos)))))))))
              (pt (funcall map (or (nelisp-buffer-pend b) (1+ (nelisp-buffer-blen b)))))
+             (tree (nelisp-buffer-overlays b))
+             (overlays nil)
              (new (funcall conv text))
              (modified (buffer-modified-p)))
         (when (nelisp-buffer-markers b)
@@ -12372,6 +12458,15 @@ the flag as t or nil."
         (when (nelisp-buffer-text-properties b)
           (nelisp--tp-set-intervals
            b (nelisp-buffer--convert-intervals (nelisp-buffer-text-properties b) text conv)))
+        (when tree
+          ;; The tree may not change while it is walked.
+          (let ((it (nelisp-itree--iter-start tree -1 most-positive-fixnum 1)) (node nil))
+            (while (setq node (nelisp-itree--iter-next it))
+              (push (list node (funcall map (nelisp-itn-begin node))
+                          (funcall map (nelisp-itn-end node)))
+                    overlays)))
+          (dolist (o overlays)
+            (nelisp-itree-set-region tree (car o) (nth 1 o) (nth 2 o))))
         (setf (nelisp-buffer-unibyte b) (not flag))
         (nelisp-buffer--set-text b new (1- pt))
         (setf (nelisp-buffer-pend b) nil)
@@ -12381,23 +12476,40 @@ the flag as t or nil."
 
 (unless (fboundp 'set-buffer-multibyte)
   (defun set-buffer-multibyte (flag)
-  "Set the current buffer's multibyte flag and return FLAG."
-  (let ((old (nelisp--buffer-multibyte-p (current-buffer)))
-        (old-undo buffer-undo-list))
-    (unless (eq old (and flag t))
-      ;; GNU Fset_buffer_multibyte returns before touching buffer slots
-      ;; when the flag is unchanged (buffer.c:2753).
-      ;; buffer.c does not record the conversion itself.
-      (set (make-local-variable 'buffer-undo-list) t)
-      (puthash (current-buffer) (and flag t) nelisp--buffer-multibyte-table)
-      (when (nelisp-buffer-p (current-buffer))
-        (nelisp-buffer--convert-multibyte (current-buffer) flag))
-      (nelisp--bset-enable-multibyte-characters flag)
-      (setq buffer-undo-list
-            (if (eq old-undo t) t
-              (cons (list 'apply 'set-buffer-multibyte (if flag nil t))
-                    old-undo)))))
-  flag))
+    "Set the multibyte flag of the current buffer to FLAG.
+If FLAG is t, this makes the buffer a multibyte buffer.
+If FLAG is nil, this makes the buffer a single-byte buffer.
+In these cases, the buffer contents remain unchanged as a sequence of
+bytes but the contents viewed as characters do change.
+If FLAG is `to', this makes the buffer a multibyte buffer by changing
+all eight-bit bytes to eight-bit characters.
+If the multibyte flag was really changed, undo information of the
+current buffer is cleared."
+    (let* ((buffer (current-buffer))
+           (old (nelisp--buffer-multibyte-p buffer))
+           (own (nelisp-buffer-p buffer)))
+      (when (and own (fboundp 'buffer-base-buffer) (buffer-base-buffer buffer))
+        (error "Cannot do `set-buffer-multibyte' on an indirect buffer"))
+      ;; GNU returns before touching buffer slots when the flag is unchanged.
+      (unless (eq old (and flag t))
+        (let ((undo buffer-undo-list)
+              (modified (buffer-modified-p))
+              (inhibit-modification-hooks t)
+              (inhibit-read-only t))
+          ;; The changes below are not recorded; a special entry stands for them.
+          (set (make-local-variable 'buffer-undo-list) t)
+          (when (and own (or (/= (point-min) 1)
+                             (/= (point-max) (1+ (nelisp-buffer-len buffer)))))
+            (error "Changing multibyteness in a narrowed buffer"))
+          (puthash buffer (and flag t) nelisp--buffer-multibyte-table)
+          (when own (nelisp-buffer--convert-multibyte buffer flag))
+          (nelisp--bset-enable-multibyte-characters flag)
+          (unless (eq undo t)
+            (setq buffer-undo-list
+                  (cons (list 'apply 'set-buffer-multibyte (null flag)) undo)))
+          (when (and own (not modified) (buffer-modified-p))
+            (set-buffer-modified-p nil))))
+      flag)))
 ;; Doc 200 string representation primitives are native standalone builtins.
 ;; Do not install Elisp fallbacks for them here: a fallback binding shadows
 ;; the native apply dispatch even though `fboundp' cannot see that dispatch.
@@ -18299,8 +18411,19 @@ If no property change is found, return `point-min'."
 (defun nelisp--case-region (begin end action noncontiguous)
   "Case BEGIN through END with ACTION and optional NONCONTIGUOUS bounds."
   (if noncontiguous
-      (dolist (bounds (funcall region-extract-function 'bounds))
-        (nelisp--case-region (car bounds) (cdr bounds) action nil))
+      ;; GNU casify_pnc_region: FOR_EACH_TAIL with CHECK_CONS of each element.
+      (let* ((bounds (funcall region-extract-function 'bounds))
+             (slow bounds) (power 2) (left 2))
+        (while (consp bounds)
+          (unless (consp (car bounds))
+            (signal 'wrong-type-argument (list 'consp (car bounds))))
+          (nelisp--case-region (caar bounds) (cdar bounds) action nil)
+          (setq bounds (cdr bounds) left (1- left))
+          (if (= left 0)
+              (setq power (* power 2) left power slow bounds)
+            (if (and (consp bounds) (eq bounds slow))
+                (signal 'circular-list (list bounds)))))
+        (when bounds (signal 'wrong-type-argument (list 'listp bounds))))
     (let* ((first (nelisp--case-region-bound begin))
            (last (nelisp--case-region-bound end)))
       (let ((low (min first last)) (high (max first last)))
@@ -20886,6 +21009,9 @@ A syntax-table property is constant within its text-property interval."
          ((and saw (>= raw 65536))
           (let ((end (nelisp--syntax-comment-end table text p hi 0 nil)))
             (setq p (or end hi) saw end done t)))
+         ((and saw (memq class '(9 10))
+               (bound-and-true-p comment-end-can-be-escaped))
+          (setq p (min hi (+ p 2))))
          (saw
           (setq p (1+ p) done (= class 12)))
          ((or (= class 0) (and (= class 12) (= ch ?\n)))

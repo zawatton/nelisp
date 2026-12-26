@@ -1473,8 +1473,11 @@
                       (if (= (nl_ec_nilq env gate 9 out q p) 1) (= (nl_ec_nilq env gate 10 out q p) 1) 0))
                     (if (= (nl_ec_nilq env gate 5 out q p) 1)
                         (if (= (nl_ec_nilq env gate 6 out q p) 1)
-                            ;; `first-change-hook' matters on an unmodified buffer only
-                            (if (= (nl_ec_nilq env gate 11 out q p) 1) 1
+                            ;; `first-change-hook' and the lock of a visited file
+                            ;; (`buffer-file-truename') matter on an unmodified buffer only
+                            (if (if (= (nl_ec_nilq env gate 11 out q p) 1)
+                                    (= (nl_ec_nilq env gate 21 out q p) 1) 0)
+                                1
                               (nl_ec_modified env gate out b (- b 6)))
                           0)
                       0)

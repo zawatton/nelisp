@@ -21,7 +21,7 @@
 ;;
 ;; The `butlast'/`append' shape below (a NON-FINAL argument that is
 ;; itself an improper list two conses deep, e.g. `(1 2 . 3)') is the
-;; exact one that caught a real bug in `wf_append_prepend' during
+;; exact one that caught a real bug in the copy of a dotted argument during
 ;; development: a helper that builds a fresh cons spine bottom-up fed
 ;; the `bf_wrong_type_listp' sentinel (a fixed return value, not a slot
 ;; address) into `nelisp_cons_construct' as if it were a real pointer,

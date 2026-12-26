@@ -261,7 +261,7 @@ native buffer family and this bridge must not replace it.")
   "Base buffer to buffers sharing its text, including the base itself.")
 
 (defvar emacs-buffer-builtins--indirect-insert-owner nil
-  "Buffer whose public insert is responsible for moving its siblings.")
+  "Buffer whose public edit is responsible for moving its siblings.")
 
 (defun emacs-buffer-builtins--indirect-family (buffer)
   "Return BUFFER's shared-text family, or nil for an ordinary buffer."
@@ -409,7 +409,7 @@ the standalone VM runs such a function several times slower."
                             (length (car args))))
          (family (emacs-buffer-builtins--indirect-family buffer)))
     (if (or (not family)
-            (and (eq operation 'insert)
+            (and (not marker-insert-p)
                  (eq buffer emacs-buffer-builtins--indirect-insert-owner)))
         (prog1 (apply orig args)
           (when (buffer-live-p buffer)
@@ -452,14 +452,12 @@ The aggregate itself is stored in that buffer's event side table.")
 (defmacro emacs-buffer-builtins--first-change-p ()
   "Non-nil when an uninhibited change needs to run `first-change-hook'.
 It also does when the buffer visits a file to lock."
-  '(and (or first-change-hook
-            (and (bound-and-true-p buffer-file-truename)
-                 (bound-and-true-p create-lockfiles)))
+  '(and (or first-change-hook (bound-and-true-p buffer-file-truename))
         (not (files--current-native-buffer-modified-p))))
 
 (defun emacs-buffer-builtins-run-first-change ()
   "Lock the visited file, then run `first-change-hook' (insdel.c)."
-  (when (bound-and-true-p buffer-file-truename)
+  (when (and (bound-and-true-p buffer-file-truename) buffer-file-name)
     (lock-file buffer-file-truename))
   (run-hooks 'first-change-hook))
 
@@ -486,7 +484,7 @@ must be no overlays, text property intervals or pending insert hooks."
      buffer-undo-list undo-inhibit-record-point emacs-command-loop--undo-point
      files--undo-boundary-point undo-auto--undoably-changed-buffers
      undo-auto-current-boundary-timer files--buffer-save-ticks
-     files--buffer-initial-tick emacs-buffer--state])
+     files--buffer-initial-tick emacs-buffer--state buffer-file-truename])
 
 ;; The variables, symbols and keys the native text-property writer
 ;; (`nl_tpw_run') reads, by the slot numbers documented there.
@@ -854,7 +852,8 @@ the siblings' positions."
                           (min start end)))
                  (hi (and lo (max start end)))
                  (size (buffer-size)))
-            (prog1 (emacs-buffer-builtins--unshared-delete-region start end)
+            (prog1 (let ((emacs-buffer-builtins--indirect-insert-owner (current-buffer)))
+                     (emacs-buffer-builtins--unshared-delete-region start end))
               (when (and lo (/= size (buffer-size)))
                 (emacs-buffer-builtins--adjust-peers peers 'delete lo hi (- lo hi)))
               (emacs-buffer-builtins--share-current-text)))))))
@@ -865,7 +864,8 @@ the siblings' positions."
           (prog1 (emacs-buffer-builtins--unshared-erase-buffer)
             (emacs-buffer-builtins--share-current-text))
         (let ((size (buffer-size)))
-          (prog1 (emacs-buffer-builtins--unshared-erase-buffer)
+          (prog1 (let ((emacs-buffer-builtins--indirect-insert-owner (current-buffer)))
+                   (emacs-buffer-builtins--unshared-erase-buffer))
             (when (> size 0)
               (emacs-buffer-builtins--adjust-peers peers 'erase 1 (1+ size) (- size)))
             (emacs-buffer-builtins--share-current-text))))))
@@ -888,7 +888,8 @@ the siblings' positions."
         (emacs-buffer-builtins--delete-char-next n killflag)
       (let ((pt (point))
             (size (buffer-size)))
-        (prog1 (emacs-buffer-builtins--delete-char-next n killflag)
+        (prog1 (let ((emacs-buffer-builtins--indirect-insert-owner (current-buffer)))
+                 (emacs-buffer-builtins--delete-char-next n killflag))
           (when (/= size (buffer-size))
             (emacs-buffer-builtins--adjust-peers
              peers 'delete (min pt (+ pt n)) (max pt (+ pt n)) (- (buffer-size) size))
@@ -2008,6 +2009,24 @@ nil with nothing done when the short path does not apply."
 (defvar emacs-buffer-builtins--indirect-made nil
   "Non-nil once `make-indirect-buffer' has made an indirect buffer.")
 
+(declare-function nelisp-itree--iter-start "nelisp-stdlib-prelude" (tree begin end order))
+(declare-function nelisp-itree--iter-next "nelisp-stdlib-prelude" (it))
+(declare-function nelisp-ov--build "nelisp-stdlib-prelude" (front-advance rear-advance plist))
+(declare-function nelisp-ov--add "nelisp-stdlib-prelude" (b ov begin end))
+
+(defun emacs-buffer-builtins--copy-overlays (from to)
+  "Give the buffer TO copies of the overlays of FROM (GNU copy_overlays)."
+  (when (nelisp-buffer-overlays from)
+    (let ((it (nelisp-itree--iter-start (nelisp-buffer-overlays from)
+                                        -1 most-positive-fixnum 1))
+          node)
+      (while (setq node (nelisp-itree--iter-next it))
+        (nelisp-ov--add to (nelisp-ov--build
+                            (nelisp-itn-front-advance node)
+                            (nelisp-itn-rear-advance node)
+                            (copy-sequence (nelisp-ov--plist (nelisp-itn-ov node))))
+                        (nelisp-itn-begin node) (nelisp-itn-end node))))))
+
 (when (emacs-buffer-builtins--standalone-p)
   (defun buffer-base-buffer (&optional buffer)
     "Return the base buffer of BUFFER when it is an indirect clone."
@@ -2059,6 +2078,7 @@ buffer creation and killing hooks in the new buffer."
               (when base-mark
                 (with-current-buffer buffer
                   (set-mark base-mark))))
+            (emacs-buffer-builtins--copy-overlays root buffer)
             (nelisp-buffer-local--clone root buffer)
             ;; GNU 31.1 buffer.c:944-955 constructor reset policy.
             (emacs-buffer-set-buffer-local-toplevel-value 'buffer-file-name nil buffer)

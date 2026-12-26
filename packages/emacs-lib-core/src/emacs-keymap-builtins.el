@@ -620,7 +620,49 @@ EVENT is already decoded.  ACCEPT-DEFAULT enables the t binding."
       result)))
 
 (defun emacs-keymap-builtins--lookup-key (keymap key &optional accept-default)
-  "Look up KEY in KEYMAP, returning the consumed length for non-prefixes."
+  "Look up KEY in KEYMAP, returning the consumed length for non-prefixes.
+A menu-bar vector that has no binding is tried again with its symbols in
+lower case, then with their spaces as dashes (Bug#50752)."
+  (let ((found (emacs-keymap-builtins--lookup-key-1 keymap key accept-default)))
+    (if (and (or (null found) (numberp found))
+             (vectorp key) (> (length key) 0) (eq (aref key 0) 'menu-bar))
+        (emacs-keymap-builtins--lookup-menu-key keymap key accept-default found)
+      found)))
+
+(defun emacs-keymap-builtins--menu-key-symbols (key function)
+  "Return KEY with FUNCTION applied to the name of each symbol in it."
+  (vconcat (mapcar (lambda (item)
+                     (if (symbolp item)
+                         (intern (funcall function (symbol-name item)))
+                       item))
+                   key)))
+
+(defun emacs-keymap-builtins--lookup-menu-key (keymap key accept-default found)
+  "Look up the menu KEY in KEYMAP by its older spellings, else return FOUND.
+keymap.c Flookup_key: first by the Unicode lower case, then by that of the
+current case table; Turkish downcases `I' differently."
+  (let ((folds (list (lambda (name)
+                       (if (multibyte-string-p name)
+                           (concat (mapcar
+                                    (lambda (char)
+                                      (or (get-char-code-property char 'lowercase) char))
+                                    name))
+                         (downcase name)))
+                     #'downcase))
+        (undash (lambda (name) (string-replace " " "-" name)))
+        done)
+    (while (and folds (not done))
+      (let ((lower (emacs-keymap-builtins--menu-key-symbols key (pop folds))))
+        (dolist (candidate (list lower (emacs-keymap-builtins--menu-key-symbols
+                                        lower undash)))
+          (unless done
+            (setq found (emacs-keymap-builtins--lookup-key-1
+                         keymap candidate accept-default)
+                  done (and found (not (numberp found))))))))
+    found))
+
+(defun emacs-keymap-builtins--lookup-key-1 (keymap key accept-default)
+  "Look up KEY in KEYMAP as spelled; see `emacs-keymap-builtins--lookup-key'."
   (let ((event (emacs-keymap-builtins--single-event key)))
     (if (and event (consp keymap) (eq (car keymap) 'keymap))
         (let ((binding (emacs-keymap-builtins--access-keymap
@@ -793,7 +835,13 @@ Each active map is searched with the same lookup as `lookup-key', so a
 prefix bound to a symbol (`Control-X-prefix') and char-table slots are
 followed as in GNU.  POSITION may be a mouse position, whose clicked
 string and window buffer supply the maps as in `current-active-maps'.
-A command symbol is replaced by its remapping unless NO-REMAP is non-nil."
+A command symbol is replaced by its remapping unless NO-REMAP is non-nil.
+Without POSITION a mouse click in KEY, or after a fake prefix key, supplies it."
+  (when (and (null position) (vectorp key) (> (length key) 0))
+    (let ((event (aref key (if (and (symbolp (aref key 0)) (> (length key) 1)) 1 0))))
+      (when (and (consp event) (consp (cdr event))
+                 (eq (emacs-command-loop--event-kind event) 'mouse-click))
+        (setq position (cadr event)))))
   (let ((chain (emacs-keymap-active-maps-at position))
         (result nil))
     (catch 'found
