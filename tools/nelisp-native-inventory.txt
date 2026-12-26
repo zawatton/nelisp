@@ -49,6 +49,7 @@ gethash	native-must-stay	Minimal native surface clause 1: tagged hash-table buck
 remhash	native-must-stay	hash-table core
 hash-table-count	native-must-stay	hash-table core
 maphash	native-demotable	Explicit hashfast brief: clause 2 evaluator callback entry plus clause 1 tagged pair access; retained nelisp--maphash-reference permits later compiler-based demotion.
+nelisp--maphash-step	native-review	Minimal native surface clause 1 (tagged-object access: the pair vector of a hash table): one step of the byte-code loop for maphash. Lisp reference: maphash.
 nelisp--hash-table-make-raw	native-review	No classification row; review against Doc 211 §6.
 hash-table-p	native-must-stay	Clause 1: tagged-object access to the hash-table heap kind (own kind since 7d7ba0c02, no longer a cons); no Lisp form can read or build it. No dedicated Lisp reference recorded yet (see nelisp--make-hash-table-reference for the allocation side)
 nelisp--hash-table-p	native-must-stay	Clause 1: tagged-object access to the hash-table heap kind (own kind since 7d7ba0c02, no longer a cons); no Lisp form can read or build it. No dedicated Lisp reference recorded yet (see nelisp--make-hash-table-reference for the allocation side)

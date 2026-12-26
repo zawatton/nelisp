@@ -3280,6 +3280,7 @@ without the async core and process adapter that define the standard names."
            ("nelisp--gb-substring" . 3) ("nelisp--gb-count-nl" . 3)
            ("nelisp--gb-overwrite" . 3) ("nelisp--gb-count-lines" . 3)
            ("nelisp--gb-find-nonascii" . 3) ("nelisp--var-probe" . 3)
+           ("nelisp--maphash-step" . 3)
            ("nelisp--syntax-parse-run" . 9)
            ("nelisp--syntax-scan-run" . 4)
            ("nelisp--split-string" . 6) ("nelisp--join-strings" . 2)
