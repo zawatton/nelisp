@@ -181,3 +181,10 @@
 - GNU 100K-call byte-compiled profiles with 16 overlays in a 4,096-character buffer: `overlays-at` 637 instructions/op, `overlays-in` 3,193 after empty-loop subtraction. Runtime: 3,812.4 and 10,541.7 (6.0x and 3.3x). Top `overlays-at`: `nelisp-ov--at` 2,514, `overlays-at` 284, guarded `nelisp-ov--at` 233. Top `overlays-in`: `nelisp-ov--in` 5,534, `nreverse` 1,156, `nc_boxed_subr_call` 487.
 - Runtime owners scan all sorted overlays with `cl-remove-if-not`. Design: per-buffer interval index maintained by make/move/delete and endpoint changes; O(log overlays + matches) queries with GNU result order, target below 1,000 instructions for a 16-overlay sparse query. A sorted-list early stop is a smaller interim path but still O(n); do not use it as the final design. Next: profile `next-overlay-change` and `next-single-property-change`.
 - `par-overlay-queries-speed3` passes 7/7; golden matches 165 bytes. Totals: 34 committed rows / 491 outputs, 33 fully equal rows / 481 equal outputs plus substitution 9/10. Fixed remains 7 named functions / 5 groups.
+
+
+### Overlay query source-route correction
+
+- An early-stop attempt in `emacs-buffer-overlays-at` / `emacs-buffer-overlays-in` had no effect on public instruction profiles: `overlays-at` 3,812.4→3,842.3; `overlays-in` 10,541.7→10,542.5. Top work remains the generated `nelisp-ov--at` / `nelisp-ov--in` entries. The source definitions are present only in generated `lisp/nelisp-fxir-native-data.el`, which is prohibited for direct edits; the attempted source edits were reverted.
+- Source-route design: locate/expose the true overlay-query source to the native generator, then implement a general interval-index scan there; target O(log n + matches). No untested code remains. `par-overlay-queries-speed3` passes 7/7.
+- Corrected totals after this row: 35 committed rows / 498 outputs, 34 fully equal rows / 488 equal outputs plus substitution at 9/10.
