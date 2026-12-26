@@ -38,6 +38,14 @@
 (defconst nelisp-wasm-lisp--type-string 3)
 (defconst nelisp-wasm-lisp--type-vector 4)
 (defconst nelisp-wasm-lisp--type-closure 5)
+(defconst nelisp-wasm-lisp--type-float 6 "[type, IEEE 754 bits].")
+
+(defconst nelisp-wasm-lisp--scratch 4176
+  "Cells the host writes formatted numbers into, one u32 a character.")
+(defconst nelisp-wasm-lisp--scratch-chars 1200)
+
+(defconst nelisp-wasm-lisp--no-quotient (- (expt 2 63))
+  "`nlw_float_quotient' of operands without an integer quotient.")
 
 ;;; Compiler state
 
@@ -107,10 +115,26 @@
          (+ address 24) (nelisp-wasm-lisp--constant (get symbol 'error-conditions))))
       address))))
 
+(defun nelisp-wasm-lisp--float-bits (x)
+  "The IEEE 754 bits of the float X."
+  (cond
+   ((or (isnan x) (= x (* 2 x) (1+ x)))
+    (logior (if (< (copysign 1.0 x) 0) (ash 1 63) 0)
+            (if (isnan x) #x7ff8000000000000 #x7ff0000000000000)))
+   ((and (/= x 0) (< (abs x) 2.2250738585072014e-308))
+    (logior (if (< x 0) (ash 1 63) 0) (truncate (ldexp (abs x) 1074))))
+   (t (nelisp-aot-compiler--lisp-float-bits x))))
+
 (defun nelisp-wasm-lisp--constant (value)
   "Return the tagged word for the constant VALUE."
   (cond
    ((integerp value) (nelisp-wasm-lisp--fixnum value))
+   ((floatp value)
+    (or (gethash value nelisp-wasm-lisp--objects)
+        (puthash value (nelisp-wasm-lisp--words
+                        nelisp-wasm-lisp--type-float
+                        (nelisp-wasm-lisp--float-bits value))
+                 nelisp-wasm-lisp--objects)))
    ((symbolp value) (nelisp-wasm-lisp--symbol value))
    ((stringp value) (nelisp-wasm-lisp--string value))
    ((gethash value nelisp-wasm-lisp--objects))
@@ -145,6 +169,8 @@
   (nelisp-wasm-lisp--words nelisp-wasm-lisp--type-symbol 0
                            nelisp-wasm-lisp--t nelisp-wasm-lisp--nil)
   (nelisp-wasm-lisp--words nelisp-wasm-lisp--nil nelisp-wasm-lisp--nil)
+  (apply #'nelisp-wasm-lisp--words
+         (make-list (/ nelisp-wasm-lisp--scratch-chars 2) 0))
   (nelisp-wasm-lisp--patch 4104 (nelisp-wasm-lisp--string "nil"))
   (nelisp-wasm-lisp--patch 4136 (nelisp-wasm-lisp--string "t"))
   (push nelisp-wasm-lisp--nil nelisp-wasm-lisp--symbols)
@@ -171,6 +197,8 @@
 (defconst nelisp-wasm-lisp--runtime
   `((defun nlw-decline (p-code)
       (extern-call nlw_decline p-code))
+    (defun nlw-decline-word (p-code)
+      (extern-call nlw_decline (sar p-code 2)))
     (defun nlw-type (p-x)
       (if (= (logand p-x 3) 1) 0 (ptr-read-u64 p-x 0)))
     (defun nlw-bool (p-b)
@@ -350,6 +378,7 @@ first; `nlw-finish' makes the string."
         (vec nelisp-wasm-lisp--type-vector)
         (str nelisp-wasm-lisp--type-string)
         (sym nelisp-wasm-lisp--type-symbol)
+        (flt nelisp-wasm-lisp--type-float)
         (obarray* nelisp-wasm-lisp--obarray))
     (cl-flet ((emit (char acc) `(nlw-cons ,(nelisp-wasm-lisp--fixnum char) ,acc))
               (code (char) (nelisp-wasm-lisp--fixnum char)))
@@ -499,29 +528,10 @@ first; `nlw-finish' makes the string."
         (defun nlw-number-to-string (p-x)
           (if (= (logand p-x 3) 1)
               (nlw-finish (nlw-add-integer ,nil* (sar p-x 2)))
-            ,(nelisp-wasm-lisp--wta 'numberp 'p-x)))
+            (if (= (nlw-type p-x) ,flt)
+                (nlw-format-float-bits (ptr-read-u64 p-x 8) 0 0 0)
+              ,(nelisp-wasm-lisp--wta 'numberp 'p-x))))
         (defun nlw-digit-p (p-c) (if (>= p-c ,?0) (<= p-c ,?9) 0))
-        (defun nlw-at (p-s p-i)
-          (if (< p-i (ptr-read-u64 p-s 8)) (nlw-ref p-s p-i) 0))
-        (defun nlw-string-to-number (p-s)
-          (let ((s (if (= (nlw-type p-s) ,str) p-s ,(nelisp-wasm-lisp--wta 'stringp 'p-s)))
-                (i 0) (sign 1) (n 0) (digits 0))
-            (seq
-             (while (if (= (nlw-at s i) 32) 1 (= (nlw-at s i) 9)) (setq i (+ i 1)))
-             (if (= (nlw-at s i) ,?-) (seq (setq sign -1) (setq i (+ i 1)))
-               (if (= (nlw-at s i) ,?+) (setq i (+ i 1)) 0))
-             (while (nlw-digit-p (nlw-at s i))
-               (seq (setq n (+ (* n 10) (- (nlw-at s i) ,?0)))
-                    (if (> n 2305843009213693951) (nlw-decline 1) 0)
-                    (setq digits 1)
-                    (setq i (+ i 1))))
-             ;; A float: ".5", "1.5", "1e3".
-             (if (= (nlw-at s i) ,?.)
-                 (if (nlw-digit-p (nlw-at s (+ i 1))) (nlw-decline 11) 0)
-               0)
-             (if (if digits (if (= (nlw-at s i) ,?e) 1 (= (nlw-at s i) ,?E)) 0)
-                 (nlw-decline 11) 0)
-             (+ (shl (* sign n) 2) 1))))
         ;; A symbol whose printed form needs quoting declines.
         (defun nlw-plain-name (p-name)
           (let ((n (ptr-read-u64 p-name 8)) (i 0) (other 0))
@@ -567,6 +577,8 @@ first; `nlw-finish' makes the string."
         (defun nlw-print (p-acc p-x p-escape)
           (let ((type (nlw-type p-x)))
             (if (= type 0) (nlw-add-integer p-acc (sar p-x 2))
+             (if (= type ,flt)
+                 (nlw-add-string p-acc (nlw-number-to-string p-x))
               (if (= type ,str)
                   (if p-escape (nlw-print-string p-acc p-x) (nlw-add-string p-acc p-x))
                 (if (= type ,sym)
@@ -602,57 +614,16 @@ first; `nlw-finish' makes the string."
                                   (setq i (+ i 1))))
                            ,(emit ?\] 'acc)))
                       ;; A closure prints as GNU's byte code would not.
-                      (nlw-decline 12))))))))
+                      (nlw-decline 12)))))))))
         (defun nlw-prin1-to-string (p-x p-noescape)
           (nlw-finish (nlw-print ,nil* p-x (= p-noescape ,nil*))))
-        (defun nlw-format-error (p-text)
-          (nlw-error1 ,(nelisp-wasm-lisp--symbol 'error) p-text))
-        ;; %s %S %d %c and %%; flags and widths decline.  P-QUOTING is the
-        ;; quote translation of `format-message'.
-        (defun nlw-format (p-f p-args p-quoting)
-          (let ((f (if (= (nlw-type p-f) ,str) p-f ,(nelisp-wasm-lisp--wta 'stringp 'p-f)))
-                (i 0) (acc ,nil*) (args p-args))
-            (let ((n (ptr-read-u64 f 8)))
-              (seq
-               (while (< i n)
-                 (let ((c (nlw-ref f i)))
-                   (seq
-                    (if (= c ,?%)
-                        (let ((d (nlw-at f (+ i 1))))
-                          (seq
-                           (setq i (+ i 1))
-                           (if (= d ,?%)
-                               (setq acc ,(emit ?% 'acc))
-                             (seq
-                              (if (if (= d ,?s) 1
-                                    (if (= d ,?S) 1 (if (= d ,?d) 1 (= d ,?c))))
-                                  0 (nlw-decline 13))
-                              (if (= args ,nil*)
-                                  (nlw-format-error
-                                   ,(nelisp-wasm-lisp--string
-                                     "Not enough arguments for format string"))
-                                0)
-                              (let ((a (ptr-read-u64 args 8)))
-                                (seq
-                                 (setq args (ptr-read-u64 args 16))
-                                 (if (if (= d ,?s) 1 (= d ,?S))
-                                     (setq acc (nlw-print acc a (= d ,?S)))
-                                   (if (= (logand a 3) 1)
-                                       (if (= d ,?d)
-                                           (setq acc (nlw-add-integer acc (sar a 2)))
-                                         (setq acc (nlw-cons (nlw-char a) acc)))
-                                     (nlw-format-error
-                                      ,(nelisp-wasm-lisp--string
-                                        "Format specifier doesn’t match argument type"))))))))))
-                      (setq acc (nlw-cons
-                                 (+ (shl (if p-quoting
-                                             (if (= c ,?`) ,?‘ (if (= c ,?') ,?’ c))
-                                           c)
-                                         2)
-                                    ,(code 0))
-                                 acc)))
-                    (setq i (+ i 1)))))
-               (nlw-finish acc)))))
+        (defun nlw-concat-list (p-list)
+          (let ((tail p-list) (acc ,nil*))
+            (seq
+             (while (= (nlw-type tail) ,cons*)
+               (seq (setq acc (nlw-add-sequence acc (ptr-read-u64 tail 8)))
+                    (setq tail (ptr-read-u64 tail 16))))
+             (nlw-finish acc))))
         (defun nlw-mapconcat (p-f p-list p-separator)
           (let ((results (nlw-mapcar p-f p-list)) (acc ,nil*) (first 1))
             (seq
@@ -706,6 +677,7 @@ address of its object."
         (cons* nelisp-wasm-lisp--type-cons)
         (vec nelisp-wasm-lisp--type-vector)
         (str nelisp-wasm-lisp--type-string)
+        (flt nelisp-wasm-lisp--type-float)
         (sym nelisp-wasm-lisp--type-symbol))
     `((defun nlw-consp (p-x) (nlw-bool (= (nlw-type p-x) ,cons*)))
       (defun nlw-listp (p-x)
@@ -730,7 +702,7 @@ address of its object."
         (if (= (nlw-type p-x) ,cons*)
             (seq (ptr-write-u64 p-x 16 p-v) p-v)
           ,(nelisp-wasm-lisp--wta 'consp 'p-x)))
-      ;; Integers.
+      ;; Numbers.  A fixnum has bit 0 set; a float is a heap object.
       (defun nlw-int (p-x p-predicate)
         (if (= (logand p-x 3) 1) (sar p-x 2)
           (nlw-error2 ,(nelisp-wasm-lisp--symbol 'wrong-type-argument)
@@ -739,50 +711,199 @@ address of its object."
         (nlw-int p-x ,(nelisp-wasm-lisp--symbol 'number-or-marker-p)))
       (defun nlw-imarker (p-x)
         (nlw-int p-x ,(nelisp-wasm-lisp--symbol 'integer-or-marker-p)))
+      ;; An argument of a bit operation.
+      (defun nlw-logint (p-x)
+        (if (= (nlw-type p-x) ,flt) (nlw-imarker p-x) (nlw-num p-x)))
       (defun nlw-box (p-n)
         (if (= (sar (shl p-n 2) 2) p-n)
             (+ (shl p-n 2) 1)
           (nlw-decline 1)))
-      (defun nlw-add (p-a p-b) (let ((a (nlw-num p-a))) (nlw-box (+ a (nlw-num p-b)))))
-      (defun nlw-sub (p-a p-b) (let ((a (nlw-num p-a))) (nlw-box (- a (nlw-num p-b)))))
+      (defun nlw-make-float (p-bits)
+        (let ((f (alloc-bytes 16 8)))
+          (seq (ptr-write-u64 f 0 ,flt) (ptr-write-u64 f 8 p-bits) f)))
+      (defun nlw-numberp-raw (p-x)
+        (if (= (logand p-x 3) 1) 1 (= (nlw-type p-x) ,flt)))
+      ;; The double value of the number P-X, as bits.
+      (defun nlw-double (p-x p-predicate)
+        (if (= (logand p-x 3) 1) (f64-bits (i64-to-f64 (sar p-x 2)))
+          (if (= (nlw-type p-x) ,flt) (ptr-read-u64 p-x 8)
+            (nlw-error2 ,(nelisp-wasm-lisp--symbol 'wrong-type-argument)
+                        p-predicate p-x))))
+      (defun nlw-arg-double (p-x)
+        (nlw-double p-x ,(nelisp-wasm-lisp--symbol 'number-or-marker-p)))
+      (defun nlw-either-float (p-a p-b)
+        (if (= (nlw-type p-a) ,flt) 1 (= (nlw-type p-b) ,flt)))
+      ;; The slow path of + - * /: a float result, or an error.
+      (defun nlw-float-op (p-a p-b p-op)
+        (let ((a (nlw-arg-double p-a)))
+          (let ((b (nlw-arg-double p-b)))
+            (nlw-make-float
+             (if (= p-op 0) (f64-bits (f64-add (bits-to-f64 a) (bits-to-f64 b)))
+               (if (= p-op 1) (f64-bits (f64-sub (bits-to-f64 a) (bits-to-f64 b)))
+                 (if (= p-op 2) (f64-bits (f64-mul (bits-to-f64 a) (bits-to-f64 b)))
+                   (f64-bits (f64-div (bits-to-f64 a) (bits-to-f64 b))))))))))
+      (defun nlw-add (p-a p-b)
+        (if (= (logand (logand p-a p-b) 3) 1)
+            (nlw-box (+ (sar p-a 2) (sar p-b 2)))
+          (nlw-float-op p-a p-b 0)))
+      (defun nlw-sub (p-a p-b)
+        (if (= (logand (logand p-a p-b) 3) 1)
+            (nlw-box (- (sar p-a 2) (sar p-b 2)))
+          (nlw-float-op p-a p-b 1)))
       (defun nlw-mul (p-a p-b)
-        (let ((a (nlw-num p-a)))
-          (let ((b (nlw-num p-b)))
-            (let ((r (* a b)))
-              (seq (if (= a 0) 0 (if (= (/ r a) b) 0 (nlw-decline 1)))
-                   (nlw-box r))))))
+        (if (= (logand (logand p-a p-b) 3) 1)
+            (let ((a (sar p-a 2)) (b (sar p-b 2)))
+              (let ((r (* a b)))
+                (seq (if (= a 0) 0 (if (= (/ r a) b) 0 (nlw-decline 1)))
+                     (nlw-box r))))
+          (nlw-float-op p-a p-b 2)))
+      (defun nlw-neg (p-a)
+        (if (= (nlw-type p-a) ,flt)
+            (nlw-make-float (logxor (ptr-read-u64 p-a 8) ,(- (expt 2 63))))
+          (nlw-sub ,(nelisp-wasm-lisp--fixnum 0) p-a)))
       (defun nlw-nonzero (p-n)
         (if (= p-n 0)
             (nlw-signal ,(nelisp-wasm-lisp--symbol 'arith-error) ,nil*)
           p-n))
       (defun nlw-div (p-a p-b)
-        (let ((a (nlw-num p-a))) (nlw-box (/ a (nlw-nonzero (nlw-num p-b))))))
+        (if (= (logand (logand p-a p-b) 3) 1)
+            (nlw-box (/ (sar p-a 2) (nlw-nonzero (sar p-b 2))))
+          (nlw-float-op p-a p-b 3)))
+      ;; `/' converts its first argument when any argument is a float.
+      (defun nlw-contagion (p-a p-rest)
+        (let ((tail p-rest) (found 0))
+          (seq (while (= (nlw-type tail) ,cons*)
+                 (seq (if (= (nlw-type (ptr-read-u64 tail 8)) ,flt) (setq found 1) 0)
+                      (setq tail (ptr-read-u64 tail 16))))
+               (if (if found (= (logand p-a 3) 1) 0)
+                   (nlw-make-float (nlw-arg-double p-a))
+                 p-a))))
       (defun nlw-rem (p-a p-b)
         (let ((a (nlw-imarker p-a)))
           (let ((b (nlw-nonzero (nlw-imarker p-b))))
             (nlw-box (- a (* (/ a b) b))))))
       (defun nlw-mod (p-a p-b)
-        (let ((a (nlw-num p-a)))
-          (let ((b (nlw-nonzero (nlw-num p-b))))
-            (nlw-box (mod a b)))))
-      (defun nlw-eqn (p-a p-b) (let ((a (nlw-num p-a))) (nlw-bool (= a (nlw-num p-b)))))
-      (defun nlw-lt (p-a p-b) (let ((a (nlw-num p-a))) (nlw-bool (< a (nlw-num p-b)))))
-      (defun nlw-gt (p-a p-b) (let ((a (nlw-num p-a))) (nlw-bool (> a (nlw-num p-b)))))
-      (defun nlw-le (p-a p-b) (let ((a (nlw-num p-a))) (nlw-bool (<= a (nlw-num p-b)))))
-      (defun nlw-ge (p-a p-b) (let ((a (nlw-num p-a))) (nlw-bool (>= a (nlw-num p-b)))))
+        (if (= (logand (logand p-a p-b) 3) 1)
+            (nlw-box (mod (sar p-a 2) (nlw-nonzero (sar p-b 2))))
+          (let ((a (nlw-arg-double p-a)))
+            (let ((b (nlw-arg-double p-b)))
+              (nlw-make-float (extern-call nlw_fmod a b))))))
+      ;; -1, 0 or 1 comparing the double bits P-A and P-B; 2 when unordered.
+      (defun nlw-compare-doubles (p-a p-b)
+        (if (f64-lt (bits-to-f64 p-a) (bits-to-f64 p-b)) -1
+          (if (f64-gt (bits-to-f64 p-a) (bits-to-f64 p-b)) 1
+            (if (if (f64-le (bits-to-f64 p-a) (bits-to-f64 p-b))
+                    (f64-ge (bits-to-f64 p-a) (bits-to-f64 p-b))
+                  0)
+                0 2))))
+      ;; The integer P-I against the double P-F, exactly.
+      (defun nlw-compare-mixed (p-i p-f)
+        (let ((r (nlw-compare-doubles (f64-bits (i64-to-f64 p-i)) p-f)))
+          (if (= r 0)
+              (let ((j (f64-to-i64-trunc (bits-to-f64 p-f))))
+                (if (< p-i j) -1 (if (> p-i j) 1 0)))
+            r)))
+      (defun nlw-compare (p-a p-b)
+        (if (= (logand (logand p-a p-b) 3) 1)
+            ;; Tagging keeps the order.
+            (if (< p-a p-b) -1 (if (> p-a p-b) 1 0))
+          (seq
+           (if (nlw-numberp-raw p-a) 0 (nlw-arg-double p-a))
+           (if (nlw-numberp-raw p-b) 0 (nlw-arg-double p-b))
+           (if (= (logand p-a 3) 1)
+               (nlw-compare-mixed (sar p-a 2) (ptr-read-u64 p-b 8))
+             (if (= (logand p-b 3) 1)
+                 (let ((r (nlw-compare-mixed (sar p-b 2) (ptr-read-u64 p-a 8))))
+                   (if (= r 2) 2 (- 0 r)))
+               (nlw-compare-doubles (ptr-read-u64 p-a 8) (ptr-read-u64 p-b 8)))))))
+      (defun nlw-eqn (p-a p-b) (nlw-bool (= (nlw-compare p-a p-b) 0)))
+      (defun nlw-lt (p-a p-b) (nlw-bool (= (nlw-compare p-a p-b) -1)))
+      (defun nlw-gt (p-a p-b) (nlw-bool (= (nlw-compare p-a p-b) 1)))
+      (defun nlw-le (p-a p-b)
+        (let ((r (nlw-compare p-a p-b))) (nlw-bool (if (= r -1) 1 (= r 0)))))
+      (defun nlw-ge (p-a p-b)
+        (let ((r (nlw-compare p-a p-b))) (nlw-bool (if (= r 1) 1 (= r 0)))))
+      ;; GNU keeps the earlier value unless the later one is better or a NaN.
       (defun nlw-max (p-a p-b)
-        (let ((a (nlw-num p-a))) (if (< a (nlw-num p-b)) p-b p-a)))
+        (let ((r (nlw-compare p-b p-a)))
+          (if (= r 1) p-b
+            (if (= r 2) (if (nlw-isnan-raw p-b) p-b p-a) p-a))))
       (defun nlw-min (p-a p-b)
-        (let ((a (nlw-num p-a))) (if (> a (nlw-num p-b)) p-b p-a)))
+        (let ((r (nlw-compare p-b p-a)))
+          (if (= r -1) p-b
+            (if (= r 2) (if (nlw-isnan-raw p-b) p-b p-a) p-a))))
+      (defun nlw-isnan-raw (p-x)
+        (if (= (nlw-type p-x) ,flt)
+            (= (nlw-compare-doubles (ptr-read-u64 p-x 8) (ptr-read-u64 p-x 8)) 2)
+          0))
       (defun nlw-logand (p-a p-b)
-        (let ((a (nlw-num p-a))) (nlw-box (logand a (nlw-num p-b)))))
+        (let ((a (nlw-logint p-a))) (nlw-box (logand a (nlw-logint p-b)))))
       (defun nlw-logior (p-a p-b)
-        (let ((a (nlw-num p-a))) (nlw-box (logior a (nlw-num p-b)))))
+        (let ((a (nlw-logint p-a))) (nlw-box (logior a (nlw-logint p-b)))))
       (defun nlw-logxor (p-a p-b)
-        (let ((a (nlw-num p-a))) (nlw-box (logxor a (nlw-num p-b)))))
+        (let ((a (nlw-logint p-a))) (nlw-box (logxor a (nlw-logint p-b)))))
       (defun nlw-integerp (p-x) (nlw-bool (= (logand p-x 3) 1)))
+      (defun nlw-numberp (p-x) (nlw-bool (nlw-numberp-raw p-x)))
+      (defun nlw-floatp (p-x) (nlw-bool (= (nlw-type p-x) ,flt)))
       (defun nlw-natnump (p-x)
         (if (= (logand p-x 3) 1) (nlw-bool (>= (sar p-x 2) 0)) ,nil*))
+      (defun nlw-float-abs (p-x)
+        (nlw-make-float (logand (ptr-read-u64 p-x 8) ,(1- (expt 2 63)))))
+      (defun nlw-float-sqrt (p-x)
+        (nlw-make-float (f64-bits (f64-call sqrt (bits-to-f64 (ptr-read-u64 p-x 8))))))
+      ;; The host writes a number's text into the scratch cells.
+      (defun nlw-format-float-bits (p-value p-conv p-precision p-flags)
+        (let ((n (extern-call nlw_format_float p-value p-conv p-precision p-flags
+                              ,nelisp-wasm-lisp--scratch))
+              (i 0))
+          (seq
+           (if (< n 0) (nlw-decline 16) 0)
+           (let ((s (nlw-make-string-n n)))
+             (seq (while (< i n)
+                    (seq (nlw-put s i (ptr-read-u32 ,nelisp-wasm-lisp--scratch (* 4 i)))
+                         (setq i (+ i 1))))
+                  s)))))
+      ;; The primitive of `format': X under %e, %f or %g.
+      (defun nlw-format-float (p-x p-conv p-precision p-flags)
+        (let ((precision (nlw-int p-precision ,(nelisp-wasm-lisp--symbol 'integerp))))
+          (seq
+           (if (> precision 700) (nlw-decline 16) 0)
+           (if (= (logand p-x 3) 1)
+               (nlw-format-float-bits (sar p-x 2) (sar p-conv 2) precision
+                                      (logior (sar p-flags 2) 8))
+             (nlw-format-float-bits (ptr-read-u64 p-x 8) (sar p-conv 2) precision
+                                    (sar p-flags 2))))))
+      (defun nlw-float-trunc (p-x)
+        (nlw-make-float
+         (f64-bits (f64-call trunc (bits-to-f64 (nlw-double p-x ,(nelisp-wasm-lisp--symbol 'numberp)))))))
+      (defun nlw-float-quotient (p-n p-d p-mode)
+        (let ((a (if (= (logand p-n 3) 1) (sar p-n 2) (ptr-read-u64 p-n 8)))
+              (b (if (= (logand p-d 3) 1) (sar p-d 2) (ptr-read-u64 p-d 8))))
+          (let ((q (extern-call nlw_float_quotient a (logand p-n 1) b (logand p-d 1)
+                                (sar p-mode 2))))
+            (if (= q ,nelisp-wasm-lisp--no-quotient)
+                (nlw-signal ,(nelisp-wasm-lisp--symbol 'overflow-error) ,nil*)
+              (nlw-box q)))))
+      (defun nlw-parse-float (p-s p-from p-to)
+        (nlw-make-float
+         (extern-call nlw_parse_float p-s (sar p-from 2) (sar p-to 2))))
+      (defun nlw-eql-p (p-a p-b)
+        (if (= p-a p-b) 1
+          (if (= (nlw-type p-a) ,flt)
+              (if (= (nlw-type p-b) ,flt)
+                  (= (ptr-read-u64 p-a 8) (ptr-read-u64 p-b 8))
+                0)
+            0)))
+      (defun nlw-eql (p-a p-b) (nlw-bool (nlw-eql-p p-a p-b)))
+      (defun nlw-memql (p-x p-list)
+        (let ((tail p-list))
+          (seq
+           (while (if (= (nlw-type tail) ,cons*)
+                      (if (nlw-eql-p (ptr-read-u64 tail 8) p-x) 0 1)
+                    0)
+             (setq tail (ptr-read-u64 tail 16)))
+           (if (= (nlw-type tail) ,cons*) tail
+             (if (= tail ,nil*) ,nil* ,(nelisp-wasm-lisp--wta 'listp 'p-list))))))
       ;; Equality.
       (defun nlw-equal-words (p-a p-b p-n p-offset)
         (let ((i 0) (ok 1))
@@ -817,7 +938,7 @@ address of its object."
                         (if (= (ptr-read-u64 p-a 8) (ptr-read-u64 p-b 8))
                             (nlw-equal-words p-a p-b (ptr-read-u64 p-a 8) 16)
                           0)
-                      0)))
+                      (if (= type ,flt) (nlw-eql-p p-a p-b) 0))))
               0))))
       (defun nlw-equal (p-a p-b) (nlw-bool (nlw-equal-p p-a p-b)))
       ;; Vectors and sequences.
@@ -855,6 +976,13 @@ address of its object."
                 (seq (ptr-write-u64 p-v (+ 16 (* 8 i)) p-x) p-x))
             (if (= type ,str) (nlw-decline 4)
               ,(nelisp-wasm-lisp--wta 'arrayp 'p-v)))))
+      (defun nlw-vector-of-list (p-list)
+        (let ((v (nlw-make-vector-n (nlw-list-length p-list))) (tail p-list) (i 0))
+          (seq (while (= (nlw-type tail) ,cons*)
+                 (seq (ptr-write-u64 v (+ 16 (* 8 i)) (ptr-read-u64 tail 8))
+                      (setq tail (ptr-read-u64 tail 16))
+                      (setq i (+ i 1))))
+               v)))
       (defun nlw-list-length (p-x)
         (let ((tail p-x) (n 0))
           (seq
@@ -986,7 +1114,16 @@ address of its object."
   '((car 1 nlw-car) (cdr 1 nlw-cdr) (car-safe 1 nlw-car-safe)
     (cdr-safe 1 nlw-cdr-safe) (cons 2 nlw-cons) (setcar 2 nlw-setcar)
     (setcdr 2 nlw-setcdr) (consp 1 nlw-consp) (listp 1 nlw-listp)
-    (integerp 1 nlw-integerp) (fixnump 1 nlw-integerp) (numberp 1 nlw-integerp)
+    (integerp 1 nlw-integerp) (fixnump 1 nlw-integerp) (numberp 1 nlw-numberp)
+    (floatp 1 nlw-floatp) (memql 2 nlw-memql) (eql 2 nlw-eql)
+    ;; Primitives of the prelude.
+    (nlw---float-abs 1 nlw-float-abs) (nlw---float-sqrt 1 nlw-float-sqrt)
+    (nlw---float-trunc 1 nlw-float-trunc)
+    (nlw---float-quotient 3 nlw-float-quotient)
+    (nlw---format-float 4 nlw-format-float)
+    (nlw---parse-float 3 nlw-parse-float)
+    (nlw---concat-list 1 nlw-concat-list) (nlw---vector-of-list 1 nlw-vector-of-list)
+    (nlw---decline 1 nlw-decline-word)
     (natnump 1 nlw-natnump) (symbolp 1 nlw-symbolp)
     (equal 2 nlw-equal) (aref 2 nlw-aref) (aset 3 nlw-aset)
     (length 1 nlw-length) (nth 2 nlw-nth) (nthcdr 2 nlw-nthcdr)
@@ -1000,7 +1137,6 @@ address of its object."
     (upcase 1 nlw-upcase) (downcase 1 nlw-downcase)
     (symbol-name 1 nlw-symbol-name) (intern 1 nlw-intern)
     (number-to-string 1 nlw-number-to-string)
-    (string-to-number 1 nlw-string-to-number)
     (make-string 2 nlw-make-string)
     (princ 1 nlw-princ) (prin1 1 nlw-prin1) (terpri 0 nlw-terpri))
   "Primitives with a fixed argument count: (NAME ARITY RUNTIME-FUNCTION).")
@@ -1182,7 +1318,7 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
                       `(,params (,symbol ,@params))))
               ((memq symbol '(null not atom vectorp stringp 1+ 1-))
                `((a) (,symbol a)))
-              ((memq symbol '(eq eql = < > <= >= /=)) `((a b) (,symbol a b)))
+              ((memq symbol '(eq = < > <= >= /=)) `((a b) (,symbol a b)))
               ((memq symbol '(+ * logand logior logxor))
                `((&rest r)
                  (let ((s (,symbol)))
@@ -1196,6 +1332,8 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
                        s)
                    (,symbol a))))
               ((eq symbol 'list) '((&rest r) r))
+              ((eq symbol 'concat) '((&rest r) (nlw---concat-list r)))
+              ((eq symbol 'vector) '((&rest r) (nlw---vector-of-list r)))
               ((eq symbol 'funcall) '((f &rest r) (apply f r))))))
         (cond
          (lambda
@@ -1204,6 +1342,61 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
          ;; GNU has it and this subset does not: 1 marks a function, 2
          ;; anything else callable.  Calling either declines.
          ((fboundp symbol) (if (functionp (symbol-function symbol)) 1 2))))))))
+
+(defvar nelisp-wasm-lisp--prelude nil "The forms of the prelude file.")
+
+(defconst nelisp-wasm-lisp--directory
+  (file-name-directory (or load-file-name buffer-file-name default-directory)))
+
+(defun nelisp-wasm-lisp--prelude ()
+  (or nelisp-wasm-lisp--prelude
+      (with-temp-buffer
+        (insert-file-contents (expand-file-name "nelisp-wasm-lisp-prelude.el"
+                                                nelisp-wasm-lisp--directory))
+        (let (forms)
+          (condition-case nil
+              (while t (push (read (current-buffer)) forms))
+            (end-of-file nil))
+          (setq nelisp-wasm-lisp--prelude (nreverse forms))))))
+
+(defun nelisp-wasm-lisp--library-name (symbol)
+  "The GNU name the prelude definition SYMBOL implements, or nil."
+  (let ((name (symbol-name symbol)))
+    (and (string-match "\\`nlw--\\([^-].*\\)" name)
+         (intern (match-string 1 name)))))
+
+(defun nelisp-wasm-lisp--library (forms)
+  "Return the prelude definitions that the program FORMS needs."
+  (let ((definitions (make-hash-table :test 'eq))
+        (seen (make-hash-table :test 'eq))
+        ;; `error' and `message' format without naming the function.
+        (needed (list 'error 'format-message))
+        (tree forms)
+        chosen)
+    (dolist (form (nelisp-wasm-lisp--prelude))
+      (when (eq (car-safe form) 'defun)
+        (puthash (or (nelisp-wasm-lisp--library-name (nth 1 form)) (nth 1 form))
+                 form definitions)))
+    (cl-labels ((walk (tree)
+                  (while (consp tree)
+                    (walk (car tree))
+                    (setq tree (cdr tree)))
+                  (when (and tree (symbolp tree) (not (gethash tree seen)))
+                    (puthash tree t seen)
+                    (push tree needed))))
+      (walk tree)
+      (dolist (name (copy-sequence needed)) (puthash name t seen))
+      (while needed
+        (let ((definition (gethash (pop needed) definitions)))
+          (when (and definition (not (memq definition chosen)))
+            (push definition chosen)
+            ;; `macroexpand-all' reveals the calls macros make.
+            (walk (macroexpand-all (cons 'progn (cdddr definition)))))))
+      chosen)))
+
+(defun nelisp-wasm-lisp--library-function (name)
+  "The DSL function implementing the GNU function NAME."
+  (cadr (assq name nelisp-wasm-lisp--functions)))
 
 (defun nelisp-wasm-lisp--resolver ()
   "Return the defun mapping a symbol object to its function object, or 0."
@@ -1346,7 +1539,7 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
        ((memq head '(null not))
         (arity (= count 1))
         `(nlw-bool (= ,(car values) ,nelisp-wasm-lisp--nil)))
-       ((memq head '(eq eql))
+       ((eq head 'eq)
         (arity (= count 2))
         `(nlw-bool (= ,(car values) ,(cadr values))))
        ((eq head 'atom)
@@ -1367,7 +1560,7 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
             (nelisp-wasm-lisp--fixnum identity))
            ((= count 1)
             (pcase head
-              ('- `(nlw-sub ,(nelisp-wasm-lisp--fixnum 0) ,(car values)))
+              ('- `(nlw-neg ,(car values)))
               ('/ `(nlw-div ,(nelisp-wasm-lisp--fixnum 1) ,(car values)))
               ((or 'max 'min) `(,function ,(car values) ,(car values)))
               (_ `(,function ,(nelisp-wasm-lisp--fixnum identity) ,(car values)))))
@@ -1377,7 +1570,10 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
             (nelisp-wasm-lisp--bind
              values env
              (lambda (names)
-               (let ((form (car names)))
+               (let ((form (if (eq head '/)
+                               `(nlw-contagion ,(car names)
+                                               ,(nelisp-wasm-lisp--list (cdr names)))
+                             (car names))))
                  (dolist (name (cdr names) form)
                    (setq form `(,function ,form ,name))))))))))
        ((assq head nelisp-wasm-lisp--comparisons)
@@ -1407,27 +1603,17 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
                 (seq ,@(cl-loop for name in names for i from 0
                                 collect `(ptr-write-u64 ,v ,(+ 16 (* 8 i)) ,name))
                      ,v))))))
-       ((memq head '(error user-error format format-message))
+       ((memq head '(error user-error message))
         (arity (>= count 1))
         (nelisp-wasm-lisp--bind
          values env
          (lambda (names)
-           (let ((text `(nlw-format ,(car names)
-                                    ,(nelisp-wasm-lisp--list (cdr names))
-                                    ,(if (eq head 'format) 0 1))))
-             (if (memq head '(error user-error))
-                 `(nlw-error1 ,(nelisp-wasm-lisp--symbol head) ,text)
-               text)))))
-       ((eq head 'message)
-        (arity (>= count 1))
-        (nelisp-wasm-lisp--bind
-         values env
-         (lambda (names)
-           (let ((text (nelisp-wasm-lisp--fresh "m")))
-             `(let ((,text (nlw-format ,(car names)
-                                       ,(nelisp-wasm-lisp--list (cdr names))
-                                       1)))
-                (seq (nlw-write ,text 1) ,text))))))
+           (let ((text `(,(nelisp-wasm-lisp--library-function 'format-message)
+                         ,(car names) ,(nelisp-wasm-lisp--list (cdr names)))))
+             (if (eq head 'message)
+                 (let ((m (nelisp-wasm-lisp--fresh "m")))
+                   `(let ((,m ,text)) (seq (nlw-write ,m 1) ,m)))
+               `(nlw-error1 ,(nelisp-wasm-lisp--symbol head) ,text))))))
        ((memq head '(concat mapconcat))
         (nelisp-wasm-lisp--bind
          values env
@@ -1487,7 +1673,7 @@ BODY-FUNCTION is called with the parameter locals and returns the body."
   "Compile the macro-expanded FORM in ENV to a DSL form."
   (cond
    ((symbolp form) (nelisp-wasm-lisp--variable form env))
-   ((or (integerp form) (stringp form) (vectorp form))
+   ((or (numberp form) (stringp form) (vectorp form))
     (nelisp-wasm-lisp--constant form))
    ((and (consp form) (eq (car-safe (car form)) 'lambda))
     (nelisp-wasm-lisp--call 'funcall (cons (list 'function (car form)) (cdr form)) env))
@@ -1568,7 +1754,7 @@ number of test forms."
         nelisp-wasm-lisp--lambdas nil
         nelisp-wasm-lisp--counter 0)
   (let (tests defuns imports)
-    (dolist (form forms)
+    (dolist (form (append forms (nelisp-wasm-lisp--library forms)))
       (pcase form
         (`(defmacro . ,_) (eval form t))
         ;; (nlw-import NAME ((VAR TYPE)...) RESULT BODY...): BODY is the
@@ -1581,8 +1767,14 @@ number of test forms."
         ;; The condition names are static data, so defining them here is enough.
         (`(define-error . ,_) nil)
         (`(defun ,name ,arglist . ,body)
-         (push (cons name (cons (nelisp-wasm-lisp--fresh "u") arglist))
-               nelisp-wasm-lisp--functions)
+         (let ((entry (cons (nelisp-wasm-lisp--fresh "u") arglist))
+               (gnu (nelisp-wasm-lisp--library-name name)))
+           (push (cons name entry) nelisp-wasm-lisp--functions)
+           ;; A library function also answers to its GNU name, unless
+           ;; the program defines that itself.
+           (when (and gnu (not (assq gnu nelisp-wasm-lisp--functions)))
+             (setq nelisp-wasm-lisp--functions
+                   (append nelisp-wasm-lisp--functions (list (cons gnu entry))))))
          (push (list name arglist body) defuns))
         (`(nlw-test ,test) (push (cons nil test) tests))
         (`(require ,(and feature `(quote ,name))) (ignore feature) (require name))

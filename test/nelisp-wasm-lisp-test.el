@@ -49,12 +49,13 @@
 (nelisp-wasm-lisp-test--deftest "string")
 (nelisp-wasm-lisp-test--deftest "host")
 (nelisp-wasm-lisp-test--deftest "edge")
+(nelisp-wasm-lisp-test--deftest "float")
 
 (ert-deftest nelisp-wasm-lisp-refuses-outside-the-subset ()
   (let ((module (make-temp-file "nlw" nil ".wasm")))
     (unwind-protect
         (progn
-          (should-error (nelisp-wasm-lisp-compile '((nlw-test (+ 1.5 1))) module)
+          (should-error (nelisp-wasm-lisp-compile (quote ((nlw-test (make-hash-table)))) module)
                         :type 'nelisp-wasm-lisp-unsupported)
           (should-error (nelisp-wasm-lisp-compile '((nlw-test (read "1"))) module)
                         :type 'nelisp-wasm-lisp-unsupported))
@@ -68,7 +69,7 @@
         (let ((count (nelisp-wasm-lisp-compile
                       '((nlw-test (+ 2305843009213693951 1))
                         (nlw-test (* 4611686018427 4611686018427))
-                        (nlw-test (funcall 'format "x")))
+                        (nlw-test (funcall 'current-time-string)))
                       module)))
           (should (equal (with-temp-buffer
                            (call-process "node" nil t nil

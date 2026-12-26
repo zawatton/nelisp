@@ -156,6 +156,22 @@
 (declare-function nelisp-asm-wasm-op-else "nelisp-asm-wasm" (buf))
 (declare-function nelisp-asm-wasm-op-f64-reinterpret-i64 "nelisp-asm-wasm" (buf))
 (declare-function nelisp-asm-wasm-op-f64-sqrt "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-eq "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-lt "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-gt "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-le "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-ge "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-abs "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-ceil "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-floor "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-trunc "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-nearest "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-add "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-sub "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-mul "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-div "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-f64-convert-i64-s "nelisp-asm-wasm" (buf))
+(declare-function nelisp-asm-wasm-op-i64-trunc-sat-f64-s "nelisp-asm-wasm" (buf))
 (declare-function nelisp-asm-wasm-op-global-get "nelisp-asm-wasm" (buf index))
 (declare-function nelisp-asm-wasm-op-global-set "nelisp-asm-wasm" (buf index))
 (declare-function nelisp-asm-wasm-op-i32-add "nelisp-asm-wasm" (buf))
@@ -32543,6 +32559,42 @@ also returns the slot pointer)."
       (_
        (nelisp-asm-wasm-op-i64-const buf -38)))))
 
+(defun nelisp-aot-compiler--wasm-emit-f64 (node buf ctx)
+  "Emit NODE, an f64-class value, leaving one f64 on the wasm stack."
+  (pcase (nelisp-aot-compiler--ir-kind node)
+    ('bits-to-f64
+     (nelisp-aot-compiler--wasm-emit-value
+      (nelisp-aot-compiler--ir-get node :int-expr) buf ctx)
+     (nelisp-asm-wasm-op-f64-reinterpret-i64 buf))
+    ('i64-to-f64
+     (nelisp-aot-compiler--wasm-emit-value
+      (nelisp-aot-compiler--ir-get node :int-expr) buf ctx)
+     (nelisp-asm-wasm-op-f64-convert-i64-s buf))
+    ('f64-binop
+     (nelisp-aot-compiler--wasm-emit-f64
+      (nelisp-aot-compiler--ir-get node :a) buf ctx)
+     (nelisp-aot-compiler--wasm-emit-f64
+      (nelisp-aot-compiler--ir-get node :b) buf ctx)
+     (pcase (nelisp-aot-compiler--ir-get node :op)
+       ('f64-add (nelisp-asm-wasm-op-f64-add buf))
+       ('f64-sub (nelisp-asm-wasm-op-f64-sub buf))
+       ('f64-mul (nelisp-asm-wasm-op-f64-mul buf))
+       ('f64-div (nelisp-asm-wasm-op-f64-div buf))))
+    ('f64-call
+     (nelisp-aot-compiler--wasm-emit-f64
+      (nelisp-aot-compiler--ir-get node :arg) buf ctx)
+     (pcase (nelisp-aot-compiler--ir-get node :name)
+       ('sqrt (nelisp-asm-wasm-op-f64-sqrt buf))
+       ('fabs (nelisp-asm-wasm-op-f64-abs buf))
+       ('floor (nelisp-asm-wasm-op-f64-floor buf))
+       ('ceil (nelisp-asm-wasm-op-f64-ceil buf))
+       ('trunc (nelisp-asm-wasm-op-f64-trunc buf))
+       ('nearbyint (nelisp-asm-wasm-op-f64-nearest buf))
+       (name (signal 'nelisp-aot-compiler-error
+                     (list :wasm-f64-call-unsupported name)))))
+    (kind (signal 'nelisp-aot-compiler-error
+                  (list :wasm-unsupported-f64 kind)))))
+
 (defun nelisp-aot-compiler--wasm-emit-value (node buf ctx)
   "Emit wasm P1 code for value NODE into BUF."
   (let ((tag (nelisp-aot-compiler--ir-kind-tag node)))
@@ -32871,20 +32923,29 @@ also returns the slot pointer)."
        (nelisp-aot-compiler--ir-get node :int-expr) buf ctx)
       (nelisp-asm-wasm-op-f64-reinterpret-i64 buf))
      ((= tag 100)
-      (let ((f64-expr (nelisp-aot-compiler--ir-get node :f64-expr)))
-        (unless (eq (nelisp-aot-compiler--ir-kind f64-expr) 'f64-call)
-          (signal 'nelisp-aot-compiler-error
-                  (list :wasm-f64-bits-unsupported f64-expr)))
-        (nelisp-aot-compiler--wasm-emit-value f64-expr buf ctx)
-        (nelisp-asm-wasm-op-i64-reinterpret-f64 buf)))
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :f64-expr) buf ctx)
+      (nelisp-asm-wasm-op-i64-reinterpret-f64 buf))
+     ((= tag 26)
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :a) buf ctx)
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :b) buf ctx)
+      (nelisp-aot-compiler--wasm-emit-bool-to-i64
+       buf
+       (pcase (nelisp-aot-compiler--ir-get node :op)
+         ('f64-lt #'nelisp-asm-wasm-op-f64-lt)
+         ('f64-gt #'nelisp-asm-wasm-op-f64-gt)
+         ('f64-le #'nelisp-asm-wasm-op-f64-le)
+         ('f64-ge #'nelisp-asm-wasm-op-f64-ge)
+         (op (signal 'nelisp-aot-compiler-error
+                     (list :wasm-unsupported-cmp op))))))
+     ((= tag 27)
+      (nelisp-aot-compiler--wasm-emit-f64
+       (nelisp-aot-compiler--ir-get node :f64-expr) buf ctx)
+      (nelisp-asm-wasm-op-i64-trunc-sat-f64-s buf))
      ((= tag 25)
-      (let ((name (nelisp-aot-compiler--ir-get node :name)))
-        (unless (eq name 'sqrt)
-          (signal 'nelisp-aot-compiler-error
-                  (list :wasm-f64-call-unsupported name)))
-        (nelisp-aot-compiler--wasm-emit-value
-         (nelisp-aot-compiler--ir-get node :arg) buf ctx)
-        (nelisp-asm-wasm-op-f64-sqrt buf)))
+      (nelisp-aot-compiler--wasm-emit-f64 node buf ctx))
      ((= tag 78)
       (nelisp-aot-compiler--wasm-emit-syscall-direct-node node buf ctx))
      ((= tag 99)

@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { formatFloat, parseFloatText, fmod, quotient } from './wasm-lisp-float.mjs';
 
 const [, , path, countText, hostPath] = process.argv;
 const bytes = fs.readFileSync(path);
@@ -25,6 +26,25 @@ const env = {
     return 0n;
   },
 };
+const NONE = -(1n << 63n);
+Object.assign(env, {
+  nlw_format_float: (value, conv, precision, flags, out) => {
+    const text = [...formatFloat(value, Number(conv), Number(precision), Number(flags))];
+    if (text.length > 1200) return -1n;
+    const data = new DataView(memory.buffer);
+    text.forEach((c, i) => data.setUint32(Number(out) + 4 * i, c.codePointAt(0), true));
+    return BigInt(text.length);
+  },
+  nlw_parse_float: (a, from, to) =>
+    parseFloatText(string(Number(a)).slice(Number(from), Number(to))),
+  nlw_fmod: fmod,
+  nlw_float_quotient: (a, aInteger, b, bInteger, mode) => {
+    const q = quotient(a, aInteger !== 0n, b, bInteger !== 0n, Number(mode));
+    if (q === null) return NONE;
+    if (q >= 1n << 61n || q < -(1n << 61n)) throw new Declined('declined 1');
+    return q;
+  },
+});
 if (hostPath) {
   const host = await import(pathToFileURL(resolve(hostPath)).href);
   const functions = host.default({ string: (a) => string(Number(a)) });
@@ -61,6 +81,7 @@ function print(w) {
   const type = u64(a);
   if (type === 1n) return symbolText(string(Number(u64(a + 8))));
   if (type === 3n) return `"${string(a).replace(/[\\"]/g, '\\$&')}"`;
+  if (type === 6n) return formatFloat(u64(a + 8), 0, 0, 0);
   if (type === 4n) {
     const n = Number(u64(a + 8));
     const items = [];
