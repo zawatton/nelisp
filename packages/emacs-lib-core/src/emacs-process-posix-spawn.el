@@ -158,7 +158,8 @@ frame and then `initial-environment'."
     (while (and (consp cur) (not found)
                 (or (not stop-at-nonstring) (stringp (car cur))))
       (let ((entry (car cur)))
-        (when (stringp entry)
+        ;; Only an entry starting with NAME can set it; most do not.
+        (when (and (stringp entry) (string-prefix-p name entry))
           (let* ((parts (emacs-process-posix--environment-c-name-parts entry))
                  (entry-name (car parts)))
             (setq found
@@ -176,7 +177,7 @@ When STOP-AT-NONSTRING is nil, inspect every cons cell, matching GNU's
     (while (and (consp cur) (not done)
                 (or (not stop-at-nonstring) (stringp (car cur))))
       (let ((entry (car cur)))
-        (when (stringp entry)
+        (when (and (stringp entry) (string-prefix-p name entry))
           (let ((separator
                  (emacs-process-posix--environment-separator entry)))
             (when (or (and separator
@@ -220,25 +221,23 @@ When STOP-AT-NONSTRING is nil, inspect every cons cell, matching GNU's
   "Copy string contents and stop state from ENTRIES."
   (let ((cur entries) (copy nil))
     (while (and (consp cur) (stringp (car cur)))
-      (push (vector (multibyte-string-p (car cur))
-                    (copy-sequence (car cur)))
-            copy)
+      (push (copy-sequence (car cur)) copy)
       (setq cur (cdr cur)))
     (vector (nreverse copy) (and (consp cur) t))))
 
 (defun emacs-process-posix--environment-snapshot-matches-p
     (entries snapshot)
-  "Whether ENTRIES has the prefix, representation and stop state SNAPSHOT."
-  (let ((cur entries) (old (aref snapshot 0)) (matches t))
-    (while (and old matches)
-      (if (and (consp cur) (stringp (car cur))
-               (eq (multibyte-string-p (car cur)) (aref (car old) 0))
-               (equal (car cur) (aref (car old) 1)))
-          (setq cur (cdr cur) old (cdr old))
-        (setq matches nil)))
-    (and matches
-         (not (and (consp cur) (stringp (car cur))))
-         (eq (and (consp cur) t) (aref snapshot 1)))))
+  "Whether ENTRIES has the prefix and stop state SNAPSHOT.
+`equal' is enough to compare the strings: a unibyte and a multibyte one are
+equal only when their bytes are."
+  (let ((cur entries) (old (aref snapshot 0)))
+    (if (not (aref snapshot 1))
+        (equal entries old)
+      (while (and old (consp cur) (stringp (car cur)) (equal (car cur) (car old)))
+        (setq cur (cdr cur) old (cdr old)))
+      (and (not old)
+           (consp cur)
+           (not (stringp (car cur)))))))
 
 (defun emacs-process-posix--environment-tail-pwd (entries snapshot directory)
   "Return PWD's full-list value only for a malformed environment tail."
