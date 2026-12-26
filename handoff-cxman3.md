@@ -124,7 +124,7 @@
 
 ## Next
 
-- `get-byte` and `get-pos-property` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but two matching dump bakes failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue by repairing the bootstrap bundle or finding a compatible cold image, then test both native owner fixes.
+- `get-byte` and `get-pos-property` wrong-argument behavior remains different in the native entry. The prescribed dynamic rebuild completed, but two matching dump bakes failed in GNU bootstrap loading because `emacs-buffer-builtins` did not provide its feature. Continue tracing `nelisp--gb-edit` bootstrap replay or build a compatible cold image, then test both native owner fixes.
 
 - Current focused totals: 191 rows; 191 compared, 189 equal, 2 different; 37 newly added GNU outputs portable; 69 mismatch groups fixed, `get-byte` and `get-pos-property` remain.
 

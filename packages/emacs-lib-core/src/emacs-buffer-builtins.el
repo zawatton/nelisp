@@ -4820,4 +4820,7 @@ Returns the newly created indirect buffer."
 )
 
 
+(provide 'emacs-buffer-builtins)
+
+
 ;;; emacs-buffer-builtins.el ends here
