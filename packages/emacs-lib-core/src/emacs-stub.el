@@ -2139,15 +2139,9 @@ Standalone: returns FILENAME unchanged (no home-dir abbreviation)."
     "Stub: no text properties in standalone; report no change (LIMIT or nil)."
     (ignore position prop object) limit))
 
-(unless (fboundp 'ding)
-  (defun ding (&optional arg)
-    "Stub: no terminal bell in the standalone reader."
-    (ignore arg) nil))
-
+;; `ding' is emacs-cc-census-display-w301's; a stub here would shadow it.
 (unless (fboundp 'beep)
-  (defun beep (&optional arg)
-    "Stub: no terminal bell in the standalone reader."
-    (ignore arg) nil))
+  (defalias 'beep #'ding))
 
 ;;;; --- character / arithmetic helpers (vendor-coverage 2026-06-07 batch3) ---
 ;; Re-provided in the substrate because the current standalone reader no longer

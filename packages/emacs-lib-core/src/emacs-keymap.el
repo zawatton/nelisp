@@ -1306,15 +1306,28 @@ buffer supplies the remaining maps."
 
 ;;; D. lookup helpers
 
+(defun emacs-keymap--remapped (binding chain)
+  "Return the remapping of command BINDING in the maps of CHAIN, else BINDING.
+GNU keymap.c Fkey_binding remaps a command symbol once through [remap CMD]."
+  (or (and binding
+           (symbolp binding)
+           (catch 'remapped
+             (let ((key (vector 'remap binding)))
+               (dolist (km chain)
+                 (let ((other (emacs-keymap-lookup-key km key)))
+                   (when (and other (not (numberp other)))
+                     (throw 'remapped other)))))
+             nil))
+      binding))
+
 ;;;###autoload
 (defun emacs-keymap-key-binding (key &optional accept-default no-remap position)
   "Return the binding for KEY in the active keymap chain.
 ACCEPT-DEFAULT — see `emacs-keymap-lookup-key'.
-NO-REMAP — accepted for arity compatibility, currently no-op (= remap is
-deferred per non-goal).  POSITION — the buffer position used for
+NO-REMAP non-nil returns the command without its [remap CMD] replacement.
+POSITION — the buffer position used for
 text-property / overlay slot resolution when
 `emacs-keymap-chain-with-textprop' is non-nil."
-  (ignore no-remap)
   (let ((chain (emacs-keymap-active-maps-at position))
         (result nil))
     (catch 'found
@@ -1323,7 +1336,9 @@ text-property / overlay slot resolution when
           (when (and b (not (numberp b)))
             (setq result b)
             (throw 'found t)))))
-    (if (and (consp result) (eq (car result) 'menu-item)) (nth 2 result) result)))
+    (when (and (consp result) (eq (car result) 'menu-item))
+      (setq result (nth 2 result)))
+    (if no-remap result (emacs-keymap--remapped result chain))))
 
 ;;;###autoload
 (defun emacs-keymap-map-keymap (function keymap)

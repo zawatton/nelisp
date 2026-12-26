@@ -2390,10 +2390,14 @@ at bounded intervals; the callback contract does not change.")
   "Raw delay captured before the standalone sleep shim is installed.")
 
 (defun emacs-command-loop--delay (seconds)
-  "Delay without recursing through the shared wait.  Host Emacs stays native."
+  "Delay without recursing through the shared wait.  Host Emacs stays native.
+The raw OS sleep is preferred: the saved `sleep-for' providers measure
+their deadline with `float-time', which a caller may have redefined."
   (if (eq (indirect-function 'sleep-for)
           (symbol-function 'emacs-command-loop-sleep-for))
-      (funcall emacs-command-loop--original-sleep-function seconds)
+      (if (fboundp 'emacs-cc-census-display-w302--sleep)
+          (emacs-cc-census-display-w302--sleep seconds)
+        (funcall emacs-command-loop--original-sleep-function seconds))
     (sleep-for seconds)))
 
 (defun emacs-command-loop--observe-input (read)
@@ -2408,6 +2412,14 @@ at bounded intervals; the callback contract does not change.")
              (when event
                (emacs-command-loop-feed-events event)
                t)))))
+
+(defun emacs-command-loop--now ()
+  "Seconds on a clock that Lisp redefinitions of the time functions do not move.
+GNU waits on its own C clock, so `sleep-for' ends even while a caller has
+`current-time' or `float-time' redefined."
+  (if (fboundp 'nelisp--monotonic-ns)
+      (/ (nelisp--monotonic-ns) 1000000000.0)
+    (float-time)))
 
 (defun emacs-command-loop-wait (seconds input-mode &optional process just-this-one no-timers)
   "Service input, timers and processes through one deadline-based wait.
@@ -2425,7 +2437,7 @@ Ready fds wake immediately."
   (when (and (or (null seconds) (> seconds 0))
              (fboundp 'emacs-frame-builtins-reconcile-terminal-sizes))
     (emacs-frame-builtins-reconcile-terminal-sizes))
-  (let* ((deadline (and seconds (+ (float-time) (max 0 seconds))))
+  (let* ((deadline (and seconds (+ (emacs-command-loop--now) (max 0 seconds))))
          (emacs-command-loop--waiting-for-input (memq input-mode '(read peek)))
          (done nil) (pending nil) (activity nil))
     (while (not done)
@@ -2470,9 +2482,9 @@ Ready fds wake immediately."
                                     emacs-process--adaptive-skip-current
                                     (fboundp 'emacs-process-adaptive-current-p)
                                     (emacs-process-adaptive-current-p))))
-                     (and deadline (>= (float-time) deadline))))
+                     (and deadline (>= (emacs-command-loop--now) deadline))))
       (unless done
-        (let* ((maximum (if deadline (max 0 (- deadline (float-time))) 3600.0))
+        (let* ((maximum (if deadline (max 0 (- deadline (emacs-command-loop--now))) 3600.0))
                (timer-delay
                 (and (not no-timers) (fboundp 'emacs-timer-next-delay)
                      (emacs-timer-next-delay maximum)))
