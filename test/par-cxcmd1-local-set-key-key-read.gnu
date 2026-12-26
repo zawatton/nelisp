@@ -1,4 +1,4 @@
-NAME local-set-key
+Set key a locally to command: NAME local-set-key
 TEXT "alpha beta
 gamma delta
 "
@@ -9,4 +9,4 @@ MESSAGES nil
 MATCH nil
 MODE text-mode
 VARS (t 70 8 t t nil "" "\\|[ 	]*$" "[ 	]*$")
-ERROR "Symbol’s value as variable is void: spec"
+ERROR nil

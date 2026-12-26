@@ -2970,8 +2970,14 @@ SPEC is the body of `(interactive ...)':
                  (raw-prompt (substring line 1))
                  (prompt (save-match-data
                            (if (and args (string-match "%s" raw-prompt))
-                               (apply #'format raw-prompt
-                                      (nreverse (copy-sequence args)))
+                               (let ((format-args (nreverse (copy-sequence args))))
+                                 (apply #'format raw-prompt
+                                        (mapcar (lambda (arg)
+                                                  (if (and (vectorp arg)
+                                                           (fboundp 'key-description))
+                                                      (key-description arg)
+                                                    arg))
+                                                format-args)))
                              raw-prompt))))
             (cond
              ((eq code ?P)
