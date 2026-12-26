@@ -2904,6 +2904,10 @@ which broke `fill-region-as-paragraph' under narrowing."
 ;; widths within each tab-delimited span, and tabs advance to the next stop.
 (defun files--current-column ()
   "Return point's column as GNU's `current-column' computes it."
+  (if (and (fboundp 'nelisp--line-invisible-p)
+           (nelisp--line-invisible-p (point)))
+      ;; Invisible text has no width (indent.c scan_for_column).
+      (aref (nelisp--visible-column-walk (point) most-positive-fixnum) 0)
   (let* ((end (point))
          (start (pos-bol))
          (text (buffer-substring-no-properties start end))
@@ -2920,7 +2924,7 @@ which broke `fill-region-as-paragraph' under narrowing."
                 col (* width (1+ (/ col width)))
                 from (1+ tab)
                 tab (string-search "\t" text from)))
-        (+ col (string-width text from))))))
+        (+ col (string-width text from)))))))
 
 (when (and (fboundp 'current-column) (subrp (symbol-function 'current-column))
            (fboundp 'files--native-buffer-p))
@@ -2964,7 +2968,7 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
     (unless (and (integerp column) (>= column 0))
       (signal 'wrong-type-argument (list 'wholenump column)))
     (if (files--native-buffer-p)
-        (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch
+        (let* ((tw (files--tab-width)) (p (pos-bol)) (col 0) (prev nil) ch (tab nil)
               (hidden (and (fboundp 'nelisp--line-invisible-p)
                            (nelisp--line-invisible-p (pos-eol))))
               ;; The native scan moves point itself, or answers nil when a
@@ -2999,7 +3003,8 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
            (native (setq col native p (point)))
            (hidden
             (let ((walk (nelisp--visible-column-walk (pos-eol) column)))
-              (setq col (aref walk 0) p (aref walk 1) prev (aref walk 2)))
+              (setq col (aref walk 0) p (aref walk 1) prev (aref walk 2)
+                    tab (aref walk 3)))
             (files--native-goto-char-fn p))
            (t
             (setq prev 0)
@@ -3031,8 +3036,10 @@ With FORCE t, pad a too-short line with spaces to reach COLUMN."
           ;; indent.c Fmove_to_column: with FORCE, a tab that overshoots
           ;; COLUMN becomes spaces up to COLUMN followed by indentation to
           ;; the tab's old end, and point stays at COLUMN.
-          (when (and force (> col column) (eq (char-before p) ?\t))
-            (goto-char (1- p))
+          ;; The last character scanned, which invisible text may follow.
+          (when (and force (> col column)
+                     (eq (char-after (or tab (setq tab (1- (point))))) ?\t))
+            (goto-char tab)
             ;; The column before the tab, below COLUMN since the scan went on.
             (unless prev (setq prev (current-column)))
             (insert-char ?\s (- column prev) t)

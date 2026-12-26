@@ -18498,8 +18498,8 @@ case)."
 
 (defun nelisp--visible-column-walk (limit column)
   "Walk the line to LIMIT or COLUMN, giving invisible text no width.
-Return [COL POINT PREVIOUS-COL], as indent.c scans."
-  (let ((p (pos-bol)) (col 0) (prev 0) (more t)
+Return [COL POINT PREVIOUS-COL PREVIOUS-POINT], as indent.c scans."
+  (let ((p (pos-bol)) (col 0) (prev 0) (prevpos nil) (more t)
         (tw (if (and (integerp tab-width) (> tab-width 0)) tab-width 8)))
     (while (and more (< p limit))
       (if (invisible-p p)
@@ -18508,9 +18508,10 @@ Return [COL POINT PREVIOUS-COL], as indent.c scans."
           (if (or (>= col column) (eq ch ?\n))
               (setq more nil)
             (setq prev col
+                  prevpos p
                   col (if (eq ch ?\t) (* (1+ (/ col tw)) tw) (+ col (char-width ch)))
                   p (1+ p))))))
-    (vector col p prev)))
+    (vector col p prev prevpos)))
 
 (defun nelisp--following-char-reference ()
   "Return the character after point, or 0 at `point-max' (probed 30.1)."
