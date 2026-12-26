@@ -11932,8 +11932,28 @@ the flag as t or nil."
 ;; multibyte, byte sequences that form characters become them and the other bytes raw-byte
 ;; characters (`string-as-unibyte' / `string-as-multibyte').  Positions follow the bytes they
 ;; were at.  The store holds internal bytes, so a text beyond ASCII is converted here.
+(defun nelisp-buffer--char-boundary (text k)
+  "The first character boundary at or after byte K of the unibyte string TEXT.
+GNU advance_to_char_boundary, for text about to be read as multibyte."
+  (let ((len (length text)) (result nil) (back 1))
+    (when (and (< 0 k len) (= (logand (aref text k) 192) 128))
+      (while (and (null result) (< back 5) (>= (- k back) 0))
+        (let ((lead (aref text (- k back))))
+          (cond ((< lead 128) (setq back 5))
+                ((>= lead 192)
+                 (let* ((from (- k back))
+                        (n (cond ((< lead 224) 2) ((< lead 240) 3) ((< lead 248) 4) (t 5))))
+                   (when (and (> n back) (<= (+ from n) len)
+                              (= 1 (length (string-as-multibyte
+                                            (substring text from (+ from n))))))
+                     (setq result (+ from n)))
+                   (setq back 5)))
+                (t (setq back (1+ back)))))))
+    (or result k)))
+
 (defun nelisp-buffer--convert-multibyte (b flag)
-  "Set the multibyteness of buffer record B to FLAG, converting its text as GNU does."
+  "Set the multibyteness of buffer record B to FLAG, converting its text as GNU does.
+Markers, overlays and text properties move with the bytes they were at."
   (let* ((len (nelisp-buffer-len b))
          (text (and (> len 0) (nelisp--gb-substring b 0 len)))
          (high (and text (let ((i 0) (h nil))
@@ -11943,11 +11963,21 @@ the flag as t or nil."
                            h))))
     (if (not high)
         (setf (nelisp-buffer-unibyte b) (not flag))
-      (when (or (nelisp-buffer-narrow-start b) (nelisp-buffer-narrow-end b))
-        (error "Changing multibyteness in a narrowed buffer"))
-      (let* ((conv (if flag #'string-as-multibyte #'string-as-unibyte))
-             (map (lambda (pos) (1+ (length (funcall conv (substring text 0 (1- pos)))))))
+      (let* ((conv (cond ((null flag) #'string-as-unibyte)
+                         ;; Every upper byte becomes a raw-byte character.
+                         ((eq flag 'to) #'string-to-multibyte)
+                         (t #'string-as-multibyte)))
+             (map (lambda (pos)
+                    (cond ((eq flag 'to) pos)
+                          (flag (1+ (length (funcall conv (substring
+                                                           text 0 (nelisp-buffer--char-boundary
+                                                                   text (1- pos)))))))
+                          (t (1+ (length (funcall conv (substring text 0 (1- pos)))))))))
              (pt (funcall map (or (nelisp-buffer-pend b) (1+ (nelisp-buffer-blen b)))))
+             (tree (nelisp-buffer-overlays b))
+             (intervals (and (nelisp-buffer-text-properties b)
+                             (nelisp--tp-list (nelisp-buffer-text-properties b) 1)))
+             (overlays nil)
              (new (funcall conv text)))
         (when (nelisp-buffer-markers b)
           (maphash (lambda (m _v)
@@ -11955,24 +11985,61 @@ the flag as t or nil."
                        (setf (nelisp-marker-position m)
                              (funcall map (min (max (nelisp-marker-position m) 1) (1+ len))))))
                    (nelisp-buffer-markers b)))
+        (when tree
+          ;; The tree may not change while it is walked.
+          (let ((it (nelisp-itree--iter-start tree -1 most-positive-fixnum 1)) (node nil))
+            (while (setq node (nelisp-itree--iter-next it))
+              (push (list node (funcall map (nelisp-itn-begin node))
+                          (funcall map (nelisp-itn-end node)))
+                    overlays)))
+          (dolist (o overlays)
+            (nelisp-itree-set-region tree (car o) (nth 1 o) (nth 2 o))))
         (setf (nelisp-buffer-unibyte b) (not flag))
+        (when intervals (setf (nelisp-buffer-text-properties b) nil))
         (nelisp-buffer--set-text b new (1- pt))
         (setf (nelisp-buffer-pend b) nil)
+        (dolist (iv intervals)
+          (let ((beg (funcall map (nth 0 iv))) (end (funcall map (nth 1 iv))))
+            (when (and (nth 2 iv) (< beg end))
+              (set-text-properties beg end (nth 2 iv)))))
         (nelisp-buffer--bump-tick b)))))
 
 (unless (fboundp 'set-buffer-multibyte)
   (defun set-buffer-multibyte (flag)
-  "Set the current buffer's multibyte flag and return FLAG."
-  (let ((old (nelisp--buffer-multibyte-p (current-buffer))))
-    (unless (eq old (and flag t))
-      ;; GNU Fset_buffer_multibyte returns before touching buffer slots
-      ;; when the flag is unchanged (buffer.c:2753).
-      (puthash (current-buffer) (and flag t) nelisp--buffer-multibyte-table)
-      (when (nelisp-buffer-p (current-buffer))
-        (nelisp-buffer--convert-multibyte (current-buffer) flag))
-      (nelisp--bset-enable-multibyte-characters flag)
-      (set (make-local-variable 'buffer-undo-list) nil)))
-  flag))
+    "Set the multibyte flag of the current buffer to FLAG.
+If FLAG is t, this makes the buffer a multibyte buffer.
+If FLAG is nil, this makes the buffer a single-byte buffer.
+In these cases, the buffer contents remain unchanged as a sequence of
+bytes but the contents viewed as characters do change.
+If FLAG is `to', this makes the buffer a multibyte buffer by changing
+all eight-bit bytes to eight-bit characters.
+If the multibyte flag was really changed, undo information of the
+current buffer is cleared."
+    (let* ((buffer (current-buffer))
+           (old (nelisp--buffer-multibyte-p buffer))
+           (own (nelisp-buffer-p buffer)))
+      (when (and own (fboundp 'buffer-base-buffer) (buffer-base-buffer buffer))
+        (error "Cannot do `set-buffer-multibyte' on an indirect buffer"))
+      ;; GNU returns before touching buffer slots when the flag is unchanged.
+      (unless (eq old (and flag t))
+        (let ((undo buffer-undo-list)
+              (modified (buffer-modified-p))
+              (inhibit-modification-hooks t)
+              (inhibit-read-only t))
+          ;; The changes below are not recorded; a special entry stands for them.
+          (setq buffer-undo-list t)
+          (when (and own (or (/= (point-min) 1)
+                             (/= (point-max) (1+ (nelisp-buffer-len buffer)))))
+            (error "Changing multibyteness in a narrowed buffer"))
+          (puthash buffer (and flag t) nelisp--buffer-multibyte-table)
+          (when own (nelisp-buffer--convert-multibyte buffer flag))
+          (nelisp--bset-enable-multibyte-characters flag)
+          (unless (eq undo t)
+            (setq buffer-undo-list
+                  (cons (list 'apply 'set-buffer-multibyte (null flag)) undo)))
+          (when (and own (not modified) (buffer-modified-p))
+            (set-buffer-modified-p nil))))
+      flag)))
 ;; Doc 200 string representation primitives are native standalone builtins.
 ;; Do not install Elisp fallbacks for them here: a fallback binding shadows
 ;; the native apply dispatch even though `fboundp' cannot see that dispatch.
