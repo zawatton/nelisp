@@ -107,8 +107,10 @@ def command(a, side, driver, testdir):
     if side == 'gnu':
         return [a.emacs, '--batch', '--no-init-file', '--no-site-file',
                 '--no-site-lisp', '--eval', f'(progn {body})']
+    # GNU batch evaluates after startup finished, which this entry skips.
+    started = '(setq before-init-time (current-time) after-init-time (current-time))'
     return [str(a.binary), '--cold-load-from', str(a.dump), '--eval',
-            f'(progn (nemacs-runtime-dump-reinit) {body})']
+            f'(progn (nemacs-runtime-dump-reinit) {started} {body})']
 
 
 def run_once(a, side, src, driver, work, skip, attempt):
