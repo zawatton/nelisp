@@ -4,41 +4,13 @@
 (require 'lisp-mode)
 (require 'subr-x)
 (require 'nelisp-aot-compiler)
+(require 'nelisp-ar-write)
+(require 'nelisp-elf-shared)
+(require 'nelisp-library-interface)
 
 (declare-function nelisp-library--windows-relocatable "nelisp-library-windows" (plan output))
 (declare-function nelisp-library--windows-shared "nelisp-library-windows" (plan output))
 (declare-function nelisp-library--import-lib-name "nelisp-library-windows" (output))
-
-(defconst nelisp-library--types
-  '((i8 . "int8_t") (u8 . "uint8_t") (i16 . "int16_t") (u16 . "uint16_t")
-    (i32 . "int32_t") (u32 . "uint32_t") (i64 . "int64_t") (u64 . "uint64_t")
-    (pointer . "void *") (double . "double") (void . "void")))
-
-(defconst nelisp-library--c-keywords
-  (split-string
-   "alignas alignof asm auto bool break case catch char char8_t char16_t char32_t class compl concept const consteval constexpr constinit const_cast continue co_await co_return co_yield decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable namespace new noexcept nullptr operator private protected public register reinterpret_cast requires restrict return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true try typedef typeid typename typeof typeof_unqual union unsigned using virtual void volatile wchar_t while and and_eq bitand bitor not not_eq or or_eq xor xor_eq"))
-
-(defun nelisp-library--c-name (name)
-  "Validate NAME and return its spelling as a C/C++ identifier."
-  (let ((spelling (if (symbolp name) (symbol-name name) name))
-        (case-fold-search nil))
-    (unless (and name (stringp spelling)
-                 (string-match-p "\\`[A-Za-z_][A-Za-z0-9_]*\\'" spelling)
-                 (not (member spelling nelisp-library--c-keywords)))
-      (error "Invalid C identifier: %S" name))
-    spelling))
-
-(defun nelisp-library--plist (plist keys)
-  "Reject malformed PLIST, unknown KEYS, and duplicate keys."
-  (unless (and (proper-list-p plist) (zerop (% (length plist) 2)))
-    (error "Expected a property list: %S" plist))
-  (let (seen)
-    (while plist
-      (let ((key (pop plist)))
-        (pop plist)
-        (unless (memq key keys) (error "Unknown library property: %S" key))
-        (when (memq key seen) (error "Duplicate library property: %S" key))
-        (push key seen)))))
 
 (defun nelisp-library--read-source (path)
   "Read restricted AOT definitions from PATH."
@@ -86,40 +58,6 @@
               (list 'let (nreverse bindings) (nth 3 form)))
       form)))
 
-(defun nelisp-library--exports (entries definitions)
-  "Validate ENTRIES against DEFINITIONS and normalize their names."
-  (unless (and entries (proper-list-p entries))
-    (error "Library build requires a nonempty :exports list"))
-  (let ((names (make-hash-table :test 'equal))
-        (functions (make-hash-table :test 'eq)))
-    (mapcar
-     (lambda (entry)
-       (nelisp-library--plist entry '(:name :function :args :return))
-       (unless (and (plist-get entry :name)
-                    (plist-member entry :args) (plist-member entry :return))
-         (error "Export requires :name, :args, and :return: %S" entry))
-       (let* ((public (nelisp-library--c-name (plist-get entry :name)))
-              (function (or (plist-get entry :function) (intern public)))
-              (args (plist-get entry :args))
-              (result (plist-get entry :return))
-              (form (gethash function definitions)))
-         (when (gethash public names) (error "Duplicate export: %s" public))
-         (unless form (error "Export %s names an unknown function: %S" public function))
-         (unless (and (proper-list-p args)
-                      (= (length args) (length (nth 2 form)))
-                      (cl-every (lambda (type)
-                                  (and (assq type nelisp-library--types) (not (eq type 'void))))
-                                args)
-                      (assq result nelisp-library--types))
-           (error "Invalid C signature for %s: %S -> %S" public args result))
-         (let ((previous (gethash function functions)))
-           (when (and previous (not (equal previous (cons result args))))
-             (error "Conflicting export signatures for %S" function))
-           (puthash function (cons result args) functions))
-         (puthash public t names)
-         (list :name public :function function :args args :return result)))
-     entries)))
-
 (defun nelisp-library--public-symbols (unit exports)
   "Localize all defined UNIT symbols and append its declared public EXPORTS."
   (let ((by-name (make-hash-table :test 'equal)) symbols aliases)
@@ -138,6 +76,13 @@
                          (error "Export %s was not emitted by the compiler" public))))
         (unless (eq (plist-get symbol :type) 'func)
           (error "Export %s does not name a function" public))
+        ;; The compiler knows these results to be in rax, not in xmm0.
+        (when (and (eq (plist-get export :return) 'double)
+                   (memq (plist-get (cl-find source (plist-get unit :defuns)
+                                             :key (lambda (d) (plist-get d :name)) :test #'equal)
+                                    :return-repr)
+                         '(raw-i64 raw-ptr)))
+          (error "Export %s returns a machine word, not a double" public))
         (if (equal public source)
             (plist-put symbol :bind 'global)
           (when (gethash public by-name)
@@ -208,87 +153,98 @@
       (unless (eql status 0)
         (error "%s failed (%s): %s" tool status (buffer-string))))))
 
-(defun nelisp-library--elf-object (path unit)
-  "Write UNIT as a Linux object at PATH."
-  (nelisp-elf-write-binary path (plist-put unit :e-type 'rel))
-  (nelisp-library--run "objcopy" "--add-section" ".note.GNU-stack=/dev/null"
-                       "--set-section-flags" ".note.GNU-stack=noload,readonly" path)
-  (set-file-modes path #o644))
+(defun nelisp-library--write-bytes (path bytes mode)
+  "Write the unibyte string BYTES to PATH and set its file MODE."
+  (let ((coding-system-for-write 'no-conversion))
+    (write-region bytes nil path nil 'silent))
+  (set-file-modes path mode))
+
+(defun nelisp-library--elf-object-bytes (unit)
+  "Return UNIT as a Linux object that asks for a non-executable stack."
+  (nelisp-elf--build-rel (append (list :gnu-stack t) unit)))
+
+(defun nelisp-library--elf-archive-bytes (name unit)
+  "Return the static archive of the library NAME made from UNIT."
+  (nelisp-ar-bytes
+   (list (list (concat name ".o") (nelisp-library--elf-object-bytes unit)
+               (cl-loop for symbol in (plist-get unit :symbols)
+                        when (and (eq (plist-get symbol :bind) 'global)
+                                  (not (eq (plist-get symbol :section) 'undef)))
+                        collect (plist-get symbol :name))))))
 
 (defun nelisp-library--linux-relocatable (plan output)
   "Write the Linux object or archive in PLAN to staged OUTPUT."
-  (let* ((archive (eq (plist-get plan :kind) 'static))
-         (object (if archive (concat (plist-get plan :name) ".o") output))
-         (unit (nelisp-library--compile (plist-get plan :forms)
-                                        (plist-get plan :exports) 'elf)))
-    (nelisp-library--elf-object object unit)
-    (when archive (nelisp-library--run "ar" "rcsD" output object))))
-
-(defun nelisp-library--imports (entries)
-  "Normalize ENTRIES of (LIBRARY SYMBOL...) and reject repeated symbols."
-  (unless (proper-list-p entries) (error "Invalid :imports list: %S" entries))
-  (let ((libraries (make-hash-table :test 'equal))
-        (symbols (make-hash-table :test 'equal)))
-    (mapcar
-     (lambda (entry)
-       (unless (and (proper-list-p entry) (stringp (car entry)) (not (string-empty-p (car entry))) (cdr entry)
-                    (not (string-match-p "[[:cntrl:]]" (car entry))))
-         (error "Expected (LIBRARY SYMBOL...) in :imports: %S" entry))
-       (let ((library (car entry)) (names (mapcar #'nelisp-library--c-name (cdr entry))))
-         (when (gethash library libraries) (error "Duplicate import library: %s" library))
-         (puthash library t libraries)
-         (dolist (name names)
-           (when (gethash name symbols) (error "Duplicate imported symbol: %s" name))
-           (puthash name t symbols))
-         (cons library names)))
-     entries)))
+  (let ((unit (nelisp-library--compile (plist-get plan :forms)
+                                       (plist-get plan :exports) 'elf)))
+    (nelisp-library--write-bytes
+     output
+     (if (eq (plist-get plan :kind) 'static)
+         (nelisp-library--elf-archive-bytes (plist-get plan :name) unit)
+       (nelisp-library--elf-object-bytes unit))
+     #o644)))
 
 (defun nelisp-library--check-imports (unit imports)
   "Check that the shared UNIT's undefined symbols match declared IMPORTS."
   (let* ((undefined (plist-get unit :extern-symbols))
-         (declared (apply #'append (mapcar #'cdr imports)))
+         (declared (mapcar #'nelisp-library--import-name
+                           (apply #'append (mapcar #'cdr imports))))
          (missing (cl-set-difference undefined declared :test #'equal))
          (unused (cl-set-difference declared undefined :test #'equal)))
     (when missing (error "Undeclared shared library imports: %S" missing))
     (when unused (error "Unused shared library imports: %S" unused))))
 
+(defun nelisp-library--elf-imports (imports search-root)
+  "Resolve the library names of the normalized IMPORTS to SONAMEs.
+A name with a slash is a file below SEARCH-ROOT, which must define the
+imported symbols.  Any other name is taken as the SONAME itself, so the
+result does not depend on the libraries of the build machine."
+  (let ((entries
+         (mapcar
+          (lambda (entry)
+            (if (not (string-search "/" (car entry)))
+                entry
+              (let* ((file (expand-file-name (car entry) search-root))
+                     (library (nelisp-elf-shared-read file)))
+                (dolist (symbol (cdr entry))
+                  (unless (member (nelisp-library--import-name symbol) (cdr library))
+                    (error "%s does not define %s" file symbol)))
+                (cons (or (car library) (file-name-nondirectory file)) (cdr entry)))))
+          imports)))
+    (unless (= (length entries) (length (delete-dups (mapcar #'car entries))))
+      (error "Two :imports entries name the same library: %S" (mapcar #'car entries)))
+    entries))
+
+(defun nelisp-library--symbol-version (plan)
+  "Return the version of the ELF symbols of PLAN: its name and major version."
+  (concat (upcase (replace-regexp-in-string "[^A-Za-z0-9]" "_" (plist-get plan :name)))
+          "_" (car (split-string (plist-get plan :version) "\\."))))
+
+(defun nelisp-library--elf-shared-bytes (plan unit imports soname)
+  "Return the shared library SONAME of PLAN from UNIT and normalized IMPORTS."
+  (nelisp-library--check-imports unit imports)
+  (let ((hooks (mapcar (lambda (hook)
+                         (let ((form (cl-find hook (plist-get plan :forms) :key #'cadr)))
+                           (when form
+                             (unless (and (eq (car form) 'defun) (null (nth 2 form)))
+                               (error "ELF lifecycle hook must take zero arguments: %S" hook))
+                             (symbol-name hook))))
+                       '(nelisp-library-init nelisp-library-fini))))
+    (nelisp-elf-shared-bytes
+     unit
+     :exports (mapcar (lambda (export) (plist-get export :name)) (plist-get plan :exports))
+     :imports (nelisp-library--elf-imports imports (plist-get plan :source-directory))
+     :soname soname
+     :version (nelisp-library--symbol-version plan)
+     :init (nth 0 hooks) :fini (nth 1 hooks))))
+
 (defun nelisp-library--linux-shared (plan output)
   "Write the Linux shared library in PLAN to staged OUTPUT."
-  (let* ((forms (plist-get plan :forms))
-         (exports (plist-get plan :exports))
-         (hooks '(nelisp-library-init nelisp-library-fini))
-         (imports (nelisp-library--imports (plist-get plan :imports)))
-         (search-root (plist-get plan :source-directory)))
-    (dolist (hook hooks)
-      (let ((form (cl-find hook forms :key #'cadr)))
-        (if form
-            (unless (and (eq (car form) 'defun) (null (nth 2 form)))
-              (error "ELF lifecycle hook must take zero arguments: %S" hook))
-          (setq forms (append forms (list (list 'defun hook nil 0)))))))
-    (let ((unit (nelisp-library--compile forms exports 'elf)))
-      (nelisp-library--check-imports unit imports)
-      (dolist (symbol (plist-get unit :symbols))
-        ;; ld resolves -init and -fini by global name before localizing.
-        (when (member (plist-get symbol :name) (mapcar #'symbol-name hooks))
-          (plist-put symbol :bind 'global)))
-      (nelisp-library--elf-object "library.o" unit))
-    (with-temp-file "exports.map"
-      (insert "{\n  global:\n")
-      (dolist (export exports)
-        (insert "    " (plist-get export :name) ";\n"))
-      (insert "  local: *;\n};\n"))
-    (apply #'nelisp-library--run
-           "ld" "-m" "elf_x86_64" "-shared" "-z" "text" "-z" "defs" "-z" "noexecstack"
-           "--hash-style=gnu" "--no-as-needed" "--version-script=exports.map"
-           "-soname" (file-name-nondirectory output)
-           "-init" "nelisp-library-init" "-fini" "nelisp-library-fini"
-           "-o" output "library.o"
-           (mapcar (lambda (entry)
-                     (let ((library (car entry)))
-                       (if (string-search "/" library)
-                           (expand-file-name library search-root)
-                         (concat "-l:" library))))
-                   imports))))
+  (let ((unit (nelisp-library--compile (plist-get plan :forms) (plist-get plan :exports) 'elf)))
+    (nelisp-library--write-bytes
+     output
+     (nelisp-library--elf-shared-bytes plan unit (nelisp-library--imports (plist-get plan :imports) t)
+                                       (file-name-nondirectory output))
+     #o755)))
 
 (defun nelisp-library--output-name (plan)
   "Return PLAN's validated output filename."
@@ -306,33 +262,6 @@
     (unless (string-match-p (concat suffix "\\'") name)
       (error "Invalid output filename for %S %S: %s" target kind name))
     name))
-
-(defun nelisp-library--write-metadata (plan filename link-filename)
-  "Write PLAN's header and .pc beside FILENAME using LINK-FILENAME for links."
-  (let* ((name (plist-get plan :name))
-         (guard (concat "NELISP_LIBRARY_" (upcase (replace-regexp-in-string "[^A-Za-z0-9]" "_" name))
-                        "_H"))
-         (header (concat name ".h"))
-         (pc (concat name ".pc")))
-    (with-temp-file header
-      (insert "#ifndef " guard "\n#define " guard "\n\n#include <stdint.h>\n\n"
-              "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n")
-      (dolist (export (plist-get plan :exports))
-        (let* ((result (alist-get (plist-get export :return) nelisp-library--types))
-               (args (mapcar (lambda (type) (alist-get type nelisp-library--types))
-                             (plist-get export :args))))
-          (insert result (if (string-suffix-p "*" result) "" " ")
-                  (plist-get export :name) "("
-                  (if args (mapconcat #'identity args ", ") "void") ");\n")))
-      (insert "\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* " guard " */\n"))
-    (with-temp-file pc
-      (insert "prefix=${pcfiledir}\nlibdir=${prefix}\nincludedir=${prefix}\n\n"
-              "Name: " name "\n"
-              "Description: C interface to " name "\n"
-              "Version: " (plist-get plan :version) "\n"
-              "Libs: ${libdir}/" (or link-filename filename) "\n"
-              "Cflags: -I${includedir}\n"))
-    (list header pc)))
 
 ;;;###autoload
 (defun nelisp-library-build (spec)

@@ -2373,7 +2373,9 @@ PLIST is the same shape `nelisp-elf--build-rich' accepts (= :text /
 :entry-sym (= ET_REL has no entry point — the linker resolves it).
 Sections .symtab / .strtab / .shstrtab are always emitted; .rela.text
 is emitted only when :relocs is non-empty.  Symbol :value fields are
-treated as section-relative offsets (= no vaddr-base addition)."
+treated as section-relative offsets (= no vaddr-base addition).
+A non-nil :gnu-stack adds an empty .note.GNU-stack section, which tells
+the linker that the object does not need an executable stack."
   (let* ((text     (nelisp-elf--coerce-unibyte
                     (or (plist-get plist :text)
                         (error "nelisp-elf: :text is required"))))
@@ -2502,6 +2504,11 @@ treated as section-relative offsets (= no vaddr-base addition)."
                     shstrtab-chunks)
               (setq shstrtab-pos (+ shstrtab-pos (length s) 1))
               off)))
+         (sh-name-gnu-stack
+          (when (plist-get plist :gnu-stack)
+            (push (concat ".note.GNU-stack" (unibyte-string 0)) shstrtab-chunks)
+            (setq shstrtab-pos (+ shstrtab-pos 16))
+            (- shstrtab-pos 16)))
          (shstrtab-bytes (apply #'concat (nreverse shstrtab-chunks)))
          (shstrtab-size  shstrtab-pos)
          (strtab-off (+ shstrtab-off shstrtab-size))
@@ -2584,7 +2591,7 @@ treated as section-relative offsets (= no vaddr-base addition)."
          (symtab-shndx (progn (setq idx (1+ idx)) idx))
          (_rela-shndx (and have-rela (setq idx (1+ idx)) idx))
          (_rela-data-shndx (and have-rela-data (setq idx (1+ idx)) idx))
-         (shnum (1+ idx))
+         (shnum (+ idx (if sh-name-gnu-stack 2 1)))
          (cbuf (nelisp-elf-make-buffer)))
     ;; ---- Ehdr (= ET_REL: no phdrs, no entry).
     ;; Wave 21: inline the 64-byte ELF64 Ehdr literally instead of going
@@ -2773,6 +2780,10 @@ treated as section-relative offsets (= no vaddr-base addition)."
        cbuf sh-name-rela-data nelisp-elf--sht-rela
        0 0 rela-data-off rela-data-size
        symtab-shndx data-shndx 8 nelisp-elf--rela-size))
+    (when sh-name-gnu-stack
+      (nelisp-elf--build-rel-shdr
+       cbuf sh-name-gnu-stack nelisp-elf--sht-progbits
+       0 0 after-rela-data 0 0 0 1 0))
     (nelisp-elf-buffer-bytes cbuf)))
 
 ;;;###autoload
@@ -2800,6 +2811,7 @@ or a plist that drives the §91.b/§91.c rich path:
   :entry-sym  symbol name resolved to e_entry (required for ET_EXEC,
               ignored for ET_REL — `ld' picks the entry at link time).
   :machine    arch tag, `x86_64' (default) / `aarch64' / integer EM_* code.
+  :gnu-stack  non-nil adds .note.GNU-stack to an ET_REL object.
 
 When :data or :bss-size is present the ET_EXEC loader image splits
 into two PT_LOAD segments — one RX (= .text + .rodata) and one RW
