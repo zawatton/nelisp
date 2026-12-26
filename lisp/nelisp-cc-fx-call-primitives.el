@@ -1429,7 +1429,10 @@
         (seq
          (while (> v 0) (seq (setq inc (+ inc 4)) (setq v (sar v 1))))
          inc)))
-    ;; Plain string insert: overlays, intervals, and gap growth use Lisp.
+    ;; 1 when the word W is an ASCII character.
+    (defun nl_gb_ascii_char_p (w)
+      (if (= (logand w 3) 1) (if (>= (sar w 2) 0) (if (< (sar w 2) 128) 1 0) 0) 0))
+    ;; Plain string and ASCII character insert: overlays, intervals, and gap growth use Lisp.
     (defun nl_gb_insert_leaf (stk sp argc resw r h)
       (let* ((ne (ptr-read-u64 r 72)) (tick (ptr-read-u64 r 96))
              (pend (ptr-read-u64 r 104)))
@@ -1445,11 +1448,14 @@
                   (w (nl_gb_strw w0)))
              (seq
               (if (/= w w0) (ptr-write-u64 (+ stk (* (+ (- sp argc) i) 8)) 0 w) 0)
-              (if (/= (logand w 7) 4) (setq ok 0)
-                (let* ((h2 (- w 4)))
-                  (if (/= (ptr-read-u64 h2 16) 0) (setq ok 0)
-                    (seq (setq total (+ total (nl_gb_need h2 uni)))
-                         (setq i (+ i 1)))))))))
+              ;; An ASCII character is one byte in either representation.
+              (if (= (nl_gb_ascii_char_p w) 1)
+                  (seq (setq total (+ total 1)) (setq i (+ i 1)))
+                (if (/= (logand w 7) 4) (setq ok 0)
+                  (let* ((h2 (- w 4)))
+                    (if (/= (ptr-read-u64 h2 16) 0) (setq ok 0)
+                      (seq (setq total (+ total (nl_gb_need h2 uni)))
+                           (setq i (+ i 1))))))))))
          (if (= ok 0) -3
            (let* ((len (sar (ptr-read-u64 r 120) 2)) (zb (sar (ptr-read-u64 r 152) 2))
                   (cap (logand (ptr-read-u64 h 0) 9223372036854775807))
@@ -1468,13 +1474,18 @@
                     (seq
                      (while (if (= bad 0) (< j argc) 0)
                        (let* ((w (heap-read-u64 (+ stk (* (+ (- sp argc) j) 8)) 0))
-                              (n (nl_gb_put d (+ p k) (- w 4) uni)))
+                              (char (nl_gb_ascii_char_p w))
+                              (n (if (= char 1)
+                                     (seq (ptr-write-u8 d (+ p k) (sar w 2)) 1)
+                                   (nl_gb_put d (+ p k) (- w 4) uni))))
                          (if (< n 0) (setq bad 1)
                            (seq (setq k (+ k n))
-                                (let* ((nc (logand (ptr-read-u64 (- w 4) 0) 9223372036854775807)))
+                                (let* ((nc (if (= char 1) 1
+                                             (logand (ptr-read-u64 (- w 4) 0) 9223372036854775807))))
                                   (seq (setq kc (+ kc nc)) (setq mt (+ mt (nl_gb_modiff nc)))))
                                 (setq j (+ j 1))
-                                (if (= uni 1) 0 (if (= (nl_gb_wide_p (- w 4)) 1) (setq wd 1) 0))))))
+                                (if (if (= uni 1) 1 (= char 1)) 0
+                                  (if (= (nl_gb_wide_p (- w 4)) 1) (setq wd 1) 0))))))
                      (if (= bad 1) -3
                        (seq (wf_dirty_escape)
                             (if (= wd 1) (ptr-write-u64 r 136 7) 0)
