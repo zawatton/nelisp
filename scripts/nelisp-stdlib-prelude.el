@@ -31242,7 +31242,12 @@ argument end extends over right padding (textprop.c:2123)."
                       (setq out (concat out (nelisp--format-field-properties body template field-start source-body leading-pad)))))))))
           ;; Preserve the template's byte representation until concat decides
           ;; whether this literal fragment needs raw-byte promotion.
-          (setq out (concat out (substring template i (1+ i))) i (1+ i)))))
+          ;; A whole literal run at once: one `concat' per character made
+          ;; a long template quadratic.
+          (let ((j (1+ i)))
+            (while (and (< j n) (/= (aref template j) 37))
+              (setq j (1+ j)))
+            (setq out (concat out (substring template i j)) i j)))))
     (if multibyte (string-to-multibyte out) out))))
 
 ;; Keep the private native handle used by the late-prelude optimizer and
