@@ -56,13 +56,13 @@ GNU Emacs 31.1 is the specification. Calls must be evaluated once per side under
 | nadvice | Around, before, filter-args, member, remove | 10 | 10 | 0 | `par-cxelisp1-nadvice` matched. |
 | lexical closures | Capture, mutation, nested closure, multiple bindings | 6 | 6 | 0 | `par-cxelisp1-closure-capture` matched; ordinary closure capture passes outside generator CPS expansion. |
 | text-property-search | Forward/backward, equality, nil, predicate, not-current | 7 | 7 | 0 | `par-cxelisp1-text-property-search` matched GNU test patterns. |
-| URL parse | Authority, path/query, port, relative, IPv6, file, data; explicit HTTP backend load | 13 | 10 | 0 | `par-cxelisp1-url-parse` and `par-cxelisp1-url-port` differ on `http:80`: runtime returns `80` instead of nil because `url-http` registration falls back to port `0`. `par-cxelisp1-url-http-port` aborts because loading `url-http` reaches missing `coding-system-p`. `file-name-base` is now loaded from pinned GNU `files.el`; time/date and URL owner rows pass. |
+| URL parse | Authority, path/query, port, relative, IPv6, file, data; explicit HTTP backend load | 13 | 13 | 0 | Rechecked after setup: `par-cxelisp1-url-parse` 11/11, `par-cxelisp1-url-port` 1/1, and `par-cxelisp1-url-http-port` 1/1 all match; the earlier backend-registration/coding-system report is stale. |
 | text buttons | Text-button label, bounds, type, property, category | 8 | 8 | 0 | `par-cxelisp1-text-button` matched. |
 | EIEIO | Classes, slots, generic dispatch, subclass, clone | 10 | 10 | 0 | `par-cxelisp1-eieio` matched. |
 | cl-print | String/list/vector, limits, print-length and print-level | 9 | 9 | 0 | `par-cxelisp1-cl-print` matches; the row compares the propertized ellipsis value without outer-printer depth effects. |
 | cl-print properties | Returned text and ellipsis property payload | 2 | 2 | 0 | `par-cxelisp1-cl-print-properties` confirmed the underlying property data matches. |
-| generator | Resume, send, close, iteration, and delegation | 10 | 7 | 1 | Fixed `iter-do` condition binding; 3 cleanup cases remain, and a focused `iter-yield-from` case fails on an unbound generated condition variable. |
-| generator / `iter-yield-from` | Nested delegation under lexical binding | 1 | 0 | 0 | The lexical variable failure is fixed; standalone runtime still reports `void-function make-finalizer`. Loading the existing `emacs-cc-alloc-1.el` fallback makes this row match. |
+| generator | Resume, send, close, iteration, and delegation | 21 | 21 | 1 | Current rows pass: generator macro/compiled behavior 5/5, finalizer visibility 1/1, and lifecycle 15/15. The uninterned condition-variable binding fix remains recorded separately. |
+| generator / `iter-yield-from` | Nested delegation under lexical binding | 5 | 5 | 0 | `par-cxelisp1-generator-macro` compares normalized expansions and interpreted/byte-compiled behavior and passes 5/5 on the rebuilt runtime. |
 
 ## Requested library inventory
 
