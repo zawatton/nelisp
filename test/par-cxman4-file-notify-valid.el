@@ -9,7 +9,7 @@
       (prin1 (list (file-notify-valid-p watch)
                    (file-notify-valid-p nil)
                    (cxman4-capture-call #'file-notify-valid-p 17)
-                   (progn (inotify-rm-watch watch)
+                   (progn (file-notify-rm-watch watch)
                           (file-notify-valid-p watch))))
     (delete-directory dir t)))
 (terpri)

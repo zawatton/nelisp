@@ -71,7 +71,7 @@
     (unless (consp event)
       (signal 'wrong-type-argument (list 'consp event)))
     (unless (memq (car event) '(delete-frame iconify-frame make-frame-visible
-                                 focus-in focus-out sleep-event))
+                                 focus-in focus-out sleep-event file-notify))
       (signal 'error (list "Invalid special event kind" (car event))))
     (emacs-command-loop-feed-events event)
     nil)))
