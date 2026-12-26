@@ -17,4 +17,4 @@
 ## anvil
 
 - Used: `defs-index-rebuild`, `defs-search`, `nested-defun-read`, `nested-defun-replace`, `nested-defun-list`, `nested-parens-check`, `file-create`, `file-replace-string`, `file-append`, `anvil-affected`, `anvil-golden`, and `anvil-log`.
-- `anvil-affected` needs the fetched `origin/lane/cloud-base-r188d` ref. `anvil-golden` needs absolute command paths because it runs from an unrelated directory. No anvil patch is written.
+- `anvil-affected` needs the fetched `origin/lane/cloud-base-r188d` ref. `anvil-golden` needs absolute command paths because it runs from an unrelated directory. `file-replace-string` requires `old-string` and `new-string`; my first attempts used the wrong parameter names. `nested-defun-read` only finds ordinary `defun`, so it did not read Compat’s `compat-defun`. No anvil patch is written.
