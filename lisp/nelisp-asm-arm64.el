@@ -111,6 +111,22 @@ Signals `nelisp-asm-arm64-error' if REG is unknown."
               (list :unknown-register reg)))
     (cdr cell)))
 
+;; Encoding 31 is SP in some fields and XZR in the others.  A register of the
+;; wrong kind would give a valid word that does something else (`add x0, sp, x1'
+;; became `add x0, xzr, x1'), so each field states which one it holds.
+
+(defun nelisp-asm-arm64--zr-num (reg)
+  "Return the number of REG for a field where 31 means the zero register."
+  (when (eq reg 'sp)
+    (signal 'nelisp-asm-arm64-error (list :sp-means-xzr-here reg)))
+  (nelisp-asm-arm64--reg-num reg))
+
+(defun nelisp-asm-arm64--sp-num (reg)
+  "Return the number of REG for a field where 31 means the stack pointer."
+  (when (memq reg '(xzr wzr))
+    (signal 'nelisp-asm-arm64-error (list :xzr-means-sp-here reg)))
+  (nelisp-asm-arm64--reg-num reg))
+
 ;; ---- 32-bit word -> 4-byte LE encoder (= §3.1) ----
 
 (defun nelisp-asm-arm64--word-bytes (word)
@@ -491,7 +507,7 @@ Base 0xD2800000 | (imm16 << 5) | Rd.  IMM16 must fit in 0..#xFFFF."
   (unless (and (integerp imm16) (>= imm16 0) (<= imm16 #xFFFF))
     (signal 'nelisp-asm-arm64-error
             (list :movz-imm-out-of-range imm16)))
-  (let* ((d (logand (nelisp-asm-arm64--reg-num reg) #x1F))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num reg) #x1F))
          (word (logior #xD2800000
                        (ash (logand imm16 #xFFFF) 5)
                        d)))
@@ -507,7 +523,7 @@ LSL is one of 0 / 16 / 32 / 48.  Base 0xF2800000 | (hw << 21) |
   (unless (and (integerp imm16) (>= imm16 0) (<= imm16 #xFFFF))
     (signal 'nelisp-asm-arm64-error
             (list :movk-imm-out-of-range imm16)))
-  (let* ((d (logand (nelisp-asm-arm64--reg-num reg) #x1F))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num reg) #x1F))
          (hw (/ lsl 16))
          (word (logior #xF2800000
                        (ash hw 21)
@@ -522,7 +538,7 @@ field.  Used by `mov-imm64' for the first non-zero slice when it
 is not the lowest 16 bits."
   (unless (memq lsl '(0 16 32 48))
     (signal 'nelisp-asm-arm64-error (list :movz-bad-lsl lsl)))
-  (let* ((d (logand (nelisp-asm-arm64--reg-num reg) #x1F))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num reg) #x1F))
          (hw (/ lsl 16))
          (word (logior #xD2800000
                        (ash hw 21)
@@ -573,8 +589,8 @@ argv block to the macOS entry trampoline's callee."
 
 (defun nelisp-asm-arm64--mov-reg-reg-orr (buf dst src)
   "Emit `MOV Xd, Xm' through the ORR alias.  DST and SRC must not be `sp'."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num src) #x1F))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num src) #x1F))
          (word (logior #xAA0003E0
                        (ash m 16)
                        d)))
@@ -590,8 +606,8 @@ argv block to the macOS entry trampoline's callee."
   "Emit `ADD Xd, Xn, #IMM12' (12-bit unsigned, no shift).
 Base 0x91000000 | (imm12 << 10) | (Rn << 5) | Rd."
   (nelisp-asm-arm64--imm12-check imm12)
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num src) #x1F))
+  (let* ((d (logand (nelisp-asm-arm64--sp-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--sp-num src) #x1F))
          (word (logior #x91000000
                        (ash (logand imm12 #xFFF) 10)
                        (ash n 5)
@@ -604,8 +620,8 @@ Writes the 4-byte placeholder = base 0x91000000 | (Rn << 5) | Rd
 \(imm12 field = 0), recording an `add-abs-lo12-nc' reloc at the
 instruction slot.  The linker patches bits [21:10] with the low
 12 bits of SYM (+ ADDEND)."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num src) #x1F))
+  (let* ((d (logand (nelisp-asm-arm64--sp-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--sp-num src) #x1F))
          (word (logior #x91000000 (ash n 5) d)))
     (nelisp-asm-arm64-emit-reloc buf 'add-abs-lo12-nc sym addend)
     (nelisp-asm-arm64--emit-word buf word)))
@@ -614,8 +630,8 @@ instruction slot.  The linker patches bits [21:10] with the low
   "Emit `SUB Xd, Xn, #IMM12' (12-bit unsigned, no shift).
 Base 0xD1000000 | (imm12 << 10) | (Rn << 5) | Rd."
   (nelisp-asm-arm64--imm12-check imm12)
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num src) #x1F))
+  (let* ((d (logand (nelisp-asm-arm64--sp-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--sp-num src) #x1F))
          (word (logior #xD1000000
                        (ash (logand imm12 #xFFF) 10)
                        (ash n 5)
@@ -627,7 +643,7 @@ Base 0xD1000000 | (imm12 << 10) | (Rn << 5) | Rd."
 Base 0xF100001F | (imm12 << 10) | (Rn << 5).  Updates NZCV, result
 discarded into XZR."
   (nelisp-asm-arm64--imm12-check imm12)
-  (let* ((n (logand (nelisp-asm-arm64--reg-num reg) #x1F))
+  (let* ((n (logand (nelisp-asm-arm64--sp-num reg) #x1F))
          (word (logior #xF100001F
                        (ash (logand imm12 #xFFF) 10)
                        (ash n 5))))
@@ -654,7 +670,7 @@ Base 0xD4200000 | (imm16 << 5)."
 (defun nelisp-asm-arm64-ret (buf &optional reg)
   "Emit `RET [Xn]' (default Xn = X30, the link register).
 Base 0xD65F0000 | (Xn << 5).  With Xn=30 collapses to 0xD65F03C0."
-  (let* ((n (logand (nelisp-asm-arm64--reg-num (or reg 'x30)) #x1F))
+  (let* ((n (logand (nelisp-asm-arm64--zr-num (or reg 'x30)) #x1F))
          (word (logior #xD65F0000 (ash n 5))))
     (nelisp-asm-arm64--emit-word buf word)))
 
@@ -680,7 +696,7 @@ then records an `adr21' fixup at the placeholder offset.
 ±1 MiB) at finalize time.  This materialises a function/data address
 intra-text — the aarch64 counterpart of x86_64 `LEA reg, [rip+sym]'
 \(Doc 133 Phase 0 `addr-of')."
-  (let ((d (logand (nelisp-asm-arm64--reg-num reg) #x1F))
+  (let ((d (logand (nelisp-asm-arm64--zr-num reg) #x1F))
         (slot (nelisp-asm-arm64-buffer-pos buf)))
     (nelisp-asm-arm64--emit-word buf (logior #x10000000 d))
     (nelisp-asm-arm64-emit-fixup buf slot label 'adr21)))
@@ -690,7 +706,7 @@ intra-text — the aarch64 counterpart of x86_64 `LEA reg, [rip+sym]'
 Three words, always: ADR and two page additions, filled in by the `adr-far'
 fixup.  `nelisp-asm-arm64-adr' reaches only 1 MiB, less than one large unit."
   (let ((slot (nelisp-asm-arm64-buffer-pos buf))
-        (d (logand (nelisp-asm-arm64--reg-num reg) #x1F)))
+        (d (logand (nelisp-asm-arm64--zr-num reg) #x1F)))
     (nelisp-asm-arm64--emit-word buf (logior #x10000000 d))
     (nelisp-asm-arm64--emit-word buf 0)
     (nelisp-asm-arm64--emit-word buf 0)
@@ -702,7 +718,7 @@ Writes the 4-byte placeholder = base 0x90000000 | Rd (page imm =
 0), recording an `adr-prel-pg-hi21' reloc at the instruction slot.
 The linker patches immhi:immlo with the signed page delta
 `page(SYM + ADDEND) - page(PC)'."
-  (let ((d (logand (nelisp-asm-arm64--reg-num reg) #x1F)))
+  (let ((d (logand (nelisp-asm-arm64--zr-num reg) #x1F)))
     (nelisp-asm-arm64-emit-reloc buf 'adr-prel-pg-hi21 sym addend)
     (nelisp-asm-arm64--emit-word buf (logior #x90000000 d))))
 
@@ -712,7 +728,7 @@ Base 0xD63F0000 | (Xn << 5).  Calls the absolute address held in
 REG, setting X30 to the return address.  This is the function-
 pointer / indirect-dispatch primitive required by Doc 133 Phase 0
 \(`sys:call-ptr'); the arm64 counterpart of x86_64 `call-reg'."
-  (let* ((n (logand (nelisp-asm-arm64--reg-num reg) #x1F))
+  (let* ((n (logand (nelisp-asm-arm64--zr-num reg) #x1F))
          (word (logior #xD63F0000 (ash n 5))))
     (nelisp-asm-arm64--emit-word buf word)))
 
@@ -747,9 +763,9 @@ emitted byte count is the smallest multiple of 4 >= NBYTES
   (unless (and (integerp shift) (<= 0 shift 3))
     (signal 'nelisp-asm-arm64-error (list :address-shift shift)))
   (nelisp-asm-arm64--emit-word
-   buf (logior #x8b000000 (ash (nelisp-asm-arm64--reg-num rhs) 16)
-               (ash shift 10) (ash (nelisp-asm-arm64--reg-num lhs) 5)
-               (nelisp-asm-arm64--reg-num dst))))
+   buf (logior #x8b000000 (ash (nelisp-asm-arm64--zr-num rhs) 16)
+               (ash shift 10) (ash (nelisp-asm-arm64--zr-num lhs) 5)
+               (nelisp-asm-arm64--zr-num dst))))
 
 (defun nelisp-asm-arm64-address-add-imm (buf sub-p dst src imm shift)
   "Emit ADD/SUB immediate with SHIFT 0 or 12, preserving NZCV."
@@ -759,8 +775,8 @@ emitted byte count is the smallest multiple of 4 >= NBYTES
   (nelisp-asm-arm64--emit-word
    buf (logior (if sub-p #xd1000000 #x91000000)
                (if (= shift 12) #x400000 0) (ash imm 10)
-               (ash (nelisp-asm-arm64--reg-num src) 5)
-               (nelisp-asm-arm64--reg-num dst))))
+               (ash (nelisp-asm-arm64--sp-num src) 5)
+               (nelisp-asm-arm64--sp-num dst))))
 
 (defun nelisp-asm-arm64-address-memory (buf store-p width rt rn &optional rm shift disp)
   "Emit a width-specific register or immediate address, without NZCV changes.
@@ -770,15 +786,15 @@ Otherwise DISP selects unsigned scaled imm12 or signed unscaled imm9."
     (signal 'nelisp-asm-arm64-error (list :address-width width)))
   (let* ((size (pcase width (1 0) (2 1) (4 2) (8 3)))
          (high (ash size 30))
-         (regs (logior (ash (nelisp-asm-arm64--reg-num rn) 5)
-                       (nelisp-asm-arm64--reg-num rt)))
+         (regs (logior (ash (nelisp-asm-arm64--sp-num rn) 5)
+                       (nelisp-asm-arm64--zr-num rt)))
          word)
     (if rm
         (progn
           (unless (or (eql shift 0) (eql shift size))
             (signal 'nelisp-asm-arm64-error (list :address-scale width shift)))
           (setq word (logior high (if store-p #x38206800 #x38606800) regs
-                             (ash (nelisp-asm-arm64--reg-num rm) 16)
+                             (ash (nelisp-asm-arm64--zr-num rm) 16)
                              (if (zerop shift) 0 #x1000))))
       (unless (integerp disp)
         (signal 'nelisp-asm-arm64-error (list :address-displacement disp)))
@@ -809,71 +825,71 @@ Otherwise DISP selects unsigned scaled imm12 or signed unscaled imm9."
 (defun nelisp-asm-arm64-add-reg-reg (buf dst lhs rhs)
   "Emit `ADD Xd, Xn, Xm' (shifted-register form, LSL #0).
 Base 0x8B000000 | (Xm << 16) | (Xn << 5) | Xd."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x8B000000 (ash m 16) (ash n 5) d))))
 
 (defun nelisp-asm-arm64-sub-reg-reg (buf dst lhs rhs)
   "Emit `SUB Xd, Xn, Xm' (shifted-register form, LSL #0).
 Base 0xCB000000 | (Xm << 16) | (Xn << 5) | Xd."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xCB000000 (ash m 16) (ash n 5) d))))
 
 (defun nelisp-asm-arm64-mul-reg-reg (buf dst lhs rhs)
   "Emit `MUL Xd, Xn, Xm' (= alias for MADD Xd, Xn, Xm, XZR).
 Base 0x9B007C00 | (Xm << 16) | (Xn << 5) | Xd (Ra field fixed = 31)."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x9B007C00 (ash m 16) (ash n 5) d))))
 
 (defun nelisp-asm-arm64-sdiv-reg-reg (buf dst lhs rhs)
   "Emit `SDIV Xd, Xn, Xm' (64-bit signed integer divide)."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x9AC00C00 (ash m 16) (ash n 5) d))))
 
 (defun nelisp-asm-arm64-msub-reg-reg (buf dst lhs rhs acc)
   "Emit `MSUB Xd, Xn, Xm, Xa' (= Xd := Xa - Xn * Xm)."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F))
-         (a (logand (nelisp-asm-arm64--reg-num acc) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F))
+         (a (logand (nelisp-asm-arm64--zr-num acc) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x9B008000 (ash m 16) (ash a 10) (ash n 5) d))))
 
 (defun nelisp-asm-arm64-and-reg-reg (buf dst lhs rhs)
   "Emit `AND Xd, Xn, Xm' (shifted-register).
 Base 0x8A000000 | (Xm << 16) | (Xn << 5) | Xd."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x8A000000 (ash m 16) (ash n 5) d))))
 
 (defun nelisp-asm-arm64-orr-reg-reg (buf dst lhs rhs)
   "Emit `ORR Xd, Xn, Xm' (shifted-register).
 Base 0xAA000000 | (Xm << 16) | (Xn << 5) | Xd."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xAA000000 (ash m 16) (ash n 5) d))))
 
 (defun nelisp-asm-arm64-eor-reg-reg (buf dst lhs rhs)
   "Emit `EOR Xd, Xn, Xm' (shifted-register, = bitwise XOR).
 Base 0xCA000000 | (Xm << 16) | (Xn << 5) | Xd."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xCA000000 (ash m 16) (ash n 5) d))))
 
@@ -881,8 +897,8 @@ Base 0xCA000000 | (Xm << 16) | (Xn << 5) | Xd."
   "Emit `CMP Xn, Xm' (= SUBS XZR, Xn, Xm).
 Updates NZCV flags; result discarded into XZR.
 Base 0xEB00001F | (Xm << 16) | (Xn << 5)."
-  (let* ((n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xEB00001F (ash m 16) (ash n 5)))))
 
@@ -907,7 +923,9 @@ Materialises the COND flag as 1 (true) or 0 (false) in Xd.
 Encoding: 0x9A9F07E0 | (invert_cond << 12) | Xd.
 `invert_cond' = cond XOR 1 — toggles the low bit so that the
 CSINC's `else' arm fires when COND is true."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
+  (when (eq cond-sym 'al)
+    (signal 'nelisp-asm-arm64-error (list :cset-on-al dst)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
          (cond-bits (nelisp-asm-arm64--cond-num cond-sym))
          (inv (logxor cond-bits 1)))
     (nelisp-asm-arm64--emit-word
@@ -919,9 +937,9 @@ Base 0xDA800400 | (Xm << 16) | (cond << 12) | (Xn << 5) | Xd.
 Used to fold a flag test and a negation into one fixed-width
 instruction, e.g. turning a Darwin syscall's carry-flag error
 signal into the negative-errno value the rest of the runtime reads."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F))
          (c (nelisp-asm-arm64--cond-num cond-sym)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xDA800400
@@ -934,9 +952,9 @@ signal into the negative-errno value the rest of the runtime reads."
   "Emit `LSLV Xd, Xn, Xm' (= logical-left shift by register).
 Base 0x9AC02000 | (Xm << 16) | (Xn << 5) | Xd.  Only the low 6
 bits of Xm are honoured by hardware (= shift count mod 64)."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x9AC02000 (ash m 16) (ash n 5) d))))
 
@@ -944,9 +962,9 @@ bits of Xm are honoured by hardware (= shift count mod 64)."
   "Emit `ASRV Xd, Xn, Xm' (= arithmetic-right shift by register).
 Base 0x9AC02800 | (Xm << 16) | (Xn << 5) | Xd.  Sign bit replicates
 into the high bits; shift count uses Xm[5:0] (= mod 64)."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x9AC02800 (ash m 16) (ash n 5) d))))
 
@@ -954,9 +972,9 @@ into the high bits; shift count uses Xm[5:0] (= mod 64)."
   "Emit `LSRV Xd, Xn, Xm' (= logical-right shift by register).
 Base 0x9AC02400 | (Xm << 16) | (Xn << 5) | Xd.  Zeros fill the high
 bits (= C `>>' on an unsigned operand); shift count uses Xm[5:0]."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
-         (n (logand (nelisp-asm-arm64--reg-num lhs) #x1F))
-         (m (logand (nelisp-asm-arm64--reg-num rhs) #x1F)))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
+         (n (logand (nelisp-asm-arm64--zr-num lhs) #x1F))
+         (m (logand (nelisp-asm-arm64--zr-num rhs) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x9AC02400 (ash m 16) (ash n 5) d))))
 
@@ -973,21 +991,23 @@ The first branch is always local, while the real target uses the existing
 passes and preserves the public API."
   (let* ((cond-bits (nelisp-asm-arm64--cond-num cond-sym))
          (inv-bits (logxor cond-bits 1)))
-    (nelisp-asm-arm64--emit-word
-     buf (logior #x54000000 (ash 2 5) (logand inv-bits #xF)))
+    ;; The inverse of AL is NV, and NV also means always.
+    (unless (eq cond-sym 'al)
+      (nelisp-asm-arm64--emit-word
+       buf (logior #x54000000 (ash 2 5) (logand inv-bits #xF))))
     (nelisp-asm-arm64-b buf label)))
 
 (defun nelisp-asm-arm64-str-pre-sp-16 (buf src)
   "Emit `STR Xn, [SP, #-16]!' (= push Xn, pre-index SP -= 16).
 Base 0xF81F0FE0 | Xt.  Stack stays 16-byte aligned per AAPCS."
-  (let* ((t-reg (logand (nelisp-asm-arm64--reg-num src) #x1F)))
+  (let* ((t-reg (logand (nelisp-asm-arm64--zr-num src) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xF81F0FE0 t-reg))))
 
 (defun nelisp-asm-arm64-ldr-post-sp-16 (buf dst)
   "Emit `LDR Xn, [SP], #16' (= pop Xn, post-index SP += 16).
 Base 0xF84107E0 | Xt.  Stack stays 16-byte aligned per AAPCS."
-  (let* ((t-reg (logand (nelisp-asm-arm64--reg-num dst) #x1F)))
+  (let* ((t-reg (logand (nelisp-asm-arm64--zr-num dst) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xF84107E0 t-reg))))
 
@@ -1000,18 +1020,18 @@ Base 0xF84107E0 | Xt.  Stack stays 16-byte aligned per AAPCS."
 (defun nelisp-asm-arm64-ldr-reg-reg (buf rt rn rm)
   "Emit `LDR Xt, [Xn, Xm]' (= 64-bit load, register offset, LSL #0).
 Base 0xF8606800 | (Rm<<16) | (Rn<<5) | Rt."
-  (let ((t-reg (logand (nelisp-asm-arm64--reg-num rt) #x1F))
-        (n-reg (logand (nelisp-asm-arm64--reg-num rn) #x1F))
-        (m-reg (logand (nelisp-asm-arm64--reg-num rm) #x1F)))
+  (let ((t-reg (logand (nelisp-asm-arm64--zr-num rt) #x1F))
+        (n-reg (logand (nelisp-asm-arm64--sp-num rn) #x1F))
+        (m-reg (logand (nelisp-asm-arm64--zr-num rm) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xF8606800 (ash m-reg 16) (ash n-reg 5) t-reg))))
 
 (defun nelisp-asm-arm64-str-reg-reg (buf rt rn rm)
   "Emit `STR Xt, [Xn, Xm]' (= 64-bit store, register offset, LSL #0).
 Base 0xF8206800 | (Rm<<16) | (Rn<<5) | Rt."
-  (let ((t-reg (logand (nelisp-asm-arm64--reg-num rt) #x1F))
-        (n-reg (logand (nelisp-asm-arm64--reg-num rn) #x1F))
-        (m-reg (logand (nelisp-asm-arm64--reg-num rm) #x1F)))
+  (let ((t-reg (logand (nelisp-asm-arm64--zr-num rt) #x1F))
+        (n-reg (logand (nelisp-asm-arm64--sp-num rn) #x1F))
+        (m-reg (logand (nelisp-asm-arm64--zr-num rm) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xF8206800 (ash m-reg 16) (ash n-reg 5) t-reg))))
 
@@ -1028,9 +1048,9 @@ Base 0xF8206800 | (Rm<<16) | (Rn<<5) | Rt."
   "Emit a register-offset load/store: BASE | (Rm<<16) | (Rn<<5) | Rt.
 BASE selects the access width + load/store opcode; addressing is
 `[Xn, Xm]' (option = LSL #0).  Shared by the byte/half/word helpers."
-  (let ((t-reg (logand (nelisp-asm-arm64--reg-num rt) #x1F))
-        (n-reg (logand (nelisp-asm-arm64--reg-num rn) #x1F))
-        (m-reg (logand (nelisp-asm-arm64--reg-num rm) #x1F)))
+  (let ((t-reg (logand (nelisp-asm-arm64--zr-num rt) #x1F))
+        (n-reg (logand (nelisp-asm-arm64--sp-num rn) #x1F))
+        (m-reg (logand (nelisp-asm-arm64--zr-num rm) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior base (ash m-reg 16) (ash n-reg 5) t-reg))))
 
@@ -1069,9 +1089,9 @@ Base 0xB8206800."
 Atomically: Xt = [Xn]; [Xn] = [Xn] + Xs (= fetch-add, returns old value).
 Base 0xF8E00000 | (Rs<<16) | (Rn<<5) | Rt.  Requires ARMv8.1 LSE
 (present on all Apple Silicon)."
-  (let ((s-reg (logand (nelisp-asm-arm64--reg-num rs) #x1F))
-        (t-reg (logand (nelisp-asm-arm64--reg-num rt) #x1F))
-        (n-reg (logand (nelisp-asm-arm64--reg-num rn) #x1F)))
+  (let ((s-reg (logand (nelisp-asm-arm64--zr-num rs) #x1F))
+        (t-reg (logand (nelisp-asm-arm64--zr-num rt) #x1F))
+        (n-reg (logand (nelisp-asm-arm64--sp-num rn) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xF8E00000 (ash s-reg 16) (ash n-reg 5) t-reg))))
 
@@ -1081,9 +1101,9 @@ Atomically compares [Xn] with Xs; on success stores Xt; in all cases Xs
 is overwritten with the old memory value.  Base 0xC8E0FC00 |
 (Rs<<16) | (Rn<<5) | Rt.  Requires ARMv8.1 LSE (present on all Apple
 Silicon)."
-  (let ((s-reg (logand (nelisp-asm-arm64--reg-num rs) #x1F))
-        (t-reg (logand (nelisp-asm-arm64--reg-num rt) #x1F))
-        (n-reg (logand (nelisp-asm-arm64--reg-num rn) #x1F)))
+  (let ((s-reg (logand (nelisp-asm-arm64--zr-num rs) #x1F))
+        (t-reg (logand (nelisp-asm-arm64--zr-num rt) #x1F))
+        (n-reg (logand (nelisp-asm-arm64--sp-num rn) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xC8E0FC00 (ash s-reg 16) (ash n-reg 5) t-reg))))
 
@@ -1098,8 +1118,8 @@ Silicon)."
 IMM must be a multiple of 8 in 0..32760.  Base 0xF9400000."
   (unless (and (integerp imm) (>= imm 0) (zerop (logand imm 7)) (<= imm 32760))
     (signal 'nelisp-asm-arm64-error (list :ldr-imm-out-of-range imm)))
-  (let ((t-reg (logand (nelisp-asm-arm64--reg-num rt) #x1F))
-        (n-reg (logand (nelisp-asm-arm64--reg-num rn) #x1F)))
+  (let ((t-reg (logand (nelisp-asm-arm64--zr-num rt) #x1F))
+        (n-reg (logand (nelisp-asm-arm64--sp-num rn) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xF9400000 (ash (ash imm -3) 10) (ash n-reg 5) t-reg))))
 
@@ -1108,8 +1128,8 @@ IMM must be a multiple of 8 in 0..32760.  Base 0xF9400000."
 IMM must be a multiple of 8 in 0..32760.  Base 0xF9000000."
   (unless (and (integerp imm) (>= imm 0) (zerop (logand imm 7)) (<= imm 32760))
     (signal 'nelisp-asm-arm64-error (list :str-imm-out-of-range imm)))
-  (let ((t-reg (logand (nelisp-asm-arm64--reg-num rt) #x1F))
-        (n-reg (logand (nelisp-asm-arm64--reg-num rn) #x1F)))
+  (let ((t-reg (logand (nelisp-asm-arm64--zr-num rt) #x1F))
+        (n-reg (logand (nelisp-asm-arm64--sp-num rn) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xF9000000 (ash (ash imm -3) 10) (ash n-reg 5) t-reg))))
 
@@ -1118,8 +1138,8 @@ IMM must be a multiple of 8 in 0..32760.  Base 0xF9000000."
 IMM in 0..4095 (unscaled).  Base 0x39400000."
   (unless (and (integerp imm) (>= imm 0) (<= imm 4095))
     (signal 'nelisp-asm-arm64-error (list :ldrb-imm-out-of-range imm)))
-  (let ((t-reg (logand (nelisp-asm-arm64--reg-num rt) #x1F))
-        (n-reg (logand (nelisp-asm-arm64--reg-num rn) #x1F)))
+  (let ((t-reg (logand (nelisp-asm-arm64--zr-num rt) #x1F))
+        (n-reg (logand (nelisp-asm-arm64--sp-num rn) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x39400000 (ash imm 10) (ash n-reg 5) t-reg))))
 
@@ -1128,8 +1148,8 @@ IMM in 0..4095 (unscaled).  Base 0x39400000."
 IMM in 0..4095 (unscaled).  Base 0x39000000."
   (unless (and (integerp imm) (>= imm 0) (<= imm 4095))
     (signal 'nelisp-asm-arm64-error (list :strb-imm-out-of-range imm)))
-  (let ((t-reg (logand (nelisp-asm-arm64--reg-num rt) #x1F))
-        (n-reg (logand (nelisp-asm-arm64--reg-num rn) #x1F)))
+  (let ((t-reg (logand (nelisp-asm-arm64--zr-num rt) #x1F))
+        (n-reg (logand (nelisp-asm-arm64--sp-num rn) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x39000000 (ash imm 10) (ash n-reg 5) t-reg))))
 
@@ -1243,13 +1263,13 @@ Encoding (= Conversion between floating-point and integer):
 Used by Doc 110 §110.D EQ-EPS to materialise the 1e-15 bit
 pattern (= constructed in Xn via MOV/MOVK) into Dn for FCMP."
   (let* ((d (nelisp-asm-arm64--fp-reg-num dst))
-         (n (logand (nelisp-asm-arm64--reg-num src) #x1F)))
+         (n (logand (nelisp-asm-arm64--zr-num src) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x9E670000 (ash n 5) (logand d #x1F)))))
 
 (defun nelisp-asm-arm64-fmov-x-from-d (buf dst src)
   "Emit `FMOV Xd, Dn' (= FP→GP 64-bit transfer)."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
          (n (nelisp-asm-arm64--fp-reg-num src)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x9E660000 (ash (logand n #x1F) 5) d))))
@@ -1257,13 +1277,13 @@ pattern (= constructed in Xn via MOV/MOVK) into Dn for FCMP."
 (defun nelisp-asm-arm64-scvtf-d-from-x (buf dst src)
   "Emit `SCVTF Dd, Xn' (= signed i64 to f64)."
   (let* ((d (nelisp-asm-arm64--fp-reg-num dst))
-         (n (logand (nelisp-asm-arm64--reg-num src) #x1F)))
+         (n (logand (nelisp-asm-arm64--zr-num src) #x1F)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x9E620000 (ash n 5) (logand d #x1F)))))
 
 (defun nelisp-asm-arm64-fcvtzs-x-from-d (buf dst src)
   "Emit `FCVTZS Xd, Dn' (= f64 to signed i64, truncate toward zero)."
-  (let* ((d (logand (nelisp-asm-arm64--reg-num dst) #x1F))
+  (let* ((d (logand (nelisp-asm-arm64--zr-num dst) #x1F))
          (n (nelisp-asm-arm64--fp-reg-num src)))
     (nelisp-asm-arm64--emit-word
      buf (logior #x9E780000 (ash (logand n #x1F) 5) d))))
@@ -1281,7 +1301,7 @@ caller's responsibility."
     (signal 'nelisp-asm-arm64-error
             (list :stur-d-imm9-out-of-range imm9)))
   (let* ((t-reg (nelisp-asm-arm64--fp-reg-num src))
-         (n-reg (logand (nelisp-asm-arm64--reg-num base) #x1F))
+         (n-reg (logand (nelisp-asm-arm64--sp-num base) #x1F))
          (imm9-u (logand imm9 #x1FF)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xFC000000 (ash imm9-u 12) (ash n-reg 5) t-reg))))
@@ -1298,7 +1318,7 @@ f64 param from `[x29 - 8*(slot+1)]'."
     (signal 'nelisp-asm-arm64-error
             (list :ldur-d-imm9-out-of-range imm9)))
   (let* ((t-reg (nelisp-asm-arm64--fp-reg-num dst))
-         (n-reg (logand (nelisp-asm-arm64--reg-num base) #x1F))
+         (n-reg (logand (nelisp-asm-arm64--sp-num base) #x1F))
          (imm9-u (logand imm9 #x1FF)))
     (nelisp-asm-arm64--emit-word
      buf (logior #xFC400000 (ash imm9-u 12) (ash n-reg 5) t-reg))))
