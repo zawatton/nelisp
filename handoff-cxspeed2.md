@@ -159,3 +159,11 @@
 - Runtime repeated call profiles: short/long/multibyte 2,590.3/2,480.0/2,466.6 instructions/op. Top: `wf_bytecode_w_local_cell` 302, `emacs-cc-search-1--beginning-of-line` 286, `nl_gm_run` 259. Existing native op 3 is already used; wrapper/cache/fallback dispatch remains expensive.
 - Design: retain field/narrowing semantics, but let a certified native ordinary-buffer/no-field success bypass scan-fallback setup when cache state needs no update. Expected 600–900 instructions/op; profile all corners and adjacent line-motion rows. Next: profile `line-number-at-pos`.
 - `par-beginning-of-line-speed3` matches 7/7; golden matches 146 bytes. Totals: 31 committed comparison rows / 469 outputs, 30 fully equal rows / 459 outputs, with the substitution row at 9/10. Fixed functions remain 7 named in 5 groups.
+
+
+## `line-number-at-pos` design gate
+
+- GNU `src/fns.c` validates/clips position and calls `count_lines` from BEGV/BEG. GNU Callgrind call-minus-empty: short/long/multibyte 296/738/738 instructions/op. Runtime: 7,798.2/22,173.1/22,353.1; ratios 26.3x/30.0x/30.3x. Top runtime short: `m5_fx_run_body` 1,617, `nc_enter` 676, `line-number-at-pos` 558. Long/multibyte: `nl_gb_count` 14,477/14,587, then `m5_fx_run_body` 1,617 and `nc_enter` 676.
+- Same-shape long ASCII 1M-call user time minus empty: GNU 0.064s, runtime 2.590s. This agrees with instruction counts. It conflicts with the old wall-time census row that listed the runtime faster for long/multibyte; that row is retained as historical and not treated as current evidence.
+- Design: per-buffer newline-prefix checkpoints keyed to modification tick, updated/invalidated at edit owners, binary search to a checkpoint plus a local scan; keep `nl_gb_count` fallback for unsupported states. Expected repeated query O(log checkpoints + one chunk scan), one initial build O(buffer bytes). Do not special-case repeated input position. Next: profile `make-overlay`/`move-overlay`.
+- `par-line-number-at-pos-speed3` matches 8/8; GNU golden matches 164 bytes. Totals: 32 committed rows / 477 outputs, 31 fully equal rows / 467 equal outputs plus substitution at 9/10; 7 named functions fixed in 5 groups.
