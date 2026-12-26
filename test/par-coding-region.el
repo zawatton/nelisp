@@ -33,3 +33,14 @@
  (dolist (s '("a\nb" "a\r\nb" "a\rb" "a\r\nb\n" "a\0b\n" "\351\n" "a" "a\033(B\n"))
  (princ (format "%S %S %S %S\n" cs s (decode-coding-string s cs) last-coding-system-used))
  (princ (format "%S %S %S %S\n" cs s (with-temp-buffer (insert s) (decode-coding-region 1 (point-max) cs t)) last-coding-system-used))))
+
+;; raw-text on characters: the low byte in a string, the character in a multibyte buffer.
+(dolist (s (list "aあé\r\n" (string ?a #x100 #x3fff80 #xe9 #x101 #x3042) (string #x10a ?\r ?\n #x1f600) "é" (string #x3fffff)))
+  (dolist (cs '(raw-text raw-text-unix raw-text-dos raw-text-mac no-conversion binary))
+    (let ((r (decode-coding-string s cs)))
+      (prin1 (list (append s nil) cs (multibyte-string-p r) (append r nil) last-coding-system-used)) (terpri)))
+  (let ((r (decode-coding-string s 'raw-text t))) (prin1 (list 'nocopy (eq r s) (append r nil))) (terpri)))
+(with-temp-buffer (insert "aあé") (let ((r (decode-coding-region (point-min) (point-max) 'raw-text t))) (prin1 (list 'region (append r nil))) (terpri))
+  (decode-coding-region (point-min) (point-max) 'raw-text) (prin1 (list 'buf (append (buffer-string) nil))) (terpri))
+(with-temp-buffer (decode-coding-string "aあ" 'raw-text nil (current-buffer)) (prin1 (list 'dest (append (buffer-string) nil))) (terpri))
+(with-temp-buffer (insert "aあé\r\n") (prin1 (list 'region-t (append (decode-coding-region (point-min) (point-max) 'raw-text-dos t) nil))) (terpri))

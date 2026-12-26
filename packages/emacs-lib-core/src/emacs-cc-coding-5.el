@@ -1317,7 +1317,10 @@ result if it is t, and insert it into DESTINATION if that is a buffer."
           (or (if encode
                   (emacs-cc-coding-4--encode-text text coding nil t)
                 (emacs-cc-coding-4--decode-text
-                 (substring-no-properties text) coding nil t))
+                 (substring-no-properties text) coding nil
+                 (cond ((eq destination t) t)
+                       ((bufferp destination) destination)
+                       (t (current-buffer)))))
               (signal 'coding-system-error (list coding)))))
     (when (> from to) (setq from (prog1 to (setq to from))))
     (cond

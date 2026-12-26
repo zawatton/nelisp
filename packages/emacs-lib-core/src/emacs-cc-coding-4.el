@@ -349,8 +349,9 @@ The native decoder makes characters of surrogates, which stay bytes in GNU."
                    (if parts (substring bytes start) bytes)
                    'utf-8-unix)))
         (if parts (apply #'concat (nreverse (cons rest parts))) rest))))
-  (defun emacs-cc-coding-4--decode-plain (string coding base)
-    "Decode STRING by CODING of BASE, a UTF-8 or raw-bytes system."
+  (defun emacs-cc-coding-4--decode-plain (string coding base &optional whole)
+    "Decode STRING by CODING of BASE, a UTF-8 or raw-bytes system.
+WHOLE is as for `emacs-cc-coding-4--decode-text'."
     (let* ((raw (memq base '(raw-text no-conversion)))
            (eol (or (emacs-cc-coding-4--eol coding)
                     (and (vectorp (coding-system-eol-type coding))
@@ -370,6 +371,22 @@ The native decoder makes characters of surrogates, which stay bytes in GNU."
                              (string-match-p "[^[:ascii:]]" bytes))
                         (string-as-unibyte bytes)
                       bytes)))
+                  ;; Characters inserted into a multibyte buffer stay.
+                  ;; Otherwise the result is unibyte, and
+                  ;; decode_coding_raw_text keeps only the low byte of a
+                  ;; character it passes on negated; a raw byte is that byte.
+                  ((and (multibyte-string-p bytes)
+                        (string-match-p "[^[:ascii:]]" bytes))
+                   (if (and (bufferp whole)
+                            (buffer-local-value 'enable-multibyte-characters
+                                                whole))
+                       (copy-sequence bytes)
+                     (apply #'unibyte-string
+                          (mapcar (lambda (c)
+                                    (cond ((< c 128) c)
+                                          ((>= c #x3fff80) (- c #x3fff00))
+                                          (t (logand (- c) 255))))
+                                  bytes))))
                   ;; Raw bytes stay unibyte; pure ASCII comes back multibyte.
                   ((string-match-p "[^[:ascii:]]\\|[\n\r]" bytes)
                    (string-as-unibyte (copy-sequence bytes)))
@@ -420,7 +437,7 @@ text too, as for a region (see `emacs-cc-coding-4--identity-p')."
              ((memq base '(utf-8 utf-8-emacs utf-8-with-signature
                                  raw-text no-conversion))
               (emacs-cc-coding-4--identity
-               string (emacs-cc-coding-4--decode-plain string coding base)
+               string (emacs-cc-coding-4--decode-plain string coding base whole)
                nocopy)))))
       (when post-read
         (let ((used last-coding-system-used))
