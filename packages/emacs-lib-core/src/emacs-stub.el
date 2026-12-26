@@ -1452,9 +1452,7 @@ other non-nil unit returns pixels, and nil the columns of the number itself."
 ;; Batch/standalone has no color terminal (GNU answers nil on a non-color tty);
 ;; magit-diff's face setup calls this at load time.
 (unless (fboundp 'tty-display-color-p)
-  (defun tty-display-color-p (&optional terminal)
-    (and (fboundp 'tty-display-color-cells)
-         (> (tty-display-color-cells terminal) 0))))
+  (defun tty-display-color-p (&optional _terminal) nil))
 
 ;; `text-mode-syntax-table' and `outline-mode-syntax-table' come from GNU
 ;; text-mode.el and outline.el.  Binding them here to the standard syntax
