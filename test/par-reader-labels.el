@@ -1,4 +1,5 @@
 ;;; par-reader-labels.el --- label scope and object identity -*- lexical-binding: t; -*-
+(when (fboundp 'nelisp--rd-read-label) (require 'emacs-char-table))
 
 (defun par-reader-labels--roundtrip (object)
   (let* ((print-circle t)
