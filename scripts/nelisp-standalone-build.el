@@ -24720,15 +24720,18 @@ eval applyfn.")
                 w))
           (nl_abi_fail (bf_wrong_type_listp al) 0))))
     (defun wf_alist_get_w (args env _pad)
-      (let* ((argc (m5_list_len args 0))
-             (mode (if (<= argc 4) 0 (wf_testfn_mode (wf_arg_word args 4)))))
-        (if (= mode 2)
-            (wf_alist_get_slow_w args env 0)
-          (let* ((x (wf_alist_get_search_w args mode)))
-            (if (= x 0) 0
-              (if (= x 3)
-                  (if (> argc 2) (wf_arg_word args 2) 3)
-                (nl_cons_cdr_word x)))))))
+      (let* ((argc (m5_list_len args 0)))
+	(if (or (< argc 2) (> argc 5))
+            (bf_wrong_number_of_args
+             (cons (cons 2 '5) 'byte-code-arity) argc)
+	  (let* ((mode (if (<= argc 4) 0 (wf_testfn_mode (wf_arg_word args 4)))))
+            (if (= mode 2)
+		(wf_alist_get_slow_w args env 0)
+              (let* ((x (wf_alist_get_search_w args mode)))
+		(if (= x 0) 0
+		  (if (= x 3)
+                      (if (> argc 2) (wf_arg_word args 2) 3)
+                    (nl_cons_cdr_word x)))))))))
     ;; `assoc-string' (minibuf.c Fassoc_string) for a string KEY.  The
     ;; case-sensitive walk compares bytes; mixed unibyteness and symbols
     ;; delegate to the Lisp reference.  0 from a walk means delegate.
