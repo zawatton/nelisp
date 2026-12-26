@@ -54,6 +54,45 @@
 (nelisp-wasm-lisp-test--deftest "hash")
 (nelisp-wasm-lisp-test--deftest "record")
 (nelisp-wasm-lisp-test--deftest "bignum")
+(nelisp-wasm-lisp-test--deftest "gc")
+
+(defun nelisp-wasm-lisp-test--memory (file)
+  "Run the program FILE and return its output and final memory in bytes."
+  (let ((module (make-temp-file "nlw" nil ".wasm"))
+        (errors (make-temp-file "nlw")))
+    (unwind-protect
+        (let ((count (nelisp-wasm-lisp-compile-file file module))
+              (process-environment (cons "NLW_STATS=1" process-environment)))
+          (with-temp-buffer
+            (call-process "node" nil (list t errors) nil
+                          "--disable-wasm-trap-handler"
+                          "tools/wasm-lisp-driver.mjs"
+                          module (number-to-string count))
+            (list (buffer-string)
+                  (with-temp-buffer
+                    (insert-file-contents errors)
+                    (and (re-search-forward "^memory \\([0-9]+\\)" nil t)
+                         (string-to-number (match-string 1)))))))
+      (delete-file module)
+      (delete-file errors))))
+
+(ert-deftest nelisp-wasm-lisp-gc-reclaims ()
+  "The stress program allocates well over 100 MiB; its memory stays small,
+also when it collects every few KiB."
+  (skip-unless (executable-find "node"))
+  (let* ((default-directory nelisp-wasm-lisp-test--root)
+         (expected (with-temp-buffer
+                     (insert-file-contents "test/wasm-lisp-gc.gnu")
+                     (buffer-string))))
+    (dolist (settings (list (cons nelisp-wasm-lisp-gc-threshold
+                                  nelisp-wasm-lisp-gc-chunk)
+                            '(20000 . 262144)))
+      (let ((nelisp-wasm-lisp-gc-threshold (car settings))
+            (nelisp-wasm-lisp-gc-chunk (cdr settings)))
+        (pcase-let ((`(,output ,memory)
+                     (nelisp-wasm-lisp-test--memory "test/wasm-lisp-gc.el")))
+          (should (equal output expected))
+          (should (< memory (* 48 1024 1024))))))))
 (nelisp-wasm-lisp-test--deftest "dynamic")
 (nelisp-wasm-lisp-test--deftest "sequence")
 

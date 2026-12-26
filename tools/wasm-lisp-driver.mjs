@@ -140,3 +140,6 @@ for (let k = 0; k < Number(countText); k += 1) {
     process.stdout.write(`${e instanceof Declined ? e.message : `trap: ${e.message}`}\n`);
   }
 }
+if (process.env.NLW_STATS) {
+  process.stderr.write(`memory ${memory.buffer.byteLength}\n`);
+}

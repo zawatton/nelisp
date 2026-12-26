@@ -18,11 +18,12 @@
 ;; (`nelisp-wasm-lisp-unsupported').  A case only visible at run time
 ;; (a regexp given to `split-string', for one) calls the host import
 ;; `nlw_decline', which
-;; must not return.  Memory is never reclaimed.
+;; must not return.  Memory is collected by nelisp-wasm-lisp-gc.el.
 
 ;;; Code:
 
 (require 'cl-lib)
+(require 'nelisp-wasm-lisp-gc)
 (require 'gv)
 (require 'macroexp)
 (defvar macroexp--dynvars)
@@ -180,6 +181,9 @@
       address))
    (t (signal 'nelisp-wasm-lisp-unsupported (list :constant value)))))
 
+(defvar nelisp-wasm-lisp--gc-cells nil
+  "Address of the collector's static state.")
+
 (defun nelisp-wasm-lisp--reset ()
   (setq nelisp-wasm-lisp--bytes nil
         nelisp-wasm-lisp--size 0
@@ -194,6 +198,8 @@
   (nelisp-wasm-lisp--words nelisp-wasm-lisp--nil nelisp-wasm-lisp--nil)
   (apply #'nelisp-wasm-lisp--words
          (make-list (/ nelisp-wasm-lisp--scratch-chars 2) 0))
+  (setq nelisp-wasm-lisp--gc-cells
+        (apply #'nelisp-wasm-lisp--words (make-list nelisp-wasm-lisp-gc-cells 0)))
   (nelisp-wasm-lisp--patch 4104 (nelisp-wasm-lisp--string "nil"))
   (nelisp-wasm-lisp--patch 4136 (nelisp-wasm-lisp--string "t"))
   (push nelisp-wasm-lisp--nil nelisp-wasm-lisp--symbols)
@@ -205,6 +211,10 @@
     (dolist (symbol nelisp-wasm-lisp--symbols)
       (setq list (nelisp-wasm-lisp--words nelisp-wasm-lisp--type-cons symbol list)))
     (nelisp-wasm-lisp--patch nelisp-wasm-lisp--obarray list))
+  ;; The collector scans the static data up to here.
+  (nelisp-wasm-lisp--patch
+   (+ nelisp-wasm-lisp--gc-cells nelisp-wasm-lisp-gc--static-end)
+   (+ nelisp-wasm-lisp--base nelisp-wasm-lisp--size))
   (let ((out (make-string nelisp-wasm-lisp--size 0))
         (address nelisp-wasm-lisp--base)
         (i 0))
@@ -2103,6 +2113,11 @@ Their `setf' methods are defined in the host, for `macroexpand-all'."
          params names (mapcar #'macroexpand-all body) nil))))
 
 ;;;###autoload
+(defun nelisp-wasm-lisp--too-deep ()
+  "The form signaling that the shadow stack is full, without allocating."
+  `(throw 0 ,(nelisp-wasm-lisp--constant
+              (list nil 'excessive-lisp-nesting 1601))))
+
 (defun nelisp-wasm-lisp-compile (forms file)
   "Compile FORMS, a program in the Lisp subset, to the wasm module FILE.
 The program is `defun', `defvar', `defmacro', `require', `define-error',
@@ -2188,15 +2203,21 @@ number of test forms."
                               (nelisp-wasm-lisp--string-runtime)
                               (nelisp-wasm-lisp--object-runtime)
                               (nelisp-wasm-lisp--host-runtime)
-                              (nelisp-wasm-lisp--data-runtime)))
-             (run `(defun nlw-run (p-k) (catch 0 ,dispatch)))
+                              (nelisp-wasm-lisp--data-runtime)
+                              (nelisp-wasm-lisp-gc-runtime
+                               nelisp-wasm-lisp--gc-cells
+                               (nelisp-wasm-lisp--too-deep))))
+             (run `(defun nlw-run-form (p-k) (catch 0 ,dispatch)))
              ;; After every other form: it covers the symbols they used.
              (resolver (nelisp-wasm-lisp--resolver))
              (blob (nelisp-wasm-lisp--blob)))
         (nelisp-aot-compile-to-object
          `(seq (data-blob nlw-static ,blob data)
-               ,@runtime ,resolver ,@stubs ,@user ,@(nreverse nelisp-wasm-lisp--lambdas)
-               ,@mains ,run)
+               ,@(nelisp-wasm-lisp-gc-root
+                  `(,@runtime ,resolver ,@stubs ,@user
+                              ,@(nreverse nelisp-wasm-lisp--lambdas) ,@mains ,run)
+                  nelisp-wasm-lisp--gc-cells)
+               (defun nlw-run (p-k) (seq (nlw-gc-reset) (nlw-run-form p-k))))
          file :arch 'wasm32 :format 'wasm)))
     (length tests)))
 
