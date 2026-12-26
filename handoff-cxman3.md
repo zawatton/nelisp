@@ -5,11 +5,11 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 137 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 127; equal: 111; different: 27; fixed: 27; known differences left: 0.
+- Executable focused groups compared: 128; equal: 112; different: 27; fixed: 27; known differences left in runnable comparisons: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
-- Custom inventory: 84 `par-cxman3-*` rows; all 84 pass.
+- Custom inventory: 85 `par-cxman3-*` rows; all 85 pass.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
-- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 84 fixtures reproduced byte-for-byte.
+- GNU baseline portability check from `/tmp`, `LC_ALL=C.UTF-8 TZ=UTC`: all 85 fixtures reproduced byte-for-byte.
 - Gates passed: `unsafe-inventory`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-gate`, `ns-inventory`, and `tier-precheck`. `preflight.sh` and the complete required ERT set remain to run.
 
 ## Finished
@@ -83,6 +83,7 @@
 - `insert-before-markers` moves both insertion types, preserves contents on empty text, and matches wrong type/arity data in 1 group (`par-cxman3-insert-before-markers`).
 - `insert-buffer-substring-no-properties` copies multibyte contents without properties and matches wrong type/arity behavior (`par-cxman3-insert-buffer-substring`).
 - `text-properties-at` now returns a fresh plist copy. A later property removal no longer changes a previously captured result; `par-cxman3-text-property-mutate` matches GNU.
+- `buffer-local-variables` includes the tested user local and removes it correctly (`par-cxman3-buffer-local-variables`). A broader listing design gap remains: the native runtime omits GNU's default buffer locals; raw GNU output contains a machine-specific `default-directory`, so the remaining comparison needs a normalized, portable contract.
 - `remove-list-of-text-properties` removes all named properties, preserves the old captured plist, and matches invalid input behavior (`par-cxman3-remove-list-text-properties`).
 - Buffer text/character modified ticks advance after insertion; wrong buffer and wrong arity cases match (`par-cxman3-buffer-ticks`).
 - Strict forward/backward word motion handles punctuation, multibyte text, zero/negative counts, and invalid arguments (`par-cxman3-strict-word`).
@@ -102,4 +103,4 @@
 
 ## Next
 
-- Continue per-name normal/edge/wrong-argument cases and executable manual examples across the remaining definitions. Rank differences by likely use in real Lisp.
+- Decide and implement a portable comparison contract for default entries in `buffer-local-variables`, then continue per-name cases and manual examples across the remaining definitions.
