@@ -268,3 +268,6 @@ Additional `seq` API row: 12 calls cover `seq-doseq` normalized expansion and be
 
 
 `map` follow-up was stopped after two harness-construction failures, before a runtime comparison: `par-cxelisp1-map-more` had an unmatched `let` binding around the cases list (GNU reported “let bindings can have only one value-form”). Minimal failing shape: `(let ((cases (quote ((merge-alist (map-merge ...)) ...)))) (dolist ...))`. Removed the incomplete row and took the next item; counts remain 857 files, 843 runnable, 157,330 compared, 157,325 equal, 5 left.
+
+
+`cl-extra` follow-up: 13 guarded cases cover `cl-equalp`, `cl-mapc`, `cl-mapcan`, `cl-round`, `cl-random` with copied deterministic state, `cl-make-random-state`, `cl-concatenate`, `cl-list-length`, `cl-tailp`, and `cl-get`; GNU golden check and runtime comparison pass. Counts: 857 files, 843 runnable, 157,343 compared, 157,338 equal, 5 left.
