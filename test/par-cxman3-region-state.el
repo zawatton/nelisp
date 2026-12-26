@@ -1,0 +1,25 @@
+;; -*- lexical-binding: t; -*-
+(defun cxman3-region-probe (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "abcd")
+  (goto-char 4)
+  (set-mark 2)
+  (setq mark-active t transient-mark-mode t)
+  (let ((active (list (region-beginning) (region-end) (use-region-p))))
+    (setq mark-active nil)
+    (let ((inactive (list (region-beginning) (region-end) (use-region-p))))
+      (setq mark-active t)
+      (narrow-to-region 2 4)
+      (prin1 (list active inactive
+                   (list (region-beginning) (region-end))
+                   (cxman3-region-probe (lambda () (region-beginning 1)))
+                   (cxman3-region-probe (lambda () (region-end 1)))
+                   (cxman3-region-probe (lambda () (use-region-p t)))))
+      (terpri))))
+(with-temp-buffer
+  (prin1 (list (cxman3-region-probe #'region-beginning)
+               (cxman3-region-probe #'region-end)
+               (use-region-p)))
+  (terpri))
