@@ -13,15 +13,15 @@
                 (goto-char (point-min))
                 (read (current-buffer))))
        (result "ok"))
-  (princ "\n@@BEGIN\n")
+  ;; The two markers around the load go through `message': GNU buffers its
+  ;; stdout, so anything else would let messages escape the bracket.
+  (message "@@BEGIN")
   (condition-case err
       (if (equal how "require")
           (require (intern lib))
         (load lib nil nil))
     (error (setq result (prin1-to-string err))))
-  (princ "\n@@LOADED ")
-  (princ result)
-  (princ "\n")
+  (message "@@LOADED %s" result)
   (dolist (entry names)
     (let ((sym (intern (substring entry 2)))
           (print-circle t)
