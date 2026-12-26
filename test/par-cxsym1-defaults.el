@@ -11,5 +11,5 @@
 (prin1 (mapcar (lambda (symbol) (list symbol (default-value symbol)))
                '(mode-name max-lisp-eval-depth buffer-file-coding-system
                  resize-mini-windows default-process-coding-system
-                 inhibit-point-motion-hooks)))
+                 inhibit-point-motion-hooks text-property-default-nonsticky)))
 (terpri)

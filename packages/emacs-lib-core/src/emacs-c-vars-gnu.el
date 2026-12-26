@@ -1056,7 +1056,7 @@
 (internal--define-uninitialized-variable 'system-configuration-options)
 (internal--define-uninitialized-variable 'system-name)
 (internal--define-uninitialized-variable 'system-type)
-(internal--define-uninitialized-variable 'text-property-default-nonsticky)
+(if (boundp 'text-property-default-nonsticky) (setq-default text-property-default-nonsticky '((composition . t) (syntax-table . t) (display . t))) (condition-case nil (defvar text-property-default-nonsticky '((composition . t) (syntax-table . t) (display . t))) (error nil)))
 (internal--define-uninitialized-variable 'tool-bar-max-label-size)
 (internal--define-uninitialized-variable 'translation-table-vector)
 (internal--define-uninitialized-variable 'w32-ansi-code-page)
