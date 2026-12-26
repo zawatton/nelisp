@@ -3223,9 +3223,13 @@ failure (rc < 0).  OK-IF-ALREADY-EXISTS permits replacing an existing link."
        ((and (> (length target) 1) (equal (substring target 0 2) "/:"))
         (setq target (substring target 2)))))
     (setq linkname (files--expand-file-name linkname))
+    ;; fileio.c: a directory name takes TARGET's last component, and
+    ;; loses its slash when that is empty.
     (when (eq (aref linkname (1- (length linkname))) ?/)
-      (setq linkname (concat linkname
-                             (file-name-nondirectory (directory-file-name target)))))
+      (let ((base (file-name-nondirectory target)))
+        (setq linkname (if (equal base "")
+                           (directory-file-name linkname)
+                         (concat linkname base)))))
     (if (fboundp 'nelisp--syscall-path2)
         (files--create-link files--syscall-symlink target linkname
                             ok-if-already-exists "Making symbolic link"
