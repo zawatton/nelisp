@@ -5,7 +5,7 @@
 - Census: 74 result-bearing manual examples and 693 documented definition forms across buffers, positions, markers, text, nonascii, searching, syntax, and parsing.
 - The census extractor now skips each `@deffn` category and records the documented command/predicate name; it found 124 `@deffn` entries.
 - Current custom rows reference 128 distinct documented names; the per-name three-call coverage over all 693 entries remains incomplete.
-- Executable focused groups compared: 92; equal: 78; different: 14; fixed: 14; known differences left in the sampled groups: 0.
+- Executable focused groups compared: 94; equal: 80; different: 14; fixed: 14; known differences left in the sampled groups: 0.
 - Existing subject-area selfgate sweep: 125 rows passed; 1 compiler row was excluded by the runner and is outside this manual scope.
 - Custom row sweep: all 52 `par-cxman3-*` rows passed under `run-par-dump-rows.py`.
 - Global status: 74 manual examples and 693 definitions remain to compare/exercise; this is not a completed manual pass.
@@ -66,6 +66,7 @@
 - `count-lines` forward/reversed ranges, marker endpoints, blank lines, and invalid position types match in 1 group (`par-cxman3-count-lines`).
 - `save-excursion` point restoration after normal and error exits, empty body behavior, and return values match in 1 group (`par-cxman3-save-excursion`).
 - `save-current-buffer` current-buffer restoration after normal/error bodies, return values, and empty body match in 1 group (`par-cxman3-save-current-buffer`).
+- `beginning-of-buffer` / `end-of-buffer` full and partial movement, point bounds, and invalid arguments match in 2 groups (`par-cxman3-buffer-ends`).
 
 ## Next
 
