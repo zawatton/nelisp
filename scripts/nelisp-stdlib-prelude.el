@@ -1262,6 +1262,17 @@ incremental and non-transactional."
   '(advice-add 'cycle-spacing :around
                #'nelisp--cycle-spacing-preserve-match-data))
 
+(defun nelisp--tabulated-list-command-preserve-match-data (original &rest args)
+  "Call a tabulated-list column command without exposing internal matches."
+  (save-match-data (apply original args)))
+
+(eval-after-load 'tabulated-list
+  '(progn
+     (advice-add 'tabulated-list-narrow-current-column :around
+                 #'nelisp--tabulated-list-command-preserve-match-data)
+     (advice-add 'tabulated-list-widen-current-column :around
+                 #'nelisp--tabulated-list-command-preserve-match-data)))
+
 (unless (fboundp 'cl-ldiff)
   (defun cl-ldiff (list sublist)
     "NeLisp standalone stub for cl-lib's `cl-ldiff'.

@@ -1,0 +1,1 @@
+narrow=nil\nwiden=nil\n
