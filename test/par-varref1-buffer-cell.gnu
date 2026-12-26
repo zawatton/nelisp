@@ -12,3 +12,7 @@
 (symbol-value-redefinition (symbol-value-sentinel (non-fixnum . payload) (non-fixnum . payload)))
 (non-fixnum ((non-fixnum . payload) (non-fixnum . payload) (non-fixnum . payload)))
 (void-local (void-variable void-variable void-variable nil (watched-default)))
+(default-plain (after after))
+(default-unbound (t (created)))
+(default-bad-symbol (wrong-type-argument symbolp))
+(default-constant (setting-constant nil))

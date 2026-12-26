@@ -143,3 +143,19 @@
                          (condition-case err (vr1-symbol-read 'vr1-value) (void-variable (car err)))
                          (condition-case err (vr1-byte-read) (void-variable (car err)))
                          (boundp 'vr1-value) (default-value 'vr1-value))))))))
+
+(defvar vr1-speed-global 'before)
+(setq-default vr1-speed-global 'after)
+(vr1-row 'default-plain
+         (list (default-value 'vr1-speed-global) (symbol-value 'vr1-speed-global)))
+(setq-default vr1-speed-unbound '(created))
+(vr1-row 'default-unbound
+         (list (boundp 'vr1-speed-unbound) (default-value 'vr1-speed-unbound)))
+(vr1-row 'default-bad-symbol
+         (condition-case err
+             (progn (setq-default 5 1) 'no-error)
+           (error (list (car err) (cadr err)))))
+(vr1-row 'default-constant
+         (condition-case err
+             (progn (setq-default nil 1) 'no-error)
+           (error (list (car err) (cadr err)))))
