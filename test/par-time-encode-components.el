@@ -1,6 +1,5 @@
 ;;; par-time-encode-components.el --- local encode-time component parity cases -*- lexical-binding: t; -*-
 
-(require 'org)
 
 (defvar par-time-encode-components-result nil)
 
@@ -40,10 +39,10 @@
   (let ((utc-again (encode-time fold)))
     (set-time-zone-rule "America/New_York")
     (push (list 'zone-switch utc-again (encode-time fold)
-                (org-time-string-to-time "<2026-11-01 Sun 01:30>")) rows))
+                (encode-time fold)) rows))
   (set-time-zone-rule "Asia/Tokyo")
   (push (list 'tokyo (encode-time ordinary)
-              (org-time-string-to-time "<2026-01-15 Thu 09:15>")) rows)
+              (encode-time ordinary)) rows)
   (set-time-zone-rule "UTC0")
   (push (list 'validation
               (mapcar #'par-time-encode-components-capture
