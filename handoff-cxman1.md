@@ -39,3 +39,7 @@ The string grid current run has 165 rows; 153 match and 12 differ, all wrong-arg
 ## Verification status
 
 Final gate suite passed (`unsafe-inventory`, `ns-gate`, `lisp-byte-compile`, `emacs-compat`, `reader-surface-audit`, `native-inventory`, `ns-inventory`). `tier-precheck.py origin/lane/cloud-base-r188d` still reports `nelisp--cc03-word-syntax-p` deleted from this branch although it exists in the base branch prelude and is referenced there; this is a pre-existing branch/base mismatch, not changed in this task. `preflight.sh` has one environment-sensitive failure: `bench-aot-tco` measured 0.847x against 0.95x threshold; the other 11 gates passed. No ERT files were changed in this continuation. Counts for open behavior work: 963 chapter calls compared, 890 equal, 0 fixes in this continuation, 73 error-data differences left; 165 string calls compared, 153 equal, 12 error-data differences left. Next step after design decision: implement function identity/arity preservation at the native call boundary, then rerun affected tests and all gates.
+
+### Anvil follow-up
+
+`nested-defun-read` and `nested-defun-replace` failed for definitions inline inside the quoted native-unit source (they are on a line after the quote, while the finder requires line start). `file-read` and `file-replace-string` still worked. Wrote `anvil-patch/0001-read-inline-quoted-defuns.patch` against develop; it removes the line-start restriction and adds an ERT regression. Anvil ERT: 2 / 2 passed.
