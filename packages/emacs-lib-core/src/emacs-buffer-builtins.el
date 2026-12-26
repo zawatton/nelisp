@@ -998,6 +998,52 @@ collected ones with (OVERLAY t START END LENDEL)."
               (funcall (car list) ov nil start end))
             (setq list (cdr list))))))))
 
+(defun emacs-buffer-builtins--signal-after-change (beg end old-length &optional buffer size)
+  "Notify that BEG..END replaced OLD-LENGTH characters (insdel.c
+signal_after_change).  BUFFER is the buffer which was changed and SIZE its
+size before the change; both default from the current buffer.  The native
+edit entries (`nl_fl_hooked') call this when the change hooks changed what
+there is to do."
+  (let ((buffer (or buffer (current-buffer)))
+        (size (or size (- (buffer-size) (- end beg old-length)))))
+    (if (and combine-after-change-calls (null before-change-functions)
+             (not (nelisp-buffer-overlays nelisp--current-buffer)))
+        (progn
+          (when (and emacs-buffer-builtins--after-change-buffer
+                     (not (eq buffer emacs-buffer-builtins--after-change-buffer)))
+            (let ((previous emacs-buffer-builtins--after-change-buffer))
+              (emacs-buffer-builtins--flush-after-change previous)
+              (emacs-buffer--set-pending-after-change buffer
+                    (emacs-buffer--pending-after-change previous))
+              (emacs-buffer--set-pending-after-change previous nil)))
+          (setq emacs-buffer-builtins--after-change-buffer buffer)
+          (emacs-buffer--ensure-ext buffer)
+          (let ((pending (emacs-buffer--pending-after-change buffer))
+                (tail (- size (1- beg)))
+                (delta (- end beg old-length)))
+            (if pending
+                (progn (aset pending 0 (min beg (aref pending 0)))
+                       (aset pending 1 (min tail (aref pending 1)))
+                       (aset pending 2 (+ delta (aref pending 2))))
+              (emacs-buffer--set-pending-after-change buffer
+                    (vector beg tail delta)))))
+      (let ((behind emacs-buffer-builtins--interval-insert-behind-hooks)
+            (front emacs-buffer-builtins--interval-insert-in-front-hooks))
+        (when emacs-buffer-builtins--after-change-buffer
+          (emacs-buffer-builtins--flush-after-change
+           emacs-buffer-builtins--after-change-buffer))
+        (let ((inhibit-modification-hooks t))
+          (when after-change-functions
+            (emacs-buffer-builtins--run-after-change beg end old-length))
+          (setq emacs-buffer-builtins--interval-insert-behind-hooks behind
+                emacs-buffer-builtins--interval-insert-in-front-hooks front)
+          (when (nelisp-buffer-overlays nelisp--current-buffer)
+            (emacs-buffer-builtins--report-overlay-modification
+             beg end t old-length))
+          (when (= old-length 0)
+            (emacs-buffer-builtins--report-interval-modification
+             beg end)))))))
+
 (defun emacs-buffer-builtins--public-change (beg end new-length thunk &optional property-change notified)
   "Run THUNK, one primitive change of BEG..END inserting NEW-LENGTH chars,
 with GNU's modification notifications in GNU's order.  THUNK runs with
@@ -1035,44 +1081,8 @@ overlays have been told as well."
                        (or (< beg (point-min)) (> end (point-max))))))
           (signal 'args-out-of-range (list beg end)))
         (prog1 (let ((inhibit-modification-hooks t)) (funcall thunk))
-          (if (and combine-after-change-calls (null before-change-functions)
-                   (not (nelisp-buffer-overlays nelisp--current-buffer)))
-              (progn
-                (when (and emacs-buffer-builtins--after-change-buffer
-                           (not (eq buffer emacs-buffer-builtins--after-change-buffer)))
-                  (let ((previous emacs-buffer-builtins--after-change-buffer))
-                    (emacs-buffer-builtins--flush-after-change previous)
-                    (emacs-buffer--set-pending-after-change buffer
-                          (emacs-buffer--pending-after-change previous))
-                    (emacs-buffer--set-pending-after-change previous nil)))
-                (setq emacs-buffer-builtins--after-change-buffer buffer)
-                (emacs-buffer--ensure-ext buffer)
-                (let ((pending (emacs-buffer--pending-after-change buffer))
-                      (tail (- size (1- beg)))
-                      (delta (- new-length old-length)))
-                  (if pending
-                      (progn (aset pending 0 (min beg (aref pending 0)))
-                             (aset pending 1 (min tail (aref pending 1)))
-                             (aset pending 2 (+ delta (aref pending 2))))
-                    (emacs-buffer--set-pending-after-change buffer
-                          (vector beg tail delta)))))
-            (let ((behind emacs-buffer-builtins--interval-insert-behind-hooks)
-                  (front emacs-buffer-builtins--interval-insert-in-front-hooks))
-              (when emacs-buffer-builtins--after-change-buffer
-                (emacs-buffer-builtins--flush-after-change
-                 emacs-buffer-builtins--after-change-buffer))
-              (let ((inhibit-modification-hooks t))
-                (when after-change-functions
-                  (emacs-buffer-builtins--run-after-change
-                   beg (+ beg new-length) old-length))
-                (setq emacs-buffer-builtins--interval-insert-behind-hooks behind
-                      emacs-buffer-builtins--interval-insert-in-front-hooks front)
-                (when (nelisp-buffer-overlays nelisp--current-buffer)
-                  (emacs-buffer-builtins--report-overlay-modification
-                   beg (+ beg new-length) t old-length))
-                (when (= old-length 0)
-                  (emacs-buffer-builtins--report-interval-modification
-                   beg (+ beg new-length)))))))))))
+          (emacs-buffer-builtins--signal-after-change
+           beg (+ beg new-length) old-length buffer size))))))
 
 (defmacro emacs-buffer-builtins--quiet-edit-p ()
   "Like `emacs-buffer-builtins--plain-edit-p', but whatever the undo list."

@@ -9125,7 +9125,7 @@
          (if (/= (logand sym 7) 6) 0
            (let* ((v (nl_rxentry_value env sym)))
              (if (/= (nl_val_tag v) 8) 0
-               (if (< (nl_vector_length v) 49) 0 v)))))))
+               (if (< (nl_vector_length v) 50) 0 v)))))))
     (defun nl_fl_w (args env id)
       (let* ((st (nl_fl_state env)))
         (if (= st 0)
@@ -9142,10 +9142,177 @@
                                  (if (or (< (ptr-read-u64 out 8) (ptr-read-u64 out 16))
                                          (> (ptr-read-u64 out 8) (ptr-read-u64 out 24)))
                                      2
-                                   (nl_fl_run id st env b (- b 6) out args (m5_list_len args 0)))))))))
+                                   (if (if (> id 6)
+                                           (if (< id 12)
+                                               (= (nl_si_hooks_p env (nl_vector_slot_word st 0) out) 1)
+                                             0)
+                                         0)
+                                       (nl_fl_hooked id st env b (- b 6) out args (m5_list_len args 0))
+                                     (nl_fl_run id st env b (- b 6) out args (m5_list_len args 0))))))))))
             (if (/= answer 2) answer
               (nl_apply_function_w (nl_vector_slot_word st (+ 24 id)) args env 0))))))
     (defun nl_fl_arg (args argc i) (if (< i argc) (wf_arg_word args i) 3))
+    ;; insdel.c signal_before_change and signal_after_change around one `insert' (7, 8, 9),
+    ;; `insert-char' (10) or `delete-region' (11) of the ordinary kind: a modified buffer
+    ;; without overlays, indirect buffers, combined changes or modification properties at
+    ;; the change.  Every other case answers 2, so the Lisp protocol
+    ;; (`emacs-buffer-builtins--public-change', the reference) runs it.  The edit runs
+    ;; through `nl_fl_w' again with the hooks inhibited: what the native edit declines, the
+    ;; previous Lisp definition does between the same two notifications.
+    (defun nl_fl_hook_kind (id out args argc)
+      (let* ((x (nl_fl_arg args argc 0)) (y (nl_fl_arg args argc 1)))
+        (cond
+         ((< id 10)
+          (if (/= argc 1) 0
+            (if (= (logand x 3) 1) (if (if (< x 0) 1 (> (sar x 2) 1114111)) 0 1)
+              (if (/= (logand x 7) 4) 0
+                (if (= (logand (ptr-read-u64 (- x 4) 0) 9223372036854775807) 0) 0 1)))))
+         ((= id 10)
+          (if (or (< argc 1) (> argc 3) (/= (logand x 3) 1) (< x 0) (> (sar x 2) 1114111)) 0
+            (if (= y 3) 1 (if (/= (logand y 3) 1) 0 (if (or (< (sar y 2) 1) (> (sar y 2) 4000)) 0 1)))))
+         (t
+          (if (/= argc 2) 0
+            (let* ((s (nl_fl_pos x)) (e (nl_fl_pos y)))
+              (if (or (< s 1) (< e 1) (= s e)) 0
+                (seq (ptr-write-u64 out 40 (if (< s e) s e))
+                     (ptr-write-u64 out 56 (if (< s e) e s))
+                     (if (or (<= (ptr-read-u64 out 40) (ptr-read-u64 out 16))
+                             (> (ptr-read-u64 out 56) (+ (ptr-read-u64 out 24) 1)))
+                         0 2))))))))) 
+    ;; 1 when the notifications of a change of KIND at point, or of the text from OUT+40 to
+    ;; OUT+56, are the two change hooks alone.
+    (defun nl_fl_hook_plain (kind st env b r out)
+      (let* ((pt (ptr-read-u64 out 8))
+             (from (if (= kind 2) (- (ptr-read-u64 out 40) 1)
+                     (if (> pt (ptr-read-u64 out 16)) (- pt 1) pt)))
+             (to (if (= kind 2) (- (ptr-read-u64 out 56) 1)
+                   (if (< pt (ptr-read-u64 out 24)) (+ pt 1) pt))))
+        (if (/= (ptr-read-u64 r 56) 3) 0
+          (if (= (nl_ec_quiet env (nl_vector_slot_word st 0) 2 out b) 0) 0
+            (if (= (nl_ec_modified env (nl_vector_slot_word st 0) out b r) 0) 0
+              (if (= (nl_fl_tame st env r out from to) 0) 0
+                (nl_fl_undo_ok st env out)))))))
+    ;; Run the hook in slot I of the edit gate, if any, with the arguments A B and, unless
+    ;; -1, C (words), `inhibit-modification-hooks' bound.  A hook function which does not
+    ;; return leaves the hook nil.  1 done, 0 signalled.  ROOTS is a frame of `nl_hk_run'.
+    (defun nl_fl_signal (env st roots i a b c)
+      (let* ((gate (nl_vector_slot_word st 0))
+             (hook (nl_vector_slot_word gate i)))
+        (if (= (nl_hk_value env hook) 3) 1
+          (let* ((owners (nl_hk_owners env))
+                 (name (alloc-bytes 32 8)))
+            (if (= owners 0) 1
+              (seq
+               (ptr-write-u64 roots 16 3)
+               (if (= c -1) 0 (ptr-write-u64 roots 16 (nl_ec_cons c 3)))
+               (ptr-write-u64 roots 16 (nl_ec_cons b (ptr-read-u64 roots 16)))
+               (ptr-write-u64 roots 16 (nl_ec_cons a (ptr-read-u64 roots 16)))
+               (nl_sym_view_into (nl_vector_slot_word gate 8) name)
+               (if (/= (extern-call wf_bytecode_varbind env name 7) 0) 0
+                 (let* ((rc (nl_hk_run env roots owners hook 0)))
+                   (seq
+                    (extern-call wf_bytecode_unbind (+ env 32) 1)
+                    (if (/= rc 0) 0
+                      (if (= (extern-call wf_bytecode_w_local_set env hook 3) 0) 0
+                        (extern-call nl_sym_set_plain_w env hook 3)))
+                    rc)))))))))
+    ;; Point of record R as a 1-based position.
+    (defun nl_fl_point (r)
+      (let* ((pend (ptr-read-u64 r 104)))
+        (if (= pend 3) (+ (sar (ptr-read-u64 r 112) 2) 1) (sar pend 2))))
+    ;; The marker which keeps the start of a deletion across the hooks, or 0.
+    (defun nl_fl_hold (env r pos)
+      (let* ((owners (nl_hk_owners env))
+             (pend (ptr-read-u64 r 104)))
+        (if (= owners 0) 0
+          (seq
+           (nl_fl_goto r (- pos 1))
+           (let* ((marker (nl_exc_save env owners)))
+             (seq (wf_dirty_escape) (ptr-write-u64 r 104 pend) marker))))))
+    ;; The position of MARKER, which leaves TABLE.
+    (defun nl_fl_release (marker table)
+      (if (= marker 0) 0
+        (let* ((m (- marker 6))
+               (pos (sar (ptr-read-u64 m 24) 2)))
+          (seq (extern-call nl_ht_rem_key marker table)
+               (wf_dirty_escape)
+               (ptr-write-u64 m 16 3)
+               (ptr-write-u64 m 24 1)
+               pos))))
+    (defun nl_fl_hooked (id st env b r out args argc)
+      (let* ((kind (nl_fl_hook_kind id out args argc)))
+        (if (= kind 0) 2
+          (if (= (nl_fl_hook_plain kind st env b r out) 0) 2
+            (let* ((mark (nl_root_mark env))
+                   (roots (nl_root_frame env 8))
+                   (answer (if (= roots 0) 2
+                             (nl_fl_bracket id kind st env r out args roots))))
+              (seq (nl_root_release env mark) answer))))))
+    ;; The before hooks, the change, the after hooks.  ROOTS: 0..40 `nl_hk_run', 48 the
+    ;; marker, 56 the arguments of the change.
+    (defun nl_fl_bracket (id kind st env r out args roots)
+      (let* ((from (if (= kind 2) (ptr-read-u64 out 40) (+ (ptr-read-u64 out 8) 1)))
+             (to (if (= kind 2) (ptr-read-u64 out 56) from))
+             (table (ptr-read-u64 r 48))
+             (marker (if (= kind 2) (nl_fl_hold env r from) 0)))
+        (if (if (= kind 2) (= marker 0) 0) 2
+          (seq
+           (ptr-write-u64 roots 56 args)
+           (ptr-write-u64 roots 48 (if (= marker 0) 3 marker))
+           (if (= (nl_fl_signal env st roots 9 (+ (shl from 2) 1) (+ (shl to 2) 1) -1) 0)
+               (seq (nl_fl_release marker table) 0)
+             (let* ((st (nl_fl_state env))
+                    (cur (nl_buf_current env))
+                    (b (if (= cur 0) 0 (nl_gb_record cur))))
+               (if (if (= st 0) 1 (= b 0))
+                   (seq (nl_fl_release marker table) 0)
+                 (nl_fl_change id kind st env (- b 6) out marker table (- to from) roots))))))))
+    (defun nl_fl_change (id kind st env r out marker table len roots)
+      (let* ((from (if (= kind 2) (nl_fl_release marker table) (nl_fl_point r)))
+             ;; del_range_1: `to' stays within the accessible text.
+             (zv (if (= (ptr-read-u64 r 72) 3) (+ (sar (ptr-read-u64 r 120) 2) 1)
+                   (sar (ptr-read-u64 r 72) 2)))
+             (to (if (< zv (+ from len)) zv (+ from len)))
+             (name (alloc-bytes 32 8)))
+        (seq
+         (if (/= kind 2) 0
+           (seq (ptr-write-u64 roots 56 (nl_ec_cons (+ (shl to 2) 1) 3))
+                (ptr-write-u64 roots 56 (nl_ec_cons (+ (shl from 2) 1) (ptr-read-u64 roots 56)))))
+         (nl_sym_view_into (nl_vector_slot_word (nl_vector_slot_word st 0) 8) name)
+         (if (/= (extern-call wf_bytecode_varbind env name 7) 0) 0
+           (let* ((answer (nl_fl_w (ptr-read-u64 roots 56) env id)))
+             (seq
+              (extern-call wf_bytecode_unbind (+ env 32) 1)
+              (if (= answer 0) 0
+                (if (= (nl_fl_after kind env out from to roots) 0) 0 answer))))))))
+    ;; The after notifications of the change which started at FROM.
+    (defun nl_fl_after (kind env out from to roots)
+      (let* ((st (nl_fl_state env))
+             (cur (nl_buf_current env))
+             (b (if (= cur 0) 0 (nl_gb_record cur))))
+        (if (if (= st 0) 1 (= b 0)) 1
+          (let* ((r (- b 6))
+                 (gate (nl_vector_slot_word st 0))
+                 (beg (+ (shl from 2) 1))
+                 (end (if (= kind 2) beg (+ (shl (nl_fl_point r) 2) 1)))
+                 (len (+ (shl (if (= kind 2) (- to from) 0) 2) 1)))
+            (if (= (nl_ec_nil env gate 8 out) 0) 1
+              (if (if (= (ptr-read-u64 r 56) 3)
+                      (if (= (nl_ec_nil env gate 2 out) 1)
+                          (if (= (nl_ec_nil env gate 3 out) 1)
+                              (if (= (nl_ec_nil env gate 5 out) 1) (= (nl_ec_nil env gate 6 out) 1) 0)
+                            0)
+                        0)
+                    0)
+                  (nl_fl_signal env st roots 10 beg end len)
+                (seq
+                 (ptr-write-u64 roots 56 (nl_ec_cons len 3))
+                 (ptr-write-u64 roots 56 (nl_ec_cons end (ptr-read-u64 roots 56)))
+                 (ptr-write-u64 roots 56 (nl_ec_cons beg (ptr-read-u64 roots 56)))
+                 (if (= (nl_apply_function_w (nl_vector_slot_word st 49)
+                                             (ptr-read-u64 roots 56) env 0)
+                        0)
+                     0 1))))))))
     (defun nl_fl_run (id st env b r out args argc)
       (cond
        ((= id 1) (if (= argc 0) (nl_fl_column st env r out) 2))

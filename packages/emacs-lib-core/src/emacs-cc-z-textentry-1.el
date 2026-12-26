@@ -62,7 +62,9 @@ The native edits do what these do; compare `emacs-buffer-builtins--edit'."
      ascii
      parse-sexp-lookup-properties emacs-minibuffer--buffers
      nelisp-ec--current-buffer)
-   (make-vector (length emacs-cc-z-textentry-1--names) nil)))
+   (make-vector (length emacs-cc-z-textentry-1--names) nil)
+   ;; signal_after_change for a change whose hooks changed what it has to do.
+   (vector #'emacs-buffer-builtins--signal-after-change)))
 
 (defun emacs-cc-z-textentry-1--install ()
   "Put the native entries into the function cells of the public names.
