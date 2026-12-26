@@ -15,12 +15,12 @@
       ;; added and 10 removed, the JSON helpers and `string-match-p' now being
       ;; reader builtins (64a75c8e8, e43cfc4a4); ids are reassigned.
       (should (= (length rows) 1369))
-      (should (= (length (delete-dups (mapcar #'cadr rows))) 1370))
+      (should (= (length (delete-dups (mapcar #'cadr rows))) 1369))
       (should (eq (nth 6 (car (last rows))) :mutant))
       (should (= (cadr (car (last rows)))
                  (1+ (apply #'max (mapcar #'cadr (butlast rows))))))
       (should (equal (secure-hash 'sha256 (prin1-to-string rows))
-                     "d93dc0282660b118ee0e294880d42a0cd6fb472e876dbdafe553e49a99ec5d7e")))
+                     "cb023562f7ec7b00508c4641db9c791d7a314a9bd6c5a23520696e5cbe33a07b")))
     (should-not (fboundp 'nelisp-cc-fxir-native-source))))
 
 (ert-deftest nelisp-cc-fxir-rows-win64-retains-word-vm-path ()
