@@ -200,8 +200,6 @@ find-file-other-tab	17	UID:44280508374744296	UID:240598145
 find-file-read-only	17	UID:44280508374744296	UID:240598145
 find-file-read-only-other-tab	17	UID:44280508374744296	UID:240598145
 find-function-on-key	2	"TEXT \alpha beta"""	"TEXT \;;; emacs-edit-builtins.el --- Editing commands + kill-ring (Track E MVP)  -*- lexical-binding: t; -*-"""
-find-grep	3	"TEXT \alpha beta"""	"TEXT \\"""""
-find-grep-dired	1	Find-grep (grep regexp): NAME find-grep-dired	NAME find-grep-dired
 find-lisp-find-dired-filter	1	Set filter to regexp: NAME find-lisp-find-dired-filter	NAME find-lisp-find-dired-filter
 find-name-dired	1	Find-name (filename wildcard): NAME find-name-dired	NAME find-name-dired
 finder-by-keyword	44	MATCH (81 82 #<killed buffer>)	MATCH (0 19 18 19)
@@ -224,8 +222,6 @@ go-mod-ts-mode	1	NAME go-mod-ts-mode	Cloning repository
 go-ts-mode	1	NAME go-ts-mode	Cloning repository
 go-work-ts-mode	1	NAME go-work-ts-mode	Cloning repository
 gomoku	16	   .   .   .   .   .   .   O   .   .   .   .   .   .   .   .   .   .   .   .	   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
-grep	3	"TEXT \alpha beta"""	"TEXT \\"""""
-grep-find	3	"TEXT \alpha beta"""	"TEXT \\"""""
 gud-gdb	9	MODE comint-mode	MODE gud-mode
 guiler	9	MODE comint-mode	MODE gud-mode
 halfwidth-word	12	ERROR nil	"ERROR \Args out of range: #<buffer *command-sweep*>, #<marker at 1 in *command-sweep*>, 6\"""""
@@ -245,7 +241,6 @@ highlight-compare-buffers	1	Highlight Changes mode requires color or grayscale d
 highlight-compare-with-file	1	Highlight Changes mode requires color or grayscale display	NAME highlight-compare-with-file
 hippie-expand	2	\u0007NAME hippie-expand	NAME hippie-expand
 html-ts-mode	1	NAME html-ts-mode	Cloning repository
-htmlfontify-copy-and-link-dir	10	MATCH nil	MATCH (1 2)
 ibuffer	11	 *%  *Messages*                65                  	  %  *Messages*              1015                  
 ibuffer-jump	11	 *%  *Messages*                65                  	  %  *Messages*              1015                  
 ibuffer-list-buffers	14	MATCH (66 67 #<killed buffer>)	MATCH (0 1)
@@ -313,7 +308,6 @@ kkc-region	1	Loading /tmp/cxcmd-home/.emacs.d/kkcrc...	NAME kkc-region
 kmacro-keymap	12	"ERROR \Wrong type argument: commandp, kmacro-keymap\"""""	"ERROR \Invalid function: kmacro-keymap\"""""
 kmacro-name-last-macro	1	Name for last kbd macro: NAME kmacro-name-last-macro	NAME kmacro-name-last-macro
 less-css-mode	9	MATCH nil	MATCH (0 0 0 0)
-lgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""
 lisp-complete-symbol	2	"TEXT \custom--sort-alphabetically beta"""	"TEXT \-alpha beta"""
 lisp-interaction-mode-menu	12	"ERROR \lisp-interaction-mode-menu must be bound to an event with parameters\"""""	ERROR nil
 lisp-mode-menu	12	"ERROR \lisp-mode-menu must be bound to an event with parameters\"""""	ERROR nil
@@ -330,8 +324,6 @@ load-file	1	Loading /tmp/cxcmd-file...	NAME load-file
 load-library	9	MATCH (1 6 5 6)	MATCH (1 6 5 6 #<buffer *command-sweep*>)
 lua-ts-inferior-lua	2	"TEXT \alpha beta"""	"TEXT \\"""""
 lua-ts-mode	1	NAME lua-ts-mode	Cloning repository
-mairix-search-thread-this-article	9	MATCH nil	MATCH (1 2)
-mairix-update-database	10	MATCH nil	MATCH (1 2)
 make-indirect-buffer	12	"ERROR \No such buffer: \u2018a\u2019\"""""	"ERROR \Buffer name \u2018*command-sweep*\u2019 is in use\"""""
 makefile-automake-mode	9	MATCH nil	MATCH (139 144)
 makefile-bsdmake-mode	9	MATCH nil	MATCH (139 144)
@@ -526,7 +518,6 @@ replace-regexp-as-diff	3	"TEXT \diff -u --label \\\\*command-sweep\\\\*\\\\~ --l
 replace-region-contents	12	"ERROR \Cannot replace a buffer with itself\"""""	ERROR nil
 report-emacs-bug	1	Bug Subject: NAME report-emacs-bug	NAME report-emacs-bug
 repunctuate-sentences	1	Mark set	NAME repunctuate-sentences
-rgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""
 rng-nxml-mode-init	10	MATCH (6 7 #<buffer *command-sweep*>)	MATCH nil
 rng-validate-mode	11	MATCH (6 7 #<buffer *command-sweep*>)	MATCH nil
 rot13-region	6	MARK 6	MARK 5
@@ -543,7 +534,6 @@ run-prolog	2	"TEXT \alpha beta"""	"TEXT \\"""""
 run-scheme	2	"TEXT \alpha beta"""	"TEXT \\"""""
 run-with-timer	1	Run after delay (seconds): NAME run-with-timer	NAME run-with-timer
 rust-ts-mode	1	NAME rust-ts-mode	Cloning repository
-rzgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""
 savehist-mode	10	MATCH (0 0 0 0 0 0)	MATCH (0 19 18 19)
 scss-mode	9	MATCH nil	MATCH (0 0 0 0)
 sdb	9	MODE comint-mode	MODE gud-mode
@@ -675,4 +665,3 @@ xref-find-apropos	9	MATCH (1 6 5 6 #<buffer *command-sweep*>)	MATCH nil
 xref-find-definitions	9	MATCH (19 21)	MATCH nil
 xref-find-references	1	Searching /workspace/nelisp/...	NAME xref-find-references
 yaml-ts-mode	1	NAME yaml-ts-mode	Cloning repository
-zrgrep	3	"TEXT \alpha beta"""	"TEXT \\"""""

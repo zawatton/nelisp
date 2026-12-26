@@ -4,11 +4,11 @@
 
 - Bounded text batch: 41 compared, 41 equal
 - One-prompt commands need stdin lines for GNU native readers; the sweep answer wrappers now print the same prompt for runtime Lisp readers. `conf-space-keywords`, `define-global-abbrev`, and `define-mode-abbrev` match with prepared prompt answers. Prompt placeholders such as `%s` now receive earlier interactive arguments.
-- Filtered census: 2,477 compared, 1,676 equal, 801 left (14 harness fixture differences cleared, 35 `require`, 62 autoload-related, and one display-time difference cleared; `merge-frames` skipped as window-system dependent)
-- Left = 677 output differences plus 124 process failures
+- Filtered census: 2,460 compared, 1,670 equal, 790 left (14 harness fixture differences cleared, 35 `require`, 62 autoload-related, and one display-time difference cleared; 17 external-process or file-writing commands skipped)
+- Left = 666 output differences plus 124 process failures
 - Fixed commands: 131 (33 command fixes from earlier items; 35 comparisons resolved by preserving match data through `require`; 62 resolved by preserving match data during autoload file loading; `display-time-mode` now succeeds with GNU's dynamic time variables)
 - GNU command universe discovered: 3,121
-- Safety-skipped commands: 644, listed by name and reason in tools/ai/command-sweep-skipped.tsv
+- Safety-skipped commands: 661, listed by name and reason in tools/ai/command-sweep-skipped.tsv
 - Remaining first differing line per command: tools/ai/command-sweep-differences.tsv
 - Process failures and GNU/runtime exit codes: tools/ai/command-sweep-process-failures.tsv
 
@@ -54,4 +54,4 @@ Each row passes when its changed Lisp definition is loaded over the prebuilt run
 
 ## Next step
 
-The runtime autoload owner now wraps autoload file loading in `save-match-data`; `par-cxcmd1-autoload-match-data` passes and 43 rows match. `display-time-mode` now has GNU's special time variables and compares equal. The same autoload fix cleared 19 of 27 customization and menu commands. Next, fix `package-initialize` match data `(0 4)` and triage its remaining cause; `display-time-mode` is resolved. Apropos still takes 14.6 seconds at runtime versus GNU's 0.58 seconds, exceeding the 2-second census limit.
+The runtime autoload owner now wraps autoload file loading in `save-match-data`; `par-cxcmd1-autoload-match-data` passes and 43 rows match. `display-time-mode` now has GNU's special time variables and compares equal. The same autoload fix cleared 19 of 27 customization and menu commands. The safety list now excludes grep, vc-git-grep, mairix process commands, and htmlfontify-copy-and-link-dir (file writes). Next, fix `package-initialize` match data `(0 4)` and triage the next largest safe group; `display-time-mode` is resolved. Apropos still takes 14.6 seconds at runtime versus GNU's 0.58 seconds, exceeding the 2-second census limit.
