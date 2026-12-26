@@ -1,1 +1,1 @@
-("abc" ("<bc>" "ad") "" (error wrong-number-of-arguments (filter-buffer-substring 4)))
+("abc" ("<bc>" "ad") "" (error wrong-number-of-arguments ((2 . 3) 4)))

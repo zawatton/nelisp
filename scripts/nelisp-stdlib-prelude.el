@@ -34927,9 +34927,52 @@ frames that were unwound since are put back; their handle is nil."
 ;; GNU defines these names in C, so each must answer `subrp'.  This runtime
 ;; defines some of them in Lisp; mark each such closure as a Lisp primitive
 ;; (same body, same dispatch) so it reports as a subr.  A byte-code function
-;; is left alone (it is not a closure, so it stays a non-subr).  The name list is
+;; is wrapped in a closure first, see below.  The name list is
 ;; scripts/nelisp-gnu-primitive-names.txt (GNU 31.1 `subrp' names), embedded
 ;; here because the prelude cannot read a data file while the image is built.
+;; A byte-code implementation is wrapped in a closure with its own lambda
+;; list: `func-arity' and a `wrong-number-of-arguments' error then answer as
+;; for the GNU primitive, not as for (&rest args).
+(defun nelisp--primitive-wrapper (function)
+  "Return a closure that calls FUNCTION and accepts the same arguments."
+  (let* ((spec (aref function 0))
+         (arglist nil)
+         (names nil)
+         (rest nil))
+    (if (integerp spec)
+        (let ((min (logand spec 127))
+              (max (ash spec -8))
+              (i 0))
+          (while (< i max)
+            (let ((name (intern (concat "nelisp--arg" (number-to-string i)))))
+              (if (= i min) (setq arglist (cons '&optional arglist)))
+              (setq arglist (cons name arglist))
+              (setq names (cons name names)))
+            (setq i (1+ i)))
+          (if (/= 0 (logand spec 128))
+              (setq rest 'nelisp--rest
+                    arglist (cons rest (cons '&rest arglist))))
+          (setq arglist (nreverse arglist)
+                names (nreverse names)))
+      (setq arglist spec)
+      (let ((tail spec))
+        (while tail
+          (cond ((eq (car tail) '&rest)
+                 (setq rest (car (cdr tail))
+                       tail (cdr tail)))
+                ((not (eq (car tail) '&optional))
+                 (setq names (cons (car tail) names))))
+          (setq tail (cdr tail))))
+      (setq names (nreverse names)))
+    (nelisp--closure-make
+     (list 'closure
+           (list (cons 'nelisp--primitive-implementation function))
+           arglist
+           (if rest
+               (cons 'apply (cons 'nelisp--primitive-implementation
+                                  (append names (list rest))))
+             (cons 'funcall (cons 'nelisp--primitive-implementation names)))))))
+
 (defun nelisp--mark-lisp-primitives ()
   "Mark every plain closure bound to a GNU primitive name as a Lisp primitive."
   (dolist (nelisp--name
@@ -35239,8 +35282,14 @@ frames that were unwound since are put back; their handle is nil."
                  (not (nelisp--lisp-primitive-p nelisp--fn))
                  ;; An advised function is not a primitive (GNU `subrp'),
                  ;; and `interactive-form' has no method for one tagged so.
-                 (not (nelisp--command-oclosure-p nelisp--fn)))
-        (fset nelisp--name (nelisp--make-lisp-primitive nelisp--fn nelisp--name))))))
+                 (not (nelisp--command-oclosure-p nelisp--fn))
+        (let ((nelisp--primitive-implementation
+               (if (nelisp--closure-p nelisp--fn)
+                   nelisp--fn
+                 (nelisp--primitive-wrapper nelisp--fn))))
+          (fset nelisp--name
+                (nelisp--make-lisp-primitive
+                 nelisp--primitive-implementation nelisp--name)))))))
 ;; Mark before the buffer bridge below captures `set-buffer' and
 ;; `current-buffer': it compares their function cells with EQ.
 (when (fboundp 'nelisp--make-lisp-primitive)

@@ -1,5 +1,5 @@
 "/tmp/alpha~"
 "λ~"
-(wrong-number-of-arguments (make-backup-file-name 0))
+(wrong-number-of-arguments ((1 . 1) 0))
 (1 4 nil)
-(wrong-number-of-arguments (backup-file-name-p 0))
+(wrong-number-of-arguments ((1 . 1) 0))
