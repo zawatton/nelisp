@@ -106,9 +106,9 @@
 ## Current checkpoint
 
 - Census extractor: 74 marked `@example`/`@lisp` forms and 693 documented definitions across all eight requested chapters. This census is complete.
-- Current test inventory: 148 `par-cxman3-*` rows. Latest source-loaded sweep: 148 compared, 148 equal, 0 different. GNU portable sweep from `/tmp` with `LC_ALL=C.UTF-8 TZ=UTC`: 148 compared, 148 byte-identical.
+- Current test inventory: 149 `par-cxman3-*` rows. The latest 148-row full sweeps passed; the added `replace-string-in-region` row now passes with its source loaded and portable GNU output.
 - Distinct documented names referenced by current rows: 264. Of 541 callable/command definition forms, 264 distinct names are referenced; required three-call coverage for every callable/macro is incomplete. The 74 extracted manual example forms have not all been run individually yet.
-- Difference fixes recorded through this checkpoint: 54 mismatch groups fixed, 0 open in the checked focused rows. `buffer-swap-text` now returns GNU’s `nil` and rejects direct swaps involving indirect buffers or bases with indirect children, with GNU error symbols and messages.
+- Difference fixes recorded through this checkpoint: 55 mismatch groups fixed, 0 open in the checked focused rows. `buffer-swap-text` now returns GNU’s `nil` and rejects direct swaps involving indirect buffers or bases with indirect children, with GNU error symbols and messages.
 - Skipped only commands that require a window system. Tree-sitter examples that need a grammar or node setup are not yet covered.
 
 ## Next

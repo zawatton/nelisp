@@ -796,3 +796,30 @@ Point in BUFFER will be placed after the inserted text."
     (with-current-buffer buffer
       (insert-buffer-substring current start end))))
 )
+(when (or (not (fboundp 'replace-string-in-region)) (fboundp 'nelisp--repr))
+  (defun replace-string-in-region (&rest args)
+    "Replace STRING with REPLACEMENT in the region from START to END.
+The number of replaced occurrences are returned, or nil if STRING
+is absent. Comparisons and replacements are case-sensitive."
+    (unless (and (<= 2 (length args)) (<= (length args) 4))
+      (signal 'wrong-number-of-arguments (list '(2 . 4) (length args))))
+    (let ((string (nth 0 args)) (replacement (nth 1 args))
+          (start (nth 2 args)) (end (nth 3 args)))
+      (if start
+          (when (< start (point-min))
+            (error "Start before start of buffer"))
+        (setq start (point)))
+      (if end
+          (when (> end (point-max))
+            (error "End after end of buffer"))
+        (setq end (point-max)))
+      (save-excursion
+        (goto-char start)
+        (save-restriction
+          (narrow-to-region start end)
+          (let ((matches 0) (case-fold-search nil))
+            (while (search-forward string nil t)
+              (replace-region-contents (match-beginning 0) (match-end 0)
+                                       replacement 0)
+              (setq matches (1+ matches)))
+            (and (not (zerop matches)) matches)))))))
