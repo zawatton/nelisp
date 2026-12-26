@@ -226,7 +226,12 @@
                              (cons 'left 0)
                              (cons 'top 0)
                              (cons 'visible t)
-                             (cons 'parameters (list (cons 'tab-bar-lines 0)))
+                             ;; GNU's terminal frame reports the terminal's colors.
+                             (cons 'parameters
+                                   (list (cons 'tab-bar-lines 0)
+                                         (cons 'foreground-color "unspecified-fg")
+                                         (cons 'background-color "unspecified-bg")
+                                         (cons 'background-mode 'dark)))
                              (cons 'dead nil))))
            (if parameters
                (emacs-frame--runtime-apply-parameters frame parameters)
