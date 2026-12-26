@@ -17870,15 +17870,17 @@ If no property change is found, return `point-min'."
           (if (let* ((b (current-buffer))
                      (text (nelisp-buffer-substring low high b))
                      (n (length text)) (k 0))
-                ;; Fast path: an all-ASCII region (same width in every case,
-                ;; so no marker, property or narrowing moves) is converted in
-                ;; place and spliced into the gap strings in one step.
+                ;; Same-width ASCII and long multibyte uppercase/lowercase regions
+                ;; can be converted and spliced in one step.
                 (while (and (< k n) (< (aref text k) 128)) (setq k (1+ k)))
                 (let* ((ascii (= k n))
-                       (uppercase (and (not ascii) (eq action 'upper)
-                                       (>= n 256) (upcase text))))
-                  (and (or ascii (and uppercase (= (length uppercase) n)))
-                       (let* ((new (or uppercase
+                       (converted (and (not ascii) (memq action '(upper lower))
+                                       (>= n 256)
+                                       (if (eq action 'upper)
+                                           (upcase text)
+                                         (downcase text)))))
+                  (and (or ascii (and converted (= (length converted) n)))
+                       (let* ((new (or converted
                                        (cond
                                         ((and (memq action '(upper lower))
                                               (eq (current-case-table) (standard-case-table)))
