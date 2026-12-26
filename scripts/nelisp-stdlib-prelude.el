@@ -34961,10 +34961,10 @@ frames that were unwound since are put back; their handle is nil."
                                   (append names (list rest))))
              (cons 'funcall (cons 'nelisp--primitive-implementation names)))))))
 
-(defun nelisp--mark-lisp-primitives ()
+(defun nelisp--mark-lisp-primitives (&optional nelisp--names)
   "Mark every plain closure bound to a GNU primitive name as a Lisp primitive."
   (dolist (nelisp--name
-           '(
+           (or nelisp--names '(
     % * + - / /= 1+ 1- < <= = > >= Snarf-documentation abort-minibuffers abort-recursive-edit abs
     accept-process-output access-file accessible-keymaps acos active-minibuffer-window
     add-face-text-property add-name-to-file add-text-properties add-variable-watcher
@@ -35264,10 +35264,11 @@ frames that were unwound since are put back; their handle is nil."
     x-hide-tip x-list-fonts x-load-color-file x-menu-bar-open-internal x-open-connection
     x-parse-geometry x-popup-dialog x-popup-menu x-select-font x-server-max-request-size x-show-tip
     xw-color-defined-p xw-color-values xw-display-color-p yes-or-no-p zlib-available-p
-    zlib-decompress-region))
+    zlib-decompress-region)))
     (let ((nelisp--fn (and (fboundp nelisp--name) (symbol-function nelisp--name))))
       ;; A primitive aliased to a Lisp function is a primitive too.
-      (when (and nelisp--fn (symbolp nelisp--fn))
+      ;; Only for named callers: at boot an alias keeps following its target.
+      (when (and nelisp--names nelisp--fn (symbolp nelisp--fn))
         (setq nelisp--fn (indirect-function nelisp--fn)))
       (when (and nelisp--fn
                  (or (nelisp--closure-p nelisp--fn)

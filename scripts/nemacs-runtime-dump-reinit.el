@@ -1050,8 +1050,17 @@ REQUIRED means the package policy selected this source over bytecode."
         nemacs-runtime-dump-reinit--path-matches nil)
   (prog1 nil
     ;; Packages loaded after the prelude redefine GNU primitive names in Lisp;
-    ;; mark them too, after byte compilation, so arity errors and `subrp' agree.
-    (when (fboundp 'nelisp--mark-lisp-primitives) (nelisp--mark-lisp-primitives))
+    ;; mark these after byte compilation so arity errors name them.  A list,
+    ;; not every primitive: packages detect the runtime with `subrp'
+    ;; (`emacs-standalone--detect' on `make-process').
+    (when (fboundp 'nelisp--mark-lisp-primitives)
+      (nelisp--mark-lisp-primitives
+       '(bobp bolp buffer-local-variables get-pos-property buffer-modified-p buffer-string copy-keymap eobp eolp
+         file-directory-p file-exists-p file-readable-p file-writable-p
+         following-char forward-line keymap-parent kill-local-variable
+         local-variable-p make-local-variable point point-max point-min
+         preceding-char recent-auto-save-p replace-match
+         set-buffer-modified-p set-keymap-parent)))
     ;; Startup puts *scratch* in `lisp-interaction-mode', and the first
     ;; activation sets the parents of the Lisp syntax tables.  Do it here:
     ;; a char table written after the warm-up below makes its entry stale
