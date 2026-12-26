@@ -120,3 +120,10 @@
 - Compared: 27 committed rows / 438 outputs, all matched. Equal: 27 / 438. Fixed operations: 4. Left: the 9/10 uncommitted substitution row and implementation, make-overlay and insert-and-inherit designs, other slower census functions, and final gates.
 - Next: implement and profile `subst-char-in-region` or record a complete native design if safety/cost work fails twice; then the largest remaining measured ratio.
 - Anvil: `nested-defun-read`, `file-read`, `defs-search`, `file-append`, `file-create`, and `nested-parens-check` were used. `defs-search` remains unhelpful because the index reports zero files/defs/refs. `anvil-golden --check` returned 255 without diagnostic detail. No Anvil patch written.
+
+
+### `subst-char-in-region` design gate update
+
+- Added the branch-local comparison row with short/long ASCII, multibyte same-width, no-match, reverse markers, and error corners. Direct current-run result: 9/10 outputs equal; multibyte `é` to `á` still fails at `aset`. GNU golden tool check status 255 remains unexplained; direct GNU batch invocation exits 0 and produces the expected output.
+- This is a documented design gate, not a completed speed fix. Keep totals explicit: 28 attempted rows / 448 output rows, 27 complete rows / 438 outputs equal, one attempted row / 9 of 10 equal; fixed functions 4. Left: substitution native design/implementation, two earlier direct-entry designs, remaining measured slow operations, and final gates.
+- `nl_gb_count` remains verified at 14,477 instructions/op in the rebuilt matching image; `par-count-lines-speed3` 8/8 and five neighbor rows all matched. Next after this blocker: take the largest remaining measured operation.
