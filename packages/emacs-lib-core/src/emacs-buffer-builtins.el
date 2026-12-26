@@ -4738,6 +4738,21 @@ do: not at all under `inhibit-modification-hooks', which they bind to t."
   (advice-add 'emacs-buffer-builtins-subst-char-in-region :around
               #'emacs-buffer-builtins--subst-char-around))
 
+(defun emacs-buffer-builtins--checked-char-motion (native &rest args)
+  "Call NATIVE after applying GNU's fixnum check to its optional count."
+  (let ((n (car args)))
+    (when (and args n (not (fixnump n)))
+      (signal 'wrong-type-argument (list 'fixnump n))))
+  (apply native args))
+
+(when (emacs-buffer-builtins--standalone-p)
+  (dolist (function '(forward-char backward-char))
+    (when (fboundp function)
+      (fset function
+            (apply-partially #'emacs-buffer-builtins--checked-char-motion
+                             (symbol-function function)))))
+
+)
 (provide 'emacs-buffer-builtins)
 
 ;;; emacs-buffer-builtins.el ends here

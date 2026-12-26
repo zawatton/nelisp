@@ -1,0 +1,23 @@
+(defun cxman3-motion-capture (thunk)
+  (condition-case err (funcall thunk)
+    (error (list 'error (car err) (cdr err)))))
+(with-temp-buffer
+  (insert "aλbc")
+  (goto-char (point-min))
+  (let ((positive (list (forward-char 2) (point))))
+    (let ((negative (list (forward-char -1) (point))))
+      (prin1 (list positive negative
+                   (cxman3-motion-capture (lambda () (forward-char 20)))
+                   (point)
+                   (cxman3-motion-capture (lambda () (backward-char "x")))
+                   (cxman3-motion-capture (lambda () (forward-char "x")))))
+      (terpri))))
+(with-temp-buffer
+  (insert "abcd")
+  (narrow-to-region 2 4)
+  (goto-char (point-min))
+  (prin1 (list (cxman3-motion-capture (lambda () (backward-char 1)))
+               (point)
+               (cxman3-motion-capture (lambda () (forward-char 3)))
+               (point)))
+  (terpri))
