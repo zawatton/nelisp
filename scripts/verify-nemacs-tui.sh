@@ -28,6 +28,20 @@ DIRECT_NEMACS="$REPO_ROOT/bin/nemacs"
 VIA_EMACS_WRAPPER=0
 TIMEOUT="${NEMACS_TUI_TIMEOUT:-45}"
 DRIVER="${NEMACS_TUI_DRIVER:-nelisp}"
+# Ownership proof.  The screen cannot tell the two editors apart: GNU
+# Emacs 31.1 itself shows "For information about GNU Emacs and the GNU
+# system, type C-h C-a." at startup, and nemacs shows the same.  So the
+# host Emacs the launcher would fall back to is this stub, which marks any
+# interactive (non --batch) start.
+HOST_STUB="$(mktemp "${TMPDIR:-/tmp}/nemacs-tui-host.XXXXXX")"
+cat >"$HOST_STUB" <<STUB
+#!/bin/sh
+case " \$* " in *" --batch "*) exec "${NEMACS_EMACS:-emacs}" "\$@" ;; esac
+echo NEMACS_HOST_FALLBACK_MARKER
+STUB
+chmod +x "$HOST_STUB"
+export NEMACS_EMACS="$HOST_STUB"
+trap 'rm -f "$HOST_STUB"' EXIT
 
 usage() {
   sed -n '2,20p' "$0"
@@ -248,6 +262,17 @@ mid = flags(termios.tcgetattr(slave))
 if mode == "graceful":
     try:
         os.write(master, b"a\x7f\r\x18\x03")
+        # The visited file is now modified, so C-x C-c asks as GNU does
+        # ("Save file ...?", then "Modified buffers exist; exit anyway?").
+        for answer in (b"n", b"yes\r"):
+            end = time.time() + 3
+            while time.time() < end:
+                if select.select([master], [], [], 0.2)[0]:
+                    try:
+                        buf.extend(os.read(master, 4096))
+                    except OSError:
+                        break
+            os.write(master, answer)
     except OSError:
         pass
 else:
@@ -280,7 +305,7 @@ os.close(master)
 os.close(slave)
 
 text = bytes(buf).decode("utf-8", "replace")
-host_fallback = "GNU Emacs" in text or "For information about GNU Emacs" in text
+host_fallback = "NEMACS_HOST_FALLBACK_MARKER" in text
 raw_seen = before.get("echo") and before.get("icanon") and (
     raw_observed or not mid.get("echo") or not mid.get("icanon")
 )
@@ -508,7 +533,7 @@ except OSError:
     file_text = ""
 
 text = bytes(buf).decode("utf-8", "replace")
-host_fallback = "GNU Emacs" in text or "For information about GNU Emacs" in text
+host_fallback = "NEMACS_HOST_FALLBACK_MARKER" in text
 raw_seen = before.get("echo") and before.get("icanon") and (
     raw_observed or not mid.get("echo") or not mid.get("icanon")
 )
@@ -768,7 +793,7 @@ f1 = slurp(path1)
 f2 = slurp(path2)
 
 text = bytes(buf).decode("utf-8", "replace")
-host_fallback = "GNU Emacs" in text or "For information about GNU Emacs" in text
+host_fallback = "NEMACS_HOST_FALLBACK_MARKER" in text
 raw_seen = before.get("echo") and before.get("icanon") and (
     raw_observed or not mid.get("echo") or not mid.get("icanon")
 )
@@ -993,7 +1018,7 @@ except OSError:
     file_text = ""
 
 text = bytes(buf).decode("utf-8", "replace")
-host_fallback = "GNU Emacs" in text or "For information about GNU Emacs" in text
+host_fallback = "NEMACS_HOST_FALLBACK_MARKER" in text
 raw_seen = before.get("echo") and before.get("icanon") and (
     raw_observed or not mid.get("echo") or not mid.get("icanon")
 )
@@ -1220,7 +1245,7 @@ os.close(master)
 os.close(slave)
 
 text = bytes(buf).decode("utf-8", "replace")
-host_fallback = "GNU Emacs" in text or "For information about GNU Emacs" in text
+host_fallback = "NEMACS_HOST_FALLBACK_MARKER" in text
 raw_seen = before.get("echo") and before.get("icanon") and (
     raw_observed or not mid.get("echo") or not mid.get("icanon")
 )
