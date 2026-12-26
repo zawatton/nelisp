@@ -135,3 +135,7 @@ emacs-cc-census-buffer-w204--skip-syntax	deleted; it was the inert guarded copy 
 emacs-syntax-table--skip-fastmap	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-prop-entry	deleted; skip-syntax-forward and -backward are builtins (nl_skip_syntax_w)
 emacs-syntax-table--skip-syntaxes	deleted; skip-syntax-forward and -backward are builtins, and nelisp--skip-syntaxes answers what they decline
+emacs-cc-filelock-1--buffer-file	deleted; the filelock builtins take the visited file name the way filelock.c does
+emacs-cc-read-character-1--ascii-event	deleted; read-char uses emacs-command-loop--ascii-event
+emacs-command-loop--mouse-area-position	deleted; folded into the event reduction of read-key-sequence
+emacs-command-loop--translate-keys	deleted; emacs-command-loop--scan-translations applies GNU's translation maps
