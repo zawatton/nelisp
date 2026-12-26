@@ -1,1 +1,1 @@
-((nil t (wrong-type-argument (stringp 17))) (t nil (wrong-type-argument (stringp 17))))
+((nil t t (wrong-type-argument (stringp 17))) (t nil (wrong-type-argument (stringp 17))))
